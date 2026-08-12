@@ -1,0 +1,7 @@
+# The lsm/ package itself (skip list, WAL, SSTable, bloom filter,
+# compaction, engine) has ZERO third-party dependencies -- it only uses
+# the Python 3.10+ standard library (heapq, struct, zlib, hashlib, json).
+# These two packages are only needed for the test runner and for
+# regenerating the benchmark figures.
+pytest==8.3.3
+matplotlib==3.10.9
