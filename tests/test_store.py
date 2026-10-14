@@ -319,5 +319,93 @@ class TestCorruptRecord(TempDBMixin, unittest.TestCase):
             KVStore(path)
 
 
+class TestCompactIfNeeded(TempDBMixin, unittest.TestCase):
+    def _overwrite_heavy_store(self, store, key="hot_key", rounds=20):
+        for i in range(rounds):
+            store.set(key, f"value_{i}")
+        return store
+
+    def test_skips_when_log_is_healthy(self):
+        path = self.make_path()
+        store = KVStore(path)
+        store.set("a", "1")
+        store.set("b", "2")
+        size_before = os.path.getsize(path)
+
+        result = store.compact_if_needed()
+
+        self.assertFalse(result["compacted"])
+        self.assertIsNone(result["old_size_bytes"])
+        self.assertIsNone(result["new_size_bytes"])
+        # the decision snapshot is the stats() of the untouched log
+        self.assertEqual(result["stats"]["dead_ratio"], 0.0)
+        # no rewrite happened: file size and data untouched
+        self.assertEqual(os.path.getsize(path), size_before)
+        self.assertEqual(store.get("a"), b"1")
+        self.assertEqual(store.get("b"), b"2")
+        store.close()
+
+    def test_compacts_when_dead_ratio_exceeds_threshold(self):
+        path = self.make_path()
+        store = self._overwrite_heavy_store(KVStore(path))
+        size_before = os.path.getsize(path)
+        self.assertGreater(store.stats()["dead_ratio"], 0.5)
+
+        result = store.compact_if_needed()
+
+        self.assertTrue(result["compacted"])
+        self.assertEqual(result["old_size_bytes"], size_before)
+        self.assertLess(result["new_size_bytes"], size_before)
+        # post-compaction log is fully live
+        stats_after = store.stats()
+        self.assertEqual(stats_after["dead_ratio"], 0.0)
+        self.assertEqual(stats_after["dead_bytes"], 0)
+        # and the live value is the LAST write, not the first
+        self.assertEqual(store.get("hot_key"), b"value_19")
+        store.close()
+
+    def test_custom_threshold_is_honored(self):
+        path = self.make_path()
+        store = self._overwrite_heavy_store(KVStore(path))
+        dead_ratio = store.stats()["dead_ratio"]
+        self.assertLess(dead_ratio, 1.0)  # precondition: not fully dead
+
+        # threshold above the observed ratio -> skip
+        result = store.compact_if_needed(dead_ratio=1.0)
+        self.assertFalse(result["compacted"])
+
+        # threshold of 0.0 -> always compact (even a healthy log)
+        result = store.compact_if_needed(dead_ratio=0.0)
+        self.assertTrue(result["compacted"])
+        self.assertEqual(store.stats()["dead_ratio"], 0.0)
+        store.close()
+
+    def test_compacted_data_survives_reopen(self):
+        path = self.make_path()
+        store = self._overwrite_heavy_store(KVStore(path))
+        store.set("keep", "yes")
+        store.delete("keep")  # tombstone also becomes dead weight
+        store.set("other", "data")
+
+        result = store.compact_if_needed()
+        self.assertTrue(result["compacted"])
+        store.close()
+
+        reopened = KVStore(path)
+        self.assertEqual(reopened.get("hot_key"), b"value_19")
+        self.assertEqual(reopened.get("other"), b"data")
+        self.assertIsNone(reopened.get("keep"))  # deleted keys stay gone
+        self.assertEqual(reopened.stats()["dead_ratio"], 0.0)
+        reopened.close()
+
+    def test_invalid_threshold_raises(self):
+        store = KVStore(self.make_path())
+        with self.assertRaises(ValueError):
+            store.compact_if_needed(dead_ratio=1.5)
+        with self.assertRaises(ValueError):
+            store.compact_if_needed(dead_ratio=-0.1)
+        store.close()
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -8,6 +8,7 @@ Usage:
     python cli.py <db_file> delete <key>
     python cli.py <db_file> keys
     python cli.py <db_file> compact
+    python cli.py <db_file> autocompact [threshold]   # compact only if dead_ratio >= threshold (default 0.5)
     python cli.py <db_file> stats
     python cli.py <db_file> repl        # interactive shell
 """
@@ -34,8 +35,18 @@ def _print_stats(store):
         print("-> more than half the log is dead weight; consider running 'compact'")
 
 
+def _print_autocompact(store, threshold):
+    result = store.compact_if_needed(threshold)
+    print(f"dead_ratio: {result['stats']['dead_ratio']:.1%} (threshold {threshold:.1%})")
+    if result["compacted"]:
+        old, new = result["old_size_bytes"], result["new_size_bytes"]
+        print(f"compacted: {old} -> {new} bytes ({old - new} bytes reclaimed)")
+    else:
+        print("skipped: log is healthy enough, no rewrite needed")
+
+
 def repl(store):
-    print(f"kvstore REPL — {store.path}  ({len(store)} keys). Commands: set/get/delete/keys/stats/compact/exit")
+    print(f"kvstore REPL — {store.path}  ({len(store)} keys). Commands: set/get/delete/keys/stats/compact/autocompact/exit")
     while True:
         try:
             line = input("kv> ").strip()
@@ -61,10 +72,13 @@ def repl(store):
             elif cmd == "compact":
                 old, new = store.compact()
                 print(f"compacted: {old} -> {new} bytes ({old - new} bytes reclaimed)")
+            elif cmd == "autocompact":
+                threshold = float(parts[1]) if len(parts) == 2 else 0.5
+                _print_autocompact(store, threshold)
             elif cmd == "stats":
                 _print_stats(store)
             else:
-                print("usage: set <k> <v> | get <k> | delete <k> | keys | stats | compact | exit")
+                print("usage: set <k> <v> | get <k> | delete <k> | keys | stats | compact | autocompact [threshold] | exit")
         except Exception as e:
             print(f"error: {e}")
 
@@ -101,6 +115,13 @@ def main(argv):
         elif cmd == "compact":
             old, new = store.compact()
             print(f"compacted: {old} -> {new} bytes ({old - new} bytes reclaimed)")
+        elif cmd == "autocompact":
+            try:
+                threshold = float(argv[3]) if len(argv) == 4 else 0.5
+            except ValueError:
+                print("usage: autocompact [threshold 0.0-1.0]")
+                return 1
+            _print_autocompact(store, threshold)
         elif cmd == "stats":
             _print_stats(store)
         else:

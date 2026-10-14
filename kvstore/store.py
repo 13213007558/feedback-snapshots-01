@@ -219,6 +219,48 @@ class KVStore:
             new_size = os.path.getsize(self.path)
             return old_size, new_size
 
+    def compact_if_needed(self, dead_ratio=0.5):
+        """Compact the log only when the dead ratio justifies the cost.
+
+        This is the self-tuning version of `compact()`: it first consults
+        `stats()` and only rewrites the log when `stats()["dead_ratio"]`
+        meets or exceeds `dead_ratio` (default 0.5 — the same rule of
+        thumb documented in the README's "Deciding when to compact"
+        section). Production systems do exactly this kind of observe →
+        act loop rather than compacting on a blind timer; here it keeps
+        a long-running writer from ever paying for a pointless rewrite.
+
+        Parameters
+        ----------
+        dead_ratio: float
+            Threshold in [0.0, 1.0]. 0.0 always compacts, 1.0 compacts
+            only when the entire log is dead weight.
+
+        Returns
+        -------
+        dict with keys:
+          compacted: bool — True when `compact()` actually ran.
+          stats: dict — the `stats()` snapshot the decision was made on.
+          old_size_bytes / new_size_bytes: int when compacted, else None.
+        """
+        if not 0.0 <= dead_ratio <= 1.0:
+            raise ValueError(f"dead_ratio must be in [0.0, 1.0], got {dead_ratio!r}")
+        snapshot = self.stats()
+        if snapshot["dead_ratio"] < dead_ratio:
+            return {
+                "compacted": False,
+                "stats": snapshot,
+                "old_size_bytes": None,
+                "new_size_bytes": None,
+            }
+        old_size, new_size = self.compact()
+        return {
+            "compacted": True,
+            "stats": snapshot,
+            "old_size_bytes": old_size,
+            "new_size_bytes": new_size,
+        }
+
     # ------------------------------------------------------------------ #
     # observability
     # ------------------------------------------------------------------ #
