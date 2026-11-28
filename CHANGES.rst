@@ -3,6 +3,10 @@ Version 1.10.0
 
 Unreleased
 
+-   Add per-connection ``view`` support for receiver-specific event payloads,
+    with deep-copy isolation and specific-sender views taking precedence over
+    ``ANY`` views.
+
 
 Version 1.9.0
 -------------

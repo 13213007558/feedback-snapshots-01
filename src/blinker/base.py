@@ -6,6 +6,7 @@ import typing as t
 import weakref
 from collections import defaultdict
 from contextlib import contextmanager
+from copy import deepcopy
 from functools import cached_property
 from inspect import iscoroutinefunction
 
@@ -19,6 +20,30 @@ ANY = Symbol("ANY")
 """Symbol for "any sender"."""
 
 ANY_ID = 0
+
+View = t.Union[str, c.Container[str], c.Callable[[dict[str, t.Any]], dict[str, t.Any]]]
+
+
+def _make_view(
+    view: View,
+) -> c.Callable[[dict[str, t.Any]], dict[str, t.Any]]:
+    if isinstance(view, str):
+        field = view
+
+        def project_one(payload: dict[str, t.Any]) -> dict[str, t.Any]:
+            return {field: payload[field]} if field in payload else {}
+
+        return project_one
+
+    if callable(view):
+        return view
+
+    fields = view
+
+    def project(payload: dict[str, t.Any]) -> dict[str, t.Any]:
+        return {key: value for key, value in payload.items() if key in fields}
+
+    return project
 
 
 class Signal:
@@ -86,9 +111,16 @@ class Signal:
         self.is_muted: bool = False
         self._by_receiver: dict[t.Any, set[t.Any]] = defaultdict(self.set_class)
         self._by_sender: dict[t.Any, set[t.Any]] = defaultdict(self.set_class)
+        self._receiver_views: dict[t.Any, dict[t.Any, c.Callable[..., t.Any]]] = {}
         self._weak_senders: dict[t.Any, weakref.ref[t.Any]] = {}
 
-    def connect(self, receiver: F, sender: t.Any = ANY, weak: bool = True) -> F:
+    def connect(
+        self,
+        receiver: F,
+        sender: t.Any = ANY,
+        weak: bool = True,
+        view: View | None = None,
+    ) -> F:
         """Connect ``receiver`` to be called when the signal is sent by
         ``sender``.
 
@@ -103,6 +135,9 @@ class Signal:
             be automatically disconnected when it is garbage collected. When
             connecting a receiver defined within a function, set to ``False``,
             otherwise it will be disconnected when the function scope ends.
+        :param view: Limits the event keyword arguments visible to this
+            receiver. A container of field names projects those fields, or a
+            callable can return a custom payload. View payloads are deep copies.
         """
         receiver_id = make_id(receiver)
         sender_id = ANY_ID if sender is ANY else make_id(sender)
@@ -116,6 +151,17 @@ class Signal:
 
         self._by_sender[sender_id].add(receiver_id)
         self._by_receiver[receiver_id].add(sender_id)
+
+        if view is not None:
+            self._receiver_views.setdefault(receiver_id, {})[sender_id] = _make_view(
+                view
+            )
+        elif receiver_id in self._receiver_views:
+            receiver_views = self._receiver_views[receiver_id]
+            receiver_views.pop(sender_id, None)
+
+            if not receiver_views:
+                self._receiver_views.pop(receiver_id, None)
 
         if sender is not ANY and sender_id not in self._weak_senders:
             # store a cleanup for weakref-able senders
@@ -138,7 +184,12 @@ class Signal:
 
         return receiver
 
-    def connect_via(self, sender: t.Any, weak: bool = False) -> c.Callable[[F], F]:
+    def connect_via(
+        self,
+        sender: t.Any,
+        weak: bool = False,
+        view: View | None = None,
+    ) -> c.Callable[[F], F]:
         """Connect the decorated function to be called when the signal is sent
         by ``sender``.
 
@@ -153,20 +204,26 @@ class Signal:
         :param weak: Track the receiver with a :mod:`weakref`. The receiver will
             be automatically disconnected when it is garbage collected. When
             connecting a receiver defined within a function, set to ``False``,
-            otherwise it will be disconnected when the function scope ends.=
+            otherwise it will be disconnected when the function scope ends.
+        :param view: Limits the event keyword arguments visible to this
+            receiver. A container of field names projects those fields, or a
+            callable can return a custom payload. View payloads are deep copies.
 
         .. versionadded:: 1.1
         """
 
         def decorator(fn: F) -> F:
-            self.connect(fn, sender, weak)
+            self.connect(fn, sender, weak, view=view)
             return fn
 
         return decorator
 
     @contextmanager
     def connected_to(
-        self, receiver: c.Callable[..., t.Any], sender: t.Any = ANY
+        self,
+        receiver: c.Callable[..., t.Any],
+        sender: t.Any = ANY,
+        view: View | None = None,
     ) -> c.Generator[None, None, None]:
         """A context manager that temporarily connects ``receiver`` to the
         signal while a ``with`` block executes. When the block exits, the
@@ -178,10 +235,13 @@ class Signal:
         :param sender: Any object or :data:`ANY`. ``receiver`` will only be
             called when :meth:`send` is called with this sender. If ``ANY``, the
             receiver will be called for any sender.
+        :param view: Limits the event keyword arguments visible to this
+            receiver. A container of field names projects those fields, or a
+            callable can return a custom payload. View payloads are deep copies.
 
         .. versionadded:: 1.1
         """
-        self.connect(receiver, sender=sender, weak=False)
+        self.connect(receiver, sender=sender, weak=False, view=view)
 
         try:
             yield None
@@ -239,14 +299,14 @@ class Signal:
 
         results = []
 
-        for receiver in self.receivers_for(sender):
+        for receiver, receiver_kwargs in self._receivers_for(sender, kwargs):
             if iscoroutinefunction(receiver):
                 if _async_wrapper is None:
                     raise RuntimeError("Cannot send to a coroutine function.")
 
-                result = _async_wrapper(receiver)(sender, **kwargs)
+                result = _async_wrapper(receiver)(sender, **receiver_kwargs)
             else:
-                result = receiver(sender, **kwargs)
+                result = receiver(sender, **receiver_kwargs)
 
             results.append((receiver, result))
 
@@ -289,14 +349,14 @@ class Signal:
 
         results = []
 
-        for receiver in self.receivers_for(sender):
+        for receiver, receiver_kwargs in self._receivers_for(sender, kwargs):
             if not iscoroutinefunction(receiver):
                 if _sync_wrapper is None:
                     raise RuntimeError("Cannot send to a non-coroutine function.")
 
-                result = await _sync_wrapper(receiver)(sender, **kwargs)
+                result = await _sync_wrapper(receiver)(sender, **receiver_kwargs)
             else:
-                result = await receiver(sender, **kwargs)
+                result = await receiver(sender, **receiver_kwargs)
 
             results.append((receiver, result))
 
@@ -333,7 +393,11 @@ class Signal:
         :param sender: Yield receivers connected to this sender, in addition
             to those connected to :data:`ANY`.
         """
-        # TODO: test receivers_for(ANY)
+        yield from (receiver for _, receiver in self._live_receivers_for(sender))
+
+    def _live_receivers_for(
+        self, sender: t.Any
+    ) -> c.Generator[tuple[t.Any, c.Callable[..., t.Any]], None, None]:
         if not self.receivers:
             return
 
@@ -357,9 +421,38 @@ class Signal:
                     self._disconnect(receiver_id, ANY_ID)
                     continue
 
-                yield strong
+                yield receiver_id, strong
             else:
-                yield receiver
+                yield receiver_id, receiver
+
+    def _receivers_for(
+        self, sender: t.Any, kwargs: dict[str, t.Any]
+    ) -> c.Generator[tuple[c.Callable[..., t.Any], dict[str, t.Any]], None, None]:
+        sender_id = make_id(sender)
+
+        for receiver_id, receiver in self._live_receivers_for(sender):
+            yield receiver, self._receiver_kwargs(receiver_id, sender_id, kwargs)
+
+    def _receiver_kwargs(
+        self,
+        receiver_id: t.Any,
+        sender_id: t.Any,
+        kwargs: dict[str, t.Any],
+    ) -> dict[str, t.Any]:
+        receiver_views = self._receiver_views.get(receiver_id)
+
+        if not receiver_views:
+            return kwargs
+
+        if sender_id in self._by_receiver.get(receiver_id, ()):
+            view = receiver_views.get(sender_id)
+        else:
+            view = receiver_views.get(ANY_ID)
+
+        if view is None:
+            return kwargs
+
+        return deepcopy(view(deepcopy(kwargs)))
 
     def disconnect(self, receiver: c.Callable[..., t.Any], sender: t.Any = ANY) -> None:
         """Disconnect ``receiver`` from being called when the signal is sent by
@@ -392,9 +485,17 @@ class Signal:
                     bucket.discard(receiver_id)
 
             self.receivers.pop(receiver_id, None)
+            self._receiver_views.pop(receiver_id, None)
         else:
             self._by_sender[sender_id].discard(receiver_id)
             self._by_receiver[receiver_id].discard(sender_id)
+            receiver_views = self._receiver_views.get(receiver_id)
+
+            if receiver_views is not None:
+                receiver_views.pop(sender_id, None)
+
+                if not receiver_views:
+                    self._receiver_views.pop(receiver_id, None)
 
     def _make_cleanup_receiver(
         self, receiver_id: c.Hashable
@@ -424,6 +525,13 @@ class Signal:
 
             for receiver_id in self._by_sender.pop(sender_id, ()):
                 self._by_receiver[receiver_id].discard(sender_id)
+                receiver_views = self._receiver_views.get(receiver_id)
+
+                if receiver_views is not None:
+                    receiver_views.pop(sender_id, None)
+
+                    if not receiver_views:
+                        self._receiver_views.pop(receiver_id, None)
 
         return cleanup
 
@@ -459,6 +567,7 @@ class Signal:
         self.receivers.clear()
         self._by_sender.clear()
         self._by_receiver.clear()
+        self._receiver_views.clear()
 
 
 class NamedSignal(Signal):

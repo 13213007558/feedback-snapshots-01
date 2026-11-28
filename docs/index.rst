@@ -159,6 +159,46 @@ value``) pairs:
   [(<function receive_data at 0x...>, 'received!')]
 
 
+Receiver-specific views
+-----------------------
+
+Different receivers may be allowed to see different event fields. Pass a field
+name or container of field names to :meth:`~Signal.connect`:
+
+.. code-block:: python
+
+   import blinker
+
+   approval = blinker.Signal()
+
+   @approval.connect(view={"id", "status"})
+   def support_notification(sender, **event):
+       ...
+
+   @approval.connect(view={"id", "status", "risk"})
+   def internal_audit(sender, **event):
+       ...
+
+A callable can implement a custom view. It receives the event payload and
+returns the payload for that receiver. The input and returned payload are deep
+copied around the call, so a receiver can safely modify nested structures
+without changing the original event or affecting later dispatches:
+
+.. code-block:: python
+
+   def support_view(payload):
+       return {
+           "id": payload["id"],
+           "message": payload["message"]["text"],
+       }
+
+   approval.connect(support_notification, view=support_view)
+
+If one receiver is connected both to a specific sender and to :data:`ANY`,
+it is still called only once for that sender. The specific sender's view takes
+precedence over the ``ANY`` view; other senders use the ``ANY`` view.
+
+
 Muting signals
 --------------
 
