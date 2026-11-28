@@ -1,5 +1,10 @@
 import hashlib
 import os
+import pickle
+import struct
+import subprocess
+import sys
+from pathlib import Path
 from time import sleep
 from unittest.mock import Mock
 from unittest.mock import patch
@@ -212,3 +217,141 @@ class TestFileSystemCache(CommonTests, ClearTests, HasTests, SerializerTests):
         cache.set("expiring", "value", timeout=1)
         sleep(2)
         assert cache.has("expiring") is False
+
+
+class TestSharedDirectory:
+    """Two writers share a directory; cleanup may only claim owned records."""
+
+    @pytest.fixture
+    def shared(self, tmp_path):
+        owner = FileSystemCache(tmp_path, threshold=10)
+        other = FileSystemCache(tmp_path, threshold=0, hash_method=hashlib.sha512)
+        assert owner.set("idle", "owner value", timeout=0)
+        assert owner.set("legacy-owned", "approved legacy", mgmt_element=True)
+        assert other.set("legacy-other", "other legacy", mgmt_element=True)
+        assert other.set("retained", "retained value", timeout=0)
+        imported = tmp_path / "import.csv"
+        imported.write_bytes(b"sku,count\nA,4\n")
+        paths = {
+            "idle": owner._get_filename("idle"),
+            "legacy-owned": owner._get_filename("legacy-owned"),
+            "legacy-other": other._get_filename("legacy-other"),
+            "retained": other._get_filename("retained"),
+            "import.csv": str(imported),
+        }
+        before = {label: Path(path).read_bytes() for label, path in paths.items()}
+        return owner, other, paths, before
+
+    def test_clear_only_scans_and_removes_owned_records(self, shared):
+        owner, _, paths, _ = shared
+        candidates = {os.path.basename(path) for path in owner._list_dir()}
+        expected = {os.path.basename(paths[k]) for k in ("idle", "legacy-owned")}
+        assert candidates == expected
+        assert owner.clear()
+        removed = {label for label, path in paths.items() if not os.path.exists(path)}
+        assert removed == {"idle", "legacy-owned"}
+
+    def test_clear_keeps_import_and_other_writer_bytes(self, shared):
+        owner, _, paths, before = shared
+        assert owner.clear()
+        for label in ("import.csv", "retained", "legacy-other"):
+            assert Path(paths[label]).read_bytes() == before[label]
+
+    def test_count_only_includes_owned_data_records(self, shared):
+        owner, _, _, _ = shared
+        assert owner._file_count == 1
+        assert owner.clear()
+        assert owner._file_count == 0
+
+    def test_plan_and_report_reconcile(self, shared):
+        owner, _, paths, _ = shared
+        plan = owner.plan_cleanup("clear")
+        assert plan.as_dict()["planned"] == 2
+        report = owner.apply_cleanup(plan)
+        summary = report.as_dict()
+        assert summary["planned"] == len(plan)
+        assert summary["deleted"] == 2
+        assert summary["accounted"]
+        assert summary["count_before"] == 1
+        assert summary["count_after"] == 0
+        assert not os.path.exists(paths["idle"])
+        assert os.path.exists(paths["retained"])
+
+    def test_renewal_between_plan_and_apply_survives(self, shared):
+        owner, _, paths, _ = shared
+        plan = owner.plan_cleanup("clear")
+        assert owner.set("idle", "renewed value", timeout=0)
+        report = owner.apply_cleanup(plan)
+        assert owner.get("idle") == "renewed value"
+        assert [reason for _, reason in report.skipped] == ["renewed since plan"]
+        assert not os.path.exists(paths["legacy-owned"])
+
+    @pytest.mark.parametrize("order", [("refresh", "prune"), ("prune", "refresh")])
+    def test_sequential_process_orders(self, tmp_path, order):
+        initial = FileSystemCache(tmp_path, threshold=0)
+        assert initial.set("idle", "expired value", timeout=-10)
+        assert initial.set("renewable", "initial value", timeout=600)
+        for operation in order:
+            subprocess.run(
+                [sys.executable, "-B", __file__, operation, str(tmp_path)],
+                check=True,
+                timeout=10,
+            )
+        assert initial.get("renewable") == "renewed value"
+        assert not os.path.exists(initial._get_filename("idle"))
+        assert initial._file_count == 2
+
+
+class TestCleanupTrail:
+    """Local trail across processes: plan, delete and count must reconcile."""
+
+    def test_trail_renew_then_prune(self, tmp_path):
+        base = FileSystemCache(tmp_path, threshold=0)
+        assert base.set("idle", "expired", timeout=-10)
+        assert base.set("renewable", "initial", timeout=600)
+        assert base.set("renewable", "renewed", timeout=600)
+        plan = base.plan_cleanup("expired")
+        report = base.apply_cleanup(plan)
+        assert base.get("renewable") == "renewed"
+        assert not Path(base._get_filename("idle")).exists()
+        assert [entry.path for entry in report.deleted] == [base._get_filename("idle")]
+        assert report.as_dict()["accounted"]
+
+    def test_trail_prune_then_renew(self, tmp_path):
+        base = FileSystemCache(tmp_path, threshold=0)
+        assert base.set("idle", "expired", timeout=-10)
+        assert base.set("renewable", "initial", timeout=600)
+        base = FileSystemCache(tmp_path, threshold=1)
+        assert base.set("new", "new value", timeout=600)
+        assert base.get("renewable") == "initial"
+        assert not Path(base._get_filename("idle")).exists()
+        assert base.set("renewable", "renewed", timeout=600)
+        assert base.get("renewable") == "renewed"
+        assert base._file_count == 1
+
+    def test_legacy_record_is_readable_but_not_claimed(self, tmp_path):
+        cache = FileSystemCache(tmp_path, threshold=0)
+        key = "legacy"
+        filename = cache._get_filename(key)
+        with open(filename, "wb") as f:
+            f.write(struct.pack("I", 0))
+            pickle.dump("legacy value", f)
+        assert cache.get(key) == "legacy value"
+        assert cache.has(key)
+        assert list(cache._list_dir()) == []
+        assert cache.clear()
+        assert cache.get(key) == "legacy value"
+
+
+def _run_process_operation(operation, directory):
+    if operation == "refresh":
+        cache = FileSystemCache(directory, threshold=0)
+        assert cache.set("renewable", "renewed value", timeout=0)
+    else:
+        assert operation == "prune"
+        cache = FileSystemCache(directory, threshold=1)
+        assert cache.set("new", "new value", timeout=0)
+
+
+if __name__ == "__main__":
+    _run_process_operation(*sys.argv[1:])

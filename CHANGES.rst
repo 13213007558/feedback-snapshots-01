@@ -1,3 +1,18 @@
+Unreleased
+----------
+
+- ``FileSystemCache`` records now carry an ownership trailer. ``clear``,
+  threshold pruning and the file count only consider records written by the
+  current writer, so two caches with different ``hash_method`` values can
+  share a directory. Other files, such as imported data, are never removed
+  or counted.
+- ``FileSystemCache.plan_cleanup`` and ``FileSystemCache.apply_cleanup``
+  split cleanup into a reviewable plan and an apply step. Apply re-checks
+  each record's generation first, so a value renewed between plan and apply
+  survives. The report includes planned, deleted, skipped and failed counts
+  alongside the maintenance count before and after.
+
+
 Version 0.17.2
 --------------
 

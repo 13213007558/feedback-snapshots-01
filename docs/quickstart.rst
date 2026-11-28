@@ -60,3 +60,30 @@ The output shows the retrieved value and ``None`` for the deleted key.
    $ python quickstart.py
    my_value
    None
+
+
+Sharing a Cache Directory
+-------------------------
+
+During a migration two processes may briefly share one
+:class:`.FileSystemCache` directory. Each record written by this version
+stores the hashing namespace that produced its filename. Cleanup only
+touches records from the current namespace, and files that were not written
+by the cache, such as imported data, are never removed or counted.
+
+Use :meth:`.FileSystemCache.plan_cleanup` to inspect what would be removed,
+then :meth:`.FileSystemCache.apply_cleanup` to remove it. Applying a plan
+re-reads each record first, so a value renewed by another legitimate call
+between planning and applying survives:
+
+.. code-block:: python
+
+   cache = FileSystemCache("/srv/cache", threshold=0)
+
+   plan = cache.plan_cleanup("expired")
+   report = cache.apply_cleanup(plan)
+
+   print(plan.as_dict()["planned"], report.as_dict())
+
+The report lists planned, deleted, skipped and failed records and the
+maintenance count before and after, so the totals can be reconciled.
