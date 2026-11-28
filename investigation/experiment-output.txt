@@ -1,0 +1,85 @@
+
+========================================================================
+STEP 1  Create a healthy 2-shard FanoutCache and write 3 large values
+========================================================================
+healthy get('gamma') -> HIT len=40023
+healthy get('alpha') -> HIT len=40023
+healthy get('beta') -> HIT len=40023
+  key='alpha' shard=001 rowid=1 file=f5/02/f87a3132d05391cb08f78b156675.val size=40023
+  key='beta' shard=001 rowid=2 file=f1/9d/2782213c083c1235c945569e5d80.val size=40023
+  key='gamma' shard=000 rowid=1 file=dc/2c/c93593dafe5ac912fe08f688af43.val size=40023
+
+========================================================================
+STEP 2  Simulate post-jam state: DB rows removed, .val files left behind
+========================================================================
+All Cache rows deleted from both shards; .val files still on disk:
+    000/dc/2c/c93593dafe5ac912fe08f688af43.val
+    001/f1/9d/2782213c083c1235c945569e5d80.val
+    001/f5/02/f87a3132d05391cb08f78b156675.val
+
+========================================================================
+STEP 3  Business GET now returns empty although files persist
+========================================================================
+  get('gamma') -> '<EMPTY>'
+  get('alpha') -> '<EMPTY>'
+  get('beta') -> '<EMPTY>'
+
+========================================================================
+STEP 4  Place a FOREIGN (non-cache) file in shard001 + an external root file
+========================================================================
+foreign in shard001 : job-cache/001/audit-notes.txt
+foreign at root    : sister-app.state
+
+========================================================================
+STEP 5  READ-ONLY check(fix=False): facts it can prove, nothing mutated
+========================================================================
+  [UnknownFileWarning] unknown file: /tmp/claude-501/diskcache-orphan-exp-f36xg32c/job-cache/000/dc/2c/c93593dafe5ac912fe08f688af43.val
+  [UnknownFileWarning] unknown file: /tmp/claude-501/diskcache-orphan-exp-f36xg32c/job-cache/001/audit-notes.txt
+  [UnknownFileWarning] unknown file: /tmp/claude-501/diskcache-orphan-exp-f36xg32c/job-cache/001/f5/02/f87a3132d05391cb08f78b156675.val
+  [UnknownFileWarning] unknown file: /tmp/claude-501/diskcache-orphan-exp-f36xg32c/job-cache/001/f1/9d/2782213c083c1235c945569e5d80.val
+files identical before/after read-only check? True
+foreign files still present? True True
+after read-only check, get(gamma) -> '<EMPTY>'
+
+========================================================================
+STEP 5b  Independent re-derivation mirroring check() line-by-line
+========================================================================
+  shard 000 integrity_check='ok' rows_referencing_files=0
+      UNKNOWN (orphan / foreign): job-cache/000/dc/2c/c93593dafe5ac912fe08f688af43.val
+  shard 001 integrity_check='ok' rows_referencing_files=0
+      UNKNOWN (orphan / foreign): job-cache/001/audit-notes.txt
+      UNKNOWN (orphan / foreign): job-cache/001/f1/9d/2782213c083c1235c945569e5d80.val
+      UNKNOWN (orphan / foreign): job-cache/001/f5/02/f87a3132d05391cb08f78b156675.val
+
+========================================================================
+STEP 6  ENABLED check(fix=True): what it actually changes
+========================================================================
+files BEFORE fix:
+    000/dc/2c/c93593dafe5ac912fe08f688af43.val
+    001/f1/9d/2782213c083c1235c945569e5d80.val
+    001/f5/02/f87a3132d05391cb08f78b156675.val
+  [UnknownFileWarning] unknown file: /tmp/claude-501/diskcache-orphan-exp-f36xg32c/job-cache/000/dc/2c/c93593dafe5ac912fe08f688af43.val
+  [EmptyDirWarning] empty directory: /tmp/claude-501/diskcache-orphan-exp-f36xg32c/job-cache/000/dc/2c
+  [UnknownFileWarning] unknown file: /tmp/claude-501/diskcache-orphan-exp-f36xg32c/job-cache/001/audit-notes.txt
+  [UnknownFileWarning] unknown file: /tmp/claude-501/diskcache-orphan-exp-f36xg32c/job-cache/001/f5/02/f87a3132d05391cb08f78b156675.val
+  [UnknownFileWarning] unknown file: /tmp/claude-501/diskcache-orphan-exp-f36xg32c/job-cache/001/f1/9d/2782213c083c1235c945569e5d80.val
+  [EmptyDirWarning] empty directory: /tmp/claude-501/diskcache-orphan-exp-f36xg32c/job-cache/001/f5/02
+  [EmptyDirWarning] empty directory: /tmp/claude-501/diskcache-orphan-exp-f36xg32c/job-cache/001/f1/9d
+files AFTER fix:
+    (no .val files remain)
+foreign audit-notes.txt still present? False
+foreign sister-app.state untouched?   True
+
+========================================================================
+STEP 7  Post-fix GET and final tree
+========================================================================
+  get('gamma') -> '<EMPTY>'
+  get('alpha') -> '<EMPTY>'
+  get('beta') -> '<EMPTY>'
+
+ROOT = /tmp/claude-501/diskcache-orphan-exp-f36xg32c
+   sister-app.state
+   job-cache/000/cache.db
+   job-cache/001/cache.db
+
+EXPERIMENT_ROOT=/tmp/claude-501/diskcache-orphan-exp-f36xg32c

@@ -1,0 +1,2 @@
+# diskcache 5.6.3 (editable install in .venv), Python 3.12
+# No extra deps beyond stdlib + diskcache.
