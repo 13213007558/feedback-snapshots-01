@@ -30,6 +30,7 @@ module Sidekiq
       end
       @poller = Sidekiq::Scheduled::Poller.new(@config)
       @done = false
+      @stopped = false
     end
 
     # Start this Sidekiq instance. If an embedding process already
@@ -100,19 +101,29 @@ module Sidekiq
     end
 
     def clear_heartbeat
+      @stopped = true
       flush_stats
 
-      # Remove record from Redis since we are shutting down.
-      # Note we don't stop the heartbeat thread; if the process
-      # doesn't actually exit, it'll reappear in the Web UI.
-      redis do |conn|
-        conn.pipelined do |pipeline|
+      # Note we don't stop the heartbeat thread; if the process doesn't
+      # actually exit, it'll reappear in the Web UI.
+      remove_heartbeat
+    rescue
+      # best effort, ignore network errors
+    end
+
+    # Deleting the identity key (not just the set member) is the fence against
+    # a heartbeat which was prepared before shutdown but reached Redis after
+    # it: such a heartbeat watches the key, so its EXEC is discarded.
+    def remove_heartbeat(conn = nil)
+      remove = proc do |c|
+        c.pipelined do |pipeline|
           pipeline.srem("processes", [identity])
+          pipeline.del(identity)
           pipeline.unlink("#{identity}:work")
         end
       end
-    rescue
-      # best effort, ignore network errors
+
+      conn ? remove.call(conn) : redis(&remove)
     end
 
     def flush_stats
@@ -139,6 +150,8 @@ module Sidekiq
     end
 
     def ❤
+      return if @stopped
+
       key = identity
       fails = procd = 0
 
@@ -154,27 +167,31 @@ module Sidekiq
         curstate = Processor::WORK_STATE.dup
         curstate.transform_values! { |val| Sidekiq.dump_json(val) }
 
-        redis do |conn|
-          # work is the current set of executing jobs
-          work_key = "#{key}:work"
-          conn.multi do |transaction|
-            transaction.unlink(work_key)
-            if curstate.size > 0
-              transaction.hset(work_key, curstate)
-              transaction.expire(work_key, 60)
-            end
-          end
-        end
-
         rtt = check_rtt
 
         fails = procd = 0
         kb = memory_usage(::Process.pid)
 
-        _, exists, _, _, signal = redis { |conn|
-          conn.multi { |transaction|
+        seen_before = signal = nil
+        redis do |conn|
+          # A heartbeat prepared before shutdown can be delivered after
+          # clear_heartbeat. WATCH the process key before touching it: if
+          # shutdown's DEL lands after this point, EXEC fails and nothing is
+          # recreated. clear_heartbeat also sets @stopped, so a heartbeat
+          # which starts after shutdown does nothing.
+          return if @stopped
+
+          seen_before = conn.call("EXISTS", key)
+          result = conn.multi(watch: key) do |transaction|
+            # work is the current set of executing jobs
+            work_key = "#{key}:work"
+            transaction.unlink(work_key)
+            if curstate.size > 0
+              transaction.hset(work_key, curstate)
+              transaction.expire(work_key, 60)
+            end
+
             transaction.sadd("processes", [key])
-            transaction.exists(key)
             transaction.hset(key, "info", to_json,
               "concurrency", @config.total_concurrency,
               "busy", curstate.size,
@@ -184,11 +201,24 @@ module Sidekiq
               "rss", kb)
             transaction.expire(key, 60)
             transaction.rpop("#{key}-signals")
-          }
-        }
+          end
+          return if result.nil?
+
+          # rpop is always the last command in the transaction.
+          signal = result[-1]
+
+          # Shutdown may have started after the check above but before EXEC
+          # (for example while this heartbeat was waiting to be delivered).
+          # Such a heartbeat must not leave a process record behind, even
+          # when its WATCH happened after clear_heartbeat's DEL.
+          if @stopped
+            remove_heartbeat(conn)
+            return
+          end
+        end
 
         # first heartbeat or recovering from an outage and need to reestablish our heartbeat
-        fire_event(:heartbeat) unless exists > 0
+        fire_event(:heartbeat) unless seen_before > 0
         fire_event(:beat, oneshot: false)
 
         ::Process.kill(signal, ::Process.pid) if signal && !@embedded
