@@ -15,12 +15,25 @@ module Doorkeeper
             Doorkeeper::OpenidConnect.configuration.resource_owner_from_access_token.call(access_token)
         end
 
+        context = Claims::Context.new(response, access_token)
+
         Doorkeeper::OpenidConnect.configuration.claims.to_h.map do |name, claim|
           if claim_applies?(claim, access_token, response)
-            [name, claim.generator.call(resource_owner, access_token.scopes, access_token)]
+            [name, invoke_generator(claim.generator, resource_owner, access_token, context)]
           end
         end.compact.to_h
       end
+
+      # Existing generators take `(resource_owner, scopes, access_token)` and
+      # keep doing so: the release context is appended as a fourth argument
+      # and only passed to blocks that ask for it, so upgrading does not change
+      # behavior for blocks with a fixed arity below four.
+      def self.invoke_generator(generator, resource_owner, access_token, context)
+        args = [resource_owner, access_token.scopes, access_token]
+        args << context if generator.arity == 4 || generator.arity.negative?
+        generator.call(*args)
+      end
+      private_class_method :invoke_generator
 
       # A claim is included when the token carries one of its scopes and it is
       # configured for this response type (:id_token / :user_info).

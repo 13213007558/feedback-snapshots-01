@@ -223,6 +223,63 @@ describe Doorkeeper::OpenidConnect::IdToken do
         expect(claims[:exp]).to eq 180
       end
     end
+
+    context "with a generator that reads the release context" do
+      it "passes an ID Token release context as the fourth block argument" do
+        observed_contexts = []
+
+        Doorkeeper::OpenidConnect.configure do
+          issuer "dummy"
+
+          resource_owner_from_access_token do |access_token|
+            User.find_by(id: access_token.resource_owner_id)
+          end
+
+          subject do |resource_owner|
+            resource_owner.id
+          end
+
+          claims do
+            claim(:nickname, scope: :openid, response: %i[id_token user_info]) do |_user, _scopes, _token, context|
+              observed_contexts << context
+              context.id_token? ? "from-id-token" : "from-user-info"
+            end
+          end
+        end
+
+        expect(subject.claims[:nickname]).to eq "from-id-token"
+        expect(observed_contexts).to contain_exactly(
+          have_attributes(response: :id_token, access_token: access_token),
+        )
+        expect(observed_contexts.first).to be_id_token
+      end
+
+      it "keeps calling fixed-arity generators without the context argument" do
+        received_arguments = nil
+
+        Doorkeeper::OpenidConnect.configure do
+          issuer "dummy"
+
+          resource_owner_from_access_token do |access_token|
+            User.find_by(id: access_token.resource_owner_id)
+          end
+
+          subject do |resource_owner|
+            resource_owner.id
+          end
+
+          claims do
+            claim(:nickname, scope: :openid, response: [:id_token]) do |user, scopes, token|
+              received_arguments = [user, scopes, token]
+              user.name
+            end
+          end
+        end
+
+        expect(subject.claims[:nickname]).to eq user.name
+        expect(received_arguments).to eq [user, access_token.scopes, access_token]
+      end
+    end
   end
 
   describe "a custom id_token_class subclass" do

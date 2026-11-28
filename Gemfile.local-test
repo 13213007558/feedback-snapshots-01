@@ -1,0 +1,19 @@
+# frozen_string_literal: true
+
+# Local-only test bundle used in the offline feedback environment. The
+# canonical dependency set remains in Gemfile / the gemspec; this file is not
+# referenced by CI and only pins what the cached gem set provides.
+source "https://rubygems.org"
+
+%w[activerecord actionpack actionview railties activemodel activesupport].each do |component|
+  gem component, "~> 7.2.0"
+end
+gem "doorkeeper", "5.9.9"
+gem "jwt", "3.3.0"
+gem "sqlite3", "~> 2.10"
+gem "factory_bot", "6.6.0"
+gem "rspec-rails", "8.1.0"
+gem "bigdecimal"
+gem "drb"
+
+$LOAD_PATH.unshift File.expand_path("lib", __dir__)

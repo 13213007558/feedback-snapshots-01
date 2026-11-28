@@ -7,6 +7,10 @@ require "action_view/railtie"
 
 Bundler.require(*Rails.groups)
 
+# When the gem itself is not part of the bundle (e.g. the local offline test
+# bundle), its lib directory is already on the load path via boot.rb.
+require "doorkeeper/openid_connect" unless defined?(Doorkeeper::OpenidConnect)
+
 module Dummy
   class Application < Rails::Application
     # Settings in config/environments/* take precedence over those specified here.
