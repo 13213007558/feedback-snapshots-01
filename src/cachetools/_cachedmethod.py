@@ -15,6 +15,8 @@ import types
 
 from ._decorator import (
     _BasicMixin,
+    _ConditionBudgetInfoMixin,
+    _ConditionBudgetMixin,
     _ConditionInfoMixin,
     _ConditionMixin,
     _InfoMixin,
@@ -27,13 +29,16 @@ from ._descriptor import _MethodDescriptor
 class _WrapperBase:
     """Wrapper base class providing the public cache attributes as properties."""
 
-    def __init__(self, obj, descriptor, method, cache, key, lock=None, cond=None):
+    def __init__(
+        self, obj, descriptor, method, cache, key, lock=None, cond=None, budget=None
+    ):
         functools.update_wrapper(self, method)
         self.__obj = obj
         self.__descriptor = descriptor
         self.__cache = cache
         self.__lock = lock if lock is not None else self.__none
         self.__cond = cond if cond is not None else self.__none
+        self.__budget = budget if budget is not None else self.__none
         self.cache_key = functools.partial(key, obj)
 
     def __reduce__(self):
@@ -58,6 +63,10 @@ class _WrapperBase:
     @property
     def cache_condition(self):
         return self.__cond(self.__obj)
+
+    @property
+    def cache_budget(self):
+        return self.__budget(self.__obj)
 
     @staticmethod
     def __none(_):
@@ -100,8 +109,36 @@ class _ConditionInfoWrapper(_WrapperBase, _ConditionInfoMixin):
         _ConditionInfoMixin.__init__(self, types.MethodType(method, obj), info)
 
 
-def _wrapper(method, cache, key, lock=None, cond=None, info=None):
-    if info is not None:
+class _ConditionBudgetWrapper(_WrapperBase, _ConditionBudgetMixin):
+    def __init__(self, obj, descriptor, method, cache, key, lock, cond, budget):
+        _WrapperBase.__init__(
+            self, obj, descriptor, method, cache, key, lock, cond, budget
+        )
+        _ConditionBudgetMixin.__init__(self, types.MethodType(method, obj))
+
+
+class _ConditionBudgetInfoWrapper(_WrapperBase, _ConditionBudgetInfoMixin):
+    def __init__(self, obj, descriptor, method, cache, key, lock, cond, info, budget):
+        _WrapperBase.__init__(
+            self, obj, descriptor, method, cache, key, lock, cond, budget
+        )
+        _ConditionBudgetInfoMixin.__init__(self, types.MethodType(method, obj), info)
+
+
+def _wrapper(method, cache, key, lock=None, cond=None, info=None, budget=None):
+    if budget is not None:
+        # budget requires a condition, checked by the public decorators
+        if lock is None:
+            lock = cond
+        if info is not None:
+            wrapper = lambda obj, descriptor: _ConditionBudgetInfoWrapper(
+                obj, descriptor, method, cache, key, lock, cond, info, budget
+            )
+        else:
+            wrapper = lambda obj, descriptor: _ConditionBudgetWrapper(
+                obj, descriptor, method, cache, key, lock, cond, budget
+            )
+    elif info is not None:
         if cond is not None and lock is not None:
             wrapper = lambda obj, descriptor: _ConditionInfoWrapper(
                 obj, descriptor, method, cache, key, lock, cond, info

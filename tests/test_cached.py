@@ -128,6 +128,72 @@ class DecoratorTestMixin(SimplifiedTestCaseProtocol):
         self.assertEqual(cond.wait_count, 0)
         self.assertEqual(cond.notify_count, 2)
 
+    def test_decorator_cond_budget(self):
+        cache = self.cache(2)
+        lock = cond = CountedCondition()
+        budget = cachetools.Budget(1, 1)
+        wrapper = cachetools.cached(cache, condition=cond, budget=budget)(self.func)
+
+        self.assertEqual(len(cache), 0)
+        self.assertEqual(wrapper(0), 0)
+        self.assertEqual(lock.count, 3)
+        self.assertEqual(cond.wait_count, 0)
+        self.assertEqual(cond.notify_count, 1)
+        self.assertEqual(wrapper(1), 1)
+        self.assertEqual(lock.count, 6)
+        self.assertEqual(cond.wait_count, 0)
+        self.assertEqual(cond.notify_count, 2)
+        self.assertEqual(wrapper(1), 1)
+        self.assertEqual(lock.count, 7)
+        self.assertEqual(cond.wait_count, 0)
+        self.assertEqual(cond.notify_count, 2)
+
+    def test_decorator_lock_cond_budget(self):
+        cache = self.cache(2)
+        lock = CountedLock()
+        cond = CountedCondition()
+        budget = cachetools.Budget(1, 1)
+        wrapper = cachetools.cached(cache, lock=lock, condition=cond, budget=budget)(
+            self.func
+        )
+
+        self.assertEqual(len(cache), 0)
+        self.assertEqual(wrapper(0), 0)
+        self.assertEqual(lock.count, 3)
+        self.assertEqual(cond.wait_count, 0)
+        self.assertEqual(cond.notify_count, 1)
+        self.assertEqual(wrapper(1), 1)
+        self.assertEqual(lock.count, 6)
+        self.assertEqual(cond.wait_count, 0)
+        self.assertEqual(cond.notify_count, 2)
+        self.assertEqual(wrapper(1), 1)
+        self.assertEqual(lock.count, 7)
+        self.assertEqual(cond.wait_count, 0)
+        self.assertEqual(cond.notify_count, 2)
+
+    def test_decorator_cond_budget_error(self):
+        cache = self.cache(2)
+        lock = cond = CountedCondition()
+        budget = cachetools.Budget(1, 1)
+        wrapper = cachetools.cached(cache, condition=cond, budget=budget)(
+            self.error_func
+        )
+
+        with self.assertRaises(ValueError):
+            wrapper(0)
+        self.assertEqual(len(cache), 0)
+        self.assertEqual(lock.count, 2)
+        self.assertEqual(cond.wait_count, 0)
+        self.assertEqual(cond.notify_count, 1)
+
+        # verify pending set is cleaned up, otherwise this might deadlock
+        with self.assertRaises(ValueError):
+            wrapper(0)
+        self.assertEqual(len(cache), 0)
+        self.assertEqual(lock.count, 4)
+        self.assertEqual(cond.wait_count, 0)
+        self.assertEqual(cond.notify_count, 2)
+
     def test_decorator_cond_error(self):
         cache = self.cache(2)
         lock = cond = CountedCondition()
@@ -196,6 +262,7 @@ class DecoratorTestMixin(SimplifiedTestCaseProtocol):
         self.assertIs(wrapper.cache_key, cachetools.keys.hashkey)
         self.assertIs(wrapper.cache_lock, None)
         self.assertIs(wrapper.cache_condition, None)
+        self.assertIs(wrapper.cache_budget, None)
         self.assertFalse(hasattr(wrapper, "cache_info"))
 
     def test_decorator_attributes_lock(self):
@@ -207,6 +274,7 @@ class DecoratorTestMixin(SimplifiedTestCaseProtocol):
         self.assertIs(wrapper.cache_key, cachetools.keys.hashkey)
         self.assertIs(wrapper.cache_lock, lock)
         self.assertIs(wrapper.cache_condition, None)
+        self.assertIs(wrapper.cache_budget, None)
         self.assertFalse(hasattr(wrapper, "cache_info"))
 
     def test_decorator_attributes_cond(self):
@@ -218,6 +286,20 @@ class DecoratorTestMixin(SimplifiedTestCaseProtocol):
         self.assertIs(wrapper.cache_key, cachetools.keys.hashkey)
         self.assertIs(wrapper.cache_lock, lock)
         self.assertIs(wrapper.cache_condition, cond)
+        self.assertIs(wrapper.cache_budget, None)
+        self.assertFalse(hasattr(wrapper, "cache_info"))
+
+    def test_decorator_attributes_cond_budget(self):
+        cache = self.cache(2)
+        lock = cond = CountedCondition()
+        budget = cachetools.Budget(1, 1)
+        wrapper = cachetools.cached(cache, condition=cond, budget=budget)(self.func)
+
+        self.assertIs(wrapper.cache, cache)
+        self.assertIs(wrapper.cache_key, cachetools.keys.hashkey)
+        self.assertIs(wrapper.cache_lock, lock)
+        self.assertIs(wrapper.cache_condition, cond)
+        self.assertIs(wrapper.cache_budget, budget)
         self.assertFalse(hasattr(wrapper, "cache_info"))
 
     def test_decorator_repr(self):
@@ -248,6 +330,18 @@ class DecoratorTestMixin(SimplifiedTestCaseProtocol):
         cache = self.cache(2)
         lock = cond = CountedCondition()
         wrapper = cachetools.cached(cache, condition=cond)(self.func)
+        self.assertEqual(wrapper(0), 0)
+        self.assertEqual(len(cache), 1)
+        self.assertEqual(lock.count, 3)
+        wrapper.cache_clear()
+        self.assertEqual(len(cache), 0)
+        self.assertEqual(lock.count, 4)
+
+    def test_decorator_clear_cond_budget(self):
+        cache = self.cache(2)
+        lock = cond = CountedCondition()
+        budget = cachetools.Budget(1, 1)
+        wrapper = cachetools.cached(cache, condition=cond, budget=budget)(self.func)
         self.assertEqual(wrapper(0), 0)
         self.assertEqual(len(cache), 1)
         self.assertEqual(lock.count, 3)
@@ -349,6 +443,32 @@ class CacheWrapperTest(unittest.TestCase, DecoratorTestMixin):
         self.assertEqual(wrapper.cache_info(), (0, 0, 2, 0))
         self.assertEqual(lock.count, 13)
 
+    def test_decorator_cond_budget_info(self):
+        cache = self.cache(2)
+        lock = cond = CountedCondition()
+        budget = cachetools.Budget(1, 1)
+        wrapper = cachetools.cached(cache, condition=cond, info=True, budget=budget)(
+            self.func
+        )
+        self.assertEqual(wrapper.cache_info(), (0, 0, 2, 0))
+        self.assertEqual(lock.count, 1)
+        self.assertEqual(wrapper(0), 0)
+        self.assertEqual(lock.count, 4)
+        self.assertEqual(cond.wait_count, 0)
+        self.assertEqual(cond.notify_count, 1)
+        self.assertEqual(wrapper.cache_info(), (0, 1, 2, 1))
+        self.assertEqual(lock.count, 5)
+        self.assertEqual(wrapper(1), 1)
+        self.assertEqual(lock.count, 8)
+        self.assertEqual(cond.wait_count, 0)
+        self.assertEqual(cond.notify_count, 2)
+        self.assertEqual(wrapper.cache_info(), (0, 2, 2, 2))
+        self.assertEqual(wrapper(0), 0)
+        self.assertEqual(wrapper.cache_info(), (1, 2, 2, 2))
+        wrapper.cache_clear()
+        self.assertEqual(len(cache), 0)
+        self.assertEqual(wrapper.cache_info(), (0, 0, 2, 0))
+
     def test_stacked_decorators(self):
         inner_cache = self.cache(2)
         outer_cache = self.cache(2)
@@ -418,6 +538,34 @@ class CacheWrapperTest(unittest.TestCase, DecoratorTestMixin):
         cache = self.cache(0)
         lock = cond = CountedCondition()
         wrapper = cachetools.cached(cache, condition=cond, info=True)(self.func)
+
+        self.assertEqual(len(cache), 0)
+        self.assertEqual(wrapper.cache_info(), (0, 0, 0, 0))
+        self.assertEqual(lock.count, 1)
+        self.assertEqual(wrapper(0), 0)
+        self.assertEqual(len(cache), 0)
+        self.assertEqual(lock.count, 4)
+        self.assertEqual(wrapper.cache_info(), (0, 1, 0, 0))
+        self.assertEqual(lock.count, 5)
+
+    def test_zero_size_cache_decorator_cond_budget(self):
+        cache = self.cache(0)
+        lock = cond = CountedCondition()
+        budget = cachetools.Budget(1, 1)
+        wrapper = cachetools.cached(cache, condition=cond, budget=budget)(self.func)
+
+        self.assertEqual(len(cache), 0)
+        self.assertEqual(wrapper(0), 0)
+        self.assertEqual(len(cache), 0)
+        self.assertEqual(lock.count, 3)
+
+    def test_zero_size_cache_decorator_cond_budget_info(self):
+        cache = self.cache(0)
+        lock = cond = CountedCondition()
+        budget = cachetools.Budget(1, 1)
+        wrapper = cachetools.cached(cache, condition=cond, info=True, budget=budget)(
+            self.func
+        )
 
         self.assertEqual(len(cache), 0)
         self.assertEqual(wrapper.cache_info(), (0, 0, 0, 0))
@@ -597,6 +745,39 @@ class InvalidCacheTest(unittest.TestCase):
             wrapper.cache_info()
         wrapper.cache_clear()
         self.assertEqual(cache.data, {})
+
+
+class BudgetTest(unittest.TestCase):
+    def test_computes(self):
+        with self.assertRaisesRegex(ValueError, "computes"):
+            cachetools.Budget(0, 1)
+
+    def test_waits(self):
+        with self.assertRaisesRegex(ValueError, "waits"):
+            cachetools.Budget(1, -1)
+
+    def test_compute_exceeded(self):
+        budget = cachetools.Budget(1, 0)
+        with budget.compute():
+            with self.assertRaisesRegex(cachetools.BudgetExceeded, "computation"):
+                with budget.compute():
+                    pass
+        # the slot is returned when the computation is done
+        with budget.compute():
+            pass
+
+    def test_wait_exceeded(self):
+        budget = cachetools.Budget(1, 0)
+        with self.assertRaisesRegex(cachetools.BudgetExceeded, "waiter"):
+            with budget.wait():
+                pass
+
+    def test_decorator_without_condition(self):
+        # a budget is only supported in combination with a condition
+        with self.assertRaisesRegex(TypeError, "condition"):
+            cachetools.cached({}, budget=cachetools.Budget(1, 1))
+        with self.assertRaisesRegex(TypeError, "condition"):
+            cachetools.cached({}, budget=cachetools.Budget(1, 1), info=True)
 
 
 class PickleTest(unittest.TestCase):

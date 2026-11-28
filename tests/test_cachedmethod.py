@@ -1,12 +1,15 @@
 import unittest
 from collections.abc import Callable
 
-from cachetools import Cache, cachedmethod, keys
+from cachetools import Budget, Cache, cachedmethod, keys
 
 from . import CountedCondition, CountedLock, SimplifiedTestCaseProtocol
 
 
 class Cached:
+    # a class attribute, so pickling instances does not include it
+    budget = Budget(1, 1)
+
     def __init__(self, cache, count=0):
         self.cache = cache
         self.count = count
@@ -63,6 +66,32 @@ class Cached:
         info=True,
     )
     def get_lock_cond_info(self, value):
+        return self.__get(value)
+
+    @cachedmethod(
+        lambda self: self.cache,
+        condition=lambda self: self.cond,
+        budget=lambda self: self.budget,
+    )
+    def get_cond_budget(self, value):
+        return self.__get(value)
+
+    @cachedmethod(
+        lambda self: self.cache,
+        condition=lambda self: self.cond,
+        info=True,
+        budget=lambda self: self.budget,
+    )
+    def get_cond_budget_info(self, value):
+        return self.__get(value)
+
+    @cachedmethod(
+        lambda self: self.cache,
+        lock=lambda self: self.lock,
+        condition=lambda self: self.cond,
+        budget=lambda self: self.budget,
+    )
+    def get_lock_cond_budget(self, value):
         return self.__get(value)
 
     @cachedmethod(lambda self: self.cache, condition=lambda self: self.cond)
@@ -349,6 +378,69 @@ class MethodDecoratorTestMixin(SimplifiedTestCaseProtocol):
         self.assertEqual(cached.get_lock_cond_info(0), 0)
         self.assertEqual(cached.get_lock_cond_info.cache_info(), (0, 1, maxsize, 1))
 
+    def test_decorator_cond_budget(self):
+        cached = Cached(self.cache(2))
+
+        self.assertEqual(cached.get_cond_budget(0), 0)
+        self.assertEqual(cached.cond.count, 3)
+        self.assertEqual(cached.cond.wait_count, 0)
+        self.assertEqual(cached.cond.notify_count, 1)
+        self.assertEqual(cached.get_cond_budget(1), 1)
+        self.assertEqual(cached.cond.count, 6)
+        self.assertEqual(cached.cond.wait_count, 0)
+        self.assertEqual(cached.cond.notify_count, 2)
+        self.assertEqual(cached.get_cond_budget(1), 1)
+        self.assertEqual(cached.cond.count, 7)
+        self.assertEqual(cached.cond.wait_count, 0)
+        self.assertEqual(cached.cond.notify_count, 2)
+
+        cached.cache.clear()
+        self.assertEqual(cached.get_cond_budget(1), 2)
+        self.assertEqual(cached.cond.count, 10)
+        self.assertEqual(cached.cond.wait_count, 0)
+        self.assertEqual(cached.cond.notify_count, 3)
+
+    def test_decorator_lock_cond_budget(self):
+        cached = Cached(self.cache(2))
+
+        self.assertEqual(cached.get_lock_cond_budget(0), 0)
+        self.assertEqual(cached.lock.count, 3)
+        self.assertEqual(cached.cond.wait_count, 0)
+        self.assertEqual(cached.cond.notify_count, 1)
+        self.assertEqual(cached.get_lock_cond_budget(1), 1)
+        self.assertEqual(cached.lock.count, 6)
+        self.assertEqual(cached.cond.wait_count, 0)
+        self.assertEqual(cached.cond.notify_count, 2)
+        self.assertEqual(cached.get_lock_cond_budget(1), 1)
+        self.assertEqual(cached.lock.count, 7)
+        self.assertEqual(cached.cond.wait_count, 0)
+        self.assertEqual(cached.cond.notify_count, 2)
+
+    def test_decorator_cond_budget_info(self):
+        cache = self.cache(2)
+        cached = Cached(cache)
+        wrapper = cached.get_cond_budget_info
+
+        maxsize = cache.maxsize if isinstance(cache, Cache) else None
+
+        self.assertEqual(wrapper.cache_info(), (0, 0, maxsize, 0))
+        self.assertEqual(cached.cond.count, 1)
+        self.assertEqual(wrapper(0), 0)
+        self.assertEqual(cached.cond.count, 4)
+        self.assertEqual(cached.cond.wait_count, 0)
+        self.assertEqual(cached.cond.notify_count, 1)
+        self.assertEqual(wrapper.cache_info(), (0, 1, maxsize, 1))
+        self.assertEqual(cached.cond.count, 5)
+        self.assertEqual(wrapper(0), 0)
+        self.assertEqual(cached.cond.count, 6)
+        self.assertEqual(wrapper.cache_info(), (1, 1, maxsize, 1))
+        self.assertEqual(cached.cond.count, 7)
+        wrapper.cache_clear()
+        self.assertEqual(cached.cond.count, 8)
+        self.assertEqual(len(cache), 0)
+        self.assertEqual(wrapper.cache_info(), (0, 0, maxsize, 0))
+        self.assertEqual(cached.cond.count, 9)
+
     def test_decorator_cond_error(self):
         cached = Cached(self.cache(2))
 
@@ -410,18 +502,21 @@ class MethodDecoratorTestMixin(SimplifiedTestCaseProtocol):
         self.assertEqual(cached.get.cache_key(42), keys.methodkey(cached, 42))
         self.assertIs(cached.get.cache_lock, None)
         self.assertIs(cached.get.cache_condition, None)
+        self.assertIs(cached.get.cache_budget, None)
         self.assertFalse(hasattr(cached.get, "cache_info"))
 
         self.assertIs(cached.get_lock.cache, cache)
         self.assertEqual(cached.get_lock.cache_key(42), keys.methodkey(cached, 42))
         self.assertIs(cached.get_lock.cache_lock, cached.lock)
         self.assertIs(cached.get_lock.cache_condition, None)
+        self.assertIs(cached.get_lock.cache_budget, None)
         self.assertFalse(hasattr(cached.get_lock, "cache_info"))
 
         self.assertIs(cached.get_cond.cache, cache)
         self.assertEqual(cached.get_cond.cache_key(42), keys.methodkey(cached, 42))
         self.assertIs(cached.get_cond.cache_lock, cached.cond)
         self.assertIs(cached.get_cond.cache_condition, cached.cond)
+        self.assertIs(cached.get_cond.cache_budget, None)
         self.assertFalse(hasattr(cached.get_cond, "cache_info"))
 
         self.assertIs(cached.get_lock_cond_info.cache, cache)
@@ -430,7 +525,17 @@ class MethodDecoratorTestMixin(SimplifiedTestCaseProtocol):
         )
         self.assertIs(cached.get_lock_cond_info.cache_lock, cached.lock)
         self.assertIs(cached.get_lock_cond_info.cache_condition, cached.cond)
+        self.assertIs(cached.get_lock_cond_info.cache_budget, None)
         self.assertTrue(hasattr(cached.get_lock_cond_info, "cache_info"))
+
+        self.assertIs(cached.get_cond_budget.cache, cache)
+        self.assertEqual(
+            cached.get_cond_budget.cache_key(42), keys.methodkey(cached, 42)
+        )
+        self.assertIs(cached.get_cond_budget.cache_lock, cached.cond)
+        self.assertIs(cached.get_cond_budget.cache_condition, cached.cond)
+        self.assertIs(cached.get_cond_budget.cache_budget, cached.budget)
+        self.assertFalse(hasattr(cached.get_cond_budget, "cache_info"))
 
     def test_decorator_repr(self):
         cached = Cached(self.cache(2))
@@ -1008,6 +1113,12 @@ class NoneMethodTest(unittest.TestCase):
                 cachedmethod(cache)  # type: ignore
             with self.assertRaisesRegex(TypeError, "callable"):
                 cachedmethod(cache, info=True)  # type: ignore
+
+    def test_budget_without_condition(self):
+        # a budget is only supported in combination with a condition
+        budget = Budget(1, 1)
+        with self.assertRaisesRegex(TypeError, "condition"):
+            cachedmethod(lambda self: self.cache, budget=lambda self: budget)
 
     def test_none_info(self):
         cached = Cached(None)

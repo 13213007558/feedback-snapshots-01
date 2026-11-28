@@ -16,6 +16,8 @@ from typing import (
 )
 
 __all__: Final = (
+    "Budget",
+    "BudgetExceeded",
     "Cache",
     "CacheInfo",
     "FIFOCache",
@@ -145,6 +147,13 @@ class CacheInfo(NamedTuple):
     maxsize: float | None
     currsize: float
 
+class BudgetExceeded(Exception): ...
+
+class Budget:
+    def __init__(self, computes: int, waits: int) -> None: ...
+    def compute(self) -> AbstractContextManager[Any]: ...
+    def wait(self) -> AbstractContextManager[Any]: ...
+
 @type_check_only
 class _AbstractCondition(AbstractContextManager[Any], Protocol):
     def wait(self, timeout: float | None = None) -> bool: ...
@@ -164,6 +173,7 @@ class _cached_wrapper(Generic[_P, _R]):
     cache_key: Callable[..., Any] = ...
     cache_lock: AbstractContextManager[Any] | None = None
     cache_condition: _AbstractCondition | None = None
+    cache_budget: Budget | None = None
     @overload  # class access, e.g. Cls.method
     def __get__(
         self, obj: None, objtype: type | None = None
@@ -209,6 +219,7 @@ def cached(
     condition: _AbstractCondition | None = None,
     *,
     info: Literal[True],
+    budget: Budget | None = None,
 ) -> Callable[[Callable[_P, _R]], _cached_wrapper_info[_P, _R]]: ...
 @overload
 def cached(
@@ -217,6 +228,7 @@ def cached(
     lock: AbstractContextManager[Any] | None = None,
     condition: _AbstractCondition | None = None,
     info: Literal[False] = ...,
+    budget: Budget | None = None,
 ) -> Callable[[Callable[_P, _R]], _cached_wrapper[_P, _R]]: ...
 @overload
 def cached(
@@ -225,6 +237,7 @@ def cached(
     lock: AbstractContextManager[Any] | None,
     condition: _AbstractCondition | None,
     info: Literal[True],
+    budget: Budget | None,
 ) -> Callable[[Callable[_P, _R]], _cached_wrapper_info[_P, _R]]: ...
 
 @type_check_only
@@ -253,6 +266,7 @@ class _cachedmethod_wrapper(Generic[_P, _R]):
     cache_key: Callable[..., Any] = ...
     cache_lock: AbstractContextManager[Any] | None = None
     cache_condition: _AbstractCondition | None = None
+    cache_budget: Budget | None = None
     def __set_name__(self, owner: type, name: str) -> None: ...
     @overload
     def __get__(
@@ -285,6 +299,7 @@ def cachedmethod(
     condition: Callable[[Any], _AbstractCondition] | None = None,
     *,
     info: Literal[True],
+    budget: Callable[[Any], Budget] | None = None,
 ) -> Callable[
     [Callable[Concatenate[Any, _P], _R]], _cachedmethod_wrapper_info[_P, _R]
 ]: ...
@@ -295,6 +310,7 @@ def cachedmethod(
     lock: Callable[[Any], AbstractContextManager[Any]] | None = None,
     condition: Callable[[Any], _AbstractCondition] | None = None,
     info: Literal[False] = ...,
+    budget: Callable[[Any], Budget] | None = None,
 ) -> Callable[[Callable[Concatenate[Any, _P], _R]], _cachedmethod_wrapper[_P, _R]]: ...
 @overload
 def cachedmethod(
@@ -303,6 +319,7 @@ def cachedmethod(
     lock: Callable[[Any], AbstractContextManager[Any]] | None,
     condition: Callable[[Any], _AbstractCondition] | None,
     info: Literal[True],
+    budget: Callable[[Any], Budget] | None,
 ) -> Callable[
     [Callable[Concatenate[Any, _P], _R]], _cachedmethod_wrapper_info[_P, _R]
 ]: ...

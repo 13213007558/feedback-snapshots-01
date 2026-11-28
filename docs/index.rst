@@ -317,7 +317,7 @@ often called with the same arguments:
    >>> fib(42)
    267914296
 
-.. decorator:: cached(cache, key=cachetools.keys.hashkey, lock=None, condition=None, info=False)
+.. decorator:: cached(cache, key=cachetools.keys.hashkey, lock=None, condition=None, info=False, budget=None)
 
    Decorator to wrap a function with a memoizing callable that saves
    results in a cache.
@@ -383,11 +383,23 @@ often called with the same arguments:
       e.g. ``condition=threading.Condition(lock)``; an unrelated
       :class:`threading.Condition` will raise :exc:`RuntimeError`.
 
-   The decorator's `cache`, `key`, `lock` and `condition` parameters
-   are also available as :attr:`cache`, :attr:`cache_key`,
-   :attr:`cache_lock` and :attr:`cache_condition` attributes of the
-   memoizing wrapper function.  These can be used for clearing the
-   cache or invalidating individual cache items, for example.
+   If `budget` is not :const:`None`, it must specify a :class:`Budget`
+   instance, and `condition` must not be :const:`None`.  The budget
+   separately limits the number of concurrent computations of the
+   wrapped function and the number of threads waiting for a pending
+   call to finish.  Since waiting threads do not hold a computation
+   slot, a single crowded cache key cannot stall computations for
+   other keys.  A call that cannot be served within the budget is
+   rejected with a :exc:`BudgetExceeded` exception.  If `budget` is
+   :const:`None`, concurrent calls are merged without limits, as
+   described above.
+
+   The decorator's `cache`, `key`, `lock`, `condition` and `budget`
+   parameters are also available as :attr:`cache`, :attr:`cache_key`,
+   :attr:`cache_lock`, :attr:`cache_condition` and
+   :attr:`cache_budget` attributes of the memoizing wrapper function.
+   These can be used for clearing the cache or invalidating
+   individual cache items, for example.
 
    .. testcode::
 
@@ -557,16 +569,16 @@ often called with the same arguments:
       supported, and now raises a :exc:`TypeError`.
 
 
-.. decorator:: cachedmethod(cache, key=cachetools.keys.methodkey, lock=None, condition=None, info=False)
+.. decorator:: cachedmethod(cache, key=cachetools.keys.methodkey, lock=None, condition=None, info=False, budget=None)
 
    Decorator to wrap an instance method with a memoizing callable that
    saves results in a cache.
 
    The main difference between this and the :func:`cached` function
-   decorator is that `cache`, `lock` and `condition` are not objects
-   but functions.  These will be called with `self` as their sole
-   argument to retrieve the cache, lock and condition objects for the
-   respective instance.
+   decorator is that `cache`, `lock`, `condition` and `budget` are not
+   objects but functions.  These will be called with `self` as their
+   sole argument to retrieve the cache, lock, condition and budget
+   objects for the respective instance.
 
    .. note::
 
@@ -578,12 +590,12 @@ often called with the same arguments:
       must be associated with a lock returned by `lock(self)`.
 
    Similarly to the :func:`cached` function decorator, the `cache`,
-   `key`, `lock` and `condition` parameters are also available as
-   :attr:`cache`, :attr:`cache_key`, :attr:`cache_lock` and
-   :attr:`cache_condition` attributes of the wrapped instance method.
-   A :meth:`cache_clear()` function will also be provided, as well as
-   an optional :meth:`cache_info()` function reporting per-instance
-   cache statistics.
+   `key`, `lock`, `condition` and `budget` parameters are also
+   available as :attr:`cache`, :attr:`cache_key`, :attr:`cache_lock`,
+   :attr:`cache_condition` and :attr:`cache_budget` attributes of the
+   wrapped instance method.  A :meth:`cache_clear()` function will
+   also be provided, as well as an optional :meth:`cache_info()`
+   function reporting per-instance cache statistics.
 
    Also, mostly for efficiency, this decorator requires that the
    :attr:`__dict__` attribute on each instance be a mutable mapping.
@@ -751,6 +763,30 @@ often called with the same arguments:
       :class:`CacheInfo` is now part of the public API.  Cache objects
       that are not :class:`Cache` instances must support :func:`len`
       when used with `info=True`.
+
+.. autoclass:: Budget(computes, waits)
+
+   A budget of concurrent computations and queued waiters for use
+   with the `budget` parameter of the :func:`cached` and
+   :func:`cachedmethod` decorators.
+
+   At most `computes` computations of a wrapped function may run
+   concurrently, and at most `waits` threads may queue for a pending
+   computation to finish.  The two limits are independent, so queued
+   waiters do not reduce the number of computations that may be
+   started.  A call that cannot be served within the budget is
+   rejected with a :exc:`BudgetExceeded` exception.
+
+   .. automethod:: compute
+
+   .. automethod:: wait
+
+.. autoexception:: BudgetExceeded
+
+   Exception raised when a :class:`Budget`'s computation or waiter
+   limit is exceeded.  The budget slot held by a computation is
+   returned even if the computation raises an exception, so a failed
+   call cannot permanently exhaust the budget.
 
 
 *****************************************************************

@@ -99,6 +99,45 @@ class _ConditionMixin:
             self.cache.clear()
 
 
+class _ConditionBudgetMixin:
+    def __init__(self, func):
+        self.__func = func
+        self.__pending = set()
+
+    def __call__(self, /, *args, **kwargs):
+        cache = self.cache
+        key = self.cache_key(*args, **kwargs)
+        lock = self.cache_lock
+        cond = self.cache_condition
+        budget = self.cache_budget
+
+        with lock:
+            while key in self.__pending:
+                with budget.wait():
+                    cond.wait()
+            try:
+                return cache[key]
+            except KeyError:
+                self.__pending.add(key)
+        try:
+            with budget.compute():
+                val = self.__func(*args, **kwargs)
+                with lock:
+                    try:
+                        cache[key] = val
+                    except ValueError:
+                        pass  # value too large
+                    return val
+        finally:
+            with lock:
+                self.__pending.remove(key)
+                cond.notify_all()
+
+    def cache_clear(self):
+        with self.cache_lock:
+            self.cache.clear()
+
+
 class _InfoMixin:
     def __init__(self, func, info):
         self.__func = func
@@ -199,6 +238,55 @@ class _ConditionInfoMixin:
                 except ValueError:
                     pass  # value too large
                 return val
+        finally:
+            with lock:
+                self.__pending.remove(key)
+                cond.notify_all()
+
+    def cache_clear(self):
+        with self.cache_lock:
+            self.cache.clear()
+            self.__hits = self.__misses = 0
+
+    def cache_info(self):
+        with self.cache_lock:
+            return self.__info(self.cache, self.__hits, self.__misses)
+
+
+class _ConditionBudgetInfoMixin:
+    def __init__(self, func, info):
+        self.__func = func
+        self.__info = info
+        self.__hits = self.__misses = 0
+        self.__pending = set()
+
+    def __call__(self, /, *args, **kwargs):
+        cache = self.cache
+        key = self.cache_key(*args, **kwargs)
+        lock = self.cache_lock
+        cond = self.cache_condition
+        budget = self.cache_budget
+
+        with lock:
+            while key in self.__pending:
+                with budget.wait():
+                    cond.wait()
+            try:
+                result = cache[key]
+                self.__hits += 1
+                return result
+            except KeyError:
+                self.__pending.add(key)
+                self.__misses += 1
+        try:
+            with budget.compute():
+                val = self.__func(*args, **kwargs)
+                with lock:
+                    try:
+                        cache[key] = val
+                    except ValueError:
+                        pass  # value too large
+                    return val
         finally:
             with lock:
                 self.__pending.remove(key)

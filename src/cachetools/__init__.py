@@ -1,6 +1,8 @@
 """Extensible memoizing collections and decorators."""
 
 __all__ = (
+    "Budget",
+    "BudgetExceeded",
     "Cache",
     "CacheInfo",
     "FIFOCache",
@@ -20,6 +22,7 @@ import collections.abc
 import functools
 import heapq
 import random
+import threading
 import time
 
 from . import keys
@@ -857,7 +860,47 @@ class CacheInfo(collections.namedtuple("CacheInfo", "hits misses maxsize currsiz
             return cls(hits, misses, None, len(cache))
 
 
-def cached(cache, key=keys.hashkey, lock=None, condition=None, info=False):
+class BudgetExceeded(Exception):
+    """Exception raised when a computation or waiter budget is exceeded."""
+
+
+class Budget:
+    """Budget of concurrent computations and queued waiters."""
+
+    def __init__(self, computes, waits):
+        if computes < 1:
+            raise ValueError("computes must be positive")
+        if waits < 0:
+            raise ValueError("waits must be non-negative")
+        self.__computes = threading.BoundedSemaphore(computes)
+        self.__waits = threading.BoundedSemaphore(waits)
+
+    def compute(self):
+        """Return a context manager guarding a single computation."""
+        return _BudgetSlot(self.__computes, "computation")
+
+    def wait(self):
+        """Return a context manager guarding a single queued waiter."""
+        return _BudgetSlot(self.__waits, "waiter")
+
+
+class _BudgetSlot:
+    """Context manager holding one slot of a budget's semaphore."""
+
+    def __init__(self, semaphore, slot):
+        self.__semaphore = semaphore
+        self.__slot = slot
+
+    def __enter__(self):
+        if not self.__semaphore.acquire(blocking=False):
+            raise BudgetExceeded(f"{self.__slot} budget exceeded")
+        return self
+
+    def __exit__(self, *exc):
+        self.__semaphore.release()
+
+
+def cached(cache, key=keys.hashkey, lock=None, condition=None, info=False, budget=None):
     """Decorator to wrap a function with a memoizing callable that saves
     results in a cache.
 
@@ -866,15 +909,19 @@ def cached(cache, key=keys.hashkey, lock=None, condition=None, info=False):
 
     if cache is None:  # unsupported since v8.0.0
         raise TypeError("cache must not be None")
+    if budget is not None and condition is None:
+        raise TypeError("budget requires a condition")
 
     def decorator(func):
         make_info = CacheInfo._make_info if info else None
-        return _wrapper(func, cache, key, lock, condition, make_info)
+        return _wrapper(func, cache, key, lock, condition, make_info, budget)
 
     return decorator
 
 
-def cachedmethod(cache, key=keys.methodkey, lock=None, condition=None, info=False):
+def cachedmethod(
+    cache, key=keys.methodkey, lock=None, condition=None, info=False, budget=None
+):
     """Decorator to wrap a method with a memoizing callable that saves
     results in a cache.
 
@@ -883,9 +930,11 @@ def cachedmethod(cache, key=keys.methodkey, lock=None, condition=None, info=Fals
 
     if not callable(cache):
         raise TypeError("cache must be callable")
+    if budget is not None and condition is None:
+        raise TypeError("budget requires a condition")
 
     def decorator(method):
         make_info = CacheInfo._make_info if info else None
-        return _wrapper(method, cache, key, lock, condition, make_info)
+        return _wrapper(method, cache, key, lock, condition, make_info, budget)
 
     return decorator

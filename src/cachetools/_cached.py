@@ -15,6 +15,8 @@ import types
 
 from ._decorator import (
     _BasicMixin,
+    _ConditionBudgetInfoMixin,
+    _ConditionBudgetMixin,
     _ConditionInfoMixin,
     _ConditionMixin,
     _InfoMixin,
@@ -26,7 +28,7 @@ from ._decorator import (
 class _WrapperBase:
     """Wrapper base class providing the public cache attributes."""
 
-    def __init__(self, func, cache, key, lock=None, cond=None):
+    def __init__(self, func, cache, key, lock=None, cond=None, budget=None):
         # Update first, so func.__dict__ cannot override wrapper state,
         # e.g. when stacking decorators.
         functools.update_wrapper(self, func)
@@ -34,6 +36,7 @@ class _WrapperBase:
         self.cache_key = key
         self.cache_lock = lock
         self.cache_condition = cond
+        self.cache_budget = budget
 
     # descriptor, copy and pickle support as for functools.lru_cache (C version)
     def __get__(self, obj, objtype=None):
@@ -88,8 +91,30 @@ class _ConditionInfoWrapper(_WrapperBase, _ConditionInfoMixin):
         _ConditionInfoMixin.__init__(self, func, info)
 
 
-def _wrapper(func, cache, key, lock=None, cond=None, info=None):
-    if info is not None:
+class _ConditionBudgetWrapper(_WrapperBase, _ConditionBudgetMixin):
+    def __init__(self, func, cache, key, lock, cond, budget):
+        _WrapperBase.__init__(self, func, cache, key, lock, cond, budget)
+        _ConditionBudgetMixin.__init__(self, func)
+
+
+class _ConditionBudgetInfoWrapper(_WrapperBase, _ConditionBudgetInfoMixin):
+    def __init__(self, func, cache, key, lock, cond, info, budget):
+        _WrapperBase.__init__(self, func, cache, key, lock, cond, budget)
+        _ConditionBudgetInfoMixin.__init__(self, func, info)
+
+
+def _wrapper(func, cache, key, lock=None, cond=None, info=None, budget=None):
+    if budget is not None:
+        # budget requires a condition, checked by the public decorators
+        if lock is None:
+            lock = cond
+        if info is not None:
+            wrapper = _ConditionBudgetInfoWrapper(
+                func, cache, key, lock, cond, info, budget
+            )
+        else:
+            wrapper = _ConditionBudgetWrapper(func, cache, key, lock, cond, budget)
+    elif info is not None:
         if cond is not None and lock is not None:
             wrapper = _ConditionInfoWrapper(func, cache, key, lock, cond, info)
         elif cond is not None:
