@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import asyncio
 import collections.abc as c
 import gc
 import sys
+import threading
 import typing as t
 
 import pytest
@@ -498,3 +500,213 @@ def test_int_sender() -> None:
     assert count == 1
     sig.send(int("123456789"))  # Force different instance with same value.
     assert count == 2
+
+
+def test_receiver_view_limits_fields() -> None:
+    sentinel = Sentinel()
+    sig = blinker.Signal()
+    sender = object()
+    audit = sentinel.make_receiver("audit")
+    support = sentinel.make_receiver("support")
+
+    sig.connect(audit, sender=sender, weak=False, view={"status", "risk"})
+    sig.connect(support, sender=sender, weak=False, view={"status"})
+    sig.send(sender, status="pending", risk="internal", note="secret")
+
+    records = {key: kw for key, _, kw in sentinel}
+    assert records["audit"] == {"status": "pending", "risk": "internal"}
+    assert records["support"] == {"status": "pending"}
+
+
+def test_receiver_view_accepts_string_and_callable() -> None:
+    sentinel = Sentinel()
+    sig = blinker.Signal()
+    sender = object()
+
+    single = sentinel.make_receiver("single")
+
+    def view(sender: t.Any, **payload: t.Any) -> dict[str, t.Any]:
+        return {"summary": payload["status"].upper()}
+
+    derived = sentinel.make_receiver("derived")
+
+    sig.connect(single, sender=sender, weak=False, view="status")
+    sig.connect(derived, sender=sender, weak=False, view=view)
+    sig.send(sender, status="pending", risk="internal")
+
+    records = {key: kw for key, _, kw in sentinel}
+    assert records["single"] == {"status": "pending"}
+    assert records["derived"] == {"summary": "PENDING"}
+
+
+def test_receiver_view_specific_sender_wins_but_calls_once() -> None:
+    sig = blinker.Signal()
+    internal = object()
+    calls: list[tuple[t.Any, dict[str, t.Any]]] = []
+
+    def support(sender: t.Any, **payload: t.Any) -> None:
+        calls.append((sender, payload))
+
+    sig.connect(support, weak=False, view={"status"})
+    sig.connect(support, sender=internal, weak=False, view={"status", "message"})
+
+    sig.send(internal, status="pending", message="internal")
+    assert calls == [(internal, {"status": "pending", "message": "internal"})]
+
+    del calls[:]
+    other = object()
+    sig.send(other, status="pending", message="internal")
+    assert calls == [(other, {"status": "pending"})]
+
+
+def test_receiver_view_none_sees_all_fields() -> None:
+    sentinel = Sentinel()
+    sig = blinker.Signal()
+    receiver = sentinel.make_receiver("full")
+    sig.connect(receiver, weak=False, view=None)
+    sig.send(None, status="pending", risk="internal")
+
+    assert sentinel[0][2] == {"status": "pending", "risk": "internal"}
+
+
+def test_receiver_view_does_not_share_mutable_payload() -> None:
+    sig = blinker.Signal()
+    internal = object()
+    event = {"status": "pending", "message": {"notes": ["original"]}}
+    seen: list[t.Any] = []
+
+    def audit(sender: t.Any, **payload: t.Any) -> None:
+        payload["message"]["notes"].append("audit edit")
+
+    def notify(sender: t.Any, **payload: t.Any) -> t.Any:
+        seen.append(payload)
+        return sender, payload["status"], list(payload["message"]["notes"])
+
+    sig.connect(audit, sender=internal, weak=False, view=None)
+    sig.connect(notify, sender=internal, weak=False, view={"status", "message"})
+
+    sig.send(internal, **event)
+
+    assert event["message"]["notes"] == ["original"]
+    assert seen[0]["message"]["notes"] == ["original"]
+
+    seen.clear()
+    sig.send(internal, **event)
+    assert event["message"]["notes"] == ["original"]
+    assert seen[0]["message"]["notes"] == ["original"]
+
+
+async def test_receiver_view_send_async_isolates_and_pauses() -> None:
+    sig = blinker.Signal()
+    internal = object()
+    event = {"status": "pending", "message": {"notes": ["original"]}}
+    seen: list[t.Any] = []
+
+    async def audit(sender: t.Any, **payload: t.Any) -> None:
+        await asyncio.sleep(0)
+        payload["message"]["notes"].append("audit edit")
+
+    async def notify(sender: t.Any, **payload: t.Any) -> t.Any:
+        await asyncio.sleep(0)
+        seen.append(payload)
+        return payload["status"], list(payload["message"]["notes"])
+
+    sig.connect(audit, sender=internal, weak=False, view=None)
+    sig.connect(notify, sender=internal, weak=False, view={"status", "message"})
+
+    await sig.send_async(internal, **event)
+
+    assert event["message"]["notes"] == ["original"]
+    assert seen[0]["message"]["notes"] == ["original"]
+
+
+def test_receiver_view_send_waits_for_paused_receiver() -> None:
+    sig = blinker.Signal()
+    internal = object()
+    event = {"status": "pending", "message": {"notes": ["original"]}}
+    started = threading.Event()
+    release = threading.Event()
+    seen: list[t.Any] = []
+
+    def paused(sender: t.Any, **payload: t.Any) -> None:
+        started.set()
+        release.wait()
+        payload["message"]["notes"].append("paused edit")
+
+    def notify(sender: t.Any, **payload: t.Any) -> t.Any:
+        seen.append(payload)
+        return payload["status"], list(payload["message"]["notes"])
+
+    sig.connect(paused, sender=internal, weak=False, view=None)
+    sig.connect(notify, sender=internal, weak=False, view={"status", "message"})
+
+    worker = threading.Thread(target=sig.send, args=(internal,), kwargs=event)
+    worker.start()
+
+    try:
+        assert started.wait(5)
+        assert not notify_done(seen)
+        assert event["message"]["notes"] == ["original"]
+    finally:
+        release.set()
+        worker.join(5)
+
+    assert not worker.is_alive()
+    assert event["message"]["notes"] == ["original"]
+    assert seen[0]["message"]["notes"] == ["original"]
+
+
+def notify_done(seen: list[t.Any]) -> bool:
+    return bool(seen)
+
+
+def test_receiver_view_cleared_on_disconnect() -> None:
+    sig = blinker.Signal()
+    sender = object()
+    seen: list[dict[str, t.Any]] = []
+
+    def receiver(sender: t.Any, **payload: t.Any) -> None:
+        seen.append(payload)
+
+    sig.connect(receiver, sender=sender, weak=False, view={"status"})
+    assert sig._receiver_views
+
+    sig.disconnect(receiver, sender=sender)
+    assert not sig._receiver_views
+
+    sig.send(sender, status="pending")
+    assert not seen
+
+
+def test_receiver_view_cleared_with_weak_sender() -> None:
+    class Sender:
+        pass
+
+    sig = blinker.Signal()
+    sender = Sender()
+
+    def receiver(sender: t.Any, **payload: t.Any) -> None:
+        pass
+
+    sig.connect(receiver, sender=sender, weak=False, view={"status"})
+    assert sig._receiver_views
+
+    del sender
+    collect_acyclic_refs()
+    assert not sig._receiver_views
+
+
+def test_connected_to_uses_view() -> None:
+    sig = blinker.Signal()
+    sender = object()
+    seen: list[dict[str, t.Any]] = []
+
+    def receiver(sender: t.Any, **payload: t.Any) -> None:
+        seen.append(payload)
+
+    with sig.connected_to(receiver, sender=sender, view={"status"}):
+        sig.send(sender, status="pending", risk="internal")
+
+    assert seen == [{"status": "pending"}]
+    assert not sig.receivers
+    assert not sig._receiver_views

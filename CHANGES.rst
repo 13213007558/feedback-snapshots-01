@@ -3,6 +3,14 @@ Version 1.10.0
 
 Unreleased
 
+-   Add a ``view`` argument to ``Signal.connect``, ``connect_via``, and
+    ``connected_to`` to restrict the payload fields a receiver may see.
+    A view can be an iterable of field names or a callable. When a receiver is
+    connected to both a specific sender and ``ANY``, it is still called only
+    once and the specific sender's view is used. Each receiver gets its own
+    copy of the payload, so it cannot mutate the sender's event or the payload
+    of another receiver or later dispatch.
+
 
 Version 1.9.0
 -------------

@@ -134,7 +134,6 @@ This function has been subscribed to ``ready`` but only when sent by
 
 Sending and Receiving Data Through Signals
 ------------------------------------------
-
 Additional keyword arguments can be passed to :meth:`~Signal.send`.
 These will in turn be passed to the connected functions:
 
@@ -157,6 +156,62 @@ value``) pairs:
 
   >>> result
   [(<function receive_data at 0x...>, 'received!')]
+
+
+Receiver-specific views
+-----------------------
+
+A receiver can be limited to the fields it is allowed to see with the
+``view`` argument. This is useful when one event is delivered to several
+audiences that may only see part of the payload. ``view`` accepts an iterable
+of keyword argument names, or a callable that receives the sender and the full
+payload and returns the mapping to pass on.
+
+.. code-block:: python
+
+   from blinker import Signal
+
+   approval = Signal()
+   sender = object()
+   seen = {}
+
+   def audit(sender, **payload):
+       seen["audit"] = payload
+
+   def support(sender, **payload):
+       seen["support"] = payload
+
+   approval.connect(audit, sender=sender, view={"status", "risk"})
+   approval.connect(support, sender=sender, view={"status"})
+   approval.send(sender, status="pending", risk="internal", note="secret")
+
+   assert seen["audit"] == {"status": "pending", "risk": "internal"}
+   assert seen["support"] == {"status": "pending"}
+
+When a receiver is connected both to a specific sender and to
+``Signal.ANY``, it is still called only once for that sender, and the view
+configured for the specific sender is used. A ``view`` of ``None`` gives the
+receiver the full payload.
+
+Each receiver gets its own copy of the payload's built-in containers, so a
+receiver that mutates a nested value cannot change the event the sender
+passed in, the payload seen by another receiver, or the payload of a later
+dispatch.
+
+.. code-block:: python
+
+   from blinker import Signal
+
+   signal = Signal()
+   event = {"status": "pending", "message": {"notes": ["original"]}}
+
+   def receiver(sender, **payload):
+       payload["message"]["notes"].append("edited")
+
+   signal.connect(receiver, view={"status", "message"})
+   signal.send(None, **event)
+
+   assert event["message"]["notes"] == ["original"]
 
 
 Muting signals
