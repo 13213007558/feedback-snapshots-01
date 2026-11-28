@@ -60,3 +60,41 @@ The output shows the retrieved value and ``None`` for the deleted key.
    $ python quickstart.py
    my_value
    None
+
+Reading Evidence for File Batch Reads
+-------------------------------------
+
+:class:`.FileSystemCache` can store ``None`` as an ordinary value, so a
+batch read that returns ``None`` does not by itself say whether the entry
+was a stored null, expired, missing, unreadable, or failed to
+deserialize. The opt-in evidence mode answers that question from the file
+version that was actually read::
+
+   from cachelib import FileSystemCache
+
+   cache = FileSystemCache("cache", threshold=0)
+   cache.set("account", None)
+   cache.set("token", "value")
+
+   result = cache.get_many("account", "token", "gone", with_evidence=True)
+
+   # The list is still the legacy result, in the requested order.
+   print(result)                 # [None, 'value', None]
+   print(result.evidence[0].category)  # "null"
+   print(result.evidence[2].category)  # "missing"
+
+   # A value-free projection safe to paste into a ticket.
+   for row in result.ticket():
+       print(row)
+
+Each :class:`.ReadEvidence` record carries a position, a category
+(``value``, ``null``, ``expired``, ``missing``, ``unreadable``, or
+``deserialize_error``), the expiration and check time, and version clues
+taken from the open file descriptor. A concurrent atomic replacement of
+the path does not change those clues.
+
+``ticket()`` keeps only the position, a SHA-256 key tag, the category,
+the check time, the expiration, and version clues. It omits the key and
+the stored value; the size and modification time are metadata about the
+file, not a digest of its contents.
+

@@ -23,14 +23,49 @@ class BaseSerializer:
         except (pickle.PickleError, pickle.PicklingError) as e:
             self._warn(e)
 
+    def _decode(self, f: _t.BinaryIO) -> _t.Any:
+        return pickle.load(f)
+
     def load(self, f: _t.BinaryIO) -> _t.Any:
         try:
-            data = pickle.load(f)
+            data = self._decode(f)
         except pickle.PickleError as e:
             self._warn(e)
             return None
         else:
             return data
+
+    def load_with_status(self, f: _t.BinaryIO) -> tuple[_t.Any, Exception | None]:
+        """Load a value without hiding a deserialization failure.
+
+        Returns ``(value, error)``.  ``error`` is ``None`` when loading
+        succeeded, including when the stored value is ``None``.  The
+        regular :meth:`load` keeps its historical behaviour of returning
+        ``None`` for both cases.
+
+        Subclasses that override :meth:`load` may also override this
+        method or :meth:`_decode` to report status for a custom format.
+        If only :meth:`load` is overridden, it is called directly; an
+        exception it raises is reported, while a returned ``None`` is
+        treated as a stored null.  :meth:`load` itself keeps returning
+        ``None`` for both a stored null and a decode failure.
+        """
+        if (
+            type(self)._decode is BaseSerializer._decode
+            and type(self).load is not BaseSerializer.load
+        ):
+            try:
+                return self.load(f), None
+            except Exception as e:
+                return None, e
+        return self._decode_with_status(f)
+
+    def _decode_with_status(self, f: _t.BinaryIO) -> tuple[_t.Any, Exception | None]:
+        try:
+            return self._decode(f), None
+        except Exception as e:
+            self._warn(e)
+            return None, e
 
     """BaseSerializer.loads and BaseSerializer.dumps
     work on top of pickle.loads and pickle.dumps. Dumping/loading
@@ -106,9 +141,12 @@ class JSONSerializer(BaseSerializer):
         except (TypeError, ValueError) as e:
             self._warn(e)
 
+    def _decode(self, f: _t.IO[bytes], *args: _t.Any, **kwargs: _t.Any) -> _t.Any:
+        return json.loads(f.read(), *args, **kwargs)
+
     def load(self, f: _t.IO[bytes], *args: _t.Any, **kwargs: _t.Any) -> _t.Any:
         try:
-            data = json.loads(f.read(), *args, **kwargs)
+            data = self._decode(f, *args, **kwargs)
         except (TypeError, ValueError) as e:
             self._warn(e)
             return None

@@ -1,10 +1,13 @@
 backend
 backends
 callables
+deserialization
+deserialize
 dynamodb
 init
 memcached
 memcache
+metadata
 mongodb
 quickstart
 redis

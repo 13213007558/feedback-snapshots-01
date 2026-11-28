@@ -1,3 +1,20 @@
+Version 0.18.0
+--------------
+
+Unreleased
+
+- Add ``FileSystemCache.get_many_with_evidence()`` and the
+  ``get_many(..., with_evidence=True)`` opt-in. The legacy batch read is
+  unchanged. Evidence mode distinguishes a stored ``None`` from an expired
+  entry, a missing file, an unreadable file, and a deserialization failure.
+  Version clues are captured from the open descriptor that produced the
+  value, so a concurrent atomic replacement cannot change the record.
+  ``BatchReadResult.ticket()`` returns a key-tagged, value-free projection
+  suitable for a support ticket.
+- Add the ``time_func`` parameter to ``FileSystemCache`` so expiration
+  checks can run against a controlled clock.
+
+
 Version 0.17.2
 --------------
 
