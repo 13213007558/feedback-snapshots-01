@@ -3,6 +3,8 @@
 
 from collections.abc import Sequence, MutableSequence, Iterable
 from copy import deepcopy
+import os
+import tempfile
 from io import BufferedIOBase
 from struct import pack
 from typing import BinaryIO, Any, cast
@@ -18,7 +20,12 @@ from pydicom.dataelem import (
 )
 from pydicom.dataset import Dataset, validate_file_meta, FileMetaDataset
 from pydicom.errors import BytesLengthException
-from pydicom.filebase import DicomFile, DicomBytesIO, DicomIO, WriteableBuffer
+from pydicom.filebase import (
+    DicomBytesIO,
+    DicomFileLike,
+    DicomIO,
+    WriteableBuffer,
+)
 from pydicom.fileutil import (
     path_from_pathlike,
     PathType,
@@ -28,6 +35,7 @@ from pydicom.fileutil import (
 )
 from pydicom.misc import warn_and_log
 from pydicom.multival import MultiValue
+from pydicom.security import ReleaseApproval, level_for_write
 from pydicom.tag import (
     Tag,
     BaseTag,
@@ -1142,6 +1150,7 @@ def dcmwrite(
     enforce_file_format: bool = False,
     force_encoding: bool = False,
     overwrite: bool = True,
+    approval: ReleaseApproval | None = None,
     **kwargs: Any,
 ) -> None:
     """Write `dataset` to `filename`, which can be a path, a file-like or a
@@ -1150,6 +1159,24 @@ def dcmwrite(
     .. versionchanged:: 3.0
 
         Added the `enforce_file_format` and `overwrite` keyword arguments.
+
+    .. versionchanged:: 3.1
+
+        Added the `approval` keyword argument, and path destinations are now
+        written via a temporary file that replaces the destination on success.
+
+    When `filename` is a path the encoded dataset is written to a temporary
+    file in the same directory which then replaces `filename`. If encoding
+    fails partway through, the temporary file is removed and any existing file
+    at `filename` is left untouched, so a failed delivery never leaves a
+    partial file at the delivery path. File-like and buffer destinations are
+    written directly.
+
+    If `dataset` has a :mod:`recorded classification level<pydicom.security>`
+    then the level encoded in the file is kept consistent with the dataset's
+    record. Use `approval` to encode a derived object at a different level
+    than the dataset has recorded; without an approval the recorded level is
+    written unchanged.
 
     .. deprecated:: 3.0
 
@@ -1281,6 +1308,11 @@ def dcmwrite(
         If ``False`` and `filename` is a :class:`str` or PathLike, then raise a
         :class:`FileExistsError` if a file already exists with the given filename
         (default ``True``).
+    approval : pydicom.security.ReleaseApproval, optional
+        An application approval to write `dataset` at a different
+        classification level than it has recorded. Without an approval the
+        recorded level is written unchanged. An approval registered with
+        :func:`~pydicom.security.approve_release` is used if this isn't given.
 
     Raises
     ------
@@ -1420,16 +1452,45 @@ def dcmwrite(
         if "PixelData" in dataset:
             dataset["PixelData"].is_undefined_length = tsyntax.is_compressed
 
-    caller_owns_file = True
-    # Open file if not already a file object
     filename = path_from_pathlike(filename)
     if isinstance(filename, str):
-        # A path-like to be written to
-        file_mode = "xb" if not overwrite else "wb"
-        fp: DicomIO = DicomFile(filename, file_mode)
-        # caller provided a file name; we own the file handle
-        caller_owns_file = False
-    elif isinstance(filename, DicomIO):
+        if not overwrite and os.path.exists(filename):
+            raise FileExistsError(f"File exists: '{os.fspath(filename)}'")
+
+        if _atomic_write_target(filename) is not None:
+            # Use a temporary file in the destination directory so a failed
+            #   write never leaves a partial delivery file
+            _write_to_path(
+                filename,
+                preamble,
+                file_meta,
+                tsyntax,
+                encoding,
+                dataset,
+                approval,
+                enforce_file_format,
+            )
+            return
+
+        # A destination that isn't a regular file (such as a FIFO or a device)
+        #   is written to directly, as before
+        fp = DicomFileLike(open(filename, "wb"))
+        try:
+            _write_to_buffer(
+                fp,
+                preamble,
+                file_meta,
+                tsyntax,
+                encoding,
+                dataset,
+                approval,
+                enforce_file_format,
+            )
+        finally:
+            fp.close()
+        return
+
+    if isinstance(filename, DicomIO):
         # A wrapped writeable buffer, don't wrap it again
         fp = filename
     else:
@@ -1442,42 +1503,161 @@ def dcmwrite(
                 f"but got {type(filename).__name__}"
             ) from exc
 
-    # Set the encoding of the buffer/file-like
+    _write_to_buffer(
+        fp,
+        preamble,
+        file_meta,
+        tsyntax,
+        encoding,
+        dataset,
+        approval,
+        enforce_file_format,
+    )
+
+
+def _write_encoded(
+    fp: DicomIO,
+    preamble: bytes | None,
+    file_meta: FileMetaDataset,
+    tsyntax: UID | None,
+    encoding: tuple[bool, bool],
+    dataset: Dataset,
+    enforce_file_format: bool,
+) -> None:
+    """Encode `dataset` and write it to the open `fp`."""
     fp.is_implicit_VR, fp.is_little_endian = encoding
 
+    if preamble:
+        # Write the 'DICM' prefix if and only if we write the preamble
+        fp.write(preamble)
+        fp.write(b"DICM")
+
+    if file_meta:  # May be empty
+        write_file_meta_info(fp, file_meta, enforce_standard=enforce_file_format)
+
+    if tsyntax in DeflatedTransferSyntaxes:
+        # See PS3.5 sections A.5, A.7 and A.12
+        # When writing, the entire dataset following the file meta data
+        #   is encoded normally, then "deflate" compression applied
+        buffer = DicomBytesIO()
+        buffer.is_implicit_VR, buffer.is_little_endian = encoding
+        with dataset:  # catch exceptions
+            write_dataset(buffer, dataset)
+
+        # Compress the encoded data and write to file
+        compressor = zlib.compressobj(wbits=-zlib.MAX_WBITS)
+        deflated = bytearray(compressor.compress(buffer.getvalue()))
+        deflated += compressor.flush()
+        fp.write(deflated)
+        if len(deflated) % 2:
+            fp.write(b"\x00")
+
+    else:
+        with dataset:  # catch exceptions
+            write_dataset(fp, dataset)
+
+
+def _write_to_buffer(
+    fp: DicomIO,
+    preamble: bytes | None,
+    file_meta: FileMetaDataset,
+    tsyntax: UID | None,
+    encoding: tuple[bool, bool],
+    dataset: Dataset,
+    approval: ReleaseApproval | None,
+    enforce_file_format: bool,
+) -> None:
+    """Write to an already-open buffer, keeping the level record consistent."""
+    with level_for_write(dataset, approval):
+        _write_encoded(
+            fp, preamble, file_meta, tsyntax, encoding, dataset, enforce_file_format
+        )
+
+
+def _atomic_write_target(filename: str) -> str | None:
+    """Return the path an atomic write should replace, or ``None``.
+
+    Returns ``None`` for destinations that aren't regular files (such as a
+    FIFO or a device), which must be written to directly. A symlink to a
+    regular file is resolved so the link itself is preserved; a dangling
+    symlink is written through rather than replaced.
+    """
+    if os.path.islink(filename):
+        resolved = os.path.realpath(filename)
+        if not os.path.exists(resolved):
+            return None
+        filename = resolved
+
+    if os.path.exists(filename) and not os.path.isfile(filename):
+        return None
+
+    return filename
+
+
+def _default_file_mode() -> int:
+    """Return the mode a normally created file would get under the umask."""
+    umask = os.umask(0)
+    os.umask(umask)
+
+    return 0o666 & ~umask
+
+
+def _write_to_path(
+    filename: str,
+    preamble: bytes | None,
+    file_meta: FileMetaDataset,
+    tsyntax: UID | None,
+    encoding: tuple[bool, bool],
+    dataset: Dataset,
+    approval: ReleaseApproval | None,
+    enforce_file_format: bool,
+) -> None:
+    """Write to `filename` via a temporary file, replacing it on success.
+
+    The temporary file is created in the destination directory (so the final
+    replace is on the same filesystem) and is removed if encoding fails. The
+    destination is only replaced after the complete dataset has been written
+    and flushed, so readers never observe a partial file.
+    """
+    filename = _atomic_write_target(filename) or filename
+    directory = os.path.dirname(os.path.abspath(filename)) or os.curdir
+
+    # Preserve the destination's permission bits when replacing an existing
+    #   file; a new file gets the process default (as a normal open() would).
     try:
-        if preamble:
-            # Write the 'DICM' prefix if and only if we write the preamble
-            fp.write(preamble)
-            fp.write(b"DICM")
+        mode = os.stat(filename).st_mode & 0o7777
+    except OSError:
+        # mkstemp() creates the temporary file 0o600, so a new destination
+        #   gets the normal file mode rather than the restrictive one
+        mode = _default_file_mode()
 
-        if file_meta:  # May be empty
-            write_file_meta_info(fp, file_meta, enforce_standard=enforce_file_format)
+    fd, tmp_name = tempfile.mkstemp(
+        dir=directory, prefix=f".{os.path.basename(filename)}.", suffix=".tmp"
+    )
+    try:
+        with os.fdopen(fd, "wb") as raw:
+            fp = DicomFileLike(raw)
+            with level_for_write(dataset, approval):
+                _write_encoded(
+                    fp,
+                    preamble,
+                    file_meta,
+                    tsyntax,
+                    encoding,
+                    dataset,
+                    enforce_file_format,
+                )
+            raw.flush()
+            os.fsync(raw.fileno())
 
-        if tsyntax in DeflatedTransferSyntaxes:
-            # See PS3.5 sections A.5, A.7 and A.12
-            # When writing, the entire dataset following the file meta data
-            #   is encoded normally, then "deflate" compression applied
-            buffer = DicomBytesIO()
-            buffer.is_implicit_VR, buffer.is_little_endian = encoding
-            with dataset:  # catch exceptions
-                write_dataset(buffer, dataset)
-
-            # Compress the encoded data and write to file
-            compressor = zlib.compressobj(wbits=-zlib.MAX_WBITS)
-            deflated = bytearray(compressor.compress(buffer.getvalue()))
-            deflated += compressor.flush()
-            fp.write(deflated)
-            if len(deflated) % 2:
-                fp.write(b"\x00")
-
-        else:
-            with dataset:  # catch exceptions
-                write_dataset(fp, dataset)
-
-    finally:
-        if not caller_owns_file:
-            fp.close()
+        os.chmod(tmp_name, mode)
+        os.replace(tmp_name, filename)
+    except BaseException:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
 
 
 # Map each VR to a function which can write it

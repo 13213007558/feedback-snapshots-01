@@ -28,6 +28,7 @@ from pydicom.fileutil import (
     _unpack_tag,
 )
 from pydicom.misc import size_in_bytes, warn_and_log
+from pydicom.security import LEVEL_TAG, get_level_record
 from pydicom.sequence import Sequence
 from pydicom.tag import (
     ItemTag,
@@ -1011,6 +1012,12 @@ def read_partial(
     )
     # save the originally read transfer syntax properties in the dataset
     ds.set_original_encoding(is_implicit_VR, is_little_endian, dataset._character_set)
+
+    # Capture the classification record as read so later in-place changes to
+    #   the SOP Instance UID can be distinguished from the input's UID
+    if LEVEL_TAG in ds:
+        get_level_record(ds)
+
     return ds
 
 

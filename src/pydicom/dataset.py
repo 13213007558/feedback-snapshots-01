@@ -76,6 +76,7 @@ from pydicom.pixels.utils import (
     set_pixel_data,
 )
 from pydicom.tag import Tag, BaseTag, TagType, TAG_PIXREP
+from pydicom.security import ReleaseApproval
 from pydicom.uid import PYDICOM_IMPLEMENTATION_UID, UID
 from pydicom.valuerep import VR as VR_, AMBIGUOUS_VR
 from pydicom.waveforms import numpy_handler as wave_handler
@@ -1921,12 +1922,17 @@ class Dataset:  # noqa: PLW1641
         jls_error: int | None = None,
         j2k_cr: list[float] | None = None,
         j2k_psnr: list[float] | None = None,
+        approval: "ReleaseApproval | None" = None,
         **kwargs: Any,
     ) -> None:
         """Compress uncompressed pixel data and update `ds` in-place with the
         resulting :dcm:`encapsulated<part05/sect_A.4.html>` codestream.
 
         .. versionadded:: 2.2
+
+        .. versionchanged:: 3.1
+
+            Added the `approval` keyword parameter.
 
         The dataset `ds` must already have the following
         :dcm:`Image Pixel<part03/sect_C.7.6.3.html>` module elements present
@@ -2052,6 +2058,11 @@ class Dataset:  # noqa: PLW1641
             in increasing value from left to right. For example, to use 2
             quality layers with PSNR of 80 and 300 then `j2k_psnr` should be
             ``[80, 300]``. Cannot be used with `j2k_cr`.
+        approval : pydicom.security.ReleaseApproval, optional
+            An application approval to assign the derived object a lower
+            classification level than the input's. Without an approval the
+            input's :mod:`recorded level<pydicom.security>` is carried over
+            unchanged.
         **kwargs
             Optional keyword parameters for the encoding plugin may also be
             present. See the :doc:`encoding plugins options
@@ -2067,6 +2078,7 @@ class Dataset:  # noqa: PLW1641
             jls_error=jls_error,
             j2k_cr=j2k_cr,
             j2k_psnr=j2k_psnr,
+            approval=approval,
             **kwargs,
         )
 
@@ -2077,10 +2089,15 @@ class Dataset:  # noqa: PLW1641
         as_rgb: bool = True,
         generate_instance_uid: None | bool = None,
         decoding_plugin: str = "",
+        approval: "ReleaseApproval | None" = None,
         **kwargs: Any,
     ) -> None:
         """Perform an in-place decompression of a dataset with a compressed *Transfer
         Syntax UID*.
+
+        .. versionchanged:: 3.1
+
+            Added the `approval` keyword parameter.
 
         .. warning::
 
@@ -2139,6 +2156,11 @@ class Dataset:  # noqa: PLW1641
             * If using the deprecated :mod:`~pydicom.pixel_data_handlers` backend
               supported plugins are: ``'gdcm'``, ``'pillow'``, ``'jpeg_ls'``,
               ``'rle'``, ``'numpy'`` and ``'pylibjpeg'``.
+        approval : pydicom.security.ReleaseApproval, optional
+            An application approval to assign the derived object a lower
+            classification level than the input's. Without an approval the
+            input's :mod:`recorded level<pydicom.security>` is carried over
+            unchanged.
         kwargs : dict[str, Any], optional
             :mod:`~pydicom.pixels` **backend only.** Optional keyword parameters
             for the decoding plugin may also be present. See the :doc:`decoding
@@ -2163,6 +2185,7 @@ class Dataset:  # noqa: PLW1641
             self,
             as_rgb=as_rgb,
             generate_instance_uid=generate_instance_uid,
+            approval=approval,
             **opts,
         )
 
@@ -2596,12 +2619,17 @@ class Dataset:  # noqa: PLW1641
         little_endian: bool | None = None,
         enforce_file_format: bool = False,
         overwrite: bool = True,
+        approval: ReleaseApproval | None = None,
         **kwargs: Any,
     ) -> None:
         """Encode the current :class:`Dataset` and write it to `filename`.
 
         See the documentation for :func:`~pydicom.filewriter.dcmwrite` for
         more detailed information.
+
+        If `filename` is a path, the dataset is written to a temporary file
+        that replaces the destination only after the complete dataset has been
+        written, so a failed write leaves no partial file at the delivery path.
 
         .. warning::
 
@@ -2667,6 +2695,11 @@ class Dataset:  # noqa: PLW1641
             If ``False`` and `filename` is a :class:`str` or PathLike, then raise a
             :class:`FileExistsError` if a file already exists with the given filename
             (default ``True``).
+        approval : pydicom.security.ReleaseApproval, optional
+            An application approval to write the object at a different
+            classification level than the dataset has recorded. Without an
+            approval the recorded level is written unchanged. See
+            :mod:`pydicom.security`.
 
         See Also
         --------
@@ -2709,6 +2742,7 @@ class Dataset:  # noqa: PLW1641
             little_endian=little_endian,
             enforce_file_format=enforce_file_format,
             overwrite=overwrite,
+            approval=approval,
             **kwargs,
         )
 
@@ -2881,6 +2915,7 @@ class Dataset:  # noqa: PLW1641
         bits_stored: int,
         *,
         generate_instance_uid: bool = True,
+        approval: "ReleaseApproval | None" = None,
     ) -> None:
         """Use an :class:`~numpy.ndarray` to set the *Pixel Data* and related
         Image Pixel module elements.
@@ -2939,6 +2974,11 @@ class Dataset:  # noqa: PLW1641
         generate_instance_uid : bool, optional
             If ``True`` (default) then add or update the (0008,0018) *SOP Instance
             UID* element with a value generated using :func:`~pydicom.uid.generate_uid`.
+        approval : pydicom.security.ReleaseApproval, optional
+            An application approval to assign the derived object a lower
+            classification level than the input's. Without an approval the
+            input's :mod:`recorded level<pydicom.security>` is carried over
+            unchanged.
 
         Raises
         ------
@@ -2951,6 +2991,7 @@ class Dataset:  # noqa: PLW1641
             photometric_interpretation,
             bits_stored,
             generate_instance_uid=generate_instance_uid,
+            approval=approval,
         )
 
     def _set_pixel_representation(self, elem: DataElement) -> None:

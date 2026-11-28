@@ -31,6 +31,7 @@ This API reference guide details the functions, modules and objects included in
    misc
    overlays
    pixels
+   security
    sr
    waveforms
    uid

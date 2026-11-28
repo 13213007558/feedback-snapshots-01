@@ -19,6 +19,7 @@ User Guide
    base_element
    private_data_elements
    writing_files
+   data_classification
 
 .. toctree::
    :maxdepth: 2

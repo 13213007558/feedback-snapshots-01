@@ -102,6 +102,18 @@ Fixes
 
 Enhancements
 ------------
+* Added :mod:`pydicom.security` for recording a data classification level on a
+  dataset and carrying it through pixel data compression, decompression and
+  reformatting. A derived object keeps the input's level unless the application
+  approves a different one with :class:`~pydicom.security.ReleaseApproval`;
+  ``Dataset.compress()``, ``Dataset.decompress()``, ``Dataset.set_pixel_data()``
+  and ``dcmwrite()`` accept an `approval` keyword. The delivered file, its
+  provenance and the in-memory record are kept consistent.
+* :func:`~pydicom.filewriter.dcmwrite` and
+  :meth:`Dataset.save_as()<pydicom.dataset.Dataset.save_as>` now write path
+  destinations via a temporary file that replaces the destination only after
+  the complete dataset has been written. A failed write no longer leaves a
+  partial file at the delivery path or modifies an existing file there.
 * Python 3.12, 3.13 and 3.14 are now supported.
 * Added the option to pass a ``bool`` ndarray to :func:`~pydicom.pixels.set_pixel_data`
   to store with *Bits Allocated* of ``1`` using bit-packing (:issue:`2141`).

@@ -40,6 +40,7 @@ from pydicom.valuerep import VR
 if TYPE_CHECKING:  # pragma: no cover
     from os import PathLike
     from pydicom.dataset import Dataset
+    from pydicom.security import ReleaseApproval
 
 
 LOGGER = logging.getLogger(__name__)
@@ -249,6 +250,51 @@ def as_pixel_options(ds: "Dataset", **kwargs: Any) -> dict[str, Any]:
     return opts
 
 
+def _check_release_uid(
+    ds: "Dataset", approval: "ReleaseApproval | None", generate: bool | None
+) -> None:
+    """Raise if a level-changing approval needs a new SOP Instance UID.
+
+    A derived object released at a different level must be distinguishable
+    from its input, so it must have its own SOP Instance UID. `generate` is
+    the value of the entry point's ``generate_instance_uid`` keyword; a
+    dataset that has already been assigned a new UID is acceptable.
+    """
+    if approval is None:
+        return
+
+    from pydicom import security
+
+    record = security.get_level_record(ds)
+    if record is None or record.level is None:
+        return
+
+    policy = security.DEFAULT_POLICY
+    if policy.normalize(approval.target) == policy.normalize(record.level):
+        return
+
+    uid = ds.get("SOPInstanceUID")
+    uid = str(uid) if uid else None
+    already_derived = (
+        uid is not None
+        and record.source_instance_uid is not None
+        and uid != record.source_instance_uid
+    )
+    if generate is False and not already_derived:
+        raise security.LevelApprovalError(
+            "A derived object released at a different classification level "
+            "must have a new SOP Instance UID, but 'generate_instance_uid' is "
+            "False"
+        )
+
+    if generate is None and not already_derived:
+        raise security.LevelApprovalError(
+            "A derived object released at a different classification level "
+            "must have a new SOP Instance UID; pass 'generate_instance_uid=True' "
+            "to assign one"
+        )
+
+
 def compress(
     ds: "Dataset",
     transfer_syntax_uid: str,
@@ -260,12 +306,18 @@ def compress(
     jls_error: int | None = None,
     j2k_cr: list[float] | None = None,
     j2k_psnr: list[float] | None = None,
+    approval: "ReleaseApproval | None" = None,
     **kwargs: Any,
 ) -> "Dataset":
     """Compress uncompressed pixel data and update `ds` in-place with the
     resulting :dcm:`encapsulated<part05/sect_A.4.html>` codestream.
 
     .. versionadded:: 3.0
+
+    .. versionchanged:: 3.1
+
+        Added the `approval` keyword parameter for releasing a derived object
+        at a classification level lower than the input's.
 
     The dataset `ds` must already have the following
     :dcm:`Image Pixel<part03/sect_C.7.6.3.html>` module elements present
@@ -389,6 +441,11 @@ def compress(
         in increasing value from left to right. For example, to use 2
         quality layers with PSNR of 80 and 300 then `j2k_psnr` should be
         ``[80, 300]``. Cannot be used with `j2k_cr`.
+    approval : pydicom.security.ReleaseApproval, optional
+        An application approval to assign the derived object a lower
+        classification level than the input's. The approval is bound to the
+        resulting *SOP Instance UID*. Without an approval the input's level is
+        carried over unchanged. See :mod:`pydicom.security`.
     **kwargs
         Optional keyword parameters for the encoding plugin may also be
         present. See the :doc:`encoding plugins options
@@ -396,6 +453,7 @@ def compress(
     """  # noqa: E501
     from pydicom.dataset import FileMetaDataset
     from pydicom.pixels import get_encoder
+    from pydicom import security
 
     # Disallow overriding the dataset's image pixel module element values
     for option in _IMAGE_PIXEL.values():
@@ -420,67 +478,79 @@ def compress(
         if j2k_psnr is not None:
             kwargs["j2k_psnr"] = j2k_psnr
 
-    if arr is None:
-        # Check the dataset compression state
-        file_meta = ds.get("file_meta", {})
-        tsyntax = file_meta.get("TransferSyntaxUID", "")
-        if not tsyntax:
-            raise AttributeError(
-                "Unable to determine the initial compression state of the dataset "
-                "as there's no (0002,0010) 'Transfer Syntax UID' element in the "
-                "dataset's 'file_meta' attribute"
+    approval = security.resolve_approval(approval)
+    security.validate_approval(ds, approval)
+    _check_release_uid(ds, approval, generate_instance_uid)
+    level_snapshot = security.snapshot_level(ds)
+
+    try:
+        if arr is None:
+            # Check the dataset compression state
+            file_meta = ds.get("file_meta", {})
+            tsyntax = file_meta.get("TransferSyntaxUID", "")
+            if not tsyntax:
+                raise AttributeError(
+                    "Unable to determine the initial compression state of the dataset "
+                    "as there's no (0002,0010) 'Transfer Syntax UID' element in the "
+                    "dataset's 'file_meta' attribute"
+                )
+
+            if tsyntax.is_compressed:
+                raise ValueError("Only uncompressed datasets may be compressed")
+
+            # Encode the current uncompressed *Pixel Data*
+            frame_iterator = encoder.iter_encode(
+                ds, encoding_plugin=encoding_plugin, **kwargs
+            )
+        else:
+            # Encode from an array - no need to check dataset compression state
+            #   because we'll be using new pixel data
+            opts = as_pixel_options(ds, **kwargs)
+            frame_iterator = encoder.iter_encode(
+                arr, encoding_plugin=encoding_plugin, **opts
             )
 
-        if tsyntax.is_compressed:
-            raise ValueError("Only uncompressed datasets may be compressed")
+        # Encode!
+        encoded = [f for f in frame_iterator]
 
-        # Encode the current uncompressed *Pixel Data*
-        frame_iterator = encoder.iter_encode(
-            ds, encoding_plugin=encoding_plugin, **kwargs
-        )
-    else:
-        # Encode from an array - no need to check dataset compression state
-        #   because we'll be using new pixel data
-        opts = as_pixel_options(ds, **kwargs)
-        frame_iterator = encoder.iter_encode(
-            arr, encoding_plugin=encoding_plugin, **opts
-        )
+        # Encapsulate the encoded *Pixel Data*
+        nr_frames = len(encoded)
+        total = (nr_frames - 1) * 8 + sum([len(f) for f in encoded[:-1]])
+        if encapsulate_ext or total > 2**32 - 1:
+            (
+                ds.PixelData,
+                ds.ExtendedOffsetTable,
+                ds.ExtendedOffsetTableLengths,
+            ) = encapsulate_extended(encoded)
+        else:
+            ds.PixelData = encapsulate(encoded)
 
-    # Encode!
-    encoded = [f for f in frame_iterator]
+        # PS3.5 Annex A.4 - encapsulated pixel data uses undefined length
+        elem = ds["PixelData"]
+        elem.is_undefined_length = True
+        # PS3.5 Section 8.2 and Annex A.4 - encapsulated pixel data uses OB
+        elem.VR = VR.OB
 
-    # Encapsulate the encoded *Pixel Data*
-    nr_frames = len(encoded)
-    total = (nr_frames - 1) * 8 + sum([len(f) for f in encoded[:-1]])
-    if encapsulate_ext or total > 2**32 - 1:
-        (
-            ds.PixelData,
-            ds.ExtendedOffsetTable,
-            ds.ExtendedOffsetTableLengths,
-        ) = encapsulate_extended(encoded)
-    else:
-        ds.PixelData = encapsulate(encoded)
+        # Clear `pixel_array` as lossy compression may give different results
+        ds._pixel_array = None
+        ds._pixel_id = {}
 
-    # PS3.5 Annex A.4 - encapsulated pixel data uses undefined length
-    elem = ds["PixelData"]
-    elem.is_undefined_length = True
-    # PS3.5 Section 8.2 and Annex A.4 - encapsulated pixel data uses OB
-    elem.VR = VR.OB
+        # Set the correct *Transfer Syntax UID*
+        if not hasattr(ds, "file_meta"):
+            ds.file_meta = FileMetaDataset()
 
-    # Clear `pixel_array` as lossy compression may give different results
-    ds._pixel_array = None
-    ds._pixel_id = {}
+        ds.file_meta.TransferSyntaxUID = uid
 
-    # Set the correct *Transfer Syntax UID*
-    if not hasattr(ds, "file_meta"):
-        ds.file_meta = FileMetaDataset()
+        # Lossy compression methods require a new SOP Instance UID
+        is_lossy = uid in (JPEGLSNearLossless, JPEG2000)
+        if (is_lossy and generate_instance_uid is None) or generate_instance_uid:
+            ds.SOPInstanceUID = ds.file_meta.MediaStorageSOPInstanceUID = generate_uid()
 
-    ds.file_meta.TransferSyntaxUID = uid
-
-    # Lossy compression methods require a new SOP Instance UID
-    is_lossy = uid in (JPEGLSNearLossless, JPEG2000)
-    if (is_lossy and generate_instance_uid is None) or generate_instance_uid:
-        ds.SOPInstanceUID = ds.file_meta.MediaStorageSOPInstanceUID = generate_uid()
+        # Carry the classification level through (or apply the approval)
+        security.apply_derived_record(ds, approval=approval)
+    except BaseException:
+        security.restore_level(ds, level_snapshot)
+        raise
 
     return ds
 
@@ -554,6 +624,7 @@ def decompress(
     as_rgb: bool = True,
     generate_instance_uid: None | bool = None,
     decoding_plugin: str = "",
+    approval: "ReleaseApproval | None" = None,
     **kwargs: Any,
 ) -> "Dataset":
     """Perform an in-place decompression of a dataset with a compressed *Transfer
@@ -564,6 +635,9 @@ def decompress(
     .. versionchanged:: 3.1
 
         Add support for decoding encapsulated pixel data when *Bits Allocated* = 1.
+
+        Added the `approval` keyword parameter for releasing a derived object
+        at a classification level lower than the input's.
 
     .. warning::
 
@@ -610,6 +684,11 @@ def decompress(
         available plugins will be tried and the result from the first successful
         one yielded. For information on the available plugins for each
         decoder see the :doc:`API documentation</reference/pixels.decoders>`.
+    approval : pydicom.security.ReleaseApproval, optional
+        An application approval to assign the derived object a lower
+        classification level than the input's. The approval is bound to the
+        resulting *SOP Instance UID*. Without an approval the input's level is
+        carried over unchanged. See :mod:`pydicom.security`.
     kwargs : dict[str, Any], optional
         Optional keyword parameters for the decoding plugin may also be
         present. See the :doc:`decoding plugins options
@@ -620,9 +699,7 @@ def decompress(
     pydicom.dataset.Dataset
         The dataset `ds` decompressed in-place.
     """
-    # TODO: v4.0 remove support for `pixel_data_handlers` module
-    from pydicom.pixels import get_decoder
-    from pydicom.pixels.common import PhotometricInterpretation as PI
+    from pydicom import security
 
     if "PixelData" not in ds:
         raise AttributeError(
@@ -642,6 +719,40 @@ def decompress(
     uid = UID(tsyntax)
     if not uid.is_compressed:
         raise ValueError("The dataset is already uncompressed")
+
+    approval = security.resolve_approval(approval)
+    security.validate_approval(ds, approval)
+    _check_release_uid(ds, approval, generate_instance_uid)
+    level_snapshot = security.snapshot_level(ds)
+
+    try:
+        return _decompress(
+            ds,
+            uid,
+            as_rgb=as_rgb,
+            generate_instance_uid=generate_instance_uid,
+            decoding_plugin=decoding_plugin,
+            approval=approval,
+            **kwargs,
+        )
+    except BaseException:
+        security.restore_level(ds, level_snapshot)
+        raise
+
+
+def _decompress(
+    ds: "Dataset",
+    uid: UID,
+    *,
+    as_rgb: bool,
+    generate_instance_uid: None | bool,
+    decoding_plugin: str,
+    approval: "ReleaseApproval | None",
+    **kwargs: Any,
+) -> "Dataset":
+    from pydicom import security
+    from pydicom.pixels import get_decoder
+    from pydicom.pixels.common import PhotometricInterpretation as PI
 
     use_pdh = kwargs.get("use_pdh", False)
     colorspace_changed = False
@@ -731,6 +842,8 @@ def decompress(
 
         ds._pixel_array = None
         ds._pixel_id = {}
+
+    security.apply_derived_record(ds, approval=approval)
 
     return ds
 
@@ -1905,11 +2018,17 @@ def set_pixel_data(
     bits_stored: int,
     *,
     generate_instance_uid: bool = True,
+    approval: "ReleaseApproval | None" = None,
 ) -> None:
     """Use an :class:`~numpy.ndarray` to set a dataset's *Pixel Data* and related
     Image Pixel module elements.
 
     .. versionadded:: 3.0
+
+    .. versionchanged:: 3.1
+
+        Added the `approval` keyword parameter for releasing a derived object
+        at a classification level lower than the input's.
 
     The following :dcm:`Image Pixel<part03/sect_C.7.6.3.3.html#table_C.7-11c>`
     module elements values will be added, updated or removed as necessary:
@@ -1969,9 +2088,15 @@ def set_pixel_data(
     generate_instance_uid : bool, optional
         If ``True`` (default) then add or update the (0008,0018) *SOP Instance
         UID* element with a value generated using :func:`~pydicom.uid.generate_uid`.
+    approval : pydicom.security.ReleaseApproval, optional
+        An application approval to assign the derived object a lower
+        classification level than the input's. The approval is bound to the
+        resulting *SOP Instance UID*. Without an approval the input's level is
+        carried over unchanged. See :mod:`pydicom.security`.
     """
     from pydicom.dataset import FileMetaDataset
     from pydicom.pixels.common import PhotometricInterpretation as PI
+    from pydicom import security
 
     if (elem := ds.get(0x7FE00008, None)) or (elem := ds.get(0x7FE00009, None)):
         raise AttributeError(
@@ -1990,6 +2115,10 @@ def set_pixel_data(
             f"The dataset's transfer syntax '{tsyntax.name}' is big-endian, "
             "which is not supported"
         )
+
+    approval = security.resolve_approval(approval)
+    security.validate_approval(ds, approval)
+    _check_release_uid(ds, approval, generate_instance_uid)
 
     # Make no changes to the dataset until after validation checks have passed!
     changes: dict[str, tuple[str, Any]] = {}
@@ -2121,6 +2250,9 @@ def set_pixel_data(
     # New pixel data always requires a new UID
     if generate_instance_uid:
         ds.SOPInstanceUID = ds.file_meta.MediaStorageSOPInstanceUID = generate_uid()
+
+    # Carry the classification level through (or apply the approval)
+    security.apply_derived_record(ds, approval=approval)
 
 
 def unpack_bits(src: bytes | bytearray, as_array: bool = True) -> "np.ndarray | bytes":
