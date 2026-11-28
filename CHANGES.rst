@@ -3,6 +3,14 @@ Version 1.10.0
 
 Unreleased
 
+-   Add ``Signal.subscription_changed``, ``Signal.subscription_log``, and
+    ``Signal.check_subscriptions`` to record subscription changes without
+    retaining receiver or sender objects. Explicit disconnects, weak receiver
+    collection, weak sender collection, and a connection rolled back by
+    ``receiver_connected`` are reported separately. A failed audit receiver
+    does not change subscription state; the missed record is reported as
+    missing evidence.
+
 
 Version 1.9.0
 -------------

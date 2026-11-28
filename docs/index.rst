@@ -334,6 +334,50 @@ event loop the following example can be used:
    await sig.send(_async_wrapper=wrapper)
 
 
+Recording subscription changes
+-----------------------------
+
+:attr:`Signal.receiver_disconnected` only fires for explicit
+:meth:`Signal.disconnect` calls. A weak receiver or sender that is garbage
+collected is removed without any notification, so an empty
+:attr:`Signal.receivers` cannot show whether the application ended a
+subscription or the object simply went away.
+
+Subscribe to :attr:`Signal.subscription_changed` to observe both. It passes
+a :class:`SubscriptionChange` with ``action`` set to ``"connected"``,
+``"disconnected"``, ``"receiver_collected"``, ``"sender_collected"``, or
+``"connected_rolled_back"``.
+Records contain identifiers and short names only, never the objects, so they
+remain useful after the objects are released.
+
+.. code-block:: python
+
+    sig = blinker.Signal()
+    log = []
+
+    sig.subscription_changed.connect(
+        lambda sender, change: log.append(change), weak=False
+    )
+
+Records are also kept in :attr:`Signal.subscription_log`. A receiver of the
+audit signal that raises does not change the subscription state; the failed
+delivery is kept in :attr:`Signal.subscription_failures` instead.
+
+:meth:`Signal.check_subscriptions` compares the recorded history with the
+live state and reports the result:
+
+.. code-block:: python
+
+    report = sig.check_subscriptions()
+    report.missing_evidence  # sequences absent from an external audit log
+    report.live              # (receiver_id, sender_id) pairs still connected
+
+Missing evidence tells you which events are absent from an external audit
+log, for example after an I/O error. If the log and the live state disagree
+some other way, ``unrecorded_live`` and ``unexpected_connections`` show which
+relations were lost or cannot be explained.
+
+
 Call receivers in order of registration
 ---------------------------------------
 
@@ -368,6 +412,35 @@ Basic Signals
 
 .. autoclass:: Signal
    :members:
+
+.. autoclass:: SubscriptionChange
+   :members:
+
+.. autoclass:: SubscriptionAuditFailure
+   :members:
+
+.. autoclass:: SubscriptionAuditReport
+   :members:
+
+.. data:: SUBSCRIPTION_CONNECTED
+
+    A receiver was connected to a sender.
+
+.. data:: SUBSCRIPTION_DISCONNECTED
+
+    ``disconnect`` was called by application code.
+
+.. data:: SUBSCRIPTION_RECEIVER_COLLECTED
+
+    A weakly referenced receiver was garbage collected.
+
+.. data:: SUBSCRIPTION_SENDER_COLLECTED
+
+    A weakly referenced sender was garbage collected.
+
+.. data:: SUBSCRIPTION_CONNECTED_ROLLED_BACK
+
+    A connection was undone because ``receiver_connected`` raised.
 
 Named Signals
 +++++++++++++

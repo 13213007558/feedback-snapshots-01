@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import collections.abc as c
+import inspect
 import sys
+import time
 import typing as t
 import weakref
 from collections import defaultdict
@@ -19,6 +21,167 @@ ANY = Symbol("ANY")
 """Symbol for "any sender"."""
 
 ANY_ID = 0
+
+#: Reasons a :class:`SubscriptionChange` can be recorded under.
+SUBSCRIPTION_CONNECTED = "connected"
+"""A receiver was connected to a sender."""
+
+SUBSCRIPTION_DISCONNECTED = "disconnected"
+"""``disconnect`` was called by application code."""
+
+SUBSCRIPTION_RECEIVER_COLLECTED = "receiver_collected"
+"""A weakly referenced receiver was garbage collected."""
+
+SUBSCRIPTION_SENDER_COLLECTED = "sender_collected"
+"""A weakly referenced sender was garbage collected."""
+
+SUBSCRIPTION_CONNECTED_ROLLED_BACK = "connected_rolled_back"
+"""A connection was undone because ``receiver_connected`` raised."""
+
+REASON_WEAK_RECEIVER = "weak_receiver"
+"""A receiver was collected while connected."""
+
+REASON_WEAK_SENDER = "weak_sender"
+"""The only remaining relation was dropped with its sender."""
+
+
+def _exception_name(error: BaseException) -> str:
+    return f"{type(error).__module__}.{type(error).__qualname__}"
+
+
+def _describe(obj: t.Any) -> tuple[str, str]:
+    """Return a stable ``(kind, name)`` pair for *obj* without keeping a
+    strong reference to it. Anonymous callables have names such as
+    ``<function <lambda> at 0x...>``; only the part before `` at 0x`` is
+    used so the value does not depend on the object's address.
+    """
+    if obj is ANY:
+        return "any", "ANY"
+
+    if isinstance(obj, str):
+        return "str", obj
+
+    if isinstance(obj, int):
+        return "int", repr(obj)
+
+    if isinstance(obj, type):
+        return "class", f"{obj.__module__}.{obj.__qualname__}"
+
+    if isinstance(obj, c.Callable):
+        func = getattr(obj, "__func__", obj)
+        owner = getattr(obj, "__self__", None)
+        if owner is not None and inspect.ismethod(obj):
+            return (
+                "method",
+                f"{type(owner).__qualname__}.{func.__qualname__}",
+            )
+
+        name = getattr(func, "__qualname__", None) or type(func).__qualname__
+        return "callable", name.rsplit(" at 0x", 1)[0]
+
+    return "object", type(obj).__qualname__
+
+
+class SubscriptionChange(t.NamedTuple):
+    """An immutable record of a relation between a receiver and a sender.
+
+    Records hold only identifiers and short descriptions, never the receiver
+    or sender objects themselves, so keeping them after either object has
+    been released is safe. They are not emitted through a :class:`Signal`;
+    :attr:`Signal.subscription_changed` is the audit signal that forwards
+    them.
+
+    .. versionadded:: 1.10
+    """
+
+    sequence: int
+    """Monotonic counter shared by every record emitted from one
+    :class:`Signal`."""
+
+    action: str
+    """One of ``"connected"``, ``"disconnected"``, ``"receiver_collected"``,
+    ``"sender_collected"``, or ``"connected_rolled_back"``."""
+
+    receiver_id: c.Hashable
+    """Identifier returned by ``make_id(receiver)``."""
+
+    sender_id: c.Hashable
+    """Identifier of the sender, or :data:`ANY_ID` for :data:`ANY`."""
+
+    receiver_kind: str
+    """``"callable"``, ``"method"``, ``"class"``, ``"object"``, ``"str"``,
+    ``"int"``, or ``"any"``."""
+
+    receiver_name: str
+    """Short, address-free description of the receiver."""
+
+    sender_kind: str
+    """Description kind of the sender, or ``"any"``."""
+
+    sender_name: str
+    """Short, address-free description of the sender, or ``"ANY"``."""
+
+    weak: bool
+    """Whether the receiver was tracked with a weak reference when
+    connected."""
+
+    reason: str | None
+    """Extra context for a collection: ``"weak_receiver"``,
+    ``"weak_sender"``, or ``None``."""
+
+    timestamp: float
+    """``time.monotonic()`` when the change occurred."""
+
+
+class SubscriptionAuditFailure(t.NamedTuple):
+    """A record that could not be delivered to ``subscription_changed``.
+
+    Only the exception type and message are kept, so the failure does not
+    retain a traceback or any objects referenced by it.
+
+    .. versionadded:: 1.10
+    """
+
+    record: SubscriptionChange
+    """The record whose delivery failed."""
+
+    exception_type: str
+    """Fully qualified name of the exception type raised by an audit
+    receiver."""
+
+    exception_message: str
+    """String form of the exception."""
+
+
+class SubscriptionAuditReport(t.NamedTuple):
+    """Result of comparing the audit log to the live subscription state.
+
+    .. versionadded:: 1.10
+    """
+
+    records: tuple[SubscriptionChange, ...]
+    """Every record, in sequence order."""
+
+    live: tuple[tuple[c.Hashable, c.Hashable], ...]
+    """``(receiver_id, sender_id)`` pairs that are currently subscribed."""
+
+    missing_evidence: tuple[int, ...]
+    """Sequences that an external audit log cannot be expected to contain.
+
+    This includes records that an audit receiver did not receive, for
+    example because of an I/O error, and connections whose relation has
+    disappeared without a matching disconnect or collection record.
+    """
+
+    unrecorded_live: tuple[tuple[c.Hashable, c.Hashable], ...]
+    """Live subscriptions with no matching connection record in the log.
+    This indicates the live state changed without the audit hook seeing it."""
+
+    unexpected_connections: tuple[tuple[c.Hashable, c.Hashable], ...]
+    """Relationships that are still connected according to the log, but are
+    not present in the live subscription state. When the receiver or sender
+    has already been released, the matching collection callback did not run
+    or was not recorded."""
 
 
 class Signal:
@@ -70,6 +233,26 @@ class Signal:
         """
         return Signal(doc="Emitted after a receiver disconnects.")
 
+    @cached_property
+    def subscription_changed(self) -> Signal:
+        """Emitted after every change to the set of subscriptions.
+
+        The sender is the :class:`Signal` instance. The single keyword
+        argument ``change`` is a :class:`SubscriptionChange`, which contains
+        identifiers and short descriptions only. It can be connected with a
+        :class:`~weakref.WeakSet` to keep every record without retaining any
+        receiver or sender objects.
+
+        The change is always added to :attr:`subscription_log` before this
+        signal is sent. If a receiver raises, its exception is kept in
+        :attr:`subscription_failures` and the subscription state is left
+        unchanged, so a failed audit receiver cannot undo a connection or
+        bring back a disconnected relation.
+
+        .. versionadded:: 1.10
+        """
+        return Signal(doc="Emitted after a subscription change is recorded.")
+
     def __init__(self, doc: str | None = None) -> None:
         if doc:
             self.__doc__ = doc
@@ -87,6 +270,177 @@ class Signal:
         self._by_receiver: dict[t.Any, set[t.Any]] = defaultdict(self.set_class)
         self._by_sender: dict[t.Any, set[t.Any]] = defaultdict(self.set_class)
         self._weak_senders: dict[t.Any, weakref.ref[t.Any]] = {}
+        self._subscription_sequence: int = 0
+        self._subscription_log: list[SubscriptionChange] = []
+        self._subscription_failures: list[SubscriptionAuditFailure] = []
+        self._receiver_labels: dict[c.Hashable, tuple[str, str]] = {}
+        self._sender_labels: dict[c.Hashable, tuple[str, str]] = {}
+        self._weak_receivers: dict[c.Hashable, bool] = {}
+
+    @property
+    def subscription_log(self) -> tuple[SubscriptionChange, ...]:
+        """Every relationship change recorded by this signal, in sequence
+        order. The log does not hold strong references to receivers or
+        senders. It is cleared by :meth:`_clear_state`.
+
+        .. versionadded:: 1.10
+        """
+        return tuple(self._subscription_log)
+
+    @property
+    def subscription_failures(self) -> tuple[SubscriptionAuditFailure, ...]:
+        """Records that could not be delivered to
+        :attr:`subscription_changed` because an audit receiver raised.
+
+        .. versionadded:: 1.10
+        """
+        return tuple(self._subscription_failures)
+
+    def check_subscriptions(self) -> SubscriptionAuditReport:
+        """Compare :attr:`subscription_log` with the real subscription state.
+
+        Every record is replayed in sequence order to build the relation set
+        implied by the log. That set is then compared with the receiver and
+        sender bookkeeping actually in use. Records that an audit receiver
+        failed to receive are listed in ``missing_evidence``, as are
+        relations that vanished without a closing record. Any other
+        difference between the log and the live state is reported too.
+
+        .. versionadded:: 1.10
+        """
+        model: set[tuple[c.Hashable, c.Hashable]] = set()
+        closers: dict[tuple[c.Hashable, c.Hashable], int] = {}
+        connects: dict[tuple[c.Hashable, c.Hashable], int] = {}
+
+        for record in self._subscription_log:
+            key = (record.receiver_id, record.sender_id)
+
+            if record.action in (
+                SUBSCRIPTION_CONNECTED,
+                SUBSCRIPTION_CONNECTED_ROLLED_BACK,
+            ):
+                if record.action == SUBSCRIPTION_CONNECTED:
+                    model.add(key)
+                    connects[key] = record.sequence
+                else:
+                    model.discard(key)
+                    closers[key] = record.sequence
+            else:
+                model.discard(key)
+                closers[key] = record.sequence
+
+        live = self._live_subscriptions()
+        unexpected = set(model - live)
+        missing_close = tuple(
+            connects[key]
+            for key in sorted(unexpected, key=repr)
+            if key not in closers
+        )
+
+        evidence = {failure.record.sequence for failure in self._subscription_failures}
+        evidence.update(missing_close)
+
+        return SubscriptionAuditReport(
+            records=self.subscription_log,
+            live=tuple(sorted(live, key=repr)),
+            missing_evidence=tuple(sorted(evidence)),
+            unrecorded_live=tuple(sorted(live - model, key=repr)),
+            unexpected_connections=tuple(sorted(unexpected, key=repr)),
+        )
+
+    def _live_subscriptions(self) -> set[tuple[c.Hashable, c.Hashable]]:
+        """Return the receiver/sender pairs currently held in bookkeeping.
+
+        Empty buckets left behind by partial disconnects are ignored, and
+        weak references that are already dead count as disconnected.
+        """
+        live = set()
+
+        for receiver_id, sender_ids in self._by_receiver.items():
+            receiver = self.receivers.get(receiver_id)
+
+            if receiver is None or (
+                isinstance(receiver, weakref.ref) and receiver() is None
+            ):
+                continue
+
+            for sender_id in sender_ids:
+                live.add((receiver_id, sender_id))
+
+        return live
+
+    def _notify_subscription(self, change: SubscriptionChange) -> None:
+        """Deliver *change* to :attr:`subscription_changed`, if connected.
+
+        The record is logged before this is called. A failing audit receiver
+        must not change or undo the subscription state, so its exception is
+        kept as a :class:`SubscriptionAuditFailure` instead of propagating.
+        """
+        audit_signal = self.__dict__.get("subscription_changed")
+
+        if audit_signal is None or not audit_signal.receivers:
+            return
+
+        try:
+            audit_signal.send(self, change=change)
+        except Exception as error:
+            self._subscription_failures.append(
+                SubscriptionAuditFailure(
+                    record=change,
+                    exception_type=_exception_name(error),
+                    exception_message=str(error),
+                )
+            )
+
+    def _record_subscription(
+        self,
+        action: str,
+        receiver_id: c.Hashable,
+        sender_id: c.Hashable,
+        *,
+        receiver_label: tuple[str, str] | None = None,
+        sender_label: tuple[str, str] | None = None,
+        weak: bool = False,
+        reason: str | None = None,
+    ) -> SubscriptionChange:
+        """Build and log a relation change.
+
+        Labels are looked up by identifier rather than by object, so a
+        collection callback can log a relation whose receiver has already
+        been released. If no label was saved, the record only says that the
+        object is unavailable.
+        """
+        if receiver_label is None:
+            receiver_label = self._receiver_labels.get(
+                receiver_id, ("unavailable", "unavailable")
+            )
+            weak = self._weak_receivers.get(receiver_id, weak)
+
+        if sender_label is None:
+            if sender_id == ANY_ID:
+                sender_label = ("any", "ANY")
+            else:
+                sender_label = self._sender_labels.get(
+                    sender_id, ("unavailable", "unavailable")
+                )
+
+        self._subscription_sequence += 1
+        change = SubscriptionChange(
+            sequence=self._subscription_sequence,
+            action=action,
+            receiver_id=receiver_id,
+            sender_id=sender_id,
+            receiver_kind=receiver_label[0],
+            receiver_name=receiver_label[1],
+            sender_kind=sender_label[0],
+            sender_name=sender_label[1],
+            weak=weak,
+            reason=reason,
+            timestamp=time.monotonic(),
+        )
+        self._subscription_log.append(change)
+        self._notify_subscription(change)
+        return change
 
     def connect(self, receiver: F, sender: t.Any = ANY, weak: bool = True) -> F:
         """Connect ``receiver`` to be called when the signal is sent by
@@ -126,6 +480,20 @@ class Signal:
             except TypeError:
                 pass
 
+        receiver_label = _describe(receiver)
+        sender_label = _describe(sender)
+        self._receiver_labels[receiver_id] = receiver_label
+        self._sender_labels[sender_id] = sender_label
+        self._weak_receivers[receiver_id] = weak
+        self._record_subscription(
+            SUBSCRIPTION_CONNECTED,
+            receiver_id,
+            sender_id,
+            receiver_label=receiver_label,
+            sender_label=sender_label,
+            weak=weak,
+        )
+
         if "receiver_connected" in self.__dict__ and self.receiver_connected.receivers:
             try:
                 self.receiver_connected.send(
@@ -133,7 +501,11 @@ class Signal:
                 )
             except TypeError:
                 # TODO no explanation or test for this
-                self.disconnect(receiver, sender)
+                self._disconnect(
+                    receiver_id,
+                    sender_id,
+                    action=SUBSCRIPTION_CONNECTED_ROLLED_BACK,
+                )
                 raise
 
         return receiver
@@ -354,7 +726,12 @@ class Signal:
                 strong = receiver()
 
                 if strong is None:
-                    self._disconnect(receiver_id, ANY_ID)
+                    self._disconnect(
+                        receiver_id,
+                        ANY_ID,
+                        action=SUBSCRIPTION_RECEIVER_COLLECTED,
+                        reason=REASON_WEAK_RECEIVER,
+                    )
                     continue
 
                 yield strong
@@ -385,16 +762,64 @@ class Signal:
         ):
             self.receiver_disconnected.send(self, receiver=receiver, sender=sender)
 
-    def _disconnect(self, receiver_id: c.Hashable, sender_id: c.Hashable) -> None:
+    def _disconnect(
+        self,
+        receiver_id: c.Hashable,
+        sender_id: c.Hashable,
+        *,
+        action: str = SUBSCRIPTION_DISCONNECTED,
+        reason: str | None = None,
+    ) -> bool:
+        removed = False
+
         if sender_id == ANY_ID:
+            sender_ids = set(self._by_receiver.get(receiver_id, ()))
+
             if self._by_receiver.pop(receiver_id, None) is not None:
                 for bucket in self._by_sender.values():
                     bucket.discard(receiver_id)
 
             self.receivers.pop(receiver_id, None)
+
+            for recorded_sender_id in sender_ids:
+                self._record_subscription(
+                    action,
+                    receiver_id,
+                    recorded_sender_id,
+                    reason=reason,
+                )
+                removed = True
+
         else:
+            if receiver_id not in self._by_sender.get(sender_id, ()):
+                return False
+
             self._by_sender[sender_id].discard(receiver_id)
             self._by_receiver[receiver_id].discard(sender_id)
+            self._record_subscription(
+                action,
+                receiver_id,
+                sender_id,
+                reason=reason,
+            )
+            if not self._by_receiver.get(receiver_id):
+                self._receiver_labels.pop(receiver_id, None)
+                self._weak_receivers.pop(receiver_id, None)
+
+            if not self._by_sender.get(sender_id):
+                self._sender_labels.pop(sender_id, None)
+
+            removed = True
+
+        if removed and sender_id == ANY_ID:
+            self._receiver_labels.pop(receiver_id, None)
+            self._weak_receivers.pop(receiver_id, None)
+
+            for recorded_sender_id in sender_ids:
+                if not self._by_sender.get(recorded_sender_id):
+                    self._sender_labels.pop(recorded_sender_id, None)
+
+        return removed
 
     def _make_cleanup_receiver(
         self, receiver_id: c.Hashable
@@ -407,7 +832,12 @@ class Signal:
             # If the interpreter is shutting down, disconnecting can result in a
             # weird ignored exception. Don't call it in that case.
             if not sys.is_finalizing():
-                self._disconnect(receiver_id, ANY_ID)
+                self._disconnect(
+                    receiver_id,
+                    ANY_ID,
+                    action=SUBSCRIPTION_RECEIVER_COLLECTED,
+                    reason=REASON_WEAK_RECEIVER,
+                )
 
         return cleanup
 
@@ -422,8 +852,20 @@ class Signal:
         def cleanup(ref: weakref.ref[t.Any]) -> None:
             self._weak_senders.pop(sender_id, None)
 
+            if sys.is_finalizing():
+                for receiver_id in self._by_sender.pop(sender_id, ()):
+                    self._by_receiver[receiver_id].discard(sender_id)
+
+                return
+
             for receiver_id in self._by_sender.pop(sender_id, ()):
                 self._by_receiver[receiver_id].discard(sender_id)
+                self._record_subscription(
+                    SUBSCRIPTION_SENDER_COLLECTED,
+                    receiver_id,
+                    sender_id,
+                    reason=REASON_WEAK_SENDER,
+                )
 
         return cleanup
 
@@ -459,6 +901,12 @@ class Signal:
         self.receivers.clear()
         self._by_sender.clear()
         self._by_receiver.clear()
+        self._receiver_labels.clear()
+        self._sender_labels.clear()
+        self._weak_receivers.clear()
+        self._subscription_log.clear()
+        self._subscription_failures.clear()
+        self._subscription_sequence = 0
 
 
 class NamedSignal(Signal):
