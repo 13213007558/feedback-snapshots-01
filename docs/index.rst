@@ -172,8 +172,8 @@ inserted into the cache.
 
       :returns: An iterable of expired `(key, value)` pairs.
 
-.. autoclass:: TLRUCache(maxsize, ttu, timer=time.monotonic, getsizeof=None)
-   :members: popitem, timer, ttu
+.. autoclass:: TLRUCache(maxsize, ttu, timer=time.monotonic, getsizeof=None, protected=None)
+   :members: ordinarysize, popitem, protected, protectedsize, timer, ttu
 
    Similar to :class:`TTLCache`, this class also associates an
    expiration time with each item.  However, for :class:`TLRUCache`
@@ -211,6 +211,26 @@ inserted into the cache.
    no longer be accessible, and will be removed eventually.  If no
    expired items are there to remove, the least recently used items
    will be discarded first to make space when necessary.
+
+   If the optional `protected` predicate is supplied, it is called
+   with an item's value to decide whether that item is *protected*.
+   The cache then keeps a separate occupancy for protected items,
+   available as :attr:`protectedsize`, while :attr:`ordinarysize`
+   reports the rest of :attr:`currsize`.  An ordinary write will never
+   evict a live protected item: if the remaining space is too small,
+   :exc:`ValueError` is raised.  A protected write may evict ordinary
+   items first, and other protected items only when it needs their
+   space.  Replacing an item updates both classes, moving its size
+   when the predicate now returns a different result, and the item
+   keeps its own time-to-use; expiry removes it from the appropriate
+   class exactly once.
+
+   .. testcode::
+
+      def is_protected(value):
+          return value.ttu > 3600
+
+      cache = TLRUCache(maxsize=10, ttu=my_ttu, protected=is_protected)
 
    .. method:: expire(self, time=None)
 

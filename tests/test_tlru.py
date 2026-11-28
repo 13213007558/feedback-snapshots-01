@@ -29,6 +29,28 @@ class TLRUTestCache(TLRUCache):
         TLRUCache.__init__(self, maxsize, ttu, timer=Timer(), **kwargs)
 
 
+def tiered_ttu(_key, value, _time):
+    return _time + 10
+
+
+def tiered_protected(value):
+    return value[0] == "protected"
+
+
+def tiered_getsizeof(value):
+    return value[1]
+
+
+def tiered_cache(maxsize=6):
+    return TLRUCache(
+        maxsize=maxsize,
+        ttu=tiered_ttu,
+        timer=Timer(),
+        getsizeof=tiered_getsizeof,
+        protected=tiered_protected,
+    )
+
+
 class TLRUCacheTest(unittest.TestCase, CacheTestMixin):
     Cache = TLRUTestCache
 
@@ -490,3 +512,280 @@ class TLRUCacheTest(unittest.TestCase, CacheTestMixin):
             cache.clear()
         self.assertEqual([1], keys)
         self.assertEqual([], list(cache))
+
+    def test_tlru_tiered_interface(self):
+        cache = TLRUCache[int, int, int](maxsize=4, ttu=default_ttu, timer=Timer())
+        self.assertIsNone(cache.protected)
+        self.assertEqual(0, cache.protectedsize)
+        self.assertEqual(0, cache.ordinarysize)
+
+        cache[1] = 1
+        self.assertEqual(1, cache.currsize)
+        self.assertEqual(0, cache.protectedsize)
+        self.assertEqual(1, cache.ordinarysize)
+
+        with self.assertRaises(TypeError):
+            TLRUCache(1, default_ttu, protected=42)
+
+    def test_tlru_tiered_accounting(self):
+        def ttu(_key, value, time):
+            return time + value[1]
+
+        def protected(value):
+            return value[0] == "protected"
+
+        cache = TLRUCache[int, tuple, int](
+            maxsize=10,
+            ttu=ttu,
+            timer=Timer(),
+            getsizeof=lambda value: value[1],
+            protected=protected,
+        )
+        cache[1] = ("ordinary", 2, 3)
+        cache[2] = ("protected", 3, 4)
+        self.assertEqual(5, cache.currsize)
+        self.assertEqual(3, cache.protectedsize)
+        self.assertEqual(2, cache.ordinarysize)
+
+        # updating an item only changes its own class occupancy
+        cache[1] = ("ordinary", 4, 3)
+        self.assertEqual(7, cache.currsize)
+        self.assertEqual(3, cache.protectedsize)
+        self.assertEqual(4, cache.ordinarysize)
+
+        # changing the category moves the item's size between classes
+        cache[1] = ("protected", 4, 3)
+        self.assertEqual(7, cache.currsize)
+        self.assertEqual(7, cache.protectedsize)
+        self.assertEqual(0, cache.ordinarysize)
+
+        cache[1] = ("ordinary", 4, 3)
+        self.assertEqual(7, cache.currsize)
+        self.assertEqual(3, cache.protectedsize)
+        self.assertEqual(4, cache.ordinarysize)
+
+    def test_tlru_tiered_preserves_protected(self):
+        def ttu(_key, value, time):
+            return time + 10
+
+        cache = TLRUCache[int, tuple, int](
+            maxsize=6,
+            ttu=ttu,
+            timer=Timer(),
+            getsizeof=lambda value: value[1],
+            protected=lambda value: value[0] == "protected",
+        )
+        protected = ("protected", 3)
+        cache[1] = protected
+        cache[2] = ("ordinary", 3)
+        self.assertEqual([1, 2], list(cache))
+
+        # an ordinary write that does not fit left-over space is
+        # rejected and evicts nothing, in particular not the protected
+        # item
+        with self.assertRaises(ValueError):
+            cache[3] = ("ordinary", 4)
+        self.assertEqual([1, 2], list(cache))
+        self.assertEqual(protected, cache[1])
+        self.assertEqual(6, cache.currsize)
+        self.assertEqual(3, cache.protectedsize)
+        self.assertEqual(3, cache.ordinarysize)
+
+        # an ordinary write may evict ordinary items to make room
+        cache[3] = ("ordinary", 3)
+        self.assertEqual([1, 3], list(cache))
+        self.assertEqual(6, cache.currsize)
+        self.assertEqual(3, cache.protectedsize)
+        self.assertEqual(3, cache.ordinarysize)
+
+        # a protected write may reclaim ordinary space
+        cache[4] = ("protected", 2)
+        self.assertEqual([1, 4], list(cache))
+        self.assertEqual(5, cache.protectedsize)
+        self.assertEqual(0, cache.ordinarysize)
+
+    def test_tlru_tiered_expire(self):
+        def ttu(_key, value, time):
+            return time + value[2]
+
+        cache = TLRUCache[int, tuple, int](
+            maxsize=10,
+            ttu=ttu,
+            timer=Timer(),
+            getsizeof=lambda value: value[1],
+            protected=lambda value: value[0] == "protected",
+        )
+        cache[1] = ("ordinary", 3, 10)
+        cache.timer.tick()
+        cache[2] = ("protected", 4, 2)
+        cache.timer.tick()
+        cache[3] = ("protected", 2, 10)
+
+        self.assertEqual(9, cache.currsize)
+        self.assertEqual(6, cache.protectedsize)
+
+        # repeated expiry does not double-count reclaimed sizes
+        cache.timer.tick()
+        self.assertEqual([(2, ("protected", 4, 2))], cache.expire())
+        self.assertEqual(5, cache.currsize)
+        self.assertEqual(2, cache.protectedsize)
+        self.assertEqual(3, cache.ordinarysize)
+        self.assertEqual([], cache.expire())
+        self.assertEqual(5, cache.currsize)
+        self.assertEqual(2, cache.protectedsize)
+
+        self.assertEqual([(1, ("ordinary", 3, 10))], cache.expire(10))
+        self.assertEqual(2, cache.currsize)
+        self.assertEqual(2, cache.protectedsize)
+        self.assertEqual([], cache.expire(10))
+        self.assertEqual(2, cache.currsize)
+
+        self.assertEqual([(3, ("protected", 2, 10))], cache.expire(12))
+        self.assertEqual(0, cache.currsize)
+        self.assertEqual(0, cache.protectedsize)
+        self.assertEqual([], cache.expire(12))
+        self.assertEqual(0, cache.currsize)
+        self.assertEqual(0, cache.protectedsize)
+        self.assertEqual(0, cache.ordinarysize)
+
+    def test_tlru_tiered_delete_clear(self):
+        cache = TLRUCache[int, tuple, int](
+            maxsize=10,
+            ttu=lambda _, value, time: time + 10,
+            timer=Timer(),
+            getsizeof=lambda value: value[1],
+            protected=lambda value: value[0] == "protected",
+        )
+        cache[1] = ("protected", 3)
+        cache[2] = ("ordinary", 2)
+        del cache[1]
+        self.assertEqual(2, cache.currsize)
+        self.assertEqual(0, cache.protectedsize)
+        self.assertEqual(2, cache.ordinarysize)
+
+        cache[1] = ("protected", 3)
+        cache.clear()
+        self.assertEqual(0, cache.currsize)
+        self.assertEqual(0, cache.protectedsize)
+        self.assertEqual(0, cache.ordinarysize)
+
+        # the cache is still tiered after clear
+        cache[1] = ("protected", 3)
+        cache[2] = ("ordinary", 2)
+        self.assertEqual(5, cache.currsize)
+        self.assertEqual(3, cache.protectedsize)
+
+    def test_tlru_tiered_copy_pickle(self):
+        import copy
+        import pickle
+
+        source = copy.copy(tiered_cache())
+        source[1] = ("protected", 3)
+        source[2] = ("ordinary", 2)
+        self.assertEqual(5, source.currsize)
+
+        cache = copy.copy(source)
+        self.assertIs(source.protected, cache.protected)
+        self.assertEqual(5, cache.currsize)
+        self.assertEqual(3, cache.protectedsize)
+        self.assertEqual(2, cache.ordinarysize)
+
+        # the copy keeps its own accounting; a protected write evicts
+        # the copy's ordinary item, not the source's
+        cache[3] = ("protected", 2)
+        self.assertEqual(3, source.protectedsize)
+        self.assertEqual(5, cache.protectedsize)
+        self.assertEqual(5, source.currsize)
+        self.assertEqual(5, cache.currsize)
+        self.assertEqual(0, cache.ordinarysize)
+
+        # pickling keeps the tier of every item
+        cloned = pickle.loads(pickle.dumps(cache))
+        self.assertEqual(5, cloned.currsize)
+        self.assertEqual(5, cloned.protectedsize)
+        self.assertEqual(0, cloned.ordinarysize)
+        self.assertEqual([1, 3], list(cloned))
+
+    def test_tlru_tiered_default_getsizeof(self):
+        cache = TLRUCache[int, tuple, int](
+            maxsize=2,
+            ttu=lambda _, value, time: time + 10,
+            timer=Timer(),
+            protected=lambda value: value[0] == "protected",
+        )
+        cache[1] = ("protected",)
+        cache[2] = ("ordinary",)
+        self.assertEqual(2, cache.currsize)
+        self.assertEqual(1, cache.protectedsize)
+
+        # an ordinary write evicts the ordinary item, not the protected one
+        cache[3] = ("ordinary",)
+        self.assertEqual([1, 3], list(cache))
+        self.assertEqual(1, cache.protectedsize)
+        self.assertEqual(1, cache.ordinarysize)
+
+        # a protected write may evict the ordinary item
+        cache[4] = ("protected",)
+        self.assertEqual([1, 4], list(cache))
+        self.assertEqual(2, cache.protectedsize)
+        self.assertEqual(0, cache.ordinarysize)
+
+    def test_tlru_tiered_stubs(self):
+        def ttu(_key: str, value: str, now: float) -> float:
+            return now + len(value)
+
+        cache: TLRUCache[str, str] = TLRUCache(
+            maxsize=20,
+            ttu=ttu,
+            getsizeof=len,
+            protected=lambda value: value.startswith("!"),
+        )
+        cache["a"] = "!secret"
+        self.assertEqual(7, cache.protectedsize)
+        self.assertEqual(0, cache.ordinarysize)
+
+        cache["b"] = "plain"
+        self.assertEqual(7, cache.protectedsize)
+        self.assertEqual(5, cache.ordinarysize)
+
+    def test_tlru_tiered_replace_expiry(self):
+        # a replacement must keep its own expiry, its current tier, and
+        # must not make expiry reclaim the item's size twice
+        now = 0
+        cache = TLRUCache[int, tuple, int](
+            maxsize=10,
+            ttu=lambda _, value, time: time + value[2],
+            timer=lambda: now,
+            getsizeof=lambda value: value[1],
+            protected=lambda value: value[0] == "protected",
+        )
+        cache[1] = ("ordinary", 2, 3)
+        now = 1
+        earlier = ("protected", 3, 4)
+        cache[2] = earlier
+        now = 2
+        replacement = ("protected", 4, 6)
+        cache[1] = replacement
+        self.assertIs(replacement, cache[1])
+        self.assertEqual(7, cache.currsize)
+        self.assertEqual(7, cache.protectedsize)
+        self.assertEqual(0, cache.ordinarysize)
+
+        # the old deadline must not remove the replacement
+        now = 3
+        self.assertEqual([], cache.expire())
+        self.assertIs(replacement, cache[1])
+        self.assertEqual(7, cache.currsize)
+
+        now = 5
+        self.assertEqual([(2, earlier)], cache.expire())
+        self.assertEqual(4, cache.currsize)
+        self.assertEqual(4, cache.protectedsize)
+        self.assertEqual([], cache.expire())
+        self.assertEqual(4, cache.currsize)
+
+        now = 8
+        self.assertEqual([(1, replacement)], cache.expire())
+        self.assertEqual(0, cache.currsize)
+        self.assertEqual(0, cache.protectedsize)
+        self.assertEqual([], cache.expire())

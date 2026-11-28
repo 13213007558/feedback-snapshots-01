@@ -91,6 +91,24 @@ class Cache(collections.abc.MutableMapping):
             size[key] = itemsize
             self.__currsize += diffsize
 
+    def _setitem_sized(self, key, value, itemsize):
+        """Store `value` with a known `itemsize`, without evicting.
+
+        This is an internal helper for subclasses that implement their
+        own eviction policy.  The caller is responsible for making room;
+        replacing an item adjusts the current size by the difference.
+
+        """
+        data = self.__data
+        size = self.__size
+        if size is None:
+            if key not in data:
+                self.__currsize += 1
+        else:
+            self.__currsize += itemsize - size.get(key, 0)
+            size[key] = itemsize
+        data[key] = value
+
     def __delitem__(self, key):
         size = self.__size
         if size is None:
@@ -698,6 +716,10 @@ class TLRUCache(_TimedCache):
     class _Item:
         __slots__ = ("expires", "key", "removed")
 
+        # Defaults for the optional tiered accounting, see _TieredItem.
+        protected = False
+        size = 0
+
         def __init__(self, key=None, expires=None):
             self.key = key
             self.expires = expires
@@ -706,11 +728,25 @@ class TLRUCache(_TimedCache):
         def __lt__(self, other):
             return self.expires < other.expires
 
-    def __init__(self, maxsize, ttu, timer=time.monotonic, getsizeof=None):
+    class _TieredItem(_Item):
+        __slots__ = ("protected", "size")
+
+        def __init__(self, key=None, expires=None, size=0, protected=False):
+            TLRUCache._Item.__init__(self, key, expires)
+            self.size = size
+            self.protected = protected
+
+    def __init__(
+        self, maxsize, ttu, timer=time.monotonic, getsizeof=None, *, protected=None
+    ):
+        if protected is not None and not callable(protected):
+            raise TypeError("protected must be callable")
         _TimedCache.__init__(self, maxsize, timer, getsizeof)
         self.__items = collections.OrderedDict()
         self.__order = []
         self.__ttu = ttu
+        self.__protected = protected
+        self.__protectedsize = 0
 
     def __contains__(self, key):
         try:
@@ -733,6 +769,9 @@ class TLRUCache(_TimedCache):
             return self.__missing__(key)
 
     def __setitem__(self, key, value, cache_setitem=Cache.__setitem__):
+        protected = self.__protected
+        if protected is not None:
+            return self.__setitem_tiered(key, value, protected)
         with self.timer as time:
             self.expire(time)
             expires = self.__ttu(key, value, time)
@@ -751,12 +790,79 @@ class TLRUCache(_TimedCache):
         items[key] = item = TLRUCache._Item(key, expires)
         heapq.heappush(self.__order, item)
 
+    def __setitem_tiered(self, key, value, protected):
+        with self.timer as time:
+            self.expire(time)
+            expires = self.__ttu(key, value, time)
+            if not (time < expires):
+                # Updating an existing item with an already expired
+                # one should remove the existing item.
+                return self.__delitem(key)
+            itemsize = self.getsizeof(value)
+            maxsize = self.maxsize
+            if itemsize > maxsize:
+                raise ValueError("value too large")
+            if itemsize < 0:
+                raise ValueError("value size must be non-negative")
+            isprotected = bool(protected(value))
+            items = self.__items
+            old = items.get(key)
+            oldsize = old.size if old is not None else 0
+            if not isprotected:
+                # An ordinary item can only use the space left over by
+                # the protected items surviving this write; it must not
+                # evict any live protected item.
+                protectedsize = self.__protectedsize
+                if old is not None and old.protected:
+                    protectedsize -= oldsize
+                if itemsize > maxsize - protectedsize:
+                    raise ValueError("value too large")
+            total = Cache.currsize.fget(self) - oldsize + itemsize
+            if total > maxsize:
+                self.__make_room(key, total - maxsize, isprotected)
+            if old is not None:
+                old.removed = True
+                items.move_to_end(key)
+                if old.protected:
+                    self.__protectedsize -= oldsize
+            self._setitem_sized(key, value, itemsize)
+            items[key] = item = TLRUCache._TieredItem(
+                key, expires, itemsize, isprotected
+            )
+            heapq.heappush(self.__order, item)
+            if isprotected:
+                self.__protectedsize += itemsize
+
+    def __make_room(self, key, deficit, protected):
+        """Evict least recently used items until `deficit` is covered.
+
+        Ordinary items are evicted first; protected items are only
+        considered for a protected write.
+
+        """
+        items = self.__items
+        tiers = (False, True) if protected else (False,)
+        for tier in tiers:
+            if deficit <= 0:
+                break
+            for other in list(items):
+                if deficit <= 0:
+                    break
+                item = items.get(other)
+                if item is not None and other != key and item.protected == tier:
+                    deficit -= item.size
+                    del self[other]
+        if deficit > 0:
+            raise ValueError("value too large")
+
     def __delitem__(self, key, cache_delitem=Cache.__delitem__):
         with self.timer as time:
             # no self.expire() for performance reasons, e.g. when evicting [#67]
             cache_delitem(self, key)
         item = self.__items.pop(key)
         item.removed = True
+        if item.protected:
+            self.__protectedsize -= item.size
         if not (time < item.expires):
             raise KeyError(key)
 
@@ -775,7 +881,12 @@ class TLRUCache(_TimedCache):
         copy = super().__copy__()
         items = {}
         for item in self.__order:
-            items[item] = new = TLRUCache._Item(item.key, item.expires)
+            if isinstance(item, TLRUCache._TieredItem):
+                items[item] = new = TLRUCache._TieredItem(
+                    item.key, item.expires, item.size, item.protected
+                )
+            else:
+                items[item] = new = TLRUCache._Item(item.key, item.expires)
             new.removed = item.removed
         copy.__order = [items[item] for item in self.__order]
         copy.__items = collections.OrderedDict(
@@ -787,6 +898,26 @@ class TLRUCache(_TimedCache):
     def ttu(self):
         """The time-to-use function used by the cache."""
         return self.__ttu
+
+    @property
+    def protected(self):
+        """The predicate classifying protected items, if any."""
+        return self.__protected
+
+    @property
+    def protectedsize(self):
+        """The current size of the cache's protected items."""
+        with self.timer as time:
+            self.expire(time)
+            return self.__protectedsize
+
+    @property
+    def ordinarysize(self):
+        """The current size of the cache's ordinary items."""
+        with self.timer as time:
+            self.expire(time)
+            # do not call currsize, which would expire a second time
+            return Cache.currsize.fget(self) - self.__protectedsize
 
     def expire(self, time=None):
         """Remove expired items from the cache and return an iterable of the
@@ -810,6 +941,8 @@ class TLRUCache(_TimedCache):
             item = heapq.heappop(order)
             if not item.removed:
                 expired.append((item.key, cache_getitem(self, item.key)))
+                if item.protected:
+                    self.__protectedsize -= item.size
                 cache_delitem(self, item.key)
                 del items[item.key]
         return expired
@@ -834,13 +967,17 @@ class TLRUCache(_TimedCache):
         _TimedCache.clear(self)
         self.__items.clear()
         del self.__order[:]
+        self.__protectedsize = 0
 
     def __delitem(self, key, cache_delitem=Cache.__delitem__):
         try:
-            self.__items.pop(key).removed = True
+            item = self.__items.pop(key)
         except KeyError:
             pass
         else:
+            item.removed = True
+            if item.protected:
+                self.__protectedsize -= item.size
             cache_delitem(self, key)
 
 
