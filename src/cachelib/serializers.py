@@ -32,6 +32,25 @@ class BaseSerializer:
         else:
             return data
 
+    def load_checked(self, f: _t.BinaryIO) -> tuple[_t.Any, Exception | None]:
+        """Like :meth:`load` but reports the failure instead of hiding it.
+
+        Returns a ``(value, error)`` tuple. When the payload cannot be
+        deserialized, ``value`` is ``None`` and ``error`` is the exception
+        that was raised. This lets the file backend tell a deliberately
+        stored ``None`` apart from a corrupted cache file, even though both
+        surface as ``None`` through the regular API.
+
+        Custom serializers should override this method if :meth:`load` does
+        not rely on :mod:`pickle`; otherwise forensic reads treat every
+        load failure as a deserialization error.
+        """
+        try:
+            return pickle.load(f), None
+        except Exception as e:
+            self._warn(e)
+            return None, e
+
     """BaseSerializer.loads and BaseSerializer.dumps
     work on top of pickle.loads and pickle.dumps. Dumping/loading
     strings and byte strings is the default for most cache types.
@@ -114,6 +133,16 @@ class JSONSerializer(BaseSerializer):
             return None
         else:
             return data
+
+    def load_checked(
+        self, f: _t.BinaryIO, *args: _t.Any, **kwargs: _t.Any
+    ) -> tuple[_t.Any, Exception | None]:
+        """JSON variant of :meth:`BaseSerializer.load_checked`."""
+        try:
+            return json.loads(f.read(), *args, **kwargs), None
+        except (TypeError, ValueError) as e:
+            self._warn(e)
+            return None, e
 
     def dumps(self, value: _t.Any, *args: _t.Any, **kwargs: _t.Any) -> bytes | None:
         try:

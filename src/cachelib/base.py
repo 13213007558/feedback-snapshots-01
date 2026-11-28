@@ -94,6 +94,9 @@ class BaseCache:
 
         :param keys: The function accepts multiple keys as positional
             arguments.
+
+        File-based backends additionally support evidence=True to receive a
+        data-free forensic report alongside the unchanged values.
         """
         return [self.get(k) for k in keys]
 

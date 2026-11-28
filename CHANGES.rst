@@ -1,3 +1,21 @@
+Version 0.18.0
+--------------
+
+Unreleased
+
+- FileSystemCache.get_many now accepts evidence=True and returns a
+  BatchReadReport alongside the unchanged, position-aligned value list.
+  Each key gets a data-free KeyReadEvidence record classifying the read as
+  ok (including genuine None values), expired, unreadable,
+  deserialize_failed or missing, with version clues captured from the open
+  file descriptor so a concurrent atomic replacement cannot contaminate the
+  evidence.
+- FileSystemCache accepts a time_func argument for deterministic expiration
+  testing.
+- Serializers gain load_checked, which reports deserialization errors
+  instead of converting them into None.
+
+
 Version 0.17.2
 --------------
 

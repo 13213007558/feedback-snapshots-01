@@ -30,6 +30,12 @@ class SillySerializer(BaseSerializer):
             raise EOFError from e
         return loaded
 
+    def load_checked(self, fs):
+        try:
+            return self.load(fs), None
+        except Exception as e:
+            return None, e
+
 
 class CustomSerializerCache(FileSystemCache):
     """Our custom cache client with non-default serializer"""

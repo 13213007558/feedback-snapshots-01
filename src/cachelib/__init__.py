@@ -1,7 +1,11 @@
 from cachelib.base import BaseCache
 from cachelib.base import NullCache
 from cachelib.dynamodb import DynamoDbCache
+from cachelib.file import BatchReadReport
 from cachelib.file import FileSystemCache
+from cachelib.file import FileVersion
+from cachelib.file import KeyReadEvidence
+from cachelib.file import ReadStatus
 from cachelib.googlecloudstorage import GoogleCloudStorageCache
 from cachelib.memcached import MemcachedCache
 from cachelib.memcached import SASLMemcachedCache
@@ -19,7 +23,11 @@ __all__ = [
     "NullCache",
     "SimpleCache",
     "DynamoDbCache",
+    "BatchReadReport",
+    "FileVersion",
     "FileSystemCache",
+    "KeyReadEvidence",
+    "ReadStatus",
     "GoogleCloudStorageCache",
     "RedisCache",
     "RedisSentinelCache",
