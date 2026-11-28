@@ -325,6 +325,24 @@ Options are resolved in this order (highest to lowest priority):
         style C fill:#d97706,stroke:#b45309,color:#fff
         style D fill:#6366f1,stroke:#4f46e5,color:#fff
 
+Source approval for privileged options
+======================================
+
+Pass ``--require-cli-privileged-options`` when a CI script wants to opt in to stricter handling. With this flag,
+privileged creation choices only run when the enabling boolean option is supplied on the command line. The same
+value from an environment variable or ``virtualenv.ini`` is still parsed and shown with its normal source, but its
+controlled action is refused before any filesystem or network side effect. Dynamic creator and seeder plugin options
+use the same rule as built-in options.
+
+Without the flag, source tracking remains diagnostic and the existing command line, environment variable,
+configuration file and default precedence continues to apply unchanged. This keeps older programmatic callers on their
+previous behavior.
+
+For example, two plans may both resolve ``system_site_packages = true``. With the flag, passing
+``--system-site-packages`` on the command line allows the capability, while the same value from
+``VIRTUALENV_SYSTEM_SITE_PACKAGES`` or ``virtualenv.ini`` is refused before the creator runs. The parsed value remains
+the same; only the recorded source changes the authorization decision.
+
 ********************************
  Make environments discoverable
 ********************************

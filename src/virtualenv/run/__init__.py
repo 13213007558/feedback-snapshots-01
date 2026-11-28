@@ -5,6 +5,7 @@ __lazy_modules__ = [
     "functools",
     "logging",
     "virtualenv.app_data",
+    "virtualenv.config.authorization",
     "virtualenv.config.cli.parser",
     "virtualenv.report",
     "virtualenv.seed.wheels.periodic_update",
@@ -23,6 +24,7 @@ from functools import partial
 from typing import TYPE_CHECKING, Final
 
 from virtualenv.app_data import make_app_data as make_app_data
+from virtualenv.config.authorization import SourcePolicy
 from virtualenv.config.cli.parser import VirtualEnvConfigParser as VirtualEnvConfigParser
 from virtualenv.config.cli.parser import VirtualEnvOptions as VirtualEnvOptions
 from virtualenv.report import LEVELS as LEVELS
@@ -144,7 +146,16 @@ def build_parser(
         default=False,
         help="on failure also display the stacktrace internals of virtualenv",
     )
+    parser.add_argument(
+        "--require-cli-privileged-options",
+        dest="require_cli_privileged_options",
+        action="store_true",
+        default=False,
+        help="allow privileged creation options only when passed on the command line",
+    )
     _do_report_setup(parser, args, setup_logging)
+    parsed_options, _ = parser.parse_known_args(args, namespace=options)
+    SourcePolicy.attach(parsed_options)
     options = load_app_data(args, parser, options)
     handle_extra_commands(options)
 
@@ -263,6 +274,10 @@ def load_app_data(
         help="trigger a manual update of the embedded wheels",
     )
     options, _ = parser.parse_known_args(args, namespace=options)
+    if options.reset_app_data:
+        policy = SourcePolicy.from_options(options)
+        if policy is not None:
+            policy.require_privileged(options, "reset_app_data", "resetting app data")
     if options.app_data is None:
         # build the default only when no folder was given, since building it creates the folder or, when read-only,
         # requires it to exist; it is also stored on the action so that --help still shows it

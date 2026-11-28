@@ -2,6 +2,7 @@ from __future__ import annotations
 
 __lazy_modules__ = [
     "collections",
+    "virtualenv.config.authorization",
     "virtualenv.create.describe",
     "virtualenv.create.via_global_ref.builtin.builtin_way",
 ]
@@ -9,6 +10,7 @@ __lazy_modules__ = [
 from collections import OrderedDict, defaultdict
 from typing import TYPE_CHECKING, NamedTuple, NoReturn
 
+from virtualenv.config.authorization import SourcePolicy
 from virtualenv.create.describe import Describe
 from virtualenv.create.via_global_ref.builtin.builtin_way import VirtualenvBuiltin
 
@@ -151,6 +153,11 @@ class CreatorSelector(ComponentBuilder):
         """
         if options.clear and getattr(options, "dest_is_link", False):
             self._parser.error("--clear cannot use a symlink destination; pass the target directory explicitly")
+        policy = SourcePolicy.from_options(options)
+        if policy is not None:
+            policy.require_privileged(options, "clear", "clearing the destination")
+            if options.venv_redirect is True:
+                policy.require(options, "venv_redirect", "writing a .venv redirect")
         options.meta = self.key_to_meta[getattr(options, self.name)]
         assert self._impl_class is not None  # ruff:ignore[assert]  # Set by handle_selected_arg_parse
         if not issubclass(self._impl_class, Describe):

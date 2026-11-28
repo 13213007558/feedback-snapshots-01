@@ -2,6 +2,7 @@ from __future__ import annotations
 
 __lazy_modules__ = [
     "pathlib",
+    "virtualenv.config.authorization",
     "virtualenv.info",
     "virtualenv.util.path",
 ]
@@ -11,6 +12,7 @@ from abc import ABC
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
+from virtualenv.config.authorization import SourcePolicy
 from virtualenv.create.creator import Creator, CreatorMeta
 from virtualenv.info import fs_supports_symlink
 from virtualenv.util.path import write_file
@@ -67,6 +69,11 @@ class ViaGlobalRefApi(Creator, ABC):
 
     def __init__(self, options: VirtualEnvOptions, interpreter: PythonInfo) -> None:
         super().__init__(options, interpreter)
+        policy = SourcePolicy.from_options(options)
+        if policy is not None:
+            if options.get_source("symlinks") != "default":
+                policy.require(options, "symlinks", "symlinking the interpreter")
+            policy.require_privileged(options, "system_site", "exposing system site-packages")
         self.symlinks = self._should_symlink(options)
         self.enable_system_site_package = options.system_site
 

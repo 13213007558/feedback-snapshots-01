@@ -3,6 +3,7 @@ from __future__ import annotations
 __lazy_modules__ = [
     "argparse",
     "pathlib",
+    "virtualenv.config.authorization",
     "virtualenv.config.cli.parser",
     "virtualenv.seed.wheels",
     "virtualenv.seed.wheels.embed",
@@ -14,6 +15,7 @@ from argparse import SUPPRESS, ArgumentTypeError
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
+from virtualenv.config.authorization import SourcePolicy
 from virtualenv.config.cli.parser import ExtendAction
 from virtualenv.seed.seeder import Seeder
 from virtualenv.seed.wheels import Version
@@ -54,6 +56,9 @@ class BaseEmbed(Seeder, ABC):
 
     def __init__(self, options: VirtualEnvOptions) -> None:
         super().__init__(options, enabled=options.no_seed is False)
+        policy = SourcePolicy.from_options(options)
+        if policy is not None:
+            policy.require_privileged(options, "download", "downloading seed packages")
 
         self.download = options.download is True  # unset means no download
         self.extra_search_dir = [i.resolve() for i in options.extra_search_dir if i.is_dir()]

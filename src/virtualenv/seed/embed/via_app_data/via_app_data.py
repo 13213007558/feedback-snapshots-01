@@ -7,6 +7,7 @@ __lazy_modules__ = [
     "subprocess",
     "threading",
     "traceback",
+    "virtualenv.config.authorization",
     "virtualenv.info",
     "virtualenv.seed.wheels",
     f"{__spec__.parent}.pip_install.copy",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
@@ -22,6 +23,7 @@ from subprocess import CalledProcessError
 from threading import Lock, Thread
 from typing import TYPE_CHECKING, Final
 
+from virtualenv.config.authorization import SourcePolicy
 from virtualenv.info import fs_supports_symlink
 from virtualenv.seed.embed.base_embed import BaseEmbed
 from virtualenv.seed.wheels import get_wheel
@@ -57,6 +59,9 @@ class FromAppData(BaseEmbed):
 
     def __init__(self, options: VirtualEnvOptions) -> None:
         super().__init__(options)
+        policy = SourcePolicy.from_options(options)
+        if policy is not None:
+            policy.require_privileged(options, "symlink_app_data", "symlinking seed packages from app data")
         # env var and config file values skip the gate on the CLI flag, so apply it here too
         self.symlinks = options.symlink_app_data and self._can_symlink(self.app_data)
         if options.symlink_app_data and self.app_data.transient:
