@@ -1,0 +1,111 @@
+{
+  "close_code_reported": 1000,
+  "close_direction": {
+    "local_close_sent": {
+      "code": 1000,
+      "reason": "bye",
+      "triggered_by": "echo"
+    },
+    "order": "remote_then_local",
+    "remote_close": {
+      "code": 1000,
+      "reason": "bye"
+    },
+    "remote_close_seen_by_protocol": true
+  },
+  "close_exception": "received 1000 (OK) bye; then sent 1000 (OK) bye",
+  "event_sequence": [
+    {
+      "event": "state",
+      "state": "OPEN"
+    },
+    {
+      "event": "replay_open",
+      "note": "WebSocket is OPEN after the opening handshake."
+    },
+    {
+      "event": "ping_sent",
+      "id": "hb-01"
+    },
+    {
+      "event": "tcp_bytes_sent",
+      "nbytes": 7,
+      "opcode": 9
+    },
+    {
+      "event": "tcp_bytes_received",
+      "nbytes": 11
+    },
+    {
+      "event": "pong_received",
+      "id": "hb-01"
+    },
+    {
+      "event": "ping_sent",
+      "id": "hb-02"
+    },
+    {
+      "event": "tcp_bytes_sent",
+      "nbytes": 7,
+      "opcode": 9
+    },
+    {
+      "code": 1000,
+      "event": "browser_claims_close_sent",
+      "reason": "bye",
+      "source": "browser"
+    },
+    {
+      "event": "tcp_bytes_received",
+      "nbytes": 11
+    },
+    {
+      "event": "state",
+      "state": "CLOSING"
+    },
+    {
+      "code": 1000,
+      "event": "close_frame_processed",
+      "order": "remote_then_local",
+      "reason": "bye"
+    },
+    {
+      "code": 1000,
+      "event": "close_frame_sent",
+      "reason": "bye",
+      "triggered_by": "echo"
+    },
+    {
+      "event": "tcp_bytes_sent",
+      "nbytes": 7,
+      "opcode": 8
+    },
+    {
+      "event": "tcp_eof_sent"
+    },
+    {
+      "event": "keepalive_timeout",
+      "level": "DEBUG"
+    },
+    {
+      "event": "transport_abort"
+    },
+    {
+      "event": "connection_lost",
+      "exc": null
+    },
+    {
+      "event": "state",
+      "state": "CLOSED"
+    },
+    {
+      "event": "connection_closed_log"
+    }
+  ],
+  "id": "conn-b",
+  "last_confirmed_heartbeat_id": "hb-01",
+  "last_ping_sent_id": "hb-02",
+  "remote_close": "observed",
+  "remote_close_proven_absent": false,
+  "remote_close_reason": "close_frame_processed_before_teardown"
+}

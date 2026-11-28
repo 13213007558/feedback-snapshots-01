@@ -1,0 +1,74 @@
+{
+  "close_code_reported": 1006,
+  "close_direction": {
+    "local_close_sent": null,
+    "order": null,
+    "remote_close": null,
+    "remote_close_seen_by_protocol": false
+  },
+  "close_exception": "no close frame received or sent",
+  "event_sequence": [
+    {
+      "event": "state",
+      "state": "OPEN"
+    },
+    {
+      "event": "replay_open",
+      "note": "WebSocket is OPEN after the opening handshake."
+    },
+    {
+      "event": "ping_sent",
+      "id": "hb-01"
+    },
+    {
+      "event": "tcp_bytes_sent",
+      "nbytes": 7,
+      "opcode": 9
+    },
+    {
+      "event": "tcp_bytes_received",
+      "nbytes": 11
+    },
+    {
+      "event": "pong_received",
+      "id": "hb-01"
+    },
+    {
+      "event": "ping_sent",
+      "id": "hb-02"
+    },
+    {
+      "event": "tcp_bytes_sent",
+      "nbytes": 7,
+      "opcode": 9
+    },
+    {
+      "event": "tcp_eof_received"
+    },
+    {
+      "code": 1006,
+      "event": "fail_called",
+      "reason": "unexpected end of stream"
+    },
+    {
+      "event": "state",
+      "state": "CLOSED"
+    },
+    {
+      "event": "connection_closed_log"
+    },
+    {
+      "event": "tcp_eof_sent"
+    },
+    {
+      "event": "connection_lost",
+      "exc": null
+    }
+  ],
+  "id": "conn-c",
+  "last_confirmed_heartbeat_id": "hb-01",
+  "last_ping_sent_id": "hb-02",
+  "remote_close": "not_observed",
+  "remote_close_proven_absent": false,
+  "remote_close_reason": "tcp_eof_without_close_frame"
+}

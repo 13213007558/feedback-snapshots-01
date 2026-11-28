@@ -1,0 +1,111 @@
+{
+  "close_code_reported": 1006,
+  "close_direction": {
+    "local_close_sent": {
+      "code": 1011,
+      "reason": "keepalive ping timeout",
+      "triggered_by": "local"
+    },
+    "order": null,
+    "remote_close": null,
+    "remote_close_seen_by_protocol": false
+  },
+  "close_exception": "sent 1011 (internal error) keepalive ping timeout; no close frame received",
+  "event_sequence": [
+    {
+      "event": "state",
+      "state": "OPEN"
+    },
+    {
+      "event": "replay_open",
+      "note": "WebSocket is OPEN after the opening handshake."
+    },
+    {
+      "event": "ping_sent",
+      "id": "hb-01"
+    },
+    {
+      "event": "tcp_bytes_sent",
+      "nbytes": 7,
+      "opcode": 9
+    },
+    {
+      "event": "tcp_bytes_received",
+      "nbytes": 11
+    },
+    {
+      "event": "pong_received",
+      "id": "hb-01"
+    },
+    {
+      "event": "ping_sent",
+      "id": "hb-02"
+    },
+    {
+      "event": "tcp_bytes_sent",
+      "nbytes": 7,
+      "opcode": 9
+    },
+    {
+      "code": 1000,
+      "event": "browser_claims_close_sent",
+      "reason": "bye",
+      "source": "browser"
+    },
+    {
+      "event": "keepalive_timeout",
+      "level": "DEBUG"
+    },
+    {
+      "code": 1011,
+      "event": "fail_called",
+      "reason": "keepalive ping timeout"
+    },
+    {
+      "event": "state",
+      "state": "CLOSING"
+    },
+    {
+      "code": 1011,
+      "event": "close_frame_sent",
+      "reason": "keepalive ping timeout",
+      "triggered_by": "fail()"
+    },
+    {
+      "event": "tcp_bytes_sent",
+      "nbytes": 26,
+      "opcode": 8
+    },
+    {
+      "event": "tcp_eof_sent"
+    },
+    {
+      "event": "tcp_bytes_received",
+      "nbytes": 11
+    },
+    {
+      "event": "inbound_close_ignored_after_fail",
+      "note": "fail() replaced the parser with discard() (RFC 6455 7.1.7)"
+    },
+    {
+      "event": "tcp_eof_received"
+    },
+    {
+      "event": "state",
+      "state": "CLOSED"
+    },
+    {
+      "event": "connection_closed_log"
+    },
+    {
+      "event": "connection_lost",
+      "exc": null
+    }
+  ],
+  "id": "conn-a",
+  "last_confirmed_heartbeat_id": "hb-01",
+  "last_ping_sent_id": "hb-02",
+  "remote_close": "undetermined",
+  "remote_close_proven_absent": false,
+  "remote_close_reason": "inbound_close_arrived_after_local_fail_discarded"
+}

@@ -1,0 +1,160 @@
+{
+  "id": "conn-c",
+  "title": "TCP vanished while a keepalive ping was outstanding",
+  "alert": {
+    "claimed_text": "keepalive failed",
+    "reported_at": 40.09,
+    "source": "monitoring on the connection handler",
+    "observed_artifact": "ConnectionClosedError: no close frame received or sent",
+    "note": "Control scenario: TCP EOF with no CLOSE frame at all."
+  },
+  "last_confirmed_heartbeat": {
+    "id": "hb-01",
+    "at": 20.127,
+    "kind": "pong_received"
+  },
+  "last_ping_sent": {
+    "id": "hb-02",
+    "at": 40.038
+  },
+  "close_direction": {
+    "remote_close_seen_by_protocol": false,
+    "remote_close": null,
+    "local_close_sent": null,
+    "order": null
+  },
+  "remote_close": "not_observed",
+  "remote_close_reason": "tcp_eof_without_close_frame",
+  "remote_close_proven_absent": false,
+  "tcp": {
+    "remote_eof_observed": true,
+    "local_eof_sent": true,
+    "local_abort": false,
+    "send_context_drains_after_close": 4
+  },
+  "final_state": "CLOSED",
+  "close_code_reported": 1006,
+  "close_exception": "no close frame received or sent",
+  "ledger": [
+    {
+      "t": 0.007,
+      "event": "state",
+      "state": "OPEN"
+    },
+    {
+      "t": 0.008,
+      "event": "replay_open",
+      "note": "WebSocket is OPEN after the opening handshake."
+    },
+    {
+      "t": 20.032,
+      "event": "ping_sent",
+      "id": "hb-01"
+    },
+    {
+      "t": 20.033,
+      "event": "tcp_bytes_sent",
+      "opcode": 9,
+      "nbytes": 7
+    },
+    {
+      "t": 20.124,
+      "event": "tcp_bytes_received",
+      "nbytes": 11
+    },
+    {
+      "t": 20.127,
+      "event": "pong_received",
+      "id": "hb-01"
+    },
+    {
+      "t": 40.038,
+      "event": "ping_sent",
+      "id": "hb-02"
+    },
+    {
+      "t": 40.038,
+      "event": "tcp_bytes_sent",
+      "opcode": 9,
+      "nbytes": 7
+    },
+    {
+      "t": 40.088,
+      "event": "tcp_eof_received"
+    },
+    {
+      "t": 40.09,
+      "event": "fail_called",
+      "code": 1006,
+      "reason": "unexpected end of stream"
+    },
+    {
+      "t": 40.091,
+      "event": "state",
+      "state": "CLOSED"
+    },
+    {
+      "t": 40.092,
+      "event": "connection_closed_log"
+    },
+    {
+      "t": 40.093,
+      "event": "tcp_eof_sent"
+    },
+    {
+      "t": 40.093,
+      "event": "connection_lost",
+      "exc": null
+    }
+  ],
+  "log_messages": [
+    [
+      "DEBUG",
+      "= connection is OPEN"
+    ],
+    [
+      "DEBUG",
+      "> PING 'hb-01' [text, 5 bytes]"
+    ],
+    [
+      "DEBUG",
+      "% sent keepalive ping"
+    ],
+    [
+      "DEBUG",
+      "< PONG 'hb-01' [text, 5 bytes]"
+    ],
+    [
+      "DEBUG",
+      "% received keepalive pong"
+    ],
+    [
+      "DEBUG",
+      "> PING 'hb-02' [text, 5 bytes]"
+    ],
+    [
+      "DEBUG",
+      "% sent keepalive ping"
+    ],
+    [
+      "DEBUG",
+      "< EOF"
+    ],
+    [
+      "DEBUG",
+      "> EOF"
+    ],
+    [
+      "DEBUG",
+      "= connection is CLOSED"
+    ],
+    [
+      "INFO",
+      "connection closed"
+    ],
+    [
+      "DEBUG",
+      "x half-closing TCP connection"
+    ]
+  ]
+}

@@ -1,0 +1,215 @@
+{
+  "id": "conn-b",
+  "title": "Close was confirmed in both directions, then the pending keepalive timed out during CLOSING",
+  "alert": {
+    "claimed_text": "keepalive failed",
+    "reported_at": 60.01,
+    "source": "monitoring on the keepalive timeout debug line",
+    "observed_artifact": "debug log '- timed out waiting for keepalive pong' during CLOSING; the protocol close itself is ConnectionClosedOK",
+    "note": "The alert is a false positive with respect to the WebSocket closing handshake."
+  },
+  "last_confirmed_heartbeat": {
+    "id": "hb-01",
+    "at": 20.051,
+    "kind": "pong_received"
+  },
+  "last_ping_sent": {
+    "id": "hb-02",
+    "at": 40.048
+  },
+  "close_direction": {
+    "remote_close_seen_by_protocol": true,
+    "remote_close": {
+      "code": 1000,
+      "reason": "bye"
+    },
+    "local_close_sent": {
+      "code": 1000,
+      "reason": "bye",
+      "triggered_by": "echo"
+    },
+    "order": "remote_then_local"
+  },
+  "remote_close": "observed",
+  "remote_close_reason": "close_frame_processed_before_teardown",
+  "remote_close_proven_absent": false,
+  "tcp": {
+    "remote_eof_observed": false,
+    "local_eof_sent": true,
+    "local_abort": true,
+    "send_context_drains_after_close": 4
+  },
+  "final_state": "CLOSED",
+  "close_code_reported": 1000,
+  "close_exception": "received 1000 (OK) bye; then sent 1000 (OK) bye",
+  "ledger": [
+    {
+      "t": 0.005,
+      "event": "state",
+      "state": "OPEN"
+    },
+    {
+      "t": 0.007,
+      "event": "replay_open",
+      "note": "WebSocket is OPEN after the opening handshake."
+    },
+    {
+      "t": 20.043,
+      "event": "ping_sent",
+      "id": "hb-01"
+    },
+    {
+      "t": 20.043,
+      "event": "tcp_bytes_sent",
+      "opcode": 9,
+      "nbytes": 7
+    },
+    {
+      "t": 20.048,
+      "event": "tcp_bytes_received",
+      "nbytes": 11
+    },
+    {
+      "t": 20.051,
+      "event": "pong_received",
+      "id": "hb-01"
+    },
+    {
+      "t": 40.048,
+      "event": "ping_sent",
+      "id": "hb-02"
+    },
+    {
+      "t": 40.049,
+      "event": "tcp_bytes_sent",
+      "opcode": 9,
+      "nbytes": 7
+    },
+    {
+      "t": 41.09,
+      "event": "browser_claims_close_sent",
+      "code": 1000,
+      "reason": "bye",
+      "source": "browser"
+    },
+    {
+      "t": 41.095,
+      "event": "tcp_bytes_received",
+      "nbytes": 11
+    },
+    {
+      "t": 41.102,
+      "event": "state",
+      "state": "CLOSING"
+    },
+    {
+      "t": 41.104,
+      "event": "close_frame_processed",
+      "code": 1000,
+      "reason": "bye",
+      "order": "remote_then_local"
+    },
+    {
+      "t": 41.104,
+      "event": "close_frame_sent",
+      "code": 1000,
+      "reason": "bye",
+      "triggered_by": "echo"
+    },
+    {
+      "t": 41.104,
+      "event": "tcp_bytes_sent",
+      "opcode": 8,
+      "nbytes": 7
+    },
+    {
+      "t": 41.105,
+      "event": "tcp_eof_sent"
+    },
+    {
+      "t": 60.074,
+      "event": "keepalive_timeout",
+      "level": "DEBUG"
+    },
+    {
+      "t": 60.08,
+      "event": "transport_abort"
+    },
+    {
+      "t": 60.082,
+      "event": "connection_lost",
+      "exc": null
+    },
+    {
+      "t": 60.084,
+      "event": "state",
+      "state": "CLOSED"
+    },
+    {
+      "t": 60.085,
+      "event": "connection_closed_log"
+    }
+  ],
+  "log_messages": [
+    [
+      "DEBUG",
+      "= connection is OPEN"
+    ],
+    [
+      "DEBUG",
+      "> PING 'hb-01' [text, 5 bytes]"
+    ],
+    [
+      "DEBUG",
+      "% sent keepalive ping"
+    ],
+    [
+      "DEBUG",
+      "< PONG 'hb-01' [text, 5 bytes]"
+    ],
+    [
+      "DEBUG",
+      "% received keepalive pong"
+    ],
+    [
+      "DEBUG",
+      "> PING 'hb-02' [text, 5 bytes]"
+    ],
+    [
+      "DEBUG",
+      "% sent keepalive ping"
+    ],
+    [
+      "DEBUG",
+      "< CLOSE 1000 (OK) bye [5 bytes]"
+    ],
+    [
+      "DEBUG",
+      "> CLOSE 1000 (OK) bye [5 bytes]"
+    ],
+    [
+      "DEBUG",
+      "= connection is CLOSING"
+    ],
+    [
+      "DEBUG",
+      "> EOF"
+    ],
+    [
+      "DEBUG",
+      "x half-closing TCP connection"
+    ],
+    [
+      "DEBUG",
+      "- timed out waiting for keepalive pong"
+    ],
+    [
+      "DEBUG",
+      "= connection is CLOSED"
+    ],
+    [
+      "INFO",
+      "connection closed"
+    ]
+  ]
+}

@@ -1,0 +1,62 @@
+{
+  "id": "conn-c",
+  "title": "TCP vanished while a keepalive ping was outstanding",
+  "side": "server",
+  "alert": {
+    "claimed_text": "keepalive failed",
+    "reported_at": 40.09,
+    "source": "monitoring on the connection handler",
+    "observed_artifact": "ConnectionClosedError: no close frame received or sent",
+    "note": "Control scenario: TCP EOF with no CLOSE frame at all."
+  },
+  "config": {
+    "ping_interval": 20.0,
+    "ping_timeout": 20.0,
+    "close_timeout": 10.0
+  },
+  "events": [
+    {
+      "t": 0.0,
+      "event": "open",
+      "note": "WebSocket is OPEN after the opening handshake."
+    },
+    {
+      "t": 20.0,
+      "event": "ping_sent",
+      "id": "hb-01"
+    },
+    {
+      "t": 20.03,
+      "event": "pong_received",
+      "id": "hb-01"
+    },
+    {
+      "t": 20.05,
+      "event": "ping_sent",
+      "id": "hb-02",
+      "note": "Keepalive sends the next Ping at ~40 s in replay time."
+    },
+    {
+      "t": 40.08,
+      "event": "eof_received",
+      "note": "Middlebox or browser host resets TCP. No CLOSE frame arrived."
+    },
+    {
+      "t": 40.09,
+      "event": "connection_lost"
+    }
+  ],
+  "expect": {
+    "last_confirmed_heartbeat_id": "hb-01",
+    "last_ping_sent_id": "hb-02",
+    "close_received": null,
+    "close_order": null,
+    "remote_close_state": "not_observed",
+    "remote_close_observed": false,
+    "remote_close_proven_absent": false,
+    "close_code_reported": 1006,
+    "remote_eof_observed": true,
+    "local_abort": false,
+    "close_exception": "no close frame received or sent"
+  }
+}

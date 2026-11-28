@@ -1,0 +1,212 @@
+{
+  "id": "conn-a",
+  "title": "Browser CLOSE arrived after the server had already failed the connection",
+  "alert": {
+    "claimed_text": "keepalive failed",
+    "reported_at": 60.2,
+    "source": "monitoring on the connection handler",
+    "observed_artifact": "ConnectionClosedError: sent 1011 (internal error) keepalive ping timeout; no close frame received",
+    "note": "The alert label is an incident input, not a diagnosis. The replay records the library artifact separately."
+  },
+  "last_confirmed_heartbeat": {
+    "id": "hb-01",
+    "at": 20.12,
+    "kind": "pong_received"
+  },
+  "last_ping_sent": {
+    "id": "hb-02",
+    "at": 40.04
+  },
+  "close_direction": {
+    "remote_close_seen_by_protocol": false,
+    "remote_close": null,
+    "local_close_sent": {
+      "code": 1011,
+      "reason": "keepalive ping timeout",
+      "triggered_by": "local"
+    },
+    "order": null
+  },
+  "remote_close": "undetermined",
+  "remote_close_reason": "inbound_close_arrived_after_local_fail_discarded",
+  "remote_close_proven_absent": false,
+  "tcp": {
+    "remote_eof_observed": true,
+    "local_eof_sent": true,
+    "local_abort": false,
+    "send_context_drains_after_close": 6
+  },
+  "final_state": "CLOSED",
+  "close_code_reported": 1006,
+  "close_exception": "sent 1011 (internal error) keepalive ping timeout; no close frame received",
+  "ledger": [
+    {
+      "t": 0.009,
+      "event": "state",
+      "state": "OPEN"
+    },
+    {
+      "t": 0.013,
+      "event": "replay_open",
+      "note": "WebSocket is OPEN after the opening handshake."
+    },
+    {
+      "t": 20.036,
+      "event": "ping_sent",
+      "id": "hb-01"
+    },
+    {
+      "t": 20.037,
+      "event": "tcp_bytes_sent",
+      "opcode": 9,
+      "nbytes": 7
+    },
+    {
+      "t": 20.116,
+      "event": "tcp_bytes_received",
+      "nbytes": 11
+    },
+    {
+      "t": 20.12,
+      "event": "pong_received",
+      "id": "hb-01"
+    },
+    {
+      "t": 40.04,
+      "event": "ping_sent",
+      "id": "hb-02"
+    },
+    {
+      "t": 40.04,
+      "event": "tcp_bytes_sent",
+      "opcode": 9,
+      "nbytes": 7
+    },
+    {
+      "t": 60.161,
+      "event": "browser_claims_close_sent",
+      "code": 1000,
+      "reason": "bye",
+      "source": "browser"
+    },
+    {
+      "t": 60.168,
+      "event": "keepalive_timeout",
+      "level": "DEBUG"
+    },
+    {
+      "t": 60.176,
+      "event": "fail_called",
+      "code": 1011,
+      "reason": "keepalive ping timeout"
+    },
+    {
+      "t": 60.189,
+      "event": "state",
+      "state": "CLOSING"
+    },
+    {
+      "t": 60.191,
+      "event": "close_frame_sent",
+      "code": 1011,
+      "reason": "keepalive ping timeout",
+      "triggered_by": "fail()"
+    },
+    {
+      "t": 60.192,
+      "event": "tcp_bytes_sent",
+      "opcode": 8,
+      "nbytes": 26
+    },
+    {
+      "t": 60.193,
+      "event": "tcp_eof_sent"
+    },
+    {
+      "t": 60.284,
+      "event": "tcp_bytes_received",
+      "nbytes": 11
+    },
+    {
+      "t": 60.285,
+      "event": "inbound_close_ignored_after_fail",
+      "note": "fail() replaced the parser with discard() (RFC 6455 7.1.7)"
+    },
+    {
+      "t": 60.285,
+      "event": "tcp_eof_received"
+    },
+    {
+      "t": 60.287,
+      "event": "state",
+      "state": "CLOSED"
+    },
+    {
+      "t": 60.288,
+      "event": "connection_closed_log"
+    },
+    {
+      "t": 60.288,
+      "event": "connection_lost",
+      "exc": null
+    }
+  ],
+  "log_messages": [
+    [
+      "DEBUG",
+      "= connection is OPEN"
+    ],
+    [
+      "DEBUG",
+      "> PING 'hb-01' [text, 5 bytes]"
+    ],
+    [
+      "DEBUG",
+      "% sent keepalive ping"
+    ],
+    [
+      "DEBUG",
+      "< PONG 'hb-01' [text, 5 bytes]"
+    ],
+    [
+      "DEBUG",
+      "% received keepalive pong"
+    ],
+    [
+      "DEBUG",
+      "> PING 'hb-02' [text, 5 bytes]"
+    ],
+    [
+      "DEBUG",
+      "% sent keepalive ping"
+    ],
+    [
+      "DEBUG",
+      "- timed out waiting for keepalive pong"
+    ],
+    [
+      "DEBUG",
+      "> CLOSE 1011 (internal error) keepalive ping timeout [24 bytes]"
+    ],
+    [
+      "DEBUG",
+      "= connection is CLOSING"
+    ],
+    [
+      "DEBUG",
+      "> EOF"
+    ],
+    [
+      "DEBUG",
+      "x half-closing TCP connection"
+    ],
+    [
+      "DEBUG",
+      "= connection is CLOSED"
+    ],
+    [
+      "INFO",
+      "connection closed"
+    ]
+  ]
+}

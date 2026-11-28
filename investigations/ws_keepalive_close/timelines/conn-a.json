@@ -1,0 +1,82 @@
+{
+  "id": "conn-a",
+  "title": "Browser CLOSE arrived after the server had already failed the connection",
+  "side": "server",
+  "alert": {
+    "claimed_text": "keepalive failed",
+    "reported_at": 60.2,
+    "source": "monitoring on the connection handler",
+    "observed_artifact": "ConnectionClosedError: sent 1011 (internal error) keepalive ping timeout; no close frame received",
+    "note": "The alert label is an incident input, not a diagnosis. The replay records the library artifact separately."
+  },
+  "config": {
+    "ping_interval": 20.0,
+    "ping_timeout": 20.0,
+    "close_timeout": 10.0
+  },
+  "events": [
+    {
+      "t": 0.0,
+      "event": "open",
+      "note": "WebSocket is OPEN after the opening handshake."
+    },
+    {
+      "t": 20.0,
+      "event": "ping_sent",
+      "id": "hb-01"
+    },
+    {
+      "t": 20.045,
+      "event": "pong_received",
+      "id": "hb-01"
+    },
+    {
+      "t": 40.0,
+      "event": "ping_sent",
+      "id": "hb-02"
+    },
+    {
+      "t": 59.95,
+      "event": "browser_close_sent",
+      "code": 1000,
+      "reason": "bye",
+      "note": "Browser-side evidence only: an outbound CLOSE 1000 is recorded. The server has not read it yet."
+    },
+    {
+      "t": 60.0,
+      "event": "keepalive_timeout",
+      "id": "hb-02",
+      "note": "Local ping_timeout expires. fail(1011) sends CLOSE 1011 and half-closes TCP. This is a local verdict, not a network measurement."
+    },
+    {
+      "t": 60.12,
+      "event": "close_arrived_after_fail",
+      "code": 1000,
+      "reason": "bye",
+      "note": "The browser CLOSE bytes arrive after fail(). RFC 6455 7.1.7 requires discarding them, so the server cannot record close_rcvd."
+    },
+    {
+      "t": 60.18,
+      "event": "eof_received",
+      "note": "Browser closes TCP. The server observes FIN (remote transport teardown)."
+    },
+    {
+      "t": 60.2,
+      "event": "connection_lost",
+      "note": "Transport teardown completes. The keepalive task is cancelled and the handler raises the recorded exception."
+    }
+  ],
+  "expect": {
+    "last_confirmed_heartbeat_id": "hb-01",
+    "last_ping_sent_id": "hb-02",
+    "close_received": null,
+    "close_order": null,
+    "remote_close_state": "undetermined",
+    "remote_close_observed": false,
+    "remote_close_proven_absent": false,
+    "close_code_reported": 1006,
+    "remote_eof_observed": true,
+    "local_abort": false,
+    "close_exception": "sent 1011 (internal error) keepalive ping timeout; no close frame received"
+  }
+}

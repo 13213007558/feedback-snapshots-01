@@ -1,0 +1,86 @@
+{
+  "id": "conn-b",
+  "title": "Close was confirmed in both directions, then the pending keepalive timed out during CLOSING",
+  "side": "server",
+  "alert": {
+    "claimed_text": "keepalive failed",
+    "reported_at": 60.01,
+    "source": "monitoring on the keepalive timeout debug line",
+    "observed_artifact": "debug log '- timed out waiting for keepalive pong' during CLOSING; the protocol close itself is ConnectionClosedOK",
+    "note": "The alert is a false positive with respect to the WebSocket closing handshake."
+  },
+  "config": {
+    "ping_interval": 20.0,
+    "ping_timeout": 20.0,
+    "close_timeout": 10.0
+  },
+  "events": [
+    {
+      "t": 0.0,
+      "event": "open",
+      "note": "WebSocket is OPEN after the opening handshake."
+    },
+    {
+      "t": 20.0,
+      "event": "ping_sent",
+      "id": "hb-01"
+    },
+    {
+      "t": 20.03,
+      "event": "pong_received",
+      "id": "hb-01"
+    },
+    {
+      "t": 40.0,
+      "event": "ping_sent",
+      "id": "hb-02"
+    },
+    {
+      "t": 41.0,
+      "event": "browser_close_sent",
+      "code": 1000,
+      "reason": "bye",
+      "source": "browser",
+      "note": "Browser records an outbound CLOSE 1000."
+    },
+    {
+      "t": 41.01,
+      "event": "close_received",
+      "code": 1000,
+      "reason": "bye",
+      "note": "Server parses CLOSE, echoes CLOSE 1000, sets close_rcvd_then_sent=True, and half-closes TCP. close_deadline becomes 51.01."
+    },
+    {
+      "t": 60.0,
+      "event": "keepalive_timeout",
+      "id": "hb-02",
+      "note": "The pending keepalive ping times out during CLOSING. fail(1011) is a no-op because a close frame was already sent."
+    },
+    {
+      "t": 60.01,
+      "event": "transport_abort",
+      "note": "The keepalive task's send_context observes the expired close deadline and aborts TCP locally. No FIN was received from the browser."
+    },
+    {
+      "t": 60.01,
+      "event": "connection_lost",
+      "note": "Transport teardown completes after a confirmed close. The handler sees ConnectionClosedOK."
+    }
+  ],
+  "expect": {
+    "last_confirmed_heartbeat_id": "hb-01",
+    "last_ping_sent_id": "hb-02",
+    "close_received": {
+      "code": 1000,
+      "reason": "bye"
+    },
+    "close_order": "remote_then_local",
+    "remote_close_state": "observed",
+    "remote_close_observed": true,
+    "remote_close_proven_absent": false,
+    "close_code_reported": 1000,
+    "remote_eof_observed": false,
+    "local_abort": true,
+    "close_exception": "received 1000 (OK) bye; then sent 1000 (OK) bye"
+  }
+}
