@@ -260,6 +260,19 @@ end
 
 > Note: The `check_authorization` only ensures that authorization is performed. If you have `authorize_resource` the authorization will still be performed no matter what is returned here.
 
+### What the check does and does not catch
+
+`check_authorization` adds an `after_action`. It records only whether `@_authorized` was set, so its timing explains what it can protect:
+
+| Request | `@_authorized` set by | Action body | `AuthorizationNotPerformed` |
+| --- | --- | --- | --- |
+| `authorize!` allows | `authorize!` | runs | no |
+| `authorize!` denies, `rescue_from CanCan::AccessDenied` converts it | `authorize!` (set before the check) | does not run | no |
+| `skip_authorization_check` | the skip filter | runs | no |
+| no authorization call on the action | nobody | runs first, then the `after_action` raises | yes |
+
+The last row is the case the alarm is meant for: a denial raised by `authorize!` always sets `@_authorized` first, so converting `CanCan::AccessDenied` in the controller does not look like a missing authorization check. The alarm is raised after the action has already run, so use `authorize_resource`, `authorize!`, or `skip_authorization_check` to keep actions from executing before the check fires.
+
 The default operation for CanCanCan is to authorize based on user and the object identified in `load_resource`. So if you have a `WidgetsController` and also an `Admin::WidgetsController`, you can use some different approaches.
 
 # Overriding authorizations for Namespaced controllers
