@@ -33,10 +33,10 @@ module CanCan
       # Returns an array of Rule instances which match the action and subject
       # This does not take into consideration any hash conditions or block statements
       def relevant_rules(action, subject)
-        return [] unless @rules
-
         # Actions are symbols in the rules, so 'destroy' must also match a `cannot :destroy`.
         action = action.to_sym if action.is_a?(String)
+        ensure_no_alias_ambiguity!(action)
+        return [] unless @rules
 
         relevant = possible_relevant_rules(subject).select do |rule|
           rule.expanded_actions = expand_actions(rule.actions)

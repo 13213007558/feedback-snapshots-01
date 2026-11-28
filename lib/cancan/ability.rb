@@ -164,7 +164,7 @@ module CanCan
     # User shouldn't specify targets with names of real actions or it will cause Seg fault
     def validate_target(target, actions = [])
       error_message = "You can't specify target (#{target}) as alias because it is real action name"
-      raise Error, error_message if aliased_actions.values.flatten.include? target
+      raise Error, error_message if alias_table.values.flatten.include? target
       raise Error, "You can't specify target (#{target}) as alias because it is a reserved action" if target == :manage
       raise Error, "You can't alias the action (#{target}) to itself" if actions.include?(target)
     end
@@ -225,33 +225,53 @@ module CanCan
     #   read_ability.can? :edit, User.new #=> true
     #   read_ability.aliased_actions #=> [:see => [:show, :index], :modify => [:create, :update]]
     #
-    # If there are collisions when merging the +aliased_actions+, the actions on +self+ will be
-    # overwritten.
+    # If two abilities bind the same action to unrelated alias targets, the merge does not
+    # choose one of them by load order. Aliases which share a target are joined. The action
+    # is ambiguous until +alias_migration+ binds it to one target. Bindings are stored on
+    # the ability and stay in effect for later merges, so the same migration works in
+    # either order.
     #
-    # class ReadAbility
+    # class LegacyAbility
     #   include CanCan::Ability
     #
     #   def initialize
-    #     alias_action :show, :index, to: :see
+    #     alias_action :preview, to: :read_approved
+    #     can :read_approved, Article, state: 'approved'
     #   end
     # end
     #
-    # class ShowAbility
+    # class RevisedAbility
     #   include CanCan::Ability
     #
     #   def initialize
-    #     alias_action :show, to: :see
+    #     alias_action :preview, to: :read_revised
+    #     can :read_revised, Article, state: 'revised'
     #   end
     # end
     #
-    # read_ability = ReadAbility.new
-    # read_ability.merge(ShowAbility)
-    # read_ability.aliased_actions #=> [:see => [:show]]
-    def merge(ability)
+    # ability = LegacyAbility.new
+    # ability.merge(RevisedAbility.new, alias_migration: { preview: :read_approved })
+    # ability.can?(:preview, approved_article) #=> true
+    # ability.can?(:preview, revised_article)  #=> false
+    # ability.can?(:read_revised, revised_article) #=> true
+    #
+    # The same +alias_migration+ can be passed to either merge and produces the same
+    # authorization result. An action that is still ambiguous raises CanCan::AliasConflict
+    # from +can?+, +cannot?+, +authorize!+, +accessible_by+ and the other methods that
+    # interpret rules, instead of silently picking a target.
+    #
+    # An explicit +alias_migration+ is only needed while old and new clients coexist. Once
+    # the old requests stop using the shared action, call the explicit action names such as
+    # :read_approved and :read_revised instead of passing a binding.
+    #
+    # +alias_conflicts+ lists the actions which still need a binding, for example
+    # +{ preview: [:read_approved, :read_revised] }+.
+    def merge(ability, alias_migration: {})
       ability.rules.each do |rule|
         add_rule(rule.dup)
       end
-      @aliased_actions = aliased_actions.merge(ability.aliased_actions)
+      merge_aliases(ability)
+      resolve_alias_conflicts(alias_migration)
       @expanded_actions = nil
       self
     end

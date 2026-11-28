@@ -886,7 +886,7 @@ describe CanCan::Ability do
       )
     end
 
-    it 'overwrittes the aliased actions with the value from the given ability' do
+    it 'joins the aliased actions which point to the same target' do
       @ability.alias_action :show, :index, to: :see
       (another_ability = double).extend(CanCan::Ability)
       another_ability.alias_action :show, to: :see
@@ -896,7 +896,7 @@ describe CanCan::Ability do
         read: %i[index show],
         create: %i[new],
         update: %i[edit],
-        see: %i[show]
+        see: %i[show index]
       )
     end
 
@@ -915,6 +915,213 @@ describe CanCan::Ability do
 
       @ability.merge(another_ability)
       expect(@ability.send(:rules).size).to eq(0)
+    end
+
+    it 'keeps both interpretations instead of letting the last ability overwrite the alias' do
+      @ability.alias_action :preview, to: :read_approved
+      (another_ability = double).extend(CanCan::Ability)
+      another_ability.alias_action :preview, to: :read_revised
+
+      @ability.merge(another_ability)
+      expect(@ability.alias_conflicts).to eq(preview: %i[read_approved read_revised])
+      expect(@ability.aliased_actions.values.flatten).not_to include(:preview)
+    end
+
+    it 'binds a conflicting action to the chosen target independently of the merge order' do
+      (legacy = double).extend(CanCan::Ability)
+      legacy.alias_action :preview, to: :read_approved
+      (revised = double).extend(CanCan::Ability)
+      revised.alias_action :preview, to: :read_revised
+
+      forwards = double.extend(CanCan::Ability)
+      forwards.merge(legacy, alias_migration: { preview: :read_approved })
+      forwards.merge(revised)
+
+      backwards = double.extend(CanCan::Ability)
+      backwards.merge(revised)
+      backwards.merge(legacy, alias_migration: { preview: :read_approved })
+
+      expect(forwards.aliased_actions[:read_approved]).to eq([:preview])
+      expect(backwards.aliased_actions[:read_approved]).to eq([:preview])
+      expect(forwards.aliased_actions.fetch(:read_revised, [])).to be_empty
+      expect(backwards.aliased_actions.fetch(:read_revised, [])).to be_empty
+      expect(forwards.alias_conflicts).to eq({})
+      expect(backwards.alias_conflicts).to eq({})
+    end
+
+    it 'keeps aliases which agree on the target' do
+      @ability.alias_action :preview, to: :read_approved
+      (another_ability = double).extend(CanCan::Ability)
+      another_ability.alias_action :preview, to: :read_approved
+
+      @ability.merge(another_ability)
+      expect(@ability.alias_conflicts).to eq({})
+      expect(@ability.aliased_actions[:read_approved]).to eq([:preview])
+    end
+
+    it 'rejects a migration binding to a target which is not an alias of the action' do
+      @ability.alias_action :preview, to: :read_approved
+      (another_ability = double).extend(CanCan::Ability)
+      another_ability.alias_action :preview, to: :read_revised
+
+      @ability.merge(another_ability, alias_migration: { preview: :read_all })
+      expect(@ability.alias_conflicts).to eq(preview: %i[read_approved read_revised])
+      expect { @ability.can?(:preview, Integer) }
+        .to raise_error(CanCan::Error, /binds :preview to :read_all/)
+    end
+
+    it 'keeps reporting the conflict when a third ability agrees with only one side' do
+      (legacy = double).extend(CanCan::Ability)
+      legacy.alias_action :preview, to: :read_approved
+      (revised = double).extend(CanCan::Ability)
+      revised.alias_action :preview, to: :read_revised
+      (compatible = double).extend(CanCan::Ability)
+      compatible.alias_action :preview, to: :read_approved
+
+      @ability.merge(legacy)
+      @ability.merge(revised)
+      @ability.merge(compatible)
+      expect(@ability.alias_conflicts).to eq(preview: %i[read_approved read_revised])
+      expect(@ability.aliased_actions.values.flatten).not_to include(:preview)
+    end
+  end
+
+  describe 'alias migration between conflicting abilities' do
+    before(:each) do
+      ActiveRecord::Schema.define do
+        create_table(:review_items) { |t| t.string :label, null: false }
+      end
+
+      unless defined?(ReviewItem)
+        class ReviewItem < ActiveRecord::Base
+        end
+      end
+
+      ReviewItem.delete_all
+      @approved_item = ReviewItem.create!(label: 'approved')
+      @revised_item = ReviewItem.create!(label: 'revised')
+    end
+
+    def approved_ability
+      (ability = double).extend(CanCan::Ability)
+      ability.alias_action :preview, to: :read_approved
+      ability.alias_action :summary, to: :read_revised
+      ability.can :read_approved, ReviewItem, label: 'approved'
+      ability
+    end
+
+    def revised_ability
+      (ability = double).extend(CanCan::Ability)
+      ability.alias_action :summary, to: :read_approved
+      ability.alias_action :preview, to: :read_revised
+      ability.can :read_revised, ReviewItem, label: 'revised'
+      ability
+    end
+
+    def merge_in_order(plugins, alias_migration: {})
+      merged = double.extend(CanCan::Ability)
+      plugins.reduce(merged) { |ability, plugin| ability.merge(plugin, alias_migration: alias_migration) }
+    end
+
+    def observations(ability, action)
+      {
+        query: ReviewItem.accessible_by(ability, action).order(:label).pluck(:label),
+        can: [@approved_item, @revised_item].to_h { |item| [item.label, ability.can?(action, item)] },
+        authorize: [@approved_item, @revised_item].to_h do |item|
+          begin
+            ability.authorize!(action, item)
+            [item.label, :allowed]
+          rescue CanCan::AccessDenied
+            [item.label, :denied]
+          end
+        end
+      }
+    end
+
+    it 'keeps prepare and finance actions distinct in both merge orders' do
+      [[approved_ability, revised_ability], [revised_ability, approved_ability]].each do |plugins|
+        ability = merge_in_order(plugins)
+        expect(observations(ability, :read_approved)).to eq(
+          query: ['approved'],
+          can: { 'approved' => true, 'revised' => false },
+          authorize: { 'approved' => :allowed, 'revised' => :denied }
+        )
+        expect(observations(ability, :read_revised)).to eq(
+          query: ['revised'],
+          can: { 'approved' => false, 'revised' => true },
+          authorize: { 'approved' => :denied, 'revised' => :allowed }
+        )
+      end
+    end
+
+    it 'keeps the shared action on the approved interpretation in both merge orders' do
+      results = [[approved_ability, revised_ability], [revised_ability, approved_ability]].map do |plugins|
+        observations(merge_in_order(plugins, alias_migration: { preview: :read_approved }), :preview)
+      end
+
+      expect(results.first).to eq(results.last)
+      expect(results.first).to eq(
+        query: ['approved'],
+        can: { 'approved' => true, 'revised' => false },
+        authorize: { 'approved' => :allowed, 'revised' => :denied }
+      )
+    end
+
+    it 'keeps the binding when it is passed to the first merge only' do
+      [[approved_ability, revised_ability], [revised_ability, approved_ability]].each do |plugins|
+        ability = double.extend(CanCan::Ability)
+        ability.merge(plugins.first, alias_migration: { preview: :read_approved })
+        ability.merge(plugins.last)
+        expect(observations(ability, :preview)[:query]).to eq(['approved'])
+      end
+    end
+
+    it 'lets the new client pick the revised interpretation explicitly' do
+      ability = merge_in_order([approved_ability, revised_ability], alias_migration: { preview: :read_revised })
+
+      expect(observations(ability, :preview)[:query]).to eq(['revised'])
+      expect(observations(ability, :read_approved)[:query]).to eq(['approved'])
+      expect(observations(ability, :read_revised)[:query]).to eq(['revised'])
+    end
+
+    it 'reports the conflict without a migration binding' do
+      ability = merge_in_order([approved_ability, revised_ability])
+
+      expect(ability.alias_conflicts).to eq(preview: %i[read_approved read_revised],
+                                            summary: %i[read_approved read_revised])
+    end
+
+    it 'raises a clear error from can? and authorize! for an unresolved action' do
+      ability = merge_in_order([approved_ability, revised_ability])
+
+      expect { ability.can?(:preview, @approved_item) }
+        .to raise_error(CanCan::AliasConflict, /:preview is aliased to multiple targets/)
+      expect { ability.authorize!(:preview, @approved_item) }
+        .to raise_error(CanCan::AliasConflict, /:preview is aliased to multiple targets/)
+      expect { ReviewItem.accessible_by(ability, :preview).to_a }
+        .to raise_error(CanCan::AliasConflict, /:preview is aliased to multiple targets/)
+    end
+
+    it 'reports a binding to a target which no ability aliases' do
+      ability = merge_in_order([approved_ability, revised_ability], alias_migration: { preview: :read_all })
+
+      expect { ability.can?(:preview, @approved_item) }
+        .to raise_error(CanCan::Error, /binds :preview to :read_all/)
+    end
+
+    it 'does not treat two abilities which agree on the target as a conflict' do
+      (first = double).extend(CanCan::Ability)
+      first.alias_action :preview, to: :read_approved
+      (second = double).extend(CanCan::Ability)
+      second.alias_action :preview, to: :read_approved
+
+      ability = double.extend(CanCan::Ability)
+      ability.merge(first)
+      ability.merge(second)
+      ability.can :read_approved, ReviewItem
+
+      expect(ability.alias_conflicts).to eq({})
+      expect(ability.can?(:preview, @approved_item)).to be(true)
     end
   end
 

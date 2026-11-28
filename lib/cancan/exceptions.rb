@@ -22,6 +22,23 @@ module CanCan
   # Raised when using a wrong association name
   class WrongAssociationName < Error; end
 
+  # Raised when an action is aliased to more than one target and no migration binding was
+  # given to Ability#merge. The message names the action and the competing targets so the
+  # caller can either pass an explicit `alias_migration` or use one of the explicit actions.
+  class AliasConflict < Error
+    attr_reader :action, :targets
+
+    def initialize(action, targets)
+      @action = action.to_sym
+      @targets = targets.map(&:to_sym).sort
+      super(
+        "The action #{@action.inspect} is aliased to multiple targets (#{@targets.map(&:inspect).join(', ')}). " \
+        "Pass alias_migration: { #{@action}: :target } to CanCan::Ability#merge to choose the interpretation " \
+        'used by legacy requests, or call one of the explicit actions instead.'
+      )
+    end
+  end
+
   # This error is raised when a user isn't allowed to access a given controller action.
   # This usually happens within a call to ControllerAdditions#authorize! but can be
   # raised manually.

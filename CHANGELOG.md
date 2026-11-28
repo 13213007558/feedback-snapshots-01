@@ -1,3 +1,7 @@
+## Unreleased
+
+* Add `alias_migration` to `Ability#merge`: two abilities which alias the same action to different targets no longer let the last merge silently decide its meaning. Bind the action to the interpretation the legacy clients already use, for example `ability.merge(other, alias_migration: { preview: :read_approved })`; the binding is independent of the merge order and survives later merges. Without a binding, checking or querying the ambiguous action raises `CanCan::AliasConflict`, and `alias_conflicts` lists the actions which still need one. **WARNING**: merging abilities which alias the same action to unrelated targets used to overwrite one alias; the action is now ambiguous until it is bound. ([@coorasse][])
+
 ## 3.7.1
 
 * [#939](https://github.com/CanCanCommunity/cancancan/issues/939): Do not match a record of another model with the same id in `can?` when the value of a condition is a relation, as `accessible_by` already did: with a polymorphic association, `can :read, Document, owner: Introduction.where(client: user)` allowed a document owned by a record of another model with the id of an allowed introduction. ([@manuelmeurer][])
