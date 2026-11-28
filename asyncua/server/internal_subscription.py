@@ -281,23 +281,31 @@ class InternalSubscription:
         self.logger.info("Error request to re-published non existing ack %s in subscription %s", nb, self)
         return ua.NotificationMessage()
 
-    async def enqueue_datachange_event(self, mid: int, eventdata: ua.MonitoredItemNotification, maxsize: int) -> None:
+    async def enqueue_datachange_event(
+        self, mid: int, eventdata: ua.MonitoredItemNotification, maxsize: int, discard_oldest: bool = True
+    ) -> bool:
         """
         Enqueue a monitored item data change.
         :param mid: Monitored Item Id
         :param eventdata: Monitored Item Notification
         :param maxsize: Max queue size (0: No limit)
+        :param discard_oldest: Discard the oldest notification on overflow, otherwise reject the new one
+        :return: True if the notification entered the queue
         """
-        await self._enqueue_event(mid, eventdata, maxsize, self._triggered_datachanges)
+        return await self._enqueue_event(mid, eventdata, maxsize, self._triggered_datachanges, discard_oldest)
 
-    async def enqueue_event(self, mid: int, eventdata: ua.EventFieldList, maxsize: int) -> None:
+    async def enqueue_event(
+        self, mid: int, eventdata: ua.EventFieldList, maxsize: int, discard_oldest: bool = True
+    ) -> bool:
         """
         Enqueue a event.
         :param mid: Monitored Item Id
         :param eventdata: Event Field List
         :param maxsize: Max queue size (0: No limit)
+        :param discard_oldest: Discard the oldest event on overflow, otherwise reject the new one
+        :return: True if the event entered the queue
         """
-        await self._enqueue_event(mid, eventdata, maxsize, self._triggered_events)
+        return await self._enqueue_event(mid, eventdata, maxsize, self._triggered_events, discard_oldest)
 
     async def enqueue_statuschange(self, code: ua.StatusCode) -> None:
         """
@@ -313,14 +321,19 @@ class InternalSubscription:
         eventdata: ua.MonitoredItemNotification | ua.EventFieldList,
         size: int,
         queue: dict[int, list[Any]],
-    ) -> None:
+        discard_oldest: bool = True,
+    ) -> bool:
         if mid not in queue:
             # New Monitored Item Id
             queue[mid] = [eventdata]
             await self._trigger_publish()
-            return
+            return True
         if size != 0:
             # Limit queue size
             if len(queue[mid]) >= size:
+                if not discard_oldest:
+                    self.logger.info("notification queue of monitored item %s is full, rejecting new value", mid)
+                    return False
                 queue[mid].pop(0)
         queue[mid].append(eventdata)
+        return True

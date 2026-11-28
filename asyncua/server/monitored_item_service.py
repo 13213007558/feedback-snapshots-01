@@ -28,23 +28,30 @@ class MonitoredItemData:
         self.mvalue = MonitoredItemValues()
         self.where_clause_evaluator: WhereClauseEvaluator | None = None
         self.queue_size: int = 0
+        self.discard_oldest: bool = True
 
 
 class MonitoredItemValues:
     def __init__(self) -> None:
         self.current_dvalue: ua.DataValue | None = None
-        self.old_dvalue: ua.DataValue | None = None
+        self.last_enqueued_dvalue: ua.DataValue | None = None
 
     def set_current_datavalue(self, cur_val: ua.DataValue) -> None:
-        self.old_dvalue = self.current_dvalue
         # We need to clone the value, to prevent referencing the inner value
         self.current_dvalue = copy.deepcopy(cur_val)
+
+    def commit_enqueued_datavalue(self, enqueued_val: ua.DataValue) -> None:
+        self.last_enqueued_dvalue = copy.deepcopy(enqueued_val)
+
+    def reset(self) -> None:
+        self.current_dvalue = None
+        self.last_enqueued_dvalue = None
 
     def get_current_datavalue(self) -> ua.DataValue | None:
         return self.current_dvalue
 
-    def get_old_datavalue(self) -> ua.DataValue | None:
-        return self.old_dvalue
+    def get_last_enqueued_datavalue(self) -> ua.DataValue | None:
+        return self.last_enqueued_dvalue
 
 
 class MonitoredItemService:
@@ -99,6 +106,7 @@ class MonitoredItemService:
                 if params.RequestedParameters.Filter is not None:
                     mdata.filter = params.RequestedParameters.Filter
                 mdata.queue_size = params.RequestedParameters.QueueSize
+                mdata.discard_oldest = params.RequestedParameters.DiscardOldest
                 return result
         result = ua.MonitoredItemModifyResult()
         result.StatusCode(ua.StatusCodes.BadMonitoredItemIdInvalid)
@@ -123,6 +131,7 @@ class MonitoredItemService:
         mdata.client_handle = params.RequestedParameters.ClientHandle
         mdata.monitored_item_id = result.MonitoredItemId
         mdata.queue_size = result.RevisedQueueSize
+        mdata.discard_oldest = params.RequestedParameters.DiscardOldest
         mdata.filter = params.RequestedParameters.Filter
         return result, mdata
 
@@ -193,6 +202,8 @@ class MonitoredItemService:
             return ua.StatusCode(ua.StatusCodes.BadMonitoredItemIdInvalid)
         previous_mode = mdata.mode
         mdata.mode = mode
+        if mode == ua.MonitoringMode.Disabled:
+            mdata.mvalue.reset()
         if (
             previous_mode == ua.MonitoringMode.Disabled
             and mode != ua.MonitoringMode.Disabled
@@ -230,7 +241,7 @@ class MonitoredItemService:
 
     @staticmethod
     def _is_data_changed(values: MonitoredItemValues, trg: ua.DataChangeTrigger) -> bool:
-        old = values.get_old_datavalue()
+        old = values.get_last_enqueued_datavalue()
         current = values.get_current_datavalue()
         if old is None and current is None:
             return False
@@ -264,32 +275,47 @@ class MonitoredItemService:
             mid = self._monitored_datachange[handle]
             mdata = self._monitored_items[mid]
             event = ua.MonitoredItemNotification(ClientHandle=mdata.client_handle, Value=ua.DataValue(StatusCode=error))
-            await self.isub.enqueue_datachange_event(mid, event, mdata.queue_size)
+            if await self.isub.enqueue_datachange_event(mid, event, mdata.queue_size, mdata.discard_oldest):
+                mdata.mvalue.commit_enqueued_datavalue(event.Value)
         else:
-            event = ua.MonitoredItemNotification()
             mid = self._monitored_datachange[handle]
             mdata = self._monitored_items[mid]
             if mdata.mode == ua.MonitoringMode.Disabled:
                 return
             mdata.mvalue.set_current_datavalue(value)
-            if mdata.filter:
-                deadband_flag_pass = self._is_data_changed(
-                    mdata.mvalue, mdata.filter.Trigger
-                ) and self._is_deadband_exceeded(mdata.mvalue, mdata.filter)
+            if not self._passes_datachange_filter(mdata):
+                return
+            event = ua.MonitoredItemNotification()
+            event.ClientHandle = mdata.client_handle
+            event.Value = value
+            if await self.isub.enqueue_datachange_event(mid, event, mdata.queue_size, mdata.discard_oldest):
+                mdata.mvalue.commit_enqueued_datavalue(value)
             else:
-                deadband_flag_pass = self._is_data_changed(mdata.mvalue, ua.DataChangeTrigger.StatusValue)
+                self.logger.info(
+                    "%s, %s, notification queue rejected value, keeping last enqueued filter baseline", self, mid
+                )
 
-            if deadband_flag_pass:
-                event.ClientHandle = mdata.client_handle
-                event.Value = value
-                await self.isub.enqueue_datachange_event(mid, event, mdata.queue_size)
+    def _passes_datachange_filter(self, mdata: MonitoredItemData) -> bool:
+        flt = mdata.filter
+        trigger = flt.Trigger if flt is not None else ua.DataChangeTrigger.StatusValue
+        if not self._is_data_changed(mdata.mvalue, trigger):
+            return False
+        old = mdata.mvalue.get_last_enqueued_datavalue()
+        cur = mdata.mvalue.get_current_datavalue()
+        if old is None or cur is None or old.StatusCode != cur.StatusCode:
+            return True
+        if flt is None:
+            return True
+        return self._is_deadband_exceeded(mdata.mvalue, flt)
 
     def _is_deadband_exceeded(self, values: MonitoredItemValues, flt: ua.DataChangeFilter) -> bool:
         cur = values.get_current_datavalue()
-        old = values.get_old_datavalue()
+        old = values.get_last_enqueued_datavalue()
         if flt.DeadbandType == ua.DeadbandType.None_ or old is None:
             return True
         if cur is None or cur.Value is None or old.Value is None:
+            return True
+        if cur.Value.Value is None or old.Value.Value is None:
             return True
         delta = cur.Value.Value - old.Value.Value
         if flt.DeadbandType == ua.DeadbandType.Absolute and ((abs(delta)) > flt.DeadbandValue):
@@ -326,7 +352,7 @@ class MonitoredItemService:
         fieldlist = ua.EventFieldList()
         fieldlist.ClientHandle = mdata.client_handle
         fieldlist.EventFields = event.to_event_fields(mdata.filter.SelectClauses)
-        await self.isub.enqueue_event(mid, fieldlist, mdata.queue_size)
+        await self.isub.enqueue_event(mid, fieldlist, mdata.queue_size, mdata.discard_oldest)
 
     async def trigger_statuschange(self, code: ua.StatusCode) -> None:
         await self.isub.enqueue_statuschange(code)
