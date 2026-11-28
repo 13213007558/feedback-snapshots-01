@@ -20,3 +20,9 @@ Exceptions
 
 .. autoexception:: BadPayload
     :members:
+
+.. autoexception:: SignatureBudgetExceeded
+    :members:
+
+.. autoexception:: PayloadBudgetExceeded
+    :members:

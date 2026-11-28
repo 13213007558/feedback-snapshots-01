@@ -5,6 +5,8 @@ Unreleased
 
 -   Drop support for Python 3.8 and 3.9.
 -   Remove previously deprecated code.
+-   Add separate ``auth_budget`` and ``body_budget`` limits to URL safe
+    serializers, along with stage-specific budget exceptions.
 
 
 Version 2.2.0

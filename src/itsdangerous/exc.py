@@ -104,3 +104,25 @@ class BadPayload(BadData):
         #: If available, the error that indicates why the payload was
         #: not valid. This might be ``None``.
         self.original_error: Exception | None = original_error
+
+
+class SignatureBudgetExceeded(BadSignature):
+    """Raised if a signed value is larger than the configured signature
+    verification budget.
+    """
+
+    def __init__(self, message: str, size: int, budget: int):
+        super().__init__(message)
+        self.size = size
+        self.budget = budget
+
+
+class PayloadBudgetExceeded(BadPayload):
+    """Raised if a decoded or decompressed payload is larger than the
+    configured payload recovery budget.
+    """
+
+    def __init__(self, message: str, size: int, budget: int):
+        super().__init__(message)
+        self.size = size
+        self.budget = budget
