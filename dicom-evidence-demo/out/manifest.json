@@ -1,0 +1,218 @@
+{
+  "tool": {
+    "library": "pydicom",
+    "version": "3.1.0.dev0"
+  },
+  "files": {
+    "A": {
+      "file": "A_original_implicit.dcm",
+      "size_bytes": 1042,
+      "byte_layer": {
+        "whole_file_sha256": "01d585fb3b24d99c81c6cd0d1e8e83aa06ce2abf0642950bb5069d51ff693e93"
+      },
+      "encoding_layer": {
+        "transfer_syntax_uid": "1.2.840.10008.1.2",
+        "transfer_syntax_name": "Implicit VR Little Endian",
+        "is_implicit_vr": true,
+        "raw_pixeldata_sha256": "d9f3c8064105485f0821fb42ba0846faef768a4d1987c65cdb7dfdba1e4a5656",
+        "raw_pixeldata_length": 128
+      },
+      "pixel_layer": {
+        "shape": [
+          8,
+          8
+        ],
+        "dtype": "uint16",
+        "decoded_pixels_sha256": "d9f3c8064105485f0821fb42ba0846faef768a4d1987c65cdb7dfdba1e4a5656",
+        "first_row_samples": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ]
+      },
+      "identity_layer": {
+        "SOPClassUID": "1.2.840.10008.5.1.4.1.1.2",
+        "SOPInstanceUID": "1.2.826.0.1.3680043.8.498.70065307421247535078094612606316813756",
+        "SeriesInstanceUID": "1.2.826.0.1.3680043.8.498.85857255227805061600242515902749650971",
+        "StudyInstanceUID": "1.2.826.0.1.3680043.8.498.25410216802090450333498810326665168899"
+      },
+      "interpretation_layer": {
+        "PhotometricInterpretation": "MONOCHROME2",
+        "SamplesPerPixel": "1",
+        "BitsAllocated": "16",
+        "BitsStored": "16",
+        "HighBit": "15",
+        "PixelRepresentation": "0",
+        "PixelSpacing": "[1.0, 1.0]",
+        "ImagePositionPatient": "[0.0, 0.0, 0.0]",
+        "ImageOrientationPatient": "[1.0, 0.0, 0.0, 0.0, 1.0, 0.0]",
+        "RescaleSlope": "1.0",
+        "RescaleIntercept": "-1024.0",
+        "RescaleType": "HU"
+      },
+      "presentation_layer": {
+        "WindowCenter": "40.0",
+        "WindowWidth": "400.0"
+      }
+    },
+    "B": {
+      "file": "B_lossless_deflated.dcm",
+      "size_bytes": 792,
+      "byte_layer": {
+        "whole_file_sha256": "baa302ed9d9ed41f55625bd3957c609da0e6f8d2ff0799624eb25f3dd93c53d4"
+      },
+      "encoding_layer": {
+        "transfer_syntax_uid": "1.2.840.10008.1.2.1.99",
+        "transfer_syntax_name": "Deflated Explicit VR Little Endian",
+        "is_implicit_vr": false,
+        "raw_pixeldata_sha256": "d9f3c8064105485f0821fb42ba0846faef768a4d1987c65cdb7dfdba1e4a5656",
+        "raw_pixeldata_length": 128
+      },
+      "pixel_layer": {
+        "shape": [
+          8,
+          8
+        ],
+        "dtype": "uint16",
+        "decoded_pixels_sha256": "d9f3c8064105485f0821fb42ba0846faef768a4d1987c65cdb7dfdba1e4a5656",
+        "first_row_samples": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ]
+      },
+      "identity_layer": {
+        "SOPClassUID": "1.2.840.10008.5.1.4.1.1.2",
+        "SOPInstanceUID": "1.2.826.0.1.3680043.8.498.70065307421247535078094612606316813756",
+        "SeriesInstanceUID": "1.2.826.0.1.3680043.8.498.85857255227805061600242515902749650971",
+        "StudyInstanceUID": "1.2.826.0.1.3680043.8.498.25410216802090450333498810326665168899"
+      },
+      "interpretation_layer": {
+        "PhotometricInterpretation": "MONOCHROME2",
+        "SamplesPerPixel": "1",
+        "BitsAllocated": "16",
+        "BitsStored": "16",
+        "HighBit": "15",
+        "PixelRepresentation": "0",
+        "PixelSpacing": "[1.0, 1.0]",
+        "ImagePositionPatient": "[0.0, 0.0, 0.0]",
+        "ImageOrientationPatient": "[1.0, 0.0, 0.0, 0.0, 1.0, 0.0]",
+        "RescaleSlope": "1.0",
+        "RescaleIntercept": "-1024.0",
+        "RescaleType": "HU"
+      },
+      "presentation_layer": {
+        "WindowCenter": "40.0",
+        "WindowWidth": "400.0"
+      }
+    },
+    "C": {
+      "file": "C_meta_intercept.dcm",
+      "size_bytes": 1038,
+      "byte_layer": {
+        "whole_file_sha256": "685f4bdeeae47bbc127d487c2ebaa54b734cfda41e28f1544bd90cb27f4e69f5"
+      },
+      "encoding_layer": {
+        "transfer_syntax_uid": "1.2.840.10008.1.2",
+        "transfer_syntax_name": "Implicit VR Little Endian",
+        "is_implicit_vr": true,
+        "raw_pixeldata_sha256": "d9f3c8064105485f0821fb42ba0846faef768a4d1987c65cdb7dfdba1e4a5656",
+        "raw_pixeldata_length": 128
+      },
+      "pixel_layer": {
+        "shape": [
+          8,
+          8
+        ],
+        "dtype": "uint16",
+        "decoded_pixels_sha256": "d9f3c8064105485f0821fb42ba0846faef768a4d1987c65cdb7dfdba1e4a5656",
+        "first_row_samples": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ]
+      },
+      "identity_layer": {
+        "SOPClassUID": "1.2.840.10008.5.1.4.1.1.2",
+        "SOPInstanceUID": "1.2.826.0.1.3680043.8.498.70065307421247535078094612606316813756",
+        "SeriesInstanceUID": "1.2.826.0.1.3680043.8.498.85857255227805061600242515902749650971",
+        "StudyInstanceUID": "1.2.826.0.1.3680043.8.498.25410216802090450333498810326665168899"
+      },
+      "interpretation_layer": {
+        "PhotometricInterpretation": "MONOCHROME2",
+        "SamplesPerPixel": "1",
+        "BitsAllocated": "16",
+        "BitsStored": "16",
+        "HighBit": "15",
+        "PixelRepresentation": "0",
+        "PixelSpacing": "[1.0, 1.0]",
+        "ImagePositionPatient": "[0.0, 0.0, 0.0]",
+        "ImageOrientationPatient": "[1.0, 0.0, 0.0, 0.0, 1.0, 0.0]",
+        "RescaleSlope": "1.0",
+        "RescaleIntercept": "0.0",
+        "RescaleType": "HU"
+      },
+      "presentation_layer": {
+        "WindowCenter": "40.0",
+        "WindowWidth": "400.0"
+      }
+    }
+  },
+  "comparisons": {
+    "A_vs_B_lossless_transform": {
+      "pair": "A vs B",
+      "whole_file_hash_equal": false,
+      "raw_pixeldata_hash_equal": true,
+      "decoded_pixel_hash_equal": true,
+      "transfer_syntax_equal": false,
+      "identity_uids_equal": true,
+      "interpretation_equal": true,
+      "presentation_equal": true,
+      "changed_dataset_elements": [],
+      "elements_only_in_x": [],
+      "elements_only_in_y": []
+    },
+    "A_vs_C_metadata_change": {
+      "pair": "A vs C",
+      "whole_file_hash_equal": false,
+      "raw_pixeldata_hash_equal": true,
+      "decoded_pixel_hash_equal": true,
+      "transfer_syntax_equal": true,
+      "identity_uids_equal": true,
+      "interpretation_equal": false,
+      "presentation_equal": true,
+      "changed_dataset_elements": [
+        {
+          "keyword": "RescaleIntercept",
+          "x": "-1024.0",
+          "y": "0.0"
+        }
+      ],
+      "elements_only_in_x": [],
+      "elements_only_in_y": []
+    }
+  },
+  "interpretation_demo": {
+    "stored_sample_value": 50,
+    "formula": "output = RescaleSlope * stored + RescaleIntercept",
+    "A_value": -974.0,
+    "B_value": -974.0,
+    "C_value": 50.0,
+    "note": "A and B map the same sample to the same HU; C maps it to a different value."
+  }
+}

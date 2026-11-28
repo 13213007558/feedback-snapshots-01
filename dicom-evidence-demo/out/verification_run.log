@@ -1,0 +1,60 @@
+==============================================================================
+DICOM EVIDENCE DEMO - READ-ONLY RE-READ VERIFICATION
+==============================================================================
+
+[A] A_original_implicit.dcm  (1042 bytes)
+  whole-file SHA-256 : 01d585fb3b24d99c81c6cd0d1e8e83aa06ce2abf0642950bb5069d51ff693e93
+  transfer syntax    : 1.2.840.10008.1.2 (Implicit VR Little Endian), implicitVR=True
+  raw PixelData hash : d9f3c8064105485f0821fb42ba0846faef768a4d1987c65cdb7dfdba1e4a5656 (128 bytes)
+  decoded pixel hash : d9f3c8064105485f0821fb42ba0846faef768a4d1987c65cdb7dfdba1e4a5656 [8, 8] uint16
+  SOPInstanceUID     : 1.2.826.0.1.3680043.8.498.70065307421247535078094612606316813756
+  RescaleIntercept   : -1024.0 (slope 1.0, type HU)
+  WindowCenter/Width : 40.0/400.0 (presentation only)
+
+[B] B_lossless_deflated.dcm  (792 bytes)
+  whole-file SHA-256 : baa302ed9d9ed41f55625bd3957c609da0e6f8d2ff0799624eb25f3dd93c53d4
+  transfer syntax    : 1.2.840.10008.1.2.1.99 (Deflated Explicit VR Little Endian), implicitVR=False
+  raw PixelData hash : d9f3c8064105485f0821fb42ba0846faef768a4d1987c65cdb7dfdba1e4a5656 (128 bytes)
+  decoded pixel hash : d9f3c8064105485f0821fb42ba0846faef768a4d1987c65cdb7dfdba1e4a5656 [8, 8] uint16
+  SOPInstanceUID     : 1.2.826.0.1.3680043.8.498.70065307421247535078094612606316813756
+  RescaleIntercept   : -1024.0 (slope 1.0, type HU)
+  WindowCenter/Width : 40.0/400.0 (presentation only)
+
+[C] C_meta_intercept.dcm  (1038 bytes)
+  whole-file SHA-256 : 685f4bdeeae47bbc127d487c2ebaa54b734cfda41e28f1544bd90cb27f4e69f5
+  transfer syntax    : 1.2.840.10008.1.2 (Implicit VR Little Endian), implicitVR=True
+  raw PixelData hash : d9f3c8064105485f0821fb42ba0846faef768a4d1987c65cdb7dfdba1e4a5656 (128 bytes)
+  decoded pixel hash : d9f3c8064105485f0821fb42ba0846faef768a4d1987c65cdb7dfdba1e4a5656 [8, 8] uint16
+  SOPInstanceUID     : 1.2.826.0.1.3680043.8.498.70065307421247535078094612606316813756
+  RescaleIntercept   : 0.0 (slope 1.0, type HU)
+  WindowCenter/Width : 40.0/400.0 (presentation only)
+
+------------------------------------------------------------------------------
+A_vs_B_lossless_transform
+  whole_file_hash_equal       : False
+  raw_pixeldata_hash_equal    : True
+  decoded_pixel_hash_equal    : True
+  transfer_syntax_equal       : False
+  identity_uids_equal         : True
+  interpretation_equal        : True
+  presentation_equal          : True
+
+------------------------------------------------------------------------------
+A_vs_C_metadata_change
+  whole_file_hash_equal       : False
+  raw_pixeldata_hash_equal    : True
+  decoded_pixel_hash_equal    : True
+  transfer_syntax_equal       : True
+  identity_uids_equal         : True
+  interpretation_equal        : False
+  presentation_equal          : True
+  changed dataset elements:
+    - RescaleIntercept: -1024.0  ->  0.0
+
+------------------------------------------------------------------------------
+INTERPRETATION IMPACT (identical stored samples, different meaning)
+  stored sample = 50
+  A output = -974.0   B output = -974.0   C output = 50.0
+  -> A and B agree; C differs by -1024 despite byte-identical decoded pixels.
+
+manifest written to out/manifest.json
