@@ -99,11 +99,17 @@ class MfRecoveryCodesUtil:
         """codes are single use - so delete after use.
         encrypting code gives different answer due to time stamp.
         we don't want to re-encrypt other codes.
+
+        Return True if the code was found and deleted - False if it was no
+        longer there (e.g. a concurrent request already consumed it).
         """
         codes = _datastore.mf_get_recovery_codes(user)
         if self.cryptor:
             codes = self._decrypt_codes(codes)
-        idx = codes.index(code)
+        try:
+            idx = codes.index(code)
+        except ValueError:
+            return False
         return _datastore.mf_delete_recovery_code(user, idx)
 
     def _encrypt_codes(self, codes: list[str]) -> list[str]:
@@ -245,18 +251,26 @@ def mf_recovery() -> ResponseValue:
         return tf_illegal_state(form, cv("TWO_FACTOR_ERROR_VIEW"))
 
     if form.validate_on_submit():
-        # Valid code - we want these to be one time - so remove it from list
+        # Valid code - we want these to be one time - so remove it from list.
+        # Only complete the sign-in if we actually consumed the code - a
+        # concurrent request might have beaten us to it. Note that the delete
+        # is committed (via after_this_request) along with everything else -
+        # so a failure there means the code is still valid and can be retried.
         assert form.code.data
-        _security.mf_recovery_codes_util.delete_recovery_code(form.user, form.code.data)
-        after_this_request(_view_commit)
+        if _security.mf_recovery_codes_util.delete_recovery_code(
+            form.user, form.code.data
+        ):
+            after_this_request(_view_commit)
 
-        # In the recovery case - don't set/offer validity token.
-        _security.two_factor_plugins.tf_complete(form.user, True)
+            # In the recovery case - don't set/offer validity token.
+            _security.two_factor_plugins.tf_complete(form.user, True)
 
-        if not _security._want_json(request):
-            return redirect(_get_post_login_redirect())
-        else:
-            return base_render_json(form)
+            if not _security._want_json(request):
+                return redirect(_get_post_login_redirect())
+            else:
+                return base_render_json(form)
+        # Lost the race - the code was already consumed.
+        form.code.errors.append(get_message("INVALID_RECOVERY_CODE")[0])
 
     if _security._want_json(request):
         return base_render_json(form, include_user=False)

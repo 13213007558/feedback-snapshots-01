@@ -9,8 +9,12 @@ recovery code tests
 """
 
 import re
+import threading
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
+
+from flask_security import MfRecoveryForm, SQLAlchemyUserDatastore
 
 from tests.test_two_factor import tf_authenticate
 from tests.test_utils import (
@@ -431,4 +435,164 @@ def test_rc_kept_on_tf_disable_when_configured(app, client, get_message):
     assert response.json["response"]["tf_required"]
 
     response = client.post("/mf-recovery", json=dict(code=codes[0]))
+    assert response.status_code == 200
+
+
+class BarrierMfRecoveryForm(MfRecoveryForm):
+    # Force both racing requests to validate the (same) recovery code before
+    # either gets a chance to consume it.
+    test_barrier = threading.Barrier(2)
+
+    def validate(self, **kwargs):
+        res = super().validate(**kwargs)
+        BarrierMfRecoveryForm.test_barrier.wait(5)
+        return res
+
+
+def _make_recovery_codes(app, email="gal@lp.com"):
+    # Create recovery codes directly via the datastore - no code-sending
+    # service involved.
+    with app.app_context():
+        user = app.security.datastore.find_user(email=email)
+        codes = app.security.mf_recovery_codes_util.create_recovery_codes(user)
+        app.security.datastore.commit()
+    return codes
+
+
+def _stored_recovery_codes(app, email="gal@lp.com"):
+    with app.app_context():
+        user = app.security.datastore.find_user(email=email)
+        return app.security.mf_recovery_codes_util.get_recovery_codes(user)
+
+
+@pytest.mark.settings(multi_factor_recovery_codes=True)
+def test_rc_commit_failure_retry(app, clients, get_message, monkeypatch):
+    # A transient DB error at commit time (after the code was validated but
+    # before the session is written) must NOT consume the recovery code -
+    # the entire operation is rolled back and can be retried.
+    from sqlalchemy.exc import OperationalError
+
+    if not isinstance(app.security.datastore, SQLAlchemyUserDatastore):
+        pytest.skip("requires a transactional (SQLAlchemy) datastore")
+
+    client = clients
+    headers = {"Accept": "application/json", "Content-Type": "application/json"}
+    codes = _make_recovery_codes(app)
+
+    response = client.post(
+        "/login", json=dict(email="gal@lp.com", password="password"), headers=headers
+    )
+    assert response.status_code == 200
+    assert response.json["response"]["tf_required"]
+
+    # Fail the first commit - simulating a transient DB error.
+    real_commit = app.security.datastore.commit
+    commits = []
+
+    def flaky_commit():
+        commits.append(1)
+        if len(commits) == 1:
+            raise OperationalError("COMMIT", {}, Exception("database is locked"))
+        return real_commit()
+
+    monkeypatch.setattr(app.security.datastore, "commit", flaky_commit)
+
+    # Issuance result: the request errors out - no sign-in, no session written.
+    with pytest.raises(OperationalError):
+        client.post("/mf-recovery", json=dict(code=codes[0]), headers=headers)
+    response = client.get("/profile", headers=headers)
+    assert response.status_code == 401
+
+    # Persistent state: the rollback left all codes intact.
+    assert sorted(_stored_recovery_codes(app)) == sorted(codes)
+
+    # Next attempt: the same code still works - the operation is recoverable.
+    response = client.post("/mf-recovery", json=dict(code=codes[0]), headers=headers)
+    assert response.status_code == 200
+    response = client.get("/profile", headers=headers)
+    assert response.status_code == 200
+
+    # Persistent state: now the code really is consumed.
+    remaining = _stored_recovery_codes(app)
+    assert codes[0] not in remaining
+    assert len(remaining) == len(codes) - 1
+
+    # Next attempt: and it can't be used a second time.
+    logout(client)
+    response = client.post(
+        "/login", json=dict(email="gal@lp.com", password="password"), headers=headers
+    )
+    assert response.json["response"]["tf_required"]
+    response = client.post("/mf-recovery", json=dict(code=codes[0]), headers=headers)
+    assert response.status_code == 400
+    assert response.json["response"]["errors"][0].encode("utf-8") == get_message(
+        "INVALID_RECOVERY_CODE"
+    )
+
+
+@pytest.mark.app_settings(sqlite_use_tempfile=True)
+@pytest.mark.settings(
+    multi_factor_recovery_codes=True, mf_recovery_form=BarrierMfRecoveryForm
+)
+def test_rc_racing(app, clients, get_message):
+    # Two confirmation pages racing with the SAME valid recovery code -
+    # exactly one may actually sign in.
+    if not isinstance(app.security.datastore, SQLAlchemyUserDatastore):
+        pytest.skip("requires a SQLAlchemy datastore")
+
+    # Fresh 2-party barrier for this run (it is a class attribute).
+    BarrierMfRecoveryForm.test_barrier = threading.Barrier(2)
+
+    headers = {"Accept": "application/json", "Content-Type": "application/json"}
+    codes = _make_recovery_codes(app)
+    code = codes[0]
+
+    def login_and_recover():
+        client = app.test_client()
+        response = client.post(
+            "/login",
+            json=dict(email="gal@lp.com", password="password"),
+            headers=headers,
+        )
+        assert response.status_code == 200
+        assert response.json["response"]["tf_required"]
+        response = client.post("/mf-recovery", json=dict(code=code), headers=headers)
+        return client, response
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        futures = [pool.submit(login_and_recover) for _ in range(2)]
+        raced = [future.result(timeout=30) for future in futures]
+
+    # The race is over - don't synchronize any further form validations.
+    BarrierMfRecoveryForm.test_barrier = threading.Barrier(1)
+
+    # Issuance result: exactly one real sign-in.
+    statuses = sorted(response.status_code for _, response in raced)
+    assert statuses == [200, 400]
+    winner_client = [c for c, r in raced if r.status_code == 200][0]
+    loser = [(c, r) for c, r in raced if r.status_code == 400][0]
+    assert loser[1].json["response"]["errors"][0].encode("utf-8") == get_message(
+        "INVALID_RECOVERY_CODE"
+    )
+    assert winner_client.get("/profile", headers=headers).status_code == 200
+    assert loser[0].get("/profile", headers=headers).status_code == 401
+
+    # Persistent state: the code was consumed exactly once.
+    remaining = _stored_recovery_codes(app)
+    assert code not in remaining
+    assert len(remaining) == len(codes) - 1
+
+    # Next attempt: the same code is rejected - it has been used. Other codes
+    # are unaffected.
+    client = app.test_client()
+    response = client.post(
+        "/login", json=dict(email="gal@lp.com", password="password"), headers=headers
+    )
+    assert response.json["response"]["tf_required"]
+    response = client.post("/mf-recovery", json=dict(code=code), headers=headers)
+    assert response.status_code == 400
+    assert response.json["response"]["errors"][0].encode("utf-8") == get_message(
+        "INVALID_RECOVERY_CODE"
+    )
+    response = client.post("/mf-recovery", json=dict(code=codes[1]), headers=headers)
     assert response.status_code == 200

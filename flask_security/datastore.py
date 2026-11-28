@@ -933,6 +933,50 @@ class SQLAlchemyUserDatastore(SQLAlchemyDatastore, UserDatastore):
             select(rtm).where(rtm.refresh_family == refresh_family)  # type: ignore
         )
 
+    def mf_delete_recovery_code(self, user: UserMixin, idx: int) -> bool:
+        """Delete a single recovery code.
+        Recovery codes are single-use - so delete after using!
+
+        This is done as an atomic compare-and-swap so that concurrent requests
+        can't consume the same code - exactly one will succeed. The update is
+        part of the caller's transaction - if that is rolled back (e.g. a
+        transient commit failure) the code isn't consumed and the operation
+        can be retried.
+
+        Return True if code found and deleted, False otherwise.
+
+        .. versionadded:: 5.0.0
+        """
+        from sqlalchemy import inspect as sa_inspect
+        from sqlalchemy import update
+
+        codes = user.mf_recovery_codes
+        if not codes or idx >= len(codes):
+            return False
+        new_codes = list(codes)
+        new_codes.pop(idx)
+        mapper = sa_inspect(self.user_model)
+        assert mapper is not None  # always true for a mapped class
+        wheres = [
+            getattr(self.user_model, mapper.get_property_by_column(pk).key)
+            == getattr(user, mapper.get_property_by_column(pk).key)
+            for pk in mapper.primary_key
+        ]
+        wheres.append(
+            self.user_model.mf_recovery_codes == codes  # type: ignore[attr-defined]
+        )
+        res = self.db.session.execute(
+            update(self.user_model)
+            .where(*wheres)
+            .values(mf_recovery_codes=new_codes)
+            .execution_options(synchronize_session=False)
+        )
+        if res.rowcount != 1:
+            return False
+        # keep the (in-session) ORM object in sync
+        user.mf_recovery_codes = new_codes
+        return True
+
     def exchange_refresh_tracker(
         self, refresh_tracker: RefreshTrackerMixin
     ) -> tuple[bool, RefreshTrackerMixin | None]:
