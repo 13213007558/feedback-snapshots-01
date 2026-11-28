@@ -433,7 +433,7 @@ class ClientConnectionTests(LoggingTestCase, IsolatedTrioTestCase):
         )
 
     async def test_recv_streaming_cancellation_while_receiving(self):
-        """recv_streaming cannot be canceled while receiving a fragmented message."""
+        """recv_streaming can be canceled while receiving a fragmented message."""
         gate = trio.Event()
 
         async def fragments():
@@ -452,10 +452,10 @@ class ClientConnectionTests(LoggingTestCase, IsolatedTrioTestCase):
         gate.set()
         await trio.testing.wait_all_tasks_blocked()
 
-        # Running recv_streaming again fails.
-        with self.assertRaises(ConcurrencyError):
-            async for _ in self.connection.recv_streaming():
-                self.fail("did not raise")
+        # The rest of the fragmented message is discarded. Running
+        # recv_streaming again receives the next message instead of failing.
+        await self.remote_connection.send("😀")
+        self.assertEqual(await self.connection.recv(), "😀")
 
     # Test send.
 

@@ -367,11 +367,14 @@ class Connection:
         Receive the next message frame by frame.
 
         This method is designed for receiving fragmented messages. It returns an
-        iterator that yields each fragment as it is received. This iterator must
-        be fully consumed. Else, future calls to :meth:`recv` or
-        :meth:`recv_streaming` will raise
-        :exc:`~websockets.exceptions.ConcurrencyError`, making the connection
-        unusable.
+        iterator that yields each fragment as it is received.
+
+        Closing the iterator after yielding one or more frames is safe: the rest
+        of the message is discarded, i.e. its remaining frames aren't delivered
+        to the application. The next call to :meth:`recv` or
+        :meth:`recv_streaming` returns the next message. Flow-control quotas
+        held by the discarded frames are released, so reading resumes even if
+        the connection was paused.
 
         :meth:`recv_streaming` raises the same exceptions as :meth:`recv`.
 

@@ -71,6 +71,11 @@ class Assembler:
         # This flag marks the end of the connection.
         self.closed = False
 
+        # This flag marks a message being discarded after get_iter() was
+        # canceled in the middle of consuming it. While it is set, put() drops
+        # frames until the final frame of the discarded message is received.
+        self.discarding = False
+
     @overload
     async def get(self, decode: Literal[True]) -> str: ...
 
@@ -174,7 +179,9 @@ class Assembler:
         :class:`str` or :class:`bytes` for each frame in the message.
 
         The iterator must be fully consumed before calling :meth:`get_iter` or
-        :meth:`get` again. Else, :exc:`ConcurrencyError` is raised.
+        :meth:`get` again. Canceling it after one or more frames were yielded
+        discards the remaining frames of the message; the next call to
+        :meth:`get` or :meth:`get_iter` starts at the next message boundary.
 
         This method only makes sense for fragmented messages. If messages aren't
         fragmented, use :meth:`get` instead.
@@ -201,44 +208,69 @@ class Assembler:
         # If get_iter() raises an exception e.g. in decoder.decode(),
         # get_in_progress remains set and the connection becomes unusable.
 
-        # Yield the first frame.
+        first_frame_received = False
         try:
-            frame = await self.recv_frames.receive()
-        except trio.Cancelled:
-            self.get_in_progress = False
-            raise
-        except trio.EndOfChannel:
-            raise EOFError("stream of frames ended")
-        self.maybe_resume()
-        assert frame.opcode is TEXT or frame.opcode is BINARY
-        if decode is None:
-            decode = frame.opcode is TEXT
-        if decode:
-            decoder = UTF8Decoder()
-            yield decoder.decode(frame.data, frame.fin)
-        else:
-            # Convert to bytes when frame.data is a bytearray.
-            yield bytes(frame.data)
-
-        # Yield subsequent frames for fragmented messages.
-        while not frame.fin:
-            # We cannot handle trio.Cancelled because we don't buffer
-            # previous fragments — we're streaming them. Canceling get_iter()
-            # here will leave the assembler in a stuck state. Future calls to
-            # get() or get_iter() will raise ConcurrencyError.
+            # Yield the first frame.
             try:
                 frame = await self.recv_frames.receive()
             except trio.EndOfChannel:
                 raise EOFError("stream of frames ended")
             self.maybe_resume()
-            assert frame.opcode is CONT
+            assert frame.opcode is TEXT or frame.opcode is BINARY
+            first_frame_received = True
+            if decode is None:
+                decode = frame.opcode is TEXT
             if decode:
+                decoder = UTF8Decoder()
                 yield decoder.decode(frame.data, frame.fin)
             else:
                 # Convert to bytes when frame.data is a bytearray.
                 yield bytes(frame.data)
 
-        self.get_in_progress = False
+            # Yield subsequent frames for fragmented messages.
+            while not frame.fin:
+                try:
+                    frame = await self.recv_frames.receive()
+                except trio.EndOfChannel:
+                    raise EOFError("stream of frames ended")
+                self.maybe_resume()
+                assert frame.opcode is CONT
+                if decode:
+                    yield decoder.decode(frame.data, frame.fin)
+                else:
+                    # Convert to bytes when frame.data is a bytearray.
+                    yield bytes(frame.data)
+
+        except (trio.Cancelled, GeneratorExit):
+            # If the first frame was already yielded, partially consumed frames
+            # cannot be put back. Discard the rest of the message so that the
+            # next get() or get_iter() starts at a message boundary.
+            if first_frame_received:
+                self.discard_message()
+            raise
+        finally:
+            self.get_in_progress = False
+
+    def discard_message(self) -> None:
+        """Discard the remaining frames of a partially consumed message.
+
+        Frames already buffered in the channel are drained without waiting. Any
+        frame that arrives later is dropped by :meth:`put` until the final
+        frame of the discarded message. This never blocks, so it cannot be
+        interrupted by the cancellation being handled.
+
+        """
+        self.discarding = True
+        # Drain frames already buffered in the channel without awaiting.
+        while True:
+            try:
+                frame = self.recv_frames.receive_nowait()
+            except (trio.WouldBlock, trio.EndOfChannel):
+                break
+            self.maybe_resume()
+            if frame.fin:
+                self.discarding = False
+                return
 
     def put(self, frame: Frame) -> None:
         """
@@ -250,6 +282,15 @@ class Assembler:
         """
         if self.closed:
             raise EOFError("stream of frames ended")
+
+        if self.discarding:
+            # Drop frames belonging to a message whose consumption was
+            # canceled, until the final frame of that message. Releasing the
+            # buffered frames also settles the flow-control quota.
+            self.maybe_resume()
+            if frame.fin:
+                self.discarding = False
+            return
 
         self.send_frames.send_nowait(frame)
         self.maybe_pause()

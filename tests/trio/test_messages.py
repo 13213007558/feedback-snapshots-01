@@ -401,17 +401,87 @@ class AssemblerTests(IsolatedTrioTestCase):
         self.assertEqual(fragments, ["café"])
 
     async def test_cancel_get_iter_after_first_frame(self):
-        """get_iter cannot be canceled after reading the first frame."""
+        """get_iter can be canceled safely after reading the first frame."""
         self.assembler.put(Frame(TEXT, b"ca", fin=False))
+
+        iterator = aiter(self.assembler.get_iter())
+        self.assertEqual(await anext(iterator), "ca")
+
         async with trio.open_nursery() as nursery:
-            nursery.start_soon(lambda: alist(self.assembler.get_iter()))
+            nursery.start_soon(anext, iterator)
             await trio.testing.wait_all_tasks_blocked()
             nursery.cancel_scope.cancel()
 
+        await iterator.aclose()
+
+        # The assembler is reusable and starts at the next message boundary.
         self.assembler.put(Frame(CONT, b"f\xc3", fin=False))
         self.assembler.put(Frame(CONT, b"\xa9"))
-        with self.assertRaises(ConcurrencyError):
-            await alist(self.assembler.get_iter())
+        self.assembler.put(Frame(TEXT, b"tea"))
+        self.assertEqual(await self.assembler.get(), "tea")
+
+    async def test_cancel_get_iter_discards_remaining_frames(self):
+        """get_iter discards the remaining frames of the canceled message."""
+        self.assembler.put(Frame(TEXT, b"ca", fin=False))
+
+        iterator = aiter(self.assembler.get_iter())
+        self.assertEqual(await anext(iterator), "ca")
+
+        async with trio.open_nursery() as nursery:
+            nursery.start_soon(anext, iterator)
+            await trio.testing.wait_all_tasks_blocked()
+            nursery.cancel_scope.cancel()
+
+        await iterator.aclose()
+
+        # Frames arriving after the cancellation are dropped until the final
+        # frame of the abandoned message.
+        self.assembler.put(Frame(CONT, b"f\xc3", fin=False))
+        self.assembler.put(Frame(CONT, b"more", fin=False))
+        self.assembler.put(Frame(CONT, b"end"))
+        # Then a separate message is delivered intact.
+        self.assembler.put(Frame(TEXT, b"tea"))
+        self.assertEqual(await self.assembler.get(), "tea")
+
+    async def test_cancel_get_iter_settles_backpressure(self):
+        """get_iter releases the flow-control quota when it is canceled."""
+        pause = unittest.mock.Mock()
+        resume = unittest.mock.Mock()
+        assembler = Assembler(high=4, low=2, pause=pause, resume=resume)
+
+        # Buffer a complete fragmented message above the high-water mark so
+        # that reading is paused.
+        assembler.put(Frame(TEXT, b"t", fin=False))
+        assembler.put(Frame(CONT, b"e", fin=False))
+        assembler.put(Frame(CONT, b"a", fin=False))
+        assembler.put(Frame(CONT, b"m", fin=False))
+        assembler.put(Frame(CONT, b"1"))
+        self.assertTrue(assembler.paused)
+
+        iterator = aiter(assembler.get_iter())
+        self.assertEqual(await anext(iterator), "t")
+        await iterator.aclose()
+
+        # The buffered frames of the abandoned message are drained, so the
+        # queue empties and the flow-control quota is settled: reading resumes.
+        self.assertFalse(assembler.paused)
+        resume.assert_called()
+        self.assertEqual(len(assembler.recv_frames._state.data), 0)
+        self.assertFalse(assembler.discarding)
+
+        assembler.put(Frame(TEXT, b"tea"))
+        self.assertEqual(await assembler.get(), "tea")
+
+    async def test_discard_message_when_stream_closed(self):
+        """discard_message stops cleanly when the frame channel is closed."""
+        self.assembler.discarding = True
+        self.assembler.close()
+
+        # No frame is available and the channel ended; discard_message returns.
+        self.assembler.discard_message()
+        self.assertTrue(self.assembler.discarding)
+        with self.assertRaises(EOFError):
+            await self.assembler.get()
 
     # Test put.
 

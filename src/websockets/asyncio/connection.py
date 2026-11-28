@@ -336,18 +336,16 @@ class Connection(asyncio.Protocol):
         Receive the next message frame by frame.
 
         This method is designed for receiving fragmented messages. It returns an
-        asynchronous iterator that yields each fragment as it is received. This
-        iterator must be fully consumed. Else, future calls to :meth:`recv` or
-        :meth:`recv_streaming` will raise
-        :exc:`~websockets.exceptions.ConcurrencyError`, making the connection
-        unusable.
+        asynchronous iterator that yields each fragment as it is received.
+
+        Canceling :meth:`recv_streaming` is safe. If the iterator is canceled
+        after yielding one or more frames, the rest of the message is
+        discarded: its remaining frames won't be delivered to the application.
+        The next call to :meth:`recv` or :meth:`recv_streaming` returns the
+        next message. Flow-control quotas held by the discarded frames are
+        released, so reading resumes even if the connection was paused.
 
         :meth:`recv_streaming` raises the same exceptions as :meth:`recv`.
-
-        Canceling :meth:`recv_streaming` before receiving the first frame is
-        safe. Canceling it after receiving one or more frames leaves the
-        iterator in a partially consumed state, making the connection unusable.
-        Instead, you should close the connection with :meth:`close`.
 
         Args:
             decode: Set this flag to override the default behavior of returning

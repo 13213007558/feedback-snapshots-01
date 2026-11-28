@@ -380,6 +380,62 @@ class AssemblerTests(ThreadTestCase):
             next(iterator)
             self.resume.assert_not_called()
 
+    def test_close_get_iter_after_first_frame(self):
+        """closing get_iter discards the rest of the current message."""
+        # The message is still incomplete when the iterator is closed.
+        self.assembler.put(Frame(TEXT, b"ca", fin=False))
+        self.assembler.put(Frame(CONT, b"f\xc3", fin=False))
+
+        iterator = self.assembler.get_iter()
+        self.assertEqual(next(iterator), "ca")
+        iterator.close()
+
+        # Frames arriving after the close are dropped until the final frame
+        # of the abandoned message.
+        self.assembler.put(Frame(CONT, b"more", fin=False))
+        self.assembler.put(Frame(CONT, b"end"))
+        self.assertFalse(self.assembler.discarding)
+        # A separate message is delivered intact at the next boundary.
+        self.assembler.put(Frame(TEXT, b"tea"))
+        self.assertEqual(self.assembler.get(), "tea")
+
+    def test_close_get_iter_settles_backpressure(self):
+        """closing get_iter releases the flow-control quota."""
+        pause = unittest.mock.Mock()
+        resume = unittest.mock.Mock()
+        assembler = Assembler(high=4, low=2, pause=pause, resume=resume)
+
+        assembler.put(Frame(TEXT, b"t", fin=False))
+        assembler.put(Frame(CONT, b"e", fin=False))
+        assembler.put(Frame(CONT, b"a", fin=False))
+        assembler.put(Frame(CONT, b"m", fin=False))
+        assembler.put(Frame(CONT, b"1"))
+        self.assertTrue(assembler.paused)
+
+        iterator = assembler.get_iter()
+        self.assertEqual(next(iterator), "t")
+        iterator.close()
+
+        self.assertFalse(assembler.paused)
+        resume.assert_called()
+        self.assertEqual(assembler.frames.qsize(), 0)
+        self.assertFalse(assembler.discarding)
+
+        assembler.put(Frame(TEXT, b"tea"))
+        self.assertEqual(assembler.get(), "tea")
+
+    def test_discard_message_keeps_close_sentinel(self):
+        """discard_message leaves the end-of-stream sentinel in the queue."""
+        self.assembler.discarding = True
+        self.assembler.frames.put(None)
+
+        self.assembler.discard_message()
+
+        # The sentinel remains available for the next get() to raise EOFError.
+        self.assertTrue(self.assembler.discarding)
+        with self.assertRaises(EOFError):
+            self.assembler.get()
+
     # Test put.
 
     def test_put_pauses_reading(self):

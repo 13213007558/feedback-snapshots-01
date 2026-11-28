@@ -32,6 +32,18 @@ notice.
 
 *In development*
 
+Improvements
+............
+
+* Made canceling :meth:`~asyncio.connection.Connection.recv_streaming` (or the
+  equivalent in other implementations) safe after one or more frames were
+  received. The remaining frames of the partially consumed message are
+  discarded and the connection's flow-control quota is settled, so the next
+  :meth:`~asyncio.connection.Connection.recv` or
+  :meth:`~asyncio.connection.Connection.recv_streaming` starts at the next
+  message boundary instead of raising
+  :exc:`~websockets.exceptions.ConcurrencyError`.
+
 Bug fixes
 .........
 

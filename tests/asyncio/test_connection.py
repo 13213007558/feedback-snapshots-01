@@ -439,7 +439,7 @@ class ClientConnectionTests(LoggingTestCase, unittest.IsolatedAsyncioTestCase):
         )
 
     async def test_recv_streaming_cancellation_while_receiving(self):
-        """recv_streaming cannot be canceled while receiving a fragmented message."""
+        """recv_streaming can be canceled while receiving a fragmented message."""
         gate = asyncio.Event()
 
         async def fragments():
@@ -447,7 +447,10 @@ class ClientConnectionTests(LoggingTestCase, unittest.IsolatedAsyncioTestCase):
             await gate.wait()
             yield "⌛️"
 
-        asyncio.create_task(self.remote_connection.send(fragments()))
+        async def send_fragments():
+            await self.remote_connection.send(fragments())
+
+        asyncio.create_task(send_fragments())
         await asyncio.sleep(0)
 
         recv_streaming_task = asyncio.create_task(
@@ -462,10 +465,10 @@ class ClientConnectionTests(LoggingTestCase, unittest.IsolatedAsyncioTestCase):
         gate.set()
         await asyncio.sleep(0)
 
-        # Running recv_streaming again fails.
-        with self.assertRaises(ConcurrencyError):
-            async for _ in self.connection.recv_streaming():
-                self.fail("did not raise")
+        # The rest of the fragmented message is discarded. Running
+        # recv_streaming again receives the next message instead of failing.
+        await self.remote_connection.send("😀")
+        self.assertEqual(await self.connection.recv(), "😀")
 
     # Test send.
 
