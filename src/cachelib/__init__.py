@@ -2,6 +2,8 @@ from cachelib.base import BaseCache
 from cachelib.base import NullCache
 from cachelib.dynamodb import DynamoDbCache
 from cachelib.file import FileSystemCache
+from cachelib.file import FileSystemCacheMigrator
+from cachelib.file import JSONFileSystemCache
 from cachelib.googlecloudstorage import GoogleCloudStorageCache
 from cachelib.memcached import MemcachedCache
 from cachelib.memcached import SASLMemcachedCache
@@ -20,6 +22,8 @@ __all__ = [
     "SimpleCache",
     "DynamoDbCache",
     "FileSystemCache",
+    "JSONFileSystemCache",
+    "FileSystemCacheMigrator",
     "GoogleCloudStorageCache",
     "RedisCache",
     "RedisSentinelCache",

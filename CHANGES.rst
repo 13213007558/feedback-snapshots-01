@@ -1,3 +1,15 @@
+Unreleased
+----------
+
+- Add ``JSONFileSystemCache``, a file system backend that writes records in an
+  approved JSON envelope instead of the legacy binary header plus pickle
+  format. A ``restricted`` mode only decodes JSON records and never invokes
+  the legacy decoder. Add ``FileSystemCacheMigrator`` to migrate legacy
+  records to JSON in a separate, privileged entry point: it preserves the
+  original absolute expiry and rejects a commit when the same key was
+  rewritten after the record was staged.
+
+
 Version 0.17.2
 --------------
 
