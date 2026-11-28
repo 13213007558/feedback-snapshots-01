@@ -145,6 +145,20 @@ ratio.
 $ detect-secrets audit .secrets.baseline
 ```
 
+### Time-bounded approvals:
+
+For temporary exceptions that need a reviewable expiry, create a signed approval for a specific
+baseline finding:
+
+```bash
+$ detect-secrets approvals .secrets.baseline --finding 1 \
+    --expires 2026-11-30 --approved-by security@example.com --reason "temporary demo config"
+```
+
+Approvals are scoped to the exact filename, secret hash, and type. Inline allowlist comments are
+plain ignores and never grant approval. See [docs/approvals.md](docs/approvals.md) for the
+decision summary format and expiry semantics.
+
 ### Usage in Other Python Scripts
 
 **Basic Use:**

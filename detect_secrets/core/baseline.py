@@ -8,6 +8,7 @@ from typing import List
 from typing import Optional
 from typing import Union
 
+from . import approval as approval_module
 from . import upgrades
 from ..__version__ import VERSION
 from ..exceptions import UnableToReadBaselineError
@@ -64,8 +65,12 @@ def load_from_file(filename: str) -> Dict[str, Any]:
         raise UnableToReadBaselineError from e
 
 
-def format_for_output(secrets: SecretsCollection, is_slim_mode: bool = False) -> Dict[str, Any]:
-    output = {
+def format_for_output(
+    secrets: SecretsCollection,
+    is_slim_mode: bool = False,
+    key: Optional[bytes] = None,
+) -> Dict[str, Any]:
+    output: Dict[str, Any] = {
         'version': VERSION,
 
         # This will populate settings of filters and plugins,
@@ -73,6 +78,19 @@ def format_for_output(secrets: SecretsCollection, is_slim_mode: bool = False) ->
 
         'results': secrets.json(),
     }
+
+    # Only include the key when formal approvals exist, so that existing
+    # baselines keep their established shape.
+    if getattr(secrets, 'approvals', None):
+        output['approvals'] = [
+            approval.json()
+            for approval in sorted(secrets.approvals, key=lambda item: item.id)
+        ]
+        output['decision_summary'] = decision_summary(
+            secrets,
+            approvals=secrets.approvals,
+            key=key,
+        )
 
     if not is_slim_mode:
         output['generated_at'] = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())
@@ -87,6 +105,53 @@ def format_for_output(secrets: SecretsCollection, is_slim_mode: bool = False) ->
                 secret_dict.pop('line_number')
 
     return output
+
+
+def decision_summary(
+    secrets: SecretsCollection,
+    *,
+    approvals: Optional[List[Any]] = None,
+    legacy_identities: Optional[set] = None,
+    inline_ignored: Any = (),
+    include_orphans: bool = True,
+    key: Optional[bytes] = None,
+) -> Dict[str, Any]:
+    """Build an auditable summary for the given collection.
+
+    The summary is evaluated against the current clock and the current
+    findings. It is deliberately separate from the baseline's result list:
+    a baseline entry never grants approval by itself.
+
+    When ``legacy_identities`` is not supplied, entries without a matching
+    approval record are classified as ordinary baseline ignores. This is the
+    historical behaviour that predates formal approvals.
+    """
+    if approvals is None:
+        approvals = list(getattr(secrets, 'approvals', []))
+    else:
+        approvals = list(approvals)
+
+    if legacy_identities is None:
+        governed = {
+            approval.identity
+            for approval in approvals
+            if approval.identity is not None
+        }
+        legacy_identities = {
+            approval_module.identity(secret)
+            for _, secret in secrets
+            if approval_module.identity(secret) not in governed
+        }
+
+    return approval_module.build_summary(
+        list(secrets),
+        approvals,
+        key if key is not None else approval_module.load_key(),
+        legacy_identities=legacy_identities,
+        inline_ignored=inline_ignored,
+        markers=approval_module.markers_for_files(secrets.files),
+        include_orphans=include_orphans,
+    )
 
 
 def save_to_file(

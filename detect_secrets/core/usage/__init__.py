@@ -4,6 +4,7 @@ from typing import Callable
 from typing import List
 from typing import Optional
 
+from . import approval
 from . import audit
 from . import baseline
 from . import filters
@@ -83,6 +84,9 @@ class ParserBuilder:
 
         audit.add_audit_action(subparser)
         self._post_processors.append(audit.parse_args)
+
+        approval.add_approval_action(subparser)
+        self._post_processors.append(approval.parse_args)
         return self
 
     def add_pre_commit_arguments(self) -> 'ParserBuilder':

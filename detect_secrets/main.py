@@ -1,10 +1,13 @@
 import argparse
 import json
 import sys
+from typing import Any
 from typing import List
 from typing import Optional
 
 from . import audit
+from .approval_cli import handle_approvals_action
+from .core import approval as approval_module
 from .core import baseline
 from .core import plugins
 from .core.log import log
@@ -30,6 +33,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         handle_scan_action(args)
     elif args.action == 'audit':
         handle_audit_action(args)
+    elif args.action == 'approvals':
+        return handle_approvals_action(args)
 
     return 0
 
@@ -82,11 +87,61 @@ def handle_scan_action(args: argparse.Namespace) -> None:
         # means that we should favor (and allow) the newly found secrets, and create a baseline
         # with them. It should also upgrade the format to the latest version, which is done by
         # default.
+        key = approval_module.load_key()
+        when = approval_module.current_time()
+        legacy_identities = approval_module.legacy_identities_from_baseline(args.baseline)
+        approvals = list(args.baseline.approvals)
+
         secrets.merge(args.baseline)
+        secrets.approvals = _retain_live_approvals(
+            approvals,
+            secrets,
+            key,
+            when,
+        )
 
         baseline.save_to_file(secrets, args.baseline_filename)
+        if secrets.approvals:
+            print(json.dumps(
+                baseline.decision_summary(
+                    secrets,
+                    legacy_identities=legacy_identities,
+                ),
+                indent=2,
+            ))
     else:
         print(json.dumps(baseline.format_for_output(secrets, is_slim_mode=args.slim), indent=2))
+
+
+def _retain_live_approvals(
+    approvals: List[Any],
+    findings: SecretsCollection,
+    key: Optional[bytes],
+    when: Any,
+) -> List[Any]:
+    """Keep approvals that still apply to a current finding.
+
+    Removing a finding also removes its approval. Expired approvals are kept
+    so the next write can report them as expired and require review; they are
+    never counted as approved.
+    """
+    current = {
+        approval_module.identity(secret)
+        for _, secret in findings
+    }
+    output = []
+    for approval in approvals:
+        if approval.identity is None or approval.identity not in current:
+            continue
+
+        status, _ = approval.status(key, when)
+        if (
+            status in approval_module.ALLOWED_STATUSES
+            or status in approval_module.REVIEW_STATUSES
+        ):
+            output.append(approval)
+
+    return output
 
 
 def scan_adhoc_string(line: str) -> str:
