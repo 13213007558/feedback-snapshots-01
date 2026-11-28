@@ -2,7 +2,7 @@ Upgrading? [Migration from Old Versions](https://github.com/doorkeeper-gem/doork
 
 ## Unreleased
 
-- Add entry here
+- Pass a release context (`Doorkeeper::OpenidConnect::Claims::Context`) as an optional fourth argument to claim generators, so a block can tell ID Token issuance (`context.id_token?`) from a UserInfo response (`context.user_info?`) and source claims according to the actual release target — e.g. restrict a dedicated contact data source to approved UserInfo requests while the ID Token keeps its essential claims. Generators that do not declare the fourth argument, including bare `|*args|` blocks, keep receiving the original three arguments, and `scope:` gating is unchanged
 
 ## v2.1.0 (2026-10-20)
 

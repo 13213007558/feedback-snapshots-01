@@ -205,6 +205,19 @@ Doorkeeper::OpenidConnect.configure do
   #   normal_claim :_baz_, scope: :profile, response: %i[id_token user_info] do |resource_owner|
   #     resource_owner.baz
   #   end
+  #
+  #   # A generator may declare a fourth argument, the release context, which
+  #   # tells it where the claim is being published: `:id_token` while an ID
+  #   # Token is signed, `:user_info` at the UserInfo endpoint. Use it to keep a
+  #   # costly or sensitive data source limited to approved UserInfo requests
+  #   # while the ID Token keeps issuing its essential claims. `scope:` still
+  #   # gates the claim first, and generators that do not declare the fourth
+  #   # argument keep receiving the original three arguments unchanged.
+  #   normal_claim :phone_number, scope: :phone, response: %i[id_token user_info] do |resource_owner, _scopes, _token, context|
+  #     next resource_owner.phone_number unless context.user_info?
+  #
+  #     ContactDirectory.lookup(resource_owner.id).fetch(:phone_number)
+  #   end
   # end
 
   # If you need more control than what `claims` provides, you can implement your own models for ID

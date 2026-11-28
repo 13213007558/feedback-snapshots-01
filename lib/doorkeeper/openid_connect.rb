@@ -31,6 +31,7 @@ module Doorkeeper
 
     module Claims
       autoload :Claim, "doorkeeper/openid_connect/claims/claim"
+      autoload :Context, "doorkeeper/openid_connect/claims/context"
       autoload :NormalClaim, "doorkeeper/openid_connect/claims/normal_claim"
     end
 

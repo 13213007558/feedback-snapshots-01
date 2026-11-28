@@ -93,6 +93,30 @@ Configuration and usage are documented in the [wiki](https://github.com/doorkeep
 
 The remaining pages cover scopes and claims, `prompt` and `max_age`, routes and multiple mounts, nonces, RP-Initiated Logout, Dynamic Client Registration, and I18n.
 
+### Claims release context
+
+A claim generator receives `(resource_owner, scopes, access_token)` and may
+optionally declare a fourth argument: a release context that reports where the
+claim is being published.
+
+```ruby
+claims do
+  normal_claim :phone_number, scope: :phone, response: %i[id_token user_info] do |user, _scopes, _token, context|
+    # Keep the ID Token on locally available data; only an approved UserInfo
+    # request may call the dedicated contact source.
+    next user.phone_number unless context.user_info?
+
+    ContactDirectory.lookup(user.id).fetch(:phone_number)
+  end
+end
+```
+
+The context answers `id_token?` and `user_info?` and exposes `response` and
+`access_token`. The configured `scope:` still gates the claim first. Generators
+that do not declare the fourth argument are called with exactly the original
+three arguments — including a bare `|*args|` block — so existing configurations
+need no changes.
+
 ## Development
 
 Run `bundle install` to setup all development dependencies.

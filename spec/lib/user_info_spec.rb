@@ -102,6 +102,109 @@ describe Doorkeeper::OpenidConnect::UserInfo do
       end
     end
 
+    context "with a generator that reads the release context" do
+      it "passes a UserInfo release context as the fourth block argument" do
+        observed_contexts = []
+
+        Doorkeeper::OpenidConnect.configure do
+          resource_owner_from_access_token do |access_token|
+            User.find_by(id: access_token.resource_owner_id)
+          end
+
+          subject do |resource_owner|
+            resource_owner.id
+          end
+
+          claims do
+            claim(:nickname, scope: :openid, response: %i[id_token user_info]) do |_user, _scopes, _token, context|
+              observed_contexts << context
+              context.user_info? ? "from-user-info" : "from-id-token"
+            end
+          end
+        end
+
+        expect(subject.claims[:nickname]).to eq "from-user-info"
+        expect(observed_contexts).to contain_exactly(
+          have_attributes(response: :user_info, access_token: token),
+        )
+        expect(observed_contexts.first).to be_user_info
+      end
+
+      it "calls a block with an optional fourth parameter and no rest parameter with the context" do
+        observed_context = nil
+
+        Doorkeeper::OpenidConnect.configure do
+          resource_owner_from_access_token do |access_token|
+            User.find_by(id: access_token.resource_owner_id)
+          end
+
+          subject do |resource_owner|
+            resource_owner.id
+          end
+
+          claims do
+            claim(:nickname, scope: :openid) do |_user, _scopes, _token, context = nil|
+              observed_context = context
+              "observed"
+            end
+          end
+        end
+
+        expect(subject.claims[:nickname]).to eq "observed"
+        expect(observed_context).to be_user_info
+      end
+    end
+
+    it "keeps calling fixed-arity generators without the context argument" do
+      received_arguments = nil
+
+      Doorkeeper::OpenidConnect.configure do
+        resource_owner_from_access_token do |access_token|
+          User.find_by(id: access_token.resource_owner_id)
+        end
+
+        subject do |resource_owner|
+          resource_owner.id
+        end
+
+        claims do
+          claim(:nickname, scope: :openid) do |user, scopes, access_token|
+            received_arguments = [user, scopes, access_token]
+            user.name
+          end
+        end
+      end
+
+      expect(subject.claims[:nickname]).to eq user.name
+      expect(received_arguments).to eq [user, token.scopes, token]
+    end
+
+    it "keeps a bare rest-parameter generator on the original three arguments" do
+      received_arguments = nil
+
+      Doorkeeper::OpenidConnect.configure do
+        resource_owner_from_access_token do |access_token|
+          User.find_by(id: access_token.resource_owner_id)
+        end
+
+        subject do |resource_owner|
+          resource_owner.id
+        end
+
+        claims do
+          claim(:nickname, scope: :openid) do |*arguments|
+            received_arguments = arguments
+            arguments.first.name
+          end
+        end
+      end
+
+      expect(subject.claims[:nickname]).to eq user.name
+      expect(received_arguments.map(&:class)).to eq(
+        [User, Doorkeeper::OAuth::Scopes, Doorkeeper::AccessToken],
+      )
+    end
+
     it "resolves the resource owner only once per response" do
       call_count = 0
       Doorkeeper::OpenidConnect.configure do
