@@ -7,6 +7,7 @@ from unittest import mock
 
 import pytest
 
+from detect_secrets.__version__ import VERSION
 from detect_secrets.core import baseline
 from detect_secrets.settings import get_settings
 from detect_secrets.util.path import get_relative_path_if_in_cwd
@@ -125,6 +126,35 @@ def test_plugin_not_found_in_baseline():
     # Check that filename of file that was not found is in the error message
     # (#718)
     exc_info.match(r'\./path/to/plugin/that/does/not/exist/plugin\.py')
+
+
+def test_load_failure_leaves_no_foreign_settings():
+    malformed = {
+        'version': VERSION,
+        'plugins_used': [
+            {
+                'name': 'HexHighEntropyString',
+                'limit': 1.0,
+            },
+        ],
+        'filters_used': [
+            {
+                'path': 'detect_secrets.filters.regex.should_exclude_files',
+                'pattern': 'foreign',
+            },
+        ],
+
+        # Missing `results` -- this fails *after* the foreign selections have
+        # been applied to the settings.
+    }
+    with pytest.raises(KeyError):
+        baseline.load(malformed)
+
+    # The local execution configuration is restored, as if the failed read
+    # never happened.
+    assert get_settings().plugins['HexHighEntropyString'] == {'limit': 3}
+    assert 'detect_secrets.filters.regex.should_exclude_files' not in get_settings().filters
+    assert 'detect_secrets.filters.heuristic.is_sequential_string' in get_settings().filters
 
 
 def test_upgrade_does_nothing_if_newer_version():

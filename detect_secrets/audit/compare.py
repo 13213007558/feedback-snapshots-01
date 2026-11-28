@@ -64,7 +64,10 @@ def _get_baseline_from_file(filename: str) -> Tuple[SecretsCollection, Dict[str,
         'filters_used': [] if 'filters_used' not in data else data['filters_used'],
     }
 
-    return baseline.load(data, filename), config
+    # Comparison only reads the report: the original plugin types are identified
+    # through `config`, but the foreign baseline is not allowed to reconfigure
+    # (or initialize) the plugins that this machine runs.
+    return baseline.load_for_comparison(data), config
 
 
 def _compare_baselines(

@@ -1,5 +1,6 @@
 import json
 import time
+from copy import deepcopy
 from typing import Any
 from typing import Callable
 from typing import cast
@@ -12,6 +13,8 @@ from . import upgrades
 from ..__version__ import VERSION
 from ..exceptions import UnableToReadBaselineError
 from ..settings import configure_settings_from_baseline
+from ..settings import get_filters
+from ..settings import get_plugins
 from ..settings import get_settings
 from ..util.importlib import import_modules_from_package
 from ..util.semver import Version
@@ -43,13 +46,43 @@ def load(baseline: Dict[str, Any], filename: str = '') -> SecretsCollection:
     """
     With a given baseline file, load all settings and discovered secrets from it.
 
+    This is the execution configuration path: the baseline is treated as a locally
+    approved configuration, and its plugin/filter selections are applied to the
+    current settings. If the baseline fails to load, the previous settings are
+    restored, so that a failed read cannot leave foreign selections behind.
+
     :raises: KeyError
     """
     # This is required for backwards compatibility, and supporting upgrades from older versions.
     baseline = upgrade(baseline)
 
-    configure_settings_from_baseline(baseline, filename=filename)
-    return SecretsCollection.load_from_baseline(baseline)
+    settings = get_settings()
+    original_plugins = deepcopy(settings.plugins)
+    original_filters = deepcopy(settings.filters)
+    try:
+        configure_settings_from_baseline(baseline, filename=filename)
+        return SecretsCollection.load_from_baseline(baseline)
+    except Exception:
+        settings.plugins = original_plugins
+        settings.filters = original_filters
+        get_plugins.cache_clear()
+        get_filters.cache_clear()
+        raise
+
+
+def load_for_comparison(baseline: Dict[str, Any]) -> SecretsCollection:
+    """
+    Reads the discovered secrets out of a baseline, for informational purposes only
+    (e.g. comparing a report received from someone else against local findings).
+
+    Unlike `load`, this does NOT touch the current settings: the original plugin
+    types are identified from the report itself, but the implementations (and
+    configurations) specified by the foreign baseline are never initialized, and
+    never become part of the local execution configuration.
+
+    :raises: KeyError
+    """
+    return SecretsCollection.load_from_baseline(upgrade(baseline))
 
 
 def load_from_file(filename: str) -> Dict[str, Any]:
