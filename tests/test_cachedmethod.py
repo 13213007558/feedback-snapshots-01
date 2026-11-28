@@ -1,5 +1,6 @@
 import unittest
-from collections.abc import Callable
+from collections.abc import Callable, MutableMapping
+from typing import Any
 
 from cachetools import Cache, cachedmethod, keys
 
@@ -853,6 +854,67 @@ class CacheMethodTest(unittest.TestCase, MethodDecoratorTestMixin):
         self.assertEqual(cached1.get_info.cache_info(), (1, 2, 2, 2))
         self.assertEqual(cached2.get_info.cache_info(), (2, 0, 2, 2))
 
+    def test_revoked_instance_cache_bypasses_shared_cache(self):
+        names = (
+            "get",
+            "get_info",
+            "get_lock",
+            "get_lock_info",
+            "get_cond",
+            "get_cond_info",
+            "get_lock_cond",
+            "get_lock_cond_info",
+        )
+
+        for name in names:
+            with self.subTest(name=name):
+                cache = self.cache(2)
+                maxsize = cache.maxsize if isinstance(cache, Cache) else None
+                revoked = Cached(cache)
+                active = Cached(cache, count=10)
+                revoked_handle = getattr(revoked, name)
+                active_handle = getattr(active, name)
+
+                self.assertEqual(revoked_handle(0), 0)
+                self.assertEqual(revoked.count, 1)
+                self.assertEqual(active_handle(0), 0)
+                self.assertEqual(active.count, 10)
+
+                is_info = name.endswith("info")
+                if is_info:
+                    self.assertEqual(
+                        revoked_handle.cache_info(),
+                        (0, 1, maxsize, 1),
+                    )
+                revoked.cache = None
+
+                self.assertIsNone(revoked_handle.cache)
+                if is_info:
+                    self.assertEqual(revoked_handle.cache_info(), (0, 1, None, 0))
+                revoked_lock_count = revoked.lock.count
+                revoked_condition_count = revoked.cond.count
+                self.assertEqual(revoked_handle(0), 1)
+                self.assertEqual(revoked.count, 2)
+                self.assertEqual(revoked.lock.count, revoked_lock_count)
+                self.assertEqual(revoked.cond.count, revoked_condition_count)
+                self.assertEqual(active_handle(0), 0)
+                self.assertEqual(active.count, 10)
+                self.assertEqual(len(cache), 1)
+
+                revoked_handle.cache_clear()
+                if is_info:
+                    self.assertEqual(revoked_handle.cache_info(), (0, 2, None, 0))
+                self.assertEqual(active_handle(0), 0)
+
+                revoked.cache = cache
+                self.assertEqual(revoked_handle(0), 0)
+                self.assertEqual(revoked.count, 2)
+                if is_info:
+                    self.assertEqual(
+                        revoked_handle.cache_info(),
+                        (1, 2, maxsize, 1),
+                    )
+
     def test_value_too_large(self):
         cache = self.cache(1, getsizeof=lambda x: x)
         cached = Cached(cache)
@@ -1009,12 +1071,26 @@ class NoneMethodTest(unittest.TestCase):
             with self.assertRaisesRegex(TypeError, "callable"):
                 cachedmethod(cache, info=True)  # type: ignore
 
-    def test_none_info(self):
+    def test_none_cache_bypass(self):
         cached = Cached(None)
         wrapper = cached.get_info
 
-        with self.assertRaises(TypeError):
-            wrapper.cache_info()
+        self.assertEqual(wrapper.cache_info(), (0, 0, None, 0))
+        self.assertEqual(wrapper(0), 0)
+        self.assertEqual(wrapper(0), 1)
+        self.assertEqual(wrapper.cache_info(), (0, 2, None, 0))
+        wrapper.cache_clear()
+        self.assertEqual(wrapper.cache_info(), (0, 2, None, 0))
+
+    def test_none_cache_bypass_with_lock(self):
+        cached = Cached(None)
+        wrapper = cached.get_lock_info
+
+        self.assertEqual(wrapper(0), 0)
+        self.assertEqual(cached.lock.count, 0)
+        self.assertEqual(wrapper.cache_info(), (0, 1, None, 0))
+        wrapper.cache_clear()
+        self.assertEqual(cached.lock.count, 0)
 
 
 class UnboundMethodTest(unittest.TestCase):
@@ -1203,3 +1279,20 @@ class ClassMethodTest(unittest.TestCase):
             decorated.get_inner(42)
         self.assertEqual(decorated.get_outer(42), 42)
         self.assertEqual(decorated.cache, {(42,): 42})
+
+
+def test_cachedmethod_optional_cache_type() -> None:
+    class TypedCached:
+        cache: MutableMapping[tuple[int], int] | None
+
+        def __init__(self, cache: MutableMapping[tuple[int], int] | None):
+            self.cache = cache
+
+        @cachedmethod(lambda self: self.cache)
+        def get(self, value: int) -> int:
+            return value
+
+    cached = TypedCached(None)
+    optional_cache: MutableMapping[Any, Any] | None = cached.get.cache
+    assert optional_cache is None
+    assert cached.get(1) == 1

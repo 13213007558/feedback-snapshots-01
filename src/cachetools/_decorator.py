@@ -17,6 +17,8 @@ class _BasicMixin:
 
     def __call__(self, /, *args, **kwargs):
         cache = self.cache
+        if cache is None:
+            return self.__func(*args, **kwargs)
         key = self.cache_key(*args, **kwargs)
 
         try:
@@ -31,7 +33,9 @@ class _BasicMixin:
         return val
 
     def cache_clear(self):
-        self.cache.clear()
+        cache = self.cache
+        if cache is not None:
+            cache.clear()
 
 
 class _LockedMixin:
@@ -40,6 +44,8 @@ class _LockedMixin:
 
     def __call__(self, /, *args, **kwargs):
         cache = self.cache
+        if cache is None:
+            return self.__func(*args, **kwargs)
         key = self.cache_key(*args, **kwargs)
         lock = self.cache_lock
 
@@ -59,8 +65,10 @@ class _LockedMixin:
                 return val  # value too large
 
     def cache_clear(self):
-        with self.cache_lock:
-            self.cache.clear()
+        cache = self.cache
+        if cache is not None:
+            with self.cache_lock:
+                cache.clear()
 
 
 class _ConditionMixin:
@@ -70,6 +78,8 @@ class _ConditionMixin:
 
     def __call__(self, /, *args, **kwargs):
         cache = self.cache
+        if cache is None:
+            return self.__func(*args, **kwargs)
         key = self.cache_key(*args, **kwargs)
         lock = self.cache_lock
         cond = self.cache_condition
@@ -95,8 +105,10 @@ class _ConditionMixin:
                 cond.notify_all()
 
     def cache_clear(self):
-        with self.cache_lock:
-            self.cache.clear()
+        cache = self.cache
+        if cache is not None:
+            with self.cache_lock:
+                cache.clear()
 
 
 class _InfoMixin:
@@ -107,6 +119,9 @@ class _InfoMixin:
 
     def __call__(self, /, *args, **kwargs):
         cache = self.cache
+        if cache is None:
+            self.__misses += 1
+            return self.__func(*args, **kwargs)
         key = self.cache_key(*args, **kwargs)
 
         try:
@@ -123,8 +138,10 @@ class _InfoMixin:
         return val
 
     def cache_clear(self):
-        self.cache.clear()
-        self.__hits = self.__misses = 0
+        cache = self.cache
+        if cache is not None:
+            cache.clear()
+            self.__hits = self.__misses = 0
 
     def cache_info(self):
         return self.__info(self.cache, self.__hits, self.__misses)
@@ -138,6 +155,9 @@ class _LockedInfoMixin:
 
     def __call__(self, /, *args, **kwargs):
         cache = self.cache
+        if cache is None:
+            self.__misses += 1
+            return self.__func(*args, **kwargs)
         key = self.cache_key(*args, **kwargs)
         lock = self.cache_lock
 
@@ -159,13 +179,18 @@ class _LockedInfoMixin:
                 return val  # value too large
 
     def cache_clear(self):
-        with self.cache_lock:
-            self.cache.clear()
-            self.__hits = self.__misses = 0
+        cache = self.cache
+        if cache is not None:
+            with self.cache_lock:
+                cache.clear()
+                self.__hits = self.__misses = 0
 
     def cache_info(self):
+        cache = self.cache
+        if cache is None:
+            return self.__info(None, self.__hits, self.__misses)
         with self.cache_lock:
-            return self.__info(self.cache, self.__hits, self.__misses)
+            return self.__info(cache, self.__hits, self.__misses)
 
 
 class _ConditionInfoMixin:
@@ -177,6 +202,9 @@ class _ConditionInfoMixin:
 
     def __call__(self, /, *args, **kwargs):
         cache = self.cache
+        if cache is None:
+            self.__misses += 1
+            return self.__func(*args, **kwargs)
         key = self.cache_key(*args, **kwargs)
         lock = self.cache_lock
         cond = self.cache_condition
@@ -205,10 +233,15 @@ class _ConditionInfoMixin:
                 cond.notify_all()
 
     def cache_clear(self):
-        with self.cache_lock:
-            self.cache.clear()
-            self.__hits = self.__misses = 0
+        cache = self.cache
+        if cache is not None:
+            with self.cache_lock:
+                cache.clear()
+                self.__hits = self.__misses = 0
 
     def cache_info(self):
+        cache = self.cache
+        if cache is None:
+            return self.__info(None, self.__hits, self.__misses)
         with self.cache_lock:
-            return self.__info(self.cache, self.__hits, self.__misses)
+            return self.__info(cache, self.__hits, self.__misses)

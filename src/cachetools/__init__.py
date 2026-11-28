@@ -851,10 +851,11 @@ class CacheInfo(collections.namedtuple("CacheInfo", "hits misses maxsize currsiz
 
     @classmethod
     def _make_info(cls, cache, hits, misses):
+        if cache is None:
+            return cls(hits, misses, None, 0)
         if isinstance(cache, Cache):
             return cls(hits, misses, cache.maxsize, cache.currsize)
-        else:
-            return cls(hits, misses, None, len(cache))
+        return cls(hits, misses, None, len(cache))
 
 
 def cached(cache, key=keys.hashkey, lock=None, condition=None, info=False):

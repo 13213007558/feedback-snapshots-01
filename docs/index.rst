@@ -568,6 +568,17 @@ often called with the same arguments:
    argument to retrieve the cache, lock and condition objects for the
    respective instance.
 
+   If `cache(self)` returns :const:`None`, the wrapped method is
+   called directly and its result is not read from or stored in a
+   cache.  This makes it possible to bypass the cache for an
+   individual instance at runtime, including through a bound method
+   that was retrieved before caching was disabled.
+
+   .. versionchanged:: 8.0.3
+
+      Returning :const:`None` from `cache(self)` is supported again
+      to bypass the cache for the respective instance.
+
    .. note::
 
       As with :func:`cached`, the context manager obtained by calling

@@ -249,7 +249,7 @@ class _cachedmethod_wrapper(Generic[_P, _R]):
     __name__: str
     __qualname__: str
     __doc__: str | None
-    cache: MutableMapping[Any, Any]
+    cache: MutableMapping[Any, Any] | None
     cache_key: Callable[..., Any] = ...
     cache_lock: AbstractContextManager[Any] | None = None
     cache_condition: _AbstractCondition | None = None
@@ -279,7 +279,7 @@ class _cachedmethod_wrapper_info(_cachedmethod_wrapper[_P, _R]):
 
 @overload
 def cachedmethod(
-    cache: Callable[[Any], MutableMapping[_KT, Any]],
+    cache: Callable[[Any], MutableMapping[_KT, Any] | None],
     key: Callable[..., _KT] = ...,
     lock: Callable[[Any], AbstractContextManager[Any]] | None = None,
     condition: Callable[[Any], _AbstractCondition] | None = None,
@@ -290,7 +290,7 @@ def cachedmethod(
 ]: ...
 @overload
 def cachedmethod(
-    cache: Callable[[Any], MutableMapping[_KT, Any]],
+    cache: Callable[[Any], MutableMapping[_KT, Any] | None],
     key: Callable[..., _KT] = ...,
     lock: Callable[[Any], AbstractContextManager[Any]] | None = None,
     condition: Callable[[Any], _AbstractCondition] | None = None,
@@ -298,7 +298,7 @@ def cachedmethod(
 ) -> Callable[[Callable[Concatenate[Any, _P], _R]], _cachedmethod_wrapper[_P, _R]]: ...
 @overload
 def cachedmethod(
-    cache: Callable[[Any], MutableMapping[_KT, Any]],
+    cache: Callable[[Any], MutableMapping[_KT, Any] | None],
     key: Callable[..., _KT],
     lock: Callable[[Any], AbstractContextManager[Any]] | None,
     condition: Callable[[Any], _AbstractCondition] | None,
