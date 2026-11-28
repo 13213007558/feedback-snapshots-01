@@ -135,6 +135,44 @@ It can be used without Flask-Uploads by passing the extensions directly. ::
             FileAllowed(['jpg', 'png'], 'Images only!')
         ])
 
+Batch uploads with shareable results
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+When a form accepts several attachments at once and the filenames are
+sensitive, for example because they contain customer-internal identifiers,
+use :class:`FileBatch`. It keeps per-file rules (``allowed``, ``min_size``,
+``max_size``) separate from form-level aggregate limits (``max_count``,
+``max_total_size``), buffers every upload before concluding, and only then
+commits the whole batch to your storage callable. ::
+
+    from flask_wtf.file import FileBatch, MultipleFileField
+
+    class ModerationForm(FlaskForm):
+        attachments = MultipleFileField(validators=[
+            FileBatch(
+                allowed=['jpg', 'png'],
+                max_size=2_000_000,
+                max_total_size=8_000_000,
+                storage=lambda files: store_all(files),
+            )
+        ])
+
+After validation, ``form.attachments.batch_result`` offers two views:
+
+-   ``result.public()`` is safe to render or return to the client. Each
+    issue only carries the submission ``position``, a ``category``
+    (``extension``, ``size``, ``read``, ``count`` or ``total_size``) and a
+    ``retryable`` flag. Filenames never appear in it, in the field errors,
+    or in the result's ``repr``.
+-   ``result.log_records()`` reconciles every input position with its
+    original filename, the bytes buffered for storage and the source offset
+    those bytes start at. Do not send it to the client.
+
+The bytes handed to storage are well defined: seekable streams are rewound
+so the complete file is stored even if it was partially read before, while
+forward-only streams contribute exactly their remaining segment. The
+storage callable runs at most once, after every check has passed, so a
+batch is never partially committed before the aggregate conclusion.
 
 .. _recaptcha:
 

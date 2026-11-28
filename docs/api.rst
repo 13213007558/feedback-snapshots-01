@@ -25,6 +25,15 @@ Forms and Fields
 
 .. autoclass:: FileRequired
 
+.. autoclass:: FileSize
+
+.. autoclass:: FileBatch
+
+.. autoclass:: UploadBatchResult
+    :members:
+
+.. autoclass:: UploadIssue
+
 CSRF Protection
 ---------------
 

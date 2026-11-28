@@ -8,6 +8,12 @@ Unreleased
 
 - Require Flask >= 3.0, Werkzeug >= 3.0, WTForms >= 3.0 and
   ItsDangerous >= 2.1.2.
+- Add :class:`~flask_wtf.file.FileBatch`, an opt-in batch upload validator
+  that separates per-file rules from form-level aggregate limits, buffers
+  streams with defined seekable and forward-only semantics, commits to
+  storage atomically, and exposes a filename-free shareable result alongside
+  internal position-keyed log records. Existing validators and default form
+  behavior are unchanged.
 
 Version 1.3.0
 -------------
