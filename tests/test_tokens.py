@@ -12,10 +12,12 @@ import threading
 from datetime import datetime, timedelta, timezone
 
 import pytest
+from flask import request
 from freezegun import freeze_time
 from itsdangerous import SignatureExpired
 from sqlalchemy import Column, String
 
+from flask_security import tokens as fs_tokens
 from flask_security.datastore import PeeweeDatastore
 from flask_security.tokens import RefreshTokenErrors, RefreshTokenForm
 from flask_security.utils import parse_auth_token
@@ -509,3 +511,187 @@ def test_racing_refresh(app, clients):
         assert len(user.refresh_trackers) == 1
         assert user.refresh_trackers[0].gen == 2
         assert user.refresh_trackers[0].revoked_at is not None
+
+
+class _BarrierRefreshForm(RefreshTokenForm):
+    # Both requests block here after validation is complete and only proceed
+    # once they have both reached the barrier - so they are "prepared" before
+    # either performs the atomic generation exchange.
+    barrier = threading.Barrier(2)
+
+    def validate(self, **kwargs):
+        result = super().validate(**kwargs)
+        _BarrierRefreshForm.barrier.wait(5)
+        return result
+
+
+def _single_tracker(app):
+    with app.test_request_context("/"):
+        user = app.security.datastore.find_user(email="matt@lp.com")
+        active = [rt for rt in user.refresh_trackers if rt.revoked_at is None]
+        assert len(active) == 1
+        tracker = active[0]
+        return tracker.refresh_family, tracker.gen, tracker.revoked_at
+
+
+def _all_trackers(app):
+    with app.test_request_context("/"):
+        user = app.security.datastore.find_user(email="matt@lp.com")
+        return [
+            (rt.refresh_family, rt.gen, rt.revoked_at) for rt in user.refresh_trackers
+        ]
+
+
+def _fail_cookie_on_refresh(monkeypatch):
+    # Make the browser's post-action (setting the new refresh token cookie)
+    # fail, but only on the refresh endpoint so login still succeeds.
+    real_set_cookie = fs_tokens.set_refresh_token_cookie
+
+    def flaky_set_cookie(response, token):
+        if request.path == "/refresh-token":
+            raise RuntimeError("simulated cookie post-action failure")
+        return real_set_cookie(response, token=token)
+
+    monkeypatch.setattr(fs_tokens, "set_refresh_token_cookie", flaky_set_cookie)
+
+
+@pytest.mark.app_settings(testing_no_cookies=True)
+@pytest.mark.settings(refresh_token_cookie_name=None)
+def test_refresh_json_tracking_matches_body_delivery(app, clients):
+    """A script/JSON client receives the new refresh token in the response body.
+
+    There is no browser cookie post-action, so a normal refresh simply rotates
+    the single tracker in place: the family is unchanged, the generation bumps
+    and the tracker is NOT revoked - independent of the cookie code path.
+    """
+    response = json_authenticate(clients)
+    refresh_token = response.json["response"]["user"]["refresh_token"]
+    family, gen, revoked_at = _single_tracker(app)
+    assert gen == 1 and revoked_at is None
+
+    response = clients.post("/refresh-token", json={"refresh_token": refresh_token})
+    assert response.status_code == 200
+    new_refresh_token = response.json["response"]["user"]["refresh_token"]
+    assert new_refresh_token != refresh_token
+
+    new_family, new_gen, new_revoked = _single_tracker(app)
+    assert new_family == family
+    assert new_gen == gen + 1
+    assert new_revoked is None
+
+
+def test_refresh_cookie_failure_revokes_family(app, client, monkeypatch, signals):
+    """If the cookie post-action fails the rotated family must be revoked.
+
+    The browser never receives the new refresh token while still holding the
+    old one. Both authorizations must not remain usable at once - on failure
+    the family is revoked (fail closed) and the client recovers by logging in
+    again, which mints a brand new family.
+    """
+    _fail_cookie_on_refresh(monkeypatch)
+
+    response = json_authenticate(client)
+    assert response.status_code == 200
+    assert client.get_cookie("fs_refresh") is not None
+    family, gen, revoked_at = _single_tracker(app)
+    assert gen == 1 and revoked_at is None
+
+    # In production this surfaces as a 500; the test client re-raises.
+    with pytest.raises(RuntimeError):
+        client.post(
+            "/refresh-token",
+            headers={"Accept": "application/json", "Content-Type": "application/json"},
+        )
+
+    # Neither the old nor the (undelivered) new authorization remains usable.
+    assert len(_all_trackers(app)) == 1
+    failed_family, failed_gen, failed_revoked = _all_trackers(app)[0]
+    assert failed_family == family
+    assert failed_gen == 2
+    assert failed_revoked is not None
+
+    revoked_signal = signals["refresh_tracker_revoked"][-1]
+    assert revoked_signal["request_endpoint"] == "security.refresh_token"
+    assert revoked_signal["refresh_errors"] == RefreshTokenErrors.REVOKED
+
+    # The legitimate client's next move: the old cookie is rejected ...
+    response = client.post(
+        "/refresh-token",
+        headers={"Accept": "application/json", "Content-Type": "application/json"},
+    )
+    assert response.status_code == 400
+
+    # ... and a fresh authentication recovers access via a new, usable family.
+    with app.test_client() as recovery_client:
+        response = json_authenticate(recovery_client)
+        assert response.status_code == 200
+        assert recovery_client.get_cookie("fs_refresh") is not None
+
+    recovered_family, recovered_gen, recovered_revoked = _single_tracker(app)
+    assert recovered_family != family
+    assert recovered_gen == 1 and recovered_revoked is None
+
+
+@pytest.mark.parametrize("app", db_isolation, indirect=True)
+@pytest.mark.app_settings(sqlite_use_tempfile=True)
+@pytest.mark.settings(refresh_token_form=_BarrierRefreshForm)
+def test_concurrent_cookie_refresh_failure_fail_closed(app, client, monkeypatch):
+    """Two cookie refreshes are prepared together, then finish one after another.
+
+    The winner performs the generation bump but its cookie post-action fails;
+    the loser already loses the atomic race (GEN_MISMATCH). Regardless of
+    ordering the single family ends rotated and revoked so the old and new
+    authorizations are never simultaneously valid.
+    """
+    real_set_cookie = fs_tokens.set_refresh_token_cookie
+    fail_lock = threading.Lock()
+    state = {"refresh_calls": 0}
+
+    def flaky_set_cookie(response, token):
+        if request.path == "/refresh-token":
+            with fail_lock:
+                state["refresh_calls"] += 1
+                if state["refresh_calls"] == 1:  # the winner's post-action fails
+                    raise RuntimeError("simulated cookie post-action failure")
+        return real_set_cookie(response, token=token)
+
+    monkeypatch.setattr(fs_tokens, "set_refresh_token_cookie", flaky_set_cookie)
+
+    response = json_authenticate(client)
+    assert response.status_code == 200
+    family, _, _ = _single_tracker(app)
+    cookie_value = client.get_cookie("fs_refresh").value
+
+    outcomes = []
+
+    def refresh_request():
+        with app.test_client() as race_client:
+            race_client.set_cookie("fs_refresh", cookie_value)
+            try:
+                result = race_client.post(
+                    "/refresh-token",
+                    headers={
+                        "Accept": "application/json",
+                        "Content-Type": "application/json",
+                    },
+                )
+                outcomes.append(("response", result.status_code))
+            except RuntimeError:
+                outcomes.append(("raised", None))
+
+    threads = [threading.Thread(target=refresh_request) for _ in range(2)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    kinds = {kind for kind, _ in outcomes}
+    # one request lost the race (400), the winner's post-action raised
+    assert ("response", 400) in outcomes
+    assert "raised" in kinds
+
+    assert len(_all_trackers(app)) == 1
+    final_family, final_gen, final_revoked = _all_trackers(app)[0]
+    assert final_family == family
+    assert final_gen == 2
+    assert final_revoked is not None

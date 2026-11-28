@@ -269,12 +269,32 @@ def refresh() -> ResponseValue:
             assert form.refresh_tracker
             refresh_token = get_refresh_token(form.refresh_tracker, form.user)
             if cv("REFRESH_TOKEN_COOKIE_NAME"):
-                after_this_request(
-                    partial(set_refresh_token_cookie, token=refresh_token)
+                # The new refresh token is delivered via a cookie rather than in
+                # the JSON body. Set it directly on the response now - if setting
+                # the cookie fails we must not leave the family rotated: the
+                # client would keep presenting the old token while this new one
+                # was never delivered. Fail closed by revoking the family so that
+                # neither the old nor the new authorization remains usable and the
+                # client recovers by authenticating again.
+                response = t.cast(
+                    Response,
+                    _security._render_json(payload, 200, None, form.user),
                 )
+                try:
+                    return set_refresh_token_cookie(response, token=refresh_token)
+                except Exception:
+                    _datastore.rollback_refresh_tracker(form.refresh_tracker)
+                    refresh_tracker_revoked.send(
+                        current_app._get_current_object(),  # type: ignore
+                        _async_wrapper=current_app.ensure_sync,
+                        user=form.user,
+                        refresh_tracker=form.refresh_tracker,
+                        refresh_errors=RefreshTokenErrors.REVOKED,
+                    )
+                    raise
             else:
                 payload["user"]["refresh_token"] = refresh_token
-            return _security._render_json(payload, 200, None, form.user)
+                return _security._render_json(payload, 200, None, form.user)
         # race - exchange_refresh_tracker has already revoked.
         form.refresh_errors = RefreshTokenErrors.GEN_MISMATCH
         assert isinstance(form.refresh_token.errors, list)

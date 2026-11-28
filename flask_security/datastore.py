@@ -769,6 +769,30 @@ class UserDatastore:
         refresh_tracker.revoked_at = _security.datetime_factory()
         self.put(refresh_tracker)
 
+    def rollback_refresh_tracker(
+        self, refresh_tracker: RefreshTrackerMixin
+    ) -> RefreshTrackerMixin:
+        """Undo an :meth:`exchange_refresh_tracker` by revoking the family.
+
+        This is used when a rotation can't be delivered to the client (for
+        example the new refresh token cookie couldn't be set). Leaving the
+        generation bumped while the client still holds the old token would
+        allow both the old authorization and the (undelivered) new one to
+        remain valid. Revoking the family guarantees neither is usable and lets
+        a legitimate client recover by authenticating again.
+
+        Returns the (reloaded) tracker so callers don't rely on stale state.
+
+        .. versionadded:: 5.9.4
+        """
+        from .proxies import _security
+
+        refresh_tracker.revoked_at = _security.datetime_factory()
+        self.put(refresh_tracker)
+        self.commit()
+        self.reload(refresh_tracker)
+        return refresh_tracker
+
     def cleanup_refresh_trackers(
         self, user: UserMixin, expired: bool = True, revoked: bool = False
     ) -> None:

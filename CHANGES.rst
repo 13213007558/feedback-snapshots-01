@@ -3,6 +3,18 @@ Flask-Security Changelog
 
 Here you can see the full list of changes between each Flask-Security release.
 
+Version 5.9.4
+-------------
+
+Fixes
++++++
+- Refresh token rotation tracking now matches how the new token is delivered. For
+  cookie-based (browser) clients the refresh token is set directly on the response;
+  if that post-action fails the entire refresh token family is now revoked (fail
+  closed) so that the old authorization and the undelivered new one can never be
+  valid at the same time. Script/JSON clients that receive the refresh token in the
+  response body are unaffected and continue to rotate the tracker independently.
+
 Version 5.9.3
 -------------
 
