@@ -7,6 +7,7 @@ from taskiq import MultiBroker
 from taskiq.acks import AckableMessage
 from taskiq.brokers.inmemory_broker import InmemoryResultBackend
 from taskiq.events import TaskiqEvents
+from taskiq.exceptions import SendTaskError
 from taskiq.message import BrokerMessage
 from taskiq.receiver import Receiver
 from tests.utils import AsyncQueueBroker
@@ -367,3 +368,158 @@ async def test_listen_ends_when_all_inner_brokers_fail() -> None:
 
     with pytest.raises(StopAsyncIteration):
         await asyncio.wait_for(broker.listen().__anext__(), timeout=1)
+
+
+class RecordingBroker(AsyncQueueBroker):
+    """Broker that records its lifecycle events in a shared log."""
+
+    def __init__(
+        self,
+        name: str,
+        log: "list[str]",
+        fail_startup: bool = False,
+    ) -> None:
+        super().__init__()
+        self.name = name
+        self.log = log
+        self.fail_startup = fail_startup
+
+    async def startup(self) -> None:
+        """Record the startup, failing if the broker is told to."""
+        if self.fail_startup:
+            self.log.append(f"start-failed:{self.name}")
+            raise RuntimeError(f"{self.name} cannot open its connection")
+        self.log.append(f"start:{self.name}")
+        await super().startup()
+
+    async def shutdown(self) -> None:
+        """Record the closing of the connection."""
+        self.log.append(f"close:{self.name}")
+        await super().shutdown()
+
+    async def kick(self, message: BrokerMessage) -> None:
+        """Record the send and enqueue the message."""
+        self.log.append(f"send:{self.name}")
+        await super().kick(message)
+
+    async def listen(self) -> AsyncGenerator[AckableMessage, None]:
+        """Record the listening and yield queued messages."""
+        self.log.append(f"listen:{self.name}")
+        async for message in super().listen():
+            yield message
+
+
+def build_recording_multi_broker(
+    log: "list[str]",
+    fail: "set[str] | None" = None,
+    allow_degraded_startup: bool = False,
+) -> "tuple[MultiBroker, dict[str, RecordingBroker]]":
+    """Build a MultiBroker over three recording brokers."""
+    brokers = {
+        name: RecordingBroker(name, log, fail_startup=name in (fail or set()))
+        for name in ("internal", "external", "audit")
+    }
+    broker = MultiBroker(
+        routing=brokers,
+        default_routing_label="internal",
+        allow_degraded_startup=allow_degraded_startup,
+    )
+    return broker, brokers
+
+
+async def test_all_queues_ready_after_successful_startup() -> None:
+    log: list[str] = []
+    broker, _ = build_recording_multi_broker(log)
+    broker.with_result_backend(InmemoryResultBackend())
+    executed: list[str] = []
+
+    @broker.task(queue_name="external")
+    async def normal_task() -> str:
+        executed.append("done")
+        return "ok"
+
+    await broker.startup()
+
+    assert broker.ready_queues == ["audit", "external", "internal"]
+
+    handle = await normal_task.kiq()
+    receiver = Receiver(broker=broker, run_startup=False)
+    finish_event = asyncio.Event()
+    listener = asyncio.create_task(receiver.listen(finish_event))
+    result = await handle.wait_result(timeout=5)
+    finish_event.set()
+    await asyncio.wait_for(listener, timeout=5)
+    await broker.shutdown()
+
+    assert result.return_value == "ok"
+    assert executed == ["done"]
+    assert "send:external" in log
+    for name in ("internal", "external", "audit"):
+        assert f"start:{name}" in log
+        assert f"listen:{name}" in log
+        assert f"close:{name}" in log
+    assert broker.ready_queues == []
+
+
+async def test_failed_startup_rolls_back_only_owned_brokers() -> None:
+    log: list[str] = []
+    broker, _ = build_recording_multi_broker(log, fail={"external"})
+
+    with pytest.raises(RuntimeError, match="external cannot open its connection"):
+        await broker.startup()
+
+    assert log == ["start:internal", "start-failed:external", "close:internal"]
+    assert broker.ready_queues == []
+
+    await broker.shutdown()
+
+    assert log == ["start:internal", "start-failed:external", "close:internal"]
+
+
+async def test_degraded_startup_approves_only_healthy_brokers() -> None:
+    log: list[str] = []
+    broker, _ = build_recording_multi_broker(
+        log,
+        fail={"external"},
+        allow_degraded_startup=True,
+    )
+    broker.with_result_backend(InmemoryResultBackend())
+    executed: list[str] = []
+
+    @broker.task(queue_name="internal")
+    async def approved_task() -> str:
+        executed.append("done")
+        return "ok"
+
+    @broker.task(queue_name="external")
+    async def degraded_task() -> None: ...
+
+    await broker.startup()
+
+    assert broker.ready_queues == ["audit", "internal"]
+    assert "start-failed:external" in log
+
+    with pytest.raises(ValueError, match="not ready"):
+        await broker.kick(build_message(labels={"queue_name": "external"}))
+    with pytest.raises(SendTaskError):
+        await degraded_task.kiq()
+
+    handle = await approved_task.kiq()
+    receiver = Receiver(broker=broker, run_startup=False)
+    finish_event = asyncio.Event()
+    listener = asyncio.create_task(receiver.listen(finish_event))
+    result = await handle.wait_result(timeout=5)
+    finish_event.set()
+    await asyncio.wait_for(listener, timeout=5)
+    await broker.shutdown()
+
+    assert result.return_value == "ok"
+    assert executed == ["done"]
+    assert "send:internal" in log
+    assert "listen:internal" in log
+    assert "listen:audit" in log
+    assert "listen:external" not in log
+    assert "close:internal" in log
+    assert "close:audit" in log
+    assert "close:external" not in log
+    assert broker.ready_queues == []

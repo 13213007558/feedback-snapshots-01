@@ -42,6 +42,14 @@ class MultiBroker(AsyncBroker):
     When all inner brokers are down, the worker stops
     and is restarted by the supervisor.
 
+    The same degradation is available at startup time:
+    with `allow_degraded_startup` an inner broker that fails
+    to start is excluded from the approved set, its queues
+    stop accepting tasks and are not published as ready,
+    while the remaining brokers keep serving. Without it,
+    a startup failure rolls back only the brokers this call
+    actually started and the error is re-raised.
+
     Tasks are registered on the MultiBroker itself and routed
     to inner brokers with the routing label:
 
@@ -66,6 +74,9 @@ class MultiBroker(AsyncBroker):
         If it's not set, unlabeled messages are rejected.
     :param routing_label: message label used for routing,
         defaults to `queue_name`.
+    :param allow_degraded_startup: tolerate inner broker
+        startup failures, excluding failed brokers from
+        the approved set instead of failing the whole startup.
     :raises ValueError: if `routing` is empty or has values
         of a wrong type, or if `default_routing_label`
         has no mapped broker.
@@ -76,6 +87,7 @@ class MultiBroker(AsyncBroker):
         routing: "dict[str, AsyncBroker] | None" = None,
         default_routing_label: str | None = None,
         routing_label: str = "queue_name",
+        allow_degraded_startup: bool = False,
     ) -> None:
         if not routing:
             raise ValueError(
@@ -102,11 +114,36 @@ class MultiBroker(AsyncBroker):
         self.routing: dict[str, AsyncBroker] = dict(routing)
         self.default_routing_label = default_routing_label
         self.routing_label = routing_label
+        self.allow_degraded_startup = allow_degraded_startup
+        # Brokers this broker started and still owns,
+        # only they are published as ready and shut down.
+        self._started_brokers: list[AsyncBroker] = []
+        # Brokers whose startup failed in degraded mode,
+        # they neither accept tasks nor are listened to.
+        self._degraded_brokers: set[AsyncBroker] = set()
+        self._startup_called = False
         for inner_broker in self.brokers:
             # Tasks must live in the registry of this broker,
             # so accidental registration on inner brokers is loud.
             inner_broker.task = _task_registration_disabled  # type: ignore[method-assign]
         super().__init__()
+
+    @property
+    def ready_queues(self) -> list[str]:
+        """
+        Queues whose broker completed startup and is owned by this broker.
+
+        Idle queues of brokers that never started, failed to start
+        or were already shut down are not published as ready.
+
+        :return: sorted routing labels of the approved brokers.
+        """
+        started = set(self._started_brokers)
+        return sorted(
+            queue_name
+            for queue_name, inner_broker in self.routing.items()
+            if inner_broker in started
+        )
 
     @property
     def is_worker_process(self) -> bool:
@@ -141,7 +178,8 @@ class MultiBroker(AsyncBroker):
         :param message: message to send.
         :raises ValueError: if the message has no routing label
             and no default is configured, or the label value
-            has no mapped broker.
+            has no mapped broker, or the mapped broker is not
+            in the approved set.
         """
         label_value = message.labels.get(self.routing_label)
         if label_value is None:
@@ -156,6 +194,12 @@ class MultiBroker(AsyncBroker):
             raise ValueError(
                 f"There is no broker mapped for queue '{label_value}'. "
                 f"Known queues: {sorted(self.routing)}.",
+            )
+        if target_broker in self._degraded_brokers:
+            raise ValueError(
+                f"Queue '{label_value}' is not ready: its broker failed "
+                "to start and is excluded from the approved set, "
+                "cannot accept the message.",
             )
         await target_broker.kick(message)
 
@@ -176,7 +220,11 @@ class MultiBroker(AsyncBroker):
         :return: nothing.
         """
         merged = merge_async_iterables(
-            *(self._listen_one(inner_broker) for inner_broker in self.brokers),
+            *(
+                self._listen_one(inner_broker)
+                for inner_broker in self.brokers
+                if inner_broker not in self._degraded_brokers
+            ),
         )
         async for message in merged:
             yield message
@@ -220,19 +268,67 @@ class MultiBroker(AsyncBroker):
 
         Event handlers and middlewares of this broker are called
         first, then every inner broker is started.
+
+        With `allow_degraded_startup`, a broker that fails to start
+        is excluded from the approved set and startup continues.
+        Otherwise the error is re-raised and only the brokers this
+        call actually started are shut down, connections that were
+        never opened by this call are left untouched.
         """
         await super().startup()
-        for inner_broker in self.brokers:
-            await inner_broker.startup()
+        self._startup_called = True
+        self._degraded_brokers.clear()
+        started_now: list[AsyncBroker] = []
+        try:
+            for inner_broker in self.brokers:
+                try:
+                    await inner_broker.startup()
+                except Exception as exc:
+                    if not self.allow_degraded_startup:
+                        raise
+                    logger.warning(
+                        "Inner broker %s failed to start: %r. "
+                        "Its queues are degraded, "
+                        "continuing with remaining brokers.",
+                        inner_broker,
+                        exc,
+                        exc_info=True,
+                    )
+                    self._degraded_brokers.add(inner_broker)
+                    continue
+                started_now.append(inner_broker)
+        except BaseException:
+            # Roll back only the connections this call actually opened.
+            for inner_broker in reversed(started_now):
+                try:
+                    await inner_broker.shutdown()
+                except Exception as exc:
+                    logger.warning(
+                        "Cannot rollback broker %s: %s",
+                        inner_broker,
+                        exc,
+                        exc_info=True,
+                    )
+            raise
+        for inner_broker in started_now:
+            if inner_broker not in self._started_brokers:
+                self._started_brokers.append(inner_broker)
 
     async def shutdown(self) -> None:
         """
         Shut down all inner brokers and the composite broker.
 
+        If a startup was performed, only the brokers it actually
+        started are shut down, degraded or never started brokers
+        are not touched.
+
         Exceptions raised by inner brokers are logged
         and don't prevent other brokers from shutting down.
         """
-        for inner_broker in self.brokers:
+        inner_brokers = (
+            list(self._started_brokers) if self._startup_called else self.brokers
+        )
+        for inner_broker in inner_brokers:
             try:
                 await inner_broker.shutdown()
             except Exception as exc:
@@ -242,6 +338,7 @@ class MultiBroker(AsyncBroker):
                     exc,
                     exc_info=True,
                 )
+        self._started_brokers.clear()
         await super().shutdown()
 
     def with_result_backend(
