@@ -18,7 +18,13 @@ from werkzeug.exceptions import BadRequest
 from wtforms import ValidationError
 from wtforms.csrf.core import CSRF
 
-__all__ = ("generate_csrf", "validate_csrf", "csrf_meta_tag", "CSRFProtect")
+__all__ = (
+    "generate_csrf",
+    "rotate_csrf_token",
+    "validate_csrf",
+    "csrf_meta_tag",
+    "CSRFProtect",
+)
 logger = logging.getLogger(__name__)
 
 
@@ -63,6 +69,34 @@ def generate_csrf(secret_key=None, token_key=None):
         setattr(g, field_name, token)
 
     return g.get(field_name)
+
+
+def rotate_csrf_token(token_key=None):
+    """Rotate the CSRF token, invalidating any token rendered before this
+    point. Call this when the session's identity changes, such as after
+    login, logout, or an operator handover, so that pages opened under the
+    previous identity can't be submitted afterwards.
+
+    The per-request cache is cleared as well, so rendering the token again
+    in the same request (for example when the handover response re-renders
+    the form) is based on the new session token. Returns the new signed
+    token, like :func:`generate_csrf`.
+
+    :param token_key: Key where token is stored in session for comparison.
+        Default is ``WTF_CSRF_FIELD_NAME`` or ``'csrf_token'``.
+
+    .. versionadded:: 1.4.0
+    """
+
+    field_name = _get_config(
+        token_key,
+        "WTF_CSRF_FIELD_NAME",
+        "csrf_token",
+        message="A field name is required to use CSRF.",
+    )
+    session.pop(field_name, None)
+    g.pop(field_name, None)
+    return generate_csrf(token_key=token_key)
 
 
 def validate_csrf(data, secret_key=None, time_limit=None, token_key=None):

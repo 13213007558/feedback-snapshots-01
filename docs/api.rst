@@ -38,6 +38,8 @@ CSRF Protection
 
 .. autofunction:: generate_csrf
 
+.. autofunction:: rotate_csrf_token
+
 .. autofunction:: validate_csrf
 
 .. autofunction:: csrf_meta_tag

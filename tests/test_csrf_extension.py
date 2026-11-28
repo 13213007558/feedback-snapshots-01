@@ -1,14 +1,19 @@
+import re
+
 import pytest
 from flask import Blueprint
 from flask import g
 from flask import render_template_string
 from flask import request
+from flask import session
+from itsdangerous import URLSafeTimedSerializer
 
 from flask_wtf import FlaskForm
 from flask_wtf.csrf import csrf_meta_tag
 from flask_wtf.csrf import CSRFError
 from flask_wtf.csrf import CSRFProtect
 from flask_wtf.csrf import generate_csrf
+from flask_wtf.csrf import rotate_csrf_token
 
 
 @pytest.fixture
@@ -101,6 +106,85 @@ def test_protect(app, client, app_ctx):
     assert client.post("/", data={"prefix-csrf_token": token}).status_code == 200
     assert client.post("/", data={"prefix-csrf_token": ""}).status_code == 400
     assert client.post("/", headers={"X-CSRF-Token": token}).status_code == 200
+
+
+def _rendered_tokens(data):
+    return re.findall(r'(?:content|value)="([^"]+)"', data)
+
+
+def test_rotate_csrf_token_identity_handover(app, client):
+    """An old page stays open while the operator confirms an identity
+    handover in one request that also re-renders the form. The re-rendered
+    token must be based on the post-handover session, the old page's late
+    submission must fail, and the next normal save must succeed.
+    """
+
+    @app.route("/page")
+    def page():
+        return render_template_string(
+            "{{ csrf_meta_tag() }}"
+            '<form method="post" action="/save">'
+            '<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">'
+            "</form>"
+        )
+
+    @app.route("/handover", methods=["POST"])
+    def handover():
+        session["agent"] = "agent-2"
+        rotate_csrf_token()
+        return render_template_string(
+            "{{ csrf_meta_tag() }}"
+            '<form method="post" action="/save">'
+            '<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">'
+            "</form>"
+        )
+
+    @app.route("/save", methods=["POST"])
+    def save():
+        return "saved"
+
+    # the operator opens a page under the first identity
+    old_page = client.get("/page").get_data(as_text=True)
+    old_meta, old_field = _rendered_tokens(old_page)
+    # a normal render reuses one token, it is not rebuilt per field
+    assert old_meta == old_field
+
+    # the handover request confirms the switch and re-renders the form
+    response = client.post("/handover", data={"csrf_token": old_field})
+    assert response.status_code == 200
+    new_meta, new_field = _rendered_tokens(response.get_data(as_text=True))
+    assert new_meta == new_field
+    assert new_meta != old_meta
+
+    # the re-rendered token is signed from the post-handover session token
+    with client.session_transaction() as sess:
+        assert sess["agent"] == "agent-2"
+        session_token = sess["csrf_token"]
+
+    s = URLSafeTimedSerializer(app.secret_key, salt="wtf-csrf-token")
+    assert s.loads(new_meta) == session_token
+    assert s.loads(old_meta) != session_token
+
+    # a late submission from the old page is rejected
+    response = client.post("/save", data={"csrf_token": old_field})
+    assert response.status_code == 400
+    assert "The CSRF tokens do not match." in response.get_data(as_text=True)
+
+    # the next normal save from the re-rendered page succeeds
+    response = client.post("/save", data={"csrf_token": new_field})
+    assert response.status_code == 200
+    assert response.get_data(as_text=True) == "saved"
+
+
+def test_rotate_csrf_token_reuses_new_token_per_request(req_ctx):
+    first = generate_csrf()
+    assert generate_csrf() == first
+
+    rotated = rotate_csrf_token()
+    assert rotated != first
+    # rendering again in the same request reuses the rotated token
+    assert generate_csrf() == rotated
+    assert render_template_string("{{ csrf_token() }}") == rotated
 
 
 def test_same_origin(client):

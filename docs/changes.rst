@@ -8,6 +8,9 @@ Unreleased
 
 - Require Flask >= 3.0, Werkzeug >= 3.0, WTForms >= 3.0 and
   ItsDangerous >= 2.1.2.
+- Add ``rotate_csrf_token()`` to invalidate the current token when the
+  session's identity changes, so pages opened before the switch can't be
+  submitted afterwards.
 
 Version 1.3.0
 -------------

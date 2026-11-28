@@ -112,6 +112,28 @@ Using Axios, configure the default header once at startup:
     axios.defaults.headers.common["X-CSRFToken"] =
         document.querySelector('meta[name="csrf-token"]').content;
 
+Rotating the token on identity change
+-------------------------------------
+
+When the session's identity changes, such as after login, logout, or an
+operator handover, call :func:`rotate_csrf_token` to invalidate any token
+rendered under the previous identity. Pages that are still open from before
+the switch will fail validation if they are submitted late. ::
+
+    from flask_wtf.csrf import rotate_csrf_token
+
+    @app.route("/handover", methods=["POST"])
+    def handover():
+        confirm_identity_handover()
+        rotate_csrf_token()
+        # re-render the form so its hidden token is based on the
+        # post-handover session
+        return render_template("ticket.html")
+
+The per-request cache is cleared as well, so rendering the token again in
+the same response uses the new token, and repeated renders in one response
+still share a single token rather than rebuilding it per field.
+
 Customize the error response
 ----------------------------
 
