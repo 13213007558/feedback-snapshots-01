@@ -15,9 +15,11 @@ from urllib.parse import urlsplit
 
 import pytest
 from freezegun import freeze_time
+from tests.test_oauthglue import MockAuthlibFlaskClient
 from tests.test_utils import (
     authenticate,
     capture_flashes,
+    init_app_with_options,
     is_authenticated,
     json_authenticate,
     logout,
@@ -26,6 +28,7 @@ from flask_security import hash_password
 from flask_security.signals import (
     change_email_instructions_sent,
     change_email_confirmed,
+    user_authenticated,
 )
 
 pytestmark = pytest.mark.change_email()
@@ -250,3 +253,149 @@ def test_ce_race(app, client, get_message):
     with capture_flashes() as flashes:
         client.get("/change-email/" + token, follow_redirects=True)
     assert flashes[0]["message"].encode("utf-8") == get_message("API_ERROR")
+
+
+@pytest.mark.settings(oauth_enable=True, post_login_view="/post_login")
+def test_ce_two_letters_delayed_oauth_callback(
+    app, sqlalchemy_datastore, get_message, outbox
+):
+    # Acceptance: a customer changes their notification email while an external
+    # (federated) account is linked via the old address. Email confirmation and
+    # federated login are each honored on their own merits - a stale email
+    # receipt must never reassign the external account to someone who later
+    # registers with the same address.
+    mock_oauth = MockAuthlibFlaskClient()
+    init_app_with_options(
+        app, sqlalchemy_datastore, **{"security_args": {"oauth": mock_oauth}}
+    )
+    client = app.test_client()
+    fed_client = app.test_client()
+
+    # Verifiable audit trail of account/contact/association records
+    audit = []
+
+    @change_email_instructions_sent.connect_via(app)
+    def _on_instructions(sender, **kwargs):
+        audit.append(
+            ("instructions", kwargs["user"].fs_uniquifier, kwargs["new_email"])
+        )
+
+    @change_email_confirmed.connect_via(app)
+    def _on_confirmed(sender, **kwargs):
+        audit.append(
+            (
+                "confirmed",
+                kwargs["user"].fs_uniquifier,
+                kwargs["old_email"],
+                kwargs["user"].email,
+            )
+        )
+
+    @user_authenticated.connect_via(app)
+    def _on_auth(sender, **kwargs):
+        audit.append(
+            ("login", kwargs["user"].fs_uniquifier, tuple(kwargs["authn_via"]))
+        )
+
+    with app.app_context():
+        matt_uniquifier = app.security.datastore.find_user(
+            email="matt@lp.com"
+        ).fs_uniquifier
+
+    # The federated login starts now - its callback will arrive late.
+    response = fed_client.post("/login/oauthstart/github", follow_redirects=False)
+    assert response.status_code in (302, 303)
+
+    authenticate(client, email="matt@lp.com")
+
+    # Two consecutive change-email requests -> two confirmation letters.
+    with capture_change_email_requests() as ce_requests:
+        client.post("/change-email", data=dict(email="matt2@lp.com"))
+        client.post("/change-email", data=dict(email="matt3@lp.com"))
+    assert len(outbox) == 2
+    assert outbox[0].recipients == ["matt2@lp.com"]
+    assert outbox[1].recipients == ["matt3@lp.com"]
+    stale_token = ce_requests[0]["token"]
+    latest_token = ce_requests[1]["token"]
+
+    # The latest letter is approved - the change completes.
+    response = client.get("/change-email/" + latest_token, follow_redirects=True)
+    assert get_message("CHANGE_EMAIL_CONFIRMED") in response.data
+
+    # The older receipt is stale and rejected.
+    with capture_flashes() as flashes:
+        client.get("/change-email/" + stale_token, follow_redirects=True)
+    assert flashes[0]["message"].encode("utf-8") == get_message("API_ERROR")
+
+    # The delayed federated callback still carries the OLD address - no account
+    # holds it anymore, so it must not log anyone in.
+    with capture_flashes() as flashes:
+        fed_client.get("/login/oauthresponse/github", follow_redirects=True)
+    assert flashes[0]["message"].encode("utf-8") == get_message(
+        "IDENTITY_NOT_REGISTERED", id="matt@lp.com"
+    )
+    assert not is_authenticated(fed_client, get_message)
+
+    # A different person later registers with that same old address.
+    with app.app_context():
+        app.security.datastore.create_user(
+            email="matt@lp.com", password=hash_password("password")
+        )
+        app.security.datastore.commit()
+
+    # The stale receipt still must not do anything - in particular it can't
+    # hand the external account or the changed contact to the newcomer.
+    with capture_flashes() as flashes:
+        client.get("/change-email/" + stale_token, follow_redirects=True)
+    assert flashes[0]["message"].encode("utf-8") == get_message("API_ERROR")
+
+    # Federated login with the CURRENT approved address works on its own merits.
+    mock_oauth.github.set_identity("matt3@lp.com")
+    response = fed_client.get("/login/oauthresponse/github", follow_redirects=False)
+    assert "/post_login" in response.location
+    assert is_authenticated(fed_client, get_message)
+
+    # Verify the retained records: account, contact and associations.
+    with app.app_context():
+        ds = app.security.datastore
+        matt = ds.find_user(fs_uniquifier=matt_uniquifier)
+        assert matt.email == "matt3@lp.com"
+        newcomer = ds.find_user(email="matt@lp.com")
+        assert newcomer.fs_uniquifier != matt_uniquifier
+        assert ds.find_user(email="matt2@lp.com") is None
+
+    assert audit == [
+        ("login", matt_uniquifier, ("password",)),
+        ("instructions", matt_uniquifier, "matt2@lp.com"),
+        ("instructions", matt_uniquifier, "matt3@lp.com"),
+        ("confirmed", matt_uniquifier, "matt@lp.com", "matt3@lp.com"),
+        ("login", matt_uniquifier, ("oauth",)),
+    ]
+
+
+@pytest.mark.settings(oauth_enable=True)
+def test_ce_plain_user_with_oauth_enabled(
+    app, sqlalchemy_datastore, get_message, outbox
+):
+    # A user without any federated/external account can still complete a
+    # normal email change when oauth is enabled.
+    init_app_with_options(
+        app,
+        sqlalchemy_datastore,
+        **{"security_args": {"oauth": MockAuthlibFlaskClient()}},
+    )
+    client = app.test_client()
+
+    authenticate(client, email="jill@lp.com")
+    with capture_change_email_requests() as ce_requests:
+        client.post("/change-email", data=dict(email="jill2@lp.com"))
+        token = ce_requests[0]["token"]
+    assert len(outbox) == 1
+    assert outbox[0].recipients == ["jill2@lp.com"]
+
+    response = client.get("/change-email/" + token, follow_redirects=True)
+    assert get_message("CHANGE_EMAIL_CONFIRMED") in response.data
+
+    logout(client)
+    authenticate(client, email="jill2@lp.com")
+    assert is_authenticated(client, get_message)
