@@ -51,6 +51,31 @@ describe CanCan::ControllerAdditions do
     @controller_class.load_and_authorize_resource foo: :bar, prepend: true
   end
 
+  it 'load_and_authorize_resource registers an around action when authorize_destination is given' do
+    allow(@controller_class).to receive(:before_action).with({})
+    expect(@controller_class).to receive(:around_action).with({}) do |_options, &block|
+      expect(block).to be_a(Proc)
+    end
+    @controller_class.load_and_authorize_resource :project, authorize_destination: true
+  end
+
+  it 'load_and_authorize_resource does not register an around action without authorize_destination' do
+    expect(@controller_class).not_to receive(:around_action)
+    allow(@controller_class).to receive(:before_action).with({})
+    @controller_class.load_and_authorize_resource :project
+  end
+
+  it 'load_and_authorize_resource passes the destination options to the resource and the callbacks' do
+    expect(cancan_resource_class = double).to receive(:load_and_authorize_resource)
+    allow(CanCan::ControllerResource).to receive(:new)
+      .with(@controller, :project, { authorize_destination: true, destination_action: :update })
+      .and_return(cancan_resource_class)
+    allow(@controller_class).to receive(:around_action).with({})
+    expect(@controller_class)
+      .to receive(:before_action).with({}) { |_options, &block| block.call(@controller) }
+    @controller_class.load_and_authorize_resource :project, authorize_destination: true, destination_action: :update
+  end
+
   it 'authorize_resource setups a before filter which passes call to ControllerResource' do
     expect(cancan_resource_class = double).to receive(:authorize_resource)
     allow(CanCan::ControllerResource).to receive(:new).with(@controller, nil, { foo: :bar }) { cancan_resource_class }

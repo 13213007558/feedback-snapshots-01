@@ -12,8 +12,31 @@ module CanCan
       #     load_and_authorize_resource
       #   end
       #
+      # [:+authorize_destination+]
+      #   Pass +true+ to verify, after the save action, that the record is still allowed for the
+      #   destination it ended up with. This matters when the owner of a polymorphic association is
+      #   assigned by an Active Record callback while the record is saved: the parent authorized before
+      #   the action may not be the one the record is delivered to. The action runs in a transaction, so
+      #   a denied destination rolls the save back, and the raised CanCan::DestinationDenied reports the
+      #   final owner and the rule that denied it. Pass the name (or an array of names) of the
+      #   associations to check instead of +true+ to limit the verification to them.
+      #
+      # [:+destination_action+]
+      #   The action used to authorize the saved record for its destination. It defaults to the action
+      #   of the request. For example, +destination_action: :create+ checks the delivery of an updated
+      #   record with the +:create+ rule.
+      #
+      #   class WidgetsController < ApplicationController
+      #     load_and_authorize_resource :account
+      #     load_and_authorize_resource :widget, through: :account, authorize_destination: true
+      #   end
+      #
       def load_and_authorize_resource(*args)
-        cancan_resource_class.add_before_action(self, :load_and_authorize_resource, *args)
+        options = args.extract_options!
+        cancan_resource_class.add_before_action(self, :load_and_authorize_resource, *args, options.dup)
+        return unless options[:authorize_destination]
+
+        cancan_resource_class.add_around_action(self, :verify_destination, *args, options.dup)
       end
 
       # Sets up a before filter which loads the model resource into an instance variable.

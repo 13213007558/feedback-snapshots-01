@@ -237,6 +237,59 @@ describe CanCan::ControllerResource do
         expect(resource.send('resource_params')).to eq(resource: 'params')
       end
     end
+
+    context 'with :authorize_destination' do
+      before :each do
+        params.merge!(action: 'create', model: { name: 'foobar' })
+      end
+
+      it 'calls the action without a transaction when the option is not given' do
+        resource = CanCan::ControllerResource.new(controller)
+        expect(resource).not_to receive(:verify_saved_destination)
+
+        expect { resource.verify_destination(-> {}) }.not_to raise_error
+      end
+
+      it 'calls the action in a transaction and verifies the saved record when the option is given' do
+        resource = CanCan::ControllerResource.new(controller, authorize_destination: true)
+        saved_model = Model.new
+        allow(resource).to receive(:resource_instance).and_return(saved_model)
+        allow(saved_model).to receive(:attributes).and_return('name' => 'foobar')
+        allow(saved_model).to receive(:new_record?).and_return(true)
+        allow(resource).to receive(:verify_saved_destination)
+        expect(resource).to receive(:resource_transaction).and_yield
+
+        expect { resource.verify_destination(-> {}) }.not_to raise_error
+      end
+
+      it 'raises an error before the action when a named destination association does not exist' do
+        resource = CanCan::ControllerResource.new(controller, authorize_destination: :missing)
+        model = Model.new
+        allow(model.class).to receive(:reflect_on_association).and_return(nil)
+        allow(resource).to receive(:resource_instance).and_return(model)
+
+        expect { resource.verify_destination(-> {}) }
+          .to raise_error(CanCan::WrongAssociationName, /no association :missing/)
+      end
+
+      it 'raises DestinationDenied with the action, the record and the destination when the authorization fails' do
+        resource = CanCan::ControllerResource.new(controller, authorize_destination: true)
+        saved_model = Model.new
+        allow(saved_model).to receive(:persisted?).and_return(true)
+        allow(resource).to receive(:resource_instance).and_return(saved_model)
+        allow(resource).to receive(:destination_authorization).and_return(:create)
+        allow(resource).to receive(:final_destination).and_return([:owner, :some_owner])
+
+        expect { resource.verify_saved_destination(ability) }
+          .to raise_error(CanCan::DestinationDenied) { |error|
+            expect(error).to be_a(CanCan::AccessDenied)
+            expect(error.action).to eq(:create)
+            expect(error.subject).to eq(saved_model)
+            expect(error.destination).to eq(:some_owner)
+            expect(error.association).to eq(:owner)
+          }
+      end
+    end
   end
 
   context 'on collection actions' do

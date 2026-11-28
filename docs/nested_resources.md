@@ -82,6 +82,37 @@ How you handle this depends on your intended behavior.
   end
 ```
 
+### Verifying the destination after the save
+
+A model callback can change the parent while the record is saved, for example when a polymorphic owner is decided from other attributes. In that case the parent authorized by `load_and_authorize_resource` is not necessarily the one the record is delivered to. Pass `authorize_destination: true` to verify the saved record again, for the destination it actually ended up with:
+
+```ruby
+class ImportsController < ApplicationController
+  load_and_authorize_resource :account
+  load_and_authorize_resource :import, through: :account, authorize_destination: true
+end
+```
+
+The action runs in a transaction. When the saved record is not allowed for its destination, the save is rolled back, the association of the parent shows nothing, and a `CanCan::DestinationDenied` (a subclass of `CanCan::AccessDenied`) is raised after the action. Its `reason`, `action`, `subject`, `destination` and `association` describe the final decision:
+
+```ruby
+rescue_from CanCan::DestinationDenied do |exception|
+  render json: {
+    error: 'destination_denied',
+    reason: exception.reason,
+    destination: exception.destination
+  }, status: :forbidden
+end
+```
+
+By default the record is re-authorized with the action of the request. Use `destination_action: :create` to check an update with the `:create` rule. Pass the name (or an array of names) of the associations instead of `true` to verify only those destinations:
+
+```ruby
+load_and_authorize_resource :import, through: :account, authorize_destination: :owner
+```
+
+Imports that do not use a polymorphic destination keep working unchanged: with `authorize_destination: true` on a model without polymorphic `belongs_to` associations, the saved record is simply re-authorized as before.
+
 ## Nested through method
 
 It's also possible to nest through a method, this is commonly the `current_user` method.

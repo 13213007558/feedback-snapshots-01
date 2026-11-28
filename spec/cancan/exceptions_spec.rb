@@ -43,6 +43,28 @@ describe CanCan::AccessDenied do
     end
   end
 
+  describe "can be a destination denial" do
+    before(:each) do
+      @exception = CanCan::DestinationDenied.new('Denied', :create, :some_subject, :restricted, 'Denied', :owner)
+    end
+
+    it 'is an AccessDenied with the action and subject' do
+      expect(@exception).to be_a(CanCan::AccessDenied)
+      expect(@exception.action).to eq(:create)
+      expect(@exception.subject).to eq(:some_subject)
+    end
+
+    it 'exposes the denied destination, its association and the reason' do
+      expect(@exception.destination).to eq(:restricted)
+      expect(@exception.association).to eq(:owner)
+      expect(@exception.reason).to eq('Denied')
+    end
+
+    it 'shows the destination in its inspect' do
+      expect(@exception.inspect).to include('destination: :restricted', 'association: :owner')
+    end
+  end
+
   describe 'i18n in the default message' do
     after(:each) do
       I18n.backend = nil

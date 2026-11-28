@@ -67,4 +67,39 @@ module CanCan
       "#<#{self.class.name} #{details}>"
     end
   end
+
+  # Raised by load_and_authorize_resource with the +authorize_destination+ option when a record that
+  # was saved during the action is not allowed for the destination it ended up with. This happens
+  # when an Active Record callback assigns the polymorphic owner while the record is saved: the
+  # parent that was authorized before the action is not necessarily the destination of the record.
+  #
+  # The save is rolled back before the exception is raised. The destination it was denied for, and
+  # the message explaining why, can be retrieved from the exception.
+  #
+  #   rescue_from CanCan::DestinationDenied do |exception|
+  #     render json: {
+  #       error: 'destination_denied',
+  #       destination: exception.destination,
+  #       reason: exception.reason
+  #     }, status: :forbidden
+  #   end
+  #
+  class DestinationDenied < AccessDenied
+    attr_reader :destination, :reason, :association
+
+    def initialize(message = nil, action = nil, subject = nil, destination = nil, reason = nil, association = nil)
+      super(message, action, subject)
+      @destination = destination
+      @reason = reason
+      @association = association
+    end
+
+    def inspect
+      details = %i[action subject destination association reason message].map do |attribute|
+        value = instance_variable_get "@#{attribute}"
+        "#{attribute}: #{value.inspect}" if value.present?
+      end.compact.join(', ')
+      "#<#{self.class.name} #{details}>"
+    end
+  end
 end

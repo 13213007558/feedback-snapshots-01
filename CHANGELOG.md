@@ -1,3 +1,7 @@
+## 3.8.0
+
+* Add the `authorize_destination` option to `load_and_authorize_resource`: it verifies, after the save action, that a record is still allowed for the destination it ended up with, for example when an Active Record callback assigns its polymorphic owner while it is saved. The action runs in a transaction and a denied destination raises `CanCan::DestinationDenied` (a subclass of `CanCan::AccessDenied`) with the final destination and reason, rolling the save back. ([@coorasse][])
+
 ## 3.7.1
 
 * [#939](https://github.com/CanCanCommunity/cancancan/issues/939): Do not match a record of another model with the same id in `can?` when the value of a condition is a relation, as `accessible_by` already did: with a polymorphic association, `can :read, Document, owner: Introduction.where(client: user)` allowed a document owned by a record of another model with the id of an allowed introduction. ([@manuelmeurer][])

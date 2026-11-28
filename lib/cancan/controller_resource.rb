@@ -15,6 +15,16 @@ module CanCan
       end
     end
 
+    def self.add_around_action(controller_class, method, *args)
+      options = args.extract_options!
+      resource_name = args.first
+      controller_class.around_action(options.slice(:only, :except, :if, :unless)) do |controller, action|
+        controller.class.cancan_resource_class
+                  .new(controller, resource_name, options.except(:only, :except, :if, :unless))
+                  .send(method, action)
+      end
+    end
+
     def self.before_callback_name(options)
       options.delete(:prepend) ? :prepend_before_action : :before_action
     end
@@ -45,6 +55,159 @@ module CanCan
       return if skip?(:authorize)
 
       @controller.authorize!(authorization_action, resource_instance || resource_class_with_parent)
+    end
+
+    # Used by load_and_authorize_resource with the +authorize_destination+ option. It verifies, after the
+    # action, that the saved record is still allowed for the destination it ended up with. Active Record
+    # callbacks can assign the polymorphic owner of a record while it is saved, so the parent authorized
+    # before the action is not necessarily the one the record is delivered to. The action runs in a
+    # transaction: a denied destination rolls the save back before the action is allowed to return.
+    def verify_destination(action)
+      return action.call if skip?(:authorize) || !save_action? || !database_transactions?
+      return action.call unless resource_instance
+
+      validate_destination_associations
+      current_ability = @controller.send(:current_ability)
+      remember_resource_state
+      begin
+        resource_transaction do
+          action.call
+          verify_saved_destination(current_ability)
+        end
+        reset_parent_association
+      rescue DestinationDenied
+        restore_resource_state
+        discard_rendered_response
+        raise
+      end
+    end
+
+    # A misspelled association would otherwise only be noticed when the denial is built, losing the record
+    # of the action. Fail before running it, with the same error the nested subject checks raise.
+    def validate_destination_associations
+      option = @options[:authorize_destination]
+      return if option == true || !resource_instance.class.respond_to?(:reflect_on_association)
+
+      Array(option).each do |association_name|
+        next if resource_instance.class.respond_to?(:reflect_on_association) &&
+                resource_instance.class.reflect_on_association(association_name.to_sym)
+
+        raise WrongAssociationName,
+              "#{resource_instance.class} has no association #{association_name.inspect} to verify as destination"
+      end
+    end
+
+    def verify_saved_destination(current_ability)
+      return unless persisted_resource?
+      return if current_ability.can?(destination_authorization, resource_instance)
+
+      raise denied_destination(current_ability)
+    end
+
+    # Only a save that reached the database delivers the record to a destination. A create that failed
+    # validation must keep rendering its errors, not become an authorization failure.
+    def persisted_resource?
+      resource_instance.respond_to?(:persisted?) && resource_instance.persisted?
+    end
+
+    def destination_authorization
+      @options[:destination_action]&.to_sym || authorization_action
+    end
+
+    def denied_destination(current_ability)
+      authorization = destination_authorization
+      association_name, destination = final_destination
+      reason = denial_reason(current_ability, authorization, destination)
+      DestinationDenied.new(reason, authorization, resource_instance, destination, reason, association_name)
+    end
+
+    def denial_reason(current_ability, authorization, destination)
+      current_ability.unauthorized_message(authorization, resource_instance) ||
+        current_ability.unauthorized_message(authorization, destination) ||
+        "Not authorized to #{authorization} this #{resource_instance.class.to_s.underscore.humanize.downcase}"
+    end
+
+    # The destination the record ended up with, as it is stored after the callbacks ran.
+    def final_destination
+      reflection_names =
+        if @options[:authorize_destination] == true && resource_instance.class.respond_to?(:reflect_on_all_associations)
+          resource_instance.class.reflect_on_all_associations(:belongs_to).select(&:polymorphic?).map(&:name)
+        else
+          Array(@options[:authorize_destination]).map(&:to_sym)
+        end
+
+      reflection_names.each do |association_name|
+        destination = resource_instance.public_send(association_name)
+        return [association_name, destination] if destination
+      end
+      [reflection_names.first, nil]
+    end
+
+    def remember_resource_state
+      return unless resource_instance.respond_to?(:attributes) && resource_instance.respond_to?(:new_record?)
+
+      @resource_state = {
+        attributes: resource_instance.attributes.dup,
+        new_record: resource_instance.new_record?
+      }
+    end
+
+    # The save of the action was rolled back, so the record and the association of the parent must show
+    # the decision that was taken: the rejected record is not part of the destination.
+    def restore_resource_state
+      return unless @resource_state
+
+      if @resource_state[:new_record]
+        restore_new_record
+      elsif resource_instance.respond_to?(:reload)
+        resource_instance.reload
+      end
+      reset_parent_association
+    ensure
+      @resource_state = nil
+    end
+
+    def restore_new_record
+      @resource_state[:attributes].each do |name, value|
+        next if %w[id created_at updated_at].include?(name)
+
+        resource_instance.public_send("#{name}=", value)
+      end
+      return unless resource_instance.class.respond_to?(:reflect_on_all_associations)
+
+      resource_instance.class.reflect_on_all_associations(:belongs_to).each do |reflection|
+        resource_instance.association(reflection.name).reset
+      end
+    end
+
+    def reset_parent_association
+      return unless @options[:through] && parent_resource
+
+      association = resource_base_through_parent_resource
+      association.reset if association.respond_to?(:reset)
+    end
+
+    # The action may already have rendered its response when the destination is denied. The rejection
+    # replaces it, like any other authorization failure, instead of letting the action's response stand.
+    def discard_rendered_response
+      return unless @controller.respond_to?(:response_body)
+
+      response = @controller.response
+      response.reset_body!
+      response.status = 200
+      @controller.instance_variable_set(:@_response_body, nil)
+    end
+
+    def resource_transaction(&block)
+      ActiveRecord::Base.transaction(requires_new: true, &block)
+    end
+
+    def database_transactions?
+      defined?(ActiveRecord::Base) && ActiveRecord::Base.respond_to?(:transaction)
+    end
+
+    def save_action?
+      save_actions.include?(@params[:action].to_sym)
     end
 
     def parent?
