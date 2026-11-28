@@ -2,17 +2,22 @@ from __future__ import annotations
 
 __lazy_modules__ = [
     "collections",
+    "logging",
     "shutil",
     "virtualenv.config.convert",
     "virtualenv.config.env_var",
     "virtualenv.config.ini",
 ]
 
+import logging
 import os
 import shutil
 from argparse import SUPPRESS, Action, ArgumentDefaultsHelpFormatter, ArgumentParser, Namespace
+
+# argparse exposes no public group class to subclass, and its shape is stable across supported versions
+from argparse import _ArgumentGroup  # ruff:ignore[private-import]
 from collections import OrderedDict
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, Final, cast
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping, Sequence
@@ -22,6 +27,31 @@ if TYPE_CHECKING:
 from virtualenv.config.convert import get_type
 from virtualenv.config.env_var import get_env_var
 from virtualenv.config.ini import IniConfig
+
+_LOGGER: Final[logging.Logger] = logging.getLogger(__name__)
+
+# the sources an option value can come from; "default" always applies as the fallback, so it cannot be restricted
+_SOURCES: Final[frozenset[str]] = frozenset({"cli", "env var", "file"})
+
+
+def _record_approved_sources(action: Action, approved_sources: Iterable[str] | None) -> Action:
+    if approved_sources is not None:
+        unknown = set(approved_sources) - _SOURCES
+        if unknown:
+            msg = f"unknown approved sources: {', '.join(sorted(unknown))}"
+            raise ValueError(msg)
+        vars(action)["approved_sources"] = frozenset(approved_sources)  # simplint: ignore[vars-call]  # argparse metadata  # fmt: skip
+    return action
+
+
+class _SourceApprovedArgumentGroup(_ArgumentGroup):
+    """Argument group accepting the ``approved_sources`` keyword, as the parser does."""
+
+    # argparse passes its container keywords through untyped
+    def add_argument(self, *args: Any, **kwargs: Any) -> Action:  # ruff:ignore[any-type]
+        approved_sources = kwargs.pop("approved_sources", None)
+        action = super().add_argument(*args, **kwargs)
+        return _record_approved_sources(action, approved_sources)
 
 
 class ExtendAction(Action):
@@ -76,6 +106,26 @@ class VirtualEnvConfigParser(ArgumentParser):
         self._interpreter = None
         self._app_data = None
 
+    # argparse passes its container keywords through untyped
+    def add_argument(self, *args: Any, **kwargs: Any) -> Action:  # ruff:ignore[any-type]
+        """Add an option, optionally restricted to values from approved sources.
+
+        The ``approved_sources`` keyword takes an iterable of ``"cli"``, ``"env var"`` and ``"file"``; values from
+        sources not listed are ignored with a warning, leaving the default in place. Options added without it keep
+        the usual precedence of command line over environment variable over configuration file.
+
+        """
+        approved_sources = kwargs.pop("approved_sources", None)
+        action = super().add_argument(*args, **kwargs)
+        return _record_approved_sources(action, approved_sources)
+
+    # argparse passes its container keywords through untyped
+    def add_argument_group(self, *args: Any, **kwargs: Any) -> _SourceApprovedArgumentGroup:  # ruff:ignore[any-type]
+        """Add an argument group whose options accept the ``approved_sources`` keyword, as the parser's do."""
+        group = _SourceApprovedArgumentGroup(self, *args, **kwargs)
+        self._action_groups.append(group)  # ruff:ignore[private-member-access]  # argparse's own add_argument_group
+        return group
+
     def enable_help(self) -> None:
         """Add the ``-h`` and ``--help`` options, after fixing the defaults."""
         self._fix_defaults()
@@ -95,7 +145,8 @@ class VirtualEnvConfigParser(ArgumentParser):
         if hasattr(action, "default") and hasattr(action, "dest") and action.default != SUPPRESS:
             as_type = get_type(action)
             names = OrderedDict((i.lstrip("-").replace("-", "_"), None) for i in action.option_strings)
-            outcome = self._configured_outcome(names, as_type)
+            approved_sources = getattr(action, "approved_sources", None)
+            outcome = self._configured_outcome(names, as_type, approved_sources)
             if tri_state := action.default is None and isinstance(action.const, bool):
                 outcome = _as_passed_flag(action.const, outcome)
             # A sibling flag's environment value takes precedence over this flag's configuration file value.
@@ -111,16 +162,45 @@ class VirtualEnvConfigParser(ArgumentParser):
             self.options.set_src(action.dest, *outcome)
 
     def _configured_outcome(
-        self, names: Iterable[str], as_type: TypeData
+        self,
+        names: Iterable[str],
+        as_type: TypeData,
+        approved_sources: frozenset[str] | None = None,
     ) -> tuple[Any, str] | None:  # simplint: ignore[imprecise-annotation]  # type known at run time
         for name in names:
-            if (outcome := get_env_var(name, as_type, self.env)) is not None:
+            if (outcome := get_env_var(name, as_type, self.env)) is not None and self._source_approved(
+                name, outcome, approved_sources
+            ):
                 return outcome
         if self.file_config:
             for name in names:
-                if (outcome := self.file_config.get(name, as_type)) is not None:
+                if (outcome := self.file_config.get(name, as_type)) is not None and self._source_approved(
+                    name, outcome, approved_sources
+                ):
                     return outcome
         return None
+
+    @staticmethod
+    def _source_approved(
+        name: str,
+        outcome: tuple[Any, str],  # ruff:ignore[any-type]  # type known at run time
+        approved_sources: frozenset[str] | None,
+    ) -> bool:
+        if approved_sources is None:
+            return True
+        source = outcome[1]
+        if source.startswith("env var"):
+            source = "env var"
+        if source in approved_sources:
+            return True
+        _LOGGER.warning(
+            "ignoring %s value %r from %s: the option only accepts values from %s",
+            name,
+            outcome[0],
+            outcome[1],
+            ", ".join(sorted(approved_sources)),
+        )
+        return False
 
     # narrows the base parse_known_args to VirtualEnvOptions, which ty flags as an override
     def parse_known_args(  # ty: ignore[incompatible-method-override]
@@ -146,10 +226,29 @@ class VirtualEnvConfigParser(ArgumentParser):
         self.options._src = "cli"  # ruff:ignore[private-member-access]
         try:
             namespace.env = self.env
-            return super().parse_known_args(args, namespace=namespace)
+            result = super().parse_known_args(args, namespace=namespace)
+            self._enforce_approved_sources()
+            return result
         finally:
             # the parser records the source of each option on the options object
             self.options._src = None  # ruff:ignore[private-member-access]
+
+    def _enforce_approved_sources(self) -> None:
+        for action in self._actions:
+            approved_sources = getattr(action, "approved_sources", None)
+            if (
+                approved_sources is None
+                or "cli" in approved_sources
+                or not hasattr(action, "dest")
+                or self.options.get_source(action.dest) != "cli"
+            ):
+                continue
+            _LOGGER.warning(
+                "ignoring command line value for %s: the option only accepts values from %s",
+                action.dest,
+                ", ".join(sorted(approved_sources)),
+            )
+            self.options.set_src(action.dest, action.default, getattr(action, "default_source", "default"))
 
 
 class HelpFormatter(ArgumentDefaultsHelpFormatter):

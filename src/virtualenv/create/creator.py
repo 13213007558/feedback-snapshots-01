@@ -229,6 +229,8 @@ class Creator(ABC):
             "--clear",
             dest="clear",
             action="store_true",
+            # deletes the destination directory, so only an explicit command line flag may request it
+            approved_sources=("cli",),
             help="remove the destination directory if exist before starting (will overwrite files otherwise)",
             default=False,
         )

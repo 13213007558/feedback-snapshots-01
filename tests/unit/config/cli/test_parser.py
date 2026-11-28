@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import os
 import sys
 from contextlib import contextmanager
@@ -139,3 +140,149 @@ def test_builtin_discovery_class_preferred(mocker) -> None:
     options = VirtualEnvOptions()
     session_via_cli(["venv"], options=options)
     assert options.discovery == "builtin"
+
+
+def test_approved_sources_ignore_env_var(gen_parser_no_conf_env, monkeypatch, caplog) -> None:
+    monkeypatch.setenv("VIRTUALENV_WIPE", "true")
+    with gen_parser_no_conf_env() as (parser, run):
+        parser.add_argument("--wipe", action="store_true", default=False, approved_sources=("cli",))
+
+    with caplog.at_level(logging.WARNING, logger="virtualenv.config.cli.parser"):
+        result = run()
+    assert result.wipe is False
+    assert result.get_source("wipe") == "default"
+    assert "ignoring wipe value True from env var VIRTUALENV_WIPE" in caplog.text
+
+    result = run("--wipe")
+    assert result.wipe is True
+    assert result.get_source("wipe") == "cli"
+
+
+def test_approved_sources_ignore_config_file(gen_parser_no_conf_env, monkeypatch, tmp_path, caplog) -> None:
+    config_file = tmp_path / "virtualenv.ini"
+    config_file.write_text("[virtualenv]\nwipe = true\n", encoding="utf-8")
+    monkeypatch.setenv(IniConfig.VIRTUALENV_CONFIG_FILE_ENV_VAR, str(config_file))
+    with gen_parser_no_conf_env() as (parser, run):
+        parser.add_argument("--wipe", action="store_true", default=False, approved_sources=("cli",))
+
+    with caplog.at_level(logging.WARNING, logger="virtualenv.config.cli.parser"):
+        result = run()
+    assert result.wipe is False
+    assert result.get_source("wipe") == "default"
+    assert "ignoring wipe value True from file" in caplog.text
+
+
+def test_approved_sources_env_var_preferred_over_file(gen_parser_no_conf_env, monkeypatch, tmp_path) -> None:
+    monkeypatch.setenv("VIRTUALENV_WIPE", "true")
+    config_file = tmp_path / "virtualenv.ini"
+    config_file.write_text("[virtualenv]\nwipe = false\n", encoding="utf-8")
+    monkeypatch.setenv(IniConfig.VIRTUALENV_CONFIG_FILE_ENV_VAR, str(config_file))
+    with gen_parser_no_conf_env() as (parser, run):
+        parser.add_argument("--wipe", action="store_true", default=False, approved_sources=("cli", "env var"))
+
+    result = run()
+    assert result.wipe is True
+    assert result.get_source("wipe") == "env var"
+
+
+def test_approved_sources_fall_through_to_approved_source(gen_parser_no_conf_env, monkeypatch, tmp_path) -> None:
+    monkeypatch.setenv("VIRTUALENV_WIPE", "true")
+    config_file = tmp_path / "virtualenv.ini"
+    config_file.write_text("[virtualenv]\nwipe = true\n", encoding="utf-8")
+    monkeypatch.setenv(IniConfig.VIRTUALENV_CONFIG_FILE_ENV_VAR, str(config_file))
+    with gen_parser_no_conf_env() as (parser, run):
+        parser.add_argument("--wipe", action="store_true", default=False, approved_sources=("cli", "file"))
+
+    result = run()
+    assert result.wipe is True
+    assert result.get_source("wipe") == "file"
+
+
+def test_approved_sources_on_argument_group(gen_parser_no_conf_env, monkeypatch) -> None:
+    monkeypatch.setenv("VIRTUALENV_WIPE", "true")
+    with gen_parser_no_conf_env() as (parser, run):
+        group = parser.add_argument_group(title="component")
+        group.add_argument("--wipe", action="store_true", default=False, approved_sources=("cli",))
+
+    result = run()
+    assert result.wipe is False
+    assert result.get_source("wipe") == "default"
+    result = run("--wipe")
+    assert result.wipe is True
+    assert result.get_source("wipe") == "cli"
+
+
+def test_approved_sources_reject_cli(gen_parser_no_conf_env, caplog) -> None:
+    with gen_parser_no_conf_env() as (parser, run):
+        parser.add_argument("--wipe", action="store_true", default=False, approved_sources=("env var",))
+
+    with caplog.at_level(logging.WARNING, logger="virtualenv.config.cli.parser"):
+        result = run("--wipe")
+    assert result.wipe is False
+    assert result.get_source("wipe") == "default"
+    assert "ignoring command line value for wipe" in caplog.text
+
+
+def test_approved_sources_unknown_source(gen_parser_no_conf_env) -> None:
+    with (
+        pytest.raises(ValueError, match="unknown approved sources: nowhere"),
+        gen_parser_no_conf_env() as (parser, _run),
+    ):
+        parser.add_argument("--wipe", approved_sources=("nowhere",))
+
+
+def test_unmarked_option_keeps_env_var_default(gen_parser_no_conf_env, monkeypatch) -> None:
+    monkeypatch.setenv("VIRTUALENV_WIPE", "true")
+    with gen_parser_no_conf_env() as (parser, run):
+        parser.add_argument("--wipe", action="store_true", default=False)
+
+    result = run()
+    assert result.wipe is True
+    assert result.get_source("wipe") == "env var"
+
+
+def _env_without_virtualenv(**extra: str) -> dict[str, str]:
+    return {**{k: v for k, v in os.environ.items() if not k.startswith("VIRTUALENV_")}, **extra}
+
+
+def test_clear_plan_depends_on_value_source(tmp_path: Path) -> None:
+    # the same creation plan requested from an inherited environment variable and from the command line
+    env = _env_without_virtualenv(
+        VIRTUALENV_CLEAR="true",
+        **{IniConfig.VIRTUALENV_CONFIG_FILE_ENV_VAR: str(tmp_path / "missing.ini")},
+    )
+
+    env_options = VirtualEnvOptions()
+    env_session = session_via_cli([str(tmp_path / "venv")], options=env_options, env=env, setup_logging=False)
+    assert env_options.clear is False
+    assert env_options.get_source("clear") == "default"
+    assert env_session.creator.clear is False
+
+    cli_options = VirtualEnvOptions()
+    cli_session = session_via_cli(
+        ["--clear", str(tmp_path / "venv")], options=cli_options, env=env, setup_logging=False
+    )
+    assert cli_options.clear is True
+    assert cli_options.get_source("clear") == "cli"
+    assert cli_session.creator.clear is True
+
+
+def test_reset_app_data_plan_depends_on_value_source(tmp_path: Path, mocker) -> None:
+    delete = mocker.patch("virtualenv.app_data.via_disk_folder.safe_delete", autospec=True)
+    env = _env_without_virtualenv(
+        VIRTUALENV_RESET_APP_DATA="true",
+        VIRTUALENV_OVERRIDE_APP_DATA=str(tmp_path / "app-data"),
+        **{IniConfig.VIRTUALENV_CONFIG_FILE_ENV_VAR: str(tmp_path / "missing.ini")},
+    )
+
+    env_options = VirtualEnvOptions()
+    session_via_cli([str(tmp_path / "venv")], options=env_options, env=env, setup_logging=False)
+    assert env_options.reset_app_data is False
+    assert env_options.get_source("reset_app_data") == "default"
+    delete.assert_not_called()
+
+    cli_options = VirtualEnvOptions()
+    session_via_cli(["--reset-app-data", str(tmp_path / "venv")], options=cli_options, env=env, setup_logging=False)
+    assert cli_options.reset_app_data is True
+    assert cli_options.get_source("reset_app_data") == "cli"
+    delete.assert_called_once()

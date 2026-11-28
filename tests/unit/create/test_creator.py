@@ -51,24 +51,23 @@ _CURRENT: Final[PythonInfo] = PythonInfo.current_system()
 
 @pytest.mark.skipif(not fs_supports_symlink(), reason="symlinks are unavailable")
 @pytest.mark.parametrize(
-    ("args", "clear_env"),
+    "args",
     [
-        pytest.param(["--clear", "link"], "0", id="before-dest"),
-        pytest.param(["link", "--clear"], "0", id="after-dest"),
-        pytest.param(["link"], "1", id="environment"),
-        pytest.param(["missing/../link", "--clear"], "0", id="missing-parent"),
-        pytest.param(["link/child/..", "--clear"], "0", id="child-parent"),
+        pytest.param(["--clear", "link"], id="before-dest"),
+        pytest.param(["link", "--clear"], id="after-dest"),
+        pytest.param(["missing/../link", "--clear"], id="missing-parent"),
+        pytest.param(["link/child/..", "--clear"], id="child-parent"),
     ],
 )
 def test_clear_rejects_linked_destination(
-    linked_destination: Path, args: list[str], clear_env: str, capsys: pytest.CaptureFixture[str]
+    linked_destination: Path, args: list[str], capsys: pytest.CaptureFixture[str]
 ) -> None:
     marker: Final[Path] = linked_destination / "keep.txt"
     marker.write_text("keep", encoding="utf-8")
     with pytest.raises(SystemExit) as context:
         cli_run(
             [arg if arg == "--clear" else str(linked_destination.parent / arg) for arg in args] + ["--no-seed"],
-            env={**os.environ, "VIRTUALENV_CLEAR": clear_env},
+            env={**os.environ, "VIRTUALENV_CLEAR": "0"},
         )
     assert (
         context.value.code,
@@ -76,6 +75,21 @@ def test_clear_rejects_linked_destination(
         linked_destination.is_symlink(),
         "--clear cannot use a symlink destination" in capsys.readouterr().err,
     ) == (2, "keep", True, True)
+
+
+def test_clear_only_from_command_line(tmp_path: Path) -> None:
+    dest: Final[Path] = tmp_path / "venv"
+    marker: Final[Path] = dest / "keep.txt"
+    marker.parent.mkdir()
+    marker.write_text("keep", encoding="utf-8")
+
+    # the same creation plan requested through an inherited environment variable leaves the destination untouched
+    cli_run([str(dest), "--no-seed"], env={**os.environ, "VIRTUALENV_CLEAR": "1"})
+    assert marker.read_text(encoding="utf-8") == "keep"
+
+    # the explicit command line flag is honored and removes the destination first
+    cli_run(["--clear", str(dest), "--no-seed"], env={**os.environ, "VIRTUALENV_CLEAR": "1"})
+    assert not marker.exists()
 
 
 @pytest.mark.skipif(not IS_WIN, reason="requires Windows junctions")

@@ -107,10 +107,10 @@ def test_ini_filesystem_error_is_ignored(tmp_path: Path, mocker: MockerFixture, 
 @pytest.mark.parametrize("prefix", [pytest.param(b"", id="utf8"), pytest.param(codecs.BOM_UTF8, id="utf8-bom")])
 def test_ini_utf8_is_read(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, prefix: bytes) -> None:
     config_file: Final[Path] = tmp_path / "conf.ini"
-    config_file.write_bytes(prefix + b"[virtualenv]\nclear = True\n")
+    config_file.write_bytes(prefix + b"[virtualenv]\nno_vcs_ignore = True\n")
     monkeypatch.setenv("VIRTUALENV_CONFIG_FILE", str(config_file))
 
-    assert session_via_cli(["venv"]).creator.clear is True
+    assert session_via_cli(["venv"]).creator.no_vcs_ignore is True
 
 
 @pytest.mark.parametrize(
@@ -124,11 +124,11 @@ def test_ini_utf8_is_read(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, prefi
 )
 def test_ini_value_is_read_literally(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, prompt: str) -> None:
     config_file: Final[Path] = tmp_path / "conf.ini"
-    config_file.write_text(f"[virtualenv]\nclear = True\nprompt = {prompt}\n", encoding="utf-8")
+    config_file.write_text(f"[virtualenv]\nno_vcs_ignore = True\nprompt = {prompt}\n", encoding="utf-8")
     monkeypatch.setenv("VIRTUALENV_CONFIG_FILE", str(config_file))
 
     creator: Final[Creator] = session_via_cli(["venv"]).creator
-    assert (creator.prompt, creator.clear) == (prompt, True)
+    assert (creator.prompt, creator.no_vcs_ignore) == (prompt, True)
 
 
 def test_ini_activators_on_separate_lines(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

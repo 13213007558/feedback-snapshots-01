@@ -92,7 +92,9 @@ CLI selection
 
 Parser integration
     Each plugin can contribute CLI arguments through the ``add_parser_arguments`` classmethod. These arguments appear in
-    ``virtualenv --help`` and are available when the plugin is selected.
+    ``virtualenv --help`` and are available when the plugin is selected. Like the core options, plugin options may pass
+    ``approved_sources`` to ``add_argument`` to restrict which configuration sources (``"cli"``, ``"env var"``,
+    ``"file"``) may set them; values from other sources are ignored with a warning.
 
 **********************
  How plugins interact

@@ -280,6 +280,19 @@ Set options using environment variables with the ``VIRTUALENV_`` prefix and uppe
 For multi-value options, separate values with commas or newlines. The commas inside one version specifier, such as
 ``>=3.9,<3.10``, do not split it; to pass two specifiers as separate values, put each on its own line.
 
+Options restricted to the command line
+======================================
+
+A few options guard destructive actions and only take effect when passed explicitly on the command line; values from
+environment variables or the configuration file are ignored with a warning:
+
+- ``--clear`` removes the destination directory before creating the environment,
+- ``--reset-app-data`` starts with an empty app-data folder.
+
+For example, ``VIRTUALENV_CLEAR=true virtualenv venv`` logs ``ignoring clear value True from env var
+VIRTUALENV_CLEAR`` and creates the environment without clearing, while ``virtualenv --clear venv`` clears it. Every
+other option keeps the precedence of command line over environment variable over configuration file.
+
 Override app-data location
 ==========================
 

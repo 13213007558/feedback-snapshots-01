@@ -255,6 +255,8 @@ def load_app_data(
     parser.add_argument(
         "--reset-app-data",
         action="store_true",
+        # deletes the app data folder, so only an explicit command line flag may request it
+        approved_sources=("cli",),
         help="start with empty app data folder",
     )
     parser.add_argument(
