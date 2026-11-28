@@ -1,3 +1,4 @@
+import asyncio
 import http
 import logging
 import re
@@ -5,6 +6,7 @@ import sys
 import unittest
 from unittest.mock import patch
 
+from websockets.client import ClientProtocol
 from websockets.datastructures import Headers
 from websockets.exceptions import (
     HeaderLineTooLong,
@@ -22,6 +24,9 @@ from websockets.frames import TEXT, Frame
 from websockets.http11 import Request, Response
 from websockets.protocol import CONNECTING, OPEN
 from websockets.server import *
+from websockets.server import finalize_response
+from websockets.typing import Subprotocol
+from websockets.uri import parse_uri
 
 from .extensions.utils import (
     OpExtension,
@@ -1098,6 +1103,308 @@ class MiscTests(unittest.TestCase):
         with self.assertLogs("test", logging.DEBUG) as logs:
             ServerProtocol(logger=logger)
         self.assertEqual(len(logs.records), 1)
+
+
+BUSINESS_SUBPROTOCOLS = (Subprotocol("billing.v1"), Subprotocol("orders.v1"))
+
+
+class ApprovalResult:
+    """Result of an asynchronous configuration approval."""
+
+    def __init__(self, revision, subprotocol, approved):
+        self.revision = revision
+        self.subprotocol = subprotocol
+        self.approved = approved
+
+
+class ApprovalGate:
+    """A pending approval that can be resolved for a stale candidate."""
+
+    def __init__(self):
+        self.revision = 0
+        self.candidate = None
+        self.result = None
+
+    def start_review(self, candidate):
+        self.revision += 1
+        self.candidate = candidate
+        self.result = asyncio.get_running_loop().create_future()
+
+    def resolve(self, approved, subprotocol=None, revision=None):
+        assert self.result is not None
+        self.result.set_result(
+            ApprovalResult(
+                self.revision if revision is None else revision,
+                self.candidate if subprotocol is None else subprotocol,
+                approved,
+            )
+        )
+
+    async def wait(self):
+        assert self.result is not None
+        return await self.result
+
+
+class ScenarioRecord:
+    """Observable outcome of one approval scenario."""
+
+    def __init__(
+        self,
+        scenario,
+        response,
+        announced_subprotocol,
+        handler_started_at,
+        handler_started=None,
+    ):
+        self.scenario = scenario
+        self.response = response
+        self.announced_subprotocol = announced_subprotocol
+        self.handler_started_at = handler_started_at
+        self.handler_started = handler_started
+
+
+class SubprotocolApprovalTests(unittest.IsolatedAsyncioTestCase):
+    """Two-stage authorization: HTTP check first, subprotocol dispatch last."""
+
+    async def test_approval_gate_controls_subprotocol_handlers(self):
+        gate = ApprovalGate()
+        timeline = []
+        handler_starts = []
+        clock = 0
+
+        def start_billing_handler():
+            handler_starts.append("billing-handler")
+
+        def start_orders_handler():
+            handler_starts.append("orders-handler")
+
+        business_handlers = {
+            BUSINESS_SUBPROTOCOLS[0]: start_billing_handler,
+            BUSINESS_SUBPROTOCOLS[1]: start_orders_handler,
+        }
+
+        async def negotiate(scenario, configure_review):
+            nonlocal clock
+            clock += 1
+
+            server = ServerProtocol(subprotocols=list(BUSINESS_SUBPROTOCOLS))
+            client = ClientProtocol(
+                parse_uri("ws://example.com/"),
+                subprotocols=list(BUSINESS_SUBPROTOCOLS),
+            )
+            request = client.connect()
+            client.send_request(request)
+            [request_data] = client.data_to_send()
+            server.receive_data(request_data)
+            [handshake_request] = server.events_received()
+            assert isinstance(handshake_request, Request)
+
+            # First stage: process_request may let public requests through.
+            self.assertEqual(handshake_request.path, "/")
+
+            server.response = server.accept(handshake_request)
+            self.assertEqual(server.response.status_code, 101)
+            self.assertEqual(server.subprotocol, BUSINESS_SUBPROTOCOLS[0])
+
+            async def process_response(connection, request, response):
+                candidate = response.headers["Sec-WebSocket-Protocol"]
+                gate.start_review(candidate)
+                await asyncio.sleep(0)
+                configure_review(candidate)
+                approval = await gate.wait()
+
+                if not approval.approved:
+                    return connection.reject(
+                        http.HTTPStatus.CONFLICT,
+                        "Subprotocol approval denied.\n",
+                    )
+                if (
+                    approval.revision != gate.revision
+                    or approval.subprotocol != BUSINESS_SUBPROTOCOLS[1]
+                ):
+                    return connection.reject(
+                        http.HTTPStatus.CONFLICT,
+                        "Subprotocol approval expired.\n",
+                    )
+
+                headers = response.headers.copy()
+                del headers["Sec-WebSocket-Protocol"]
+                headers["Sec-WebSocket-Protocol"] = BUSINESS_SUBPROTOCOLS[1]
+                return Response(101, "Switching Protocols", headers)
+
+            response = await process_response(
+                server, handshake_request, server.response
+            )
+            response = finalize_response(server, response)
+            server.send_response(response)
+            response_data = b"".join(server.data_to_send())
+
+            client.receive_data(response_data)
+            [client_response] = client.events_received()
+
+            announced_subprotocol = None
+            handler_started_at = None
+            handler_started = None
+            if client_response.status_code == 101:
+                announced_subprotocol = client_response.headers.get(
+                    "Sec-WebSocket-Protocol"
+                )
+                self.assertEqual(server.state, OPEN)
+                clock += 1
+                handler_started_at = clock
+                handler_started = server.subprotocol
+                business_handlers[server.subprotocol]()
+            else:
+                self.assertEqual(server.state, CONNECTING)
+                handler_starts.append(None)
+
+            record = ScenarioRecord(
+                scenario,
+                response_data,
+                announced_subprotocol,
+                handler_started_at,
+                handler_started,
+            )
+            timeline.append(record)
+            return record
+
+        def change_candidate(candidate):
+            old_revision = gate.revision
+            gate.revision += 1
+            gate.resolve(approved=True, revision=old_revision)
+
+        def reject_candidate(candidate):
+            gate.resolve(False)
+
+        def approve_candidate(candidate):
+            gate.resolve(True, subprotocol=BUSINESS_SUBPROTOCOLS[1])
+
+        changed = await negotiate("candidate-change", change_candidate)
+        rejected = await negotiate("explicit-reject", reject_candidate)
+        approved = await negotiate("success", approve_candidate)
+
+        self.assertTrue(changed.response.startswith(b"HTTP/1.1 409 Conflict\r\n"))
+        self.assertIn(b"Subprotocol approval expired.\n", changed.response)
+        self.assertIsNone(changed.announced_subprotocol)
+        self.assertIsNone(changed.handler_started_at)
+        self.assertIsNone(changed.handler_started)
+
+        self.assertTrue(rejected.response.startswith(b"HTTP/1.1 409 Conflict\r\n"))
+        self.assertIn(b"Subprotocol approval denied.\n", rejected.response)
+        self.assertIsNone(rejected.announced_subprotocol)
+        self.assertIsNone(rejected.handler_started_at)
+        self.assertIsNone(rejected.handler_started)
+
+        self.assertTrue(
+            approved.response.startswith(b"HTTP/1.1 101 Switching Protocols\r\n")
+        )
+        self.assertIn(
+            f"Sec-WebSocket-Protocol: {BUSINESS_SUBPROTOCOLS[1]}\r\n".encode(),
+            approved.response,
+        )
+        self.assertEqual(approved.announced_subprotocol, BUSINESS_SUBPROTOCOLS[1])
+        self.assertEqual(approved.handler_started, BUSINESS_SUBPROTOCOLS[1])
+        self.assertEqual(approved.handler_started_at, 4)
+
+        self.assertEqual(handler_starts, [None, None, "orders-handler"])
+        self.assertEqual(
+            [record.scenario for record in timeline],
+            ["candidate-change", "explicit-reject", "success"],
+        )
+
+    def test_changed_response_updates_connection_subprotocol(self):
+        """Changing the response changes subprotocol used for dispatch."""
+        server = ServerProtocol(subprotocols=list(BUSINESS_SUBPROTOCOLS))
+        client = ClientProtocol(
+            parse_uri("ws://example.com/"),
+            subprotocols=list(BUSINESS_SUBPROTOCOLS),
+        )
+        request = client.connect()
+        client.send_request(request)
+        [request_data] = client.data_to_send()
+        server.receive_data(request_data)
+        [handshake_request] = server.events_received()
+        assert isinstance(handshake_request, Request)
+
+        response = server.accept(handshake_request)
+        self.assertEqual(server.subprotocol, BUSINESS_SUBPROTOCOLS[0])
+
+        headers = response.headers.copy()
+        del headers["Sec-WebSocket-Protocol"]
+        headers["Sec-WebSocket-Protocol"] = BUSINESS_SUBPROTOCOLS[1]
+        response = finalize_response(
+            server,
+            Response(101, "Switching Protocols", headers),
+        )
+        server.send_response(response)
+
+        self.assertEqual(server.subprotocol, BUSINESS_SUBPROTOCOLS[1])
+        self.assertEqual(server.state, OPEN)
+
+    def test_unoffered_subprotocol_is_rejected(self):
+        """A response cannot announce a subprotocol the client didn't offer."""
+        server = ServerProtocol(subprotocols=list(BUSINESS_SUBPROTOCOLS))
+        client = ClientProtocol(
+            parse_uri("ws://example.com/"),
+            subprotocols=[BUSINESS_SUBPROTOCOLS[0]],
+        )
+        request = client.connect()
+        client.send_request(request)
+        [request_data] = client.data_to_send()
+        server.receive_data(request_data)
+        [handshake_request] = server.events_received()
+        assert isinstance(handshake_request, Request)
+
+        response = server.accept(handshake_request)
+        headers = response.headers.copy()
+        del headers["Sec-WebSocket-Protocol"]
+        headers["Sec-WebSocket-Protocol"] = BUSINESS_SUBPROTOCOLS[1]
+        response = finalize_response(
+            server,
+            Response(101, "Switching Protocols", headers),
+        )
+        server.send_response(response)
+        response_data = b"".join(server.data_to_send())
+
+        self.assertTrue(response_data.startswith(b"HTTP/1.1 400 Bad Request\r\n"))
+        self.assertEqual(server.state, CONNECTING)
+        self.assertIsNone(server.subprotocol)
+        self.assertIsInstance(server.handshake_exc, NegotiationError)
+
+    def test_custom_101_without_accept(self):
+        """A 101 forced by process_request may announce any subprotocol."""
+        server = ServerProtocol()
+        response = Response(
+            101,
+            "Switching Protocols",
+            Headers(
+                {
+                    "Upgrade": "websocket",
+                    "Connection": "Upgrade",
+                    "Sec-WebSocket-Accept": ACCEPT,
+                    "Sec-WebSocket-Protocol": "chat",
+                }
+            ),
+        )
+        response = finalize_response(server, response)
+        server.send_response(response)
+
+        self.assertEqual(server.state, OPEN)
+        self.assertEqual(server.subprotocol, "chat")
+
+    def test_multiple_response_subprotocols_are_rejected(self):
+        """A response cannot announce several subprotocols."""
+        server = ServerProtocol()
+        response = Response(101, "Switching Protocols", Headers())
+        response.headers["Sec-WebSocket-Protocol"] = "chat"
+        response.headers["Sec-WebSocket-Protocol"] = "superchat"
+        response = finalize_response(server, response)
+        server.send_response(response)
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(server.state, CONNECTING)
+        self.assertIsNone(server.subprotocol)
+        self.assertIsInstance(server.handshake_exc, InvalidHeader)
 
 
 class BackwardsCompatibilityTests(DeprecationTestCase):

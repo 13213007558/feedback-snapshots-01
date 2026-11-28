@@ -240,6 +240,37 @@ coroutine::
 
     server = await serve(handler, process_response=process_response)
 
+The response that is actually sent determines the negotiated subprotocol. If
+``process_response`` modifies or replaces the ``Sec-WebSocket-Protocol`` header,
+:attr:`~ServerConnection.subprotocol` reflects the final value. The connection
+is rejected with HTTP 400 if the final value wasn't offered by the client.
+
+How do I route connections to different handlers by subprotocol?
+---------------------------------------------------------------
+
+Negotiate the subprotocol first, then dispatch in the connection handler::
+
+    async def handler(websocket):
+        match websocket.subprotocol:
+            case "billing.v1":
+                await billing_handler(websocket)
+            case "orders.v1":
+                await orders_handler(websocket)
+            case _:
+                await websocket.close(CloseCode.INTERNAL_ERROR)
+
+    server = await serve(
+        handler,
+        subprotocols=["billing.v1", "orders.v1"],
+        select_subprotocol=select_subprotocol,
+    )
+
+This guarantees that a handler only runs after the opening handshake succeeded
+and the subprotocol is final. If ``process_response`` waits for an approval,
+check its result against the subprotocol in the final response before allowing
+the connection to proceed. Return an HTTP response to reject the connection
+instead.
+
 How do I get the IP address of the client?
 ------------------------------------------
 

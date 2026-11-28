@@ -38,6 +38,12 @@ Bug fixes
 * Fixed a regression in 17.3 where :meth:`~sync.connection.Connection.close` in
   the sync implementation could hang on Linux.
 
+* Fixed the negotiated subprotocol when ``process_response`` modifies or
+  replaces the handshake response. The response that is actually sent is now
+  authoritative for :attr:`~asyncio.connection.Connection.subprotocol`.
+  Connections that would announce a subprotocol that the client didn't offer
+  are rejected with HTTP 400.
+
 .. _17.4:
 
 17.4

@@ -28,7 +28,7 @@ from ..headers import (
 )
 from ..http11 import SERVER, Request, Response
 from ..protocol import CONNECTING, OPEN, Event
-from ..server import ServerProtocol
+from ..server import ServerProtocol, finalize_response
 from ..typing import LoggerLike, Origin, PathLike, StatusLike, Subprotocol
 from ..utils import get_socket_name
 from .connection import Connection, broadcast
@@ -200,6 +200,11 @@ class ServerConnection(Connection):
                     http.HTTPStatus.SERVICE_UNAVAILABLE,
                     "Server is shutting down.\n",
                 )
+
+            # Ensure that the response which is actually sent determines the
+            # negotiated subprotocol and that an invalid response is rejected
+            # before anything is written to the wire.
+            self.response = finalize_response(self.protocol, self.response)
 
             # Don't respond if the connection was closed during the handshake.
             if self.state is CONNECTING:

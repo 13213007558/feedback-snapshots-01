@@ -50,6 +50,30 @@ from .utils import accept_key
 __all__ = ["ServerProtocol"]
 
 
+def finalize_response(protocol: ServerProtocol, response: Response) -> Response:
+    """
+    Validate the subprotocol announced in the final handshake response.
+
+    :meth:`ServerProtocol.accept` selects a subprotocol before
+    ``process_response`` runs. The response that is actually sent is
+    authoritative, so validate it here and turn an invalid response into an
+    HTTP rejection before anything is written to the wire.
+
+    """
+    if response.status_code != 101:
+        return response
+    try:
+        protocol.subprotocol = protocol.process_response_subprotocol(response)
+    except Exception as exc:
+        protocol.handshake_exc = exc
+        protocol.subprotocol = None
+        return protocol.reject(
+            http.HTTPStatus.BAD_REQUEST,
+            f"Failed to open a WebSocket connection: {exc}.\n",
+        )
+    return response
+
+
 class ServerProtocol(Protocol):
     """
     Sans-I/O implementation of a WebSocket server connection.
@@ -106,6 +130,8 @@ class ServerProtocol(Protocol):
         self.origins = origins
         self.available_extensions = extensions
         self.available_subprotocols = subprotocols
+        # Subprotocols offered by the client, parsed during the handshake.
+        self.offered_subprotocols: Sequence[Subprotocol] = []
         if select_subprotocol is not None:
             # Bind select_subprotocol then shadow self.select_subprotocol.
             # Use setattr to work around https://github.com/python/mypy/issues/2427.
@@ -451,7 +477,50 @@ class ServerProtocol(Protocol):
             ],
             [],
         )
+        self.offered_subprotocols = subprotocols
         return self.select_subprotocol(subprotocols)
+
+    def process_response_subprotocol(self, response: Response) -> Subprotocol | None:
+        """
+        Handle the Sec-WebSocket-Protocol HTTP response header.
+
+        :meth:`accept` selects a subprotocol before ``process_response`` runs.
+        Since the response may be modified or replaced afterwards, the response
+        that is actually sent is authoritative for the negotiated subprotocol.
+
+        Args:
+            response: Final WebSocket handshake response.
+
+        Returns:
+           Subprotocol announced in the response, if any.
+
+        Raises:
+            InvalidHeader: If the response announces several subprotocols.
+            NegotiationError: If the response announces a subprotocol that the
+                client didn't offer.
+
+        """
+        subprotocols: list[Subprotocol] = sum(
+            [
+                parse_subprotocol(header_value)
+                for header_value in response.headers.get_all("Sec-WebSocket-Protocol")
+            ],
+            [],
+        )
+        if not subprotocols:
+            return None
+        if len(subprotocols) > 1:
+            raise InvalidHeader(
+                "Sec-WebSocket-Protocol",
+                "multiple values: " + ", ".join(subprotocols),
+            )
+        subprotocol = subprotocols[0]
+        # accept() records the subprotocols offered by the client. If the
+        # application forced a 101 response in process_request() without
+        # calling accept(), leave the response under its responsibility.
+        if self.accept_called and subprotocol not in self.offered_subprotocols:
+            raise NegotiationError(f"unsupported subprotocol: {subprotocol}")
+        return subprotocol
 
     def select_subprotocol(
         self,
@@ -562,14 +631,19 @@ class ServerProtocol(Protocol):
             if response.body:
                 self.logger.debug("> [body] (%d bytes)", len(response.body))
 
+        if response.status_code == 101:
+            assert self.state is CONNECTING
+            self.subprotocol = self.process_response_subprotocol(response)
+
         self.writes.append(response.serialize())
 
         if response.status_code == 101:
-            assert self.state is CONNECTING
             self.state = OPEN
             self.logger.info("connection open")
 
         else:
+            # A rejection overrides any subprotocol selected by accept().
+            self.subprotocol = None
             if self.accept_called:
                 log_message = "connection rejected (%d %s)"
             else:
