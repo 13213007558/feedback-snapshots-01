@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+#
+# Repeatable federation-consistency acceptance run.
+#
+# Prefers the offline, vendored gem set under .venv (Ruby 3.3, no network) when
+# it is present; otherwise falls back to a normal Bundler environment. Override
+# the interpreter with RUBY_BIN if needed.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+HARNESS="$ROOT/spec/acceptance/federation_consistency_check.rb"
+VENV_GEMS="$ROOT/.venv/gems/ruby/3.3.0"
+DEFAULT_RUBY="/opt/homebrew/opt/ruby@3.3/bin/ruby"
+RUBY_BIN="${RUBY_BIN:-$DEFAULT_RUBY}"
+
+if [[ -d "$VENV_GEMS" && -z "${BUNDLE_GEMFILE:-}" && -z "${GEM_HOME:-}" ]]; then
+  echo ">> Running offline with vendored gems ($VENV_GEMS)" >&2
+  export GEM_HOME="$VENV_GEMS"
+  export GEM_PATH="$VENV_GEMS"
+  exec "$RUBY_BIN" "$HARNESS"
+fi
+
+echo ">> Running with Bundler" >&2
+cd "$ROOT"
+exec bundle exec ruby "$HARNESS"
