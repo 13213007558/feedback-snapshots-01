@@ -703,6 +703,168 @@ def test_touch(cache):
     assert not cache.touch(0)
 
 
+def test_retain_missing_and_invalid(cache):
+    assert not cache.retain(0)
+    assert not cache.release(0)
+
+    cache[0] = 0
+
+    with pytest.raises(ValueError):
+        cache.retain(0, seconds=0)
+    with pytest.raises(ValueError):
+        cache.retain(0, seconds=-1)
+    with pytest.raises(ValueError):
+        cache.retain(0, seconds=float('nan'))
+
+
+def test_retain_protects_expired_item(cache):
+    cache.reset('cull_limit', 0)
+    assert cache.set('held', 'value', expire=0.001, tag='audit')
+    assert cache.set('other', 'gone', expire=0.001, tag='audit')
+
+    assert cache.retain('held', seconds=60)
+    time.sleep(0.01)
+
+    assert cache.retained_count() == 1
+    assert cache.retained_count(expired=True) == 1
+    assert cache.retained_count(tag='audit') == 1
+    assert cache.retained_count(tag='other') == 0
+    assert 'held' in cache
+    assert cache.get('held') == 'value'
+    assert cache.expire() == 1
+    assert cache.evict('audit') == 0
+    assert cache.get('held') == 'value'
+
+    assert cache.release('held')
+    assert cache.expire() == 1
+    assert cache.get('held', default=dc.ENOVAL) is dc.ENOVAL
+
+
+def test_retain_renewal_uses_current_hold(cache):
+    cache.reset('cull_limit', 0)
+    cache.set('held', 'value', expire=0.001)
+    cache.retain('held', seconds=0.01)
+    time.sleep(0.02)
+
+    assert cache.get('held', default=dc.ENOVAL) is dc.ENOVAL
+    assert cache.expire() == 1
+
+    cache.set('held', 'value', expire=0.001)
+    cache.retain('held', seconds=60)
+    time.sleep(0.01)
+
+    assert cache.expire() == 0
+    assert cache.get('held') == 'value'
+
+
+def test_retain_protects_cull_and_set_path(cache):
+    for key in range(5):
+        cache.set(key, key)
+    held = 0
+    assert cache.retain(held)
+    db_key, raw = cache._disk.put(held)  # pylint: disable=protected-access
+    cache._sql(  # pylint: disable=protected-access
+        'UPDATE Cache SET store_time = 0 WHERE key = ? AND raw = ?',
+        (db_key, raw),
+    )
+
+    with mock.patch.object(cache, 'volume', lambda: int(1e12)):
+        removed = cache.cull()
+
+    assert removed == 4
+    assert len(cache) == 1
+    assert cache[held] == held
+
+    cache.release(held)
+    with mock.patch.object(cache, 'volume', lambda: int(1e12)):
+        assert cache.cull() == 1
+    assert held not in cache
+
+
+def test_retain_protects_cull_during_set(cache):
+    cache.reset('cull_limit', 10)
+    size_limit = 2 * cache.disk_min_file_size
+    cache.reset('size_limit', size_limit)
+    value = b'0123456789' * 10
+    count = size_limit // (8 + len(value)) + 5
+
+    for key in range(count):
+        cache.set(key, value)
+
+    # Every write triggers an automatic cull; retained rows must survive.
+    held = count - 1
+    assert cache.retain(held)
+    with mock.patch.object(cache, 'volume', lambda: int(1e12)):
+        cache.set('another', value)
+
+    assert cache[held] == value
+
+
+def test_retain_forever(cache):
+    cache.set(0, 0, expire=0.001)
+    assert cache.retain(0)
+    time.sleep(0.01)
+    assert cache.get(0) == 0
+    assert cache.expire() == 0
+
+    cache.set(1, 1, expire=0.001)
+    assert cache.retain(1, seconds=float('inf'))
+    time.sleep(0.01)
+    assert cache.get(1) == 1
+    assert cache.expire() == 0
+
+
+def test_retain_lapsed_hold_is_evictable(cache):
+    cache.reset('cull_limit', 0)
+    cache.set('lapsed', 'value', expire=0.001, tag='audit')
+    cache.retain('lapsed', seconds=0.01)
+    time.sleep(0.02)
+
+    assert cache.retain('lapsed', seconds=60)
+    assert cache.expire() == 0
+    assert cache.evict('audit') == 0
+    assert cache.get('lapsed') == 'value'
+
+    cache.release('lapsed')
+    assert cache.evict('audit') == 1
+
+
+def test_retain_survives_value_update(cache):
+    cache.set(0, 0)
+    assert cache.retain(0, seconds=60)
+    assert cache.touch(0, expire=60)
+    cache.set(0, 1)
+
+    # Updating a retained key keeps the compliance hold on that key.
+    assert cache.retained_count() == 1
+    cache.reset('cull_limit', 0)
+    assert cache.evict(0) == 0
+    assert cache.get(0) == 1
+
+
+def test_custom_eviction_policy_retention(cache):
+    dc.EVICTION_POLICY['retain-test'] = {
+        'init': None,
+        'get': None,
+        'cull': 'SELECT {fields} FROM Cache ORDER BY rowid LIMIT ?',
+    }
+
+    try:
+        cache.reset('eviction_policy', 'retain-test')
+        cache.reset('cull_limit', 0)
+        for key in range(5):
+            cache.set(key, key)
+        assert cache.retain(0)
+
+        with mock.patch.object(cache, 'volume', lambda: int(1e12)):
+            assert cache.cull() == 4
+
+        assert cache[0] == 0
+        assert len(cache) == 1
+    finally:
+        del dc.EVICTION_POLICY['retain-test']
+
+
 def test_add(cache):
     assert cache.add(1, 1)
     assert cache.get(1) == 1

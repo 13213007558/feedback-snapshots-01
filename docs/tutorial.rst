@@ -286,6 +286,25 @@ Some users may defer all culling to a cron-like process by setting the
 :meth:`cull <diskache.Cache.cull>` will work regardless of the :ref:`cull_limit
 <tutorial-settings>`.
 
+.. _tutorial-retention:
+
+Compliance investigations may require keeping selected items while normal
+eviction continues for everything else. Call :meth:`retain
+<diskcache.Cache.retain>` with a key and a number of seconds to place a
+retention hold on that item. Passing no duration retains the item indefinitely
+until :meth:`release <diskcache.Cache.release>` is called. Retained items are
+skipped by :meth:`expire <diskcache.Cache.expire>`, :meth:`evict
+<diskcache.Cache.evict>`, :meth:`cull <diskcache.Cache.cull>`, and the
+automatic culling performed during writes, but they still count toward the
+cache volume.
+
+Re-calling :meth:`retain <diskcache.Cache.retain>` renews the hold, and each
+cleanup pass evaluates the retention deadline that is in effect when the pass
+runs. A hold that lapsed before the pass offers no protection; renew it first
+to keep the item. Once the hold lapses or is released, the item is eligible
+for eviction again. :meth:`retained_count <diskcache.Cache.retained_count>`
+reports how many items a shard currently protects.
+
 :meth:`Clear <diskcache.Cache.clear>` simply removes all items from the cache.
 
     >>> cache.clear() > 0
@@ -437,6 +456,23 @@ divided by the number of shards. In the example above, the default total size
 is one gigabyte and there are four shards so each cache shard has a size limit
 of 256 megabytes. Items that are larger than the size limit are immediately
 culled.
+
+Per-shard disposal results are available from :meth:`expire_shards
+<diskcache.FanoutCache.expire_shards>`, :meth:`evict_shards
+<diskcache.FanoutCache.evict_shards>`, and :meth:`cull_shards
+<diskcache.FanoutCache.cull_shards>`. Each returns a list of
+:data:`ShardReport <diskcache.fanout.ShardReport>` tuples describing the shard
+index, status, number of items removed, and number of items protected by an
+active retention hold. A ``'done'`` shard was processed in this pass and a
+``'busy'`` shard could not be written and is left for a later call.
+
+A busy shard does not block the others. Call the same method again to resume:
+shards already reported as ``'done'`` are reported back as ``'skipped'``
+instead of being cleaned a second time, so records written to them after they
+finished are left alone. Each resumed shard re-evaluates its retention holds
+using the deadline currently in effect. When every shard is done the pass is
+cleared and the next call starts a fresh one. Pass ``resume=False`` to force a
+fresh pass immediately.
 
 Caches have an additional feature: :meth:`memoizing
 <diskcache.FanoutCache.memoize>` decorator. The decorator wraps a callable and

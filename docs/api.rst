@@ -106,6 +106,23 @@ Read the :ref:`Settings tutorial <tutorial-settings>` for details.
    * `least-frequently-used` - evict least frequently used keys first.
    * `none` - never evict keys.
 
+.. data:: diskcache.RETAIN_FOREVER
+
+   Sentinel retention deadline used by :meth:`Cache.retain
+   <diskcache.Cache.retain>` when an item is held indefinitely.
+
+.. data:: diskcache.ShardReport
+
+   Tuple describing the disposition of one shard during
+   :meth:`FanoutCache.evict_shards <diskcache.FanoutCache.evict_shards>`,
+   :meth:`FanoutCache.expire_shards <diskcache.FanoutCache.expire_shards>`, or
+   :meth:`FanoutCache.cull_shards <diskcache.FanoutCache.cull_shards>`.
+
+   * `shard` - shard index.
+   * `status` - ``'done'``, ``'busy'``, or ``'skipped'``.
+   * `removed` - count of items removed during the call.
+   * `retained` - count of items protected by an active retention hold.
+
 Disk
 ----
 

@@ -14,10 +14,11 @@ from .core import (
     Disk,
     EmptyDirWarning,
     JSONDisk,
+    RETAIN_FOREVER,
     Timeout,
     UnknownFileWarning,
 )
-from .fanout import FanoutCache
+from .fanout import FanoutCache, ShardReport
 from .persistent import Deque, Index
 from .recipes import (
     Averager,
@@ -42,6 +43,8 @@ __all__ = [
     'FanoutCache',
     'Index',
     'JSONDisk',
+    'RETAIN_FOREVER',
+    'ShardReport',
     'Lock',
     'RLock',
     'Timeout',

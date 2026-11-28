@@ -1,5 +1,6 @@
 """Fanout cache automatically shards keys and values."""
 
+import collections as co
 import contextlib as cl
 import functools
 import itertools as it
@@ -11,6 +12,23 @@ import time
 
 from .core import DEFAULT_SETTINGS, ENOVAL, Cache, Disk, Timeout
 from .persistent import Deque, Index
+
+
+ShardReport = co.namedtuple(
+    'ShardReport', ('shard', 'status', 'removed', 'retained')
+)
+"""Disposition of a single shard during cleanup or culling.
+
+:param int shard: shard index
+:param str status: ``'done'``, ``'busy'``, or ``'skipped'``
+:param int removed: count of items removed during this pass
+:param int retained: count of items protected by an active retention hold
+
+A ``'done'`` shard was processed during this pass. A ``'busy'`` shard could
+not be written and is left for a later attempt. A ``'skipped'`` shard was
+already completed by an earlier pass of the same operation.
+
+"""
 
 
 class FanoutCache:
@@ -54,6 +72,7 @@ class FanoutCache:
         self._caches = {}
         self._deques = {}
         self._indexes = {}
+        self._resume = {}
 
     @property
     def directory(self):
@@ -155,6 +174,51 @@ class FanoutCache:
         shard = self._shards[index]
         try:
             return shard.touch(key, expire, retry)
+        except Timeout:
+            return False
+
+    def retain(self, key, seconds=None, retry=False):
+        """Mark `key` as retained for a compliance hold.
+
+        Retained items are protected from expiry, tag eviction, and size-based
+        culling until the hold lapses. Pass ``None`` or ``float('inf')`` to
+        retain the item indefinitely.
+
+        Calling `retain` again renews the hold. Cleanup passes use the hold
+        that is in effect at the time they run.
+
+        If database timeout occurs then fails silently unless `retry` is set to
+        `True` (default `False`).
+
+        :param key: key for item
+        :param float seconds: seconds to keep the item (default None,
+            retained indefinitely)
+        :param bool retry: retry if database timeout occurs (default False)
+        :return: True if key was retained
+
+        """
+        index = self._hash(key) % self._count
+        shard = self._shards[index]
+        try:
+            return shard.retain(key, seconds, retry)
+        except Timeout:
+            return False
+
+    def release(self, key, retry=False):
+        """Remove the retention hold from `key`.
+
+        If database timeout occurs then fails silently unless `retry` is set to
+        `True` (default `False`).
+
+        :param key: key for item
+        :param bool retry: retry if database timeout occurs (default False)
+        :return: True if key was found and released
+
+        """
+        index = self._hash(key) % self._count
+        shard = self._shards[index]
+        try:
+            return shard.release(key, retry)
         except Timeout:
             return False
 
@@ -420,6 +484,30 @@ class FanoutCache:
         """
         return self._remove('expire', args=(time.time(),), retry=retry)
 
+    def expire_shards(self, retry=False, resume=True):
+        """Remove expired items and report the disposition of every shard.
+
+        Each shard is processed independently. A shard whose database is
+        temporarily unavailable is reported as ``'busy'`` and left for a later
+        call. Retrying the same operation skips shards already reported as
+        ``'done'`` so their later writes are not cleaned up by the retry. Once
+        every shard is done the resume state is cleared, and the next call
+        starts a fresh pass.
+
+        Retention holds are evaluated when each shard is processed, so a
+        resumed pass uses the hold currently in effect.
+
+        :param bool retry: retry within a shard if its database times out
+            (default False)
+        :param bool resume: continue the previous pass instead of starting a
+            fresh one (default True)
+        :return: list of :data:`ShardReport` values, one per shard
+
+        """
+        return self._remove_report(
+            'expire', retry=retry, retained='expired', resume=resume
+        )
+
     def create_tag_index(self):
         """Create tag index on cache database.
 
@@ -453,6 +541,31 @@ class FanoutCache:
         """
         return self._remove('evict', args=(tag,), retry=retry)
 
+    def evict_shards(self, tag, retry=False, resume=True):
+        """Tag-evict items and report the disposition of every shard.
+
+        Items protected by an active retention hold are counted as retained
+        instead of removed. A shard whose database is temporarily unavailable
+        is reported as ``'busy'`` and left for a later call. Retrying the same
+        tag skips shards already reported as ``'done'``, so a retry does not
+        evict rows written to those shards after they finished.
+
+        Retention holds are evaluated when each shard is processed, so a
+        resumed pass uses the hold currently in effect.
+
+        :param str tag: tag identifying items
+        :param bool retry: retry within a shard if its database times out
+            (default False)
+        :param bool resume: continue the previous pass for this tag instead of
+            starting a fresh one (default True)
+        :return: list of :data:`ShardReport` values, one per shard
+
+        """
+        return self._remove_report(
+            'evict', args=(tag,), retry=retry,
+            retained='tag', resume=resume, key=(tag,),
+        )
+
     def cull(self, retry=False):
         """Cull items from cache until volume is less than size limit.
 
@@ -464,6 +577,28 @@ class FanoutCache:
 
         """
         return self._remove('cull', retry=retry)
+
+    def cull_shards(self, retry=False, resume=True):
+        """Cull oversized shards and report the disposition of every shard.
+
+        Items protected by an active retention hold are counted as retained
+        instead of removed. A shard whose database is temporarily unavailable
+        is reported as ``'busy'`` and left for a later call. Retrying skips
+        shards already reported as ``'done'``.
+
+        Retention holds are evaluated when each shard is processed, so a
+        resumed pass uses the hold currently in effect.
+
+        :param bool retry: retry within a shard if its database times out
+            (default False)
+        :param bool resume: continue the previous pass instead of starting a
+            fresh one (default True)
+        :return: list of :data:`ShardReport` values, one per shard
+
+        """
+        return self._remove_report(
+            'cull', retry=retry, retained='all', resume=resume
+        )
 
     def clear(self, retry=False):
         """Remove all items from cache.
@@ -490,6 +625,61 @@ class FanoutCache:
                 else:
                     break
         return total
+
+    def _remove_report(
+        self, name, args=(), retry=False, retained=None, resume=True,
+        key=(),
+    ):
+        state_key = (name,) + tuple(key)
+        completed = set(self._resume.get(state_key, ())) if resume else set()
+
+        if len(completed) > self._count:
+            completed = set()
+
+        reports = []
+
+        for index, shard in enumerate(self._shards):
+            held = self._retained_count(shard, retained, args)
+
+            if index in completed:
+                reports.append(ShardReport(index, 'skipped', 0, held))
+                continue
+
+            method = getattr(shard, name)
+
+            try:
+                removed = method(*args, retry=retry)
+            except Timeout as timeout:
+                removed = timeout.args[0]
+                status = 'busy'
+            else:
+                status = 'done'
+                completed.add(index)
+
+            reports.append(ShardReport(index, status, removed, held))
+
+        if len(completed) == self._count:
+            self._resume.pop(state_key, None)
+        elif completed:
+            self._resume[state_key] = completed
+        else:
+            self._resume.pop(state_key, None)
+
+        return reports
+
+    @staticmethod
+    def _retained_count(shard, scope, args):
+        if scope is None:
+            return 0
+
+        try:
+            if scope == 'tag':
+                return shard.retained_count(args[0])
+            if scope == 'expired':
+                return shard.retained_count(expired=True)
+            return shard.retained_count()
+        except (Timeout, sqlite3.OperationalError):
+            return 0
 
     def stats(self, enable=True, reset=False):
         """Return cache statistics hits and misses.
@@ -519,6 +709,7 @@ class FanoutCache:
         self._caches.clear()
         self._deques.clear()
         self._indexes.clear()
+        self._resume.clear()
 
     def __enter__(self):
         return self
