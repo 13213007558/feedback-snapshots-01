@@ -9,6 +9,7 @@ import pickle
 import shelve
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
+from enum import Enum, auto
 from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -590,6 +591,42 @@ class NodeManagementService:
         self._add_node_attr(node_attributes, nodedata, "Value", add_timestamps=add_timestamps)
 
 
+class MethodBindingKind(Enum):
+    Instance = auto()
+    Inherited = auto()
+
+
+class MethodAuthorization:
+    """
+    Per-method authorization decision, evaluated against the address space and session
+    user at the moment the callback is about to run.
+    """
+
+    def __init__(
+        self,
+        status_code: ua.StatusCode,
+        binding_kind: MethodBindingKind | None = None,
+        callback: "Callable[..., Any] | None" = None,
+        binding_nodeid: ua.NodeId | None = None,
+        type_nodeids: "list[ua.NodeId] | None" = None,
+        executable: bool | None = None,
+        user_executable: bool | None = None,
+        user: "User | None" = None,
+    ) -> None:
+        self.status_code = status_code
+        self.binding_kind = binding_kind
+        self.callback = callback
+        self.binding_nodeid = binding_nodeid
+        self.type_nodeids: list[ua.NodeId] = type_nodeids or []
+        self.executable = executable
+        self.user_executable = user_executable
+        self.user = user
+
+    @property
+    def allowed(self) -> bool:
+        return self.status_code.is_good()
+
+
 class MethodService:
     """
     This class implements the method service set defined in the opc ua standard.
@@ -604,41 +641,176 @@ class MethodService:
     def stop(self) -> None:
         self._pool.shutdown()
 
-    async def call(self, methods: list[ua.CallMethodRequest]) -> list[ua.CallMethodResult]:
-        results = []
+    async def call(self, methods: list[ua.CallMethodRequest], user: "User | None" = None) -> list[ua.CallMethodResult]:
+        if user is None:
+            user = User()
+        results: list[ua.CallMethodResult] = []
         for method in methods:
-            res = await self._call(method)
-            results.append(res)
+            results.append(await self._call(method, user))
         return results
 
-    async def _call(self, method: ua.CallMethodRequest) -> ua.CallMethodResult:
+    async def _call(self, method: ua.CallMethodRequest, user: "User") -> ua.CallMethodResult:
         self.logger.info("Calling: %s", method)
         res = ua.CallMethodResult()
-        if method.ObjectId not in self._aspace or method.MethodId not in self._aspace:
-            res.StatusCode = ua.StatusCode(ua.StatusCodes.BadNodeIdInvalid)
+        if method.InputArguments is None:
+            # An array value can also be None
+            method.InputArguments = []
+        authorization = self.authorize(method, user)
+        if not authorization.allowed:
+            res.StatusCode = authorization.status_code
+            return res
+        try:
+            result = await self._run_method(authorization.callback, method.ObjectId, *method.InputArguments)
+        except Exception:
+            self.logger.exception("Error executing method call %s, an exception was raised: ", method)
+            res.StatusCode = ua.StatusCode(ua.StatusCodes.BadUnexpectedError)
         else:
-            node = self._aspace[method.MethodId]
-            if node.call is None:
-                res.StatusCode = ua.StatusCode(ua.StatusCodes.BadNothingToDo)
+            if isinstance(result, ua.CallMethodResult):
+                res = result
+            elif isinstance(result, ua.StatusCode):
+                res.StatusCode = result
             else:
-                try:
-                    if method.InputArguments is None:
-                        # An array value can also be None
-                        method.InputArguments = []
-                    result = await self._run_method(node.call, method.ObjectId, *method.InputArguments)
-                except Exception:
-                    self.logger.exception("Error executing method call %s, an exception was raised: ", method)
-                    res.StatusCode = ua.StatusCode(ua.StatusCodes.BadUnexpectedError)
-                else:
-                    if isinstance(result, ua.CallMethodResult):
-                        res = result
-                    elif isinstance(result, ua.StatusCode):
-                        res.StatusCode = result
-                    else:
-                        res.OutputArguments = result
-                    while len(res.InputArgumentResults) < len(method.InputArguments):
-                        res.InputArgumentResults.append(ua.StatusCode())
+                res.OutputArguments = result
+            while len(res.InputArgumentResults) < len(method.InputArguments):
+                res.InputArgumentResults.append(ua.StatusCode())
         return res
+
+    def authorize(self, method: ua.CallMethodRequest, user: "User") -> MethodAuthorization:
+        object_node = self._aspace.get(method.ObjectId)
+        method_node = self._aspace.get(method.MethodId)
+        if object_node is None or method_node is None:
+            return MethodAuthorization(ua.StatusCode(ua.StatusCodes.BadNodeIdInvalid), user=user)
+
+        nodeclass = self._read_nodeclass(method.MethodId)
+        if nodeclass != ua.NodeClass.Method:
+            return MethodAuthorization(ua.StatusCode(ua.StatusCodes.BadMethodInvalid), user=user)
+
+        executable = self._read_boolean_attribute(method.MethodId, ua.AttributeIds.Executable)
+        if executable is None:
+            return MethodAuthorization(ua.StatusCode(ua.StatusCodes.BadMethodInvalid), user=user)
+        if not executable:
+            return MethodAuthorization(ua.StatusCode(ua.StatusCodes.BadNotExecutable), executable=executable, user=user)
+
+        user_executable: bool | None = None
+        if user.role in (UserRole.User, UserRole.Anonymous):
+            user_executable = self._read_boolean_attribute(method.MethodId, ua.AttributeIds.UserExecutable)
+            if user_executable is None:
+                return MethodAuthorization(
+                    ua.StatusCode(ua.StatusCodes.BadMethodInvalid),
+                    executable=executable,
+                    user=user,
+                )
+            if not user_executable:
+                return MethodAuthorization(
+                    ua.StatusCode(ua.StatusCodes.BadUserAccessDenied),
+                    executable=executable,
+                    user_executable=user_executable,
+                    user=user,
+                )
+
+        type_chain = self._object_type_chain(object_node)
+        binding = self._resolve_binding(method, method_node, type_chain)
+        if binding is None:
+            return MethodAuthorization(
+                ua.StatusCode(ua.StatusCodes.BadMethodInvalid),
+                type_nodeids=type_chain,
+                executable=executable,
+                user_executable=user_executable,
+                user=user,
+            )
+        binding_kind, binding_nodeid, callback = binding
+        if callback is None:
+            return MethodAuthorization(
+                ua.StatusCode(ua.StatusCodes.BadNothingToDo),
+                binding_kind=binding_kind,
+                binding_nodeid=binding_nodeid,
+                type_nodeids=type_chain,
+                executable=executable,
+                user_executable=user_executable,
+                user=user,
+            )
+        return MethodAuthorization(
+            ua.StatusCode(),
+            binding_kind=binding_kind,
+            callback=callback,
+            binding_nodeid=binding_nodeid,
+            type_nodeids=type_chain,
+            executable=executable,
+            user_executable=user_executable,
+            user=user,
+        )
+
+    def _resolve_binding(
+        self,
+        method: ua.CallMethodRequest,
+        method_node: NodeData,
+        type_chain: list[ua.NodeId],
+    ) -> tuple[MethodBindingKind, ua.NodeId, "Callable[..., Any] | None"] | None:
+        if method_node.call is not None:
+            return MethodBindingKind.Instance, method.MethodId, method_node.call
+
+        browsename = self._read_browsename(method.MethodId)
+        if browsename is None:
+            return None
+
+        for type_nodeid in type_chain:
+            type_node = self._aspace.get(type_nodeid)
+            if type_node is None:
+                continue
+            for ref in type_node.references:
+                if not ref.IsForward or ref.ReferenceTypeId != ua.NodeId(ua.ObjectIds.HasComponent):
+                    continue
+                candidate = self._aspace.get(ref.NodeId)
+                if candidate is None or self._read_nodeclass(ref.NodeId) != ua.NodeClass.Method:
+                    continue
+                candidate_browsename = self._read_browsename(ref.NodeId)
+                if candidate_browsename != browsename:
+                    continue
+                return MethodBindingKind.Inherited, ref.NodeId, candidate.call
+        return None
+
+    def _object_type_chain(self, object_node: NodeData) -> list[ua.NodeId]:
+        chain: list[ua.NodeId] = []
+        visited: set[ua.NodeId] = set()
+        current = self._type_definition(object_node)
+        while current is not None and current not in visited:
+            visited.add(current)
+            chain.append(current)
+            current_node = self._aspace.get(current)
+            if current_node is None:
+                break
+            next_nodeid: ua.NodeId | None = None
+            for ref in current_node.references:
+                if not ref.IsForward and ref.ReferenceTypeId == ua.NodeId(ua.ObjectIds.HasSubtype):
+                    next_nodeid = ref.NodeId
+                    break
+            current = next_nodeid
+        return chain
+
+    def _type_definition(self, node: NodeData) -> "ua.NodeId | None":
+        for ref in node.references:
+            if ref.IsForward and ref.ReferenceTypeId == ua.NodeId(ua.ObjectIds.HasTypeDefinition):
+                return ref.NodeId
+        return None
+
+    def _read_nodeclass(self, nodeid: ua.NodeId) -> "ua.NodeClass | None":
+        datavalue = self._aspace.read_attribute_value(nodeid, ua.AttributeIds.NodeClass)
+        if datavalue.StatusCode is None or not datavalue.StatusCode.is_good() or datavalue.Value is None:
+            return None
+        return datavalue.Value.Value
+
+    def _read_boolean_attribute(self, nodeid: ua.NodeId, attr: ua.AttributeIds) -> bool | None:
+        datavalue = self._aspace.read_attribute_value(nodeid, attr)
+        if datavalue.StatusCode is None or not datavalue.StatusCode.is_good() or datavalue.Value is None:
+            return None
+        value = datavalue.Value.Value
+        return bool(value) if isinstance(value, bool) else None
+
+    def _read_browsename(self, nodeid: ua.NodeId) -> "ua.QualifiedName | None":
+        datavalue = self._aspace.read_attribute_value(nodeid, ua.AttributeIds.BrowseName)
+        if datavalue.StatusCode is None or not datavalue.StatusCode.is_good() or datavalue.Value is None:
+            return None
+        return datavalue.Value.Value
 
     async def _run_method(self, func: "Callable[..., Any]", parent: ua.NodeId, *args: Any) -> Any:
         if inspect.iscoroutinefunction(func):

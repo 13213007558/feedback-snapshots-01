@@ -275,7 +275,8 @@ class InternalSession(AbstractSession):
 
     async def call(self, params: list[ua.CallMethodRequest]) -> list[ua.CallMethodResult]:
         """COROUTINE"""
-        return await self.iserver.method_service.call(params)
+        user = self.user if self.user is not None else User()
+        return await self.iserver.method_service.call(params, user=user)
 
     async def create_subscription(
         self,
