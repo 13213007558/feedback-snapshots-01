@@ -140,6 +140,18 @@ module Grape
         Rack::Response.new(Array.wrap(body), Rack::Utils.status_code(status), headers)
       end
 
+      # A request that ends in an error still has to revoke an authorization it
+      # withdrew before failing, or the browser keeps a cookie the server has
+      # already discarded. The grant it may have written stays behind: its
+      # post-check did not pass. Only the endpoint knows what the request
+      # asked for, and only when the request reached it.
+      def add_revoked_cookies(headers)
+        endpoint = env[Grape::Env::API_ENDPOINT]
+        return headers unless endpoint.respond_to?(:append_revoked_cookies)
+
+        endpoint.append_revoked_cookies(headers)
+      end
+
       # Escaping must key off the media type only, case-insensitively. Comparing
       # the raw header against 'text/html' would let a parameterized value such
       # as 'text/html; charset=utf-8' (or a differently-cased 'Text/HTML', which
@@ -228,7 +240,7 @@ module Grape
       # +Grape.config.raise_rendering_errors+ opts back out, for an application
       # that would rather have the exception propagate as it did before.
       def render_response(payload)
-        rack_response(payload.status, payload.headers, format_message(payload))
+        rack_response(payload.status, add_revoked_cookies(payload.headers), format_message(payload))
       rescue StandardError => e
         raise if Grape.config.raise_rendering_errors
 
@@ -254,7 +266,7 @@ module Grape
       # this path cannot recurse.
       def render_failsafe_response
         headers = { Rack::CONTENT_TYPE => error_content_type }
-        rack_response(FAILSAFE_STATUS, headers, format_message(failsafe_payload(headers)))
+        rack_response(FAILSAFE_STATUS, add_revoked_cookies(headers), format_message(failsafe_payload(headers)))
       rescue StandardError
         rack_response(FAILSAFE_STATUS, { Rack::CONTENT_TYPE => FAILSAFE_CONTENT_TYPE }, FAILSAFE_MESSAGE)
       end
@@ -380,7 +392,7 @@ module Grape
         end
 
         return error_response(response) if error?(response)
-        return response if response.is_a?(Rack::Response)
+        return response.tap { |res| add_revoked_cookies(res.headers) } if response.is_a?(Rack::Response)
 
         run_rescue_handler(method(:default_rescue_handler), Grape::Exceptions::InvalidResponse.new, endpoint)
       end
@@ -447,7 +459,7 @@ module Grape
         error = Grape::Exceptions::ErrorResponse.new(
           status:, message:, headers: merged_headers, backtrace:, original_exception:
         )
-        rack_response(status, merged_headers, format_message(error))
+        rack_response(status, add_revoked_cookies(merged_headers), format_message(error))
       end
 
       def error?(response)

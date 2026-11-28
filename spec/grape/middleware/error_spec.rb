@@ -159,6 +159,64 @@ describe Grape::Middleware::Error do
     end
   end
 
+  context 'when the endpoint revoked cookies before the request failed' do
+    def rotate_request
+      set_cookie ['identity=old']
+      get '/revoke'
+    end
+
+    def revocation_jar
+      [{ 'name' => 'identity', 'path' => '/app', 'value' => '', 'max-age' => 0, 'expires' => Time.at(0) }]
+    end
+
+    let(:route) do
+      proc do
+        cookies.delete :identity, path: '/app'
+        cookies[:identity] = { value: 'granted', path: '/app' }
+        raise 'post-check failed'
+      end
+    end
+
+    context 'when the handler calls error!' do
+      let(:app) do
+        handler = route
+        Class.new(Grape::API) do
+          format :txt
+          rescue_from(:all) { |e| error!("caught: #{e.message}", 500) }
+          get('/revoke', &handler)
+        end
+      end
+
+      it 'adds the revocation to the rendered error' do
+        rotate_request
+
+        expect(last_response.status).to eq(500)
+        expect(last_response.body).to include('caught: post-check failed')
+        expect(last_response.cookie_jar).to match_array(revocation_jar)
+      end
+    end
+
+    context 'when the handler answers with a bare Rack::Response' do
+      let(:app) do
+        handler = route
+        Class.new(Grape::API) do
+          format :txt
+          rescue_from(:all) do |e|
+            Rack::Response.new(["handled: #{e.message}"], 503, { 'content-type' => 'text/plain' })
+          end
+          get('/revoke', &handler)
+        end
+      end
+
+      it 'adds the revocation to its headers' do
+        rotate_request
+
+        expect(last_response.status).to eq(503)
+        expect(last_response.cookie_jar).to match_array(revocation_jar)
+      end
+    end
+  end
+
   # One instance of the middleware answers every request, so an error has to
   # be rendered from the env of the request that raised it, even when another
   # request went through while its rescue handler ran.

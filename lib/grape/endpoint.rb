@@ -200,12 +200,36 @@ module Grape
 
           response_object = env.key?(Grape::Env::GRAPE_ALLOWED_METHODS) ? answer_allowed_methods : validate_and_execute(callbacks)
           run_filters callbacks, :after if callbacks
-          build_response_cookies
-          rack_triplet(response_object)
+          response = rack_triplet(response_object)
         ensure
           run_filters callbacks, :finally if callbacks
         end
+        # Flushed after the +finally+ filters: one that raises takes the request
+        # to an error response, which carries the revocations itself and must
+        # not also carry a grant this request never finished granting.
+        build_response_cookies
+        response
       end
+    end
+
+    # Adds the cookies the request deleted to a response built outside the
+    # route's own +header+, such as an error response, and returns the headers
+    # it wrote to. Grants are left out: a request that failed its post-check
+    # must not hand the browser a new authorization, only withdraw the old one.
+    #
+    # Rack::Utils reads and writes Set-Cookie case-sensitively, so a header Hash
+    # that is not a Rack::Headers is replaced by one when there is something to
+    # add: an outer middleware's Set-Cookie may sit under another casing, and
+    # the revocation belongs beside it rather than in a second header.
+    def append_revoked_cookies(headers)
+      return headers unless request&.cookies?
+      return headers unless cookies.revoked?
+
+      headers = Rack::Headers.new.merge!(headers || {}) unless headers.is_a?(Rack::Headers)
+      response_cookies(deleted_only: true) do |name, value|
+        Rack::Utils.set_cookie_header! headers, name, value
+      end
+      headers
     end
 
     protected

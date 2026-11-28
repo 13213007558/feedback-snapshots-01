@@ -2642,6 +2642,21 @@ Specify an optional path.
 cookies.delete :status_count, path: '/'
 ```
 
+Deletions are sent even when the request ends in an error, so a browser does
+not keep a cookie the server has already discarded. A cookie set in a request
+is only sent when that request succeeds: if a filter, validation or post-check
+raises after it was set, the error response carries the deletion without the
+new value. Cookies another Rack middleware adds to a response are left alone.
+
+```ruby
+cookies.delete :session, path: '/'
+cookies[:session] = { value: new_token, path: '/' }
+raise 'new session could not be verified' if post_check_failed?
+
+# POST /session on success:      session=<new_token>; path=/
+# POST /session on an error:     session=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT
+```
+
 ## HTTP Status Code
 
 By default Grape returns a 201 for `POST`-Requests, 204 for `DELETE`-Requests that don't return any content, and 200 status code for all other Requests.

@@ -227,6 +227,94 @@ describe Grape::Endpoint do
         { 'name' => 'delete_this_cookie', 'path' => '/test', 'value' => '', 'max-age' => 0, 'expires' => Time.at(0) }
       )
     end
+
+    context 'when a request rotates an identity cookie and then fails its post-check' do
+      before do
+        subject.rescue_from :all do |e|
+          error! "post-check failed: #{e.message}", 500
+        end
+
+        subject.get('/rotate') do
+          cookies.delete :identity, path: '/app'
+          cookies[:identity] = { value: 'granted-token', path: '/app', httponly: true }
+          raise 'rotated token did not verify' if params[:reject]
+        end
+      end
+
+      def rotate(params = {})
+        set_cookie ['identity=revoked-token', 'other=untouched']
+        get '/rotate', params
+      end
+
+      let(:revocation) do
+        { 'name' => 'identity', 'path' => '/app', 'value' => '', 'max-age' => 0, 'expires' => Time.at(0) }
+      end
+
+      it 'answers the success with the grant, which replaces the revocation in its scope' do
+        rotate
+
+        expect(last_response.status).to eq(200)
+        expect(last_response.cookie_jar).to contain_exactly(
+          { 'name' => 'identity', 'path' => '/app', 'value' => 'granted-token', 'httponly' => true }
+        )
+      end
+
+      it 'revokes the old cookie in the scope it was deleted under when the post-check fails' do
+        rotate reject: true
+
+        expect(last_response.status).to eq(500)
+        expect(last_response.body).to eq('post-check failed: rotated token did not verify')
+        expect(last_response.cookie_jar).to contain_exactly(revocation)
+      end
+
+      context 'when the post-check runs in a finally filter' do
+        before do
+          subject.finally { raise 'commit did not confirm' if params[:reject] }
+        end
+
+        it 'still answers with the revocation alone' do
+          rotate reject: true
+
+          expect(last_response.status).to eq(500)
+          expect(last_response.cookie_jar).to contain_exactly(revocation)
+        end
+      end
+
+      it 'sends no cookie at all when the request only granted one before failing' do
+        subject.get('/grant') do
+          cookies[:fresh] = { value: 'token', path: '/' }
+          raise 'post-check failed'
+        end
+
+        get '/grant'
+
+        expect(last_response.status).to eq(500)
+        expect(last_response.headers['set-cookie']).to be_nil
+      end
+
+      context 'with a Rack middleware wrapping the API' do
+        def app
+          api = subject
+          Class.new do
+            define_method(:call) do |env|
+              status, headers, body = api.call(env)
+              headers = Rack::Headers.new.merge!(headers)
+              Rack::Utils.set_cookie_header!(headers, 'other', value: 'untouched', path: '/')
+              [status, headers, body]
+            end
+          end.new
+        end
+
+        it 'keeps the Set-Cookie it added on an error response' do
+          rotate reject: true
+
+          expect(last_response.cookie_jar).to contain_exactly(
+            { 'name' => 'identity', 'path' => '/app', 'value' => '', 'max-age' => 0, 'expires' => Time.at(0) },
+            { 'name' => 'other', 'path' => '/', 'value' => 'untouched' }
+          )
+        end
+      end
+    end
   end
 
   describe '#params' do
