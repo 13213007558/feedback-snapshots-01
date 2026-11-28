@@ -5,17 +5,20 @@ import codecs
 import contextlib as cl
 import errno
 import functools as ft
+import hashlib
 import io
 import json
 import os
 import os.path as op
 import pickle
 import pickletools
+import shutil
 import sqlite3
 import struct
 import tempfile
 import threading
 import time
+import urllib.parse
 import warnings
 import zlib
 
@@ -382,6 +385,508 @@ class UnknownFileWarning(UserWarning):
 
 class EmptyDirWarning(UserWarning):
     """Warning used by Cache.check for empty directories."""
+
+
+class TakeoverError(Exception):
+    """Base error raised when a takeover cannot be completed."""
+
+
+class TakeoverConflict(TakeoverError):
+    """The target directory already has an owner or a takeover receipt."""
+
+
+class TakeoverCorrupt(TakeoverError):
+    """The target directory does not match the receipt written for it."""
+
+
+class TakeoverBusy(TakeoverError, Timeout):
+    """A takeover could not obtain the writer lock before its timeout.
+
+    Subclasses :exc:`Timeout` so callers that already treat database timeouts
+    as retryable continue to work. The :attr:`report` attribute holds the
+    report describing the blocked attempt.
+    """
+
+    def __init__(self, message='takeover writer lock is busy', report=None):
+        super().__init__(message)
+        self.report = report
+
+
+class TakeoverReport:
+    """Verifiable record of what a takeover copied and which point it reached.
+
+    A takeover copies only rows committed to the source database. The report
+    records the commit point (a digest over every delivered row and the bytes
+    of every referenced value file), the queue boundaries visible in that
+    state, and how many items and files were delivered. An unfinished writer
+    transaction is never part of the commit point, so the same report can be
+    recomputed later from the target directory.
+
+    ``status`` is one of:
+
+    * ``'empty'`` -- the source has no database yet, so there is nothing to
+      take over.
+    * ``'indexed'`` -- the source had no committed queue items. The target is
+      claimed but no queue data is delivered.
+    * ``'adopted'`` -- committed queue items were delivered to the target.
+    * ``'blocked'`` -- an unfinished writer transaction held the source lock
+      past the timeout. Nothing was copied and the source is untouched.
+
+    """
+
+    def __init__(
+        self,
+        status,
+        source,
+        directory,
+        commit_point=None,
+        boundary=None,
+        count=0,
+        files=0,
+        waiting=False,
+    ):
+        self.status = status
+        self.source = source
+        self.directory = directory
+        self.commit_point = commit_point
+        self.boundary = boundary
+        self.count = count
+        self.files = files
+        self.waiting = waiting
+
+    @property
+    def adopted(self):
+        """True when the target directory was claimed by this takeover."""
+        return self.status in ('indexed', 'adopted')
+
+    @property
+    def has_data(self):
+        """True when committed queue items were delivered to the target."""
+        return self.count > 0
+
+    @property
+    def blocked(self):
+        """True when an unfinished writer transaction blocked the move."""
+        return self.status == 'blocked'
+
+    def verify(self, directory=None):
+        """Re-read the target and check it matches this report.
+
+        Recomputes the commit point from the target database and the bytes of
+        every referenced value file. Returns ``True`` when they match.
+
+        :param str directory: target directory (default report directory)
+        :return: True when the target is intact and was delivered as reported
+
+        """
+        directory = self.directory if directory is None else directory
+
+        if not self.adopted or directory is None:
+            return False
+
+        try:
+            con = _open_readonly(op.join(directory, DBNAME))
+        except sqlite3.Error:
+            return False
+
+        try:
+            state = _state_digest(_committed_rows(con), directory)
+        except (sqlite3.Error, OSError):
+            return False
+        finally:
+            con.close()
+
+        return (
+            self.commit_point == state['commit_point']
+            and self.count == state['count']
+            and self.boundary == state['boundary']
+        )
+
+    def __repr__(self):
+        return (
+            'TakeoverReport(status={0!r}, commit_point={1!r},'
+            ' boundary={2!r}, count={3!r})'
+        ).format(self.status, self.commit_point, self.boundary, self.count)
+
+
+def _quote_path(path):
+    return urllib.parse.quote(path.replace(os.sep, '/'))
+
+
+def _open_readonly(filename, timeout=0):
+    """Open `filename` as a read-only SQLite connection."""
+    uri = 'file:%s?mode=ro' % _quote_path(op.abspath(filename))
+    con = sqlite3.connect(uri, uri=True, isolation_level=None, timeout=timeout)
+    con.execute('PRAGMA busy_timeout = %d' % int(timeout * 1000))
+    return con
+
+
+def _committed_rows(con):
+    """Return all committed Cache rows in key order."""
+    return con.execute(
+        'SELECT key, raw, store_time, expire_time, access_time,'
+        ' access_count, tag, size, mode, filename, value'
+        ' FROM Cache ORDER BY key, raw'
+    ).fetchall()
+
+
+def _is_queue_key(key, raw):
+    """Return True for keys used by Deque's push/pull layout."""
+    return (
+        raw == 1
+        and isinstance(key, int)
+        and 0 <= key <= 999999999999999
+    )
+
+
+def _value_bytes(value):
+    """Return stable bytes for a Cache.value column."""
+    if value is None:
+        return b''
+    if isinstance(value, memoryview):
+        return value.tobytes()
+    if isinstance(value, bytes):
+        return value
+    return repr(value).encode('utf-8')
+
+
+def _state_digest(rows, directory):
+    """Hash committed rows and the bytes of every referenced value file."""
+    digest = hashlib.sha256()
+    files = 0
+    boundary = None
+    count = 0
+
+    for row in rows:
+        key, raw, store_time, expire_time, access_time, access_count, tag, \
+            size, mode, filename, value = row
+        digest.update(_value_bytes(key))
+        digest.update(b'\x00')
+        digest.update(str(size).encode('utf-8'))
+        digest.update(b'\x00')
+        digest.update(str(mode).encode('utf-8'))
+        digest.update(b'\x00')
+        if filename is not None:
+            files += 1
+            full_path = op.join(directory, filename)
+            with open(full_path, 'rb') as reader:
+                for block in iter(lambda: reader.read(2**20), b''):
+                    digest.update(block)
+        else:
+            digest.update(_value_bytes(value))
+        digest.update(b'\x01')
+
+        if _is_queue_key(key, raw):
+            count += 1
+            first = key if boundary is None else boundary[0]
+            boundary = (first, key)
+
+    return {
+        'count': count,
+        'boundary': boundary,
+        'files': files,
+        'commit_point': digest.hexdigest(),
+        'rows': len(rows),
+    }
+
+
+def _read_takeover(con):
+    """Return the takeover receipt stored in Settings, if present."""
+    try:
+        row = con.execute(
+            'SELECT value FROM Settings WHERE key = ?', ('takeover_receipt',)
+        ).fetchone()
+    except sqlite3.Error:
+        return None
+
+    if row is None:
+        return None
+
+    try:
+        return json.loads(row[0])
+    except (TypeError, ValueError):
+        return None
+
+
+def _takeover(source, directory, wait=False, timeout=None, claim=True):
+    """Copy the committed state of one cache directory into another.
+
+    The source writer lock is taken with ``BEGIN IMMEDIATE``. While it is
+    held, no other connection can start or finish a write transaction, so the
+    rows and value files read here are exactly the committed state. An
+    unfinished transaction is therefore excluded: the call either stops
+    (``wait`` false) or keeps trying until ``timeout`` (``wait`` true).
+
+    The target gets a receipt in its Settings table recording the commit
+    point, boundary and item count. The target is claimed with an exclusive
+    file so two takeovers cannot both succeed; a leftover claim from a crashed
+    takeover makes later attempts stop rather than overwrite.
+
+    :param str source: source cache directory
+    :param str directory: takeover (target) directory
+    :param bool wait: wait for an unfinished writer transaction (default False)
+    :param float timeout: seconds to wait for the source writer lock
+    :param bool claim: claim the target instead of reading it back
+    :return: :class:`TakeoverReport`
+
+    """
+    source = op.abspath(str(source))
+    directory = op.abspath(str(directory))
+    timeout = 0 if timeout is None else timeout
+
+    if op.exists(op.join(directory, DBNAME)):
+        return _takeover_readback(directory, claim)
+
+    if not op.exists(op.join(source, DBNAME)):
+        return _takeover_empty(source, directory)
+
+    con = _open_takeover_source(source)
+
+    try:
+        if not _acquire_writer(con, wait, timeout):
+            state = _peek_committed(source)
+            report = TakeoverReport(
+                status='blocked',
+                source=source,
+                directory=directory,
+                commit_point=state['commit_point'] if state else None,
+                boundary=state['boundary'] if state else None,
+                count=state['count'] if state else 0,
+                files=state['files'] if state else 0,
+                waiting=wait,
+            )
+            if wait:
+                raise TakeoverBusy(report=report)
+            return report
+
+        rows = _committed_rows(con)
+        state = _state_digest(rows, source)
+        _materialize(directory, source, rows, state)
+    finally:
+        with cl.suppress(sqlite3.Error):
+            con.execute('ROLLBACK')
+        con.close()
+
+    status = 'adopted' if state['count'] else 'indexed'
+    report = TakeoverReport(
+        status=status,
+        source=source,
+        directory=directory,
+        commit_point=state['commit_point'],
+        boundary=state['boundary'],
+        count=state['count'],
+        files=state['files'],
+        waiting=wait,
+    )
+
+    if not report.verify():
+        raise TakeoverCorrupt('target %r does not match the copy' % directory)
+
+    return report
+
+
+def _open_takeover_source(source):
+    """Open a connection used to hold the source writer lock."""
+    con = sqlite3.connect(
+        op.join(source, DBNAME), isolation_level=None, timeout=0
+    )
+    con.execute('PRAGMA busy_timeout = 0')
+    return con
+
+
+def _acquire_writer(con, wait, timeout):
+    """Acquire the source writer lock, optionally waiting up to `timeout`."""
+    deadline = time.time() + timeout
+
+    while True:
+        try:
+            con.execute('BEGIN IMMEDIATE')
+            return True
+        except sqlite3.OperationalError:
+            if not wait or time.time() >= deadline:
+                return False
+            time.sleep(0.01)
+
+
+def _peek_committed(source):
+    """Describe currently committed state without holding a write lock.
+
+    Used only for the ``blocked`` report so callers can see what was readable
+    at the last attempt. Returns None when the database cannot be read.
+
+    """
+    try:
+        con = _open_readonly(op.join(source, DBNAME))
+    except sqlite3.Error:
+        return None
+
+    try:
+        return _state_digest(_committed_rows(con), source)
+    except (sqlite3.Error, OSError):
+        return None
+    finally:
+        con.close()
+
+
+def _takeover_readback(directory, claim):
+    """Read a target directory back for verification."""
+    con = _open_readonly(op.join(directory, DBNAME))
+    try:
+        receipt = _read_takeover(con)
+    finally:
+        con.close()
+
+    if receipt is None:
+        raise TakeoverConflict('target %r is already in use' % directory)
+
+    status = receipt.get('status')
+
+    if status not in ('indexed', 'adopted'):
+        raise TakeoverConflict(
+            'target %r has no completed takeover' % directory
+        )
+
+    boundary = receipt.get('boundary')
+    report = TakeoverReport(
+        status=status,
+        source=receipt.get('source'),
+        directory=directory,
+        commit_point=receipt.get('commit_point'),
+        boundary=tuple(boundary) if boundary else None,
+        count=receipt.get('count') or 0,
+        files=receipt.get('files') or 0,
+    )
+
+    if claim:
+        raise TakeoverConflict('target %r is already taken over' % directory)
+
+    return report
+
+
+def _takeover_empty(source, directory):
+    """Describe a source that has no database directory yet."""
+    return TakeoverReport(status='empty', source=source, directory=directory)
+
+
+def _materialize(directory, source, rows, state):
+    """Build the target database and deliver the committed rows and files."""
+    os.makedirs(directory, 0o755, exist_ok=True)
+    claim_path = op.join(directory, '.takeover-claim')
+
+    try:
+        claim = os.open(
+            claim_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600
+        )
+    except FileExistsError:
+        if _claim_is_stale(claim_path):
+            with cl.suppress(OSError):
+                os.remove(claim_path)
+            return _materialize(directory, source, rows, state)
+        raise TakeoverConflict(
+            'target %r has a pending takeover claim' % directory
+        ) from None
+
+    try:
+        payload = json.dumps({'source': source, 'pid': os.getpid()})
+        os.write(claim, payload.encode('utf-8'))
+        os.close(claim)
+        _write_target(directory, source, rows, state)
+    except BaseException:
+        _discard_target(directory)
+        raise
+    finally:
+        with cl.suppress(OSError):
+            os.remove(claim_path)
+
+
+def _claim_is_stale(claim_path):
+    """Return True when a claim file was left by a process that is gone."""
+    try:
+        with open(claim_path, encoding='utf-8') as reader:
+            info = json.load(reader)
+        pid = info.get('pid')
+    except (OSError, ValueError, AttributeError):
+        return True
+
+    if not isinstance(pid, int):
+        return True
+
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return True
+    except PermissionError:
+        return False
+    except OSError:
+        return True
+
+    return False
+
+
+def _write_target(directory, source, rows, state):
+    """Create a normal cache database and insert the committed rows."""
+    cache = Cache(directory, timeout=0.05, eviction_policy='none')
+    copied = []
+
+    try:
+        for row in rows:
+            filename = row[9]
+            if filename is not None:
+                _copy_value_file(source, directory, filename)
+                copied.append(filename)
+
+        with cache._transact(retry=False) as (sql, _):  # noqa: SLF001
+            for row in rows:
+                sql(
+                    'INSERT OR REPLACE INTO Cache'
+                    ' (key, raw, store_time, expire_time, access_time,'
+                    ' access_count, tag, size, mode, filename, value)'
+                    ' VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                    row,
+                )
+            sql(
+                'INSERT OR REPLACE INTO Settings VALUES (?, ?)',
+                (
+                    'takeover_receipt',
+                    json.dumps(
+                        {
+                            'source': source,
+                            'status': 'adopted'
+                            if state['count']
+                            else 'indexed',
+                            'commit_point': state['commit_point'],
+                            'count': state['count'],
+                            'boundary': list(state['boundary'])
+                            if state['boundary']
+                            else None,
+                            'files': state['files'],
+                        },
+                        sort_keys=True,
+                    ),
+                ),
+            )
+    except BaseException:
+        for filename in copied:
+            with cl.suppress(OSError):
+                os.remove(op.join(directory, filename))
+        raise
+    finally:
+        cache.close()
+
+
+def _copy_value_file(source, directory, filename):
+    """Copy one referenced value file from the source into the target."""
+    src_path = op.join(source, filename)
+    dst_path = op.join(directory, filename)
+    os.makedirs(op.dirname(dst_path), exist_ok=True)
+    shutil.copyfile(src_path, dst_path)
+
+
+def _discard_target(directory):
+    """Remove a partially written target database."""
+    for name in (DBNAME, DBNAME + '-wal', DBNAME + '-shm'):
+        with cl.suppress(OSError):
+            os.remove(op.join(directory, name))
 
 
 def args_to_key(base, args, kwargs, typed, ignore):
@@ -2336,6 +2841,40 @@ class Cache:
         ((page_count,),) = self._sql('PRAGMA page_count').fetchall()
         total_size = self._page_size * page_count + self.reset('size')
         return total_size
+
+    @classmethod
+    def takeover(
+        cls, source, directory, wait=False, timeout=None, claim=True
+    ):
+        """Take over a cache directory from another process.
+
+        Copies the state committed to `source` into `directory`. Only rows
+        committed at the moment the source writer lock is acquired are
+        delivered; an unfinished write transaction is excluded. Returns a
+        :class:`TakeoverReport` recording the commit point, queue boundary and
+        item count, which :meth:`TakeoverReport.verify` can recompute from the
+        target.
+
+        With `wait` false a busy source is not touched and a ``'blocked'``
+        report is returned. With `wait` true the call retries until `timeout`
+        seconds pass, then raises :exc:`TakeoverBusy` carrying the report. A
+        target that already has a receipt is refused with
+        :exc:`TakeoverConflict`; use ``claim=False`` to read it back.
+
+        :param str source: source cache directory
+        :param str directory: takeover (target) directory
+        :param bool wait: wait for an unfinished writer transaction
+            (default False)
+        :param float timeout: seconds to wait for the source writer lock
+        :param bool claim: claim the target instead of reading it back
+        :return: :class:`TakeoverReport`
+        :raises TakeoverConflict: if the target is already owned
+        :raises TakeoverCorrupt: if the target no longer matches its receipt
+
+        """
+        return _takeover(
+            source, directory, wait=wait, timeout=timeout, claim=claim
+        )
 
     def close(self):
         """Close database connection."""

@@ -312,3 +312,139 @@ def test_peek(deque):
     assert len(deque) == 1
     assert deque.peek() == value
     assert len(deque) == 1
+
+
+def test_takeover_committed(tmp_path):
+    source = dc.Deque(directory=str(tmp_path / 'source'))
+    source += ['a', 'b', 'c']
+
+    report = dc.Deque.takeover(str(tmp_path / 'source'), str(tmp_path / 'target'))
+
+    assert report.status == 'adopted'
+    assert report.count == 3
+    assert report.boundary == (500000000000000, 500000000000002)
+    assert report.commit_point is not None
+    assert report.verify()
+
+    target = dc.Deque(directory=str(tmp_path / 'target'))
+    assert list(target) == ['a', 'b', 'c']
+    assert target.takeover_report.commit_point == report.commit_point
+
+
+def test_takeover_blocked_does_not_copy(tmp_path):
+    source = dc.Deque(directory=str(tmp_path / 'source'))
+    source += [1, 2]
+
+    raw = source.cache._con
+    raw.execute('BEGIN IMMEDIATE')
+    try:
+        raw.execute(
+            'INSERT INTO Cache(key, raw, value) VALUES(?, 1, ?)',
+            (500000000000002, 3),
+        )
+        report = dc.Deque.takeover(
+            str(tmp_path / 'source'), str(tmp_path / 'target')
+        )
+        assert report.status == 'blocked'
+        assert report.count == 2
+        assert report.boundary == (500000000000000, 500000000000001)
+        assert not report.waiting
+        assert not (tmp_path / 'target').exists()
+    finally:
+        raw.execute('ROLLBACK')
+        raw.execute('DELETE FROM Cache WHERE key = ?', (500000000000002,))
+
+    assert list(source) == [1, 2]
+
+
+def test_takeover_wait_times_out(tmp_path):
+    source = dc.Deque(directory=str(tmp_path / 'source'))
+    source.append('a')
+
+    raw = source.cache._con
+    raw.execute('BEGIN IMMEDIATE')
+    try:
+        with pytest.raises(dc.TakeoverBusy) as info:
+            dc.Deque.takeover(
+                str(tmp_path / 'source'),
+                str(tmp_path / 'target'),
+                wait=True,
+                timeout=0.05,
+            )
+    finally:
+        raw.execute('ROLLBACK')
+
+    assert info.value.report.status == 'blocked'
+    assert info.value.report.waiting
+    assert not (tmp_path / 'target').exists()
+
+
+def test_takeover_aborted_transaction_is_not_delivered(tmp_path):
+    source = dc.Deque(directory=str(tmp_path / 'source'))
+    source.append('seed')
+    directory = source.directory
+
+    try:
+        with source.cache.transact():
+            source.cache.push('X' * 40_000, retry=True)
+            raise RuntimeError('abort')
+    except RuntimeError:
+        pass
+
+    values = [
+        name
+        for _, _, files in __import__('os').walk(directory)
+        for name in files
+        if name.endswith('.val')
+    ]
+    assert values  # orphaned value file remains after rollback
+
+    report = dc.Deque.takeover(directory, str(tmp_path / 'target'))
+    target = dc.Deque(directory=str(tmp_path / 'target'))
+
+    assert report.status == 'adopted'
+    assert report.count == 1
+    assert report.files == 0
+    assert list(target) == ['seed']
+    assert report.verify()
+
+
+def test_takeover_rejects_second_owner(tmp_path):
+    source = dc.Deque(directory=str(tmp_path / 'source'))
+    source += ['a']
+    target = str(tmp_path / 'target')
+
+    first = dc.Deque.takeover(str(tmp_path / 'source'), target)
+    assert first.status == 'adopted'
+
+    with pytest.raises(dc.TakeoverConflict):
+        dc.Deque.takeover(str(tmp_path / 'source'), target)
+
+    readback = dc.Deque.takeover(
+        str(tmp_path / 'source'), target, claim=False
+    )
+    assert readback.commit_point == first.commit_point
+    assert readback.verify()
+
+
+def test_takeover_indexed_only_has_no_data(tmp_path):
+    source = str(tmp_path / 'source')
+    dc.Cache(source, eviction_policy='none').close()
+
+    report = dc.Deque.takeover(source, str(tmp_path / 'target'))
+
+    assert report.status == 'indexed'
+    assert not report.has_data
+    assert report.adopted
+    assert report.count == 0
+    assert report.boundary is None
+    assert list(dc.Deque(directory=str(tmp_path / 'target'))) == []
+
+
+def test_takeover_empty_source(tmp_path):
+    report = dc.Deque.takeover(
+        str(tmp_path / 'missing'), str(tmp_path / 'target')
+    )
+    assert report.status == 'empty'
+    assert not report.adopted
+    assert report.count == 0

@@ -2,6 +2,7 @@
 """
 
 import operator as op
+import os.path as osp
 from collections import OrderedDict
 from collections.abc import (
     ItemsView,
@@ -13,7 +14,13 @@ from collections.abc import (
 from contextlib import contextmanager
 from shutil import rmtree
 
-from .core import ENOVAL, Cache
+from .core import (
+    ENOVAL,
+    Cache,
+    TakeoverConflict,
+    TakeoverCorrupt,
+    _takeover,
+)
 
 
 def _make_compare(seq_op, doc):
@@ -115,6 +122,86 @@ class Deque(Sequence):
         self._maxlen = float('inf') if maxlen is None else maxlen
         self._extend(iterable)
         return self
+
+    @classmethod
+    def takeover(
+        cls, source, directory, wait=False, timeout=None, claim=True
+    ):
+        """Take over a persistent deque directory from another owner.
+
+        Copies the state committed to `source` into `directory` and returns a
+        :class:`TakeoverReport` describing exactly what was delivered. Only
+        rows committed at the moment the source writer lock was acquired are
+        copied; a writer transaction that has not ended is excluded.
+
+        When the source writer lock is held and `wait` is false, the call
+        stops without touching either directory and returns a report with
+        status ``'blocked'``. With `wait` true it retries until `timeout`
+        seconds pass. The report's ``commit_point`` is a digest over the
+        delivered rows and value files, so it can be recomputed later from
+        the new directory with :meth:`TakeoverReport.verify`.
+
+        A directory that already holds a takeover receipt is refused unless
+        `claim` is false, in which case the existing receipt is read back and
+        verified.
+
+        >>> source = Deque([1, 2, 3])
+        >>> report = Deque.takeover(source.directory, source.directory + '-2')
+        >>> report.status
+        'adopted'
+        >>> list(Deque(directory=source.directory + '-2'))
+        [1, 2, 3]
+
+        :param str source: source deque directory
+        :param str directory: destination directory for the new deque
+        :param bool wait: wait for an unfinished write transaction
+            (default False)
+        :param float timeout: seconds to wait for the source writer lock
+        :param bool claim: claim the destination instead of reading it back
+        :return: :class:`TakeoverReport`
+        :raises TakeoverConflict: if the destination is already owned
+        :raises TakeoverCorrupt: if the destination no longer matches its
+            receipt
+
+        """
+        return _takeover(
+            source, directory, wait=wait, timeout=timeout, claim=claim
+        )
+
+    def take_over(
+        self, directory, wait=False, timeout=None, claim=True
+    ):
+        """Take over this deque's committed state into `directory`.
+
+        Convenience wrapper around :meth:`Deque.takeover` using this deque's
+        directory as the source.
+
+        :param str directory: destination directory for the new deque
+        :param bool wait: wait for an unfinished write transaction
+            (default False)
+        :param float timeout: seconds to wait for the source writer lock
+        :param bool claim: claim the destination instead of reading it back
+        :return: :class:`TakeoverReport`
+
+        """
+        return _takeover(
+            self.directory,
+            directory,
+            wait=wait,
+            timeout=timeout,
+            claim=claim,
+        )
+
+    @property
+    def takeover_report(self):
+        """Report for this deque's directory, or None if never taken over."""
+        if not osp.isdir(self.directory):
+            return None
+
+        try:
+            return _takeover(self.directory, self.directory, claim=False)
+        except (TakeoverConflict, TakeoverCorrupt, OSError):
+            return None
 
     @property
     def cache(self):

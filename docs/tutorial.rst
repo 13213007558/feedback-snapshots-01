@@ -663,6 +663,54 @@ transaction support may be requested.
 The cache shard exists in a subdirectory of the fanout-cache with the given
 name.
 
+.. _tutorial-takeover:
+
+Takeover
+--------
+
+An operator that inspects a machine may take over a persistent
+:class:`.Deque` directory even while another process still holds old cache
+references. :meth:`Deque.takeover <diskcache.Deque.takeover>` copies only the
+state committed to the source and returns a :class:`.TakeoverReport` that
+states exactly which point it reached::
+
+    >>> import tempfile
+    >>> from diskcache import Deque
+    >>> source = Deque(['a', 'b', 'c'])
+    >>> target = tempfile.mkdtemp()
+    >>> report = Deque.takeover(source.directory, target)
+    >>> report.status
+    'adopted'
+    >>> report.count
+    3
+    >>> report.boundary
+    (500000000000000, 500000000000002)
+    >>> report.verify()
+    True
+
+The report's ``commit_point`` is a digest over every delivered row and the
+bytes of every referenced value file. It is computed from the source writer
+lock, which excludes any write transaction that has not ended. Recomputing it
+from the target directory therefore proves that the copied boundary is the one
+the operator observed, and :meth:`TakeoverReport.verify
+<diskcache.TakeoverReport.verify>` does exactly that.
+
+Unfinished transactions are handled explicitly. When a writer holds the source
+lock, the default call stops without touching either directory and returns a
+``'blocked'`` report. Passing ``wait=True`` retries until ``timeout`` seconds
+pass, then raises :exc:`.TakeoverBusy` carrying the last report::
+
+    >>> Deque.takeover(
+    ...     source.directory, tempfile.mkdtemp(), wait=True, timeout=1
+    ... )                                             # doctest: +SKIP
+
+A target that already carries a takeover receipt is refused with
+:exc:`.TakeoverConflict`, so two inspections cannot both believe they own the
+directory. Re-reading an existing target with ``claim=False`` returns the
+original report and verifies it. A directory that only holds schema and no
+committed items is reported as ``'indexed'`` and has ``count == 0``; it is
+distinct from an ``'adopted'`` target that actually delivered queue data.
+
 .. _tutorial-recipes:
 
 Recipes
