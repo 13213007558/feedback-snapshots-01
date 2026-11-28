@@ -7,9 +7,48 @@ from ._json import _CompactJSON
 from .encoding import base64_decode
 from .encoding import base64_encode
 from .exc import BadPayload
+from .exc import PayloadTooLarge
 from .serializer import _PDataSerializer
 from .serializer import Serializer
 from .timed import TimedSerializer
+
+
+def _bounded_decompress(data: bytes, max_size: int | None) -> bytes:
+    """Decompress zlib ``data`` without ever buffering more than
+    ``max_size`` bytes of output. When a limit is configured and the
+    decompressed body would exceed it, :class:`.PayloadTooLarge` is
+    raised as soon as the limit is crossed, so a compression bomb can
+    never force the full expanded body into memory.
+    """
+    if max_size is None:
+        return zlib.decompress(data)
+
+    decompressor = zlib.decompressobj()
+    # Ask for one byte beyond the budget; any returned data past the
+    # budget proves the body is too large without materializing it all.
+    output = decompressor.decompress(data, max_size + 1)
+
+    if len(output) > max_size:
+        raise PayloadTooLarge(
+            f"Decompressed payload length exceeds the maximum"
+            f" {max_size} bytes.",
+            actual_size=len(output),
+            max_size=max_size,
+        )
+
+    # There may still be buffered output even when the first call fit.
+    if not decompressor.eof:
+        output += decompressor.flush()
+
+        if len(output) > max_size:
+            raise PayloadTooLarge(
+                f"Decompressed payload length exceeds the maximum"
+                f" {max_size} bytes.",
+                actual_size=len(output),
+                max_size=max_size,
+            )
+
+    return output
 
 
 class URLSafeSerializerMixin(Serializer[str]):
@@ -43,7 +82,9 @@ class URLSafeSerializerMixin(Serializer[str]):
 
         if decompress:
             try:
-                json = zlib.decompress(json)
+                json = _bounded_decompress(json, self.max_payload_size)
+            except PayloadTooLarge:
+                raise
             except Exception as e:
                 raise BadPayload(
                     "Could not zlib decompress the payload before decoding the payload",

@@ -10,6 +10,7 @@ from .encoding import base64_decode
 from .encoding import base64_encode
 from .encoding import want_bytes
 from .exc import BadSignature
+from .exc import SignatureTooLarge
 
 
 class SigningAlgorithm:
@@ -98,6 +99,15 @@ class Signer:
     :param algorithm: A :class:`SigningAlgorithm` instance to use
         instead of building a default :class:`HMACAlgorithm` with the
         ``digest_method``.
+    :param max_token_size: The maximum size in bytes of a signed value
+        passed to :meth:`unsign`. This is the authentication-stage
+        resource budget; values larger than it raise
+        :exc:`.SignatureTooLarge` before the signature is verified.
+        ``None`` (the default) applies no limit. The rejected value is
+        never retained on the exception.
+
+    .. versionchanged:: 2.3.0
+        Added the ``max_token_size`` parameter.
 
     .. versionchanged:: 2.0
         Added support for key rotation by passing a list to
@@ -134,6 +144,7 @@ class Signer:
         key_derivation: str | None = None,
         digest_method: t.Any | None = None,
         algorithm: SigningAlgorithm | None = None,
+        max_token_size: int | None = None,
     ):
         #: The list of secret keys to try for verifying signatures, from
         #: oldest to newest. The newest (last) key is used for signing.
@@ -171,6 +182,11 @@ class Signer:
             algorithm = HMACAlgorithm(self.digest_method)
 
         self.algorithm: SigningAlgorithm = algorithm
+
+        #: The authentication-stage resource budget. The maximum size
+        #: in bytes of a signed value passed to :meth:`unsign`, or
+        #: ``None`` if no limit is configured.
+        self.max_token_size: int | None = max_token_size
 
     @property
     def secret_key(self) -> bytes:
@@ -244,6 +260,19 @@ class Signer:
     def unsign(self, signed_value: str | bytes) -> bytes:
         """Unsigns the given string."""
         signed_value = want_bytes(signed_value)
+
+        if (
+            self.max_token_size is not None
+            and len(signed_value) > self.max_token_size
+        ):
+            # Do not attach the value to the exception so an oversized
+            # token is never retained by the caller.
+            raise SignatureTooLarge(
+                f"Signed value length {len(signed_value)} is greater than the"
+                f" maximum {self.max_token_size} bytes.",
+                actual_size=len(signed_value),
+                max_size=self.max_token_size,
+            )
 
         if self.sep not in signed_value:
             raise BadSignature(f"No {self.sep!r} found in value")

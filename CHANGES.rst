@@ -5,6 +5,13 @@ Unreleased
 
 -   Drop support for Python 3.8 and 3.9.
 -   Remove previously deprecated code.
+-   Add separate authentication and body recovery resource budgets.
+    ``Serializer`` (and the URL-safe and timed subclasses) accepts
+    ``max_token_size`` and ``max_payload_size``. The signer rejects an
+    oversized token with ``SignatureTooLarge`` before verifying the
+    signature, and payload recovery (including bounded zlib
+    decompression) rejects an oversized body with ``PayloadTooLarge``.
+    Neither exception retains the rejected data.
 
 
 Version 2.2.0

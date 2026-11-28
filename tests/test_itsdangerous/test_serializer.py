@@ -12,6 +12,8 @@ import pytest
 
 from itsdangerous.exc import BadPayload
 from itsdangerous.exc import BadSignature
+from itsdangerous.exc import PayloadTooLarge
+from itsdangerous.exc import SignatureTooLarge
 from itsdangerous.serializer import Serializer
 from itsdangerous.signer import _lazy_sha1
 from itsdangerous.signer import Signer
@@ -86,6 +88,66 @@ class TestSerializer:
             serializer.loads(bad)
 
         assert exc_info.value.original_error is not None
+
+    def test_max_payload_size_accepts_value_within_budget(
+        self, serializer_factory, value: Any
+    ):
+        serializer = serializer_factory(max_payload_size=10_000)
+        signed = serializer.dumps(value)
+        assert serializer.loads(signed) == value
+        assert serializer.max_payload_size == 10_000
+
+    def test_max_payload_size_rejects_oversized_body(self, serializer_factory):
+        serializer = serializer_factory(max_payload_size=32)
+        signed = serializer.dumps({"blob": "A" * 1000})
+
+        with pytest.raises(PayloadTooLarge) as exc_info:
+            serializer.loads(signed)
+
+        error = exc_info.value
+        assert error.max_size == 32
+        assert error.actual_size > 32
+        # The signature was valid, so the failure is a body recovery
+        # error, not an authentication error.
+        assert isinstance(error, BadPayload)
+        assert not isinstance(error, BadSignature)
+
+    def test_limits_default_to_none(self, serializer: Serializer):
+        assert serializer.max_token_size is None
+        assert serializer.max_payload_size is None
+
+    def test_max_token_size_forwarded_to_signer(self, serializer_factory, value: Any):
+        serializer = serializer_factory(max_token_size=10)
+        signed = serializer.dumps(value)
+
+        with pytest.raises(SignatureTooLarge) as exc_info:
+            serializer.loads(signed)
+
+        assert exc_info.value.max_size == 10
+        assert exc_info.value.payload is None
+        assert serializer.make_signer().max_token_size == 10
+
+    def test_signer_kwargs_token_size_takes_precedence(self, serializer_factory):
+        serializer = serializer_factory(
+            max_token_size=10,
+            signer_kwargs={"max_token_size": 50},
+        )
+        assert serializer.make_signer().max_token_size == 50
+        assert serializer.max_token_size == 50
+
+    def test_tampered_signature_does_not_recover_body(
+        self, serializer_factory, value: Any
+    ):
+        serializer = serializer_factory(
+            max_token_size=10_000, max_payload_size=10_000
+        )
+        signed = serializer.dumps(value)
+        tampered = signed[:-1]
+
+        with pytest.raises(BadSignature) as exc_info:
+            serializer.loads(tampered)
+
+        assert not isinstance(exc_info.value, SignatureTooLarge)
 
     def test_loads_unsafe(self, serializer: Serializer, value: Any):
         signed = serializer.dumps(value)

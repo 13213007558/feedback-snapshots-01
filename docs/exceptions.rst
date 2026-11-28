@@ -9,6 +9,9 @@ Exceptions
 .. autoexception:: BadSignature
     :members:
 
+.. autoexception:: SignatureTooLarge
+    :members:
+
 .. autoexception:: BadTimeSignature
     :members:
 
@@ -19,4 +22,7 @@ Exceptions
     :members:
 
 .. autoexception:: BadPayload
+    :members:
+
+.. autoexception:: PayloadTooLarge
     :members:

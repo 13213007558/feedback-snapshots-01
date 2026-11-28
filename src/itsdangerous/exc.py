@@ -33,6 +33,28 @@ class BadSignature(BadData):
         self.payload: t.Any | None = payload
 
 
+class SignatureTooLarge(BadSignature):
+    """Raised if a signed value is larger than the configured
+    authentication budget (``max_token_size``) before its signature is
+    verified. This is a subclass of :class:`BadSignature`.
+
+    The oversized value is never stored on the exception, so an
+    integrator does not accidentally retain the data it was trying to
+    reject.
+
+    .. versionadded:: 2.3.0
+    """
+
+    def __init__(self, message: str, actual_size: int, max_size: int):
+        super().__init__(message)
+
+        #: The size in bytes of the signed value that was rejected.
+        self.actual_size: int = actual_size
+
+        #: The configured maximum size in bytes.
+        self.max_size: int = max_size
+
+
 class BadTimeSignature(BadSignature):
     """Raised if a time-based signature is invalid. This is a subclass
     of :class:`BadSignature`.
@@ -104,3 +126,25 @@ class BadPayload(BadData):
         #: If available, the error that indicates why the payload was
         #: not valid. This might be ``None``.
         self.original_error: Exception | None = original_error
+
+
+class PayloadTooLarge(BadPayload):
+    """Raised if the recovered payload is larger than the configured
+    body recovery budget (``max_payload_size``). This is a subclass of
+    :class:`BadPayload`.
+
+    The signature was already verified, so the failure happens during
+    payload recovery (decompression and decoding), not authentication.
+    The oversized payload is not retained.
+
+    .. versionadded:: 2.3.0
+    """
+
+    def __init__(self, message: str, actual_size: int, max_size: int):
+        super().__init__(message)
+
+        #: The size in bytes of the recovered payload that was rejected.
+        self.actual_size: int = actual_size
+
+        #: The configured maximum size in bytes.
+        self.max_size: int = max_size

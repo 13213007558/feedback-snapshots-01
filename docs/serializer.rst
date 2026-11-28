@@ -104,6 +104,41 @@ unsign using either SHA-512 or SHA-1:
     )
 
 
+Resource Budgets
+----------------
+
+A signed token can occasionally carry a large payload. Two independent
+budgets let an integrator cap resource use at each stage of ``loads``:
+
+-   ``max_token_size`` limits the authentication stage. A token larger
+    than this is rejected with :exc:`.SignatureTooLarge` before its
+    signature is verified, so an oversized token is never processed
+    further.
+-   ``max_payload_size`` limits the body recovery stage. After the
+    signature verifies, the decoded (and, for URL-safe serializers,
+    decompressed) body is rejected with :exc:`.PayloadTooLarge` if it is
+    larger than the budget. Compressed data is decompressed with a
+    bounded buffer, so a compression bomb cannot force the full expanded
+    body into memory.
+
+Both default to ``None``, which applies no limit and preserves the
+previous behavior. Existing compressed and uncompressed records continue
+to load as long as they fit the configured budgets. Neither exception
+retains the value it rejected.
+
+.. code-block:: python
+
+    s = URLSafeSerializer(
+        "secret-key",
+        max_token_size=4096,     # authentication stage
+        max_payload_size=2048,   # body recovery stage
+    )
+
+Because the two errors belong to different stages, callers can tell
+exactly where the budget was exhausted: :exc:`.SignatureTooLarge` is a
+:exc:`.BadSignature`, while :exc:`.PayloadTooLarge` is a
+:exc:`.BadPayload`.
+
 
 API
 ---

@@ -7,7 +7,9 @@ import pytest
 from freezegun import freeze_time
 
 from itsdangerous.exc import BadTimeSignature
+from itsdangerous.exc import PayloadTooLarge
 from itsdangerous.exc import SignatureExpired
+from itsdangerous.exc import SignatureTooLarge
 from itsdangerous.signer import Signer
 from itsdangerous.timed import TimedSerializer
 from itsdangerous.timed import TimestampSigner
@@ -113,3 +115,20 @@ class TestTimedSerializer(FreezeMixin, TestSerializer):
     def test_return_payload(self, serializer, value, ts):
         signed = serializer.dumps(value)
         assert serializer.loads(signed, return_timestamp=True) == (value, ts)
+
+    def test_token_budget_raises_distinct_auth_error(self, serializer_factory):
+        serializer = serializer_factory(max_token_size=10)
+        signed = serializer.dumps({"id": 42})
+
+        with pytest.raises(SignatureTooLarge) as exc_info:
+            serializer.loads(signed, max_age=60)
+
+        assert not isinstance(exc_info.value, BadTimeSignature)
+        assert exc_info.value.payload is None
+
+    def test_body_budget_raises_payload_error_after_auth(self, serializer_factory):
+        serializer = serializer_factory(max_payload_size=32)
+        signed = serializer.dumps({"blob": "A" * 1000})
+
+        with pytest.raises(PayloadTooLarge):
+            serializer.loads(signed, max_age=60)

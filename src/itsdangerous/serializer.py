@@ -7,6 +7,7 @@ import typing as t
 from .encoding import want_bytes
 from .exc import BadPayload
 from .exc import BadSignature
+from .exc import PayloadTooLarge
 from .signer import _make_keys_list
 from .signer import Signer
 
@@ -70,6 +71,20 @@ class Serializer(t.Generic[_TSerialized]):
         of ``signer_kwargs``, a ``Signer`` class, or a tuple of
         ``(signer, signer_kwargs)``. Defaults to
         :attr:`default_fallback_signers`.
+    :param max_token_size: The authentication-stage resource budget.
+        The maximum size in bytes of a signed token accepted by
+        :meth:`loads`; larger tokens raise :exc:`.SignatureTooLarge`
+        before their signature is verified. Forwarded to the signer as
+        ``max_token_size`` unless that key is already present in
+        ``signer_kwargs``. ``None`` (the default) applies no limit.
+    :param max_payload_size: The body recovery-stage resource budget.
+        The maximum size in bytes of the recovered (decompressed and
+        decoded) payload; larger payloads raise :exc:`.PayloadTooLarge`.
+        ``None`` (the default) applies no limit. The oversized payload is
+        never retained on the exception.
+
+    .. versionchanged:: 2.3.0
+        Added the ``max_token_size`` and ``max_payload_size`` parameters.
 
     .. versionchanged:: 2.0
         Added support for key rotation by passing a list to
@@ -117,6 +132,9 @@ class Serializer(t.Generic[_TSerialized]):
             dict[str, t.Any] | tuple[type[Signer], dict[str, t.Any]] | type[Signer]
         ]
         | None = None,
+        *,
+        max_token_size: int | None = None,
+        max_payload_size: int | None = None,
     ): ...
 
     # Serializer[bytes] with a bytes data serializer positional argument.
@@ -133,6 +151,9 @@ class Serializer(t.Generic[_TSerialized]):
             dict[str, t.Any] | tuple[type[Signer], dict[str, t.Any]] | type[Signer]
         ]
         | None = None,
+        *,
+        max_token_size: int | None = None,
+        max_payload_size: int | None = None,
     ): ...
 
     # Serializer[bytes] with a bytes data serializer keyword argument.
@@ -150,6 +171,8 @@ class Serializer(t.Generic[_TSerialized]):
             dict[str, t.Any] | tuple[type[Signer], dict[str, t.Any]] | type[Signer]
         ]
         | None = None,
+        max_token_size: int | None = None,
+        max_payload_size: int | None = None,
     ): ...
 
     # Fall back with a positional argument. If the strict signature of
@@ -168,6 +191,9 @@ class Serializer(t.Generic[_TSerialized]):
             dict[str, t.Any] | tuple[type[Signer], dict[str, t.Any]] | type[Signer]
         ]
         | None = None,
+        *,
+        max_token_size: int | None = None,
+        max_payload_size: int | None = None,
     ): ...
 
     # Fall back with a keyword argument.
@@ -185,6 +211,8 @@ class Serializer(t.Generic[_TSerialized]):
             dict[str, t.Any] | tuple[type[Signer], dict[str, t.Any]] | type[Signer]
         ]
         | None = None,
+        max_token_size: int | None = None,
+        max_payload_size: int | None = None,
     ): ...
 
     def __init__(
@@ -199,6 +227,9 @@ class Serializer(t.Generic[_TSerialized]):
             dict[str, t.Any] | tuple[type[Signer], dict[str, t.Any]] | type[Signer]
         ]
         | None = None,
+        *,
+        max_token_size: int | None = None,
+        max_payload_size: int | None = None,
     ):
         #: The list of secret keys to try for verifying signatures, from
         #: oldest to newest. The newest (last) key is used for signing.
@@ -224,6 +255,24 @@ class Serializer(t.Generic[_TSerialized]):
 
         self.signer: type[Signer] = signer
         self.signer_kwargs: dict[str, t.Any] = signer_kwargs or {}
+
+        # Forward the authentication budget to the signer, but let an
+        # explicit value in ``signer_kwargs`` take precedence.
+        if (
+            max_token_size is not None
+            and "max_token_size" not in self.signer_kwargs
+        ):
+            self.signer_kwargs["max_token_size"] = max_token_size
+
+        #: The authentication-stage resource budget applied to the
+        #: signer, or ``None`` if no limit is configured.
+        self.max_token_size: int | None = self.signer_kwargs.get(
+            "max_token_size", max_token_size
+        )
+
+        #: The body recovery-stage resource budget, or ``None`` if no
+        #: limit is configured.
+        self.max_payload_size: int | None = max_payload_size
 
         if fallback_signers is None:
             fallback_signers = list(self.default_fallback_signers)
@@ -252,9 +301,21 @@ class Serializer(t.Generic[_TSerialized]):
         if serializer is None:
             use_serializer = self.serializer
             is_text = self.is_text_serializer
+            max_payload_size = self.max_payload_size
         else:
             use_serializer = serializer
             is_text = is_text_serializer(serializer)
+            max_payload_size = self.max_payload_size
+
+        if max_payload_size is not None and len(payload) > max_payload_size:
+            # Do not attach the payload so an oversized body is never
+            # retained by the caller.
+            raise PayloadTooLarge(
+                f"Payload length {len(payload)} is greater than the maximum"
+                f" {max_payload_size} bytes.",
+                actual_size=len(payload),
+                max_size=max_payload_size,
+            )
 
         try:
             if is_text:

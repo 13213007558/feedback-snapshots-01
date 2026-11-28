@@ -14,6 +14,7 @@ from .encoding import want_bytes
 from .exc import BadSignature
 from .exc import BadTimeSignature
 from .exc import SignatureExpired
+from .exc import SignatureTooLarge
 from .serializer import _TSerialized
 from .serializer import Serializer
 from .signer import Signer
@@ -85,6 +86,22 @@ class TimestampSigner(Signer):
             The timestamp is returned as a timezone-aware ``datetime``
             in UTC rather than a naive ``datetime`` assumed to be UTC.
         """
+        signed_value = want_bytes(signed_value)
+
+        # An authentication-budget failure must surface as
+        # SignatureTooLarge (its own distinct signal) rather than being
+        # rewrapped as a generic timestamp signature error.
+        if (
+            self.max_token_size is not None
+            and len(signed_value) > self.max_token_size
+        ):
+            raise SignatureTooLarge(
+                f"Signed value length {len(signed_value)} is greater than the"
+                f" maximum {self.max_token_size} bytes.",
+                actual_size=len(signed_value),
+                max_size=self.max_token_size,
+            )
+
         try:
             result = super().unsign(signed_value)
             sig_error = None
@@ -213,6 +230,10 @@ class TimedSerializer(Serializer[_TSerialized]):
             except SignatureExpired:
                 # The signature was unsigned successfully but was
                 # expired. Do not try the next signer.
+                raise
+            except SignatureTooLarge:
+                # The token exceeded the authentication budget before
+                # the signature could be verified. Do not retry.
                 raise
             except BadSignature as err:
                 last_exception = err

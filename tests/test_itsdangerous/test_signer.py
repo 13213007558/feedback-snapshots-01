@@ -4,6 +4,7 @@ from functools import partial
 import pytest
 
 from itsdangerous.exc import BadSignature
+from itsdangerous.exc import SignatureTooLarge
 from itsdangerous.signer import HMACAlgorithm
 from itsdangerous.signer import NoneAlgorithm
 from itsdangerous.signer import Signer
@@ -63,6 +64,32 @@ class TestSigner:
             signer_factory(sep="-")
 
         assert "separator cannot be used" in str(exc_info.value)
+
+    def test_max_token_size_accepts_value_within_budget(self, signer_factory):
+        signer = signer_factory(max_token_size=100)
+        signed = signer.sign("value")
+        assert len(signed) <= 100
+        assert signer.unsign(signed) == b"value"
+
+    def test_max_token_size_rejects_oversized_value(self, signer_factory):
+        signer = signer_factory(max_token_size=10)
+        signed = signer.sign(b"x" * 50)
+
+        with pytest.raises(SignatureTooLarge) as exc_info:
+            signer.unsign(signed)
+
+        error = exc_info.value
+        assert error.actual_size == len(signed)
+        assert error.max_size == 10
+        # The rejected value must not be retained on the exception.
+        assert error.payload is None
+        assert not signer.validate(signed)
+
+    def test_max_token_size_none_applies_no_limit(self, signer_factory):
+        signer = signer_factory()
+        assert signer.max_token_size is None
+        signed = signer.sign(b"x" * 1000)
+        assert signer.unsign(signed) == b"x" * 1000
 
     @pytest.mark.parametrize(
         "key_derivation", ("concat", "django-concat", "hmac", "none")
