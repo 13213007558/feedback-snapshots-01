@@ -7,10 +7,12 @@ import errno
 import functools as ft
 import io
 import json
+import math
 import os
 import os.path as op
 import pickle
 import pickletools
+import re
 import sqlite3
 import struct
 import tempfile
@@ -38,6 +40,7 @@ class Constant(tuple):
 DBNAME = 'cache.db'
 ENOVAL = Constant('ENOVAL')
 UNKNOWN = Constant('UNKNOWN')
+RETAIN_FOREVER = float('inf')
 
 MODE_NONE = 0
 MODE_RAW = 1
@@ -521,8 +524,18 @@ class Cache:
             ' size INTEGER DEFAULT 0,'
             ' mode INTEGER DEFAULT 0,'
             ' filename TEXT,'
-            ' value BLOB)'
+            ' value BLOB,'
+            ' retain_until REAL)'
         )
+
+        # Migrate databases created before retention support was added.
+
+        columns = {
+            row[1] for row in sql('PRAGMA table_info(Cache)').fetchall()
+        }
+
+        if 'retain_until' not in columns:
+            sql('ALTER TABLE Cache ADD COLUMN retain_until REAL')
 
         sql(
             'CREATE UNIQUE INDEX IF NOT EXISTS Cache_key_raw ON'
@@ -885,17 +898,18 @@ class Cache:
         select_expired_template = (
             'SELECT %s FROM Cache'
             ' WHERE expire_time IS NOT NULL AND expire_time < ?'
+            ' AND (retain_until IS NULL OR retain_until <= ?)'
             ' ORDER BY expire_time LIMIT ?'
         )
 
         select_expired = select_expired_template % 'filename'
-        rows = sql(select_expired, (now, cull_limit)).fetchall()
+        rows = sql(select_expired, (now, now, cull_limit)).fetchall()
 
         if rows:
             delete_expired = 'DELETE FROM Cache WHERE rowid IN (%s)' % (
                 select_expired_template % 'rowid'
             )
-            sql(delete_expired, (now, cull_limit))
+            sql(delete_expired, (now, now, cull_limit))
 
             for (filename,) in rows:
                 cleanup(filename)
@@ -912,17 +926,38 @@ class Cache:
         if select_policy is None or self.volume() < self.size_limit:
             return
 
-        select_filename = select_policy.format(fields='filename', now=now)
-        rows = sql(select_filename, (cull_limit,)).fetchall()
+        select_filename = self._policy_query(select_policy, 'filename', now)
+        rows = sql(select_filename, (now, cull_limit)).fetchall()
 
         if rows:
             delete = 'DELETE FROM Cache WHERE rowid IN (%s)' % (
-                select_policy.format(fields='rowid', now=now)
+                self._policy_query(select_policy, 'rowid', now)
             )
-            sql(delete, (cull_limit,))
+            sql(delete, (now, cull_limit))
 
             for (filename,) in rows:
                 cleanup(filename)
+
+    def _policy_query(self, select_policy, fields, now):
+        statement = select_policy.format(fields=fields, now=now)
+        retention = '(retain_until IS NULL OR retain_until <= ?)'
+        pattern = r' FROM Cache(?: WHERE |(?= ORDER BY | LIMIT ))'
+        match = re.search(pattern, statement)
+        assert match is not None, 'unsupported eviction policy query'
+
+        if match.group(0).endswith('WHERE '):
+            statement = statement.replace(
+                match.group(0),
+                ' FROM Cache WHERE %s AND ' % retention,
+                1,
+            )
+        else:
+            statement = statement.replace(
+                match.group(0),
+                ' FROM Cache WHERE %s' % retention,
+                1,
+            )
+        return statement
 
     def touch(self, key, expire=None, retry=False):
         """Touch `key` in cache and update `expire` time.
@@ -960,6 +995,116 @@ class Cache:
                     return True
 
         return False
+
+    def retain(self, key, seconds=None, retry=False):
+        """Mark `key` as retained for a compliance hold.
+
+        Retained items are protected from expiry, tag eviction, and size-based
+        culling until the hold lapses. Pass ``None`` or ``float('inf')`` to
+        retain the item indefinitely.
+
+        Raises :exc:`Timeout` error when database timeout occurs and `retry` is
+        `False` (default).
+
+        :param key: key for item
+        :param float seconds: seconds to keep the item (default None,
+            retained indefinitely)
+        :param bool retry: retry if database timeout occurs (default False)
+        :return: True if key was retained
+        :raises Timeout: if database timeout occurs
+        :raises ValueError: if `seconds` is not positive
+
+        """
+        if seconds is not None and (
+            math.isnan(seconds) or seconds <= 0
+        ):
+            raise ValueError('seconds must be positive')
+
+        now = time.time()
+        retain_until = RETAIN_FOREVER if seconds is None else now + seconds
+        db_key, raw = self._disk.put(key)
+
+        with self._transact(retry) as (sql, _):
+            rows = sql(
+                'SELECT rowid FROM Cache WHERE key = ? AND raw = ?',
+                (db_key, raw),
+            ).fetchall()
+
+            if rows:
+                ((rowid,),) = rows
+                sql(
+                    'UPDATE Cache SET retain_until = ? WHERE rowid = ?',
+                    (retain_until, rowid),
+                )
+                return True
+
+        return False
+
+    def release(self, key, retry=False):
+        """Remove the retention hold from `key`.
+
+        Releasing an item makes it eligible again for expiry, tag eviction,
+        and size-based culling. Items without a retention hold are unchanged.
+
+        Raises :exc:`Timeout` error when database timeout occurs and `retry` is
+        `False` (default).
+
+        :param key: key for item
+        :param bool retry: retry if database timeout occurs (default False)
+        :return: True if key was found and released
+        :raises Timeout: if database timeout occurs
+
+        """
+        db_key, raw = self._disk.put(key)
+
+        with self._transact(retry) as (sql, _):
+            rows = sql(
+                'SELECT rowid FROM Cache WHERE key = ? AND raw = ?',
+                (db_key, raw),
+            ).fetchall()
+
+            if rows:
+                ((rowid,),) = rows
+                sql(
+                    'UPDATE Cache SET retain_until = NULL WHERE rowid = ?',
+                    (rowid,),
+                )
+                return True
+
+        return False
+
+    def retained_count(self, tag=None, expired=False):
+        """Count items currently protected by an active retention hold.
+
+        :param tag: when given, count only items carrying this tag
+        :param bool expired: count only items whose normal expiry has passed
+        :return: count of retained items
+
+        """
+        now = time.time()
+        sql = self._sql
+
+        if tag is None:
+            select = (
+                'SELECT COUNT(rowid) FROM Cache'
+                ' WHERE retain_until IS NOT NULL AND retain_until > ?'
+            )
+            args = [now]
+        else:
+            select = (
+                'SELECT COUNT(rowid) FROM Cache'
+                ' WHERE tag = ?'
+                ' AND retain_until IS NOT NULL AND retain_until > ?'
+            )
+            args = [tag, now]
+
+        if expired:
+            select += (
+                ' AND expire_time IS NOT NULL AND expire_time < ?'
+            )
+            args.append(now)
+
+        return sql(select, args).fetchone()[0]
 
     def add(self, key, value, expire=None, read=False, tag=None, retry=False):
         """Add `key` and `value` item to cache.
@@ -1151,7 +1296,8 @@ class Cache:
         select = (
             'SELECT rowid, expire_time, tag, mode, filename, value'
             ' FROM Cache WHERE key = ? AND raw = ?'
-            ' AND (expire_time IS NULL OR expire_time > ?)'
+            ' AND (expire_time IS NULL OR expire_time > ?'
+            ' OR (retain_until IS NOT NULL AND retain_until > ?))'
         )
 
         if expire_time and tag:
@@ -1162,7 +1308,10 @@ class Cache:
         if not self.statistics and update_column is None:
             # Fast path, no transaction necessary.
 
-            rows = self._sql(select, (db_key, raw, time.time())).fetchall()
+            now = time.time()
+            rows = self._sql(
+                select, (db_key, raw, now, now)
+            ).fetchall()
 
             if not rows:
                 return default
@@ -1184,7 +1333,8 @@ class Cache:
             )
 
             with self._transact(retry) as (sql, _):
-                rows = sql(select, (db_key, raw, time.time())).fetchall()
+                now = time.time()
+                rows = sql(select, (db_key, raw, now, now)).fetchall()
 
                 if not rows:
                     if self.statistics:
@@ -1264,10 +1414,12 @@ class Cache:
         select = (
             'SELECT rowid FROM Cache'
             ' WHERE key = ? AND raw = ?'
-            ' AND (expire_time IS NULL OR expire_time > ?)'
+            ' AND (expire_time IS NULL OR expire_time > ?'
+            ' OR (retain_until IS NOT NULL AND retain_until > ?))'
         )
 
-        rows = sql(select, (db_key, raw, time.time())).fetchall()
+        now = time.time()
+        rows = sql(select, (db_key, raw, now, now)).fetchall()
 
         return bool(rows)
 
@@ -1297,7 +1449,8 @@ class Cache:
         select = (
             'SELECT rowid, expire_time, tag, mode, filename, value'
             ' FROM Cache WHERE key = ? AND raw = ?'
-            ' AND (expire_time IS NULL OR expire_time > ?)'
+            ' AND (expire_time IS NULL OR expire_time > ?'
+            ' OR (retain_until IS NOT NULL AND retain_until > ?))'
         )
 
         if expire_time and tag:
@@ -1306,7 +1459,8 @@ class Cache:
             default = default, None
 
         with self._transact(retry) as (sql, _):
-            rows = sql(select, (db_key, raw, time.time())).fetchall()
+            now = time.time()
+            rows = sql(select, (db_key, raw, now, now)).fetchall()
 
             if not rows:
                 return default
@@ -1351,8 +1505,9 @@ class Cache:
             rows = sql(
                 'SELECT rowid, filename FROM Cache'
                 ' WHERE key = ? AND raw = ?'
-                ' AND (expire_time IS NULL OR expire_time > ?)',
-                (db_key, raw, time.time()),
+                ' AND (expire_time IS NULL OR expire_time > ?'
+                ' OR (retain_until IS NOT NULL AND retain_until > ?))',
+                (db_key, raw, time.time(), time.time()),
             ).fetchall()
 
             if not rows:
@@ -1743,7 +1898,8 @@ class Cache:
         """
         order = ('ASC', 'DESC')
         select = (
-            'SELECT rowid, key, raw, expire_time, tag, mode, filename, value'
+            'SELECT rowid, key, raw, expire_time, retain_until, tag, mode,'
+            ' filename, value'
             ' FROM Cache ORDER BY rowid %s LIMIT 1'
         ) % order[last]
 
@@ -1761,6 +1917,7 @@ class Cache:
                             db_key,
                             raw,
                             db_expire,
+                            db_retain,
                             db_tag,
                             mode,
                             name,
@@ -1768,7 +1925,14 @@ class Cache:
                         ),
                     ) = rows
 
-                    if db_expire is not None and db_expire < time.time():
+                    now = time.time()
+                    retained = db_retain is not None and db_retain > now
+
+                    if (
+                        db_expire is not None
+                        and db_expire < now
+                        and not retained
+                    ):
                         sql('DELETE FROM Cache WHERE rowid = ?', (rowid,))
                         cleanup(name)
                     else:
@@ -2066,10 +2230,13 @@ class Cache:
         select = (
             'SELECT rowid, filename FROM Cache'
             ' WHERE tag = ? AND rowid > ?'
+            ' AND (retain_until IS NULL OR retain_until <= ?)'
             ' ORDER BY rowid LIMIT ?'
         )
-        args = [tag, 0, 100]
-        return self._select_delete(select, args, arg_index=1, retry=retry)
+        args = [tag, 0, time.time(), 100]
+        return self._select_delete(
+            select, args, arg_index=1, time_index=2, retry=retry
+        )
 
     def expire(self, now=None, retry=False):
         """Remove expired items from cache.
@@ -2093,9 +2260,11 @@ class Cache:
         select = (
             'SELECT rowid, expire_time, filename FROM Cache'
             ' WHERE ? < expire_time AND expire_time < ?'
+            ' AND (retain_until IS NULL OR retain_until <= ?)'
             ' ORDER BY expire_time LIMIT ?'
         )
-        args = [0, now or time.time(), 100]
+        now = now or time.time()
+        args = [0, now, now, 100]
         return self._select_delete(select, args, row_index=1, retry=retry)
 
     def cull(self, retry=False):
@@ -2129,12 +2298,12 @@ class Cache:
         if select_policy is None:
             return 0
 
-        select_filename = select_policy.format(fields='filename', now=now)
+        select_filename = self._policy_query(select_policy, 'filename', now)
 
         try:
             while self.volume() > self.size_limit:
                 with self._transact(retry) as (sql, cleanup):
-                    rows = sql(select_filename, (10,)).fetchall()
+                    rows = sql(select_filename, (now, 10,)).fetchall()
 
                     if not rows:
                         break
@@ -2142,9 +2311,9 @@ class Cache:
                     count += len(rows)
                     delete = (
                         'DELETE FROM Cache WHERE rowid IN (%s)'
-                        % select_policy.format(fields='rowid', now=now)
+                        % self._policy_query(select_policy, 'rowid', now)
                     )
-                    sql(delete, (10,))
+                    sql(delete, (now, 10,))
 
                     for (filename,) in rows:
                         cleanup(filename)
@@ -2180,13 +2349,16 @@ class Cache:
         return self._select_delete(select, args, retry=retry)
 
     def _select_delete(
-        self, select, args, row_index=0, arg_index=0, retry=False
+        self, select, args, row_index=0, arg_index=0,
+        time_index=None, retry=False,
     ):
         count = 0
         delete = 'DELETE FROM Cache WHERE rowid IN (%s)'
 
         try:
             while True:
+                if time_index is not None:
+                    args[time_index] = time.time()
                 with self._transact(retry) as (sql, cleanup):
                     rows = sql(select, args).fetchall()
 

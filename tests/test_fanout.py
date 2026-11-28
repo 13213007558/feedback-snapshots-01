@@ -8,6 +8,7 @@ import os.path as op
 import pathlib
 import pickle
 import shutil
+import sqlite3
 import subprocess as sp
 import tempfile
 import threading
@@ -440,6 +441,131 @@ def test_remove_timeout(cache):
 
     with mock.patch.object(cache, '_shards', [shard]):
         assert cache.clear() == 5
+
+
+def test_retain_release_timeout(cache):
+    shard = mock.Mock()
+    shard.retain = mock.Mock(side_effect=dc.Timeout)
+    shard.release = mock.Mock(side_effect=dc.Timeout)
+
+    with mock.patch.object(cache, '_shards', [shard]):
+        assert cache.retain(0) is False
+        assert cache.release(0) is False
+
+
+def test_expire_shards_report(cache):
+    cache.reset('cull_limit', 0)
+    shard = mock.Mock()
+    shard.retained_count.return_value = 0
+    shard.expire.side_effect = [dc.Timeout(2), 3]
+
+    with mock.patch.object(cache, '_shards', [shard]):
+        first = cache.expire_shards()
+        second = cache.expire_shards()
+
+    assert first == [dc.fanout.ShardReport(0, 'busy', 2, 0)]
+    assert second == [dc.fanout.ShardReport(0, 'done', 3, 0)]
+
+
+def test_evict_shards_counts_retained(cache):
+    colors = ('red', 'blue')
+
+    for value in range(20):
+        cache.set(value, value, tag=colors[value % 2])
+
+    assert cache.retain(0, seconds=60)
+    assert cache.retain(2, seconds=60)
+
+    reports = cache.evict_shards('red')
+    assert len(reports) == cache._count
+    assert {report.status for report in reports} == {'done'}
+    assert sum(report.removed for report in reports) == 8
+    assert sum(report.retained for report in reports) == 2
+    assert [report.shard for report in reports] == list(range(cache._count))
+    assert cache[0] == 0 and cache[2] == 2
+
+
+def test_cull_shards_report_with_busy_shard(cache):
+    busy = mock.Mock()
+    done = mock.Mock()
+    busy.retained_count.return_value = 1
+    done.retained_count.return_value = 0
+    busy.cull.side_effect = dc.Timeout(4)
+    done.cull.return_value = 2
+
+    with mock.patch.object(cache, '_shards', [busy, done]):
+        reports = cache.cull_shards()
+
+    assert reports == [
+        dc.fanout.ShardReport(0, 'busy', 4, 1),
+        dc.fanout.ShardReport(1, 'done', 2, 0),
+    ]
+
+
+def test_retain_resume_and_auto_cull_scenario():
+    with dc.FanoutCache(shards=2, timeout=0.01) as cache:
+        held_key = 'compliance-hold'
+        held_index = cache._hash(held_key) % cache._count
+        normal_key = next(
+            key
+            for key in range(1000)
+            if cache._hash(key) % cache._count != held_index
+        )
+        normal_index = cache._hash(normal_key) % cache._count
+        assert held_index != normal_index
+
+        cache.reset('cull_limit', 0)
+        assert cache.set(held_key, 'evidence', expire=0.001, tag='audit')
+        assert cache.set(normal_key, 'filler', expire=0.001, tag='audit')
+        assert cache.retain(held_key, seconds=60)
+
+        busy_shard = cache._shards[held_index]
+
+        locker = sqlite3.connect(
+            op.join(busy_shard.directory, dc.core.DBNAME), timeout=0
+        )
+        locker.execute('BEGIN IMMEDIATE')
+        time.sleep(0.02)
+
+        try:
+            reports = cache.evict_shards('audit')
+        finally:
+            locker.rollback()
+            locker.close()
+
+        by_shard = {report.shard: report for report in reports}
+        assert by_shard[held_index].status == 'busy'
+        assert by_shard[held_index].retained == 1
+        assert by_shard[held_index].removed == 0
+        assert by_shard[normal_index].status == 'done'
+        assert by_shard[normal_index].removed == 1
+        assert by_shard[normal_index].retained == 0
+        assert normal_key not in cache
+        assert cache.get(held_key) == 'evidence'
+
+        # Renew the hold while the shard is available again; the next attempt
+        # re-evaluates the retention window currently in effect.
+        assert cache.retain(held_key, seconds=60)
+        resumed = cache.evict_shards('audit')
+        assert resumed[held_index].status == 'done'
+        assert resumed[held_index].removed == 0
+        assert resumed[held_index].retained == 1
+        assert cache.get(held_key) == 'evidence'
+
+        # Automatic size-based eviction must also honor the active hold.
+        busy_shard.reset('cull_limit', 10)
+        with mock.patch.object(
+            busy_shard, 'volume', lambda: float('inf')
+        ):
+            cache.set(held_key, 'evidence', expire=0.001, tag='audit')
+        assert cache.get(held_key) == 'evidence'
+
+        cache.release(held_key)
+        time.sleep(0.01)
+        assert cache.expire() == 1
+        assert cache.get(held_key, default=dc.ENOVAL) is dc.ENOVAL
+
+    shutil.rmtree(cache.directory, ignore_errors=True)
 
 
 def test_reset_timeout(cache):

@@ -1,6 +1,7 @@
 """Fanout cache automatically shards keys and values."""
 
 import contextlib as cl
+import collections as co
 import functools
 import itertools as it
 import operator
@@ -11,6 +12,19 @@ import time
 
 from .core import DEFAULT_SETTINGS, ENOVAL, Cache, Disk, Timeout
 from .persistent import Deque, Index
+
+
+ShardReport = co.namedtuple(
+    'ShardReport', ('shard', 'status', 'removed', 'retained')
+)
+"""Disposition of a single shard during cleanup or culling.
+
+:param int shard: shard index
+:param str status: ``'done'`` or ``'busy'``
+:param int removed: count of items removed on this pass
+:param int retained: count of items protected by a retention hold
+
+"""
 
 
 class FanoutCache:
@@ -155,6 +169,48 @@ class FanoutCache:
         shard = self._shards[index]
         try:
             return shard.touch(key, expire, retry)
+        except Timeout:
+            return False
+
+    def retain(self, key, seconds=None, retry=False):
+        """Mark `key` as retained for a compliance hold.
+
+        Retained items are protected from expiry, tag eviction, and size-based
+        culling until the hold lapses. Pass ``None`` to retain the item
+        indefinitely.
+
+        If database timeout occurs then fails silently unless `retry` is set to
+        `True` (default `False`).
+
+        :param key: key for item
+        :param float seconds: seconds to keep the item (default None,
+            retained indefinitely)
+        :param bool retry: retry if database timeout occurs (default False)
+        :return: True if key was retained
+
+        """
+        index = self._hash(key) % self._count
+        shard = self._shards[index]
+        try:
+            return shard.retain(key, seconds, retry)
+        except Timeout:
+            return False
+
+    def release(self, key, retry=False):
+        """Remove the retention hold from `key`.
+
+        If database timeout occurs then fails silently unless `retry` is set to
+        `True` (default `False`).
+
+        :param key: key for item
+        :param bool retry: retry if database timeout occurs (default False)
+        :return: True if key was found and released
+
+        """
+        index = self._hash(key) % self._count
+        shard = self._shards[index]
+        try:
+            return shard.release(key, retry)
         except Timeout:
             return False
 
@@ -420,6 +476,23 @@ class FanoutCache:
         """
         return self._remove('expire', args=(time.time(),), retry=retry)
 
+    def expire_shards(self, retry=False):
+        """Remove expired items and report the disposition of every shard.
+
+        Each shard is processed independently. A shard whose database is
+        temporarily unavailable is reported as ``'busy'`` and skipped; call
+        this method again to resume. Retention holds are re-evaluated on every
+        attempt using the hold currently in effect.
+
+        :param bool retry: retry within a shard if its database times out
+            (default False)
+        :return: list of :data:`ShardReport` values, one per shard
+
+        """
+        return self._remove_report(
+            'expire', args=(time.time(),), retry=retry, retained='expired'
+        )
+
     def create_tag_index(self):
         """Create tag index on cache database.
 
@@ -453,6 +526,24 @@ class FanoutCache:
         """
         return self._remove('evict', args=(tag,), retry=retry)
 
+    def evict_shards(self, tag, retry=False):
+        """Tag-evict items and report the disposition of every shard.
+
+        Items protected by an active retention hold are counted as retained
+        instead of removed. A shard whose database is temporarily unavailable
+        is reported as ``'busy'`` and skipped; call this method again to
+        resume. Retention holds are re-evaluated on every attempt.
+
+        :param str tag: tag identifying items
+        :param bool retry: retry within a shard if its database times out
+            (default False)
+        :return: list of :data:`ShardReport` values, one per shard
+
+        """
+        return self._remove_report(
+            'evict', args=(tag,), retry=retry, retained='tag'
+        )
+
     def cull(self, retry=False):
         """Cull items from cache until volume is less than size limit.
 
@@ -464,6 +555,22 @@ class FanoutCache:
 
         """
         return self._remove('cull', retry=retry)
+
+    def cull_shards(self, retry=False):
+        """Cull oversized shards and report the disposition of every shard.
+
+        Items protected by an active retention hold are counted as retained
+        instead of removed. A shard whose database is temporarily unavailable
+        is reported as ``'busy'`` and skipped; call this method again to
+        resume. Retention holds are re-evaluated on every attempt using the
+        hold currently in effect.
+
+        :param bool retry: retry within a shard if its database times out
+            (default False)
+        :return: list of :data:`ShardReport` values, one per shard
+
+        """
+        return self._remove_report('cull', retry=retry, retained='all')
 
     def clear(self, retry=False):
         """Remove all items from cache.
@@ -490,6 +597,36 @@ class FanoutCache:
                 else:
                     break
         return total
+
+    def _remove_report(self, name, args=(), retry=False, retained=None):
+        reports = []
+
+        for index, shard in enumerate(self._shards):
+            method = getattr(shard, name)
+            held = 0 if retained is None else self._retained_count(
+                shard, retained, args
+            )
+
+            try:
+                removed = method(*args, retry=retry)
+            except Timeout as timeout:
+                removed = timeout.args[0]
+                status = 'busy'
+            else:
+                status = 'done'
+
+            reports.append(ShardReport(index, status, removed, held))
+
+        return reports
+
+    def _retained_count(self, shard, scope, args):
+        if scope == 'tag':
+            return shard.retained_count(args[0])
+
+        if scope == 'expired':
+            return shard.retained_count(expired=True)
+
+        return shard.retained_count()
 
     def stats(self, enable=True, reset=False):
         """Return cache statistics hits and misses.

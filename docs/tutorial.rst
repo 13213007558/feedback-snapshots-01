@@ -286,6 +286,20 @@ Some users may defer all culling to a cron-like process by setting the
 :meth:`cull <diskache.Cache.cull>` will work regardless of the :ref:`cull_limit
 <tutorial-settings>`.
 
+.. _tutorial-retention:
+
+Compliance investigations may require keeping selected items while normal
+eviction continues for everything else. Call :meth:`retain
+<diskcache.Cache.retain>` with a key and a number of seconds to place a
+retention hold on that item. Passing no duration retains the item indefinitely
+until :meth:`release <diskcache.Cache.release>` is called. Retained items are
+skipped by :meth:`expire <diskcache.Cache.expire>`, :meth:`evict
+<diskcache.Cache.evict>`, :meth:`cull <diskcache.Cache.cull>`, and the
+automatic culling performed during writes. Re-calling :meth:`retain
+<diskcache.Cache.retain>` renews the hold, and each cleanup pass uses the
+retention deadline currently in effect. Once the hold lapses or is released,
+the item is eligible for eviction again.
+
 :meth:`Clear <diskcache.Cache.clear>` simply removes all items from the cache.
 
     >>> cache.clear() > 0
@@ -437,6 +451,16 @@ divided by the number of shards. In the example above, the default total size
 is one gigabyte and there are four shards so each cache shard has a size limit
 of 256 megabytes. Items that are larger than the size limit are immediately
 culled.
+
+Per-shard cleanup results are available from :meth:`expire_shards
+<diskcache.FanoutCache.expire_shards>`, :meth:`evict_shards
+<diskcache.FanoutCache.evict_shards>`, and :meth:`cull_shards
+<diskcache.FanoutCache.cull_shards>`. Each returns a list of
+:data:`ShardReport <diskcache.fanout.ShardReport>` tuples describing the shard
+index, status (``'done'`` or ``'busy'``), number of items removed, and number
+of items protected by an active retention hold. A busy shard is skipped
+instead of blocking the others; calling the method again resumes that shard
+and re-evaluates every retention hold using the deadline currently in effect.
 
 Caches have an additional feature: :meth:`memoizing
 <diskcache.FanoutCache.memoize>` decorator. The decorator wraps a callable and
