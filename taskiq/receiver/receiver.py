@@ -21,8 +21,9 @@ from taskiq.abc.middleware import TaskiqMiddleware
 from taskiq.acks import AckController, AcknowledgeType, parse_acknowledge_type
 from taskiq.context import Context
 from taskiq.exceptions import NoResultError
-from taskiq.message import TaskiqMessage
+from taskiq.message import BrokerMessage, TaskiqMessage
 from taskiq.receiver.params_parser import parse_params
+from taskiq.receiver.quota import SourceQuota, SourceQuotaGroup
 from taskiq.result import TaskiqResult
 from taskiq.state import TaskiqState
 from taskiq.utils import maybe_awaitable
@@ -37,12 +38,26 @@ class _QueueSignal(Enum):
     DONE = auto()
 
 
-@dataclass(frozen=True, slots=True)
+class _RetirementSignal(Enum):
+    """Internal marker that a source listener should stop and retire."""
+
+    RETIRED = auto()
+
+
+class _DeliveryRetired(Exception):
+    """Raised internally when a parked delivery's source has retired."""
+
+
+_SOURCE_RETIRED = _RetirementSignal.RETIRED
+
+
+@dataclass(slots=True)
 class _PrefetchedMessage:
     """A delivery and its admission-capacity ownership."""
 
     data: bytes | AckableMessage
     owns_delivery_slot: bool
+    quota: SourceQuota | None = None
 
 
 @dataclass(slots=True)
@@ -52,6 +67,7 @@ class _PrefetchState:
     iterator: AsyncGenerator[bytes | AckableMessage, None]
     current_message: asyncio.Task[bytes | AckableMessage] | None = None
     owns_delivery_slot: bool = False
+    quota: SourceQuota | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -97,7 +113,14 @@ class Receiver:
         on_exit: Callable[["Receiver"], None] | None = None,
         max_tasks_to_execute: int | None = None,
         wait_tasks_timeout: float | None = None,
+        source_quotas: "dict[AsyncBroker, SourceQuota] | None" = None,
     ) -> None:
+        """Construct a Receiver, optionally with per-source admission limits.
+
+        When ``source_quotas`` is provided the Receiver listens to every
+        listed source with its own delivery and execution share of the shared
+        capacity; otherwise it keeps the single-broker listening behavior.
+        """
         self.broker = broker
         self.executor = executor
         self.run_startup = run_startup
@@ -137,6 +160,52 @@ class Receiver:
             )
         self.sem_prefetch = asyncio.Semaphore(delivery_capacity)
         self.is_process_pool = isinstance(executor, ProcessPoolExecutor)
+        self.quota_group = self._build_quota_group(
+            source_quotas,
+            delivery_capacity,
+            actual_limit if self.sem is not None else None,
+        )
+        self._retired_sources: set[AsyncBroker] = set()
+        self._reconnect_events: dict[AsyncBroker, asyncio.Event] = {}
+
+    def _build_quota_group(
+        self,
+        source_quotas: "dict[AsyncBroker, SourceQuota] | None",
+        global_delivery: int,
+        global_execution: int | None,
+    ) -> SourceQuotaGroup | None:
+        """Build per-source admission control or keep single-source mode."""
+        if not source_quotas:
+            return None
+        if global_execution is None:
+            raise ValueError(
+                "Per-source quotas require a finite max_async_tasks limit, "
+                "otherwise execution capacity cannot be shared fairly.",
+            )
+        normalized: list[SourceQuota] = []
+        for source, quota in source_quotas.items():
+            if quota.source is not source:
+                raise ValueError(
+                    f"Quota {quota.name!r} is bound to a different broker "
+                    "than the source it was registered under.",
+                )
+            if quota.delivery_limit <= 0 or quota.execution_limit <= 0:
+                raise ValueError(
+                    f"Source quota {quota.name!r} limits must be positive.",
+                )
+            normalized.append(
+                SourceQuota(
+                    source=source,
+                    name=quota.name,
+                    delivery_limit=min(quota.delivery_limit, global_delivery),
+                    execution_limit=min(quota.execution_limit, global_execution),
+                ),
+            )
+        return SourceQuotaGroup(
+            normalized,
+            global_delivery=global_delivery,
+            global_execution=global_execution,
+        )
 
     async def callback(  # noqa: C901, PLR0912
         self,
@@ -428,7 +497,10 @@ class Receiver:
         try:
             try:
                 async with anyio.create_task_group() as gr:
-                    gr.start_soon(self.prefetcher, queue, finish_event)
+                    if self.quota_group is None:
+                        gr.start_soon(self.prefetcher, queue, finish_event)
+                    else:
+                        gr.start_soon(self.multi_prefetcher, queue, finish_event)
                     gr.start_soon(self.runner, queue)
             finally:
                 with anyio.CancelScope(shield=True):
@@ -448,6 +520,203 @@ class Receiver:
 
         if self.on_exit is not None:
             self.on_exit(self)
+
+    async def multi_prefetcher(
+        self,
+        queue: "asyncio.Queue[_PrefetchedMessage | _QueueSignal]",
+        finish_event: asyncio.Event,
+    ) -> None:
+        """Run one resilient listener per quota-bounded source.
+
+        Every source is consumed by a dedicated supervisor task. A source
+        that drops out (its listener ends or raises) is retired: its still
+        held delivery capacity is returned and the remaining sources keep
+        draining into the shared queue. When the source reconnects, a fresh
+        listener is started without ever reusing or double-issuing old slots.
+        """
+        quota_group = self.quota_group
+        assert quota_group is not None
+        active = {
+            asyncio.create_task(
+                self._source_supervisor(quota, queue, finish_event),
+                name=f"taskiq-source-{quota.name}",
+            )
+            for quota in quota_group.sources
+        }
+        try:
+            results = await asyncio.gather(*active, return_exceptions=True)
+            for result in results:
+                if isinstance(result, BaseException):
+                    self._record_listen_error(result)
+        finally:
+            queue.put_nowait(_QueueSignal.DONE)
+
+    async def _source_supervisor(
+        self,
+        quota: SourceQuota,
+        queue: "asyncio.Queue[_PrefetchedMessage | _QueueSignal]",
+        finish_event: asyncio.Event,
+    ) -> None:
+        """Supervise reconnect cycles for one source until shutdown."""
+        while not finish_event.is_set():
+            should_reconnect = await self._run_one_source_listener(
+                quota,
+                queue,
+                finish_event,
+            )
+            if not should_reconnect or finish_event.is_set():
+                return
+            logger.info("Source %s retired; waiting for reconnect.", quota.name)
+            # A fresh event per reconnect cycle prevents a missed wakeup when
+            # reconnect_source() runs before the supervisor reaches this wait.
+            reconnect_event = asyncio.Event()
+            self._reconnect_events[quota.source] = reconnect_event
+            finish_waiter = asyncio.create_task(finish_event.wait())
+            reconnect_waiter = asyncio.create_task(reconnect_event.wait())
+            try:
+                await asyncio.wait(
+                    {finish_waiter, reconnect_waiter},
+                    return_when=asyncio.FIRST_COMPLETED,
+                )
+            finally:
+                finish_waiter.cancel()
+                reconnect_waiter.cancel()
+                for waiter in (finish_waiter, reconnect_waiter):
+                    with contextlib.suppress(asyncio.CancelledError):
+                        await waiter
+            if finish_event.is_set():
+                return
+
+    def _source_reconnect_event(self, quota: SourceQuota) -> asyncio.Event:
+        """Return the event used to reconnect a retired source."""
+        event = self._reconnect_events.get(quota.source)
+        if event is None:
+            event = asyncio.Event()
+            self._reconnect_events[quota.source] = event
+        return event
+
+    def reconnect_source(self, source: AsyncBroker) -> None:
+        """Signal that a retired source is available to be listened to again."""
+        if self.quota_group is None:
+            return
+        quota = self.quota_group.quota_for(source)
+        self._retired_sources.discard(source)
+        self._source_reconnect_event(quota).set()
+
+    async def _run_one_source_listener(
+        self,
+        quota: SourceQuota,
+        queue: "asyncio.Queue[_PrefetchedMessage | _QueueSignal]",
+        finish_event: asyncio.Event,
+    ) -> bool:
+        """Run a single listener generation for one source.
+
+        :return: ``True`` when the source retired and may reconnect,
+            ``False`` on shutdown or a clean listener exhaustion.
+        """
+        state = _PrefetchState(iterator=quota.source.listen(), quota=quota)
+        finish_waiter = asyncio.create_task(finish_event.wait())
+        retirement_waiter = self._create_retirement_waiter(quota)
+        retired = False
+        try:
+            while not self._should_stop_prefetch(finish_event, 0):
+                try:
+                    message = await self._get_prefetched_message(
+                        state,
+                        finish_event,
+                        finish_waiter,
+                        retirement_waiter,
+                    )
+                except StopAsyncIteration:
+                    break
+
+                if message is None:
+                    continue
+
+                if message is _SOURCE_RETIRED:
+                    retired = True
+                    break
+
+                queue.put_nowait(
+                    _PrefetchedMessage(
+                        data=message,
+                        owns_delivery_slot=True,
+                        quota=quota,
+                    ),
+                )
+                state.owns_delivery_slot = False
+        except asyncio.CancelledError:
+            raise
+        except BaseException as exc:
+            self._record_listen_error(exc)
+            retired = True
+        finally:
+            logger.info("Stopping prefetching source %s...", quota.name)
+            with anyio.CancelScope(shield=True):
+                try:
+                    await self._enqueue_late_prefetched_message(queue, state)
+                finally:
+                    finish_waiter.cancel()
+                    if retirement_waiter is not None:
+                        retirement_waiter.cancel()
+                    for waiter in (finish_waiter, retirement_waiter):
+                        if waiter is None:
+                            continue
+                        with contextlib.suppress(asyncio.CancelledError):
+                            await waiter
+            if retired and not finish_event.is_set():
+                self._retired_sources.add(quota.source)
+                self._reclaim_retired_source_deliveries(queue, quota)
+        return retired and not finish_event.is_set()
+
+    def _reclaim_retired_source_deliveries(
+        self,
+        queue: "asyncio.Queue[_PrefetchedMessage | _QueueSignal]",
+        quota: SourceQuota,
+    ) -> None:
+        """Return delivery slots held by a retired source's queued messages.
+
+        Messages already handed to a running callback keep their capacity and
+        finish normally; only deliveries still waiting in the shared queue are
+        reclaimed so the retired source cannot hold pool capacity while down.
+        """
+        requeued: list[_PrefetchedMessage | _QueueSignal] = []
+        reclaimed = 0
+        while not queue.empty():
+            entry = queue.get_nowait()
+            if (
+                isinstance(entry, _PrefetchedMessage)
+                and entry.quota is quota
+                and entry.owns_delivery_slot
+            ):
+                self._release_message_delivery_slot(entry)
+                reclaimed += 1
+                continue
+            requeued.append(entry)
+        for entry in requeued:
+            queue.put_nowait(entry)
+        if reclaimed:
+            logger.info(
+                "Reclaimed %d queued deliveries when source %s retired.",
+                reclaimed,
+                quota.name,
+            )
+
+    def _create_retirement_waiter(
+        self,
+        quota: SourceQuota,
+    ) -> asyncio.Task[bool] | None:
+        """Create a waiter that resolves when a source drops out.
+
+        Brokers may expose a synchronous ``retirement_event()`` returning an
+        asyncio event. Sources without one are only retired when their
+        listener raises or is exhausted, matching the plain broker behavior.
+        """
+        factory = getattr(quota.source, "retirement_event", None)
+        if factory is None:
+            return None
+        event = factory()
+        return asyncio.create_task(event.wait())
 
     async def prefetcher(
         self,
@@ -515,25 +784,47 @@ class Receiver:
         state: _PrefetchState,
         finish_event: asyncio.Event,
         finish_waiter: asyncio.Task[bool],
-    ) -> bytes | AckableMessage | None:
-        """Acquire capacity and wait for one delivery or the finish signal."""
+        retirement_waiter: asyncio.Task[bool] | None = None,
+    ) -> "bytes | AckableMessage | _RetirementSignal | None":
+        """Acquire capacity and wait for a delivery, finish, or retirement."""
+        if retirement_waiter is not None and retirement_waiter.done():
+            return _SOURCE_RETIRED
+
         if not await self._acquire_delivery_slot(
             state,
             finish_event,
             finish_waiter,
+            retirement_waiter,
         ):
+            if (
+                retirement_waiter is not None
+                and retirement_waiter.done()
+                and not finish_event.is_set()
+            ):
+                return _SOURCE_RETIRED
             return None
 
         try:
             state.current_message = asyncio.create_task(anext(state.iterator))
             current_message = state.current_message
+            waiters = {current_message, finish_waiter}
+            if retirement_waiter is not None:
+                waiters.add(retirement_waiter)
             done, _ = await asyncio.wait(
-                {current_message, finish_waiter},
+                waiters,
                 return_when=asyncio.FIRST_COMPLETED,
             )
             if current_message in done:
                 state.current_message = None
                 return current_message.result()
+
+            if (
+                retirement_waiter is not None
+                and retirement_waiter in done
+                and not finish_event.is_set()
+            ):
+                self._release_delivery_slot(state)
+                return _SOURCE_RETIRED
 
             return None
         except BaseException:
@@ -545,8 +836,21 @@ class Receiver:
         state: _PrefetchState,
         finish_event: asyncio.Event,
         finish_waiter: asyncio.Task[bool],
+        retirement_waiter: asyncio.Task[bool] | None = None,
     ) -> bool:
         """Acquire one delivery-admission slot unless shutdown wins the race."""
+        if state.quota is not None:
+            assert self.quota_group is not None
+            acquired = await self._acquire_quota_delivery(
+                state,
+                finish_event,
+                finish_waiter,
+                retirement_waiter,
+            )
+            if acquired:
+                state.owns_delivery_slot = True
+            return acquired
+
         acquire_task = asyncio.create_task(self.sem_prefetch.acquire())
         try:
             await asyncio.wait(
@@ -565,6 +869,52 @@ class Receiver:
         state.owns_delivery_slot = True
         return True
 
+    async def _acquire_quota_delivery(
+        self,
+        state: _PrefetchState,
+        finish_event: asyncio.Event,
+        finish_waiter: asyncio.Task[bool],
+        retirement_waiter: asyncio.Task[bool] | None,
+    ) -> bool:
+        """Acquire quota delivery capacity, aborting on retirement or finish."""
+        assert state.quota is not None and self.quota_group is not None
+        acquire_task = asyncio.create_task(
+            self.quota_group.delivery.acquire(state.quota),
+        )
+        waiters = {acquire_task, finish_waiter}
+        if retirement_waiter is not None:
+            waiters.add(retirement_waiter)
+        try:
+            await asyncio.wait(waiters, return_when=asyncio.FIRST_COMPLETED)
+        except BaseException:
+            await self._settle_quota_acquire(state, acquire_task)
+            raise
+
+        if finish_waiter.done() or finish_event.is_set():
+            await self._settle_quota_acquire(state, acquire_task)
+            return False
+        if retirement_waiter is not None and retirement_waiter.done():
+            await self._settle_quota_acquire(state, acquire_task)
+            return False
+
+        acquire_task.result()
+        return True
+
+    async def _settle_quota_acquire(
+        self,
+        state: _PrefetchState,
+        acquire_task: asyncio.Task[None],
+    ) -> None:
+        """Cancel a quota waiter and return a concurrently granted slot."""
+        assert state.quota is not None and self.quota_group is not None
+        acquire_task.cancel()
+        with anyio.CancelScope(shield=True):
+            results = await asyncio.gather(acquire_task, return_exceptions=True)
+        # A cancelled waiter never acquired; a None result means the slot
+        # was granted before cancellation and must be returned explicitly.
+        if results and results[0] is None:
+            self.quota_group.release_delivery(state.quota)
+
     async def _settle_delivery_acquire(self, acquire_task: asyncio.Task[bool]) -> None:
         """Cancel a capacity waiter and return a concurrently acquired slot."""
         acquire_task.cancel()
@@ -578,6 +928,10 @@ class Receiver:
         if not state.owns_delivery_slot:
             return
         state.owns_delivery_slot = False
+        if state.quota is not None:
+            assert self.quota_group is not None
+            self.quota_group.release_delivery(state.quota)
+            return
         self.sem_prefetch.release()
 
     async def _enqueue_late_prefetched_message(
@@ -623,9 +977,20 @@ class Receiver:
         late_delivery = _PrefetchedMessage(
             data=late_message,
             owns_delivery_slot=state.owns_delivery_slot,
+            quota=state.quota,
         )
         state.owns_delivery_slot = False
         return late_delivery
+
+    def _release_message_delivery_slot(self, message: _PrefetchedMessage) -> None:
+        """Return the delivery capacity attached to a prefetched message."""
+        if not message.owns_delivery_slot:
+            return
+        if message.quota is not None:
+            assert self.quota_group is not None
+            self.quota_group.release_delivery(message.quota)
+            return
+        self.sem_prefetch.release()
 
     async def _discard_queued_messages(
         self,
@@ -637,8 +1002,7 @@ class Receiver:
             queued_message = queue.get_nowait()
             if isinstance(queued_message, _PrefetchedMessage):
                 discarded_messages += 1
-                if queued_message.owns_delivery_slot:
-                    self.sem_prefetch.release()
+                self._release_message_delivery_slot(queued_message)
 
         if discarded_messages:
             logger.warning(
@@ -670,14 +1034,10 @@ class Receiver:
                         await asyncio.wait(tasks, timeout=self.wait_tasks_timeout)
                         logger.info("No more tasks to wait for. Shutting down.")
                     break
-                execution_semaphore = self.sem
-                owns_execution_slot = execution_semaphore is not None
-                if execution_semaphore is not None:
-                    try:
-                        await execution_semaphore.acquire()
-                    except BaseException:
-                        queue.put_nowait(queued_message)
-                        raise
+                owns_execution_slot = await self._acquire_execution_slot(
+                    queue,
+                    queued_message,
+                )
                 started_callback = self._start_callback(
                     queued_message,
                     owns_execution_slot=owns_execution_slot,
@@ -695,12 +1055,116 @@ class Receiver:
                         self._on_callback_done,
                         active_tasks=tasks,
                         owns_delivery_slot=started_callback.owns_delivery_slot,
+                        quota=queued_message.quota,
                     ),
                 )
 
+            except _DeliveryRetired:
+                # The delivery was returned to its source while waiting to run;
+                # it is redelivered after reconnect, so just skip the callback.
+                continue
             except asyncio.CancelledError:
                 break
         logger.info("The runner is stopped.")
+
+    async def _acquire_execution_slot(
+        self,
+        queue: "asyncio.Queue[_PrefetchedMessage | _QueueSignal]",
+        message: _PrefetchedMessage,
+    ) -> bool:
+        """Reserve execution capacity, requeuing the delivery on cancellation."""
+        if message.quota is not None:
+            assert self.quota_group is not None
+            try:
+                return await self._acquire_source_execution(message)
+            except _DeliveryRetired:
+                await self._requeue_retired_delivery(message)
+                raise
+            except BaseException:
+                queue.put_nowait(message)
+                raise
+
+        execution_semaphore = self.sem
+        owns_execution_slot = execution_semaphore is not None
+        if execution_semaphore is not None:
+            try:
+                await execution_semaphore.acquire()
+            except BaseException:
+                queue.put_nowait(message)
+                raise
+        return owns_execution_slot
+
+    async def _acquire_source_execution(
+        self,
+        message: _PrefetchedMessage,
+    ) -> bool:
+        """Wait for source execution capacity, aborting if the source retires."""
+        assert message.quota is not None and self.quota_group is not None
+        quota = message.quota
+        acquire_task = asyncio.create_task(
+            self.quota_group.execution.acquire(quota),
+        )
+        retirement_waiter = self._create_retirement_waiter(quota)
+        waiters = {acquire_task}
+        if retirement_waiter is not None:
+            waiters.add(retirement_waiter)
+        try:
+            await asyncio.wait(waiters, return_when=asyncio.FIRST_COMPLETED)
+        except BaseException:
+            await self._settle_execution_acquire(quota, acquire_task)
+            if retirement_waiter is not None:
+                retirement_waiter.cancel()
+            raise
+
+        retired_while_waiting = (
+            retirement_waiter is not None and retirement_waiter.done()
+        ) or quota.source in self._retired_sources
+        if retirement_waiter is not None:
+            retirement_waiter.cancel()
+        if retired_while_waiting:
+            await self._settle_execution_acquire(quota, acquire_task)
+            raise _DeliveryRetired
+
+        acquire_task.result()
+        if quota.source in self._retired_sources:
+            self.quota_group.release_execution(quota)
+            raise _DeliveryRetired
+        return True
+
+    async def _settle_execution_acquire(
+        self,
+        quota: SourceQuota,
+        acquire_task: asyncio.Task[None],
+    ) -> None:
+        """Cancel an execution waiter and return a concurrently granted slot."""
+        assert self.quota_group is not None
+        acquire_task.cancel()
+        with anyio.CancelScope(shield=True):
+            results = await asyncio.gather(acquire_task, return_exceptions=True)
+        if results and results[0] is None:
+            self.quota_group.release_execution(quota)
+
+    async def _requeue_retired_delivery(self, message: _PrefetchedMessage) -> None:
+        """Return a parked delivery to its retired source for later redelivery."""
+        assert message.quota is not None and self.quota_group is not None
+        if message.owns_delivery_slot:
+            self.quota_group.release_delivery(message.quota)
+            message.owns_delivery_slot = False
+        raw = message.data if isinstance(message.data, bytes) else message.data.data
+        try:
+            await message.quota.source.kick(
+                BrokerMessage(
+                    task_id="",
+                    task_name="",
+                    message=raw,
+                    labels={},
+                ),
+            )
+        except BaseException:
+            logger.exception(
+                "Could not requeue a delivery for retired source %s.",
+                message.quota.name,
+            )
 
     def _start_callback(
         self,
@@ -711,7 +1175,11 @@ class Receiver:
         """Transfer execution and delivery capacity to a callback task."""
         owns_delivery_slot = message.owns_delivery_slot
         try:
-            if self.sem is None and owns_delivery_slot:
+            if (
+                message.quota is None
+                and self.sem is None
+                and owns_delivery_slot
+            ):
                 self.sem_prefetch.release()
                 owns_delivery_slot = False
             return _StartedCallback(
@@ -724,11 +1192,29 @@ class Receiver:
             logger.warning(
                 "Discarding 1 prefetched delivery during Receiver cleanup.",
             )
-            if owns_delivery_slot:
-                self.sem_prefetch.release()
-            if owns_execution_slot and self.sem is not None:
-                self.sem.release()
+            self._release_callback_capacity(
+                message,
+                owns_delivery_slot,
+                owns_execution_slot,
+            )
             raise
+
+    def _release_callback_capacity(
+        self,
+        message: _PrefetchedMessage,
+        owns_delivery_slot: bool,
+        owns_execution_slot: bool,
+    ) -> None:
+        """Return execution and delivery capacity held for a failed callback."""
+        if owns_delivery_slot:
+            self._release_message_delivery_slot(message)
+        if not owns_execution_slot:
+            return
+        if message.quota is not None:
+            assert self.quota_group is not None
+            self.quota_group.release_execution(message.quota)
+        elif self.sem is not None:
+            self.sem.release()
 
     def _on_callback_done(
         self,
@@ -736,13 +1222,20 @@ class Receiver:
         *,
         active_tasks: set[asyncio.Task[Any]],
         owns_delivery_slot: bool,
+        quota: SourceQuota | None,
     ) -> None:
         """Release capacity transferred to a completed callback task."""
         active_tasks.discard(task)
-        if self.sem is not None:
+        if quota is not None:
+            assert self.quota_group is not None
+            self.quota_group.release_execution(quota)
+        elif self.sem is not None:
             self.sem.release()
         if owns_delivery_slot:
-            self.sem_prefetch.release()
+            if quota is not None:
+                self.quota_group.release_delivery(quota)
+            else:
+                self.sem_prefetch.release()
 
     def _record_listen_error(self, error: BaseException) -> None:
         """Preserve the first listener error and report cleanup failures."""
