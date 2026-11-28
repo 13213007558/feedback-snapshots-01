@@ -26,8 +26,11 @@ module Sidekiq
     attr_accessor :concurrency
     attr_reader :mode
     attr_reader :weights
+    attr_writer :redis_purpose
 
-    def_delegators :@config, :[], :[]=, :fetch, :key?, :has_key?, :merge!, :dig, :thread_priority
+    def_delegators :@config, :[], :[]=, :fetch, :key?, :has_key?, :merge!, :dig, :thread_priority,
+      :normalize_purpose, :approve_redis_purpose?, :approve_redis_purpose_for?, :capsule_pool_for,
+      :approved_redis_purposes
 
     def initialize(name, config)
       @name = name
@@ -36,6 +39,14 @@ module Sidekiq
       @weights = {"default" => 0}
       @concurrency = config[:concurrency]
       @mode = :strict
+      @redis_purpose = name
+    end
+
+    # The purpose this capsule's pool is approved for. Jobs running in this
+    # capsule only dispatch through this pool when the purpose is approved;
+    # there is no fallback to the default pool.
+    def redis_purpose
+      @redis_purpose
     end
 
     def to_h
@@ -94,6 +105,13 @@ module Sidekiq
 
     def redis_pool
       Thread.current[:sidekiq_redis_pool] || local_redis_pool
+    end
+
+    def redis_pool_for(purpose)
+      purpose = config.normalize_purpose(purpose)
+      return local_redis_pool if purpose == redis_purpose
+
+      config.capsule_pool_for(purpose)
     end
 
     def local_redis_pool

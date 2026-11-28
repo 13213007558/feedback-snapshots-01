@@ -714,6 +714,69 @@ describe Sidekiq::Client do
     end
   end
 
+  describe "Redis purposes" do
+    before do
+      @config.capsule("maintenance") do |cap|
+        cap.concurrency = 1
+        cap.queues = %w[maintenance]
+      end
+    end
+
+    it "dispatches through the approved purpose with no explicit pool" do
+      jid = Sidekiq::Client.new(config: @config, purpose: :maintenance)
+        .push("class" => "Blah", "queue" => "maintenance", "args" => [1])
+
+      assert_equal 24, jid.size
+      raw = @config.capsule_pool_for(:maintenance).with { |c| c.lindex("queue:maintenance", 0) }
+      assert_equal "Blah", Sidekiq.load_json(raw)["class"]
+    ensure
+      Sidekiq::Queue.new("maintenance").clear
+    end
+
+    it "raises PoolPurposeError for an unapproved purpose and does not fall back" do
+      error = assert_raises(Sidekiq::PoolPurposeError) do
+        Sidekiq::Client.new(config: @config, purpose: :unknown)
+      end
+      assert_match(/not approved/, error.message)
+
+      Sidekiq::Queue.new("default").clear
+      assert_raises(Sidekiq::PoolPurposeError) do
+        Sidekiq::Client.new(config: @config, purpose: :unknown).push("class" => "Blah", "queue" => "default", "args" => [1])
+      end
+      assert_equal 0, Sidekiq::Queue.new("default").size
+    end
+
+    it "refuses a queue outside the approved queue list" do
+      @config.approve_redis_purpose(:maintenance, queues: %w[maintenance])
+      assert_raises(Sidekiq::PoolPurposeError) do
+        Sidekiq::Client.new(config: @config, purpose: :maintenance).push("class" => "Blah", "queue" => "other", "args" => [1])
+      end
+    end
+
+    it "inherits the purpose from the current thread for nested dispatch" do
+      pool = @config.capsule_pool_for(:maintenance)
+      seen = nil
+      Sidekiq::Client.with_purpose(:maintenance) do
+        seen = Sidekiq::Client.new(config: @config).push("class" => "Blah", "queue" => "maintenance", "args" => [1])
+      end
+      assert seen
+      assert_equal pool, @config.capsule_pool_for(:maintenance)
+    ensure
+      Sidekiq::Queue.new("maintenance").clear
+    end
+
+    it "clears the thread purpose when with_purpose returns or raises" do
+      Thread.current[:sidekiq_redis_purpose] = nil
+      Sidekiq::Client.with_purpose(:maintenance) { nil }
+      assert_nil Thread.current[:sidekiq_redis_purpose]
+
+      assert_raises(RuntimeError) do
+        Sidekiq::Client.with_purpose(:maintenance) { raise "boom" }
+      end
+      assert_nil Thread.current[:sidekiq_redis_purpose]
+    end
+  end
+
   describe "class attribute race conditions" do
     new_class = -> {
       Class.new do

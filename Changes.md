@@ -6,6 +6,12 @@ HEAD
 ----------
 
 - Fix cancellation of iterable jobs before their first checkpoint [#7099]
+- Capsules and Clients can now constrain Redis pool usage by an explicit
+  connection purpose. A job running in a Capsule dispatches child jobs through
+  that Capsule's pool; an unapproved purpose raises `Sidekiq::PoolPurposeError`
+  instead of falling back to the default pool. The default pool remains
+  available for ordinary jobs and an unavailable dedicated pool surfaces the
+  `ConnectionPool::TimeoutError` to the caller.
 - Do not count or log an interrupted iterable job as a failure [#7103]
 - `config.redis=` now raises if the Redis connection pool was already created, instead of silently ignoring the new settings. The error names the code which created the pool. Apps which configure Sidekiq inside `Rails.application.reloader.to_prepare` should move that code out: `to_prepare` runs again on every code reload in development, and the second run will raise. `Sidekiq::CurrentAttributes.persist("Current")` takes a String, so it does not need `to_prepare` either [#7115]
 - Misc bug fixes

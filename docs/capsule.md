@@ -98,6 +98,48 @@ Remember that connection pools are lazy so it won't create all those connections
 Sidekiq components and add-ons should avoid using `Sidekiq.redis` or `Sidekiq.logger`.
 Instead use the implicit `redis` or `logger` methods available on `Sidekiq::Component`, `Sidekiq::Capsule` or `Sidekiq::{Client,Server}Middleware`. Jobs may continue to use `Sidekiq.redis`, they will automagically use the capsule's pool of `concurrency` connections.
 
+## Redis Connection Purposes
+
+Each Capsule has a `redis_purpose`, defaulting to its name. A Client dispatch
+resolves its pool from that purpose, so a job which pushes a child job while
+running in a restricted Capsule keeps using the Capsule's pool instead of
+silently falling back to the default pool.
+
+```ruby
+Sidekiq.configure_server do |config|
+  config.capsule("maintenance") do |cap|
+    cap.concurrency = 1
+    cap.queues = %w[maintenance]
+    cap.redis_purpose = :maintenance # optional, defaults to "maintenance"
+  end
+
+  # Optionally narrow an explicitly-named purpose to specific queues.
+  config.approve_redis_purpose(:maintenance, queues: %w[maintenance])
+end
+```
+
+A Capsule definition is itself the approval for that Capsule's purpose. A purpose
+which does not belong to any Capsule, or a dispatch targeting a queue outside an
+approval's queue list, raises `Sidekiq::PoolPurposeError`; Sidekiq never reuses
+the default pool in that case. If the dedicated pool is unavailable, the
+underlying `ConnectionPool::TimeoutError` is returned to the caller, again
+without borrowing any other pool.
+
+A purpose which is not a Capsule can bind an explicit pool instead:
+
+```ruby
+config.approve_redis_purpose(:audit, pool: audit_redis_pool, queues: %w[audit])
+```
+
+Outside of a Capsule, `Sidekiq::Client.with_purpose` runs a block under a named
+purpose:
+
+```ruby
+Sidekiq::Client.with_purpose(:maintenance) do
+  ChildJob.perform_async(1) # borrows the maintenance pool only
+end
+```
+
 ## Sidekiq::Component
 
 `Sidekiq::Component` is a module which provides helpful methods based on a `config` reader:

@@ -380,20 +380,32 @@ module Sidekiq
 
         # allow the user to dynamically re-target jobs to another shard using the "pool" attribute
         #   FooJob.set(pool: SOME_POOL).perform_async
-        old = Thread.current[:sidekiq_redis_pool]
+        old_pool = Thread.current[:sidekiq_redis_pool]
+        old_purpose = Thread.current[:sidekiq_redis_purpose]
         pool = item.delete("pool")
+        purpose = item.delete("purpose")
         Thread.current[:sidekiq_redis_pool] = pool if pool
+        Thread.current[:sidekiq_redis_purpose] = purpose if purpose
         begin
           build_client.push(item)
         ensure
-          Thread.current[:sidekiq_redis_pool] = old
+          Thread.current[:sidekiq_redis_pool] = old_pool
+          Thread.current[:sidekiq_redis_purpose] = old_purpose
         end
       end
 
       def build_client # :nodoc:
-        pool = Thread.current[:sidekiq_redis_pool] || get_sidekiq_options["pool"] || Sidekiq.default_configuration.redis_pool
+        pool = Thread.current[:sidekiq_redis_pool] || get_sidekiq_options["pool"]
         client_class = Thread.current[:sidekiq_client_class] || get_sidekiq_options["client_class"] || Sidekiq::Client
-        client_class.new(pool: pool)
+
+        if pool
+          client_class.new(pool: pool)
+        else
+          # Do not force the default pool. Client resolves the approved
+          # connection purpose from the current thread/capsule and refuses
+          # to fall back when that purpose is not approved.
+          client_class.new(config: Sidekiq.default_configuration, purpose: Thread.current[:sidekiq_redis_purpose])
+        end
       end
     end
   end

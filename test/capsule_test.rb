@@ -28,6 +28,30 @@ describe Sidekiq::Capsule do
     assert_equal "world", two.redis { |c| c.get("hello") }
   end
 
+  it "binds its Redis purpose to the capsule and is approved by definition" do
+    cap = @config.capsule("maintenance")
+    assert_equal :maintenance, cap.redis_purpose
+    assert @config.approve_redis_purpose?(:maintenance)
+    assert_equal cap.redis_pool, @config.capsule_pool_for(:maintenance)
+  end
+
+  it "resolves a pool by approved purpose" do
+    cap = @config.capsule("maintenance") do |c|
+      c.concurrency = 1
+      c.queues = %w[maintenance]
+    end
+
+    pool = cap.redis_pool_for(:maintenance)
+    assert_equal 1, pool.size
+    assert_equal cap.redis_pool, pool
+  end
+
+  it "raises for an unapproved purpose instead of falling back" do
+    assert_raises(Sidekiq::PoolPurposeError) do
+      @config.capsule_pool_for(:unknown)
+    end
+  end
+
   it "parses queues correctly" do
     cap = @cap
     assert_equal ["default"], cap.queues

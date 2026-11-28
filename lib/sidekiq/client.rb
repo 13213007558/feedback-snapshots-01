@@ -29,6 +29,7 @@ module Sidekiq
     end
 
     attr_accessor :redis_pool
+    attr_reader :purpose
 
     # Sidekiq::Client is responsible for pushing job payloads to Redis.
     # Requires the :pool or :config keyword argument.
@@ -39,21 +40,29 @@ module Sidekiq
     #
     #   Sidekiq::Client.new(config: config)
     #
+    # When dispatching from a restricted context, pass the explicitly
+    # approved purpose of the connection pool:
+    #
+    #   Sidekiq::Client.new(config: config, purpose: :maintenance)
+    #
     # @param pool [ConnectionPool] explicit Redis pool to use
     # @param config [Sidekiq::Config] use the pool and middleware from the given Sidekiq container
     # @param chain [Sidekiq::Middleware::Chain] use the given middleware chain
+    # @param purpose [Symbol, String] the approved connection purpose for this dispatch
     def initialize(*args, **kwargs)
       if args.size == 1 && kwargs.size == 0
         warn "Sidekiq::Client.new(pool) is deprecated, please use Sidekiq::Client.new(pool: pool), #{caller(0..3)}"
         # old calling method, accept 1 pool argument
         @redis_pool = args[0]
+        @purpose = nil
         @chain = Sidekiq.default_configuration.client_middleware
         @config = Sidekiq.default_configuration
       else
         # new calling method: keyword arguments
         @config = kwargs[:config] || Sidekiq.default_configuration
-        @redis_pool = kwargs[:pool] || Thread.current[:sidekiq_redis_pool] || @config&.redis_pool
+        @purpose = resolve_purpose(kwargs)
         @chain = kwargs[:chain] || @config&.client_middleware
+        @redis_pool = resolve_redis_pool(kwargs[:pool])
         raise ArgumentError, "No Redis pool available for Sidekiq::Client" unless @redis_pool
       end
     end
@@ -100,6 +109,7 @@ module Sidekiq
     #
     def push(item)
       normed = normalize_item(item)
+      check_purpose!(@purpose, normed["queue"]) if @purpose
       payload = middleware.invoke(item["class"], normed, normed["queue"], @redis_pool) do
         normed
       end
@@ -160,6 +170,7 @@ module Sidekiq
       batch_size = items.delete(:batch_size) || items.delete("batch_size") || (at ? 100 : 1_000)
 
       normed = normalize_item(items)
+      check_purpose!(@purpose, normed["queue"]) if @purpose
       slice_index = 0
       result = args.each_slice(batch_size).flat_map do |slice|
         raise ArgumentError, "Bulk arguments must be an Array of Arrays: [[1], [2]]" unless slice.is_a?(Array) && slice.all?(Array)
@@ -196,13 +207,33 @@ module Sidekiq
     # Generally this is only needed for very large Sidekiq installs processing
     # thousands of jobs per second.  I do not recommend sharding unless
     # you cannot scale any other way (e.g. splitting your app into smaller apps).
-    def self.via(pool)
+    def self.via(pool, purpose: nil)
       raise ArgumentError, "No pool given" if pool.nil?
       current_sidekiq_pool = Thread.current[:sidekiq_redis_pool]
+      current_sidekiq_purpose = Thread.current[:sidekiq_redis_purpose]
       Thread.current[:sidekiq_redis_pool] = pool
+      Thread.current[:sidekiq_redis_purpose] = purpose if purpose
       yield
     ensure
       Thread.current[:sidekiq_redis_pool] = current_sidekiq_pool
+      Thread.current[:sidekiq_redis_purpose] = current_sidekiq_purpose
+    end
+
+    # Runs the block with an explicitly approved connection purpose. Dispatch
+    # inside the block only borrows the pool for that purpose; if it is not
+    # approved or unavailable, Sidekiq::PoolPurposeError is raised rather than
+    # falling back to the default pool.
+    def self.with_purpose(purpose, config: Sidekiq.default_configuration)
+      raise ArgumentError, "No purpose given" if purpose.nil?
+      unless config.approve_redis_purpose?(purpose)
+        raise Sidekiq::PoolPurposeError, "Redis purpose #{config.normalize_purpose(purpose).inspect} is not approved"
+      end
+
+      current_sidekiq_purpose = Thread.current[:sidekiq_redis_purpose]
+      Thread.current[:sidekiq_redis_purpose] = config.normalize_purpose(purpose)
+      yield
+    ensure
+      Thread.current[:sidekiq_redis_purpose] = current_sidekiq_purpose
     end
 
     class << self
@@ -256,6 +287,35 @@ module Sidekiq
     end
 
     private
+
+    def resolve_purpose(kwargs)
+      explicit = kwargs[:purpose]
+      purpose = explicit || Thread.current[:sidekiq_redis_purpose]
+      purpose = Thread.current[:sidekiq_capsule]&.redis_purpose if purpose.nil? && !kwargs[:pool] && !Thread.current[:sidekiq_redis_pool]
+      @config&.normalize_purpose(purpose)
+    end
+
+    def resolve_redis_pool(explicit_pool)
+      return explicit_pool if explicit_pool
+      return Thread.current[:sidekiq_redis_pool] if Thread.current[:sidekiq_redis_pool]
+
+      if @purpose
+        check_purpose!(@purpose, nil)
+        return @config.capsule_pool_for(@purpose)
+      end
+
+      @config&.redis_pool
+    end
+
+    def check_purpose!(purpose, queue)
+      if @config && !@config.approve_redis_purpose?(purpose)
+        raise Sidekiq::PoolPurposeError, "Redis purpose #{purpose.inspect} is not approved; refusing to fall back to the default pool"
+      end
+
+      if @config && queue && !@config.approve_redis_purpose_for?(purpose, queue)
+        raise Sidekiq::PoolPurposeError, "Redis purpose #{purpose.inspect} is not approved for queue #{queue.inspect}"
+      end
+    end
 
     def raw_push(payloads)
       @redis_pool.with do |conn|

@@ -74,6 +74,7 @@ module Sidekiq
       # By setting this thread-local, Sidekiq.redis will access +Sidekiq::Capsule#redis_pool+
       # instead of the global pool in +Sidekiq::Config#redis_pool+.
       Thread.current[:sidekiq_capsule] = @capsule
+      Thread.current[:sidekiq_redis_purpose] = @capsule.redis_purpose
 
       process_one until @done
       @callback.call(self)
@@ -81,6 +82,11 @@ module Sidekiq
       @callback.call(self)
     rescue Exception => ex
       @callback.call(self, ex)
+    ensure
+      # The purpose is scoped to this job thread; do not leak it to whatever
+      # runs on this thread next.
+      Thread.current[:sidekiq_capsule] = nil
+      Thread.current[:sidekiq_redis_purpose] = nil
     end
 
     def process_one(&block)

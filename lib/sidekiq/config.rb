@@ -4,6 +4,12 @@ require "forwardable"
 require "sidekiq/redis_connection"
 
 module Sidekiq
+  # Raised when a job dispatch requests a Redis connection purpose which has
+  # not been explicitly approved. Sidekiq never falls back to the default
+  # pool for a restricted dispatch: the caller gets this error instead so an
+  # unavailable dedicated pool cannot silently widen the connection scope.
+  class PoolPurposeError < StandardError; end
+
   # Sidekiq::Config represents the global configuration for an instance of Sidekiq.
   class Config
     extend Forwardable
@@ -68,6 +74,7 @@ module Sidekiq
       @redis = nil
       @redis_origin = nil
       @capsules = {}
+      @approved_redis_purposes = {}
     end
 
     def_delegators :@options, :[], :[]=, :fetch, :key?, :has_key?, :merge!, :dig
@@ -164,8 +171,87 @@ module Sidekiq
       self[:redis_idle_timeout] = timeout
     end
 
-    def redis_pool
-      Thread.current[:sidekiq_redis_pool] || Thread.current[:sidekiq_capsule]&.redis_pool || local_redis_pool
+    # Declare which Redis connection purposes are allowed to dispatch jobs
+    # outside of the default pool. A purpose is bound to the capsule or pool
+    # the dispatch actually borrows from, so nested client pushes inherit it.
+    #
+    #   Sidekiq.configure_server do |config|
+    #     config.capsule("maintenance") do |cap|
+    #       cap.redis_purpose = :maintenance
+    #     end
+    #     config.approve_redis_purpose(:maintenance, queues: %w[maintenance])
+    #   end
+    #
+    # An explicit pool may be bound when the purpose is not a Capsule:
+    #
+    #   config.approve_redis_purpose(:audit, pool: audit_pool, queues: %w[audit])
+    #
+    # Purposes not listed here never resolve to a dedicated pool; restricted
+    # dispatches raise Sidekiq::PoolPurposeError rather than quietly using the
+    # default pool.
+    #
+    # @param purpose [Symbol, String] the purpose to approve
+    # @param queues [Array<String>, nil] optional queues this purpose may target
+    # @param pool [ConnectionPool, nil] optional pool bound to this purpose
+    def approve_redis_purpose(*purposes, queues: nil, pool: nil)
+      purposes.flatten.each do |purpose|
+        @approved_redis_purposes[normalize_purpose(purpose)] = {
+          queues: Array(queues).map(&:to_s).freeze,
+          pool: pool
+        }.freeze
+      end
+      @approved_redis_purposes
+    end
+    alias_method :allow_redis_purpose, :approve_redis_purpose
+
+    def approved_redis_purposes
+      @approved_redis_purposes.dup
+    end
+
+    def approve_redis_purpose?(purpose)
+      purpose = normalize_purpose(purpose)
+      return true if purpose.nil? || @approved_redis_purposes.key?(purpose)
+
+      # Defining a capsule with a distinct purpose is itself the explicit
+      # approval for that capsule's pool. Anything else must be registered.
+      @capsules.any? { |_name, cap| normalize_purpose(cap.redis_purpose) == purpose }
+    end
+
+    # Returns true if the given purpose is approved for dispatching to +queue+.
+    # A capsule purpose or a purpose approved without a queue list may target
+    # any queue; an explicit queue list narrows what that purpose may dispatch.
+    def approve_redis_purpose_for?(purpose, queue)
+      purpose = normalize_purpose(purpose)
+      approved = @approved_redis_purposes[purpose]
+      return approved[:queues].empty? || approved[:queues].include?(queue.to_s) if approved
+
+      approve_redis_purpose?(purpose)
+    end
+
+    def normalize_purpose(purpose)
+      purpose.respond_to?(:to_sym) ? purpose.to_sym : purpose
+    end
+
+    def redis_pool(purpose: nil)
+      explicit = Thread.current[:sidekiq_redis_pool]
+      return explicit if explicit
+
+      purpose ||= Thread.current[:sidekiq_redis_purpose]
+      return capsule_pool_for(purpose) if purpose
+
+      Thread.current[:sidekiq_capsule]&.redis_pool || local_redis_pool
+    end
+
+    def capsule_pool_for(purpose)
+      purpose = normalize_purpose(purpose)
+      approved_pool = @approved_redis_purposes.dig(purpose, :pool)
+      return approved_pool if approved_pool
+
+      capsule = @capsules[purpose.to_s]
+      capsule ||= @capsules.values.find { |cap| normalize_purpose(cap.redis_purpose) == purpose }
+      raise PoolPurposeError, "Unknown Redis purpose: #{purpose.inspect}; approve it or define a capsule for it" unless capsule
+
+      capsule.local_redis_pool
     end
 
     def local_redis_pool
