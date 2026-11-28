@@ -3,6 +3,13 @@ Version 1.10.0
 
 Unreleased
 
+-   ``Signal.connected_to`` only removes the subscription it made. Other
+    subscriptions for the same receiver and sender, including ones made before
+    the block or immediately after it for another sender, are left in place.
+-   A receiver that has not started when its subscription is removed is skipped
+    by a send that is already in progress, including an async send awaiting an
+    earlier receiver. A receiver that is already running finishes normally.
+
 
 Version 1.9.0
 -------------

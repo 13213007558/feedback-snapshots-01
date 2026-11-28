@@ -8,6 +8,7 @@ from collections import defaultdict
 from contextlib import contextmanager
 from functools import cached_property
 from inspect import iscoroutinefunction
+from itertools import count
 
 from ._utilities import make_id
 from ._utilities import make_ref
@@ -88,6 +89,84 @@ class Signal:
         self._by_sender: dict[t.Any, set[t.Any]] = defaultdict(self.set_class)
         self._weak_senders: dict[t.Any, weakref.ref[t.Any]] = {}
 
+        # Each connect call creates a subscription token for its receiver and
+        # sender pair. Disconnecting one subscription, such as when a
+        # temporary listener exits, only removes that token, leaving other
+        # subscriptions for the same receiver alone. A send snapshots the
+        # active tokens when it starts and checks them again before calling
+        # each receiver. A receiver that has not started yet is skipped if its
+        # subscription ended while an earlier receiver was being awaited.
+        self._subscriptions: dict[int, tuple[c.Hashable, c.Hashable]] = {}
+        self._pair_subscriptions: dict[tuple[c.Hashable, c.Hashable], set[int]] = {}
+        self._tokens = count()
+
+    def _add_subscription(self, receiver_id: c.Hashable, sender_id: c.Hashable) -> int:
+        token = next(self._tokens)
+        pair = (receiver_id, sender_id)
+        self._subscriptions[token] = pair
+        self._pair_subscriptions.setdefault(pair, set()).add(token)
+        return token
+
+    def _remove_token(self, token: int) -> tuple[c.Hashable, c.Hashable] | None:
+        """Remove one subscription token and the pair bookkeeping for it.
+
+        The receiver entry is removed by the caller if the receiver has no
+        remaining subscriptions. Removing one token never affects another
+        subscription for the same pair.
+        """
+        pair = self._subscriptions.pop(token, None)
+
+        if pair is None:
+            return None
+
+        receiver_id, sender_id = pair
+        tokens = self._pair_subscriptions.get(pair)
+
+        if tokens is not None:
+            tokens.discard(token)
+
+            if not tokens:
+                del self._pair_subscriptions[pair]
+                self._by_sender[sender_id].discard(receiver_id)
+                self._by_receiver[receiver_id].discard(sender_id)
+
+        return pair
+
+    def _release_token(self, token: int) -> tuple[c.Hashable, c.Hashable] | None:
+        pair = self._remove_token(token)
+
+        if pair is not None:
+            receiver_id, _ = pair
+
+            if not self._by_receiver.get(receiver_id):
+                self.receivers.pop(receiver_id, None)
+
+        return pair
+
+    def _drop_pair(self, receiver_id: c.Hashable, sender_id: c.Hashable) -> bool:
+        """Remove every token for one receiver and sender pair."""
+        pair = (receiver_id, sender_id)
+        tokens = self._pair_subscriptions.pop(pair, None)
+
+        if not tokens:
+            return False
+
+        for token in tokens:
+            self._subscriptions.pop(token, None)
+
+        self._by_sender[sender_id].discard(receiver_id)
+        self._by_receiver[receiver_id].discard(sender_id)
+        return True
+
+    def _drop_receiver(self, receiver_id: c.Hashable) -> None:
+        for sender_id in self._by_receiver.pop(receiver_id, ()):
+            for token in self._pair_subscriptions.pop((receiver_id, sender_id), ()):
+                self._subscriptions.pop(token, None)
+
+            self._by_sender[sender_id].discard(receiver_id)
+
+        self.receivers.pop(receiver_id, None)
+
     def connect(self, receiver: F, sender: t.Any = ANY, weak: bool = True) -> F:
         """Connect ``receiver`` to be called when the signal is sent by
         ``sender``.
@@ -104,18 +183,30 @@ class Signal:
             connecting a receiver defined within a function, set to ``False``,
             otherwise it will be disconnected when the function scope ends.
         """
+        return self._connect(receiver, sender, weak)[0]
+
+    def _connect(
+        self, receiver: F, sender: t.Any, weak: bool, replace_ref: bool = True
+    ) -> tuple[F, int]:
         receiver_id = make_id(receiver)
         sender_id = ANY_ID if sender is ANY else make_id(sender)
+        existing = self.receivers.get(receiver_id)
 
-        if weak:
-            self.receivers[receiver_id] = make_ref(
-                receiver, self._make_cleanup_receiver(receiver_id)
-            )
-        else:
-            self.receivers[receiver_id] = receiver
+        if (
+            replace_ref
+            or existing is None
+            or (isinstance(existing, weakref.ref) and existing() is None)
+        ):
+            if weak:
+                self.receivers[receiver_id] = make_ref(
+                    receiver, self._make_cleanup_receiver(receiver_id)
+                )
+            else:
+                self.receivers[receiver_id] = receiver
 
         self._by_sender[sender_id].add(receiver_id)
         self._by_receiver[receiver_id].add(sender_id)
+        token = self._add_subscription(receiver_id, sender_id)
 
         if sender is not ANY and sender_id not in self._weak_senders:
             # store a cleanup for weakref-able senders
@@ -136,7 +227,7 @@ class Signal:
                 self.disconnect(receiver, sender)
                 raise
 
-        return receiver
+        return receiver, token
 
     def connect_via(self, sender: t.Any, weak: bool = False) -> c.Callable[[F], F]:
         """Connect the decorated function to be called when the signal is sent
@@ -170,7 +261,10 @@ class Signal:
     ) -> c.Generator[None, None, None]:
         """A context manager that temporarily connects ``receiver`` to the
         signal while a ``with`` block executes. When the block exits, the
-        receiver is disconnected. Useful for tests.
+        receiver is disconnected from the given ``sender``. Other
+        subscriptions for the receiver, and subscriptions that existed before
+        the block, are left in place. Useful for tests and for temporary
+        listeners that must not affect other senders.
 
         :param receiver: The callable to call when :meth:`send` is called with
             the given ``sender``, passing ``sender`` as a positional argument
@@ -180,13 +274,22 @@ class Signal:
             receiver will be called for any sender.
 
         .. versionadded:: 1.1
+
+        .. versionchanged:: 1.10
+            Only disconnect the subscription made by this context manager. If
+            the receiver was already connected to ``sender`` before the block,
+            or is connected again during or after it, those subscriptions are
+            left in place. A receiver that has not been called yet by a send
+            that is in progress is skipped when the block exits, while a
+            receiver that is already running finishes normally.
         """
-        self.connect(receiver, sender=sender, weak=False)
+        _, token = self._connect(receiver, sender, weak=False, replace_ref=False)
 
         try:
             yield None
         finally:
-            self.disconnect(receiver)
+            if self._release_token(token) is not None:
+                self._send_disconnected(receiver, sender)
 
     @contextmanager
     def muted(self) -> c.Generator[None, None, None]:
@@ -239,7 +342,10 @@ class Signal:
 
         results = []
 
-        for receiver in self.receivers_for(sender):
+        for receiver, tokens in self._receiver_tokens_for(sender):
+            if not self._tokens_active(tokens):
+                continue
+
             if iscoroutinefunction(receiver):
                 if _async_wrapper is None:
                     raise RuntimeError("Cannot send to a coroutine function.")
@@ -289,7 +395,10 @@ class Signal:
 
         results = []
 
-        for receiver in self.receivers_for(sender):
+        for receiver, tokens in self._receiver_tokens_for(sender):
+            if not self._tokens_active(tokens):
+                continue
+
             if not iscoroutinefunction(receiver):
                 if _sync_wrapper is None:
                     raise RuntimeError("Cannot send to a non-coroutine function.")
@@ -323,17 +432,16 @@ class Signal:
 
         return make_id(sender) in self._by_sender
 
-    def receivers_for(
+    def _receiver_tokens_for(
         self, sender: t.Any
-    ) -> c.Generator[c.Callable[..., t.Any], None, None]:
-        """Yield each receiver to be called for ``sender``, in addition to those
-        to be called for :data:`ANY`. Weakly referenced receivers that are not
-        live will be disconnected and skipped.
+    ) -> c.Generator[tuple[c.Callable[..., t.Any], tuple[int, ...]], None, None]:
+        """Yield ``(receiver, tokens)`` for the receivers connected to
+        ``sender``.
 
-        :param sender: Yield receivers connected to this sender, in addition
-            to those connected to :data:`ANY`.
+        The tokens are the subscriptions active when this generator starts.
+        They are passed to :meth:`_tokens_active` to check that at least one
+        of them is still active before calling the receiver.
         """
-        # TODO: test receivers_for(ANY)
         if not self.receivers:
             return
 
@@ -344,7 +452,20 @@ class Signal:
         else:
             ids = self._by_sender[ANY_ID].copy()
 
+        pairs: list[tuple[c.Hashable, tuple[int, ...]]] = []
+
         for receiver_id in ids:
+            any_pair = (receiver_id, ANY_ID)
+            tokens = tuple(self._pair_subscriptions.get(any_pair, ()))
+            sender_pair = (receiver_id, sender_id)
+            tokens += tuple(self._pair_subscriptions.get(sender_pair, ()))
+
+            if not tokens:
+                continue
+
+            pairs.append((receiver_id, tokens))
+
+        for receiver_id, tokens in pairs:
             receiver = self.receivers.get(receiver_id)
 
             if receiver is None:
@@ -354,12 +475,28 @@ class Signal:
                 strong = receiver()
 
                 if strong is None:
-                    self._disconnect(receiver_id, ANY_ID)
+                    self._drop_receiver(receiver_id)
                     continue
 
-                yield strong
+                yield strong, tokens
             else:
-                yield receiver
+                yield receiver, tokens
+
+    def _tokens_active(self, tokens: tuple[int, ...]) -> bool:
+        return any(token in self._subscriptions for token in tokens)
+
+    def receivers_for(
+        self, sender: t.Any
+    ) -> c.Generator[c.Callable[..., t.Any], None, None]:
+        """Yield each receiver to be called for ``sender``, in addition to those
+        to be called for :data:`ANY`. Weakly referenced receivers that are not
+        live will be disconnected and skipped.
+
+        :param sender: Yield receivers connected to this sender, in addition
+            to those connected to :data:`ANY`.
+        """
+        for receiver, _ in self._receiver_tokens_for(sender):
+            yield receiver
 
     def disconnect(self, receiver: c.Callable[..., t.Any], sender: t.Any = ANY) -> None:
         """Disconnect ``receiver`` from being called when the signal is sent by
@@ -369,16 +506,18 @@ class Signal:
         :param sender: Disconnect from only this sender. By default, disconnect
             from all senders.
         """
-        sender_id: c.Hashable
+        receiver_id = make_id(receiver)
 
         if sender is ANY:
-            sender_id = ANY_ID
+            self._drop_receiver(receiver_id)
         else:
-            sender_id = make_id(sender)
+            self._drop_pair(receiver_id, make_id(sender))
 
-        receiver_id = make_id(receiver)
-        self._disconnect(receiver_id, sender_id)
+        self._send_disconnected(receiver, sender)
 
+    def _send_disconnected(
+        self, receiver: c.Callable[..., t.Any], sender: t.Any
+    ) -> None:
         if (
             "receiver_disconnected" in self.__dict__
             and self.receiver_disconnected.receivers
@@ -387,14 +526,9 @@ class Signal:
 
     def _disconnect(self, receiver_id: c.Hashable, sender_id: c.Hashable) -> None:
         if sender_id == ANY_ID:
-            if self._by_receiver.pop(receiver_id, None) is not None:
-                for bucket in self._by_sender.values():
-                    bucket.discard(receiver_id)
-
-            self.receivers.pop(receiver_id, None)
+            self._drop_receiver(receiver_id)
         else:
-            self._by_sender[sender_id].discard(receiver_id)
-            self._by_receiver[receiver_id].discard(sender_id)
+            self._drop_pair(receiver_id, sender_id)
 
     def _make_cleanup_receiver(
         self, receiver_id: c.Hashable
@@ -421,11 +555,27 @@ class Signal:
 
         def cleanup(ref: weakref.ref[t.Any]) -> None:
             self._weak_senders.pop(sender_id, None)
-
-            for receiver_id in self._by_sender.pop(sender_id, ()):
-                self._by_receiver[receiver_id].discard(sender_id)
+            self._drop_sender(sender_id)
 
         return cleanup
+
+    def _drop_sender(self, sender_id: c.Hashable) -> None:
+        for receiver_id in self._by_sender.pop(sender_id, ()):
+            self._by_receiver[receiver_id].discard(sender_id)
+            tokens = self._pair_subscriptions.pop((receiver_id, sender_id), None)
+
+            if tokens:
+                for token in tokens:
+                    self._subscriptions.pop(token, None)
+
+    def _clear_state(self) -> None:
+        """Disconnect all receivers and senders. Useful for tests."""
+        self._weak_senders.clear()
+        self.receivers.clear()
+        self._by_sender.clear()
+        self._by_receiver.clear()
+        self._pair_subscriptions.clear()
+        self._subscriptions.clear()
 
     def _cleanup_bookkeeping(self) -> None:
         """Prune unused sender/receiver bookkeeping. Not threadsafe.
@@ -452,13 +602,6 @@ class Signal:
             for ident, bucket in list(mapping.items()):
                 if not bucket:
                     mapping.pop(ident, None)
-
-    def _clear_state(self) -> None:
-        """Disconnect all receivers and senders. Useful for tests."""
-        self._weak_senders.clear()
-        self.receivers.clear()
-        self._by_sender.clear()
-        self._by_receiver.clear()
 
 
 class NamedSignal(Signal):
