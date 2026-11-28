@@ -149,6 +149,25 @@ class H2Configuration:
         .. versionadded:: 2.6.0
 
     :type logger: ``logging.Logger``
+
+    :param max_inbound_informational_responses: The maximum number of
+        informational (1XX) responses that may be received on a single stream.
+        Informational responses are valid and inexpensive for a peer to
+        generate, but each one costs the receiver header validation and event
+        delivery work. Without a bound a peer can keep a stream, and therefore
+        one of our connections, busy indefinitely by sending them. Once a
+        stream has delivered this many informational responses, the next one
+        causes only that stream to be reset: a ``RST_STREAM`` frame with
+        :data:`ErrorCodes.ENHANCE_YOUR_CALM
+        <h2.errors.ErrorCodes.ENHANCE_YOUR_CALM>` is emitted and a
+        :class:`StreamReset <h2.events.StreamReset>` event is fired. Final
+        (non-1XX) responses are not counted against this budget, and the
+        connection and all other streams remain usable. Set to ``None`` to
+        place no limit. Defaults to ``None``.
+
+        .. versionadded:: 4.5.0
+
+    :type max_inbound_informational_responses: ``int`` or ``None``
     """
 
     client_side = _BooleanConfigOption("client_side")
@@ -176,7 +195,8 @@ class H2Configuration:
                  split_outbound_cookies: bool = False,
                  validate_inbound_headers: bool = True,
                  normalize_inbound_headers: bool = True,
-                 logger: DummyLogger | OutputLogger | None = None) -> None:
+                 logger: DummyLogger | OutputLogger | None = None,
+                 max_inbound_informational_responses: int | None = None) -> None:
         self.client_side = client_side
         self.header_encoding = header_encoding
         self.validate_outbound_headers = validate_outbound_headers
@@ -185,6 +205,7 @@ class H2Configuration:
         self.validate_inbound_headers = validate_inbound_headers
         self.normalize_inbound_headers = normalize_inbound_headers
         self.logger = logger or DummyLogger(__name__)
+        self.max_inbound_informational_responses = max_inbound_informational_responses
 
     @property
     def header_encoding(self) -> bool | str | None:
@@ -210,3 +231,26 @@ class H2Configuration:
             msg = "header_encoding cannot be True"
             raise ValueError(msg)
         self._header_encoding = value
+
+    @property
+    def max_inbound_informational_responses(self) -> int | None:
+        """
+        The maximum number of informational (1XX) responses that may be
+        received on a single stream before that stream is reset. ``None``
+        means no limit is enforced.
+        """
+        return self._max_inbound_informational_responses
+
+    @max_inbound_informational_responses.setter
+    def max_inbound_informational_responses(self, value: int | None) -> None:
+        """
+        Enforces constraints on the per-stream informational response budget.
+        """
+        if value is not None:
+            if not isinstance(value, int) or isinstance(value, bool):
+                msg = "max_inbound_informational_responses must be an int or None"
+                raise ValueError(msg)  # noqa: TRY004
+            if value < 0:
+                msg = "max_inbound_informational_responses cannot be negative"
+                raise ValueError(msg)
+        self._max_inbound_informational_responses = value

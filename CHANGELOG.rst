@@ -11,6 +11,12 @@ dev
 **API Changes (Backward Compatible)**
 
 - Support for Python 3.15 has been added.
+- Added ``max_inbound_informational_responses`` to ``H2Configuration``, a
+  per-stream budget for received informational (1XX) responses. A stream
+  that exceeds the budget is reset with ``ENHANCE_YOUR_CALM`` and a
+  ``StreamReset`` event is emitted, while final responses, other streams,
+  and the connection itself remain usable. Defaults to ``None`` (no limit),
+  preserving the previous behaviour.
 
 **Bugfixes**
 

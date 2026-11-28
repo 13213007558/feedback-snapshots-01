@@ -727,6 +727,8 @@ _transitions: dict[
         (H2StreamStateMachine.recv_on_closed_stream, StreamState.CLOSED),
     (StreamState.CLOSED, StreamInputs.RECV_DATA):
         (H2StreamStateMachine.recv_on_closed_stream, StreamState.CLOSED),
+    (StreamState.CLOSED, StreamInputs.RECV_INFORMATIONAL_HEADERS):
+        (H2StreamStateMachine.recv_on_closed_stream, StreamState.CLOSED),
 
     # > WINDOW_UPDATE or RST_STREAM frames can be received in this state
     # > for a short period after a DATA or HEADERS frame containing a
@@ -797,6 +799,11 @@ class H2Stream:
 
         # The configuration for this stream.
         self.config = config
+
+        # The number of informational (1XX) responses delivered on this
+        # stream so far. Compared against the per-stream budget configured
+        # on the connection to bound the cumulative cost of processing them.
+        self._informational_responses_received = 0
 
     def __repr__(self) -> str:
         return f"<{type(self).__name__} id:{self.stream_id} state:{self.state_machine.state!r}>"
@@ -1073,6 +1080,32 @@ class H2Stream:
             if end_stream:
                 msg = "Cannot set END_STREAM on informational responses"
                 raise ProtocolError(msg)
+
+            budget = self.config.max_inbound_informational_responses
+            if (
+                budget is not None
+                and self.state_machine.state != StreamState.CLOSED
+                and self._informational_responses_received >= budget
+            ):
+                # This stream has exhausted its budget of informational
+                # responses: the peer is holding the stream open by sending
+                # a never-ending series of interim responses. Reset only this
+                # stream so the connection and its other streams stay usable.
+                self.config.logger.debug(
+                    "Stream %r exceeded informational response budget of %d",
+                    self, budget,
+                )
+                frames = self.reset_stream(ErrorCodes.ENHANCE_YOUR_CALM)
+                events = [
+                    StreamReset(
+                        stream_id=self.stream_id,
+                        error_code=ErrorCodes.ENHANCE_YOUR_CALM,
+                        remote_reset=False,
+                    ),
+                ]
+                return frames, events
+
+            self._informational_responses_received += 1
             input_ = StreamInputs.RECV_INFORMATIONAL_HEADERS
         else:
             input_ = StreamInputs.RECV_HEADERS

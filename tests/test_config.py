@@ -23,6 +23,43 @@ class TestH2Config:
         assert config.client_side
         assert config.header_encoding is None
         assert isinstance(config.logger, h2.config.DummyLogger)
+        assert config.max_inbound_informational_responses is None
+
+    @pytest.mark.parametrize("value", ["3", 1.5, True, object()])
+    def test_informational_budget_rejects_non_ints_init(self, value) -> None:
+        """
+        The informational response budget must be an int or None via the
+        initializer.
+        """
+        with pytest.raises(ValueError):
+            h2.config.H2Configuration(
+                max_inbound_informational_responses=value,
+            )
+
+    @pytest.mark.parametrize("value", ["3", 1.5, True, object(), -1])
+    def test_informational_budget_rejects_invalid_attr(self, value) -> None:
+        """
+        The informational response budget must be a non-negative int or
+        None via the attribute setter.
+        """
+        config = h2.config.H2Configuration()
+        with pytest.raises(ValueError):
+            config.max_inbound_informational_responses = value
+
+    @pytest.mark.parametrize("value", [None, 0, 1, 100])
+    def test_informational_budget_is_reflected(self, value) -> None:
+        """
+        The informational response budget, when set, is reflected back via
+        both the initializer and the attribute setter.
+        """
+        config = h2.config.H2Configuration(
+            max_inbound_informational_responses=value,
+        )
+        assert config.max_inbound_informational_responses == value
+
+        config = h2.config.H2Configuration()
+        config.max_inbound_informational_responses = value
+        assert config.max_inbound_informational_responses == value
 
     boolean_config_options = [
         "client_side",

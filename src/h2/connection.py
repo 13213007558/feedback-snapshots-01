@@ -1625,9 +1625,9 @@ class H2Connection:
         if "PRIORITY" in frame.flags:
             p_frames, p_events = self._receive_priority_frame(frame)
             expected_frame_types = (RequestReceived, ResponseReceived, TrailersReceived, InformationalResponseReceived)
-            assert isinstance(stream_events[0], expected_frame_types)
             assert isinstance(p_events[0], PriorityUpdated)
-            stream_events[0].priority_updated = p_events[0]
+            if isinstance(stream_events[0], expected_frame_types):
+                stream_events[0].priority_updated = p_events[0]
             stream_events.extend(p_events)
             assert not p_frames
 
