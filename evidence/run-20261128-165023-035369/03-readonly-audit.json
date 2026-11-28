@@ -1,0 +1,30 @@
+{
+  "audit": {
+    "non_val_and_non_sqlite_files": [
+      "001/external-shard-manual-claim.notes",
+      "external-manual-claim.notes"
+    ],
+    "shards": {
+      "000": {
+        "actual_val_count": 3,
+        "missing_referenced": [],
+        "referenced_val_count": 1,
+        "unreferenced_val": [
+          "/Users/apple/Documents/用户反馈项目/batches/feedback-20261123-backend-security-280-7558/prepared/FB-20261123-SEC7558-005/workspace/evidence/run-20261128-165023-035369/01-origin/000/7f/7f/orphan-000.val",
+          "/Users/apple/Documents/用户反馈项目/batches/feedback-20261123-backend-security-280-7558/prepared/FB-20261123-SEC7558-005/workspace/evidence/run-20261128-165023-035369/01-origin/000/e3/fb/01bedfb270a72fd50ef44237aa0d.val"
+        ]
+      },
+      "001": {
+        "actual_val_count": 3,
+        "missing_referenced": [],
+        "referenced_val_count": 1,
+        "unreferenced_val": [
+          "/Users/apple/Documents/用户反馈项目/batches/feedback-20261123-backend-security-280-7558/prepared/FB-20261123-SEC7558-005/workspace/evidence/run-20261128-165023-035369/01-origin/001/47/e4/9d7cd855255bcc02a3923fab2277.val",
+          "/Users/apple/Documents/用户反馈项目/batches/feedback-20261123-backend-security-280-7558/prepared/FB-20261123-SEC7558-005/workspace/evidence/run-20261128-165023-035369/01-origin/001/7f/7f/orphan-001.val"
+        ]
+      }
+    }
+  },
+  "content_manifest_unchanged_by_readonly_audit": true,
+  "manifest_unchanged_by_readonly_audit": true
+}

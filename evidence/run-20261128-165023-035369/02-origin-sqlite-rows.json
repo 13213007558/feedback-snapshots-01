@@ -1,0 +1,28 @@
+{
+  "000": [
+    {
+      "expire_time": null,
+      "filename": "8d/cd/3831e298cd21309a38d0f2428d35.val",
+      "key": "healthy-1",
+      "mode": 2,
+      "raw": 1,
+      "rowid": 1,
+      "size": 2048,
+      "tag": null,
+      "value_stored_in_db": false
+    }
+  ],
+  "001": [
+    {
+      "expire_time": null,
+      "filename": "78/37/05bb9507ea2ba1ee70b5e26313b5.val",
+      "key": "healthy-0",
+      "mode": 2,
+      "raw": 1,
+      "rowid": 1,
+      "size": 2048,
+      "tag": null,
+      "value_stored_in_db": false
+    }
+  ]
+}

@@ -1,0 +1,70 @@
+{
+  "audit_after": {
+    "non_val_and_non_sqlite_files": [
+      "001/external-shard-manual-claim.notes",
+      "external-manual-claim.notes"
+    ],
+    "shards": {
+      "000": {
+        "actual_val_count": 1,
+        "missing_referenced": [],
+        "referenced_val_count": 1,
+        "unreferenced_val": []
+      },
+      "001": {
+        "actual_val_count": 1,
+        "missing_referenced": [],
+        "referenced_val_count": 1,
+        "unreferenced_val": []
+      }
+    }
+  },
+  "deleted_val": [
+    "000/7f/7f/orphan-000.val",
+    "000/e3/fb/01bedfb270a72fd50ef44237aa0d.val",
+    "001/47/e4/9d7cd855255bcc02a3923fab2277.val",
+    "001/7f/7f/orphan-001.val"
+  ],
+  "kept_foreign": [
+    "001/external-shard-manual-claim.notes",
+    "external-manual-claim.notes"
+  ],
+  "manifest": [
+    {
+      "mtime_ns": 1795884623044549385,
+      "path": "000/8d/cd/3831e298cd21309a38d0f2428d35.val",
+      "sha256": "3a34c8dc4aec1554c04e0d0e61179d08362b329029db4632f5f086c37be74caa",
+      "size": 2048
+    },
+    {
+      "mtime_ns": 1795884623048937842,
+      "path": "000/cache.db",
+      "sha256": "6f9ab77ae6b31afd526dc93e72b3df0fa2aed85c68c5560e2815b9c020263dad",
+      "size": 32768
+    },
+    {
+      "mtime_ns": 1795884623043680752,
+      "path": "001/78/37/05bb9507ea2ba1ee70b5e26313b5.val",
+      "sha256": "3a34c8dc4aec1554c04e0d0e61179d08362b329029db4632f5f086c37be74caa",
+      "size": 2048
+    },
+    {
+      "mtime_ns": 1795884623047566913,
+      "path": "001/cache.db",
+      "sha256": "b55e28be87eb56e5b7212a710e2d17ebf000979c432258bbfa4e9db605b559d0",
+      "size": 32768
+    },
+    {
+      "mtime_ns": 1795884623049797684,
+      "path": "001/external-shard-manual-claim.notes",
+      "sha256": "ff056dec2a5e65a083aa8cd703a27e37e4fed9b44f1456024e978a5301c175c6",
+      "size": 90
+    },
+    {
+      "mtime_ns": 1795884623049716100,
+      "path": "external-manual-claim.notes",
+      "sha256": "7a90740994badab5fb34cd24265289378a503413400961ecfd9638fe3b6e708e",
+      "size": 85
+    }
+  ]
+}

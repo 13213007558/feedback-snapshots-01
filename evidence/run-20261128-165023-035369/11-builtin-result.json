@@ -1,0 +1,45 @@
+{
+  "manifest": [
+    {
+      "mtime_ns": 1795884623044549385,
+      "path": "000/8d/cd/3831e298cd21309a38d0f2428d35.val",
+      "sha256": "3a34c8dc4aec1554c04e0d0e61179d08362b329029db4632f5f086c37be74caa",
+      "size": 2048
+    },
+    {
+      "mtime_ns": 1795884623111873673,
+      "path": "000/cache.db",
+      "sha256": "0f11dce40b46d909bbbec32c35f2f4733ec066bcd66f741cfe447b8791b16bb8",
+      "size": 32768
+    },
+    {
+      "mtime_ns": 1795884623043680752,
+      "path": "001/78/37/05bb9507ea2ba1ee70b5e26313b5.val",
+      "sha256": "3a34c8dc4aec1554c04e0d0e61179d08362b329029db4632f5f086c37be74caa",
+      "size": 2048
+    },
+    {
+      "mtime_ns": 1795884623115991753,
+      "path": "001/cache.db",
+      "sha256": "28d51bdb6e6f3089fc4f67009e802a95fe99c412c958dc2afbfddaf455f41298",
+      "size": 32768
+    },
+    {
+      "mtime_ns": 1795884623049716100,
+      "path": "external-manual-claim.notes",
+      "sha256": "7a90740994badab5fb34cd24265289378a503413400961ecfd9638fe3b6e708e",
+      "size": 85
+    }
+  ],
+  "warnings": [
+    "000 UnknownFileWarning: unknown file: /Users/apple/Documents/用户反馈项目/batches/feedback-20261123-backend-security-280-7558/prepared/FB-20261123-SEC7558-005/workspace/evidence/run-20261128-165023-035369/07-builtin-copy/000/e3/fb/01bedfb270a72fd50ef44237aa0d.val",
+    "000 UnknownFileWarning: unknown file: /Users/apple/Documents/用户反馈项目/batches/feedback-20261123-backend-security-280-7558/prepared/FB-20261123-SEC7558-005/workspace/evidence/run-20261128-165023-035369/07-builtin-copy/000/7f/7f/orphan-000.val",
+    "000 EmptyDirWarning: empty directory: /Users/apple/Documents/用户反馈项目/batches/feedback-20261123-backend-security-280-7558/prepared/FB-20261123-SEC7558-005/workspace/evidence/run-20261128-165023-035369/07-builtin-copy/000/e3/fb",
+    "000 EmptyDirWarning: empty directory: /Users/apple/Documents/用户反馈项目/batches/feedback-20261123-backend-security-280-7558/prepared/FB-20261123-SEC7558-005/workspace/evidence/run-20261128-165023-035369/07-builtin-copy/000/7f/7f",
+    "001 UnknownFileWarning: unknown file: /Users/apple/Documents/用户反馈项目/batches/feedback-20261123-backend-security-280-7558/prepared/FB-20261123-SEC7558-005/workspace/evidence/run-20261128-165023-035369/07-builtin-copy/001/external-shard-manual-claim.notes",
+    "001 UnknownFileWarning: unknown file: /Users/apple/Documents/用户反馈项目/batches/feedback-20261123-backend-security-280-7558/prepared/FB-20261123-SEC7558-005/workspace/evidence/run-20261128-165023-035369/07-builtin-copy/001/47/e4/9d7cd855255bcc02a3923fab2277.val",
+    "001 UnknownFileWarning: unknown file: /Users/apple/Documents/用户反馈项目/batches/feedback-20261123-backend-security-280-7558/prepared/FB-20261123-SEC7558-005/workspace/evidence/run-20261128-165023-035369/07-builtin-copy/001/7f/7f/orphan-001.val",
+    "001 EmptyDirWarning: empty directory: /Users/apple/Documents/用户反馈项目/batches/feedback-20261123-backend-security-280-7558/prepared/FB-20261123-SEC7558-005/workspace/evidence/run-20261128-165023-035369/07-builtin-copy/001/47/e4",
+    "001 EmptyDirWarning: empty directory: /Users/apple/Documents/用户反馈项目/batches/feedback-20261123-backend-security-280-7558/prepared/FB-20261123-SEC7558-005/workspace/evidence/run-20261128-165023-035369/07-builtin-copy/001/7f/7f"
+  ]
+}
