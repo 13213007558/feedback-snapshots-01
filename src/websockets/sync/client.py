@@ -13,7 +13,13 @@ from collections.abc import Generator, Iterator, Sequence
 from types import TracebackType
 from typing import Any, Callable, Literal, TypeVar, cast, overload
 
-from ..client import ClientProtocol, backoff, process_exception
+from ..client import (
+    CORRELATION_ID_HEADER,
+    ClientProtocol,
+    backoff,
+    process_exception,
+    resolve_correlation_origins,
+)
 from ..datastructures import Headers, HeadersLike
 from ..exceptions import (
     InvalidProxyMessage,
@@ -221,6 +227,8 @@ class reconnect:
         proxy: str | Literal[True] | None = True,
         proxy_ssl: ssl_module.SSLContext | None = None,
         proxy_server_hostname: str | None = None,
+        correlation_id: str | None = None,
+        correlation_origins: Sequence[str] | None = None,
         process_exception: Callable[[Exception], Exception | None] = process_exception,
         # Timeouts
         open_timeout: float | None = 10,
@@ -273,6 +281,11 @@ class reconnect:
         self.proxy = proxy
         self.proxy_ssl = proxy_ssl
         self.proxy_server_hostname = proxy_server_hostname
+        self.correlation_id = correlation_id
+        self.correlation_origins = resolve_correlation_origins(
+            self.ws_uri,
+            correlation_origins,
+        )
         self.process_exception = process_exception
         self.open_timeout = open_timeout
         self.reconnect_delays = reconnect_delays
@@ -390,6 +403,10 @@ class reconnect:
                 self.ws_uri,
                 **self.protocol_kwargs,  # type: ignore
             )
+            protocol.set_correlation_id(
+                self.correlation_id,
+                self.correlation_origins,
+            )
 
             # self.create_connection defaults to ClientConnection.
             connection = self.create_connection(
@@ -478,7 +495,12 @@ class reconnect:
                         (key, value)
                         for key, value in Headers(self.additional_headers).raw_items()
                         if key.lower()
-                        not in ["authorization", "cookie", "proxy-authorization"]
+                        not in [
+                            "authorization",
+                            "cookie",
+                            "proxy-authorization",
+                            CORRELATION_ID_HEADER.lower(),
+                        ]
                     )
                 )
 
@@ -595,6 +617,8 @@ def connect(
     proxy: str | Literal[True] | None = ...,
     proxy_ssl: ssl_module.SSLContext | None = ...,
     proxy_server_hostname: str | None = ...,
+    correlation_id: str | None = ...,
+    correlation_origins: Sequence[str] | None = ...,
     # Timeouts
     open_timeout: float | None = ...,
     ping_interval: float | None = ...,
@@ -633,6 +657,8 @@ def connect(
     proxy: str | Literal[True] | None = ...,
     proxy_ssl: ssl_module.SSLContext | None = ...,
     proxy_server_hostname: str | None = ...,
+    correlation_id: str | None = ...,
+    correlation_origins: Sequence[str] | None = ...,
     # Timeouts
     open_timeout: float | None = ...,
     ping_interval: float | None = ...,
@@ -670,6 +696,8 @@ def connect(
     proxy: str | Literal[True] | None = True,
     proxy_ssl: ssl_module.SSLContext | None = None,
     proxy_server_hostname: str | None = None,
+    correlation_id: str | None = None,
+    correlation_origins: Sequence[str] | None = None,
     # Timeouts
     open_timeout: float | None = 10,
     ping_interval: float | None = 20,
@@ -745,6 +773,13 @@ def connect(
         proxy_ssl: Configuration for enabling TLS on the proxy connection.
         proxy_server_hostname: Host name for the TLS handshake with the proxy.
             ``proxy_server_hostname`` overrides the host name from ``proxy``.
+        correlation_id: Short-lived correlation identifier supplied by a
+            browser gateway. It is sent in the ``X-Correlation-ID`` header of
+            the opening handshake, but only to approved destinations.
+        correlation_origins: Destinations that may receive the correlation
+            identifier, as ``(scheme, host, port)`` origins. It defaults to the
+            origin of the initial URI. A redirect to another origin drops the
+            identifier unless that origin is approved.
         open_timeout: Timeout for opening the connection in seconds.
             :obj:`None` disables the timeout.
         ping_interval: Interval between keepalive pings in seconds.
@@ -799,6 +834,8 @@ def connect(
         proxy=proxy,
         proxy_ssl=proxy_ssl,
         proxy_server_hostname=proxy_server_hostname,
+        correlation_id=correlation_id,
+        correlation_origins=correlation_origins,
         open_timeout=open_timeout,
         ping_interval=ping_interval,
         ping_timeout=ping_timeout,

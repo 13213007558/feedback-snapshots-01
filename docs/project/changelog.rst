@@ -32,6 +32,18 @@ notice.
 
 *In development*
 
+New features
+............
+
+* Added ``correlation_id`` and ``correlation_origins`` arguments to
+  :func:`~asyncio.client.connect`, :func:`~sync.client.connect`, and
+  :func:`~trio.client.connect`. They send a short-lived correlation identifier
+  in the ``X-Correlation-ID`` header of the opening handshake when a browser
+  gateway supplies one. The identifier is approved per destination: by default
+  only the origin of the initial URI receives it, so a redirect to another
+  origin drops it unless that origin is approved. Proxy ``CONNECT`` requests
+  never carry the identifier.
+
 Bug fixes
 .........
 

@@ -57,6 +57,30 @@ To set other HTTP headers, for example the ``Authorization`` header, use the
 
 In the legacy :mod:`asyncio` API, this argument is named ``extra_headers``.
 
+How do I forward a gateway's correlation identifier?
+----------------------------------------------------
+
+If a browser gateway gives the client a short-lived correlation identifier,
+pass it with the ``correlation_id`` argument. It is sent in the
+``X-Correlation-ID`` header of the WebSocket handshake::
+
+    async with connect(..., correlation_id=correlation_id) as websocket:
+        ...
+
+Only approved destinations receive the identifier. By default, that's the
+origin of the initial URI. If a redirect points to another origin, the
+identifier isn't sent unless that origin is listed in ``correlation_origins``::
+
+    async with connect(
+        ...,
+        correlation_id=correlation_id,
+        correlation_origins=["wss://gateway.example", "wss://service.example"],
+    ) as websocket:
+        ...
+
+The identifier is never sent in the ``CONNECT`` request to an HTTP proxy.
+Proxy authentication uses the credentials from the proxy address instead.
+
 How do I force the IP address that the client connects to?
 ----------------------------------------------------------
 

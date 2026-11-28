@@ -172,6 +172,63 @@ class RequestTests(unittest.TestCase):
 
         self.assertEqual(request.headers["Sec-WebSocket-Protocol"], "chat")
 
+    def test_correlation_id(self):
+        """connect() sends the correlation identifier to the initial origin."""
+        client = ClientProtocol(URI)
+        client.set_correlation_id("corr-123")
+        request = client.connect()
+
+        self.assertEqual(request.headers["X-Correlation-ID"], "corr-123")
+
+    def test_correlation_id_default_origins(self):
+        """The initial origin is approved by default even after a redirect."""
+        client = ClientProtocol(URI)
+        client.set_correlation_id("corr-123")
+        request = client.connect()
+        self.assertEqual(request.headers["X-Correlation-ID"], "corr-123")
+
+        client.uri = parse_uri("wss://other.example/")
+        request = client.connect()
+        self.assertNotIn("X-Correlation-ID", request.headers)
+
+    def test_correlation_id_approved_origins(self):
+        """Only approved origins receive the correlation identifier."""
+        client = ClientProtocol(URI)
+        client.set_correlation_id(
+            "corr-123",
+            ["wss://approved.example", "wss://example.com"],
+        )
+        request = client.connect()
+        self.assertEqual(request.headers["X-Correlation-ID"], "corr-123")
+
+        client.uri = parse_uri("wss://approved.example/")
+        request = client.connect()
+        self.assertEqual(request.headers["X-Correlation-ID"], "corr-123")
+
+        client.uri = parse_uri("wss://other.example/")
+        request = client.connect()
+        self.assertNotIn("X-Correlation-ID", request.headers)
+
+    def test_correlation_id_normalize_origins(self):
+        """Approved origins are compared with normalized hosts and ports."""
+        for origin in ["WSS://EXAMPLE.COM:443/", "https://example.com"]:
+            with self.subTest(origin=origin):
+                client = ClientProtocol(URI)
+                client.set_correlation_id("corr-123", [origin])
+                request = client.connect()
+
+                self.assertEqual(request.headers["X-Correlation-ID"], "corr-123")
+
+    def test_correlation_id_not_set(self):
+        """No header is sent when there's no correlation identifier."""
+        for correlation_id in [None, ""]:
+            with self.subTest(correlation_id=correlation_id):
+                client = ClientProtocol(URI)
+                client.set_correlation_id(correlation_id)
+                request = client.connect()
+
+                self.assertNotIn("X-Correlation-ID", request.headers)
+
 
 @patch("websockets.client.generate_key", return_value=KEY)
 class ResponseTests(unittest.TestCase):

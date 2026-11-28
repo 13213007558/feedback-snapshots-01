@@ -11,7 +11,13 @@ from collections.abc import AsyncIterator, Generator, Sequence
 from types import TracebackType
 from typing import Any, Callable, Literal, cast
 
-from ..client import ClientProtocol, backoff, process_exception
+from ..client import (
+    CORRELATION_ID_HEADER,
+    ClientProtocol,
+    backoff,
+    process_exception,
+    resolve_correlation_origins,
+)
 from ..datastructures import Headers, HeadersLike
 from ..exceptions import (
     InvalidProxyMessage,
@@ -184,6 +190,13 @@ class connect:
             to :obj:`None` to disable the proxy or to the address of a proxy
             to override the system configuration. See the :doc:`proxy docs
             <../../topics/proxies>` for details.
+        correlation_id: Short-lived correlation identifier supplied by a
+            browser gateway. It is sent in the ``X-Correlation-ID`` header of
+            the opening handshake, but only to approved destinations.
+        correlation_origins: Destinations that may receive the correlation
+            identifier, as ``(scheme, host, port)`` origins. It defaults to the
+            origin of the initial URI. A redirect to another origin drops the
+            identifier unless that origin is approved.
         process_exception: When reconnecting automatically, tell whether an
             error is transient or fatal. The default behavior is defined by
             :func:`~websockets.client.process_exception`. Refer to its
@@ -274,6 +287,8 @@ class connect:
         additional_headers: HeadersLike | None = None,
         user_agent_header: str | None = USER_AGENT,
         proxy: str | Literal[True] | None = True,
+        correlation_id: str | None = None,
+        correlation_origins: Sequence[str] | None = None,
         process_exception: Callable[[Exception], Exception | None] = process_exception,
         # Timeouts
         open_timeout: float | None = 10,
@@ -319,6 +334,11 @@ class connect:
         self.reconnect_delays = reconnect_delays
         self.logger = logger
         self.create_connection_kwargs = kwargs
+        self.correlation_id = correlation_id
+        self.correlation_origins = resolve_correlation_origins(
+            self.ws_uri,
+            correlation_origins,
+        )
 
         def factory(uri: WebSocketURI) -> ClientConnection:
             # This is a protocol in the Sans-I/O implementation of websockets.
@@ -329,6 +349,10 @@ class connect:
                 subprotocols=subprotocols,
                 max_size=max_size,
                 logger=logger,
+            )
+            protocol.set_correlation_id(
+                self.correlation_id,
+                self.correlation_origins,
             )
             # This is a connection in websockets and a protocol in asyncio.
             # create_connection defaults to ClientConnection.
@@ -511,7 +535,12 @@ class connect:
                         (key, value)
                         for key, value in Headers(self.additional_headers).raw_items()
                         if key.lower()
-                        not in ["authorization", "cookie", "proxy-authorization"]
+                        not in [
+                            "authorization",
+                            "cookie",
+                            "proxy-authorization",
+                            CORRELATION_ID_HEADER.lower(),
+                        ]
                     )
                 )
 

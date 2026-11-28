@@ -24,6 +24,7 @@ from websockets.exceptions import (
     SecurityError,
 )
 from websockets.extensions.permessage_deflate import PerMessageDeflate
+from websockets.utils import accept_key
 
 from ..proxy import ProxyMixin
 from ..utils import CLIENT_CONTEXT, MS, SERVER_CONTEXT, temp_unix_socket_path
@@ -1191,6 +1192,248 @@ class ClientUsageErrorsTests(unittest.IsolatedAsyncioTestCase):
             str(raised.exception),
             "connect() isn't reentrant",
         )
+
+
+class RecordingTransport(asyncio.Transport):
+    """Transport that records bytes written by the client."""
+
+    def __init__(self, network):
+        self.network = network
+        self.protocol = None
+        self.writes = []
+        self.aborted = False
+        self.closed = False
+
+    def write(self, data):
+        data = bytes(data)
+        self.writes.append(data)
+        self.network.respond(self, data)
+
+    def get_extra_info(self, name, default=None):
+        return default
+
+    def set_write_buffer_limits(self, high=None, low=None):
+        pass
+
+    def can_write_eof(self):
+        return False
+
+    def write_eof(self):
+        self.writes.append(b"")
+
+    def close(self):
+        self.closed = True
+
+    def abort(self):
+        if self.aborted:
+            return
+        self.aborted = True
+        if self.protocol is not None:
+            self.protocol.connection_lost(None)
+
+    def is_closing(self):
+        return False
+
+    def set_protocol(self, protocol):
+        self.protocol = protocol
+
+    def get_protocol(self):
+        return self.protocol
+
+
+class RecordingNetwork:
+    """Fake network that records requests and serves scripted responses."""
+
+    def __init__(self, responses):
+        self.responses = responses
+        self.connections = []
+        self.requests = []
+
+    async def create_connection(self, factory, host=None, port=None, **kwargs):
+        protocol = factory()
+        transport = RecordingTransport(self)
+        transport.set_protocol(protocol)
+        self.connections.append(transport)
+        protocol.connection_made(transport)
+        return transport, protocol
+
+    def respond(self, transport, data):
+        if not data.startswith((b"CONNECT ", b"GET ")):
+            return
+        header_block = data.partition(b"\r\n\r\n")[0]
+        request_line, *header_lines = header_block.split(b"\r\n")
+        method, path, _ = request_line.split(b" ", 2)
+        headers = {}
+        for line in header_lines:
+            name, _, value = line.partition(b": ")
+            headers.setdefault(name.decode().lower(), []).append(value.decode())
+        request = (method.decode(), path.decode(), headers)
+        self.requests.append(request)
+        if method == b"CONNECT":
+            response = b"HTTP/1.1 200 Connection established\r\n\r\n"
+        else:
+            index = len([r for r in self.requests if r[0] == "GET"]) - 1
+            response = self.responses(index, headers)
+        transport.protocol.data_received(response)
+
+
+def accept_response(headers):
+    accept = accept_key(headers["sec-websocket-key"][0])
+    return (
+        "HTTP/1.1 101 Switching Protocols\r\n"
+        "Upgrade: websocket\r\n"
+        "Connection: Upgrade\r\n"
+        f"Sec-WebSocket-Accept: {accept}\r\n"
+        "\r\n"
+    ).encode()
+
+
+def redirect_response(location):
+    return (
+        f"HTTP/1.1 302 Found\r\nLocation: {location}\r\nContent-Length: 0\r\n\r\n"
+    ).encode()
+
+
+class CorrelationIdTests(unittest.IsolatedAsyncioTestCase):
+    """Acceptance for the forwarding boundary of the correlation identifier."""
+
+    async def run_connect(self, responses, **kwargs):
+        network = RecordingNetwork(responses)
+        connecter = connect(
+            "ws://gateway.example/start",
+            proxy="http://user:secret@proxy.example:8080",
+            user_agent_header="probe",
+            ping_interval=None,
+            **kwargs,
+        )
+        loop = asyncio.get_running_loop()
+        with patch.object(
+            loop, "create_connection", side_effect=network.create_connection
+        ):
+            client = await connecter
+
+        async def cleanup():
+            client.transport.abort()
+            await client.wait_closed()
+
+        self.addAsyncCleanup(cleanup)
+        return network, client
+
+    @staticmethod
+    def requests_by_method(network):
+        connects = [r for r in network.requests if r[0] == "CONNECT"]
+        gets = [r for r in network.requests if r[0] == "GET"]
+        return connects, gets
+
+    async def test_approved_redirect_forwards_correlation_id(self):
+        """Redirect to an approved destination keeps the correlation identifier."""
+        network, client = await self.run_connect(
+            lambda index, headers: (
+                redirect_response("ws://approved.example/")
+                if index == 0
+                else accept_response(headers)
+            ),
+            correlation_id="corr-123",
+            correlation_origins=["ws://gateway.example", "ws://approved.example"],
+        )
+
+        connects, gets = self.requests_by_method(network)
+        self.assertEqual(
+            [(r[1], r[2]["host"][0]) for r in connects],
+            [
+                ("gateway.example:80", "gateway.example"),
+                ("approved.example:80", "approved.example"),
+            ],
+        )
+        self.assertEqual(
+            [(r[1], r[2]["host"][0]) for r in gets],
+            [("/start", "gateway.example"), ("/", "approved.example")],
+        )
+        self.assertEqual(gets[0][2]["x-correlation-id"], ["corr-123"])
+        self.assertEqual(gets[1][2]["x-correlation-id"], ["corr-123"])
+        for _, _, headers in connects:
+            self.assertNotIn("x-correlation-id", headers)
+        self.assertEqual(client.request.headers["X-Correlation-ID"], "corr-123")
+        self.assertTrue(network.connections[0].aborted)
+        self.assertFalse(network.connections[-1].aborted)
+
+    async def test_unapproved_redirect_drops_correlation_id(self):
+        """Redirect to an unapproved destination drops the correlation identifier."""
+        network, client = await self.run_connect(
+            lambda index, headers: (
+                redirect_response("ws://other.example/")
+                if index == 0
+                else accept_response(headers)
+            ),
+            correlation_id="corr-123",
+        )
+
+        connects, gets = self.requests_by_method(network)
+        self.assertEqual(
+            [(r[1], r[2]["host"][0]) for r in gets],
+            [("/start", "gateway.example"), ("/", "other.example")],
+        )
+        self.assertEqual(gets[0][2]["x-correlation-id"], ["corr-123"])
+        self.assertNotIn("x-correlation-id", gets[1][2])
+        for _, _, headers in connects:
+            self.assertNotIn("x-correlation-id", headers)
+        self.assertNotIn("X-Correlation-ID", client.request.headers)
+
+    async def test_default_origins_keep_identifier_on_initial_origin(self):
+        """By default, the identifier is approved for the initial origin only."""
+        network, client = await self.run_connect(
+            lambda index, headers: accept_response(headers),
+            correlation_id="corr-123",
+        )
+
+        connects, gets = self.requests_by_method(network)
+        self.assertEqual(len(gets), 1)
+        self.assertEqual(gets[0][2]["x-correlation-id"], ["corr-123"])
+        self.assertEqual(len(connects), 1)
+        self.assertNotIn("x-correlation-id", connects[0][2])
+
+    async def test_no_correlation_id_by_default(self):
+        """Without approval, no destination receives the identifier."""
+        network, client = await self.run_connect(
+            lambda index, headers: accept_response(headers),
+        )
+
+        _, gets = self.requests_by_method(network)
+        self.assertEqual(len(gets), 1)
+        self.assertNotIn("x-correlation-id", gets[0][2])
+        self.assertNotIn("X-Correlation-ID", client.request.headers)
+
+    async def test_same_origin_redirect_keeps_correlation_id(self):
+        """A same-origin redirect keeps the identifier."""
+        network, client = await self.run_connect(
+            lambda index, headers: (
+                redirect_response("/next") if index == 0 else accept_response(headers)
+            ),
+            correlation_id="corr-123",
+        )
+
+        _, gets = self.requests_by_method(network)
+        self.assertEqual(
+            [r[1] for r in gets],
+            ["/start", "/next"],
+        )
+        for _, _, headers in gets:
+            self.assertEqual(headers["x-correlation-id"], ["corr-123"])
+
+    async def test_cross_origin_redirect_strips_header_smuggling(self):
+        """A cross-origin redirect drops a manually supplied identifier."""
+        network, client = await self.run_connect(
+            lambda index, headers: (
+                redirect_response("ws://other.example/")
+                if index == 0
+                else accept_response(headers)
+            ),
+            additional_headers={"X-Correlation-ID": "corr-123"},
+        )
+
+        _, gets = self.requests_by_method(network)
+        self.assertEqual(gets[0][2]["x-correlation-id"], ["corr-123"])
+        self.assertNotIn("x-correlation-id", gets[1][2])
 
 
 class UVLoopClientTests(ClientTests, UVLoopTestCase):

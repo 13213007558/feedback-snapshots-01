@@ -39,11 +39,54 @@ from .typing import (
     Subprotocol,
     UpgradeProtocol,
 )
-from .uri import WebSocketURI
+from .uri import WebSocketURI, parse_uri
 from .utils import accept_key, generate_key
 
 
 __all__ = ["ClientProtocol"]
+
+CORRELATION_ID_HEADER = "X-Correlation-ID"
+
+
+def build_origin(uri: WebSocketURI) -> str:
+    """
+    Build the origin of a WebSocket URI.
+
+    The origin contains the scheme, host, and port. It is used to decide
+    whether a destination is allowed to receive a correlation identifier.
+
+    """
+    scheme = "wss" if uri.secure else "ws"
+    return f"{scheme}://{build_host(uri.host, uri.port, uri.secure)}"
+
+
+def normalize_origin(origin: str) -> str:
+    """
+    Normalize an origin for comparison.
+
+    Origins may be spelled with ``http`` and ``https`` as they appear in the
+    ``Origin`` header of a browser. They're mapped to ``ws`` and ``wss``.
+
+    """
+    if origin.startswith(("http://", "https://")):
+        origin = origin.replace("http://", "ws://", 1).replace("https://", "wss://", 1)
+    return build_origin(parse_uri(origin))
+
+
+def resolve_correlation_origins(
+    uri: WebSocketURI,
+    correlation_origins: Sequence[str] | None,
+) -> list[str]:
+    """
+    Return the destinations approved for the correlation identifier.
+
+    When ``correlation_origins`` isn't provided, only the origin of ``uri`` is
+    approved. This origin is the entrypoint that the gateway registered.
+
+    """
+    if correlation_origins is None:
+        return [build_origin(uri)]
+    return list(correlation_origins)
 
 
 class ClientProtocol(Protocol):
@@ -93,6 +136,44 @@ class ClientProtocol(Protocol):
         self.available_extensions = extensions
         self.available_subprotocols = subprotocols
         self.key = generate_key()
+        # Short-lived correlation identifier received from the gateway.
+        self.correlation_id: str | None = None
+        # Destinations that are allowed to receive the correlation identifier.
+        self.correlation_origins: frozenset[str] = frozenset()
+
+    def set_correlation_id(
+        self,
+        correlation_id: str | None,
+        correlation_origins: Sequence[str] | None = None,
+    ) -> None:
+        """
+        Set the short-lived correlation identifier of the gateway.
+
+        The identifier is sent to the destination of the opening handshake if
+        this destination is approved. By default, only the origin of the
+        initial URI is approved.
+
+        Args:
+            correlation_id: Short-lived business correlation identifier.
+            correlation_origins: Origins that may receive the identifier.
+
+        """
+        self.correlation_id = correlation_id or None
+        approved_origins = resolve_correlation_origins(self.uri, correlation_origins)
+        self.correlation_origins = frozenset(
+            normalize_origin(origin) for origin in approved_origins
+        )
+
+    def correlation_header(self) -> str | None:
+        """
+        Return the value to send in the correlation identifier header, if any.
+
+        """
+        if self.correlation_id is None:
+            return None
+        if build_origin(self.uri) not in self.correlation_origins:
+            return None
+        return self.correlation_id
 
     def connect(self) -> Request:
         """
@@ -101,6 +182,9 @@ class ClientProtocol(Protocol):
         You must send the handshake request with :meth:`send_request`.
 
         You can modify it before sending it, for example to add HTTP headers.
+
+        The correlation identifier is sent only when the destination of this
+        request is approved.
 
         Returns:
             WebSocket handshake request event to send to the server.
@@ -127,6 +211,9 @@ class ClientProtocol(Protocol):
             headers["Sec-WebSocket-Protocol"] = build_subprotocol(
                 self.available_subprotocols
             )
+        correlation_id = self.correlation_header()
+        if correlation_id is not None:
+            headers[CORRELATION_ID_HEADER] = correlation_id
         return Request(self.uri.resource_name, headers)
 
     def process_response(self, response: Response) -> None:
