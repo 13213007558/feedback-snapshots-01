@@ -5,6 +5,8 @@ import codecs
 import contextlib as cl
 import errno
 import functools as ft
+import hashlib
+import hmac
 import io
 import json
 import os
@@ -372,6 +374,339 @@ class JSONDisk(Disk):
         return data
 
 
+class UnknownKeyError(Exception):
+    """Encryption key is unknown or was revoked."""
+
+
+class _StreamCipher:
+    """HMAC-SHA256 counter-mode keystream for symmetric encryption."""
+
+    def __init__(self, key, nonce):
+        self._key = key
+        self._nonce = nonce
+        self._counter = 0
+        self._block = b''
+
+    def update(self, data):
+        out = bytearray(len(data))
+        pos = 0
+        while pos < len(data):
+            if not self._block:
+                counter = struct.pack('>Q', self._counter)
+                self._block = hmac.new(
+                    self._key, self._nonce + counter, hashlib.sha256
+                ).digest()
+                self._counter += 1
+            take = min(len(self._block), len(data) - pos)
+            chunk = data[pos : pos + take]  # noqa: E203
+            stream = self._block[:take]
+            out[pos : pos + take] = bytes(  # noqa: E203
+                left ^ right for left, right in zip(chunk, stream)
+            )
+            self._block = self._block[take:]
+            pos += take
+        return bytes(out)
+
+
+class EncryptedFileReader:
+    """File-like reader that decrypts an encrypted value file on read.
+
+    The key material is captured when the reader is opened. Rotating or
+    revoking keys afterwards does not affect readers already in flight.
+
+    """
+
+    def __init__(self, full_path, keys):
+        # pylint: disable=consider-using-with
+        self._file = open(full_path, 'rb')
+        try:
+            header = self._file.read(EncryptedDisk.HEADER_SIZE)
+            if len(header) != EncryptedDisk.HEADER_SIZE:
+                raise ValueError('encrypted value header is truncated')
+            magic = header[:4]
+            if magic != EncryptedDisk.MAGIC:
+                raise ValueError('encrypted value has bad magic: %r' % magic)
+            key_id = header[4:12]
+            key = keys.get(key_id)
+            if key is None:
+                raise UnknownKeyError(
+                    'encryption key %s is unknown or revoked' % key_id.hex()
+                )
+            nonce = header[12:]
+            self._mac = hmac.new(key, header, hashlib.sha256)
+            self._cipher = _StreamCipher(key, nonce)
+        except Exception:
+            self._file.close()
+            raise
+        self._tail = b''
+        self._plain = b''
+        self._eof = False
+
+    def _pump(self, size):
+        data = self._file.read(size + EncryptedDisk.TAG_SIZE)
+        buf = self._tail + data
+        if len(buf) <= EncryptedDisk.TAG_SIZE:
+            self._tail = buf
+        else:
+            tag_size = EncryptedDisk.TAG_SIZE
+            body, self._tail = buf[:-tag_size], buf[-tag_size:]
+            self._mac.update(body)
+            self._plain += self._cipher.update(body)
+        if not data:
+            self._eof = True
+            tag = self._tail
+            expected = self._mac.digest()[: EncryptedDisk.TAG_SIZE]
+            if len(tag) != EncryptedDisk.TAG_SIZE or not hmac.compare_digest(
+                expected, tag
+            ):
+                raise ValueError('encrypted value failed integrity check')
+
+    def read(self, size=-1):
+        """Read and decrypt up to `size` bytes (all bytes when negative)."""
+        if self._file.closed:
+            raise ValueError('read of closed encrypted file reader')
+        while not self._eof and (
+            size is None or size < 0 or len(self._plain) < size
+        ):
+            self._pump(2**16)
+        if size is None or size < 0:
+            result, self._plain = self._plain, b''
+        else:
+            result, self._plain = self._plain[:size], self._plain[size:]
+        return result
+
+    def close(self):
+        """Close the underlying file handle."""
+        self._file.close()
+
+    @property
+    def closed(self):
+        """True when the underlying file handle is closed."""
+        return self._file.closed
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc_info):
+        self.close()
+
+
+class EncryptedDisk(Disk):
+    """Cache values encrypted with a per-instance keyring.
+
+    Byte payloads are encrypted identically for both storage sinks: small
+    values stored in the SQLite database and large values stored in separate
+    files. Raw scalar values (strings, integers, and floats) stored natively
+    by SQLite are left as-is.
+
+    Encryption uses an HMAC-SHA256 counter-mode keystream with an HMAC-SHA256
+    integrity tag. Each frame is: 4-byte magic, 8-byte key id, 16-byte nonce,
+    ciphertext, and a 16-byte tag. The nonce is generated once per stored
+    value so that write retries produce identical bytes.
+
+    Initialize through the cache with a ``disk_encryption_key`` setting:
+
+    >>> cache = Cache(disk=EncryptedDisk, disk_encryption_key=b'secret')
+    >>> cache['key'] = b'value'
+    >>> cache['key']
+    b'value'
+    >>> cache.close()
+
+    The ``disk_encryption_key`` setting is passed to the disk instance and is
+    never persisted to the Settings table.
+
+    """
+
+    MAGIC = b'EDC1'
+    KEY_ID_SIZE = 8
+    NONCE_SIZE = 16
+    TAG_SIZE = 16
+    HEADER_SIZE = 4 + KEY_ID_SIZE + NONCE_SIZE
+
+    def __init__(self, directory, encryption_key=None, **kwargs):
+        """Initialize encrypted disk instance.
+
+        :param str directory: directory path
+        :param bytes encryption_key: secret key, required
+        :param kwargs: super class arguments
+
+        """
+        super().__init__(directory, **kwargs)
+        if encryption_key is None:
+            raise ValueError('encryption key is required')
+        self._keys = {}
+        self._current_key_id = None
+        self.rotate_key(encryption_key)
+
+    @staticmethod
+    def _normalize_key(key):
+        if isinstance(key, str):
+            key = key.encode('utf-8')
+        if not isinstance(key, bytes):
+            raise TypeError('encryption key must be bytes or str')
+        return key
+
+    @property
+    def current_key_id(self):
+        """Key id used for newly stored values."""
+        return self._current_key_id
+
+    def rotate_key(self, key):
+        """Add `key` to the keyring and use it for newly stored values.
+
+        Values stored under previous keys remain readable until the
+        corresponding key id is revoked with :meth:`revoke_key`.
+
+        :param bytes key: new encryption key
+        :return: key id of the new current key
+
+        """
+        key = self._normalize_key(key)
+        key_id = hashlib.sha256(key).digest()[: self.KEY_ID_SIZE]
+        self._keys[key_id] = key
+        self._current_key_id = key_id
+        return key_id
+
+    def revoke_key(self, key_id):
+        """Revoke `key_id` so values stored under it can no longer be read.
+
+        Readers already in flight are unaffected because they captured the
+        key material when opened. Subsequent fetches of values stored under
+        the revoked key raise :exc:`UnknownKeyError`.
+
+        :param bytes key_id: key id to revoke
+        :raises ValueError: if `key_id` is the current key
+        :raises KeyError: if `key_id` is not in the keyring
+
+        """
+        if key_id == self._current_key_id:
+            raise ValueError('cannot revoke the current encryption key')
+        del self._keys[key_id]
+
+    def _encrypt(self, data):
+        key_id = self._current_key_id
+        key = self._keys[key_id]
+        nonce = os.urandom(self.NONCE_SIZE)
+        header = self.MAGIC + key_id + nonce
+        ciphertext = _StreamCipher(key, nonce).update(data)
+        tag = hmac.new(key, header + ciphertext, hashlib.sha256).digest()
+        return header + ciphertext + tag[: self.TAG_SIZE]
+
+    def _encrypt_iterator(self, iterator):
+        key_id = self._current_key_id
+        key = self._keys[key_id]
+        nonce = os.urandom(self.NONCE_SIZE)
+        header = self.MAGIC + key_id + nonce
+        mac = hmac.new(key, header, hashlib.sha256)
+        cipher = _StreamCipher(key, nonce)
+
+        def generate():
+            yield header
+            for chunk in iterator:
+                data = cipher.update(chunk)
+                mac.update(data)
+                yield data
+            yield mac.digest()[: self.TAG_SIZE]
+
+        return generate()
+
+    def _decrypt(self, frame):
+        if (
+            len(frame) < self.HEADER_SIZE + self.TAG_SIZE
+            or frame[:4] != self.MAGIC
+        ):
+            raise ValueError('invalid encrypted value frame')
+        key_id = frame[4:12]
+        key = self._keys.get(key_id)
+        if key is None:
+            raise UnknownKeyError(
+                'encryption key %s is unknown or revoked' % key_id.hex()
+            )
+        nonce = frame[12 : self.HEADER_SIZE]  # noqa: E203
+        ciphertext = frame[self.HEADER_SIZE : -self.TAG_SIZE]  # noqa: E203
+        tag = frame[-self.TAG_SIZE :]
+        expected = hmac.new(key, frame[: -self.TAG_SIZE], hashlib.sha256)
+        if not hmac.compare_digest(expected.digest()[: self.TAG_SIZE], tag):
+            raise ValueError('encrypted value failed integrity check')
+        return _StreamCipher(key, nonce).update(ciphertext)
+
+    def store(self, value, read, key=UNKNOWN):
+        """Convert `value` to encrypted fields for the Cache table.
+
+        Encryption happens before any file write so that write retries
+        produce identical bytes.
+
+        """
+        # pylint: disable=unidiomatic-typecheck
+        type_value = type(value)
+        min_file_size = self.min_file_size
+
+        if (
+            (type_value is str and len(value) < min_file_size)
+            or (
+                type_value is int
+                and -9223372036854775808 <= value <= 9223372036854775807
+            )
+            or (type_value is float)
+        ):
+            return 0, MODE_RAW, None, value
+        elif type_value is bytes:
+            frame = self._encrypt(value)
+            if len(value) < min_file_size:
+                return 0, MODE_RAW, None, sqlite3.Binary(frame)
+            filename, full_path = self.filename(key, value)
+            self._write(full_path, io.BytesIO(frame), 'xb')
+            return len(frame), MODE_BINARY, filename, None
+        elif type_value is str:
+            frame = self._encrypt(value.encode('utf-8'))
+            filename, full_path = self.filename(key, value)
+            self._write(full_path, io.BytesIO(frame), 'xb')
+            return len(frame), MODE_TEXT, filename, None
+        elif read:
+            reader = ft.partial(value.read, 2**22)
+            iterator = self._encrypt_iterator(iter(reader, b''))
+            filename, full_path = self.filename(key, value)
+            size = self._write(full_path, iterator, 'xb')
+            return size, MODE_BINARY, filename, None
+        else:
+            result = pickle.dumps(value, protocol=self.pickle_protocol)
+            frame = self._encrypt(result)
+            if len(result) < min_file_size:
+                return 0, MODE_PICKLE, None, sqlite3.Binary(frame)
+            filename, full_path = self.filename(key, value)
+            self._write(full_path, io.BytesIO(frame), 'xb')
+            return len(frame), MODE_PICKLE, filename, None
+
+    def fetch(self, mode, filename, value, read):
+        """Convert encrypted fields from the Cache table to value.
+
+        :raises UnknownKeyError: if the frame key id is unknown or revoked
+        :raises ValueError: if the frame fails the integrity check
+
+        """
+        # pylint: disable=unidiomatic-typecheck
+        if mode == MODE_RAW:
+            if isinstance(value, (bytes, memoryview)):
+                return self._decrypt(bytes(value))
+            return value
+        elif mode == MODE_BINARY:
+            full_path = op.join(self._directory, filename)
+            if read:
+                return EncryptedFileReader(full_path, self._keys)
+            with open(full_path, 'rb') as reader:
+                return self._decrypt(reader.read())
+        elif mode == MODE_TEXT:
+            full_path = op.join(self._directory, filename)
+            with open(full_path, 'rb') as reader:
+                return self._decrypt(reader.read()).decode('utf-8')
+        elif mode == MODE_PICKLE:
+            if value is None:
+                full_path = op.join(self._directory, filename)
+                with open(full_path, 'rb') as reader:
+                    return pickle.loads(self._decrypt(reader.read()))
+            return pickle.loads(self._decrypt(bytes(value)))
+
+
 class Timeout(Exception):
     """Database timeout expired."""
 
@@ -491,6 +826,9 @@ class Cache:
             if key.startswith('disk_')
         }
         self._disk = disk(directory, **kwargs)
+
+        # Never persist encryption keys to the Settings table.
+        sets.pop('disk_encryption_key', None)
 
         # Set cached attributes: updates settings and sets pragmas.
 

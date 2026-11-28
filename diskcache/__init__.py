@@ -13,9 +13,11 @@ from .core import (
     Cache,
     Disk,
     EmptyDirWarning,
+    EncryptedDisk,
     JSONDisk,
     Timeout,
     UnknownFileWarning,
+    UnknownKeyError,
 )
 from .fanout import FanoutCache
 from .persistent import Deque, Index
@@ -39,6 +41,7 @@ __all__ = [
     'ENOVAL',
     'EVICTION_POLICY',
     'EmptyDirWarning',
+    'EncryptedDisk',
     'FanoutCache',
     'Index',
     'JSONDisk',
@@ -47,6 +50,7 @@ __all__ = [
     'Timeout',
     'UNKNOWN',
     'UnknownFileWarning',
+    'UnknownKeyError',
     'barrier',
     'memoize_stampede',
     'throttle',
