@@ -86,7 +86,12 @@ module Doorkeeper
           # staleness subtraction yields a Float of elapsed seconds rather
           # than a shifted Time value.
           def normalized_oidc_auth_time(owner)
-            auth_time = resolve_oidc_auth_time(owner)
+            normalize_oidc_auth_time_value(resolve_oidc_auth_time(owner))
+          end
+
+          # Shared with the authorization-time capture, which resolves its raw
+          # value from a possibly different source but needs the same parsing.
+          def normalize_oidc_auth_time_value(auth_time)
             return auth_time if !auth_time || auth_time.is_a?(Time) || auth_time.is_a?(DateTime)
             return parse_oidc_auth_time_string(auth_time) if auth_time.is_a?(String)
 

@@ -2,7 +2,7 @@ Upgrading? [Migration from Old Versions](https://github.com/doorkeeper-gem/doork
 
 ## Unreleased
 
-- Add entry here
+- Carry the End-User authentication time across the credential lifetime. The `auth_time` proven on an authorization request is now captured from the session (or the configured `auth_time_from_resource_owner` fallback) onto the grant, copied to the access token at code exchange / implicit issuance, and carried through every `refresh_token` renewal. A re-issued ID Token gets a fresh `iat` but keeps asserting the original `auth_time`, so a refresh can no longer reset the authentication clock or substitute a later sign-in from another device. Credentials that predate the feature (no captured value) keep using the configured callback until renewed; a renewal records an explicit "unknown" (`auth_time_captured` set, `auth_time` blank) instead of inventing a time, and the ID Token then omits the claim. Requires the new `auth_time` / `auth_time_captured` columns on `oauth_access_grants` and `oauth_access_tokens` — run `rails generate doorkeeper:openid_connect:add_auth_time` and `rails db:migrate` (new installs get them from the install migration). Without the columns the gem falls back to the previous callback behavior.
 
 ## v2.1.0 (2026-10-20)
 

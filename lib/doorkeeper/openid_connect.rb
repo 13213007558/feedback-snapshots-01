@@ -18,6 +18,7 @@ require "jwt"
 module Doorkeeper
   module OpenidConnect
     autoload :AtHashConcern, "doorkeeper/openid_connect/at_hash_concern"
+    autoload :AuthTime, "doorkeeper/openid_connect/auth_time"
     autoload :ClaimsBuilder, "doorkeeper/openid_connect/claims_builder"
     autoload :ClaimsHash, "doorkeeper/openid_connect/claims_hash"
     autoload :DiscoveryHelpersMixin, "doorkeeper/openid_connect/discovery_helpers_mixin"
@@ -89,6 +90,7 @@ require "doorkeeper/openid_connect/oauth/authorization/code"
 require "doorkeeper/openid_connect/oauth/authorization_code_request"
 require "doorkeeper/openid_connect/oauth/password_access_token_request"
 require "doorkeeper/openid_connect/oauth/pre_authorization"
+require "doorkeeper/openid_connect/oauth/refresh_token_request"
 require "doorkeeper/openid_connect/oauth/token_response"
 
 # Defined here rather than in the module body below because the conditional

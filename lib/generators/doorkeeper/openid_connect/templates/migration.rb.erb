@@ -13,5 +13,13 @@ class CreateDoorkeeperOpenidConnectTables < ActiveRecord::Migration<%= migration
     )
 
     add_column :oauth_applications, :post_logout_redirect_uris, :text
+
+    # The End-User authentication time proven by an authorization code, carried
+    # through code exchange and refresh_token renewals so a re-issued ID Token
+    # keeps asserting the original authentication (OIDC Core 1.0 §2).
+    add_column :oauth_access_grants, :auth_time, :integer
+    add_column :oauth_access_grants, :auth_time_captured, :boolean, default: false, null: false
+    add_column :oauth_access_tokens, :auth_time, :integer
+    add_column :oauth_access_tokens, :auth_time_captured, :boolean, default: false, null: false
   end
 end

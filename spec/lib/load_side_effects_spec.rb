@@ -27,6 +27,8 @@ RSpec.describe "Doorkeeper extensions applied while the gem loads" do
       "Doorkeeper::OpenidConnect::OAuth::PasswordAccessTokenRequest",
     "Doorkeeper::OAuth::PreAuthorization" =>
       "Doorkeeper::OpenidConnect::OAuth::PreAuthorization",
+    "Doorkeeper::OAuth::RefreshTokenRequest" =>
+      "Doorkeeper::OpenidConnect::OAuth::RefreshTokenRequest",
     "Doorkeeper::OAuth::TokenResponse" =>
       "Doorkeeper::OpenidConnect::OAuth::TokenResponse",
   }.each do |target, extension|

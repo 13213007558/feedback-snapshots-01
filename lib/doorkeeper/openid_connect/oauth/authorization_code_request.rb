@@ -16,6 +16,11 @@ module Doorkeeper
           nonce = openid_request&.nonce
           openid_request&.destroy!
 
+          # Carry the authentication event proven when the code was issued
+          # onto the token the code is exchanged for, so the ID Token built
+          # below keeps asserting it (OIDC Core §2).
+          Doorkeeper::OpenidConnect::AuthTime.record_token_from_grant!(access_token, grant)
+
           if access_token.includes_scope?("openid")
             id_token = Doorkeeper::OpenidConnect.configuration.id_token_model
                                                 .new(access_token, nonce)

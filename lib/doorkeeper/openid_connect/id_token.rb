@@ -146,7 +146,17 @@ module Doorkeeper
 
         if config.auth_time_from_access_token
           config.auth_time_from_access_token.call(@access_token).try(:to_i)
+        elsif AuthTime.captured?(@access_token)
+          # The authentication event was recorded when this credential was
+          # issued and carried through every renewal. `nil` here means the
+          # issuing flow could not determine it (or the credential predates
+          # the feature and has since been renewed); the claim is omitted
+          # rather than replaced with the resource owner's current sign-in,
+          # which could be a different device's login entirely (§2).
+          AuthTime.read(@access_token)
         else
+          # Legacy credential from before `auth_time` was persisted. Keep the
+          # historical behavior until the credential is next renewed.
           config.auth_time_from_resource_owner.call(@resource_owner).try(:to_i)
         end
       rescue Errors::InvalidConfiguration

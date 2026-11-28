@@ -188,6 +188,44 @@ describe Doorkeeper::OpenidConnect::IdToken do
       end
     end
 
+    context "when the credential recorded an authentication time when it was issued" do
+      let(:access_token) do
+        create :access_token, resource_owner_id: user.id, scopes: "openid",
+                              auth_time: 1_000, auth_time_captured: true
+      end
+
+      it "asserts the recorded time rather than the resource owner's latest sign-in" do
+        # The resource owner has since signed in elsewhere; a refresh must not
+        # turn that into this credential's authentication.
+        user.update!(current_sign_in_at: Time.zone.at(2_000))
+
+        expect(subject.claims[:auth_time]).to eq 1_000
+      end
+    end
+
+    context "when the credential recorded that the authentication time is unknown" do
+      let(:access_token) do
+        create :access_token, resource_owner_id: user.id, scopes: "openid",
+                              auth_time: nil, auth_time_captured: true
+      end
+
+      it "omits the claim instead of substituting the resource owner's sign-in" do
+        expect(subject.claims[:auth_time]).to be_nil
+        expect(subject.as_json).not_to include(:auth_time)
+      end
+    end
+
+    context "when the credential predates the capture feature" do
+      let(:access_token) do
+        create :access_token, resource_owner_id: user.id, scopes: "openid",
+                              auth_time: nil, auth_time_captured: false
+      end
+
+      it "falls back to the legacy resource-owner callback" do
+        expect(subject.claims[:auth_time]).to eq user.current_sign_in_at.to_i
+      end
+    end
+
     context "when a custom claim collides with a protected registered claim" do
       before do
         Doorkeeper::OpenidConnect.configure do

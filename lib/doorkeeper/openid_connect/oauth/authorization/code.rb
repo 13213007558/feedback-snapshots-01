@@ -7,6 +7,11 @@ module Doorkeeper
         module Code
           def issue_token!
             super.tap do |access_grant|
+              # The authentication time resolved from the session rides on the
+              # grant so the code exchange and any later refresh keep
+              # asserting it (OIDC Core §2).
+              Doorkeeper::OpenidConnect::AuthTime.record_grant!(access_grant, pre_auth)
+
               create_openid_request(access_grant) if pre_auth.nonce.present?
             end
           end

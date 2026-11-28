@@ -83,6 +83,31 @@ If you're upgrading from an earlier version, check [Migration from Old Versions]
 wiki and [CHANGELOG.md](https://github.com/doorkeeper-gem/doorkeeper-openid_connect/blob/master/CHANGELOG.md) for upgrade instructions, including the
 migrations that newer versions add to existing installations.
 
+If you are upgrading an installation created before `auth_time` was persisted,
+add the columns the token flow uses to carry the original authentication time:
+
+```sh
+rails generate doorkeeper:openid_connect:add_auth_time
+rails db:migrate
+```
+
+### Authentication time across renewals
+
+`auth_time` is the moment the End-User authenticated (OIDC Core 1.0 §2), not
+the moment an ID Token was signed. This gem captures it once on the
+authorization request — from `auth_time_from_session`, or
+`auth_time_from_resource_owner` when no session callback is configured — stores
+it on the grant, copies it to the access token, and carries it through every
+`refresh_token` renewal. A refreshed ID Token therefore gets a new `iat` while
+keeping the original `auth_time`; a refresh never counts as a user
+interaction.
+
+Credentials issued before the feature have no captured value and keep using the
+configured callback until they are renewed. A renewal then records an explicit
+"unknown" rather than substituting the resource owner's latest sign-in, and the
+ID Token omits `auth_time` — a relying party can distinguish "unknown" from a
+preserved value and decide to require a fresh login.
+
 ## Documentation
 
 Configuration and usage are documented in the [wiki](https://github.com/doorkeeper-gem/doorkeeper-openid_connect/wiki), whose home page indexes every topic. The pages to start from:

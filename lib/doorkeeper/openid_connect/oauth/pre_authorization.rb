@@ -6,6 +6,15 @@ module Doorkeeper
       module PreAuthorization
         attr_reader :nonce
 
+        # The End-User authentication time this authorization request proves,
+        # captured while the session is still available. `auth_time_captured`
+        # records whether a source resolved at all — a captured `nil` means
+        # "unknown" and must not be back-filled later from the resource
+        # owner's latest sign-in. Both are set by the authorizations
+        # controller; `nil`/`false` outside an OIDC request leaves the
+        # historical callback path intact.
+        attr_accessor :auth_time, :auth_time_captured
+
         def initialize(server, attrs = {}, resource_owner = nil)
           super
           @nonce = attrs[:nonce]

@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "doorkeeper/openid_connect/helpers/controller/error_response"
+require "doorkeeper/openid_connect/helpers/controller/auth_time"
 require "doorkeeper/openid_connect/helpers/controller/max_age"
 require "doorkeeper/openid_connect/helpers/controller/prompt"
 require "doorkeeper/openid_connect/helpers/controller/token_matching"
@@ -37,6 +38,7 @@ module Doorkeeper
         # Doorkeeper's implementation in the ancestor chain — their `super`
         # calls (e.g. in `skip_authorization?`) still reach Doorkeeper.
         include ErrorResponse
+        include AuthTime
         include MaxAge
         include Prompt
         include TokenMatching
@@ -45,16 +47,23 @@ module Doorkeeper
 
         def authenticate_resource_owner!
           super.tap do |owner|
-            next unless oidc_authorization_request? ||
-                        non_oidc_request_with_prompt_handling_enabled?
-
             # When the configured resource_owner_authenticator redirects an
             # unauthenticated user, +super+ returns whatever +redirect_to+
             # returned (a truthy Integer/String), not a resource owner. Treat
-            # that as "no owner" so the OIDC param handling below still runs
-            # (e.g. prompt=none must yield login_required per OIDC Core
-            # §3.1.2.1) without calling model methods on a non-model value.
+            # that as "no owner" so neither the capture below nor the OIDC
+            # param handling calls model methods on a non-model value (e.g.
+            # prompt=none must still yield login_required per OIDC Core
+            # §3.1.2.1).
             owner = nil if performed?
+
+            # Capture runs on both authorize steps: `new` starts the flow and
+            # `create` confirms consent in a separate request. It is kept
+            # outside the guard below because that guard — and `max_age` /
+            # `prompt` handling with it — is scoped to `new`.
+            capture_oidc_auth_time!(owner)
+
+            next unless oidc_authorization_request? ||
+                        non_oidc_request_with_prompt_handling_enabled?
 
             # `max_age` stays OIDC-only (OIDC Core §3.1.2.1); `prompt` is
             # also honored on non-OIDC requests when the option is enabled.

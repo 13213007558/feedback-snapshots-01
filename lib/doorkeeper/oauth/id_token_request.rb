@@ -24,6 +24,11 @@ module Doorkeeper
       private
 
       def response
+        # The implicit response authenticates on this very request, so the
+        # authentication time captured from the session belongs on the access
+        # token the ID Token is built from (OIDC Core §2).
+        Doorkeeper::OpenidConnect::AuthTime.record_token_from_pre_auth!(auth.token, pre_auth)
+
         id_token = Doorkeeper::OpenidConnect.configuration.id_token_model
                                             .new(auth.token, pre_auth.nonce)
 

@@ -1,0 +1,8 @@
+class AddAuthTimeToDoorkeeperOpenidConnect < ActiveRecord::Migration<%= migration_version %>
+  def change
+    add_column :oauth_access_grants, :auth_time, :integer
+    add_column :oauth_access_grants, :auth_time_captured, :boolean, default: false, null: false
+    add_column :oauth_access_tokens, :auth_time, :integer
+    add_column :oauth_access_tokens, :auth_time_captured, :boolean, default: false, null: false
+  end
+end
