@@ -137,6 +137,9 @@ class CommonParser:
     _fd: XFile | None = None
     _expect_sig: bytes = b""
     _parse_error: str | None = None
+    _missing_volume: str | None = None
+    _missing_volume_reason: str | None = None
+    _parse_complete: bool = False
     _password: str | None = None
     comment: str | None = None
 
@@ -160,6 +163,12 @@ class CommonParser:
         if self._main:
             if self._main.flags & RAR_MAIN_SOLID:
                 return True
+        return False
+
+    def is_multivolume(self) -> bool:
+        """Returns True if the main header marks this as a volume set."""
+        if self._main:
+            return bool(self._main.flags & RAR_MAIN_VOLUME)
         return False
 
     def has_header_encryption(self) -> bool:
@@ -187,6 +196,18 @@ class CommonParser:
     def strerror(self) -> str | None:
         """Last error"""
         return self._parse_error
+
+    def missing_volume(self) -> str | None:
+        """Volume file that could not be opened, or None."""
+        return self._missing_volume
+
+    def missing_volume_reason(self) -> str | None:
+        """Why :meth:`missing_volume` could not be used."""
+        return self._missing_volume_reason
+
+    def parse_complete(self) -> bool:
+        """Whether parsing reached a natural end of the archive set."""
+        return self._parse_complete
 
     def infolist(self) -> Sequence[RarInfo]:
         """List of RarInfo records.
@@ -247,6 +268,9 @@ class CommonParser:
         endarc = False
         volfile = self._rarfile
         self._vol_list = [self._rarfile]
+        self._missing_volume = None
+        self._missing_volume_reason = None
+        self._parse_complete = False
         raise_need_first_vol = False
         while True:
             if endarc:
@@ -262,13 +286,24 @@ class CommonParser:
                     fd.close()
                     try:
                         volfile = self._next_volname(volfile)
+                    except (OSError, BadRarName):
+                        # Cannot even name the next volume (e.g. one FD).
+                        # Do not invent a filename.
+                        self._missing_volume_reason = "cannot derive next volume name"
+                        self._set_error("Cannot open next volume: %s", str(volfile))
+                        break
+                    try:
                         fd = XFile(volfile)
                     except OSError:
+                        self._missing_volume = str(volfile)
+                        self._missing_volume_reason = "not found"
                         self._set_error("Cannot open next volume: %s", str(volfile))
                         break
                     self._fd = fd
                     sig = fd.read(len(self._expect_sig))
                     if sig != self._expect_sig:
+                        self._missing_volume = str(volfile)
+                        self._missing_volume_reason = "invalid signature"
                         self._set_error("Invalid volume sig: %s", volfile)
                         break
                     more_vols = False
@@ -277,6 +312,8 @@ class CommonParser:
                     self._main = None
                     self._hdrenc_main = None
                     continue
+                if self._parse_error is None:
+                    self._parse_complete = True
                 break
             h.volume = volume
             h.volume_file = volfile

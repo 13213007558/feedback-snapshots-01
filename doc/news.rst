@@ -38,6 +38,13 @@ Features:
 * Delay symlink creation in :meth:`RarFile.extractall`
   [`#148 <https://github.com/markokr/rarfile/pull/148>`_]
 
+* Member evidence for partial multi-volume sets: :func:`build_evidence`,
+  :func:`dumps_evidence` and :func:`verify_evidence`, plus
+  ``python3 -m rarfile -E``.  The record keeps the observed volume order,
+  lists members that are fully readable, and names the exact volume that
+  incomplete members are waiting for.  Missing volumes are never used to
+  infer that a member is complete.
+
 Version 4.5 (2026-08-02)
 ------------------------
 

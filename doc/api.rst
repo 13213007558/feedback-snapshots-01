@@ -56,6 +56,15 @@ Functions
 .. autofunction:: is_rarfile
 .. autofunction:: is_rarfile_sfx
 
+Member evidence
+---------------
+
+.. autofunction:: build_evidence
+
+.. autofunction:: dumps_evidence
+
+.. autofunction:: verify_evidence
+
 Constants
 ---------
 

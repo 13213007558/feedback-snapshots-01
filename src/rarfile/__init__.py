@@ -40,11 +40,13 @@ from .cli import *
 from .config import *
 from .crypto import *
 from .errors import *
+from .evidence import *
 from .format import *
 from .info import *
 from .stream import *
 from .utils import *
 
-__all__ = ("get_rar_version", "is_rarfile", "is_rarfile_sfx", "RarInfo", "RarFile", "RarExtFile")
+__all__ = ("get_rar_version", "is_rarfile", "is_rarfile_sfx", "RarInfo", "RarFile", "RarExtFile",
+           "build_evidence", "dumps_evidence", "verify_evidence")
 
 __version__ = "5.0.dev1"

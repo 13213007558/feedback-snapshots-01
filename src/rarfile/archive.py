@@ -384,6 +384,39 @@ class RarFile:
             return "Not a RAR file"
         return self._file_parser.strerror()
 
+    def missing_volume(self) -> str | None:
+        """Return name of the volume that could not be opened while parsing.
+
+        This is set when the parser needed another volume to continue but
+        that file was absent or unreadable.  ``None`` means parsing stopped
+        for another reason, or the archive was read to the end.
+
+        .. versionadded:: 5.0
+        """
+        if not self._file_parser:
+            return None
+        return self._file_parser.missing_volume()
+
+    def parse_complete(self) -> bool:
+        """Return True if parsing reached the natural end of the archive set.
+
+        This is False for a middle volume opened with ``part_only=True``,
+        for archives whose headers need a password, and when a volume was
+        missing.  It does not mean every member is readable - use
+        :func:`build_evidence` for that level of detail.
+
+        .. versionadded:: 5.0
+        """
+        if not self._file_parser:
+            return False
+        if self._part_only:
+            return False
+        if self.missing_volume() is not None:
+            return False
+        if self._file_parser.has_header_encryption() and self._password is None:
+            return False
+        return self._file_parser.parse_complete()
+
     ##
     ## private methods
     ##
