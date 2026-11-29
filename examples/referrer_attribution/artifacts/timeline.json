@@ -1,0 +1,387 @@
+{
+  "fixture": "secure_headers_referrer_attribution",
+  "fixture_version": 1,
+  "approved_target_codes": [
+    "EDGE-1",
+    "RELAY-1",
+    "LANDING-1"
+  ],
+  "approved_path_codes": [
+    "PATH-A",
+    "PATH-B",
+    "CONTROL"
+  ],
+  "default_policy": "strict-origin-when-cross-origin",
+  "paths": [
+    {
+      "path": "PATH-A",
+      "planned_shape": [
+        "EDGE-1",
+        "RELAY-1",
+        "RELAY-1",
+        "LANDING-1"
+      ],
+      "terminal_target": "LANDING-1",
+      "hops": [
+        {
+          "path": "PATH-A",
+          "hop": 1,
+          "executed": true,
+          "from_target": "EDGE-1",
+          "to_target": "RELAY-1",
+          "app_response": {
+            "status": 302,
+            "headers": {
+              "content-type": "text/plain",
+              "referrer-policy": "origin-when-cross-origin"
+            },
+            "location_target": "RELAY-1"
+          },
+          "middleware_response": {
+            "status": 302,
+            "headers": {
+              "content-type": "text/plain",
+              "referrer-policy": "strict-origin-when-cross-origin"
+            },
+            "location_target": "RELAY-1"
+          },
+          "config_basis": "default",
+          "attribution": "default_policy",
+          "provenance": {
+            "app_header": "origin-when-cross-origin",
+            "middleware_header": "strict-origin-when-cross-origin",
+            "set_by": "middleware_overwrite"
+          }
+        },
+        {
+          "path": "PATH-A",
+          "hop": 2,
+          "executed": true,
+          "from_target": "RELAY-1",
+          "to_target": "RELAY-1",
+          "app_response": {
+            "status": 302,
+            "headers": {
+              "content-type": "text/plain",
+              "referrer-policy": "no-referrer-when-downgrade"
+            },
+            "location_target": "RELAY-1"
+          },
+          "middleware_response": {
+            "status": 302,
+            "headers": {
+              "content-type": "text/plain",
+              "referrer-policy": "no-referrer"
+            },
+            "location_target": "RELAY-1"
+          },
+          "config_basis": "named:relay_private",
+          "attribution": "named_override",
+          "provenance": {
+            "app_header": "no-referrer-when-downgrade",
+            "middleware_header": "no-referrer",
+            "set_by": "middleware_overwrite"
+          }
+        },
+        {
+          "path": "PATH-A",
+          "hop": 3,
+          "executed": true,
+          "from_target": "RELAY-1",
+          "to_target": "LANDING-1",
+          "app_response": {
+            "status": 302,
+            "headers": {
+              "content-type": "text/plain",
+              "referrer-policy": "no-referrer-when-downgrade"
+            },
+            "location_target": "LANDING-1"
+          },
+          "middleware_response": {
+            "status": 302,
+            "headers": {
+              "content-type": "text/plain",
+              "referrer-policy": "strict-origin-when-cross-origin"
+            },
+            "location_target": "LANDING-1"
+          },
+          "config_basis": "default",
+          "attribution": "default_policy",
+          "provenance": {
+            "app_header": "no-referrer-when-downgrade",
+            "middleware_header": "strict-origin-when-cross-origin",
+            "set_by": "middleware_overwrite"
+          }
+        },
+        {
+          "path": "PATH-A",
+          "hop": 4,
+          "executed": true,
+          "from_target": "LANDING-1",
+          "to_target": null,
+          "app_response": {
+            "status": 200,
+            "headers": {
+              "content-type": "text/html",
+              "referrer-policy": "unsafe-url"
+            },
+            "location_target": null
+          },
+          "middleware_response": {
+            "status": 200,
+            "headers": {
+              "content-type": "text/html",
+              "referrer-policy": "same-origin"
+            },
+            "location_target": null
+          },
+          "config_basis": "named:landing_view",
+          "attribution": "named_override",
+          "provenance": {
+            "app_header": "unsafe-url",
+            "middleware_header": "same-origin",
+            "set_by": "middleware_overwrite"
+          }
+        }
+      ]
+    },
+    {
+      "path": "PATH-B",
+      "planned_shape": [
+        "EDGE-1",
+        "RELAY-1",
+        "RELAY-1",
+        "LANDING-1"
+      ],
+      "terminal_target": "LANDING-1",
+      "hops": [
+        {
+          "path": "PATH-B",
+          "hop": 1,
+          "executed": true,
+          "from_target": "EDGE-1",
+          "to_target": "RELAY-1",
+          "app_response": {
+            "status": 302,
+            "headers": {
+              "content-type": "text/plain",
+              "referrer-policy": "origin-when-cross-origin"
+            },
+            "location_target": "RELAY-1"
+          },
+          "middleware_response": {
+            "status": 302,
+            "headers": {
+              "content-type": "text/plain",
+              "referrer-policy": "strict-origin-when-cross-origin"
+            },
+            "location_target": "RELAY-1"
+          },
+          "config_basis": "default",
+          "attribution": "default_policy",
+          "provenance": {
+            "app_header": "origin-when-cross-origin",
+            "middleware_header": "strict-origin-when-cross-origin",
+            "set_by": "middleware_overwrite"
+          }
+        },
+        {
+          "path": "PATH-B",
+          "hop": 2,
+          "executed": true,
+          "from_target": "RELAY-1",
+          "to_target": "RELAY-1",
+          "app_response": {
+            "status": 302,
+            "headers": {
+              "content-type": "text/plain",
+              "referrer-policy": "no-referrer-when-downgrade"
+            },
+            "location_target": "RELAY-1"
+          },
+          "middleware_response": {
+            "status": 302,
+            "headers": {
+              "content-type": "text/plain",
+              "referrer-policy": "strict-origin-when-cross-origin"
+            },
+            "location_target": "RELAY-1"
+          },
+          "config_basis": "default",
+          "attribution": "default_policy",
+          "provenance": {
+            "app_header": "no-referrer-when-downgrade",
+            "middleware_header": "strict-origin-when-cross-origin",
+            "set_by": "middleware_overwrite"
+          }
+        },
+        {
+          "path": "PATH-B",
+          "hop": 3,
+          "executed": true,
+          "from_target": "RELAY-1",
+          "to_target": "LANDING-1",
+          "app_response": {
+            "status": 302,
+            "headers": {
+              "content-type": "text/plain",
+              "referrer-policy": "no-referrer-when-downgrade"
+            },
+            "location_target": "LANDING-1"
+          },
+          "middleware_response": {
+            "status": 302,
+            "headers": {
+              "content-type": "text/plain",
+              "referrer-policy": "no-referrer"
+            },
+            "location_target": "LANDING-1"
+          },
+          "config_basis": "named:relay_private",
+          "attribution": "named_override",
+          "provenance": {
+            "app_header": "no-referrer-when-downgrade",
+            "middleware_header": "no-referrer",
+            "set_by": "middleware_overwrite"
+          }
+        },
+        {
+          "path": "PATH-B",
+          "hop": 4,
+          "executed": true,
+          "from_target": "LANDING-1",
+          "to_target": null,
+          "app_response": {
+            "status": 200,
+            "headers": {
+              "content-type": "text/html",
+              "referrer-policy": "unsafe-url"
+            },
+            "location_target": null
+          },
+          "middleware_response": {
+            "status": 200,
+            "headers": {
+              "content-type": "text/html",
+              "referrer-policy": "same-origin"
+            },
+            "location_target": null
+          },
+          "config_basis": "named:landing_view",
+          "attribution": "named_override",
+          "provenance": {
+            "app_header": "unsafe-url",
+            "middleware_header": "same-origin",
+            "set_by": "middleware_overwrite"
+          }
+        }
+      ]
+    },
+    {
+      "path": "CONTROL",
+      "planned_shape": [
+        "EDGE-1",
+        "RELAY-1",
+        "RELAY-1",
+        "LANDING-1"
+      ],
+      "terminal_target": "LANDING-1",
+      "hops": [
+        {
+          "path": "CONTROL",
+          "hop": 1,
+          "executed": true,
+          "from_target": "EDGE-1",
+          "to_target": "LANDING-1",
+          "app_response": {
+            "status": 302,
+            "headers": {
+              "content-type": "text/plain",
+              "referrer-policy": "origin-when-cross-origin"
+            },
+            "location_target": "LANDING-1"
+          },
+          "middleware_response": {
+            "status": 302,
+            "headers": {
+              "content-type": "text/plain",
+              "referrer-policy": "strict-origin-when-cross-origin"
+            },
+            "location_target": "LANDING-1"
+          },
+          "config_basis": "default",
+          "attribution": "default_policy",
+          "provenance": {
+            "app_header": "origin-when-cross-origin",
+            "middleware_header": "strict-origin-when-cross-origin",
+            "set_by": "middleware_overwrite"
+          }
+        },
+        {
+          "path": "CONTROL",
+          "hop": 2,
+          "executed": false,
+          "planned_target": "RELAY-1",
+          "from_target": null,
+          "to_target": null,
+          "app_response": null,
+          "middleware_response": null,
+          "config_basis": null,
+          "attribution": "unattributable",
+          "provenance": {
+            "app_header": null,
+            "middleware_header": null,
+            "set_by": "unattributable"
+          }
+        },
+        {
+          "path": "CONTROL",
+          "hop": 3,
+          "executed": false,
+          "planned_target": "RELAY-1",
+          "from_target": null,
+          "to_target": null,
+          "app_response": null,
+          "middleware_response": null,
+          "config_basis": null,
+          "attribution": "unattributable",
+          "provenance": {
+            "app_header": null,
+            "middleware_header": null,
+            "set_by": "unattributable"
+          }
+        },
+        {
+          "path": "CONTROL",
+          "hop": 4,
+          "executed": true,
+          "from_target": "LANDING-1",
+          "to_target": null,
+          "app_response": {
+            "status": 200,
+            "headers": {
+              "content-type": "text/html",
+              "referrer-policy": "unsafe-url"
+            },
+            "location_target": null
+          },
+          "middleware_response": {
+            "status": 200,
+            "headers": {
+              "content-type": "text/html",
+              "referrer-policy": "same-origin"
+            },
+            "location_target": null
+          },
+          "config_basis": "named:landing_view",
+          "attribution": "named_override",
+          "provenance": {
+            "app_header": "unsafe-url",
+            "middleware_header": "same-origin",
+            "set_by": "middleware_overwrite"
+          }
+        }
+      ]
+    }
+  ]
+}
