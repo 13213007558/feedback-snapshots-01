@@ -28,6 +28,7 @@ It can also mark all http cookies with the Secure, HttpOnly and SameSite attribu
 - [Cookies](docs/cookies.md)
 - [Hashes](docs/hashes.md)
 - [Sinatra Config](docs/sinatra.md)
+- [Restricted diagnostics](docs/diagnostics.md)
 
 ## Configuration
 

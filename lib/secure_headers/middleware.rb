@@ -8,7 +8,14 @@ module SecureHeaders
     # merges the hash of headers into the current header set.
     def call(env)
       req = Rack::Request.new(env)
-      status, headers, response = @app.call(env)
+      recorder = Diagnostics.recorder_for(req)
+
+      begin
+        status, headers, response = @app.call(env)
+      rescue => error
+        recorder.failed!(nil, nil, error)
+        raise
+      end
 
       # Rack::Headers is available in Rack 3.x and later
       # So we should pull the headers into that structure if possible
@@ -16,9 +23,23 @@ module SecureHeaders
         headers = Rack::Headers[headers]
       end
 
-      config = SecureHeaders.config_for(req)
-      flag_cookies!(headers, override_secure(env, config.cookies)) unless config.cookies == OPT_OUT
-      headers.merge!(SecureHeaders.header_hash_for(req))
+      raw_cookies = headers["Set-Cookie"]
+      cookie_config = nil
+
+      begin
+        config = SecureHeaders.config_for(req)
+        cookie_config = config.cookies
+        unless cookie_config == OPT_OUT
+          cookie_config = override_secure(env, cookie_config)
+          flag_cookies!(headers, cookie_config)
+        end
+        headers.merge!(SecureHeaders.header_hash_for(req))
+      rescue => error
+        recorder.failed!(raw_cookies, cookie_config, error)
+        raise
+      end
+
+      recorder.completed!(headers, raw_cookies, cookie_config)
       [status, headers, response]
     end
 

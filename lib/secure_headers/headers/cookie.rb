@@ -43,6 +43,62 @@ module SecureHeaders
       end
     end
 
+    # Public: the cookie's name, without its value.
+    #
+    # Returns a String, or nil when the cookie string has no name.
+    def name
+      cookie_name, _value = raw_cookie.to_s.split("=", 2)
+      cookie_name && !cookie_name.empty? ? CGI.unescape(cookie_name) : nil
+    end
+
+    # Public: the protection attributes the cookie already carries, as sent by
+    # the application and before SecureHeaders changes anything. Only the
+    # Secure, HttpOnly and SameSite attributes are reported, and attribute
+    # values are never included.
+    #
+    # Returns a Hash of attribute name => true or String value, e.g.
+    #   {"secure" => true, "samesite" => "None"}
+    def existing_protection_attributes
+      @attributes.each_with_object({}) do |(attribute, value), attributes|
+        next if value.nil?
+
+        attributes[attribute.to_s] = attribute == :samesite ? samesite_value_from(value) : true
+      end
+    end
+
+    # Public: the protection attributes SecureHeaders is configured to apply to
+    # this cookie, whether or not the raw cookie already carries them.
+    #
+    # Returns a Hash of attribute name => String value to append, e.g.
+    #   {"secure" => "", "samesite" => "Lax"}
+    def configured_attributes
+      attributes = {}
+      attributes["secure"] = "" if flag_cookie?(:secure)
+      attributes["httponly"] = "" if flag_cookie?(:httponly)
+      attributes["samesite"] = samesite_cookie.sub("SameSite=", "") if flag_samesite?
+      attributes
+    end
+
+    # Public: the protection attributes SecureHeaders will actually append to
+    # the raw cookie. Attributes already present on the raw cookie are not
+    # repeated, so this is the set of real changes.
+    #
+    # Returns a Hash of attribute name => String value appended.
+    def applied_attributes
+      configured_attributes.reject { |attribute, _value| existing_protection_attributes.key?(attribute) }
+    end
+
+    # Public: configured protection attributes that the raw cookie already
+    # carries. SecureHeaders leaves these alone, which lets callers tell an
+    # attribute the gem added apart from one the app already set.
+    #
+    # Returns a Hash of attribute name => true.
+    def preexisting_attributes
+      configured_attributes.each_key.each_with_object({}) do |attribute, preexisting|
+        preexisting[attribute] = true if existing_protection_attributes.key?(attribute)
+      end
+    end
+
     def secure?
       flag_cookie?(:secure) && !already_flagged?(:secure)
     end
@@ -56,6 +112,18 @@ module SecureHeaders
     end
 
     private
+
+    def samesite_value_from(raw_value)
+      case raw_value.to_s.downcase
+      when "lax" then "Lax"
+      when "strict" then "Strict"
+      when "none" then "None"
+      else
+        # An unrecognized SameSite value is still recorded, but its content is
+        # not echoed verbatim because it comes from application output.
+        "other"
+      end
+    end
 
     def parsed_cookie
       @parsed_cookie ||= CGI::Cookie.parse(raw_cookie)
