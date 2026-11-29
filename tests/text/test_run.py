@@ -313,10 +313,28 @@ class DescribeRun:
 
         picture = run.add_picture(image, width, height)
 
-        document_part_.new_pic_inline.assert_called_once_with(image, width, height)
+        document_part_.new_pic_inline.assert_called_once_with(image, width, height, None)
         assert run._r.xml == xml("w:r/(wp:x,w:drawing/wp:inline{id=42})")
         InlineShape_.assert_called_once_with(inline)
         assert picture is picture_
+
+    def it_can_add_a_picture_at_a_specified_classification(
+        self,
+        part_prop_: Mock,
+        document_part_: Mock,
+        InlineShape_: Mock,
+        paragraph_: Mock,
+    ):
+        part_prop_.return_value = document_part_
+        run = Run(cast(CT_R, element("w:r")), paragraph_)
+        inline = element("wp:inline{id=42}")
+        document_part_.new_pic_inline.return_value = inline
+
+        run.add_picture("foobar.png", 1111, 2222, classification="public")
+
+        document_part_.new_pic_inline.assert_called_once_with(
+            "foobar.png", 1111, 2222, "public"
+        )
 
     @pytest.mark.parametrize(
         ("initial_r_cxml", "expected_cxml"),

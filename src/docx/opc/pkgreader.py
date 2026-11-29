@@ -178,6 +178,17 @@ class _SerializedRelationship:
         self._reltype = rel_elm.reltype
         self._target_mode = rel_elm.target_mode
         self._target_ref = rel_elm.target_ref
+        self._classification = rel_elm.classification
+
+    @property
+    def classification(self):
+        """String in the ``Classification`` attribute of the ``<Relationship>``
+        element, or |None| when absent.
+
+        This is the approval level of this reference; it is not a property of the
+        (possibly shared) target part.
+        """
+        return self._classification
 
     @property
     def is_external(self):

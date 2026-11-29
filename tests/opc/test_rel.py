@@ -27,6 +27,22 @@ class Describe_Relationship:
         assert rel.target_part == target
         assert rel.is_external == external
 
+    def it_can_carry_a_classification(self):
+        rel = _Relationship("rId9", "reltype", Mock(), None, classification="public")
+
+        assert rel.classification == "public"
+
+    def it_has_no_classification_when_not_specified(self):
+        rel = _Relationship("rId9", "reltype", Mock(), None)
+
+        assert rel.classification is None
+
+    def it_can_change_its_classification(self):
+        rel = _Relationship("rId9", "reltype", Mock(), None)
+        rel.classification = "internal"
+
+        assert rel.classification == "internal"
+
     def it_should_raise_on_target_part_access_on_external_rel(self):
         rel = _Relationship(None, None, None, None, external=True)
         with pytest.raises(ValueError, match="target_part property on _Relat"):
@@ -58,8 +74,8 @@ class DescribeRelationships:
             False,
         )
         rels = Relationships(baseURI)
-        rel = rels.add_relationship(reltype, target, rId, external)
-        _Relationship_.assert_called_once_with(rId, reltype, target, baseURI, external)
+        rel = rels.add_relationship(reltype, target, rId, external, None)
+        _Relationship_.assert_called_once_with(rId, reltype, target, baseURI, external, None)
         assert rels[rId] == rel
         assert rel == _Relationship_.return_value
 
@@ -83,6 +99,31 @@ class DescribeRelationships:
 
         rels, reltype, part, new_rel = rels_with_missing_rel_
         assert rels.get_or_add(reltype, part) == new_rel
+
+    def it_treats_classification_as_part_of_relationship_identity(self):
+        # -- two references to the same part, at different levels, must not merge --
+        part = Mock(name="shared_image_part")
+        rels = Relationships("/word")
+
+        rId_public = rels.get_or_add("http://rel/image", part, classification="public")
+        rId_internal = rels.get_or_add("http://rel/image", part, classification="internal")
+        rId_public_again = rels.get_or_add("http://rel/image", part, classification="public")
+
+        assert rId_public.rId != rId_internal.rId
+        assert rId_public_again is rId_public
+        assert rId_internal.classification == "internal"
+        assert len(rels) == 2
+
+    def it_does_not_let_an_unlabeled_reference_adopt_a_labeled_one(self):
+        # -- an unlabeled reference must not silently inherit another's level --
+        part = Mock(name="shared_image_part")
+        rels = Relationships("/word")
+        rels.get_or_add("http://rel/image", part, classification="public")
+
+        unlabeled_rel = rels.get_or_add("http://rel/image", part)
+
+        assert unlabeled_rel.classification is None
+        assert len(rels) == 2
 
     def it_can_find_or_add_an_external_relationship(self, add_matching_ext_rel_fixture_):
         rels, reltype, url, rId = add_matching_ext_rel_fixture_
@@ -110,12 +151,34 @@ class DescribeRelationships:
         # verify -----------------------
         rels_elm.assert_has_calls(
             [
-                call.add_rel("rId1", "http://rt-hyperlink", "http://some/link", True),
-                call.add_rel("rId2", "http://rt-image", "../media/image1.png", False),
+                call.add_rel("rId1", "http://rt-hyperlink", "http://some/link", True, None),
+                call.add_rel("rId2", "http://rt-image", "../media/image1.png", False, None),
                 call.xml(),
             ],
             any_order=True,
         )
+
+    def it_serializes_classification_onto_its_relationship(self):
+        # -- the classification belongs to the reference, so it must appear on the
+        # -- `<Relationship>` element and not be inferred from the target part.
+        part = Mock(name="part")
+        part.partname.relative_ref.return_value = "media/image1.png"
+        rels = Relationships("/word")
+        rels.add_relationship("http://rt-image", part, "rId1", classification="public")
+        rels.add_relationship("http://rt-image", part, "rId2", classification="internal")
+
+        xml = rels.xml
+
+        assert b'Id="rId1"' in xml and b'Target="media/image1.png" Classification="public"' in xml
+        assert b'Id="rId2"' in xml and b'Target="media/image1.png" Classification="internal"' in xml
+
+    def it_omits_classification_attribute_when_not_specified(self):
+        part = Mock(name="part")
+        part.partname.relative_ref.return_value = "media/image1.png"
+        rels = Relationships("/word")
+        rels.add_relationship("http://rt-image", part, "rId1")
+
+        assert b"Classification" not in rels.xml
 
     def it_knows_the_next_available_rId_to_help(self, rels_with_rId_gap):
         rels, expected_next_rId = rels_with_rId_gap
@@ -209,6 +272,7 @@ class DescribeRelationships:
             reltype=matching_reltype_,
             target_part=matching_part_,
             is_external=False,
+            classification=None,
         )
         rels[1] = matching_rel_
         return rels, matching_reltype_, matching_part_, matching_rel_

@@ -26,9 +26,26 @@ class DescribeStoryPart:
         rId, image = story_part.get_or_add_image("image.png")
 
         package_.get_or_add_image_part.assert_called_once_with("image.png")
-        relate_to_.assert_called_once_with(story_part, image_part_, RT.IMAGE)
+        relate_to_.assert_called_once_with(story_part, image_part_, RT.IMAGE, classification=None)
         assert rId == "rId42"
         assert image is image_
+
+    def it_passes_a_classification_through_to_the_relationship(
+        self, package_, image_part_, image_, relate_to_
+    ):
+        # -- the classification is the level of *this* reference, so it is handed to
+        # -- `relate_to` rather than baked into the shared image part.
+        package_.get_or_add_image_part.return_value = image_part_
+        relate_to_.return_value = "rId43"
+        image_part_.image = image_
+        story_part = StoryPart(None, None, None, package_)
+
+        rId, _ = story_part.get_or_add_image("image.png", classification="public")
+
+        relate_to_.assert_called_once_with(
+            story_part, image_part_, RT.IMAGE, classification="public"
+        )
+        assert rId == "rId43"
 
     def it_can_get_a_style_by_id_and_type(self, _document_part_prop_, document_part_, style_):
         style_id = "BodyText"
@@ -65,7 +82,7 @@ class DescribeStoryPart:
 
         inline = story_part.new_pic_inline("foo/bar.png", width=100, height=200)
 
-        get_or_add_image_.assert_called_once_with(story_part, "foo/bar.png")
+        get_or_add_image_.assert_called_once_with(story_part, "foo/bar.png", None)
         image_.scaled_dimensions.assert_called_once_with(100, 200)
         assert inline.xml == expected_xml
 

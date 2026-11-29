@@ -61,6 +61,7 @@ class Run(StoryChild):
         image_path_or_stream: str | IO[bytes],
         width: int | Length | None = None,
         height: int | Length | None = None,
+        classification: str | None = None,
     ) -> InlineShape:
         """Return |InlineShape| containing image identified by `image_path_or_stream`.
 
@@ -75,8 +76,12 @@ class Run(StoryChild):
         ratio of the image. The native size of the picture is calculated using the dots-
         per-inch (dpi) value specified in the image file, defaulting to 72 dpi if no
         value is specified, as is often the case.
+
+        `classification` is the approval level of *this* reference. It is recorded on
+        the image relationship, not on the image bytes, so the same image can be
+        referenced at one level here and another level elsewhere.
         """
-        inline = self.part.new_pic_inline(image_path_or_stream, width, height)
+        inline = self.part.new_pic_inline(image_path_or_stream, width, height, classification)
         self._r.add_drawing(inline)
         return InlineShape(inline)
 

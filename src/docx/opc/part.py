@@ -85,7 +85,14 @@ class Part:
     def load(cls, partname: PackURI, content_type: str, blob: bytes, package: Package):
         return cls(partname, content_type, blob, package)
 
-    def load_rel(self, reltype: str, target: Part | str, rId: str, is_external: bool = False):
+    def load_rel(
+        self,
+        reltype: str,
+        target: Part | str,
+        rId: str,
+        is_external: bool = False,
+        classification: str | None = None,
+    ):
         """Return newly added |_Relationship| instance of `reltype`.
 
         The new relationship relates the `target` part to this part with key `rId`.
@@ -93,8 +100,11 @@ class Part:
         Target mode is set to ``RTM.EXTERNAL`` if `is_external` is |True|. Intended for
         use during load from a serialized package, where the rId is well-known. Other
         methods exist for adding a new relationship to a part when manipulating a part.
+        `classification` restores the approval level recorded on the reference.
         """
-        return self.rels.add_relationship(reltype, target, rId, is_external)
+        return self.rels.add_relationship(
+            reltype, target, rId, is_external, classification
+        )
 
     @property
     def package(self):
@@ -123,17 +133,27 @@ class Part:
         """
         return self.rels.part_with_reltype(reltype)
 
-    def relate_to(self, target: Part | str, reltype: str, is_external: bool = False) -> str:
+    def relate_to(
+        self,
+        target: Part | str,
+        reltype: str,
+        is_external: bool = False,
+        classification: str | None = None,
+    ) -> str:
         """Return rId key of relationship of `reltype` to `target`.
 
         The returned `rId` is from an existing relationship if there is one, otherwise a
         new relationship is created.
+
+        `classification` is the approval level of this reference. References to the
+        same target part but with different classifications each get their own
+        relationship and their own `rId`, so a public reference never adopts an
+        internal label (or vice versa).
         """
         if is_external:
-            return self.rels.get_or_add_ext_rel(reltype, cast(str, target))
-        else:
-            rel = self.rels.get_or_add(reltype, cast(Part, target))
-            return rel.rId
+            return self.rels.get_or_add_ext_rel(reltype, cast(str, target), classification)
+        rel = self.rels.get_or_add(reltype, cast(Part, target), classification)
+        return rel.rId
 
     @property
     def related_parts(self):

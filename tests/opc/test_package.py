@@ -54,7 +54,21 @@ class DescribeOpcPackage:
 
         pkg.load_rel("http://rel/type", part_, "rId99")
 
-        rels_.add_relationship.assert_called_once_with("http://rel/type", part_, "rId99", False)
+        rels_.add_relationship.assert_called_once_with(
+            "http://rel/type", part_, "rId99", False, None
+        )
+
+    def it_can_load_a_relationship_carrying_a_classification(
+        self, rels_prop_: Mock, rels_: Mock, part_: Mock
+    ):
+        rels_prop_.return_value = rels_
+        pkg = OpcPackage()
+
+        pkg.load_rel("http://rel/type", part_, "rId99", False, "public")
+
+        rels_.add_relationship.assert_called_once_with(
+            "http://rel/type", part_, "rId99", False, "public"
+        )
 
     def it_can_establish_a_relationship_to_another_part(
         self, rels_prop_: Mock, rels_: Mock, rel_: Mock, part_: Mock
@@ -334,6 +348,7 @@ class DescribeUnmarshaller:
                     reltype=reltype,
                     target_partname="partname1",
                     is_external=False,
+                    classification=None,
                 ),
             ),
             (
@@ -344,6 +359,7 @@ class DescribeUnmarshaller:
                     reltype=reltype,
                     target_ref="target_ref_1",
                     is_external=True,
+                    classification=None,
                 ),
             ),
             (
@@ -354,6 +370,7 @@ class DescribeUnmarshaller:
                     reltype=reltype,
                     target_partname="partname2",
                     is_external=False,
+                    classification=None,
                 ),
             ),
             (
@@ -364,6 +381,7 @@ class DescribeUnmarshaller:
                     reltype=reltype,
                     target_ref="target_ref_2",
                     is_external=True,
+                    classification=None,
                 ),
             ),
         )
@@ -378,12 +396,39 @@ class DescribeUnmarshaller:
         Unmarshaller._unmarshal_relationships(pkg_reader, pkg, parts)
         # verify -----------------------
         expected_pkg_calls = [
-            call.load_rel(reltype, parts["partname1"], "rId1", False),
-            call.load_rel(reltype, "target_ref_1", "rId2", True),
-            call.part1.load_rel(reltype, parts["partname2"], "rId3", False),
-            call.part2.load_rel(reltype, "target_ref_2", "rId4", True),
+            call.load_rel(reltype, parts["partname1"], "rId1", False, None),
+            call.load_rel(reltype, "target_ref_1", "rId2", True, None),
+            call.part1.load_rel(reltype, parts["partname2"], "rId3", False, None),
+            call.part2.load_rel(reltype, "target_ref_2", "rId4", True, None),
         ]
         assert pkg.mock_calls == expected_pkg_calls
+
+    def it_unmarshals_a_relationship_classification_onto_its_reference(self):
+        # -- a classification on the serialized reference must survive unmarshalling.
+        reltype = "http://reltype"
+        pkg_reader = Mock(name="pkg_reader")
+        pkg_reader.iter_srels.return_value = (
+            (
+                "/",
+                Mock(
+                    name="srel1",
+                    rId="rId1",
+                    reltype=reltype,
+                    target_partname="partname1",
+                    is_external=False,
+                    classification="internal",
+                ),
+            ),
+        )
+        pkg = Mock(name="pkg")
+        part = Mock(name="part1")
+        pkg.attach_mock(part, "part1")
+
+        Unmarshaller._unmarshal_relationships(pkg_reader, pkg, {"partname1": part})
+
+        assert pkg.mock_calls == [
+            call.load_rel(reltype, part, "rId1", False, "internal"),
+        ]
 
     # fixtures ---------------------------------------------
 

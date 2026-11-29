@@ -11,6 +11,7 @@ import pytest
 
 from docx.comments import Comment, Comments
 from docx.document import Document, _Body
+from docx.merge import DocumentMerger
 from docx.enum.section import WD_SECTION
 from docx.enum.text import WD_BREAK
 from docx.opc.coreprops import CoreProperties
@@ -120,7 +121,18 @@ class DescribeDocument:
 
         picture = document.add_picture(path, width, height)
 
-        run_.add_picture.assert_called_once_with(path, width, height)
+        run_.add_picture.assert_called_once_with(path, width, height, None)
+        assert picture is picture_
+
+    def it_can_add_a_picture_at_a_specified_classification(
+        self, document: Document, add_paragraph_: Mock, run_: Mock, picture_: Mock
+    ):
+        add_paragraph_.return_value.add_run.return_value = run_
+        run_.add_picture.return_value = picture_
+
+        picture = document.add_picture("foobar.png", classification="internal")
+
+        run_.add_picture.assert_called_once_with("foobar.png", None, None, "internal")
         assert picture is picture_
 
     @pytest.mark.parametrize(
@@ -184,6 +196,18 @@ class DescribeDocument:
         document.save("foobar.docx")
 
         document_part_.save.assert_called_once_with("foobar.docx")
+
+    def it_can_merge_another_document(
+        self, document_part_: Mock, DocumentMerger_: Mock, merger_: Mock, other_document_: Mock
+    ):
+        DocumentMerger_.return_value = merger_
+        document = Document(cast(CT_Document, element("w:document")), document_part_)
+
+        returned = document.merge(other_document_)
+
+        DocumentMerger_.assert_called_once_with(document, other_document_)
+        merger_.merge.assert_called_once_with()
+        assert returned is document
 
     def it_provides_access_to_the_comments(self, document_part_: Mock, comments_: Mock):
         document_part_.comments = comments_
@@ -330,12 +354,24 @@ class DescribeDocument:
         return Document(document_elm, document_part_)
 
     @pytest.fixture
+    def DocumentMerger_(self, request: FixtureRequest):
+        return class_mock(request, "docx.merge.DocumentMerger")
+
+    @pytest.fixture
+    def merger_(self, request: FixtureRequest):
+        return instance_mock(request, DocumentMerger)
+
+    @pytest.fixture
     def document_part_(self, request: FixtureRequest):
         return instance_mock(request, DocumentPart)
 
     @pytest.fixture
     def inline_shapes_(self, request: FixtureRequest):
         return instance_mock(request, InlineShapes)
+
+    @pytest.fixture
+    def other_document_(self, request: FixtureRequest):
+        return instance_mock(request, Document)
 
     @pytest.fixture
     def paragraph_(self, request: FixtureRequest):

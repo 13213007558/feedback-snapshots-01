@@ -391,6 +391,7 @@ class Describe_SerializedRelationship:
             reltype="ReLtYpE",
             target_ref="docProps/core.xml",
             target_mode=RTM.INTERNAL,
+            classification=None,
         )
         # exercise ---------------------
         srel = _SerializedRelationship("/", rel_elm)
@@ -399,6 +400,21 @@ class Describe_SerializedRelationship:
         assert srel.reltype == "ReLtYpE"
         assert srel.target_ref == "docProps/core.xml"
         assert srel.target_mode == RTM.INTERNAL
+        assert srel.classification is None
+
+    def it_remembers_a_classification_when_present(self):
+        rel_elm = Mock(
+            name="rel_elm",
+            rId="rId9",
+            reltype="ReLtYpE",
+            target_ref="media/image1.png",
+            target_mode=RTM.INTERNAL,
+            classification="internal",
+        )
+
+        srel = _SerializedRelationship("/word", rel_elm)
+
+        assert srel.classification == "internal"
 
     def it_knows_when_it_is_external(self):
         cases = (RTM.INTERNAL, RTM.EXTERNAL, "FOOBAR")

@@ -19,31 +19,57 @@ class Relationships(Dict[str, "_Relationship"]):
         self._target_parts_by_rId: dict[str, Any] = {}
 
     def add_relationship(
-        self, reltype: str, target: Part | str, rId: str, is_external: bool = False
+        self,
+        reltype: str,
+        target: Part | str,
+        rId: str,
+        is_external: bool = False,
+        classification: str | None = None,
     ) -> "_Relationship":
-        """Return a newly added |_Relationship| instance."""
-        rel = _Relationship(rId, reltype, target, self._baseURI, is_external)
+        """Return a newly added |_Relationship| instance.
+
+        `classification` records the approval level of *this* reference. The target
+        part it points at may be shared with references carrying a different level.
+        """
+        rel = _Relationship(rId, reltype, target, self._baseURI, is_external, classification)
         self[rId] = rel
         if not is_external:
             self._target_parts_by_rId[rId] = target
         return rel
 
-    def get_or_add(self, reltype: str, target_part: Part) -> _Relationship:
+    def get_or_add(
+        self, reltype: str, target_part: Part, classification: str | None = None
+    ) -> _Relationship:
         """Return relationship of `reltype` to `target_part`, newly added if not already
-        present in collection."""
-        rel = self._get_matching(reltype, target_part)
+        present in collection.
+
+        A relationship only matches when its `classification` also matches. This keeps
+        a public reference from silently reusing an internal one (or vice versa) when
+        both point at the same target part.
+        """
+        rel = self._get_matching(reltype, target_part, classification=classification)
         if rel is None:
             rId = self._next_rId
-            rel = self.add_relationship(reltype, target_part, rId)
+            rel = self.add_relationship(reltype, target_part, rId, classification=classification)
         return rel
 
-    def get_or_add_ext_rel(self, reltype: str, target_ref: str) -> str:
+    def get_or_add_ext_rel(
+        self, reltype: str, target_ref: str, classification: str | None = None
+    ) -> str:
         """Return rId of external relationship of `reltype` to `target_ref`, newly added
-        if not already present in collection."""
-        rel = self._get_matching(reltype, target_ref, is_external=True)
+        if not already present in collection.
+
+        As with internal relationships, the `classification` is part of the identity,
+        so an external reference at one level does not absorb another level's label.
+        """
+        rel = self._get_matching(
+            reltype, target_ref, is_external=True, classification=classification
+        )
         if rel is None:
             rId = self._next_rId
-            rel = self.add_relationship(reltype, target_ref, rId, is_external=True)
+            rel = self.add_relationship(
+                reltype, target_ref, rId, is_external=True, classification=classification
+            )
         return rel.rId
 
     def part_with_reltype(self, reltype: str) -> Part:
@@ -64,19 +90,33 @@ class Relationships(Dict[str, "_Relationship"]):
         .rels file in an OPC package."""
         rels_elm = CT_Relationships.new()
         for rel in self.values():
-            rels_elm.add_rel(rel.rId, rel.reltype, rel.target_ref, rel.is_external)
+            rels_elm.add_rel(
+                rel.rId, rel.reltype, rel.target_ref, rel.is_external, rel.classification
+            )
         return rels_elm.xml
 
     def _get_matching(
-        self, reltype: str, target: Part | str, is_external: bool = False
+        self,
+        reltype: str,
+        target: Part | str,
+        is_external: bool = False,
+        classification: str | None = None,
     ) -> _Relationship | None:
         """Return relationship of matching `reltype`, `target`, and `is_external` from
-        collection, or None if not found."""
+        collection, or None if not found.
+
+        The relationship's classification must match `classification` exactly (both
+        including the unlabeled case, where both are |None|). This is what keeps an
+        unlabeled reference from silently adopting a labeled one, and a public
+        reference from reusing an internal one, when all three target the same part.
+        """
 
         def matches(rel: _Relationship, reltype: str, target: Part | str, is_external: bool):
             if rel.reltype != reltype:
                 return False
             if rel.is_external != is_external:
+                return False
+            if rel.classification != classification:
                 return False
             rel_target = rel.target_ref if rel.is_external else rel.target_part
             return rel_target == target
@@ -115,7 +155,13 @@ class _Relationship:
     """Value object for relationship to part."""
 
     def __init__(
-        self, rId: str, reltype: str, target: Part | str, baseURI: str, external: bool = False
+        self,
+        rId: str,
+        reltype: str,
+        target: Part | str,
+        baseURI: str,
+        external: bool = False,
+        classification: str | None = None,
     ):
         super(_Relationship, self).__init__()
         self._rId = rId
@@ -123,6 +169,20 @@ class _Relationship:
         self._target = target
         self._baseURI = baseURI
         self._is_external = bool(external)
+        self._classification = classification
+
+    @property
+    def classification(self) -> str | None:
+        """Approval level of this reference, or |None| when not specified.
+
+        This belongs to the reference, not to the target part. Two references to the
+        same shared part can carry different classifications.
+        """
+        return self._classification
+
+    @classification.setter
+    def classification(self, value: str | None) -> None:
+        self._classification = value
 
     @property
     def is_external(self) -> bool:

@@ -24,18 +24,24 @@ class StoryPart(XmlPart):
     `.add_paragraph()`, `.add_table()` etc.
     """
 
-    def get_or_add_image(self, image_descriptor: str | IO[bytes]) -> Tuple[str, Image]:
+    def get_or_add_image(
+        self, image_descriptor: str | IO[bytes], classification: str | None = None
+    ) -> Tuple[str, Image]:
         """Return (rId, image) pair for image identified by `image_descriptor`.
 
         `rId` is the str key (often like "rId7") for the relationship between this story
         part and the image part, reused if already present, newly created if not.
         `image` is an |Image| instance providing access to the properties of the image,
         such as dimensions and image type.
+
+        `classification` is the approval level of this reference. Two references to the
+        same image bytes can carry different levels; passing a different level creates a
+        distinct relationship so the label of one reference never leaks onto another.
         """
         package = self._package
         assert package is not None
         image_part = package.get_or_add_image_part(image_descriptor)
-        rId = self.relate_to(image_part, RT.IMAGE)
+        rId = self.relate_to(image_part, RT.IMAGE, classification=classification)
         return rId, image_part.image
 
     def get_style(self, style_id: str | None, style_type: WD_STYLE_TYPE) -> BaseStyle:
@@ -62,13 +68,17 @@ class StoryPart(XmlPart):
         image_descriptor: str | IO[bytes],
         width: int | Length | None = None,
         height: int | Length | None = None,
+        classification: str | None = None,
     ) -> CT_Inline:
         """Return a newly-created `w:inline` element.
 
         The element contains the image specified by `image_descriptor` and is scaled
         based on the values of `width` and `height`.
+
+        `classification` is the approval level of the reference this element will
+        contain. It is used to select (or create) the matching image relationship.
         """
-        rId, image = self.get_or_add_image(image_descriptor)
+        rId, image = self.get_or_add_image(image_descriptor, classification)
         cx, cy = image.scaled_dimensions(width, height)
         shape_id, filename = self.next_id, image.filename
         return CT_Inline.new_pic_inline(shape_id, rId, filename, cx, cy)

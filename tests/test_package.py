@@ -11,7 +11,7 @@ from docx.opc.packuri import PackURI
 from docx.package import ImageParts, Package
 from docx.parts.image import ImagePart
 
-from .unitutil.file import docx_path
+from .unitutil.file import docx_path, test_file
 from .unitutil.mock import (
     FixtureRequest,
     Mock,
@@ -44,6 +44,24 @@ class DescribePackage:
 
         assert len(image_parts) == 3
         assert all(isinstance(p, ImagePart) for p in image_parts)
+
+    def it_returns_the_same_image_part_for_identical_bytes(self):
+        package = Package()
+
+        first = package.get_or_add_image_part(test_file("python-icon.png"))
+        second = package.get_or_add_image_part(test_file("python-icon.png"))
+
+        assert first is second
+        assert len(package.image_parts) == 1
+
+    def it_returns_distinct_image_parts_for_different_bytes(self):
+        package = Package()
+
+        first = package.get_or_add_image_part(test_file("python-icon.png"))
+        second = package.get_or_add_image_part(test_file("python-powered.png"))
+
+        assert first is not second
+        assert len(package.image_parts) == 2
 
     # fixture components ---------------------------------------------
 

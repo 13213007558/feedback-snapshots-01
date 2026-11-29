@@ -33,10 +33,10 @@ class InlineShapes(Parented):
             msg = "inline shape index [%d] out of range" % idx
             raise IndexError(msg)
 
-        return InlineShape(inline)
+        return InlineShape(inline, self)
 
     def __iter__(self):
-        return (InlineShape(inline) for inline in self._inline_lst)
+        return (InlineShape(inline, self) for inline in self._inline_lst)
 
     def __len__(self):
         return len(self._inline_lst)
@@ -50,11 +50,51 @@ class InlineShapes(Parented):
 
 class InlineShape:
     """Proxy for an ``<wp:inline>`` element, representing the container for an inline
-    graphical object."""
+    graphical object.
 
-    def __init__(self, inline: CT_Inline):
+    An inline shape can optionally be given a `parent` so that properties tied to the
+    containing part (like the relationship's classification) can be resolved.
+    """
+
+    def __init__(self, inline: CT_Inline, parent: t.ProvidesStoryPart | None = None):
         super(InlineShape, self).__init__()
         self._inline = inline
+        self._parent = parent
+
+    @property
+    def caption(self) -> str | None:
+        """Descriptive text ("alt text") attached to this picture, or |None|.
+
+        This is the `descr` attribute of the `wp:docPr` element. It describes *this*
+        placement of the picture; two placements of the same image bytes can carry
+        different captions.
+        """
+        return self._inline.docPr.descr
+
+    @caption.setter
+    def caption(self, value: str | None) -> None:
+        self._inline.docPr.descr = value
+
+    @property
+    def classification(self) -> str | None:
+        """Approval level of the image reference made by this shape, or |None|.
+
+        This is the `Classification` recorded on the relationship that this shape's
+        `r:embed` points at, when :class:`InlineShape` was obtained from an
+        |InlineShapes| collection. It is |None| when the shape was constructed without
+        a parent or its reference carries no classification.
+
+        The value belongs to *this reference*; a different placement of the same image
+        bytes can report a different classification.
+        """
+        if self._parent is None:
+            return None
+        rId = self._inline.graphic.graphicData.pic.blipFill.blip.embed
+        if rId is None:
+            return None
+        rels = self._parent.part.rels
+        rel = rels.get(rId)
+        return None if rel is None else rel.classification
 
     @property
     def height(self) -> Length:

@@ -3,6 +3,16 @@
 Release History
 ---------------
 
+Unreleased
+++++++++++
+
+- Add ``Document.merge()`` to append another document's body content
+- Add per-reference ``classification`` on image relationships, preserved across
+  ``merge()`` and save/reload; shared media bytes do not share a classification
+- Add ``InlineShape.caption`` and ``.classification``; add optional
+  ``classification`` to ``Document.add_picture()`` and ``Run.add_picture()``
+
+
 1.2.0 (2025-06-16)
 ++++++++++++++++++
 

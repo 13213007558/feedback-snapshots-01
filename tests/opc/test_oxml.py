@@ -51,6 +51,14 @@ class DescribeCT_Relationship:
         assert rel.target_ref == "docProps/core.xml"
         assert rel.target_mode == RTM.INTERNAL
 
+    def it_has_no_classification_by_default(self):
+        rel = a_Relationship().element
+        assert rel.classification is None
+
+    def it_can_construct_with_a_classification(self):
+        rel = CT_Relationship.new("rId9", "ReLtYpE", "docProps/core.xml", classification="public")
+        assert rel.classification == "public"
+
     def it_can_construct_from_attribute_values(self):
         cases = (
             ("rId9", "ReLtYpE", "foo/bar.xml", None),

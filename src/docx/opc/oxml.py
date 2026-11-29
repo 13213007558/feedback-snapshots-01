@@ -141,7 +141,13 @@ class CT_Relationship(BaseOxmlElement):
     """`<Relationship>` element, representing a single relationship from source to target part."""
 
     @staticmethod
-    def new(rId: str, reltype: str, target: str, target_mode: str = RTM.INTERNAL):
+    def new(
+        rId: str,
+        reltype: str,
+        target: str,
+        target_mode: str = RTM.INTERNAL,
+        classification: str | None = None,
+    ):
         """Return a new ``<Relationship>`` element."""
         xml = '<Relationship xmlns="%s"/>' % nsmap["pr"]
         relationship = parse_xml(xml)
@@ -150,7 +156,18 @@ class CT_Relationship(BaseOxmlElement):
         relationship.set("Target", target)
         if target_mode == RTM.EXTERNAL:
             relationship.set("TargetMode", RTM.EXTERNAL)
+        if classification is not None:
+            relationship.set("Classification", classification)
         return relationship
+
+    @property
+    def classification(self) -> str | None:
+        """Value of the ``Classification`` attribute, or |None| when not present.
+
+        This is a python-docx extension. It records the approval level of *this
+        reference*, as distinct from the (possibly shared) target part.
+        """
+        return self.get("Classification")
 
     @property
     def rId(self):
@@ -181,11 +198,18 @@ class CT_Relationship(BaseOxmlElement):
 class CT_Relationships(BaseOxmlElement):
     """``<Relationships>`` element, the root element in a .rels file."""
 
-    def add_rel(self, rId: str, reltype: str, target: str, is_external: bool = False):
+    def add_rel(
+        self,
+        rId: str,
+        reltype: str,
+        target: str,
+        is_external: bool = False,
+        classification: str | None = None,
+    ):
         """Add a child ``<Relationship>`` element with attributes set according to
         parameter values."""
         target_mode = RTM.EXTERNAL if is_external else RTM.INTERNAL
-        relationship = CT_Relationship.new(rId, reltype, target, target_mode)
+        relationship = CT_Relationship.new(rId, reltype, target, target_mode, classification)
         self.append(relationship)
 
     @staticmethod

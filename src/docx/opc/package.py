@@ -86,15 +86,25 @@ class OpcPackage:
         for part in walk_parts(self):
             yield part
 
-    def load_rel(self, reltype: str, target: Part | str, rId: str, is_external: bool = False):
+    def load_rel(
+        self,
+        reltype: str,
+        target: Part | str,
+        rId: str,
+        is_external: bool = False,
+        classification: str | None = None,
+    ):
         """Return newly added |_Relationship| instance of `reltype` between this part
         and `target` with key `rId`.
 
         Target mode is set to ``RTM.EXTERNAL`` if `is_external` is |True|. Intended for
         use during load from a serialized package, where the rId is well known. Other
         methods exist for adding a new relationship to the package during processing.
+        `classification` restores the approval level recorded on the reference.
         """
-        return self.rels.add_relationship(reltype, target, rId, is_external)
+        return self.rels.add_relationship(
+            reltype, target, rId, is_external, classification
+        )
 
     @property
     def main_document_part(self):
@@ -216,4 +226,10 @@ class Unmarshaller:
         for source_uri, srel in pkg_reader.iter_srels():
             source = package if source_uri == "/" else parts[source_uri]
             target = srel.target_ref if srel.is_external else parts[srel.target_partname]
-            source.load_rel(srel.reltype, target, srel.rId, srel.is_external)
+            source.load_rel(
+                srel.reltype,
+                target,
+                srel.rId,
+                srel.is_external,
+                srel.classification,
+            )

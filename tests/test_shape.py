@@ -13,6 +13,7 @@ from docx.enum.shape import WD_INLINE_SHAPE
 from docx.oxml.document import CT_Body
 from docx.oxml.ns import nsmap
 from docx.oxml.shape import CT_Inline
+from docx.parts.story import StoryPart
 from docx.shape import InlineShape, InlineShapes
 from docx.shared import Emu, Length
 
@@ -48,6 +49,15 @@ class DescribeInlineShapes:
     def it_knows_the_part_it_belongs_to(self, body: CT_Body, document_: Mock):
         inline_shapes = InlineShapes(body, document_)
         assert inline_shapes.part is document_.part
+
+    def it_gives_each_InlineShape_the_collection_as_its_parent(
+        self, body: CT_Body, document_: Mock
+    ):
+        inline_shapes = InlineShapes(body, document_)
+
+        shapes = list(inline_shapes)
+
+        assert all(shape._parent is inline_shapes for shape in shapes)
 
     # -- fixtures --------------------------------------------------------------------------------
 
@@ -127,3 +137,59 @@ class DescribeInlineShape:
             "wp:inline/(wp:extent{cx=444,cy=888},a:graphic/a:graphicData/pic:pic/pic:spPr/"
             "a:xfrm/a:ext{cx=444,cy=888})"
         )
+
+    def it_knows_its_caption(self):
+        inline = cast(
+            CT_Inline,
+            element("wp:inline/(wp:docPr{id=1,name=Picture 1,descr=internal caption})"),
+        )
+        inline_shape = InlineShape(inline)
+
+        assert inline_shape.caption == "internal caption"
+
+    def it_has_no_caption_when_none_is_present(self):
+        inline = cast(CT_Inline, element("wp:inline/(wp:docPr{id=1,name=Picture 1})"))
+        inline_shape = InlineShape(inline)
+
+        assert inline_shape.caption is None
+
+    def it_can_change_its_caption(self):
+        inline = cast(CT_Inline, element("wp:inline/(wp:docPr{id=1,name=Picture 1})"))
+        inline_shape = InlineShape(inline)
+
+        inline_shape.caption = "public caption"
+
+        assert inline_shape.caption == "public caption"
+
+    def it_reports_the_classification_of_its_own_reference(self, parent_: Mock):
+        # -- the classification belongs to the reference (`r:embed` -> rel), so two
+        # -- shapes sharing bytes can report different classifications.
+        rels = Mock(name="rels")
+        rels.get.return_value = Mock(name="rel", classification="public")
+        parent_.part.rels = rels
+        inline = cast(
+            CT_Inline,
+            element(
+                "wp:inline/a:graphic/a:graphicData/pic:pic/pic:blipFill/a:blip{r:embed=rId9}"
+            ),
+        )
+        inline_shape = InlineShape(inline, parent_)
+
+        assert inline_shape.classification == "public"
+        rels.get.assert_called_once_with("rId9")
+
+    def it_has_no_classification_without_a_parent(self):
+        inline = cast(
+            CT_Inline,
+            element(
+                "wp:inline/a:graphic/a:graphicData/pic:pic/pic:blipFill/a:blip{r:embed=rId9}"
+            ),
+        )
+
+        assert InlineShape(inline).classification is None
+
+    # -- fixtures --------------------------------------------------------------------------------
+
+    @pytest.fixture
+    def parent_(self, request: FixtureRequest):
+        return instance_mock(request, StoryPart)

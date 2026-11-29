@@ -123,6 +123,7 @@ class Document(ElementProxy):
         image_path_or_stream: str | IO[bytes],
         width: int | Length | None = None,
         height: int | Length | None = None,
+        classification: str | None = None,
     ):
         """Return new picture shape added in its own paragraph at end of the document.
 
@@ -133,9 +134,12 @@ class Document(ElementProxy):
         aspect ratio of the image. The native size of the picture is calculated using
         the dots-per-inch (dpi) value specified in the image file, defaulting to 72 dpi
         if no value is specified, as is often the case.
+
+        `classification` is the approval level of this picture's reference. It is
+        recorded on the image relationship, not on the shared media.
         """
         run = self.add_paragraph().add_run()
-        return run.add_picture(image_path_or_stream, width, height)
+        return run.add_picture(image_path_or_stream, width, height, classification)
 
     def add_section(self, start_type: WD_SECTION = WD_SECTION.NEW_PAGE):
         """Return a |Section| object newly added at the end of the document.
@@ -180,6 +184,24 @@ class Document(ElementProxy):
     def iter_inner_content(self) -> Iterator[Paragraph | Table]:
         """Generate each `Paragraph` or `Table` in this document in document order."""
         return self._body.iter_inner_content()
+
+    def merge(self, other: Document | str | IO[bytes]) -> Document:
+        """Append the content of `other` to this document and return this document.
+
+        `other` can be another |Document| object, or a path or file-like object
+        accepted by :func:`docx.Document`.
+
+        Pictures are shared by content: if `other` uses the same image bytes as this
+        document, the merged package contains a single media part. Each picture
+        reference keeps the approval level it had in its source document, and each
+        picture keeps its own caption, so an externally-shared caption is never replaced
+        by an internal one just because they happen to share bytes.
+        """
+        from docx.merge import DocumentMerger
+
+        source = _coerce_document(other)
+        DocumentMerger(self, source).merge()
+        return self
 
     @property
     def paragraphs(self) -> List[Paragraph]:
@@ -263,3 +285,14 @@ class _Body(BlockItemContainer):
         """
         self._body.clear_content()
         return self
+
+
+def _coerce_document(other: Document | str | IO[bytes]) -> Document:
+    """Return a |Document| for `other`.
+
+    `other` is passed through when it is already a |Document|; otherwise it is opened
+    using :func:`docx.Document`.
+    """
+    from docx.api import Document as open_document
+
+    return other if isinstance(other, Document) else open_document(other)

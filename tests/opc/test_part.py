@@ -98,7 +98,19 @@ class DescribePartRelationshipManagementInterface:
         part.load_rel("http://rel/type", other_part_, "rId42")
 
         rels_.add_relationship.assert_called_once_with(
-            "http://rel/type", other_part_, "rId42", False
+            "http://rel/type", other_part_, "rId42", False, None
+        )
+
+    def it_can_load_a_relationship_carrying_a_classification(
+        self, rels_prop_: Mock, rels_: Mock, other_part_: Mock
+    ):
+        rels_prop_.return_value = rels_
+        part = Part("partname", "content_type")
+
+        part.load_rel("http://rel/type", other_part_, "rId42", False, "internal")
+
+        rels_.add_relationship.assert_called_once_with(
+            "http://rel/type", other_part_, "rId42", False, "internal"
         )
 
     def it_can_establish_a_relationship_to_another_part(
@@ -111,8 +123,21 @@ class DescribePartRelationshipManagementInterface:
 
         rId = part.relate_to(other_part_, "http://rel/type")
 
-        rels_.get_or_add.assert_called_once_with("http://rel/type", other_part_)
+        rels_.get_or_add.assert_called_once_with("http://rel/type", other_part_, None)
         assert rId == "rId18"
+
+    def it_can_establish_a_classified_relationship_to_another_part(
+        self, rels_prop_: Mock, rels_: Mock, rel_: Mock, other_part_: Mock
+    ):
+        rels_prop_.return_value = rels_
+        rels_.get_or_add.return_value = rel_
+        rel_.rId = "rId19"
+        part = Part("partname", "content_type")
+
+        rId = part.relate_to(other_part_, "http://rel/type", classification="public")
+
+        rels_.get_or_add.assert_called_once_with("http://rel/type", other_part_, "public")
+        assert rId == "rId19"
 
     def it_can_establish_an_external_relationship(self, rels_prop_: Mock, rels_: Mock):
         rels_prop_.return_value = rels_
@@ -121,7 +146,9 @@ class DescribePartRelationshipManagementInterface:
 
         rId = part.relate_to("https://hyper/link", "http://rel/type", is_external=True)
 
-        rels_.get_or_add_ext_rel.assert_called_once_with("http://rel/type", "https://hyper/link")
+        rels_.get_or_add_ext_rel.assert_called_once_with(
+            "http://rel/type", "https://hyper/link", None
+        )
         assert rId == "rId27"
 
     def it_can_drop_a_relationship(self, rels_prop_: Mock):
