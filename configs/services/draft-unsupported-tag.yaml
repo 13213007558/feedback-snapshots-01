@@ -1,0 +1,8 @@
+# Draft produced in the new editor. It introduces !vault-ref, a tag the
+# billing consumer has NOT admitted, so the safe export gate must reject it
+# and leave this original file (and any prior artifact) untouched.
+service: billing-draft
+version: 13
+credentials:
+  api_key: !vault-ref kv/data/billing#api_key
+  rotation_days: 30

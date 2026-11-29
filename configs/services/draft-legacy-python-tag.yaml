@@ -1,0 +1,4 @@
+# Legacy draft still using the old unsafe python type interpretation.
+# The safe loader must hard-refuse this rather than build a Python object.
+service: legacy-import
+payload: !!python/object/apply:os.system ["echo pwned"]

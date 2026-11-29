@@ -1,0 +1,11 @@
+# Second registered service; plain standard tags + a shared anchor.
+service: inventory
+pool: &pool
+  min: 2
+  max: 10
+read_pool: *pool
+write_pool: *pool
+flags:
+  - durable
+  - encrypted
+note: null

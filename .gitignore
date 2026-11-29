@@ -18,3 +18,6 @@ _pycache_/*
 # local IDE state
 /.idea/*
 /.tox/*
+
+# secure_export published artifacts (generated, never checked in)
+/out/

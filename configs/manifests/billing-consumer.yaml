@@ -1,0 +1,17 @@
+# Admission manifest for the legacy "billing" consumer.
+# Only standard YAML 1.1 core tags plus the explicitly listed application
+# tags are admitted. allowed_types is the actual-type gate applied to the
+# reloaded artifact.
+name: billing-consumer
+allow_custom_tags: false
+allowed_tags:
+  - "!secret"      # editor tag the new editor emits; billing understands it
+  - "!endpoint"
+allowed_types:
+  - str
+  - int
+  - float
+  - bool
+  - none
+  - list
+  - dict

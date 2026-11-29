@@ -1,0 +1,25 @@
+# Registered service configuration (legacy origin).
+# - "limits" is an ORDINARY anchor referenced by plain aliases: both aliases
+#   point at one shared object (shared identity).
+# - "defaults" is consumed through the YAML merge key "<<", which copies
+#   key/values rather than sharing the object - the two are deliberately
+#   contrasted so consumers can see which anchors share identity.
+service: billing
+version: 12
+enabled: true
+timeout: 1.5
+limits: &limits
+  max_qps: 1000
+  burst: 200
+read_limits: *limits
+write_limits: *limits
+defaults: &defaults
+  retries: 3
+  region: cn-north-1
+primary:
+  <<: *defaults
+  endpoint: !endpoint https://billing.example.internal
+  token: !secret vault:billing/token
+canary:
+  <<: *defaults
+  token: !secret vault:billing/canary-token
