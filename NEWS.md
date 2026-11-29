@@ -1,5 +1,27 @@
 # News
 
+## Unreleased
+
+### Improvement
+
+  * Added a document-level element and character-data budget for both tree
+    and event parsing.
+    * `REXML::Parsers::ParseBudget` accepts `element_limit` and `text_limit`
+      (both inclusive; `nil` means unlimited).
+    * The same budget object can be passed as `parse_budget:` to
+      `REXML::Document.new`, `REXML::Document.parse_stream`,
+      `REXML::Parsers::TreeParser`, `REXML::Parsers::StreamParser`,
+      `REXML::Parsers::PullParser` and `REXML::Parsers::SAX2Parser`, so both
+      entry points share one accounting and stop at the same byte boundary.
+    * Counts include whitespace text and CDATA, independent of the tree
+      parser's whitespace settings; attribute values are not counted.
+    * Exhaustion raises `REXML::Parsers::BudgetExceeded` (not
+      `REXML::ParseException`) and reports the limit, attempted count,
+      accepted count, byte position, end position and line.
+    * Starting a new document with the same budget resets the counts.
+    * `Source#absolute_position` and `Source#line_at` report positions that
+      stay correct after parsed content is dropped from the buffer.
+
 ## 3.4.4 - 2025-09-10 {#version-3-4-4}
 
 ### Improvement

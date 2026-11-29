@@ -8,8 +8,8 @@ module REXML
   module Parsers
     # SAX2Parser
     class SAX2Parser
-      def initialize source
-        @parser = BaseParser.new(source)
+      def initialize source, parse_budget: nil
+        @parser = BaseParser.new(source, parse_budget)
         @listeners = []
         @procs = []
         @namespace_stack = [{}]
@@ -20,6 +20,14 @@ module REXML
 
       def source
         @parser.source
+      end
+
+      def parse_budget
+        @parser.parse_budget
+      end
+
+      def parse_budget=( budget )
+        @parser.parse_budget = budget
       end
 
       def entity_expansion_count

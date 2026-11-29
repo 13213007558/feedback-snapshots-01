@@ -89,12 +89,47 @@ module REXML
     #   d = REXML::Document.new(xml_string, context)
     #   d.context # => {:raw=>:all, :compress_whitespace=>:all}
     #
-    def initialize( source = nil, context = {} )
+    # When keyword +parse_budget+ (or its alias +budget+) is given, it must be
+    # a REXML::Parsers::ParseBudget or a Hash of budget options. The same
+    # budget object can be used for a later REXML::Document.parse_stream call
+    # so that tree and event parsing share one accounting.
+    #
+    #   budget = REXML::Parsers::ParseBudget.new(element_limit: 100,
+    #                                             text_limit: 1_000)
+    #   d = REXML::Document.new(xml_string, parse_budget: budget)
+    #
+    # A budget may also be given as the +context+ argument. Any other keyword
+    # is treated as a document context entry so that the historical
+    # <tt>Document.new(xml, raw: :all)</tt> form keeps working.
+    def initialize( source = nil, context = {}, **options )
+      parse_budget = options.delete(:parse_budget)
+      parse_budget = options.delete(:budget) if parse_budget.nil?
+
+      case context
+      when Parsers::ParseBudget
+        parse_budget ||= context
+        context = {}
+      when Hash
+        context = context.dup
+        context = context.merge(options) unless options.empty?
+        parse_budget ||= delete_parse_budget_from_context(context)
+      when nil
+        unless options.empty?
+          context = options
+          parse_budget ||= delete_parse_budget_from_context(context)
+        end
+      else
+        unless options.empty?
+          raise ArgumentError,
+                "context must be a Hash: #{context.inspect}"
+        end
+      end
       @entity_expansion_count = 0
       @entity_expansion_limit = Security.entity_expansion_limit
       @entity_expansion_text_limit = Security.entity_expansion_text_limit
       super()
       @context = context
+      @parse_budget = normalize_parse_budget(parse_budget)
       # `source = ""` is an invalid usage because no root element XML is an invalid XML.
       # But we accept `""` for backward compatibility.
       return if source.nil? or source == ""
@@ -105,6 +140,10 @@ module REXML
         build(  source )
       end
     end
+
+    # The budget used while building this document, if any. It remains
+    # available after parsing for inspection of the final counts.
+    attr_reader :parse_budget
 
     # :call-seq:
     #   node_type -> :document
@@ -400,8 +439,36 @@ module REXML
     end
 
 
-    def Document::parse_stream( source, listener )
-      Parsers::StreamParser.new( source, listener ).parse
+    # :call-seq:
+    #   parse_stream(source, listener, parse_budget = nil) -> nil
+    #   parse_stream(source, listener, parse_budget: budget) -> nil
+    #
+    # Parses +source+ and delivers events to +listener+. When a budget is
+    # given, it is shared with the parser so that event consumers only see
+    # events within the configured element and text limits. See
+    # REXML::Parsers::ParseBudget for details.
+    def Document::parse_stream( source, listener, parse_budget = nil,
+                                **options )
+      if options.key?(:parse_budget)
+        unless parse_budget.nil?
+          raise ArgumentError,
+                "parse budget given both positionally and by keyword"
+        end
+        parse_budget = options.delete(:parse_budget)
+      end
+      if options.key?(:budget)
+        unless parse_budget.nil?
+          raise ArgumentError,
+                "parse budget given both as budget and parse_budget"
+        end
+        parse_budget = options.delete(:budget)
+      end
+      unless options.empty?
+        raise ArgumentError,
+              "unknown parse_stream option(s): #{options.keys.join(', ')}"
+      end
+      Parsers::StreamParser.new( source, listener,
+                                 parse_budget: parse_budget ).parse
     end
 
     # Set the entity expansion limit. By default the limit is set to 10000.
@@ -449,8 +516,32 @@ module REXML
 
     private
 
+    def delete_parse_budget_from_context( context )
+      [:parse_budget, "parse_budget", :budget, "budget"].each do |key|
+        value = context.delete(key)
+        return value unless value.nil?
+      end
+      nil
+    end
+
+    def normalize_parse_budget( parse_budget )
+      case parse_budget
+      when nil
+        nil
+      when Parsers::ParseBudget
+        parse_budget
+      when Hash
+        Parsers::ParseBudget.new(parse_budget)
+      else
+        raise ArgumentError,
+              "parse_budget must be a REXML::Parsers::ParseBudget, " \
+              "a Hash, or nil: #{parse_budget.inspect}"
+      end
+    end
+
     def build( source )
-      Parsers::TreeParser.new( source, self ).parse
+      Parsers::TreeParser.new( source, self,
+                               parse_budget: @parse_budget ).parse
     end
   end
 end

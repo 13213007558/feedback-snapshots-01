@@ -35,16 +35,24 @@ module REXML
       def_delegators( :@parser, :empty? )
       def_delegators( :@parser, :source )
 
-      def initialize stream
+      def initialize stream, parse_budget: nil
         @entities = {}
         @listeners = nil
-        @parser = BaseParser.new( stream )
+        @parser = BaseParser.new( stream, parse_budget )
         @my_stack = []
       end
 
       def add_listener( listener )
         @listeners = [] unless @listeners
         @listeners << listener
+      end
+
+      def parse_budget
+        @parser.parse_budget
+      end
+
+      def parse_budget=( budget )
+        @parser.parse_budget = budget
       end
 
       def entity_expansion_count

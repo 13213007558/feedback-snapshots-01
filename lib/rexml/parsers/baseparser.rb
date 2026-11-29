@@ -4,6 +4,7 @@ require_relative '../undefinednamespaceexception'
 require_relative '../security'
 require_relative '../source'
 require_relative '../text'
+require_relative 'parse_budget'
 require 'set'
 require "strscan"
 
@@ -166,7 +167,8 @@ module REXML
       end
       private_constant :Private
 
-      def initialize( source )
+      def initialize( source, parse_budget=nil )
+        self.parse_budget = parse_budget
         self.stream = source
         @listeners = []
         @prefixes = Set.new
@@ -183,8 +185,19 @@ module REXML
 
       attr_reader :source
       attr_reader :entity_expansion_count
+      attr_reader :parse_budget
       attr_writer :entity_expansion_limit
       attr_writer :entity_expansion_text_limit
+
+      def parse_budget=( budget )
+        if budget.kind_of?(Hash)
+          budget = ParseBudget.new(budget)
+        elsif !budget.nil? && !budget.kind_of?(ParseBudget)
+          raise ArgumentError, "parse budget must be a ParseBudget, a Hash, or nil: #{budget.inspect}"
+        end
+        @parse_budget = budget
+        @parse_budget.reset if @parse_budget
+      end
 
       def stream=( source )
         @source = SourceFactory.create_from( source )
@@ -200,6 +213,7 @@ module REXML
         @entities = []
         @namespaces = {"xml" => Private::XML_PREFIXED_NAMESPACE}
         @namespaces_restore_stack = []
+        @parse_budget.reset if @parse_budget
       end
 
       def position
@@ -249,6 +263,7 @@ module REXML
 
       # Returns the next event.  This is a +PullEvent+ object.
       def pull
+        @parse_budget.ensure_within_limits! if @parse_budget
         @source.drop_parsed_content
 
         pull_event.tap do |event|
@@ -466,6 +481,9 @@ module REXML
               elsif @source.match?("[CDATA[", true)
                 text = @source.read_until("]]>")
                 if text.chomp!("]]>")
+                  content_end = current_absolute_position - "]]>".bytesize
+                  record_parse_budget_text(text,
+                                           content_end: content_end)
                   return [ :cdata, text ]
                 else
                   raise REXML::ParseException.new("Malformed CDATA: Missing end ']]>'", @source)
@@ -505,6 +523,7 @@ module REXML
                 @tags.push( tag )
               end
               @have_root = true
+              record_parse_budget_element(start_position)
               return [ :start_element, tag, attributes ]
             end
           else
@@ -522,11 +541,14 @@ module REXML
               end
               return pull_event if @have_root
             end
+            record_parse_budget_text(text)
             return [ :text, text ]
           end
         rescue REXML::UndefinedNamespaceException
           raise
         rescue REXML::ParseException
+          raise
+        rescue REXML::Parsers::ParseBudget::Exceeded
           raise
         rescue => error
           raise REXML::ParseException.new( "Exception parsing",
@@ -619,6 +641,39 @@ module REXML
       end
 
       private
+      def record_parse_budget_element(start_position)
+        return unless @parse_budget
+        @parse_budget.record_element(position: current_absolute_position,
+                                     start_position: absolute_position(start_position),
+                                     source: @source)
+      end
+
+      def record_parse_budget_text(text, content_end: nil)
+        return unless @parse_budget
+        end_position = content_end || current_absolute_position
+        @parse_budget.record_text(text.bytesize,
+                                  position: end_position - text.bytesize,
+                                  end_position: end_position,
+                                  source: @source)
+      end
+
+      def current_absolute_position
+        if @source.respond_to?(:absolute_position)
+          @source.absolute_position
+        else
+          @source.position
+        end
+      end
+
+      def absolute_position(relative_position)
+        return nil if relative_position.nil?
+        if @source.respond_to?(:absolute_position)
+          current_absolute_position - (@source.position - relative_position)
+        else
+          relative_position
+        end
+      end
+
       def add_namespace(prefix, uri)
         @namespaces_restore_stack.last[prefix] = @namespaces[prefix]
         if uri.nil?

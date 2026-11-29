@@ -105,7 +105,52 @@ module REXML
 
     def drop_parsed_content
       if @scanner.pos > Private::SCANNER_RESET_SIZE
-        @scanner.string = @scanner.rest
+        rest = @scanner.rest
+        drop_current_buffer_prefix(@scanner.pos)
+        @scanner.pos = 0
+        @scanner.string = rest
+      end
+    end
+
+    # Records that the first +bytes+ bytes of the current buffer no longer
+    # need to be scanned, keeping absolute offsets and line numbers accurate.
+    # Also used by IOSource when it resets the scanner.
+    def drop_current_buffer_prefix(bytes)
+      return if bytes.nil? || bytes <= 0
+      dropped = @scanner.string.byteslice(0, bytes)
+      @dropped_bytes = (@dropped_bytes || 0) + bytes
+      @dropped_lines = (@dropped_lines || 0) + dropped.count("\n")
+      if @scanner.pos >= bytes
+        @scanner.pos -= bytes
+      end
+    end
+
+    # Like #drop_current_buffer_prefix but converts the dropped bytes to UTF-8
+    # first, so absolute offsets stay in the decoded scan text that follows.
+    def drop_current_buffer_prefix_in_utf8(bytes, previous_encoding)
+      return if bytes.nil? || bytes <= 0
+      raw = @scanner.string.byteslice(0, bytes)
+      dropped = begin
+        if previous_encoding && previous_encoding != "UTF-8"
+          raw.dup.force_encoding(previous_encoding).encode("UTF-8")
+        else
+          raw.dup.force_encoding("UTF-8")
+        end
+      rescue StandardError
+        raw.dup
+      end
+      if dropped.valid_encoding?
+        dropped_bytes = dropped.bytesize
+        dropped_lines = dropped.count("\n")
+      else
+        # BOM detection can present UTF-16 bytes before the switch is applied.
+        dropped_bytes = raw.bytesize
+        dropped_lines = raw.b.count("\n")
+      end
+      @dropped_bytes = (@dropped_bytes || 0) + dropped_bytes
+      @dropped_lines = (@dropped_lines || 0) + dropped_lines
+      if @scanner.pos >= bytes
+        @scanner.pos -= bytes
       end
     end
 
@@ -116,6 +161,7 @@ module REXML
     # Inherited from Encoding
     # Overridden to support optimized en/decoding
     def encoding=(enc)
+      @previous_encoding = @encoding
       return unless super
       encoding_updated
     end
@@ -160,8 +206,33 @@ module REXML
       @scanner.pos
     end
 
+    # Absolute byte offset of the current scan position within the original
+    # source, even after parsed content has been dropped from the buffer.
+    def absolute_position
+      (@dropped_bytes || 0) + @scanner.pos
+    end
+
     def position=(pos)
       @scanner.pos = pos
+    end
+
+    # Returns the 1-based line number containing the given absolute byte
+    # offset, or nil when the offset is outside the original source.
+    def line_at(byte_position)
+      return nil unless byte_position.kind_of?(Integer) && byte_position >= 0
+      dropped_lines = @dropped_lines || 0
+      dropped_bytes = @dropped_bytes || 0
+      if byte_position < dropped_bytes
+        return nil
+      end
+      text = @scanner.string
+      local_position = byte_position - dropped_bytes
+      return nil if local_position > text.bytesize
+      prefix = text.byteslice(0, local_position)
+      return nil if prefix.nil?
+      (1 + dropped_lines) + prefix.count("\n")
+    rescue StandardError
+      nil
     end
 
     def peek_byte
@@ -206,8 +277,14 @@ module REXML
     end
 
     def encoding_updated
+      previous_encoding = @previous_encoding
       if @encoding != 'UTF-8'
-        @scanner.string = decode(@scanner.rest)
+        rest = @scanner.rest
+        consumed = @scanner.pos
+        if consumed > 0
+          drop_current_buffer_prefix_in_utf8(consumed, previous_encoding)
+        end
+        @scanner.string = decode(rest)
         @to_utf = true
       else
         @to_utf = false
@@ -375,13 +452,20 @@ module REXML
     end
 
     def encoding_updated
+      previous_encoding = @previous_encoding
+      consumed = @scanner.pos
+      rest = @scanner.rest
+      if consumed > 0
+        # Keep absolute offsets/lines accurate across the scanner reset below.
+        drop_current_buffer_prefix_in_utf8(consumed, previous_encoding)
+      end
       case @encoding
       when "UTF-16BE", "UTF-16LE"
         @source.binmode
         @source.set_encoding(@encoding, @encoding)
       end
       @line_break = encode(">")
-      @pending_buffer, @scanner.string = @scanner.rest, +""
+      @pending_buffer, @scanner.string = rest, +""
       @pending_buffer.force_encoding(@encoding)
       super
     end

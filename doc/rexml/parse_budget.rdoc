@@ -1,0 +1,91 @@
+= Document-level parse budget
+
+REXML can bound how much of a document a parse is allowed to materialize.
+The same budget works for tree parsing (REXML::Document) and for the event
+based parsers (stream, SAX2 and pull), so a receiving service can apply one
+policy regardless of which entry point a caller uses.
+
+== Usage
+
+  require "rexml/document"
+  require "rexml/parsers/parse_budget"
+
+  budget = REXML::Parsers::ParseBudget.new(element_limit: 1_000,
+                                           text_limit: 100_000)
+
+  document = REXML::Document.new(xml, parse_budget: budget)
+  budget.element_count # => number of start tags
+  budget.text_bytes    # => number of character-data bytes
+
+The event entry points accept the same object:
+
+  budget.reset # start a new document with zeroed counts
+  REXML::Document.parse_stream(xml, listener, parse_budget: budget)
+
+  parser = REXML::Parsers::SAX2Parser.new(xml, parse_budget: budget)
+  parser.parse
+
+  pull = REXML::Parsers::PullParser.new(xml, parse_budget: budget)
+  while pull.has_next?
+    pull.pull
+  end
+
+A Hash of options is also accepted wherever a budget object is:
+
+  REXML::Document.new(xml, parse_budget: {element_limit: 10, text_limit: 80})
+
+== Accounting rules
+
+Both limits are inclusive. An element limit of N accepts exactly N start
+tags; a text limit of N accepts exactly N bytes of character data. A +nil+
+limit means unlimited.
+
+Character data covers ordinary text and CDATA content, including
+whitespace-only text. This keeps the counts identical for tree and event
+parsing even when the tree parser is configured to ignore whitespace nodes.
+Attribute values are not counted.
+
+== Exhaustion
+
+Crossing a limit raises REXML::Parsers::BudgetExceeded, which is a
+RuntimeError but deliberately not a REXML::ParseException. That lets a caller
+tell a policy decision apart from malformed XML:
+
+  begin
+    REXML::Document.new(xml, parse_budget: budget)
+  rescue REXML::Parsers::BudgetExceeded => error
+    error.kind             # => :element or :text
+    error.limit            # => configured limit
+    error.count            # => attempted count (limit + overflow)
+    error.accepted_count   # => count that fit within the limit
+    error.position         # => byte offset where the rejected event starts
+    error.end_position     # => byte offset just past the rejected event
+    error.line             # => 1-based line of position
+  rescue REXML::ParseException => error
+    # syntax or well-formedness error
+  end
+
+The event that crosses the limit is counted but not delivered: tree parsing
+does not add the element or text node, and event consumers do not receive that
+event. After exhaustion the budget rejects all further events until #reset is
+called, and every parser entry point calls #reset when it starts a new
+document. This stops a consumer at the first rejected event rather than
+letting the remainder of the document through.
+
+== Positions
+
+Positions are byte offsets into the text REXML scans. They remain valid
+after REXML drops already-parsed content from its internal buffer and after
+REXML switches to the encoding declared by the XML declaration. They are the
+same for string sources, IO sources and both parse modes.
+
+For UTF-8 and ASCII sources these offsets are also offsets into the source
+bytes. For a source that declares a legacy encoding (for example ISO-8859-1),
+REXML transcodes the input while scanning, so positions are offsets into the
+transcoded scan text. UTF-16 sources are scanned in their decoded form as
+well.
+
+The line number is reported when the boundary is inside the currently
+retained buffer. It can be nil for a boundary inside a very long character
+data run that has already been compacted; #position and #end_position remain
+available in that case.

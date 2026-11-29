@@ -4,14 +4,22 @@ require_relative "baseparser"
 module REXML
   module Parsers
     class StreamParser
-      def initialize source, listener
+      def initialize source, listener, parse_budget: nil
         @listener = listener
-        @parser = BaseParser.new( source )
+        @parser = BaseParser.new( source, parse_budget )
         @entities = {}
       end
 
       def add_listener( listener )
         @parser.add_listener( listener )
+      end
+
+      def parse_budget
+        @parser.parse_budget
+      end
+
+      def parse_budget=( budget )
+        @parser.parse_budget = budget
       end
 
       def entity_expansion_count

@@ -5,13 +5,21 @@ require_relative '../undefinednamespaceexception'
 module REXML
   module Parsers
     class TreeParser
-      def initialize( source, build_context = Document.new )
+      def initialize( source, build_context = Document.new, parse_budget: nil )
         @build_context = build_context
-        @parser = Parsers::BaseParser.new( source )
+        @parser = Parsers::BaseParser.new( source, parse_budget )
       end
 
       def add_listener( listener )
         @parser.add_listener( listener )
+      end
+
+      def parse_budget
+        @parser.parse_budget
+      end
+
+      def parse_budget=( budget )
+        @parser.parse_budget = budget
       end
 
       def parse
@@ -79,6 +87,8 @@ module REXML
         rescue REXML::Validation::ValidationException
           raise
         rescue REXML::ParseException
+          raise
+        rescue REXML::Parsers::ParseBudget::Exceeded
           raise
         rescue
           raise ParseException.new( $!.message, @parser.source, @parser, $! )
