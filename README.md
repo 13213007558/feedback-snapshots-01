@@ -592,6 +592,51 @@ use Rack::Session::Cookie, secret: SecureRandom.hex(64)
 run Show.new(configuration: configuration)
 ```
 
+#### Repopulating failed forms
+
+When a form submission fails validation, the Post/Redirect/Get flow redirects the browser back to
+the form and re-renders the values the user already entered. Storing the entire params hash in the
+flash would also persist _private_ values (passwords, tokens, and so on) at rest in the session and
+risk rendering them back into the page.
+
+`Hanami::Action::FormRedisplay` keeps ordinary values for repopulation while stripping the private
+ones. Each private field keeps only a single generic failure marker, never its submitted value.
+
+```ruby
+require "hanami/action"
+require "hanami/action/session"
+
+class Signup::Create < Hanami::Action
+  include Hanami::Action::Session
+
+  PRIVATE_FIELDS = %i[password password_confirmation].freeze
+
+  def handle(request, response)
+    unless request.params.valid?
+      Hanami::Action::FormRedisplay
+        .from_params(request.params, private_keys: PRIVATE_FIELDS)
+        .store(response.flash)
+
+      response.redirect_to "/signup", status: 303
+      return
+    end
+
+    # ...business submission; the real password is used here only...
+  end
+end
+
+class Signup::Form < Hanami::Action
+  include Hanami::Action::Session
+
+  def handle(request, response)
+    redisplay = Hanami::Action::FormRedisplay.from_flash(request.flash)
+
+    response[:values] = redisplay.values # ordinary values only; no passwords
+    response[:errors] = redisplay.errors # private fields collapse to [:invalid]
+  end
+end
+```
+
 ### HTTP Cache
 
 Hanami::Action sets your headers correctly according to RFC 2616 / 14.9 for more on standard cache control directives: http://tools.ietf.org/html/rfc2616#section-14.9.1
