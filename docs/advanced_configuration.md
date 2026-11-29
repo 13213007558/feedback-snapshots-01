@@ -76,6 +76,48 @@ Rack::Attack.blocklist("block IP") do |req|
 end
 ```
 
+### Approval-Scoped Temporary Recovery
+
+When an on-call engineer is approved to lift a temporary disable for one
+business entry, the recovery should be narrow: bound to one named rule and one
+discriminator (e.g. an organisation), and time-boxed. `Rack::Attack::TemporaryDisable`
+is an in-memory, thread-safe registry that records these overrides without ever
+removing the underlying rule. The rule keeps enforcing for every other
+discriminator and resumes automatically once the approved window elapses. An
+approval for one rule never relaxes a different rule that still limits the same
+discriminator.
+
+```ruby
+registry = Rack::Attack::TemporaryDisable.new
+registry.register_rule("block_checkout_org")
+
+# The blocklist consults the registry before blocking.
+Rack::Attack.blocklist("block_checkout_org") do |request|
+  org = request.get_header("HTTP_X_ORG_ID")
+  org == "org-77" && !registry.active?("block_checkout_org", org)
+end
+
+# The approval authority decides; the on-call engineer only applies it.
+approval = Rack::Attack::TemporaryDisable::Approval.new(
+  rule_name: "block_checkout_org",
+  discriminator: "org-77",
+  ttl_seconds: 300,
+  ticket: "APPR-1001",
+  approver: "on-call:liwei"
+)
+registry.apply(approval)              # => [:granted, grant]
+registry.apply(approval)              # => [:already_active, grant] (no extension)
+
+registry.state_for("block_checkout_org", "org-77")  # => :temporarily_disabled
+# After the TTL passes:
+registry.state_for("block_checkout_org", "org-77")  # => :expired
+```
+
+A complete, self-verifying walkthrough (two rules, a single-rule approval, a
+replayed recovery, concurrent traffic, and TTL expiry) lives in
+[`examples/temporary_disable_approval.rb`](../examples/temporary_disable_approval.rb).
+
+
 ### Throttle Basic Auth Crackers
 
 An example implementation for blocking hackers who spam basic auth attempts. See [#47](https://github.com/rack/rack-attack/issues/47) for more discussion.
