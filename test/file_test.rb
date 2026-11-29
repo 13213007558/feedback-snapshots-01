@@ -1105,7 +1105,110 @@ class ZipFileTest < Minitest::Test
     end
   end
 
+  def test_get_input_stream_delivery_limit_allows_chunked_reads_up_to_the_limit
+    buffer = delivery_limit_archive
+
+    Zip::File.open_buffer(buffer) do |zf|
+      entry = zf.find_entry('first')
+      zis = entry.get_input_stream(delivery_limit: 6)
+
+      chunks = []
+      chunks << zis.read(2)
+      chunks << zis.read(3)
+      chunks << zis.read(3)
+
+      assert_equal(%w[ab cde f], chunks)
+      assert_equal(6, zis.bytes_delivered)
+      assert_equal(6, zis.pos)
+      assert(zis.eof?)
+    ensure
+      zis&.close
+    end
+  end
+
+  def test_get_input_stream_delivery_limit_raises_after_one_byte_short
+    buffer = delivery_limit_archive
+
+    Zip::File.open_buffer(buffer) do |zf|
+      entry = zf.find_entry('first')
+      zis = entry.get_input_stream(delivery_limit: 5)
+
+      assert_equal('ab', zis.read(2))
+      # The read that would cross the limit is cut back to what is left.
+      assert_equal('cde', zis.read(4))
+      assert_equal(5, zis.bytes_delivered)
+      assert_equal(5, zis.pos)
+
+      # The member has one more byte, so no further read is allowed to
+      # deliver it.
+      error = assert_raises(::Zip::DeliveryLimitExceededError) { zis.read(1) }
+      assert_equal(5, error.limit)
+      assert_equal(5, error.bytes_delivered)
+    ensure
+      zis&.close
+    end
+  end
+
+  def test_get_input_stream_delivery_limit_is_fresh_after_reopen
+    buffer = delivery_limit_archive
+
+    Zip::File.open_buffer(buffer) do |zf|
+      entry = zf.find_entry('first')
+      limited = entry.get_input_stream(delivery_limit: 4)
+      assert_equal('abcd', limited.read(4))
+      assert_raises(::Zip::DeliveryLimitExceededError) { limited.read(1) }
+      limited.close
+
+      # A later preview of the same member gets its own allowance back.
+      preview = entry.get_input_stream(delivery_limit: 6)
+      assert_equal('abcdef', preview.read)
+      assert_equal(6, preview.bytes_delivered)
+      preview.close
+    end
+  end
+
+  def test_get_input_stream_delivery_limit_block_form
+    buffer = delivery_limit_archive
+
+    Zip::File.open_buffer(buffer) do |zf|
+      entry = zf.find_entry('first')
+
+      chunks = []
+      entry.get_input_stream(delivery_limit: 6) do |zis|
+        chunks << zis.read(2)
+        chunks << zis.read(3)
+        chunks << zis.read(3)
+      end
+
+      assert_equal(%w[ab cde f], chunks)
+    end
+  end
+
+  def test_get_input_stream_delivery_limit_by_name
+    buffer = delivery_limit_archive
+
+    Zip::File.open_buffer(buffer) do |zf|
+      zis = zf.get_input_stream('first', delivery_limit: 5)
+
+      assert_equal('ab', zis.read(2))
+      assert_equal('cde', zis.read(4))
+      assert_raises(::Zip::DeliveryLimitExceededError) { zis.read(1) }
+    ensure
+      zis&.close
+    end
+  end
+
   private
+
+  def delivery_limit_archive
+    buffer = ::Zip::OutputStream.write_buffer(::StringIO.new) do |zos|
+      zos.put_next_entry('first')
+      zos.write('abcdef')
+      zos.put_next_entry('second')
+      zos.write('ghij')
+    end
+    buffer.string
+  end
 
   def assert_contains(zip_file, entry_name, filename = entry_name)
     refute_nil(

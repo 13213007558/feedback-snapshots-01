@@ -51,10 +51,18 @@ module Zip
     #
     # @param context [String||IO||StringIO] file path or IO/StringIO object
     # @param offset [Integer] offset in the IO/StringIO
+    # @param delivery_limit [Integer, nil] optional maximum number of
+    #   uncompressed bytes to deliver to the caller for this stream. The
+    #   count covers all entries read by this stream and is measured as bytes
+    #   are handed back from `read`, `gets`, `readline`, `readlines` and
+    #   `each`. When the limit is reached before the current entry ends, the
+    #   remaining bytes are not delivered and a
+    #   `Zip::DeliveryLimitExceededError` is raised. With no limit, reads are
+    #   unbounded as before.
     # This method also accepts the standard IO encoding options:
     # `external_encoding:`, `internal_encoding:` and `encoding:`.
-    def initialize(context, offset: 0, decrypter: nil, **opts)
-      super(**opts)
+    def initialize(context, offset: 0, decrypter: nil, delivery_limit: nil, **opts)
+      super(delivery_limit: delivery_limit, **opts)
       @archive_io = get_io(context, offset)
       @decompressor = ::Zip::NullDecompressor
       @decrypter = decrypter
@@ -71,10 +79,16 @@ module Zip
     # the entry data. It is necessary to call this method on a newly created
     # InputStream before reading from the first entry in the archive.
     # Returns nil when there are no more entries.
+    #
+    # A `delivery_limit` set on this stream is shared by every entry read
+    # from it: the count of delivered bytes is not reset between entries, so
+    # several entries can consume the same allowance. Create a new
+    # InputStream for a fresh allowance.
     def get_next_entry
       unless @current_entry.nil?
         raise StreamingError, @current_entry if @current_entry.incomplete?
 
+        check_delivery!
         @archive_io.seek(@current_entry.next_header_offset, IO::SEEK_SET)
       end
 
@@ -102,11 +116,20 @@ module Zip
     #
     # This method should not be used with buffered input stream-reader methods,
     # such as #read, #readline, #gets.
+    #
+    # A `delivery_limit` set on this stream applies to `sysread` as well.
     def sysread(maxlen = nil, out_string = nil)
+      check_delivery!
+
       # Remove the default value for maxlen for version 4.
       return (maxlen.nil? || maxlen.zero? ? '' : nil) if eof?
 
+      maxlen = delivery_aware_length(maxlen)
       output = produce_input(maxlen)
+      return nil if output.nil?
+
+      output = deliver_chunk(output)
+      @pos += output.bytesize if @delivery_limit
 
       if out_string.nil?
         output.force_encoding(@internal_encoding || @external_encoding)
@@ -127,8 +150,14 @@ module Zip
       # Same as #initialize but if a block is passed the opened
       # stream is passed to the block and closed when the block
       # returns.
-      def open(filename_or_io, offset: 0, decrypter: nil, **opts)
-        zio = new(filename_or_io, offset: offset, decrypter: decrypter, **opts)
+      def open(filename_or_io, offset: 0, decrypter: nil, delivery_limit: nil, **opts)
+        zio = new(
+          filename_or_io,
+          offset: offset,
+          decrypter: decrypter,
+          delivery_limit: delivery_limit,
+          **opts
+        )
         return zio unless block_given?
 
         begin

@@ -271,6 +271,26 @@ end # The `InputStream` is closed at the end of the block.
 
 Any attempt to move about in a zip file opened with `Zip::InputStream` could result in the incorrect entry being accessed and/or Zlib buffer errors. If you need random access in a zip file, use `Zip::File`.
 
+### Limiting delivered bytes
+
+When previewing untrusted archives you may want a cap on how much content one preview can deliver. Both `Zip::InputStream` and `Zip::Entry#get_input_stream` (and `Zip::File#get_input_stream`) accept an optional `delivery_limit:` argument. It bounds the uncompressed bytes actually handed back to the caller and is measured only as those bytes are read, so small members still consume the shared budget:
+
+```ruby
+Zip::InputStream.open('file.zip', delivery_limit: 4096) do |zip_stream|
+  while (entry = zip_stream.get_next_entry)
+    # The limit covers all entries read from this stream.
+  end
+end
+
+Zip::File.open('file.zip') do |zip_file|
+  zip_file.get_input_stream('report.csv', delivery_limit: 4096) do |io|
+    preview = io.read
+  end
+end
+```
+
+If a member has more data once the allowance is spent, reading it raises `Zip::DeliveryLimitExceededError` rather than delivering the excess. Each newly opened stream, or each call to `get_input_stream`, starts with a fresh allowance.
+
 ### Encryption and Password Protection (experimental)
 
 Rubyzip supports reading and writing zip files with AES encryption (reading: version 3.1 and later; writing: version 3.7 and later), and reading and writing zip files with traditional zip encryption (a.k.a. "ZipCrypto"). Encryption is currently only available with the stream API, with either files or buffers, e.g.:

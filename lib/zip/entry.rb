@@ -665,8 +665,17 @@ module Zip
 
     # Returns an IO like object for the given ZipEntry.
     # Optional decrypter can be provided for an encrypted entry
+    #
+    # Pass `delivery_limit:` to cap the number of uncompressed bytes this
+    # entry may hand to the caller. The count covers only bytes actually
+    # returned by the stream's reading methods; if the entry has more data
+    # once the limit is spent, a `Zip::DeliveryLimitExceededError` is raised
+    # instead of delivering it. Each call to this method starts a fresh
+    # allowance, and the option is ignored for directory entries.
+    #
     # Warning: may behave weird with symlinks.
-    def get_input_stream(decrypter: nil, &block)
+    def get_input_stream(decrypter: nil, delivery_limit: nil, &block)
+      limit = delivery_limit if ftype != :directory
       if ftype == :directory
         yield ::Zip::NullInputStream if block
         ::Zip::NullInputStream
@@ -683,7 +692,12 @@ module Zip
           raise "unknown @file_type #{ftype}"
         end
       else
-        zis = ::Zip::InputStream.new(@zipfile, offset: local_header_offset, decrypter: decrypter)
+        zis = ::Zip::InputStream.new(
+          @zipfile,
+          offset: local_header_offset,
+          decrypter: decrypter,
+          delivery_limit: limit
+        )
         zis.instance_variable_set(:@complete_entry, self)
         zis.get_next_entry
         if block

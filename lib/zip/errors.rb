@@ -109,6 +109,30 @@ module Zip
     end
   end
 
+  # Error raised when an input stream would deliver more uncompressed bytes
+  # than its `delivery_limit` allows.
+  class DeliveryLimitExceededError < Error
+    # The delivery limit that was set on the stream.
+    attr_reader :limit
+
+    # The number of bytes delivered before the limit was reported as
+    # exceeded.
+    attr_reader :bytes_delivered
+
+    # Create a new DeliveryLimitExceededError for the specified limit.
+    def initialize(limit, bytes_delivered)
+      super()
+      @limit = limit
+      @bytes_delivered = bytes_delivered
+    end
+
+    # The message returned by this error.
+    def message
+      "Delivery limit of #{@limit} bytes exceeded after " \
+        "#{@bytes_delivered} bytes were delivered."
+    end
+  end
+
   class EntryNumberMismatchError < Error
     # Create a new EntryNumberMismatchError with the specified size and size in bytes.
     def initialize(size, size_in_bytes)

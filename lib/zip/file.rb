@@ -207,14 +207,23 @@ module Zip
     # the stream object is passed to the block and the stream is automatically
     # closed afterwards just as with ruby's builtin File.open method.
     #
+    # Pass `delivery_limit:` to cap the number of uncompressed bytes the
+    # stream may deliver to the caller. The limit is fresh for each call and
+    # is measured as bytes are actually returned by the stream's reading
+    # methods.
+    #
     # If +entry+ is a name (rather than a Zip::Entry) and
     # Zip.allow_duplicate_entry_names is on and more than one entry shares
     # that name, the first matching entry is used. Pass the specific
     # Zip::Entry (e.g. from #find_entry) to target a particular duplicate.
-    def get_input_stream(entry, &a_proc)
+    def get_input_stream(entry, delivery_limit: nil, &a_proc)
       target = entry.kind_of?(Entry) ? entry : get_entry(entry)
       target = target.first if target.kind_of?(Array)
-      target.get_input_stream(&a_proc)
+      if delivery_limit
+        target.get_input_stream(delivery_limit: delivery_limit, &a_proc)
+      else
+        target.get_input_stream(&a_proc)
+      end
     end
 
     # Returns an output stream to the specified entry. If entry is not an instance

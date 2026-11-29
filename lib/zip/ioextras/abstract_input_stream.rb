@@ -15,12 +15,31 @@ module Zip
       #
       # This method accepts the standard IO encoding options:
       # `external_encoding:`, `internal_encoding:` and `encoding:`.
-      def initialize(**opts)
-        super
+      #
+      # It also accepts `delivery_limit:`, an optional non-negative number of
+      # uncompressed bytes that may be delivered to the caller. The count
+      # covers only bytes actually returned by the reading methods, and is
+      # kept for the lifetime of this stream.
+      def initialize(delivery_limit: nil, **opts)
+        super(**opts)
         @lineno        = 0
         @pos           = 0
         @output_buffer = +''.b
+        @delivery_limit = validate_delivery_limit(delivery_limit)
+        @bytes_delivered = 0
+        @delivery_probe = false
       end
+
+      # The optional maximum number of uncompressed bytes this stream may
+      # deliver to the caller, or `nil` if unlimited.
+      #
+      # @return [Integer, nil]
+      attr_reader :delivery_limit
+
+      # The number of uncompressed bytes delivered to the caller so far.
+      #
+      # @return [Integer]
+      attr_reader :bytes_delivered
 
       # Returns (or sets) the current line number in the decompressed
       # (possibly decrypted) data stream. See the Line Number documentation
@@ -40,8 +59,16 @@ module Zip
       # encoding of `out_string`, if `out_string` is given; `ASCII-8BIT`,
       # otherwise.
       def read(maxlen = nil, out_string = nil) # rubocop:disable Metrics/PerceivedComplexity,Metrics/CyclomaticComplexity
-        return (maxlen.nil? || maxlen.zero? ? '' : nil) if eof?
+        return '' if maxlen&.zero?
 
+        check_delivery!
+        return (maxlen.nil? ? '' : nil) if eof?
+
+        maxlen = delivery_aware_length(maxlen)
+        if maxlen&.zero?
+          check_delivery!
+          return nil
+        end
         tbuf = if @output_buffer.bytesize > 0
                  if maxlen && maxlen <= @output_buffer.bytesize
                    @output_buffer.slice!(0, maxlen)
@@ -63,7 +90,8 @@ module Zip
           return ''
         end
 
-        @pos += tbuf.length
+        tbuf = deliver_chunk(tbuf)
+        @pos += tbuf.bytesize
 
         if out_string.nil?
           tbuf.force_encoding(@internal_encoding || @external_encoding)
@@ -116,6 +144,8 @@ module Zip
       # Optional keyword argument `chomp` specifies whether line separators
       # are to be omitted.
       def gets(sep = $INPUT_RECORD_SEPARATOR, limit = nil, chomp: false) # rubocop:disable Metrics/AbcSize,Metrics/CyclomaticComplexity,Metrics/PerceivedComplexity
+        check_delivery!
+
         if sep.nil?
           return nil if eof?
 
@@ -135,24 +165,35 @@ module Zip
         buffer_index = 0
         while (sep_index = @output_buffer.index(sep, buffer_index)).nil?
           break if limit && @output_buffer.bytesize >= limit
+          break if @delivery_limit && @output_buffer.bytesize > delivery_aware_length
 
           if input_finished?
             return nil if @output_buffer.empty?
 
             @lineno = @lineno.next
-            @pos += @output_buffer.bytesize
-            return @output_buffer.slice!(0..).force_encoding(encoding)
+            data = @output_buffer.slice!(0..)
+            data = deliver_chunk(data)
+            @pos += data.bytesize
+            return data.force_encoding(encoding)
           end
 
           buffer_index = [buffer_index, @output_buffer.bytesize - sep.bytesize].max
-          @output_buffer << produce_input
+          chunk = if @delivery_limit
+                    produce_input(delivery_aware_length)
+                  else
+                    produce_input
+                  end
+          break if chunk.nil? || chunk.empty?
+
+          @output_buffer << chunk
         end
 
         limit ||= @output_buffer.bytesize
         cut_index = sep_index ? [sep_index + sep.bytesize, limit].min : limit
         @lineno = @lineno.next
-        @pos += cut_index
         data = @output_buffer.slice!(0, cut_index)
+        data = deliver_chunk(data)
+        @pos += data.bytesize
         data&.chomp!(sep) if chomp
         data&.force_encoding(encoding)
       end
@@ -171,6 +212,7 @@ module Zip
       # Optional keyword argument `chomp` specifies whether line separators
       # are to be omitted.
       def readline(sep = $INPUT_RECORD_SEPARATOR, limit = nil, chomp: false)
+        check_delivery!
         raise EOFError if eof?
 
         gets(sep, limit, chomp: chomp)
@@ -215,6 +257,65 @@ module Zip
 
       # Alias for compatibility. Remove for version 4.
       alias eof eof? # :nodoc:
+
+      private
+
+      def validate_delivery_limit(delivery_limit)
+        return if delivery_limit.nil?
+        unless delivery_limit.kind_of?(Integer) && delivery_limit >= 0
+          raise ArgumentError,
+                'delivery_limit must be a non-negative Integer, ' \
+                "got #{delivery_limit.inspect}"
+        end
+
+        delivery_limit
+      end
+
+      # The number of bytes a read may fetch from the stream. When a delivery
+      # limit is set, the request is capped to what is left of the allowance,
+      # plus a single probe byte. The probe byte tells a member that ends
+      # exactly on the limit apart from one that has more data; it is never
+      # returned to the caller.
+      def delivery_aware_length(maxlen = nil)
+        return maxlen if @delivery_limit.nil? || maxlen&.zero?
+
+        remaining = @delivery_limit - @bytes_delivered
+        cap = remaining <= 0 ? 1 : remaining + 1
+        return cap if maxlen.nil?
+
+        [maxlen, cap].min
+      end
+
+      def deliver_chunk(bytes)
+        return bytes if @delivery_limit.nil?
+
+        remaining = @delivery_limit - @bytes_delivered
+        if remaining <= 0
+          @delivery_probe = true unless bytes.empty?
+          return ''.b
+        end
+
+        if bytes.bytesize > remaining
+          bytes = bytes.byteslice(0, remaining)
+          @delivery_probe = true
+        end
+        @bytes_delivered += bytes.bytesize
+        bytes
+      end
+
+      # Before a delivery-limited read, stop once the allowance is spent and
+      # either the last allowed read withheld data or the member still has
+      # data. A member that ends exactly on the limit reaches its normal EOF.
+      def check_delivery!
+        return if @delivery_limit.nil?
+        raise ::Zip::DeliveryLimitExceededError.new(@delivery_limit, @bytes_delivered) \
+          if @delivery_probe
+
+        return if @bytes_delivered < @delivery_limit
+        return if eof?
+
+        raise ::Zip::DeliveryLimitExceededError.new(@delivery_limit, @bytes_delivered)
+      end
     end
   end
 end

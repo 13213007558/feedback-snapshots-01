@@ -386,4 +386,117 @@ class ZipInputStreamTest < Minitest::Test
       assert_equal(Encoding::BINARY, zis.readline.encoding)
     end
   end
+
+  def test_delivery_limit_allows_chunked_reads_up_to_the_limit
+    buffer = delivery_limit_archive
+
+    Zip::InputStream.open(StringIO.new(buffer), delivery_limit: 7) do |zis|
+      assert_equal('first', zis.get_next_entry.name)
+
+      chunks = []
+      chunks << zis.read(2)
+      chunks << zis.read(3)
+      chunks << zis.read(3)
+
+      assert_equal(%w[ab cde f], chunks)
+      assert_equal(6, zis.bytes_delivered)
+      assert_equal(6, zis.pos)
+    end
+  end
+
+  def test_delivery_limit_raises_after_one_byte_short
+    buffer = delivery_limit_archive
+
+    Zip::InputStream.open(StringIO.new(buffer), delivery_limit: 5) do |zis|
+      assert_equal('first', zis.get_next_entry.name)
+
+      assert_equal('ab', zis.read(2))
+      # The read that would cross the limit is cut back to what is left.
+      assert_equal('cde', zis.read(4))
+      assert_equal(5, zis.bytes_delivered)
+      assert_equal(5, zis.pos)
+
+      # The member has one more byte, so no further read or member open is
+      # allowed to deliver it.
+      error = assert_raises(::Zip::DeliveryLimitExceededError) { zis.read(1) }
+      assert_equal(5, error.limit)
+      assert_equal(5, error.bytes_delivered)
+      assert_raises(::Zip::DeliveryLimitExceededError) { zis.get_next_entry }
+    end
+  end
+
+  def test_delivery_limit_spans_members_and_is_fresh_after_reopen
+    buffer = delivery_limit_archive
+
+    Zip::InputStream.open(StringIO.new(buffer), delivery_limit: 8) do |zis|
+      assert_equal('first', zis.get_next_entry.name)
+      assert_equal('ab', zis.read(2))
+      assert_equal('cde', zis.read(3))
+
+      assert_equal('second', zis.get_next_entry.name)
+      assert_equal('gh', zis.read(2))
+      assert_equal('i', zis.read(2))
+      assert_equal(8, zis.bytes_delivered)
+
+      assert_raises(::Zip::DeliveryLimitExceededError) { zis.read(1) }
+      assert_raises(::Zip::DeliveryLimitExceededError) { zis.get_next_entry }
+    end
+
+    # Closing the handle ends the preview. A new preview starts with the full
+    # allowance again, and the same member can be read from its start.
+    Zip::InputStream.open(StringIO.new(buffer), delivery_limit: 6) do |zis|
+      assert_equal('first', zis.get_next_entry.name)
+      assert_equal('abcdef', zis.read(6))
+      assert_equal(6, zis.bytes_delivered)
+    end
+  end
+
+  def test_delivery_limit_applies_to_line_reads
+    buffer = line_delivery_limit_archive
+
+    Zip::InputStream.open(StringIO.new(buffer), delivery_limit: 6) do |zis|
+      assert_equal('first', zis.get_next_entry.name)
+      assert_equal("ab\n", zis.gets)
+      assert_equal('cde', zis.gets)
+      assert_nil(zis.gets)
+    end
+
+    Zip::InputStream.open(StringIO.new(buffer), delivery_limit: 5) do |zis|
+      assert_equal('first', zis.get_next_entry.name)
+      assert_equal("ab\n", zis.gets)
+      assert_equal('cd', zis.gets)
+      assert_raises(::Zip::DeliveryLimitExceededError) { zis.gets }
+    end
+  end
+
+  def test_delivery_limit_must_be_a_non_negative_integer
+    buffer = delivery_limit_archive
+
+    assert_raises(ArgumentError) do
+      Zip::InputStream.open(StringIO.new(buffer), delivery_limit: -1)
+    end
+    assert_raises(ArgumentError) do
+      Zip::InputStream.open(StringIO.new(buffer), delivery_limit: '1')
+    end
+  end
+
+  private
+
+  def delivery_limit_archive
+    buffer = ::Zip::OutputStream.write_buffer(::StringIO.new) do |zos|
+      zos.put_next_entry('first')
+      zos.write('abcdef')
+      zos.put_next_entry('second')
+      zos.write('ghij')
+    end
+    buffer.string
+  end
+
+  def line_delivery_limit_archive
+    buffer = ::Zip::OutputStream.write_buffer(::StringIO.new) do |zos|
+      zos.put_next_entry('first')
+      zos.write("ab\ncde")
+    end
+    buffer.string
+  end
 end
