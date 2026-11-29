@@ -3,6 +3,7 @@
 require 'fileutils'
 require 'forwardable'
 
+require_relative 'audit_journal'
 require_relative 'file_split'
 
 module Zip
@@ -21,6 +22,12 @@ module Zip
   # `close` is called. The method `open` accepts a block following
   # the pattern from ::File.open offering a simple way to
   # automatically close the archive when the block returns.
+  #
+  # An optional audit receipt can be requested with `audit: true` (see
+  # #audit_receipt). A receipt records only the kinds of change made during
+  # the session and the member names the caller has approved for disclosure;
+  # it never includes entry contents or sizes, and it is only produced for a
+  # write that succeeded and can be reopened.
   #
   # The following example opens zip archive `my.zip`
   # (creating it if it doesn't exist) and adds an entry
@@ -78,7 +85,8 @@ module Zip
                    restore_permissions: DEFAULT_RESTORE_OPTIONS[:restore_permissions],
                    restore_times: DEFAULT_RESTORE_OPTIONS[:restore_times],
                    compression_level: ::Zip.default_compression,
-                   suppress_extra_fields: false)
+                   suppress_extra_fields: false,
+                   audit: nil, audit_public_names: nil, audit_include_name: nil)
       super()
 
       @name    = path_or_io.respond_to?(:path) ? path_or_io.path : path_or_io
@@ -91,6 +99,15 @@ module Zip
       @restore_times         = restore_times
       @compression_level     = compression_level
       @suppress_extra_fields = suppress_extra_fields
+
+      if audit
+        @audit_journal = ::Zip::AuditJournal.new(
+          @name,
+          include_name: audit_include_name,
+          public_names: audit_public_names
+        )
+        @audit_journal.start(entries)
+      end
     end
 
     class << self
@@ -102,13 +119,17 @@ module Zip
                restore_permissions: DEFAULT_RESTORE_OPTIONS[:restore_permissions],
                restore_times: DEFAULT_RESTORE_OPTIONS[:restore_times],
                compression_level: ::Zip.default_compression,
-               suppress_extra_fields: false)
+               suppress_extra_fields: false,
+               audit: nil, audit_public_names: nil, audit_include_name: nil)
         zf = ::Zip::File.new(file_name, create:                create,
                                         restore_ownership:     restore_ownership,
                                         restore_permissions:   restore_permissions,
                                         restore_times:         restore_times,
                                         compression_level:     compression_level,
-                                        suppress_extra_fields: suppress_extra_fields)
+                                        suppress_extra_fields: suppress_extra_fields,
+                                        audit:                 audit,
+                                        audit_public_names:    audit_public_names,
+                                        audit_include_name:    audit_include_name)
 
         return zf unless block_given?
 
@@ -128,7 +149,8 @@ module Zip
                       restore_permissions: DEFAULT_RESTORE_OPTIONS[:restore_permissions],
                       restore_times: DEFAULT_RESTORE_OPTIONS[:restore_times],
                       compression_level: ::Zip.default_compression,
-                      suppress_extra_fields: false)
+                      suppress_extra_fields: false,
+                      audit: nil, audit_public_names: nil, audit_include_name: nil)
         unless IO_METHODS.map { |method| io.respond_to?(method) }.all? || io.kind_of?(String)
           raise 'Zip::File.open_buffer expects a String or IO-like argument' \
                 "(responds to #{IO_METHODS.join(', ')}). Found: #{io.class}"
@@ -141,7 +163,10 @@ module Zip
                                  restore_permissions:   restore_permissions,
                                  restore_times:         restore_times,
                                  compression_level:     compression_level,
-                                 suppress_extra_fields: suppress_extra_fields)
+                                 suppress_extra_fields: suppress_extra_fields,
+                                 audit:                 audit,
+                                 audit_public_names:    audit_public_names,
+                                 audit_include_name:    audit_include_name)
 
         return zf unless block_given?
 
@@ -395,10 +420,18 @@ module Zip
 
     # Commits changes that has been made since the previous commit to
     # the zip archive.
+    #
+    # If the archive was opened with audit tracking enabled, a successful
+    # commit replaces any previous audit receipt with one describing the
+    # changes committed by this call (see #audit_receipt). If the write
+    # fails, no new receipt is sealed; any earlier receipt is left in place
+    # because it still describes the bytes that remain on disk.
     def commit
       return if name.kind_of?(StringIO) || !commit_required?
 
+      written_entries = nil
       on_success_replace do |tmp_file|
+        written_entries = entries.dup
         ::Zip::OutputStream.open(tmp_file, suppress_extra_fields: @suppress_extra_fields) do |zos|
           @cdir.each do |e|
             e.write_to_zip_output_stream(zos)
@@ -408,17 +441,47 @@ module Zip
         end
         true
       end
+      seal_audit_receipt(written_entries)
       initialize_cdir(@name)
+      @audit_journal&.rebase!(entries)
     end
 
     # Write buffer write changes to buffer and return
     def write_buffer(io = ::StringIO.new)
       return io unless commit_required?
 
-      ::Zip::OutputStream.write_buffer(io, suppress_extra_fields: @suppress_extra_fields) do |zos|
+      written_entries = entries.dup
+      result = ::Zip::OutputStream.write_buffer(
+        io, suppress_extra_fields: @suppress_extra_fields
+      ) do |zos|
         @cdir.each { |e| e.write_to_zip_output_stream(zos) }
         zos.comment = comment
       end
+      seal_audit_receipt(written_entries, written_io: result)
+      @audit_journal&.rebase!(written_entries)
+      result
+    end
+
+    # The audit receipt for the most recent successful write since this
+    # archive was opened, or nil if no successful write has happened yet.
+    # Only available when the archive was opened with `audit:` set.
+    #
+    # The receipt records the *kind* of every change (added, renamed or
+    # removed) and, for names the caller approved, the member names. It
+    # never contains entry contents, compressed/uncompressed sizes or
+    # timestamps. Its `version` identifies the archive as it was actually
+    # written and can be recomputed from disk with
+    # AuditJournal.version_for.
+    #
+    # A failed write does not change the receipt: it continues to describe
+    # the last write that succeeded, which is still what is on disk.
+    def audit_receipt
+      @audit_journal&.receipt
+    end
+
+    # True if audit tracking was enabled for this archive.
+    def auditing?
+      !@audit_journal.nil?
     end
 
     # Closes the zip file committing any changes that has been made.
@@ -474,6 +537,25 @@ module Zip
     end
 
     private
+
+    # Derives the version identifier for the archive as it now exists on
+    # disk and seals the audit receipt with it. The version is computed by
+    # reopening the archive that was just written, so it can only succeed if
+    # the write produced a readable archive. Any failure propagates, leaving
+    # the previous receipt (if any) untouched.
+    def seal_audit_receipt(written_entries, written_io: nil)
+      return unless @audit_journal
+
+      version =
+        if name.kind_of?(String)
+          ::Zip::AuditJournal.version_for(@name)
+        else
+          # A buffer-backed archive has no reopenable path; verify the bytes
+          # we just produced instead.
+          ::Zip::AuditJournal.version_for_buffer(written_io)
+        end
+      @audit_journal.seal!(written_entries, version)
+    end
 
     def apply_restore_options(entry)
       entry.restore_ownership   = @restore_ownership

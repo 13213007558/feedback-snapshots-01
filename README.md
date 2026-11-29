@@ -116,6 +116,23 @@ Zip::OutputStream.open('archive.zip', suppress_extra_fields: [:ntfs, :zip64])
 
 Note that there are some extra fields that cannot be suppressed at all (e.g. `:aes`), and some which will only be suppressed if it is safe to do so (e.g. `:zip64`).
 
+### Audit receipts for changes
+
+When an archive is updated on behalf of someone who needs to know *what* changed without seeing the archive's contents, open it with `audit: true` and read `#audit_receipt` after the write:
+
+```ruby
+zipfile = Zip::File.new('archive.zip', audit: true, audit_public_names: %w[summary.txt])
+zipfile.rename('draft.txt', 'summary.txt')
+zipfile.remove('scratch.txt')
+zipfile.commit
+receipt = zipfile.audit_receipt
+# => change kinds :renamed and :removed, naming only summary.txt
+```
+
+A receipt records the kind of each change (`:added`, `:renamed` or `:removed`) and the member names the caller has approved for disclosure via `audit_public_names:` or an `audit_include_name:` predicate. Names that were not approved are omitted, and entry contents, sizes and timestamps are never included. Its `version` is derived from the archive as actually written and can be recomputed from disk with `Zip::AuditJournal.version_for(path)`.
+
+A receipt is sealed only for a write that succeeded and can be reopened. If a write fails, the archive and any existing receipt are left as they were.
+
 ### Zipping a directory recursively
 
 `Zip::File#add_recursive` adds the contents of a directory (not the directory itself) to an archive, recursing into subdirectories:
