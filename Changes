@@ -1,4 +1,11 @@
 
+Unreleased
+----------
+
+* Fixed issue where :func:`write_url()` ignored the ``string`` and ``tip``
+  arguments, and the ``max_url_length`` option, when passed a prebuilt
+  :class:`Url` object.
+
 Release 3.3.4 - November 22 2026
 --------------------------------
 

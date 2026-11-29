@@ -1390,8 +1390,23 @@ class Worksheet(xmlwriter.XMLwriter):
             return -1
 
         # If the URL is a string convert it to a Url object.
-        if not isinstance(url, Url):
+        if isinstance(url, Url):
+            # The URL has already been parsed and validated by the Url
+            # constructor. However, it may have been created before the
+            # worksheet max_url_length was known, so re-check it here.
+            max_url = self.max_url_length
+            url_str = url._link
+            anchor_str = url._anchor
 
+            if _utf16_len(url_str) > max_url or _utf16_len(anchor_str) > max_url:
+                warn(
+                    f"Ignoring URL '{url._original_url}' with link or "
+                    f"location/anchor > {max_url} characters since it exceeds "
+                    f"Excel's limit for URLs."
+                )
+                return -3
+
+        else:
             # For backwards compatibility check if the string URL exceeds the
             # Excel character limit for URLs and ignore it with a warning.
             max_url = self.max_url_length
@@ -1410,11 +1425,13 @@ class Worksheet(xmlwriter.XMLwriter):
 
             url = Url(url)
 
-            if string is not None:
-                url._text = string
+        # Override the display string and tooltip if they were specified in
+        # the write_url() call. This applies to both string and Url inputs.
+        if string is not None:
+            url._text = string
 
-            if tip is not None:
-                url.tip = tip
+        if tip is not None:
+            url.tip = tip
 
         # Check the limit of URLs per worksheet.
         self.hlink_count += 1

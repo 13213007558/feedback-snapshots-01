@@ -1,0 +1,762 @@
+[
+  {
+    "mode": "compliant-auto",
+    "file": "/Users/apple/Documents/\u7528\u6237\u53cd\u9988\u9879\u76ee/batches/feedback-20261123-backend-security-280-7558/prepared/FB-20261123-SEC7558-060/workspace/deliverables/hyperlink-acceptance/hyperlink-compliant-auto.xlsx",
+    "status": "PASS",
+    "relationship_count": 0,
+    "relationships": {},
+    "hyperlinks": [
+      {
+        "ref": "B2",
+        "location": "Approved!A1",
+        "display": "Same display text"
+      },
+      {
+        "ref": "B3",
+        "location": "'Target Sheet'!B2",
+        "display": "Same display text"
+      }
+    ],
+    "records": [
+      {
+        "cell": "B2",
+        "case": "internal",
+        "kind": "internal",
+        "display": "Same display text",
+        "target": "Approved!A1"
+      },
+      {
+        "cell": "B3",
+        "case": "internal quoted sheet",
+        "kind": "internal",
+        "display": "Same display text",
+        "target": "'Target Sheet'!B2"
+      },
+      {
+        "cell": "B4",
+        "case": "https",
+        "kind": "text",
+        "display": "Same display text",
+        "target": null
+      },
+      {
+        "cell": "B5",
+        "case": "http",
+        "kind": "text",
+        "display": "Same display text",
+        "target": null
+      },
+      {
+        "cell": "B6",
+        "case": "ftp",
+        "kind": "text",
+        "display": "Same display text",
+        "target": null
+      },
+      {
+        "cell": "B7",
+        "case": "ftps",
+        "kind": "text",
+        "display": "Same display text",
+        "target": null
+      },
+      {
+        "cell": "B8",
+        "case": "mailto",
+        "kind": "text",
+        "display": "Same display text",
+        "target": null
+      },
+      {
+        "cell": "B9",
+        "case": "file",
+        "kind": "text",
+        "display": "Same display text",
+        "target": null
+      },
+      {
+        "cell": "B10",
+        "case": "external",
+        "kind": "text",
+        "display": "Same display text",
+        "target": null
+      },
+      {
+        "cell": "B11",
+        "case": "https anchor",
+        "kind": "text",
+        "display": "Same display text",
+        "target": null
+      },
+      {
+        "cell": "B14",
+        "case": "plain field",
+        "kind": "text",
+        "display": "ordinary text",
+        "target": null
+      },
+      {
+        "cell": "B15",
+        "case": "plain field",
+        "kind": "text",
+        "display": "note: internal:Approved!A1 is a reference",
+        "target": null
+      },
+      {
+        "cell": "B16",
+        "case": "plain field",
+        "kind": "text",
+        "display": " https://example.invalid/leading-space",
+        "target": null
+      },
+      {
+        "cell": "B17",
+        "case": "plain field",
+        "kind": "text",
+        "display": "https://example.invalid/looks-like-a-url",
+        "target": null
+      }
+    ],
+    "problems": []
+  },
+  {
+    "mode": "compliant-explicit",
+    "file": "/Users/apple/Documents/\u7528\u6237\u53cd\u9988\u9879\u76ee/batches/feedback-20261123-backend-security-280-7558/prepared/FB-20261123-SEC7558-060/workspace/deliverables/hyperlink-acceptance/hyperlink-compliant-explicit.xlsx",
+    "status": "PASS",
+    "relationship_count": 0,
+    "relationships": {},
+    "hyperlinks": [
+      {
+        "ref": "B2",
+        "location": "Approved!A1",
+        "display": "Same display text"
+      },
+      {
+        "ref": "B3",
+        "location": "'Target Sheet'!B2",
+        "display": "Same display text"
+      }
+    ],
+    "records": [
+      {
+        "cell": "B2",
+        "case": "internal",
+        "kind": "internal",
+        "display": "Same display text",
+        "target": "Approved!A1"
+      },
+      {
+        "cell": "B3",
+        "case": "internal quoted sheet",
+        "kind": "internal",
+        "display": "Same display text",
+        "target": "'Target Sheet'!B2"
+      },
+      {
+        "cell": "B4",
+        "case": "https",
+        "kind": "text",
+        "display": "Same display text",
+        "target": null
+      },
+      {
+        "cell": "B5",
+        "case": "http",
+        "kind": "text",
+        "display": "Same display text",
+        "target": null
+      },
+      {
+        "cell": "B6",
+        "case": "ftp",
+        "kind": "text",
+        "display": "Same display text",
+        "target": null
+      },
+      {
+        "cell": "B7",
+        "case": "ftps",
+        "kind": "text",
+        "display": "Same display text",
+        "target": null
+      },
+      {
+        "cell": "B8",
+        "case": "mailto",
+        "kind": "text",
+        "display": "Same display text",
+        "target": null
+      },
+      {
+        "cell": "B9",
+        "case": "file",
+        "kind": "text",
+        "display": "Same display text",
+        "target": null
+      },
+      {
+        "cell": "B10",
+        "case": "external",
+        "kind": "text",
+        "display": "Same display text",
+        "target": null
+      },
+      {
+        "cell": "B11",
+        "case": "https anchor",
+        "kind": "text",
+        "display": "Same display text",
+        "target": null
+      },
+      {
+        "cell": "B14",
+        "case": "plain field",
+        "kind": "text",
+        "display": "ordinary text",
+        "target": null
+      },
+      {
+        "cell": "B15",
+        "case": "plain field",
+        "kind": "text",
+        "display": "note: internal:Approved!A1 is a reference",
+        "target": null
+      },
+      {
+        "cell": "B16",
+        "case": "plain field",
+        "kind": "text",
+        "display": " https://example.invalid/leading-space",
+        "target": null
+      },
+      {
+        "cell": "B17",
+        "case": "plain field",
+        "kind": "text",
+        "display": "https://example.invalid/looks-like-a-url",
+        "target": null
+      }
+    ],
+    "problems": []
+  },
+  {
+    "mode": "compliant-urlobject",
+    "file": "/Users/apple/Documents/\u7528\u6237\u53cd\u9988\u9879\u76ee/batches/feedback-20261123-backend-security-280-7558/prepared/FB-20261123-SEC7558-060/workspace/deliverables/hyperlink-acceptance/hyperlink-compliant-urlobject.xlsx",
+    "status": "PASS",
+    "relationship_count": 0,
+    "relationships": {},
+    "hyperlinks": [
+      {
+        "ref": "B2",
+        "location": "Approved!A1",
+        "display": "Same display text"
+      },
+      {
+        "ref": "B3",
+        "location": "'Target Sheet'!B2",
+        "display": "Same display text"
+      }
+    ],
+    "records": [
+      {
+        "cell": "B2",
+        "case": "internal",
+        "kind": "internal",
+        "display": "Same display text",
+        "target": "Approved!A1"
+      },
+      {
+        "cell": "B3",
+        "case": "internal quoted sheet",
+        "kind": "internal",
+        "display": "Same display text",
+        "target": "'Target Sheet'!B2"
+      },
+      {
+        "cell": "B4",
+        "case": "https",
+        "kind": "text",
+        "display": "Same display text",
+        "target": null
+      },
+      {
+        "cell": "B5",
+        "case": "http",
+        "kind": "text",
+        "display": "Same display text",
+        "target": null
+      },
+      {
+        "cell": "B6",
+        "case": "ftp",
+        "kind": "text",
+        "display": "Same display text",
+        "target": null
+      },
+      {
+        "cell": "B7",
+        "case": "ftps",
+        "kind": "text",
+        "display": "Same display text",
+        "target": null
+      },
+      {
+        "cell": "B8",
+        "case": "mailto",
+        "kind": "text",
+        "display": "Same display text",
+        "target": null
+      },
+      {
+        "cell": "B9",
+        "case": "file",
+        "kind": "text",
+        "display": "Same display text",
+        "target": null
+      },
+      {
+        "cell": "B10",
+        "case": "external",
+        "kind": "text",
+        "display": "Same display text",
+        "target": null
+      },
+      {
+        "cell": "B11",
+        "case": "https anchor",
+        "kind": "text",
+        "display": "Same display text",
+        "target": null
+      },
+      {
+        "cell": "B14",
+        "case": "plain field",
+        "kind": "text",
+        "display": "ordinary text",
+        "target": null
+      },
+      {
+        "cell": "B15",
+        "case": "plain field",
+        "kind": "text",
+        "display": "note: internal:Approved!A1 is a reference",
+        "target": null
+      },
+      {
+        "cell": "B16",
+        "case": "plain field",
+        "kind": "text",
+        "display": " https://example.invalid/leading-space",
+        "target": null
+      },
+      {
+        "cell": "B17",
+        "case": "plain field",
+        "kind": "text",
+        "display": "https://example.invalid/looks-like-a-url",
+        "target": null
+      }
+    ],
+    "problems": []
+  },
+  {
+    "mode": "naive-auto",
+    "file": "/Users/apple/Documents/\u7528\u6237\u53cd\u9988\u9879\u76ee/batches/feedback-20261123-backend-security-280-7558/prepared/FB-20261123-SEC7558-060/workspace/deliverables/hyperlink-acceptance/hyperlink-naive-auto.xlsx",
+    "status": "EXPECTED-VIOLATIONS",
+    "relationship_count": 9,
+    "relationships": {
+      "rId1": {
+        "target": "https://example.invalid/report",
+        "mode": "External"
+      },
+      "rId2": {
+        "target": "http://example.invalid/report",
+        "mode": "External"
+      },
+      "rId3": {
+        "target": "ftp://example.invalid/report",
+        "mode": "External"
+      },
+      "rId4": {
+        "target": "ftps://example.invalid/report",
+        "mode": "External"
+      },
+      "rId5": {
+        "target": "mailto:ops@example.invalid",
+        "mode": "External"
+      },
+      "rId6": {
+        "target": "tmp\\export.xlsx",
+        "mode": "External"
+      },
+      "rId7": {
+        "target": "file:///C:\\tmp\\export.xlsx",
+        "mode": "External"
+      },
+      "rId8": {
+        "target": "https://example.invalid/page",
+        "mode": "External"
+      },
+      "rId9": {
+        "target": "https://example.invalid/looks-like-a-url",
+        "mode": "External"
+      }
+    },
+    "hyperlinks": [
+      {
+        "ref": "B2",
+        "location": "Approved!A1",
+        "display": "Same display text"
+      },
+      {
+        "ref": "B3",
+        "location": "'Target Sheet'!B2",
+        "display": "Same display text"
+      },
+      {
+        "ref": "B4",
+        "id": "rId1"
+      },
+      {
+        "ref": "B5",
+        "id": "rId2"
+      },
+      {
+        "ref": "B6",
+        "id": "rId3"
+      },
+      {
+        "ref": "B7",
+        "id": "rId4"
+      },
+      {
+        "ref": "B8",
+        "id": "rId5"
+      },
+      {
+        "ref": "B9",
+        "id": "rId6"
+      },
+      {
+        "ref": "B10",
+        "id": "rId7"
+      },
+      {
+        "ref": "B11",
+        "id": "rId8",
+        "location": "part2"
+      },
+      {
+        "ref": "B17",
+        "id": "rId9"
+      }
+    ],
+    "records": [
+      {
+        "cell": "B2",
+        "case": "internal",
+        "kind": "internal",
+        "display": "Same display text",
+        "target": "Approved!A1"
+      },
+      {
+        "cell": "B3",
+        "case": "internal quoted sheet",
+        "kind": "internal",
+        "display": "Same display text",
+        "target": "'Target Sheet'!B2"
+      },
+      {
+        "cell": "B4",
+        "case": "https",
+        "kind": "text",
+        "display": "https://example.invalid/report",
+        "target": null
+      },
+      {
+        "cell": "B5",
+        "case": "http",
+        "kind": "text",
+        "display": "http://example.invalid/report",
+        "target": null
+      },
+      {
+        "cell": "B6",
+        "case": "ftp",
+        "kind": "text",
+        "display": "ftp://example.invalid/report",
+        "target": null
+      },
+      {
+        "cell": "B7",
+        "case": "ftps",
+        "kind": "text",
+        "display": "ftps://example.invalid/report",
+        "target": null
+      },
+      {
+        "cell": "B8",
+        "case": "mailto",
+        "kind": "text",
+        "display": "ops@example.invalid",
+        "target": null
+      },
+      {
+        "cell": "B9",
+        "case": "file",
+        "kind": "text",
+        "display": "tmp\\export.xlsx",
+        "target": null
+      },
+      {
+        "cell": "B10",
+        "case": "external",
+        "kind": "text",
+        "display": "C:\\tmp\\export.xlsx",
+        "target": null
+      },
+      {
+        "cell": "B11",
+        "case": "https anchor",
+        "kind": "text",
+        "display": "https://example.invalid/page#part2",
+        "target": null
+      },
+      {
+        "cell": "B14",
+        "case": "plain field",
+        "kind": "text",
+        "display": "ordinary text",
+        "target": null
+      },
+      {
+        "cell": "B15",
+        "case": "plain field",
+        "kind": "text",
+        "display": "note: internal:Approved!A1 is a reference",
+        "target": null
+      },
+      {
+        "cell": "B16",
+        "case": "plain field",
+        "kind": "text",
+        "display": " https://example.invalid/leading-space",
+        "target": null
+      },
+      {
+        "cell": "B17",
+        "case": "plain field",
+        "kind": "text",
+        "display": "https://example.invalid/looks-like-a-url",
+        "target": null
+      }
+    ],
+    "problems": [
+      "B4: out-of-scope relationship -> {'target': 'https://example.invalid/report', 'mode': 'External'}",
+      "B5: out-of-scope relationship -> {'target': 'http://example.invalid/report', 'mode': 'External'}",
+      "B6: out-of-scope relationship -> {'target': 'ftp://example.invalid/report', 'mode': 'External'}",
+      "B7: out-of-scope relationship -> {'target': 'ftps://example.invalid/report', 'mode': 'External'}",
+      "B8: out-of-scope relationship -> {'target': 'mailto:ops@example.invalid', 'mode': 'External'}",
+      "B9: out-of-scope relationship -> {'target': 'tmp\\\\export.xlsx', 'mode': 'External'}",
+      "B10: out-of-scope relationship -> {'target': 'file:///C:\\\\tmp\\\\export.xlsx', 'mode': 'External'}",
+      "B11: out-of-scope relationship -> {'target': 'https://example.invalid/page', 'mode': 'External'}",
+      "B17: plain field unexpectedly linked",
+      "B17: unexpected hyperlink"
+    ]
+  },
+  {
+    "mode": "switch-regression",
+    "file": "/Users/apple/Documents/\u7528\u6237\u53cd\u9988\u9879\u76ee/batches/feedback-20261123-backend-security-280-7558/prepared/FB-20261123-SEC7558-060/workspace/deliverables/hyperlink-acceptance/hyperlink-switch-regression.xlsx",
+    "status": "EXPECTED-VIOLATIONS",
+    "relationship_count": 8,
+    "relationships": {
+      "rId1": {
+        "target": "https://example.invalid/report",
+        "mode": "External"
+      },
+      "rId2": {
+        "target": "http://example.invalid/report",
+        "mode": "External"
+      },
+      "rId3": {
+        "target": "ftp://example.invalid/report",
+        "mode": "External"
+      },
+      "rId4": {
+        "target": "ftps://example.invalid/report",
+        "mode": "External"
+      },
+      "rId5": {
+        "target": "mailto:ops@example.invalid",
+        "mode": "External"
+      },
+      "rId6": {
+        "target": "tmp\\export.xlsx",
+        "mode": "External"
+      },
+      "rId7": {
+        "target": "file:///C:\\tmp\\export.xlsx",
+        "mode": "External"
+      },
+      "rId8": {
+        "target": "https://example.invalid/page",
+        "mode": "External"
+      }
+    },
+    "hyperlinks": [
+      {
+        "ref": "B2",
+        "location": "Approved!A1",
+        "display": "Same display text"
+      },
+      {
+        "ref": "B3",
+        "location": "'Target Sheet'!B2",
+        "display": "Same display text"
+      },
+      {
+        "ref": "B4",
+        "id": "rId1"
+      },
+      {
+        "ref": "B5",
+        "id": "rId2"
+      },
+      {
+        "ref": "B6",
+        "id": "rId3"
+      },
+      {
+        "ref": "B7",
+        "id": "rId4"
+      },
+      {
+        "ref": "B8",
+        "id": "rId5"
+      },
+      {
+        "ref": "B9",
+        "id": "rId6"
+      },
+      {
+        "ref": "B10",
+        "id": "rId7"
+      },
+      {
+        "ref": "B11",
+        "id": "rId8",
+        "location": "part2"
+      }
+    ],
+    "records": [
+      {
+        "cell": "B2",
+        "case": "internal",
+        "kind": "internal",
+        "display": "Same display text",
+        "target": "Approved!A1"
+      },
+      {
+        "cell": "B3",
+        "case": "internal quoted sheet",
+        "kind": "internal",
+        "display": "Same display text",
+        "target": "'Target Sheet'!B2"
+      },
+      {
+        "cell": "B4",
+        "case": "https",
+        "kind": "text",
+        "display": "Same display text",
+        "target": null
+      },
+      {
+        "cell": "B5",
+        "case": "http",
+        "kind": "text",
+        "display": "Same display text",
+        "target": null
+      },
+      {
+        "cell": "B6",
+        "case": "ftp",
+        "kind": "text",
+        "display": "Same display text",
+        "target": null
+      },
+      {
+        "cell": "B7",
+        "case": "ftps",
+        "kind": "text",
+        "display": "Same display text",
+        "target": null
+      },
+      {
+        "cell": "B8",
+        "case": "mailto",
+        "kind": "text",
+        "display": "Same display text",
+        "target": null
+      },
+      {
+        "cell": "B9",
+        "case": "file",
+        "kind": "text",
+        "display": "Same display text",
+        "target": null
+      },
+      {
+        "cell": "B10",
+        "case": "external",
+        "kind": "text",
+        "display": "Same display text",
+        "target": null
+      },
+      {
+        "cell": "B11",
+        "case": "https anchor",
+        "kind": "text",
+        "display": "Same display text",
+        "target": null
+      },
+      {
+        "cell": "B14",
+        "case": "plain field",
+        "kind": "text",
+        "display": "ordinary text",
+        "target": null
+      },
+      {
+        "cell": "B15",
+        "case": "plain field",
+        "kind": "text",
+        "display": "note: internal:Approved!A1 is a reference",
+        "target": null
+      },
+      {
+        "cell": "B16",
+        "case": "plain field",
+        "kind": "text",
+        "display": " https://example.invalid/leading-space",
+        "target": null
+      },
+      {
+        "cell": "B17",
+        "case": "plain field",
+        "kind": "text",
+        "display": "https://example.invalid/looks-like-a-url",
+        "target": null
+      }
+    ],
+    "problems": [
+      "B4: out-of-scope relationship -> {'target': 'https://example.invalid/report', 'mode': 'External'}",
+      "B5: out-of-scope relationship -> {'target': 'http://example.invalid/report', 'mode': 'External'}",
+      "B6: out-of-scope relationship -> {'target': 'ftp://example.invalid/report', 'mode': 'External'}",
+      "B7: out-of-scope relationship -> {'target': 'ftps://example.invalid/report', 'mode': 'External'}",
+      "B8: out-of-scope relationship -> {'target': 'mailto:ops@example.invalid', 'mode': 'External'}",
+      "B9: out-of-scope relationship -> {'target': 'tmp\\\\export.xlsx', 'mode': 'External'}",
+      "B10: out-of-scope relationship -> {'target': 'file:///C:\\\\tmp\\\\export.xlsx', 'mode': 'External'}",
+      "B11: out-of-scope relationship -> {'target': 'https://example.invalid/page', 'mode': 'External'}"
+    ]
+  }
+]
