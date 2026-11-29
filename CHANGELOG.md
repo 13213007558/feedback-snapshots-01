@@ -1,6 +1,15 @@
 # Change Log
 All notable changes to this project will be documented in this file.
 
+## Unreleased
+### Security
+- Stop sending internal debug information on the HTTP response in debug mode.
+  The `X-Rack-CORS` result header and the `X-Rack-CORS-Original-*` headers were
+  readable by any browser and could disclose internal resource attributes. Debug
+  output (request handling result and generated CORS headers) now goes to the
+  logger only; the public CORS response headers and the `rack.cors` env object
+  are unchanged.
+
 ## 3.0.0 - 2025-05-16
 ### Changed
 - Update Rack dependency to >= 3.0.14

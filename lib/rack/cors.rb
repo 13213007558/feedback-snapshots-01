@@ -86,6 +86,7 @@ module Rack
             "Preflight Headers:\n" +
               headers.collect { |kv| "  #{kv.join(': ')}" }.join("\n")
           end
+          debug(env) { env[ENV_KEY].debug_message }
           return [200, headers, []]
         else
           add_headers = process_cors(env, path)
@@ -102,12 +103,14 @@ module Rack
       status, headers, body = @app.call env
 
       if add_headers
-        headers = add_headers.merge(headers)
         debug(env) do
-          add_headers.each_pair do |key, value|
-            headers["x-rack-cors-original-#{key}"] = value if headers.key?(key)
-          end
+          # Debug information is only ever written to the logger. It must never
+          # be copied onto the response headers, where it would be visible to any
+          # browser (and could leak internal attributes of unrelated resources).
+          "CORS Headers:\n" +
+            add_headers.collect { |kv| "  #{kv.join(': ')}" }.join("\n")
         end
+        headers = add_headers.merge(headers)
       end
 
       # Vary header should ALWAYS mention Origin if there's ANY chance for the
@@ -124,7 +127,7 @@ module Rack
       end
 
       result = env[ENV_KEY]
-      result.append_header(headers) if debug? && result
+      debug(env) { result.debug_message } if result
 
       [status, headers, body]
     end

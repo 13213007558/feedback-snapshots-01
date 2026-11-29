@@ -252,7 +252,7 @@ describe Rack::Cors do
       app.stubs(:call).returns([200, {}, ['']])
 
       logger = mock
-      logger.expects(:debug)
+      logger.expects(:debug).at_least_once
 
       cors = Rack::Cors.new(app, debug: true, logger: proc { logger }) {}
       cors.call({ 'HTTP_ORIGIN' => 'test.com' })
@@ -268,7 +268,7 @@ describe Rack::Cors do
         app.stubs(:call).returns([200, {}, ['']])
 
         logger = mock
-        logger.expects(:debug)
+        logger.expects(:debug).at_least_once
 
         ::Rails = OpenStruct.new(logger: logger)
 
@@ -284,7 +284,7 @@ describe Rack::Cors do
       logger = mock
       Logger.expects(:new).returns(logger)
       logger.expects(:tap).returns(logger)
-      logger.expects(:debug)
+      logger.expects(:debug).at_least_once
 
       cors = Rack::Cors.new(app, debug: true) {}
       cors.call({ 'HTTP_ORIGIN' => 'test.com' })
@@ -467,9 +467,12 @@ describe Rack::Cors do
       _(last_response.headers['Access-Control-Allow-Origin']).must_equal 'http://foo.net'
     end
 
-    it 'should return original headers if in debug' do
+    it 'should not expose internal debug headers on the response' do
       successful_cors_request origin: 'http://example.net'
-      _(last_response.headers['X-Rack-CORS-Original-Access-Control-Allow-Origin']).must_equal '*'
+      internal = last_response.headers.keys.select do |name|
+        name.downcase.start_with?('x-rack-cors')
+      end
+      _(internal).must_be_empty
     end
   end
 
@@ -518,6 +521,74 @@ describe Rack::Cors do
       _(last_response).must_render_cors_success
       preflight_request('http://localhost:3000', '/', headers: 'Content-Language')
       _(last_response).must_render_cors_success
+    end
+  end
+
+  describe 'debug header boundary' do
+    let(:log) { StringIO.new }
+
+    let(:app) do
+      test = self
+      Rack::Builder.new do
+        use CaptureResult, holder: test
+        use Rack::Cors, debug: true, logger: Logger.new(test.log) do
+          allow do
+            origins 'http://browser.example'
+            resource '/conditional', methods: :get, if: proc { |env| !!env['HTTP_X_OK'] }
+            resource '/other', methods: :get, expose: 'X-Internal-Project-Attr'
+          end
+        end
+        map('/') do
+          run ->(_env) { [200, { 'content-type' => 'text/html' }, ['ok']] }
+        end
+      end
+    end
+
+    def internal_debug_headers
+      last_response.headers.keys.select do |name|
+        name.downcase.start_with?('x-rack-cors')
+      end
+    end
+
+    it 'keeps internal markers out of the browser response on a conditional miss' do
+      cors_request '/conditional', origin: 'http://browser.example'
+
+      _(last_response).wont_render_cors_success
+      _(internal_debug_headers).must_be_empty
+      _(cors_result).wont_be :hit
+      _(cors_result.miss_reason).must_equal Rack::Cors::Result::MISS_NO_PATH
+    end
+
+    it 'still records the conditional miss internally for operators' do
+      cors_request '/conditional', origin: 'http://browser.example'
+
+      _(log.string).must_include 'miss; no-path'
+    end
+
+    it 'keeps the public CORS contract on a matching request' do
+      header 'X-Ok', '1'
+      successful_cors_request '/conditional', origin: 'http://browser.example'
+
+      _(internal_debug_headers).must_be_empty
+      _(last_response.headers['Access-Control-Allow-Origin']).must_equal 'http://browser.example'
+      _(log.string).must_include 'hit'
+    end
+
+    it "does not leak another resource's attributes through debug headers" do
+      successful_cors_request '/other', origin: 'http://browser.example'
+
+      _(internal_debug_headers).must_be_empty
+      _(last_response.headers['Access-Control-Expose-Headers']).must_equal 'X-Internal-Project-Attr'
+      _(last_response.headers).wont_include 'X-Rack-Cors-Original-Access-Control-Expose-Headers'
+    end
+
+    it 'does not add debug headers to a denied preflight response' do
+      preflight_request('http://browser.example', '/conditional', method: :post)
+
+      _(last_response).wont_render_cors_success
+      _(internal_debug_headers).must_be_empty
+      _(cors_result).must_be :preflight
+      _(log.string).must_include 'preflight-miss'
     end
   end
 

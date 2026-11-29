@@ -3,8 +3,6 @@
 module Rack
   class Cors
     class Result
-      HEADER_KEY = 'x-rack-cors'
-
       MISS_NO_ORIGIN = 'no-origin'
       MISS_NO_PATH   = 'no-path'
 
@@ -48,15 +46,18 @@ module Rack
         env[Rack::Cors::ENV_KEY] = r
       end
 
-      def append_header(headers)
-        headers[HEADER_KEY] = if hit?
-                                preflight? ? 'preflight-hit' : 'hit'
-                              else
-                                [
-                                  (preflight? ? 'preflight-miss' : 'miss'),
-                                  miss_reason
-                                ].join('; ')
-                              end
+      # Internal-only summary of how the request was handled. It is written to
+      # the logger in debug mode and must never be exposed on the HTTP response,
+      # where it would be readable by browsers.
+      def debug_message
+        if hit?
+          preflight? ? 'preflight-hit' : 'hit'
+        else
+          [
+            (preflight? ? 'preflight-miss' : 'miss'),
+            miss_reason
+          ].join('; ')
+        end
       end
     end
   end

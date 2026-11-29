@@ -79,7 +79,7 @@ end
 ### Configuration Reference
 
 #### Middleware Options
-* **debug** (boolean):  Enables debug logging and `X-Rack-CORS` HTTP headers for debugging.
+* **debug** (boolean):  Enables debug logging. Details about how each request is handled (hit/miss and the generated CORS headers) are written to the logger only. They are never sent on the HTTP response, so internal configuration stays hidden from browsers.
 * **logger** (Object or Proc): Specify the logger to log to.  If a proc is provided, it will be called when a logger is needed.  This is helpful in cases where the logger is initialized after `Rack::Cors` is initially configured, like `Rails.logger`.
 
 #### Origin
