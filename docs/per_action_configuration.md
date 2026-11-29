@@ -30,6 +30,7 @@ The following methods are available as controller instance methods. They are als
 * `append_content_security_policy_directives(hash)`: appends each value to the corresponding CSP app-wide configuration.
 * `override_content_security_policy_directives(hash)`: merges the hash into the app-wide configuration, overwriting any previous config
 * `override_x_frame_options(value)`: sets the `X-Frame-Options header` to `value`
+* `override_reporting_endpoints(hash)`: sets the `Reporting-Endpoints` header for this request to the given endpoint-name-to-URL hash, so the report destination follows the policy being processed (useful while migrating a CSP report group to a new collector)
 
 ## Appending / overriding Content Security Policy
 

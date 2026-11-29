@@ -145,6 +145,73 @@ module SecureHeaders
       end
     end
 
+    context "CSP report address migration" do
+      # Two application pools share this process. Both happen to name their
+      # CSP report group "csp-endpoint", but each pool has its own approved
+      # report recipient. While ops migrates the report address, in-flight
+      # requests must keep the binding their policy was processed with.
+      let(:migration_app) do
+        lambda do |env|
+          if env["PATH_INFO"] == "/old-page"
+            # The config change lands while this request is still in flight:
+            # a named override carrying the new approved recipient.
+            Configuration.override("migrated_report_address") do |config|
+              config.reporting_endpoints = { "csp-endpoint" => "https://new.example.com/csp-reports" }
+            end
+          end
+          [200, {}, "OK"]
+        end
+      end
+      let(:migration_middleware) { Middleware.new(migration_app) }
+
+      before(:each) do
+        reset_config
+        Configuration.default do |config|
+          config.csp = {
+            default_src: %w('self'),
+            script_src: %w('self'),
+            # legacy directive kept as a compat control: old clients that do
+            # not understand Reporting-Endpoints still know where to report.
+            report_uri: %w(https://old.example.com/legacy-csp-report),
+            report_to: "csp-endpoint"
+          }
+          config.reporting_endpoints = { "csp-endpoint" => "https://old.example.com/csp-reports" }
+        end
+      end
+
+      it "binds each response's report group to the recipient approved for the policy being processed" do
+        # Request 1: started before (and finishes after) the config change.
+        _, env1, = migration_middleware.call(Rack::MockRequest.env_for("https://example.com/old-page"))
+
+        # Request 2: routed through the migrated policy.
+        req2 = Rack::Request.new(Rack::MockRequest.env_for("https://example.com/page"))
+        SecureHeaders.use_secure_headers_override(req2, "migrated_report_address")
+        _, env2, = migration_middleware.call(req2.env)
+
+        # Request 1 read the old policy: same group name, old approved recipient.
+        expect(env1[ContentSecurityPolicyConfig::HEADER_NAME]).to include("report-to csp-endpoint")
+        expect(env1[ReportingEndpoints::HEADER_NAME]).to eq('csp-endpoint="https://old.example.com/csp-reports"')
+        # Compat control: the old-client-readable directive is still there.
+        expect(env1[ContentSecurityPolicyConfig::HEADER_NAME]).to include("report-uri https://old.example.com/legacy-csp-report")
+
+        # Request 2 read the migrated policy: same group name, new approved recipient.
+        expect(env2[ContentSecurityPolicyConfig::HEADER_NAME]).to include("report-to csp-endpoint")
+        expect(env2[ReportingEndpoints::HEADER_NAME]).to eq('csp-endpoint="https://new.example.com/csp-reports"')
+      end
+
+      it "lets a request carry its own endpoints so the header follows the policy being processed" do
+        _, env1, = migration_middleware.call(Rack::MockRequest.env_for("https://example.com/old-page"))
+
+        req2 = Rack::Request.new(Rack::MockRequest.env_for("https://example.com/page"))
+        SecureHeaders.override_reporting_endpoints(req2, "csp-endpoint" => "https://new.example.com/csp-reports")
+        _, env2, = migration_middleware.call(req2.env)
+
+        expect(env1[ReportingEndpoints::HEADER_NAME]).to eq('csp-endpoint="https://old.example.com/csp-reports"')
+        expect(env2[ContentSecurityPolicyConfig::HEADER_NAME]).to include("report-to csp-endpoint")
+        expect(env2[ReportingEndpoints::HEADER_NAME]).to eq('csp-endpoint="https://new.example.com/csp-reports"')
+      end
+    end
+
     context "when disabled" do
       before(:each) do
         reset_config

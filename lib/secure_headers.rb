@@ -116,6 +116,24 @@ module SecureHeaders
       override_secure_headers_request_config(request, config)
     end
 
+    # Public: override the Reporting-Endpoints settings for this request.
+    #
+    # Use this when the report destination changes per request (e.g. while
+    # migrating a CSP report group to a new collector): the endpoints header
+    # then follows the policy being processed instead of the global default,
+    # so a report group name shared with another policy cannot resolve to
+    # the other policy's recipient.
+    #
+    # endpoints - a Hash of endpoint names to URLs, e.g.
+    #   { "csp-endpoint" => "https://reports.example.com/csp" }
+    #
+    # Returns the current config
+    def override_reporting_endpoints(request, endpoints)
+      config = config_for(request)
+      config.reporting_endpoints = endpoints
+      override_secure_headers_request_config(request, config)
+    end
+
     # Public: opts out of setting a given header by creating a temporary config
     # and setting the given headers config to OPT_OUT.
     def opt_out_of_header(request, header_key)
@@ -296,6 +314,10 @@ module SecureHeaders
 
   def override_x_frame_options(value)
     SecureHeaders.override_x_frame_options(request, value)
+  end
+
+  def override_reporting_endpoints(endpoints)
+    SecureHeaders.override_reporting_endpoints(request, endpoints)
   end
 
   def use_content_security_policy_named_append(name)

@@ -132,6 +132,12 @@ config.reporting_endpoints = {
 
 **Recommendation:** Use both `report-uri` and `report-to` for maximum compatibility while transitioning to the modern approach.
 
+When the report destination changes per request (e.g. migrating a report group to a new collector while another policy shares the same group name), use `override_reporting_endpoints` so the `Reporting-Endpoints` header follows the policy being processed instead of the global default:
+
+```ruby
+override_reporting_endpoints("csp-endpoint" => "https://new-collector.example.com/reports")
+```
+
 ### Deprecated Configuration Values
 * `block_all_mixed_content` - this value is deprecated in favor of `upgrade_insecure_requests`. See https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Content-Security-Policy/block-all-mixed-content for more information.
 

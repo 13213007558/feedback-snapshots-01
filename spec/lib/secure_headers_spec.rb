@@ -736,5 +736,45 @@ module SecureHeaders
         expect(headers["reporting-endpoints"]).to be_nil
       end
     end
+
+    describe "override_reporting_endpoints" do
+      let(:request) { double("Request", scheme: "https", env: {}) }
+      let(:other_request) { double("Request", scheme: "https", env: {}) }
+
+      before(:each) do
+        reset_config
+        Configuration.default do |config|
+          config.csp = {
+            default_src: %w('self'),
+            script_src: %w('self'),
+            report_to: "csp-endpoint"
+          }
+          config.reporting_endpoints = {
+            "csp-endpoint" => "https://old.example.com/csp-reports"
+          }
+        end
+      end
+
+      it "overrides the endpoints for the current request only" do
+        SecureHeaders.override_reporting_endpoints(request, "csp-endpoint" => "https://new.example.com/csp-reports")
+
+        headers = SecureHeaders.header_hash_for(request)
+        expect(headers["reporting-endpoints"]).to eq('csp-endpoint="https://new.example.com/csp-reports"')
+        # the CSP read on the same response still points at the same group
+        expect(headers[ContentSecurityPolicyConfig::HEADER_NAME]).to include("report-to csp-endpoint")
+
+        # the global default is untouched: other requests keep the old recipient
+        other_headers = SecureHeaders.header_hash_for(other_request)
+        expect(other_headers["reporting-endpoints"]).to eq('csp-endpoint="https://old.example.com/csp-reports"')
+      end
+
+      it "validates the overridden endpoints when generating headers" do
+        SecureHeaders.override_reporting_endpoints(request, "csp-endpoint" => "http://insecure.example.com/csp-reports")
+
+        expect do
+          SecureHeaders.header_hash_for(request)
+        end.to raise_error(ReportingEndpointsConfigError, /must use https/)
+      end
+    end
   end
 end
