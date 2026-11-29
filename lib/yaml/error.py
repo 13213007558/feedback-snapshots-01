@@ -34,10 +34,13 @@ class Mark:
         return ' '*indent + head + snippet + tail + '\n'  \
                 + ' '*(indent+self.pointer-start+len(head)) + '^'
 
+    def get_public_str(self):
+        return "  in \"%s\", line %d, column %d"   \
+                % (self.name, self.line+1, self.column+1)
+
     def __str__(self):
         snippet = self.get_snippet()
-        where = "  in \"%s\", line %d, column %d"   \
-                % (self.name, self.line+1, self.column+1)
+        where = self.get_public_str()
         if snippet is not None:
             where += ":\n"+snippet
         return where
@@ -55,7 +58,7 @@ class MarkedYAMLError(YAMLError):
         self.problem_mark = problem_mark
         self.note = note
 
-    def __str__(self):
+    def _format(self, render_mark):
         lines = []
         if self.context is not None:
             lines.append(self.context)
@@ -64,12 +67,18 @@ class MarkedYAMLError(YAMLError):
                     or self.context_mark.name != self.problem_mark.name
                     or self.context_mark.line != self.problem_mark.line
                     or self.context_mark.column != self.problem_mark.column):
-            lines.append(str(self.context_mark))
+            lines.append(render_mark(self.context_mark))
         if self.problem is not None:
             lines.append(self.problem)
         if self.problem_mark is not None:
-            lines.append(str(self.problem_mark))
+            lines.append(render_mark(self.problem_mark))
         if self.note is not None:
             lines.append(self.note)
         return '\n'.join(lines)
+
+    def __str__(self):
+        return self._format(str)
+
+    def public_str(self):
+        return self._format(Mark.get_public_str)
 
