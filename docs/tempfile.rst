@@ -15,6 +15,28 @@ Temporary File
 
 .. literalinclude:: snippets/tempfile/temporary_file.py
 
+Handing Off a Temporary File
+----------------------------
+
+:class:`HandoffTemporaryFile` is a temporary file whose contents can be handed off to an
+independent consumer. The producer calls :meth:`~HandoffTemporaryFile.handoff` to obtain
+a one-shot :class:`HandoffTicket`; an independent task (or a task in another task group)
+can call :meth:`~HandoffTicket.accept` to receive a :class:`HandoffFile`.
+
+The consumer's handle is opened from the file descriptor itself, not from the file name.
+Its identity is verified against the descriptor using the device and inode numbers, so a
+different file that happens to share a name (or a name prefix) is never mistaken for the
+handed-off one. The consumer's handle is read-only, has its own file position, and owns
+closing the file and removing it from the file system.
+
+If the producing context exits (normally, by exception, or by cancellation) before the
+ticket is accepted, the ticket is revoked and the file is closed and removed. Accepting
+a revoked ticket raises :exc:`~HandoffRevoked`.
+
+**Example:**
+
+.. literalinclude:: snippets/tempfile/handoff_temporary_file.py
+
 Named Temporary File
 --------------------
 

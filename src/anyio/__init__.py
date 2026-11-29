@@ -104,6 +104,13 @@ if TYPE_CHECKING or not install_lazy_importer():
     from ._core._tasks import fail_at as fail_at
     from ._core._tasks import move_on_after as move_on_after
     from ._core._tasks import move_on_at as move_on_at
+    from ._core._tempfile import HandoffError as HandoffError
+    from ._core._tempfile import HandoffFile as HandoffFile
+    from ._core._tempfile import HandoffIdentity as HandoffIdentity
+    from ._core._tempfile import HandoffRejected as HandoffRejected
+    from ._core._tempfile import HandoffRevoked as HandoffRevoked
+    from ._core._tempfile import HandoffTemporaryFile as HandoffTemporaryFile
+    from ._core._tempfile import HandoffTicket as HandoffTicket
     from ._core._tempfile import NamedTemporaryFile as NamedTemporaryFile
     from ._core._tempfile import SpooledTemporaryFile as SpooledTemporaryFile
     from ._core._tempfile import TemporaryDirectory as TemporaryDirectory

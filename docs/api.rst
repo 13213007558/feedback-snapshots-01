@@ -99,6 +99,17 @@ Temporary files and directories
 .. autoclass:: anyio.SpooledTemporaryFile
 .. autoclass:: anyio.TemporaryDirectory
 
+.. autoclass:: anyio.HandoffTemporaryFile
+   :members: handoff, name, fileno, write, writelines, flush, seek, tell, read
+.. autoclass:: anyio.HandoffTicket
+   :members: accept, path, accepted, revoked
+.. autoclass:: anyio.HandoffFile
+   :members: read, seek, tell, aclose, identity, name, closed, fileno
+.. autoclass:: anyio.HandoffIdentity
+.. autoexception:: anyio.HandoffError
+.. autoexception:: anyio.HandoffRevoked
+.. autoexception:: anyio.HandoffRejected
+
 Context manager mix-in classes
 ------------------------------
 
