@@ -61,7 +61,7 @@ from .. import (
     WouldBlock,
     abc,
 )
-from .._core._eventloop import claim_worker_thread
+from .._core._eventloop import WorkerRequest, claim_worker_thread, threadlocals
 from .._core._exceptions import (
     BrokenResourceError,
     BusyResourceError,
@@ -1155,16 +1155,27 @@ class TrioBackend(AsyncBackend):
         abandon_on_cancel: bool = False,
         limiter: BaseCapacityLimiter | None = None,
     ) -> T_Retval:
+        request = WorkerRequest()
+
         def wrapper() -> T_Retval:
-            with claim_worker_thread(TrioBackend, token):
+            with claim_worker_thread(TrioBackend, token, request):
                 return func(*args)
 
         token = TrioBackend.current_token()
-        return await run_sync(
-            wrapper,
-            abandon_on_cancel=abandon_on_cancel,
-            limiter=cast(trio.CapacityLimiter, limiter),
-        )
+        try:
+            return await run_sync(
+                wrapper,
+                abandon_on_cancel=abandon_on_cancel,
+                limiter=cast(trio.CapacityLimiter, limiter),
+            )
+        except trio.Cancelled:
+            if abandon_on_cancel:
+                # The request that started the worker is going away. Mark it cancelled
+                # so that the still running worker can no longer start new business
+                # calls on its behalf (only clean up).
+                request.cancel()
+
+            raise
 
     @classmethod
     def check_cancelled(cls) -> None:
@@ -1176,9 +1187,19 @@ class TrioBackend(AsyncBackend):
         func: Callable[[Unpack[PosArgsT]], Coroutine[Any, Any, T_co]],
         args: tuple[*PosArgsT],
         token: object,
+        cleanup: bool = False,
     ) -> T_co:
         trio_token = cast("trio.lowlevel.TrioToken | None", token)
         try:
+            if cleanup:
+                # Pass the token explicitly so Trio routes the cleanup through its
+                # system nursery instead of the (possibly cancelled) host task.
+                return trio.from_thread.run(
+                    func,
+                    *args,
+                    trio_token=trio_token or threadlocals.current_token.native_token,
+                )
+
             return trio.from_thread.run(func, *args, trio_token=trio_token)
         except trio.RunFinishedError:
             raise RunFinishedError from None
@@ -1189,9 +1210,19 @@ class TrioBackend(AsyncBackend):
         func: Callable[[Unpack[PosArgsT]], T_Retval],
         args: tuple[*PosArgsT],
         token: object,
+        cleanup: bool = False,
     ) -> T_Retval:
         trio_token = cast("trio.lowlevel.TrioToken | None", token)
         try:
+            if cleanup:
+                # Pass the token explicitly so Trio routes the cleanup through its
+                # system nursery instead of the (possibly cancelled) host task.
+                return trio.from_thread.run_sync(
+                    func,
+                    *args,
+                    trio_token=trio_token or threadlocals.current_token.native_token,
+                )
+
             return trio.from_thread.run_sync(func, *args, trio_token=trio_token)
         except trio.RunFinishedError:
             raise RunFinishedError from None

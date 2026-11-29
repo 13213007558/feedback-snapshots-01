@@ -152,6 +152,17 @@ class RunFinishedError(RuntimeError):
         )
 
 
+class RequestCancelledError(RuntimeError):
+    """
+    Raised by :func:`.from_thread.run` and :func:`.from_thread.run_sync` when the
+    request that started the current worker thread has already been cancelled.
+
+    A worker thread may still re-enter the event loop to clean up resources it opened
+    while servicing the request (see :func:`.from_thread.run_cleanup`), but it may no
+    longer start new business calls on the request's behalf.
+    """
+
+
 class TaskFailed(Exception):
     """
     Raised when awaiting on, or attempting to access the return value of, a

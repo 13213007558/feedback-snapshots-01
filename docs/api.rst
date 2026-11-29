@@ -71,6 +71,8 @@ Running asynchronous code from other threads
 
 .. autofunction:: anyio.from_thread.run
 .. autofunction:: anyio.from_thread.run_sync
+.. autofunction:: anyio.from_thread.run_cleanup
+.. autofunction:: anyio.from_thread.run_sync_cleanup
 .. autofunction:: anyio.from_thread.check_cancelled
 .. autofunction:: anyio.from_thread.start_blocking_portal
 
@@ -285,6 +287,7 @@ Exceptions
 .. autoexception:: anyio.FutureNotFinished
 .. autoexception:: anyio.IncompleteRead
 .. autoexception:: anyio.NoEventLoopError
+.. autoexception:: anyio.RequestCancelledError
 .. autoexception:: anyio.RunFinishedError
 .. autoexception:: anyio.TaskFailed
 .. autoexception:: anyio.TaskCancelled

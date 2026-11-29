@@ -218,6 +218,7 @@ class AsyncBackend(metaclass=ABCMeta):
         func: Callable[[Unpack[PosArgsT]], Coroutine[Any, Any, T_co]],
         args: tuple[*PosArgsT],
         token: object,
+        cleanup: bool = False,
     ) -> T_co:
         pass
 
@@ -228,6 +229,7 @@ class AsyncBackend(metaclass=ABCMeta):
         func: Callable[[Unpack[PosArgsT]], T_Retval],
         args: tuple[*PosArgsT],
         token: object,
+        cleanup: bool = False,
     ) -> T_Retval:
         pass
 

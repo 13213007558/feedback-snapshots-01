@@ -66,6 +66,7 @@ from .. import (
     abc,
 )
 from .._core._eventloop import (
+    WorkerRequest,
     claim_worker_thread,
     set_current_async_library,
     threadlocals,
@@ -891,6 +892,7 @@ class WorkerThreadPool:
         func: Callable[[Unpack[PosArgsT]], T_Retval],
         args: tuple[*PosArgsT],
         cancel_scope: CancelScope,
+        request: WorkerRequest,
     ) -> asyncio.Future[T_Retval]:
         future = asyncio.Future[T_Retval]()
         with self.lock:
@@ -908,7 +910,9 @@ class WorkerThreadPool:
                     self.workers.remove(worker)
                     raise
 
-            worker.queue.put_nowait((context, func, args, future, cancel_scope))
+            worker.queue.put_nowait(
+                (context, func, args, future, cancel_scope, request)
+            )
 
         return future
 
@@ -948,7 +952,8 @@ class WorkerThread(Thread):
         super().__init__(name="AnyIO worker thread", daemon=False, **kwargs)
         self.pool = pool
         self.queue: Queue[
-            tuple[Context, Callable, tuple, asyncio.Future, CancelScope] | None
+            tuple[Context, Callable, tuple, asyncio.Future, CancelScope, WorkerRequest]
+            | None
         ] = Queue(2)
 
     @staticmethod
@@ -967,13 +972,16 @@ class WorkerThread(Thread):
                 future.set_result(result)
 
     def _run_job(
-        self, item: tuple[Context, Callable, tuple, asyncio.Future, CancelScope]
+        self,
+        item: tuple[
+            Context, Callable, tuple, asyncio.Future, CancelScope, WorkerRequest
+        ],
     ) -> bool:
-        context, func, args, future, cancel_scope = item
+        context, func, args, future, cancel_scope, request = item
         loop = future.get_loop()
         result = None
         exception: BaseException | None = None
-        with claim_worker_thread(AsyncIOBackend, loop):
+        with claim_worker_thread(AsyncIOBackend, loop, request):
             if not future.cancelled():
                 threadlocals.current_cancel_scope = cancel_scope
                 try:
@@ -2634,7 +2642,16 @@ class AsyncIOBackend(AsyncBackend):
                 else:
                     worker_scope = scope._parent_scope
 
-                return await _threadpool.submit(context, func, args, worker_scope)
+                request = WorkerRequest()
+                future = _threadpool.submit(context, func, args, worker_scope, request)
+                try:
+                    return await future
+                except CancelledError:
+                    # The request that started the worker is going away. Mark it
+                    # cancelled so that the still running worker can no longer start
+                    # new business calls on its behalf (only clean up).
+                    request.cancel()
+                    raise
 
     @classmethod
     def check_cancelled(cls) -> None:
@@ -2654,6 +2671,7 @@ class AsyncIOBackend(AsyncBackend):
         func: Callable[[Unpack[PosArgsT]], Coroutine[Any, Any, T_co]],
         args: tuple[*PosArgsT],
         token: object,
+        cleanup: bool = False,
     ) -> T_co:
         async def task_wrapper() -> T_co:
             __tracebackhide__ = True
@@ -2677,7 +2695,15 @@ class AsyncIOBackend(AsyncBackend):
 
         context = copy_context()
         context.run(set_current_async_library, "asyncio")
+        # Cleanup calls must not inherit the cancelled request's cancel scope (whose
+        # first checkpoint would be interrupted), but should still target the same
+        # event loop as an ordinary re-entry unless a token was passed explicitly.
         scope = getattr(threadlocals, "current_cancel_scope", None)
+        if cleanup:
+            scope = None
+            if token is None:
+                token = threadlocals.current_token.native_token
+
         f: concurrent.futures.Future[T_co] = context.run(
             asyncio.run_coroutine_threadsafe, task_wrapper(), loop=loop
         )
@@ -2689,6 +2715,7 @@ class AsyncIOBackend(AsyncBackend):
         func: Callable[[Unpack[PosArgsT]], T_Retval],
         args: tuple[*PosArgsT],
         token: object,
+        cleanup: bool = False,
     ) -> T_Retval:
         @wraps(func)
         def wrapper() -> None:

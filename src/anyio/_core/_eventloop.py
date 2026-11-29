@@ -5,6 +5,7 @@ import threading
 from collections.abc import Awaitable, Callable, Generator
 from contextlib import contextmanager
 from contextvars import Token
+from dataclasses import dataclass, field
 from importlib import import_module
 from typing import TYPE_CHECKING, Any, TypeVar, TypeVarTuple, Unpack
 
@@ -173,17 +174,58 @@ def get_cancelled_exc_class() -> type[BaseException]:
 #
 
 
+@dataclass
+class WorkerRequest:
+    """
+    The lifecycle of the request that started a worker thread.
+
+    A worker thread is started on behalf of an originating request (the task that
+    called :func:`.to_thread.run_sync`). The request lives until that task is cancelled
+    or its call to :func:`.to_thread.run_sync` returns. Once the request has been
+    cancelled, the worker thread may still re-enter the event loop to clean up the
+    resources it opened while servicing the request, but it may no longer start new
+    business calls on the request's behalf.
+
+    :ivar cancelled: ``True`` once the originating request has been cancelled
+
+    """
+
+    cancelled: bool = field(default=False, init=False)
+
+    def cancel(self) -> None:
+        """Mark the originating request as cancelled."""
+        self.cancelled = True
+
+
 @contextmanager
 def claim_worker_thread(
-    backend_class: type[AsyncBackend], token: object
+    backend_class: type[AsyncBackend],
+    token: object,
+    request: WorkerRequest | None = None,
 ) -> Generator[Any, None, None]:
     from ..lowlevel import EventLoopToken
 
     threadlocals.current_token = EventLoopToken(backend_class, token)
+    if request is not None:
+        threadlocals.current_worker_request = request
+
     try:
         yield
     finally:
         del threadlocals.current_token
+        if request is not None:
+            del threadlocals.current_worker_request
+
+
+def get_worker_request() -> WorkerRequest | None:
+    """
+    Return the request state of the current worker thread, if any.
+
+    :return: the request state object, or ``None`` if not running inside an AnyIO
+        worker thread
+
+    """
+    return getattr(threadlocals, "current_worker_request", None)
 
 
 def get_async_backend(asynclib_name: str | None = None) -> type[AsyncBackend]:

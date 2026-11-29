@@ -203,3 +203,30 @@ cancelled, and if it has, raise a cancellation exception. This can be done by si
 calling :func:`from_thread.check_cancelled`:
 
 .. literalinclude:: snippets/threads/check_cancelled.py
+
+Re-entering the event loop after the request was cancelled
+----------------------------------------------------------
+
+A worker thread can outlive the request that started it (the task that called
+:func:`~.to_thread.run_sync`), most notably with ``abandon_on_cancel=True``. Once that
+request has been cancelled, the worker may still re-enter the event loop to clean up the
+resources it opened while servicing the request, but it may no longer start new business
+calls on the request's behalf.
+
+To enforce this, :func:`from_thread.run` and :func:`from_thread.run_sync` raise
+:exc:`RequestCancelledError` if the originating request has been cancelled. Cleanup work
+must instead go through :func:`from_thread.run_cleanup` or
+:func:`from_thread.run_sync_cleanup`, which remain available after cancellation:
+
+.. code-block:: python
+
+    def worker() -> None:
+        try:
+            ...
+        finally:
+            from_thread.run_sync_cleanup(cleanup_resource)
+            # This would raise RequestCancelledError once the request is cancelled:
+            # from_thread.run_sync(do_more_business_work)
+
+The distinction is made at each individual call, not when the thread starts: calls made
+before the request is cancelled proceed as usual, while later ones are refused.

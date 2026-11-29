@@ -5,7 +5,9 @@ __all__ = (
     "BlockingPortalProvider",
     "check_cancelled",
     "run",
+    "run_cleanup",
     "run_sync",
+    "run_sync_cleanup",
     "start_blocking_portal",
 )
 
@@ -36,10 +38,15 @@ from typing import (
 
 from ._core._eventloop import (
     get_cancelled_exc_class,
+    get_worker_request,
     threadlocals,
 )
 from ._core._eventloop import run as run_eventloop
-from ._core._exceptions import NoEventLoopError, RunFinishedError
+from ._core._exceptions import (
+    NoEventLoopError,
+    RequestCancelledError,
+    RunFinishedError,
+)
 from ._core._synchronization import Event
 from ._core._tasks import CancelScope, create_task_group
 from .abc._tasks import TaskStatus
@@ -63,6 +70,25 @@ def _token_or_error(token: EventLoopToken | None) -> EventLoopToken:
         ) from None
 
 
+def _check_request_not_cancelled() -> None:
+    """
+    Refuse to re-enter the event loop for business work once the request is gone.
+
+    A worker thread may still re-enter the event loop to clean up resources after its
+    originating request was cancelled, but it must not start new calls on the request's
+    behalf. Cleanup code should use :func:`run_cleanup` or :func:`run_sync_cleanup`
+    instead.
+
+    """
+    request = get_worker_request()
+    if request is not None and request.cancelled:
+        raise RequestCancelledError(
+            "The request that started this worker thread was cancelled; only cleanup "
+            "calls are allowed (use from_thread.run_cleanup() or "
+            "from_thread.run_sync_cleanup())"
+        )
+
+
 def run(
     func: Callable[[Unpack[PosArgsT]], Coroutine[Any, Any, T_co]],
     *args: *PosArgsT,
@@ -70,6 +96,46 @@ def run(
 ) -> T_co:
     """
     Call a coroutine function from a worker thread.
+
+    If the request that started the worker thread has been cancelled, this function
+    raises :exc:`RequestCancelledError` instead of starting new work in the event loop.
+    Use :func:`run_cleanup` to perform cleanup in that situation.
+
+    :param func: a coroutine function
+    :param args: positional arguments for the callable
+    :param token: an event loop token to use to get back to the event loop thread
+        (required if calling this function from outside an AnyIO worker thread)
+    :return: the return value of the coroutine function
+    :raises MissingTokenError: if no token was provided and called from outside an
+        AnyIO worker thread
+    :raises RequestCancelledError: if the request that started the current worker
+        thread has been cancelled
+    :raises RunFinishedError: if the event loop tied to ``token`` is no longer running
+
+    .. versionchanged:: 4.11.0
+        Added the ``token`` parameter.
+
+    """
+    explicit_token = token is not None
+    token = _token_or_error(token)
+    _check_request_not_cancelled()
+    return token.backend_class.run_async_from_thread(
+        func, args, token=token.native_token if explicit_token else None
+    )
+
+
+def run_cleanup(
+    func: Callable[[Unpack[PosArgsT]], Coroutine[Any, Any, T_co]],
+    *args: *PosArgsT,
+    token: EventLoopToken | None = None,
+) -> T_co:
+    """
+    Call a coroutine function from a worker thread to clean up after a cancelled
+    request.
+
+    This works like :func:`run`, but it is still allowed after the request that started
+    the worker thread has been cancelled. Use this only to release resources that the
+    worker opened while servicing the request, not to perform new business calls.
 
     :param func: a coroutine function
     :param args: positional arguments for the callable
@@ -80,14 +146,14 @@ def run(
         AnyIO worker thread
     :raises RunFinishedError: if the event loop tied to ``token`` is no longer running
 
-    .. versionchanged:: 4.11.0
-        Added the ``token`` parameter.
-
     """
     explicit_token = token is not None
     token = _token_or_error(token)
     return token.backend_class.run_async_from_thread(
-        func, args, token=token.native_token if explicit_token else None
+        func,
+        args,
+        token=token.native_token if explicit_token else None,
+        cleanup=True,
     )
 
 
@@ -99,6 +165,47 @@ def run_sync(
     """
     Call a function in the event loop thread from a worker thread.
 
+    If the request that started the worker thread has been cancelled, this function
+    raises :exc:`RequestCancelledError` instead of starting new work in the event loop.
+    Use :func:`run_sync_cleanup` to perform cleanup in that situation.
+
+    :param func: a callable
+    :param args: positional arguments for the callable
+    :param token: an event loop token to use to get back to the event loop thread
+        (required if calling this function from outside an AnyIO worker thread)
+    :return: the return value of the callable
+    :raises MissingTokenError: if no token was provided and called from outside an
+        AnyIO worker thread
+    :raises RequestCancelledError: if the request that started the current worker
+        thread has been cancelled
+    :raises RunFinishedError: if the event loop tied to ``token`` is no longer running
+
+    .. versionchanged:: 4.11.0
+        Added the ``token`` parameter.
+
+    """
+    explicit_token = token is not None
+    token = _token_or_error(token)
+    _check_request_not_cancelled()
+    return token.backend_class.run_sync_from_thread(
+        func, args, token=token.native_token if explicit_token else None
+    )
+
+
+def run_sync_cleanup(
+    func: Callable[[Unpack[PosArgsT]], T_Retval],
+    *args: *PosArgsT,
+    token: EventLoopToken | None = None,
+) -> T_Retval:
+    """
+    Call a function in the event loop thread from a worker thread to clean up after a
+    cancelled request.
+
+    This works like :func:`run_sync`, but it is still allowed after the request that
+    started the worker thread has been cancelled. Use this only to release resources
+    that the worker opened while servicing the request, not to perform new business
+    calls.
+
     :param func: a callable
     :param args: positional arguments for the callable
     :param token: an event loop token to use to get back to the event loop thread
@@ -108,14 +215,14 @@ def run_sync(
         AnyIO worker thread
     :raises RunFinishedError: if the event loop tied to ``token`` is no longer running
 
-    .. versionchanged:: 4.11.0
-        Added the ``token`` parameter.
-
     """
     explicit_token = token is not None
     token = _token_or_error(token)
     return token.backend_class.run_sync_from_thread(
-        func, args, token=token.native_token if explicit_token else None
+        func,
+        args,
+        token=token.native_token if explicit_token else None,
+        cleanup=True,
     )
 
 

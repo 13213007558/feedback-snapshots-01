@@ -7,6 +7,7 @@ import subprocess
 import sys
 import threading
 import time
+import traceback
 import weakref
 from collections.abc import Iterator
 from concurrent.futures import Future, ThreadPoolExecutor
@@ -22,6 +23,8 @@ import anyio.to_thread
 from anyio import (
     CapacityLimiter,
     Event,
+    RequestCancelledError,
+    create_memory_object_stream,
     create_task_group,
     from_thread,
     to_thread,
@@ -404,7 +407,7 @@ async def test_cancel_worker_thread(
         from_thread.run_sync(sleep_event.set)
         time.sleep(0.2)
         last_active = "thread"
-        from_thread.run_sync(finish_event.set)
+        from_thread.run_sync_cleanup(finish_event.set)
 
     async def task_worker() -> None:
         nonlocal last_active
@@ -422,6 +425,108 @@ async def test_cancel_worker_thread(
 
     await finish_event.wait()
     assert last_active == expected_last_active
+
+
+@pytest.mark.parametrize("abandon_on_cancel", [False, True])
+async def test_no_business_reentry_after_request_cancelled(
+    abandon_on_cancel: bool,
+) -> None:
+    """
+    Test that a worker whose originating request was cancelled may still clean up
+    through the cleanup entry points, but cannot start new business calls in the event
+    loop (it must raise :exc:`RequestCancelledError` instead).
+
+    The two independent counters prove that the thread outlives the request: the
+    cleanup counter advances while the business counter stays at zero. The cancellation
+    exception for business calls is raised at the business call site in the worker, not
+    by the cancelled host task.
+
+    """
+    cleanup_count = 0
+    business_count = 0
+    started = threading.Event()
+    release = threading.Event()
+    finished = threading.Event()
+    send, receive = create_memory_object_stream[str](10)
+    business_errors: list[tuple[str, BaseException]] = []
+    cancellation_frames: list[str] = []
+
+    def thread_worker() -> None:
+        nonlocal cleanup_count, business_count
+        from_thread.run_sync(started.set)
+        assert release.wait(5)
+
+        # Cleanup calls are still allowed after the request was cancelled
+        from_thread.run_sync_cleanup(lambda: None)
+        cleanup_count += 1
+        from_thread.run_cleanup(checkpoint)
+        cleanup_count += 1
+
+        # Business calls are not allowed to start on the cancelled request
+        for label, business_call in (
+            ("run", partial(from_thread.run, send.send, "business")),
+            (
+                "run_sync",
+                partial(from_thread.run_sync, send.send_nowait, "business"),
+            ),
+        ):
+            try:
+                business_call()
+            except BaseException as exc:
+                business_errors.append((label, exc))
+                cancellation_frames.append(
+                    traceback.extract_tb(exc.__traceback__)[-1].name
+                )
+            else:
+                business_count += 1
+
+        finished.set()
+
+    async def task_worker() -> None:
+        await to_thread.run_sync(thread_worker, abandon_on_cancel=abandon_on_cancel)
+
+    async with create_task_group() as tg:
+        tg.start_soon(task_worker)
+        await to_thread.run_sync(started.wait)
+        tg.cancel_scope.cancel()
+        release.set()
+
+    try:
+        await to_thread.run_sync(finished.wait, 5)
+        assert cleanup_count == 2
+
+        received: list[str] = []
+        while True:
+            try:
+                received.append(receive.receive_nowait())
+            except anyio.WouldBlock:
+                break
+    finally:
+        await send.aclose()
+        await receive.aclose()
+
+    if abandon_on_cancel:
+        # The request was cancelled, so no new business calls may reach the stream
+        assert business_count == 0
+        assert received == []
+        assert [type(exc) for _, exc in business_errors] == [
+            RequestCancelledError,
+            RequestCancelledError,
+        ]
+        # The exception must originate from the re-entry gate running in the worker
+        # thread, proving it is the thread (not the cancelled host task) that is
+        # turned away
+        assert cancellation_frames == [
+            "_check_request_not_cancelled",
+            "_check_request_not_cancelled",
+        ]
+    else:
+        # The request was shielded from cancellation, so the new gate must not fire.
+        # (A backend-level cancellation on re-entry is a separate, pre-existing
+        # behaviour and is not part of the contract under test.)
+        assert not any(
+            isinstance(exc, RequestCancelledError) for _, exc in business_errors
+        )
 
 
 def test_asyncio_worker_thread_loop_closed_during_result_report(
