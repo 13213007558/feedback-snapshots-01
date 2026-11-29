@@ -23,6 +23,7 @@ require 'forwardable'
 require_relative 'test/cookie_jar'
 require_relative 'test/utils'
 require_relative 'test/methods'
+require_relative 'test/io_record'
 require_relative 'test/uploaded_file'
 require_relative 'test/version'
 

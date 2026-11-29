@@ -105,6 +105,49 @@ class TestApp < Test::Unit::TestCase
 end
 ```
 
+## Share-safe multipart I/O records
+
+Upload fixtures can keep an optional, privacy-safe record of how their
+underlying IO was streamed. Pass `io_record: true` when constructing an
+`UploadedFile`:
+
+```ruby
+file = Rack::Test::UploadedFile.new(path, "text/plain", false, io_record: true)
+post "/", "file" => file
+
+file.io_record?            # => true
+file.io_record.reusable?   # => true, the IO can serve another request
+```
+
+The record is opt-in (off by default, so ordinary fixtures pay no overhead) and
+never stores the local path, the original filename, or the file's bytes. It
+tracks the number of attempts and failures, the read position at the point of
+failure, the position after recovery, and whether the IO is still reusable:
+
+```ruby
+begin
+  file.append_to(failing_buffer)
+rescue IOError
+end
+
+file.io_record.failure            # => :append_failed
+file.io_record.failure_position   # => 16384 (bytes read before the failure)
+file.io_record.recovered_position # => 0     (rewound, ready to replay)
+file.io_record.reusable?          # => true
+```
+
+For a bug report or support ticket, use `#to_ticket`, which reduces the record
+to an anonymous fixture identifier and the failure classification only:
+
+```ruby
+file.io_record.to_ticket
+# => { fixture: "fixture-0001", failure: :append_failed }
+```
+
+Possible failure classifications are `:none`, `:append_failed`,
+`:rewind_failed`, `:io_closed`, and `:io_error`. A fixture whose IO is closed
+or whose position cannot be restored to the start reports `reusable? => false`.
+
 ## Install
 
 To install the latest release as a gem:

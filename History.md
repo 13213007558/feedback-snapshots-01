@@ -1,3 +1,14 @@
+## Unreleased
+
+* Minor enhancements:
+  * Add opt-in, share-safe `Rack::Test::IoRecord` for multipart fixtures.
+    Construct an `UploadedFile` with `io_record: true` to track streaming
+    attempts, the read position at failure, the recovered position, and
+    whether the underlying IO remains reusable. The record never stores the
+    local path, filename, or file bytes; `IoRecord#to_ticket` reduces it to
+    an anonymous fixture identifier and a failure classification
+    (`:none`, `:append_failed`, `:rewind_failed`, `:io_closed`, `:io_error`).
+
 ## 2.3.0 / 2026-10-21
 
 * Bug fixes:
