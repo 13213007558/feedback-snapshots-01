@@ -67,3 +67,41 @@ class ArchiveCallback(Callback):
     """Abstract base class for progress callbacks."""
 
     pass
+
+
+class DiagnosticCallback:
+    """Abstract base class for privileged extraction diagnostics.
+
+    A diagnostic callback is intended for observers that are trusted with more
+    internal detail than the public :class:`ExtractCallback`. Selective
+    extraction from a solid archive still has to decompress every member of the
+    shared block to reach the requested ones, including members the caller is
+    not allowed to restore. Those traversals must stay invisible on the public
+    progress channel; this callback is the only place they surface.
+
+    Privacy contract: diagnostics never carry the name, the uncompressed size or
+    the compressed size of a non-selected member. Each traversed-but-skipped
+    member is identified only by an opaque, stable index assigned in archive
+    order, so operators can correlate log lines without learning archive
+    metadata they are not authorized to see.
+    """
+
+    def report_solid_traversal(self, folder_index: int, member_index: int) -> None:
+        """Report that a non-selected member was decompressed inside a solid block.
+
+        :param folder_index: Zero-based index of the 7z folder (solid block)
+            that had to be traversed.
+        :param member_index: Opaque zero-based index of the skipped member
+            within the block, in archive order. The member name and sizes are
+            deliberately omitted.
+        """
+        pass  # noqa
+
+    def report_solid_block(self, folder_index: int, traversed: int) -> None:
+        """Report completion of one solid block traversal.
+
+        :param folder_index: Zero-based index of the 7z folder (solid block).
+        :param traversed: Number of non-selected members decompressed solely
+            to reach the selected members in this block.
+        """
+        pass  # noqa

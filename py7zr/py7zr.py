@@ -49,7 +49,7 @@ from typing import IO, TYPE_CHECKING, Any, BinaryIO, Protocol, Tuple, TypedDict
 import multivolumefile
 
 from py7zr.archiveinfo import Folder, Header, SignatureHeader
-from py7zr.callbacks import ExtractCallback
+from py7zr.callbacks import DiagnosticCallback, ExtractCallback
 from py7zr.compressor import SupportedMethods, get_methods_names
 from py7zr.exceptions import (
     AbsolutePathError,
@@ -569,6 +569,9 @@ class SevenZipFile(contextlib.AbstractContextManager):
         self.dereference = dereference
         self.reporterd: Thread | None = None
         self.q: queue.Queue[Any] = queue.Queue()
+        self.diagnostic_reporter: Thread | None = None
+        self.diagnostic_q: queue.Queue[Any] = queue.Queue()
+        self.diagnostic: DiagnosticCallback | None = None
 
     def __enter__(self):
         return self
@@ -699,6 +702,7 @@ class SevenZipFile(contextlib.AbstractContextManager):
         callback: ExtractCallback | None = None,
         recursive: bool | None = False,
         writer_factory: WriterFactory | None = None,
+        diagnostic: DiagnosticCallback | None = None,
     ) -> None:
         if callback is None:
             pass
@@ -707,8 +711,17 @@ class SevenZipFile(contextlib.AbstractContextManager):
             self.reporterd.start()
         else:
             raise ValueError("Callback specified is not an instance of subclass of py7zr.callbacks.ExtractCallback class")
+        if diagnostic is not None and not isinstance(diagnostic, DiagnosticCallback):
+            raise ValueError(
+                "Diagnostic specified is not an instance of subclass of py7zr.callbacks.DiagnosticCallback class"
+            )
+        self.diagnostic = diagnostic
+        if diagnostic is not None:
+            self.diagnostic_reporter = Thread(target=self.diagnostic_reporter_loop, daemon=True)
+            self.diagnostic_reporter.start()
         target_files: list[tuple[pathlib.Path, FileInfoDict]] = []
         target_dirs: list[pathlib.Path] = []
+        selected_ids: set[int] = set()
         if path is not None:
             if isinstance(path, str):
                 path = pathlib.Path(path)
@@ -736,7 +749,7 @@ class SevenZipFile(contextlib.AbstractContextManager):
                 if f.filename not in targets and not any([f.filename.startswith(target) for target in targets]):
                     self.worker.register_filelike(f.id, None)
                     continue
-
+            selected_ids.add(f.id)
             # When archive has a multiple files which have same name
             # To guarantee order of archive, multi-thread decompression becomes off.
             # Currently always overwrite by latter archives.
@@ -783,18 +796,21 @@ class SevenZipFile(contextlib.AbstractContextManager):
                     raise DecompressionError(f"Directory {target_dir} making fails on unknown condition.")
 
         self.worker.max_extract_size = self.max_extract_size
+        self.worker.selected_ids = selected_ids
         if callback is not None:
             self.worker.extract(
                 self.fp,
                 path,
                 parallel=(not self.password_protected and not self._filePassed),
                 q=self.q,
+                diagnostic_q=self.diagnostic_q if diagnostic is not None else None,
             )
         else:
             self.worker.extract(
                 self.fp,
                 path,
                 parallel=(not self.password_protected and not self._filePassed),
+                diagnostic_q=self.diagnostic_q if diagnostic is not None else None,
             )
 
         self.q.put(("post", None, None))
@@ -1181,6 +1197,7 @@ class SevenZipFile(contextlib.AbstractContextManager):
         *,
         callback: ExtractCallback | None = None,
         factory: WriterFactory | None = None,
+        diagnostic: DiagnosticCallback | None = None,
     ) -> None:
         """Extract all members from the archive.
 
@@ -1198,12 +1215,17 @@ class SevenZipFile(contextlib.AbstractContextManager):
             member data is written to objects created by the factory instead
             of to files, and directories are skipped. See
             :ref:`advanced_usage`.
+        :param diagnostic: An optional
+            :class:`py7zr.callbacks.DiagnosticCallback` for privileged
+            observers. It receives anonymized solid-block traversal events and
+            never the names or sizes of non-selected members; the public
+            *callback* remains the only user-facing progress channel.
         :raises PasswordRequired: If the archive is encrypted and no password
             was given.
         :raises DecompressionBombError: If the extracted size exceeds
             ``max_extract_size``.
         """
-        self._extract(path=path, callback=callback, writer_factory=factory)
+        self._extract(path=path, callback=callback, writer_factory=factory, diagnostic=diagnostic)
 
     def extract(
         self,
@@ -1213,12 +1235,20 @@ class SevenZipFile(contextlib.AbstractContextManager):
         *,
         callback: ExtractCallback | None = None,
         factory: WriterFactory | None = None,
+        diagnostic: DiagnosticCallback | None = None,
     ) -> None:
         """Extract selected members from the archive.
 
         Works like :meth:`extractall` but only extracts the members named in
         *targets*. An archive can be extracted only once per open; call
         :meth:`reset` before extracting again.
+
+        In a solid archive the shared block still has to be decompressed to
+        reach the requested members, so non-selected members may be read
+        internally. Those traversals are never reported on the public
+        *callback*; only members in *targets* appear there. An optional
+        *diagnostic* callback receives anonymized traversal events for
+        privileged observers.
 
         :param path: The directory to extract into. Defaults to the current
             working directory.
@@ -1230,9 +1260,12 @@ class SevenZipFile(contextlib.AbstractContextManager):
             whole subtree.
         :param callback: An optional
             :class:`py7zr.callbacks.ExtractCallback` instance that receives
-            progress reports.
+            progress reports for selected members only.
         :param factory: An optional :class:`WriterFactory`; see
             :meth:`extractall`.
+        :param diagnostic: An optional
+            :class:`py7zr.callbacks.DiagnosticCallback` for privileged
+            observers; see :meth:`extractall`.
         :raises TypeError: If *targets* is not a collection or ``None``.
         """
         if not self._is_none_or_collection(targets):
@@ -1244,7 +1277,14 @@ class SevenZipFile(contextlib.AbstractContextManager):
         # This also matches the behavior of TarFile
         if targets is not None:
             targets = [remove_trailing_slash(target) for target in targets]
-        self._extract(path, targets, recursive=recursive, callback=callback, writer_factory=factory)
+        self._extract(
+            path,
+            targets,
+            recursive=recursive,
+            callback=callback,
+            writer_factory=factory,
+            diagnostic=diagnostic,
+        )
 
     def reporter(self, callback: ExtractCallback) -> None:
         """Forward progress events from the worker to *callback* (internal).
@@ -1275,6 +1315,27 @@ class SevenZipFile(contextlib.AbstractContextManager):
                 else:
                     pass
                 self.q.task_done()
+
+    def diagnostic_reporter_loop(self) -> None:
+        """Forward diagnostic events to the privileged diagnostic callback.
+
+        Runs in a background thread started by :meth:`extract` and
+        :meth:`extractall` when a diagnostic callback is supplied; not
+        intended to be called directly. Events here describe solid-block
+        traversals but never carry names or sizes of non-selected members.
+        """
+        assert self.diagnostic is not None
+        while True:
+            item: tuple[str, int, int] | None = self.diagnostic_q.get()
+            if item is None:
+                self.diagnostic_q.task_done()
+                break
+            kind, folder_index, value = item
+            if kind == "traverse":
+                self.diagnostic.report_solid_traversal(folder_index, value)
+            elif kind == "block":
+                self.diagnostic.report_solid_block(folder_index, value)
+            self.diagnostic_q.task_done()
 
     def writeall(
         self,
@@ -1424,6 +1485,14 @@ class SevenZipFile(contextlib.AbstractContextManager):
                 if self.reporterd.is_alive():
                     raise InternalError("Progress report thread terminate error.")
                 self.reporterd = None
+            if self.diagnostic_reporter is not None:
+                self.diagnostic_q.put(None)
+                self.diagnostic_q.join()
+                self.diagnostic_reporter.join(1)
+                if self.diagnostic_reporter.is_alive():
+                    raise InternalError("Diagnostic report thread terminate error.")
+                self.diagnostic_reporter = None
+                self.diagnostic = None
         else:  # "w" | "x" | "a" in self.mode
             self._write_flush()
 
@@ -1594,10 +1663,17 @@ class Worker:
         self.last_file_index = len(self.files) - 1
         self.max_extract_size: int | None = None
         self._total_extracted: int = 0
+        # Ids of members the caller is allowed to restore. Public progress
+        # events are emitted for these only; an empty set means every member
+        # (an extractall() call) is public.
+        self.selected_ids: set[int] = set()
         if mp:
             self.concurrent: type[Thread | Process] = Process
         else:
             self.concurrent = Thread
+
+    def _is_public(self, file_id: int) -> bool:
+        return not self.selected_ids or file_id in self.selected_ids
 
     def extract(
         self,
@@ -1606,6 +1682,7 @@ class Worker:
         parallel: bool,
         skip_notarget=True,
         q=None,
+        diagnostic_q=None,
     ) -> None:
         """Extract worker method to handle 7zip folder and decompress each files."""
         if hasattr(self.header, "main_streams") and self.header.main_streams is not None:
@@ -1619,14 +1696,19 @@ class Worker:
                     self.src_start,
                     src_end,
                     q,
-                    skip_notarget=skip_notarget,
+                    None,
+                    skip_notarget,
+                    diagnostic_q,
+                    0,
                 )
             else:
                 folders = self.header.main_streams.unpackinfo.folders
                 positions = self.header.main_streams.packinfo.packpositions
                 empty_files = [f for f in self.files if f.emptystream]
                 if not parallel:
-                    self.extract_single(fp, empty_files, path, 0, 0, q)
+                    self.extract_single(
+                        fp, empty_files, path, 0, 0, q, None, skip_notarget, diagnostic_q, -1
+                    )
                     for i in range(numfolders):
                         if skip_notarget:
                             if not any([self.target_filepath.get(f.id, None) for f in folders[i].files]):
@@ -1638,13 +1720,27 @@ class Worker:
                             self.src_start + positions[i],
                             self.src_start + positions[i + 1],
                             q,
-                            skip_notarget=skip_notarget,
+                            None,
+                            skip_notarget,
+                            diagnostic_q,
+                            i,
                         )
                 else:
                     if getattr(fp, "name", None) is None:
                         raise InternalError("Caught unknown variable status error")
                     filename: str = getattr(fp, "name", "")  # do not become "" but it is for type check.
-                    self.extract_single(open(filename, "rb"), empty_files, path, 0, 0, q)
+                    self.extract_single(
+                        open(filename, "rb"),
+                        empty_files,
+                        path,
+                        0,
+                        0,
+                        q,
+                        None,
+                        skip_notarget,
+                        diagnostic_q,
+                        -1,
+                    )
                     concurrent_tasks = []
                     exc_q: queue.Queue = queue.Queue()
                     max_workers = max(1, os.cpu_count() or 1)
@@ -1663,6 +1759,8 @@ class Worker:
                                 q,
                                 exc_q,
                                 skip_notarget,
+                                diagnostic_q,
+                                i,
                             ),
                         )
                         p.start()
@@ -1678,7 +1776,7 @@ class Worker:
                         raise exc_info[1].with_traceback(exc_info[2])
         else:
             empty_files = [f for f in self.files if f.emptystream]
-            self.extract_single(fp, empty_files, path, 0, 0, q)
+            self.extract_single(fp, empty_files, path, 0, 0, q, None, skip_notarget, diagnostic_q, -1)
 
     def extract_single(
         self,
@@ -1690,6 +1788,8 @@ class Worker:
         q: queue.Queue | None,
         exc_q: queue.Queue | None = None,
         skip_notarget=True,
+        diagnostic_q: queue.Queue | None = None,
+        folder_index: int = -1,
     ) -> None:
         """
         Single thread extractor that takes file lists in single 7zip folder.
@@ -1700,7 +1800,7 @@ class Worker:
             if isinstance(fp, str):
                 fp = open(fp, "rb")
             fp.seek(src_start)
-            self._extract_single(fp, files, path, src_end, q, skip_notarget)
+            self._extract_single(fp, files, path, src_end, q, skip_notarget, diagnostic_q, folder_index)
         except Exception as e:
             if exc_q is None:
                 raise e
@@ -1716,14 +1816,19 @@ class Worker:
         src_end: int,
         q: queue.Queue | None,
         skip_notarget=True,
+        diagnostic_q: queue.Queue | None = None,
+        folder_index: int = -1,
     ) -> None:
         """
         Single thread extractor that takes file lists in single 7zip folder.
         this may raise exception.
         """
         just_check: list[ArchiveFile] = []
+        traversed = 0
+        member_index = 0
         for f in files:
-            if q is not None:
+            is_public = self._is_public(f.id)
+            if is_public and q is not None:
                 q.put(
                     (
                         "s",
@@ -1735,7 +1840,17 @@ class Worker:
             if fileish is None:
                 if not f.emptystream:
                     just_check.append(f)
+                    if not is_public and diagnostic_q is not None and folder_index >= 0:
+                        # Solid block traversal: the shared block has to be
+                        # decompressed to reach the selected members even
+                        # though this member is not restored. Only an opaque
+                        # index leaves through the privileged channel; the
+                        # name and sizes never reach any public callback.
+                        diagnostic_q.put(("traverse", folder_index, member_index))
+                        traversed += 1
+                member_index += 1
             else:
+                member_index += 1
                 # delayed execution of crc check.
                 self._check(fp, just_check, src_end)
                 just_check = []
@@ -1782,8 +1897,10 @@ class Worker:
                     else:
                         with fileish.open() as ofp:
                             pass
-            if q is not None:
+            if is_public and q is not None:
                 q.put(("e", str(f.filename), str(f.uncompressed)))
+        if diagnostic_q is not None and folder_index >= 0 and traversed:
+            diagnostic_q.put(("block", folder_index, traversed))
         if not skip_notarget:
             # delayed execution of crc check.
             self._check(fp, just_check, src_end)
