@@ -57,6 +57,10 @@ module Rack
       def resource_for_path(path)
         @resources.detect { |r| r.matches_path?(path) }
       end
+
+      def resources_for_path(path)
+        @resources.select { |r| r.matches_path?(path) }
+      end
     end
   end
 end

@@ -26,6 +26,14 @@ module Rack
 
     DEFAULT_VARY_HEADERS = ['Origin'].freeze
 
+    # A response to a preflight request can differ for every one of these
+    # request headers, so shared caches must key on all of them as well.
+    PREFLIGHT_VARY_HEADERS = [
+      'Origin',
+      'Access-Control-Request-Method',
+      'Access-Control-Request-Headers'
+    ].freeze
+
     def initialize(app, opts = {}, &block)
       @app = app
       @debug_mode = !!opts[:debug]
@@ -79,9 +87,12 @@ module Rack
         end
 
         if env[REQUEST_METHOD] == OPTIONS && env[HTTP_ACCESS_CONTROL_REQUEST_METHOD]
-          return [400, {}, []] unless Rack::Utils.valid_path?(path)
+          unless Rack::Utils.valid_path?(path)
+            return [400, append_vary_headers({}, preflight_vary_headers(path)), []]
+          end
 
           headers = process_preflight(env, path)
+          headers = append_vary_headers(headers, preflight_vary_headers(path))
           debug(env) do
             "Preflight Headers:\n" +
               headers.collect { |kv| "  #{kv.join(': ')}" }.join("\n")
@@ -94,11 +105,9 @@ module Rack
         Result.miss(env, Result::MISS_NO_ORIGIN)
       end
 
-      # This call must be done BEFORE calling the app because for some reason
-      # env[PATH_INFO] gets changed after that and it won't match. (At least
-      # in rails 4.1.6)
-      vary_resource = resource_for_path(path)
-
+      # The path was resolved before calling the app because env[PATH_INFO] gets
+      # changed after that and it won't match the resource patterns anymore (at
+      # least in rails 4.1.6).
       status, headers, body = @app.call env
 
       if add_headers
@@ -113,15 +122,7 @@ module Rack
       # Vary header should ALWAYS mention Origin if there's ANY chance for the
       # response to be different depending on the Origin header value.
       # Better explained here: http://www.fastly.com/blog/best-practices-for-using-the-vary-header/
-      if vary_resource
-        vary = headers['vary']
-        cors_vary_headers = if vary_resource.vary_headers&.any?
-                              vary_resource.vary_headers
-                            else
-                              DEFAULT_VARY_HEADERS
-                            end
-        headers['vary'] = ((vary ? [vary].flatten.map { |v| v.split(/,\s*/) }.flatten : []) + cors_vary_headers).uniq.join(', ')
-      end
+      headers = append_vary_headers(headers, resource_vary_headers_for_path(path))
 
       result = env[ENV_KEY]
       result.append_header(headers) if debug? && result
@@ -164,6 +165,55 @@ module Rack
       path
     end
 
+    # Preflight responses are generated from the request headers, so along with
+    # any resource specific vary headers they must vary on every header the
+    # decision depends on. This is applied to hits, misses and denied requests
+    # alike so shared caches never serve a preflight result to another origin.
+    def preflight_vary_headers(path)
+      resource_headers = resource_vary_headers_for_path(path)
+      return [] if resource_headers.empty?
+
+      (PREFLIGHT_VARY_HEADERS + resource_headers).uniq
+    end
+
+    # The Origin header always has to be part of the vary conditions for a
+    # resource that can produce CORS headers. A custom :vary list adds to it
+    # rather than replacing it.
+    def resource_vary_headers(resource)
+      custom = resource.vary_headers || []
+      (DEFAULT_VARY_HEADERS + custom).uniq
+    end
+
+    # A path can be configured in more than one allow block. Any of those
+    # resources may end up handling the request, so the response has to vary on
+    # the union of their conditions. Paths without any CORS rule are left alone
+    # so ordinary internal responses keep their existing caching behaviour.
+    def resource_vary_headers_for_path(path)
+      return [] unless path && Rack::Utils.valid_path?(path)
+
+      all_resources.flat_map { |r| r.resources_for_path(path) }.flat_map { |r| resource_vary_headers(r) }.uniq
+    end
+
+    # Merge our vary conditions into any vary header already set by the
+    # application (e.g. Accept-Language and Accept-Encoding) without
+    # duplicating field names. A '*' vary means the response must not be
+    # reused at all, so it is left untouched.
+    def append_vary_headers(headers, cors_vary_headers)
+      return headers if cors_vary_headers.empty?
+
+      key = headers.keys.find { |k| k.to_s.casecmp?('vary') } || 'vary'
+      vary = headers[key]
+      existing = vary ? [vary].flatten.flat_map { |v| v.split(/,\s*/) }.map(&:strip).reject(&:empty?) : []
+      return headers if existing.include?('*')
+
+      combined = existing.dup
+      cors_vary_headers.each do |header|
+        combined << header unless combined.any? { |h| h.casecmp?(header) }
+      end
+      headers[key] = combined.join(', ')
+      headers
+    end
+
     def all_resources
       @all_resources ||= []
     end
@@ -191,14 +241,6 @@ module Rack
         Result.miss(env, error)
         nil
       end
-    end
-
-    def resource_for_path(path_info)
-      all_resources.each do |r|
-        found = r.resource_for_path(path_info)
-        return found if found
-      end
-      nil
     end
 
     def match_resource(path, env)

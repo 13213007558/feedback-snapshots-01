@@ -1,6 +1,16 @@
 # Change Log
 All notable changes to this project will be documented in this file.
 
+## Unreleased
+### Changed
+- Vary conditions are merged into any application provided `Vary` header without
+  dropping language, encoding, or other existing field names.
+- Preflight responses now include Vary for every header the CORS decision
+  depends on (`Origin`, `Access-Control-Request-Method`,
+  `Access-Control-Request-Headers`), including denied responses, so shared
+  caches cannot serve a preflight result to another origin.
+- Custom `vary` options no longer replace `Origin`; they add to it.
+
 ## 3.0.0 - 2025-05-16
 ### Changed
 - Update Rack dependency to >= 3.0.14

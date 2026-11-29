@@ -100,8 +100,23 @@ A Resource path can be specified as exact string match (`/path/to/file.txt`) or 
 * **credentials** (boolean, default: `false`): Sets the `Access-Control-Allow-Credentials` response header. **Note:** If a wildcard (`*`) origin is specified, this option cannot be set to `true`.  Read this [security article](http://web-in-security.blogspot.de/2017/07/cors-misconfigurations-on-large-scale.html) for more information.
 * **max_age** (number): Sets the `Access-Control-Max-Age` response header.
 * **if** (Proc): If the result of the proc is true, will process the request as a valid CORS request.
-* **vary** (string or array): A list of HTTP headers to add to the 'Vary' header.
+* **vary** (string or array): Additional HTTP headers to include in the 'Vary' header alongside `Origin`.
 
+### Shared Caching
+
+`Rack::Cors` merges its conditions into any `Vary` header the application has
+already set, so values like `Accept-Language` and `Accept-Encoding` are kept and
+`Origin` is added without duplicating existing field names. A `Vary: *` set by
+the application is left untouched.
+
+CORS responses should not be reused across origins by a shared cache. For a
+path with CORS rules, `Origin` is always part of `Vary`, whether the request is
+allowed or denied; this also covers requests without an `Origin` header so a
+cached CORS response is never handed to a different origin. Preflight responses
+additionally vary on `Access-Control-Request-Method` and
+`Access-Control-Request-Headers`, including preflights answered with no CORS
+headers. Requests to paths without CORS rules are unaffected, so ordinary
+internal responses can still be cached and reused.
 
 ## Common Gotchas
 

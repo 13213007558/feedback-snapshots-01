@@ -56,8 +56,80 @@ class FakeProxy
   end
 end
 
+# Minimal shared-cache stand-in. It only caches GET responses and keys each
+# stored response on the request headers named in its Vary header, which is how
+# a shared cache decides whether a stored response can be reused.
+class SharedCache
+  Entry = Struct.new(:vary_values, :status, :headers, :body)
+
+  CACHEABLE_METHODS = %w[GET HEAD OPTIONS].freeze
+
+  attr_reader :hits, :misses
+
+  def initialize(app)
+    @app = app
+    @entries = Hash.new { |hash, key| hash[key] = [] }
+    @hits = 0
+    @misses = 0
+  end
+
+  def call(env)
+    key = [env['REQUEST_METHOD'], env['PATH_INFO']]
+
+    if CACHEABLE_METHODS.include?(env['REQUEST_METHOD'])
+      entry = @entries[key].find { |candidate| reusable?(candidate, env) }
+      if entry
+        @hits += 1
+        return [entry.status, entry.headers.merge('x-cache' => 'HIT'), [entry.body]]
+      end
+    end
+
+    status, headers, body = @app.call(env)
+    payload = +''
+    body.each { |chunk| payload << chunk }
+    body.close if body.respond_to?(:close)
+
+    @entries[key] << Entry.new(vary_values(headers, env), status, headers, payload) if CACHEABLE_METHODS.include?(env['REQUEST_METHOD'])
+    @misses += 1
+    [status, headers.merge('x-cache' => 'MISS'), [payload]]
+  end
+
+  private
+
+  def vary_values(headers, env)
+    vary = headers.keys.find { |key| key.to_s.casecmp?('vary') }
+    return {} unless vary
+
+    headers[vary].to_s.split(/,\s*/).reject(&:empty?).to_h do |name|
+      [name.downcase, request_header(env, name)]
+    end
+  end
+
+  def reusable?(entry, env)
+    entry.vary_values.all? do |name, value|
+      name == '*' ? false : request_header(env, name) == value
+    end
+  end
+
+  def request_header(env, name)
+    env["HTTP_#{name.upcase.tr('-', '_')}"] || env[name]
+  end
+end
+
 Rack::MockResponse.infect_an_assertion :assert_cors_success, :must_render_cors_success, :only_one_argument
 Rack::MockResponse.infect_an_assertion :assert_not_cors_success, :wont_render_cors_success, :only_one_argument
+
+# A downstream app that already negotiates on language and content encoding
+# and advertises that through Vary, like a normal internal endpoint would. It
+# echoes the Origin so a cached body can be traced back to the request that
+# produced it, and rejects one path to model an application level failure.
+class NegotiatingApp
+  def call(env)
+    body = "origin=#{env['HTTP_ORIGIN']} lang=#{env['HTTP_ACCEPT_LANGUAGE']} encoding=#{env['HTTP_ACCEPT_ENCODING']}"
+    status = env['PATH_INFO'] == '/forbidden' ? 403 : 200
+    [status, { 'content-type' => 'text/plain', 'vary' => 'Accept-Language, Accept-Encoding' }, [body]]
+  end
+end
 
 describe Rack::Cors do
   include Rack::Test::Methods
@@ -162,6 +234,177 @@ describe Rack::Cors do
     it 'should add to them' do
       successful_cors_request '/vary_test'
       _(last_response.headers['Vary']).must_equal 'Origin, User-Agent, Host'
+    end
+  end
+
+  describe 'with a shared cache' do
+    let(:app) do
+      Rack::Builder.new do
+        use SharedCache
+        use Rack::Cors do
+          allow do
+            origins 'localhost:3000', '127.0.0.1:3000'
+            resource '/resource', methods: %i[get options]
+            resource '/forbidden', methods: %i[get]
+          end
+        end
+        run NegotiatingApp.new
+      end.to_app
+    end
+
+    def get_as(origin, path = '/resource', headers = {})
+      header 'Origin', origin
+      headers.each { |name, value| header name, value }
+      get path
+    end
+
+    def preflight_as(origin, path = '/resource', request_method: 'GET', request_headers: nil)
+      header 'Origin', origin
+      header 'Access-Control-Request-Method', request_method
+      header 'Access-Control-Request-Headers', request_headers
+      options path
+    end
+
+    it 'keeps a cached response from one allowed origin away from another' do
+      get_as 'http://localhost:3000'
+      _(last_response.headers['x-cache']).must_equal 'MISS'
+      _(last_response.headers['Access-Control-Allow-Origin']).must_equal 'http://localhost:3000'
+      _(last_response.body).must_include 'origin=http://localhost:3000'
+
+      get_as 'http://127.0.0.1:3000'
+      _(last_response.headers['x-cache']).must_equal 'MISS'
+      _(last_response.headers['Access-Control-Allow-Origin']).must_equal 'http://127.0.0.1:3000'
+      _(last_response.body).must_include 'origin=http://127.0.0.1:3000'
+
+      get_as 'http://localhost:3000'
+      _(last_response.headers['x-cache']).must_equal 'HIT'
+      _(last_response.headers['Access-Control-Allow-Origin']).must_equal 'http://localhost:3000'
+      _(last_response.body).must_include 'origin=http://localhost:3000'
+    end
+
+    it 'reuses the cached response for the same allowed origin' do
+      get_as 'http://localhost:3000'
+      first_body = last_response.body
+
+      get_as 'http://localhost:3000'
+      _(last_response.headers['x-cache']).must_equal 'HIT'
+      _(last_response.headers['Access-Control-Allow-Origin']).must_equal 'http://localhost:3000'
+      _(last_response.body).must_equal first_body
+    end
+
+    it 'does not serve an allowed origin response to a rejected origin' do
+      get_as 'http://localhost:3000'
+
+      get_as 'http://allyourdataarebelongtous.com'
+      _(last_response.headers['x-cache']).must_equal 'MISS'
+      _(last_response.headers['Access-Control-Allow-Origin']).must_be_nil
+      _(last_response.body).wont_include 'http://localhost:3000'
+    end
+
+    it 'keeps a rejected origin out of the cached allowed response' do
+      get_as 'http://allyourdataarebelongtous.com'
+      _(last_response.headers['x-cache']).must_equal 'MISS'
+      _(last_response.headers['Access-Control-Allow-Origin']).must_be_nil
+
+      get_as 'http://localhost:3000'
+      _(last_response.headers['x-cache']).must_equal 'MISS'
+      _(last_response.headers['Access-Control-Allow-Origin']).must_equal 'http://localhost:3000'
+
+      get_as 'http://allyourdataarebelongtous.com'
+      _(last_response.headers['x-cache']).must_equal 'HIT'
+      _(last_response.headers['Access-Control-Allow-Origin']).must_be_nil
+    end
+
+    it 'still reuses ordinary internal responses without an Origin' do
+      get '/resource'
+      first_body = last_response.body
+      _(last_response.headers['x-cache']).must_equal 'MISS'
+      _(last_response.headers['Access-Control-Allow-Origin']).must_be_nil
+
+      get '/resource'
+      _(last_response.headers['x-cache']).must_equal 'HIT'
+      _(last_response.body).must_equal first_body
+    end
+
+    it 'sends preflight responses back to the right origin' do
+      preflight_as 'http://localhost:3000'
+      _(last_response.headers['Access-Control-Allow-Origin']).must_equal 'http://localhost:3000'
+
+      preflight_as 'http://127.0.0.1:3000'
+      _(last_response.headers['Access-Control-Allow-Origin']).must_equal 'http://127.0.0.1:3000'
+    end
+
+    it 'varies preflight responses on the requested method and headers' do
+      preflight_as 'http://localhost:3000'
+      _(last_response.headers['Vary']).must_include 'Origin'
+      _(last_response.headers['Vary']).must_include 'Access-Control-Request-Method'
+      _(last_response.headers['Vary']).must_include 'Access-Control-Request-Headers'
+
+      preflight_as 'http://localhost:3000', request_method: 'DELETE'
+      _(last_response.headers['Access-Control-Allow-Origin']).must_be_nil
+      _(last_response.headers['x-cache']).must_equal 'MISS'
+    end
+
+    it 'varies preflight responses even when the origin is rejected' do
+      preflight_as 'http://allyourdataarebelongtous.com'
+      _(last_response.headers['Access-Control-Allow-Origin']).must_be_nil
+      _(last_response.headers['Vary']).must_equal(
+        'Origin, Access-Control-Request-Method, Access-Control-Request-Headers'
+      )
+    end
+
+    it 'does not serve a rejected preflight to an allowed origin' do
+      preflight_as 'http://allyourdataarebelongtous.com'
+      _(last_response.headers['Access-Control-Allow-Origin']).must_be_nil
+
+      preflight_as 'http://localhost:3000'
+      _(last_response.headers['x-cache']).must_equal 'MISS'
+      _(last_response.headers['Access-Control-Allow-Origin']).must_equal 'http://localhost:3000'
+
+      preflight_as 'http://allyourdataarebelongtous.com'
+      _(last_response.headers['x-cache']).must_equal 'HIT'
+      _(last_response.headers['Access-Control-Allow-Origin']).must_be_nil
+    end
+
+    it 'leaves responses for paths without CORS rules alone' do
+      get '/internal'
+      _(last_response.headers['Vary']).must_equal 'Accept-Language, Accept-Encoding'
+      _(last_response.headers['Access-Control-Allow-Origin']).must_be_nil
+    end
+
+    it 'keeps the application language and encoding variance' do
+      get_as 'http://localhost:3000', '/resource', 'Accept-Language' => 'en', 'Accept-Encoding' => 'gzip'
+      vary = last_response.headers['Vary']
+      _(vary).must_include 'Accept-Language'
+      _(vary).must_include 'Accept-Encoding'
+      _(vary).must_include 'Origin'
+      english = last_response.body
+
+      get_as 'http://localhost:3000', '/resource', 'Accept-Language' => 'fr', 'Accept-Encoding' => 'gzip'
+      _(last_response.headers['x-cache']).must_equal 'MISS'
+      _(last_response.headers['Access-Control-Allow-Origin']).must_equal 'http://localhost:3000'
+      _(last_response.body).wont_equal english
+      _(last_response.body).must_include 'lang=fr'
+    end
+
+    it 'keeps repeated field names out of the merged Vary header' do
+      get_as 'http://localhost:3000'
+      fields = last_response.headers['Vary'].split(/,\s*/)
+      _(fields).must_equal fields.uniq
+      _(fields.count { |f| f.casecmp?('Origin') }).must_equal 1
+    end
+
+    it 'merges Vary into application rejections on CORS paths' do
+      get_as 'http://localhost:3000', '/forbidden'
+      _(last_response.status).must_equal 403
+      _(last_response.headers['Vary']).must_include 'Origin'
+      _(last_response.headers['Vary']).must_include 'Accept-Language'
+
+      get_as 'http://127.0.0.1:3000', '/forbidden'
+      _(last_response.status).must_equal 403
+      _(last_response.headers['x-cache']).must_equal 'MISS'
+      _(last_response.headers['Access-Control-Allow-Origin']).must_equal 'http://127.0.0.1:3000'
+      _(last_response.body).must_include 'origin=http://127.0.0.1:3000'
     end
   end
 
