@@ -817,19 +817,15 @@ response.format                                    # => :custom
 When the work to be done by the server takes time, it may be a good idea to stream your response. Here's an example of a streamed CSV.
 
 ```ruby
-configuration = Hanami::Action::Configuration.new do |config|
-  config.format csv: 'text/csv'
-end
-
 class Csv < Hanami::Action
   def handle(*, response)
     response.format = :csv
-    response.body = Enumerator.new do |yielder|
-      yielder << csv_header
+    response.stream do |out|
+      out << csv_header
 
       # Expensive operation is streamed as each line becomes available
       csv_body.each_line do |line|
-        yielder << line
+        out << line
       end
     end
   end
@@ -839,6 +835,55 @@ end
 Note:
 * In development, Hanami' code reloading needs to be disabled for streaming to work. This is because `Shotgun` interferes with the streaming action. You can disable it like this `hanami server --code-reloading=false`
 * Streaming does not work with WEBrick as it buffers its response. We recommend using `puma`, though you may find success with other servers
+
+### Authorizing a Streamed Response
+
+A streamed response sends its status and headers before the first chunk is built. The approval
+that let the action run cannot be assumed to hold for every later chunk, so give the stream a
+`Stream::Grant` to check before each chunk:
+
+```ruby
+class Download < Hanami::Action
+  def handle(request, response)
+    grant = Stream::Grant.new(
+      id: "export-42",
+      abort_reason: "download access was revoked"
+    ) { DownloadPolicy.allowed?(request.params[:id]) }
+
+    response.stream(rows_for(request.params[:id]), grant: grant)
+  end
+end
+```
+
+When the grant stops authorizing the stream, the stream stops before the next chunk is read from
+its source, closes the source, and raises `Hanami::Action::StreamAbortedError`. Because the headers
+have already been sent, the response cannot become a 500. The error reports why the stream stopped
+and how many chunks the client received. `Stream#trailers` gives the same facts as response
+trailers; the response declares those fields with a `Trailer` header, so a trailer-capable server
+can forward them. A granted stream has no `Content-Length`, since chunked transfer encoding is what
+carries trailers.
+
+A grant belongs to a single stream. It cannot be carried over to a later task, including a
+continuation; reusing it raises `Hanami::Action::GrantReusedError`. To carry on after an abort, the
+business makes a fresh grant and passes it to `Stream#continue` from its own entry:
+
+```ruby
+class Resume < Hanami::Action
+  def handle(request, response)
+    aborted = DownloadStreams.fetch(request.params[:id])
+
+    response.status = 206
+    response.body = aborted.continue(
+      grant: Stream::Grant.new(id: "export-42-resume") { DownloadPolicy.allowed?(request.params[:id]) },
+      chunks: remaining_rows_for(request.params[:id])
+    )
+  end
+end
+```
+
+See `script/stream_authorization_demo.rb` for a runnable example that prints the raw response
+headers, the chunks actually enumerated, and the source closure for both a complete stream and one
+whose grant is withdrawn after the first chunk.
 
 ### No rendering, please
 

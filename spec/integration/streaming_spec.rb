@@ -8,6 +8,54 @@ RSpec.describe "Streaming a response body" do
       .call(Rack::MockRequest.env_for(path, **options))
   end
 
+  # Reads a Rack body, returning the chunks the client received and the error, if any, the server
+  # would see after the headers were sent.
+  def read_body(body, after_chunk: nil)
+    chunks = []
+    error = nil
+
+    begin
+      body.each do |chunk|
+        chunks << chunk
+        after_chunk&.call(chunks)
+      end
+    rescue Hanami::Action::StreamAbortedError => exception
+      error = exception
+    ensure
+      body.close
+    end
+
+    [chunks, error]
+  end
+
+  # The stream behind a Rack body. `Rack::Lint` wraps the body to check it, so the stream is
+  # captured as the action creates it.
+  let(:streams) { [] }
+
+  # A stream source that records what was actually read from it, and when it was closed.
+  let(:tracking_source_class) {
+    Class.new {
+      attr_reader :read, :close_count
+
+      def initialize(chunks)
+        @chunks = chunks
+        @read = []
+        @close_count = 0
+      end
+
+      def each
+        @chunks.each do |chunk|
+          @read << chunk
+          yield chunk
+        end
+      end
+
+      def close
+        @close_count += 1
+      end
+    }
+  }
+
   describe "an action that streams from a block" do
     let(:action) {
       Class.new(Hanami::Action) do
@@ -173,6 +221,185 @@ RSpec.describe "Streaming a response body" do
       response = action.new.call(Rack::MockRequest.env_for("/"))
 
       expect(response.body).to be_a Hanami::Action::Stream
+    end
+  end
+
+  describe "a stream authorized chunk by chunk" do
+    let(:chunks) { ["row 0\n", "row 1\n", "row 2\n"] }
+
+    let(:source) { tracking_source_class.new(chunks) }
+
+    # The approval starts active. The spec withdraws it between chunks, the way a business does
+    # when access is revoked while a download is in flight.
+    let(:approval) { {allowed: true} }
+
+    let(:grant) {
+      Hanami::Action::Stream::Grant.new(
+        id: "export-42",
+        abort_reason: "download access was revoked"
+      ) { approval[:allowed] }
+    }
+
+    # The stream the action made, kept so the spec can inspect it after `Rack::Lint` wraps the
+    # response body.
+    let(:created) { [] }
+
+    let(:action) {
+      the_source = source
+      the_grant = grant
+      made = created
+
+      Class.new(Hanami::Action) do
+        define_method(:handle) do |*, response|
+          response.headers["x-download-id"] = "42"
+          made << response.stream(the_source, grant: the_grant)
+        end
+      end
+    }
+
+    def withdraw_after_first_chunk(approval)
+      ->(delivered) { approval[:allowed] = false }
+    end
+
+    it "sends every chunk when the approval holds, with the original response headers" do
+      status, headers, body = rack_response(action)
+
+      delivered = []
+      body.each { |chunk| delivered << chunk }
+      body.close
+
+      expect(status).to be 200
+      expect(headers).to include(
+        "content-type" => "application/octet-stream; charset=utf-8",
+        "x-download-id" => "42"
+      )
+      expect(headers).not_to have_key("content-length")
+      # The trailer fields are announced up front, before it is known whether the stream will
+      # abort. A complete stream simply sends no trailers.
+      expect(headers["trailer"]).to eq "x-stream-aborted, x-stream-abort-reason, x-stream-chunks-sent"
+      expect(delivered).to eq chunks
+      expect(created.last.chunks_sent).to eq chunks.size
+      expect(created.last).not_to be_aborted
+      expect(created.last.trailers).to eq({})
+      expect(source.read).to eq chunks
+      expect(source.close_count).to eq 1
+    end
+
+    it "aborts after the first chunk when the approval is withdrawn, and closes the source" do
+      status, headers, body = rack_response(action)
+
+      delivered = []
+      error = nil
+      begin
+        body.each do |chunk|
+          delivered << chunk
+          # The business withdraws access after the client receives the first chunk.
+          withdraw_after_first_chunk(approval).call(delivered)
+        end
+      rescue Hanami::Action::StreamAbortedError => exception
+        error = exception
+      ensure
+        body.close
+      end
+
+      expect(status).to be 200
+      expect(headers).to include(
+        "x-download-id" => "42",
+        # The response declares the fields that explain an abort, so a trailer-capable server can
+        # forward them after the last chunk.
+        "trailer" => "x-stream-aborted, x-stream-abort-reason, x-stream-chunks-sent"
+      )
+      expect(headers).not_to have_key("content-length")
+
+      # Exactly the first chunk reached the client; the second was never handed to the server.
+      expect(delivered).to eq ["row 0\n"]
+      expect(error).to have_attributes(
+        reason: "download access was revoked",
+        chunks_sent: 1,
+        grant_id: "export-42"
+      )
+
+      # The source was read no further than the withdrawn chunk, and is closed.
+      expect(source.read).to eq ["row 0\n"]
+      expect(source.close_count).to eq 1
+      expect(created.last).to be_aborted
+      expect(created.last).to be_closed
+    end
+
+    it "reports the abort in trailers, for a server that can forward them" do
+      _status, _headers, body = rack_response(action)
+
+      begin
+        body.each do |chunk|
+          withdraw_after_first_chunk(approval).call([chunk])
+        end
+      rescue Hanami::Action::StreamAbortedError
+        # expected
+      ensure
+        body.close
+      end
+
+      expect(created.last.trailers).to eq(
+        "x-stream-aborted" => "true",
+        "x-stream-abort-reason" => "download access was revoked",
+        "x-stream-chunks-sent" => "1"
+      )
+    end
+
+    it "does not let a continuation use the grant that stopped authorizing the stream" do
+      _status, _headers, body = rack_response(action)
+      aborted = nil
+
+      begin
+        body.each { |chunk| aborted = chunk; withdraw_after_first_chunk(approval).call([chunk]) }
+      rescue Hanami::Action::StreamAbortedError
+        # expected
+      ensure
+        body.close
+      end
+
+      expect(aborted).to eq "row 0\n"
+      expect {
+        created.last.continue(grant: grant, chunks: ["row 1\n", "row 2\n"])
+      }.to raise_error(Hanami::Action::GrantReusedError)
+    end
+
+    it "declares no content-length, so the abort trailers can follow the chunks" do
+      _status, headers, body = rack_response(action)
+
+      expect(headers).not_to have_key("content-length")
+      expect(headers["trailer"]).to eq "x-stream-aborted, x-stream-abort-reason, x-stream-chunks-sent"
+      body.close
+    end
+
+    it "resumes the remaining chunks through an independent entry with a fresh grant" do
+      _status, _headers, body = rack_response(action)
+
+      delivered = []
+      begin
+        body.each do |chunk|
+          delivered << chunk
+          withdraw_after_first_chunk(approval).call(delivered)
+        end
+      rescue Hanami::Action::StreamAbortedError
+        # expected
+      ensure
+        body.close
+      end
+
+      remaining = ["row 1\n", "row 2\n"]
+      continuation = created.last.continue(
+        grant: Hanami::Action::Stream::Grant.new(id: "export-42-resume") { true },
+        chunks: remaining
+      )
+
+      resumed = []
+      continuation.each { |chunk| resumed << chunk }
+
+      expect(delivered).to eq ["row 0\n"]
+      expect(resumed).to eq remaining
+      expect(continuation.chunks_sent).to eq 2
+      expect(continuation).not_to be_aborted
     end
   end
 end

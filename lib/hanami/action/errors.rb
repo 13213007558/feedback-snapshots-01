@@ -173,5 +173,75 @@ module Hanami
     # @since 3.1.0
     class StreamError < Error
     end
+
+    # Error raised when a stream stops because the grant that authorized it is no longer active.
+    #
+    # The grant is checked before every chunk, after the response headers have been sent. The error
+    # reports why the stream stopped and how many chunks the client received before that, so the
+    # partial result is never mistaken for a complete one.
+    #
+    # @see Hanami::Action::Stream::Grant
+    # @see Hanami::Action::Stream#abort_reason
+    #
+    # @api public
+    # @since 3.1.0
+    class StreamAbortedError < StreamError
+      # The reason the grant stopped authorizing the stream.
+      #
+      # @return [String]
+      #
+      # @api public
+      # @since 3.1.0
+      attr_reader :reason
+
+      # The number of chunks delivered to the client before the stream stopped.
+      #
+      # @return [Integer]
+      #
+      # @api public
+      # @since 3.1.0
+      attr_reader :chunks_sent
+
+      # The identifier of the grant that stopped authorizing the stream.
+      #
+      # @return [String, nil]
+      #
+      # @api public
+      # @since 3.1.0
+      attr_reader :grant_id
+
+      # @api private
+      # @since 3.1.0
+      def initialize(reason:, chunks_sent:, grant_id: nil)
+        @reason = reason.to_s
+        @chunks_sent = chunks_sent
+        @grant_id = grant_id
+
+        super("Stream aborted after #{chunks_sent} chunk(s): #{@reason}")
+      end
+    end
+
+    # Error raised when a grant is offered to more than one stream.
+    #
+    # An approval belongs to a single task. It cannot be carried over to a later stream, including
+    # a continuation. Create a fresh grant for each stream.
+    #
+    # @see Hanami::Action::Stream::Grant
+    # @see Hanami::Action::Stream#continue
+    #
+    # @api public
+    # @since 3.1.0
+    class GrantReusedError < Error
+      # @api private
+      # @since 3.1.0
+      def initialize(grant_id)
+        super(<<~TEXT)
+          Grant `#{grant_id}' has already been used for a stream.
+
+          An approval belongs to a single task. Create a fresh grant for each stream, including a
+          continuation, and keep it where the business can revoke it.
+        TEXT
+      end
+    end
   end
 end

@@ -94,6 +94,8 @@ module Hanami
 
         case body
         when nil, EMPTY_BODY
+          # A replaced stream never sends trailers, so drop the declaration that described it.
+          _clear_abort_trailers
           @length = 0
           @buffered = true
           @body = EMPTY_BODY
@@ -109,6 +111,11 @@ module Hanami
           # {#_send_file} merges in. It describes that body, not this stream.
           headers.delete(Action::CONTENT_LENGTH)
 
+          # A granted stream can abort after the headers are sent. Declare the trailer fields that
+          # explain the abort, so a trailer-capable server can forward them. Chunked transfer
+          # encoding is what carries trailers, so a granted stream has no content-length.
+          _declare_abort_trailers if body.grant
+
           # Rack 2 sets the content-length header as a body is written, rather than at `finish`, so
           # set it here. Rack 3 sets it from `@length` in `finish`, so this can go when we drop Rack
           # 2 support.
@@ -118,6 +125,7 @@ module Hanami
           #
           # `Rack::Files` sets its own content-length header, which {#_send_file} merges into the
           # response. Leaving the length nil here keeps that header.
+          _clear_abort_trailers
           @length = nil
           @buffered = false
           @body = Stream.new(body)
@@ -126,6 +134,8 @@ module Hanami
           # body. Use `Stream` instead.
           raise InvalidBodyError.new(body) if body.respond_to?(:each)
 
+          # A replaced stream never sends trailers, so drop the declaration that described it.
+          _clear_abort_trailers
           @length = 0
           @buffered = true
           @body = []
@@ -154,6 +164,11 @@ module Hanami
       # Give either an enumerable of String chunks or a block, but not both. A block receives a
       # writer, which sends a chunk with `#<<` or `#write`.
       #
+      # Give a {Stream::Grant} to check an approval before each chunk. The headers are already sent
+      # when the stream is read, so a grant that stops authorizing the stream aborts it with
+      # {StreamAbortedError}, reporting why and how many chunks the client received. Create a fresh
+      # grant for any continuation; see {Stream#continue}.
+      #
       # This assigns a {Stream} to {#body=}.
       #
       # @example Streaming from a block
@@ -161,23 +176,28 @@ module Hanami
       #     records.each_slice(500) { |batch| out << serialize(batch) }
       #   end
       #
-      # @example Streaming from an enumerable
-      #   response.stream(records.lazy.map { |record| serialize(record) })
+      # @example Streaming with a grant checked before each chunk
+      #   grant = Stream::Grant.new(id: "export-42") { policy.download_allowed? }
+      #   response.stream(records.lazy.map { |record| serialize(record) }, grant: grant)
       #
       # @param chunks [#each, nil] an enumerable of String chunks
       # @param length [Integer, nil] the length of the response in bytes, if known
+      # @param grant [Stream::Grant, nil] the approval to check before each chunk
       # @yieldparam out [Stream::Writer] the stream writer
       #
       # @return [Stream] the stream
       #
       # @raise [ArgumentError] if given both an enumerable and a block, or neither
+      # @raise [ArgumentError] if given a length together with a grant
+      # @raise [Hanami::Action::GrantReusedError] if the grant is already used by another stream
       #
       # @see Stream
+      # @see Stream::Grant
       #
       # @since 3.1.0
       # @api public
-      def stream(chunks = nil, length: nil, &block)
-        self.body = Stream.new(chunks, length:, &block)
+      def stream(chunks = nil, length: nil, grant: nil, &block)
+        self.body = Stream.new(chunks, length:, grant:, &block)
       end
 
       # Sets the response status.
@@ -558,6 +578,33 @@ module Hanami
       # @api private
       def head?
         env[Action::REQUEST_METHOD] == Action::HEAD
+      end
+
+      # Adds the abort trailer fields to any the app already declared.
+      #
+      # @since 3.1.0
+      # @api private
+      def _declare_abort_trailers
+        declared = headers[Action::TRAILER].to_s.split(",").map(&:strip).reject(&:empty?)
+        headers[Action::TRAILER] = (declared | Stream::ABORT_TRAILERS).join(", ")
+      end
+
+      # Removes the abort trailer fields, keeping any the app declared itself.
+      #
+      # @since 3.1.0
+      # @api private
+      def _clear_abort_trailers
+        return unless headers[Action::TRAILER]
+
+        remaining = headers[Action::TRAILER].split(",").map(&:strip).reject { |field|
+          Stream::ABORT_TRAILERS.include?(field)
+        }
+
+        if remaining.empty?
+          headers.delete(Action::TRAILER)
+        else
+          headers[Action::TRAILER] = remaining.join(", ")
+        end
       end
 
       # @since 2.0.0

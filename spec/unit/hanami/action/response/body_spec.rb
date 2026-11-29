@@ -164,6 +164,76 @@ RSpec.describe Hanami::Action::Response do
       expect(response.to_a[1]).to include(rack_header("Content-Length") => "2")
     end
 
+    it "passes on a grant" do
+      grant = Hanami::Action::Stream::Grant.new { true }
+
+      stream = response.stream(%w[a b], grant:)
+
+      expect(stream.grant).to be grant
+      expect(grant).to be_used
+    end
+
+    it "raises when the grant is already used" do
+      grant = Hanami::Action::Stream::Grant.new { true }
+      response.stream(%w[a], grant:)
+
+      expect { response.stream(%w[b], grant:) }.to raise_error(Hanami::Action::GrantReusedError)
+    end
+
+    it "declares the trailer fields that explain an abort" do
+      response.stream(%w[a], grant: Hanami::Action::Stream::Grant.new { true })
+
+      expect(response.to_a[1]).to include(
+        rack_header("Trailer") => "x-stream-aborted, x-stream-abort-reason, x-stream-chunks-sent"
+      )
+    end
+
+    it "refuses a length for a granted stream, which may abort" do
+      expect {
+        response.stream(%w[a], length: 1, grant: Hanami::Action::Stream::Grant.new { true })
+      }.to raise_error(ArgumentError, /cannot promise a length/)
+    end
+
+    it "does not declare trailers when no grant is given" do
+      response.stream(%w[a])
+
+      expect(response.to_a[1]).not_to have_key(rack_header("Trailer"))
+    end
+
+    it "declares trailers for a granted stream assigned directly to the body" do
+      response.body = Hanami::Action::Stream.new(%w[a], grant: Hanami::Action::Stream::Grant.new { true })
+
+      expect(response.to_a[1]).to include(
+        rack_header("Trailer") => "x-stream-aborted, x-stream-abort-reason, x-stream-chunks-sent"
+      )
+    end
+
+    it "drops the trailer declaration when the stream is replaced" do
+      response.stream(%w[a], grant: Hanami::Action::Stream::Grant.new { true })
+      response.body = "complete"
+
+      expect(response.to_a[1]).not_to have_key(rack_header("Trailer"))
+    end
+
+    it "keeps trailer fields the app declared itself" do
+      response.headers[rack_header("Trailer")] = "x-app-checksum"
+
+      response.stream(%w[a], grant: Hanami::Action::Stream::Grant.new { true })
+      response.body = "complete"
+
+      expect(response.to_a[1]).to include(rack_header("Trailer") => "x-app-checksum")
+    end
+
+    it "adds the abort fields to trailer fields the app declared itself" do
+      response.headers[rack_header("Trailer")] = "x-app-checksum"
+
+      response.stream(%w[a], grant: Hanami::Action::Stream::Grant.new { true })
+
+      expect(response.to_a[1]).to include(
+        rack_header("Trailer") => "x-app-checksum, x-stream-aborted, x-stream-abort-reason, x-stream-chunks-sent"
+      )
+    end
+
     it "raises when given both an enumerable and a block" do
       expect { response.stream(%w[a]) { |out| out << "b" } }.to raise_error(ArgumentError)
     end

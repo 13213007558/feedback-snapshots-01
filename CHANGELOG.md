@@ -12,6 +12,9 @@ and this project adheres to [Break Versioning](https://www.taoensso.com/break-ve
 - Support for callbacks using ordinary objects that respond to `call`; previously, only `#to_proc` objects were accepted. (@ziggythehamster in #528, via hanami/hanami-utils#420)
 - `Hanami::Action::Stream`, a lazy response body. Assign a stream to `Response#body=` to send a response in chunks instead of buffering it.
 - `Response#stream`, a convenience method for making a `Stream` and assigning it to the body: `response.stream { |out| out << chunk }`. Give it an enumerable of String chunks or a block, just like `Stream` itself.
+- `Hanami::Action::Stream::Grant`, a per-stream approval checked before each chunk. Because the headers are sent before the body is read, an approval valid during the action cannot be assumed to hold for later chunks. Give the grant to `Response#stream(chunks, grant:)` or `Stream.new(..., grant:)`.
+- `Hanami::Action::StreamAbortedError`, raised when a grant stops authorizing a stream. It reports the reason, the grant id, and the number of chunks the client received. The stream closes its source before raising, and `Stream#trailers` provides the same facts as response trailers.
+- `Hanami::Action::Stream#continue`, an explicit entry for carrying on after an abort. It requires a fresh grant, so the grant that stopped authorizing the first stream cannot be reused, and raises `Hanami::Action::GrantReusedError` if it is. A grant belongs to a single stream.
 
 ### Changed
 

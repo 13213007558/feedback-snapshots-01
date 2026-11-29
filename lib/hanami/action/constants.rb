@@ -144,6 +144,12 @@ module Hanami
     # @api private
     CACHE_CONTROL = ::Rack::CACHE_CONTROL
 
+    # The HTTP header for Trailer, which names the fields sent after a chunked response body.
+    #
+    # @since 3.1.0
+    # @api private
+    TRAILER = defined?(::Rack::Headers) ? "trailer" : "Trailer"
+
     # @since 2.0.0
     # @api private
     IF_NONE_MATCH = "HTTP_IF_NONE_MATCH"
