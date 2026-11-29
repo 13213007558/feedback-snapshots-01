@@ -36,6 +36,168 @@ class WEBrick::TestFileHandler < Test::Unit::TestCase
     return StringIO.new(msg)
   end
 
+  def make_request(method, path = "/", headers = {})
+    lines = ["#{method} #{path} HTTP/1.1", "Host: example.test"]
+    headers.each {|name, value| lines << "#{name}: #{value}" }
+    msg = lines.join("\r\n") << "\r\n\r\n"
+    req = WEBrick::HTTPRequest.new(WEBrick::Config::HTTP)
+    req.parse(StringIO.new(msg))
+    req
+  end
+
+  def serve_in_process(server, method, path, headers = {})
+    req = make_request(method, path, headers)
+    res = WEBrick::HTTPResponse.new(server.config)
+    res.request_method = req.request_method
+    res.request_uri = req.request_uri
+    res.request_http_version = req.http_version
+    res.keep_alive = false
+    begin
+      server.service(req, res)
+    rescue WEBrick::HTTPStatus::Error => ex
+      res.set_error(ex)
+    rescue WEBrick::HTTPStatus::Status => ex
+      res.status = ex.code
+    end
+    res.setup_header
+    [res, get_res_body(res)]
+  end
+
+  def test_access_policy_consistent_for_head_range_and_conditionals
+    Dir.mktmpdir do |dir|
+      File.binwrite(File.join(dir, "public.txt"), "P" * 50)
+      File.binwrite(File.join(dir, "restricted.txt"), "R" * 50)
+
+      allowed = true
+      policy = lambda {|req, res| allowed }
+      logger = WEBrick::Log.new(TestWEBrick::NullWriter, WEBrick::BasicLog::WARN)
+      server = WEBrick::HTTPServer.new(
+        :Port => 0, :DoNotListen => true, :Logger => logger, :AccessLog => []
+      )
+      begin
+        server.mount("/public", WEBrick::HTTPServlet::FileHandler, dir)
+        server.mount("/restricted", WEBrick::HTTPServlet::FileHandler, dir,
+                     :AccessPolicy => policy)
+
+        res, body = serve_in_process(server, "GET", "/restricted/restricted.txt")
+        assert_equal("200", res.status.to_s)
+        assert_equal("bytes", res["accept-ranges"])
+        assert_equal(50, body.bytesize)
+        etag = res["etag"]
+        last_modified = res["last-modified"]
+        assert_not_nil(etag)
+        assert_not_nil(last_modified)
+
+        res, body = serve_in_process(server, "GET", "/restricted/restricted.txt",
+                                     "Range" => "bytes=10-19")
+        assert_equal("206", res.status.to_s)
+        assert_equal("bytes 10-19/50", res["content-range"])
+        assert_equal("R" * 10, body)
+
+        res, body = serve_in_process(server, "HEAD", "/restricted/restricted.txt",
+                                     "Range" => "bytes=10-19")
+        assert_equal("206", res.status.to_s)
+        assert_equal("bytes 10-19/50", res["content-range"])
+        assert_equal("10", res["content-length"])
+        assert_equal("", body)
+
+        res, body = serve_in_process(server, "GET", "/restricted/restricted.txt",
+                                     "If-None-Match" => etag)
+        assert_equal("304", res.status.to_s)
+        assert_equal("", body)
+        assert_equal(etag, res["etag"])
+
+        res, body = serve_in_process(server, "HEAD", "/restricted/restricted.txt",
+                                     "If-Modified-Since" => last_modified)
+        assert_equal("304", res.status.to_s)
+        assert_equal("", body)
+
+        res, body = serve_in_process(server, "GET", "/restricted/restricted.txt",
+                                     "Range" => "bytes=0-9", "If-Range" => etag)
+        assert_equal("206", res.status.to_s)
+        assert_equal("R" * 10, body)
+
+        res, body = serve_in_process(server, "GET", "/restricted/restricted.txt",
+                                     "Range" => "bytes=0-9",
+                                     "If-Range" => '"stale-validator"')
+        assert_equal("200", res.status.to_s)
+        assert_equal("R" * 50, body)
+
+        allowed = false
+
+        res, body = serve_in_process(server, "GET", "/restricted/restricted.txt",
+                                     "If-None-Match" => etag,
+                                     "If-Modified-Since" => last_modified,
+                                     "If-Range" => etag,
+                                     "Range" => "bytes=0-9")
+        assert_equal("403", res.status.to_s)
+        assert_nil(res["etag"])
+        assert_nil(res["last-modified"])
+        assert_nil(res["content-range"])
+        assert_nil(res["accept-ranges"])
+        assert_equal("no-store", res["cache-control"])
+        assert_equal("no-cache", res["pragma"])
+        assert_equal('"cache"', res["clear-site-data"])
+        refute_match(/R{10}/, body)
+        refute_match(File.binread(File.join(dir, "restricted.txt")), body)
+
+        res, body = serve_in_process(server, "HEAD", "/restricted/restricted.txt",
+                                     "If-None-Match" => etag)
+        assert_equal("403", res.status.to_s)
+        assert_nil(res["etag"])
+        assert_equal("", body)
+
+        res, body = serve_in_process(server, "GET", "/public/public.txt",
+                                     "Range" => "bytes=0-9")
+        assert_equal("206", res.status.to_s)
+        assert_equal("P" * 10, body)
+        assert_nil(res["cache-control"])
+
+        res, body = serve_in_process(server, "GET", "/restricted/restricted.txt",
+                                     "Range" => "bytes=0-9",
+                                     "If-Range" => etag)
+        assert_equal("403", res.status.to_s)
+        refute_match(/R{10}/, body)
+        assert_equal("no-store", res["cache-control"])
+      ensure
+        server.shutdown
+      end
+    end
+  end
+
+  def test_access_policy_denies_before_default_file_handler_metadata
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, "secret.txt")
+      File.binwrite(path, "secret")
+      req = make_request("GET")
+      res = WEBrick::HTTPResponse.new(WEBrick::Config::HTTP)
+      handler = WEBrick::HTTPServlet::DefaultFileHandler.new(
+        WEBrick::Config::HTTP, path, :AccessPolicy => lambda {|rq, rs| false }
+      )
+      ex = assert_raise(WEBrick::HTTPStatus::Forbidden) { handler.do_GET(req, res) }
+      refute_match(Regexp.escape(path), ex.message)
+      assert_nil(res["etag"])
+      assert_equal("no-store", res["cache-control"])
+    end
+  end
+
+  def test_access_policy_errors_are_not_reported_as_forbidden
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, "secret.txt")
+      File.binwrite(path, "secret")
+      req = make_request("GET")
+      res = WEBrick::HTTPResponse.new(WEBrick::Config::HTTP)
+      handler = WEBrick::HTTPServlet::DefaultFileHandler.new(
+        WEBrick::Config::HTTP, path,
+        :AccessPolicy => lambda {|rq, rs| raise "policy failure" }
+      )
+      ex = assert_raise(RuntimeError) { handler.do_GET(req, res) }
+      assert_equal("policy failure", ex.message)
+      assert_nil(res["etag"])
+      assert_nil(res["cache-control"])
+    end
+  end
+
   def make_range_response(file, range_spec)
     req = WEBrick::HTTPRequest.new(WEBrick::Config::HTTP)
     req.parse(make_range_request(range_spec))

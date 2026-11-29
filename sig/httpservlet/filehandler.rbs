@@ -1,13 +1,31 @@
 module WEBrick
   module HTTPServlet
+    module FileAccessPolicy
+      @access_policy: untyped
+
+      private
+
+      def authorize_file_access: (HTTPRequest req, HTTPResponse res) -> void
+      def deny_file_access: (HTTPRequest req, HTTPResponse res) -> void
+      def append_vary: (HTTPResponse res, String value) -> void
+    end
+
     class DefaultFileHandler < AbstractServlet
+      include FileAccessPolicy
+
       @local_path: String
 
-      def initialize: (HTTPServer server, String local_path) -> void
+      def initialize: (HTTPServer server, String local_path, ?Hash[Symbol, untyped] options) -> void
 
       def do_GET: (HTTPRequest req, HTTPResponse res) -> void
 
       def not_modified?: (HTTPRequest req, HTTPResponse res, Time mtime, String etag) -> bool
+
+      def if_range_satisfied?: (HTTPRequest req, HTTPResponse res, Time mtime, String etag) -> bool
+
+      def etag_matches?: (String header, String etag, ?weak: bool, ?star: bool) -> bool
+
+      def etag_token: (String token) -> [String, bool]
 
       # returns a lambda for webrick/httpresponse.rb send_body_proc
       def multipart_body: (File body, Array[[Numeric, Numeric]] parts, String boundary, String mtype, Integer filesize) -> HTTPResponse::_CallableBody
@@ -18,6 +36,8 @@ module WEBrick
     end
 
     class FileHandler < AbstractServlet
+      include FileAccessPolicy
+
       @config: AbstractServlet::_Config
 
       @logger: Log

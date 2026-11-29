@@ -18,6 +18,50 @@ require_relative '../httpstatus'
 module WEBrick
   module HTTPServlet
 
+    # Shared access-policy checks for file handlers.  The policy is evaluated
+    # after the target path has been resolved but before file metadata,
+    # validators, or ranges are inspected.  A denied request is therefore a
+    # plain 403: it never returns 304 or 206 based on a cached validator.
+    module FileAccessPolicy # :nodoc:
+      private
+
+      def authorize_file_access(req, res)
+        return if req.attributes[:file_access_authorized]
+        return unless @access_policy
+
+        allowed = @access_policy.call(req, res)
+        unless allowed == true || allowed == :allow || allowed == :public
+          raise HTTPStatus::Forbidden
+        end
+
+        req.attributes[:file_access_authorized] = true
+        unless allowed == :public
+          append_vary(res, "Authorization") if req['authorization']
+          res['cache-control'] ||= 'private, no-cache'
+        end
+      rescue HTTPStatus::ClientError
+        deny_file_access(req, res)
+        raise
+      end
+
+      def deny_file_access(req, res)
+        %w[etag last-modified content-range accept-ranges].each do |field|
+          res.header.delete(field)
+        end
+        res['cache-control'] = 'no-store'
+        res['pragma'] = 'no-cache'
+        if req['if-none-match'] || req['if-modified-since'] || req['if-range']
+          res['clear-site-data'] = '"cache"'
+        end
+      end
+
+      def append_vary(res, value)
+        values = (res['vary'] || '').split(/\s*,\s*/).reject(&:empty?)
+        values << value unless values.any? { |v| v.casecmp?(value) }
+        res['vary'] = values.join(', ')
+      end
+    end
+
     ##
     # Servlet for serving a single file.  You probably want to use the
     # FileHandler servlet instead as it handles directories and fancy indexes.
@@ -30,62 +74,96 @@ module WEBrick
     # This servlet handles If-Modified-Since and Range requests.
 
     class DefaultFileHandler < AbstractServlet
+      include FileAccessPolicy
 
       ##
       # Creates a DefaultFileHandler instance for the file at +local_path+.
+      #
+      # +options+ may contain an +:AccessPolicy+ callable.  It is called
+      # with the request and response before any conditional or range
+      # handling.  Return +true+ (or +:allow+) to serve the file, +:public+
+      # to serve it without private cache headers, or any other value to
+      # deny access.
 
-      def initialize(server, local_path)
+      def initialize(server, local_path, options = {})
         super(server, local_path)
         @local_path = local_path
+        @access_policy = options[:AccessPolicy]
       end
 
       # :stopdoc:
 
       def do_GET(req, res)
+        res.filename ||= @local_path
+        authorize_file_access(req, res)
+
         st = File::stat(@local_path)
         mtime = st.mtime
         res['etag'] = sprintf("%x-%x-%x", st.ino, st.size, st.mtime.to_i)
+        res['last-modified'] = mtime.httpdate
+        res['accept-ranges'] = 'bytes'
 
         if not_modified?(req, res, mtime, res['etag'])
           res.body = ''
           raise HTTPStatus::NotModified
-        elsif req['range']
+        elsif req['range'] && if_range_satisfied?(req, res, mtime, res['etag'])
           make_partial_content(req, res, @local_path, st.size)
           raise HTTPStatus::PartialContent
         else
           mtype = HTTPUtils::mime_type(@local_path, @config[:MimeTypes])
           res['content-type'] = mtype
           res['content-length'] = st.size.to_s
-          res['last-modified'] = mtime.httpdate
           res.body = File.open(@local_path, "rb")
         end
       end
 
       def not_modified?(req, res, mtime, etag)
-        if ir = req['if-range']
+        if inm = req['if-none-match']
+          return etag_matches?(inm, etag)
+        end
+
+        if ims = req['if-modified-since']
           begin
-            if Time.httpdate(ir) >= mtime
-              return true
-            end
-          rescue
-            if HTTPUtils::split_header_value(ir).member?(res['etag'])
-              return true
-            end
+            return Time.httpdate(ims).to_i >= mtime.to_i
+          rescue ArgumentError
+            return false
           end
-        end
-
-        if (ims = req['if-modified-since']) && Time.parse(ims) >= mtime
-          return true
-        end
-
-        if (inm = req['if-none-match']) &&
-           HTTPUtils::split_header_value(inm).member?(res['etag'])
-          return true
         end
 
         return false
       end
 
+      def if_range_satisfied?(req, res, mtime, etag)
+        ir = req['if-range']
+        return true unless ir
+
+        begin
+          Time.httpdate(ir).to_i >= mtime.to_i
+        rescue ArgumentError
+          etag_matches?(ir, etag, weak: false, star: false)
+        end
+      end
+
+      def etag_matches?(header, etag, weak: true, star: true)
+        tokens = HTTPUtils::split_header_value(header)
+        return true if star && tokens.include?("*")
+
+        expected, = etag_token(etag)
+        tokens.any? do |token|
+          value, token_weak = etag_token(token)
+          value == expected && (weak || !token_weak)
+        end
+      end
+
+      def etag_token(token)
+        value = token.strip
+        weak = value.start_with?("W/")
+        value = value[2..-1] if weak
+        if value.length >= 2 && value.start_with?('"') && value.end_with?('"')
+          value = value[1..-2]
+        end
+        [value, weak]
+      end
       # returns a lambda for webrick/httpresponse.rb send_body_proc
       def multipart_body(body, parts, boundary, mtype, filesize)
         lambda do |socket|
@@ -157,6 +235,7 @@ module WEBrick
         return -1, -1 if first < 0 || first >= filesize
         last = range.last < 0 ? filesize + range.last : range.last
         last = filesize - 1 if last >= filesize
+        return -1, -1 if last < first
         return first, last
       end
 
@@ -173,6 +252,8 @@ module WEBrick
     #                '/path/to/assets')
 
     class FileHandler < AbstractServlet
+      include FileAccessPolicy
+
       HandlerTable = Hash.new # :nodoc:
 
       ##
@@ -208,6 +289,7 @@ module WEBrick
           options = { :FancyIndexing => options }
         end
         @options = default.dup.update(options)
+        @access_policy = @options[:AccessPolicy]
       end
 
       # :stopdoc:
@@ -309,12 +391,14 @@ module WEBrick
       def exec_handler(req, res)
         raise HTTPStatus::NotFound, "'#{req.path}' not found." unless @root
         if set_filename(req, res)
+          authorize_file_access(req, res)
           handler = get_handler(req, res)
           call_callback(:HandlerCallback, req, res)
           h = handler.get_instance(@config, res.filename)
           h.service(req, res)
           return true
         end
+        authorize_file_access(req, res)
         call_callback(:HandlerCallback, req, res)
         return false
       end

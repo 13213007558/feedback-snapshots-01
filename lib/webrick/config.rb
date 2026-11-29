@@ -79,6 +79,14 @@ module WEBrick
     #
     # :AcceptableLanguages::
     #   Array of languages allowed for accept-language.  There is no default
+    # :AccessPolicy::
+    #   A callable receiving the request and response after the file path is
+    #   resolved.  It is evaluated before ETag/Last-Modified validators and
+    #   Range handling, so HEAD, conditional and range requests all use the
+    #   same decision.  Return true to serve the file; return :public to serve
+    #   without marking the response private.  Any other value denies the
+    #   request with 403.  Denied responses carry Cache-Control: no-store and
+    #   do not expose validators or range metadata.
     # :DirectoryCallback::
     #   Allows preprocessing of directory requests.  There is no default
     #   callback.
@@ -106,7 +114,8 @@ module WEBrick
       :DirectoryCallback => nil,
       :FileCallback      => nil,
       :UserDir           => nil,  # e.g. "public_html"
-      :AcceptableLanguages => []  # ["en", "ja", ... ]
+      :AcceptableLanguages => [],  # ["en", "ja", ... ]
+      :AccessPolicy      => nil
     }
 
     ##
