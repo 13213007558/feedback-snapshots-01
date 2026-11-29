@@ -122,3 +122,23 @@ any data received on the stream should be passed to the ``connection``
 via the ``receive_bytes`` method and bytes returned from the
 ``connection.send`` method should be wrapped in a HTTP/2 data frame
 and sent.
+
+Limiting decompression
+~~~~~~~~~~~~~~~~~~~~~~
+
+A peer can send a small compressed payload that inflates to a very large
+message. Pass ``max_inbound_size`` to bound how many bytes
+``permessage-deflate`` will inflate for a connection; oversize messages are
+rejected with ``CloseReason.MESSAGE_TOO_BIG`` instead of being expanded:
+
+.. code-block:: python
+
+    extension = PerMessageDeflate(max_inbound_size=1024 * 1024)
+
+The current usage is available while messages are being received.
+``inbound_message_size`` counts the message in progress, while
+``inbound_window_size`` counts every inflated byte in the current
+decompression context. With context takeover the window counter accumulates
+across messages; with a ``no_context_takeover`` negotiation it restarts at
+zero for each message. ``inbound_limit_hit`` records the ``CloseReason`` once
+the ceiling has been exceeded.

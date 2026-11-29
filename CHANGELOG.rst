@@ -6,6 +6,12 @@ Release History
 
 - Require ``event_hint`` when constructing ``RemoteProtocolError``.
   This is an API-breaking change.
+- Add an optional ``max_inbound_size`` limit to ``PerMessageDeflate`` that
+  bounds inbound decompression, rejecting oversize messages with
+  ``CloseReason.MESSAGE_TOO_BIG``. Inflated usage is exposed through the
+  ``inbound_message_size``, ``inbound_window_size`` and ``inbound_limit_hit``
+  attributes, accounting correctly for both context-takeover and
+  no-context-takeover negotiation.
 
 1.3.2 (2025-11-20)
 ------------------

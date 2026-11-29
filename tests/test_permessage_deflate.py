@@ -501,3 +501,241 @@ class TestPerMessageDeflate:
     def test_repr(self, params: Params) -> None:
         ext = wpext.PerMessageDeflate(**params)
         self.compare_params_to_string(params, ext, repr(ext))
+
+
+# A short, normal piece of text produced by the local encoder. Its inflated
+# size (26 bytes) is what the decompression accounting must measure.
+SHORT_TEXT = "hello, permessage-deflate!"
+SHORT_BYTES = SHORT_TEXT.encode("utf-8")
+
+
+class TestPerMessageDeflateDecompressionLimit:
+    def _encode_frames(
+        self, payload: bytes, split: int | None, no_context_takeover: bool,
+    ) -> list[bytes]:
+        """Use the local outbound encoder to make real compressed frames."""
+        ext = wpext.PerMessageDeflate(
+            client_no_context_takeover=no_context_takeover,
+        )
+        ext._enabled = True
+        proto = fp.FrameProtocol(client=True, extensions=[ext])
+        if split is None:
+            return [
+                ext.frame_outbound(
+                    proto, fp.Opcode.TEXT, fp.RsvBits(False, False, False),
+                    payload, True,
+                )[1],
+            ]
+        _, first = ext.frame_outbound(
+            proto, fp.Opcode.TEXT, fp.RsvBits(False, False, False),
+            payload[:split], False,
+        )
+        _, second = ext.frame_outbound(
+            proto, fp.Opcode.CONTINUATION, fp.RsvBits(False, False, False),
+            payload[split:], True,
+        )
+        return [first, second]
+
+    def _decode(
+        self, ext: wpext.PerMessageDeflate, frames: list[bytes],
+    ) -> tuple[bytes, fp.CloseReason | None, str | None]:
+        """Drive inbound frames, returning delivered bytes and stop reason."""
+        proto = fp.FrameProtocol(client=False, extensions=[ext])
+        delivered = b""
+        stop_stage: str | None = None
+        reason: fp.CloseReason | None = None
+
+        header_result = ext.frame_inbound_header(
+            proto, fp.Opcode.TEXT, fp.RsvBits(True, False, False), len(frames[0]),
+        )
+        assert not isinstance(header_result, fp.CloseReason)
+
+        result = ext.frame_inbound_payload_data(proto, frames[0])
+        if isinstance(result, fp.CloseReason):
+            return delivered, result, "first_payload"
+        delivered += result
+
+        if len(frames) == 1:
+            complete = ext.frame_inbound_complete(proto, True)
+            if isinstance(complete, fp.CloseReason):
+                return delivered, complete, "complete"
+            return delivered + complete, None, stop_stage
+
+        middle = ext.frame_inbound_complete(proto, False)
+        assert middle is None
+        header_result = ext.frame_inbound_header(
+            proto,
+            fp.Opcode.CONTINUATION,
+            fp.RsvBits(False, False, False),
+            len(frames[1]),
+        )
+        assert not isinstance(header_result, fp.CloseReason)
+
+        result = ext.frame_inbound_payload_data(proto, frames[1])
+        if isinstance(result, fp.CloseReason):
+            return delivered, result, "second_payload"
+        delivered += result
+
+        complete = ext.frame_inbound_complete(proto, True)
+        if isinstance(complete, fp.CloseReason):
+            return delivered, complete, "complete"
+        return delivered + complete, None, stop_stage
+
+    def _make_decoder(
+        self, max_inbound_size: int | None, no_context_takeover: bool,
+    ) -> wpext.PerMessageDeflate:
+        # A server reading client frames keys its inbound reset off the
+        # client_* no-context-takeover negotiation.
+        ext = wpext.PerMessageDeflate(
+            client_no_context_takeover=no_context_takeover,
+            max_inbound_size=max_inbound_size,
+        )
+        ext._enabled = True
+        return ext
+
+    def test_default_is_unlimited(self) -> None:
+        ext = wpext.PerMessageDeflate()
+        assert ext.max_inbound_size is None
+        assert ext.inbound_message_size == 0
+        assert ext.inbound_window_size == 0
+        assert ext.inbound_limit_hit is None
+
+    def test_invalid_limit_rejected(self) -> None:
+        with pytest.raises(ValueError, match="max_inbound_size"):
+            wpext.PerMessageDeflate(max_inbound_size=-1)
+        ext = wpext.PerMessageDeflate()
+        with pytest.raises(ValueError, match="max_inbound_size"):
+            ext.max_inbound_size = -7
+
+    def test_limit_survives_repr(self) -> None:
+        ext = wpext.PerMessageDeflate(max_inbound_size=4096)
+        assert "max_inbound_size=4096" in repr(ext)
+        assert "max_inbound_size" not in repr(wpext.PerMessageDeflate())
+
+    @pytest.mark.parametrize("no_context_takeover", [False, True])
+    @pytest.mark.parametrize("split", [None, 5])
+    def test_short_text_accepted_under_limit(
+        self, no_context_takeover: bool, split: int | None,
+    ) -> None:
+        frames = self._encode_frames(SHORT_BYTES, split, no_context_takeover)
+        ext = self._make_decoder(4096, no_context_takeover)
+
+        delivered, reason, _ = self._decode(ext, frames)
+
+        assert reason is None
+        assert delivered == SHORT_BYTES
+        assert ext.inbound_limit_hit is None
+        assert ext.inbound_message_size == 0
+        if no_context_takeover:
+            # Independent per-message window is reset after each message.
+            assert ext.inbound_window_size == 0
+        else:
+            assert ext.inbound_window_size == len(SHORT_BYTES)
+
+    @pytest.mark.parametrize("split", [None, 5])
+    def test_exact_fit_is_allowed(self, split: int | None) -> None:
+        frames = self._encode_frames(SHORT_BYTES, split, False)
+        ext = self._make_decoder(len(SHORT_BYTES), False)
+
+        delivered, reason, _ = self._decode(ext, frames)
+
+        assert reason is None
+        assert delivered == SHORT_BYTES
+        assert ext.inbound_window_size == len(SHORT_BYTES)
+
+    @pytest.mark.parametrize("split", [None, 5])
+    def test_oversize_message_stops_with_message_too_big(
+        self, split: int | None,
+    ) -> None:
+        frames = self._encode_frames(SHORT_BYTES, split, False)
+        ext = self._make_decoder(len(SHORT_BYTES) - 1, False)
+
+        delivered, reason, stage = self._decode(ext, frames)
+
+        assert reason is fp.CloseReason.MESSAGE_TOO_BIG
+        # The limit trips at the first delivery point that runs the inflation
+        # past the ceiling: inside a payload, or at frame completion.
+        assert stage in {"first_payload", "second_payload", "complete"}
+        assert ext.inbound_limit_hit is fp.CloseReason.MESSAGE_TOO_BIG
+        # No partial bytes are handed up for an oversize message.
+        assert delivered == b""
+
+    def test_zip_bomb_is_caught_inside_payload(self) -> None:
+        # 1 MiB of a single repeated byte compresses to roughly a KiB, giving
+        # an extreme compression ratio that must not be allowed to inflate.
+        bomb = b"0" * (1024 * 1024)
+        frames = self._encode_frames(bomb, None, False)
+        assert len(frames[0]) < 2048
+
+        ext = self._make_decoder(8192, False)
+        proto = fp.FrameProtocol(client=False, extensions=[ext])
+        ext.frame_inbound_header(
+            proto, fp.Opcode.TEXT, fp.RsvBits(True, False, False), len(frames[0]),
+        )
+        result = ext.frame_inbound_payload_data(proto, frames[0])
+
+        assert result is fp.CloseReason.MESSAGE_TOO_BIG
+        # Memory stays bounded at exactly the configured ceiling.
+        assert ext.inbound_window_size == 8192
+        assert ext.inbound_limit_hit is fp.CloseReason.MESSAGE_TOO_BIG
+
+    def test_fragmented_zip_bomb_is_caught(self) -> None:
+        bomb = b"0" * (1024 * 1024)
+        frames = self._encode_frames(bomb, 512 * 1024, False)
+        ext = self._make_decoder(8192, False)
+
+        delivered, reason, stage = self._decode(ext, frames)
+
+        assert reason is fp.CloseReason.MESSAGE_TOO_BIG
+        assert stage == "second_payload"
+        assert ext.inbound_window_size == 8192
+
+    def test_takeover_accumulates_across_messages(self) -> None:
+        # Cross-message window: the counter carries over, so the second message
+        # trips a ceiling that each individual message would fit under.
+        ext = self._make_decoder(40, False)
+        first = self._encode_frames(SHORT_BYTES, None, False)
+        delivered, reason, _ = self._decode(ext, first)
+        assert reason is None
+        assert delivered == SHORT_BYTES
+        assert ext.inbound_window_size == len(SHORT_BYTES)
+
+        second = self._encode_frames(SHORT_BYTES, None, False)
+        delivered, reason, _ = self._decode(ext, second)
+        assert reason is fp.CloseReason.MESSAGE_TOO_BIG
+        assert ext.inbound_window_size == 40
+
+    def test_no_context_takeover_resets_window_each_message(self) -> None:
+        # Independent per-message windows: every message starts from zero, so a
+        # ceiling above one message keeps accepting further messages.
+        ext = self._make_decoder(60, True)
+        for _ in range(3):
+            frames = self._encode_frames(SHORT_BYTES, None, True)
+            delivered, reason, _ = self._decode(ext, frames)
+            assert reason is None
+            assert delivered == SHORT_BYTES
+            assert ext.inbound_window_size == 0
+            assert ext.inbound_limit_hit is None
+
+    def test_failure_is_sticky_but_a_new_connection_is_clean(self) -> None:
+        ext = self._make_decoder(10, False)
+        frames = self._encode_frames(SHORT_BYTES, None, False)
+        _, reason, _ = self._decode(ext, frames)
+        assert reason is fp.CloseReason.MESSAGE_TOO_BIG
+
+        # The failed extension keeps explaining the failure and refuses more.
+        assert ext.inbound_limit_hit is fp.CloseReason.MESSAGE_TOO_BIG
+        again, reason2, _ = self._decode(
+            ext, self._encode_frames(SHORT_BYTES, None, False),
+        )
+        assert reason2 is fp.CloseReason.MESSAGE_TOO_BIG
+
+        # A freshly negotiated connection (new extension instance) works fine.
+        fresh = self._make_decoder(4096, False)
+        delivered, reason3, _ = self._decode(
+            fresh, self._encode_frames(SHORT_BYTES, None, False),
+        )
+        assert reason3 is None
+        assert delivered == SHORT_BYTES
+        assert fresh.inbound_limit_hit is None
+
