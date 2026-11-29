@@ -1,3 +1,12 @@
+## Unreleased
+
+* Minor enhancements:
+  * Add explicit principal switching for integration tests. `Rack::Test::Methods`
+    gains `#principal` and `#with_principal`, which apply a principal's headers
+    and cookies together, and `Rack::Test::Session` gains `#switch_principal`
+    and `#switch_to_anonymous`. Cookies issued to a principal are kept for
+    later switching, and existing named sessions retain their own login.
+
 ## 2.3.0 / 2026-10-21
 
 * Bug fixes:

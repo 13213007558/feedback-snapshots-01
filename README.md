@@ -89,6 +89,80 @@ class TestApp < Test::Unit::TestCase
 end
 ```
 
+## Switching principals
+
+Integration tests that alternate between signed-in and anonymous requests can
+declare each principal once and switch between them. A principal carries both
+identity channels used by most Rack applications: request headers and cookies.
+Switching applies both together, so a request never carries the headers of one
+principal with the cookies of another.
+
+```ruby
+class AuthorizationTest < Test::Unit::TestCase
+  include Rack::Test::Methods
+
+  def app
+    MyApp
+  end
+
+  def setup
+    principal :admin, headers: {'Authorization' => 'Bearer admin-token'}
+    principal :member, headers: {'Authorization' => 'Bearer member-token'}
+
+    # An existing named session keeps its own login.
+    with_session(:legacy) do
+      basic_authorize 'legacy', 'secret'
+      get '/session'
+    end
+  end
+
+  def test_switching
+    with_principal(:admin) { get '/whoami' }
+    with_principal(:member, headers: {'X-Trace-Id' => 'member-check'}) { get '/whoami' }
+    with_principal(:anonymous) { get '/whoami' }
+
+    # Headers passed to with_principal only apply during the block, so the
+    # admin request above does not inherit X-Trace-Id.
+  end
+end
+```
+
+`with_principal` yields the session in use and restores the previous session
+afterwards. `:anonymous` (or `nil`) clears identity headers and cookies for the
+block. Cookies issued by the application while a principal is selected are
+kept for that principal, so selecting it again restores the same login. A name
+that already has a named session keeps the login established there; this
+includes sessions entered through `with_session` and sessions obtained from
+`rack_test_session(name)`.
+
+`Rack::Test::Session#switch_principal` and `#switch_to_anonymous` provide the
+same switching for code that uses a session directly. `#switch_principal` also
+accepts a name plus `headers:` and `cookies:` keywords:
+
+```ruby
+session.switch_principal(:admin, headers: {'Authorization' => 'Bearer admin-token'})
+session.get '/whoami'
+session.switch_to_anonymous
+```
+
+## Verifying requests against the Rack env
+
+`last_request.env` exposes the environment actually passed to the app, so a
+test can check both identity channels of each request instead of only the
+final response status:
+
+```ruby
+with_principal(:admin) { get '/whoami' }
+last_request.env['HTTP_AUTHORIZATION'].must_equal 'Bearer admin-token'
+last_request.env['HTTP_COOKIE'].must_equal 'session=admin'
+
+with_principal(:member, headers: {'X-Trace-Id' => 'member-check'}) { get '/whoami' }
+last_request.env['HTTP_COOKIE'].must_equal 'session=member'
+
+with_principal(:admin) { get '/whoami' }
+last_request.env.wont_include 'HTTP_X_TRACE_ID'
+```
+
 If your application does not automatically use the `Rack::Lint` middleware in test mode,
 and you want to test that requests to and responses from your application are compliant
 with the Rack specification, you should manually use the `Rack::Lint` middleware:

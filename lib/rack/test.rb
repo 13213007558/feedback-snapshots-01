@@ -22,6 +22,7 @@ require 'forwardable'
 
 require_relative 'test/cookie_jar'
 require_relative 'test/utils'
+require_relative 'test/principal'
 require_relative 'test/methods'
 require_relative 'test/uploaded_file'
 require_relative 'test/version'
@@ -69,6 +70,14 @@ module Rack
       # The default host used for the session for when using paths for URIs.
       attr_reader :default_host
 
+      # The principal currently used for requests made by this session.
+      attr_reader :principal
+
+      # Headers that identify a principal even when they were not installed
+      # through #switch_principal (for example by #basic_authorize).
+      IDENTITY_HEADERS = %w[HTTP_AUTHORIZATION].freeze
+      private_constant :IDENTITY_HEADERS
+
       # Creates a Rack::Test::Session for a given Rack app or Rack::Test::BasicSession.
       #
       # Note: Generally, you won't need to initialize a Rack::Test::Session directly.
@@ -103,7 +112,92 @@ module Rack
         @default_host = default_host
         @last_request = nil
         @last_response = nil
+        @principal = Principal.new
+        @principal_cookie_jars = {}
+        @principal_env_keys = []
         clear_cookies
+      end
+
+      # Switch the session to the given principal. The principal's headers and
+      # cookies are applied together, and identity headers belonging to the
+      # previous principal are not sent on subsequent requests. Cookies issued
+      # while a principal was active are kept for that principal, so switching
+      # back restores the same login.
+      #
+      #   switch_principal Principal.new(:admin, headers: {'Authorization' => 'Bearer admin'})
+      #   switch_principal :anonymous
+      #
+      # Returns the principal now in use.
+      def switch_principal(new_principal = nil, name: nil, headers: {}, cookies: nil)
+        new_principal = name if new_principal.nil?
+        if new_principal.is_a?(Principal)
+          new_principal = new_principal.with(headers: headers, cookies: cookies)
+        else
+          new_principal = Principal.new(new_principal, headers: headers, cookies: cookies)
+        end
+
+        save_current_principal_cookies
+        remove_principal_environment
+        @principal = new_principal
+        install_principal_environment
+        principal
+      end
+
+      # Switch the session to the anonymous principal, clearing all identity
+      # headers and cookies from the request material. Cookies issued during
+      # an anonymous request are kept separate from every named principal.
+      def switch_to_anonymous
+        switch_principal(Principal.new)
+      end
+
+      # Switch to the given principal for the duration of the block, then
+      # restore the previous principal, headers, and cookies.
+      # Headers configured during the block, including a header passed only
+      # for this principal, are removed. Cookies issued during the block stay
+      # with the selected principal for a later switch back.
+      def with_principal(new_principal = nil, name: nil, headers: {}, cookies: nil)
+        new_principal = name if new_principal.nil?
+        if new_principal.is_a?(Principal)
+          new_principal = new_principal.with(headers: headers, cookies: cookies)
+        else
+          new_principal = Principal.new(new_principal, headers: headers, cookies: cookies)
+        end
+        previous_env = @env.dup
+        previous_principal = @principal
+        previous_keys = @principal_env_keys.dup
+        previous_cookie_jar = @cookie_jar.dup
+
+        begin
+          switch_principal(new_principal)
+          yield self
+        ensure
+          save_current_principal_cookies
+          @env = previous_env
+          @principal = previous_principal
+          @principal_env_keys = previous_keys
+          @cookie_jar = previous_cookie_jar
+        end
+      end
+
+      # Apply headers for the duration of the block without changing the
+      # principal or cookie jar, then restore the previous headers. This
+      # allows a header to be valid for a single request while a session keeps
+      # its own login.
+      def with_headers(headers)
+        previous_env = @env.dup
+        previous_keys = @principal_env_keys.dup
+
+        (headers || {}).each do |name, value|
+          next if value.nil?
+          key = env_name_for_header(name)
+          @env[key] = value
+          @principal_env_keys << key
+        end
+
+        yield self
+      ensure
+        @env = previous_env
+        @principal_env_keys = previous_keys
       end
 
       %w[get post put patch delete options head].each do |method_name|
@@ -171,10 +265,7 @@ module Rack
       #
       #   header "user-agent", "Firefox"
       def header(name, value)
-        name = name.upcase
-        name.tr!('-', '_')
-        name = "HTTP_#{name}" unless name == 'CONTENT_TYPE' || name == 'CONTENT_LENGTH'
-        env(name, value)
+        env(env_name_for_header(name), value)
       end
 
       # Set an entry in the rack environment to be included on all subsequent
@@ -269,6 +360,45 @@ module Rack
       end
 
       private
+
+      # Remember cookies the application issued to the current principal so
+      # switching away and back restores the same login. Anonymous cookies use
+      # the nil key and never become available to a named principal.
+      def save_current_principal_cookies
+        return unless @principal
+        @principal_cookie_jars[@principal.name] = @cookie_jar.dup
+      end
+
+      # Remove env entries installed for the current principal, along with
+      # identity headers that may have been set through other helpers.
+      def remove_principal_environment
+        @principal_env_keys.each { |key| @env.delete(key) }
+        IDENTITY_HEADERS.each { |key| @env.delete(key) }
+        @principal_env_keys = []
+      end
+
+      # Install the current principal's headers and cookies. A jar previously
+      # saved for the same principal name is restored; otherwise the principal
+      # starts with only its declared cookies.
+      def install_principal_environment
+        principal.headers.each { |name, value| @env[env_name_for_header(name)] = value }
+
+        @cookie_jar = if @principal_cookie_jars.key?(principal.name)
+          @principal_cookie_jars[principal.name].dup
+        else
+          jar = CookieJar.new([], @default_host)
+          jar.merge(principal.cookies) unless principal.cookies.empty?
+          jar
+        end
+      end
+
+      # Convert a header name to its Rack env key.
+      def env_name_for_header(name)
+        name = name.upcase
+        name.tr!('-', '_')
+        name = "HTTP_#{name}" unless name == 'CONTENT_TYPE' || name == 'CONTENT_LENGTH'
+        name
+      end
 
       # simplecov:disable
       if !defined?(Rack::RELEASE) || Gem::Version.new(Rack::RELEASE) < Gem::Version.new('2.2.2')
