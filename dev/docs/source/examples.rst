@@ -52,6 +52,7 @@ directory of the XlsxWriter distribution.
    example_outline1.rst
    example_outline2.rst
    example_doc_properties.rst
+   example_save_classification.rst
    example_theme_excel_2023.rst
    example_theme_custom.rst
    example_sensitivity_label.rst

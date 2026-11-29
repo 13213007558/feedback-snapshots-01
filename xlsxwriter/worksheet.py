@@ -39,6 +39,7 @@ from warnings import warn
 # Package imports.
 from xlsxwriter import xmlwriter
 from xlsxwriter.chart import Chart
+from xlsxwriter.classification import validate_classification
 from xlsxwriter.color import Color
 from xlsxwriter.comments import CommentType
 from xlsxwriter.drawing import Drawing, DrawingInfo, DrawingTypes
@@ -585,6 +586,7 @@ class Worksheet(xmlwriter.XMLwriter):
         self.comments = defaultdict(dict)
         self.comments_list = []
         self.comments_author = ""
+        self.comments_author_classification = None
         self.comments_visible = False
         self.vml_shape_id = 1024
         self.buttons_list = []
@@ -1878,7 +1880,9 @@ class Worksheet(xmlwriter.XMLwriter):
             row:     The cell row (zero indexed).
             col:     The cell column (zero indexed).
             comment: Cell comment. Str.
-            options: Comment formatting options.
+            options: Comment formatting options, including optional
+                ``classification`` and ``author_classification`` values of
+                'public' or 'internal'.
 
         Returns:
             0:  Success.
@@ -1893,6 +1897,17 @@ class Worksheet(xmlwriter.XMLwriter):
         # Check that the comment string is < 32767 chars.
         if _utf16_len(comment) > self.xls_strmax:
             return -2
+
+        if options:
+            if options.get("classification") is not None:
+                validate_classification(
+                    options["classification"], "comment classification"
+                )
+            if options.get("author_classification") is not None:
+                validate_classification(
+                    options["author_classification"],
+                    "comment author classification",
+                )
 
         self.has_vml = True
         self.has_comments = True
@@ -1943,18 +1958,26 @@ class Worksheet(xmlwriter.XMLwriter):
 
         return 0
 
-    def set_comments_author(self, author) -> None:
+    def set_comments_author(self, author, classification=None) -> None:
         """
         Set the default author of the cell comments.
 
         Args:
-            author: Comment author name. String.
+            author:         Comment author name. String.
+            classification: Optional 'public' or 'internal' classification of
+                the author. Authors default to internal.
 
         Returns:
             Nothing.
 
         """
+        if classification is not None:
+            classification = validate_classification(
+                classification, "comment author classification"
+            )
+
         self.comments_author = author
+        self.comments_author_classification = classification
 
     def get_name(self):
         """
@@ -6058,6 +6081,10 @@ class Worksheet(xmlwriter.XMLwriter):
                 # Set comment author if not already user defined.
                 if comment.author is None:
                     comment.author = self.comments_author
+                    if comment.author_classification is None:
+                        comment.author_classification = (
+                            self.comments_author_classification
+                        )
 
                 comments.append(comment)
 

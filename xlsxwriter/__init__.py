@@ -5,6 +5,7 @@
 #
 __version__ = "3.3.4"
 __VERSION__ = __version__
+from xlsxwriter.classification import INTERNAL, PUBLIC
 from xlsxwriter.workbook import Workbook
 
-__all__ = ["Workbook"]
+__all__ = ["Workbook", "PUBLIC", "INTERNAL"]

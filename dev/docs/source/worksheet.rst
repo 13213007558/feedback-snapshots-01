@@ -2135,6 +2135,10 @@ worksheet.write_comment()
    :type  comment:     string
    :type  options:     dict
 
+The comment ``options`` can also include ``classification`` and
+``author_classification`` values of ``public`` or ``internal`` for
+:func:`workbook.save` metadata exports.
+
    :returns:  0: Success.
    :returns: -1: Row or column is out of worksheet bounds.
    :returns: -2: String longer than 32k characters.
@@ -2215,15 +2219,19 @@ For more details see :ref:`cell_comments` and :ref:`ex_comments2` .
 worksheet.set_comments_author()
 -------------------------------
 
-.. py:function:: set_comments_author(author)
+.. py:function:: set_comments_author(author [, classification])
 
    Set the default author of the cell comments.
 
    :param string author: Comment author.
+   :param string classification: ``public`` or ``internal``. Optional.
 
 This method is used to set the default author of all cell comments::
 
     worksheet.set_comments_author('John Smith')
+
+The optional ``classification`` sets the author classification used by
+:func:`workbook.save`. Authors default to internal.
 
 Individual comment authors can be set using the ``author`` parameter of the
 ``write_comment`` method (see above).

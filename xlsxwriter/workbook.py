@@ -8,6 +8,7 @@
 #
 
 # Standard packages.
+import copy
 import operator
 import os
 import re
@@ -35,7 +36,14 @@ from xlsxwriter.chart_radar import ChartRadar
 from xlsxwriter.chart_scatter import ChartScatter
 from xlsxwriter.chart_stock import ChartStock
 from xlsxwriter.chartsheet import Chartsheet
+from xlsxwriter.classification import (
+    INTERNAL,
+    MetadataPolicy,
+    resolve_audience,
+    validate_classification,
+)
 from xlsxwriter.exceptions import (
+    ClassificationError,
     CustomUIFileError,
     DuplicateWorksheetName,
     FileCreateError,
@@ -146,6 +154,11 @@ class Workbook(xmlwriter.XMLwriter):
         self.custom_colors = []
         self.doc_properties = {}
         self.custom_properties = []
+        self.metadata_policy = MetadataPolicy()
+        self.property_classifications: Dict[str, str] = {}
+        self.custom_property_classifications: Dict[str, str] = {}
+        self.metadata_audience = "internal"
+        self._has_classified_saves = False
         self.num_vml_files = 0
         self.num_comment_files = 0
         self.x_window = 240
@@ -526,6 +539,12 @@ class Workbook(xmlwriter.XMLwriter):
         """
         # pylint: disable=raise-missing-from
         if not self.fileclosed:
+            if self.filename is None and self._has_classified_saves:
+                # A workbook used only as a source for save() doesn't have a
+                # base output file to write.
+                self.fileclosed = True
+                return
+
             try:
                 self._store_workbook()
             except OSError as e:
@@ -601,6 +620,81 @@ class Workbook(xmlwriter.XMLwriter):
         """
         self.doc_properties = properties
 
+    def set_metadata_policy(self, options: Optional[Dict[str, Any]] = None) -> None:
+        """
+        Set the classification policy used when saving metadata exports.
+
+        The policy controls which comments, comment authors and document or
+        custom properties are written for an audience. Comment text and
+        ordinary document properties are public by default. Comment authors
+        and custom properties are internal by default.
+
+        Args:
+            options: Dictionary of classification rules.
+
+        Returns:
+            Nothing.
+
+        """
+        self.metadata_policy = MetadataPolicy()
+        self.metadata_policy.update(options)
+
+    def classify_property(self, name: str, classification: str) -> None:
+        """
+        Classify a document or custom property for export filtering.
+
+        Custom properties can also be classified directly in
+        :func:`set_custom_property`.
+
+        Args:
+            name:           The document or custom property name.
+            classification: 'public' or 'internal'.
+
+        Returns:
+            Nothing.
+
+        """
+        self.property_classifications[name] = validate_classification(
+            classification, f"property '{name}' classification"
+        )
+
+    def save(self, filename, audience: str = "internal") -> None:
+        """
+        Save a classified copy of the workbook to a file.
+
+        Unlike ``close()``, this method can be called more than once to write
+        the same workbook for different audiences. Each call packages an
+        independent copy, so filtering for a customer copy cannot change the
+        metadata of the internal copy or the source workbook.
+
+        Args:
+            filename: Filename, file-like object or path of the output.
+            audience: 'internal' (default), 'customer' or 'external'. A
+                customer or external copy contains only public metadata.
+
+        Returns:
+            Nothing.
+
+        """
+        if self.fileclosed:
+            raise ClassificationError("Cannot save a closed workbook.")
+
+        try:
+            workbook = copy.deepcopy(self)
+        except TypeError as error:
+            raise ClassificationError(
+                "Classified saves require a copy of the workbook and aren't "
+                "supported with the constant_memory option."
+            ) from error
+
+        workbook.filename = filename
+        workbook.metadata_audience = resolve_audience(audience)
+        workbook.fileclosed = 0
+        workbook._has_classified_saves = False
+        workbook.close()
+
+        self._has_classified_saves = True
+
     def set_custom_property(
         self,
         name: str,
@@ -608,14 +702,17 @@ class Workbook(xmlwriter.XMLwriter):
         property_type: Optional[
             Literal["bool", "date", "number", "number_int", "text"]
         ] = None,
+        classification: Optional[str] = None,
     ) -> Literal[0, -1]:
         """
         Set a custom document property.
 
         Args:
-            name:          The name of the custom property.
-            value:         The value of the custom property.
-            property_type: The type of the custom property. Optional.
+            name:           The name of the custom property.
+            value:          The value of the custom property.
+            property_type:  The type of the custom property. Optional.
+            classification: 'public' or 'internal'. Custom properties default
+                to internal and are omitted from customer exports.
 
         Returns:
             0 on success.
@@ -664,6 +761,11 @@ class Workbook(xmlwriter.XMLwriter):
             )
 
         self.custom_properties.append((name, value, property_type))
+
+        if classification is not None:
+            self.custom_property_classifications[name] = validate_classification(
+                classification, f"custom property '{name}' classification"
+            )
 
         return 0
 
@@ -926,6 +1028,10 @@ class Workbook(xmlwriter.XMLwriter):
 
         # Convert the SST strings data structure.
         self._prepare_sst_string_data()
+
+        # Prepare the metadata for the selected audience before VML and
+        # comment files are generated.
+        self._prepare_metadata_export()
 
         # Prepare the worksheet VML elements such as comments and buttons.
         self._prepare_vml()
@@ -1572,6 +1678,129 @@ class Workbook(xmlwriter.XMLwriter):
             return self.sheetnames[sheetname].index
 
         return None
+
+    def _prepare_metadata_export(self) -> None:
+        # Filter comments, authors and document properties for the selected
+        # audience. This happens in the classified copy, after all metadata
+        # has been collected, so callers don't have to hide worksheets or
+        # rebuild the workbook for each audience.
+        policy = self.metadata_policy
+        audience = self.metadata_audience
+
+        # Clear cached comment state before recalculating it for this export.
+        self.has_comments = False
+
+        for sheet in self.worksheets():
+            sheet.has_comments = bool(sheet.comments)
+            sheet.comments_list = []
+            sheet.external_comment_links = []
+            sheet.has_vml = bool(sheet.comments or sheet.buttons_list)
+
+            if not sheet.has_comments:
+                continue
+
+            # Resolve default authors before classification so that a default
+            # author is anonymized by the same rules as an explicit author.
+            for row in sheet.comments:
+                for comment in sheet.comments[row].values():
+                    if comment.author is None:
+                        comment.author = sheet.comments_author
+                        comment.original_author = sheet.comments_author
+                        if comment.author_classification is None:
+                            comment.author_classification = (
+                                sheet.comments_author_classification
+                            )
+
+            # Keep only the comments visible to the audience. The workbook is
+            # a classified copy, so this doesn't alter the source workbook.
+            filtered = {}
+            for row in sorted(sheet.comments):
+                for col in sorted(sheet.comments[row]):
+                    comment = sheet.comments[row][col]
+                    if policy.allows(
+                        policy.comment_classification(comment.classification),
+                        audience,
+                    ):
+                        filtered.setdefault(row, {})[col] = comment
+
+            sheet.comments = filtered
+            sheet.has_comments = bool(filtered)
+            sheet.has_vml = bool(filtered or sheet.buttons_list)
+
+        # Replace non-public comment authors in restricted copies.
+        if audience != INTERNAL:
+            self._anonymize_comment_authors()
+
+        # Classify and filter document properties.
+        self.doc_properties = self._filtered_doc_properties(audience)
+
+        # Classify and filter custom properties.
+        self.custom_properties = self._filtered_custom_properties(audience)
+
+    def _filtered_doc_properties(self, audience: str) -> Dict[str, Any]:
+        # Return the document properties visible to the audience.
+        policy = self.metadata_policy
+        properties = {}
+
+        for name, value in self.doc_properties.items():
+            classification = policy.property_classification(
+                name, self.property_classifications.get(name)
+            )
+            if policy.allows(classification, audience):
+                properties[name] = value
+
+        return properties
+
+    def _filtered_custom_properties(self, audience: str) -> List[Tuple[str, str, str]]:
+        # Return the custom properties visible to the audience.
+        policy = self.metadata_policy
+        properties = []
+
+        for name, value, property_type in self.custom_properties:
+            explicit = self.custom_property_classifications.get(name)
+            if explicit is None:
+                explicit = self.property_classifications.get(name)
+            classification = policy.custom_property_classification(name, explicit)
+            if policy.allows(classification, audience):
+                properties.append((name, value, property_type))
+
+        return properties
+
+    def _anonymize_comment_authors(self) -> None:
+        # Replace non-public comment authors with a stable anonymous label.
+        # Public authors are kept because their classification explicitly
+        # permits publication.
+        policy = self.metadata_policy
+        restricted = []
+
+        for sheet in self.worksheets():
+            for row in sheet.comments.values():
+                for comment in row.values():
+                    classification = policy.author_classification(
+                        comment.author_classification
+                    )
+                    if comment.original_author and not policy.allows(
+                        classification, self.metadata_audience
+                    ):
+                        restricted.append(comment.original_author)
+
+        anonymous = policy.anonymous_author_map(
+            restricted, policy.anonymous_author_prefix
+        )
+
+        for sheet in self.worksheets():
+            for row in sheet.comments.values():
+                for comment in row.values():
+                    classification = policy.author_classification(
+                        comment.author_classification
+                    )
+                    if policy.allows(classification, self.metadata_audience):
+                        continue
+                    original = comment.original_author
+                    if policy.anonymize_authors and original in anonymous:
+                        comment.author = anonymous[original]
+                    else:
+                        comment.author = ""
 
     def _prepare_vml(self) -> None:
         # Iterate through the worksheets and set up the VML objects.

@@ -26,6 +26,8 @@ example::
 The following options are available::
 
     author
+    author_classification
+    classification
     visible
     x_scale
     width
@@ -54,6 +56,14 @@ The options are explained in detail below:
   the :func:`set_comments_author` method::
 
      worksheet.set_comments_author('John Smith')
+
+* ``author_classification`` and ``classification``: These options set the
+  ``public`` or ``internal`` classification used by :func:`workbook.save`.
+  Comment text is public by default and authors are internal by default::
+
+    worksheet.write_comment(
+        'C3', 'Review note',
+        {'author': 'John Smith', 'classification': 'internal'})
 
 * ``visible``: This option is used to make a cell comment visible when the
   worksheet is opened. The default behavior in Excel is that comments are

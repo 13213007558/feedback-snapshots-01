@@ -1,3 +1,12 @@
+Release 3.3.5 - TBD
+------------------
+
+* Added support for saving a workbook with audience-aware metadata via the
+  :func:`save` method. Internal comments, comment authors, document
+  properties and custom properties can be classified as ``public`` or
+  ``internal`` and are filtered when the file is saved for a customer or
+  external audience. See :ref:`ex_save_classification`.
+
 
 Release 3.3.4 - November 22 2026
 --------------------------------

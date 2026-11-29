@@ -1,0 +1,89 @@
+{
+  "checks": {
+    "internal_keeps_handler": true,
+    "internal_keeps_internal_comment": true,
+    "internal_author_named": true,
+    "customer_hides_handler": true,
+    "customer_keeps_public_property": true,
+    "customer_hides_internal_comment": true,
+    "customer_anonymizes_author": true,
+    "customer_keeps_public_company": true,
+    "customer_removes_creator": true,
+    "public_comment_matches": true
+  },
+  "status": "PASS",
+  "internal": {
+    "file": "internal.xlsx",
+    "title": "Quarterly audit summary",
+    "comment_authors": [
+      "Mallory"
+    ],
+    "comments": [
+      {
+        "ref": "A1",
+        "author": "Mallory",
+        "text": "Approved for customer sharing"
+      },
+      {
+        "ref": "A2",
+        "author": "Mallory",
+        "text": "Internal reviewer note"
+      }
+    ],
+    "custom_properties": {
+      "Handler": "Mallory",
+      "Review state": "Complete"
+    },
+    "core_properties": {
+      "title": "Quarterly audit summary",
+      "creator": "Mallory",
+      "lastModifiedBy": "Mallory",
+      "created": "2026-11-29T17:17:07Z",
+      "modified": "2026-11-29T17:17:07Z",
+      "Application": "Microsoft Excel",
+      "DocSecurity": "0",
+      "ScaleCrop": "false",
+      "HeadingPairs": "",
+      "TitlesOfParts": "",
+      "Company": "Internal Audit",
+      "LinksUpToDate": "false",
+      "SharedDoc": "false",
+      "HyperlinksChanged": "false",
+      "AppVersion": "12.0000"
+    }
+  },
+  "customer": {
+    "file": "customer.xlsx",
+    "title": "Quarterly audit summary",
+    "comment_authors": [
+      "Anonymous 1"
+    ],
+    "comments": [
+      {
+        "ref": "A1",
+        "author": "Anonymous 1",
+        "text": "Approved for customer sharing"
+      }
+    ],
+    "custom_properties": {
+      "Review state": "Complete"
+    },
+    "core_properties": {
+      "title": "Quarterly audit summary",
+      "creator": "",
+      "lastModifiedBy": "",
+      "created": "2026-11-29T17:17:07Z",
+      "modified": "2026-11-29T17:17:07Z",
+      "Application": "Microsoft Excel",
+      "DocSecurity": "0",
+      "ScaleCrop": "false",
+      "HeadingPairs": "",
+      "TitlesOfParts": "",
+      "Company": "Internal Audit",
+      "LinksUpToDate": "false",
+      "SharedDoc": "false",
+      "HyperlinksChanged": "false",
+      "AppVersion": "12.0000"
+    }
+  }
+}

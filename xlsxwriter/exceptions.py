@@ -66,3 +66,7 @@ class ThemeFileError(XlsxFileError):
 
 class CustomUIFileError(XlsxFileError):
     """Error when processing a Custom UI file."""
+
+
+class ClassificationError(XlsxInputError):
+    """Invalid metadata classification or export policy."""

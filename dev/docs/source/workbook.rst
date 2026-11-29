@@ -540,6 +540,115 @@ The default value in Excel is 60. It can be changed as follows::
     workbook.set_tab_ratio(75)
 
 
+workbook.save()
+---------------
+
+.. py:function:: save(filename [, audience])
+
+   Save a classified copy of the workbook for a specific audience.
+
+   :param filename: The name of the output file.
+   :param string audience: ``internal`` (the default), ``customer`` or
+      ``external``.
+
+The ``save()`` method writes the same workbook metadata for different
+audiences. It can be called more than once, unlike :func:`close`, so an
+internal copy and a customer copy can be produced without rebuilding the
+workbook or hiding worksheets::
+
+    workbook = xlsxwriter.Workbook()
+    workbook.set_properties({"title": "Audit summary", "author": "Mallory"})
+    workbook.set_custom_property("Handler", "Mallory")
+    workbook.set_custom_property("Review state", "Complete", classification="public")
+
+    worksheet = workbook.add_worksheet()
+    worksheet.write("A1", "Public summary")
+    worksheet.write_comment("A1", "Approved for sharing", {"author": "Mallory"})
+
+    workbook.save("audit_internal.xlsx", "internal")
+    workbook.save("audit_customer.xlsx", "customer")
+    workbook.close()
+
+A ``customer`` or ``external`` copy contains only public metadata. Comment
+text and ordinary document properties are public by default. Comment authors
+and custom properties are internal by default and are anonymized or omitted
+from the customer copy.
+
+Metadata is classified with the following methods:
+
+* :func:`set_metadata_policy` sets the default classifications for comments,
+  comment authors, document properties and custom properties.
+* :func:`classify_property` classifies an individual document or custom
+  property.
+* ``classification`` and ``author_classification`` options in
+  :func:`write_comment` classify individual comments.
+* The ``classification`` parameter in :func:`set_custom_property` classifies a
+  custom property.
+
+The ``save()`` method isn't supported with the ``constant_memory`` option
+because each classified copy is packaged independently.
+
+See also :ref:`ex_save_classification`.
+
+
+workbook.set_metadata_policy()
+------------------------------
+
+.. py:function:: set_metadata_policy(options)
+
+   Set the default classification policy for metadata exports.
+
+   :param dict options: Dictionary of classification rules.
+
+The policy is used by :func:`save` when it prepares an internal or customer
+copy. The available options are:
+
+* ``default`` - the default classification (``public`` or ``internal``) for
+  unclassified metadata. The default is ``public``.
+* ``comments`` - the default classification for comment text. The default is
+  ``public``.
+* ``comment_authors`` - the default classification for comment authors. The
+  default is ``internal``.
+* ``properties`` - a mapping of document property name to classification.
+* ``custom_properties`` - either a classification for all custom properties
+  or a mapping of custom property name to classification. Custom properties
+  default to ``internal``.
+* ``anonymize_authors`` - replace non-public authors with an anonymous label.
+  The default is ``True``.
+* ``anonymous_author_prefix`` - the prefix for anonymous authors. The default
+  is ``Anonymous``, which produces labels like ``Anonymous 1``.
+
+For example::
+
+    workbook.set_metadata_policy({
+        "comments": "public",
+        "comment_authors": "internal",
+        "custom_properties": {"Review state": "public"},
+    })
+
+Only metadata classified as ``public`` is written to a customer or external
+copy.
+
+
+workbook.classify_property()
+----------------------------
+
+.. py:function:: classify_property(name, classification)
+
+   Classify a document or custom property.
+
+   :param string name: The document or custom property name.
+   :param string classification: ``public`` or ``internal``.
+
+This method classifies an individual property without changing the defaults
+for other properties::
+
+    workbook.classify_property("company", "public")
+
+Custom properties can also be classified directly with
+:func:`set_custom_property`.
+
+
 workbook.set_properties()
 -------------------------
 
@@ -592,13 +701,16 @@ See also :ref:`ex_doc_properties`.
 workbook.set_custom_property()
 ------------------------------
 
-.. py:function:: set_custom_property(name, value [, property_type])
+.. py:function:: set_custom_property(name, value [, property_type, classification])
 
    Set a custom document property.
 
-   :param name:          The name of the custom property.
-   :param value:         The value of the custom property (various types).
-   :param property_type: The type of the property. Optional.
+   :param name:           The name of the custom property.
+   :param value:          The value of the custom property (various types).
+   :param property_type:  The type of the property. Optional.
+   :param classification: The ``public`` or ``internal`` classification of the
+      property for :func:`save`. Optional. Custom properties default to
+      ``internal``.
    :type name:           string
    :type property_type:  string
 
@@ -619,6 +731,11 @@ For example::
     workbook.set_custom_property('Signed off',       False)
 
 .. image:: _images/custom_properties.png
+
+Custom properties can be classified for classified saves::
+
+    workbook.set_custom_property('Handler', 'Eve', classification='internal')
+    workbook.set_custom_property('Review state', 'Complete', classification='public')
 
 
 Date parameters should be :class:`datetime.date` or :class:`datetime.datetime`

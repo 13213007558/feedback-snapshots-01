@@ -50,6 +50,9 @@ class CommentType:
         self.text: str = text
 
         self.author: Optional[str] = None
+        self.original_author: Optional[str] = None
+        self.author_classification: Optional[str] = None
+        self.classification: Optional[str] = None
         self.color: Color = Color("#ffffe1")
 
         self.start_row: int = 0
@@ -128,6 +131,15 @@ class CommentType:
         author = options.get("author")
         if author and isinstance(author, str):
             self.author = author
+            self.original_author = author
+
+        author_classification = options.get("author_classification")
+        if author_classification and isinstance(author_classification, str):
+            self.author_classification = author_classification
+
+        classification = options.get("classification")
+        if classification and isinstance(classification, str):
+            self.classification = classification
 
         visible = options.get("visible")
         if visible is not None and isinstance(visible, bool):
