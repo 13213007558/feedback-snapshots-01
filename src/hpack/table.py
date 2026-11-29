@@ -1,11 +1,28 @@
 # flake8: noqa
+from __future__ import annotations
+
 from collections import deque
+from dataclasses import dataclass
 import logging
 from typing import Optional
 
 from .exceptions import InvalidTableIndex
 
 log = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True, slots=True)
+class TableChange:
+    """Structured result of one table mutation, without header contents."""
+
+    entry_id: int | None = None
+    entry_size: int | None = None
+    evicted: tuple[tuple[int, int], ...] = ()
+    cleared: bool = False
+    previous_max: int | None = None
+    new_max: int | None = None
+    current_size_before: int = 0
+    current_size_after: int = 0
 
 
 def table_entry_size(name: bytes, value: bytes) -> int:
@@ -112,6 +129,8 @@ class HeaderTable:
         self._current_size = 0
         self.resized = False
         self.dynamic_entries: deque[tuple[bytes, bytes]] = deque()
+        self._entry_ids: deque[int] = deque()
+        self._next_entry_id = 1
 
     def get_by_index(self, index: int) -> tuple[bytes, bytes]:
         """
@@ -151,16 +170,61 @@ class HeaderTable:
         We reduce the table size if the entry will make the
         table size greater than maxsize.
         """
-        # We just clear the table if the entry is too big
+        self.add_with_change(name, value)
+
+    def add_with_change(self, name: bytes, value: bytes) -> TableChange:
+        """
+        Add an entry and return the mutation without exposing its contents.
+
+        The returned entry ID is stable for the lifetime of this table. A very
+        large entry clears the table, as required by RFC 7541 Section 4.4.
+        """
+        before = self._current_size
         size = table_entry_size(name, value)
         if size > self._maxsize:
-            self.dynamic_entries.clear()
-            self._current_size = 0
-        else:
-            # Add new entry
-            self.dynamic_entries.appendleft((name, value))
-            self._current_size += size
-            self._shrink()
+            cleared_entries = self._clear()
+            return TableChange(
+                entry_size=size,
+                evicted=cleared_entries,
+                cleared=True,
+                current_size_before=before,
+                current_size_after=self._current_size,
+            )
+
+        entry_id = self._next_entry_id
+        self._next_entry_id += 1
+        self.dynamic_entries.appendleft((name, value))
+        self._entry_ids.appendleft(entry_id)
+        self._current_size += size
+        evicted_entries = self._shrink()
+        return TableChange(
+            entry_id=entry_id,
+            entry_size=size,
+            evicted=tuple(evicted_entries),
+            current_size_before=before,
+            current_size_after=self._current_size,
+        )
+
+    def snapshot(self) -> list[tuple[int, int]]:
+        """Return ordered ``(entry_id, size)`` pairs for reconciliation."""
+        return [
+            (entry_id, table_entry_size(name, value))
+            for entry_id, (name, value) in zip(self._entry_ids, self.dynamic_entries)
+        ]
+
+    def entry_id_at(self, index: int) -> int:
+        """Return the insertion ID for a 1-based HPACK table index."""
+        dynamic_index = index - HeaderTable.STATIC_TABLE_LENGTH - 1
+        if dynamic_index < 0 or dynamic_index >= len(self._entry_ids):
+            raise InvalidTableIndex(f"Invalid table index {index}")
+        return self._entry_ids[dynamic_index]
+
+    def _clear(self) -> tuple[tuple[int, int], ...]:
+        evicted = tuple(self.snapshot())
+        self.dynamic_entries.clear()
+        self._entry_ids.clear()
+        self._current_size = 0
+        return evicted
 
     def search(self, name: bytes, value: bytes) -> Optional[tuple[int, bytes, Optional[bytes]]]:
         """
@@ -197,27 +261,47 @@ class HeaderTable:
 
     @maxsize.setter
     def maxsize(self, newmax: int) -> None:
+        self.set_maxsize(newmax)
+
+    def set_maxsize(self, newmax: int) -> TableChange:
+        """Apply a new maximum size and return the entries it evicted."""
         newmax = int(newmax)
+        before = self._current_size
         log.debug("Resizing header table to %d from %d", newmax, self._maxsize)
         oldmax = self._maxsize
         self._maxsize = newmax
         self.resized = (newmax != oldmax)
+        evicted: tuple[tuple[int, int], ...] = ()
+        cleared = False
         if newmax <= 0:
-            self.dynamic_entries.clear()
-            self._current_size = 0
+            evicted = self._clear()
+            cleared = True
         elif oldmax > newmax:
-            self._shrink()
+            evicted = tuple(self._shrink())
+        return TableChange(
+            evicted=evicted,
+            cleared=cleared,
+            previous_max=oldmax,
+            new_max=newmax,
+            current_size_before=before,
+            current_size_after=self._current_size,
+        )
 
-    def _shrink(self) -> None:
+    def _shrink(self) -> list[tuple[int, int]]:
         """
         Shrinks the dynamic table to be at or below maxsize
         """
         cursize = self._current_size
+        evicted: list[tuple[int, int]] = []
         while cursize > self._maxsize:
             name, value = self.dynamic_entries.pop()
-            cursize -= table_entry_size(name, value)
-            log.debug("Evicting %s: %s from the header table", name, value)
+            entry_id = self._entry_ids.pop()
+            size = table_entry_size(name, value)
+            cursize -= size
+            evicted.append((entry_id, size))
+            log.debug("Evicting entry %d (%d bytes) from the header table", entry_id, size)
         self._current_size = cursize
+        return evicted
 
 
 def _build_static_table_mapping() -> dict[bytes, tuple[int, dict[bytes, int]]]:

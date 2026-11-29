@@ -33,6 +33,7 @@ Contents
 
    installation
    api
+   tracing
    security/index
 
 

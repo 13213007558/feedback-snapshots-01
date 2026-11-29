@@ -11,7 +11,8 @@ from .huffman import HuffmanEncoder
 from .huffman_constants import REQUEST_CODES, REQUEST_CODES_LENGTH
 from .huffman_table import decode_huffman
 from .struct import HeaderTuple, HeaderWeaklyTyped, NeverIndexedHeaderTuple
-from .table import HeaderTable, table_entry_size
+from .table import HeaderTable, TableChange, table_entry_size
+from .trace import TraceTarget, emit_trace, entries_fingerprint, wire_fingerprint
 
 if TYPE_CHECKING:
     from collections.abc import Iterable  # pragma: no cover
@@ -171,6 +172,23 @@ class Encoder:
             REQUEST_CODES, REQUEST_CODES_LENGTH,
         )
         self.table_size_changes: list[int] = []
+        self._trace: TraceTarget = None
+        self._block_no = 0
+        self._pending_size_updates: list[tuple[int, TableChange, int]] = []
+        self._wire_table_size = HeaderTable.DEFAULT_SIZE
+
+    @property
+    def trace(self) -> TraceTarget:
+        """The optional event sink used for privacy-preserving reconciliation."""
+        return self._trace
+
+    @trace.setter
+    def trace(self, target: TraceTarget) -> None:
+        self._trace = target
+
+    def set_trace(self, target: TraceTarget) -> None:
+        """Enable tracing to a callable, ``emit`` sink, or list."""
+        self._trace = target
 
     @property
     def header_table_size(self) -> int:
@@ -181,9 +199,27 @@ class Encoder:
 
     @header_table_size.setter
     def header_table_size(self, value: int) -> None:
-        self.header_table.maxsize = value
+        change = self.header_table.set_maxsize(value)
         if self.header_table.resized:
             self.table_size_changes.append(value)
+            entries_after = len(self.header_table.dynamic_entries)
+            self._pending_size_updates.append((value, change, entries_after))
+            emit_trace(
+                self._trace,
+                "encoder.table_size_configured",
+                block=None,
+                source="local",
+                requested=value,
+                previous_max=change.previous_max,
+                new_max=change.new_max,
+                changed=True,
+                evicted=[list(item) for item in change.evicted],
+                cleared=change.cleared,
+                table_size=change.current_size_after,
+                table_entries=entries_after,
+                wire_table_size=self._wire_table_size,
+                wire_state="pending",
+            )
 
     def encode(self,
                headers: Iterable[\
@@ -243,10 +279,19 @@ class Encoder:
         # table. Otherwise, a literal representation will be used.
         header_block = []
 
+        self._block_no += 1
+        block = self._block_no
+        table_size_start = self.header_table.maxsize
+        table_entries_start = len(self.header_table.dynamic_entries)
+        wire_table_size_start = self._wire_table_size
+        field_order = 0
+        size_update_count = 0
+
         # Before we begin, if the header table size has been changed we need
         # to signal all changes since last emission appropriately.
         if self.header_table.resized:
-            header_block.append(self._encode_table_size_change())
+            encoded_updates, size_update_count = self._encode_table_size_change(block)
+            header_block.append(encoded_updates)
             self.header_table.resized = False
 
         if isinstance(headers, dict):
@@ -286,11 +331,34 @@ class Encoder:
                 sensitive = header[2]
 
             new_header = (_to_bytes(header[0]), _to_bytes(header[1]))
-            header_block.append(self.add(new_header, sensitive, huffman))
+            header_block.append(
+                self._add(new_header, sensitive, huffman, block, field_order),
+            )
+            field_order += 1
 
         encoded = b"".join(header_block)
 
-        log.debug("Encoded header block to %s", encoded)
+        log.debug(
+            "Encoded header block to %d bytes, sha256=%s",
+            len(encoded),
+            wire_fingerprint(encoded),
+        )
+        emit_trace(
+            self._trace,
+            "encoder.block",
+            block=block,
+            fields=field_order,
+            size_updates=size_update_count,
+            wire_len=len(encoded),
+            wire_sha256=wire_fingerprint(encoded),
+            table_size_start=table_size_start,
+            table_size=self.header_table.maxsize,
+            table_entries_start=table_entries_start,
+            table_entries=len(self.header_table.dynamic_entries),
+            wire_table_size_start=wire_table_size_start,
+            wire_table_size=self._wire_table_size,
+            entries_sha256=entries_fingerprint(self.header_table.snapshot()),
+        )
 
         return encoded
 
@@ -303,13 +371,22 @@ class Encoder:
         furthermore, the header value will be redacted in debug logs, as "SENSITIVE_REDACTED",
         to prevent accidental exposure of sensitive information.
         """
+        return self._add(to_add, sensitive, huffman, block=None, field_order=None)
+
+    def _add(
+        self,
+        to_add: tuple[bytes, bytes],
+        sensitive: bool,
+        huffman: bool,
+        block: int | None,
+        field_order: int | None,
+    ) -> bytes:
         name, value = to_add
 
-        display_value = value if not sensitive else b"SENSITIVE_REDACTED"
         log.debug(
-            "Adding %s=%s to the header table, sensitive:%s, huffman:%s",
-            name,
-            display_value,
+            "Adding field name_len=%d value_len=%d to the header table, sensitive:%s, huffman:%s",
+            len(name),
+            len(value),
             sensitive,
             huffman,
         )
@@ -320,33 +397,72 @@ class Encoder:
         # Search for a matching header in the header table.
         match = self.header_table.search(name, value)
 
+        index: int | None = None
+        index_space: str | None = None
+        entry_id: int | None = None
+        name_entry_id: int | None = None
+        added_change: TableChange | None = None
+
         if match is None:
             # Not in the header table. Encode using the literal syntax,
             # and add it to the header table.
             encoded = self._encode_literal(name, value, indexbit, huffman)
+            wire_kind = "literal_incremental_new_name" if not sensitive else "literal_never_new_name"
             if not sensitive:
-                self.header_table.add(name, value)
-            return encoded
-
-        # The header is in the table, break out the values. If we matched
-        # perfectly, we can use the indexed representation: otherwise we
-        # can use the indexed literal.
-        index, name, perfect = match
-
-        if perfect is not None:
-            # Indexed representation.
-            encoded = self._encode_indexed(index)
+                added_change = self.header_table.add_with_change(name, value)
         else:
-            # Indexed literal. We are going to add header to the
-            # header table unconditionally. It is a future todo to
-            # filter out headers which are known to be ineffective for
-            # indexing since they just take space in the table and
-            # pushed out other valuable headers.
-            encoded = self._encode_indexed_literal(
-                index, value, indexbit, huffman,
+            # The header is in the table, break out the values. If we matched
+            # perfectly, we can use the indexed representation: otherwise we
+            # can use the indexed literal.
+            index, name, perfect = match
+            index_space = "static" if index <= HeaderTable.STATIC_TABLE_LENGTH else "dynamic"
+            matched_entry_id = (
+                self.header_table.entry_id_at(index)
+                if index_space == "dynamic"
+                else None
             )
-            if not sensitive:
-                self.header_table.add(name, value)
+
+            if perfect is not None:
+                # Indexed representation.
+                encoded = self._encode_indexed(index)
+                wire_kind = "indexed"
+                entry_id = matched_entry_id
+            else:
+                name_entry_id = matched_entry_id
+                # Indexed literal. We are going to add header to the
+                # header table unconditionally. It is a future todo to
+                # filter out headers which are known to be ineffective for
+                # indexing since they just take space in the table and
+                # pushed out other valuable headers.
+                encoded = self._encode_indexed_literal(
+                    index, value, indexbit, huffman,
+                )
+                wire_kind = "literal_incremental_indexed_name" if not sensitive else "literal_never_indexed_name"
+                if not sensitive:
+                    added_change = self.header_table.add_with_change(name, value)
+
+        if block is not None and field_order is not None:
+            emit_trace(
+                self._trace,
+                "encoder.field",
+                block=block,
+                order=field_order,
+                wire_kind=wire_kind,
+                index=index,
+                index_space=index_space,
+                entry_id=entry_id,
+                name_entry_id=name_entry_id,
+                sensitive=sensitive,
+                name_len=len(name),
+                value_len=len(value),
+                added_entry_id=added_change.entry_id if added_change else None,
+                added_entry_size=added_change.entry_size if added_change else None,
+                evicted=[list(item) for item in added_change.evicted] if added_change else [],
+                cleared=bool(added_change and added_change.cleared),
+                table_size=self.header_table.maxsize,
+                table_entries=len(self.header_table.dynamic_entries),
+                wire_table_size=self._wire_table_size,
+            )
 
         return encoded
 
@@ -401,18 +517,37 @@ class Encoder:
 
         return b"".join([bytes(prefix), bytes(value_len), value])
 
-    def _encode_table_size_change(self) -> bytes:
+    def _encode_table_size_change(self, block_no: int) -> tuple[bytes, int]:
         """
         Produces the encoded form of all header table size change context
         updates.
         """
         block = b""
-        for size_bytes in self.table_size_changes:
+        pending = self._pending_size_updates
+        for order, (size_bytes, change, entries_after) in enumerate(pending):
             b = encode_integer(size_bytes, 5)
             b[0] |= 0x20
             block += bytes(b)
+            emit_trace(
+                self._trace,
+                "encoder.table_size_update",
+                block=block_no,
+                order=order,
+                requested=size_bytes,
+                previous_max=change.previous_max,
+                new_max=change.new_max,
+                evicted=[list(item) for item in change.evicted],
+                cleared=change.cleared,
+                table_size=change.current_size_after,
+                table_entries=entries_after,
+                wire_table_size=change.new_max if change.new_max is not None else size_bytes,
+                wire_state="emitted",
+                wire_len=len(b),
+            )
+            self._wire_table_size = size_bytes
         self.table_size_changes = []
-        return block
+        self._pending_size_updates = []
+        return block, len(pending)
 
 
 class Decoder:
@@ -464,6 +599,24 @@ class Decoder:
         #: checked at the end of each decoding run and whenever it is changed,
         #: to confirm that it fits in this size.
         self.max_allowed_table_size = self.header_table.maxsize
+        self._trace: TraceTarget = None
+        self._block_no = 0
+        self._field_ctx: tuple[int, int, int] | None = None
+        self._size_update_order = 0
+        self._wire_table_size = HeaderTable.DEFAULT_SIZE
+
+    @property
+    def trace(self) -> TraceTarget:
+        """The optional event sink used for privacy-preserving reconciliation."""
+        return self._trace
+
+    @trace.setter
+    def trace(self, target: TraceTarget) -> None:
+        self._trace = target
+
+    def set_trace(self, target: TraceTarget) -> None:
+        """Enable tracing to a callable, ``emit`` sink, or list."""
+        self._trace = target
 
     @property
     def header_table_size(self) -> int:
@@ -474,7 +627,22 @@ class Decoder:
 
     @header_table_size.setter
     def header_table_size(self, value: int) -> None:
-        self.header_table.maxsize = value
+        change = self.header_table.set_maxsize(value)
+        emit_trace(
+            self._trace,
+            "decoder.table_size_configured",
+            source="local",
+            requested=value,
+            previous_max=change.previous_max,
+            new_max=change.new_max,
+            changed=change.previous_max != change.new_max,
+            evicted=[list(item) for item in change.evicted],
+            cleared=change.cleared,
+            table_size=change.current_size_after,
+            table_entries=len(self.header_table.dynamic_entries),
+            wire_table_size=self._wire_table_size,
+            wire_state="not_on_wire",
+        )
 
     def decode(self, data: bytes, raw: bool = False) -> Iterable[HeaderTuple]:
         """
@@ -491,7 +659,19 @@ class Decoder:
         :raises HPACKDecodingError: If an error is encountered while decoding
                                     the header block.
         """
-        log.debug("Decoding %s", data)
+        log.debug(
+            "Decoding header block of %d bytes, sha256=%s",
+            len(data),
+            wire_fingerprint(data),
+        )
+
+        self._block_no += 1
+        block = self._block_no
+        self._field_ctx = None
+        self._size_update_order = 0
+        table_size_start = self.header_table.maxsize
+        table_entries_start = len(self.header_table.dynamic_entries)
+        wire_table_size_start = self._wire_table_size
 
         data_mem = memoryview(data)
         headers: list[HeaderTuple] = []
@@ -500,6 +680,7 @@ class Decoder:
         current_index = 0
 
         while current_index < data_len:
+            field_offset = current_index
             # Work out what kind of header we're decoding.
             # If the high bit is 1, it's an indexed field.
             current = data[current_index]
@@ -514,11 +695,13 @@ class Decoder:
             encoding_update = bool(current & 0x20)
 
             if indexed:
+                self._field_ctx = (block, len(headers), field_offset)
                 header, consumed = self._decode_indexed(
                     data_mem[current_index:],
                 )
             elif literal_index:
                 # It's a literal header that does affect the header table.
+                self._field_ctx = (block, len(headers), field_offset)
                 header, consumed = self._decode_literal_index(
                     data_mem[current_index:],
                 )
@@ -528,12 +711,14 @@ class Decoder:
                 if headers:
                     msg = "Table size update not at the start of the block"
                     raise HPACKDecodingError(msg)
+                self._field_ctx = (block, len(headers), field_offset)
                 consumed = self._update_encoding_context(
                     data_mem[current_index:],
                 )
                 header = None
             else:
                 # It's a literal header that does not affect the header table.
+                self._field_ctx = (block, len(headers), field_offset)
                 header, consumed = self._decode_literal_no_index(
                     data_mem[current_index:],
                 )
@@ -552,6 +737,23 @@ class Decoder:
         # here to ensure that we catch when the max has been *shrunk* and the
         # remote peer hasn't actually done that.
         self._assert_valid_table_size()
+        self._field_ctx = None
+        emit_trace(
+            self._trace,
+            "decoder.block",
+            block=block,
+            fields=len(headers),
+            size_updates=self._size_update_order,
+            wire_len=data_len,
+            wire_sha256=wire_fingerprint(data),
+            table_size_start=table_size_start,
+            table_size=self.header_table.maxsize,
+            table_entries_start=table_entries_start,
+            table_entries=len(self.header_table.dynamic_entries),
+            wire_table_size_start=wire_table_size_start,
+            wire_table_size=self._wire_table_size,
+            entries_sha256=entries_fingerprint(self.header_table.snapshot()),
+        )
 
         try:
             return [_unicode_if_needed(h, raw) for h in headers]
@@ -574,10 +776,47 @@ class Decoder:
         """
         # We've been asked to resize the header table.
         new_size, consumed = decode_integer(data, 5)
+        block, order, offset = self._field_ctx or (self._block_no, 0, 0)
         if new_size > self.max_allowed_table_size:
+            emit_trace(
+                self._trace,
+                "decoder.table_size_update",
+                block=block,
+                order=self._size_update_order,
+                offset=offset,
+                requested=new_size,
+                previous_max=self.header_table.maxsize,
+                new_max=self.header_table.maxsize,
+                allowed_max=self.max_allowed_table_size,
+                accepted=False,
+                wire_state="received",
+                table_size=self.header_table.maxsize,
+                table_entries=len(self.header_table.dynamic_entries),
+                wire_table_size=self._wire_table_size,
+            )
             msg = "Encoder exceeded max allowable table size"
             raise InvalidTableSizeError(msg)
-        self.header_table_size = new_size
+        change = self.header_table.set_maxsize(new_size)
+        emit_trace(
+            self._trace,
+            "decoder.table_size_update",
+            block=block,
+            order=self._size_update_order,
+            offset=offset,
+            requested=new_size,
+            previous_max=change.previous_max,
+            new_max=change.new_max,
+            allowed_max=self.max_allowed_table_size,
+            accepted=True,
+            evicted=[list(item) for item in change.evicted],
+            cleared=change.cleared,
+            wire_state="received",
+            table_size=change.current_size_after,
+            table_entries=len(self.header_table.dynamic_entries),
+            wire_table_size=new_size,
+        )
+        self._wire_table_size = new_size
+        self._size_update_order += 1
         return consumed
 
     def _decode_indexed(self, data: bytes | memoryview) -> tuple[HeaderTuple, int]:
@@ -586,7 +825,21 @@ class Decoder:
         """
         index, consumed = decode_integer(data, 7)
         header = HeaderTuple(*self.header_table.get_by_index(index))
-        log.debug("Decoded %s, consumed %d", header, consumed)
+        log.debug(
+            "Decoded indexed field index %d, consumed %d bytes",
+            index,
+            consumed,
+        )
+        index_space = "static" if index <= HeaderTable.STATIC_TABLE_LENGTH else "dynamic"
+        entry_id = self.header_table.entry_id_at(index) if index_space == "dynamic" else None
+        self._emit_decoder_field(
+            wire_kind="indexed",
+            index=index,
+            index_space=index_space,
+            entry_id=entry_id,
+            name_len=len(header[0]),
+            value_len=len(header[1]),
+        )
         return header, consumed
 
     def _decode_literal_no_index(self, data: bytes | memoryview) -> tuple[HeaderTuple, int]:
@@ -664,14 +917,83 @@ class Decoder:
             header = HeaderTuple(name, value)
 
         # If we've been asked to index this, add it to the header table.
+        change: TableChange | None = None
         if should_index:
-            self.header_table.add(name, value)
+            change = self.header_table.add_with_change(name, value)
+
+        if should_index:
+            wire_kind = "literal_incremental"
+        elif not_indexable:
+            wire_kind = "literal_never"
+        else:
+            wire_kind = "literal_none"
+
+        name_space = None
+        name_entry_id = None
+        if indexed_name:
+            name_space = "static" if indexed_name <= HeaderTable.STATIC_TABLE_LENGTH else "dynamic"
+            if name_space == "dynamic":
+                name_entry_id = self.header_table.entry_id_at(indexed_name)
+        self._emit_decoder_field(
+            wire_kind=wire_kind,
+            index=indexed_name or None,
+            index_space=name_space,
+            name_entry_id=name_entry_id,
+            entry_id=None,
+            added_entry_id=change.entry_id if change else None,
+            added_entry_size=change.entry_size if change else None,
+            evicted=[list(item) for item in change.evicted] if change else [],
+            cleared=bool(change and change.cleared),
+            name_len=len(name),
+            value_len=len(value),
+        )
 
         log.debug(
-            "Decoded %s, total consumed %d bytes, indexed %s",
-            header,
+            "Decoded literal field name_len=%d value_len=%d, total consumed %d bytes, indexed %s",
+            len(name),
+            len(value),
             total_consumed,
             should_index,
         )
 
         return header, total_consumed
+
+    def _emit_decoder_field(
+        self,
+        *,
+        wire_kind: str,
+        index: int | None,
+        index_space: str | None,
+        entry_id: int | None,
+        name_len: int,
+        name_entry_id: int | None = None,
+        value_len: int,
+        added_entry_id: int | None = None,
+        added_entry_size: int | None = None,
+        evicted: list[list[int]] | None = None,
+        cleared: bool = False,
+    ) -> None:
+        if self._field_ctx is None:
+            return
+        block, order, offset = self._field_ctx
+        emit_trace(
+            self._trace,
+            "decoder.field",
+            block=block,
+            order=order,
+            offset=offset,
+            wire_kind=wire_kind,
+            index=index,
+            index_space=index_space,
+            entry_id=entry_id,
+            name_entry_id=name_entry_id,
+            name_len=name_len,
+            value_len=value_len,
+            added_entry_id=added_entry_id,
+            added_entry_size=added_entry_size,
+            evicted=evicted or [],
+            cleared=cleared,
+            table_size=self.header_table.maxsize,
+            table_entries=len(self.header_table.dynamic_entries),
+            wire_table_size=self._wire_table_size,
+        )

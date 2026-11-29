@@ -10,8 +10,14 @@ dev
 
 **API Changes (Backward Compatible)**
 
+- Added opt-in, privacy-preserving tracing via ``Encoder.trace`` and
+  ``Decoder.trace``. Events carry table sizes, entry IDs, evictions, and wire
+  fingerprints, but never header names or values.
+
 **Bugfixes**
 
+- Debug logs no longer include dynamic table entry contents when evicting.
+  Entries are logged by insertion ID and RFC 7541 size instead.
 
 4.2.0 (2026-06-22)
 ------------------
