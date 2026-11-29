@@ -39,6 +39,7 @@ from .bits import *
 from .cli import *
 from .config import *
 from .crypto import *
+from .diagnostics import *
 from .errors import *
 from .format import *
 from .info import *

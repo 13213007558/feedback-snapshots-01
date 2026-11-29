@@ -13,13 +13,14 @@ from typing import IO, Literal
 
 from . import config
 from .backend import empty_read
+from .diagnostics import ReadTrace
 from .bits import (
     DOS_MODE_READONLY, RAR5_ID, RAR5_XREDIR_ISDIR,
     RAR5_XREDIR_WINDOWS_JUNCTION, RAR_FILE_DIRECTORY, RAR_ID,
     RAR_OS_MSDOS, RAR_OS_UNIX, RAR_OS_WIN32, RAR_V3, RAR_V5,
 )
 from .errors import (
-    BadRarFile, BadSymLinkError, NotRarFile,
+    BadRarFile, BadSymLinkError, NoRarEntry, NotRarFile,
     PasswordRequired, UnsupportedWarning,
 )
 from .format import RAR3Parser, RAR5Parser
@@ -134,7 +135,8 @@ class RarFile:
                  info_callback: Callable[[RarEntry], None] | None = None,
                  crc_check: bool = True,
                  errors: Literal["stop", "strict"] = "stop",
-                 part_only: bool = False):
+                 part_only: bool = False,
+                 trace: ReadTrace | None = None):
         if is_filelike(file):
             self.filename = getattr(file, "name", None)
         else:
@@ -149,6 +151,7 @@ class RarFile:
         self._part_only = part_only
         self._password: str | None = None
         self._file_parser = None
+        self._trace = trace
 
         if errors == "stop":
             self._strict = False
@@ -174,6 +177,49 @@ class RarFile:
     def __iter__(self) -> Iterator[RarInfo]:
         """Iterate over members."""
         return iter(self.infolist())
+
+    @property
+    def read_trace(self) -> ReadTrace | None:
+        """The :class:`~rarfile.ReadTrace` attached to this archive, if any.
+
+        The trace only contains attempt metadata (stage, channel, member
+        category, outcome); it never stores passwords or payloads.
+        """
+        return self._trace
+
+    @property
+    def last_read_error(self) -> dict[str, object] | None:
+        """Public, redacted description of the latest failed read attempt."""
+        if self._trace is None:
+            return None
+        return self._trace.last_error()
+
+    def enable_read_trace(self, trace: ReadTrace | None = None) -> ReadTrace:
+        """Attach a trace collector and return it.
+
+        Passing an existing trace lets callers merge this archive's
+        attempts with their own collection.
+        """
+        if trace is None:
+            trace = ReadTrace()
+        self._trace = trace
+        if self._file_parser is not None:
+            self._file_parser._trace = trace
+        return trace
+
+    def _trace_ok(self, stage: str, channel: str, kind: str,
+                  password_used: bool = False) -> None:
+        if self._trace is not None:
+            self._trace.record(stage=stage, channel=channel, entry_kind=kind,
+                               password_used=password_used)  # type: ignore[arg-type]
+
+    def _trace_failure(self, stage: str, channel: str, kind: str, exc: BaseException,
+                       password_used: bool = False, scope: str | None = None) -> None:
+        if self._trace is not None:
+            self._trace.record(stage=stage, channel=channel, entry_kind=kind,
+                               outcome="error", error=type(exc).__name__,
+                               password_used=password_used,
+                               scope=scope)  # type: ignore[arg-type]
 
     def setpassword(self, pwd: str | None) -> None:
         """Sets the password to use when extracting.
@@ -214,7 +260,9 @@ class RarFile:
         """
         if self._file_parser is None:
             return []
-        return self._file_parser.infolist()
+        entries = self._file_parser.infolist()
+        self._trace_ok("list", "listing", "archive")
+        return entries
 
     def volumelist(self) -> Sequence[PathLike | FileLike]:
         """Returns filenames of archive volumes.
@@ -271,19 +319,33 @@ class RarFile:
             raise NotImplementedError("RarFile.open() supports only mode=r")
 
         # entry lookup
-        inf = self.getinfo(name)
+        try:
+            inf = self.getinfo(name)
+        except NoRarEntry as exc:
+            self._trace_failure("open", "none", "file", exc, scope="archive")
+            raise
+
         if inf.is_dir():
-            raise io.UnsupportedOperation("Directory does not have any data: " + inf.filename)
+            exc = io.UnsupportedOperation("Directory does not have any data: " + inf.filename)
+            self._trace_failure("open", "none", "dir", exc, scope="directory")
+            raise exc
+
+        kind = "symlink" if inf.is_symlink() else "file"
 
         # check password
         if inf.needs_password():
             pwd = pwd or self._password
             if pwd is None:
-                raise PasswordRequired("File %s requires password" % inf.filename)
+                exc = PasswordRequired("File %s requires password" % inf.filename)
+                self._trace_failure("open", "none", kind, exc,
+                                    password_used=False, scope="member")
+                raise exc
         else:
             pwd = None
 
         assert self._file_parser is not None
+        # The parser records the channel it actually attempted; do not
+        # record again here or one failure would appear twice.
         return self._file_parser.open(inf, pwd)
 
     def read(self, name: str | Path | RarInfo, pwd: str | None = None) -> bytes:
@@ -391,21 +453,34 @@ class RarFile:
     def _parse(self) -> None:
         """Run parser for file type
         """
-        ver, sfx_ofs = _find_sfx_header(self._rarfile)
+        try:
+            ver, sfx_ofs = _find_sfx_header(self._rarfile)
+        except Exception as exc:
+            self._trace_failure("parse", "listing", "archive", exc, scope="archive")
+            self._file_parser = None
+            raise
         if ver == RAR_V3:
             p3 = RAR3Parser(self._rarfile, self._password, self._crc_check,
                             self._charset, self._strict, self._info_callback,
-                            sfx_ofs, self._part_only)
+                            sfx_ofs, self._part_only, trace=self._trace)
             self._file_parser = p3
         elif ver == RAR_V5:
             p5 = RAR5Parser(self._rarfile, self._password, self._crc_check,
                             self._charset, self._strict, self._info_callback,
-                            sfx_ofs, self._part_only)
+                            sfx_ofs, self._part_only, trace=self._trace)
             self._file_parser = p5
         else:
-            raise NotRarFile("Not a RAR file")
+            exc = NotRarFile("Not a RAR file")
+            self._trace_failure("parse", "listing", "archive", exc, scope="archive")
+            raise exc
 
-        self._file_parser.parse()
+        try:
+            self._file_parser.parse()
+        except Exception:
+            # Parser already recorded the concrete failure; keep the archive
+            # in a usable "no parser" state so later calls fail cleanly.
+            self._file_parser = None
+            raise
         self.comment = self._file_parser.comment
 
     def _extract_one(self, info: RarInfo, path: str | Path | None, pwd: str | None,

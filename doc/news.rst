@@ -38,6 +38,17 @@ Features:
 * Delay symlink creation in :meth:`RarFile.extractall`
   [`#148 <https://github.com/markokr/rarfile/pull/148>`_]
 
+* Optional per-archive read diagnostics: :class:`ReadTrace` records the
+  channel actually attempted for parse, list, open and read phases, plus a
+  coarse failure scope (``archive`` / ``directory`` / ``member``).  Records
+  never contain passwords, member names or payloads.  Attach one with the
+  ``trace=`` argument or :meth:`RarFile.enable_read_trace`; the existing
+  read API is unchanged when no trace is attached.
+
+* Changing :meth:`RarFile.setpassword` now invalidates cached
+  password-derived keys, so a later password cannot reuse keys derived from
+  an earlier one.
+
 Version 4.5 (2026-08-02)
 ------------------------
 

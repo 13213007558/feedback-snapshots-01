@@ -51,6 +51,7 @@ from .crypto import (
     AES_CBC_Decrypt, Blake2SP, CRC32Context, HashContext,
     HeaderDecrypt, NoHashContext, rar3_s2k, rar5_s2k,
 )
+from .diagnostics import ReadTrace
 from .errors import (
     BadRarFile, BadRarName, NeedFirstVolume,
     NoRarEntry, NotRarFile, RarWrongPassword,
@@ -138,12 +139,17 @@ class CommonParser:
     _expect_sig: bytes = b""
     _parse_error: str | None = None
     _password: str | None = None
+    _password_gen: int = 0
+    _trace: ReadTrace | None = None
     comment: str | None = None
 
     def __init__(self, rarfile: PathLike | FileLike, password: str | None, crc_check: bool, charset: str | None, strict: bool,
-                 info_cb: Callable[[RarEntry], None] | None, sfx_offset: int, part_only: bool):
+                 info_cb: Callable[[RarEntry], None] | None, sfx_offset: int, part_only: bool,
+                 trace: ReadTrace | None = None):
         self._rarfile = rarfile
+        self._trace = trace
         self._password = password
+        self._password_gen = 0
         self._crc_check = crc_check
         self._charset = charset or config.DEFAULT_CHARSET
         self._strict = strict
@@ -175,6 +181,34 @@ class CommonParser:
     def setpassword(self, pwd: str | None) -> None:
         """Set cached password."""
         self._password = pwd
+        # Invalidate password-derived key caches without retaining the
+        # password itself.  A later password choice must not revive keys
+        # derived from an earlier one.
+        self._password_gen += 1
+
+    @staticmethod
+    def _entry_kind(inf: RarInfo) -> str:
+        if inf.is_dir():
+            return "dir"
+        if inf.is_symlink():
+            return "symlink"
+        if inf.is_file():
+            return "file"
+        return "other"
+
+    def _trace_ok(self, stage: str, channel: str, kind: str,
+                  password_used: bool = False) -> None:
+        if self._trace is not None:
+            self._trace.record(stage=stage, channel=channel, entry_kind=kind,
+                               password_used=password_used)  # type: ignore[arg-type]
+
+    def _trace_failure(self, stage: str, channel: str, kind: str, exc: BaseException,
+                       password_used: bool = False, scope: str | None = None) -> None:
+        if self._trace is not None:
+            self._trace.record(stage=stage, channel=channel, entry_kind=kind,
+                               outcome="error", error=type(exc).__name__,
+                               password_used=password_used,
+                               scope=scope)  # type: ignore[arg-type]
 
     def volumelist(self) -> Sequence[PathLike | FileLike]:
         """Volume files"""
@@ -227,10 +261,14 @@ class CommonParser:
         self._fd = None
         try:
             self._parse_real()
+        except Exception as exc:
+            self._trace_failure("parse", "listing", "archive", exc, scope="archive")
+            raise
         finally:
             if self._fd:
                 self._fd.close()
                 self._fd = None
+        self._trace_ok("parse", "listing", "archive")
 
     def _parse_real(self) -> None:
         """Actually read file.
@@ -397,7 +435,9 @@ class CommonParser:
                 RAR5_XREDIR_WINDOWS_JUNCTION,
             ):
                 data = redir_name.encode("utf8")
-                return BytesReader(data, inf)
+                reader = BytesReader(data, inf, trace=self._trace)
+                self._trace_ok("open", "inline", "symlink")
+                return reader
         if inf.flags and inf.flags & RAR_FILE_SPLIT_BEFORE:
             raise NeedFirstVolume(
                 "Partial file, please start from first volume: " + inf.filename, None)
@@ -418,21 +458,36 @@ class CommonParser:
             use_hack = 0
 
         # now extract
-        if inf.compress_type == RAR_M0 and (inf.flags & RAR_FILE_PASSWORD) == 0 and inf.file_redir is None:
-            return self._open_clear(inf)
-        elif use_hack:
-            return self._open_hack(inf, pwd)
-        elif is_filelike(self._rarfile):
-            return self._open_unrar_membuf(self._rarfile, inf, pwd)
-        else:
-            return self._open_unrar(self._rarfile, inf, pwd)
+        direct = inf.compress_type == RAR_M0 and (inf.flags & RAR_FILE_PASSWORD) == 0 and inf.file_redir is None
+        channel = "subprocess"
+        if direct and not config.FORCE_TOOL:
+            channel = "direct"
+        try:
+            if direct:
+                reader = self._open_clear(inf)
+            elif use_hack:
+                reader = self._open_hack(inf, pwd)
+            elif is_filelike(self._rarfile):
+                reader = self._open_unrar_membuf(self._rarfile, inf, pwd)
+            else:
+                reader = self._open_unrar(self._rarfile, inf, pwd)
+        except Exception as exc:
+            self._trace_failure("open", channel, self._entry_kind(inf), exc,
+                                password_used=pwd is not None, scope="member")
+            raise
+
+        # Record the channel actually used for this member, not the
+        # internal helpers (temp-file copies, archive comments).
+        self._trace_ok("open", reader._channel, self._entry_kind(inf),
+                       password_used=pwd is not None)
+        return reader
 
     def _open_clear(self, inf: RarInfo) -> RarExtFile:
         if config.FORCE_TOOL:
             if is_filelike(self._rarfile):
                 return self._open_unrar_membuf(self._rarfile, inf, None)
             return self._open_unrar(self._rarfile, inf)
-        return DirectReader(self, inf)
+        return DirectReader(self, inf, trace=self._trace)
 
     def _open_hack_core(self, inf: RarInfo, pwd: str | None, prefix: bytes, suffix: bytes) -> RarExtFile:
         assert inf.compress_size is not None and inf.header_size is not None
@@ -486,7 +541,8 @@ class CommonParser:
 
         # read from unrar pipe
         cmd = setup.open_cmdline(pwd, os.fsdecode(rarfile), fn)
-        return PipeReader(inf, cmd, tmpfile)
+        return PipeReader(inf, cmd, tmpfile, trace=self._trace,
+                          password_used=pwd is not None)
 
 
 #
@@ -496,8 +552,11 @@ class CommonParser:
 class RAR3Parser(CommonParser):
     """Parse RAR3 file format.
     """
+    # Class-level caches would otherwise outlive an instance and leak
+    # derived keys between archives.  Each parser owns its own cache.
+    _last_aes_key: tuple[int, bytes, bytes, bytes] | None = None   # (gen, salt, key, iv)
+
     _expect_sig = RAR_ID
-    _last_aes_key: tuple[bytes, bytes, bytes] | None = None   # (salt, key, iv)
 
     def _decrypt_header(self, fd: FileLike) -> FileLike:
         AES_CBC_Decrypt.load()
@@ -505,11 +564,11 @@ class RAR3Parser(CommonParser):
         assert self._password is not None
         salt = fd.read(8)
         cached = self._last_aes_key
-        if cached is not None and cached[0] == salt:
-            key, iv = cached[1], cached[2]
+        if cached is not None and cached[0] == self._password_gen and cached[1] == salt:
+            key, iv = cached[2], cached[3]
         else:
             key, iv = rar3_s2k(self._password, salt)
-            self._last_aes_key = (salt, key, iv)
+            self._last_aes_key = (self._password_gen, salt, key, iv)
         return HeaderDecrypt(fd, key, iv)
 
     def _parse_block_header(self, fd: FileLike) -> RarEntry | None:
@@ -857,7 +916,8 @@ class RAR5Parser(CommonParser):
     _expect_sig = RAR5_ID
 
     # AES encrypted headers
-    _last_aes256_key: tuple[int, bytes, bytes] | None = None   # (kdf_count, salt, key)
+    # Each parser owns its derived-key cache; see RAR3Parser.
+    _last_aes256_key: tuple[int, int, bytes, bytes] | None = None   # (gen, kdf_count, salt, key)
 
     def _get_utf8_password(self) -> bytes:
         pwd = self._password
@@ -866,13 +926,14 @@ class RAR5Parser(CommonParser):
 
     def _gen_key(self, kdf_count: int, salt: bytes) -> bytes:
         cached = self._last_aes256_key
-        if cached is not None and cached[:2] == (kdf_count, salt):
-            return cached[2]
+        if (cached is not None and cached[0] == self._password_gen
+                and cached[1:3] == (kdf_count, salt)):
+            return cached[3]
         if kdf_count > RAR_MAX_KDF_SHIFT:
             raise BadRarFile("Too large kdf_count")
         pwd = self._get_utf8_password()
         key = rar5_s2k(pwd, salt, 1 << kdf_count)
-        self._last_aes256_key = (kdf_count, salt, key)
+        self._last_aes256_key = (self._password_gen, kdf_count, salt, key)
         return key
 
     def _decrypt_header(self, fd: FileLike) -> FileLike:

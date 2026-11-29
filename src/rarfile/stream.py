@@ -11,6 +11,7 @@ from . import config
 from .backend import check_returncode, custom_popen, empty_read, tool_setup
 from .bits import RAR_BLOCK_MAIN, RAR_BLOCK_MARK, RAR_FILE_SPLIT_AFTER
 from .crypto import HashContext, NoHashContext
+from .diagnostics import ReadTrace
 from .errors import BadRarFile
 from .info import RarInfo
 from .utils import PathLike, RawFileLike, WritableBuffer, XFile
@@ -38,11 +39,33 @@ class RarExtFile(io.RawIOBase):
     _returncode: int = 0
     _md_context: HashContext | None = None
     _seeking: bool = False
+    _trace: ReadTrace | None = None
+    _password_used: bool = False
+    _read_error_recorded: bool = False
+    _channel: str = "none"
 
-    def __init__(self, inf: RarInfo):
+    def __init__(self, inf: RarInfo, trace: ReadTrace | None = None,
+                 password_used: bool = False):
         super().__init__()
         self._inf = inf
+        self._trace = trace
+        self._password_used = password_used
         self.name = inf.filename
+
+    _kind: str = "file"
+
+    def _trace_ok(self, channel: str) -> None:
+        if self._trace is not None:
+            self._trace.record(stage="read", channel=channel, entry_kind=self._kind,
+                               password_used=self._password_used)  # type: ignore[arg-type]
+
+    def _trace_failure(self, channel: str, exc: BaseException) -> None:
+        if self._trace is not None:
+            self._trace.record(stage="read", channel=channel, entry_kind=self._kind,
+                               outcome="error", error=type(exc).__name__,
+                               password_used=self._password_used,
+                               scope="member")
+        self._read_error_recorded = True
 
     def _open_extfile(self) -> None:
         if self._fd:
@@ -82,13 +105,26 @@ class RarExtFile(io.RawIOBase):
         data = b"".join(buf)
         if n > 0:
             if self._returncode:
-                check_returncode(self._returncode, "", tool_setup().get_errmap())
-            raise BadRarFile("Failed the read enough data: req=%d got=%d" % (orig, len(data)))
+                try:
+                    check_returncode(self._returncode, "", tool_setup().get_errmap())
+                except Exception as exc:
+                    self._trace_failure(self._channel, exc)
+                    raise
+            exc = BadRarFile("Failed the read enough data: req=%d got=%d" % (orig, len(data)))
+            self._trace_failure(self._channel, exc)
+            raise exc
 
         # done?
         if not data or self._remain == 0:
             # self.close()
-            self._check()
+            try:
+                self._check()
+            except Exception as exc:
+                if not self._read_error_recorded:
+                    self._trace_failure(self._channel, exc)
+                raise
+            if data:
+                self._trace_ok(self._channel)
         return data
 
     def _check(self) -> None:
@@ -211,8 +247,11 @@ class PipeReader(RarExtFile):
 
     _proc: Popen[bytes] | None = None
 
-    def __init__(self, inf: RarInfo, cmd: Sequence[str], tempfile: str | None = None):
-        super().__init__(inf)
+    _channel = "subprocess"
+
+    def __init__(self, inf: RarInfo, cmd: Sequence[str], tempfile: str | None = None,
+                 trace: ReadTrace | None = None, password_used: bool = False):
+        super().__init__(inf, trace=trace, password_used=password_used)
         self._cmd = cmd
         self._proc = None
         self._tempfile = tempfile
@@ -300,8 +339,11 @@ class DirectReader(RarExtFile):
     _volfile: PathLike | None = None
     _parser: "CommonParser"
 
-    def __init__(self, parser: "CommonParser", inf: RarInfo):
-        super().__init__(inf)
+    _channel = "direct"
+
+    def __init__(self, parser: "CommonParser", inf: RarInfo,
+                 trace: ReadTrace | None = None):
+        super().__init__(inf, trace=trace)
         self._parser = parser
 
         self._open_extfile()
@@ -442,8 +484,11 @@ class BytesReader(RarExtFile):
     """Read uncompressed data directly from archive.
     """
 
-    def __init__(self, data: bytes, inf: RarInfo):
-        super().__init__(inf)
+    _channel = "inline"
+    _kind = "symlink"
+
+    def __init__(self, data: bytes, inf: RarInfo, trace: ReadTrace | None = None):
+        super().__init__(inf, trace=trace)
 
         self.name = inf.filename
         self._fd = io.BytesIO(data)

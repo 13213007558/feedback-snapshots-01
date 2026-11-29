@@ -29,6 +29,20 @@ RarEntry class
 .. autoclass:: RarEntry()
    :members:
 
+Read diagnostics
+----------------
+
+.. autoclass:: ReadTrace()
+   :members:
+
+.. autoclass:: ReadAttempt()
+   :members:
+
+.. autodata:: ReadChannel
+.. autodata:: ReadStage
+.. autodata:: ReadEntryKind
+.. autodata:: ReadFailureScope
+
 RarExtFile class
 ----------------
 
