@@ -6,6 +6,7 @@ An implementation of WebSocket handshakes.
 """
 from __future__ import annotations
 
+import copy
 from collections import deque
 from typing import (
     TYPE_CHECKING,
@@ -289,8 +290,9 @@ class H11Handshake:
                 (b"Sec-WebSocket-Protocol", event.subprotocol.encode("ascii")),
             )
 
+        accepted_extensions: list[Extension] = []
         if event.extensions:
-            accepts = server_extensions_handshake(
+            accepts, accepted_extensions = _run_server_extensions_handshake(
                 cast("Sequence[str]", self._initiating_request.extensions),
                 event.extensions,
             )
@@ -302,9 +304,13 @@ class H11Handshake:
             headers=headers + event.extra_headers,
             reason=b"Switching Protocols",
         )
+        # Only hand the negotiated extensions to the connection. Passing the
+        # whole configured set would let extensions that were not agreed for
+        # this connection (or that leaked state from an earlier negotiation)
+        # affect its framing.
         self._connection = Connection(
             ConnectionType.CLIENT if self.client else ConnectionType.SERVER,
-            event.extensions,
+            accepted_extensions,
         )
         self._state = ConnectionState.OPEN
         return self._h11_connection.send(response) or b""
@@ -453,7 +459,6 @@ class H11Handshake:
         return AcceptConnection(
             extensions=extensions, extra_headers=headers, subprotocol=subprotocol,
         )
-
     def __repr__(self) -> str:
         return f"{self.__class__.__name__}(client={self.client}, state={self.state})"
 
@@ -464,12 +469,34 @@ def server_extensions_handshake(
     """
     Agree on the extensions to use returning an appropriate header value.
 
-    This returns None if there are no agreed extensions
+    This returns None if there are no agreed extensions. Negotiation is
+    all-or-nothing: if an extension raises while preparing, none of the results
+    already decided are committed. The exception propagates, and the configured
+    extensions can be used unchanged for a retry (for instance, a plain
+    connection with no extensions).
     """
+    accepts, _ = _run_server_extensions_handshake(requested, supported)
+    return accepts
+
+
+def _run_server_extensions_handshake(
+    requested: Iterable[str], supported: list[Extension],
+) -> tuple[bytes | None, list[Extension]]:
+    """
+    Run the server extension negotiation atomically.
+
+    Returns the response header value and the extensions accepted for this
+    handshake. Negotiation runs against copies, so a failure leaves the
+    configured instances untouched and there is no partially-decided result to
+    quote to the peer. Accepted state is copied back to the configured
+    instances for compatibility, but the returned extensions are the copies,
+    keeping per-connection state separate.
+    """
+    staged = [copy.copy(extension) for extension in supported]
     accepts: dict[str, bool | bytes] = {}
     for offer in requested:
         name = offer.split(";", 1)[0].strip()
-        for extension in supported:
+        for extension in staged:
             if extension.name == name:
                 accept = extension.accept(offer)
                 if isinstance(accept, bool):
@@ -478,38 +505,61 @@ def server_extensions_handshake(
                 elif accept is not None:
                     accepts[extension.name] = accept.encode("ascii")
 
-    if accepts:
-        extensions: list[bytes] = []
-        for name, params in accepts.items():
-            name_bytes = name.encode("ascii")
-            if isinstance(params, bool):
-                assert params
-                extensions.append(name_bytes)
-            elif params == b"":
-                extensions.append(b"%s" % (name_bytes))
-            else:
-                extensions.append(b"%s; %s" % (name_bytes, params))
-        return b", ".join(extensions)
+    if not accepts:
+        return None, []
 
-    return None
+    for configured, candidate in zip(supported, staged):
+        if candidate.name in accepts:
+            _copy_state(candidate, configured)
+
+    accepted = [extension for extension in staged if extension.name in accepts]
+    return _format_extension_accepts(accepts), accepted
+
+
+def _copy_state(source: Extension, target: Extension) -> None:
+    target.__dict__.clear()
+    target.__dict__.update(source.__dict__)
+
+
+def _format_extension_accepts(accepts: dict[str, bool | bytes]) -> bytes:
+    extensions: list[bytes] = []
+    for name, params in accepts.items():
+        name_bytes = name.encode("ascii")
+        if isinstance(params, bool) or params == b"":
+            extensions.append(name_bytes)
+        else:
+            extensions.append(b"%s; %s" % (name_bytes, params))
+    return b", ".join(extensions)
 
 
 def client_extensions_handshake(
     accepted: Iterable[str], supported: Sequence[Extension],
 ) -> list[Extension]:
-    # This raises RemoteProtocolError is the accepted extension is not
-    # supported.
-    extensions = []
+    """
+    Agree on the extensions to use from the server's response.
+
+    Raises :class:`RemoteProtocolError` if the server accepted an extension
+    that was not offered. The proposed extensions are finalized only after the
+    whole response has been validated, so a rejected response leaves them
+    untouched.
+    """
+    staged = [copy.copy(extension) for extension in supported]
+    finalizations: set[str] = set()
     for accept in accepted:
         name = accept.split(";", 1)[0].strip()
-        for extension in supported:
+        for extension in staged:
             if extension.name == name:
                 extension.finalize(accept)
-                extensions.append(extension)
+                finalizations.add(name)
                 break
         else:
             msg = f"unrecognized extension {name}"
             raise RemoteProtocolError(
                 msg, event_hint=RejectConnection(),
             )
-    return extensions
+
+    for configured, candidate in zip(supported, staged):
+        if candidate.name in finalizations:
+            _copy_state(candidate, configured)
+
+    return [extension for extension in supported if extension.name in finalizations]

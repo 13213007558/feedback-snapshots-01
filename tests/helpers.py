@@ -29,3 +29,22 @@ class FakeExtension(Extension):
         assert self.accept_response is not None
         self.offered = offer
         return self.accept_response
+
+
+class BrokenExtension(Extension):
+    """An extension whose preparation fails with a normal configuration error."""
+
+    name = "broken"
+
+    def __init__(self) -> None:
+        self._enabled = False
+
+    def offer(self) -> Union[bool, str]:
+        return "level=invalid"
+
+    def accept(self, offer: str) -> Union[bool, str]:
+        msg = "invalid extension configuration"
+        raise ValueError(msg)
+
+    def enabled(self) -> bool:
+        return self._enabled

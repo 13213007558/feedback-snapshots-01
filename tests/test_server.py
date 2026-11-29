@@ -6,9 +6,15 @@ import h11
 import pytest
 
 from wsproto import WSConnection
-from wsproto.connection import SERVER
-from wsproto.events import AcceptConnection, RejectConnection, RejectData, Request
-from wsproto.extensions import Extension
+from wsproto.connection import CLIENT, SERVER, ConnectionState
+from wsproto.events import (
+    AcceptConnection,
+    RejectConnection,
+    RejectData,
+    Request,
+    TextMessage,
+)
+from wsproto.extensions import Extension, PerMessageDeflate
 from wsproto.typing import Headers
 from wsproto.utilities import (
     RemoteProtocolError,
@@ -17,7 +23,7 @@ from wsproto.utilities import (
     normed_header_dict,
 )
 
-from .helpers import FakeExtension
+from .helpers import BrokenExtension, FakeExtension
 
 
 def _make_connection_request(request_headers: Headers, method: str = "GET") -> Request:
@@ -278,6 +284,126 @@ def test_handshake_with_extra_unaccepted_extension() -> None:
 
     headers = normed_header_dict(response.headers)
     assert headers[b"sec-websocket-extensions"] == extension.name.encode("ascii")
+
+
+def test_failed_extension_negotiation_does_not_leak_into_plain_accept() -> None:
+    good = PerMessageDeflate()
+    bad = BrokenExtension()
+
+    client = WSConnection(CLIENT)
+    server = WSConnection(SERVER)
+    request = client.send(
+        Request(host="localhost", target="/", extensions=[good, bad]),
+    )
+    server.receive_data(request)
+    offered = next(server.events())
+    assert isinstance(offered, Request)
+    offered_extension = cast("str", offered.extensions[0])
+    assert b"permessage-deflate" in offered_extension.encode("ascii")
+
+    with pytest.raises(ValueError, match="invalid extension configuration"):
+        server.send(AcceptConnection(extensions=[good, bad]))
+
+    assert server.state is ConnectionState.CONNECTING
+    assert server.connection is None
+    assert not good.enabled()
+
+    response = server.send(AcceptConnection())
+    assert b"sec-websocket-extensions" not in response.lower()
+
+    client.receive_data(response)
+    accepted = list(client.events())
+    assert accepted == [AcceptConnection()]
+    assert client.state is ConnectionState.OPEN
+
+    message = server.send(TextMessage(data="hello"))
+    assert not message[0] & 0x40  # RSV1 must be clear without compression
+    client.receive_data(message)
+    received = list(client.events())
+    assert received == [TextMessage(data="hello", message_finished=True)]
+
+
+def test_approved_extension_configuration_still_negotiates() -> None:
+    extension = PerMessageDeflate()
+
+    client = WSConnection(CLIENT)
+    server = WSConnection(SERVER)
+    request = client.send(
+        Request(host="localhost", target="/", extensions=[extension]),
+    )
+    server.receive_data(request)
+    offered = next(server.events())
+    assert isinstance(offered, Request)
+
+    response = server.send(AcceptConnection(extensions=[extension]))
+    assert b"sec-websocket-extensions" in response.lower()
+
+    client.receive_data(response)
+    accepted = list(client.events())
+    assert isinstance(accepted[0], AcceptConnection)
+    assert [type(ext) for ext in accepted[0].extensions] == [PerMessageDeflate]
+
+    message = server.send(TextMessage(data="compressed"))
+    assert message[0] & 0x40  # RSV1 set for a compressed message
+    client.receive_data(message)
+    received = list(client.events())
+    assert received == [
+        TextMessage(data="compressed", message_finished=True),
+    ]
+
+
+def test_plain_connection_stays_plain_when_configured_extensions_decline() -> None:
+    good = PerMessageDeflate()
+    bad = BrokenExtension()
+
+    client = WSConnection(CLIENT)
+    server = WSConnection(SERVER)
+    server.receive_data(client.send(Request(host="localhost", target="/")))
+    request = next(server.events())
+    assert isinstance(request, Request)
+    assert request.extensions == []
+
+    response = server.send(AcceptConnection(extensions=[good, bad]))
+    assert b"sec-websocket-extensions" not in response.lower()
+
+    client.receive_data(response)
+    accepted = list(client.events())
+    assert accepted == [AcceptConnection()]
+
+    message = server.send(TextMessage(data="plain"))
+    assert not message[0] & 0x40
+    client.receive_data(message)
+    assert list(client.events()) == [TextMessage(data="plain", message_finished=True)]
+
+
+def test_failed_negotiation_can_be_retried_with_approved_configuration() -> None:
+    good = PerMessageDeflate()
+    bad = BrokenExtension()
+
+    client = WSConnection(CLIENT)
+    server = WSConnection(SERVER)
+    server.receive_data(
+        client.send(Request(host="localhost", target="/", extensions=[good, bad])),
+    )
+    assert isinstance(next(server.events()), Request)
+
+    with pytest.raises(ValueError, match="invalid extension configuration"):
+        server.send(AcceptConnection(extensions=[good, bad]))
+
+    response = server.send(AcceptConnection(extensions=[good]))
+    assert b"sec-websocket-extensions" in response.lower()
+
+    client.receive_data(response)
+    accepted = list(client.events())
+    assert isinstance(accepted[0], AcceptConnection)
+    assert [type(ext) for ext in accepted[0].extensions] == [PerMessageDeflate]
+
+    message = server.send(TextMessage(data="retry"))
+    assert message[0] & 0x40
+    client.receive_data(message)
+    assert list(client.events()) == [
+        TextMessage(data="retry", message_finished=True),
+    ]
 
 
 def test_protocol_error() -> None:

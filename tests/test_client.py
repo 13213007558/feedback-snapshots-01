@@ -264,6 +264,23 @@ def test_handshake_with_extension() -> None:
         extensions=[extension],
     )
     assert events == [AcceptConnection(extensions=[extension])]
+    assert extension.accepted_offer == "fake"
+
+
+def test_handshake_bad_extension_leaves_proposal_untouched() -> None:
+    extension = FakeExtension(offer_response=True)
+    with pytest.raises(RemoteProtocolError) as excinfo:
+        _make_handshake(
+            101,
+            [
+                (b"connection", b"Upgrade"),
+                (b"upgrade", b"websocket"),
+                (b"sec-websocket-extensions", b"fake, bad"),
+            ],
+            extensions=[extension],
+        )
+    assert str(excinfo.value) == "unrecognized extension bad"
+    assert extension.accepted_offer is None
 
 
 def test_handshake_bad_extension() -> None:

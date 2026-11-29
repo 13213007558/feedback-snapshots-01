@@ -6,6 +6,9 @@ Release History
 
 - Require ``event_hint`` when constructing ``RemoteProtocolError``.
   This is an API-breaking change.
+- Make server extension negotiation atomic: if an extension raises while
+  being prepared, no agreed result is reported or retained, and only the
+  extensions actually negotiated for a connection are used for its framing.
 
 1.3.2 (2025-11-20)
 ------------------
