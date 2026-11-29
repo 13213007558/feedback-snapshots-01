@@ -1,5 +1,27 @@
 # NEWS
 
+## Unreleased
+
+### Improvements
+
+* Make envelope and recipient state observable so integrators can tell which
+  recipients the relay accepted, which the message is actually prepared for,
+  and whether the current envelope must be ended and rebuilt.
+  - Add `Net::SMTP::Recipient` carrying the address, the RCPT TO response and
+    the application's current intent.
+  - Add `#envelope_from`, `#recipients`, `#accepted_recipients`,
+    `#rejected_recipients`, `#ready_recipients` and
+    `#last_ready_recipients`.
+  - Add `#withdraw_recipient` to drop an already accepted recipient before
+    DATA is sent, without contacting the relay.
+  - Add `raise_errors: false` to `#rcptto`, `#send_message` and
+    `#open_message_stream` so a single rejected recipient no longer aborts the
+    whole envelope; rejected recipients are recorded and the message is sent
+    to the accepted ones.
+  - `#rset` and a completed `#data` now reset the live envelope state, while
+    `#last_ready_recipients` preserves the recipients captured at the one-shot
+    DATA point.
+
 ## Version 0.5.0 (2024-03-27)
 
 ### Improvements

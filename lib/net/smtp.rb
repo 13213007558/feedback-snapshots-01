@@ -248,6 +248,9 @@ module Net
       @capabilities = nil
       @socket = nil
       @started = false
+      @envelope_from = nil
+      @recipients = []
+      @last_ready_recipients = nil
       @open_timeout = 30
       @read_timeout = 60
       @error_occurred = false
@@ -551,6 +554,62 @@ module Net
     end
 
     #
+    # === Tracking an envelope and its recipients
+    #
+    # A message is sent inside an envelope, opened with MAIL FROM and one or
+    # more RCPT TO commands, and closed with DATA. A relay does not have to
+    # accept every recipient it is offered, and an application may withdraw a
+    # recipient after its RCPT TO has already been accepted. The following
+    # methods make those distinctions observable without re-reading the
+    # protocol transcript.
+    #
+    # The state is reset when a new envelope is opened (see #mailfrom), when
+    # the envelope is completed by #data, when it is abandoned with #rset,
+    # and when the session is finished. The collections therefore describe
+    # the envelope currently in progress (or the one just completed, until the
+    # next MAIL FROM).
+    #
+
+    # The source (MAIL FROM) address of the envelope currently in progress,
+    # as a String, or +nil+ when no envelope is open.
+    attr_reader :envelope_from
+
+    # Every recipient offered to the relay with RCPT TO for the current
+    # envelope, in the order they were submitted. Each entry is a
+    # Net::SMTP::Recipient carrying the address, the relay's response, and
+    # whether the application still intends to send to it.
+    attr_reader :recipients
+
+    # Returns the recipients whose RCPT TO the relay accepted (a 2xx reply).
+    # These are the recipients the server has taken responsibility for so far.
+    def accepted_recipients
+      @recipients.select(&:accepted?)
+    end
+
+    # Returns the recipients whose RCPT TO the relay rejected (a 4xx or 5xx
+    # reply, or no reply at all yet).
+    def rejected_recipients
+      @recipients.reject(&:accepted?)
+    end
+
+    # Returns the recipients that are still part of the envelope: accepted by
+    # the relay and not withdrawn by the application. These are the
+    # recipients the message will actually be delivered to when DATA is sent.
+    def ready_recipients
+      @recipients.select(&:ready?)
+    end
+
+    # The addresses the most recently completed envelope was actually prepared
+    # for, captured at the moment DATA was issued (i.e. the value of
+    # {#ready_recipients} at that point).
+    #
+    # The message body is a one-shot stream and the live envelope state is
+    # cleared once DATA completes, so this frozen snapshot is the reliable,
+    # still-readable record of who that message went to. It is +nil+ before
+    # the first DATA and replaced each time a new envelope is opened.
+    attr_reader :last_ready_recipients
+
+    #
     # :call-seq:
     #  start(helo: 'localhost', user: nil, secret: nil, authtype: nil) { |smtp| ... }
     #  start(helo = 'localhost', user = nil, secret = nil, authtype = nil) { |smtp| ... }
@@ -665,6 +724,7 @@ module Net
         check_auth_args authtype, user, secret
       end
       @error_occurred = false
+      reset_envelope_state
       s = Timeout.timeout(@open_timeout, Net::OpenTimeout) do
         tcp_socket(@address, @port)
       end
@@ -730,8 +790,14 @@ module Net
     ensure
       @started = false
       @error_occurred = false
+      reset_envelope_state
       @socket.close if @socket
       @socket = nil
+    end
+
+    def reset_envelope_state
+      @envelope_from = nil
+      @recipients = []
     end
 
     def requires_smtputf8(address)
@@ -763,6 +829,12 @@ module Net
     # +to_addr+ is a String or Net::SMTP::Address or Array of them, representing
     # the destination mail address or addresses.
     #
+    # By default a 4xx/5xx reply to any RCPT TO raises and aborts the message.
+    # Pass <tt>raise_errors: false</tt> to record rejected recipients instead
+    # (see #recipients, #rejected_recipients) and continue sending to the
+    # recipients the relay accepted; Net::SMTPServerBusy is raised only if it
+    # accepted none of them.
+    #
     # === Example
     #
     #     Net::SMTP.start('smtp.example.com') do |smtp|
@@ -788,12 +860,12 @@ module Net
     # * Net::ReadTimeout
     # * IOError
     #
-    def send_message(msgstr, from_addr, *to_addrs)
+    def send_message(msgstr, from_addr, *to_addrs, raise_errors: true)
       to_addrs.flatten!
       raise IOError, 'closed session' unless @socket
       from_addr = Address.new(from_addr, 'SMTPUTF8') if any_require_smtputf8(to_addrs) && capable?('SMTPUTF8')
       mailfrom from_addr
-      rcptto_list(to_addrs) {data msgstr}
+      rcptto_list(to_addrs, raise_errors: raise_errors) {data msgstr}
     end
 
     alias send_mail send_message
@@ -820,6 +892,10 @@ module Net
     # +to_addr+ is a String or Net::SMTP::Address or Array of them, representing
     # the destination mail address or addresses.
     #
+    # As with #send_message, pass <tt>raise_errors: false</tt> to keep going
+    # when the relay rejects an individual RCPT TO rather than raising and
+    # aborting; rejected recipients are available from #rejected_recipients.
+    #
     # === Example
     #
     #     Net::SMTP.start('smtp.example.com', 25) do |smtp|
@@ -843,15 +919,41 @@ module Net
     # * Net::ReadTimeout
     # * IOError
     #
-    def open_message_stream(from_addr, *to_addrs, &block)   # :yield: stream
+    def open_message_stream(from_addr, *to_addrs, raise_errors: true, &block)   # :yield: stream
       to_addrs.flatten!
       raise IOError, 'closed session' unless @socket
       from_addr = Address.new(from_addr, 'SMTPUTF8') if any_require_smtputf8(to_addrs) && capable?('SMTPUTF8')
       mailfrom from_addr
-      rcptto_list(to_addrs) {data(&block)}
+      rcptto_list(to_addrs, raise_errors: raise_errors) {data(&block)}
     end
 
     alias ready open_message_stream   # obsolete
+
+    # Withdraws a previously accepted recipient from the envelope currently
+    # being built, before the message body is sent with DATA.
+    #
+    # A transaction notification often offers several recipients at once, and
+    # the application may lose approval for one of them after its RCPT TO has
+    # already been accepted. This method does not talk to the relay: the
+    # RCPT TO stays accepted on the wire, but the recipient is marked as no
+    # longer intended, so it disappears from {#ready_recipients} and from the
+    # set of recipients the message is actually prepared for.
+    #
+    # Compare {#accepted_recipients} (what the relay took) with
+    # {#ready_recipients} (what the message will still be sent to) to see the
+    # difference.
+    #
+    # +address+ is matched against {#recipients}; the most recently recorded
+    # still-ready recipient with that address is withdrawn. Returns the
+    # withdrawn Net::SMTP::Recipient, or +nil+ when no ready recipient
+    # matches (for example because the relay rejected it).
+    #
+    # Raises IOError if no envelope is open.
+    def withdraw_recipient(address)
+      raise IOError, 'no envelope in progress' unless @envelope_from
+      target = @recipients.select(&:ready?).reverse.find { |r| r.address == address.to_s }
+      target&.withdraw
+    end
 
     #
     # Authentication
@@ -887,10 +989,15 @@ module Net
 
     public
 
-    # Aborts the current mail transaction
-
+    # Aborts the current mail transaction.
+    #
+    # This clears the envelope: {#envelope_from} becomes +nil+ and
+    # {#recipients} becomes empty, so the accepted/ready recipient lists
+    # describe the next envelope rather than the aborted one.
     def rset
-      getok('RSET')
+      res = getok('RSET')
+      reset_envelope_state
+      res
     end
 
     def starttls
@@ -912,21 +1019,58 @@ module Net
              else
                Address.new(from_addr)
              end
-      getok((["MAIL FROM:<#{addr.address}>"] + addr.parameters).join(' '))
+      res = getok((["MAIL FROM:<#{addr.address}>"] + addr.parameters).join(' '))
+      open_envelope(addr.address)
+      res
     end
 
-    def rcptto_list(to_addrs)
+    def open_envelope(from_address)
+      reset_envelope_state
+      @last_ready_recipients = nil
+      @envelope_from = from_address
+    end
+
+    def rcptto_list(to_addrs, raise_errors: true)
       raise ArgumentError, 'mail destination not given' if to_addrs.empty?
       to_addrs.flatten.each do |addr|
-        rcptto addr
+        rcptto addr, raise_errors: raise_errors
+      end
+      if ready_recipients.empty?
+        raise SMTPServerBusy.new(
+          Response.parse('000 no accepted recipients'),
+          message: 'no recipients were accepted by the server'
+        )
       end
       yield
     end
 
     # +to_addr+ is +String+ or +Net::SMTP::Address+
-    def rcptto(to_addr)
+    #
+    # When +raise_errors+ is false, a 4xx/5xx reply to RCPT TO does not raise
+    # and does not poison the session; the response is recorded on the
+    # Net::SMTP::Recipient instead so the caller can keep offering the
+    # remaining recipients and then send to those that were accepted.
+    def rcptto(to_addr, raise_errors: true)
       addr = Address.new(to_addr)
-      getok((["RCPT TO:<#{addr.address}>"] + addr.parameters).join(' '))
+      recipient = Recipient.new(addr.address)
+      @recipients.push recipient
+      command = (["RCPT TO:<#{addr.address}>"] + addr.parameters).join(' ')
+      res = if raise_errors
+              getok(command)
+            else
+              critical { get_response(command) }
+            end
+      recipient.record_response(res)
+      check_response(res) if raise_errors
+      res
+    rescue SMTPError => e
+      recipient.record_response(e.response) if e.response
+      recipient.mark_unknown unless e.response
+      raise if raise_errors
+      recipient.response
+    rescue Exception
+      recipient.mark_unknown
+      raise
     end
 
     # This method sends a message.
@@ -959,6 +1103,11 @@ module Net
       unless msgstr or block
         raise ArgumentError, "message or block is required"
       end
+      # The message body is a one-shot stream: once DATA is issued it can no
+      # longer be inspected. Freeze the recipients the message is actually
+      # prepared for at this exact point so the result stays readable after
+      # the envelope is closed.
+      @last_ready_recipients = ready_recipients.map(&:address)
       res = critical {
         check_continue get_response('DATA')
         socket_sync_bak = @socket.io.sync
@@ -976,6 +1125,7 @@ module Net
         recv_response()
       }
       check_response res
+      reset_envelope_state
       res
     end
 
@@ -1116,6 +1266,90 @@ module Net
         when /\A5/  then SMTPFatalError
         else             SMTPUnknownError
         end
+      end
+    end
+
+    # Represents one recipient offered to the relay with a RCPT TO command.
+    #
+    # Instances are created by Net::SMTP and returned from
+    # Net::SMTP#recipients and friends; they should not be built directly.
+    # A recipient carries three distinct facts:
+    #
+    # 1. The +address+ that was offered.
+    # 2. The +response+ (Net::SMTP::Response) the relay gave to RCPT TO,
+    #    which decides whether the recipient was {#accepted?} or
+    #    {#rejected?}.
+    # 3. Whether the application still intends to send to it ({#ready?}),
+    #    which can be revoked with Net::SMTP#withdraw_recipient even after
+    #    the relay accepted it.
+    class Recipient
+      # The recipient mail address [String]
+      attr_reader :address
+
+      # The Net::SMTP::Response returned for the RCPT TO command, or +nil+ if
+      # no response was received (for example because the connection failed).
+      attr_reader :response
+
+      def initialize(address) # :nodoc:
+        @address = address
+        @response = nil
+        @withdrawn = false
+      end
+
+      # Records the relay's response. Called by the SMTP client; not part of
+      # the public API.
+      def record_response(response) # :nodoc:
+        @response = response
+        self
+      end
+
+      # Marks that no definitive response was received. Called by the SMTP
+      # client when RCPT TO failed before a reply arrived; not part of the
+      # public API.
+      def mark_unknown # :nodoc:
+        @response ||= Response.parse('000 no response received')
+        self
+      end
+
+      # Marks the recipient as withdrawn by the application. Called through
+      # Net::SMTP#withdraw_recipient; not part of the public API.
+      def withdraw # :nodoc:
+        @withdrawn = true
+        self
+      end
+
+      # Whether the recipient was withdrawn by the application after being
+      # offered (regardless of the relay's verdict).
+      def withdrawn?
+        @withdrawn
+      end
+
+      # Whether the relay accepted RCPT TO (a 2xx response).
+      def accepted?
+        !!@response&.success?
+      end
+
+      # Whether the relay did not accept RCPT TO (a 4xx/5xx response, or no
+      # response at all).
+      def rejected?
+        !accepted?
+      end
+
+      # Whether the message is still prepared for this recipient: the relay
+      # accepted it and the application has not withdrawn it.
+      def ready?
+        accepted? && !@withdrawn
+      end
+
+      # The three-digit reply code of the relay's response, or +nil+ when no
+      # response was received.
+      def status
+        @response&.status
+      end
+
+      def inspect
+        "#<#{self.class} #{@address} status=#{status.inspect} " \
+          "accepted=#{accepted?} withdrawn=#{@withdrawn} ready=#{ready?}>"
       end
     end
 

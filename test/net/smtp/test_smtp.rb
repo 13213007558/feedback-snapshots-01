@@ -625,6 +625,216 @@ module Net
       server.start(**kw)
       server.port
     end
+
+    # --- Envelope / recipient tracking -----------------------------------
+    #
+    # These tests drive a real SMTP dialogue over an in-memory UNIX socket
+    # pair (PairRelay), so they need no TCP port binding while still
+    # observing the exact bytes and replies on the wire.
+
+    def pair_smtp(relay)
+      client_io, server_io = Socket.pair(:UNIX, :STREAM)
+      thread = Thread.start { relay.run(server_io) }
+      smtp = Net::SMTP.new('localhost', 25, starttls: false)
+      smtp.define_singleton_method(:tcp_socket) { |_, _| client_io }
+      smtp.start
+      [smtp, thread]
+    end
+
+    def test_envelope_from_tracks_open_and_close
+      relay = PairRelay.new
+      smtp, thread = pair_smtp(relay)
+      assert_nil smtp.envelope_from
+      smtp.mailfrom('sender@example.test')
+      assert_equal 'sender@example.test', smtp.envelope_from
+      smtp.rcptto('a@example.test')
+      smtp.data('body')
+      assert_nil smtp.envelope_from
+      assert_empty smtp.recipients
+      assert_equal ['a@example.test'], smtp.last_ready_recipients
+    ensure
+      smtp&.finish
+      thread&.join
+    end
+
+    def test_recipient_accepted_is_distinguished_from_ready
+      relay = PairRelay.new
+      smtp, thread = pair_smtp(relay)
+      smtp.mailfrom('sender@example.test')
+      smtp.rcptto('carol@example.test')
+      smtp.rcptto('dave@example.test')
+
+      assert_equal %w[carol@example.test dave@example.test],
+                   smtp.recipients.map(&:address)
+      assert_equal %w[carol@example.test dave@example.test],
+                   smtp.accepted_recipients.map(&:address)
+      assert_empty smtp.rejected_recipients
+      assert_equal %w[carol@example.test dave@example.test],
+                   smtp.ready_recipients.map(&:address)
+
+      withdrawn = smtp.withdraw_recipient('dave@example.test')
+      assert_kind_of Net::SMTP::Recipient, withdrawn
+      assert withdrawn.withdrawn?
+      # The relay still accepted the RCPT TO, but the message is no longer
+      # prepared for that recipient.
+      assert_equal %w[carol@example.test dave@example.test],
+                   smtp.accepted_recipients.map(&:address)
+      assert_equal %w[carol@example.test],
+                   smtp.ready_recipients.map(&:address)
+    ensure
+      smtp&.finish
+      thread&.join
+    end
+
+    def test_remote_rejection_is_recorded_without_aborting_envelope
+      relay = PairRelay.new(reject: ['blocked@example.test'])
+      smtp, thread = pair_smtp(relay)
+      smtp.mailfrom('sender@example.test')
+      res = smtp.rcptto('blocked@example.test', raise_errors: false)
+      assert_equal '550', res.status
+      smtp.rcptto('alice@example.test', raise_errors: false)
+      smtp.rcptto('bob@example.test', raise_errors: false)
+
+      assert_equal ['blocked@example.test'],
+                   smtp.rejected_recipients.map(&:address)
+      assert_equal %w[alice@example.test bob@example.test],
+                   smtp.accepted_recipients.map(&:address)
+      assert_equal %w[alice@example.test bob@example.test],
+                   smtp.ready_recipients.map(&:address)
+
+      smtp.data('message')
+      # The rejected RCPT was still attempted on the wire, but the message
+      # body was delivered only to the accepted recipients.
+      assert_include relay.transcript, 'RCPT TO:<blocked@example.test>'
+      assert_equal %w[alice@example.test bob@example.test],
+                   smtp.last_ready_recipients
+      assert_equal 1, relay.bodies.size
+    ensure
+      smtp&.finish
+      thread&.join
+    end
+
+    def test_rcptto_still_raises_by_default_for_backward_compatibility
+      relay = PairRelay.new(reject: ['blocked@example.test'])
+      smtp, thread = pair_smtp(relay)
+      smtp.mailfrom('sender@example.test')
+      error = assert_raise(Net::SMTPFatalError) do
+        smtp.rcptto('blocked@example.test')
+      end
+      assert_equal '550', error.response.status
+      recipient = smtp.recipients.last
+      assert_equal 'blocked@example.test', recipient.address
+      assert recipient.rejected?
+      refute recipient.ready?
+    ensure
+      smtp&.finish
+      thread&.join
+    end
+
+    def test_send_message_non_fatal_skips_rejected_recipient
+      relay = PairRelay.new(reject: ['blocked@example.test'])
+      smtp, thread = pair_smtp(relay)
+      smtp.send_message('message', 'sender@example.test',
+                        'blocked@example.test', 'alice@example.test',
+                        raise_errors: false)
+      assert_equal %w[alice@example.test], smtp.last_ready_recipients
+      assert_equal 1, relay.bodies.size
+      assert_include relay.transcript, 'RCPT TO:<blocked@example.test>'
+      assert_include relay.transcript, 'RCPT TO:<alice@example.test>'
+    ensure
+      smtp&.finish
+      thread&.join
+    end
+
+    def test_withdrawal_before_data_changes_who_gets_the_body
+      relay = PairRelay.new
+      smtp, thread = pair_smtp(relay)
+      smtp.mailfrom('sender@example.test')
+      smtp.rcptto('carol@example.test')
+      smtp.rcptto('dave@example.test')
+      smtp.withdraw_recipient('dave@example.test')
+      smtp.data('message')
+
+      # Both RCPT TO commands reached the relay and were accepted; only the
+      # surviving recipient is recorded as actually prepared for delivery.
+      assert_include relay.transcript, 'RCPT TO:<dave@example.test>'
+      assert_equal %w[carol@example.test], smtp.last_ready_recipients
+      assert_equal 1, relay.bodies.size
+    ensure
+      smtp&.finish
+      thread&.join
+    end
+
+    def test_full_success_control_envelope
+      relay = PairRelay.new
+      smtp, thread = pair_smtp(relay)
+      smtp.send_message('message', 'sender@example.test',
+                        'erin@example.test', 'frank@example.test')
+      assert_equal %w[erin@example.test frank@example.test],
+                   smtp.last_ready_recipients
+      assert_equal 1, relay.bodies.size
+      assert_equal [
+        'EHLO localhost',
+        'MAIL FROM:<sender@example.test>',
+        'RCPT TO:<erin@example.test>',
+        'RCPT TO:<frank@example.test>',
+        'DATA'
+      ], relay.transcript
+    ensure
+      smtp&.finish
+      thread&.join
+    end
+
+    def test_rset_clears_envelope_tracking
+      relay = PairRelay.new
+      smtp, thread = pair_smtp(relay)
+      smtp.mailfrom('sender@example.test')
+      smtp.rcptto('a@example.test')
+      smtp.rset
+      assert_nil smtp.envelope_from
+      assert_empty smtp.recipients
+      assert_nil smtp.last_ready_recipients
+    ensure
+      smtp&.finish
+      thread&.join
+    end
+
+    def test_withdraw_recipient_returns_nil_for_unknown_address
+      relay = PairRelay.new
+      smtp, thread = pair_smtp(relay)
+      smtp.mailfrom('sender@example.test')
+      smtp.rcptto('a@example.test')
+      assert_nil smtp.withdraw_recipient('nobody@example.test')
+      assert_equal ['a@example.test'], smtp.ready_recipients.map(&:address)
+    ensure
+      smtp&.finish
+      thread&.join
+    end
+
+    def test_withdraw_recipient_requires_open_envelope
+      relay = PairRelay.new
+      smtp, thread = pair_smtp(relay)
+      assert_raise(IOError) do
+        smtp.withdraw_recipient('a@example.test')
+      end
+    ensure
+      smtp&.finish
+      thread&.join
+    end
+
+    def test_non_fatal_mode_with_no_accepted_recipient_does_not_send_data
+      relay = PairRelay.new(reject: ['blocked@example.test'])
+      smtp, thread = pair_smtp(relay)
+      smtp.mailfrom('sender@example.test')
+      smtp.rcptto('blocked@example.test', raise_errors: false)
+      assert_raise(Net::SMTPServerBusy) do
+        smtp.send(:rcptto_list, ['blocked@example.test'], raise_errors: false) { flunk 'DATA must not run' }
+      end
+      assert_not_include relay.transcript, 'DATA'
+    ensure
+      smtp&.finish
+      thread&.join
+    end
   end
 
   class FakeServer
@@ -817,6 +1027,69 @@ module Net
       end
     rescue Errno::ECONNRESET, Errno::ECONNABORTED
       nil
+    end
+  end
+
+  # An in-memory SMTP relay that speaks over one end of a UNIX socket pair.
+  # Unlike FakeServer it never binds a TCP port, so it runs in sandboxes
+  # where local port binding is disabled. Addresses and relay behaviour are
+  # entirely fictional.
+  class PairRelay
+    attr_reader :transcript, :bodies
+
+    def initialize(reject: [])
+      @reject = reject
+      @transcript = []
+      @bodies = []
+    end
+
+    def run(socket)
+      socket.puts "220 pair-relay ready\r\n"
+      while (line = socket.gets)
+        command = line.chomp
+        @transcript.push command
+        handle(socket, command)
+        break if command == 'QUIT'
+      end
+    rescue Errno::ECONNRESET, Errno::ECONNABORTED, IOError
+      nil
+    end
+
+    private
+
+    def handle(socket, command)
+      case command
+      when /\AEHLO /
+        socket.puts "250-pair-relay\r\n250 AUTH PLAIN\r\n"
+      when /\AMAIL FROM:/
+        socket.puts "250 2.1.0 Ok\r\n"
+      when /\ARCPT TO:<([^>]+)>/
+        address = $1
+        if @reject.include?(address)
+          socket.puts "550 5.1.1 mailbox unavailable: #{address}\r\n"
+        else
+          socket.puts "250 2.1.5 Recipient ok: #{address}\r\n"
+        end
+      when 'DATA'
+        read_data(socket)
+      when 'RSET'
+        socket.puts "250 2.0.0 Ok\r\n"
+      when 'QUIT'
+        socket.puts "221 2.0.0 Bye\r\n"
+      else
+        socket.puts "502 5.5.2 Error: command not recognized\r\n"
+      end
+    end
+
+    def read_data(socket)
+      socket.puts "354 End data with <CR><LF>.<CR><LF>\r\n"
+      body = +''
+      while (line = socket.gets)
+        break if line.chomp == '.'
+        body.concat line.sub(/^\./, '')
+      end
+      @bodies.push body
+      socket.puts "250 2.0.0 Ok: queued as PAIR#{@bodies.size}\r\n"
     end
   end
 end
