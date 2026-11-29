@@ -44,9 +44,11 @@ from xlsxwriter.comments import CommentType
 from xlsxwriter.drawing import Drawing, DrawingInfo, DrawingTypes
 from xlsxwriter.exceptions import (
     DuplicateTableName,
+    FieldPolicyError,
     OverlappingRange,
     PivotTableError,
 )
+from xlsxwriter.field_policy import FieldOutputPolicy, parse_cell_range
 from xlsxwriter.format import Format
 from xlsxwriter.image import Image
 from xlsxwriter.pivot_table import PivotTable, PivotTableSource
@@ -414,6 +416,30 @@ CellArrayFormulaTuple = namedtuple(
     "ArrayFormula", "formula, format, value, range, atype"
 )
 
+
+def _column_name_to_index(column: str) -> int:
+    # Convert an Excel column name to a zero indexed column number.
+    index = 0
+
+    for char in column.upper():
+        index = index * 26 + (ord(char) - ord("A") + 1)
+
+    return index - 1
+
+
+def _table_bounds(table):
+    # Return the zero indexed bounds of a worksheet table.
+    table_range = table.get("range")
+
+    if not table_range:
+        return None, None, None, None
+
+    try:
+        return parse_cell_range(table_range)
+    except (TypeError, ValueError):
+        return None, None, None, None
+
+
 ###############################################################################
 #
 # Helper classes and types.
@@ -680,6 +706,22 @@ class Worksheet(xmlwriter.XMLwriter):
         self.ignore_write_string = False
         self.embedded_images = None
 
+        # Optional field output policy for this worksheet. This overrides any
+        # workbook level policy and is applied when the workbook is closed.
+        self.output_policy = None
+
+        # A small cache of the policy decision used during writing.
+        self._write_policy = None
+
+    def _policy_skips_cell(self, row: int, col: int) -> bool:
+        # Return True if the cell is excluded by the active output policy.
+        # The hidden state of a worksheet can change after cells are written
+        # so it is handled in the close-time pass instead.
+        if self._write_policy is None:
+            return False
+
+        return not self._write_policy.allows_cell(row, col)
+
     # Utility function for writing different types of strings.
     def _write_token_as_string(self, token, row: int, col: int, *args):
         # Map the data to the appropriate write_*() method.
@@ -861,6 +903,11 @@ class Worksheet(xmlwriter.XMLwriter):
             string = _utf16_truncate(string, self.xls_strmax)
             str_error = -2
 
+        # Skip cells excluded by an active field output policy before the
+        # string is registered in the shared string table.
+        if self._policy_skips_cell(row, col):
+            return str_error
+
         # Write a shared string or an in-line string in constant_memory mode.
         if not self.constant_memory:
             string_index = self.str_table._get_shared_string_index(string)
@@ -936,6 +983,9 @@ class Worksheet(xmlwriter.XMLwriter):
             self._write_single_row(row)
 
         # Store the cell data in the worksheet data table.
+        if self._policy_skips_cell(row, col):
+            return 0
+
         self.table[row][col] = CellNumberTuple(number, cell_format)
 
         return 0
@@ -978,6 +1028,9 @@ class Worksheet(xmlwriter.XMLwriter):
             self._write_single_row(row)
 
         # Store the cell data in the worksheet data table.
+        if self._policy_skips_cell(row, col):
+            return 0
+
         self.table[row][col] = CellBlankTuple(cell_format)
 
         return 0
@@ -1046,6 +1099,9 @@ class Worksheet(xmlwriter.XMLwriter):
             self._write_single_row(row)
 
         # Store the cell data in the worksheet data table.
+        if self._policy_skips_cell(row, col):
+            return 0
+
         self.table[row][col] = CellFormulaTuple(formula, cell_format, value)
 
         return 0
@@ -1245,9 +1301,10 @@ class Worksheet(xmlwriter.XMLwriter):
             self._write_single_row(first_row)
 
         # Store the cell data in the worksheet data table.
-        self.table[first_row][first_col] = CellArrayFormulaTuple(
-            formula, cell_format, value, cell_range, atype
-        )
+        if not self._policy_skips_cell(first_row, first_col):
+            self.table[first_row][first_col] = CellArrayFormulaTuple(
+                formula, cell_format, value, cell_range, atype
+            )
 
         # Pad out the rest of the area with formatted zeroes.
         if not self.constant_memory:
@@ -1300,6 +1357,9 @@ class Worksheet(xmlwriter.XMLwriter):
             cell_format = self.default_date_format
 
         # Store the cell data in the worksheet data table.
+        if self._policy_skips_cell(row, col):
+            return 0
+
         self.table[row][col] = CellDatetimeTuple(number, cell_format)
 
         return 0
@@ -1340,6 +1400,9 @@ class Worksheet(xmlwriter.XMLwriter):
             value = 0
 
         # Store the cell data in the worksheet data table.
+        if self._policy_skips_cell(row, col):
+            return 0
+
         self.table[row][col] = CellBooleanTuple(value, cell_format)
 
         return 0
@@ -1438,8 +1501,10 @@ class Worksheet(xmlwriter.XMLwriter):
             # Write the hyperlink string.
             self._write_string(row, col, url.text, cell_format)
 
-        # Store the hyperlink data in a separate structure.
-        self.hyperlinks[row][col] = url
+        # Store the hyperlink data in a separate structure, unless the cell is
+        # excluded by an active field output policy.
+        if not self._policy_skips_cell(row, col):
+            self.hyperlinks[row][col] = url
 
         return 0
 
@@ -1568,6 +1633,9 @@ class Worksheet(xmlwriter.XMLwriter):
                 "of 32,767 characters in write_rich_string()."
             )
             return -2
+
+        if self._policy_skips_cell(row, col):
+            return 0
 
         # Write a shared string or an in-line string in constant_memory mode.
         if not self.constant_memory:
@@ -1736,6 +1804,9 @@ class Worksheet(xmlwriter.XMLwriter):
         image_index = self.embedded_images.get_image_index(image)
 
         # Store the cell error and image index in the worksheet data table.
+        if self._policy_skips_cell(row, col):
+            return 0
+
         self.table[row][col] = CellErrorTuple("#VALUE!", cell_format, image_index)
 
         return 0
@@ -1893,6 +1964,9 @@ class Worksheet(xmlwriter.XMLwriter):
         # Check that the comment string is < 32767 chars.
         if _utf16_len(comment) > self.xls_strmax:
             return -2
+
+        if self._policy_skips_cell(row, col):
+            return 0
 
         self.has_vml = True
         self.has_comments = True
@@ -2167,6 +2241,44 @@ class Worksheet(xmlwriter.XMLwriter):
         self.col_size_changed = True
 
         return 0
+
+    def set_output_policy(self, policy) -> None:
+        """
+        Set an optional field output policy for this worksheet.
+
+        The policy selects which fields on the worksheet are written to the
+        output file. It overrides any workbook level policy and is applied
+        when the workbook is closed.
+
+        Args:
+            policy: A FieldOutputPolicy object or a dict of its parameters,
+                    or None to disable the policy for this worksheet.
+
+        Returns:
+            Nothing.
+
+        """
+        try:
+            self.output_policy = FieldOutputPolicy.coerce(policy)
+        except (TypeError, ValueError) as error:
+            raise FieldPolicyError(str(error)) from error
+
+        # Apply the policy to cells written from now on. Cells written before
+        # this call are handled by the workbook close-time pass.
+        if self.output_policy is not None and self.output_policy.applies_to_sheet(self):
+            self._write_policy = self.output_policy
+        else:
+            self._write_policy = None
+
+    def get_output_policy(self):
+        """
+        Return the output policy object or ``None`` if no policy is set.
+
+        Returns:
+            A FieldOutputPolicy object or None.
+
+        """
+        return self.output_policy
 
     def autofit(self, max_width: Optional[int] = None) -> None:
         """
@@ -5101,6 +5213,464 @@ class Worksheet(xmlwriter.XMLwriter):
     # Private API.
     #
     ###########################################################################
+
+    def _apply_output_policy(self, policy, exclude_all=False) -> None:
+        # Apply a field output policy to the worksheet before the sheet and
+        # shared strings are packaged. This handles policies set after data
+        # has been written, and constant_memory row temp data.
+        if exclude_all:
+            self.table.clear()
+            self.hyperlinks.clear()
+            self.comments.clear()
+            self.tables = []
+            self.pivot_tables = []
+            self.sparklines = []
+            self.merge = []
+            self.merged_cells = {}
+            self.filter_cols.clear()
+            self.filter_type.clear()
+            self.filter_cells.clear()
+            self.filter_on = 0
+            self.autofilter_ref = None
+            self.autofilter_area = ""
+            self.has_comments = False
+            self.has_vml = bool(self.buttons_list)
+            self._filter_row_temp_data(None, remove_all=True)
+            self._reset_dimensions()
+            return
+
+        self._filter_memory_cells(policy)
+
+        if self.constant_memory:
+            self._filter_row_temp_data(policy)
+        else:
+            self._recalculate_dimensions()
+
+        self._filter_tables(policy)
+        self._filter_merges(policy)
+        self._filter_filters(policy)
+        self._filter_hyperlinks(policy)
+        self._filter_comments(policy)
+        self._filter_sparklines(policy)
+        self._filter_pivot_tables(policy)
+
+    def _get_output_string_usage(self):
+        # Return the set of shared string indices still referenced by output
+        # cells, and the number of string cells that reference them.
+        indices = set()
+        count = 0
+
+        for row_data in self.table.values():
+            for cell in row_data.values():
+                if cell.__class__.__name__ in ("String", "RichString"):
+                    indices.add(cell.string)
+                    count += 1
+
+        return indices, count
+
+    def _remap_string_indices(self, index_to_string, new_indices) -> None:
+        # Remap the shared string indices of retained cells to the new table.
+        for row_data in self.table.values():
+            for col, cell in row_data.items():
+                if cell.__class__.__name__ not in ("String", "RichString"):
+                    continue
+
+                string = index_to_string.get(cell.string)
+
+                if string is None:
+                    continue
+
+                new_index = new_indices.get(string)
+
+                if new_index is None:
+                    # The string is no longer in the output. Replace the cell
+                    # with an empty formatted cell.
+                    row_data[col] = CellBlankTuple(cell.format)
+                elif new_index != cell.string:
+                    if cell.__class__.__name__ == "String":
+                        row_data[col] = CellStringTuple(new_index, cell.format)
+                    else:
+                        row_data[col] = CellRichStringTuple(
+                            new_index, cell.format, cell.raw_string
+                        )
+
+    def _filter_memory_cells(self, policy) -> None:
+        # Remove excluded cells from the in-memory worksheet data.
+        for row in sorted(self.table):
+            row_data = self.table[row]
+
+            for col in sorted(row_data):
+                if not policy.allows_cell(row, col):
+                    del row_data[col]
+
+            if not row_data:
+                del self.table[row]
+
+    def _recalculate_dimensions(self) -> None:
+        # Recalculate the cell dimensions from the remaining cell data. Rows
+        # with formats or comments still need to be written.
+        dim_rowmin = None
+        dim_rowmax = None
+        dim_colmin = None
+        dim_colmax = None
+
+        for row, row_data in self.table.items():
+            if not row_data:
+                continue
+
+            if dim_rowmin is None or row < dim_rowmin:
+                dim_rowmin = row
+            if dim_rowmax is None or row > dim_rowmax:
+                dim_rowmax = row
+
+            for col in row_data:
+                if dim_colmin is None or col < dim_colmin:
+                    dim_colmin = col
+                if dim_colmax is None or col > dim_colmax:
+                    dim_colmax = col
+
+        if dim_rowmin is None:
+            rows = set(self.row_info) | set(self.comments)
+
+            if rows:
+                dim_rowmin = min(rows)
+                dim_rowmax = max(rows)
+
+            if self.col_info:
+                dim_colmin = min(self.col_info)
+                dim_colmax = max(self.col_info)
+            elif rows:
+                dim_colmin = 0
+                dim_colmax = 0
+
+        self.dim_rowmin = dim_rowmin
+        self.dim_rowmax = dim_rowmax
+        self.dim_colmin = dim_colmin
+        self.dim_colmax = dim_colmax
+
+    def _reset_dimensions(self) -> None:
+        # Reset the cell dimensions after all cell data is removed.
+        if self.row_info or self.comments:
+            rows = set(self.row_info) | set(self.comments)
+            self.dim_rowmin = min(rows)
+            self.dim_rowmax = max(rows)
+            self.dim_colmin = 0
+            self.dim_colmax = 0
+        else:
+            self.dim_rowmin = None
+            self.dim_rowmax = None
+            self.dim_colmin = None
+            self.dim_colmax = None
+
+    @staticmethod
+    def _append_empty_row(kept_rows, row_xml) -> None:
+        # Add a row without cells, preserving its row attributes.
+        if row_xml.endswith("/>"):
+            row_start = row_xml[:-2].rstrip() + ">"
+        else:
+            row_start = row_xml.split(">", 1)[0] + ">"
+
+        kept_rows.append(row_start + "</row>")
+
+    def _filter_row_temp_data(self, policy, remove_all=False) -> None:
+        # Remove excluded cells from the constant_memory row temp file. The
+        # file contains serialized <row> and <c> XML fragments, so the cells
+        # are parsed and the file is rewritten without the excluded ones.
+        if not self.constant_memory or self.row_data_filename is None:
+            return
+
+        if self.row_data_fh_closed:
+            self._opt_reopen()
+
+        self.row_data_fh.flush()
+
+        with open(self.row_data_filename, "r", encoding="utf-8") as temp_file:
+            data = temp_file.read()
+
+        if not data:
+            return
+
+        row_re = re.compile(r"<row\b[^>]*/>|<row\b[^>]*>.*?</row>", re.DOTALL)
+        cell_re = re.compile(r"<c\b[^>]*>.*?</c>|<c\b[^>]*/>", re.DOTALL)
+        ref_re = re.compile(r'\br="([A-Za-z]+)([1-9]\d*)"')
+
+        kept_rows = []
+        dim_rowmin = None
+        dim_rowmax = None
+        dim_colmin = None
+        dim_colmax = None
+        has_output_cells = False
+
+        for row_match in row_re.finditer(data):
+            row_xml = row_match.group(0)
+
+            if row_xml.endswith("/>") or "<c" not in row_xml:
+                # Row with formatting or comments only; it has no cell values.
+                if not remove_all:
+                    kept_rows.append(row_xml)
+                else:
+                    self._append_empty_row(kept_rows, row_xml)
+                continue
+
+            if remove_all:
+                # Keep the row formatting but drop all of its cells.
+                self._append_empty_row(kept_rows, row_xml)
+                continue
+
+            kept_cells = []
+
+            for cell_match in cell_re.finditer(row_xml):
+                cell_xml = cell_match.group(0)
+                cell_ref = ref_re.search(cell_xml.split(">", 1)[0])
+
+                if cell_ref is None:
+                    kept_cells.append(cell_xml)
+                    continue
+
+                cell_row = int(cell_ref.group(2)) - 1
+                cell_col = _column_name_to_index(cell_ref.group(1))
+
+                if policy is not None and not policy.allows_cell(cell_row, cell_col):
+                    continue
+
+                has_output_cells = True
+                if dim_rowmin is None or cell_row < dim_rowmin:
+                    dim_rowmin = cell_row
+                if dim_rowmax is None or cell_row > dim_rowmax:
+                    dim_rowmax = cell_row
+                if dim_colmin is None or cell_col < dim_colmin:
+                    dim_colmin = cell_col
+                if dim_colmax is None or cell_col > dim_colmax:
+                    dim_colmax = cell_col
+
+                kept_cells.append(cell_xml)
+
+            if not kept_cells:
+                self._append_empty_row(kept_rows, row_xml)
+                continue
+
+            # Rebuild the row with the retained cell fragments. Keep the row
+            # start tag and any content before the first cell.
+            row_start = row_xml.split(">", 1)[0] + ">"
+            first_cell = cell_re.search(row_xml)
+            prefix = row_xml[len(row_start) : first_cell.start()]
+            kept_rows.append(row_start + prefix + "".join(kept_cells) + "</row>")
+
+        # Rewrite the temp file and keep the output filehandle in sync.
+        self.row_data_fh.close()
+
+        with open(self.row_data_filename, "w", encoding="utf-8") as temp_file:
+            temp_file.write("".join(kept_rows))
+
+        self.row_data_fh = open(  # noqa: SIM115
+            self.row_data_filename, mode="a+", encoding="utf-8"
+        )
+        self.row_data_fh_closed = False
+        self.fh = self.row_data_fh
+
+        if remove_all:
+            self._reset_dimensions()
+        elif has_output_cells:
+            self.dim_rowmin = dim_rowmin
+            self.dim_rowmax = dim_rowmax
+            self.dim_colmin = dim_colmin
+            self.dim_colmax = dim_colmax
+        else:
+            self._reset_dimensions()
+
+    def _filter_tables(self, policy) -> None:
+        # Remove table definitions that include excluded cells. Their column
+        # names and totals are written to a separate table XML part, so a
+        # partially allowed table can't be retained safely.
+        if not self.tables:
+            return
+
+        kept = []
+
+        for table in self.tables:
+            first_row, first_col, last_row, last_col = _table_bounds(table)
+
+            allowed = first_row is not None
+
+            if allowed:
+                for row in range(first_row, last_row + 1):
+                    for col in range(first_col, last_col + 1):
+                        if not policy.allows_cell(row, col):
+                            allowed = False
+                            break
+                    if not allowed:
+                        break
+
+            if allowed:
+                kept.append(table)
+            else:
+                self._remove_table_cells(table)
+
+                if self.autofilter_ref == table.get("autofilter"):
+                    self.autofilter_ref = None
+                    self.autofilter_area = ""
+                    self.filter_on = 0
+                    self.filter_cols.clear()
+                    self.filter_type.clear()
+
+        self.tables = kept
+
+    def _remove_table_cells(self, table) -> None:
+        # Remove the table's reserved cell range.
+        first_row, first_col, last_row, last_col = _table_bounds(table)
+
+        if first_row is None:
+            return
+
+        for row in range(first_row, last_row + 1):
+            for col in range(first_col, last_col + 1):
+                self.table_cells.pop((row, col), None)
+                self.filter_cells.pop((row, col), None)
+
+    def _filter_merges(self, policy) -> None:
+        # Remove merged ranges that include excluded cells.
+        if not self.merge:
+            return
+
+        kept = []
+
+        for first_row, first_col, last_row, last_col in self.merge:
+            allowed = True
+
+            for row in range(first_row, last_row + 1):
+                for col in range(first_col, last_col + 1):
+                    if not policy.allows_cell(row, col):
+                        allowed = False
+                        break
+                if not allowed:
+                    break
+
+            if allowed:
+                kept.append([first_row, first_col, last_row, last_col])
+            else:
+                for row in range(first_row, last_row + 1):
+                    for col in range(first_col, last_col + 1):
+                        self.merged_cells.pop((row, col), None)
+
+        self.merge = kept
+
+    def _filter_filters(self, policy) -> None:
+        # Remove autofilter criteria for excluded columns. The criteria values
+        # are written into the worksheet XML, so they follow the same policy.
+        if not self.filter_cols:
+            return
+
+        for col in list(self.filter_cols):
+            if not policy.allows_filter_column(col):
+                del self.filter_cols[col]
+                self.filter_type.pop(col, None)
+
+        if not self.filter_cols:
+            self.filter_on = 0
+
+    def _filter_hyperlinks(self, policy) -> None:
+        # Remove hyperlinks for excluded cells. The link target, display text
+        # and tooltip are written to the worksheet and rels parts.
+        if not self.hyperlinks:
+            return
+
+        kept = defaultdict(dict)
+
+        for row in self.hyperlinks:
+            for col in self.hyperlinks[row]:
+                if policy.allows_cell(row, col):
+                    kept[row][col] = self.hyperlinks[row][col]
+
+        self.hyperlinks = kept
+
+    def _filter_comments(self, policy) -> None:
+        # Remove comments for excluded cells. The comment text is written to
+        # a separate comments part.
+        if not self.comments:
+            return
+
+        kept = defaultdict(dict)
+
+        for row in self.comments:
+            for col in self.comments[row]:
+                if policy.allows_cell(row, col):
+                    kept[row][col] = self.comments[row][col]
+
+        self.comments = kept
+
+        if not kept:
+            self.has_comments = False
+            self.has_vml = bool(self.buttons_list)
+
+    def _filter_sparklines(self, policy) -> None:
+        # Remove sparklines anchored in excluded cells.
+        if not self.sparklines:
+            return
+
+        kept = []
+
+        for sparkline in self.sparklines:
+            locations = []
+            ranges = []
+
+            for location, range_ref in zip(
+                sparkline.get("locations", []), sparkline.get("ranges", [])
+            ):
+                try:
+                    row, col = xl_cell_to_rowcol(location)
+                except Exception:  # pylint: disable=broad-except
+                    continue
+
+                if policy.allows_cell(row, col):
+                    locations.append(location)
+                    ranges.append(range_ref)
+
+            if not locations:
+                continue
+
+            sparkline = dict(sparkline)
+            sparkline["locations"] = locations
+            sparkline["ranges"] = ranges
+            sparkline["count"] = len(locations)
+            sparkline["date_axis"] = sparkline.get("date_axis") if locations else None
+            kept.append(sparkline)
+
+        self.sparklines = kept
+
+    def _filter_pivot_tables(self, policy) -> None:
+        # Remove pivot tables whose anchor, or source headers, are excluded.
+        # The pivot cache part contains the source field names.
+        if not self.pivot_tables:
+            return
+
+        kept = []
+
+        for pivot_table in self.pivot_tables:
+            if not policy.allows_cell(pivot_table.row, pivot_table.col):
+                continue
+
+            sheet_name, first_row, first_col, last_row, last_col = pivot_table.source
+
+            if sheet_name == self.name:
+                allowed = True
+                for col in range(first_col, last_col + 1):
+                    if not policy.allows_cell(first_row, col):
+                        allowed = False
+                        break
+                if not allowed:
+                    continue
+
+            kept.append(pivot_table)
+
+        self.pivot_tables = kept
+
+        # Rebuild the pivot anchor reservations for the retained tables.
+        self.pivot_cells = {}
+        for pivot_table in kept:
+            pivot_cell = xl_rowcol_to_cell(pivot_table.row, pivot_table.col)
+            for pivot_row in range(pivot_table.row, pivot_table._body_row() + 1):
+                self.pivot_cells[(pivot_row, pivot_table.col)] = pivot_cell
+
     def _initialize(self, init_data) -> None:
         self.name = init_data["name"]
         self.index = init_data["index"]
@@ -6420,6 +6990,25 @@ class Worksheet(xmlwriter.XMLwriter):
             self.row_data_fh_closed = False
             self.fh = self.row_data_fh
 
+    def _opt_remove_temp_file(self) -> None:
+        # Remove the constant_memory row data temp file, if it still exists.
+        # This is used to avoid leaving unredacted row fragments on disk when
+        # a workbook close fails part way through.
+        if self.row_data_fh is not None and not self.row_data_fh_closed:
+            try:
+                self.row_data_fh.close()
+            except OSError:
+                pass
+            self.row_data_fh_closed = True
+
+        if self.row_data_filename is not None:
+            try:
+                os.unlink(self.row_data_filename)
+            except OSError:
+                pass
+
+            self.row_data_filename = None
+
     def _set_icon_props(self, total_icons, user_props=None):
         # Set the sub-properties for icons.
         props = []
@@ -6754,7 +7343,14 @@ class Worksheet(xmlwriter.XMLwriter):
                 data = self.row_data_fh.read(buff_size)
 
             self.row_data_fh.close()
-            os.unlink(self.row_data_filename)
+            self.row_data_fh_closed = True
+
+            try:
+                os.unlink(self.row_data_filename)
+            except OSError:
+                pass
+
+            self.row_data_filename = None
 
             self._xml_end_tag("sheetData")
 

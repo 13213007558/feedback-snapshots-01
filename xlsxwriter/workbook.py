@@ -40,10 +40,12 @@ from xlsxwriter.exceptions import (
     DuplicateWorksheetName,
     FileCreateError,
     FileSizeError,
+    FieldPolicyError,
     InvalidWorksheetName,
     PivotTableError,
     ThemeFileError,
 )
+from xlsxwriter.field_policy import FieldOutputPolicy
 from xlsxwriter.format import Format
 from xlsxwriter.image import Image
 from xlsxwriter.packager import Packager
@@ -114,6 +116,14 @@ class Workbook(xmlwriter.XMLwriter):
         self.max_url_length = options.get("max_url_length", 2079)
         if self.max_url_length < 255:
             self.max_url_length = 2079
+
+        # Optional workbook level field output policy. It can be a
+        # FieldOutputPolicy object or a dict of its parameters. Individual
+        # worksheets can override this with Worksheet.set_output_policy().
+        try:
+            self.output_policy = FieldOutputPolicy.coerce(options.get("field_policy"))
+        except (TypeError, ValueError) as error:
+            raise FieldPolicyError(str(error)) from error
 
         if options.get("use_zip64"):
             self.allow_zip64 = True
@@ -529,12 +539,20 @@ class Workbook(xmlwriter.XMLwriter):
             try:
                 self._store_workbook()
             except OSError as e:
+                # Remove any constant_memory row temp files left by a failed
+                # close so that their unredacted row fragments don't remain on
+                # disk.
+                self._remove_temp_files()
                 raise FileCreateError(e)
             except LargeZipFile:
+                self._remove_temp_files()
                 raise FileSizeError(
                     "Filesize would require ZIP64 extensions. "
                     "Use workbook.use_zip64()."
                 )
+            except Exception:
+                self._remove_temp_files()
+                raise
 
             self.fileclosed = True
 
@@ -545,6 +563,12 @@ class Workbook(xmlwriter.XMLwriter):
 
         else:
             warn("Calling close() on already closed file.")
+
+    def _remove_temp_files(self) -> None:
+        # Remove the constant_memory row temp files after a failed close. The
+        # packager already removes its own temp files.
+        for worksheet in self.worksheets():
+            worksheet._opt_remove_temp_file()
 
     def set_size(self, width: int, height: int) -> None:
         """
@@ -772,6 +796,39 @@ class Workbook(xmlwriter.XMLwriter):
         """
         return self.worksheets_objs
 
+    def set_output_policy(self, policy) -> None:
+        """
+        Set a workbook level field output policy.
+
+        The policy selects which worksheet fields are written to the output
+        file. It is applied when the workbook is closed and also removes the
+        strings of excluded cells from the shared string table.
+
+        Args:
+            policy: A FieldOutputPolicy object or a dict of its parameters,
+                    or None to disable the policy.
+
+        Returns:
+            Nothing.
+
+        """
+        try:
+            self.output_policy = FieldOutputPolicy.coerce(policy)
+        except (TypeError, ValueError) as error:
+            raise FieldPolicyError(str(error)) from error
+
+        # Apply the policy to cells written from now on. Cells written before
+        # this call are handled by the close-time pass.
+        for sheet in self.worksheets():
+            if sheet.output_policy is None:
+                if (
+                    self.output_policy is not None
+                    and self.output_policy.applies_to_sheet(sheet)
+                ):
+                    sheet._write_policy = self.output_policy
+                else:
+                    sheet._write_policy = None
+
     def get_worksheet_by_name(self, name: str) -> Optional[Worksheet]:
         """
         Return a worksheet object in the workbook using the sheetname.
@@ -924,6 +981,11 @@ class Workbook(xmlwriter.XMLwriter):
                 if sheet.vba_codename is None:
                     sheet.set_vba_name()
 
+        # Apply any field output policy before the shared strings are sorted
+        # and packaged. This removes excluded cells, and their strings, from
+        # both the in-memory data and the constant_memory row temp files.
+        self._apply_output_policies()
+
         # Convert the SST strings data structure.
         self._prepare_sst_string_data()
 
@@ -1032,6 +1094,14 @@ class Workbook(xmlwriter.XMLwriter):
         }
 
         worksheet._initialize(init_data)
+
+        # Apply any active workbook field output policy to cells written from
+        # now on. Cells written before a policy is set are handled by the
+        # close-time pass.
+        if self.output_policy is not None and self.output_policy.applies_to_sheet(
+            worksheet
+        ):
+            worksheet._write_policy = self.output_policy
 
         self.worksheets_objs.append(worksheet)
         self.sheetnames[name] = worksheet
@@ -1824,6 +1894,77 @@ class Workbook(xmlwriter.XMLwriter):
     def _prepare_sst_string_data(self) -> None:
         # Convert the SST string data from a dict to a list.
         self.str_table._sort_string_data()
+
+    def _apply_output_policies(self) -> None:
+        # Apply the workbook or worksheet field output policies and rebuild
+        # the shared string table from the cells that are actually output.
+        # This removes strings from excluded or overwritten cells.
+        policies = []
+        has_policy = False
+
+        for worksheet in self.worksheets():
+            policy = worksheet.output_policy
+
+            if policy is None or not policy.applies_to_sheet(worksheet):
+                policy = self.output_policy
+
+            if policy is None or not policy.applies_to_sheet(worksheet):
+                policies.append(None)
+                continue
+
+            has_policy = True
+            policies.append(policy)
+
+        # Without a policy there is nothing to filter, and the shared string
+        # table is left untouched to avoid a close-time scan of every cell.
+        if not has_policy:
+            return
+
+        # Build a map of the existing shared string indices to strings. It is
+        # created before any worksheet cells are removed.
+        index_to_string = {}
+
+        if self.str_table is not None:
+            for string, index in self.str_table.string_table.items():
+                index_to_string[index] = string
+
+        # Apply the policies to the worksheets. Policies set on a worksheet
+        # directly bypass the workbook level hidden-sheet handling.
+        for worksheet, policy in zip(self.worksheets(), policies):
+            if policy is None:
+                continue
+
+            exclude_all = False
+
+            if worksheet.output_policy is None:
+                exclude_all = not policy.allows_sheet(worksheet)
+
+            worksheet._apply_output_policy(policy, exclude_all=exclude_all)
+
+        # For non constant_memory workbooks, rebuild the shared string table
+        # from the cells that remain. Strings from overwritten cells, or from
+        # cells removed by a policy, are dropped.
+        if self.constant_memory or self.str_table is None:
+            return
+
+        used_indices = set()
+        string_count = 0
+
+        for worksheet in self.worksheets():
+            indices, count = worksheet._get_output_string_usage()
+            used_indices.update(indices)
+            string_count += count
+
+        used_strings = {
+            index_to_string[index] for index in used_indices if index in index_to_string
+        }
+
+        self.str_table._rebuild_string_data(used_strings, string_count)
+
+        for worksheet in self.worksheets():
+            worksheet._remap_string_indices(
+                index_to_string, self.str_table.string_table
+            )
 
     def _get_packager(self):
         # Get and instance of the Packager class to create the xlsx package.

@@ -225,6 +225,19 @@ The constructor options are:
   Note, the :func:`autofit` worksheet method doesn't currently adapt to a
   changed default font.
 
+* **field_policy**: An optional field output policy that selects which
+  worksheet fields are written to the output file. Cells outside of the
+  selected fields are discarded, along with their shared strings, before the
+  XLSX package is assembled::
+
+      workbook = xlsxwriter.Workbook(
+          filename,
+          {"field_policy": {"columns": ["A"], "sheets": "Export"}},
+      )
+
+  The policy can be a ``FieldOutputPolicy`` object or a dict of its
+  parameters. See :ref:`working_with_field_policy` below.
+
 * **excel_2023_theme**: Change the default workbook theme to the Excel 2023
   Office/Aptos theme. The default theme in Excel from 2007 to 2022 was the
   "Office" theme with the Calibri 11 font and an associated color palette. In
@@ -241,6 +254,61 @@ The constructor options are:
   the theme and it overrides the ``default_format_properties``,
   ``default_row_height`` and ``default_column_width`` options. See also
   :func:`use_custom_theme` and :ref:`ex_theme_excel_2023`.
+
+.. _working_with_field_policy:
+
+Field output policies
+---------------------
+
+The ``field_policy`` option, the ``set_output_policy()`` workbook method and
+the ``set_output_policy()`` worksheet method can be used to restrict which
+worksheet fields are written to the output file. This is intended for DLP style
+use cases where a workbook is contain only an approved summary column and the
+other customer fields were used locally to build the summary::
+
+    policy = xlsxwriter.FieldOutputPolicy(columns=["A"])
+
+    workbook = xlsxwriter.Workbook(filename, {"field_policy": policy})
+
+    worksheet = workbook.add_worksheet()
+    worksheet.write("A1", "Approved summary")
+    worksheet.write("B1", "Customer value used locally")
+
+The policy parameters are:
+
+* ``columns``: A column selector or list of selectors such as ``"A"``,
+  ``"A:C"``, ``0`` or ``[0, 2, 4]``.
+* ``cells``: A cell selector or list of selectors such as ``"B2"`` or
+  ``"B2:D4"``.
+* ``sheets``: A worksheet name or list of names that the policy applies to.
+* ``include_hidden_sheets``: Also write cells from hidden worksheets. The
+  default is ``False``.
+* ``predicate``: An optional callable that is passed ``(row, col)`` and returns
+  ``True`` for allowed cells.
+
+Policies can be set at three levels, in increasing order of precedence:
+
+* The workbook ``field_policy`` constructor option.
+* The ``Workbook.set_output_policy()`` method.
+* The ``Worksheet.set_output_policy()`` method, for a single worksheet.
+
+The policy is applied when the workbook is closed. Cells that are excluded are
+removed before the worksheet XML and shared string table are written, so their
+values don't appear in the final ZIP file. Strings that were overwritten, or
+that only appeared in excluded cells, are also removed from the shared string
+table by rebuilding it from the cells that remain.
+
+In ``constant_memory`` mode the excluded cells are skipped while the worksheet
+rows are being written. If a policy is set after some rows have already been
+flushed to the temporary row file, the file is rewritten before it is packaged.
+Only cells allowed by the policy remain, and the worksheet dimension and shared
+string state are updated to match. If the workbook fails to close, the
+constant_memory row temp files are removed so that unredacted row fragments
+aren't left on disk.
+
+The policy also filters related strings such as table column names, autofilter
+criteria, hyperlink targets and display text, comments, sparklines, merged
+ranges and pivot table field names when they fall outside the allowed cells.
 
 When specifying a filename it is recommended that you use an ``.xlsx``
 extension or Excel will generate a warning when opening the file.

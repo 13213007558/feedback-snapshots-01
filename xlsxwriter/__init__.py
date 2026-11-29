@@ -5,6 +5,7 @@
 #
 __version__ = "3.3.4"
 __VERSION__ = __version__
+from xlsxwriter.field_policy import FieldOutputPolicy
 from xlsxwriter.workbook import Workbook
 
-__all__ = ["Workbook"]
+__all__ = ["Workbook", "FieldOutputPolicy"]

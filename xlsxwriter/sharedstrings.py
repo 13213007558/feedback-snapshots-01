@@ -136,3 +136,28 @@ class SharedStringTable:
         """ " Sort the shared string data and convert from dict to list."""
         self.string_array = sorted(self.string_table, key=self.string_table.__getitem__)
         self.string_table = {}
+
+    def _rebuild_string_data(self, used_strings, count) -> None:
+        """ " Rebuild the table from the strings that remain in the output."""
+        if not used_strings:
+            self.count = 0
+            self.unique_count = 0
+            self.string_table = {}
+            self.string_array = []
+            return
+
+        # Preserve the existing string order so that the output is stable.
+        if self.string_table:
+            old_order = sorted(self.string_table, key=self.string_table.__getitem__)
+        else:
+            old_order = list(self.string_array)
+
+        new_table = {}
+
+        for string in old_order:
+            if string in used_strings:
+                new_table[string] = len(new_table)
+
+        self.string_table = new_table
+        self.unique_count = len(new_table)
+        self.count = count

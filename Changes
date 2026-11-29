@@ -1,4 +1,12 @@
 
+Release 3.3.5 - Unreleased
+--------------------------
+
+* Added an optional field output policy that selects which worksheet fields
+  are written to the output file. Excluded cells, and their strings, are
+  removed from the worksheet XML and from the shared string table, including
+  in ``constant_memory`` mode. See :ref:`working_with_field_policy`.
+
 Release 3.3.4 - November 22 2026
 --------------------------------
 
