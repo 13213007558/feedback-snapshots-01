@@ -1,5 +1,16 @@
 # NEWS
 
+## Unreleased
+
+### Improvements
+
+* Add `Net::SMTP#encrypted?`, `#authenticated?` and `#capabilities_secured?` so
+  a caller can verify that authentication and the advertised capabilities rest
+  on the live TLS-secured channel (the post-STARTTLS EHLO greeting) rather than
+  on the cleartext greeting or on the TLS configuration alone. A failed
+  STARTTLS upgrade clears the pre-upgrade capabilities and leaves the session
+  unauthenticated.
+
 ## Version 0.5.0 (2024-03-27)
 
 ### Improvements

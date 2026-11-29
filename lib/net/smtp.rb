@@ -246,8 +246,10 @@ module Net
       @port = (port || SMTP.default_port)
       @esmtp = true
       @capabilities = nil
+      @capabilities_secured = false
       @socket = nil
       @started = false
+      @authenticated = false
       @open_timeout = 30
       @read_timeout = 60
       @error_occurred = false
@@ -301,6 +303,35 @@ module Net
 
     # The server capabilities by EHLO response
     attr_reader :capabilities
+
+    # +true+ if the current capabilities were obtained over a TLS-secured
+    # connection.
+    #
+    # With STARTTLS the server may advertise different capabilities before and
+    # after the TLS upgrade (for example, +AUTH+ only appears in the second
+    # EHLO). This method lets a caller verify that #capabilities, and any
+    # authentication decision based on it, rests on the post-upgrade greeting
+    # rather than the cleartext one. It reflects the live session state, not
+    # merely the +tls+ or +starttls+ configuration.
+    def capabilities_secured?
+      @capabilities_secured
+    end
+
+    # +true+ if the current connection transport is actually TLS-secured.
+    #
+    # Unlike #tls?, which only reports the configured SMTPS mode, this inspects
+    # the live socket, so it stays +false+ when a requested STARTTLS upgrade did
+    # not complete.
+    def encrypted?
+      tls_socket?(@socket&.io)
+    end
+
+    # +true+ if SASL authentication has completed successfully on this
+    # session. It stays +false+ when the session never reached authentication,
+    # for example because a required STARTTLS upgrade failed first.
+    def authenticated?
+      @authenticated
+    end
 
     # true if server advertises AUTH PLAIN.
     # You cannot get valid value before opening SMTP session.
@@ -688,7 +719,16 @@ module Net
         # authentication failed, cancel connection.
         s.close if s
         @socket = nil
+        # A failed start (including an aborted STARTTLS upgrade) must not leave
+        # cleartext greeting capabilities or an authenticated state behind.
+        @capabilities = nil
+        @capabilities_secured = false
+        @authenticated = false
       end
+    end
+
+    def tls_socket?(socket)
+      defined?(OpenSSL::SSL) && socket.is_a?(OpenSSL::SSL::SSLSocket)
     end
 
     def ssl_socket(socket, context)
@@ -716,6 +756,10 @@ module Net
     def do_helo(helo_domain)
       res = @esmtp ? ehlo(helo_domain) : helo(helo_domain)
       @capabilities = res.capabilities
+      # Remember whether this greeting (and the capabilities it carries) was
+      # received over the upgraded TLS channel. A failed STARTTLS upgrade must
+      # never leave cleartext capabilities marked as secured.
+      @capabilities_secured = tls_socket?(@socket&.io)
     rescue SMTPError
       if @esmtp
         @esmtp = false
@@ -730,6 +774,8 @@ module Net
     ensure
       @started = false
       @error_occurred = false
+      @authenticated = false
+      @capabilities_secured = false
       @socket.close if @socket
       @socket = nil
     end
@@ -870,6 +916,7 @@ module Net
       check_auth_args authtype, user, secret
       authenticator = Authenticator.auth_class(authtype).new(self)
       authenticator.auth(user, secret)
+      @authenticated = true
     end
 
     private
