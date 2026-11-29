@@ -12,6 +12,9 @@ class Composer:
 
     def __init__(self):
         self.anchors = {}
+        # Set by loaders that enforce expansion budgets (e.g.
+        # BudgetedSafeLoader). ``None`` keeps composition unchanged.
+        self.node_budget = None
 
     def check_node(self):
         # Drop the STREAM-START event.
@@ -48,6 +51,10 @@ class Composer:
         return document
 
     def compose_document(self):
+        # Each document gets a fresh allowance; spending never carries over.
+        if self.node_budget is not None:
+            self.node_budget.reset()
+
         # Drop the DOCUMENT-START event.
         self.get_event()
 
@@ -67,8 +74,14 @@ class Composer:
             if anchor not in self.anchors:
                 raise ComposerError(None, None, "found undefined alias %r"
                         % anchor, event.start_mark)
+            if self.node_budget is not None:
+                # An alias reuses an existing node, so it costs a logical
+                # reference but never a freshly parsed node.
+                self.node_budget.charge_reference(event.start_mark)
             return self.anchors[anchor]
         event = self.peek_event()
+        if self.node_budget is not None:
+            self.node_budget.charge_reference(event.start_mark)
         anchor = event.anchor
         if anchor is not None:
             if anchor in self.anchors:
@@ -92,6 +105,8 @@ class Composer:
             tag = self.resolve(ScalarNode, event.value, event.implicit)
         node = ScalarNode(tag, event.value,
                 event.start_mark, event.end_mark, style=event.style)
+        if self.node_budget is not None:
+            self.node_budget.charge_node(event.start_mark)
         if anchor is not None:
             self.anchors[anchor] = node
         return node
@@ -104,6 +119,8 @@ class Composer:
         node = SequenceNode(tag, [],
                 start_event.start_mark, None,
                 flow_style=start_event.flow_style)
+        if self.node_budget is not None:
+            self.node_budget.charge_node(start_event.start_mark)
         if anchor is not None:
             self.anchors[anchor] = node
         index = 0
@@ -122,6 +139,8 @@ class Composer:
         node = MappingNode(tag, [],
                 start_event.start_mark, None,
                 flow_style=start_event.flow_style)
+        if self.node_budget is not None:
+            self.node_budget.charge_node(start_event.start_mark)
         if anchor is not None:
             self.anchors[anchor] = node
         while not self.check_event(MappingEndEvent):
