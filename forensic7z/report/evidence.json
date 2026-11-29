@@ -1,0 +1,827 @@
+{
+  "tool": {
+    "library": "py7zr",
+    "version": "0.1.dev2135",
+    "python": "3.12.11",
+    "cli_7z_present": false
+  },
+  "cases": {
+    "case_add.7z": {
+      "summary": "新增：v2 比 v1 多一个成员",
+      "evidence": {
+        "archive_path": "/Users/apple/Documents/用户反馈项目/batches/feedback-20261123-backend-security-280-7558/prepared/FB-20261123-SEC7558-049/workspace/forensic7z/archives/case_add.7z",
+        "container": {
+          "format_version": "0.4",
+          "file_size_bytes": 273,
+          "raw_archive_sha256": "4a0b2f5a5e6f83af0d0bc10a1bf1492be4c2feef441c99eff9442677136643e2",
+          "filesystem_inode": 617515804,
+          "filesystem_device": 16777230,
+          "header_encoded_compressed": true,
+          "next_header_offset_bytes": 219,
+          "next_header_size_bytes": 22,
+          "next_header_crc32": "0xfdc69607",
+          "header_logical_size_bytes": 208,
+          "solid": true,
+          "folder_count": 1,
+          "pack_stream_count": 1,
+          "pack_stream_sizes_bytes": [
+            65
+          ],
+          "pack_stream_packpos": 0,
+          "pack_data_start_file_offset": 32,
+          "pack_stream_crc_defined": [],
+          "pack_stream_crcs": [],
+          "folders": [
+            {
+              "index": 0,
+              "coders": [
+                "LZMA2(21)",
+                "BCJ(03030103)"
+              ],
+              "solid": true,
+              "unpack_sizes": [
+                72,
+                72
+              ],
+              "folder_crc_defined": false,
+              "folder_crc32": null,
+              "substream_count": 3
+            }
+          ]
+        },
+        "members": [
+          {
+            "name": "case_add",
+            "kind": "directory",
+            "uncompressed_size_bytes": 0,
+            "empty_stream": true,
+            "stored_crc32": null,
+            "last_write_time_utc": "2001-09-09 01:46:40+00:00",
+            "creation_time_utc": "待确认",
+            "last_access_time_utc": "待确认",
+            "posix_mode": 448,
+            "compressed_size_bytes": 0,
+            "shares_solid_block_note": null
+          },
+          {
+            "name": "case_add/v1",
+            "kind": "directory",
+            "uncompressed_size_bytes": 0,
+            "empty_stream": true,
+            "stored_crc32": null,
+            "last_write_time_utc": "2001-09-09 01:46:40+00:00",
+            "creation_time_utc": "待确认",
+            "last_access_time_utc": "待确认",
+            "posix_mode": 448,
+            "compressed_size_bytes": 0,
+            "shares_solid_block_note": null
+          },
+          {
+            "name": "case_add/v1/keep.txt",
+            "kind": "file",
+            "uncompressed_size_bytes": 21,
+            "empty_stream": false,
+            "stored_crc32": "0x2f33b156",
+            "last_write_time_utc": "2001-09-09 01:46:40+00:00",
+            "creation_time_utc": "待确认",
+            "last_access_time_utc": "待确认",
+            "posix_mode": 384,
+            "compressed_size_bytes": 65,
+            "shares_solid_block_note": null,
+            "substream_crc32": "0x2f33b156"
+          },
+          {
+            "name": "case_add/v2",
+            "kind": "directory",
+            "uncompressed_size_bytes": 0,
+            "empty_stream": true,
+            "stored_crc32": null,
+            "last_write_time_utc": "2001-09-09 01:46:40+00:00",
+            "creation_time_utc": "待确认",
+            "last_access_time_utc": "待确认",
+            "posix_mode": 448,
+            "compressed_size_bytes": 0,
+            "shares_solid_block_note": null
+          },
+          {
+            "name": "case_add/v2/added.txt",
+            "kind": "file",
+            "uncompressed_size_bytes": 30,
+            "empty_stream": false,
+            "stored_crc32": "0x9ae9e3f6",
+            "last_write_time_utc": "2001-09-09 01:46:40+00:00",
+            "creation_time_utc": "待确认",
+            "last_access_time_utc": "待确认",
+            "posix_mode": 384,
+            "compressed_size_bytes": null,
+            "shares_solid_block_note": "solid block; per-member compressed size is not stored -> 待确认",
+            "substream_crc32": "0x9ae9e3f6"
+          },
+          {
+            "name": "case_add/v2/keep.txt",
+            "kind": "file",
+            "uncompressed_size_bytes": 21,
+            "empty_stream": false,
+            "stored_crc32": "0x2f33b156",
+            "last_write_time_utc": "2001-09-09 01:46:40+00:00",
+            "creation_time_utc": "待确认",
+            "last_access_time_utc": "待确认",
+            "posix_mode": 384,
+            "compressed_size_bytes": null,
+            "shares_solid_block_note": "solid block; per-member compressed size is not stored -> 待确认",
+            "substream_crc32": "0x2f33b156"
+          }
+        ],
+        "readback": {
+          "case_add/v1/keep.txt": {
+            "sha256": "bcef876c90608cedc8c237956e999ab206a2dc37078b47c62c870b111cf4982c",
+            "crc32": "0x2f33b156",
+            "size_bytes": 21
+          },
+          "case_add/v2/added.txt": {
+            "sha256": "ec1fdfb36bf2ed23aefe595bd2e90fdab3cc1068befcb5b8e3e1713d84c11437",
+            "crc32": "0x9ae9e3f6",
+            "size_bytes": 30
+          },
+          "case_add/v2/keep.txt": {
+            "sha256": "bcef876c90608cedc8c237956e999ab206a2dc37078b47c62c870b111cf4982c",
+            "crc32": "0x2f33b156",
+            "size_bytes": 21
+          }
+        },
+        "integrity": {
+          "test_packed_stream_crc": null,
+          "testzip_bad_member": null
+        }
+      }
+    },
+    "case_modify.7z": {
+      "summary": "改内容：同名同时间，成员字节变化",
+      "evidence": {
+        "archive_path": "/Users/apple/Documents/用户反馈项目/batches/feedback-20261123-backend-security-280-7558/prepared/FB-20261123-SEC7558-049/workspace/forensic7z/archives/case_modify.7z",
+        "container": {
+          "format_version": "0.4",
+          "file_size_bytes": 290,
+          "raw_archive_sha256": "b5e7cb19daa621b377a076d5269956ce32837d449481f2d250741d653146105c",
+          "filesystem_inode": 617515812,
+          "filesystem_device": 16777230,
+          "header_encoded_compressed": true,
+          "next_header_offset_bytes": 236,
+          "next_header_size_bytes": 22,
+          "next_header_crc32": "0x798f64a9",
+          "header_logical_size_bytes": 218,
+          "solid": true,
+          "folder_count": 1,
+          "pack_stream_count": 1,
+          "pack_stream_sizes_bytes": [
+            72
+          ],
+          "pack_stream_packpos": 0,
+          "pack_data_start_file_offset": 32,
+          "pack_stream_crc_defined": [],
+          "pack_stream_crcs": [],
+          "folders": [
+            {
+              "index": 0,
+              "coders": [
+                "LZMA2(21)",
+                "BCJ(03030103)"
+              ],
+              "solid": true,
+              "unpack_sizes": [
+                89,
+                89
+              ],
+              "folder_crc_defined": false,
+              "folder_crc32": null,
+              "substream_count": 4
+            }
+          ]
+        },
+        "members": [
+          {
+            "name": "case_modify",
+            "kind": "directory",
+            "uncompressed_size_bytes": 0,
+            "empty_stream": true,
+            "stored_crc32": null,
+            "last_write_time_utc": "2001-09-09 01:46:40+00:00",
+            "creation_time_utc": "待确认",
+            "last_access_time_utc": "待确认",
+            "posix_mode": 448,
+            "compressed_size_bytes": 0,
+            "shares_solid_block_note": null
+          },
+          {
+            "name": "case_modify/v1",
+            "kind": "directory",
+            "uncompressed_size_bytes": 0,
+            "empty_stream": true,
+            "stored_crc32": null,
+            "last_write_time_utc": "2001-09-09 01:46:40+00:00",
+            "creation_time_utc": "待确认",
+            "last_access_time_utc": "待确认",
+            "posix_mode": 448,
+            "compressed_size_bytes": 0,
+            "shares_solid_block_note": null
+          },
+          {
+            "name": "case_modify/v1/keep.txt",
+            "kind": "file",
+            "uncompressed_size_bytes": 21,
+            "empty_stream": false,
+            "stored_crc32": "0x2f33b156",
+            "last_write_time_utc": "2001-09-09 01:46:40+00:00",
+            "creation_time_utc": "待确认",
+            "last_access_time_utc": "待确认",
+            "posix_mode": 384,
+            "compressed_size_bytes": 72,
+            "shares_solid_block_note": null,
+            "substream_crc32": "0x2f33b156"
+          },
+          {
+            "name": "case_modify/v1/note.txt",
+            "kind": "file",
+            "uncompressed_size_bytes": 22,
+            "empty_stream": false,
+            "stored_crc32": "0x1393c064",
+            "last_write_time_utc": "2001-09-09 01:46:40+00:00",
+            "creation_time_utc": "待确认",
+            "last_access_time_utc": "待确认",
+            "posix_mode": 384,
+            "compressed_size_bytes": null,
+            "shares_solid_block_note": "solid block; per-member compressed size is not stored -> 待确认",
+            "substream_crc32": "0x1393c064"
+          },
+          {
+            "name": "case_modify/v2",
+            "kind": "directory",
+            "uncompressed_size_bytes": 0,
+            "empty_stream": true,
+            "stored_crc32": null,
+            "last_write_time_utc": "2001-09-09 01:46:40+00:00",
+            "creation_time_utc": "待确认",
+            "last_access_time_utc": "待确认",
+            "posix_mode": 448,
+            "compressed_size_bytes": 0,
+            "shares_solid_block_note": null
+          },
+          {
+            "name": "case_modify/v2/keep.txt",
+            "kind": "file",
+            "uncompressed_size_bytes": 21,
+            "empty_stream": false,
+            "stored_crc32": "0x2f33b156",
+            "last_write_time_utc": "2001-09-09 01:46:40+00:00",
+            "creation_time_utc": "待确认",
+            "last_access_time_utc": "待确认",
+            "posix_mode": 384,
+            "compressed_size_bytes": null,
+            "shares_solid_block_note": "solid block; per-member compressed size is not stored -> 待确认",
+            "substream_crc32": "0x2f33b156"
+          },
+          {
+            "name": "case_modify/v2/note.txt",
+            "kind": "file",
+            "uncompressed_size_bytes": 25,
+            "empty_stream": false,
+            "stored_crc32": "0x9b9b33ba",
+            "last_write_time_utc": "2001-09-09 01:46:40+00:00",
+            "creation_time_utc": "待确认",
+            "last_access_time_utc": "待确认",
+            "posix_mode": 384,
+            "compressed_size_bytes": null,
+            "shares_solid_block_note": "solid block; per-member compressed size is not stored -> 待确认",
+            "substream_crc32": "0x9b9b33ba"
+          }
+        ],
+        "readback": {
+          "case_modify/v1/keep.txt": {
+            "sha256": "bcef876c90608cedc8c237956e999ab206a2dc37078b47c62c870b111cf4982c",
+            "crc32": "0x2f33b156",
+            "size_bytes": 21
+          },
+          "case_modify/v1/note.txt": {
+            "sha256": "ac824438f683f20c05b85d25f320955982dbdd696dae64f6a8b33b4269e96efb",
+            "crc32": "0x1393c064",
+            "size_bytes": 22
+          },
+          "case_modify/v2/keep.txt": {
+            "sha256": "bcef876c90608cedc8c237956e999ab206a2dc37078b47c62c870b111cf4982c",
+            "crc32": "0x2f33b156",
+            "size_bytes": 21
+          },
+          "case_modify/v2/note.txt": {
+            "sha256": "dfb26c9d918bfc4e6669b683c2add2253b29cb4ff211a8a0c7b90960ae71375d",
+            "crc32": "0x9b9b33ba",
+            "size_bytes": 25
+          }
+        },
+        "integrity": {
+          "test_packed_stream_crc": null,
+          "testzip_bad_member": null
+        }
+      }
+    },
+    "case_mtime.7z": {
+      "summary": "只变时间：字节与哈希不变，仅 last-write 时间变化",
+      "evidence": {
+        "archive_path": "/Users/apple/Documents/用户反馈项目/batches/feedback-20261123-backend-security-280-7558/prepared/FB-20261123-SEC7558-049/workspace/forensic7z/archives/case_mtime.7z",
+        "container": {
+          "format_version": "0.4",
+          "file_size_bytes": 275,
+          "raw_archive_sha256": "31ac6065ee6ce7eb5f65d5c5992e3ee587d45a519b76b4e4779fc3c8aadbfb00",
+          "filesystem_inode": 617515820,
+          "filesystem_device": 16777230,
+          "header_encoded_compressed": true,
+          "next_header_offset_bytes": 221,
+          "next_header_size_bytes": 22,
+          "next_header_crc32": "0x55d9b511",
+          "header_logical_size_bytes": 220,
+          "solid": true,
+          "folder_count": 1,
+          "pack_stream_count": 1,
+          "pack_stream_sizes_bytes": [
+            55
+          ],
+          "pack_stream_packpos": 0,
+          "pack_data_start_file_offset": 32,
+          "pack_stream_crc_defined": [],
+          "pack_stream_crcs": [],
+          "folders": [
+            {
+              "index": 0,
+              "coders": [
+                "LZMA2(21)",
+                "BCJ(03030103)"
+              ],
+              "solid": true,
+              "unpack_sizes": [
+                82,
+                82
+              ],
+              "folder_crc_defined": false,
+              "folder_crc32": null,
+              "substream_count": 4
+            }
+          ]
+        },
+        "members": [
+          {
+            "name": "case_mtime",
+            "kind": "directory",
+            "uncompressed_size_bytes": 0,
+            "empty_stream": true,
+            "stored_crc32": null,
+            "last_write_time_utc": "2001-09-09 01:46:40+00:00",
+            "creation_time_utc": "待确认",
+            "last_access_time_utc": "待确认",
+            "posix_mode": 448,
+            "compressed_size_bytes": 0,
+            "shares_solid_block_note": null
+          },
+          {
+            "name": "case_mtime/v1",
+            "kind": "directory",
+            "uncompressed_size_bytes": 0,
+            "empty_stream": true,
+            "stored_crc32": null,
+            "last_write_time_utc": "2001-09-09 01:46:40+00:00",
+            "creation_time_utc": "待确认",
+            "last_access_time_utc": "待确认",
+            "posix_mode": 448,
+            "compressed_size_bytes": 0,
+            "shares_solid_block_note": null
+          },
+          {
+            "name": "case_mtime/v1/keep.txt",
+            "kind": "file",
+            "uncompressed_size_bytes": 21,
+            "empty_stream": false,
+            "stored_crc32": "0x2f33b156",
+            "last_write_time_utc": "2001-09-09 01:46:40+00:00",
+            "creation_time_utc": "待确认",
+            "last_access_time_utc": "待确认",
+            "posix_mode": 384,
+            "compressed_size_bytes": 55,
+            "shares_solid_block_note": null,
+            "substream_crc32": "0x2f33b156"
+          },
+          {
+            "name": "case_mtime/v1/note.txt",
+            "kind": "file",
+            "uncompressed_size_bytes": 20,
+            "empty_stream": false,
+            "stored_crc32": "0x1c9b1d26",
+            "last_write_time_utc": "2001-09-09 01:46:40+00:00",
+            "creation_time_utc": "待确认",
+            "last_access_time_utc": "待确认",
+            "posix_mode": 384,
+            "compressed_size_bytes": null,
+            "shares_solid_block_note": "solid block; per-member compressed size is not stored -> 待确认",
+            "substream_crc32": "0x1c9b1d26"
+          },
+          {
+            "name": "case_mtime/v2",
+            "kind": "directory",
+            "uncompressed_size_bytes": 0,
+            "empty_stream": true,
+            "stored_crc32": null,
+            "last_write_time_utc": "2001-09-09 01:46:40+00:00",
+            "creation_time_utc": "待确认",
+            "last_access_time_utc": "待确认",
+            "posix_mode": 448,
+            "compressed_size_bytes": 0,
+            "shares_solid_block_note": null
+          },
+          {
+            "name": "case_mtime/v2/keep.txt",
+            "kind": "file",
+            "uncompressed_size_bytes": 21,
+            "empty_stream": false,
+            "stored_crc32": "0x2f33b156",
+            "last_write_time_utc": "2001-09-09 01:46:40+00:00",
+            "creation_time_utc": "待确认",
+            "last_access_time_utc": "待确认",
+            "posix_mode": 384,
+            "compressed_size_bytes": null,
+            "shares_solid_block_note": "solid block; per-member compressed size is not stored -> 待确认",
+            "substream_crc32": "0x2f33b156"
+          },
+          {
+            "name": "case_mtime/v2/note.txt",
+            "kind": "file",
+            "uncompressed_size_bytes": 20,
+            "empty_stream": false,
+            "stored_crc32": "0x1c9b1d26",
+            "last_write_time_utc": "2004-11-09 11:33:20+00:00",
+            "creation_time_utc": "待确认",
+            "last_access_time_utc": "待确认",
+            "posix_mode": 384,
+            "compressed_size_bytes": null,
+            "shares_solid_block_note": "solid block; per-member compressed size is not stored -> 待确认",
+            "substream_crc32": "0x1c9b1d26"
+          }
+        ],
+        "readback": {
+          "case_mtime/v1/keep.txt": {
+            "sha256": "bcef876c90608cedc8c237956e999ab206a2dc37078b47c62c870b111cf4982c",
+            "crc32": "0x2f33b156",
+            "size_bytes": 21
+          },
+          "case_mtime/v1/note.txt": {
+            "sha256": "48b213be80137b73a90542aeb5b9dc7f677c1eb7b946271fa52ae9ad5e8d554a",
+            "crc32": "0x1c9b1d26",
+            "size_bytes": 20
+          },
+          "case_mtime/v2/keep.txt": {
+            "sha256": "bcef876c90608cedc8c237956e999ab206a2dc37078b47c62c870b111cf4982c",
+            "crc32": "0x2f33b156",
+            "size_bytes": 21
+          },
+          "case_mtime/v2/note.txt": {
+            "sha256": "48b213be80137b73a90542aeb5b9dc7f677c1eb7b946271fa52ae9ad5e8d554a",
+            "crc32": "0x1c9b1d26",
+            "size_bytes": 20
+          }
+        },
+        "integrity": {
+          "test_packed_stream_crc": null,
+          "testzip_bad_member": null
+        }
+      }
+    }
+  },
+  "storage_only_demo": {
+    "note": "同一源树、同样成员与内容；仅压缩/保存方式不同（LZMA2+BCJ vs COPY）",
+    "lzma2_bcj": {
+      "archive_path": "/Users/apple/Documents/用户反馈项目/batches/feedback-20261123-backend-security-280-7558/prepared/FB-20261123-SEC7558-049/workspace/forensic7z/archives/case_mtime.7z",
+      "container": {
+        "format_version": "0.4",
+        "file_size_bytes": 275,
+        "raw_archive_sha256": "31ac6065ee6ce7eb5f65d5c5992e3ee587d45a519b76b4e4779fc3c8aadbfb00",
+        "filesystem_inode": 617515820,
+        "filesystem_device": 16777230,
+        "header_encoded_compressed": true,
+        "next_header_offset_bytes": 221,
+        "next_header_size_bytes": 22,
+        "next_header_crc32": "0x55d9b511",
+        "header_logical_size_bytes": 220,
+        "solid": true,
+        "folder_count": 1,
+        "pack_stream_count": 1,
+        "pack_stream_sizes_bytes": [
+          55
+        ],
+        "pack_stream_packpos": 0,
+        "pack_data_start_file_offset": 32,
+        "pack_stream_crc_defined": [],
+        "pack_stream_crcs": [],
+        "folders": [
+          {
+            "index": 0,
+            "coders": [
+              "LZMA2(21)",
+              "BCJ(03030103)"
+            ],
+            "solid": true,
+            "unpack_sizes": [
+              82,
+              82
+            ],
+            "folder_crc_defined": false,
+            "folder_crc32": null,
+            "substream_count": 4
+          }
+        ]
+      },
+      "members": [
+        {
+          "name": "case_mtime",
+          "kind": "directory",
+          "uncompressed_size_bytes": 0,
+          "empty_stream": true,
+          "stored_crc32": null,
+          "last_write_time_utc": "2001-09-09 01:46:40+00:00",
+          "creation_time_utc": "待确认",
+          "last_access_time_utc": "待确认",
+          "posix_mode": 448,
+          "compressed_size_bytes": 0,
+          "shares_solid_block_note": null
+        },
+        {
+          "name": "case_mtime/v1",
+          "kind": "directory",
+          "uncompressed_size_bytes": 0,
+          "empty_stream": true,
+          "stored_crc32": null,
+          "last_write_time_utc": "2001-09-09 01:46:40+00:00",
+          "creation_time_utc": "待确认",
+          "last_access_time_utc": "待确认",
+          "posix_mode": 448,
+          "compressed_size_bytes": 0,
+          "shares_solid_block_note": null
+        },
+        {
+          "name": "case_mtime/v1/keep.txt",
+          "kind": "file",
+          "uncompressed_size_bytes": 21,
+          "empty_stream": false,
+          "stored_crc32": "0x2f33b156",
+          "last_write_time_utc": "2001-09-09 01:46:40+00:00",
+          "creation_time_utc": "待确认",
+          "last_access_time_utc": "待确认",
+          "posix_mode": 384,
+          "compressed_size_bytes": 55,
+          "shares_solid_block_note": null,
+          "substream_crc32": "0x2f33b156"
+        },
+        {
+          "name": "case_mtime/v1/note.txt",
+          "kind": "file",
+          "uncompressed_size_bytes": 20,
+          "empty_stream": false,
+          "stored_crc32": "0x1c9b1d26",
+          "last_write_time_utc": "2001-09-09 01:46:40+00:00",
+          "creation_time_utc": "待确认",
+          "last_access_time_utc": "待确认",
+          "posix_mode": 384,
+          "compressed_size_bytes": null,
+          "shares_solid_block_note": "solid block; per-member compressed size is not stored -> 待确认",
+          "substream_crc32": "0x1c9b1d26"
+        },
+        {
+          "name": "case_mtime/v2",
+          "kind": "directory",
+          "uncompressed_size_bytes": 0,
+          "empty_stream": true,
+          "stored_crc32": null,
+          "last_write_time_utc": "2001-09-09 01:46:40+00:00",
+          "creation_time_utc": "待确认",
+          "last_access_time_utc": "待确认",
+          "posix_mode": 448,
+          "compressed_size_bytes": 0,
+          "shares_solid_block_note": null
+        },
+        {
+          "name": "case_mtime/v2/keep.txt",
+          "kind": "file",
+          "uncompressed_size_bytes": 21,
+          "empty_stream": false,
+          "stored_crc32": "0x2f33b156",
+          "last_write_time_utc": "2001-09-09 01:46:40+00:00",
+          "creation_time_utc": "待确认",
+          "last_access_time_utc": "待确认",
+          "posix_mode": 384,
+          "compressed_size_bytes": null,
+          "shares_solid_block_note": "solid block; per-member compressed size is not stored -> 待确认",
+          "substream_crc32": "0x2f33b156"
+        },
+        {
+          "name": "case_mtime/v2/note.txt",
+          "kind": "file",
+          "uncompressed_size_bytes": 20,
+          "empty_stream": false,
+          "stored_crc32": "0x1c9b1d26",
+          "last_write_time_utc": "2004-11-09 11:33:20+00:00",
+          "creation_time_utc": "待确认",
+          "last_access_time_utc": "待确认",
+          "posix_mode": 384,
+          "compressed_size_bytes": null,
+          "shares_solid_block_note": "solid block; per-member compressed size is not stored -> 待确认",
+          "substream_crc32": "0x1c9b1d26"
+        }
+      ],
+      "readback": {
+        "case_mtime/v1/keep.txt": {
+          "sha256": "bcef876c90608cedc8c237956e999ab206a2dc37078b47c62c870b111cf4982c",
+          "crc32": "0x2f33b156",
+          "size_bytes": 21
+        },
+        "case_mtime/v1/note.txt": {
+          "sha256": "48b213be80137b73a90542aeb5b9dc7f677c1eb7b946271fa52ae9ad5e8d554a",
+          "crc32": "0x1c9b1d26",
+          "size_bytes": 20
+        },
+        "case_mtime/v2/keep.txt": {
+          "sha256": "bcef876c90608cedc8c237956e999ab206a2dc37078b47c62c870b111cf4982c",
+          "crc32": "0x2f33b156",
+          "size_bytes": 21
+        },
+        "case_mtime/v2/note.txt": {
+          "sha256": "48b213be80137b73a90542aeb5b9dc7f677c1eb7b946271fa52ae9ad5e8d554a",
+          "crc32": "0x1c9b1d26",
+          "size_bytes": 20
+        }
+      },
+      "integrity": {
+        "test_packed_stream_crc": null,
+        "testzip_bad_member": null
+      }
+    },
+    "copy": {
+      "archive_path": "/tmp/claude-501/7z-storage-pdz1byst/case_mtime_copy.7z",
+      "container": {
+        "format_version": "0.4",
+        "file_size_bytes": 298,
+        "raw_archive_sha256": "7a7e9f391cf90e87a23a6530b73e5bf6292374d07e8dd95af14120595723f6b6",
+        "filesystem_inode": 617926915,
+        "filesystem_device": 16777230,
+        "header_encoded_compressed": true,
+        "next_header_offset_bytes": 244,
+        "next_header_size_bytes": 22,
+        "next_header_crc32": "0x826f7148",
+        "header_logical_size_bytes": 216,
+        "solid": true,
+        "folder_count": 1,
+        "pack_stream_count": 1,
+        "pack_stream_sizes_bytes": [
+          82
+        ],
+        "pack_stream_packpos": 0,
+        "pack_data_start_file_offset": 32,
+        "pack_stream_crc_defined": [],
+        "pack_stream_crcs": [],
+        "folders": [
+          {
+            "index": 0,
+            "coders": [
+              "COPY(00)"
+            ],
+            "solid": true,
+            "unpack_sizes": [
+              82
+            ],
+            "folder_crc_defined": false,
+            "folder_crc32": null,
+            "substream_count": 4
+          }
+        ]
+      },
+      "members": [
+        {
+          "name": "case_mtime",
+          "kind": "directory",
+          "uncompressed_size_bytes": 0,
+          "empty_stream": true,
+          "stored_crc32": null,
+          "last_write_time_utc": "2001-09-09 01:46:40+00:00",
+          "creation_time_utc": "待确认",
+          "last_access_time_utc": "待确认",
+          "posix_mode": 448,
+          "compressed_size_bytes": 0,
+          "shares_solid_block_note": null
+        },
+        {
+          "name": "case_mtime/v1",
+          "kind": "directory",
+          "uncompressed_size_bytes": 0,
+          "empty_stream": true,
+          "stored_crc32": null,
+          "last_write_time_utc": "2001-09-09 01:46:40+00:00",
+          "creation_time_utc": "待确认",
+          "last_access_time_utc": "待确认",
+          "posix_mode": 448,
+          "compressed_size_bytes": 0,
+          "shares_solid_block_note": null
+        },
+        {
+          "name": "case_mtime/v1/keep.txt",
+          "kind": "file",
+          "uncompressed_size_bytes": 21,
+          "empty_stream": false,
+          "stored_crc32": "0x2f33b156",
+          "last_write_time_utc": "2001-09-09 01:46:40+00:00",
+          "creation_time_utc": "待确认",
+          "last_access_time_utc": "待确认",
+          "posix_mode": 384,
+          "compressed_size_bytes": 82,
+          "shares_solid_block_note": null,
+          "substream_crc32": "0x2f33b156"
+        },
+        {
+          "name": "case_mtime/v1/note.txt",
+          "kind": "file",
+          "uncompressed_size_bytes": 20,
+          "empty_stream": false,
+          "stored_crc32": "0x1c9b1d26",
+          "last_write_time_utc": "2001-09-09 01:46:40+00:00",
+          "creation_time_utc": "待确认",
+          "last_access_time_utc": "待确认",
+          "posix_mode": 384,
+          "compressed_size_bytes": null,
+          "shares_solid_block_note": "solid block; per-member compressed size is not stored -> 待确认",
+          "substream_crc32": "0x1c9b1d26"
+        },
+        {
+          "name": "case_mtime/v2",
+          "kind": "directory",
+          "uncompressed_size_bytes": 0,
+          "empty_stream": true,
+          "stored_crc32": null,
+          "last_write_time_utc": "2001-09-09 01:46:40+00:00",
+          "creation_time_utc": "待确认",
+          "last_access_time_utc": "待确认",
+          "posix_mode": 448,
+          "compressed_size_bytes": 0,
+          "shares_solid_block_note": null
+        },
+        {
+          "name": "case_mtime/v2/keep.txt",
+          "kind": "file",
+          "uncompressed_size_bytes": 21,
+          "empty_stream": false,
+          "stored_crc32": "0x2f33b156",
+          "last_write_time_utc": "2001-09-09 01:46:40+00:00",
+          "creation_time_utc": "待确认",
+          "last_access_time_utc": "待确认",
+          "posix_mode": 384,
+          "compressed_size_bytes": null,
+          "shares_solid_block_note": "solid block; per-member compressed size is not stored -> 待确认",
+          "substream_crc32": "0x2f33b156"
+        },
+        {
+          "name": "case_mtime/v2/note.txt",
+          "kind": "file",
+          "uncompressed_size_bytes": 20,
+          "empty_stream": false,
+          "stored_crc32": "0x1c9b1d26",
+          "last_write_time_utc": "2004-11-09 11:33:20+00:00",
+          "creation_time_utc": "待确认",
+          "last_access_time_utc": "待确认",
+          "posix_mode": 384,
+          "compressed_size_bytes": null,
+          "shares_solid_block_note": "solid block; per-member compressed size is not stored -> 待确认",
+          "substream_crc32": "0x1c9b1d26"
+        }
+      ],
+      "readback": {
+        "case_mtime/v1/keep.txt": {
+          "sha256": "bcef876c90608cedc8c237956e999ab206a2dc37078b47c62c870b111cf4982c",
+          "crc32": "0x2f33b156",
+          "size_bytes": 21
+        },
+        "case_mtime/v1/note.txt": {
+          "sha256": "48b213be80137b73a90542aeb5b9dc7f677c1eb7b946271fa52ae9ad5e8d554a",
+          "crc32": "0x1c9b1d26",
+          "size_bytes": 20
+        },
+        "case_mtime/v2/keep.txt": {
+          "sha256": "bcef876c90608cedc8c237956e999ab206a2dc37078b47c62c870b111cf4982c",
+          "crc32": "0x2f33b156",
+          "size_bytes": 21
+        },
+        "case_mtime/v2/note.txt": {
+          "sha256": "48b213be80137b73a90542aeb5b9dc7f677c1eb7b946271fa52ae9ad5e8d554a",
+          "crc32": "0x1c9b1d26",
+          "size_bytes": 20
+        }
+      },
+      "integrity": {
+        "test_packed_stream_crc": null,
+        "testzip_bad_member": null
+      }
+    },
+    "temporary_copy_archive_removed": true
+  }
+}
