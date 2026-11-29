@@ -35,6 +35,19 @@ RSpec.describe Hanami::Router::Formatter::HumanFriendly do
         end
       end
 
+      it "can include HEAD routes" do
+        routes = [
+          Hanami::Router::Route.new(http_method: "GET", path: "/books", to: "books.index"),
+          Hanami::Router::Route.new(http_method: "HEAD", path: "/books", to: "books.index")
+        ]
+
+        rendered = subject.call(routes, include_head: true).split($/)
+
+        expect(rendered.size).to eq(2)
+        expect(rendered[0]).to start_with("GET")
+        expect(rendered[1]).to start_with("HEAD")
+      end
+
       it "doesn't include HEAD routes" do
         routes = [
           Hanami::Router::Route.new(http_method: "HEAD", path: "/resources/:id", to: "resource#show")

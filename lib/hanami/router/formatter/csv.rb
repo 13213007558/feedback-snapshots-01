@@ -29,17 +29,18 @@ module Hanami
         HEADERS = %w[METHOD PATH TO AS CONSTRAINTS].freeze
 
         # @param routes [Array<Hanami::Router::Route>]
+        # @param include_head [Boolean] whether to include the HEAD routes generated for GET routes
         # @param csv_opts [Hash] options for `CSV.generate`
         #
         # @return [String]
         #
         # @api public
         # @since 2.0.0
-        def call(routes, **csv_opts)
+        def call(routes, include_head: false, **csv_opts)
           ::CSV.generate(**DEFAULT_OPTIONS, **csv_opts) do |csv|
             csv << HEADERS if csv.write_headers?
             routes.reduce(csv) do |acc, route|
-              route.head? ? acc : acc << row(route)
+              route.head? && !include_head ? acc : acc << row(route)
             end
           end
         end

@@ -339,6 +339,37 @@ route.verb      # "POST"
 route.routable? # => false
 ```
 
+## Route Table Acceptance
+
+`script/route-audit` turns a pair of route definitions (before and after a deployment) into release
+review artifacts. It sends real `Rack` requests through real `Hanami::Router` instances, so the
+result describes what users can actually reach rather than what route names and endpoint strings
+suggest.
+
+```shell
+$ bundle exec ruby script/route-audit tmp/route-audit
+```
+
+It writes two files:
+
+- `public-route-table.csv` — the public route table, suitable for distribution.
+- `internal-reconciliation.json` — an internal-only record. It keeps both route definitions,
+  every local request result, and any differences between the public table and actual dispatch.
+  Do not publish this file.
+
+Each request is classified as `not_recognized`, `condition_unmet` (with `method_not_allowed` or
+`constraint_failed`), `dispatched`, or `endpoint_rejected`. That distinction makes a missing route
+different from a method or constraint miss, and different again from an endpoint that was reached
+and then refused the request.
+
+Both formatters accept `include_head: true` when a table needs to list the HEAD routes generated
+for GET routes:
+
+```ruby
+Hanami::Router::Formatter::CSV.new.call(router.routes, include_head: true)
+Hanami::Router::Formatter::HumanFriendly.new.call(router.routes, include_head: true)
+```
+
 ## Contributing
 
 1. Fork this repo to your account and clone it locally (`git clone git@github.com:your-pseudo/your-cloned-repo.git`)

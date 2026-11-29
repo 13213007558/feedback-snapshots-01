@@ -30,6 +30,18 @@ RSpec.describe Hanami::Router::Formatter::CSV do
       expect(rendered_routes).to eq(expected)
     end
 
+    it "can include HEAD routes" do
+      routes = [
+        Hanami::Router::Route.new(http_method: "GET", path: "/books", to: "books.index"),
+        Hanami::Router::Route.new(http_method: "HEAD", path: "/books", to: "books.index")
+      ]
+
+      rendered = subject.call(routes, include_head: true)
+
+      expect(rendered.lines.grep(/^HEAD,/).size).to eq(1)
+      expect(rendered.lines.grep(/^GET,/).size).to eq(1)
+    end
+
     it "doesn't include HEAD routes" do
       routes = [
         Hanami::Router::Route.new(http_method: "HEAD", path: "/resources/:id", to: "resource#show")

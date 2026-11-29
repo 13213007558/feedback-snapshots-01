@@ -12,6 +12,8 @@ and this project adheres to [Break Versioning](https://www.taoensso.com/break-ve
 - Support for HTTP QUERY method (@katafrakt in #307)
 - Add `Hanami::Router#routes`, returning a frozen array of the router's routes, in the order they were defined. The router now records its routes at all times, so they are available at runtime (for example, to list them on a "not found" error page). (@afomera and @timriley in #306)
 - Make `Hanami::Router::Formatter::HumanFriendly` and `Hanami::Router::Formatter::CSV` public API. A formatter is any object that responds to `#call(routes, **options)` and returns a String. Use one to render routes: `Hanami::Router::Formatter::HumanFriendly.new.call(router.routes)`. (@timriley in #306)
+- Add `script/route-audit`, a release review tool that pairs before/after route definitions with real local `Rack` requests. It classifies each request as not recognized, blocked by a request condition, dispatched, or rejected by the endpoint, and separates a distributable public route table from an internal-only reconciliation record.
+- Both built-in formatters now accept `include_head: true` to include the HEAD routes generated for GET routes. The default remains to omit them.
 
 ### Changed
 

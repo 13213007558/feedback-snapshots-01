@@ -37,26 +37,28 @@ module Hanami
         private_constant :EXTRA_LARGE_STRING_JUSTIFY_AMOUNT
 
         # @param routes [Array<Hanami::Router::Route>]
+        # @param include_head [Boolean] whether to include the HEAD routes generated for GET routes
         #
         # @return [String]
         #
         # @api public
         # @since 2.0.0
-        def call(routes)
-          routes.filter_map(&method(:format_route_unless_head)).join(NEW_LINE)
+        def call(routes, include_head: false)
+          routes.filter_map { |route| format_route(route, include_head) }.join(NEW_LINE)
         end
 
         private
 
-        def format_route_unless_head(route)
-          !route.head? &&
-            [
-              route.http_method.to_s.ljust(SMALL_STRING_JUSTIFY_AMOUNT),
-              route.path.ljust(LARGE_STRING_JUSTIFY_AMOUNT),
-              route.inspect_to.ljust(LARGE_STRING_JUSTIFY_AMOUNT),
-              route.as? ? "as #{route.inspect_as}".ljust(MEDIUM_STRING_JUSTIFY_AMOUNT) : "",
-              route.constraints? ? "(#{route.inspect_constraints})".ljust(EXTRA_LARGE_STRING_JUSTIFY_AMOUNT) : ""
-            ].join
+        def format_route(route, include_head)
+          return if route.head? && !include_head
+
+          [
+            route.http_method.to_s.ljust(SMALL_STRING_JUSTIFY_AMOUNT),
+            route.path.ljust(LARGE_STRING_JUSTIFY_AMOUNT),
+            route.inspect_to.ljust(LARGE_STRING_JUSTIFY_AMOUNT),
+            route.as? ? "as #{route.inspect_as}".ljust(MEDIUM_STRING_JUSTIFY_AMOUNT) : "",
+            route.constraints? ? "(#{route.inspect_constraints})".ljust(EXTRA_LARGE_STRING_JUSTIFY_AMOUNT) : ""
+          ].join
         end
       end
     end

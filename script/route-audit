@@ -1,0 +1,41 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# Generates release review artifacts for the router's route table.
+#
+# The public table is written on its own, with no internal details. A separate reconciliation
+# record keeps the before/after route definitions, every local request result, and the
+# differences between the public table and actual dispatch. That record is explicitly marked
+# internal and must not be published.
+#
+# Usage:
+#   ruby script/route-audit [output_dir]
+#
+# Defaults to ./tmp/route-audit. Exits non-zero when any acceptance check fails.
+
+require "fileutils"
+
+$LOAD_PATH.unshift File.expand_path("../lib", __dir__)
+$LOAD_PATH.unshift File.expand_path("../spec", __dir__)
+
+require "hanami/router"
+require "hanami/router/formatter/csv"
+require "support/route_audit"
+
+output_dir = File.expand_path(ARGV[0] || File.join(__dir__, "..", "tmp", "route-audit"))
+FileUtils.mkdir_p(output_dir)
+
+audit = RouteAudit::Audit.new.run
+
+public_path = File.join(output_dir, "public-route-table.csv")
+internal_path = File.join(output_dir, "internal-reconciliation.json")
+
+File.write(public_path, audit.public_table)
+File.write(internal_path, JSON.pretty_generate(audit.to_internal_h))
+
+puts audit.public_summary
+puts
+puts "Public route table:            #{public_path}"
+puts "Internal reconciliation only:  #{internal_path}"
+
+exit(audit.passed? ? 0 : 1)
