@@ -19,14 +19,22 @@ module WEBrick
 
     def mount: (String dir, singleton(HTTPServlet::AbstractServlet) servlet, *untyped options) -> void
 
+    def mount_temporary: (String dir, singleton(HTTPServlet::AbstractServlet) servlet, ?Array[untyped] options, ?ttl: Numeric?, ?expires_at: (Time | Numeric)?, ?drain_timeout: Numeric) -> MountLease
+
     def mount_proc: (String dir, ?HTTPServlet::ProcHandler::_Callable proc) -> void
                   | (String dir, ?nil proc) { (HTTPRequest, HTTPResponse) -> void } -> void
 
-    def unmount: (String dir) -> MountTable::value_type
+    def unmount: (String dir) -> [singleton(HTTPServlet::AbstractServlet), Array[untyped]]?
 
     alias umount unmount
 
     def search_servlet: (String path) -> [singleton(HTTPServlet::AbstractServlet), Array[untyped], String, String]?
+
+    def lookup_mount: (String path) -> [MountTable::Entry?, String, String]
+
+    def resolve_mount: (String path) -> [MountTable::Entry?, String?, String?, bool]
+
+    def shutdown: () -> void
 
     def virtual_host: (instance server) -> void
 
@@ -47,25 +55,85 @@ module WEBrick
     class MountTable
       type value_type = [singleton(HTTPServlet::AbstractServlet), Array[untyped]]
 
-      @tab: Hash[String, value_type]
+      class Entry
+        attr_reader servlet: singleton(HTTPServlet::AbstractServlet)
+        attr_reader options: Array[untyped]
+        attr_reader lease: MountLease?
+
+        def initialize: (singleton(HTTPServlet::AbstractServlet) servlet, Array[untyped] options, ?MountLease? lease) -> void
+      end
+
+      @tab: Hash[String, Entry]
 
       @scanner: Regexp
 
       def initialize: () -> void
 
-      def []: (String dir) -> value_type
+      def []: (String dir) -> value_type?
 
       def []=: (String dir, value_type val) -> value_type
 
-      def delete: (String dir) -> value_type
+      def set: (String dir, singleton(HTTPServlet::AbstractServlet) servlet, Array[untyped] options, ?MountLease? lease) -> Entry?
+
+      def delete: (String dir) -> value_type?
+
+      def extract: (String dir) -> Entry?
+
+      def remove: (String dir, MountLease lease) -> (:deleted | :superseded | :absent)
+
+      def lease: (String dir) -> MountLease?
 
       def scan: (String path) -> [String, String]
+
+      def search: (String path) -> [Entry?, String, String]
+
+      def shutdown: () -> void
 
       private
 
       def compile: () -> void
 
       def normalize: (String dir) -> String
+    end
+
+    class MountLease
+      attr_reader dir: String
+      attr_reader servlet: singleton(HTTPServlet::AbstractServlet)
+      attr_reader options: Array[untyped]
+      attr_reader token: Object
+      attr_reader expires_at: Time
+      attr_reader drain_timeout: Numeric
+      attr_reader state: Symbol
+
+      def initialize: (MountTable mount_tab, String dir, singleton(HTTPServlet::AbstractServlet) servlet, Array[untyped] options, expires_at: Time, drain_timeout: Numeric, logger: untyped) -> void
+
+      def accepting?: () -> bool
+
+      def expired?: () -> bool
+
+      def closed?: () -> bool
+
+      def inflight: () -> Integer
+
+      def enter: () -> bool
+
+      def leave: () -> nil
+
+      def close: () -> nil
+
+      def cancel: (?timeout: Numeric) -> void
+
+      def start: () -> self
+
+      def shutdown: () -> void
+
+      def scheduled?: () -> bool
+
+      def state_name: () -> Symbol
+
+      def to_s: () -> String
+
+      def inspect: () -> String
     end
   end
 end

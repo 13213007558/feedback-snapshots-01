@@ -136,13 +136,46 @@ module WEBrick
         raise HTTPStatus::NotFound, "'#{req.unparsed_uri}' not found."
       end
 
-      servlet, options, script_name, path_info = search_servlet(req.path)
-      raise HTTPStatus::NotFound, "'#{req.path}' not found." unless servlet
+      entry, script_name, path_info, admitted = resolve_mount(req.path)
+      raise HTTPStatus::NotFound, "'#{req.path}' not found." unless entry
+      unless admitted
+        raise HTTPStatus::ServiceUnavailable,
+              "'#{req.path}' is temporarily unavailable."
+      end
+      lease = entry.lease
       req.script_name = script_name
       req.path_info = path_info
-      si = servlet.get_instance(self, *options)
+      si = entry.servlet.get_instance(self, *entry.options)
       @logger.debug(format("%s is invoked.", si.class.name))
-      si.service(req, res)
+      begin
+        si.service(req, res)
+      ensure
+        lease.leave if lease
+      end
+    end
+
+    ##
+    # Finds the mount for +path+ and admits one request on its lease.  If
+    # the lease refuses admission but the path has already been remounted,
+    # retries once against the replacement so a remount does not spuriously
+    # return 503.
+    #
+    # Returns [entry, script_name, path_info, admitted].
+
+    def resolve_mount(path) # :nodoc:
+      entry, script_name, path_info = lookup_mount(path)
+      return [nil, nil, nil, false] unless entry
+      lease = entry.lease
+      return [entry, script_name, path_info, true] if lease.nil?
+      return [entry, script_name, path_info, true] if lease.enter
+
+      replacement, s_name, p_info = lookup_mount(path)
+      return [entry, script_name, path_info, false] if replacement.equal?(entry)
+      return [nil, nil, nil, false] if replacement.nil?
+      r_lease = replacement.lease
+      return [replacement, s_name, p_info, true] if r_lease.nil?
+      return [replacement, s_name, p_info, true] if r_lease.enter
+      [replacement, s_name, p_info, false]
     end
 
     ##
@@ -159,7 +192,51 @@ module WEBrick
 
     def mount(dir, servlet, *options)
       @logger.debug(sprintf("%s is mounted on %s.", servlet.inspect, dir))
-      @mount_tab[dir] = [ servlet, options ]
+      previous = @mount_tab.set(dir, servlet, options)
+      previous&.lease&.close
+    end
+
+    ##
+    # Mounts +servlet+ on +dir+ for a limited time and returns a
+    # WEBrick::HTTPServer::MountLease.
+    #
+    # +ttl+ is the lifetime in seconds.  +expires_at+ may be used instead
+    # of +ttl+.  At expiry the mount immediately stops accepting new
+    # requests; requests that already entered the servlet may continue for
+    # at most +drain_timeout+ seconds before the lease is forcibly closed.
+    #
+    # Cleanup removes the mount only while the same lease is still mounted.
+    # Mounting another servlet on the same path replaces the lease, and the
+    # old lease's cleanup will not remove the replacement.
+    #
+    # +options+ is an Array of arguments passed to the servlet at creation
+    # time.  Pass an explicit Array (for example <tt>[]</tt>) when no
+    # options are needed.
+    def mount_temporary(dir, servlet, options = [], ttl: nil,
+                        expires_at: nil, drain_timeout: 0)
+      raise ArgumentError, "specify either ttl or expires_at" if ttl && expires_at
+      if ttl
+        raise ArgumentError, "ttl must be positive" unless ttl > 0
+        expires_at = Time.now + ttl
+      end
+      raise ArgumentError, "ttl or expires_at is required" unless expires_at
+      expires_at = Time.at(expires_at) if expires_at.is_a?(Numeric)
+      raise ArgumentError, "expires_at must be a Time" unless expires_at.is_a?(Time)
+      raise ArgumentError, "drain_timeout must not be negative" if drain_timeout < 0
+
+      options ||= []
+      raise ArgumentError, "options must be an Array" unless options.is_a?(Array)
+
+      lease = MountLease.new(@mount_tab, dir, servlet, options,
+                             expires_at: expires_at,
+                             drain_timeout: drain_timeout,
+                             logger: @logger)
+      @logger.debug(sprintf("temporary mount %s on %s (token=%s, expires_at=%s, drain=%.3fs).",
+                            servlet.inspect, dir, lease.token, expires_at, drain_timeout))
+      previous = @mount_tab.set(dir, servlet, options, lease)
+      previous&.lease&.close
+      lease.start
+      lease
     end
 
     ##
@@ -177,7 +254,9 @@ module WEBrick
 
     def unmount(dir)
       @logger.debug(sprintf("unmount %s.", dir))
-      @mount_tab.delete(dir)
+      entry = @mount_tab.extract(dir)
+      entry&.lease&.close
+      entry && [ entry.servlet, entry.options ]
     end
     alias umount unmount
 
@@ -185,11 +264,19 @@ module WEBrick
     # Finds a servlet for +path+
 
     def search_servlet(path)
-      script_name, path_info = @mount_tab.scan(path)
-      servlet, options = @mount_tab[script_name]
-      if servlet
-        [ servlet, options, script_name, path_info ]
-      end
+      entry, script_name, path_info = lookup_mount(path)
+      return unless entry
+      return if entry.lease && !entry.lease.accepting?
+      [ entry.servlet, entry.options, script_name, path_info ]
+    end
+
+    ##
+    # Finds the mount entry for +path+, including leases that have expired
+    # but are still draining.  Used by #service to reject new requests while
+    # allowing already-entered requests to finish.
+
+    def lookup_mount(path) # :nodoc:
+      @mount_tab.search(path)
     end
 
     ##
@@ -244,39 +331,100 @@ module WEBrick
     end
 
     ##
+    # Shuts down the server, closing any temporary mounts first.
+
+    def shutdown
+      @mount_tab.shutdown
+      super
+    end
+
+    ##
     # Mount table for the path a servlet is mounted on in the directory space
     # of the server.  Users of WEBrick can only access this indirectly via
     # WEBrick::HTTPServer#mount, WEBrick::HTTPServer#unmount and
     # WEBrick::HTTPServer#search_servlet
 
     class MountTable # :nodoc:
+      Entry = Struct.new(:servlet, :options, :lease)
+
       def initialize
         @tab = Hash.new
+        @mutex = Mutex.new
         compile
       end
 
       def [](dir)
-        dir = normalize(dir)
-        @tab[dir]
+        entry = @mutex.synchronize { @tab[normalize(dir)] }
+        entry && [ entry.servlet, entry.options ]
       end
 
       def []=(dir, val)
-        dir = normalize(dir)
-        @tab[dir] = val
-        compile
+        servlet, options = val
+        set(dir, servlet, options)
         val
       end
 
+      def set(dir, servlet, options, lease = nil)
+        @mutex.synchronize do
+          previous = @tab[normalize(dir)]
+          @tab[normalize(dir)] = Entry.new(servlet, options, lease)
+          compile
+          previous
+        end
+      end
+
       def delete(dir)
-        dir = normalize(dir)
-        res = @tab.delete(dir)
-        compile
-        res
+        @mutex.synchronize do
+          entry = @tab.delete(normalize(dir))
+          compile
+          entry && [ entry.servlet, entry.options ]
+        end
+      end
+
+      # Removes +dir+ from the table and returns its entry.
+      def extract(dir)
+        @mutex.synchronize do
+          entry = @tab.delete(normalize(dir))
+          compile
+          entry
+        end
+      end
+
+      # Removes +dir+ only while it is still owned by +lease+.
+      #
+      # Returns :deleted when this call removed the lease's own mount,
+      # :superseded when another mount now owns the path (the replacement
+      # must be left alone) and :absent when the path is already empty.
+      def remove(dir, lease)
+        @mutex.synchronize do
+          key = normalize(dir)
+          entry = @tab[key]
+          return :absent unless entry
+          return :superseded unless entry.lease.equal?(lease)
+          @tab.delete(key)
+          compile
+          :deleted
+        end
       end
 
       def scan(path)
-        @scanner =~ path
-        [ $&, $' ]
+        @mutex.synchronize do
+          @scanner =~ path
+          [ $&, $' ]
+        end
+      end
+
+      # Returns [entry, script_name, path_info] for +path+.
+      def search(path)
+        @mutex.synchronize do
+          @scanner =~ path
+          [ @tab[$&], $&, $' ]
+        end
+      end
+
+      def shutdown
+        leases = @mutex.synchronize { @tab.values.map(&:lease).compact.uniq }
+        leases.each(&:close)
       end
 
       private
@@ -293,6 +441,214 @@ module WEBrick
         ret = dir ? dir.dup : +""
         ret.sub!(%r|/+\z|, "")
         ret
+      end
+    end
+
+    ##
+    # A time-limited mount returned by WEBrick::HTTPServer#mount_temporary.
+    #
+    # The lease starts accepting requests immediately and stops accepting
+    # new requests at its expiry.  Requests already inside the servlet get a
+    # bounded grace period (+drain_timeout+) to finish; once that elapses the
+    # lease is closed and reports itself as expired even if a request is
+    # still running.
+    #
+    # Cleanup is identity-checked: it removes the mount only if the mount
+    # table still points at this exact lease.  If the path was remounted in
+    # the meantime, the replacement is preserved.
+
+    class MountLease
+      attr_reader :dir, :servlet, :options, :token, :expires_at,
+                  :drain_timeout
+
+      def initialize(mount_tab, dir, servlet, options, expires_at:,
+                     drain_timeout:, logger:)
+        @mount_tab = mount_tab
+        @dir = dir
+        @servlet = servlet
+        @options = options
+        @expires_at = expires_at
+        @drain_timeout = drain_timeout
+        @logger = logger
+        @token = Object.new
+        @state = :live
+        @inflight = 0
+        @mutex = Mutex.new
+        @cond = ConditionVariable.new
+        @thread = nil
+      end
+
+      # Current state: :live, :draining or :closed.
+      def state
+        @mutex.synchronize { @state }
+      end
+      alias state_name state
+
+      # True while new requests may enter this mount.
+      def accepting?
+        @mutex.synchronize { accepting_locked? }
+      end
+
+      # True once the lease has stopped accepting requests, whether or not
+      # requests that already entered are still draining.
+      def expired?
+        !accepting?
+      end
+
+      # True once the grace period has elapsed after expiry, or the lease
+      # was cancelled or superseded by a remount.
+      def closed?
+        @mutex.synchronize { @state == :closed }
+      end
+
+      def inflight
+        @mutex.synchronize { @inflight }
+      end
+
+      # Admits one request.  Returns false without counting the request if
+      # the lease no longer accepts new work.
+      def enter
+        @mutex.synchronize do
+          expire_locked
+          return false unless @state == :live
+          @inflight += 1
+          true
+        end
+      end
+
+      # Releases a request admitted by #enter.
+      def leave
+        @mutex.synchronize do
+          @inflight -= 1
+          @cond.broadcast if @inflight <= 0
+        end
+        nil
+      end
+
+      # Stops the lease from being mounted, cancels its reaper, and removes
+      # the mount if this lease still owns the path.  A replacement mount is
+      # left untouched.
+      def close
+        stop_reaper
+        @mutex.synchronize do
+          @state = :closed
+          @cond.broadcast
+        end
+        reap
+        nil
+      end
+
+      # Ends the lease before its deadline: stop accepting, wait up to
+      # +timeout+ seconds for in-flight requests, then close and remove the
+      # mount (only if this lease still owns the path).
+      def cancel(timeout: drain_timeout)
+        stop_reaper
+        @mutex.synchronize do
+          @state = :draining if @state == :live
+        end
+        finish(timeout)
+      end
+
+      def start
+        @thread = Thread.new do
+          Thread.current.name = "webrick-mount-lease" if Thread.current.respond_to?(:name=)
+          wait_until_expiry
+          expire
+          finish(drain_timeout, wait_for_deadline: true)
+        end
+        self
+      end
+
+      # Ends the lease immediately and removes the mount if this lease still
+      # owns the path.  Used when the server shuts down or the path is
+      # remounted.
+      def shutdown
+        close
+      end
+
+      def state_name
+        state
+      end
+
+      # True while a reaper thread is waiting to expire this lease.
+      def scheduled?
+        thread = @mutex.synchronize { @thread }
+        !!(thread && thread.alive?)
+      end
+
+      def to_s
+        "#<#{self.class.name} dir=#{@dir.inspect} state=#{state_name} inflight=#{inflight}>"
+      end
+      alias inspect to_s
+
+      private
+
+      def wait_until_expiry
+        loop do
+          remaining = @expires_at - Time.now
+          return if remaining <= 0
+          sleep([remaining, 0.5].min)
+          return if @state != :live
+        end
+      end
+
+      def expire
+        @mutex.synchronize { expire_locked }
+      end
+
+      # Caller must hold @mutex.
+      def expire_locked
+        return unless @state == :live
+        return if Time.now < @expires_at
+        @state = :draining
+        @logger.debug(sprintf("temporary mount on %s expired (inflight=%d).",
+                              @dir, @inflight))
+      end
+
+      # Caller must hold @mutex.
+      def accepting_locked?
+        expire_locked
+        @state == :live
+      end
+
+      def finish(timeout, wait_for_deadline: false)
+        deadline = monotonic_now + timeout
+        @mutex.synchronize do
+          while @state != :closed
+            remaining = deadline - monotonic_now
+            if wait_for_deadline
+              break if remaining <= 0
+            else
+              break if @inflight <= 0 || remaining <= 0
+            end
+            @cond.wait(@mutex, remaining)
+          end
+          @state = :closed
+          @cond.broadcast
+        end
+        reap
+      end
+
+      def reap
+        case @mount_tab.remove(@dir, self)
+        when :deleted
+          @logger.debug(sprintf("temporary mount on %s removed.", @dir))
+        when :superseded
+          @logger.debug(sprintf("temporary mount on %s superseded; replacement kept.",
+                                @dir))
+        end
+        nil
+      end
+
+      def stop_reaper
+        thread = @thread
+        return unless thread
+        @thread = nil
+        thread.kill if thread.alive? && thread != Thread.current
+      end
+
+      def monotonic_now
+        Process.clock_gettime(Process::CLOCK_MONOTONIC)
       end
     end
   end

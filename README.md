@@ -50,6 +50,31 @@ trap 'INT' do server.shutdown end
 server.start
 ```
 
+## Temporary mounts
+
+For short-lived administrative pages, `mount_temporary` installs a servlet
+with a deadline and returns a `WEBrick::HTTPServer::MountLease`:
+
+```ruby
+lease = server.mount_temporary(
+  "/admin", AdminServlet, [], ttl: 300, drain_timeout: 10
+)
+```
+
+- At expiry the mount immediately stops admitting new requests; they receive
+  `503 Service Unavailable` instead of falling through to a parent mount.
+  Admission checks the deadline directly, so this does not depend on a timer
+  thread running.
+- Requests already inside the servlet get up to `drain_timeout` seconds to
+  finish. Once that window closes the lease is closed even if a request is
+  still running, and its mount is removed.
+- Cleanup is identity-checked: it only removes the mount while the same lease
+  still owns the path. Remounting the same path (for example with a normal
+  page via `mount`) closes the old lease for new work and preserves the
+  replacement when the old lease is reaped.
+- `lease.cancel` ends a lease early; `lease.accepting?`, `lease.expired?` and
+  `lease.closed?` expose its state.
+
 ## Development
 
 After checking out the repo, run `bin/setup` to install dependencies. Then, run `rake test` to run the tests. You can also run `bin/console` for an interactive prompt that will allow you to experiment.
