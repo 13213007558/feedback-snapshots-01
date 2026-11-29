@@ -69,16 +69,28 @@ module Zip
     # default -> true.
     attr_accessor :restore_times
 
+    # The file mode (permissions) applied to the archive file itself when
+    # changes are committed, e.g. `0o600`. When `nil` (the default), a
+    # newly created archive gets the default mode for a new file (subject
+    # to the process umask), and an existing archive keeps its current
+    # mode when it is updated.
+    attr_accessor :permissions
+
     def_delegators :@cdir, :comment, :comment=, :each, :entries, :glob, :size
 
     # Opens a zip archive. Pass create: true to create
-    # a new archive if it doesn't exist already.
+    # a new archive if it doesn't exist already. Pass permissions:
+    # with a file mode (e.g. 0o600) to apply that mode to the archive
+    # file itself when changes are committed; by default a new archive
+    # gets the default mode for a new file (subject to the process
+    # umask) and an existing archive keeps its current mode.
     def initialize(path_or_io, create: false, buffer: false,
                    restore_ownership: DEFAULT_RESTORE_OPTIONS[:restore_ownership],
                    restore_permissions: DEFAULT_RESTORE_OPTIONS[:restore_permissions],
                    restore_times: DEFAULT_RESTORE_OPTIONS[:restore_times],
                    compression_level: ::Zip.default_compression,
-                   suppress_extra_fields: false)
+                   suppress_extra_fields: false,
+                   permissions: nil)
       super()
 
       @name    = path_or_io.respond_to?(:path) ? path_or_io.path : path_or_io
@@ -91,6 +103,7 @@ module Zip
       @restore_times         = restore_times
       @compression_level     = compression_level
       @suppress_extra_fields = suppress_extra_fields
+      @permissions           = permissions
     end
 
     class << self
@@ -102,13 +115,15 @@ module Zip
                restore_permissions: DEFAULT_RESTORE_OPTIONS[:restore_permissions],
                restore_times: DEFAULT_RESTORE_OPTIONS[:restore_times],
                compression_level: ::Zip.default_compression,
-               suppress_extra_fields: false)
+               suppress_extra_fields: false,
+               permissions: nil)
         zf = ::Zip::File.new(file_name, create:                create,
                                         restore_ownership:     restore_ownership,
                                         restore_permissions:   restore_permissions,
                                         restore_times:         restore_times,
                                         compression_level:     compression_level,
-                                        suppress_extra_fields: suppress_extra_fields)
+                                        suppress_extra_fields: suppress_extra_fields,
+                                        permissions:           permissions)
 
         return zf unless block_given?
 
@@ -395,8 +410,17 @@ module Zip
 
     # Commits changes that has been made since the previous commit to
     # the zip archive.
+    #
+    # Raises Zip::PermissionsUnsupportedError if permissions have been
+    # requested for the archive file (see #permissions) but the backend
+    # being written to does not support file modes.
     def commit
-      return if name.kind_of?(StringIO) || !commit_required?
+      if name.kind_of?(StringIO)
+        raise ::Zip::PermissionsUnsupportedError, 'StringIO' if @permissions
+
+        return
+      end
+      return unless commit_required?
 
       on_success_replace do |tmp_file|
         ::Zip::OutputStream.open(tmp_file, suppress_extra_fields: @suppress_extra_fields) do |zos|
@@ -412,7 +436,13 @@ module Zip
     end
 
     # Write buffer write changes to buffer and return
+    #
+    # Raises Zip::PermissionsUnsupportedError if permissions have been
+    # requested for the archive file (see #permissions), since a buffer
+    # has no file mode to apply them to.
     def write_buffer(io = ::StringIO.new)
+      raise ::Zip::PermissionsUnsupportedError, 'StringIO' if @permissions
+
       return io unless commit_required?
 
       ::Zip::OutputStream.write_buffer(io, suppress_extra_fields: @suppress_extra_fields) do |zos|
@@ -565,13 +595,32 @@ module Zip
     def on_success_replace
       dirname, basename = ::File.split(name)
       ::Dir::Tmpname.create(basename, dirname) do |tmp_filename|
+        permissions = @permissions || (@create ? nil : @file_permissions)
+        create_restricted_tmp_file(tmp_filename) if permissions
         if yield tmp_filename
+          apply_permissions(tmp_filename, permissions) if permissions
           ::File.rename(tmp_filename, name)
-          ::File.chmod(@file_permissions, name) unless @create
         end
       ensure
         FileUtils.rm_f(tmp_filename)
       end
+    end
+
+    # Creates the temporary file that an archive is staged in with
+    # restrictive permissions from the outset, so that the archive
+    # contents are never exposed while they are being written. The
+    # requested permissions are applied only once the archive has been
+    # written in full, just before it replaces any existing file.
+    def create_restricted_tmp_file(tmp_filename)
+      ::File.new(tmp_filename, ::File::RDWR | ::File::CREAT | ::File::EXCL, 0o600).close
+      # Normalize the mode in case the process umask stripped bits.
+      ::File.chmod(0o600, tmp_filename)
+    end
+
+    def apply_permissions(tmp_filename, permissions)
+      ::File.chmod(permissions, tmp_filename)
+    rescue NotImplementedError, Errno::ENOTSUP
+      raise ::Zip::PermissionsUnsupportedError, tmp_filename
     end
   end
 end

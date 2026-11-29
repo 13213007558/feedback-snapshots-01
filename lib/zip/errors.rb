@@ -125,6 +125,27 @@ module Zip
     end
   end
 
+  # Error raised when file permissions (a file mode) cannot be applied to
+  # an archive, because the backend being written to does not support
+  # file modes (for example, an in-memory StringIO buffer, or a platform
+  # or filesystem without support for chmod).
+  class PermissionsUnsupportedError < Error
+    # Create a new PermissionsUnsupportedError with the specified target.
+    def initialize(target = nil)
+      super()
+      @target = target
+    end
+
+    # The message returned by this error.
+    def message
+      if @target.nil?
+        'File permissions are not supported by this backend.'
+      else
+        "File permissions cannot be applied to '#{@target}': this backend does not support them."
+      end
+    end
+  end
+
   # Error raised if a split archive is read. Rubyzip does not support reading
   # split archives.
   class SplitArchiveError < Error
