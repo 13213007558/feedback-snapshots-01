@@ -46,6 +46,288 @@ class WEBrick::TestFileHandler < Test::Unit::TestCase
     return res
   end
 
+  def make_request(method, path = "/", headers = {})
+    lines = ["#{method} #{path} HTTP/1.1", "Host: example.test"]
+    headers.each {|name, value| lines << "#{name}: #{value}" }
+    msg = lines.join("\r\n") << "\r\n\r\n"
+    req = WEBrick::HTTPRequest.new(WEBrick::Config::HTTP)
+    req.parse(StringIO.new(msg))
+    req
+  end
+
+  def serve_in_process(server, method, path, headers = {}, viewer: nil)
+    req = make_request(method, path, headers)
+    req.attributes[:viewer] = viewer if viewer
+    res = WEBrick::HTTPResponse.new(server.config)
+    res.request_method = req.request_method
+    res.request_uri = req.request_uri
+    res.request_http_version = req.http_version
+    res.keep_alive = false
+    begin
+      server.service(req, res)
+    rescue WEBrick::HTTPStatus::Status => ex
+      res.set_error(ex)
+    end
+    res.setup_header
+    [res, get_res_body(res)]
+  end
+
+  def listing_links(body)
+    body.scan(/<TD class="name"><A HREF="([^"]+)"/).flatten
+  end
+
+  def content_links(body)
+    listing_links(body).reject {|href| href == ".." || href.start_with?("?") }
+  end
+
+  def listing_rows(body)
+    body.scan(/<TR><TD class="name">.*?<\/TR>/m)
+  end
+
+  def classification_server(root, classification, viewer = :public)
+    logger = WEBrick::Log.new(TestWEBrick::NullWriter, WEBrick::BasicLog::WARN)
+    server = WEBrick::HTTPServer.new(
+      :Port => 0, :DoNotListen => true, :Logger => logger, :AccessLog => []
+    )
+    server.mount("/", WEBrick::HTTPServlet::FileHandler, root,
+                 :FancyIndexing => true,
+                 :Classification => classification,
+                 :Viewer => lambda {|req| req.attributes[:viewer] || viewer })
+    server
+  end
+
+  def test_classification_public_and_internal_views
+    Dir.mktmpdir do |dir|
+      File.write(File.join(dir, "handbook.txt"), "public handbook")
+      File.write(File.join(dir, "budget.txt"), "internal budget")
+      File.write(File.join(dir, "launch.txt"), "staged launch")
+
+      classification = {
+        "handbook.txt" => :public,
+        "budget.txt" => :internal,
+        "launch.txt" => { :level => :public, :published => false },
+      }
+      server = classification_server(dir, classification)
+      begin
+        res, body = serve_in_process(server, "GET", "/", viewer: :public)
+        assert_equal("200", res.status.to_s)
+        assert_equal([], content_links(body) - ["handbook.txt"])
+        assert_equal(["handbook.txt"], content_links(body))
+        assert_equal(2, listing_rows(body).size) # Parent Directory, handbook.txt
+        assert_not_match(/budget|launch/, body)
+
+        res, body = serve_in_process(server, "GET", "/", viewer: :internal)
+        assert_equal("200", res.status.to_s)
+        assert_equal(["budget.txt", "handbook.txt", "launch.txt"], content_links(body).sort)
+        assert_equal(4, listing_rows(body).size) # Parent Directory + 3 entries
+
+        res, body = serve_in_process(server, "GET", "/handbook.txt", viewer: :public)
+        assert_equal("200", res.status.to_s)
+        assert_equal("public handbook", body)
+
+        res, body = serve_in_process(server, "GET", "/budget.txt", viewer: :public)
+        assert_equal("404", res.status.to_s)
+        assert_not_match(/internal budget/, body)
+
+        res, body = serve_in_process(server, "HEAD", "/budget.txt", viewer: :public)
+        assert_equal("404", res.status.to_s)
+        assert_equal("", body)
+
+        res, body = serve_in_process(server, "GET", "/budget.txt", viewer: :internal)
+        assert_equal("200", res.status.to_s)
+        assert_equal("internal budget", body)
+
+        res, body = serve_in_process(server, "GET", "/launch.txt", viewer: :public)
+        assert_equal("404", res.status.to_s)
+        assert_not_match(/staged launch/, body)
+
+        res, body = serve_in_process(server, "GET", "/launch.txt", viewer: :internal)
+        assert_equal("200", res.status.to_s)
+        assert_equal("staged launch", body)
+      ensure
+        server.shutdown
+      end
+    end
+  end
+
+  def test_classification_unlisted_new_entries_stay_internal
+    Dir.mktmpdir do |dir|
+      File.write(File.join(dir, "published.txt"), "published")
+      server = classification_server(dir, { "published.txt" => :public })
+      begin
+        # Simulates an entry created after the classification map was built.
+        File.write(File.join(dir, "late.txt"), "late arrival")
+
+        res, body = serve_in_process(server, "GET", "/", viewer: :public)
+        assert_equal("200", res.status.to_s)
+        assert_equal(["published.txt"], content_links(body))
+        assert_not_match(/late\.txt/, body)
+        assert_equal(2, listing_rows(body).size)
+
+        res, body = serve_in_process(server, "GET", "/late.txt", viewer: :public)
+        assert_equal("404", res.status.to_s)
+        assert_not_match(/late arrival/, body)
+
+        res, body = serve_in_process(server, "GET", "/late.txt", viewer: :internal)
+        assert_equal("200", res.status.to_s)
+        assert_equal("late arrival", body)
+
+        res, body = serve_in_process(server, "GET", "/", viewer: :internal)
+        assert_equal("200", res.status.to_s)
+        assert_equal(["late.txt", "published.txt"], content_links(body).sort)
+      ensure
+        server.shutdown
+      end
+    end
+  end
+
+  def test_classification_public_time_order_does_not_reveal_hidden_entries
+    Dir.mktmpdir do |dir|
+      visible = File.join(dir, "visible")
+      Dir.mkdir(visible)
+      old = Time.local(2020, 1, 2, 3, 4, 5)
+      recent = Time.local(2020, 6, 7, 8, 9, 10)
+      File.write(File.join(visible, "alpha.txt"), "alpha")
+      File.write(File.join(visible, "beta.txt"), "beta")
+      File.utime(old, old, File.join(visible, "alpha.txt"))
+      File.utime(recent, recent, File.join(visible, "beta.txt"))
+      File.utime(old, old, visible)
+
+      classification = {
+        "visible" => :public,
+        "visible/alpha.txt" => :public,
+        "visible/beta.txt" => :public,
+      }
+      server = classification_server(dir, classification)
+      begin
+        res, before = serve_in_process(server, "GET", "/?M=D", viewer: :public)
+        assert_equal("200", res.status.to_s)
+        assert_equal(["visible/"], content_links(before))
+        visible_row = listing_rows(before).find {|row| row.include?("visible/") }
+        assert_not_nil(visible_row)
+        assert_match(/2020\/06\/07 08:09/, visible_row)
+
+        res, before_inner = serve_in_process(server, "GET", "/visible/?M=D", viewer: :public)
+        assert_equal("200", res.status.to_s)
+        assert_equal(["beta.txt", "alpha.txt"], content_links(before_inner))
+
+        # A private file is appended with the newest timestamp.
+        hidden = File.join(visible, "delta-internal.txt")
+        File.write(hidden, "hidden delta")
+        newest = Time.local(2026, 11, 29, 12, 0, 0)
+        File.utime(newest, newest, hidden)
+        File.utime(newest, newest, visible)
+
+        res, after = serve_in_process(server, "GET", "/?M=D", viewer: :public)
+        assert_equal("200", res.status.to_s)
+        assert_equal(["visible/"], content_links(after))
+        assert_equal(listing_rows(before), listing_rows(after))
+        visible_row = listing_rows(after).find {|row| row.include?("visible/") }
+        assert_not_nil(visible_row)
+        assert_match(/2020\/06\/07 08:09/, visible_row)
+        assert_not_match(/delta-internal/, after)
+
+        res, after_inner = serve_in_process(server, "GET", "/visible/?M=D", viewer: :public)
+        assert_equal("200", res.status.to_s)
+        assert_equal(["beta.txt", "alpha.txt"], content_links(after_inner))
+        assert_not_match(/delta-internal/, after_inner)
+        assert_equal(["2020/06/07 08:09", "2020/01/02 03:04"],
+                     listing_rows(after_inner)[1..-1].map {|row|
+                       row[/<TD class="mtime">([^<]*)<\/TD>/, 1]
+                     })
+
+        res, internal = serve_in_process(server, "GET", "/visible/?M=D", viewer: :internal)
+        assert_equal("200", res.status.to_s)
+        assert_equal(["delta-internal.txt", "beta.txt", "alpha.txt"], content_links(internal))
+        assert_match(/2026\/11\/29 12:00/, listing_rows(internal)[1])
+      ensure
+        server.shutdown
+      end
+    end
+  end
+
+  def test_classification_hidden_index_file_falls_back_to_listing
+    Dir.mktmpdir do |dir|
+      docs = File.join(dir, "docs")
+      Dir.mkdir(docs)
+      File.write(File.join(docs, "index.html"), "internal index")
+      File.write(File.join(docs, "guide.txt"), "public guide")
+
+      classification = {
+        "docs" => :public,
+        "docs/index.html" => :internal,
+        "docs/guide.txt" => :public,
+      }
+      logger = WEBrick::Log.new(TestWEBrick::NullWriter, WEBrick::BasicLog::WARN)
+      server = WEBrick::HTTPServer.new(
+        :Port => 0, :DoNotListen => true, :Logger => logger, :AccessLog => [],
+        :DirectoryIndex => ["index.html"]
+      )
+      server.mount("/", WEBrick::HTTPServlet::FileHandler, dir,
+                   :FancyIndexing => true,
+                   :Classification => classification,
+                   :Viewer => lambda {|req| req.attributes[:viewer] || :public })
+      begin
+        res, body = serve_in_process(server, "GET", "/docs/", viewer: :public)
+        assert_equal("200", res.status.to_s)
+        assert_not_match(/internal index/, body)
+        assert_equal(["guide.txt"], content_links(body))
+
+        res, body = serve_in_process(server, "GET", "/docs/", viewer: :internal)
+        assert_equal("200", res.status.to_s)
+        assert_equal("internal index", body)
+
+        res, body = serve_in_process(server, "GET", "/docs/index.html", viewer: :public)
+        assert_equal("404", res.status.to_s)
+        assert_not_match(/internal index/, body)
+      ensure
+        server.shutdown
+      end
+    end
+  end
+
+  def test_classification_callable_and_release_time
+    Dir.mktmpdir do |dir|
+      File.write(File.join(dir, "released.txt"), "released")
+      File.write(File.join(dir, "scheduled.txt"), "scheduled body")
+      File.write(File.join(dir, "restricted.txt"), "restricted")
+
+      future = Time.now + 3600
+      past = Time.now - 3600
+      classification = lambda do |req, relative, stat|
+        case relative
+        when "released.txt"
+          :public
+        when "scheduled.txt"
+          { :level => :public, :published_at => future }
+        when "restricted.txt"
+          { :level => :internal, :published_at => past }
+        end
+      end
+      server = classification_server(dir, classification)
+      begin
+        res, body = serve_in_process(server, "GET", "/", viewer: :public)
+        assert_equal("200", res.status.to_s)
+        assert_equal(["released.txt"], content_links(body))
+
+        res, body = serve_in_process(server, "GET", "/", viewer: :internal)
+        assert_equal("200", res.status.to_s)
+        assert_equal(["released.txt", "restricted.txt", "scheduled.txt"],
+                     content_links(body).sort)
+
+        res, body = serve_in_process(server, "GET", "/scheduled.txt", viewer: :public)
+        assert_equal("404", res.status.to_s)
+        refute_includes(body, "scheduled body")
+
+        res, body = serve_in_process(server, "GET", "/scheduled.txt", viewer: :internal)
+        assert_equal("200", res.status.to_s)
+        assert_equal("scheduled body", body)
+      ensure
+        server.shutdown
+      end
+    end
+  end
+
   def test_make_partial_content
     filename = __FILE__
     filesize = File.size(filename)

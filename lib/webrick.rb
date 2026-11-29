@@ -58,6 +58,26 @@
 #
 # Remember that +server.mount_proc+ must precede +server.start+.
 #
+# == Classified directory listings
+#
+# A FileHandler mounted on a directory can serve one directory to two viewing
+# scopes.  +:Classification+ assigns an explicit level and release state to
+# each entry, while +:Viewer+ selects the scope for a request:
+#
+#   server.mount '/docs', WEBrick::HTTPServlet::FileHandler, '/srv/docs',
+#                :Classification => {
+#                  'handbook.txt' => :public,
+#                  'budget.txt'   => :internal,
+#                  'launch.txt'   => { :level => :public, :published => false },
+#                },
+#                :Viewer => ->(req) { req.attributes[:viewer] || :public }
+#
+# Public viewers only see entries that are explicitly public and published.
+# Internal viewers also see internal and staged entries.  Direct requests for a
+# hidden entry return 404, and a directory's listing timestamp is derived from
+# its visible contents so hidden entries cannot be inferred from a time-sorted
+# index.
+#
 # == Servlets
 #
 # Advanced custom behavior can be obtained through mounting a subclass of

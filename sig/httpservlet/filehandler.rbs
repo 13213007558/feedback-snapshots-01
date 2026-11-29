@@ -1,5 +1,47 @@
 module WEBrick
   module HTTPServlet
+    module FileClassification
+      private
+
+      def classification_enabled?: () -> bool
+
+      def entry_visible?: (HTTPRequest req, String path, ?File::Stat? stat) -> bool
+
+      def classification_spec: (HTTPRequest req, String path, ?File::Stat? stat) -> untyped
+
+      def call_classification_source: (untyped source, HTTPRequest req, String relative, File::Stat? stat) -> untyped
+
+      def relative_classification_path: (String path) -> String
+
+      def lookup_classification_map: (String relative) -> untyped
+
+      def normalize_classification_key: (untyped key) -> String
+
+      def viewer_level: (HTTPRequest req) -> Symbol
+
+      def normalize_classification: (untyped spec) -> { level: Symbol, published: bool }
+
+      def spec_key?: (Hash[untyped, untyped] spec, Symbol key) -> bool
+
+      def spec_value: (Hash[untyped, untyped] spec, *Symbol keys) -> untyped
+
+      def truthy?: (untyped value) -> bool
+
+      def released_at?: (untyped release) -> bool
+
+      def normalize_level: (untyped value, Symbol default) -> Symbol
+
+      def listing_mtime: (HTTPRequest req, String path, File::Stat stat, ?Hash[untyped, untyped] cache) -> Time?
+
+      def within_root?: (String path) -> bool
+
+      def visible_mtime: (HTTPRequest req, String path, ?Hash[untyped, untyped] seen, ?Hash[untyped, untyped] cache) -> Time?
+
+      def stat_key: (String path) -> [Integer, Integer]?
+
+      def compare_listing_values: (untyped left, untyped right, bool ascending) -> Integer
+    end
+
     class DefaultFileHandler < AbstractServlet
       @local_path: String
 
@@ -18,6 +60,8 @@ module WEBrick
     end
 
     class FileHandler < AbstractServlet
+      include FileClassification
+
       @config: AbstractServlet::_Config
 
       @logger: Log

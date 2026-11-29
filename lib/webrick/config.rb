@@ -79,6 +79,20 @@ module WEBrick
     #
     # :AcceptableLanguages::
     #   Array of languages allowed for accept-language.  There is no default
+    # :Classification::
+    #   Explicit level and release state for a served entry.  It may be a Hash
+    #   keyed by a path relative to the served root or a callable receiving
+    #   (request, relative_path, stat).  A value may be :public, :internal,
+    #   :staged, or a Hash with :level and :published.  An entry whose
+    #   :published value is false is staged and remains internal until it is
+    #   released; a Hash may also give :published_at to release it at a time.
+    #   Entries with no value are treated as internal and unpublished, so a
+    #   newly added file is not disclosed before it is classified.
+    #   Unknown values are treated as internal and unpublished.
+    # :Viewer::
+    #   A callable receiving the request and returning :public or :internal,
+    #   or a static level.  The default is :public.  When nil, the request
+    #   attributes :viewer or :viewer_level are used.
     # :DirectoryCallback::
     #   Allows preprocessing of directory requests.  There is no default
     #   callback.
@@ -106,7 +120,9 @@ module WEBrick
       :DirectoryCallback => nil,
       :FileCallback      => nil,
       :UserDir           => nil,  # e.g. "public_html"
-      :AcceptableLanguages => []  # ["en", "ja", ... ]
+      :AcceptableLanguages => [], # ["en", "ja", ... ]
+      :Classification    => nil,
+      :Viewer            => nil
     }
 
     ##

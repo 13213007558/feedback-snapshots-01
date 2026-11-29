@@ -19,6 +19,286 @@ module WEBrick
   module HTTPServlet
 
     ##
+    # Applies an explicit document level and release state to entries served by
+    # FileHandler.  Both the directory listing and direct file dispatch use the
+    # same decision, so a hidden entry is absent from the index and is reported
+    # as not found when requested directly.
+    #
+    # The source is supplied through the +:Classification+ option.  It may be a
+    # Hash keyed by path relative to the served root, or a callable receiving
+    # (request, relative_path, stat).  Values may be +:public+, +:internal+,
+    # +:staged+, or a Hash with +:level+ and +:published+.  An entry that has no
+    # classification is treated as internal and unpublished, so a newly added
+    # file is not disclosed before it is explicitly released.  An entry is
+    # visible to a public viewer only when it is both public and published.
+    # Internal viewers see every entry, including staged ones.
+    #
+    # A +:published_at+ time (or +:release_at+) in a Hash keeps an entry out of
+    # the public list until that time has passed.
+    #
+    # The viewer is supplied through the +:Viewer+ option (or the request
+    # attributes +:viewer+ / +:viewer_level+) and defaults to +:public+.
+    module FileClassification # :nodoc:
+      private
+
+      def classification_enabled?
+        !@options[:Classification].nil?
+      end
+
+      def entry_visible?(req, path, stat = nil)
+        return true unless classification_enabled?
+        path = File.expand_path(path)
+
+        spec = classification_spec(req, path, stat)
+        # The served root is a container, not a document.  Unless the
+        # classification source explicitly classifies it, keep it navigable so
+        # its public entries remain reachable.
+        return true if @root && path == @root && spec.nil?
+
+        info = normalize_classification(spec)
+        return true if viewer_level(req) == :internal
+        info[:level] == :public && info[:published]
+      end
+
+      def classification_spec(req, path, stat = nil)
+        source = @options[:Classification]
+        relative = relative_classification_path(path)
+        if source.respond_to?(:call)
+          stat ||= (File.stat(path) rescue nil)
+          call_classification_source(source, req, relative, stat)
+        else
+          lookup_classification_map(relative)
+        end
+      end
+
+      def call_classification_source(source, req, relative, stat)
+        case source.arity
+        when 1
+          source.call(req)
+        when 2
+          source.call(req, relative)
+        else
+          source.call(req, relative, stat)
+        end
+      end
+
+      def relative_classification_path(path)
+        path = File.expand_path(path)
+        root = File.expand_path(@root)
+        return "." if path == root
+        prefix = root.end_with?(File::SEPARATOR) ? root : root + File::SEPARATOR
+        return path unless path.start_with?(prefix)
+        path[prefix.length..-1].tr(File::SEPARATOR, "/")
+      end
+
+      def lookup_classification_map(relative)
+        map = @options[:Classification]
+        return nil unless map.is_a?(Hash)
+        map.each do |key, value|
+          return value if normalize_classification_key(key) == relative
+        end
+        map.each do |key, value|
+          return value if normalize_classification_key(key) == "."
+        end
+        nil
+      end
+
+      def normalize_classification_key(key)
+        name = key.to_s.dup.tr(File::SEPARATOR, "/")
+        name = name.delete_prefix("./")
+        name = name.delete_prefix("/")
+        name = "." if name.empty?
+        name = name.sub(%r{/+\z}, "")
+        name.empty? ? "." : name
+      end
+
+      def viewer_level(req)
+        source = @options[:Viewer]
+        if source.respond_to?(:call)
+          source = source.call(req)
+        end
+        if source.nil? && req.respond_to?(:attributes)
+          source = req.attributes[:viewer]
+          source = req.attributes[:viewer_level] if source.nil?
+        end
+        normalize_level(source, :public)
+      end
+
+      def normalize_classification(spec)
+        case spec
+        when nil
+          { :level => :internal, :published => false }
+        when Array
+          level = normalize_level(spec[0], :internal)
+          { :level => level, :published => spec.size < 2 ? true : truthy?(spec[1]) }
+        when Hash
+          raw_level = spec_value(spec, :level, :classification, :visibility)
+          level =
+            if raw_level.to_s.downcase == "staged"
+              :staged
+            else
+              normalize_level(raw_level, :internal)
+            end
+          published =
+            if spec_key?(spec, :published)
+              truthy?(spec_value(spec, :published))
+            elsif spec_key?(spec, :released)
+              truthy?(spec_value(spec, :released))
+            else
+              true
+            end
+          if level == :staged
+            level = :internal
+            published = false
+          end
+          release = spec_value(spec, :published_at, :release_at, :release_time)
+          published &&= released_at?(release) if release
+          { :level => level, :published => published }
+        when Symbol, String
+          case spec.to_s.downcase
+          when "public", "partner", "external"
+            { :level => :public, :published => true }
+          when "internal", "private", "restricted"
+            { :level => :internal, :published => true }
+          when "unpublished", "staged", "draft", "pending"
+            { :level => :internal, :published => false }
+          else
+            { :level => :internal, :published => false }
+          end
+        else
+          { :level => :internal, :published => false }
+        end
+      end
+
+      def spec_key?(spec, key)
+        spec.key?(key) || spec.key?(key.to_s)
+      end
+
+      def spec_value(spec, *keys)
+        keys.each do |key|
+          return spec[key] if spec.key?(key)
+          string_key = key.to_s
+          return spec[string_key] if spec.key?(string_key)
+        end
+        nil
+      end
+
+      def truthy?(value)
+        return value if value == true || value == false
+        case value.to_s.downcase
+        when "true", "yes", "1", "published", "released"
+          true
+        when "false", "no", "0", "unpublished", "staged"
+          false
+        else
+          !!value
+        end
+      end
+
+      def released_at?(release)
+        now = Time.now
+        case release
+        when Time
+          now >= release
+        when Numeric
+          now.to_f >= release
+        when String
+          begin
+            now >= Time.parse(release)
+          rescue ArgumentError
+            false
+          end
+        else
+          false
+        end
+      end
+
+      def normalize_level(value, default)
+        case value
+        when nil
+          default
+        when Symbol, String
+          case value.to_s.downcase
+          when "internal", "private", "restricted"
+            :internal
+          when "public", "partner", "external"
+            :public
+          else
+            :internal
+          end
+        else
+          :internal
+        end
+      end
+
+      # Returns the modification time a listing may show for +path+.  When
+      # classification is active and the viewer is not internal, a directory's
+      # own mtime is derived from its visible contents only, so adding or
+      # removing a hidden entry cannot move a visible directory in a
+      # time-sorted public listing.  Files keep their own mtime.
+      def listing_mtime(req, path, stat, cache = {})
+        return stat.mtime unless classification_enabled?
+        return stat.mtime if viewer_level(req) == :internal
+        return stat.mtime unless stat.directory?
+        return stat.mtime unless within_root?(path)
+
+        visible_mtime(req, path, {}, cache)
+      end
+
+      def within_root?(path)
+        return false unless @root
+        path = File.expand_path(path)
+        root = File.expand_path(@root)
+        path == root || path.start_with?(root.end_with?(File::SEPARATOR) ? root : root + File::SEPARATOR)
+      end
+
+      def visible_mtime(req, path, seen = {}, cache = {})
+        key = stat_key(path)
+        return nil if key && seen[key]
+        seen = seen.merge(key => true) if key
+
+        return cache[key] if key && cache.key?(key)
+
+        latest = nil
+        begin
+          Dir::entries(path).each do |name|
+            next if name == "." || name == ".."
+            next if nondisclosure_name?(name)
+            next if windows_ambiguous_name?(name)
+            child = File.join(path, name)
+            st = (File::stat(child) rescue nil)
+            next unless entry_visible?(req, child, st)
+            next unless st
+            value = st.directory? ? visible_mtime(req, child, seen, cache) : st.mtime
+            latest = value if value && (latest.nil? || value > latest)
+          end
+        rescue SystemCallError
+        end
+        cache[key] = latest if key
+        latest
+      end
+
+      def stat_key(path)
+        st = File.stat(path)
+        [st.dev, st.ino]
+      rescue SystemCallError
+        nil
+      end
+
+      # Compares listing fields without letting a missing value (for example
+      # the mtime of a directory with no visible contents) abort the sort.
+      def compare_listing_values(left, right, ascending)
+        if left.nil? || right.nil?
+          return 0 if left.nil? && right.nil?
+          return left.nil? ? 1 : -1
+        end
+        result = left <=> right
+        return 0 if result.nil?
+        ascending ? result : -result
+      end
+    end
+
+    ##
     # Servlet for serving a single file.  You probably want to use the
     # FileHandler servlet instead as it handles directories and fancy indexes.
     #
@@ -173,6 +453,8 @@ module WEBrick
     #                '/path/to/assets')
 
     class FileHandler < AbstractServlet
+      include FileClassification
+
       HandlerTable = Hash.new # :nodoc:
 
       ##
@@ -244,6 +526,9 @@ module WEBrick
 
       def do_GET(req, res)
         unless exec_handler(req, res)
+          unless entry_visible?(req, res.filename)
+            raise HTTPStatus::NotFound, "'#{req.path}' not found."
+          end
           set_dir_list(req, res)
         end
       end
@@ -309,6 +594,9 @@ module WEBrick
       def exec_handler(req, res)
         raise HTTPStatus::NotFound, "'#{req.path}' not found." unless @root
         if set_filename(req, res)
+          unless entry_visible?(req, res.filename)
+            raise HTTPStatus::NotFound, "'#{req.path}' not found."
+          end
           handler = get_handler(req, res)
           call_callback(:HandlerCallback, req, res)
           h = handler.get_instance(@config, res.filename)
@@ -343,6 +631,9 @@ module WEBrick
           break unless File.directory?(File.expand_path(res.filename + base))
           shift_path_info(req, res, path_info)
           call_callback(:DirectoryCallback, req, res)
+          unless entry_visible?(req, res.filename)
+            raise HTTPStatus::NotFound, "'#{req.path}' not found."
+          end
         end
 
         if base = path_info.first
@@ -394,18 +685,19 @@ module WEBrick
       def search_file(req, res, basename)
         langs = @options[:AcceptableLanguages]
         path = res.filename + basename
-        if File.file?(path)
+        if File.file?(path) && entry_visible?(req, path)
           return basename
         elsif langs.size > 0
           req.accept_language.each{|lang|
             path_with_lang = path + ".#{lang}"
-            if langs.member?(lang) && File.file?(path_with_lang)
+            if langs.member?(lang) && File.file?(path_with_lang) &&
+               entry_visible?(req, path_with_lang)
               return basename + ".#{lang}"
             end
           }
           (langs - req.accept_language).each{|lang|
             path_with_lang = path + ".#{lang}"
-            if File.file?(path_with_lang)
+            if File.file?(path_with_lang) && entry_visible?(req, path_with_lang)
               return basename + ".#{lang}"
             end
           }
@@ -440,17 +732,20 @@ module WEBrick
           raise HTTPStatus::Forbidden, "no access permission to '#{req.path}'"
         end
         local_path = res.filename
+        mtime_cache = {}
         list = Dir::entries(local_path).collect{|name|
           next if name == "." || name == ".."
           next if nondisclosure_name?(name)
           next if windows_ambiguous_name?(name)
-          st = (File::stat(File.join(local_path, name)) rescue nil)
+          path = File.join(local_path, name)
+          st = (File::stat(path) rescue nil)
+          next unless entry_visible?(req, path, st)
           if st.nil?
             [ name, nil, -1 ]
           elsif st.directory?
-            [ name + "/", st.mtime, -1 ]
+            [ name + "/", listing_mtime(req, path, st, mtime_cache), -1 ]
           else
-            [ name, st.mtime, st.size ]
+            [ name, listing_mtime(req, path, st, mtime_cache), st.size ]
           end
         }
         list.compact!
@@ -470,9 +765,9 @@ module WEBrick
         d1 = (d0 == "A") ? "D" : "A"
 
         if d0 == "A"
-          list.sort!{|a,b| a[idx] <=> b[idx] }
+          list.sort!{|a,b| compare_listing_values(a[idx], b[idx], true) }
         else
-          list.sort!{|a,b| b[idx] <=> a[idx] }
+          list.sort!{|a,b| compare_listing_values(a[idx], b[idx], false) }
         end
 
         namewidth = query["NameWidth"]
@@ -519,7 +814,15 @@ module WEBrick
         res.body << "<TBODY>\n"
 
         query.sub!(/\A&/, '?')
-        list.unshift [ "..", File::mtime(local_path+"/.."), -1 ]
+        parent_path = local_path + "/.."
+        parent_stat = (File::stat(parent_path) rescue nil)
+        parent_mtime =
+          if parent_stat
+            listing_mtime(req, parent_path, parent_stat, mtime_cache)
+          else
+            (File::mtime(parent_path) rescue nil)
+          end
+        list.unshift [ "..", parent_mtime, -1 ]
         list.each{ |name, time, size|
           if name == ".."
             dname = "Parent Directory"
