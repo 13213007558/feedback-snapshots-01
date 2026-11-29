@@ -9,6 +9,17 @@ and this project adheres to [Break Versioning](https://www.taoensso.com/break-ve
 
 ### Added
 
+- `Response#fresh` accepts `variant:` and `vary:` options for access-dependent conditional
+  responses. The variant is appended to the ETag, so a validator issued for one representation
+  (such as an approved user's detail view) can never validate another (such as the public
+  summary) when permissions change. The variant is the reliable mechanism; `vary:` additionally
+  emits a `Vary` response header for shared caches.
+- `Response#fresh` sets an `X-Hanami-Cache` diagnostic header (`revalidate:hit`,
+  `revalidate:variant_changed`, `revalidate:mismatch`, `revalidate:unsupported`, or
+  `revalidate:unconditional`) so operators can see why a request got a full response or a `304`.
+- `304 Not Modified` responses produced by `Response#fresh` now retain `ETag`, `Vary`, and
+  `Cache-Control` headers. Previously all headers were stripped from the `304`, so a cache hit
+  lost the policy of the representation it validated.
 - Support for callbacks using ordinary objects that respond to `call`; previously, only `#to_proc` objects were accepted. (@ziggythehamster in #528, via hanami/hanami-utils#420)
 - `Hanami::Action::Stream`, a lazy response body. Assign a stream to `Response#body=` to send a response in chunks instead of buffering it.
 - `Response#stream`, a convenience method for making a `Stream` and assigning it to the body: `response.stream { |out| out << chunk }`. Give it an enumerable of String chunks or a block, just like `Stream` itself.
@@ -30,6 +41,11 @@ and this project adheres to [Break Versioning](https://www.taoensso.com/break-ve
 
 ### Fixed
 
+- Conditional requests with both `If-None-Match` and `If-Modified-Since` now follow RFC 9110:
+  `If-None-Match` takes precedence. Previously a matching `If-Modified-Since` could produce a
+  `304` even when the ETag did not match.
+- `If-None-Match` matching now compares weak and quoted entity tags correctly, and accepts
+  multiple candidates and the `*` wildcard.
 - `send_file` and `unsafe_send_file` no longer read the whole file into memory before responding.
 - Assigning a body before `send_file` no longer sends `content-length: 0` alongside the file.
 - Params contracts receive params with symbol keys instead of string keys. This ensures that keys nested in a hash that the contract does not describe stay as symbols, like the rest of the params. (@rafayqayyum in #533)

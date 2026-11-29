@@ -660,6 +660,65 @@ end
 
 If `resource.updated_at` is equal to `IfModifiedSince` header, then hanami will `halt 304`.
 
+#### Conditional GET with access-dependent representations
+
+When the same resource version is rendered differently depending on the caller's
+permissions, a validator for one representation must never validate another. Pass
+the permission decision as `:variant`; it is appended to the ETag. Declare the
+request inputs the decision depends on via `:vary`.
+
+```ruby
+class ShowDocument < Hanami::Action
+  include Hanami::Action::Cache
+
+  def handle(req, res)
+    approved = current_user.approved?
+
+    if approved
+      res.cache_control :private, :no_cache, max_age: 0
+    else
+      res.cache_control :public, max_age: 60
+    end
+
+    res.fresh(
+      etag: document.version,          # same resource version for both
+      variant: approved ? :detail : :summary,
+      vary: ["Authorization"]
+    )
+
+    res.body = approved ? document.detail : document.summary
+  end
+end
+```
+
+With a `variant`, the public response gets an ETag like `v1.summary` and the
+approved response gets `v1.detail`. A conditional request carrying the old detail
+ETag after access is revoked cannot produce a `304`: the action executes again,
+serves the summary, and emits `X-Hanami-Cache: revalidate:variant_changed`.
+
+`Response#fresh` always sets `X-Hanami-Cache` so on-call can tell why a request
+received a full response or a `304`:
+
+| Value | Meaning |
+| --- | --- |
+| `revalidate:unconditional` | No conditional request headers were sent. |
+| `revalidate:hit` | The validator matched; the response is a `304`. |
+| `revalidate:variant_changed` | The validator belongs to another representation (for example, detail before a permission change). |
+| `revalidate:mismatch` | The validator is for a different resource version. |
+| `revalidate:unsupported` | No validator was available to compare. |
+| `revalidate:invalid` | An `If-Modified-Since` value could not be parsed. |
+
+A `304` keeps the `ETag`, `Vary`, and `Cache-Control` headers of the
+representation it validates, so a public cache hit stays public and a private
+representation stays private.
+
+If a caller asks for a protected representation without permission, respond with
+a non-cacheable `403` (and whatever diagnostic header your app uses) rather than
+setting a validator; the caller must re-request access.
+
+See `demo/authorized_conditional_get/scenario.rb` for a complete in-memory
+`Rack::MockRequest` example where only the access rule changes.
+
 ### Redirect
 
 If you need to redirect the client to another resource, use `response.redirect_to`:

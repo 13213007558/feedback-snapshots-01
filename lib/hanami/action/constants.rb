@@ -51,14 +51,18 @@ module Hanami
     # @see http://www.w3.org/Protocols/rfc2616/rfc2616-sec7.html
     ENTITY_HEADERS = {
       "allow" => true,
+      "cache-control" => true,
       "content-encoding" => true,
       "content-language" => true,
       "content-location" => true,
       "content-md5" => true,
       "content-range" => true,
+      "etag" => true,
       "expires" => true,
       "last-modified" => true,
-      "extension-header" => true
+      "vary" => true,
+      "extension-header" => true,
+      "x-hanami-cache" => true
     }.freeze
 
     # The request relative path
@@ -169,6 +173,22 @@ module Hanami
     # @since 0.3.0
     # @api private
     LAST_MODIFIED = "Last-Modified"
+
+    # The HTTP header for Vary
+    #
+    # @since 3.1.0
+    # @api private
+    VARY = "Vary"
+
+    # Diagnostic response header explaining the outcome of a conditional request.
+    #
+    # Unlike `Cache-Control`, this is for operators and logs: it says whether the
+    # response was a fresh hit, a stale miss, a representation change, or required
+    # the caller to re-request access.
+    #
+    # @since 3.1.0
+    # @api private
+    CACHE_DIAGNOSTIC = "X-Hanami-Cache"
 
     # This isn't part of Rack SPEC
     #

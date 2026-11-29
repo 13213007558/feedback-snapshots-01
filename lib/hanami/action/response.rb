@@ -513,6 +513,13 @@ module Hanami
       # @param options [Hash]
       # @option options [Integer] :etag for testing IfNoneMatch conditions
       # @option options [Date] :last_modified for testing IfModifiedSince conditions
+      # @option options [String, Array<String>] :variant identifier for the representation being
+      #   served. Include the permission decision (for example `"public"` or `"approved"`) when the
+      #   same resource is rendered differently by access level. The variant is appended to the
+      #   ETag, so a validator for one representation can never validate another.
+      # @option options [String, Array<String>] :vary request headers this representation depends
+      #   on. These are added to any existing `Vary` values. Use `:variant` as the reliable
+      #   mechanism, because it changes the validator itself.
       #
       # @return void
       #
@@ -521,11 +528,32 @@ module Hanami
       def fresh(options)
         conditional_get = Cache::ConditionalGet.new(env, options)
 
-        headers.merge!(conditional_get.headers)
+        conditional_headers = conditional_get.headers
+        _merge_vary_header!(conditional_headers)
+        headers.merge!(conditional_headers)
+        headers[Action::CACHE_DIAGNOSTIC] = "revalidate:#{conditional_get.reason}"
 
         conditional_get.fresh? do
           Halt.call(304)
         end
+      end
+
+      # Combine the Vary values this freshness check depends on with any the
+      # application (or an earlier middleware) already set, rather than
+      # replacing them.
+      #
+      # @since 3.1.0
+      # @api private
+      def _merge_vary_header!(conditional_headers)
+        incoming = conditional_headers[Action::VARY]
+        return unless incoming
+
+        key = headers.keys.find { |name| name.to_s.casecmp?(Action::VARY) }
+        return unless key
+
+        existing = headers[key].to_s.split(",").map(&:strip)
+        added = incoming.to_s.split(",").map(&:strip)
+        conditional_headers[Action::VARY] = (existing + added).reject(&:empty?).uniq.join(", ")
       end
 
       # @since 2.0.0
