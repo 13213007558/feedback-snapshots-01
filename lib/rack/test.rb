@@ -44,6 +44,69 @@ module Rack
     # The common base class for exceptions raised by Rack::Test
     class Error < StandardError; end
 
+    # Rack::Test::Hop records a single request/response exchange made by
+    # a Rack::Test::Session.  It captures the request method and URL, the
+    # response status, the cookies actually sent in the Cookie request
+    # header, and the Set-Cookie headers returned by the application.
+    # Together, the hops of separate sessions can be used to verify that
+    # the sessions did not share cookies.
+    class Hop
+      # The request method used for the request, such as GET or POST.
+      attr_reader :request_method
+
+      # The URL requested.
+      attr_reader :url
+
+      # The HTTP status code of the response.
+      attr_reader :response_status
+
+      # A hash of cookie names to cookie values reflecting the exact
+      # Cookie header sent with the request.
+      attr_reader :sent_cookies
+
+      # An array of the raw Set-Cookie header values returned by the
+      # application for the request.
+      attr_reader :set_cookies
+
+      def initialize(request_method, url, response_status, sent_cookie_header, set_cookie_header) # :nodoc:
+        @request_method = request_method
+        @url = url
+        @response_status = response_status
+        @sent_cookies = Hop.parse_cookie_header(sent_cookie_header)
+        @set_cookies = Hop.split_set_cookie_header(set_cookie_header)
+      end
+
+      # The name=value pair for the cookie, without cookie options.
+      def self.cookie_pair(raw_cookie) # :nodoc:
+        raw_cookie.split(/[;,] */n, 2).first
+      end
+
+      # Parse a Cookie request header into a hash of cookie names to values.
+      def self.parse_cookie_header(header) # :nodoc:
+        cookies = {}
+        return cookies unless header
+
+        header.split(/; */n).each do |pair|
+          next if pair.empty?
+          name, value = pair.split('=', 2)
+          cookies[name] = value
+        end
+        cookies
+      end
+
+      # Split a Set-Cookie response header into an array of raw cookie strings.
+      def self.split_set_cookie_header(header) # :nodoc:
+        case header
+        when nil
+          []
+        when Array
+          header
+        else
+          header.split("\n")
+        end
+      end
+    end
+
     # Rack::Test::Session handles a series of requests issued to a Rack app.
     # It keeps track of the cookies for the session, and allows for setting headers
     # and a default rack environment that is used for future requests.
@@ -65,6 +128,12 @@ module Rack
 
       # The Rack::Test::CookieJar for the cookies for the current session.
       attr_accessor :cookie_jar
+
+      # The Rack::Test::Hop entries for all requests issued by the
+      # session, in the order they were issued.  Each hop records the
+      # exact Cookie header sent and the Set-Cookie headers received,
+      # allowing verification of cookie handling across sessions.
+      attr_reader :hops
 
       # The default host used for the session for when using paths for URIs.
       attr_reader :default_host
@@ -103,6 +172,7 @@ module Rack
         @default_host = default_host
         @last_request = nil
         @last_response = nil
+        @hops = []
         clear_cookies
       end
 
@@ -127,6 +197,45 @@ module Rack
       # Set a cookie in the current cookie jar.
       def set_cookie(cookie, uri = nil)
         cookie_jar.merge(cookie, uri)
+      end
+
+      # Return an array of evidence entries showing each occasion where
+      # this session sent a cookie that the application issued to
+      # +other_session+ via a Set-Cookie header.  Each entry is a hash
+      # with the index of the hop in #hops where the cookie was sent
+      # (+:hop+) and the name=value pair sent (+:cookie+).  An empty
+      # array means this session never sent a cookie belonging to
+      # +other_session+.
+      #
+      # This is based on the Cookie headers actually sent and the
+      # Set-Cookie headers actually received, as recorded in #hops, so
+      # it can be used to verify that two sessions are independent even
+      # when following redirects that rotate cookies.
+      def cookie_sharing_evidence(other_session)
+        foreign_pairs = {}
+        other_session.hops.each do |hop|
+          hop.set_cookies.each do |set_cookie|
+            foreign_pairs[Hop.cookie_pair(set_cookie)] = true
+          end
+        end
+
+        evidence = []
+        hops.each_with_index do |hop, index|
+          hop.sent_cookies.each do |name, value|
+            pair = "#{name}=#{value}"
+            evidence << {hop: index, cookie: pair} if foreign_pairs[pair]
+          end
+        end
+        evidence
+      end
+
+      # Whether this session and +other_session+ are independent with
+      # respect to cookies: neither session ever sent a cookie that the
+      # application issued to the other session.  See
+      # #cookie_sharing_evidence for the underlying per-hop evidence.
+      def cookie_isolated_from?(other_session)
+        cookie_sharing_evidence(other_session).empty? &&
+          other_session.cookie_sharing_evidence(self).empty?
       end
 
       # Return the last request issued in the session. Raises an error if no
@@ -251,7 +360,8 @@ module Rack
 
       # Yield to the block, and restore the last request, last response, and
       # cookie jar to the state they were prior to block execution upon
-      # exiting the block.
+      # exiting the block.  Note that the hop history in #hops is not
+      # restored; it always reflects all requests actually issued.
       def restore_state
         request = @last_request
         response = @last_response
@@ -377,6 +487,13 @@ module Rack
         @last_response = MockResponse.new(status, headers, body, env['rack.errors'].flush)
         close_body(body)
         cookie_jar.merge(last_response.headers['set-cookie'], uri)
+        @hops << Hop.new(
+          env['REQUEST_METHOD'],
+          @last_request.url,
+          @last_response.status,
+          env['HTTP_COOKIE'],
+          last_response.headers['set-cookie']
+        )
         @after_request.each(&:call)
         @last_response.finish
 

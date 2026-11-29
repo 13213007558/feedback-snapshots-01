@@ -77,6 +77,34 @@ module Rack
           return [200, {}, []]
         end
 
+        if path == '/login/alice' && method == 'GET'
+          return [302, { 'set-cookie' => 'session=alice-token-1; path=/', 'location' => '/login/landing' }, []]
+        end
+
+        if path == '/login/bob' && method == 'GET'
+          return [302, { 'set-cookie' => 'session=bob-token-1; path=/', 'location' => '/login/landing' }, []]
+        end
+
+        if path == '/login/landing' && method == 'GET'
+          rotated = {
+            'alice-token-1' => 'alice-token-2',
+            'bob-token-1' => 'bob-token-2'
+          }[req.cookies['session']]
+          headers = {}
+          headers['set-cookie'] = "session=#{rotated}; path=/" if rotated
+          return [200, headers, ['Welcome']]
+        end
+
+        if path == '/whoami' && method == 'GET'
+          identity = {
+            'alice-token-1' => 'alice',
+            'alice-token-2' => 'alice',
+            'bob-token-1' => 'bob',
+            'bob-token-2' => 'bob'
+          }[req.cookies['session']] || 'anonymous'
+          return [200, {}, [identity]]
+        end
+
         if %w[/cookies/show /COOKIES/show /not-cookies/show /cookies/default-path /cookies/default-path/sub].include?(path) && method == 'GET'
           return [200, {}, [req.cookies.inspect]]
         end

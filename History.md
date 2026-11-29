@@ -1,3 +1,12 @@
+## Unreleased
+
+* Minor enhancements:
+  * Add `Rack::Test::Session#hops`, recording the request method, URL,
+    response status, sent `Cookie` header, and received `Set-Cookie`
+    headers for each request, and `#cookie_sharing_evidence` and
+    `#cookie_isolated_from?` for verifying that separate sessions do
+    not share cookies.
+
 ## 2.3.0 / 2026-10-21
 
 * Bug fixes:
