@@ -9,13 +9,14 @@ module Hanami
       #
       # @api private
       # @since 2.2.0
-      attr_reader :to, :params, :matcher
+      attr_reader :to, :params, :matcher, :route_path
 
       # @api private
       # @since 2.2.0
       def initialize(route, to, constraints)
         @to = to
         @params = nil
+        @route_path = route
         @matcher = Mustermann.new(route, type: :rails, version: "5.0", capture: constraints)
       end
 

@@ -12,6 +12,8 @@ and this project adheres to [Break Versioning](https://www.taoensso.com/break-ve
 - Support for HTTP QUERY method (@katafrakt in #307)
 - Add `Hanami::Router#routes`, returning a frozen array of the router's routes, in the order they were defined. The router now records its routes at all times, so they are available at runtime (for example, to list them on a "not found" error page). (@afomera and @timriley in #306)
 - Make `Hanami::Router::Formatter::HumanFriendly` and `Hanami::Router::Formatter::CSV` public API. A formatter is any object that responds to `#call(routes, **options)` and returns a String. Use one to render routes: `Hanami::Router::Formatter::HumanFriendly.new.call(router.routes)`. (@timriley in #306)
+- Add `Hanami::Router#match_route`, returning the route a Rack request would be dispatched to without dispatching it. It resolves against the router's real routing tables (HTTP method, path variables, constraints, globs and mounts), does not change the Rack env, and never reads `rack.input`.
+- Add `Hanami::Middleware::BodyParser::Scoped`, a body parser that only runs inside route subtrees approved for it. It consults `#match_route` before reading `rack.input`, so a custom parser approved for one subtree leaves every other entry point to the router's default form handling. Approvals are registered with `#approve("/admin", parser:, generation:)`; a later approval for the same scope replaces the earlier generation, and overlapping approvals resolve to the most specific scope. Each request's env records the consulted approval (`router.body_parser_approval`), the number of body reads (`router.body_parser_reads`) and whether the stream was rewound (`router.body_parser_rewound`).
 
 ### Changed
 

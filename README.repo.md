@@ -299,6 +299,59 @@ curl http://localhost:2300/authors/1 \
 # => [200, {}, ["{:name=>\"LG\",:id=>\"1\"}"]]
 ```
 
+#### Approving a parser for one route subtree
+
+`Hanami::Middleware::BodyParser` parses every request whose media type it knows. When a deployment
+should use a custom parser for only part of its routes, use
+`Hanami::Middleware::BodyParser::Scoped` instead. It asks the router where each request would really
+be dispatched (`Hanami::Router#match_route`) before reading `rack.input`, and parses the body only
+when the resolved route belongs to an approved subtree.
+
+```ruby
+# frozen_string_literal: true
+
+require "hanami/router"
+require "hanami/middleware/body_parser"
+
+router = Hanami::Router.new do
+  scope "admin" do
+    post "/reports", to: ->(env) { [200, {}, [env["router.params"].inspect]] }
+  end
+
+  post "/public/reports", to: ->(env) { [200, {}, [env["router.params"].inspect]] }
+end
+
+class FormInspector < Hanami::Middleware::BodyParser::Parser
+  def self.media_types = ["application/x-www-form-urlencoded"]
+
+  def parse(body, *)
+    {"raw" => body}
+  end
+end
+
+app = Hanami::Middleware::BodyParser::Scoped.new(router, router: router)
+app.approve("/admin", parser: FormInspector.new, generation: 1)
+run app
+```
+
+Requests to `/admin/reports` are parsed by `FormInspector`. Requests to `/public/reports` are left
+alone, so the router's default form parsing handles them. A sibling such as `/admin2/reports` is not
+part of the `"/admin"` subtree.
+
+Approvals are matched against the paths recorded for the router's routes, not the raw request path,
+so a variable route such as `/admin/books/:id` is covered while `/administrator/books` is not.
+Approving the same scope again replaces the earlier approval, so a new generation takes over without
+the previous parser being consulted for later requests. Overlapping approvals resolve to the most
+specific scope.
+
+Each request records what the approval check did:
+
+```ruby
+env["router.body_parser_approval"] # => {scope: "/admin", generation: 1, parser: "FormInspector"}, or nil
+env["router.body_parser_reads"]    # => number of times the request body was read before the endpoint ran
+env["router.body_parser_rewound"]  # => true when the body was left readable for the endpoint
+```
+
 ## Testing
 
 ```ruby

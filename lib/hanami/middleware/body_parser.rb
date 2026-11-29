@@ -11,6 +11,9 @@ module Hanami
     class BodyParser
       require_relative "body_parser/class_interface"
       require_relative "body_parser/parser"
+      require_relative "body_parser/approval"
+      require_relative "body_parser/approvals"
+      require_relative "body_parser/scoped"
 
       # @since 1.3.0
       # @api private

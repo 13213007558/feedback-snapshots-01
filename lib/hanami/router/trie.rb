@@ -35,12 +35,20 @@ module Hanami
       # @api private
       # @since 2.0.0
       def find(path)
+        find_leaf(path)&.then { |found| [found.to, found.params] }
+      end
+
+      # Returns the matched leaf, so callers can also inspect the route it was built from.
+      #
+      # @api private
+      # @since 3.1.0
+      def find_leaf(path)
         segments = segments_from(path)
         node = @root
 
         return unless segments.all? { |segment| node = node.get(segment) }
 
-        node.match(path)&.then { |found| [found.to, found.params] }
+        node.match(path)
       end
 
       private

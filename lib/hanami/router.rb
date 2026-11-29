@@ -22,6 +22,7 @@ module Hanami
     require "hanami/router/url_helpers"
     require "hanami/router/globbed_path"
     require "hanami/router/mounted_path"
+    require "hanami/router/matched_route"
     require "hanami/router/rack_utils"
     require "hanami/router/formatter"
 
@@ -732,6 +733,40 @@ module Hanami
       RecognizedRoute.new(endpoint, _env_with_params(env, params))
     end
 
+    # Returns the route that would handle the given Rack request, without dispatching it.
+    #
+    # This resolves the request against the router's real routing tables, so a route that only
+    # matches by HTTP method, variable segment or mount point is reported exactly as it would be
+    # dispatched. It is safe to call before the endpoint runs: the Rack env is not changed, and
+    # `rack.input` is never read.
+    #
+    # @param env [Hash] a Rack env
+    #
+    # @return [MatchedRoute] the matched route, with `routable?` false when nothing matches
+    #
+    # @since 3.1.0
+    # @api public
+    #
+    # @example
+    #   route = router.match_route(Rack::MockRequest.env_for("/admin/books/23", method: "PATCH"))
+    #   route.path        # => "/admin/books/:id"
+    #   route.http_method # => "PATCH"
+    #   route.routable?   # => true
+    def match_route(env)
+      http_method = env[::Rack::REQUEST_METHOD]
+      path_info = env[::Rack::PATH_INFO].to_s
+
+      if (endpoint = fixed(env))
+        return MatchedRoute.new(http_method: http_method, path: path_for_fixed(env), endpoint: endpoint)
+      end
+
+      if (leaf = variable_leaf(env))
+        return MatchedRoute.new(http_method: http_method, path: leaf.route_path, endpoint: leaf.to, params: leaf.params)
+      end
+
+      match_globbed_or_mounted(env, http_method, path_info)
+    end
+
     # @since 2.0.0
     # @api private
     def fixed(env)
@@ -936,6 +971,49 @@ module Hanami
       return [endpoint, {}] if endpoint
 
       variable(env) || globbed_or_mounted(env)
+    end
+
+    # @since 3.1.0
+    # @api private
+    def path_for_fixed(env)
+      path_info = env[::Rack::PATH_INFO]
+      path_info == EMPTY_STRING ? DEFAULT_PREFIX : path_info
+    end
+
+    # @since 3.1.0
+    # @api private
+    def variable_leaf(env)
+      @variable[env[::Rack::REQUEST_METHOD]]&.find_leaf(env[::Rack::PATH_INFO])
+    end
+
+    # @since 3.1.0
+    # @api private
+    def match_globbed_or_mounted(env, http_method, path_info)
+      @globs_and_mounts.each do |path|
+        if path.is_a?(MountedPath)
+          match = path.match(path_info)
+          next unless match
+
+          return MatchedRoute.new(
+            http_method: http_method,
+            path: path.route_path,
+            endpoint: path.endpoint,
+            params: match.named_captures
+          )
+        end
+
+        params = path.match(env)
+        next unless params
+
+        return MatchedRoute.new(
+          http_method: http_method,
+          path: path.route_path,
+          endpoint: path.endpoint,
+          params: params
+        )
+      end
+
+      MatchedRoute.new(http_method: http_method, path: path_info, endpoint: nil)
     end
 
     # @since 2.0.0

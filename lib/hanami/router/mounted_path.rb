@@ -3,9 +3,21 @@
 module Hanami
   class Router
     class MountedPath
+      # @api private
+      attr_reader :route_path, :endpoint
+
       def initialize(prefix, app)
         @prefix = prefix
         @app = app
+        @endpoint = app
+        @route_path = prefix.to_s
+      end
+
+      # Returns the match for the given path, without changing the Rack env.
+      #
+      # @api private
+      def match(path_info)
+        @prefix.peek_match(path_info)
       end
 
       def endpoint_and_params(env)
