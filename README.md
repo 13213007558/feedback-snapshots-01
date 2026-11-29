@@ -349,6 +349,39 @@ end
 
 _This is an evolving feature and the interface for encryption may change in future versions._
 
+#### Per-member decryption with a `Zip::DecryptionPolicy`
+
+A compliance export can contain a mix of public entries and confidential attachments that each use their own password. `Zip::DecryptionPolicy` resolves a separate, fresh decrypter for every encrypted member, so credentials obtained for one entry are never reused for another. It accepts:
+
+- `credentials:` — a map of entry name to a password string (or a ready-made decrypter). This always takes precedence.
+- `provider:` — any object responding to `call(entry_name)` that returns a password or decrypter on demand.
+- `allowed_entries:` — the only entry names the `provider` may be asked for. This is required when a `provider` is given; the provider is never called for any other member and a `Zip::CredentialNotAllowedError` is raised instead.
+- `default_decrypter:` — a whole-archive fallback, used only when no `provider` is configured.
+
+```ruby
+policy = Zip::DecryptionPolicy.new(
+  credentials: {
+    'public/manifest.txt' => 'manifest-password'
+  },
+  provider: ->(entry_name) { SecretStore.fetch_password(entry_name) },
+  allowed_entries: ['confidential/attachment-a.pdf', 'confidential/attachment-b.pdf']
+)
+
+Zip::File.open('export.zip', decryption_policy: policy) do |zip|
+  puts zip.read('public/manifest.txt')
+  puts zip.read('confidential/attachment-a.pdf')
+end
+```
+
+The existing whole-archive configuration keeps working unchanged:
+
+```ruby
+decrypter = Zip::TraditionalDecrypter.new('one-password-for-everything')
+Zip::File.open('export.zip', decrypter: decrypter) { |zip| ... }
+```
+
+A policy and a whole-archive `decrypter` may be combined. A credential the policy resolves for a specific entry wins; the `decrypter` remains the fallback for entries the policy does not cover. The same policy can be passed to `Zip::InputStream.open(..., decryption_policy: policy)`, where each `get_next_entry` resolves a fresh decrypter for that member.
+
 ## Known issues
 
 ### Modify docx file with rubyzip

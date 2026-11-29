@@ -134,6 +134,24 @@ module Zip
     end
   end
 
+  # Error raised when a decryption credential provider is asked for an entry
+  # that is not on the allowlist of members it may serve.
+  class CredentialNotAllowedError < Error
+    # The entry name that was refused.
+    attr_reader :entry_name
+
+    # Create a new CredentialNotAllowedError for the named entry.
+    def initialize(entry_name)
+      super()
+      @entry_name = entry_name
+    end
+
+    def message
+      "The decryption credential provider is not allowed to supply a " \
+        "credential for entry '#{@entry_name}'."
+    end
+  end
+
   # Error raised if there is not enough metadata for the entry to be streamed.
   class StreamingError < Error
     # The entry that has caused this error.

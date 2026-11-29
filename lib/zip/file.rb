@@ -78,7 +78,8 @@ module Zip
                    restore_permissions: DEFAULT_RESTORE_OPTIONS[:restore_permissions],
                    restore_times: DEFAULT_RESTORE_OPTIONS[:restore_times],
                    compression_level: ::Zip.default_compression,
-                   suppress_extra_fields: false)
+                   suppress_extra_fields: false,
+                   decrypter: nil, decryption_policy: nil)
       super()
 
       @name    = path_or_io.respond_to?(:path) ? path_or_io.path : path_or_io
@@ -91,24 +92,36 @@ module Zip
       @restore_times         = restore_times
       @compression_level     = compression_level
       @suppress_extra_fields = suppress_extra_fields
+      @decrypter             = decrypter
+      @decryption_policy     = decryption_policy
     end
 
     class << self
       # Similar to ::new. If a block is passed the Zip::File object is passed
       # to the block and is automatically closed afterwards, just as with
       # ruby's builtin File::open method.
+      #
+      # +decrypter+ applies one decrypter to every encrypted entry (the
+      # whole-archive configuration). +decryption_policy+ instead resolves a
+      # separate, fresh decrypter per entry according to a
+      # Zip::DecryptionPolicy. When both are given, an entry-level credential
+      # resolved by the policy wins; the +decrypter+ remains the fallback for
+      # entries the policy has no credential for.
       def open(file_name, create: false,
                restore_ownership: DEFAULT_RESTORE_OPTIONS[:restore_ownership],
                restore_permissions: DEFAULT_RESTORE_OPTIONS[:restore_permissions],
                restore_times: DEFAULT_RESTORE_OPTIONS[:restore_times],
                compression_level: ::Zip.default_compression,
-               suppress_extra_fields: false)
+               suppress_extra_fields: false,
+               decrypter: nil, decryption_policy: nil)
         zf = ::Zip::File.new(file_name, create:                create,
                                         restore_ownership:     restore_ownership,
                                         restore_permissions:   restore_permissions,
                                         restore_times:         restore_times,
                                         compression_level:     compression_level,
-                                        suppress_extra_fields: suppress_extra_fields)
+                                        suppress_extra_fields: suppress_extra_fields,
+                                        decrypter:             decrypter,
+                                        decryption_policy:     decryption_policy)
 
         return zf unless block_given?
 
@@ -128,7 +141,8 @@ module Zip
                       restore_permissions: DEFAULT_RESTORE_OPTIONS[:restore_permissions],
                       restore_times: DEFAULT_RESTORE_OPTIONS[:restore_times],
                       compression_level: ::Zip.default_compression,
-                      suppress_extra_fields: false)
+                      suppress_extra_fields: false,
+                      decrypter: nil, decryption_policy: nil)
         unless IO_METHODS.map { |method| io.respond_to?(method) }.all? || io.kind_of?(String)
           raise 'Zip::File.open_buffer expects a String or IO-like argument' \
                 "(responds to #{IO_METHODS.join(', ')}). Found: #{io.class}"
@@ -141,7 +155,9 @@ module Zip
                                  restore_permissions:   restore_permissions,
                                  restore_times:         restore_times,
                                  compression_level:     compression_level,
-                                 suppress_extra_fields: suppress_extra_fields)
+                                 suppress_extra_fields: suppress_extra_fields,
+                                 decrypter:             decrypter,
+                                 decryption_policy:     decryption_policy)
 
         return zf unless block_given?
 
@@ -207,14 +223,29 @@ module Zip
     # the stream object is passed to the block and the stream is automatically
     # closed afterwards just as with ruby's builtin File.open method.
     #
+    # Credentials configured when the archive was opened are applied here:
+    # a per-entry Zip::DecryptionPolicy takes precedence, falling back to the
+    # whole-archive decrypter for any entry the policy does not cover. An
+    # explicit +decrypter+ argument overrides both for this call only.
+    #
     # If +entry+ is a name (rather than a Zip::Entry) and
     # Zip.allow_duplicate_entry_names is on and more than one entry shares
     # that name, the first matching entry is used. Pass the specific
     # Zip::Entry (e.g. from #find_entry) to target a particular duplicate.
-    def get_input_stream(entry, &a_proc)
+    def get_input_stream(entry, decrypter: nil, &a_proc)
       target = entry.kind_of?(Entry) ? entry : get_entry(entry)
       target = target.first if target.kind_of?(Array)
-      target.get_input_stream(&a_proc)
+
+      effective_decrypter = decrypter || @decrypter
+      if effective_decrypter || @decryption_policy
+        target.get_input_stream(
+          decrypter: effective_decrypter,
+          decryption_policy: @decryption_policy,
+          &a_proc
+        )
+      else
+        target.get_input_stream(&a_proc)
+      end
     end
 
     # Returns an output stream to the specified entry. If entry is not an instance

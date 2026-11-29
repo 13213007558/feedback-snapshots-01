@@ -664,9 +664,15 @@ module Zip
     end
 
     # Returns an IO like object for the given ZipEntry.
-    # Optional decrypter can be provided for an encrypted entry
+    #
+    # A decrypter can be supplied directly with +decrypter+ for an encrypted
+    # entry. Alternatively a Zip::DecryptionPolicy can be supplied with
+    # +decryption_policy+; it is asked for a fresh, entry-specific decrypter
+    # only when no explicit +decrypter+ is given. An explicit +decrypter+
+    # always takes precedence, so the two never share credential state.
+    #
     # Warning: may behave weird with symlinks.
-    def get_input_stream(decrypter: nil, &block)
+    def get_input_stream(decrypter: nil, decryption_policy: nil, &block)
       if ftype == :directory
         yield ::Zip::NullInputStream if block
         ::Zip::NullInputStream
@@ -683,6 +689,9 @@ module Zip
           raise "unknown @file_type #{ftype}"
         end
       else
+        if decryption_policy
+          decrypter = decryption_policy.decrypter_for(self, fallback_decrypter: decrypter)
+        end
         zis = ::Zip::InputStream.new(@zipfile, offset: local_header_offset, decrypter: decrypter)
         zis.instance_variable_set(:@complete_entry, self)
         zis.get_next_entry

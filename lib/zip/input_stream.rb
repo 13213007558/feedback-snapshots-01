@@ -51,13 +51,19 @@ module Zip
     #
     # @param context [String||IO||StringIO] file path or IO/StringIO object
     # @param offset [Integer] offset in the IO/StringIO
+    # @param decrypter [Zip::Decrypter, nil] a whole-archive decrypter applied
+    #   to every encrypted entry.
+    # @param decryption_policy [Zip::DecryptionPolicy, nil] resolves a fresh,
+    #   entry-specific decrypter for each member and takes precedence over
+    #   +decrypter+ whenever it supplies a credential.
     # This method also accepts the standard IO encoding options:
     # `external_encoding:`, `internal_encoding:` and `encoding:`.
-    def initialize(context, offset: 0, decrypter: nil, **opts)
+    def initialize(context, offset: 0, decrypter: nil, decryption_policy: nil, **opts)
       super(**opts)
       @archive_io = get_io(context, offset)
       @decompressor = ::Zip::NullDecompressor
       @decrypter = decrypter
+      @decryption_policy = decryption_policy
       @current_entry = nil
       @complete_entry = nil
     end
@@ -127,8 +133,10 @@ module Zip
       # Same as #initialize but if a block is passed the opened
       # stream is passed to the block and closed when the block
       # returns.
-      def open(filename_or_io, offset: 0, decrypter: nil, **opts)
-        zio = new(filename_or_io, offset: offset, decrypter: decrypter, **opts)
+      def open(filename_or_io, offset: 0, decrypter: nil, decryption_policy: nil, **opts)
+        zio = new(filename_or_io, offset: offset,
+                                  decrypter: decrypter,
+                                  decryption_policy: decryption_policy, **opts)
         return zio unless block_given?
 
         begin
@@ -168,9 +176,10 @@ module Zip
 
     def assemble_io # :nodoc:
       io = if @current_entry.encrypted?
-             raise Error, 'A password is required to decode this zip file.' if @decrypter.nil?
+             active_decrypter = resolve_decrypter
+             raise Error, 'A password is required to decode this zip file.' if active_decrypter.nil?
 
-             get_decrypted_io
+             get_decrypted_io(active_decrypter)
            else
              @archive_io
            end
@@ -178,9 +187,22 @@ module Zip
       get_decompressor(io)
     end
 
-    def get_decrypted_io # :nodoc:
-      header = @archive_io.read(@decrypter.header_bytesize)
-      @decrypter.reset!(header)
+    # Resolves the decrypter for the current entry without mutating the
+    # whole-archive @decrypter. A policy always produces a fresh decrypter for
+    # this member, so credential state can never carry over to the next one.
+    def resolve_decrypter # :nodoc:
+      if @decryption_policy
+        @decryption_policy.decrypter_for(
+          @current_entry, fallback_decrypter: @decrypter
+        )
+      else
+        @decrypter
+      end
+    end
+
+    def get_decrypted_io(active_decrypter) # :nodoc:
+      header = @archive_io.read(active_decrypter.header_bytesize)
+      active_decrypter.reset!(header)
 
       compressed_size =
         if @current_entry.incomplete? && @current_entry.crc == 0 &&
@@ -190,12 +212,12 @@ module Zip
           @current_entry.compressed_size
         end
 
-      if @decrypter.kind_of?(::Zip::AESDecrypter)
-        compressed_size -= @decrypter.header_bytesize
+      if active_decrypter.kind_of?(::Zip::AESDecrypter)
+        compressed_size -= active_decrypter.header_bytesize
         compressed_size -= ::Zip::AESEncryption::AUTHENTICATION_CODE_LENGTH
       end
 
-      ::Zip::DecryptedIo.new(@archive_io, @decrypter, compressed_size)
+      ::Zip::DecryptedIo.new(@archive_io, active_decrypter, compressed_size)
     end
 
     def get_decompressor(io) # :nodoc:
