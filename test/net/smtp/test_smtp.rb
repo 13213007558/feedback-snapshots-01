@@ -186,6 +186,140 @@ module Net
       end
     end
 
+    def test_delivery_state_confirmed_for_small_body
+      body = "Subject: small\r\n\r\na short body\r\n"
+      server = FakeServer.start
+      smtp = Net::SMTP.start 'localhost', server.port
+
+      assert_equal Net::SMTP::DeliveryState.idle, smtp.delivery_state
+      smtp.send_message(body, "sender@example.com", "rcpt@example.com")
+
+      # Sender side: the final 250 DATA reply was observed.
+      assert_equal Net::SMTP::DeliveryState.confirmed, smtp.delivery_state
+      assert_predicate smtp.delivery_state, :confirmed?
+      assert_not_predicate smtp.delivery_state, :message_ambiguous?
+      assert_not_predicate smtp.delivery_state, :safe_to_retry?
+
+      # Receiver side: the exact body arrived over the real local connection.
+      server.wait_for_event(:final_reply_sent)
+      assert_equal body, server.body
+      assert_include server.events, :message_received
+      assert_include server.events, :final_reply_sent
+    ensure
+      smtp.finish if smtp&.started?
+    end
+
+    def test_missing_final_data_reply_is_ambiguous_not_undelivered
+      body = "Subject: ambiguous\r\n\r\nbody fully sent before the drop\r\n"
+      server = FakeServer.new
+      # Consume the whole message, then drop the connection without the final
+      # 250 DATA reply, exactly like a server that crashes at that instant.
+      def server.data
+        @sock.puts "354 End data with <CR><LF>.<CR><LF>\r\n"
+        while (l = @sock.gets)
+          break if l.chomp == '.'
+          @body.concat l.sub(/^\./, '')
+        end
+        record_event :message_received
+        @sock.close
+      end
+      server.start
+      smtp = Net::SMTP.new('localhost', server.port, starttls: false)
+      smtp.read_timeout = 5
+
+      error = assert_raise_kind_of(IOError, SystemCallError) do
+        smtp.start do |session|
+          session.send_message(body, "sender@example.com", "rcpt@example.com")
+        end
+      end
+
+      # Receiver side proves the message really did leave the client and arrive.
+      server.wait_for_event(:message_received)
+      assert_equal body, server.body
+      assert_include server.events, :message_received
+      assert_not_include server.events, :final_reply_sent
+
+      # A disconnect must not be reported as definite non-delivery: the outcome
+      # is unknown, so an automatic blind retry risks a duplicate.
+      assert_kind_of Net::SMTPAmbiguousDeliveryError, error
+      assert_predicate error, :message_ambiguous?
+      assert_not_predicate error, :message_confirmed?
+      assert_not_predicate error, :safe_to_retry?
+      assert_equal Net::SMTP::DeliveryState.ambiguous, smtp.delivery_state
+    ensure
+      server.stop
+    end
+
+    def test_confirmed_message_failing_at_quit_is_not_retried
+      body = "Subject: confirmed\r\n\r\nalready accepted\r\n"
+      server = FakeServer.new
+      # Send the positive DATA reply (so the message is accepted), then drop
+      # the connection while the client is closing the session.
+      def server.quit
+        record_event :quit_received
+        @sock.close
+      end
+      server.start
+      smtp = Net::SMTP.new('localhost', server.port, starttls: false)
+      smtp.read_timeout = 5
+
+      error = assert_raise_kind_of(IOError, SystemCallError) do
+        smtp.start do |session|
+          session.send_message(body, "sender@example.com", "rcpt@example.com")
+        end
+      end
+
+      # Receiver side: the message and its positive reply both happened.
+      server.wait_for_event(:quit_received)
+      assert_equal body, server.body
+      assert_include server.events, :message_received
+      assert_include server.events, :final_reply_sent
+      assert_include server.events, :quit_received
+      assert_not_include server.events, :quit_reply_sent
+
+      # Sender side: acceptance was confirmed before the teardown failure, so
+      # resending would create a duplicate rather than recover anything.
+      assert_kind_of Net::SMTPConfirmedDeliveryError, error
+      assert_predicate error, :message_confirmed?
+      assert_not_predicate error, :message_ambiguous?
+      assert_not_predicate error, :safe_to_retry?
+      assert_equal Net::SMTP::DeliveryState.confirmed, smtp.delivery_state
+    ensure
+      server.stop
+    end
+
+    def test_confirmed_quit_failure_marks_explicit_finish
+      server = FakeServer.new
+      def server.quit
+        record_event :quit_received
+        @sock.close
+      end
+      server.start
+      smtp = Net::SMTP.start 'localhost', server.port
+      smtp.send_message("message", "sender@example.com", "rcpt@example.com")
+      assert_equal Net::SMTP::DeliveryState.confirmed, smtp.delivery_state
+
+      error = assert_raise_kind_of(IOError, SystemCallError) { smtp.finish }
+      assert_kind_of Net::SMTPConfirmedDeliveryError, error
+      assert_predicate error, :message_confirmed?
+      assert_not_predicate error, :safe_to_retry?
+    ensure
+      server.stop
+    end
+
+    def test_delivery_state_resets_for_a_fresh_session
+      server = FakeServer.start
+      smtp = Net::SMTP.start 'localhost', server.port
+      smtp.send_message("message", "sender@example.com", "rcpt@example.com")
+      assert_equal Net::SMTP::DeliveryState.confirmed, smtp.delivery_state
+      smtp.finish
+
+      smtp.start
+      assert_equal Net::SMTP::DeliveryState.idle, smtp.delivery_state
+    ensure
+      smtp&.finish
+    end
+
     def test_unsuccessful_send_message_server_busy
       server = FakeServer.new
       def server.greeting
@@ -650,14 +784,39 @@ module Net
     attr_reader :port
     attr_reader :commands
     attr_reader :body
+    attr_reader :events
 
     def starttls_started?
       !!@starttls_started
     end
 
+    # Blocks until the server thread has recorded +event+, or raises after
+    # +timeout+ seconds. Used to make the receiver-side state observable at a
+    # precise point without sleeping.
+    def wait_for_event(event, timeout: 5)
+      deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + timeout
+      @event_mutex.synchronize do
+        until @events.include?(event)
+          remaining = deadline - Process.clock_gettime(Process::CLOCK_MONOTONIC)
+          raise "timed out waiting for server event #{event.inspect}" if remaining <= 0
+          @event_cv.wait(@event_mutex, remaining)
+        end
+      end
+    end
+
+    def record_event(event)
+      @event_mutex.synchronize do
+        @events << event
+        @event_cv.broadcast
+      end
+    end
+
     def start(**capabilities)
       @commands = []
       @body = +''
+      @events = []
+      @event_mutex = Mutex.new
+      @event_cv = ConditionVariable.new
       @capa = capabilities
       @tls = @capa.delete(:tls)
       @servers = Socket.tcp_server_sockets('localhost', 0)
@@ -777,7 +936,9 @@ module Net
         break if l.chomp == '.'
         @body.concat l.sub(/^\./, '')
       end
+      record_event :message_received
       @sock.puts "250 2.0.0 Ok: queued as ABCDEFG\r\n"
+      record_event :final_reply_sent
     end
 
     def rset
@@ -785,7 +946,9 @@ module Net
     end
 
     def quit
+      record_event :quit_received
       @sock.puts "221 2.0.0 Bye\r\n"
+      record_event :quit_reply_sent
       @sock.close
       @servers.each(&:close)
     end
@@ -815,7 +978,7 @@ module Net
           @sock.puts "502 5.5.2 Error: command not recognized\r\n"
         end
       end
-    rescue Errno::ECONNRESET, Errno::ECONNABORTED
+    rescue Errno::ECONNRESET, Errno::ECONNABORTED, IOError
       nil
     end
   end

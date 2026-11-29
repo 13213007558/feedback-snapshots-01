@@ -71,6 +71,57 @@ module Net
     include SMTPError
   end
 
+  # Marker module for a failure whose delivery outcome is unknown.
+  #
+  # The whole message body (including the terminating <tt>".\r\n"</tt>) has
+  # been handed off to the server, but the final reply to the DATA command has
+  # not been observed because the connection dropped or timed out.
+  #
+  # A disconnect is not proof that the server rejected or never received the
+  # message: it may already have accepted and queued it. Blindly resending can
+  # therefore produce a duplicate. Callers that need exactly-once delivery must
+  # check for this state and de-duplicate (for example with a stable
+  # Message-Id) instead of treating the failure as a definite non-delivery.
+  module SMTPAmbiguousDeliveryError
+    # The message left the client, but the server's final DATA reply was lost.
+    def message_ambiguous?
+      true
+    end
+
+    # The server is known to have accepted the message.
+    def message_confirmed?
+      false
+    end
+
+    # Resending may create a duplicate because the delivery state is unknown.
+    def safe_to_retry?
+      false
+    end
+  end
+
+  # Marker module for a failure that happened after the message was accepted.
+  #
+  # The server returned a positive (2xx) final reply to the DATA command, so the
+  # message was confirmed, and the error occurred while closing the session
+  # (for example the QUIT command failed or the connection dropped during
+  # teardown). Resending would create an unwanted duplicate.
+  module SMTPConfirmedDeliveryError
+    # The final DATA reply was observed, so the state is no longer ambiguous.
+    def message_ambiguous?
+      false
+    end
+
+    # The server is known to have accepted the message.
+    def message_confirmed?
+      true
+    end
+
+    # The message was already accepted and must not be sent again.
+    def safe_to_retry?
+      false
+    end
+  end
+
   #
   # == What is This Library?
   #
@@ -251,6 +302,7 @@ module Net
       @open_timeout = 30
       @read_timeout = 60
       @error_occurred = false
+      @delivery_state = DeliveryState.idle
       @debug_output = nil
       @tls = tls
       @starttls = starttls
@@ -550,6 +602,13 @@ module Net
       @started
     end
 
+    # The delivery state of the most recent message, as a
+    # Net::SMTP::DeliveryState. Use it together with the modules mixed into a
+    # raised exception (Net::SMTP::SMTPAmbiguousDeliveryError and
+    # Net::SMTP::SMTPConfirmedDeliveryError) to decide whether a failed send can
+    # safely be retried without risking a duplicate message.
+    attr_reader :delivery_state
+
     #
     # :call-seq:
     #  start(helo: 'localhost', user: nil, secret: nil, authtype: nil) { |smtp| ... }
@@ -665,6 +724,7 @@ module Net
         check_auth_args authtype, user, secret
       end
       @error_occurred = false
+      @delivery_state = DeliveryState.idle
       s = Timeout.timeout(@open_timeout, Net::OpenTimeout) do
         tcp_socket(@address, @port)
       end
@@ -727,6 +787,9 @@ module Net
 
     def do_finish
       quit if @socket and not @socket.closed? and not @error_occurred
+    rescue Exception => error
+      annotate_delivery_error(error)
+      raise
     ensure
       @started = false
       @error_occurred = false
@@ -959,6 +1022,7 @@ module Net
       unless msgstr or block
         raise ArgumentError, "message or block is required"
       end
+      @delivery_state = DeliveryState.sending
       res = critical {
         check_continue get_response('DATA')
         socket_sync_bak = @socket.io.sync
@@ -973,10 +1037,18 @@ module Net
           @socket.io.flush
           @socket.io.sync = socket_sync_bak
         end
+        # The full body and the terminating ".<CR><LF>" are now in the
+        # kernel's outgoing buffer, but the server's final DATA reply is not
+        # yet observed. A disconnect from here on cannot prove non-delivery.
+        @delivery_state = DeliveryState.ambiguous
         recv_response()
       }
       check_response res
+      @delivery_state = DeliveryState.confirmed
       res
+    rescue Exception => error
+      annotate_delivery_error(error)
+      raise
     end
 
     def quit
@@ -1034,9 +1106,111 @@ module Net
       end
     end
 
+    # Tags a transport-level failure with what is known about delivery so the
+    # caller can decide whether a retry is safe. A received SMTP reply (an
+    # SMTPError) already carries an authoritative server answer and is left
+    # untouched; only connection/timeout/IO failures are annotated.
+    def annotate_delivery_error(error)
+      return if error.is_a?(SMTPError)
+      if @delivery_state.confirmed?
+        error.extend(SMTPConfirmedDeliveryError)
+      elsif @delivery_state.ambiguous?
+        error.extend(SMTPAmbiguousDeliveryError)
+      end
+    end
+
     def check_continue(res)
       unless res.continue?
         raise SMTPUnknownError.new(res, message: "could not get 3xx (#{res.status}: #{res.string})")
+      end
+    end
+
+    # This class represents the delivery state of the most recent message sent
+    # on an SMTP session. It is the object returned by Net::SMTP#delivery_state
+    # and lets a caller decide, after a failure, whether resending is safe.
+    #
+    # Within a single message the state only advances; opening a new session
+    # resets it to +idle+:
+    #
+    # 1. +idle+:: no message has been sent yet.
+    # 2. +sending+:: the DATA transaction is in progress and the body has not
+    #    necessarily left the client. A failure here is safe to retry.
+    # 3. +ambiguous+:: the complete message body (including the terminating
+    #    <tt>".\r\n"</tt>) has been flushed toward the server, but the final
+    #    DATA reply has not been observed. A disconnect does not prove the
+    #    server did not accept the message, so a blind retry may duplicate it.
+    # 4. +confirmed+:: the server returned a positive (2xx) final DATA reply,
+    #    so the message was accepted. It must not be sent again.
+    class DeliveryState
+      # No message has been sent yet, or the body has not fully left the client.
+      IDLE = allocate.tap { |state| state.instance_variable_set(:@name, :idle) }.freeze
+      # The DATA transaction is in progress.
+      SENDING = allocate.tap { |state| state.instance_variable_set(:@name, :sending) }.freeze
+      # The whole body was sent but the final DATA reply was not observed.
+      AMBIGUOUS = allocate.tap { |state| state.instance_variable_set(:@name, :ambiguous) }.freeze
+      # The server returned a positive final DATA reply.
+      CONFIRMED = allocate.tap { |state| state.instance_variable_set(:@name, :confirmed) }.freeze
+
+      def self.idle
+        IDLE
+      end
+
+      def self.sending
+        SENDING
+      end
+
+      def self.ambiguous
+        AMBIGUOUS
+      end
+
+      def self.confirmed
+        CONFIRMED
+      end
+
+      # +true+ before any message body has fully left the client.
+      def idle?
+        @name == :idle
+      end
+
+      # +true+ while the DATA transaction is in progress.
+      def sending?
+        @name == :sending
+      end
+
+      # +true+ when the message body has fully left the client but acceptance by
+      # the server is not known. Retrying risks a duplicate.
+      def ambiguous?
+        @name == :ambiguous
+      end
+
+      # +true+ when the server is known to have accepted the message.
+      def confirmed?
+        @name == :confirmed
+      end
+
+      # +true+ when the message body has fully left the client but acceptance by
+      # the server is not known. Retrying risks a duplicate.
+      def message_ambiguous?
+        ambiguous?
+      end
+
+      # +true+ when the server is known to have accepted the message.
+      def message_confirmed?
+        confirmed?
+      end
+
+      # +true+ only while the message has not fully left the client, so a retry
+      # cannot create a duplicate.
+      def safe_to_retry?
+        idle? || sending?
+      end
+
+      def to_s
+        @name.to_s
+      end
+
+      def inspect
+        "#<#{self.class} #{@name}>"
       end
     end
 

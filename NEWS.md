@@ -1,5 +1,15 @@
 # NEWS
 
+## Unreleased
+
+### Improvements
+
+* Expose retry-decision markers for failed sends so a disconnect is not mistaken for definite non-delivery:
+  * `Net::SMTP#delivery_state` returns a `Net::SMTP::DeliveryState` (`idle`, `sending`, `ambiguous`, or `confirmed`) describing the most recent message.
+  * Transport errors raised after the full body was sent but before the final DATA reply are extended with `Net::SMTPAmbiguousDeliveryError` (`message_ambiguous?`): the message may already have been accepted, so an automatic blind retry can create a duplicate.
+  * Transport errors raised after a positive DATA reply (for example while sending QUIT) are extended with `Net::SMTPConfirmedDeliveryError` (`message_confirmed?`): the message was accepted and must not be sent again.
+  * Both markers and `Net::SMTP::DeliveryState#safe_to_retry?` report whether resending cannot create a duplicate.
+
 ## Version 0.5.0 (2024-03-27)
 
 ### Improvements
