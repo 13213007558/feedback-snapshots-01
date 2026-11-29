@@ -1,0 +1,16 @@
+RE-UNPACKED FILE LIST: review_package.docx
+====================================================
+
+    901  CRC=804e5444  [Content_Types].xml
+    599  CRC=78e199ee  _rels/.rels
+    289  CRC=d05da68d  docProps/app.xml
+    318  CRC=68e82c64  docProps/core.xml
+    159  CRC=328b5422  word/_rels/comments.xml.rels
+    562  CRC=20d27d50  word/_rels/document.xml.rels
+    159  CRC=328b5422  word/_rels/header1.xml.rels
+    555  CRC=eb9bdcb9  word/comments.xml
+   3453  CRC=ebab6269  word/document.xml
+    530  CRC=827048e4  word/header1.xml
+    111  CRC=ccfab2f0  word/media/shared_logo.png
+
+11 member(s), 7636 uncompressed bytes

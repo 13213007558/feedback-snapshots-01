@@ -1,0 +1,35 @@
+REACHABILITY REPORT (built from actual package relationships)
+==================================================================
+
+All edges in the SOURCE package (source --rId/type--> target):
+  / --rId1 [officeDocument]--> /word/document.xml
+  / --rId2 [core-properties]--> /docProps/core.xml
+  / --rId3 [extended-properties]--> /docProps/app.xml
+  /word/comments.xml --rId1 [oleObject]--> /word/embeddings/internal_evidence.bin
+  /word/document.xml --rId1 [image]--> /word/media/shared_logo.png
+  /word/document.xml --rId2 [header]--> /word/header1.xml
+  /word/document.xml --rId3 [comments]--> /word/comments.xml
+  /word/header1.xml --rId1 [image]--> /word/media/internal_memo.png
+
+Policy decisions on edges requiring separate approval:
+  SEVERED /word/comments.xml rId1 -> /word/embeddings/internal_evidence.bin  :: DENY comment attachment (needs separate approval)
+  SEVERED /word/header1.xml rId1 -> /word/media/internal_memo.png  :: DENY header-cited internal material (needs separate approval)
+
+Reachable parts after severing (6):
+  KEEP /docProps/app.xml   inbound: /!rId3
+  KEEP /docProps/core.xml   inbound: /!rId2
+  KEEP /word/comments.xml   inbound: /word/document.xml!rId3
+  KEEP /word/document.xml   inbound: /!rId1
+  KEEP /word/header1.xml   inbound: /word/document.xml!rId2
+  KEEP /word/media/shared_logo.png   inbound: /word/document.xml!rId1
+
+Unreachable parts dropped (2):
+  DROP /word/embeddings/internal_evidence.bin
+  DROP /word/media/internal_memo.png
+
+Dangling rId references stripped from surviving XML:
+  word/comments.xml: removed pict(rId1)
+  word/header1.xml: removed drawing(rId1)
+
+Shared reference check: shared_logo.png is one part with two inline
+drawings in document.xml, both using rId1; reachability keeps it once.

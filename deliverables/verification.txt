@@ -1,0 +1,22 @@
+VERIFICATION SUMMARY
+====================================================
+
+[PASS] zip integrity (testzip)
+[PASS] all XML well-formed
+[PASS] every physical part reachable
+[PASS] no dangling relationship targets
+[PASS] no dangling rId inside XML
+[PASS] content types match kept parts
+[PASS] no internal marker bytes in package
+[PASS] shared logo retained once
+[PASS] two body drawings share one rId
+[PASS] source package present and readable
+[PASS] public body text present
+[PASS] internal strings absent from extracted text
+[PASS] exactly the two internal objects removed
+
+source sha256: bf6769883f89a6fd1901350c03a1dabb7da304267120ad66a3293f40e62e47de
+source members: 13 -> review members: 11
+removed: word/embeddings/internal_evidence.bin, word/media/internal_memo.png
+
+OVERALL: ALL CHECKS PASSED

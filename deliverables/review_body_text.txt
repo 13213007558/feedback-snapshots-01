@@ -1,0 +1,15 @@
+ACTUAL VISIBLE TEXT PROOF: review_package.docx
+====================================================
+
+Body paragraphs:
+  - PUBLIC BODY TEXT: partner review report, section 1.
+  - PUBLIC BODY TEXT: shared logo appears again below (same target part, second reference).
+  - PUBLIC BODY TEXT: paragraph carrying a review comment.
+
+Header text (internal image removed, text retained):
+  - HEADER TEXT: partner review cover sheet
+
+Comment text (attachment removed, comment retained):
+  - COMMENT TEXT: please confirm figures before sign-off.
+
+inline drawings in body: 2 (both embed rId1 -> shared_logo.png)
