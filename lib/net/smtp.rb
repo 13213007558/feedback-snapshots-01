@@ -252,6 +252,7 @@ module Net
       @read_timeout = 60
       @error_occurred = false
       @debug_output = nil
+      @restricted_debug_output = nil
       @tls = tls
       @starttls = starttls
       @ssl_context_tls = nil
@@ -448,6 +449,45 @@ module Net
     end
 
     alias set_debug_output debug_output=
+
+    #
+    # Set an output stream for restricted debug logging.
+    # You must call this before #start.
+    #
+    # Unlike #set_debug_output, the given stream never receives the raw
+    # protocol bytes. Each SMTP stage is recorded as a sanitized line that
+    # contains only the command verb, the three-digit server reply code and,
+    # on failure, the exception class. Authentication credentials and other
+    # command/reply payloads (including AUTH tokens and the message data) are
+    # never written, so this output is safe to attach to a support ticket.
+    #
+    # The stream must respond to #<<, for example a StringIO or +$stderr+.
+    # Pass +nil+ to disable restricted logging.
+    #
+    #   # example
+    #   smtp = Net::SMTP.new(addr, port)
+    #   smtp.set_restricted_debug_output $stderr
+    #   smtp.start do |smtp|
+    #     ....
+    #   end
+    #
+    def restricted_debug_output=(arg)
+      @restricted_debug_output =
+        arg.nil? ? nil : RestrictedDebugOutput.new(arg)
+    end
+
+    alias set_restricted_debug_output restricted_debug_output=
+
+    # Returns the current restricted debug logger, or nil if disabled.
+    attr_reader :restricted_debug_output
+
+    # Records a rejected reply through the restricted logger. Shared by the
+    # command dispatcher and the SASL authenticators so that every failure,
+    # including authentication rejection, is disclosed in the same sanitized
+    # form. Not intended for direct use.
+    def restricted_log_error(exception) # :nodoc:
+      restricted_log(:error, exception)
+    end
 
     #
     # SMTP session control
@@ -669,6 +709,7 @@ module Net
         tcp_socket(@address, @port)
       end
       logging "Connection opened: #{@address}:#{@port}"
+      restricted_log(:connection_opened, @address, @port)
       @socket = new_internet_message_io(tls? ? tlsconnect(s, @ssl_context_tls) : s)
       check_response critical { recv_response() }
       do_helo helo_domain
@@ -699,6 +740,7 @@ module Net
       verified = false
       s = ssl_socket(s, context)
       logging "TLS connection started"
+      restricted_log(:tls_started)
       s.sync_close = true
       s.hostname = @tls_hostname || @address
       ssl_socket_connect(s, @open_timeout)
@@ -973,7 +1015,9 @@ module Net
           @socket.io.flush
           @socket.io.sync = socket_sync_bak
         end
-        recv_response()
+        res = recv_response()
+        restricted_log(:exchange, 'DATA', res)
+        res
       }
       check_response res
       res
@@ -986,7 +1030,9 @@ module Net
     def get_response(reqline)
       validate_line reqline
       @socket.writeline reqline
-      recv_response()
+      res = recv_response()
+      restricted_log(:exchange, reqline, res)
+      res
     end
 
     private
@@ -1004,6 +1050,7 @@ module Net
         @socket.writeline reqline
         recv_response()
       }
+      restricted_log(:exchange, reqline, res)
       check_response res
       res
     end
@@ -1030,7 +1077,9 @@ module Net
 
     def check_response(res)
       unless res.success?
-        raise res.exception_class.new(res)
+        error = res.exception_class.new(res)
+        restricted_log_error(error)
+        raise error
       end
     end
 
@@ -1123,6 +1172,10 @@ module Net
       @debug_output << msg + "\n" if @debug_output
     end
 
+    def restricted_log(event, *args)
+      @restricted_debug_output&.public_send(event, *args)
+    end
+
     # Address with parametres for MAIL or RCPT command
     class Address
       # mail address [String]
@@ -1156,6 +1209,7 @@ module Net
 end
 
 require_relative 'smtp/authenticator'
+require_relative 'smtp/restricted_debug_output'
 Dir.glob("#{__dir__}/smtp/auth_*.rb") do |r|
   require_relative r
 end

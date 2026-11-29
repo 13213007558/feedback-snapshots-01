@@ -86,6 +86,35 @@ end
 
 I strongly recommend this scheme.  This form is simpler and more robust.
 
+### Restricted Debug Output
+
+`set_debug_output` dumps every byte exchanged with the server, including the
+base64 tokens of an `AUTH` exchange, so it is unsuitable for attaching to a
+support ticket. Use `set_restricted_debug_output` instead to log only the
+SMTP session stages: each command is recorded by its verb together with the
+three-digit reply code it received, and a rejected reply adds a sanitized
+exception line. Credentials, addresses and message data are never written,
+and the bytes actually sent to the relay are not affected.
+
+```ruby
+require 'stringio'
+log = StringIO.new
+smtp = Net::SMTP.new('your.smtp.server', 587)
+smtp.set_restricted_debug_output(log)
+smtp.start(user: 'account', secret: 'password', authtype: :plain) do |s|
+  s.send_message msgstr, 'from@mail.address', 'his_address@example.com'
+end
+puts log.string
+# connection opened your.smtp.server:587
+# [1] EHLO -> 250
+# [2] AUTH -> 235
+# [3] MAIL -> 250
+# [4] RCPT -> 250
+# [5] DATA -> 354
+# [6] DATA -> 250
+# [7] QUIT -> 221
+```
+
 ## Development
 
 After checking out the repo, run `bin/setup` to install dependencies. Then, run `rake test` to run the tests. You can also run `bin/console` for an interactive prompt that will allow you to experiment.

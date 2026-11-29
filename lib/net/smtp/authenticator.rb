@@ -34,7 +34,7 @@ module Net
       # @return [String] message from server
       def continue(arg)
         res = smtp.get_response arg
-        raise res.exception_class.new(res) unless res.continue?
+        raise_restricted(res.exception_class.new(res)) unless res.continue?
         res.string.split[1]
       end
 
@@ -42,9 +42,22 @@ module Net
       # @return [Net::SMTP::Response] response from server
       def finish(arg)
         res = smtp.get_response arg
-        raise SMTPAuthenticationError.new(res) unless res.success?
+        raise_restricted(SMTPAuthenticationError.new(res)) unless res.success?
         res
       end
+
+      private
+
+      # Records the failure through the restricted logger before raising, so
+      # rejected authentication exchanges obey the same disclosure rules as
+      # successful ones. The exception message (which may carry server text)
+      # is never written; only its class and response status are.
+      def raise_restricted(exception)
+        smtp.restricted_log_error(exception)
+        raise exception
+      end
+
+      public
 
       # @param str [String]
       # @return [String] Base64 encoded string

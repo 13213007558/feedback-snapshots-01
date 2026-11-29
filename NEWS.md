@@ -1,5 +1,15 @@
 # NEWS
 
+## Unreleased
+
+### Improvements
+
+* Add Net::SMTP#set_restricted_debug_output for ticket-safe session logging.
+  Unlike #set_debug_output, it never writes the raw protocol bytes: each SMTP
+  stage is logged as its command verb and three-digit reply code, AUTH
+  credentials and other payloads are redacted, and rejected replies add a
+  sanitized exception line. The bytes sent to the relay are unchanged.
+
 ## Version 0.5.0 (2024-03-27)
 
 ### Improvements
