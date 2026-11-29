@@ -26,6 +26,8 @@ module Rack
 
     autoload :Check,                'rack/attack/check'
     autoload :Throttle,             'rack/attack/throttle'
+    autoload :LayeredThrottle,      'rack/attack/layered_throttle'
+    autoload :QuotaLedger,          'rack/attack/quota_ledger'
     autoload :Safelist,             'rack/attack/safelist'
     autoload :Blocklist,            'rack/attack/blocklist'
     autoload :Track,                'rack/attack/track'
@@ -67,6 +69,8 @@ module Rack
         :blocklist_ip,
         :safelist_ip,
         :throttle,
+        :layered_throttle,
+        :settle_pending_quotas!,
         :track,
         :throttled_responder,
         :throttled_responder=,
@@ -82,6 +86,7 @@ module Rack
         :safelists,
         :blocklists,
         :throttles,
+        :layered_throttles,
         :tracks
       )
     end

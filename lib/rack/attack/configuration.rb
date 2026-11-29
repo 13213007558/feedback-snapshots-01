@@ -8,7 +8,9 @@ module Rack
       DEFAULT_BLOCKLISTED_RESPONDER = lambda { |_req| [403, { 'content-type' => 'text/plain' }, ["Forbidden\n"]] }
 
       DEFAULT_THROTTLED_RESPONDER = lambda do |req|
-        if Rack::Attack.configuration.throttled_response_retry_after_header
+        if req.env['rack.attack.pending']
+          pending_responder(req)
+        elsif Rack::Attack.configuration.throttled_response_retry_after_header
           match_data = req.env['rack.attack.match_data']
           now = match_data[:epoch_time]
           retry_after = match_data[:period] - (now % match_data[:period])
@@ -19,7 +21,21 @@ module Rack
         end
       end
 
-      attr_reader :safelists, :blocklists, :throttles, :tracks, :anonymous_blocklists, :anonymous_safelists
+      def self.pending_responder(req)
+        data = req.env['rack.attack.match_data'] || {}
+        wait = data[:wait] || { min: 0, max: data[:period].to_i }
+        headers = {
+          'content-type' => 'text/plain',
+          'retry-after' => wait[:min].to_s,
+          'x-quota-retry-token' => data[:retry_token].to_s,
+          'x-quota-wait-min' => wait[:min].to_s,
+          'x-quota-wait-max' => wait[:max].to_s
+        }
+        [503, headers, ["Quota settlement pending\n"]]
+      end
+
+      attr_reader :safelists, :blocklists, :throttles, :layered_throttles, :tracks,
+                  :anonymous_blocklists, :anonymous_safelists
       attr_accessor :blocklisted_responder, :throttled_responder, :throttled_response_retry_after_header
 
       attr_reader :blocklisted_response, :throttled_response # Keeping these for backwards compatibility
@@ -76,6 +92,10 @@ module Rack
         @throttles[name] = Throttle.new(name, options, &block)
       end
 
+      def layered_throttle(name, options, &block)
+        @layered_throttles[name] = LayeredThrottle.new(name, options, &block)
+      end
+
       def track(name, options = {}, &block)
         @tracks[name] = Track.new(name, options, &block)
       end
@@ -90,8 +110,17 @@ module Rack
           @blocklists.any? { |_name, blocklist| blocklist.matched_by?(request) }
       end
 
+      def settle_pending_quotas!
+        @layered_throttles.sum { |_name, throttle| throttle.settle_pending! }
+      end
+
       def throttled?(request)
-        @throttles.any? do |_name, throttle|
+        throttled = @throttles.any? do |_name, throttle|
+          throttle.matched_by?(request)
+        end
+        return true if throttled
+
+        @layered_throttles.any? do |_name, throttle|
           throttle.matched_by?(request)
         end
       end
@@ -112,6 +141,7 @@ module Rack
         @safelists = {}
         @blocklists = {}
         @throttles = {}
+        @layered_throttles = {}
         @tracks = {}
         @anonymous_blocklists = []
         @anonymous_safelists = []

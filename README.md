@@ -276,6 +276,65 @@ Rack::Attack.throttle('request per ip', limit: limit_proc, period: period_proc) 
 end
 ```
 
+#### `layered_throttle(name, options, &block)`
+
+A layered throttle charges several independent counters and blocks the request
+if *any* layer is over its limit. Use it when a request consumes more than one
+quota: for example, an organization-wide allowance and a public login
+allowance.
+
+Each layer needs a `name`, a `scope`, a `limit`, and either its own `period` or
+the throttle-wide `period`. The block is called once per layer with the request
+and the layer definition, and returns that layer's discriminator. Returning
+`nil` skips the layer for this request.
+
+```ruby
+Rack::Attack.layered_throttle("logins", period: 60, layers: [
+  { name: "organization", scope: "org", limit: 100 },
+  { name: "public", scope: "ip", limit: 10 }
+]) do |req, layer|
+  layer.name == "organization" ? req.env["HTTP_X_ORGANIZATION"] : req.ip
+end
+```
+
+Layers are charged one at a time. If the store fails after an earlier layer was
+counted, the request is left *pending* and the response is `503` with:
+
+- `Retry-After` and `x-quota-wait-min` / `x-quota-wait-max` — the wait range for
+  the whole layered throttle.
+- `x-quota-retry-token` — an opaque token identifying this attempt.
+
+A client can retry with `Idempotency-Key: <token>` (or `X-Quota-Token`). The
+retry charges only the layers that did not land. It never increments a layer
+that was already counted, so a retry cannot consume the same quota twice.
+
+For server-side recovery, call `Rack::Attack.settle_pending_quotas!` from a
+background job after the store is healthy. It retries every pending attempt
+using the original counter window and returns the number of attempts settled.
+The original caller does not need to retry. Pending attempts for a single
+throttle are also available via `throttle.pending_entries`.
+
+Successful requests expose per-layer receipts in the request env:
+
+```ruby
+request.env["rack.attack.throttle_data"]["logins"]
+# => {
+#      state: "settled",
+#      layers: [
+#        { name: "organization", scope: "org", count: 1, limit: 100,
+#          remaining: 99, state: "counted", retry_after: 60 },
+#        { name: "public", scope: "ip", count: 1, limit: 10,
+#          remaining: 9, state: "counted", retry_after: 60 }
+#      ],
+#      wait: { min: 60, max: 60, pending_layers: [] }
+#    }
+```
+
+Each layer may name a separate `store:`, which must respond to the same
+`read`/`write`/`delete`/`increment` methods as `Rack::Attack.cache.store`.
+Pending attempts are tracked in the primary `Rack::Attack.cache` store with an
+index, so `settle_pending_quotas!` can find them without scanning counter keys.
+
 ### Tracks
 
 ```ruby

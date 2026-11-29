@@ -31,8 +31,8 @@ module Rack
         end
       end
 
-      def count(unprefixed_key, period)
-        key, expires_in = key_and_expiry(unprefixed_key, period)
+      def count(unprefixed_key, period, epoch_time = nil)
+        key, expires_in = key_and_expiry(unprefixed_key, period, epoch_time)
         do_count(key, expires_in)
       end
 
@@ -40,6 +40,16 @@ module Rack
         raise Rack::Attack::MissingStoreError if store.nil?
 
         store.read("#{prefix}:#{unprefixed_key}")
+      end
+
+      # Reads the counter for the period bucket that contains the current
+      # time. Unlike #count this never increments, which lets a retry inspect
+      # a layer its previous attempt may already have charged.
+      def read_count(unprefixed_key, period, epoch_time = nil)
+        raise Rack::Attack::MissingStoreError if store.nil?
+
+        epoch = epoch_time || Time.now.to_i
+        store.read("#{prefix}:#{(epoch / period).to_i}:#{unprefixed_key}")
       end
 
       def write(unprefixed_key, value, expires_in)
@@ -70,8 +80,8 @@ module Rack
 
       private
 
-      def key_and_expiry(unprefixed_key, period)
-        @last_epoch_time = Time.now.to_i
+      def key_and_expiry(unprefixed_key, period, epoch_time = nil)
+        @last_epoch_time = epoch_time || Time.now.to_i
         # Add 1 to expires_in to avoid timing error: https://github.com/rack/rack-attack/pull/85
         expires_in = (period - (@last_epoch_time % period) + 1).to_i
         ["#{prefix}:#{(@last_epoch_time / period).to_i}:#{unprefixed_key}", expires_in]
