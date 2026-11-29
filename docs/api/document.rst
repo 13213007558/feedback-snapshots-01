@@ -115,3 +115,11 @@ if that behavior is desired.
    .. attribute:: version
 
       `string` -- free-form version string
+
+
+Redaction objects
+-----------------
+
+.. automodule:: docx.redaction
+   :members: Marker, RedactionReport, RedactionScope, audit_package, redact_document,
+             verify_redacted_package

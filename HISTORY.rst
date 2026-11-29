@@ -3,6 +3,12 @@
 Release History
 ---------------
 
+Unreleased
+++++++++++
+
+- Add ``docx.redaction`` workflow to produce a public document copy that preserves
+  approved core properties, clears private review data, and audits the saved package
+
 1.2.0 (2025-06-16)
 ++++++++++++++++++
 

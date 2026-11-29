@@ -9,6 +9,14 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Type
 
 from docx.api import Document
+from docx.redaction import (
+    Marker,
+    RedactionReport,
+    RedactionScope,
+    audit_package,
+    redact_document,
+    verify_redacted_package,
+)
 
 if TYPE_CHECKING:
     from docx.opc.part import Part
@@ -16,7 +24,15 @@ if TYPE_CHECKING:
 __version__ = "1.2.0"
 
 
-__all__ = ["Document"]
+__all__ = [
+    "Document",
+    "Marker",
+    "RedactionReport",
+    "RedactionScope",
+    "audit_package",
+    "redact_document",
+    "verify_redacted_package",
+]
 
 
 # -- register custom Part classes with opc package reader --
