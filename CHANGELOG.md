@@ -9,6 +9,9 @@ and this project adheres to [Break Versioning](https://www.taoensso.com/break-ve
 
 ### Added
 
+- Added `Config#snapshot` (and `#to_snapshot_view`) returning an independent, redacted `Snapshot` for exposing settings to external tools. Snapshots never trigger lazy defaults or providers: unresolved public settings are reported as `Snapshot::PENDING`. Every visible value is deep-copied and frozen, so later source mutations cannot leak through existing snapshots. Only approved keys are exposed (via `approved_keys:`/`expose_keys:` or the class-level `.snapshot_keys`).
+- Added the `private:` setting option. Private settings remain fully configurable but are omitted from snapshots at every level, including their nested contents.
+
 ### Changed
 
 ### Deprecated

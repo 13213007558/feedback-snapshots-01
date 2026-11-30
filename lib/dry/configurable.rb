@@ -44,6 +44,31 @@ module Dry
   #   development.config.database = 'jdbc:sqlite:memory'
   #   development.finalize!
   #
+  # @example exporting a redacted snapshot to an external tool
+  #
+  #   class App
+  #     extend Dry::Configurable
+  #
+  #     setting :support do
+  #       setting :provider, default: -> { Support.provider_url }
+  #       setting :regions, default: Set["us-east"]
+  #       setting :internal_token, default: "secret", private: true
+  #     end
+  #
+  #     # Only these keys may be exported.
+  #     snapshot_keys support: [:provider, :regions]
+  #   end
+  #
+  #   App.snapshot[:support][:provider]
+  #     # => Dry::Configurable::Snapshot::PENDING (no provider called)
+  #
+  #   App.config.support.provider # resolves the provider
+  #
+  #   App.snapshot[:support][:provider]
+  #     # => "https://support.example"
+  #
+  #   App.snapshot[:support][:internal_token] # raises ArgumentError (private)
+  #
   # @api public
   module Configurable
     def self.loader

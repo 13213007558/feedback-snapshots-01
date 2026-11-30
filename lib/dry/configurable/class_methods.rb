@@ -14,6 +14,10 @@ module Dry
         new_settings = settings.dup
         subclass.instance_variable_set(:@__settings__, new_settings)
 
+        if instance_variable_defined?(:@__snapshot_keys__)
+          subclass.instance_variable_set(:@__snapshot_keys__, @__snapshot_keys__)
+        end
+
         # Only classes **extending** Dry::Configurable have class-level config. When
         # Dry::Configurable is **included**, the class-level config method is undefined because it
         # resides at the instance-level instead (see `Configurable.included`).
@@ -55,6 +59,32 @@ module Dry
       # @api public
       def settings
         @__settings__ ||= Settings.new
+      end
+
+      # Approves the keys that may be exposed through {Config#snapshot}.
+      #
+      # Passing a Hash approves its top-level keys; nested hashes approve keys
+      # inside the corresponding nested group. An Array or Set approves the
+      # given keys at the current level.
+      #
+      # An empty list means no public key is ever exported.
+      #
+      # @param keys [Array<Symbol>, Set<Symbol>, Hash]
+      #
+      # @return [Dry::Configurable::Settings]
+      #
+      # @api public
+      def snapshot_keys(keys)
+        @__snapshot_keys__ = Snapshot.normalize_approval(keys)
+        settings
+      end
+
+      # Returns the configured snapshot approval, or nil when all public keys
+      # are approved by default.
+      #
+      # @api private
+      def __snapshot_keys__
+        @__snapshot_keys__
       end
 
       # Return configuration

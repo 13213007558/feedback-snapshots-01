@@ -42,6 +42,11 @@ module Dry
         freeze
       end
 
+      # @api private
+      def __snapshot_keys__
+        self.class.__snapshot_keys__
+      end
+
       private
 
       # @api public

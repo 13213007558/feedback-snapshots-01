@@ -143,6 +143,36 @@ module Dry
         values.transform_values { |value| value.is_a?(self.class) ? value.to_h : value }
       end
 
+      # Returns an independent, redacted view of this config for external tools.
+      #
+      # Unlike {#values}, a snapshot never resolves lazy defaults or providers.
+      # Public settings whose values have not been resolved yet are reported as
+      # {Snapshot::PENDING}. Only already-resolved values are copied (deeply)
+      # into the snapshot. Private settings are omitted at every level.
+      #
+      # Nested groups are represented by nested {Snapshot} instances.
+      #
+      # @param approved_keys [Array<Symbol>, Set<Symbol>, Hash, nil]
+      #   Optional allow-list of keys. When a Hash is given, its keys are
+      #   approved at this level; a nested Hash (or {Array}/{Set}) restricts the
+      #   corresponding nested group. `nil` approves all public keys at all levels.
+      # @param expose_keys [Array<Symbol>, Set<Symbol>, Hash, nil]
+      #   Alias for `approved_keys`.
+      #
+      # @return [Snapshot]
+      #
+      # @api public
+      def snapshot(approved_keys: nil, expose_keys: nil)
+        approvals = [approved_keys, expose_keys].compact
+
+        if approvals.size > 1
+          raise ArgumentError, "pass either approved_keys: or expose_keys:, not both"
+        end
+
+        Snapshot.build(self, approved: approvals.first)
+      end
+      alias_method :to_snapshot_view, :snapshot
+
       # @api private
       alias_method :_dry_equalizer_hash, :hash
 

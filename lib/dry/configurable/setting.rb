@@ -8,7 +8,9 @@ module Dry
     class Setting
       include Dry::Equalizer(:name, :default, :constructor, :children, :options, inspect: false)
 
-      OPTIONS = %i[default reader constructor mutable cloneable settings config_class].freeze
+      OPTIONS = %i[
+        default reader constructor mutable cloneable settings config_class private
+      ].freeze
 
       DEFAULT_CONSTRUCTOR = -> v { v }.freeze
 
@@ -32,6 +34,16 @@ module Dry
       # @api public
       attr_reader :options
 
+      # Whether this setting must never be exposed through a snapshot.
+      #
+      # Private settings remain fully configurable; they are only hidden from
+      # external/export views.
+      #
+      # @api public
+      def private?
+        @private
+      end
+
       # @api private
       def self.mutable_value?(value)
         MUTABLE_VALUE_TYPES.any? { |type| value.is_a?(type) }
@@ -54,6 +66,7 @@ module Dry
         @constructor = constructor
         @children = children
         @options = options
+        @private = options.fetch(:private, false) ? true : false
       end
 
       # @api private
