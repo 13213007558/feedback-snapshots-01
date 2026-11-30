@@ -1,0 +1,16 @@
+Metadata-Version: 2.4
+Name: BeagleVote-Catalog
+Version: 1.3.0
+Summary: A catalog entry for the BeagleVote sample distribution.
+License-Expression: mit
+License-File: LICENSE
+License-File: licenses/NOTICE
+Project-URL: Homepage, https://example.com/beaglevote-catalog
+Project-URL: Source, https://example.com/beaglevote-catalog/source
+Author: Sacha Example
+Author-email: sacha@example.invalid
+Maintainer: Morgan Example
+Maintainer-email: morgan@example.invalid
+Requires-Python: >=3.9
+Requires-Dist: packaging>=24
+Provides-Extra: test

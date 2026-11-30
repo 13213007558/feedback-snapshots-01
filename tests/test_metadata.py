@@ -1188,6 +1188,200 @@ class TestMetadata:
             getattr(meta, key)
 
 
+class TestPublishedMetadata:
+    def _release_metadata(self) -> metadata.Metadata:
+        path = pathlib.Path(__file__).parent / "metadata" / "release.metadata"
+        with path.open("r", encoding="utf-8") as file:
+            return metadata.Metadata.from_email(file.read())
+
+    def test_release_view_excludes_contact_details(self) -> None:
+        published = self._release_metadata().publish()
+
+        assert published.fields == {
+            "metadata_version": "2.4",
+            "name": "BeagleVote-Catalog",
+            "version": "1.3.0",
+            "summary": "A catalog entry for the BeagleVote sample distribution.",
+            "license_expression": "MIT",
+            "license_files": ["LICENSE", "licenses/NOTICE"],
+            "requires_dist": ["packaging>=24"],
+            "requires_python": ">=3.9",
+            "project_urls": {
+                "Homepage": "https://example.com/beaglevote-catalog",
+                "Source": "https://example.com/beaglevote-catalog/source",
+            },
+            "provides_extra": ["test"],
+        }
+        assert "author" not in published.fields
+        assert "author_email" not in published.fields
+        assert "maintainer" not in published.fields
+        assert "maintainer_email" not in published.fields
+        assert published.errors == {}
+        assert published.required == {
+            "metadata_version": metadata.FieldStatus(True, True),
+            "name": metadata.FieldStatus(True, True),
+            "version": metadata.FieldStatus(True, True),
+        }
+        assert published.fields["license_expression"] == "MIT"
+        assert all(
+            isinstance(value, (str, list, dict)) for value in published.fields.values()
+        )
+
+    def test_release_view_can_include_contact_details(self) -> None:
+        published = self._release_metadata().publish(include_private=True)
+
+        assert published.fields["author"] == "Sacha Example"
+        assert published.fields["author_email"] == "sacha@example.invalid"
+        assert published.fields["maintainer"] == "Morgan Example"
+        assert published.fields["maintainer_email"] == "morgan@example.invalid"
+
+    def test_release_view_can_select_fields(self) -> None:
+        published = self._release_metadata().publish(
+            fields=["license_expression", "project_urls", "maintainer"]
+        )
+
+        assert published.fields == {
+            "license_expression": "MIT",
+            "project_urls": {
+                "Homepage": "https://example.com/beaglevote-catalog",
+                "Source": "https://example.com/beaglevote-catalog/source",
+            },
+            "maintainer": "Morgan Example",
+        }
+        assert set(published.required) == {
+            "metadata_version",
+            "name",
+            "version",
+        }
+
+    def test_release_view_unknown_field(self) -> None:
+        with pytest.raises(ValueError, match="unrecognized metadata fields"):
+            self._release_metadata().publish(fields=["licence"])
+
+    def test_to_dict_is_json_compatible(self) -> None:
+        import json  # noqa: PLC0415
+
+        published = self._release_metadata().publish()
+        assert json.loads(json.dumps(published.to_dict())) == published.to_dict()
+
+    def test_parsed_fields_rendered_as_strings(self) -> None:
+        meta = metadata.Metadata.from_raw(
+            {
+                "metadata_version": "2.6",
+                "name": "packaging",
+                "version": "1.2.3.post1",
+                "requires_python": ">=3.9",
+                "requires_dist": ["foo>=1"],
+                "import_names": ["packaging"],
+            },
+            validate=False,
+        )
+
+        published = meta.publish()
+
+        assert type(meta.version) is version.Version
+        assert type(meta.requires_python) is specifiers.SpecifierSet
+        assert published.fields["version"] == "1.2.3.post1"
+        assert published.fields["requires_python"] == ">=3.9"
+        assert published.fields["requires_dist"] == ["foo>=1"]
+        assert published.fields["import_names"] == ["packaging"]
+        # The full object still holds the enriched types, not the published view.
+        assert meta.version == version.Version("1.2.3.post1")
+
+    def test_publish_paths_match_rfc822(self) -> None:
+        meta = self._release_metadata()
+
+        assert meta.publish().fields["version"] == "1.3.0"
+        assert meta.as_rfc822()["version"] == "1.3.0"
+        assert meta.version == version.Version("1.3.0")
+        assert meta.license_expression == "MIT"
+        assert meta.project_urls == {
+            "Homepage": "https://example.com/beaglevote-catalog",
+            "Source": "https://example.com/beaglevote-catalog/source",
+        }
+
+    def test_invalid_selected_field_reported(self) -> None:
+        meta = metadata.Metadata.from_raw(
+            {
+                "metadata_version": "2.6",
+                "name": "packaging",
+                "version": "1.0",
+                "requires_python": "NotReal",
+            },
+            validate=False,
+        )
+
+        published = meta.publish()
+
+        assert "requires_python" not in published.fields
+        assert published.errors == {
+            "requires_python": "'NotReal' is invalid for 'requires-python'"
+        }
+        assert published.required["version"].valid
+        # The full object still raises when the attribute is accessed directly.
+        with pytest.raises(metadata.InvalidMetadata):
+            meta.requires_python  # noqa: B018
+
+    @pytest.mark.parametrize(
+        ("raw", "field"),
+        [
+            (
+                {"metadata_version": "9.9", "name": "packaging", "version": "1"},
+                "metadata_version",
+            ),
+            ({"metadata_version": "2.6", "name": "-not-legal", "version": "1"}, "name"),
+            (
+                {
+                    "metadata_version": "2.6",
+                    "name": "packaging",
+                    "version": "not-a-version",
+                },
+                "version",
+            ),
+            ({"metadata_version": "2.6", "name": "packaging"}, "version"),
+        ],
+    )
+    def test_required_field_status(self, raw: RawMetadata, field: str) -> None:
+        meta = metadata.Metadata.from_raw(raw, validate=False)
+
+        published = meta.publish(fields=["summary"])
+
+        assert published.fields == {}
+        assert field in published.required
+        assert not published.required[field].valid
+        assert published.required[field].present == (field in raw)
+        assert published.required[field].error
+        # Required failures are not duplicated in the optional-field errors.
+        assert field not in published.errors
+
+    def test_required_fields_do_not_leak_into_fields(self) -> None:
+        meta = metadata.Metadata.from_raw(
+            {"metadata_version": "2.6", "name": "packaging", "version": "1.0"},
+            validate=False,
+        )
+
+        published = meta.publish(fields=["summary"])
+
+        assert published.fields == {}
+        assert set(published.required) == {"metadata_version", "name", "version"}
+
+    def test_publish_does_not_change_parse_defaults(self) -> None:
+        raw: RawMetadata = {
+            "metadata_version": "2.6",
+            "name": "packaging",
+            "version": "1.0",
+            "author": "Example",
+        }
+        meta = metadata.Metadata.from_raw(raw, validate=False)
+
+        published = meta.publish()
+
+        assert meta.author == "Example"
+        assert meta.summary is None
+        assert raw["author"] == "Example"
+        assert published.fields["name"] == "packaging"
+
+
 class TestMetadataWriting:
     def test_write_metadata(self) -> None:
         meta = metadata.Metadata.from_raw(_RAW_EXAMPLE)

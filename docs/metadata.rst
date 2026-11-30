@@ -33,6 +33,47 @@ Usage
     <Version('24.0')>
 
 
+Publication views
+-----------------
+
+A :class:`~packaging.metadata.Metadata` object keeps the original parsed
+values, including objects such as :class:`~packaging.version.Version`, and
+local-only contact details. Use :meth:`~packaging.metadata.Metadata.publish` to
+derive a JSON-compatible view for publishing:
+
+.. doctest::
+
+    >>> metadata = """\
+    ... Metadata-Version: 2.6
+    ... Name: packaging
+    ... Version: 24.0
+    ... License-Expression: MIT
+    ... Project-URL: Source, https://github.com/pypa/packaging
+    ... Author: Local Maintainer
+    ... Author-email: maintainer@example.invalid
+    ... """
+    >>> parsed = Metadata.from_email(metadata)
+    >>> published = parsed.publish()
+    >>> published.fields["license_expression"]
+    'MIT'
+    >>> "author" in published.fields
+    False
+    >>> published.required["version"].valid
+    True
+    >>> parsed.author
+    'Local Maintainer'
+
+The published view excludes ``Author``, ``Author-email``, ``Maintainer`` and
+``Maintainer-email`` by default. Select an exact set with *fields*, or pass
+``include_private=True`` to keep them. Parsed values are rendered in their
+canonical string form so the view can be serialized without exposing Python
+types; invalid selected fields are listed in
+:attr:`~packaging.metadata.PublishedMetadata.errors` instead of aborting the
+whole view. The required fields are always reported in
+:attr:`~packaging.metadata.PublishedMetadata.required`, so readers can check
+whether the metadata itself is usable even when those fields are not published.
+
+
 Reference
 ---------
 
@@ -48,6 +89,12 @@ Low Level Interface
 .. autoclass:: packaging.metadata.RawMetadata
     :members:
     :undoc-members:
+
+.. autoclass:: packaging.metadata.PublishedMetadata
+    :members:
+
+.. autoclass:: packaging.metadata.FieldStatus
+    :members:
 
 .. autofunction:: packaging.metadata.parse_email
 

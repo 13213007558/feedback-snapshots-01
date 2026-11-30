@@ -4,6 +4,13 @@ Changelog
 *unreleased*
 ~~~~~~~~~~~~
 
+Features:
+
+* Add :meth:`packaging.metadata.Metadata.publish`, a configurable
+  publication-safe view that omits local contact details by default, renders
+  parsed fields as plain values, and reports the parse status of the required
+  fields.
+
 Removals:
 
 * Drop support for EOL Python 3.9. (:pull:`1263`)

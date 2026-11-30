@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 __lazy_modules__ = {
+    "dataclasses",
     "email.header",
     "email.parser",
     "keyword",
@@ -9,6 +10,7 @@ __lazy_modules__ = {
     f"{__spec__.parent}.errors",
 }
 
+import dataclasses
 import email.header
 import email.message
 import email.parser
@@ -40,8 +42,10 @@ T = typing.TypeVar("T")
 
 __all__ = [
     "ExceptionGroup",  # Keep this for a bit (makes mypy happy w/ 26.0 compat)
+    "FieldStatus",
     "InvalidMetadata",
     "Metadata",
+    "PublishedMetadata",
     "RFC822Message",
     "RFC822Policy",
     "RawMetadata",
@@ -560,7 +564,8 @@ _MetadataVersion = Literal[
     "1.0", "1.1", "1.2", "2.1", "2.2", "2.3", "2.4", "2.5", "2.6"
 ]
 
-_REQUIRED_ATTRS = frozenset(["metadata_version", "name", "version"])
+_REQUIRED_FIELDS = ("metadata_version", "name", "version")
+_REQUIRED_ATTRS = frozenset(_REQUIRED_FIELDS)
 
 
 class _Validator(Generic[T]):
@@ -815,6 +820,78 @@ class _Validator(Generic[T]):
     _process_import_namespaces = _process_import_names
 
 
+@dataclasses.dataclass(frozen=True, slots=True)
+class FieldStatus:
+    """The publication status of a metadata field.
+
+    .. versionadded:: 26.4
+    """
+
+    present: bool
+    """Whether the field appeared in the source metadata."""
+
+    valid: bool
+    """Whether the field is present and parsed without error."""
+
+    error: str | None = None
+    """The validation message when :attr:`valid` is false."""
+
+
+@dataclasses.dataclass(frozen=True, slots=True)
+class PublishedMetadata:
+    """A publication-safe view of :class:`Metadata`.
+
+    Values are plain JSON-compatible types: parsed fields are rendered back to
+    their canonical string form (for example a
+    :class:`~packaging.version.Version` becomes ``"1.2.3"``), and list or
+    mapping fields keep those shapes.
+
+    .. versionadded:: 26.4
+    """
+
+    fields: dict[str, str | list[str] | dict[str, str]]
+    """The published fields, keyed by :class:`Metadata` attribute name."""
+
+    required: dict[str, FieldStatus]
+    """The status of each required field (``Metadata-Version``, ``Name`` and
+    ``Version``), independent of whether it was selected for publication."""
+
+    errors: dict[str, str]
+    """Validation messages for every selected field that could not be parsed."""
+
+    def to_dict(self) -> dict[str, object]:
+        """Return the view as a JSON-compatible dictionary."""
+        return {
+            "fields": dict(self.fields),
+            "required": {
+                name: {
+                    "present": status.present,
+                    "valid": status.valid,
+                    "error": status.error,
+                }
+                for name, status in self.required.items()
+            },
+            "errors": dict(self.errors),
+        }
+
+
+# Fields that are kept local unless explicitly included in a publication view.
+_PRIVATE_FIELDS = frozenset(
+    {"author", "author_email", "maintainer", "maintainer_email"}
+)
+
+
+def _to_published_value(
+    value: object,
+) -> str | list[str] | dict[str, str]:
+    """Convert a parsed metadata value to plain, JSON-compatible types."""
+    if isinstance(value, dict):
+        return {str(k): str(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [str(item) for item in value]
+    return str(value)
+
+
 class Metadata:
     """Representation of distribution metadata.
 
@@ -1020,6 +1097,83 @@ class Metadata:
     """``Provides`` (deprecated)"""
     obsoletes: _Validator[list[str] | None] = _Validator(added="1.1")
     """``Obsoletes`` (deprecated)"""
+
+    def publish(
+        self,
+        *,
+        fields: typing.Iterable[str] | None = None,
+        include_private: bool = False,
+    ) -> PublishedMetadata:
+        """Return a publication-safe view of the metadata.
+
+        Selected fields are validated on access and rendered as plain,
+        JSON-compatible values. Parsed objects such as
+        :class:`~packaging.version.Version` are converted back to their
+        canonical string form instead of leaking their Python types.
+
+        The author and maintainer contact fields are excluded by default, as
+        they are local-only contact details. Pass *fields* to choose an exact
+        set of fields (which may include them), or *include_private* to add
+        them to the default set. The status of the required fields is always
+        reported, even when they are not selected for publication.
+
+        Unlike :meth:`from_raw` and :meth:`from_email`, this method does not
+        raise for invalid optional fields; their messages are collected in
+        :attr:`PublishedMetadata.errors`.
+
+        :param fields: The field names to publish. Defaults to every recognized
+            field except local-only contact details.
+        :param include_private: Include local-only contact details in the
+            default field set.
+        :raises ValueError: If *fields* contains an unrecognized field name.
+
+        .. versionadded:: 26.4
+        """
+        known_fields = set(_RAW_TO_EMAIL_MAPPING)
+        if fields is None:
+            selected = [
+                name
+                for name in _RAW_TO_EMAIL_MAPPING
+                if include_private or name not in _PRIVATE_FIELDS
+            ]
+        else:
+            selected = list(dict.fromkeys(fields))
+            unknown = sorted(set(selected) - known_fields)
+            if unknown:
+                raise ValueError(f"unrecognized metadata fields: {unknown!r}")
+
+        values: dict[str, str | list[str] | dict[str, str]] = {}
+        errors: dict[str, str] = {}
+        required: dict[str, FieldStatus] = {}
+
+        for name in dict.fromkeys([*selected, *_REQUIRED_ATTRS]):
+            present = self._is_present(name)
+            try:
+                value = getattr(self, name)
+            except InvalidMetadata as exc:
+                if name in selected:
+                    errors[name] = str(exc)
+                if name in _REQUIRED_ATTRS:
+                    required[name] = FieldStatus(
+                        present=present, valid=False, error=str(exc)
+                    )
+                continue
+            if name in _REQUIRED_ATTRS:
+                required[name] = FieldStatus(present=present, valid=True)
+            if name in selected and value is not None:
+                values[name] = _to_published_value(value)
+
+        required = {
+            name: required[name] for name in _REQUIRED_FIELDS if name in required
+        }
+        return PublishedMetadata(fields=values, required=required, errors=errors)
+
+    def _is_present(self, name: str) -> bool:
+        # Accessing a field removes it from ``_raw`` and caches the parsed value
+        # (``None`` for an absent optional field), so check both places.
+        if name in self._raw:
+            return True
+        return self.__dict__.get(name) is not None
 
     def as_rfc822(self) -> RFC822Message:
         """
