@@ -1,6 +1,15 @@
 Changelog
 =========
 
+Unreleased
+----------
+
+- Add opt-in validation of artifact hook results.  With
+  ``BuildBackendHookCaller(..., validate_output=True)``, metadata, wheel and
+  sdist hooks must return an object of the expected type inside the directory
+  passed to that call; otherwise :exc:`InvalidHookOutput` is raised.  Calls
+  which do not opt in keep returning the backend's value unchanged.
+
 v1.3.3
 ------
 

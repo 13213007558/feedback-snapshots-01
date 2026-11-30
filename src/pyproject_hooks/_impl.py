@@ -6,7 +6,7 @@ import subprocess
 from contextlib import contextmanager
 from os.path import abspath
 from os.path import join as pjoin
-from typing import TYPE_CHECKING, Any, Iterator, Mapping, Optional, Sequence
+from typing import TYPE_CHECKING, Any, Iterator, Mapping, Optional, Sequence, Tuple
 import warnings
 
 from ._in_process import _in_proc_script_path
@@ -73,6 +73,90 @@ class UnsupportedOperation(Exception):
 
     def __init__(self, traceback: str) -> None:
         self.traceback = traceback
+
+
+class InvalidHookOutput(Exception):
+    """Raised when a hook returns an output outside the permitted directory.
+
+    This is only raised when output validation is enabled on the
+    :class:`BuildBackendHookCaller`.  It means the backend returned something
+    which is not a file (or, for the metadata hooks, a directory) of the type
+    expected for the hook, after resolving symlinks, inside the directory
+    which was passed to the hook for this call.
+    """
+
+    def __init__(
+        self,
+        hook_name: str,
+        output: Any,
+        directory: str,
+        expected: str,
+    ) -> None:
+        self.hook_name = hook_name
+        self.output = output
+        self.directory = directory
+        self.expected = expected
+        super().__init__(
+            f"{hook_name} returned {output!r}, which is not a {expected} "
+            f"inside the permitted output directory {directory!r}"
+        )
+
+
+# Output validation rules, keyed by hook name.  The second item is the
+# expected file suffix, or ``None`` when the hook must return a directory.
+# Each hook is validated against the directory argument belonging to that
+# hook, so a valid artifact from another stage's directory is still rejected.
+_OUTPUT_SPECS: Mapping[str, Tuple[str, Optional[Tuple[str, ...]]]] = {
+    "prepare_metadata_for_build_wheel": ("metadata directory", None),
+    "prepare_metadata_for_build_editable": ("metadata directory", None),
+    "build_wheel": ("wheel (.whl file)", (".whl",)),
+    "build_editable": ("wheel (.whl file)", (".whl",)),
+    "build_sdist": ("sdist (.tar.gz file)", (".tar.gz",)),
+}
+
+
+def _validate_hook_output(hook_name: str, output: Any, directory: str) -> str:
+    """Check that a hook output is inside ``directory`` and has the right type.
+
+    Symlinks and ``..`` components are resolved before the containment check,
+    so an alias which stays inside the permitted tree is accepted, while a path
+    which (directly or through a symlink) points outside is rejected.
+
+    Return the original output on success, preserving the hook methods'
+    established return type.
+    """
+    expected, suffixes = _OUTPUT_SPECS[hook_name]
+    abs_directory = os.path.abspath(directory)
+
+    def reject() -> InvalidHookOutput:
+        return InvalidHookOutput(hook_name, output, abs_directory, expected)
+
+    if not isinstance(output, str) or not output or "\x00" in output:
+        raise reject()
+
+    real_directory = os.path.realpath(abs_directory)
+    try:
+        candidate = os.path.realpath(os.path.join(real_directory, output))
+        common = os.path.commonpath([real_directory, candidate])
+    except (OSError, ValueError):
+        raise reject()
+
+    # The output must name something *inside* the directory, not the directory
+    # itself, and must stay under the resolved permitted tree.
+    if os.path.normcase(candidate) == os.path.normcase(real_directory):
+        raise reject()
+    if os.path.normcase(common) != os.path.normcase(real_directory):
+        raise reject()
+
+    if suffixes is None:
+        if not os.path.isdir(candidate):
+            raise reject()
+    else:
+        name = os.path.basename(candidate).lower()
+        if not os.path.isfile(candidate) or not name.endswith(suffixes):
+            raise reject()
+
+    return output
 
 
 def default_subprocess_runner(
@@ -146,6 +230,7 @@ class BuildBackendHookCaller:
         backend_path: Optional[Sequence[str]] = None,
         runner: Optional["SubprocessRunner"] = None,
         python_executable: Optional[str] = None,
+        validate_output: bool = False,
     ) -> None:
         """
         :param source_dir: The source directory to invoke the build backend for
@@ -154,6 +239,13 @@ class BuildBackendHookCaller:
         :param runner: The :ref:`subprocess runner <Subprocess Runners>` to use
         :param python_executable:
             The Python executable used to invoke the build backend
+        :param validate_output:
+            Whether to check hook results before returning them to the caller.
+            When enabled, the artifact hooks must return the name of an object
+            of the expected type inside the directory passed for that call;
+            otherwise :exc:`InvalidHookOutput` is raised and the result is not
+            returned.  This only checks paths in the frontend process; it does
+            not restrict what the backend process may do.
         """
         if runner is None:
             runner = default_subprocess_runner
@@ -167,6 +259,7 @@ class BuildBackendHookCaller:
         if not python_executable:
             python_executable = sys.executable
         self.python_executable = python_executable
+        self.validate_output = validate_output
 
     @contextmanager
     def subprocess_runner(self, runner: "SubprocessRunner") -> Iterator[None]:
@@ -241,13 +334,15 @@ class BuildBackendHookCaller:
             wheel via the ``build_wheel`` hook and the dist-info extracted from
             that will be returned.
         """
+        metadata_directory = abspath(metadata_directory)
         return self._call_hook(
             "prepare_metadata_for_build_wheel",
             {
-                "metadata_directory": abspath(metadata_directory),
+                "metadata_directory": metadata_directory,
                 "config_settings": config_settings,
                 "_allow_fallback": _allow_fallback,
             },
+            output_directory=metadata_directory,
         )
 
     def build_wheel(
@@ -273,13 +368,15 @@ class BuildBackendHookCaller:
         """
         if metadata_directory is not None:
             metadata_directory = abspath(metadata_directory)
+        wheel_directory = abspath(wheel_directory)
         return self._call_hook(
             "build_wheel",
             {
-                "wheel_directory": abspath(wheel_directory),
+                "wheel_directory": wheel_directory,
                 "config_settings": config_settings,
                 "metadata_directory": metadata_directory,
             },
+            output_directory=wheel_directory,
         )
 
     def get_requires_for_build_editable(
@@ -323,13 +420,15 @@ class BuildBackendHookCaller:
             wheel via the ``build_editable`` hook and the dist-info
             extracted from that will be returned.
         """
+        metadata_directory = abspath(metadata_directory)
         return self._call_hook(
             "prepare_metadata_for_build_editable",
             {
-                "metadata_directory": abspath(metadata_directory),
+                "metadata_directory": metadata_directory,
                 "config_settings": config_settings,
                 "_allow_fallback": _allow_fallback,
             },
+            output_directory=metadata_directory,
         )
 
     def build_editable(
@@ -356,13 +455,15 @@ class BuildBackendHookCaller:
         """
         if metadata_directory is not None:
             metadata_directory = abspath(metadata_directory)
+        wheel_directory = abspath(wheel_directory)
         return self._call_hook(
             "build_editable",
             {
-                "wheel_directory": abspath(wheel_directory),
+                "wheel_directory": wheel_directory,
                 "config_settings": config_settings,
                 "metadata_directory": metadata_directory,
             },
+            output_directory=wheel_directory,
         )
 
     def get_requires_for_build_sdist(
@@ -387,15 +488,22 @@ class BuildBackendHookCaller:
         :returns:
             The name of the newly created sdist within ``sdist_directory``.
         """
+        sdist_directory = abspath(sdist_directory)
         return self._call_hook(
             "build_sdist",
             {
-                "sdist_directory": abspath(sdist_directory),
+                "sdist_directory": sdist_directory,
                 "config_settings": config_settings,
             },
+            output_directory=sdist_directory,
         )
 
-    def _call_hook(self, hook_name: str, kwargs: Mapping[str, Any]) -> Any:
+    def _call_hook(
+        self,
+        hook_name: str,
+        kwargs: Mapping[str, Any],
+        output_directory: Optional[str] = None,
+    ) -> Any:
         extra_environ = {"_PYPROJECT_HOOKS_BUILD_BACKEND": self.build_backend}
 
         if self.backend_path:
@@ -436,4 +544,9 @@ class BuildBackendHookCaller:
                     filename=w["filename"],
                     lineno=w["lineno"],
                 )
-            return data["return_val"]
+            return_val = data["return_val"]
+            if self.validate_output and output_directory is not None:
+                return_val = _validate_hook_output(
+                    hook_name, return_val, output_directory
+                )
+            return return_val

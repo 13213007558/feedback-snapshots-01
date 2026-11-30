@@ -47,6 +47,33 @@ Since this codebase is currently Python 3.7-compatible, the type annotation for 
    def build(awesome_runner: "SubprocessRunner") -> None:
       ...
 
+Validating hook output
+----------------------
+
+By default the hook methods return the backend's value unchanged.  Frontends
+that need to check where an artifact came from can pass
+``validate_output=True`` to :class:`BuildBackendHookCaller`.  The artifact
+hooks are then checked in the frontend process, before their result is returned:
+
+* ``prepare_metadata_for_build_wheel`` and
+  ``prepare_metadata_for_build_editable`` must return the name of a directory
+  inside the ``metadata_directory`` passed for that call.
+* ``build_wheel`` and ``build_editable`` must return the name of a ``.whl``
+  file inside the ``wheel_directory`` passed for that call.
+* ``build_sdist`` must return the name of an sdist archive inside the
+  ``sdist_directory`` passed for that call.
+
+Symlinks and relative components are resolved before the check, so an alias
+which stays inside the permitted directory is accepted, while an absolute path,
+a ``..`` traversal or a symlink pointing elsewhere is rejected with
+:exc:`InvalidHookOutput`.  A value of the wrong kind for the hook (for example
+a wheel name returned by a metadata hook) is rejected too.  The successful
+return value is still the original string; only calls which opt in are checked.
+
+This is a check of the frontend's view of the artifact path only, not a sandbox
+for the backend process.  Backend permissions should be managed by the build
+platform independently.
+
 Exceptions
 ----------
 
@@ -55,3 +82,4 @@ Each exception has public attributes with the same name as their constructors.
 .. autoexception:: pyproject_hooks.BackendUnavailable
 .. autoexception:: pyproject_hooks.HookMissing
 .. autoexception:: pyproject_hooks.UnsupportedOperation
+.. autoexception:: pyproject_hooks.InvalidHookOutput
