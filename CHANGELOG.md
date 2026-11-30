@@ -9,6 +9,18 @@ Changes before 1.8.0 were originally published only on [GitHub Releases](https:/
 
 ## [Unreleased]
 
+### Added
+
+- An `extension_params` option for a strategy with more than one login
+  entry point. It takes a Hash, or a Proc called with the request env that
+  returns one, whose `:authorize_params` and `:token_params` are sent to
+  the provider and whose `:callback_params` are handed to the app in
+  `env["omniauth.callback_params"]`. An `:auth_token_params` value replaces
+  the strategy's for oauth2's access token options. The entry's effective
+  values are stored with its sign-in, so each callback uses only its own,
+  even when another entry or a later setup changes the strategy's options.
+  Leaving the option nil keeps the strategy's existing behavior.
+
 ### Changed
 
 - **Breaking:** `CallbackError#error_reason` is now only the provider's

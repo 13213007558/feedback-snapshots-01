@@ -395,7 +395,7 @@ end
 
 # Mutant runs a method's mutations against the specs that describe that
 # method, so list the methods these end-to-end specs exercise.
-FLOW_METHODS = %w[client request_phase authorize_params callback_sign_in_key token_params callback_phase csrf_detected? sign_in_data stored_sign_in stored_redirect_uri callback_url_without_query pkce_authorize_params pkce_token_params fetch_access_token build_access_token deep_symbolize options_for secure_compare].freeze
+FLOW_METHODS = %w[client request_phase authorize_params callback_sign_in_key token_params callback_phase csrf_detected? sign_in_data stored_sign_in stored_redirect_uri callback_url_without_query pkce_authorize_params pkce_token_params fetch_access_token build_access_token deep_symbolize options_for secure_compare authorize_params_for_entry auth_token_params_for_entry extension_params_for_sign_in resolve_extension_params stored_extension_params extension_params_for symbolize_params].freeze
 
 describe "OmniAuth::Strategies::OAuth2 request and callback", :mutant_expression => FLOW_METHODS.map { |name| "OmniAuth::Strategies::OAuth2##{name}" } do
   let(:strategy) do
@@ -575,6 +575,124 @@ describe "OmniAuth::Strategies::OAuth2 request and callback", :mutant_expression
       get "/auth/example/callback", {"state" => state, "error" => "access_denied"}, "rack.session" => session
       expect(last_request.env["omniauth.error.type"]).to eq(:access_denied)
       expect(session["omniauth.sign_ins"]).to eq({})
+    end
+  end
+
+  context "with extension params chosen per authorization entry" do
+    let(:strategy) do
+      Class.new(OmniAuth::Strategies::OAuth2) do
+        option :name, "example"
+        option :client_options, :site => "https://example.com"
+      end
+    end
+    let(:options) { {} }
+    let(:entry) { {:name => "A"} }
+    let(:entry_config) do
+      lambda do |_env|
+        {
+          :authorize_params => {:prompt => "consent", :login_hint => entry[:name]},
+          :token_params => {:resource => "api-#{entry[:name]}"},
+          :callback_params => {:entry => entry[:name], :role => "reader"},
+        }
+      end
+    end
+
+    before do
+      stub_token("access_token" => "token")
+      strategy.option :extension_params, entry_config
+    end
+
+    def start_entry(session, name)
+      entry[:name] = name
+      start_sign_in(session)
+    end
+
+    def finish_entry(session, state)
+      WebMock::RequestRegistry.instance.reset!
+      get "/auth/example/callback", {"code" => "code", "state" => state, "entry" => "request", "form_field" => "request"}, "rack.session" => session
+    end
+
+    def app_params
+      last_request.env["omniauth.callback_params"]
+    end
+
+    it "keeps each entry's params with its own sign-in when callbacks finish out of order" do
+      session = {}
+      a = start_entry(session, "A")
+      b = start_entry(session, "B")
+      expect(a.values_at("prompt", "login_hint")).to eq(%w[consent A])
+      expect(b.values_at("prompt", "login_hint")).to eq(%w[consent B])
+
+      # A's configuration changes after both authorize requests were sent.
+      entry[:name] = "A-changed"
+      finish_entry(session, b["state"])
+      expect(last_request.env["omniauth.error.type"]).to be_nil
+      expect(token_request_body).to include(%w[resource api-B])
+      expect(app_params).to eq(:entry => "B", :role => "reader")
+      expect(last_request.params.values_at("entry", "form_field")).to eq(%w[request request])
+      expect(token_request_body.assoc("entry")).to be_nil
+      expect(session["omniauth.sign_ins"].keys).to eq([a["state"]])
+
+      finish_entry(session, a["state"])
+      expect(last_request.env["omniauth.error.type"]).to be_nil
+      expect(token_request_body).to include(%w[resource api-A])
+      expect(app_params).to eq(:entry => "A", :role => "reader")
+      expect(session["omniauth.sign_ins"]).to eq({})
+    end
+
+    it "leaves another entry's sign-in alone when one callback is invalid or already consumed" do
+      session = {}
+      a = start_entry(session, "A")
+      b = start_entry(session, "B")
+
+      finish_entry(session, "wrong")
+      expect(last_request.env["omniauth.error.type"]).to eq(:csrf_detected)
+      expect(session["omniauth.sign_ins"].keys).to eq([a["state"], b["state"]])
+
+      finish_entry(session, b["state"])
+      expect(session["omniauth.sign_ins"].keys).to eq([a["state"]])
+
+      finish_entry(session, b["state"])
+      expect(last_request.env["omniauth.error.type"]).to eq(:csrf_detected)
+      expect(session["omniauth.sign_ins"].keys).to eq([a["state"]])
+    end
+
+    it "uses the request-time token and auth token options, not changes made before the callback" do
+      session = {}
+      a = start_entry(session, "A")
+      strategy.option :token_params, :resource => "changed"
+      strategy.option :auth_token_params, :mode => :query, :param_name => "changed"
+
+      finish_entry(session, a["state"])
+      expect(last_request.env["omniauth.error.type"]).to be_nil
+      expect(token_request_body).to include(%w[resource api-A])
+      expect(strategies.last.access_token.options).not_to include(:param_name => "changed")
+    end
+
+    it "sends no entry params when an entry selects none" do
+      strategy.option :extension_params, ->(_env) { {} }
+      session = {}
+      query = start_sign_in(session)
+      expect(query.keys).to contain_exactly("client_id", "response_type", "redirect_uri", "state")
+      expect(session.fetch("omniauth.sign_ins").fetch(query["state"]).keys).to eq(["extension_params"])
+      expect(session.fetch("omniauth.sign_ins").fetch(query["state"]).fetch("extension_params")).to eq({})
+      finish_entry(session, query["state"])
+      expect(last_request.env["omniauth.error.type"]).to be_nil
+      expect(app_params).to eq({})
+    end
+
+    it "reads extension params stored with string keys, as a serialized session may" do
+      session = {}
+      a = start_entry(session, "A")
+      sign_in = session.fetch("omniauth.sign_ins").fetch(a["state"])
+      sign_in["extension_params"] = {
+        "token_params" => {"resource" => "api-A"},
+        "callback_params" => {"entry" => "A"},
+      }
+
+      finish_entry(session, a["state"])
+      expect(token_request_body).to include(%w[resource api-A])
+      expect(app_params).to eq(:entry => "A")
     end
   end
 

@@ -4,11 +4,33 @@ module OmniAuth
   end
 
   module Strategies
+    # Per-authorization-entry extension params. Each sign-in remembers what
+    # its request phase chose; its callback reads only that record.
+    module ExtensionParams
+      # What an entry chose, by purpose, with symbols for keys. Nil when the
+      # strategy doesn't route its params per authorization entry.
+      def resolve_extension_params: () -> Hash[Symbol, Hash[Symbol, untyped]]?
+
+      # The extension params this sign-in's request phase stored, by purpose.
+      def stored_extension_params: () -> Hash[Symbol, Hash[Symbol, untyped]]?
+
+      def extension_params_for: (Hash[Symbol, Hash[Symbol, untyped]]? extension_params, Symbol purpose, ?Hash[Symbol, untyped]? fallback) -> Hash[Symbol, untyped]
+
+      def symbolize_params: (untyped params) -> Hash[Symbol, untyped]
+
+      def authorize_params_for_entry: () -> Hash[Symbol, untyped]
+
+      def auth_token_params_for_entry: () -> Hash[Symbol, untyped]
+
+      def extension_params_for_sign_in: () -> Hash[String, untyped]
+    end
+
     # An abstract OAuth 2.0 strategy. Provider strategies subclass it and
     # set client_options (site, authorize_url, and token_url) for their
     # provider.
     class OAuth2
       include Strategy
+      include ExtensionParams
       extend Strategy::ClassMethods
 
       # The options this strategy adds to OmniAuth's. Strategy::Options
@@ -24,6 +46,9 @@ module OmniAuth
         # The options copied into the token params, when set
         def token_options: () -> Array[Symbol | String]
         def auth_token_params: () -> Strategy::Options
+        # An entry point's extension params, by purpose: a Hash, or a Proc
+        # that takes the env and returns one
+        def extension_params: () -> untyped
         def provider_ignores_state: () -> bool
         def pkce: () -> bool
         # :code_challenge, a callable that takes the verifier, and

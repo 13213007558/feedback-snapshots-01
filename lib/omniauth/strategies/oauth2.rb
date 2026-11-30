@@ -6,6 +6,92 @@ require "timeout"      # for Timeout::Error
 
 module OmniAuth
   module Strategies
+    # Per-authorization-entry extension params, for a strategy with more
+    # than one login entry point. The request phase resolves an entry's
+    # :extension_params into the values it sends to the provider and the
+    # values it stores for the app, and each sign-in remembers its own. A
+    # callback reads only its sign-in's record, never the strategy's later
+    # options.
+    module ExtensionParams
+    protected
+
+      # The extension params this authorization entry sends to the
+      # provider's authorize endpoint.
+      def authorize_params_for_entry
+        @extension_params = resolve_extension_params
+        extension_params_for(@extension_params, :authorize_params)
+      end
+
+      # The auth token params this sign-in's entry chose, or the strategy's
+      # configured ones when the entry didn't choose any.
+      def auth_token_params_for_entry
+        extension_params = stored_extension_params
+        return options.auth_token_params unless extension_params
+
+        extension_params.fetch(:auth_token_params, {})
+      end
+
+      # What the request phase stored with this sign-in: the extension params
+      # it used for the provider's token and auth token options, and the ones
+      # it chose for the app, resolved at request time.
+      def extension_params_for_sign_in
+        data = {} #: Hash[String, untyped]
+        extension_params = @extension_params
+        token_params = deep_symbolize(options.token_params.merge(options_for("token"))).merge(extension_params_for(extension_params, :token_params))
+        data["token_params"] = token_params unless token_params.empty?
+        auth_token_params = extension_params_for(extension_params, :auth_token_params, options.auth_token_params)
+        data["auth_token_params"] = deep_symbolize(auth_token_params) unless auth_token_params.empty?
+        callback_params = extension_params_for(extension_params, :callback_params)
+        data["callback_params"] = callback_params unless callback_params.empty?
+        data
+      end
+
+      # What an authorization entry chose, by purpose, with symbols for
+      # keys. The request phase calls this once, before it stores the
+      # sign-in, so a Proc is called once per authorization.
+      def resolve_extension_params
+        chosen = options.extension_params
+        chosen = chosen.call(env) if chosen.respond_to?(:call)
+        return unless chosen.is_a?(Hash)
+
+        extension_params = {} #: Hash[Symbol, Hash[Symbol, untyped]]
+        chosen.each do |purpose, params|
+          purpose = purpose.to_sym
+          next unless [:authorize_params, :token_params, :auth_token_params, :callback_params].include?(purpose)
+
+          extension_params[purpose] = symbolize_params(params)
+        end
+        extension_params
+      end
+
+      # The extension params this sign-in's request phase stored, by
+      # purpose. Nil for a strategy that doesn't route its params per
+      # authorization entry, so its callback keeps using its current options.
+      def stored_extension_params
+        return unless env && (sign_in = stored_sign_in)
+
+        stored = sign_in["extension_params"] || sign_in[:extension_params]
+        stored.is_a?(Hash) ? symbolize_params(stored) : nil
+      end
+
+      def extension_params_for(extension_params, purpose, fallback = nil)
+        return (fallback || {}) unless extension_params.is_a?(Hash)
+
+        params = extension_params[purpose]
+        params.is_a?(Hash) ? params : (fallback || {})
+      end
+
+      def symbolize_params(params)
+        return {} unless params.is_a?(Hash)
+
+        hash = {} #: Hash[Symbol, untyped]
+        params.each do |key, value|
+          hash[key.to_sym] = value.is_a?(Hash) ? symbolize_params(value) : value
+        end
+        hash
+      end
+    end
+
     # Authentication strategy for connecting with APIs constructed using
     # the [OAuth 2.0 Specification](http://tools.ietf.org/html/draft-ietf-oauth-v2-10).
     # You must generally register your application with the provider and
@@ -13,6 +99,7 @@ module OmniAuth
     # OAuth 2.0.
     class OAuth2
       include OmniAuth::Strategy
+      include ExtensionParams
 
       def self.inherited(subclass)
         Strategy.included(subclass)
@@ -28,6 +115,19 @@ module OmniAuth
       option :token_params, {}
       option :token_options, []
       option :auth_token_params, {}
+      # An authorization entry point's extension params, by purpose. A Hash,
+      # or a Proc called with the request env that returns one, with any of:
+      # :authorize_params, which the provider gets in the authorize request;
+      # :token_params, which it gets in the token request; and
+      # :callback_params, which the app gets in the callback's
+      # env["omniauth.callback_params"]. An :auth_token_params value replaces
+      # the strategy's for oauth2's access token options.
+      #
+      # Only the entry's selected values are remembered with its sign-in, so
+      # each callback uses its own, even when another entry or a later setup
+      # changes the strategy's options. Leaving this nil keeps the strategy's
+      # existing behavior.
+      option :extension_params, nil
       option :provider_ignores_state, false
       option :pkce, false
       option :pkce_options, {
@@ -72,6 +172,7 @@ module OmniAuth
 
         params = options.authorize_params
                         .merge(options_for("authorize"))
+                        .merge(authorize_params_for_entry)
                         .merge(pkce_authorize_params)
 
         state = params.fetch(:state)
@@ -93,7 +194,12 @@ module OmniAuth
       end
 
       def token_params
-        options.token_params.merge(options_for("token")).merge(pkce_token_params)
+        extension_params = stored_extension_params
+        return extension_params.fetch(:token_params, {}).merge(pkce_token_params) if extension_params
+
+        options.token_params
+               .merge(options_for("token"))
+               .merge(pkce_token_params)
       end
 
       def callback_phase
@@ -104,6 +210,8 @@ module OmniAuth
           fail!(error, CallbackError.new(request.params["error"], request.params["error_description"], request.params["error_uri"], :error_reason => request.params["error_reason"]))
         else
           self.access_token = fetch_access_token
+          extension_params = stored_extension_params
+          env["omniauth.callback_params"] = extension_params_for(extension_params, :callback_params) if extension_params
           super
         end
       rescue ::OAuth2::Error, CallbackError => e
@@ -132,6 +240,7 @@ module OmniAuth
         data = {} #: sign_in
         data["redirect_uri"] = redirect_uri unless redirect_uri.eql?(callback_url_without_query)
         data["pkce_verifier"] = @pkce_verifier if options.pkce
+        data["extension_params"] = extension_params_for_sign_in if @extension_params
         data
       end
 
@@ -189,7 +298,7 @@ module OmniAuth
 
       def build_access_token
         verifier = request.params["code"]
-        client.auth_code.get_token(verifier, {:redirect_uri => stored_redirect_uri}.merge(token_params.to_hash(:symbolize_keys => true)), deep_symbolize(options.auth_token_params))
+        client.auth_code.get_token(verifier, {:redirect_uri => stored_redirect_uri}.merge(deep_symbolize(token_params)), deep_symbolize(auth_token_params_for_entry))
       end
 
       def deep_symbolize(options)
