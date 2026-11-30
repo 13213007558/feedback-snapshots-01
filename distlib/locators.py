@@ -35,6 +35,14 @@ CHARSET = re.compile(r';\s*charset\s*=\s*(.*)\s*$', re.I)
 HTML_CONTENT_TYPE = re.compile('text/html|application/x(ht)?ml')
 DEFAULT_INDEX = 'https://pypi.org/pypi'
 
+# Verification statuses reported by VerifyingAggregatorLocator. An artifact is
+# "consistent" once enough independent mirrors report the same digest, in
+# "conflict" when independently-reported builds disagree, and "insufficient"
+# when there aren't enough independent mirrors to confirm anything.
+VERIFICATION_CONSISTENT = 'consistent'
+VERIFICATION_CONFLICT = 'conflict'
+VERIFICATION_INSUFFICIENT = 'insufficient'
+
 
 def get_all_distribution_names(url=None):
     """
@@ -99,16 +107,25 @@ class Locator(object):
 
     downloadable_extensions = source_extensions + ('.whl', )
 
-    def __init__(self, scheme='default'):
+    def __init__(self, scheme='default', mirror_id=None):
         """
         Initialise an instance.
         :param scheme: Because locators look for most recent versions, they
                        need to know the version scheme to use. This specifies
                        the current PEP-recommended scheme - use ``'legacy'``
                        if you need to support existing distributions on PyPI.
+        :param mirror_id: An identifier of the registered mirror this locator
+                          draws its evidence from. Two locators configured
+                          with the same ``mirror_id`` are treated as the same
+                          independent mirror (for example, two locators for the
+                          same mirror). If not specified, the locator instance
+                          itself is treated as an independent mirror.
         """
         self._cache = {}
         self.scheme = scheme
+        # The identity of the mirror providing this locator's evidence. A
+        # value of None means the locator is its own (unnamed) mirror.
+        self.mirror_id = mirror_id if mirror_id is not None else id(self)
         # Because of bugs in some of the handlers on some of the platforms,
         # we use our own opener rather than just using urlopen.
         self.opener = build_opener(RedirectHandler())
@@ -1056,6 +1073,10 @@ class AggregatingLocator(Locator):
                     else:
                         found = False
                         for k in d:
+                            # Skip the non-version metadata keys; they are not
+                            # versions and may not be parseable as such.
+                            if k in ('urls', 'digests'):
+                                continue
                             if self.matcher.match(k):
                                 found = True
                                 break
@@ -1075,6 +1096,177 @@ class AggregatingLocator(Locator):
             except NotImplementedError:
                 pass
         return result
+
+
+class VerifyingAggregatorLocator(AggregatingLocator):
+    """
+    This locator aggregates evidence from other locators and only treats an
+    artifact as available when its digest is corroborated by a required number
+    of independent, registered mirrors.
+
+    It addresses two realities of mirrored indexes. The same project name and
+    version can refer to genuinely different builds, which therefore have
+    different digests. Also, a single mirror may be configured behind more
+    than one locator. Every locator is attributed to a mirror through its
+    :attr:`~Locator.mirror_id`; locators sharing a ``mirror_id`` count as one
+    independent mirror, so two locators for the same mirror can never confirm
+    an artifact on their own.
+
+    For each artifact (identified by a reported digest) a verification report
+    gives one of three conclusions:
+
+    * :data:`VERIFICATION_CONSISTENT` -- at least :attr:`required_mirrors`
+      independent mirrors report the same digest;
+    * :data:`VERIFICATION_CONFLICT` -- another independent mirror reports a
+      different digest for the same version;
+    * :data:`VERIFICATION_INSUFFICIENT` -- there are not enough independent
+      mirrors reporting the digest to confirm or contradict it.
+
+    Only consistent artifacts are exposed through :meth:`get_project` and
+    :meth:`locate`; the existing version-selection logic in
+    :meth:`Locator.locate` then chooses among confirmed candidates.
+    """
+
+    #: The number of independent mirrors which must report the same digest
+    #: before an artifact is treated as confirmed.
+    required_mirrors = 2
+
+    def __init__(self, *locators, **kwargs):
+        super(VerifyingAggregatorLocator, self).__init__(*locators, **kwargs)
+        # The most recent verification report per project name. This is an
+        # audit trail of the current evidence, never a source of proof.
+        self._verification_cache = {}
+
+    def clear_cache(self):
+        super(VerifyingAggregatorLocator, self).clear_cache()
+        self._verification_cache.clear()
+
+    def _collect_evidence(self, name):
+        """
+        Ask every locator for the project and flatten its download information
+        into evidence records, each attributing a URL and its reported digest
+        to the mirror behind the locator.
+        """
+        evidence = []
+        for locator in self.locators:
+            project = locator.get_project(name)
+            digests = project.get('digests', {})
+            for version, urls in project.get('urls', {}).items():
+                for url in urls:
+                    evidence.append({
+                        'mirror_id': locator.mirror_id,
+                        'locator': locator,
+                        'version': version,
+                        'url': url,
+                        'digest': digests.get(url),
+                    })
+        return evidence
+
+    def _verify(self, name):
+        """
+        Recompute the verification report and the confirmed project data from
+        the current evidence of every locator.
+        """
+        evidence = self._collect_evidence(name)
+        by_version = {}
+        for item in evidence:
+            by_version.setdefault(item['version'], []).append(item)
+        report = {'project': name, 'versions': {}}
+        result = {'urls': {}, 'digests': {}}
+        for version, items in sorted(by_version.items(), key=lambda t: t[0]):
+            groups = {}
+            unverified = []
+            for item in items:
+                if item['digest'] is None:
+                    # A URL with no digest cannot corroborate any artifact.
+                    unverified.append(item)
+                    continue
+                group = groups.setdefault(item['digest'], {'mirrors': set(), 'urls': set(), 'evidence': []})
+                group['mirrors'].add(item['mirror_id'])
+                group['urls'].add(item['url'])
+                group['evidence'].append(item)
+            artifacts = []
+            for digest, group in groups.items():
+                artifacts.append({
+                    'digest': digest,
+                    'mirrors': sorted(group['mirrors'], key=str),
+                    'urls': sorted(group['urls']),
+                    'evidence': group['evidence'],
+                    'status': (VERIFICATION_CONSISTENT
+                               if len(group['mirrors']) >= self.required_mirrors
+                               else VERIFICATION_INSUFFICIENT),
+                })
+            consistent = [a for a in artifacts if a['status'] == VERIFICATION_CONSISTENT]
+            # Under-supported builds are conflicts as soon as independently
+            # reported builds disagree for the same version.
+            if len(groups) > 1:
+                for artifact in artifacts:
+                    if artifact['status'] == VERIFICATION_INSUFFICIENT:
+                        artifact['status'] = VERIFICATION_CONFLICT
+            if consistent:
+                status = VERIFICATION_CONSISTENT
+                chosen = max(consistent, key=lambda a: (len(a['mirrors']), '%s:%s' % a['digest']))
+            elif artifacts:
+                status = VERIFICATION_CONFLICT if len(groups) > 1 else VERIFICATION_INSUFFICIENT
+                chosen = None
+            else:
+                status = VERIFICATION_INSUFFICIENT
+                chosen = None
+            report['versions'][version] = {
+                'status': status,
+                'artifacts': sorted(artifacts, key=lambda a: '%s:%s' % a['digest']),
+                'unverified': unverified,
+                'confirmed': chosen,
+            }
+            if chosen is None:
+                continue
+            dist = make_dist(name, version, scheme=self.scheme)
+            source_url = None
+            for url in chosen['urls']:
+                source_url = self.prefer_url(source_url, url)
+            dist.metadata.source_url = source_url
+            dist.digest = chosen['digest']
+            dist.locator = chosen['evidence'][0]['locator']
+            dist.download_urls = set(chosen['urls'])
+            dist.digests = dict((url, chosen['digest']) for url in chosen['urls'])
+            result[version] = dist
+            result['urls'][version] = set(chosen['urls'])
+            for url in chosen['urls']:
+                result['digests'][url] = chosen['digest']
+        return result, report
+
+    def _rebuild(self, name):
+        """
+        Recompute the verdict from current locator evidence and refresh the
+        caches with it.
+
+        The caches only mirror the latest evidence; they are never consulted as
+        proof. Because verification is recomputed on every call, a report that
+        a mirror has withdrawn cannot keep an artifact confirmed, even though
+        the previous (unconfirmed or confirmed) result remains cached for
+        inspection until it is replaced.
+        """
+        result, report = self._verify(name)
+        self._cache[name] = result
+        self._verification_cache[name] = report
+        return result, report
+
+    def get_project(self, name):
+        result, _ = self._rebuild(name)
+        return result
+
+    def get_verification_report(self, name):
+        """
+        Return a report describing the verification status of every version
+        reported for a project.
+
+        The report allows every piece of evidence to be reviewed against the
+        independent mirror which provided it: each artifact lists its digest,
+        the mirror identities and URLs involved, the individual evidence
+        records and the resulting status.
+        """
+        _, report = self._rebuild(name)
+        return report
 
 
 # We use a legacy scheme simply because most of the dists on PyPI use legacy

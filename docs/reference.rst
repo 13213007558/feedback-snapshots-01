@@ -761,6 +761,13 @@ Classes
 
       :param scheme: The version scheme to use.
       :type scheme: str
+      :param mirror_id: The identity of the registered mirror providing this
+                        locator's evidence. Locators sharing a ``mirror_id``
+                        are treated as one independent mirror by
+                        :class:`VerifyingAggregatorLocator`. If unset, the
+                        locator instance itself is treated as an independent
+                        mirror.
+      :type mirror_id: str
 
    .. method:: _get_project(name)
 
@@ -940,6 +947,50 @@ Classes
                     passed in.
 
       :type merge: bool
+
+.. class:: VerifyingAggregatorLocator(AggregatingLocator)
+
+   This locator aggregates evidence from other locators and only exposes an
+   artifact when its digest is reported by a required number of independent,
+   registered mirrors. It is useful for release pipelines where a patch
+   artifact must, for example, be corroborated by two independent mirrors
+   before it takes effect.
+
+   Each locator is attributed to a mirror through its ``mirror_id``. Locators
+   configured with the same ``mirror_id`` represent the same mirror and count
+   as a single independent source, so one mirror exposed through two locators
+   cannot confirm an artifact by itself. Locators without an explicit
+   ``mirror_id`` are each treated as their own independent mirror.
+
+   For every reported version, each distinct digest is an artifact with one of
+   these statuses:
+
+   * ``'consistent'`` -- at least :attr:`required_mirrors` independent mirrors
+     report the digest;
+   * ``'conflict'`` -- another independent mirror reports a different digest
+     for the same version;
+   * ``'insufficient'`` -- there are not enough independent mirrors reporting
+     the digest to confirm or contradict it.
+
+   Only consistent artifacts appear in the results of
+   :meth:`~distlib.locators.Locator.get_project` and
+   :meth:`~distlib.locators.Locator.locate`; the normal version-selection
+   logic then chooses among the confirmed candidates. Verification is
+   recomputed from the locators' current evidence on every call, so a
+   withdrawn report immediately invalidates a previously confirmed artifact
+   and a cached result is never used as proof.
+
+   .. attribute:: required_mirrors
+
+      The number of independent mirrors which must report the same digest
+      before an artifact is confirmed. This defaults to ``2``.
+
+   .. method:: get_verification_report(name)
+
+      Return a report for a project. For each version, the report lists every
+      artifact with its digest, the independent mirrors and URLs supporting
+      it, the individual evidence records and its status, so that every piece
+      of evidence can be reviewed against the mirror which provided it.
 
 .. class:: DependencyFinder
 

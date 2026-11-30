@@ -11,6 +11,21 @@ Released: Not yet.
     - Add ``text_open()``, used instead of ``codecs.open()``, which is deprecated
       in Python 3.14.
 
+- locators
+
+    - Add ``VerifyingAggregatorLocator``, which only treats an artifact as
+      available when a required number of independent registered mirrors
+      report the same digest. Each locator can now identify its mirror via a
+      ``mirror_id``, so locators for the same mirror count as a single
+      independent source. The verification report distinguishes consistent,
+      conflicting and insufficiently-evidenced artifacts, records the URLs and
+      digests of every piece of evidence, and is always recomputed from the
+      locators' current evidence so that a withdrawn report cannot be kept
+      alive by the cache.
+
+    - Skip the non-version ``urls`` and ``digests`` keys when matching
+      aggregated project results against a requirement.
+
 - resources
 
     - Skip resource children that no longer exist during iteration.

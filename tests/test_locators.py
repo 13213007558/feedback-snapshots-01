@@ -22,9 +22,11 @@ from support import DistlibTestCase
 from distlib import DistlibException
 from distlib.compat import url2pathname, urlparse
 from distlib.database import (Distribution, DistributionPath, make_graph, make_dist)
-from distlib.locators import (SimpleScrapingLocator, PyPIRPCLocator, PyPIJSONLocator, DirectoryLocator, DistPathLocator,
-                              AggregatingLocator, JSONLocator, DependencyFinder, locate, get_all_distribution_names,
-                              default_locator)
+from distlib.util import normalize_name
+from distlib.locators import (Locator, SimpleScrapingLocator, PyPIRPCLocator, PyPIJSONLocator, DirectoryLocator,
+                              DistPathLocator, AggregatingLocator, VerifyingAggregatorLocator, JSONLocator,
+                              DependencyFinder, locate, get_all_distribution_names, default_locator,
+                              VERIFICATION_CONSISTENT, VERIFICATION_CONFLICT, VERIFICATION_INSUFFICIENT)
 
 HERE = os.path.abspath(os.path.dirname(__file__))
 
@@ -591,6 +593,149 @@ class LocatorTestCase(DistlibTestCase):
             decoder = locator.decoders[encoding]
             actual = decoder(data)
             self.assertEqual(actual, payload)
+
+
+class InMemoryLocator(Locator):
+    """
+    A locator which serves an in-memory index without any I/O.
+
+    The index maps normalized project names to ``{version: [(url, digest)]}``
+    entries, where a digest is a 2-tuple (algorithm, hex digest) or None.
+    """
+
+    def __init__(self, index, **kwargs):
+        super(InMemoryLocator, self).__init__(**kwargs)
+        self.index = index
+
+    def get_distribution_names(self):
+        return set(self.index)
+
+    def _get_project(self, name):
+        result = {'urls': {}, 'digests': {}}
+        files = self.index.get(normalize_name(name), {})
+        for version, entries in files.items():
+            dist = make_dist(name, version, scheme=self.scheme)
+            dist.locator = self
+            for url, digest in entries:
+                result['urls'].setdefault(version, set()).add(url)
+                result['digests'][url] = digest
+                if dist.metadata.source_url is None:
+                    dist.metadata.source_url = url
+                    dist.digest = digest
+            result[version] = dist
+        return result
+
+
+class VerifyingAggregatorTestCase(DistlibTestCase):
+
+    def _make_locators(self):
+        # Two locators represent the same registered mirror (mirror-a) and
+        # must not count as two independent mirrors. The third is a different,
+        # independent mirror.
+        digest_a = ('sha256', 'a' * 64)
+        digest_b = ('sha256', 'b' * 64)
+        filename = 'foo-1.0.tar.gz'
+        loc_a1 = InMemoryLocator({'foo': {'1.0': [('https://mirror-a.example/1/%s' % filename, digest_a)]}},
+                                 mirror_id='mirror-a')
+        loc_a2 = InMemoryLocator({'foo': {'1.0': [('https://mirror-a.example/2/%s' % filename, digest_a)]}},
+                                 mirror_id='mirror-a')
+        loc_b = InMemoryLocator({'foo': {'1.0': [('https://mirror-b.example/%s' % filename, digest_b)]}},
+                                mirror_id='mirror-b')
+        return loc_a1, loc_a2, loc_b, digest_a, digest_b
+
+    def test_verification_lifecycle(self):
+        loc_a1, loc_a2, loc_b, digest_a, digest_b = self._make_locators()
+        locator = VerifyingAggregatorLocator(loc_a1, loc_a2, loc_b)
+
+        # Phase 1: mirror-b serves a different build of the same name/version.
+        # The two mirror-a locators are only one independent mirror, so nothing
+        # is confirmed and the unconfirmed result is held in the cache.
+        self.assertIsNone(locator.locate('foo (==1.0)'))
+        cached = locator._cache['foo']
+        self.assertNotIn('1.0', cached)
+        report = locator.get_verification_report('foo')
+        entry = report['versions']['1.0']
+        self.assertEqual(entry['status'], VERIFICATION_CONFLICT)
+        digests = set(a['digest'] for a in entry['artifacts'])
+        self.assertEqual(digests, set([digest_a, digest_b]))
+        # Each piece of evidence can be traced back to an independent mirror,
+        # including the two locators attributed to the same mirror.
+        by_digest = dict((a['digest'], a) for a in entry['artifacts'])
+        self.assertEqual(by_digest[digest_a]['mirrors'], ['mirror-a'])
+        self.assertEqual(by_digest[digest_b]['mirrors'], ['mirror-b'])
+        sources = set(e['mirror_id'] for e in by_digest[digest_a]['evidence'])
+        self.assertEqual(sources, set(['mirror-a']))
+        self.assertEqual(len(by_digest[digest_a]['evidence']), 2)
+        self.assertEqual(by_digest[digest_b]['evidence'][0]['mirror_id'], 'mirror-b')
+
+        # Phase 2: the independent mirror now reports the same content. Drop
+        # only the locator caches; the aggregator still holds its stale,
+        # unconfirmed cache, which must not be used as proof.
+        loc_b.index['foo']['1.0'] = [('https://mirror-b.example/foo-1.0.tar.gz', digest_a)]
+        for child in (loc_a1, loc_a2, loc_b):
+            child.clear_cache()
+        dist = locator.locate('foo (==1.0)')
+        self.assertIsNotNone(dist)
+        self.assertEqual(dist.name, 'foo')
+        self.assertEqual(dist.version, '1.0')
+        self.assertEqual(dist.digest, digest_a)
+        expected_urls = set([
+            'https://mirror-a.example/1/foo-1.0.tar.gz',
+            'https://mirror-a.example/2/foo-1.0.tar.gz',
+            'https://mirror-b.example/foo-1.0.tar.gz',
+        ])
+        self.assertEqual(dist.download_urls, expected_urls)
+        self.assertIn(dist.source_url, expected_urls)
+        self.assertEqual(set(dist.digests), expected_urls)
+        self.assertTrue(all(v == digest_a for v in dist.digests.values()))
+        report = locator.get_verification_report('foo')
+        entry = report['versions']['1.0']
+        self.assertEqual(entry['status'], VERIFICATION_CONSISTENT)
+        confirmed = entry['confirmed']
+        self.assertEqual(confirmed['digest'], digest_a)
+        self.assertEqual(sorted(confirmed['mirrors']), ['mirror-a', 'mirror-b'])
+        self.assertEqual(set(confirmed['urls']), expected_urls)
+
+        # Phase 3: mirror-b withdraws its report. With only mirror-a left,
+        # even though it is configured behind two locators, the artifact no
+        # longer has two independent mirrors and goes back to pending. The
+        # aggregator's stale confirmed cache cannot stand in for the withdrawn
+        # mirror's proof.
+        loc_b.index = {}
+        for child in (loc_a1, loc_a2, loc_b):
+            child.clear_cache()
+        self.assertIsNone(locator.locate('foo (==1.0)'))
+        report = locator.get_verification_report('foo')
+        entry = report['versions']['1.0']
+        self.assertEqual(entry['status'], VERIFICATION_INSUFFICIENT)
+        artifact = entry['artifacts'][0]
+        self.assertEqual(artifact['digest'], digest_a)
+        self.assertEqual(artifact['mirrors'], ['mirror-a'])
+        self.assertEqual(artifact['status'], VERIFICATION_INSUFFICIENT)
+        self.assertIsNone(entry['confirmed'])
+
+    def test_single_mirror_cannot_confirm(self):
+        # Even three locators never confirm anything if they all draw from the
+        # same registered mirror.
+        digest = ('sha256', 'deadbeef')
+        locs = [InMemoryLocator({'foo': {'1.0': [('https://m.example/%d/foo-1.0.tar.gz' % i, digest)]}},
+                                mirror_id='only-mirror') for i in range(3)]
+        locator = VerifyingAggregatorLocator(*locs)
+        self.assertIsNone(locator.locate('foo'))
+        report = locator.get_verification_report('foo')
+        entry = report['versions']['1.0']
+        self.assertEqual(entry['status'], VERIFICATION_INSUFFICIENT)
+        self.assertEqual(entry['artifacts'][0]['mirrors'], ['only-mirror'])
+
+    def test_plain_aggregation_unchanged(self):
+        # A locator without verification configured keeps the old
+        # first-successful-locator ordering, including on conflicting builds.
+        loc_a1, loc_a2, loc_b, digest_a, digest_b = self._make_locators()
+        locator = AggregatingLocator(loc_a1, loc_a2, loc_b)
+        dist = locator.locate('foo (==1.0)')
+        self.assertIsNotNone(dist)
+        self.assertEqual(dist.digest, digest_a)
+        self.assertEqual(dist.source_url, 'https://mirror-a.example/1/foo-1.0.tar.gz')
 
 
 if __name__ == '__main__':  # pragma: no cover
