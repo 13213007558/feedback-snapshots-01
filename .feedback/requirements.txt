@@ -1,0 +1,8 @@
+aiosqlite==0.22.1
+iniconfig==2.3.1
+packaging==26.4
+pluggy==1.7.0
+pygments==2.21.0
+pytest==8.4.2
+sqlalchemy==2.1.9
+typing-extensions==4.16.0
