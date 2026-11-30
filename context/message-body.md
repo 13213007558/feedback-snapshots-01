@@ -309,6 +309,35 @@ ensure
 end
 ```
 
+### Delivery Receipts
+
+{ruby Protocol::HTTP::Body::Digestable} and {ruby Protocol::HTTP::Body::Completable} can publish a {ruby Protocol::HTTP::Body::Receipt} describing how a body finished. This is useful when forwarding a download and you only want to publish a digest once you can prove the content was delivered completely.
+
+``` ruby
+require "protocol/http/body/digestable"
+
+body = Protocol::HTTP::Body::Digestable.new(source)
+
+body.subscribe do |receipt|
+	if receipt.complete?
+		puts "Delivered #{receipt.bytes} bytes with digest #{receipt.digest}"
+	else
+		puts "Delivery did not complete: #{receipt.status}"
+	end
+end
+```
+
+A receipt is published exactly once, when the body is closed. Its status is one of:
+
+  - `:complete` - The body was read to the end, the stream terminated normally, and the declared length (if known) was delivered. Only this status carries a digest.
+  - `:abandoned` - The consumer closed the body before reaching the end.
+  - `:failed` - Reading the source raised an error, or the body was closed with an error.
+  - `:mismatch` - The body ended normally, but the number of bytes delivered did not match the declared length.
+
+The two decorators can be stacked in either order. Each layer publishes its own receipt, and the digest is only available from the layer which computes it.
+
+Subscribing after the body has already finished invokes the subscriber immediately with the published receipt. Closing a body more than once still forwards each close to the source, but the receipt is only published once. Errors raised by a receipt subscriber are recorded on the body (see {ruby Protocol::HTTP::Body::Receiptable#callback_error}) and never change the original close error or prevent the source from being closed.
+
 ## Advanced Usage
 
 ### Rewindable Bodies

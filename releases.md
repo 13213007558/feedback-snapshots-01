@@ -1,5 +1,11 @@
 # Releases
 
+## Unreleased
+
+  - Add `Protocol::HTTP::Body::Receipt` and `Protocol::HTTP::Body::Receiptable`, which publish a terminal delivery receipt exactly once when a body is closed.
+  - `Protocol::HTTP::Body::Digestable` and `Protocol::HTTP::Body::Completable` now only report a successful completion when the body was read to the end and the stream terminated normally. Early consumer close, source read failure, and a declared length mismatch produce distinct receipt statuses, and only a complete receipt includes a digest.
+  - Receipt subscriber and callback errors are recorded without changing the original close error or preventing the source from being closed.
+
 ## v0.72.0
 
   - Clarified body stream lifecycle and ownership, including the directional semantics of `Protocol::HTTP::Body::Stream#close_read`, `#close_write`, and `#close`, how premature input closure affects the associated HTTP exchange, and ownership of streams passed to `Streamable#call`.

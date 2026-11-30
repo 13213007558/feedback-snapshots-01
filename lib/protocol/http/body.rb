@@ -6,6 +6,7 @@
 require_relative "body/readable"
 require_relative "body/writable"
 require_relative "body/wrapper"
+require_relative "body/receipt"
 
 module Protocol
 	module HTTP
