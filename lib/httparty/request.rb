@@ -59,7 +59,7 @@ module HTTParty
     end
 
     attr_accessor :http_method, :options, :last_response, :redirect, :last_uri
-    attr_reader :path
+    attr_reader :path, :multipart_manifest
 
     def initialize(http_method, path, o = {})
       @changed_hosts = false
@@ -255,8 +255,10 @@ module HTTParty
         body = Body.new(
           options[:body],
           query_string_normalizer: query_string_normalizer,
-          force_multipart: options[:multipart]
+          force_multipart: options[:multipart],
+          multipart_manifest: options[:multipart_manifest]
         )
+        @multipart_manifest = body.multipart_manifest
 
         if body.multipart?
           content_type = "multipart/form-data; boundary=#{body.boundary}"
@@ -268,7 +270,13 @@ module HTTParty
         if body.streaming? && options[:stream_body] == true
           stream = body.to_stream
           @raw_request.body_stream = stream
-          @raw_request['Content-Length'] = stream.size.to_s
+          if (stream_size = stream.size)
+            @raw_request['Content-Length'] = stream_size.to_s
+          else
+            # Non-rewindable streams of unknown length cannot be measured
+            # without consuming them, so fall back to chunked encoding.
+            @raw_request['Transfer-Encoding'] = 'chunked'
+          end
         else
           @raw_request.body = body.call
         end

@@ -59,6 +59,43 @@ HTTParty.post('http://example.com/upload',
 
 **Note:** Some servers may not handle streaming uploads correctly. If you encounter issues (e.g., 400 errors), try without the `stream_body` option.
 
+### Multipart Manifest
+
+When an external support system needs a publicly shareable record of what was
+uploaded, enable the multipart manifest. It records the multipart parts
+actually encoded for the request — one entry per part, so repeated field
+names show up as distinct entries — without retaining field names, field
+values, file names, paths, or the underlying stream objects. Files are
+described only by their content type:
+
+```ruby
+response = HTTParty.post('http://example.com/upload',
+  body: {
+    name: 'Foo Bar',
+    avatar: File.open('/path/to/avatar.jpg')
+  },
+  multipart_manifest: true
+)
+
+manifest = response.request.multipart_manifest
+manifest.complete? # => true
+manifest.to_h
+# => { complete: true,
+#      parts: [
+#        { index: 0, kind: :field, content_type: nil, bytes: 7, state: :sent },
+#        { index: 1, kind: :file, content_type: "image/jpeg", bytes: 12345, state: :sent }
+#      ] }
+```
+
+The same manifest is produced for normal (in-memory) and streaming
+(`stream_body: true`) uploads. If a file stream fails to read midway through
+a streaming upload, the entry for that part is marked `:failed` and the
+remaining parts stay `:pending`, so `manifest.unsent_entries` tells you
+exactly which parts were not sent.
+
+The manifest is disabled by default; existing calls need no extra
+configuration and nothing is recorded.
+
 ## Working with SSL
 
 You can use this guide to work with SSL certificates.

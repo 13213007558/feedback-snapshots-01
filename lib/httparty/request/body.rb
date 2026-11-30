@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative 'multipart_boundary'
+require_relative 'multipart_manifest'
 require_relative 'streaming_multipart_body'
 
 module HTTParty
@@ -9,10 +10,11 @@ module HTTParty
       NEWLINE = "\r\n"
       private_constant :NEWLINE
 
-      def initialize(params, query_string_normalizer: nil, force_multipart: false)
+      def initialize(params, query_string_normalizer: nil, force_multipart: false, multipart_manifest: false)
         @params = params
         @query_string_normalizer = query_string_normalizer
         @force_multipart = force_multipart
+        @multipart_manifest_enabled = multipart_manifest
       end
 
       def call
@@ -37,7 +39,14 @@ module HTTParty
 
       def to_stream
         return nil unless streaming?
-        StreamingMultipartBody.new(prepared_parts, boundary)
+        StreamingMultipartBody.new(prepared_parts, boundary, manifest: multipart_manifest)
+      end
+
+      # Redacted record of the encoded multipart parts, or nil when the
+      # manifest is disabled (the default) or the body is not multipart.
+      def multipart_manifest
+        return nil unless @multipart_manifest_enabled && multipart?
+        @multipart_manifest ||= MultipartManifest.build(prepared_parts) { |value| content_type(value) }
       end
 
       def prepared_parts
@@ -59,20 +68,30 @@ module HTTParty
       def generate_multipart
         normalized_params = params.to_hash.flat_map { |key, value| HashConversions.normalize_keys(key, value) }
 
-        multipart = normalized_params.inject(''.b) do |memo, (key, value)|
-          memo << "--#{boundary}#{NEWLINE}".b
-          memo << %(Content-Disposition: form-data; name="#{key}").b
+        multipart = ''.b
+        normalized_params.each_with_index do |(key, value), index|
+          multipart << "--#{boundary}#{NEWLINE}".b
+          multipart << %(Content-Disposition: form-data; name="#{key}").b
           # value.path is used to support ActionDispatch::Http::UploadedFile
           # https://github.com/jnunemaker/httparty/pull/585
-          memo << %(; filename="#{file_name(value).gsub(/["\r\n]/, MULTIPART_FORM_DATA_REPLACEMENT_TABLE)}").b if file?(value)
-          memo << NEWLINE.b
-          memo << "Content-Type: #{content_type(value)}#{NEWLINE}".b if file?(value)
-          memo << NEWLINE.b
-          memo << content_body(value)
-          memo << NEWLINE.b
+          multipart << %(; filename="#{file_name(value).gsub(/["\r\n]/, MULTIPART_FORM_DATA_REPLACEMENT_TABLE)}").b if file?(value)
+          multipart << NEWLINE.b
+          multipart << "Content-Type: #{content_type(value)}#{NEWLINE}".b if file?(value)
+          multipart << NEWLINE.b
+          content = encode_part_content(value, index)
+          multipart << content
+          multipart << NEWLINE.b
+          multipart_manifest&.record_sent(index, content.bytesize)
         end
 
         multipart << "--#{boundary}--#{NEWLINE}".b
+      end
+
+      def encode_part_content(value, index)
+        content_body(value)
+      rescue StandardError
+        multipart_manifest&.record_failed(index)
+        raise
       end
 
       def has_file?(value)

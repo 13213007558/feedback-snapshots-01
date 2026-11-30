@@ -6,12 +6,14 @@ module HTTParty
       NEWLINE = "\r\n"
       CHUNK_SIZE = 64 * 1024 # 64 KB chunks
 
-      def initialize(parts, boundary)
+      def initialize(parts, boundary, manifest: nil)
         @parts = parts
         @boundary = boundary
+        @manifest = manifest
         @part_index = 0
         @state = :header
         @current_file = nil
+        @current_part_bytes = 0
         @header_buffer = nil
         @header_offset = 0
         @footer_sent = false
@@ -42,10 +44,12 @@ module HTTParty
         @part_index = 0
         @state = :header
         @current_file = nil
+        @current_part_bytes = 0
         @header_buffer = nil
         @header_offset = 0
         @footer_sent = false
         @read_buffer = ''.b
+        @manifest&.reset!
         @parts.each do |_key, value, _is_file|
           value.rewind if value.respond_to?(:rewind)
         end
@@ -114,8 +118,11 @@ module HTTParty
         if is_file
           chunk = read_file_chunk(value, max_length)
           if chunk
+            @current_part_bytes += chunk.bytesize
             return chunk
           else
+            @manifest&.record_sent(@part_index, @current_part_bytes)
+            @current_part_bytes = 0
             value.rewind if value.respond_to?(:rewind)
             @current_file = nil
             @state = :newline
@@ -123,8 +130,14 @@ module HTTParty
           end
         else
           @state = :newline
-          return value.to_s.b
+          content = value.to_s.b
+          @manifest&.record_sent(@part_index, content.bytesize)
+          return content
         end
+      rescue StandardError
+        @manifest&.record_failed(@part_index, @current_part_bytes)
+        @current_part_bytes = 0
+        raise
       end
 
       def read_file_chunk(file, max_length)
@@ -152,8 +165,10 @@ module HTTParty
       def calculate_size
         total = 0
         @parts.each do |key, value, is_file|
+          part_content_size = content_size(value, is_file)
+          return nil if part_content_size.nil?
           total += build_part_header(key, value, is_file).bytesize
-          total += content_size(value, is_file)
+          total += part_content_size
           total += NEWLINE.bytesize
         end
         total += "--#{@boundary}--#{NEWLINE}".bytesize
@@ -166,9 +181,11 @@ module HTTParty
             value.size
           elsif value.respond_to?(:stat)
             value.stat.size
-          else
+          elsif value.respond_to?(:rewind)
             value.read.bytesize.tap { value.rewind }
           end
+          # Streams without size/stat/rewind are never consumed just to
+          # learn their length; their size stays unknown (nil).
         else
           value.to_s.b.bytesize
         end
