@@ -243,6 +243,44 @@ doc.scrub!(:double_breakpoint) # where `<br><br>` appears in a `p` tag, close th
 See `Loofah::Scrubbers` for more details and example usage.
 
 
+### Content Policies
+
+The rules used by the built-in sanitizing scrubbers are the `html5lib` safelist by default, but a
+parse call can bind a different policy to the resulting document or fragment:
+
+``` ruby
+desktop_policy = Loofah::HTML5::Policy.new(
+  allowed_elements: %w[p a b i u blockquote],
+  allowed_attributes: %w[href title],
+)
+
+email_policy = Loofah::HTML5::Policy.new(
+  allowed_elements: %w[p b i a],
+  allowed_attributes: %w[href],
+)
+
+desktop = Loofah.html5_document(rich_text, policy: desktop_policy)
+email   = Loofah.html5_fragment(rich_text, policy: email_policy)
+```
+
+The policy is bound to the parsed object, so every built-in scrubber that runs on it uses that
+policy, including when scrubbers are chained:
+
+``` ruby
+desktop.scrub!(:strip).scrub!(:nofollow)
+```
+
+`Loofah::HTML5::Policy.new` accepts any of `allowed_elements`, `allowed_attributes`,
+`allowed_css_properties`, `allowed_css_keywords`, `allowed_css_functions`,
+`allowed_svg_properties`, `allowed_protocols`, `allowed_uri_data_mediatypes`,
+`shorthand_css_properties`, `attr_val_is_uri`, `svg_attr_val_allows_ref`, `svg_allow_local_href`,
+`svg_href_attributes`, and `structural_elements`. Rule sets that are not passed default to the
+safelist values. Use `policy.with(...)` to derive a policy that changes only part of the rules.
+
+The policy is bound to the document or fragment itself: a node scrubbed on its own uses the policy
+of the document that owns it, and parsing without an explicit policy uses
+`Loofah::HTML5::Policy.default`, so existing code keeps the safelist behavior.
+
 ### Chaining Scrubbers
 
 You can chain scrubbers:

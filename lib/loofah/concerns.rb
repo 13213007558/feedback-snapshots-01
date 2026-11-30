@@ -9,6 +9,11 @@ module Loofah
   #  +scrubber+ must either be one of the symbols representing the built-in scrubbers (see
   #  Scrubbers), or a Scrubber instance.
   #
+  #  The rules used by the built-in sanitizing scrubbers come from the policy bound to the parsed
+  #  object (see HTML5::Policy), not from a global default. A document and a fragment parsed with
+  #  different policies therefore scrub in their own contexts, and every scrubber in a chain
+  #  uses the policy of the object it runs on.
+  #
   #    span2div = Loofah::Scrubber.new do |node|
   #      node.name = "div" if node.name == "span"
   #    end
@@ -36,13 +41,16 @@ module Loofah
         #  like their constituent nodes, we need to jam all the logic into a single module.
         #
         scrubber = ScrubBehavior.resolve_scrubber(scrubber)
+        policy = ScrubBehavior.policy_for(self)
         case self
         when Nokogiri::XML::Document
-          scrubber.traverse(root) if root
+          scrubber.traverse(root, policy) if root
         when Nokogiri::XML::DocumentFragment
-          children.scrub!(scrubber)
+          # traverse each top-level child so the fragment's own policy, as rebound by the caller,
+          # governs the scrub rather than the document it happens to belong to
+          children.each { |child| scrubber.traverse(child, policy) }
         else
-          scrubber.traverse(self)
+          scrubber.traverse(self, policy)
         end
         self
       end
@@ -53,6 +61,35 @@ module Loofah
         each { |node| node.scrub!(scrubber) }
         self
       end
+    end
+
+    # The rules bound to the parsed object. Documents and fragments created by Loofah carry a
+    # policy supplied at parse time; any other node falls back to the document's policy, and then
+    # to the default policy.
+    def self.policy_for(object) # :nodoc:
+      return object.scrub_policy if object.respond_to?(:scrub_policy)
+
+      document = object.respond_to?(:document) ? object.document : nil
+      return document.scrub_policy if document.respond_to?(:scrub_policy)
+
+      HTML5::Policy.default
+    end
+
+    # Runs the block with +policy+ as the policy in effect for the scrubbers it invokes. The policy
+    # stack is per thread, so scrubbers stay free of shared state and can be reused concurrently.
+    def self.with_policy(policy) # :nodoc:
+      stack = (Thread.current[:loofah_scrub_policies] ||= [])
+      stack.push(policy)
+      yield
+    ensure
+      stack.pop
+      Thread.current[:loofah_scrub_policies] = nil if stack.empty?
+    end
+
+    # The policy in effect for the currently running scrub, if any.
+    def self.current_policy # :nodoc:
+      stack = Thread.current[:loofah_scrub_policies]
+      stack&.last
     end
 
     class << self
@@ -128,12 +165,25 @@ module Loofah
       decorators(Nokogiri::XML::Node) << ScrubBehavior::Node
       decorators(Nokogiri::XML::NodeSet) << ScrubBehavior::NodeSet
     end
+
+    # The policy bound to this document at parse time.
+    attr_accessor :scrub_policy
+
+    def scrub_policy
+      @scrub_policy || HTML5::Policy.default
+    end
   end
 
   module HtmlDocumentBehavior # :nodoc:
     module ClassMethods
-      def parse(*args, &block)
-        remove_comments_before_html_element(super)
+      def parse(*args, policy: nil, **kwargs, &block)
+        doc = if kwargs.empty?
+          super(*args, &block)
+        else
+          super(*args, **kwargs, &block)
+        end
+        doc.scrub_policy = HTML5::Policy.resolve(policy)
+        remove_comments_before_html_element(doc)
       end
 
       private
@@ -168,13 +218,24 @@ module Loofah
 
   module HtmlFragmentBehavior # :nodoc:
     module ClassMethods
-      def parse(tags, encoding = nil)
-        doc = document_klass.new
+      def parse(tags, encoding = nil, policy: nil, **kwargs)
+        # HTML5 fragments accept :context, which determines how the markup is parsed. Reuse the
+        # context node's document so the fragment and its nodes belong to one document, then bind
+        # the policy to it before any node is created.
+        context_node = kwargs[:context] || kwargs[:context_]
+        doc = if context_node.respond_to?(:document)
+          context_node.document
+        else
+          document_klass.new
+        end
+        doc.scrub_policy = HTML5::Policy.resolve(policy)
 
         encoding ||= tags.respond_to?(:encoding) ? tags.encoding.name : "UTF-8"
         doc.encoding = encoding
 
-        new(doc, tags)
+        fragment = new(doc, tags, **kwargs)
+        fragment.scrub_policy = doc.scrub_policy
+        fragment
       end
 
       def document_klass
@@ -192,6 +253,14 @@ module Loofah
       def included(base)
         base.extend(ClassMethods)
       end
+    end
+
+    # The policy bound to this fragment at parse time. It defaults to the policy of the document
+    # that owns the fragment, so a fragment always scrubs in the context in which it was built.
+    attr_accessor :scrub_policy
+
+    def scrub_policy
+      @scrub_policy || document.scrub_policy
     end
 
     def to_s

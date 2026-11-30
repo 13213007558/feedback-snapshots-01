@@ -15,6 +15,7 @@ require_relative "loofah/metahelpers"
 require_relative "loofah/elements"
 
 require_relative "loofah/html5/safelist"
+require_relative "loofah/html5/policy"
 require_relative "loofah/html5/libxml2_workarounds"
 require_relative "loofah/html5/scrub"
 
@@ -67,65 +68,65 @@ module Loofah
     # Shortcut for Loofah::HTML4::Document.parse(*args, &block)
     #
     # This method accepts the same parameters as Nokogiri::HTML4::Document.parse
-    def html4_document(*args, &block)
-      Loofah::HTML4::Document.parse(*args, &block)
+    def html4_document(*args, **kwargs, &block)
+      Loofah::HTML4::Document.parse(*args, **kwargs, &block)
     end
 
     # Shortcut for Loofah::HTML4::DocumentFragment.parse(*args, &block)
     #
     # This method accepts the same parameters as Nokogiri::HTML4::DocumentFragment.parse
-    def html4_fragment(*args, &block)
-      Loofah::HTML4::DocumentFragment.parse(*args, &block)
+    def html4_fragment(*args, **kwargs, &block)
+      Loofah::HTML4::DocumentFragment.parse(*args, **kwargs, &block)
     end
 
     # Shortcut for Loofah::HTML4::Document.parse(string_or_io).scrub!(method)
-    def scrub_html4_document(string_or_io, method)
-      Loofah::HTML4::Document.parse(string_or_io).scrub!(method)
+    def scrub_html4_document(string_or_io, method, **kwargs)
+      Loofah::HTML4::Document.parse(string_or_io, **kwargs).scrub!(method)
     end
 
     # Shortcut for Loofah::HTML4::DocumentFragment.parse(string_or_io).scrub!(method)
-    def scrub_html4_fragment(string_or_io, method)
-      Loofah::HTML4::DocumentFragment.parse(string_or_io).scrub!(method)
+    def scrub_html4_fragment(string_or_io, method, **kwargs)
+      Loofah::HTML4::DocumentFragment.parse(string_or_io, **kwargs).scrub!(method)
     end
 
     if Loofah.html5_support?
       # Shortcut for Loofah::HTML5::Document.parse(*args, &block)
       #
       # This method accepts the same parameters as Nokogiri::HTML5::Document.parse
-      def html5_document(*args, &block)
-        Loofah::HTML5::Document.parse(*args, &block)
+      def html5_document(*args, **kwargs, &block)
+        Loofah::HTML5::Document.parse(*args, **kwargs, &block)
       end
 
       # Shortcut for Loofah::HTML5::DocumentFragment.parse(*args, &block)
       #
       # This method accepts the same parameters as Nokogiri::HTML5::DocumentFragment.parse
-      def html5_fragment(*args, &block)
-        Loofah::HTML5::DocumentFragment.parse(*args, &block)
+      def html5_fragment(*args, **kwargs, &block)
+        Loofah::HTML5::DocumentFragment.parse(*args, **kwargs, &block)
       end
 
       # Shortcut for Loofah::HTML5::Document.parse(string_or_io).scrub!(method)
-      def scrub_html5_document(string_or_io, method)
-        Loofah::HTML5::Document.parse(string_or_io).scrub!(method)
+      def scrub_html5_document(string_or_io, method, **kwargs)
+        Loofah::HTML5::Document.parse(string_or_io, **kwargs).scrub!(method)
       end
 
       # Shortcut for Loofah::HTML5::DocumentFragment.parse(string_or_io).scrub!(method)
-      def scrub_html5_fragment(string_or_io, method)
-        Loofah::HTML5::DocumentFragment.parse(string_or_io).scrub!(method)
+      def scrub_html5_fragment(string_or_io, method, **kwargs)
+        Loofah::HTML5::DocumentFragment.parse(string_or_io, **kwargs).scrub!(method)
       end
     else
-      def html5_document(*args, &block)
+      def html5_document(*args, **kwargs, &block)
         raise NotImplementedError, "Loofah::HTML5 is not supported by your version of Nokogiri"
       end
 
-      def html5_fragment(*args, &block)
+      def html5_fragment(*args, **kwargs, &block)
         raise NotImplementedError, "Loofah::HTML5 is not supported by your version of Nokogiri"
       end
 
-      def scrub_html5_document(string_or_io, method)
+      def scrub_html5_document(string_or_io, method, **kwargs)
         raise NotImplementedError, "Loofah::HTML5 is not supported by your version of Nokogiri"
       end
 
-      def scrub_html5_fragment(string_or_io, method)
+      def scrub_html5_fragment(string_or_io, method, **kwargs)
         raise NotImplementedError, "Loofah::HTML5 is not supported by your version of Nokogiri"
       end
     end

@@ -63,12 +63,14 @@ module Loofah
       DELIMITER_CHARACTER_REFERENCE = Regexp.union(DELIMITER_CHARACTER_REFERENCES.keys)
 
       class << self
-        def allowed_element?(element_name)
-          ::Loofah::HTML5::SafeList::ALLOWED_ELEMENTS_WITH_LIBXML2.include?(element_name)
+        def allowed_element?(element_name, policy = nil)
+          policy = ::Loofah::HTML5::Policy.resolve(policy)
+          policy.allowed_element?(element_name)
         end
 
         #  alternative implementation of the html5lib attribute scrubbing algorithm
-        def scrub_attributes(node)
+        def scrub_attributes(node, policy = nil)
+          policy = ::Loofah::HTML5::Policy.resolve(policy)
           node.attribute_nodes.each do |attr_node|
             attr_name = prefixed_attribute_name(attr_node)
 
@@ -76,15 +78,15 @@ module Loofah
               next
             end
 
-            unless SafeList::ALLOWED_ATTRIBUTES.include?(attr_name)
+            unless policy.allowed_attribute?(attr_name)
               attr_node.remove
               next
             end
 
-            scrub_attribute_value(node, attr_node, attr_name)
+            scrub_attribute_value(node, attr_node, attr_name, policy)
           end
 
-          scrub_css_attribute(node)
+          scrub_css_attribute(node, policy)
 
           node.attribute_nodes.each do |attr_node|
             if attr_node.value !~ /[^[:space:]]/ && attr_node.name !~ DATA_ATTRIBUTE_NAME
@@ -107,20 +109,21 @@ module Loofah
         #  Apply the html5lib value rules to an attribute that is already permitted by name.
         #  Returns true when `scrub_uri_attribute` removed the attribute, in which case the caller
         #  should stop scrubbing it.
-        def scrub_attribute_value(node, attr_node, attr_name = prefixed_attribute_name(attr_node))
-          if SafeList::ATTR_VAL_IS_URI.include?(attr_name)
-            return true if scrub_uri_attribute(attr_node)
+        def scrub_attribute_value(node, attr_node, attr_name = prefixed_attribute_name(attr_node), policy = nil)
+          policy = ::Loofah::HTML5::Policy.resolve(policy)
+          if policy.attr_val_is_uri.include?(attr_name)
+            return true if scrub_uri_attribute(attr_node, policy)
           end
 
-          if SafeList::SVG_ATTR_VAL_ALLOWS_REF.include?(attr_name)
-            scrub_attribute_that_allows_local_ref(attr_node)
+          if policy.svg_attr_val_allows_ref.include?(attr_name)
+            scrub_attribute_that_allows_local_ref(attr_node, policy)
           end
 
           # The whitespace run is `[^\S\n]*` rather than `\s*` so that it cannot cross a line
           # boundary. With `\s*` the engine rescanned the entire run from every line start,
           # which is quadratic in the length of an all-whitespace value.
-          if SafeList::SVG_ALLOW_LOCAL_HREF.include?(node.name) &&
-              SafeList::SVG_HREF_ATTRIBUTES.include?(attr_name) &&
+          if policy.svg_allow_local_href.include?(node.name) &&
+              policy.svg_href_attributes.include?(attr_name) &&
               attr_node.value =~ /^[^\S\n]*[^#\s]/
             attr_node.remove
           end
@@ -128,12 +131,14 @@ module Loofah
           false
         end
 
-        def scrub_css_attribute(node)
+        def scrub_css_attribute(node, policy = nil)
+          policy = ::Loofah::HTML5::Policy.resolve(policy)
           style = node.attributes["style"]
-          style.value = scrub_css(style.value) if style
+          style.value = scrub_css(style.value, policy) if style
         end
 
-        def scrub_css(style)
+        def scrub_css(style, policy = nil)
+          policy = ::Loofah::HTML5::Policy.resolve(policy)
           style_tree = Crass.parse_properties(style)
           sanitized_tree = []
 
@@ -142,9 +147,9 @@ module Loofah
             next if node[:children].any? { |child| CSS_URLISH_NODES.include?(child[:node]) }
 
             name = node[:name].downcase
-            next unless SafeList::ALLOWED_CSS_PROPERTIES.include?(name) ||
-              SafeList::ALLOWED_SVG_PROPERTIES.include?(name) ||
-              SafeList::SHORTHAND_CSS_PROPERTIES.include?(name.split("-").first)
+            next unless policy.allowed_css_properties.include?(name) ||
+              policy.allowed_svg_properties.include?(name) ||
+              policy.shorthand_css_properties.include?(name.split("-").first)
 
             value = node[:children].filter_map do |child|
               case child[:node]
@@ -155,13 +160,13 @@ module Loofah
                   Crass::Parser.stringify(child)
                 end
               when :function
-                if SafeList::ALLOWED_CSS_FUNCTIONS.include?(child[:name].downcase)
+                if policy.allowed_css_functions.include?(child[:name].downcase)
                   Crass::Parser.stringify(child)
                 end
               when :ident
                 keyword = child[:value]
-                if !SafeList::SHORTHAND_CSS_PROPERTIES.include?(name.split("-").first) ||
-                    SafeList::ALLOWED_CSS_KEYWORDS.include?(keyword) ||
+                if !policy.shorthand_css_properties.include?(name.split("-").first) ||
+                    policy.allowed_css_keywords.include?(keyword) ||
                     (keyword =~ CSS_KEYWORDISH)
                   child[:raw]
                 end
@@ -180,7 +185,7 @@ module Loofah
             propstring = format("%s:%s", name, value)
             sanitized_node = Crass.parse_properties(propstring).first
             next unless Crass::Parser.stringify(sanitized_node) == propstring
-            next if css_property_unsafe?(sanitized_node)
+            next if css_property_unsafe?(sanitized_node, policy)
 
             sanitized_tree << sanitized_node << CRASS_SEMICOLON
           end
@@ -191,7 +196,8 @@ module Loofah
         # Dropping a token joins its neighbours, which can build a token that was not in the input:
         # dropping the string from `url\28 "x"linear-gradient(red)` leaves one function token. So the
         # rebuilt property is checked for functions and strings, which the input check never sees.
-        def css_property_unsafe?(node)
+        def css_property_unsafe?(node, policy = nil)
+          policy = ::Loofah::HTML5::Policy.resolve(policy)
           node[:children].any? do |child|
             case child[:node]
             when *CSS_URLISH_NODES
@@ -199,14 +205,15 @@ module Loofah
             when :string
               !CSS_PROPERTY_STRING_WITHOUT_EMBEDDED_QUOTES.match?(child[:raw])
             when :function
-              !SafeList::ALLOWED_CSS_FUNCTIONS.include?(child[:name].downcase(:ascii))
+              !policy.allowed_css_functions.include?(child[:name].downcase(:ascii))
             else
               false
             end
           end
         end
 
-        def scrub_attribute_that_allows_local_ref(attr_node)
+        def scrub_attribute_that_allows_local_ref(attr_node, policy = nil)
+          policy = ::Loofah::HTML5::Policy.resolve(policy)
           return unless attr_node.value
 
           nodes = Crass::Parser.new(attr_node.value).parse_component_values
@@ -227,7 +234,8 @@ module Loofah
 
         # Returns true if the given URI string is safe, false otherwise. This method can be used to
         # validate URI attribute values without requiring a Nokogiri DOM node.
-        def allowed_uri?(uri_string)
+        def allowed_uri?(uri_string, policy = nil)
+          policy = ::Loofah::HTML5::Policy.resolve(policy)
           # The character-reference regexps are UTF-8, so the input has to be transcoded before it can
           # be matched against them. String#encode is a no-op on a string already tagged UTF-8, so an
           # invalid byte sequence has to be rejected separately.
@@ -252,11 +260,11 @@ module Loofah
           uri_string.downcase!
           if URI_PROTOCOL_REGEX.match?(uri_string)
             protocol = uri_string.split(SafeList::PROTOCOL_SEPARATOR)[0]
-            return false unless SafeList::ALLOWED_PROTOCOLS.include?(protocol)
+            return false unless policy.allowed_protocols.include?(protocol)
 
             if protocol == "data"
               # permit only allowed data mediatypes
-              return false unless SafeList::ALLOWED_URI_DATA_MEDIATYPES.include?(data_uri_mediatype(uri_string))
+              return false unless policy.allowed_uri_data_mediatypes.include?(data_uri_mediatype(uri_string))
             end
           end
           true
@@ -282,8 +290,8 @@ module Loofah
           end
         end
 
-        def scrub_uri_attribute(attr_node)
-          if allowed_uri?(attr_node.value)
+        def scrub_uri_attribute(attr_node, policy = nil)
+          if allowed_uri?(attr_node.value, policy)
             false
           else
             attr_node.remove

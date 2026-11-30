@@ -77,8 +77,15 @@ module Loofah
     #  either the lambda passed to the initializer or the +scrub+
     #  method, in the direction specified at +new+ time.
     #
-    def traverse(node)
-      direction == :bottom_up ? traverse_conditionally_bottom_up(node) : traverse_conditionally_top_down(node)
+    def traverse(node, policy = nil)
+      policy ||= ScrubBehavior.policy_for(node)
+      ScrubBehavior.with_policy(policy) do
+        if direction == :bottom_up
+          traverse_conditionally_bottom_up(node)
+        else
+          traverse_conditionally_top_down(node)
+        end
+      end
     end
 
     #
@@ -102,11 +109,12 @@ module Loofah
 
     private
 
-    def html5lib_sanitize(node)
+    def html5lib_sanitize(node, policy = nil)
+      policy ||= ScrubBehavior.current_policy || ScrubBehavior.policy_for(node)
       case node.type
       when Nokogiri::XML::Node::ELEMENT_NODE
-        if HTML5::Scrub.allowed_element?(node.name)
-          HTML5::Scrub.scrub_attributes(node)
+        if HTML5::Scrub.allowed_element?(node.name, policy)
+          HTML5::Scrub.scrub_attributes(node, policy)
           return Scrubber::CONTINUE
         end
       when Nokogiri::XML::Node::TEXT_NODE, Nokogiri::XML::Node::CDATA_SECTION_NODE

@@ -1,5 +1,11 @@
 # Changelog
 
+## unreleased
+
+### Added
+
+* `Loofah::HTML5::Policy` and a `policy:` keyword on the parse and scrub entry points. The policy is bound to the resulting document or fragment, and every built-in sanitizing scrubber that runs on that object -- including scrubbers chained with `scrub!` -- reads its rules from it instead of from a process-wide default. A document and a fragment parsed from the same markup can therefore use different rule sets without affecting each other; parsing without a policy keeps the `html5lib` safelist behavior.
+
 ## 2.25.3 / 2026-11-01
 
 ### Security
