@@ -1,9 +1,11 @@
+import hashlib
 import json
 import os
 import sys
 import tempfile
 import subprocess
 from contextlib import contextmanager
+from dataclasses import dataclass
 from os.path import abspath
 from os.path import join as pjoin
 from typing import TYPE_CHECKING, Any, Iterator, Mapping, Optional, Sequence
@@ -34,6 +36,59 @@ def write_json(obj: Mapping[str, Any], path: str, **kwargs) -> None:
 def read_json(path: str) -> Mapping[str, Any]:
     with open(path, encoding="utf-8") as f:
         return json.load(f)
+
+
+@dataclass(frozen=True)
+class BuildReceipt:
+    """A record of the artifact returned by a wheel build.
+
+    Returned by :meth:`BuildBackendHookCaller.build_wheel` and
+    :meth:`BuildBackendHookCaller.build_editable` when
+    ``_return_receipt=True`` is passed.
+
+    :ivar wheel: Name of the wheel written to the requested wheel directory.
+    :ivar wheel_digest: SHA-256 digest of that wheel's contents.
+    :ivar reused: Whether the wheel came from the metadata fallback instead
+        of the build backend being invoked.
+    :ivar reused_from: The metadata hook whose artifact was reused, or
+        ``None`` when the build backend was invoked.
+    :ivar source_basename: File name of the artifact that was reused.
+    :ivar source_digest: Digest recorded at the metadata handoff for the
+        reused artifact, or ``None``.
+    :ivar reuse_skipped: Why an available metadata handoff was not reused,
+        or ``None`` when reuse happened or was never offered.
+    """
+
+    wheel: str
+    wheel_digest: str
+    reused: bool
+    reused_from: Optional[str] = None
+    source_basename: Optional[str] = None
+    source_digest: Optional[str] = None
+    reuse_skipped: Optional[str] = None
+
+
+def _file_digest(path: str) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _make_receipt(wheel_directory: str, return_val: Mapping[str, Any]) -> BuildReceipt:
+    """Build a receipt from the subprocess result and the copied wheel."""
+    whl_name = return_val["wheel"]
+    whl_path = pjoin(wheel_directory, whl_name)
+    return BuildReceipt(
+        wheel=whl_name,
+        wheel_digest=_file_digest(whl_path),
+        reused=bool(return_val.get("reused")),
+        reused_from=return_val.get("reused_from"),
+        source_basename=return_val.get("source_basename"),
+        source_digest=return_val.get("source_digest"),
+        reuse_skipped=return_val.get("reuse_skipped"),
+    )
 
 
 class BuildBackendWarning(UserWarning):
@@ -255,14 +310,20 @@ class BuildBackendHookCaller:
         wheel_directory: str,
         config_settings: Optional[Mapping[str, Any]] = None,
         metadata_directory: Optional[str] = None,
-    ) -> str:
+        _return_receipt: bool = False,
+    ) -> "str | BuildReceipt":
         """Build a wheel from this project.
 
         :param wheel_directory: The directory to write the wheel to
         :param config_settings: The configuration settings for the build backend
         :param metadata_directory: The directory to reuse existing metadata from
+        :param _return_receipt:
+            If true, return a :class:`BuildReceipt` describing which artifact
+            was returned instead of just the wheel name. Should be passed as a
+            keyword argument only.
         :returns:
-            The name of the newly created wheel within ``wheel_directory``.
+            The name of the newly created wheel within ``wheel_directory``, or
+            a :class:`BuildReceipt` when ``_return_receipt`` is true.
 
         .. admonition:: Interaction with fallback
 
@@ -270,17 +331,26 @@ class BuildBackendHookCaller:
             :meth:`prepare_metadata_for_build_wheel`, the build backend would
             not be invoked. Instead, the previously built wheel will be copied
             to ``wheel_directory`` and the name of that file will be returned.
+
+            Reuse is bound to the metadata handoff: the wheel is only reused
+            when its contents still match the digest recorded while preparing
+            the metadata. If it was replaced or removed, the build backend is
+            called again and the receipt reports why reuse was skipped.
         """
         if metadata_directory is not None:
             metadata_directory = abspath(metadata_directory)
-        return self._call_hook(
+        wheel_path = abspath(wheel_directory)
+        return_val = self._call_hook(
             "build_wheel",
             {
-                "wheel_directory": abspath(wheel_directory),
+                "wheel_directory": wheel_path,
                 "config_settings": config_settings,
                 "metadata_directory": metadata_directory,
             },
         )
+        if _return_receipt:
+            return _make_receipt(wheel_path, return_val)
+        return return_val["wheel"]
 
     def get_requires_for_build_editable(
         self,
@@ -337,14 +407,20 @@ class BuildBackendHookCaller:
         wheel_directory: str,
         config_settings: Optional[Mapping[str, Any]] = None,
         metadata_directory: Optional[str] = None,
-    ) -> str:
+        _return_receipt: bool = False,
+    ) -> "str | BuildReceipt":
         """Build an editable wheel from this project.
 
         :param wheel_directory: The directory to write the wheel to
         :param config_settings: The configuration settings for the build backend
         :param metadata_directory: The directory to reuse existing metadata from
+        :param _return_receipt:
+            If true, return a :class:`BuildReceipt` describing which artifact
+            was returned instead of just the wheel name. Should be passed as a
+            keyword argument only.
         :returns:
-            The name of the newly created wheel within ``wheel_directory``.
+            The name of the newly created wheel within ``wheel_directory``, or
+            a :class:`BuildReceipt` when ``_return_receipt`` is true.
 
         .. admonition:: Interaction with fallback
 
@@ -353,17 +429,26 @@ class BuildBackendHookCaller:
             would not be invoked. Instead, the previously built wheel will be
             copied to ``wheel_directory`` and the name of that file will be
             returned.
+
+            Reuse is bound to the metadata handoff: the wheel is only reused
+            when its contents still match the digest recorded while preparing
+            the metadata. If it was replaced or removed, the build backend is
+            called again and the receipt reports why reuse was skipped.
         """
         if metadata_directory is not None:
             metadata_directory = abspath(metadata_directory)
-        return self._call_hook(
+        wheel_path = abspath(wheel_directory)
+        return_val = self._call_hook(
             "build_editable",
             {
-                "wheel_directory": abspath(wheel_directory),
+                "wheel_directory": wheel_path,
                 "config_settings": config_settings,
                 "metadata_directory": metadata_directory,
             },
         )
+        if _return_receipt:
+            return _make_receipt(wheel_path, return_val)
+        return return_val["wheel"]
 
     def get_requires_for_build_sdist(
         self,

@@ -1,6 +1,18 @@
 Changelog
 =========
 
+Unreleased
+----------
+
+- Add an optional ``BuildReceipt`` to ``build_wheel`` and ``build_editable``,
+  requested with ``_return_receipt=True``, describing the artifact the build
+  step returned. Reuse of a wheel built during the metadata fallback is now
+  bound to the metadata handoff: the recorded wheel is only reused when its
+  contents still match the digest taken while preparing the metadata. If it
+  was replaced or removed, the backend is called again and the receipt says
+  why reuse was skipped. Calls without ``_return_receipt`` keep returning the
+  wheel name as before.
+
 v1.3.3
 ------
 

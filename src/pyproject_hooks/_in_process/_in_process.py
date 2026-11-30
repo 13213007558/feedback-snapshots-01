@@ -12,6 +12,7 @@ Results:
 - control_dir/output.json
   - {"return_val": ...}
 """
+import hashlib
 import json
 import os
 import os.path
@@ -19,7 +20,6 @@ import re
 import shutil
 import sys
 import traceback
-from glob import glob
 from importlib import import_module
 from importlib.machinery import PathFinder
 from os.path import join as pjoin
@@ -178,13 +178,17 @@ def prepare_metadata_for_build_wheel(
         if not _allow_fallback:
             raise HookMissing()
     else:
-        return hook(metadata_directory, config_settings)
+        dist_info = hook(metadata_directory, config_settings)
+        _write_metadata_origin(metadata_directory, dist_info, "prepare_metadata")
+        return dist_info
     # fallback to build_wheel outside the try block to avoid exception chaining
     # which can be confusing to users and is not relevant
     whl_basename = backend.build_wheel(metadata_directory, config_settings)
-    return _get_wheel_metadata_from_wheel(
+    dist_info = _get_wheel_metadata_from_wheel(
         whl_basename, metadata_directory, config_settings
     )
+    _write_metadata_origin(metadata_directory, dist_info, "build_wheel", whl_basename)
+    return dist_info
 
 
 def prepare_metadata_for_build_editable(
@@ -208,14 +212,86 @@ def prepare_metadata_for_build_editable(
             raise HookMissing(hook_name="build_editable")
         else:
             whl_basename = build_hook(metadata_directory, config_settings)
-            return _get_wheel_metadata_from_wheel(
+            dist_info = _get_wheel_metadata_from_wheel(
                 whl_basename, metadata_directory, config_settings
             )
+            _write_metadata_origin(
+                metadata_directory, dist_info, "build_editable", whl_basename
+            )
+            return dist_info
     else:
-        return hook(metadata_directory, config_settings)
+        dist_info = hook(metadata_directory, config_settings)
+        _write_metadata_origin(
+            metadata_directory, dist_info, "prepare_metadata_editable"
+        )
+        return dist_info
 
 
 WHEEL_BUILT_MARKER = "PYPROJECT_HOOKS_ALREADY_BUILT_WHEEL"
+
+METADATA_ORIGIN_MARKER = "PYPROJECT_HOOKS_METADATA_ORIGIN"
+
+
+def _file_digest(path):
+    """Return the SHA-256 digest of a file's contents."""
+    digest = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _write_metadata_origin(
+    metadata_directory, dist_info, prepared_by, wheel_basename=None
+):
+    """Record which operation supplied the metadata for the next build.
+
+    The record binds the metadata directory to the artifact it came from.
+    ``wheel_basename`` and ``wheel_digest`` are only set when the metadata
+    was extracted from a wheel built by the fallback, so a later build can
+    verify the exact file it is allowed to reuse.
+    """
+    origin = {
+        "dist_info": dist_info,
+        "prepared_by": prepared_by,
+    }
+    if wheel_basename is not None:
+        whl_file = pjoin(metadata_directory, wheel_basename)
+        origin["wheel_basename"] = wheel_basename
+        origin["wheel_digest"] = _file_digest(whl_file)
+    write_json(origin, pjoin(metadata_directory, METADATA_ORIGIN_MARKER), indent=2)
+
+
+def _read_metadata_origin(metadata_directory):
+    """Read the metadata handoff record, or return None if it is unusable.
+
+    ``metadata_directory`` is normally the path to the prepared ``.dist-info``
+    directory, while the handoff record is written next to the metadata by
+    the prepare hook. Accept either location so callers following different
+    PEP 517 conventions still find the record.
+    """
+    if not metadata_directory:
+        return None
+    candidates = [metadata_directory]
+    parent = os.path.dirname(metadata_directory)
+    if parent and parent != metadata_directory:
+        candidates.append(parent)
+    origin = None
+    for candidate in candidates:
+        origin_file = pjoin(candidate, METADATA_ORIGIN_MARKER)
+        if not os.path.isfile(origin_file):
+            continue
+        try:
+            origin = read_json(origin_file)
+        except (OSError, ValueError):
+            return None
+        if isinstance(origin, dict):
+            origin["_directory"] = candidate
+            break
+        return None
+    if origin is None:
+        return None
+    return origin
 
 
 def _dist_info_files(whl_zip):
@@ -249,26 +325,69 @@ def _get_wheel_metadata_from_wheel(whl_basename, metadata_directory, config_sett
 
 
 def _find_already_built_wheel(metadata_directory):
-    """Check for a wheel already built during the get_wheel_metadata hook."""
-    if not metadata_directory:
-        return None
-    metadata_parent = os.path.dirname(metadata_directory)
-    if not os.path.isfile(pjoin(metadata_parent, WHEEL_BUILT_MARKER)):
-        return None
+    """Check for the wheel recorded by the metadata handoff.
 
-    whl_files = glob(os.path.join(metadata_parent, "*.whl"))
-    if not whl_files:
-        print("Found wheel built marker, but no .whl files")
-        return None
-    if len(whl_files) > 1:
+    Returns ``(wheel_path, skipped_reason)``. ``wheel_path`` is only set when
+    the metadata origin record names a wheel, the file still exists next to
+    the metadata directory, and its contents match the digest recorded at
+    the handoff. A same-named wheel left behind by an unrelated build must
+    not be reused.
+
+    When a handoff offered a wheel that cannot be reused, ``skipped_reason``
+    explains why so the build receipt can report the failed reuse instead of
+    silently building again.
+    """
+    origin = _read_metadata_origin(metadata_directory)
+    if origin is None:
+        return None, None
+
+    whl_basename = origin.get("wheel_basename")
+    whl_digest = origin.get("wheel_digest")
+    if not whl_basename or not whl_digest:
+        return None, None
+
+    metadata_parent = origin.get("_directory") or os.path.dirname(metadata_directory)
+    whl_file = pjoin(metadata_parent, whl_basename)
+    if not os.path.isfile(whl_file):
+        reason = "recorded wheel {!r} is missing".format(whl_basename)
         print(
-            "Found multiple .whl files; unspecified behaviour. "
-            "Will call build_wheel."
+            "Metadata handoff recorded {!r}, but it is missing; "
+            "will call the build hook.".format(whl_basename)
         )
-        return None
+        return None, reason
+    if _file_digest(whl_file) != whl_digest:
+        reason = "recorded wheel {!r} does not match its handoff digest".format(
+            whl_basename
+        )
+        print(
+            "Metadata handoff recorded {!r}, but its contents changed; "
+            "will call the build hook.".format(whl_basename)
+        )
+        return None, reason
 
-    # Exactly one .whl file
-    return whl_files[0]
+    return whl_file, None
+
+
+def _build_receipt(return_val, metadata_directory, reused, skipped_reason):
+    """Describe which artifact the build step returned."""
+    if reused:
+        origin = _read_metadata_origin(metadata_directory) or {}
+        return {
+            "wheel": return_val,
+            "reused": True,
+            "reused_from": origin.get("prepared_by"),
+            "source_basename": origin.get("wheel_basename"),
+            "source_digest": origin.get("wheel_digest"),
+            "reuse_skipped": None,
+        }
+    return {
+        "wheel": return_val,
+        "reused": False,
+        "reused_from": None,
+        "source_basename": None,
+        "source_digest": None,
+        "reuse_skipped": skipped_reason,
+    }
 
 
 def build_wheel(wheel_directory, config_settings, metadata_directory=None):
@@ -278,14 +397,16 @@ def build_wheel(wheel_directory, config_settings, metadata_directory=None):
     prepare_metadata_for_build_wheel fallback, this
     will copy it rather than rebuilding the wheel.
     """
-    prebuilt_whl = _find_already_built_wheel(metadata_directory)
+    prebuilt_whl, skipped_reason = _find_already_built_wheel(metadata_directory)
     if prebuilt_whl:
         shutil.copy2(prebuilt_whl, wheel_directory)
-        return os.path.basename(prebuilt_whl)
+        whl_basename = os.path.basename(prebuilt_whl)
+        return _build_receipt(whl_basename, metadata_directory, True, None)
 
-    return _build_backend().build_wheel(
+    whl_basename = _build_backend().build_wheel(
         wheel_directory, config_settings, metadata_directory
     )
+    return _build_receipt(whl_basename, metadata_directory, False, skipped_reason)
 
 
 def build_editable(wheel_directory, config_settings, metadata_directory=None):
@@ -301,12 +422,14 @@ def build_editable(wheel_directory, config_settings, metadata_directory=None):
     except AttributeError:
         raise HookMissing()
     else:
-        prebuilt_whl = _find_already_built_wheel(metadata_directory)
+        prebuilt_whl, skipped_reason = _find_already_built_wheel(metadata_directory)
         if prebuilt_whl:
             shutil.copy2(prebuilt_whl, wheel_directory)
-            return os.path.basename(prebuilt_whl)
+            whl_basename = os.path.basename(prebuilt_whl)
+            return _build_receipt(whl_basename, metadata_directory, True, None)
 
-        return hook(wheel_directory, config_settings, metadata_directory)
+        whl_basename = hook(wheel_directory, config_settings, metadata_directory)
+        return _build_receipt(whl_basename, metadata_directory, False, skipped_reason)
 
 
 def get_requires_for_build_sdist(config_settings):

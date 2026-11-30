@@ -5,6 +5,9 @@
    :special-members: __init__
    :members:
 
+.. autoclass:: pyproject_hooks.BuildReceipt
+   :members: wheel, wheel_digest, reused, reused_from, source_basename, source_digest, reuse_skipped
+
 .. _Subprocess Runners:
 
 Subprocess Runners
