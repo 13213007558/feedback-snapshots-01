@@ -1,0 +1,27 @@
+PATH
+  remote: ..
+  specs:
+    sequel (5.110.0)
+      bigdecimal
+
+GEM
+  remote: https://rubygems.org/
+  specs:
+    bigdecimal (3.1.5)
+
+PLATFORMS
+  arm64-darwin-25
+  ruby
+
+DEPENDENCIES
+  sequel!
+
+CHECKSUMS
+  bigdecimal (3.1.5)
+  sequel (5.110.0)
+
+RUBY VERSION
+  ruby 3.3.12
+
+BUNDLED WITH
+  4.0.16
