@@ -81,9 +81,15 @@ module Dry
 
       # @api private
       def freeze
+        policy = options[:policy]
+
         source_messages.select { |err| err.respond_to?(:evaluate) }.each do |err|
           idx = messages.index(err) || source_messages.index(err)
-          msg = err.evaluate(locale: locale, full: options[:full])
+          msg = if policy
+            err.evaluate(locale: locale, full: options[:full], policy: policy)
+          else
+            err.evaluate(locale: locale, full: options[:full])
+          end
           messages[idx] = msg
         end
         to_h

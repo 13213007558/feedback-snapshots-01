@@ -36,6 +36,26 @@ module Dry
           @errors.with(schema_errors(opts), opts)
         end
 
+        # Return a public error view with hints excluded
+        #
+        # @macro errors-options
+        # @return [MessageSet]
+        #
+        # @api public
+        def public_errors(new_options = EMPTY_HASH)
+          super(new_options.merge(hints: false))
+        end
+
+        # Return a support error view with hints excluded
+        #
+        # @macro errors-options
+        # @return [MessageSet]
+        #
+        # @api public
+        def support_errors(new_options = EMPTY_HASH)
+          super(new_options.merge(hints: false))
+        end
+
         # Return errors and hints
         #
         # @macro errors-options

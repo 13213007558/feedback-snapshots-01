@@ -78,7 +78,18 @@ module Dry
       # @!attribute [r] message_resolver
       #   @return [Messages::Resolver]
       #   @api private
-      option :message_resolver, default: -> { Messages::Resolver.new(messages) }
+      option :message_resolver, default: -> {
+        Messages::Resolver.new(messages, locale_fallbacks: locale_fallbacks)
+      }
+
+      # Locale fallbacks for the message resolver
+      #
+      # @return [Array<Symbol>]
+      #
+      # @api private
+      def locale_fallbacks
+        Array(config.locale_fallbacks).compact
+      end
 
       # Apply the contract to an input
       #
@@ -97,7 +108,12 @@ module Dry
           context.each { |key, value| map[key] = value }
         end
 
-        Result.new(schema.(input), context_map) do |result|
+        Result.new(
+          schema.(input),
+          context_map,
+          disclosure_policy: config.disclosure_policy,
+          locale_fallbacks: locale_fallbacks
+        ) do |result|
           rules.each do |rule|
             next if rule.keys.any? { |key| error?(result, key) }
 

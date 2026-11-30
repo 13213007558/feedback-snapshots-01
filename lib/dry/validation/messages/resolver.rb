@@ -14,9 +14,15 @@ module Dry
         #   @api private
         attr_reader :messages
 
+        # @!attribute [r] locale_fallbacks
+        #   @return [Array<Symbol>] Extra locales to try before the default
+        #   @api private
+        attr_reader :locale_fallbacks
+
         # @api private
-        def initialize(messages)
+        def initialize(messages, locale_fallbacks: EMPTY_ARRAY)
           @messages = messages
+          @locale_fallbacks = Array(locale_fallbacks).freeze
         end
 
         # Resolve Message object from provided args and path
@@ -31,9 +37,15 @@ module Dry
         def call(message:, tokens:, path:, meta: EMPTY_HASH)
           case message
           when ::Symbol
-            Message[->(**opts) { message(message, path: path, tokens: tokens, **opts) }, path, meta]
+            Message[
+              ->(**opts) { message(message, path: path, tokens: tokens, **opts) },
+              path,
+              meta,
+              tokens,
+              message
+            ]
           when ::String
-            Message[->(**opts) { [message_text(message, path: path, **opts), meta] }, path, meta]
+            Message[->(**opts) { [message_text(message, path: path, **opts), meta] }, path, meta, tokens]
           when ::Hash
             meta = message.dup
             text = meta.delete(:text) { |key|
@@ -53,26 +65,39 @@ module Dry
 
         # Resolve a message
         #
-        # @return [String]
+        # When a template is missing for the requested locale, the configured
+        # fallback locales are tried in order before the messages backend
+        # default locale. This keeps schema and rule messages in the same
+        # language when a translation is incomplete.
         #
-        # @api public
+        # @return [String]
         #
         # rubocop:disable Metrics/AbcSize
         # rubocop:disable Metrics/PerceivedComplexity
+        # rubocop:disable Metrics/MethodLength
         def message(rule, path:, tokens: EMPTY_HASH, locale: nil, full: false)
           keys = path.to_a.compact
-          msg_opts = tokens.merge(path: keys, locale: locale || messages.default_locale)
+          locale ||= messages.default_locale
+          msg_opts = tokens.merge(path: keys, locale: locale)
 
-          if keys.empty?
-            template, meta = messages["rules.#{rule}", msg_opts]
-          else
-            template, meta = messages[rule, msg_opts.merge(path: keys.join(DOT))]
-            template, meta = messages[rule, msg_opts.merge(path: keys.last)] unless template
-          end
+          parsed_tokens = parse_tokens(tokens)
+          template = meta = text = nil
 
-          if !template && keys.size > 1
-            non_index_keys = keys.reject { |k| k.is_a?(Integer) }
-            template, meta = messages[rule, msg_opts.merge(path: non_index_keys.join(DOT))]
+          lookup_locales(locale).each do |lookup_locale|
+            lookup_opts = msg_opts.merge(locale: lookup_locale)
+            candidate, candidate_meta = lookup_template(rule, keys, lookup_opts)
+
+            next unless candidate
+
+            candidate_text = candidate.(candidate.data(parsed_tokens))
+
+            # The I18n backend reports a key as available while returning a
+            # "Translation missing" placeholder. Treat that as absent so the
+            # next fallback locale can provide the real translation.
+            next if missing_translation?(candidate_text)
+
+            template, meta, text = candidate, candidate_meta, candidate_text
+            break
           end
 
           unless template
@@ -81,15 +106,49 @@ module Dry
             STR
           end
 
-          parsed_tokens = parse_tokens(tokens)
-          text = template.(template.data(parsed_tokens))
-
           [message_text(text, path: path, locale: locale, full: full), meta]
         end
+        # rubocop:enable Metrics/MethodLength
         # rubocop:enable Metrics/PerceivedComplexity
         # rubocop:enable Metrics/AbcSize
 
         private
+
+        # Look up a template for a rule under a path
+        #
+        # @api private
+        def lookup_template(rule, keys, lookup_opts)
+          if keys.empty?
+            messages["rules.#{rule}", lookup_opts]
+          else
+            template, meta = messages[rule, lookup_opts.merge(path: keys.join(DOT))]
+
+            unless template
+              template, meta = messages[rule, lookup_opts.merge(path: keys.last)]
+            end
+
+            if !template && keys.size > 1
+              non_index_keys = keys.reject { |k| k.is_a?(Integer) }
+              template, meta = messages[rule, lookup_opts.merge(path: non_index_keys.join(DOT))]
+            end
+
+            [template, meta]
+          end
+        end
+
+        # @api private
+        def missing_translation?(text)
+          text.is_a?(::String) && text.start_with?("Translation missing:")
+        end
+
+        # Ordered unique locales to try for a lookup
+        #
+        # @api private
+        def lookup_locales(locale)
+          [locale, *locale_fallbacks, messages.default_locale]
+            .compact
+            .uniq
+        end
 
         def message_text(text, path:, locale: nil, full: false)
           return text unless full

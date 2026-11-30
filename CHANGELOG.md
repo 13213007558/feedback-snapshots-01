@@ -7,6 +7,18 @@ and this project adheres to [Break Versioning](https://www.taoensso.com/break-ve
 
 ## [Unreleased]
 
+### Added
+
+- `Result#public_errors` (alias `#user_errors`) returns an independent, user-facing error view. Message text, interpolation values, rule identifiers and metadata are sanitized with a configurable `DisclosurePolicy`; `Result#errors` and the original `Result` are never modified.
+- `Result#support_errors` (alias `#internal_errors`) returns the internal view with the original rule identifiers, interpolation values and metadata.
+- `Result#errors_for(view, options)` selects a view by name (`:public`, `:user`, `:support` or `:internal`).
+- `config.disclosure_policy` configures the default policy for public error views. A policy or policy options may also be passed per call, e.g. `result.public_errors(visible_tokens: %i[limit])`.
+- `Dry::Validation::DisclosurePolicy` controls visible/withheld tokens (interpolation values), metadata keys and rule identifiers, and can publish approved replacements.
+- `config.locale_fallbacks` lists locales to try when a message is missing in the requested locale. Fallbacks are applied to schema and rule messages, including inside array items.
+
+### Fixed
+
+- Missing translations in one locale no longer leak `Translation missing` placeholders or raise for schema messages when a fallback locale can provide the message.
 
 ## [1.11.1] - 2025-01-21
 

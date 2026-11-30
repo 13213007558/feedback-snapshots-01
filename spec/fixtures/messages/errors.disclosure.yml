@@ -1,0 +1,17 @@
+en:
+  dry_validation:
+    rules:
+      items: "Item list"
+      qty: "Quantity"
+    errors:
+      int?: "must be an integer"
+      rules:
+        qty:
+          toddler: "item %{index} allows at most %{limit} %{unit}"
+pl:
+  dry_validation:
+    rules:
+      items: "Pozycje"
+      qty: "Ilość"
+    errors:
+      int?: "musi być liczbą całkowitą"
