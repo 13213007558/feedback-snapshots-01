@@ -57,16 +57,45 @@ module DatabaseCleaner
     end
 
     extend Forwardable
-    delegate [:start, :clean, :cleaning] => :strategy
+    delegate [:start, :clean] => :strategy
+
+    # With no arguments this behaves exactly like the configured strategy:
+    # the block runs inside the current strategy's start/clean lifecycle.
+    #
+    # With arguments it temporarily runs the block under a strategy built
+    # just for this call. The strategy instance is resolved up front and is
+    # solely responsible for both starting and cleaning, so nested blocks that
+    # pick another strategy, or any later change to the registered strategy,
+    # can never affect this call's start or its cleanup. The configured
+    # default strategy is left untouched.
+    def cleaning(*args, &block)
+      return strategy.cleaning(&block) if args.empty?
+
+      temporary_strategy = build_strategy(*args)
+      temporary_strategy.cleaning(&block)
+    end
 
     def clean_with(*args)
-      strategy = create_strategy(*args)
-      set_strategy_db strategy, db
+      strategy = build_strategy(*args)
       strategy.clean
       strategy
     end
 
     private
+
+    def build_strategy(*args)
+      selected, *selected_args = args
+      strategy = if selected.is_a?(Symbol)
+        create_strategy(*args)
+      elsif selected_args.empty?
+        selected
+      else
+        raise ArgumentError, "You must provide a strategy object, or a symbol for a known strategy along with initialization params."
+      end
+
+      set_strategy_db strategy, db
+      strategy
+    end
 
     def strategy_db=(desired_db)
       set_strategy_db(strategy, desired_db)

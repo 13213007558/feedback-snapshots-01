@@ -104,6 +104,27 @@ DatabaseCleaner.cleaning do
 end
 ```
 
+At times you may want a single `cleaning` block to use a different strategy for
+one database, while every other test keeps its configured default. Pass the
+strategy (a symbol with its usual options, or a strategy object) straight to
+`cleaning`. It is resolved when the block starts and that same instance handles
+both the start and the cleanup, so nested blocks choosing another strategy, or
+a later change to the registered strategy, never affect the running block. The
+configured default strategy is left unchanged:
+
+```ruby
+require 'database_cleaner/active_record'
+
+DatabaseCleaner[:active_record].strategy = :transaction
+
+# this block temporarily truncates, other tests still use transactions
+DatabaseCleaner[:active_record].cleaning(:truncation) do
+  dirty_the_db
+end
+
+DatabaseCleaner[:active_record].strategy # still :transaction
+```
+
 At times you may want to do a single clean with one strategy.
 
 For example, you may want to start the process by truncating all the tables, but then use the faster transaction strategy the remaining time. To accomplish this you can say:
