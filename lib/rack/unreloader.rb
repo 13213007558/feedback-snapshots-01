@@ -11,6 +11,21 @@ module Rack
     # Reference to ::File as File may return Rack::File by default.
     File = ::File
 
+    # Frozen record of the local dependencies that made up a successfully
+    # published version.  Each time the reloader finishes loading a set of
+    # changed files without an error, it publishes a new attestation with the
+    # next generation number.  The modules list only contains the public
+    # module codes returned by the configured block, so local file paths are
+    # never exposed unless no block is given.  The list is frozen and copied
+    # from the reloader state at publication time, so dependencies discovered
+    # later cannot show up in an attestation that was already taken.
+    SourceAttestation = Struct.new(:generation, :modules) do
+      def initialize(generation, modules)
+        super(generation, modules.dup.freeze)
+        freeze
+      end
+    end
+
     # Regexp for valid constant names, to prevent code execution.
     VALID_CONSTANT_NAME_REGEXP = /\A(?:::)?([A-Z]\w*(?:::[A-Z]\w*)*)\z/.freeze
 
@@ -100,10 +115,15 @@ module Rack
     #                Any classes that are not subclasses of these classes will not be
     #                unloaded.  This also handles modules, but module names given must
     #                match exactly, since modules don't have superclasses.
+    # :source_module_block :: Proc called with each loaded local file path when
+    #                         building a source attestation.  The returned value
+    #                         is used as the public module code for the file; a
+    #                         nil or false result falls back to the file path.
     def initialize(opts={}, &block)
       @app_block = block
       @autoload = opts[:autoload]
       @logger = opts[:logger]
+      @source_module_block = opts[:source_module_block]
       if opts.fetch(:reload, true)
         @cooldown = opts.fetch(:cooldown, 1)
         @handle_reload_errors = opts[:handle_reload_errors]
@@ -149,6 +169,24 @@ module Rack
       !!@autoload
     end
 
+    # The source attestation for the most recently published version.  When
+    # reloading is enabled, the reloader publishes a new frozen attestation
+    # after every successful reload, and the same frozen object is returned
+    # until the next one, so an attestation taken earlier is not mutated by
+    # dependencies discovered in a later reload.
+    #
+    # When reloading is disabled, a frozen attestation is built on demand from
+    # the currently required local files.
+    def source_attestation
+      if @reloader
+        @reloader.source_attestation
+      else
+        files = Unreloader.expand_directory_paths(@required_paths || []).sort
+        modules = files.map{|file| @source_module_block ? (@source_module_block.call(file) || file) : file}
+        SourceAttestation.new(1, modules)
+      end
+    end
+
     # Add a file glob or array of file globs to monitor for changes.
     # Options:
     # :delete_hook :: When a file being monitored is deleted, call
@@ -157,7 +195,9 @@ module Rack
       if @reloader
         @reloader.require_dependencies(paths, opts, &block)
       else
-        Unreloader.expand_directory_paths(paths).each{|f| super(f)}
+        files = Unreloader.expand_directory_paths(paths)
+        files.each{|f| super(f)}
+        track_required_paths(paths)
       end
     end
 
@@ -173,6 +213,7 @@ module Rack
           @reloader.autoload_dependencies(paths, opts, &block)
         else
           Unreloader.expand_directory_paths(paths).each{|f| Unreloader.autoload_constants(yield(f), f, @logger)}
+          track_required_paths(paths)
         end
       else
         require(paths, opts, &block)
@@ -208,6 +249,16 @@ module Rack
     # Reload the application, checking for changed files and reloading them.
     def reload!
       @reloader.reload! if @reloader
+    end
+
+    private
+
+    # Record paths given to require/autoload when there is no reloader, so a
+    # source attestation can still be built in production mode.
+    def track_required_paths(paths)
+      @required_paths ||= []
+      @required_paths.concat(Array(paths).flatten)
+      @required_paths.uniq!
     end
   end
 end

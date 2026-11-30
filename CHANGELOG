@@ -1,3 +1,9 @@
+= Unreleased
+
+* Add Unreloader#source_attestation, returning a frozen SourceAttestation with a generation number and the public module codes of the local dependencies loaded for the most recently published version (jeremyevans)
+
+* Support :source_module_block option for translating local file paths into public module codes in source attestations (jeremyevans)
+
 = 2.1.0 (2023-01-18)
 
 * Add reload? and autoload? methods for determining what mode the unreloader is operating in (jeremyevans)

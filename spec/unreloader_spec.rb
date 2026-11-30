@@ -493,6 +493,101 @@ describe Rack::Unreloader do
     ru(:autoload=>true).autoload?.must_equal true
   end
 
+  it "should publish a source attestation per successful version using the block for public module codes" do
+    base_ru(:autoload=>true, :cooldown=>nil,
+      :source_module_block=>proc do |f|
+        case File.basename(f)
+        when 'app.rb' then 'mod-core'
+        when 'app_a.rb' then 'mod-a'
+        when 'app_b.rb' then 'mod-b'
+        else f
+        end
+      end)
+    update_app("class App; def self.call(env) a = []; a << A if env[:a]; a << B if env[:b]; a end end")
+    update_app('App::A = 1', 'spec/app_a.rb')
+    update_app('B = 10', 'spec/app_b.rb')
+    ru.require 'spec/app.rb'
+    ru.autoload('spec/app_a.rb'){'App::A'}
+    ru.autoload('spec/app_b.rb'){:B}
+
+    ru.reload!
+    first = ru.source_attestation
+    first.must_be_kind_of Rack::Unreloader::SourceAttestation
+    first.generation.must_equal 2
+    first.modules.must_equal %w'mod-core'
+    first.must_be :frozen?
+    first.modules.must_be :frozen?
+
+    # On-demand load of the first plain module immediately followed by an
+    # explicit reload publishes a new attestation matching the version that
+    # actually serves the request.
+    ru.call(:a=>true).must_equal [1]
+    ru.reload!
+    second = ru.source_attestation
+    second.generation.must_equal first.generation + 1
+    second.modules.must_equal ['mod-core', 'mod-a']
+
+    # A dependency discovered later cannot appear in an attestation already taken.
+    first.modules.must_equal %w'mod-core'
+    second.modules.wont_include 'mod-b'
+
+    ru.call(:b=>true).must_equal [10]
+    ru.reload!
+    third = ru.source_attestation
+    third.generation.must_equal second.generation + 1
+    third.modules.must_equal ['mod-core', 'mod-a', 'mod-b']
+
+    # The final attestation corresponds to the version actually handling requests.
+    ru.call(:a=>true, :b=>true).must_equal [1, 10]
+
+    update_app('App::A = 2', 'spec/app_a.rb')
+    ru.reload!
+    fourth = ru.source_attestation
+    fourth.generation.must_equal third.generation + 1
+    fourth.modules.must_equal ['mod-core', 'mod-a', 'mod-b']
+    ru.call(:a=>true).must_equal [2]
+
+    # A failed reload does not publish a new attestation, so the last good
+    # version remains the attested one.
+    update_app('App::A = 3; raise "boom"', 'spec/app_a.rb')
+    proc{ru.reload!}.must_raise RuntimeError
+    ru.source_attestation.must_be_same_as fourth
+    ru.source_attestation.modules.must_equal ['mod-core', 'mod-a', 'mod-b']
+  end
+
+  it "should not change the source attestation when an explicit reload loads nothing new" do
+    base_ru(:source_module_block=>proc{|f| File.basename(f)})
+    update_app(code(1))
+    ru.require 'spec/app.rb'
+    ru.reload!
+    attestation = ru.source_attestation
+    attestation.modules.must_equal %w'app.rb'
+    ru.reload!
+    ru.source_attestation.must_be_same_as attestation
+  end
+
+  it "should fall back to loaded file paths in the source attestation without a block" do
+    base_ru
+    update_app(code(1))
+    ru.require 'spec/app.rb'
+    ru.reload!
+    attestation = ru.source_attestation
+    attestation.modules.must_equal [File.expand_path('spec/app.rb')]
+  end
+
+  it "should build a source attestation without a reloader in production mode" do
+    @filename = 'spec/app_no_reload.rb'
+    base_ru(:reload=>false, :source_module_block=>proc{|f| "pub-#{File.basename(f, '.rb')}"})
+    update_app('ANR1 = 1', @filename)
+    ru.require @filename
+    attestation = ru.source_attestation
+    attestation.generation.must_equal 1
+    attestation.modules.must_equal %w'pub-app_no_reload'
+    attestation.must_be :frozen?
+    attestation.modules.must_be :frozen?
+    ru.source_attestation.wont_be_same_as attestation
+  end
+
   it "should log syntax errors when requiring" do
     proc do
       ru(:code=>'module App')

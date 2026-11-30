@@ -292,6 +292,49 @@ separate scenarios:
 4. Require without reload: Normal production/testing mode with nothing autoloaded
    or reloaded
 
+== Source Attestations
+
+When troubleshooting a running service, the reload logs only show that a reload
+started and finished; they do not show which local dependencies the active
+version is actually using.  For that, you can ask the unreloader for a source
+attestation: a frozen record of the local dependencies that made up the most
+recently published (successfully loaded) version:
+
+  Unreloader.source_attestation
+  # => #<struct Rack::Unreloader::SourceAttestation
+  #      generation=3,
+  #      modules=["/path/to/app.rb", "/path/to/models.rb"]>
+
++generation+ is a monotonically increasing version number, bumped each time a
+new attestation is published, and +modules+ is a frozen list of the dependencies
+loaded for that version.  A failed reload does not publish a new attestation,
+so the attestation always describes the last version that loaded cleanly.
+
+Local file paths are usually not suitable to expose publicly.  Use the
++:source_module_block+ option to specify how each loaded file is translated into
+a public module code.  The block receives the absolute file path and its return
+value is used as the module code; a nil or false result falls back to the
+file path:
+
+  Unreloader = Rack::Unreloader.new(
+    :source_module_block => proc do |file|
+      File.basename(file, '.rb').upcase
+    end
+  ){App}
+
+  Unreloader.source_attestation.modules
+  # => ["APP", "MODELS"]
+
+An attestation is a snapshot taken at publication time and frozen, so an
+attestation you keep while the service keeps reloading is never mutated: a
+dependency discovered by a later reload does not silently appear in an older
+attestation that was already taken.  Call +source_attestation+ again to get the
+attestation for the current version.
+
+This also works with <tt>reload: false</tt>, where a frozen attestation is
+built on demand from the files that have been required or set up for
+autoloading.
+
 == Usage Outside Rack
 
 While +Rack::Unreloader+ is usually in the development of rack applications,

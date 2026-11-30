@@ -6,10 +6,14 @@ module Rack
       File = ::File
 
       # Setup the reloader.  Supports :logger and :subclasses options, see
-      # Rack::Unloader.new for details.
+      # Rack::Unloader.new for details.  The :source_module_block option is a
+      # proc called with each loaded local file path when publishing a source
+      # attestation.  Its return value is used as the public module code for
+      # the file; a nil or false result falls back to the file path.
       def initialize(opts={})
         @logger = opts[:logger]
         @classes = opts[:subclasses] ?  Array(opts[:subclasses]).map(&:to_s) : %w'Object'
+        @source_module_block = opts[:source_module_block]
 
         # Hash of files being monitored for changes, keyed by absolute path of file name,
         # with values being an array containing the last modified time (or nil if the file has
@@ -47,6 +51,12 @@ module Rack
         # Array of absolute paths which should be unloaded, but not reloaded on changes,
         # because files that depend on them will load them automatically.
         @skip_reload = []
+
+        # The latest source attestation published for a successfully loaded
+        # version, and the monotonically increasing generation number used for
+        # the next published attestation.
+        @source_attestation = nil
+        @source_generation = 0
       end
 
       # Unload all reloadable constants and features, and clear the list
@@ -107,7 +117,13 @@ module Rack
         remove_files(removed_files)
         delete_hooks.each{|hook, file| hook.call(file)}
 
-        return if changed_files.empty?
+        if changed_files.empty?
+          # No files were reloaded, but files may have been required or
+          # autoloaded since the last reload, so publish a new attestation if
+          # the set of loaded local dependencies has changed.
+          publish_source_attestation if source_attestation_stale?
+          return
+        end
 
         unless @dependencies.empty?
           changed_files = Unreloader.expand_directory_paths(reload_files(changed_files))
@@ -127,6 +143,15 @@ module Rack
         changed_files.each do |file|
           safe_load(file)
         end
+
+        publish_source_attestation
+      end
+
+      # The source attestation for the most recently published version.  The
+      # returned attestation is frozen, so taking it before a later reload
+      # keeps the modules list from the version that was active at the time.
+      def source_attestation
+        @source_attestation
       end
 
       # Require the given dependencies, monitoring them for changes.
@@ -434,6 +459,34 @@ module Rack
       # Returns true if the file is new or it's modification time changed.
       def file_changed?(file, time = @monitor_files[file][0])
         !time || modified_at(file) > time
+      end
+
+      # Snapshot the currently loaded local dependencies as a frozen source
+      # attestation for the new successful version.  Only called after all
+      # changed files have loaded without errors, so a failed reload does not
+      # replace the attestation of the last working version.
+      def publish_source_attestation
+        @source_generation += 1
+        @source_attestation = SourceAttestation.new(@source_generation, source_module_codes)
+      end
+
+      # Whether the currently loaded local dependencies differ from the ones
+      # recorded in the latest published attestation.  Used when a reload does
+      # not actually load any files, since requires and autoloads can happen
+      # between reloads.
+      def source_attestation_stale?
+        !@source_attestation || @source_attestation.modules != source_module_codes
+      end
+
+      # The public module codes for all currently loaded local dependencies,
+      # sorted by file path so the order stays stable across reloads.  Files
+      # for which the configured block returns nil or false fall back to the
+      # file path.
+      def source_module_codes
+        @files.keys.sort.map do |file|
+          code = @source_module_block.call(file) if @source_module_block
+          code || file
+        end
       end
 
       # Return the time the file was modified at.  This can be overridden
