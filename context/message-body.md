@@ -135,6 +135,32 @@ partial_body = Protocol::HTTP::Body::File.new(file, 0...1_048_576)
 body = Protocol::HTTP::Body::File.new(file, block_size: 8192)  # 8KB chunks
 ```
 
+### Approved File Segments
+
+When a download service decides which segment of a file a client may receive, the decision and the delivery should be based on the same approved file. Use {ruby Protocol::HTTP::Body::File.approve} to capture that approval:
+
+``` ruby
+# Approve bytes 100...200 of the file. This opens the file once and keeps the descriptor:
+approval = Protocol::HTTP::Body::File.approve("/path/to/file.txt", 100...200)
+
+# A HEAD response only needs metadata; it does not open or read the file again:
+head = approval.head
+head.length      # => 100
+head.empty?      # => true
+
+# A GET response reads only the approved segment from the approved descriptor:
+body = approval.body
+body.read        # => the approved bytes
+
+# Release the approval when it is no longer needed. Bodies which already duplicated
+# the descriptor remain readable:
+approval.close
+```
+
+The metadata and the body both derive from the descriptor which was opened for the approval, so a client which only reads the headers and a client which reads the body see the same approved segment. If the file is modified, truncated, replaced or removed between approval and read, the body raises {ruby Protocol::HTTP::Body::File::ChangedError} instead of delivering different bytes.
+
+Ordinary file responses (`Body::File.open` and `Body::File.new`) continue to read without approval checks.
+
 ## Writable Bodies
 
 Use {ruby Protocol::HTTP::Body::Writable} for dynamic content generation:

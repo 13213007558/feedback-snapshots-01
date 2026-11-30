@@ -30,6 +30,10 @@ Please see the [project documentation](https://socketry.github.io/protocol-http/
 
 Please see the [project releases](https://socketry.github.io/protocol-http/releases/index) for all releases.
 
+### Unreleased
+
+  - Add `Protocol::HTTP::Body::File.approve` for binding response metadata and ranged reads to the same approved file descriptor. A HEAD response and a segmented GET read share the approval, and `Protocol::HTTP::Body::File::ChangedError` is raised if the file changes between approval and read. Ordinary file responses are unchanged.
+
 ### v0.72.0
 
   - Clarified body stream lifecycle and ownership, including the directional semantics of `Protocol::HTTP::Body::Stream#close_read`, `#close_write`, and `#close`, how premature input closure affects the associated HTTP exchange, and ownership of streams passed to `Streamable#call`.
