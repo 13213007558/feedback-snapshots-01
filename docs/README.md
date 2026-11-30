@@ -7,6 +7,7 @@ Makes http fun again!
 - [File Uploads (Multipart)](#file-uploads-multipart)
 - [Working with SSL](#working-with-ssl)
 - [Timeouts and Retries](#timeouts-and-retries)
+- [Cookie Batches](#cookie-batches)
 
 ## Parsing JSON
 If the response Content Type is `application/json`, HTTParty will parse the response and return Ruby objects such as a hash or array. The default behavior for parsing JSON will return keys as strings. This can be suppressed with the `format` option. To get hash keys as symbols:
@@ -255,3 +256,24 @@ class Client
   default_options[:max_retries] = 0
 end
 ```
+
+## Cookie Batches
+
+Class-level `cookies` are shared by every request a client makes. When a single batch of jobs needs temporary state on top of them — cookies a server sets along the way, for example on redirects — wrap the work in `cookie_batch`. The batch sends its temporary cookies alongside the defaults, and they are discarded when the block exits, even on error. The class-level `default_cookies` are never touched, so other jobs keep using their initial configuration:
+
+```ruby
+class Client
+  include HTTParty
+  base_uri 'https://example.com'
+  cookies token: 'default'
+end
+
+Client.cookie_batch do
+  Client.get('/login')   # a redirect here may set temporary cookies
+  Client.get('/next')    # sends token=default plus the batch's cookies
+end
+
+Client.get('/elsewhere') # sends only token=default again
+```
+
+The scope is per thread, so batches running at the same time in different threads stay isolated from each other.

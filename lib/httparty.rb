@@ -6,6 +6,7 @@ require 'uri'
 
 require 'httparty/module_inheritable_attributes'
 require 'httparty/cookie_hash'
+require 'httparty/cookie_batch'
 require 'httparty/net_digest_auth'
 require 'httparty/version'
 require 'httparty/connection_adapter'
@@ -256,6 +257,38 @@ module HTTParty
     def cookies(h = {})
       raise ArgumentError, 'Cookies must be an object which responds to #to_hash' unless h.respond_to?(:to_hash)
       default_cookies.add_cookies(h.to_hash)
+    end
+
+    # Runs the block inside an explicit cookie batch scope. Cookies the
+    # server sets while the batch runs (for example on redirects) are kept
+    # in the batch and sent along with the batch's requests, then discarded
+    # when the block exits. The class-level default_cookies are left
+    # untouched, so other jobs using this client keep their initial
+    # configuration. The scope is per thread, so overlapping batches stay
+    # isolated from each other.
+    #
+    #   class Foo
+    #     include HTTParty
+    #     cookies session: 'abc'
+    #   end
+    #
+    #   Foo.cookie_batch do
+    #     Foo.get('/login')     # may pick up temporary cookies on redirects
+    #     Foo.get('/next')      # sends default cookies plus the batch's
+    #   end
+    #   Foo.get('/elsewhere')   # sends only the default cookies again
+    def cookie_batch
+      raise ArgumentError, 'cookie_batch requires a block' unless block_given?
+
+      batches = (Thread.current[:httparty_cookie_batches] ||= {})
+      stack = (batches[self] ||= [])
+      stack.push(HTTParty::CookieBatch.new)
+      begin
+        yield stack.last
+      ensure
+        stack.pop
+        batches.delete(self) if stack.empty?
+      end
     end
 
     # Proceed to the location header when an HTTP response dictates a redirect.
@@ -623,9 +656,18 @@ module HTTParty
     end
 
     def process_cookies(options) #:nodoc:
-      return unless options[:cookies] || default_cookies.any?
+      batch = current_cookie_batch
+      options[:cookie_batch] = batch if batch
+      return unless options[:cookies] || default_cookies.any? || (batch && batch.any?)
       options[:headers] ||= headers.dup
-      options[:headers]['cookie'] = cookies.merge(options.delete(:cookies) || {}).to_cookie_string
+      merged = batch ? cookies.merge(batch.cookies) : cookies
+      options[:headers]['cookie'] = merged.merge(options.delete(:cookies) || {}).to_cookie_string
+    end
+
+    def current_cookie_batch #:nodoc:
+      batches = Thread.current[:httparty_cookie_batches]
+      stack = batches && batches[self]
+      stack && stack.last
     end
 
     def validate_format

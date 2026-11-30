@@ -203,7 +203,7 @@ module HTTParty
     end
 
     def _dump(_level)
-      opts = options.reject { |key, value| value.is_a?(Proc) || %i[logger debug_output].include?(key) }
+      opts = options.reject { |key, value| value.is_a?(Proc) || %i[logger debug_output cookie_batch].include?(key) }
       Marshal.dump([http_method, path, opts, last_response, @last_uri, @raw_request])
     end
 
@@ -445,7 +445,12 @@ module HTTParty
       cookie_names = headers.keys.select { |name| name.to_s.casecmp?('cookie') }
       cookies_hash = HTTParty::CookieHash.new
       cookie_names.each { |name| cookies_hash.add_cookies(headers[name]) }
-      response.get_fields('Set-Cookie').each { |cookie| cookies_hash.add_cookies(cookie) }
+      response.get_fields('Set-Cookie').each do |cookie|
+        cookies_hash.add_cookies(cookie)
+        # Temporary state belongs to the explicit batch, not the class
+        # defaults, so it is discarded when the batch ends.
+        options[:cookie_batch]&.add_cookies(cookie)
+      end
 
       options[:headers] = headers.reject { |name, _| cookie_names.include?(name) }
                                  .merge('Cookie' => cookies_hash.to_cookie_string)
