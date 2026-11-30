@@ -1,5 +1,9 @@
 # Releases
 
+## Unreleased
+
+  - Add `Protocol::HTTP::Headers#view` for creating independent, read-only snapshots of headers, with optional purpose-based inclusion, exclusion and redaction of fields.
+
 ## v0.72.0
 
   - Clarified body stream lifecycle and ownership, including the directional semantics of `Protocol::HTTP::Body::Stream#close_read`, `#close_write`, and `#close`, how premature input closure affects the associated HTTP exchange, and ownership of streams passed to `Streamable#call`.

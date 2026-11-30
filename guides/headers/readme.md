@@ -92,3 +92,39 @@ The trailer security system prevents HTTP request smuggling by restricting which
 - `connection`, `te`, `transfer-encoding` - Hop-by-hop headers that control connection behavior.
 - `cookie`, `set-cookie` - State information needed during initial processing.
 - `accept` - Content negotiation must occur before response generation.
+
+### Observation Views
+
+When handing headers to another component, such as an operations callback or structured logger, you can create an independent view. The view takes a snapshot of the raw fields, so later changes to the original headers do not affect it:
+
+```ruby
+headers = Protocol::HTTP::Headers.new([
+	["content-type", "text/html"],
+	["x-trace", "first"],
+	["x-trace", "second"],
+	["authorization", "Bearer secret"]
+])
+
+view = headers.view(purpose: :operations, redact: ["authorization"])
+view.each.to_a
+# => [["content-type", "text/html"], ["x-trace", "first"], ["x-trace", "second"], ["authorization", "[REDACTED]"]]
+
+# Parsed values use a private copy of the policy:
+view["x-trace"] # => ["first", "second"]
+
+# Later changes to the original headers do not alter the view:
+headers.add("x-trace", "third")
+view["x-trace"] # => ["first", "second"]
+
+# Raw serialization preserves repetition:
+view.as_json
+# => {"content-type" => "text/html", "x-trace" => ["first", "second"], "authorization" => "[REDACTED]"}
+```
+
+Use `include:` or `exclude:` to select which headers are projected, and `redact:` to replace selected values with `View::REDACTED` or an explicit replacement:
+
+```ruby
+headers.view(include: ["content-type", "x-trace"], redact: "x-trace")
+headers.view(exclude: ["authorization", "cookie"])
+headers.view(redact: {"authorization" => "***"})
+```

@@ -320,6 +320,21 @@ module Protocol
 				self.to_h[key]
 			end
 			
+			# Create an independent, read-only view of the current headers.
+			#
+			# The view takes a copy of the raw header fields, including repeated fields and their order. Later changes to this collection do not affect the view. Values remain unparsed until they are accessed through the view, and parsing uses a copy of the current policy, so it does not modify this collection or its index.
+			#
+			# The `include`, `exclude` and `redact` options can be used to create purpose-specific projections. Header names are matched case-insensitively.
+			#
+			# @parameter purpose [Object | Nil] An optional label describing the intended use of the view.
+			# @parameter include [Array(String) | String | Nil] The header names to include. If `nil`, all headers are included.
+			# @parameter exclude [Array(String) | String | Nil] The header names to omit.
+			# @parameter redact [Array(String) | Hash(String, String) | String | Nil] Header names whose values should be replaced, optionally with a mapping of names to replacement values.
+			# @returns [View] An independent view of the headers.
+			def view(purpose: nil, include: nil, exclude: nil, redact: nil)
+				View.new(self, purpose: purpose, include: include, exclude: exclude, redact: redact)
+			end
+			
 			# Merge the headers into this instance.
 			def merge!(headers)
 				headers.each do |key, value|
@@ -509,6 +524,265 @@ module Protocol
 					@fields == other.fields
 				else
 					@fields == other
+				end
+			end
+			
+			# An independent, read-only snapshot of a {Headers} collection.
+			#
+			# Views are useful when handing header information to another component, such as an operations or logging callback. The view copies the raw fields when it is created, so subsequent changes to the original collection do not alter it. Repeated fields are preserved in their original order.
+			#
+			# Accessing parsed values through a view uses a private copy of the original policy and does not populate or modify the original collection's index.
+			class View
+				include Enumerable
+				
+				# The replacement used for redacted values when no explicit replacement is given.
+				REDACTED = "[REDACTED]"
+				
+				# Create a new view of the given headers.
+				#
+				# @parameter headers [Headers] The headers to snapshot.
+				# @parameter purpose [Object | Nil] An optional label describing the intended use of the view.
+				# @parameter include [Array(String) | String | Nil] The header names to include. If `nil`, all headers are included.
+				# @parameter exclude [Array(String) | String | Nil] The header names to omit.
+				# @parameter redact [Array(String) | Hash(String, String) | String | Nil] The header names to redact. An array or a single name uses {REDACTED} as the replacement; a hash maps names to explicit replacement values.
+				def initialize(headers, purpose: nil, include: nil, exclude: nil, redact: nil)
+					@purpose = purpose
+					@include = normalize_names(include)
+					@exclude = normalize_names(exclude)
+					@redacted = normalize_redactions(redact)
+					
+					# Copy the policy so later changes to the original policy do not affect this view:
+					@policy = headers.policy&.dup
+					
+					@fields = snapshot(headers)
+					@indexed = nil
+				end
+				
+				# @attribute [Object | Nil] The label describing the intended use of this view.
+				attr :purpose
+				
+				# @attribute [Array] The snapshotted `[key, value]` pairs, in their original order.
+				attr :fields
+				
+				# @returns [Array] The snapshotted `[key, value]` pairs.
+				def to_a
+					@fields
+				end
+				
+				# Enumerate the snapshotted fields.
+				#
+				# @yields {|key, value| ...} The raw header key and value.
+				# 	@parameter key [String] The header key, preserving its original case.
+				# 	@parameter value [String] The raw header value.
+				# @returns [Enumerator] An enumerator if no block is given.
+				def each(&block)
+					return to_enum(:each) unless block_given?
+					
+					@fields.each(&block)
+				end
+				
+				# Get the parsed value of the specified header key according to the snapshotted policy.
+				#
+				# Repeated fields are merged in the same way as {Headers#[]}. Redacted fields are returned as their replacement string.
+				#
+				# @parameter key [String] The header key.
+				# @returns [String | Array | Object] The parsed header value.
+				def [] key
+					to_h[key.to_s.downcase]
+				end
+				
+				# @returns [Boolean] Whether the view contains the specified header key.
+				def include? key
+					to_h.key?(key.to_s.downcase)
+				end
+				
+				alias key? include?
+				
+				# @returns [Array] The parsed header keys.
+				def keys
+					to_h.keys
+				end
+				
+				# @returns [Boolean] Whether the view contains no fields.
+				def empty?
+					@fields.empty?
+				end
+				
+				# Compute a hash table of parsed header values.
+				#
+				# This does not modify the original headers or their index. Redacted fields are returned as their replacement string rather than being parsed.
+				#
+				# @returns [Hash] A frozen hash table of `{key, value}` pairs.
+				def to_h
+					@indexed ||= index_fields.freeze
+				end
+				
+				# Generate a serialization-safe representation of the view.
+				#
+				# Unlike {#to_h}, this uses the raw snapshotted values. Repetition is preserved as an array, and keys are normalized to lower case. This is suitable for structured logs and other consumers which should not depend on parsed header objects.
+				#
+				# @returns [Hash] A hash table of raw `{key, value}` pairs.
+				def as_json
+					fields = {}
+					
+					@fields.each do |name, value|
+						key = name.downcase
+						
+						if fields.key?(key)
+							current = fields[key]
+							
+							if current.is_a?(Array)
+								current << value
+							else
+								fields[key] = [current, value]
+							end
+						else
+							fields[key] = value
+						end
+					end
+					
+					return fields
+				end
+				
+				# Convert the view to JSON.
+				#
+				# @returns [String] The view as JSON.
+				def to_json(...)
+					as_json.to_json(...)
+				end
+				
+				# Freeze the view, including its snapshotted fields and parsed index.
+				#
+				# @returns [View] The frozen view.
+				def freeze
+					return self if frozen?
+					
+					to_h
+					
+					super
+				end
+				
+				# Compare the view with other views, headers or arrays of fields.
+				#
+				# @returns [Boolean] Whether the other object has the same fields.
+				def == other
+					case other
+					when View
+						@fields == other.fields
+					when Headers
+						@fields == other.fields
+					else
+						@fields == other
+					end
+				end
+				
+				# Inspect the view.
+				#
+				# @returns [String] A string representation of the view.
+				def inspect
+					if @purpose
+						"#<#{self.class} purpose=#{@purpose.inspect} #{@fields.inspect}>"
+					else
+						"#<#{self.class} #{@fields.inspect}>"
+					end
+				end
+				
+				private
+				
+				# Normalize a list of header names for case-insensitive matching.
+				#
+				# @parameter names [Array(String) | String | Nil] The names to normalize.
+				# @returns [Array(String) | Nil] The normalized names, or `nil` if no names were given.
+				def normalize_names(names)
+					case names
+					when nil
+						nil
+					when Array
+						names.map{|name| name.to_s.downcase}
+					else
+						[names.to_s.downcase]
+					end
+				end
+				
+				# Normalize the redaction specification.
+				#
+				# @parameter redact [Array(String) | Hash(String, String) | String | Nil] The redaction specification.
+				# @returns [Hash(String, String)] A mapping of normalized header names to replacement values.
+				def normalize_redactions(redact)
+					case redact
+					when nil
+						{}
+					when Hash
+						redact.each_with_object({}) do |(name, replacement), result|
+							result[name.to_s.downcase] = replacement.nil? ? REDACTED : replacement.to_s
+						end
+					when Array
+						redact.each_with_object({}) do |name, result|
+							result[name.to_s.downcase] = REDACTED
+						end
+					else
+						{redact.to_s.downcase => REDACTED}
+					end
+				end
+				
+				# Snapshot the raw fields, applying inclusion, exclusion and redaction.
+				#
+				# @parameter headers [Headers] The headers to snapshot.
+				# @returns [Array] The frozen snapshotted fields.
+				def snapshot(headers)
+					fields = []
+					
+					headers.fields.each do |name, value|
+						key = name.to_s.downcase
+						
+						next if @include and !@include.include?(key)
+						next if @exclude and @exclude.include?(key)
+						
+						value = @redacted[key] if @redacted.key?(key)
+						
+						fields << [name.to_s.dup.freeze, value.to_s.dup.freeze].freeze
+					end
+					
+					return fields.freeze
+				end
+				
+				# Build the parsed index without modifying the original headers.
+				#
+				# @returns [Hash] A hash table of parsed header values.
+				def index_fields
+					index = {}
+					
+					@fields.each do |name, value|
+						key = name.downcase
+						
+						if @redacted.key?(key)
+							index[key] = value
+						elsif @policy
+							if policy = @policy[key]
+								if current = index[key]
+									current << value
+								else
+									index[key] = policy.parse(value)
+								end
+							else
+								if index.key?(key)
+									raise DuplicateHeaderError.new(key, index[key], value)
+								end
+								
+								index[key] = value
+							end
+						elsif current = index[key]
+							if current.is_a?(Array)
+								current << value
+							else
+								index[key] = [current, value]
+							end
+						else
+							index[key] = value
+						end
+					end
+					
+					return index
 				end
 			end
 			

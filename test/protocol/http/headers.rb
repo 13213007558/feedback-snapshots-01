@@ -671,6 +671,244 @@ describe Protocol::HTTP::Headers do
 	end
 end
 
+describe Protocol::HTTP::Headers::View do
+	let(:fields) do
+		[
+			["Content-Type", "text/html"],
+			["X-Trace", "one"],
+			["authorization", "Bearer secret"],
+			["x-trace", "two"],
+			["Set-Cookie", "session=abc123"],
+			["set-cookie", "theme=dark"],
+		].freeze
+	end
+	
+	let(:headers) {Protocol::HTTP::Headers[fields]}
+	
+	with "#view" do
+		it "returns an independent view" do
+			view = headers.view
+			
+			expect(view).to be_a(Protocol::HTTP::Headers::View)
+			expect(view.fields).to be == fields
+			expect(view.fields).not.to be_equal(headers.fields)
+		end
+		
+		it "preserves repeated fields and their order" do
+			view = headers.view
+			
+			expect(view.each.to_a).to be == fields
+			expect(view.fields.select{|key, value| key.downcase == "x-trace"}).to be == [
+				["X-Trace", "one"],
+				["x-trace", "two"],
+			]
+		end
+		
+		it "does not share fields with the original headers" do
+			view = headers.view
+			
+			headers.add("X-Trace", "three")
+			headers.delete("set-cookie")
+			
+			expect(view.each.to_a).to be == fields
+			expect(headers["x-trace"]).to be == ["one", "two", "three"]
+			expect(headers.fields.select{|key, value| key.downcase == "set-cookie"}).to be(:empty?)
+		end
+		
+		it "can describe the purpose of the view" do
+			view = headers.view(purpose: :operations)
+			
+			expect(view.purpose).to be == :operations
+			expect(view.inspect).to be(:include?, "purpose=:operations")
+		end
+		
+		it "has a string representation" do
+			view = headers.view(include: "x-trace")
+			
+			expect(view.inspect).to be == "#<Protocol::HTTP::Headers::View #{view.fields.inspect}>"
+		end
+		
+		it "can compare with another view" do
+			expect(headers.view).to be == headers.view
+		end
+		
+		it "can compare with headers and arrays" do
+			expect(headers.view).to be == headers
+			expect(headers.view).to be == fields
+			expect(headers.view).not.to be == fields[0..-2]
+		end
+		
+		it "returns the fields from to_a" do
+			view = headers.view
+			
+			expect(view.to_a).to be_equal(view.fields)
+		end
+	end
+	
+	with "parsed access" do
+		it "parses values according to the policy" do
+			view = headers.view
+			
+			expect(view["set-cookie"]).to be_a(Protocol::HTTP::Header::SetCookie)
+			expect(view["set-cookie"]).to be == ["session=abc123", "theme=dark"]
+			expect(view["content-type"]).to be == "text/html"
+		end
+		
+		it "merges repeated custom headers" do
+			view = headers.view
+			
+			expect(view["x-trace"]).to be == ["one", "two"]
+			expect(view.include?("X-TRACE")).to be == true
+			expect(view.keys).to be == ["content-type", "x-trace", "authorization", "set-cookie"]
+		end
+		
+		it "does not populate the original index" do
+			view = headers.view
+			
+			expect(view["x-trace"]).to be == ["one", "two"]
+			expect(headers.instance_variable_get(:@indexed)).to be_nil
+		end
+		
+		it "uses a copy of the policy" do
+			view = headers.view
+			
+			headers.policy = {}
+			
+			expect(view["x-trace"]).to be_a(Protocol::HTTP::Header::Generic)
+			expect(view["x-trace"]).to be == ["one", "two"]
+		end
+		
+		it "does not modify the original index" do
+			headers.to_h
+			view = headers.view
+			
+			view["x-trace"]
+			
+			expect(headers.instance_variable_get(:@indexed)["x-trace"]).to be == ["one", "two"]
+		end
+		
+		it "works without a policy" do
+			headers.policy = nil
+			view = headers.view
+			
+			expect(view["x-trace"]).to be == ["one", "two"]
+			expect(view["content-type"]).to be == "text/html"
+		end
+		
+		it "raises for duplicate singleton headers" do
+			headers.add("content-type", "application/json")
+			view = headers.view
+			
+			expect{view.to_h}.to raise_exception(Protocol::HTTP::DuplicateHeaderError)
+		end
+		
+		it "is empty when no fields are selected" do
+			view = headers.view(include: "x-missing")
+			
+			expect(view).to be(:empty?)
+			expect(view.to_h).to be == {}
+		end
+	end
+	
+	with "projection" do
+		it "can include only selected headers" do
+			view = headers.view(include: ["content-type", "set-cookie"])
+			
+			expect(view.fields).to be == [
+				["Content-Type", "text/html"],
+				["Set-Cookie", "session=abc123"],
+				["set-cookie", "theme=dark"],
+			]
+			expect(view.keys).to be == ["content-type", "set-cookie"]
+		end
+		
+		it "can exclude selected headers" do
+			view = headers.view(exclude: ["authorization", "set-cookie"])
+			
+			expect(view.fields).to be == [
+				["Content-Type", "text/html"],
+				["X-Trace", "one"],
+				["x-trace", "two"],
+			]
+			expect(view).not.to be(:include?, "authorization")
+		end
+		
+		it "can redact selected headers" do
+			view = headers.view(redact: "authorization")
+			
+			expect(view.fields.select{|key, value| key.downcase == "authorization"}).to be == [
+				["authorization", Protocol::HTTP::Headers::View::REDACTED],
+			]
+			expect(view["authorization"]).to be == Protocol::HTTP::Headers::View::REDACTED
+			expect(view.to_h["authorization"]).to be == Protocol::HTTP::Headers::View::REDACTED
+		end
+		
+		it "can redact with an explicit replacement" do
+			view = headers.view(redact: {"Authorization" => "***"})
+			
+			expect(view.fields.select{|key, value| key.downcase == "authorization"}).to be == [
+				["authorization", "***"],
+			]
+		end
+		
+		it "combines inclusion and redaction" do
+			view = headers.view(include: ["content-type", "authorization"], redact: ["authorization"])
+			
+			expect(view.fields).to be == [
+				["Content-Type", "text/html"],
+				["authorization", Protocol::HTTP::Headers::View::REDACTED],
+			]
+		end
+	end
+	
+	with "#as_json" do
+		it "serializes raw values and preserves repetition" do
+			view = headers.view(include: ["content-type", "x-trace", "set-cookie"], redact: ["x-trace"])
+			
+			expect(view.as_json).to be == {
+				"content-type" => "text/html",
+				"x-trace" => [Protocol::HTTP::Headers::View::REDACTED, Protocol::HTTP::Headers::View::REDACTED],
+				"set-cookie" => ["session=abc123", "theme=dark"],
+			}
+		end
+		
+		it "does not depend on later changes to the headers" do
+			view = headers.view(include: "x-trace")
+			headers.add("x-trace", "three")
+			
+			expect(view.as_json).to be == {"x-trace" => ["one", "two"]}
+		end
+		
+		it "generates JSON" do
+			require "json"
+			
+			view = headers.view(include: ["x-trace"])
+			
+			expect(JSON.dump(view.as_json)).to be == view.to_json
+		end
+	end
+	
+	with "#freeze" do
+		it "freezes the view and its fields" do
+			view = headers.view
+			view.freeze
+			
+			expect(view).to be(:frozen?)
+			expect(view.fields).to be(:frozen?)
+			expect(view.fields.first).to be(:frozen?)
+			expect(view.to_h).to be(:frozen?)
+		end
+		
+		it "does not freeze the original headers" do
+			view = headers.view
+			view.freeze
+			
+			expect(headers).not.to be(:frozen?)
+			expect(headers.fields).not.to be(:frozen?)
+		end
+	end
+end
+
 describe Protocol::HTTP::Headers::Merged do
 	let(:merged) do
 		Protocol::HTTP::Headers::Merged.new(
