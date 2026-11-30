@@ -118,6 +118,18 @@ module Excon
       unpacked_sockaddr[0]
     end
 
+    # Whether a pooled socket to +remote_ip+ still satisfies the current
+    # egress policy. Called before reusing a kept-alive connection, so a
+    # policy tightened after the socket was opened stops it being reused.
+    def allowed_for_reuse?(remote_ip = @remote_ip)
+      policy = @data[:egress_policy]
+      return true if policy.nil?
+
+      port = @data[:proxy] ? @data[:proxy][:port] : @port
+      host = @data[:proxy] ? @data[:proxy][:hostname] : @data[:hostname]
+      policy.allow?(address: remote_ip, port: port, host: host)
+    end
+
     private
 
     def connect
@@ -143,51 +155,37 @@ module Excon
         resolver = Resolv.new([Resolv::Hosts.new, dns_resolver])
       end
 
+      policy = @data[:egress_policy]
+      denied_addresses = []
+
       resolver.each_address(hostname) do |ip|
         # already succeeded on previous addrinfo
-        if @socket
-          break
+        break if @socket
+
+        # Check the local outbound policy before each actual dial, so a
+        # candidate that is not allowed is never connected to.
+        if policy && !policy.allow?(address: ip, port: port, host: hostname)
+          denied_addresses << ip
+          next
         end
 
         @remote_ip = ip
         @data[:remote_ip] = ip
 
-        # nonblocking connect
         begin
-          sockaddr = ::Socket.sockaddr_in(port, ip)
-          addrinfo = Addrinfo.getaddrinfo(ip, port, family, :STREAM).first
-          socket = ::Socket.new(addrinfo.pfamily, addrinfo.socktype, addrinfo.protocol)
-
-          if @data[:reuseaddr]
-            socket.setsockopt(::Socket::Constants::SOL_SOCKET, ::Socket::Constants::SO_REUSEADDR, true)
-            if defined?(::Socket::Constants::SO_REUSEPORT)
-              socket.setsockopt(::Socket::Constants::SOL_SOCKET, ::Socket::Constants::SO_REUSEPORT, true)
-            end
-          end
-
-          if @nonblock
-            socket.connect_nonblock(sockaddr)
-          else
-            socket.connect(sockaddr)
-          end
+          socket = dialer.dial(address: ip, port: port, family: family)
           @socket = socket
-        rescue *CONNECT_RETRY_EXCEPTION_CLASSES
-          select_with_timeout(socket, :connect_write)
-          begin
-            # macOS 27 raises EISCONN below even when the connect failed, so check SO_ERROR first
-            errno = socket.getsockopt(::Socket::SOL_SOCKET, ::Socket::SO_ERROR).int
-            raise(SystemCallError.new("connect(2) for #{addrinfo.inspect_sockaddr}", errno)) unless errno.zero?
-
-            socket.connect_nonblock(sockaddr)
-            @socket = socket
-          rescue Errno::EISCONN
-            @socket = socket
-          rescue SystemCallError => exception
-            socket.close rescue nil
-          end
         rescue SystemCallError => exception
-          socket&.close rescue nil
+          # keep trying the next allowed address
         end
+      end
+
+      # Every resolved candidate was refused by the egress policy. This is a
+      # policy decision rather than a network failure, so surface it distinctly.
+      if @socket.nil? && policy && !denied_addresses.empty? && exception.nil?
+        raise Excon::Error::EgressDenied.new(
+          host: hostname, port: port, addresses: denied_addresses
+        )
       end
 
       exception ||= Resolv::ResolvError.new("no address for #{hostname}")
@@ -210,6 +208,19 @@ module Excon
         else
           Excon.display_warning('Excon::Socket keepalive was set, but is not supported by Ruby version.')
         end
+      end
+    end
+
+    # The transport used for each dial, overridable via +:dialer+ (e.g. an
+    # in-memory dialer in tests). The wait callback keeps the fiber-scheduler
+    # and deadline handling of the nonblocking connect inside the socket.
+    def dialer
+      @dialer ||= if @data[:dialer].respond_to?(:dial)
+        @data[:dialer]
+      elsif @data[:dialer].respond_to?(:new)
+        @data[:dialer].new(@data, method(:select_with_timeout).to_proc)
+      else
+        Excon::Dialer.new(@data, method(:select_with_timeout).to_proc)
       end
     end
 

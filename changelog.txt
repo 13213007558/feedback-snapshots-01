@@ -1,6 +1,8 @@
 Unreleased
 ==========
 
+- add an `:egress_policy` option (an object responding to `#allow?(address:, port:, host:)`, with a built-in `Excon::EgressPolicy` allowlist) that is consulted before each dial and before reusing a pooled connection; denied resolved candidates are never dialed and allowed candidates still fail over, and raise `Excon::Error::EgressDenied` (distinct from `Excon::Error::Socket`, not retried by the idempotent middleware) when every candidate is denied
+- add an `:dialer` option (default `Excon::Dialer`) that owns the TCP connect, so the transport can be replaced (e.g. an in-memory dialer in tests) without changing connection behavior
 - wait on sockets with IO#wait_readable and #wait_writable instead of IO.select, so a fiber scheduler handles the wait in its event loop (io_wait) instead of on a new thread (Async's io_select) or with a select that blocks every fiber
 - warn about an https:// request through a unix:// proxy, which excon sends to the socket in plain text with no TLS and no CONNECT (#996)
 

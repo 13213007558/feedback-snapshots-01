@@ -230,6 +230,44 @@ end
 Excon.defaults[:resolver_factory] = CustomResolverFactory
 ```
 
+## Egress Policy
+
+Excon can enforce a local outbound allowlist. Pass an object responding to
+`#allow?(address:, port:, host:)` as `:egress_policy`; Excon calls it for
+every resolved candidate **before each actual dial**, and again before reusing
+a kept-alive connection. Allowed candidates that fail to connect still fall
+through to the next allowed address; denied candidates are never dialed.
+
+```ruby
+# Built-in allowlist of IP addresses and ranges, optionally port-scoped.
+policy = Excon::EgressPolicy.new(
+  allow: ['10.0.0.5', IPAddr.new('10.0.1.0/24'), { ip: '10.0.2.7', port: 8443 }]
+)
+connection = Excon.new('https://service.example', egress_policy: policy)
+```
+
+When none of the resolved addresses are allowed, Excon raises
+`Excon::Error::EgressDenied` (a subclass of `Excon::Error`, not
+`Excon::Error::Socket`), so callers can tell a policy refusal apart from an
+ordinary network failure, and idempotent requests do not retry it. A custom
+policy only needs the predicate:
+
+```ruby
+class MyEgressPolicy
+  def allow?(address:, port:, host:)
+    # ...consult the service's registered outbound addresses...
+  end
+end
+Excon.new('https://service.example', egress_policy: MyEgressPolicy.new)
+```
+
+TLS verification is unaffected by which address is dialed: SNI and the
+post-connection certificate check still use the original target hostname.
+
+The transport itself is replaceable through `:dialer` (an object responding to
+`#dial(address:, port:, family:)`, or a class whose `.new(data, connect_wait)`
+builds one); this is mainly useful for tests that avoid real sockets.
+
 ## Chunked Requests
 
 You can make `Transfer-Encoding: chunked` requests by passing a block that will deliver chunks, delivering an empty chunk to signal completion.

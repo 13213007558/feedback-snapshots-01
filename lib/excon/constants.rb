@@ -82,6 +82,8 @@ module Excon
     certificate
     certificate_path
     disable_proxy
+    dialer
+    egress_policy
     private_key
     private_key_path
     connect_timeout
@@ -150,7 +152,9 @@ module Excon
     connect_timeout: 60,
     debug_request: false,
     debug_response: false,
+    dialer: nil,
     dns_timeouts: nil, # nil allows Resolv::DNS default timeout value (see https://ruby-doc.org/3.2.2/stdlibs/resolv/Resolv/DNS.html#method-i-timeouts-3D)
+    egress_policy: nil,
     headers: {
       'User-Agent' => USER_AGENT,
       'Accept' => '*/*'

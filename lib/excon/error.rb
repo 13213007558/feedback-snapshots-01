@@ -54,6 +54,22 @@ or:
 
     class InvalidParameter < Error; end
 
+    # Raised when the configured egress policy allows none of the resolved
+    # addresses for a target. Subclasses Error directly (not Socket) so callers
+    # can distinguish a policy refusal from an ordinary network failure, and the
+    # idempotent middleware does not retry it.
+    class EgressDenied < Error
+      attr_reader :host, :port, :addresses
+
+      def initialize(host:, port:, addresses:)
+        @host = host
+        @port = port
+        @addresses = addresses
+        super("egress policy denied every resolved address for #{host}:#{port} " \
+              "(#{Array(addresses).join(', ')})")
+      end
+    end
+
     class InvalidHeaderKey < InvalidParameter; end
     class InvalidHeaderValue < InvalidParameter; end
     class InvalidHost < InvalidParameter; end

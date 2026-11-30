@@ -62,6 +62,13 @@ module Excon
     # @option params [String] :instrumentor_name Name prefix for #instrument events.  Defaults to 'excon'
     # @option params [Resolv, nil] :resolv_resolver A ready to use +Resolv+ resolver instance.
     # @option params [Class] :resolver_factory Const of the resolver factory.  Defaults to 'Excon::ResolverFactory'
+    # @option params [#allow?, nil] :egress_policy Decides whether each resolved candidate
+    #   address may be dialed. Consulted before every dial and again before a pooled
+    #   connection is reused. When every candidate is denied, Excon raises
+    #   Excon::Error::EgressDenied instead of a network socket error. Defaults to nil (allow all).
+    # @option params [#dial, Class, nil] :dialer Opens the TCP connection for one address.
+    #   An object responding to +#dial(address:, port:, family:)+, or a class whose
+    #   +.new(data, connect_wait)+ builds one. Defaults to Excon::Dialer.
     def initialize(params = {})
       @pid = Process.pid
       @sockets_mutex = Mutex.new
@@ -212,7 +219,7 @@ module Excon
         end
       rescue => error
         case error
-        when Excon::Errors::InvalidParameter, Excon::Errors::StubNotFound, Excon::Errors::Timeout
+        when Excon::Errors::InvalidParameter, Excon::Errors::StubNotFound, Excon::Errors::Timeout, Excon::Errors::EgressDenied
           raise(error)
         when Errno::EPIPE
           # Read whatever remains in the pipe to aid in debugging
@@ -521,7 +528,21 @@ module Excon
 
     def socket(datum = @data)
       unix_proxy = datum[:proxy] ? datum[:proxy][:scheme] == UNIX : false
-      sockets[@socket_key] ||= if datum[:scheme] == UNIX || unix_proxy
+      unix_family = datum[:scheme] == UNIX || unix_proxy
+      if (existing = sockets[@socket_key])
+        # A pooled IP connection is only reusable if it still satisfies the
+        # current egress policy; otherwise drop it and dial a fresh, allowed
+        # address rather than sending traffic over a now-forbidden route.
+        # Unix sockets carry no resolved IP, so the policy does not apply.
+        if !unix_family && existing.respond_to?(:allowed_for_reuse?) && !existing.allowed_for_reuse?
+          existing.close rescue nil
+          sockets.delete(@socket_key)
+        else
+          return existing
+        end
+      end
+
+      sockets[@socket_key] ||= if unix_family
         Excon::UnixSocket.new(datum)
       elsif datum[:socks5_proxy]
         # SOCKS5 proxy - use appropriate socket based on target scheme
