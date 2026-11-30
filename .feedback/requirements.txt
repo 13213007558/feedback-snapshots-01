@@ -1,0 +1,13 @@
+iniconfig==2.3.1
+packaging==26.4
+pluggy==1.7.0
+pygments==2.21.0
+pytest==8.4.2
+zope-component==7.1
+zope-event==6.2
+zope-hookable==8.4
+zope-i18nmessageid==8.4
+zope-interface==8.7
+zope-location==6.1
+zope-proxy==7.4
+zope-schema==8.2
