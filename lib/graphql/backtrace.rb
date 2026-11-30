@@ -43,5 +43,14 @@ module GraphQL
     def to_a
       @table.to_backtrace
     end
+
+    # **Returns**
+    #
+    # - `Array<String>` — A redacted backtrace which is safe to share externally:
+    #   locations, response paths (with field aliases and list indices), and the given
+    #   `error_class` and `phase`, but never arguments, objects, results, or error messages.
+    def to_public_a(phase: nil, error_class: nil)
+      @table.to_public_backtrace(phase: phase, error_class: error_class)
+    end
   end
 end

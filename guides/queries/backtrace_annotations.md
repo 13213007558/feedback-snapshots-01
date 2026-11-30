@@ -64,3 +64,26 @@ Loc  | Field                         | Object     | Arguments           | Result
 2:11 | Query.field1                  | "Root"     | {}                  | {}
 1:9  | query                         | "Root"     | {"msg"=>"Boom"}     | {}
 ```
+
+## Sharing Backtraces Externally
+
+The backtrace above contains arguments, objects, results, and error messages, which may be too sensitive to copy into an external support ticket. For that case, `GraphQL::Backtrace::TracedError` also provides a redacted backtrace:
+
+```ruby
+err.public_graphql_backtrace
+# [
+#   "3:13: user.login (RuntimeError during field resolution)",
+#   "2:11: user",
+#   "1:9: query",
+# ]
+```
+
+Each entry contains the `line:column` of the field in the query string and its response path (including field aliases and list indices, for example `users.2.login`). The innermost entry also includes the error's class and the execution phase (`field resolution` or `lazy resolution`). Arguments, objects, results, and error messages are never included, so it's safe to share outside of your organization.
+
+The same redacted view is available during query execution:
+
+```ruby
+context.backtrace.to_public_a(phase: "field resolution", error_class: "RuntimeError")
+```
+
+The full backtrace remains available as before via `err.message`, `err.graphql_backtrace`, and `context.backtrace`; generating one view doesn't affect the other.

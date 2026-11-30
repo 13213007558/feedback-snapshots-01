@@ -281,6 +281,161 @@ describe GraphQL::Backtrace do
     end
   end
 
+  describe "shareable public backtrace" do
+    class SecretBearingItem
+      def initialize(token)
+        @token = token
+      end
+
+      def inspect
+        "SecretBearingItem(#{@token})"
+      end
+
+      def token_matches?(marker)
+        @token == marker
+      end
+    end
+
+    class LazySecretError
+      def raise_err
+        raise "MSG-SECRET-GAMMA: lazy resolver crashed"
+      end
+    end
+
+    let(:public_backtrace_schema) {
+      resolvers = {
+        "Query" => {
+          "items" => Proc.new {
+            [SecretBearingItem.new("OBJECT-SECRET-ALPHA"), SecretBearingItem.new("OBJECT-SECRET-BETA")]
+          },
+        },
+        "Item" => {
+          "name" => Proc.new { |obj, args|
+            if obj.token_matches?("OBJECT-SECRET-ALPHA")
+              raise "MSG-SECRET-ALPHA: #{args[:secret]}"
+            else
+              "plain-name"
+            end
+          },
+          "lazyName" => Proc.new { |obj, args|
+            if obj.token_matches?("OBJECT-SECRET-BETA")
+              LazySecretError.new
+            else
+              "plain-lazy-name"
+            end
+          },
+        },
+      }
+      defn = <<-GRAPHQL
+      type Query {
+        items: [Item]
+      }
+
+      type Item {
+        name(secret: String): String
+        lazyName(token: String): String
+      }
+      GRAPHQL
+      schema_class = GraphQL::Schema.from_definition(defn, default_resolve: resolvers)
+      schema_class.class_exec do
+        lazy_resolve(LazySecretError, :raise_err)
+        use GraphQL::Backtrace
+      end
+      schema_class
+    }
+
+    let(:normal_error_query) {
+      <<-GRAPHQL
+      query OpAlpha($secretArg: String) {
+        listAlias: items {
+          itemZero: name(secret: $secretArg)
+        }
+      }
+      GRAPHQL
+    }
+
+    let(:lazy_error_query) {
+      <<-GRAPHQL
+      query OpBeta($tokenArg: String) {
+        listAlias: items {
+          itemOne: lazyName(token: $tokenArg)
+        }
+      }
+      GRAPHQL
+    }
+
+    it "points to the aliased list item without leaking arguments, objects, results, or messages" do
+      skip_with_exec_next
+      err = assert_raises(GraphQL::Backtrace::TracedError) {
+        public_backtrace_schema.execute(normal_error_query, variables: { "secretArg" => "ARG-SECRET-ALPHA" })
+      }
+
+      # The public view is generated first, before the internal one is inspected:
+      public_backtrace = err.public_graphql_backtrace
+      assert_equal 4, public_backtrace.length
+      assert_includes public_backtrace[0], "listAlias.0.itemZero"
+      assert_includes public_backtrace[0], "(RuntimeError during field resolution)"
+      assert_includes public_backtrace[1], "listAlias.0"
+      assert_includes public_backtrace[2], "listAlias"
+      assert_includes public_backtrace[3], "query OpAlpha"
+
+      serialized_public_backtrace = public_backtrace.join("\n")
+      ["ARG-SECRET-ALPHA", "OBJECT-SECRET-ALPHA", "MSG-SECRET-ALPHA", "secretArg"].each do |secret_marker|
+        refute_includes serialized_public_backtrace, secret_marker
+      end
+
+      # The internal view still shows the original values afterwards:
+      assert_includes err.message, "ARG-SECRET-ALPHA"
+      assert_includes err.message, "OBJECT-SECRET-ALPHA"
+      assert_includes err.message, "MSG-SECRET-ALPHA"
+      assert_includes err.graphql_backtrace.first, "Item.name as itemZero"
+    end
+
+    it "points to the aliased list item for lazy resolution errors" do
+      skip_with_exec_next
+      err = assert_raises(GraphQL::Backtrace::TracedError) {
+        public_backtrace_schema.execute(lazy_error_query, variables: { "tokenArg" => "ARG-SECRET-GAMMA" })
+      }
+
+      public_backtrace = err.public_graphql_backtrace
+      assert_equal 4, public_backtrace.length
+      assert_includes public_backtrace[0], "listAlias.1.itemOne"
+      assert_includes public_backtrace[0], "(RuntimeError during lazy resolution)"
+      assert_includes public_backtrace[1], "listAlias.1"
+      assert_includes public_backtrace[2], "listAlias"
+      assert_includes public_backtrace[3], "query OpBeta"
+
+      serialized_public_backtrace = public_backtrace.join("\n")
+      ["ARG-SECRET-GAMMA", "OBJECT-SECRET-BETA", "MSG-SECRET-GAMMA", "tokenArg"].each do |secret_marker|
+        refute_includes serialized_public_backtrace, secret_marker
+      end
+
+      # The internal view still shows the original values afterwards:
+      assert_includes err.message, "ARG-SECRET-GAMMA"
+      assert_includes err.message, "OBJECT-SECRET-BETA"
+      assert_includes err.message, "MSG-SECRET-GAMMA"
+      assert_includes err.graphql_backtrace.first, "Item.lazyName as itemOne"
+    end
+
+    it "produces the same public and internal views regardless of generation order" do
+      skip_with_exec_next
+      public_first_err = assert_raises(GraphQL::Backtrace::TracedError) {
+        public_backtrace_schema.execute(normal_error_query, variables: { "secretArg" => "ARG-SECRET-ALPHA" })
+      }
+      public_first_view = public_first_err.public_graphql_backtrace
+      public_first_internal_message = public_first_err.message
+
+      internal_first_err = assert_raises(GraphQL::Backtrace::TracedError) {
+        public_backtrace_schema.execute(normal_error_query, variables: { "secretArg" => "ARG-SECRET-ALPHA" })
+      }
+      internal_first_internal_message = internal_first_err.message
+      internal_first_public_view = internal_first_err.public_graphql_backtrace
+
+      assert_equal public_first_view, internal_first_public_view
+      assert_equal public_first_internal_message, internal_first_internal_message
+    end
+  end
+
   # This will get brittle when execution code moves between files
   # but I'm not sure how to be sure that the backtrace contains the right stuff!
   def assert_backtrace_includes(backtrace, file:, method:)

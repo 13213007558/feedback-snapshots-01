@@ -45,15 +45,55 @@ module GraphQL
         end
       end
 
+      # A redacted backtrace which is safe to share outside of your organization,
+      # for example, in support tickets.
+      #
+      # Each entry contains a location and a response path (including field aliases
+      # and list indices), and the innermost entry may include a stable error class
+      # and the execution phase. It never contains arguments, objects, results,
+      # or error messages.
+      #
+      # **Returns**
+      #
+      # - `Array<String>` — An array of position + response path entries
+      #
+      # :call-seq:
+      #   to_public_backtrace(phase: nil, error_class: nil) -> Array[String]
+      def to_public_backtrace(phase: nil, error_class: nil)
+        public_backtrace = frames.reverse.map do |frame|
+          if (response_path = frame[:response_path])
+            "#{frame[:loc]}: #{response_path.join(".")}"
+          else
+            "#{frame[:loc]}: #{frame[:field]}"
+          end
+        end
+
+        error_details = [error_class, phase].compact
+        if !error_details.empty? && !public_backtrace.empty?
+          public_backtrace[0] = "#{public_backtrace[0]} (#{error_details.join(" during ")})"
+        end
+
+        public_backtrace
+      end
+
       private
 
       def rows
         @rows ||= begin
+          rows = frames.map { |frame| [frame[:loc], frame[:field], frame[:object], frame[:arguments], frame[:result]] }
+          rows << HEADERS
+          rows.reverse!
+          rows
+        end
+      end
+
+      def frames
+        @frames ||= begin
           query = @context.query
           query_ctx = @context
           runtime_inst = query_ctx.namespace(:interpreter_runtime)[:runtime]
           result = runtime_inst.instance_variable_get(:@response)
-          rows = []
+          frames = []
           result_path = []
           last_part = nil #: untyped
           path = @context.current_path
@@ -66,21 +106,24 @@ module GraphQL
                 name += " #{n}"
               end
               args = query.variables
+              response_path = nil
             else
               name = result.graphql_field.path
               args = result.graphql_arguments
+              response_path = result_path.dup
             end
 
             object = result.graphql_parent ? result.graphql_parent.graphql_application_value : result.graphql_application_value
             object = object.object.inspect
 
-            rows << [
-              result.ast_node.position.join(":"),
-              name,
-              "#{object}",
-              args.to_h.inspect,
-              inspect_result(value),
-            ]
+            frames << {
+              loc: result.ast_node.position.join(":"),
+              field: name,
+              object: "#{object}",
+              arguments: args.to_h.inspect,
+              result: inspect_result(value),
+              response_path: response_path,
+            }
 
             result_path << path_part
             if path_part == path.last
@@ -117,18 +160,17 @@ module GraphQL
               field_path += " as #{ast_node.alias}"
             end
 
-            rows << [
-              ast_node.position.join(":"),
-              field_path,
-              "#{object}",
-              args.inspect,
-              inspect_result(@override_value)
-            ]
+            frames << {
+              loc: ast_node.position.join(":"),
+              field: field_path,
+              object: "#{object}",
+              arguments: args.inspect,
+              result: inspect_result(@override_value),
+              response_path: path,
+            }
           end
 
-          rows << HEADERS
-          rows.reverse!
-          rows
+          frames
         end
       end
 

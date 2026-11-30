@@ -15,6 +15,14 @@ module GraphQL
       # - `GraphQL::Query::Context` — The context at the field where the error was raised
       attr_reader :context
 
+      # **Returns**
+      #
+      # - `Array<String>` — A redacted GraphQL backtrace which is safe to share externally,
+      #   for example, in support tickets. It contains locations, response paths (with field
+      #   aliases and list indices), the error class, and the execution phase, but never
+      #   arguments, objects, results, or error messages.
+      attr_reader :public_graphql_backtrace
+
       MESSAGE_TEMPLATE = <<-MESSAGE
 Unhandled error during GraphQL execution:
 
@@ -35,6 +43,11 @@ MESSAGE
         @context = current_ctx
         backtrace = Backtrace.new(current_ctx, value: err)
         @graphql_backtrace = backtrace.to_a
+        origin_err = err
+        while origin_err.is_a?(TracedError) && origin_err.cause
+          origin_err = origin_err.cause
+        end
+        @public_graphql_backtrace = backtrace.to_public_a(phase: execution_phase(origin_err), error_class: origin_err.class.name)
 
         cause_backtrace_preview = err.backtrace.first(CAUSE_BACKTRACE_PREVIEW_LENGTH).join("\n    ")
 
@@ -54,6 +67,16 @@ MESSAGE
           graphql_table: backtrace.inspect,
         }
         super(message)
+      end
+
+      private
+
+      def execution_phase(err)
+        if err.backtrace&.any? { |line| line.include?("sync_lazy") }
+          "lazy resolution"
+        else
+          "field resolution"
+        end
       end
     end
   end
