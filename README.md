@@ -92,6 +92,26 @@ connection.get # socket reused
 Note that sending a request with `:persistent => false` to close the socket will also send `Connection: close` to inform
 the server the connection is no longer needed. `Connection#reset` will simply close our end of the socket.
 
+### TLS policy and socket reuse
+
+An HTTPS socket is only reused for a request whose TLS verification settings match the ones its handshake was made
+under: verification on/off, CA file or directory, cert store, client certificate/key/chain, verify callback, peer
+host, ciphers and TLS versions. CA files and client credentials are compared by content (and a large file is re-read
+only when its stat changes), so replacing or rewriting the material at the same path starts a fresh connection:
+
+```ruby
+connection = Excon.new('https://service.internal', :persistent => true, :ssl_ca_file => '/etc/tls/ca.pem')
+connection.get # handshakes with /etc/tls/ca.pem
+# rotate /etc/tls/ca.pem
+connection.get # handshakes again with the new file, after the previous response finished
+```
+
+A connection made stale by a policy change is retired rather than closed under an in-flight request: a response
+already being read completes, then the socket closes once. Address-only reuse is still available for one request with
+`:tls_policy_reuse => false`. For trust state Excon cannot inspect, such as an `OpenSSL::X509::Store` changed in place
+or a callback that reads rotating state, pass `:tls_policy` with a value that changes with the state; it is part of
+the identity.
+
 ## Options
 
 Both one-off and persistent connections support many other options. The final options for a request are built up by starting with `Excon.defaults`, then merging in options from the connection and finally merging in any request options. In this way you have plenty of options on where and how to set options and can easily setup connections or defaults to match common options for a particular endpoint.

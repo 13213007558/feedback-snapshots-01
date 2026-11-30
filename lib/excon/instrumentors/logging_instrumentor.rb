@@ -18,6 +18,7 @@ module Excon
       # reduce duplication/noise of output
       params.delete(:connection)
       params.delete(:stack)
+      params.delete(:tls_policy_identity)
 
       if params.has_key?(:headers) && params[:headers].has_key?('Authorization')
         params[:headers] = params[:headers].dup

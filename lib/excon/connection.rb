@@ -62,9 +62,20 @@ module Excon
     # @option params [String] :instrumentor_name Name prefix for #instrument events.  Defaults to 'excon'
     # @option params [Resolv, nil] :resolv_resolver A ready to use +Resolv+ resolver instance.
     # @option params [Class] :resolver_factory Const of the resolver factory.  Defaults to 'Excon::ResolverFactory'
+    # @option params [true, false] :tls_policy_reuse Scope TLS socket reuse to the effective verification policy (default true); false keeps address-only reuse
+    # @option params [Object, nil] :tls_policy A caller-supplied generation for trust state Excon cannot inspect (e.g. an opaque cert store); changing it rotates the policy
     def initialize(params = {})
       @pid = Process.pid
       @sockets_mutex = Mutex.new
+      # sockets -> { :policy, :active, :retired, :closed }, see #track_socket
+      @socket_entries = {}.compare_by_identity
+      # address key -> the policy generation its current sockets were built
+      # under. A rotation retires only that generation for that address.
+      @socket_policies = {}
+      # request datum object_id -> socket acquired for it, released once the
+      # response has been read. Keyed by id because WeakKeyMap compares Hash
+      # keys by value, and each request's datum is an equally-shaped Hash.
+      @_excon_acquired_sockets = {}
       @data = Excon.defaults.dup
       # merge does not deep-dup, so make sure headers is not the original
       @data[:headers] = @data[:headers].dup
@@ -74,6 +85,7 @@ module Excon
 
       @data.merge!(params)
       validate_params(:connection, @data, @data[:middlewares])
+      validate_tls_policy(@data)
 
       if @data.key?(:host) && !@data.key?(:hostname)
         Excon.display_warning('hostname is missing! For IPv6 support, provide both host and hostname: Excon::Connection#new(:host => uri.host, :hostname => uri.hostname, ...).')
@@ -138,7 +150,9 @@ module Excon
             raise Excon::Errors::InvalidQuery, "query contains unsafe \"\\0\", \"\\n\" or \"\\r\""
           end
 
-          socket(datum).data = datum
+          datum_socket = acquire_socket(datum)
+          datum_socket ||= socket(datum)
+          datum_socket.data = datum
           # start with "METHOD /path"
           request = datum[:method].to_s.upcase + ' '
           if datum[:proxy] && datum[:scheme] != HTTPS
@@ -254,9 +268,19 @@ module Excon
       # Thread#raise, Thread#kill, Interrupt, throw) can leave a request
       # half-written or a response unread on it, so ensure then resets it.
       socket_reusable = false
+      # A pipelined request hands its socket to #requests, which releases it
+      # once the response has been read.
+      defer_socket_release = false
 
       # @data has defaults, merge in new params to override
       datum = @data.merge(params)
+
+      # Sample the policy once per request, so a rotation mid-request cannot
+      # split one request between two handshake generations. The value is
+      # internal: it is never cached on the connection and is kept out of
+      # instrumentor and pretty-print output.
+      datum.delete(:tls_policy_identity)
+      datum[:tls_policy_identity] = Excon::TLSPolicy.identity(datum) if Excon::TLSPolicy.reuse?(datum)
 
       # Set the deadline for the current request in order to determine when we have run out of time.
       # Only set when a request timeout has been defined.
@@ -271,6 +295,7 @@ module Excon
       end.merge(request_headers)
 
       validate_params(:request, params, datum[:middlewares])
+      validate_tls_policy(datum)
       # If the user passed in new middleware, we want to validate that the original connection parameters
       # are still valid with the provided middleware.
       if params[:middlewares]
@@ -337,6 +362,7 @@ module Excon
         end
 
         socket_reusable = true
+        defer_socket_release = true
         Excon::Response.new(datum[:response])
       else
         # the response is read later, by #requests
@@ -344,8 +370,21 @@ module Excon
         datum
       end
     rescue => error
-      reset
-      socket_reusable = true
+      if datum && Excon::TLSPolicy.reuse?(datum)
+        # Retire only this request's pooled socket: it may be dirty, but
+        # other policy generations, including a response still in progress,
+        # are not this failure's to cut off. If the failure was the new
+        # handshake itself there is no acquired socket; the generation it
+        # replaced was retired as soon as the handshake succeeded, so the
+        # next request still cannot reuse the old one.
+        failed_socket = acquired_socket_for(datum)
+        release_socket(failed_socket)
+        retire_socket(failed_socket)
+        socket_reusable = true
+      else
+        reset
+        socket_reusable = true
+      end
 
       # If we didn't get far enough to initialize datum and the middleware stack, just raise
       raise error if !datum
@@ -357,7 +396,11 @@ module Excon
         raise error
       end
     ensure
-      reset unless socket_reusable
+      if !socket_reusable
+        reset
+      elsif defer_socket_release
+        release_socket(acquired_socket_for(datum))
+      end
     end
 
     # Sends the supplied requests to the destination host using pipelining.
@@ -365,13 +408,19 @@ module Excon
     def requests(pipeline_params)
       # as in #request: reset unless every response was read
       socket_reusable = false
+      # the pooled sockets the requests acquired, released once their
+      # responses have been read below
+      defer_socket_release = false
+      pipeline_sockets = []
 
       pipeline_params.each {|params| params.merge!(:pipeline => true, :persistent => true) }
       pipeline_params.last[:persistent] = @data[:persistent]
 
-      responses = pipeline_params.map do |params|
+      datums = pipeline_params.map do |params|
         request(params)
-      end.map do |datum|
+      end
+      pipeline_sockets = datums.map { |datum| acquired_socket_for(datum) }
+      responses = datums.map do |datum|
         Excon::Response.new(response(datum)[:response])
       end
 
@@ -386,9 +435,14 @@ module Excon
       end
 
       socket_reusable = true
+      defer_socket_release = true
       responses
     ensure
-      reset unless socket_reusable
+      if !socket_reusable
+        reset
+      elsif defer_socket_release
+        pipeline_sockets.each { |socket| release_socket(socket) }
+      end
     end
 
     # Sends the supplied requests to the destination host using pipelining in
@@ -407,8 +461,19 @@ module Excon
     end
 
     def reset
-      if (old_socket = sockets.delete(@socket_key))
-        old_socket.close rescue nil
+      lock_sockets do
+        store = socket_store
+        store.each do |key, socket|
+          next unless socket
+
+          close_socket_entry(socket, entry_for(socket))
+          store.delete(key) if store[key].equal?(socket)
+        end
+        @socket_policies.clear
+        # also drop a socket left from before #socket tracked entries
+        if (untracked = store.delete(@socket_key))
+          untracked.close rescue nil
+        end
       end
     end
 
@@ -508,6 +573,14 @@ module Excon
       end
     end
 
+    def validate_tls_policy(datum)
+      return unless datum.key?(:tls_policy)
+      return if Excon::TLSPolicy.supported?(datum)
+
+      raise Excon::Error::InvalidParameter,
+            'The `:tls_policy` parameter should only be used with TLS requests.'
+    end
+
     def response(datum={})
       datum[:stack].response_call(datum)
     rescue => error
@@ -520,8 +593,55 @@ module Excon
     end
 
     def socket(datum = @data)
+      key = socket_key_for(datum)
+      policy = policy_identity(datum)
+      store = nil
+      existing = nil
+      lock_sockets do
+        store = socket_store
+        existing = store[key]
+      end
+      return existing if existing
+
+      # Build outside the lock: a TLS handshake can be slow, and holding the
+      # connection's socket mutex through it would block other threads.
+      candidate = build_socket(datum)
+      lock_sockets do
+        if (winner = store[key])
+          candidate.close rescue nil
+          winner
+        else
+          # Only once a socket is in hand does the previous generation stop
+          # being reusable, so a failed handshake does not disturb it.
+          retire_previous_policy_locked(policy)
+          remember_policy_locked(policy)
+          register_socket(candidate, datum, key, store)
+        end
+      end
+    end
+
+    # The cache key a socket for this datum belongs under. A TLS socket also
+    # carries the identity of its effective verification policy, so a request
+    # never reuses a handshake made under a different one. Other schemes, and
+    # requests that set :tls_policy_reuse to false, keep the address alone.
+    def socket_key_for(datum)
+      policy = policy_identity(datum)
+      policy ? "#{@socket_key}|#{policy}" : @socket_key
+    end
+
+    # The TLS verification policy this datum would handshake under, or nil
+    # when it does not use TLS or has set :tls_policy_reuse to false. An
+    # explicit :tls_policy value is a caller-supplied generation for state
+    # Excon cannot inspect, such as an opaque cert store.
+    def policy_identity(datum)
+      return nil unless Excon::TLSPolicy.reuse?(datum)
+
+      datum[:tls_policy_identity] || Excon::TLSPolicy.identity(datum)
+    end
+
+    def build_socket(datum)
       unix_proxy = datum[:proxy] ? datum[:proxy][:scheme] == UNIX : false
-      sockets[@socket_key] ||= if datum[:scheme] == UNIX || unix_proxy
+      if datum[:scheme] == UNIX || unix_proxy
         Excon::UnixSocket.new(datum)
       elsif datum[:socks5_proxy]
         # SOCKS5 proxy - use appropriate socket based on target scheme
@@ -537,27 +657,188 @@ module Excon
       end
     end
 
+    # Registers a socket under +key+ in +store+, recording the policy it was
+    # built under. Caller holds @sockets_mutex.
+    def register_socket(new_socket, datum, key, store)
+      store[key] = new_socket
+      track_socket(new_socket, datum).merge!(:key => key, :store => store)
+      new_socket
+    end
+
+    # Registers a socket against the policy it handshaked under, and the
+    # cache slot it lives in, so a newer policy can find it to retire it,
+    # and #reset can close it once.
+    def track_socket(new_socket, datum)
+      entry = {
+        :policy => policy_identity(datum),
+        :address => @socket_key,
+        :active => 0,
+        :retired => false,
+        :closed => false,
+        :key => nil,
+        :store => nil
+      }
+      @socket_entries[new_socket] = entry
+      entry
+    end
+
+    # Accounts for one request starting on +datum+'s pooled TLS socket,
+    # opening it if needed, and returns it (nil for other schemes, which keep
+    # the plain cache). A retired socket is one a newer policy has replaced;
+    # it is never handed to a new request, even if a race left it in a cache.
+    def acquire_socket(datum)
+      policy = policy_identity(datum)
+      return nil if policy.nil?
+
+      key = socket_key_for(datum)
+      store = nil
+      socket = nil
+      lock_sockets do
+        store = socket_store
+        socket = store[key]
+        if socket && entry_for(socket)[:retired]
+          store.delete(key)
+          socket = nil
+        end
+        entry_for(socket)[:active] += 1 if socket
+      end
+
+      unless socket
+        candidate = build_socket(datum)
+        lock_sockets do
+          if (winner = store[key])
+            candidate.close rescue nil
+            socket = winner
+          else
+            # Retire the superseded generation once the new handshake is in
+            # hand: its socket closes as soon as any response still in
+            # progress on it has been read.
+            retire_previous_policy_locked(policy)
+            remember_policy_locked(policy)
+            socket = register_socket(candidate, datum, key, store)
+          end
+          entry_for(socket)[:active] += 1
+        end
+      end
+
+      @_excon_acquired_sockets[datum.object_id] = socket
+      socket
+    end
+
+    # Removes and returns the pooled socket acquired for +datum+.
+    def acquired_socket_for(datum)
+      return nil unless datum
+
+      @_excon_acquired_sockets.delete(datum.object_id)
+    end
+
+    # Called once a request that acquired a socket has read its response, or
+    # failed. A retired socket closes here, after its last response, so an
+    # update to the policy never cuts off a response already in progress.
+    def release_socket(socket)
+      return if socket.nil?
+
+      lock_sockets do
+        entry = entry_for(socket)
+        entry[:active] -= 1 if entry[:active] > 0
+        close_socket_entry(socket, entry) if entry[:retired] && entry[:active] == 0
+      end
+    end
+
+    # Marks a socket as no longer reusable, closing it now unless a response
+    # is still being read on it (it then closes on the last release).
+    def retire_socket(socket)
+      return if socket.nil?
+
+      lock_sockets do
+        entry = entry_for(socket)
+        entry[:retired] = true
+        close_socket_entry(socket, entry) if entry[:active] == 0
+      end
+    end
+
+    def entry_for(socket)
+      @socket_entries[socket] ||= {
+        :policy => nil, :address => @socket_key, :active => 0, :retired => false,
+        :closed => false, :key => nil, :store => nil
+      }
+    end
+
+    # Closes a socket once, whether a policy change retired it or #reset
+    # dropped it, and removes it from the cache slot it was registered in.
+    def close_socket_entry(socket, entry)
+      return if entry[:closed]
+
+      entry[:closed] = true
+      store = entry[:store]
+      if store && entry[:key] && store[entry[:key]].equal?(socket)
+        store.delete(entry[:key])
+      end
+      @socket_entries.delete(socket)
+      socket.close rescue nil
+    end
+
+    # Retires the sockets of the policy generation this address last used,
+    # when a request is about to handshake under a different one. A socket
+    # with a response in progress is marked retired and closes when it is
+    # released, so an update never cuts off a response already in flight.
+    # Sockets from other threads are registered too, so this reaches a
+    # response being read there.
+    #
+    # Retirement is scoped to this address and its current generation: a
+    # socket of another address, or from an older generation that a further
+    # rotation already passed, is left to its own release. Caller holds
+    # @sockets_mutex.
+    def retire_previous_policy_locked(policy)
+      previous = @socket_policies[@socket_key]
+      return if previous.nil? || previous == policy
+
+      @socket_entries.keys.each do |socket|
+        entry = entry_for(socket)
+        next if entry[:address] != @socket_key || entry[:policy] != previous || entry[:closed]
+
+        entry[:retired] = true
+        close_socket_entry(socket, entry) if entry[:active] == 0
+      end
+    end
+
+    # Caller holds @sockets_mutex.
+    def remember_policy_locked(policy)
+      @socket_policies[@socket_key] = policy unless policy.nil?
+    end
+
+    # Threads sharing this connection all read and write the socket cache.
+    # On a Ruby without a GVL (JRuby) concurrent updates can lose another
+    # thread's entry, so that thread opens a new socket mid-request.
     def sockets
-      # Threads sharing this connection all read and write @_excon_sockets.
-      # On a Ruby without a GVL (JRuby) concurrent updates can lose another
-      # thread's entry, so that thread opens a new socket mid-request.
-      @sockets_mutex.synchronize do
-        if @pid != Process.pid
-          @_excon_sockets&.clear # GC will take care of closing sockets
-          @pid = Process.pid
-        end
+      lock_sockets { socket_store }
+    end
 
-        if @data[:thread_safe_sockets]
-          @_excon_sockets ||= ObjectSpace::WeakKeyMap.new
+    def lock_sockets(&block)
+      @sockets_mutex.synchronize(&block)
+    end
 
-          # In a multi-threaded world, if the same connection is used by multiple
-          # threads at the same time to connect to the same destination, they may
-          # stomp on each other's sockets.  This ensures every thread gets their
-          # own socket cache, within the context of a single connection.
-          @_excon_sockets[Thread.current] ||= {}
-        else
-          @_excon_sockets ||= {}.compare_by_identity
-        end
+    # The per-thread socket cache. Callers hold @sockets_mutex, so this must
+    # not take it again (Mutex is not reentrant).
+    def socket_store
+      if @pid != Process.pid
+        @_excon_sockets&.clear # GC will take care of closing sockets
+        @socket_entries = {}.compare_by_identity
+        @socket_policies = {}
+        @_excon_acquired_sockets = {}
+        @pid = Process.pid
+      end
+
+      if @data[:thread_safe_sockets]
+        @_excon_sockets ||= ObjectSpace::WeakKeyMap.new
+
+        # In a multi-threaded world, if the same connection is used by multiple
+        # threads at the same time to connect to the same destination, they may
+        # stomp on each other's sockets.  This ensures every thread gets their
+        # own socket cache, within the context of a single connection.
+        @_excon_sockets[Thread.current] ||= {}
+      else
+        @_excon_sockets ||= {}.compare_by_identity
       end
     end
 

@@ -7,6 +7,7 @@ module Excon
       # reduce duplication/noise of output
       params.delete(:connection)
       params.delete(:stack)
+      params.delete(:tls_policy_identity)
 
       params = Utils.redact(params)
 

@@ -64,6 +64,8 @@ module Excon
     response_block
     stubs
     timeout
+    tls_policy
+    tls_policy_reuse
     user
     versions
     write_timeout
@@ -180,6 +182,7 @@ module Excon
     stubs: :global,
     tcp_nodelay: false,
     thread_safe_sockets: true,
+    tls_policy_reuse: false,
     timeout: nil,
     uri_parser: URI,
     versions: VERSIONS,

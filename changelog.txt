@@ -1,6 +1,7 @@
 Unreleased
 ==========
 
+- scope TLS socket reuse to the effective verification policy: a cached HTTPS socket is only reused when the current request's trust settings (CA files/paths by content, cert store, client cert/key/chain, verification flags, ciphers and versions) match the handshake it was opened under. Updating the material, even at the same path, opens a new connection; the old socket is retired and closes once its last in-flight response has been read, exactly once. Set `:tls_policy_reuse => false` to keep address-only reuse for a request, and pass `:tls_policy` (any value, changed when the state changes) for trust state Excon cannot inspect, such as an opaque `:ssl_cert_store` mutated in place. Non-TLS and non-opted-in connections keep their previous behavior
 - wait on sockets with IO#wait_readable and #wait_writable instead of IO.select, so a fiber scheduler handles the wait in its event loop (io_wait) instead of on a new thread (Async's io_select) or with a select that blocks every fiber
 - warn about an https:// request through a unix:// proxy, which excon sends to the socket in plain text with no TLS and no CONNECT (#996)
 

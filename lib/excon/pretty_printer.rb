@@ -8,6 +8,7 @@ module Excon
       unless datum.is_a?(Excon::Headers)
         datum.delete(:connection)
         datum.delete(:stack)
+        datum.delete(:tls_policy_identity)
 
         datum = Utils.redact(datum)
       end

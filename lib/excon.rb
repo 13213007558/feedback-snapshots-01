@@ -4,6 +4,7 @@ $:.unshift(File.dirname(__FILE__)) unless
   $:.include?(File.dirname(__FILE__)) || $:.include?(File.expand_path(File.dirname(__FILE__)))
 
 require 'cgi/escape'
+require 'digest'
 require 'forwardable'
 require 'ipaddr'
 require 'openssl'
@@ -30,6 +31,7 @@ require 'excon/error'
 require 'excon/resolver_factory'
 require 'excon/constants'
 require 'excon/utils'
+require 'excon/tls_policy'
 
 require 'excon/connection'
 require 'excon/headers'
