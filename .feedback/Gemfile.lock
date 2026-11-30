@@ -1,0 +1,27 @@
+PATH
+  remote: ..
+  specs:
+    redis-client (0.31.0)
+      connection_pool
+
+GEM
+  remote: https://rubygems.org/
+  specs:
+    connection_pool (3.0.3)
+
+PLATFORMS
+  arm64-darwin-25
+  ruby
+
+DEPENDENCIES
+  redis-client!
+
+CHECKSUMS
+  connection_pool (3.0.3) sha256=e0f8ee3ee0039396753e06e8a2dde0ef028e40f7df29e97f57da7577c489cb5e
+  redis-client (0.31.0)
+
+RUBY VERSION
+  ruby 3.3.12
+
+BUNDLED WITH
+  4.0.16
