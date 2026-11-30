@@ -705,12 +705,12 @@ RSpec.describe OAuth2::AccessToken do
                 end
               end
 
-              it "uses configured filtered keys and label" do
-                original_label = OAuth2.config[:filtered_label]
-                original_keys = OAuth2.config[:filtered_debug_keys]
+              it "uses configured published keys and label" do
+                original_label = OAuth2.config[:published_error_label]
+                original_keys = OAuth2.config[:published_error_keys]
                 begin
-                  OAuth2.config[:filtered_label] = "[REDACTED]"
-                  OAuth2.config[:filtered_debug_keys] = ["tenant_credential"]
+                  OAuth2.config[:published_error_label] = "[REDACTED]"
+                  OAuth2.config[:published_error_keys] = OAuth2.config[:filtered_debug_keys] + ["tenant_credential"]
                   options[:tenant_credential] = "custom-secret"
 
                   block_is_expected.to raise_error(OAuth2::Error) do |err|
@@ -718,8 +718,8 @@ RSpec.describe OAuth2::AccessToken do
                     expect(err.message).not_to include("custom-secret")
                   end
                 ensure
-                  OAuth2.config[:filtered_label] = original_label
-                  OAuth2.config[:filtered_debug_keys] = original_keys
+                  OAuth2.config[:published_error_label] = original_label
+                  OAuth2.config[:published_error_keys] = original_keys
                 end
               end
             end

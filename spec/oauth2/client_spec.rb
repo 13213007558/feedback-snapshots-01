@@ -2,6 +2,8 @@
 # frozen_string_literal: true
 
 require "nkf"
+require "logger"
+require "stringio"
 
 RSpec.describe OAuth2::Client do
   subject(:instance) do
@@ -509,26 +511,126 @@ RSpec.describe OAuth2::Client do
           expect(printed).to match(/FILTERED|REDACTED/)
         end
 
-        it "keeps using the initialized debug filter after config changes" do
-          subject.connection
+        it "publishes the same fields that an OAuth2::Error summary publishes" do
+          log = StringIO.new
+          client = described_class.new("abc", "the-client-secret", site: "https://api.example.com",
+            auth_scheme: :request_body, logger: Logger.new(log)) do |builder|
+            builder.request(:url_encoded)
+            builder.adapter(:test) do |stub|
+              stub.post("/oauth/token") do
+                [400, {"Content-Type" => "application/json"}, JSON.dump(
+                  "error" => "invalid_grant",
+                  "extension" => {"tenant_credential" => "extension-secret", "note" => "visible"}
+                )]
+              end
+            end
+          end
 
-          original_filtered_label = OAuth2.config[:filtered_label]
-          original_filtered_debug_keys = OAuth2.config[:filtered_debug_keys]
-
+          original_keys = OAuth2.config[:published_error_keys]
           begin
-            OAuth2.config[:filtered_label] = "[REDACTED]"
-            OAuth2.config[:filtered_debug_keys] = []
+            OAuth2.config[:published_error_keys] = OAuth2.config[:filtered_debug_keys] + ["tenant_credential"]
 
-            printed = capture(:stdout) do
-              subject.request(:get, "/success", headers: {"Authorization" => "Bearer super-secret-token"})
+            raised = begin
+              client.get_token({"grant_type" => "refresh_token"})
+            rescue OAuth2::Error => e
+              e
             end
 
-            expect(printed).not_to include("super-secret-token")
-            expect(printed).to include("[FILTERED]")
-            expect(printed).not_to include("[REDACTED]")
+            expect(raised).to be_a(OAuth2::Error)
+            expect(log.string).not_to include("extension-secret")
+            expect(log.string).to include("visible")
+            expect(raised.message).not_to include("extension-secret")
+            expect(raised.message).to include("visible")
           ensure
-            OAuth2.config[:filtered_label] = original_filtered_label
-            OAuth2.config[:filtered_debug_keys] = original_filtered_debug_keys
+            OAuth2.config[:published_error_keys] = original_keys
+          end
+        end
+
+        it "keeps the form and JSON bodies a fake transport receives while both diagnostics stay redacted" do
+          log = StringIO.new
+          received = []
+          error = nil
+          response_body = JSON.dump(
+            "error" => "invalid_grant",
+            "error_description" => "bad authorization code",
+            "client_secret" => "the-client-secret",
+            "extension" => {"tenant_credential" => "extension-secret", "note" => "visible"}
+          )
+
+          original_keys = OAuth2.config[:published_error_keys]
+          begin
+            OAuth2.config[:published_error_keys] = OAuth2.config[:filtered_debug_keys] + ["tenant_credential"]
+
+            form_client = described_class.new("abc", "the-client-secret", site: "https://api.example.com",
+              auth_scheme: :request_body, logger: Logger.new(log)) do |builder|
+              builder.request(:url_encoded)
+              builder.adapter(:test) do |stub|
+                stub.post("/oauth/token") do |env|
+                  received << env[:body]
+                  [400, {"Content-Type" => "application/json"}, response_body]
+                end
+              end
+            end
+            error = begin
+              form_client.auth_code.get_token("the-code", code_verifier: "the-code-verifier")
+            rescue OAuth2::Error => raised
+              raised
+            end
+
+            json_client = described_class.new("abc", "the-client-secret", site: "https://api.example.com",
+              auth_scheme: :request_body, logger: Logger.new(log)) do |builder|
+              builder.request(:url_encoded)
+              builder.adapter(:test) do |stub|
+                stub.post("/oauth/token") do |env|
+                  received << env[:body]
+                  [400, {"Content-Type" => "application/json"}, response_body]
+                end
+              end
+            end
+            begin
+              json_client.get_token({"grant_type" => "authorization_code", "code" => "the-code", "headers" => {"Content-Type" => "application/json"}})
+            rescue OAuth2::Error
+              nil
+            end
+
+            expect(received.first).to include("client_secret=the-client-secret")
+            expect(received.first).to include("code=the-code")
+            expect(received.first).to include("code_verifier=the-code-verifier")
+            expect(received.last).to include("\"client_secret\":\"the-client-secret\"")
+            expect(received.last).to include("\"code\":\"the-code\"")
+
+            expect(log.string).not_to include("the-client-secret")
+            expect(log.string).not_to include("the-code-verifier")
+            expect(log.string).not_to include("extension-secret")
+            expect(log.string).to include("visible")
+
+            expect(error).to be_a(OAuth2::Error)
+            expect(error.message).not_to include("the-client-secret")
+            expect(error.message).not_to include("extension-secret")
+            expect(error.body).to include("the-client-secret")
+          ensure
+            OAuth2.config[:published_error_keys] = original_keys
+          end
+        end
+
+        it "uses the configured publication label for the next debug record" do
+          log = StringIO.new
+          the_client = described_class.new("abc", "def", site: "https://api.example.com", logger: Logger.new(log)) do |builder|
+            builder.adapter :test do |stub|
+              stub.get("/success") { |_env| [200, {"Content-Type" => "text/awesome"}, "yay"] }
+            end
+          end
+
+          original_label = OAuth2.config[:published_error_label]
+          begin
+            OAuth2.config[:published_error_label] = "[REDACTED]"
+
+            the_client.request(:get, "/success", headers: {"Authorization" => "Bearer super-secret-token"})
+
+            expect(log.string).not_to include("super-secret-token")
+            expect(log.string).to include("[REDACTED]")
+          ensure
+            OAuth2.config[:published_error_label] = original_label
           end
         end
       end

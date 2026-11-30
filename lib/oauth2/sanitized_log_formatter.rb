@@ -6,44 +6,41 @@ begin
   require "faraday/logging/formatter"
 rescue LoadError
   # Faraday 0.x has no pluggable logging formatter; the text sanitizer remains
-  # active through OAuth2::AUTH_SANITIZER::SanitizedLogger.
+  # active through OAuth2::PublicationPolicy::SanitizedLogger.
 end
 
 module OAuth2
   # The else arm only runs on Faraday 0.x, which the coverage run does not load.
   if defined?(Faraday::Logging::Formatter) # Faraday >= 1.0 # simplecov:disable branch
-    # Faraday logging formatter that redacts sensitive values from Hash and Array
-    # request/response bodies BEFORE Faraday renders them (via `pretty_inspect`).
+    # Faraday logging formatter that publishes structured Hash and Array
+    # request/response bodies through {OAuth2::PublicationPolicy} before Faraday
+    # renders them.
     #
-    # Text-level sanitization ({OAuth2::AUTH_SANITIZER::SanitizedLogger}) remains as a
-    # second layer for headers, query strings, and already-serialized bodies.
+    # The policy is shared with {OAuth2::Error} summaries, so the debug record and
+    # the error summary never disagree about which credential fields are public.
+    # The text-level wrapper ({OAuth2::PublicationPolicy::SanitizedLogger}) remains
+    # as a second layer for headers, query strings, and serialized bodies.
     #
-    # Redaction rules:
-    # - keys matching any filtered key (case-insensitive) are redacted, nested at any depth
-    # - the authorization `code` is redacted only in an authorization_code grant context,
-    #   detected from the request URL query or the body itself, so non-secret codes
-    #   (e.g. error codes) are preserved
-    # - cyclic structures are tolerated
+    # The authorization `code` is published only outside an authorization_code
+    # exchange, detected from the request URL query or the body itself, so
+    # business error codes keep their meaning.
     #
     # Requires Faraday >= 1.0 (Faraday::Logging::Formatter). On Faraday 0.17 this
     # class is not defined and the caller falls back to text-level sanitization only.
     #
     # @api private
     class SanitizedLogFormatter < Faraday::Logging::Formatter
-      # Keys redacted only in an authorization_code grant context.
-      CONTEXTUAL_KEYS = %w[code].freeze
-
-      # Faraday instantiates formatters itself with (logger:, options:), so the
-      # redaction configuration falls back to the current OAuth2.config values.
+      # Faraday instantiates formatters itself with (logger:, options:). Redaction
+      # rules come from {OAuth2::PublicationPolicy} and are read when a record is
+      # published, so they always match the policy used by {OAuth2::Error} summaries.
       #
-      # @param filtered_keys [Array<String>, nil] key names to redact unconditionally
-      # @param label [String, nil] replacement label
+      # @param filtered_keys [Array<String>, nil] accepted for callers that still pass it;
+      #   publication keys are configured on `OAuth2.config[:published_error_keys]`
+      # @param label [String, nil] accepted for callers that still pass it; the label is
+      #   configured on `OAuth2.config[:published_error_label]`
       # @param options [Hash] Faraday formatter options
       def initialize(filtered_keys: nil, label: nil, **options)
         super(**options)
-        config = OAuth2.config
-        @filtered_keys = (filtered_keys || config[:filtered_debug_keys]).map { |key| key.to_s.downcase }.freeze
-        @label = (label || config[:filtered_label]).to_s
         @code_context = false
       end
 
@@ -55,7 +52,7 @@ module OAuth2
           if @code_context && env.respond_to?(:url) && env.url && env.url.query.to_s.include?("code=")
             # Log a sanitized COPY of the env; the real request must keep its URL.
             sanitized_env = env.dup
-            sanitized_env.url = sanitize_url_code(env.url)
+            sanitized_env.url = sanitize_url_query(env.url)
             super(sanitized_env)
           else
             super
@@ -77,9 +74,9 @@ module OAuth2
       def dump_body(body)
         case body
         when Hash, Array
-          super(redact_structured(body, seen: {}, code_sensitive: @code_context))
+          super(PublicationPolicy.sanitize(body, contextual: @code_context))
         when String
-          super(@code_context ? redact_code_in_string(body) : body)
+          super(PublicationPolicy.scrub(body, contextual: @code_context))
         else
           super
         end
@@ -87,23 +84,10 @@ module OAuth2
 
     private
 
-      # Redact the authorization `code` value in URL-encoded, JSON, and
-      # Hash#inspect-shaped string bodies. Only called in authorization_code
-      # grant context, so `code` always names the credential here.
-      def redact_code_in_string(body)
-        body.dup.scrub.
-          gsub(/\bcode=[^&\s"']+/, "code=#{@label}").
-          gsub(/("code"\s*:\s*")[^"]*(")/i) { "#{$1}#{@label}#{$2}" }.
-          gsub(/(("code"|code:)\s*=>?\s*")[^"]*(")/i) { "#{$1}#{@label}#{$3}" }
-      end
-
       # Redact the `code` query parameter of a URL, returning a new URI.
-      def sanitize_url_code(url)
+      def sanitize_url_query(url)
         sanitized = url.dup
-        pairs = sanitized.query.to_s.tr("+", " ").split("&").map do |pair|
-          pair.start_with?("code=") ? "code=#{@label}" : pair
-        end
-        sanitized.query = pairs.join("&")
+        sanitized.query = PublicationPolicy.scrub(url.query.to_s, contextual: true)
         sanitized
       end
 
@@ -133,58 +117,8 @@ module OAuth2
         end
       end
 
-      def redact_structured(node, seen:, code_sensitive:)
-        return node if node.nil?
-
-        case node
-        when Hash
-          object_id = node.object_id
-          return seen[object_id] if seen.key?(object_id)
-
-          copy = {}
-          seen[object_id] = copy
-          code_sensitive ||= authorization_code_context?(node)
-          node.each do |key, value|
-            copy[key] = if redact_key?(key, redact_code: code_sensitive)
-              @label
-            else
-              redact_structured(value, seen: seen, code_sensitive: code_sensitive)
-            end
-          end
-          copy
-        when Array
-          object_id = node.object_id
-          return seen[object_id] if seen.key?(object_id)
-
-          copy = []
-          seen[object_id] = copy
-          code_sensitive ||= authorization_code_pairs_context?(node)
-          if pair_array?(node)
-            node.each do |pair|
-              copy << if redact_key?(pair[0], redact_code: code_sensitive)
-                [pair[0], @label]
-              else
-                [pair[0], redact_structured(pair[1], seen: seen, code_sensitive: code_sensitive)]
-              end
-            end
-          else
-            node.each { |element| copy << redact_structured(element, seen: seen, code_sensitive: code_sensitive) }
-          end
-          copy
-        else
-          node
-        end
-      end
-
-      def redact_key?(key, redact_code:)
-        name = key.to_s.downcase
-        return true if @filtered_keys.include?(name)
-
-        redact_code && CONTEXTUAL_KEYS.include?(name)
-      end
-
       def authorization_code_context?(node)
-        node.is_a?(Hash) && node.any? { |key, value| key.to_s == "grant_type" && value.to_s == "authorization_code" }
+        node.is_a?(Hash) && node.any? { |key, value| key.to_s.downcase == "grant_type" && value.to_s == "authorization_code" }
       end
 
       def pair_array?(node)
@@ -192,7 +126,7 @@ module OAuth2
       end
 
       def authorization_code_pairs_context?(node)
-        pair_array?(node) && node.any? { |pair| pair[0].to_s == "grant_type" && pair[1].to_s == "authorization_code" }
+        pair_array?(node) && node.any? { |pair| pair[0].to_s.downcase == "grant_type" && pair[1].to_s == "authorization_code" }
       end
     end
   end

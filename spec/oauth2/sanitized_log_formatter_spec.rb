@@ -1,5 +1,8 @@
 # frozen_string_literal: true
 
+require "logger"
+require "stringio"
+
 RSpec.describe OAuth2::SanitizedLogFormatter do
   subject(:formatter) { described_class.new(logger: logger, options: {}) }
 
@@ -156,6 +159,57 @@ RSpec.describe OAuth2::SanitizedLogFormatter do
       formatter.response(env)
 
       expect(formatter.instance_variable_get(:@code_context)).to be(false)
+    end
+  end
+
+  describe "shared publication policy" do
+    let(:log) { StringIO.new }
+    let(:logger) { Logger.new(log) }
+
+    before(:each) do
+      @original_keys = OAuth2.config[:published_error_keys]
+      @original_label = OAuth2.config[:published_error_label]
+    end
+
+    after(:each) do
+      OAuth2.config[:published_error_keys] = @original_keys
+      OAuth2.config[:published_error_label] = @original_label
+    end
+
+    it "publishes exactly the keys an error summary publishes" do
+      OAuth2.config[:published_error_keys] = OAuth2.config[:filtered_debug_keys] + ["tenant_credential"]
+      OAuth2.config[:published_error_label] = "[REDACTED]"
+      policy_formatter = described_class.new(logger: Logger.new(log), options: {bodies: true})
+
+      body = {"tenant_credential" => "tenant-secret", "access_token" => "access-token", "note" => "visible"}
+      policy_formatter.instance_variable_set(:@code_context, false)
+      rendered = policy_formatter.dump_body(body)
+
+      expect(rendered).not_to include("tenant-secret")
+      expect(rendered).not_to include("access-token")
+      expect(rendered).to include("visible")
+      expect(rendered).to include("[REDACTED]")
+    end
+
+    it "keeps provider extension attributes behind the same key policy" do
+      policy_formatter = described_class.new(logger: Logger.new(log), options: {bodies: true})
+      body = {"extension" => {"access_token" => "the-token", "note" => "visible"}}
+
+      rendered = policy_formatter.dump_body(body)
+
+      expect(rendered).not_to include("the-token")
+      expect(rendered).to include("visible")
+    end
+
+    it "publishes an extension key configured on the shared policy" do
+      OAuth2.config[:published_error_keys] = OAuth2.config[:filtered_debug_keys] + ["tenant_credential"]
+      policy_formatter = described_class.new(logger: Logger.new(log), options: {bodies: true})
+      body = {"extension" => {"tenant_credential" => "tenant-secret", "note" => "visible"}}
+
+      rendered = policy_formatter.dump_body(body)
+
+      expect(rendered).not_to include("tenant-secret")
+      expect(rendered).to include("visible")
     end
   end
 

@@ -645,6 +645,56 @@ RSpec.describe OAuth2::Error do
     end
   end
 
+  describe "published summary" do
+    let(:response_headers) { {"Content-Type" => "application/json"} }
+    let(:response_body) do
+      JSON.dump(
+        "error" => "invalid_grant",
+        "error_description" => "bad authorization code",
+        "client_secret" => "the-client-secret",
+        "token_type" => "Bearer",
+        "extension" => {"access_token" => "the-access-token", "note" => "visible"}
+      )
+    end
+
+    it "redacts credential fields in the error summary" do
+      expect(subject.message).not_to include("the-client-secret")
+      expect(subject.message).not_to include("the-access-token")
+      expect(subject.message).to include("[FILTERED]")
+    end
+
+    it "keeps the published business details" do
+      expect(subject.code).to eq("invalid_grant")
+      expect(subject.description).to eq("bad authorization code")
+      expect(subject.message).to include("token_type")
+      expect(subject.message).to include("visible")
+    end
+
+    it "keeps the original body reachable for normal reads" do
+      expect(subject.body).to eq(response_body)
+      expect(subject.response.parsed["client_secret"]).to eq("the-client-secret")
+    end
+
+    it "uses the configured published keys and label" do
+      original_keys = OAuth2.config[:published_error_keys]
+      original_label = OAuth2.config[:published_error_label]
+      begin
+        OAuth2.config[:published_error_keys] = OAuth2.config[:filtered_debug_keys] + ["tenant_credential"]
+        OAuth2.config[:published_error_label] = "[REDACTED]"
+
+        hash = {"error" => "invalid_request", "tenant_credential" => "tenant-secret", "note" => "visible"}
+        error = described_class.new(hash)
+
+        expect(error.message).to include("[REDACTED]")
+        expect(error.message).to include("visible")
+        expect(error.message).not_to include("tenant-secret")
+      ensure
+        OAuth2.config[:published_error_keys] = original_keys
+        OAuth2.config[:published_error_label] = original_label
+      end
+    end
+  end
+
   describe "parsing json" do
     it "does not blow up" do
       expect { subject.to_json }.not_to raise_error

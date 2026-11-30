@@ -42,6 +42,11 @@ module OAuth2
 
     # Builds a multi-line error message including description and raw body.
     #
+    # The summary is an externally published diagnostic; it passes through
+    # {OAuth2::PublicationPolicy} so values follow the same key/label configuration
+    # as debug records.
+    # {OAuth2::Error#body} keeps the untouched payload for normal reads.
+    #
     # @param [String, #encode] response_body Response body content
     # @param [Hash] opts Options including :error_description
     # @return [String] Message suitable for StandardError
@@ -60,7 +65,7 @@ module OAuth2
 
       lines << error_string
 
-      lines.join("\n")
+      PublicationPolicy.publish_payload(lines.join("\n"))
     end
 
     # Formats the OAuth2 error code and description into a single string.

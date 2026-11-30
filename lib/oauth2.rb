@@ -11,6 +11,7 @@ require "version_gem"
 # includes gem files
 require_relative "oauth2/auth_sanitizer"
 require_relative "oauth2/filtered_attributes"
+require_relative "oauth2/publication_policy"
 require_relative "oauth2/sanitized_log_formatter"
 require_relative "oauth2/error"
 require_relative "oauth2/authenticator"
@@ -49,11 +50,12 @@ module OAuth2
   #   OAuth2.configure do |config|
   #     config[:filtered_label] = "[REDACTED]"
   #     config[:filtered_debug_keys] += ["client_assertion"]
+  #     config[:published_error_keys] = config[:filtered_debug_keys] + ["tenant_credential"]
   #   end
   #
-  # Existing objects and logger wrappers snapshot filtering configuration during
-  # initialization. Changing these config values later affects only newly
-  # initialized objects and debug loggers.
+  # Inspect filtering and logger wrappers snapshot their configuration during
+  # initialization. The publication policy is read when each error summary or
+  # debug record is published, so changes apply to the next external diagnostic.
   #
   # @return [SnakyHash::SymbolKeyed] A mutable Hash-like config with symbol keys
   DEFAULT_CONFIG = SnakyHash::SymbolKeyed.new(
@@ -76,7 +78,9 @@ module OAuth2
       accessToken
       refreshToken
       idToken
-    ]
+    ],
+    published_error_keys: nil,
+    published_error_label: nil
   )
 
   # The current runtime configuration for the library.
@@ -102,9 +106,13 @@ module OAuth2
 end
 
 # Wire OAuth2::AUTH_SANITIZER's label provider to read from OAuth2.config so that
-# FilteredAttributes-bearing objects and OAuth2::AUTH_SANITIZER::SanitizedLogger instances
-# pick up OAuth2.config[:filtered_label] at their initialization time.
+# FilteredAttributes-bearing objects pick up OAuth2.config[:filtered_label] at
+# their initialization time.
 OAuth2::AUTH_SANITIZER.filtered_label_provider = -> { OAuth2.config[:filtered_label] }
+
+# The published-event policy reads config lazily, so OAuth2.configure updates apply
+# to the next published summary or debug record even on objects that predate it.
+OAuth2::PublicationPolicy.configure_reader = -> { OAuth2.config }
 
 # Extend OAuth2::Version with VersionGem helpers to provide semantic version helpers.
 

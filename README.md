@@ -246,11 +246,16 @@ Filtering-related settings:
 OAuth2.configure do |config|
   config.filtered_label = "[REDACTED]" # default: "[FILTERED]"
   config.filtered_debug_keys += ["client_assertion"]
+  config.published_error_keys = config.filtered_debug_keys + ["tenant_credential"] # optional
+  config.published_error_label = "[REDACTED]" # optional; default follows filtered_label
 end
 ```
 
-- `filtered_label` controls the placeholder used when sensitive values are filtered from inspected objects and debug logging output.
-- `filtered_debug_keys` controls which key names have their values redacted from debug logging output when `OAUTH_DEBUG=true`.
+- `filtered_label` controls the placeholder used when sensitive values are filtered from inspected objects.
+- `filtered_debug_keys` controls which key names are redacted from debug logging output when `OAUTH_DEBUG=true`. The publication policy uses this list unless `published_error_keys` overrides it.
+- `published_error_keys` optionally overrides the single list used by both externally published diagnostics: the `OAuth2::Error` summary and the OAUTH_DEBUG record. When unset, it follows `filtered_debug_keys`; set it to add provider extension attributes.
+- `published_error_label` optionally replaces values that are not published; when unset it follows `filtered_label`.
+- Both diagnostics keep their local objects intact: `OAuth2::Error#body`, `#response`, and the live request/response objects still return the original values.
 - Debug logging remains opt-in and should still be used cautiously in production environments.
 
 ## 🔧 Basic Usage
@@ -470,10 +475,11 @@ ENV["OAUTH_DEBUG"] = "true"
 By default, debug output will go to `$stdout`. This can be overridden when
 initializing your OAuth2::Client.
 
-Sensitive values are filtered from debug logging output using:
+Sensitive values are filtered from debug logging output using the shared
+publication policy:
 
-- `OAuth2.config[:filtered_label]`
-- `OAuth2.config[:filtered_debug_keys]`
+- `OAuth2.config[:published_error_label]`
+- `OAuth2.config[:published_error_keys]`
 
 Debug logging remains opt-in and should still be used cautiously in production environments.
 
@@ -486,6 +492,33 @@ client = OAuth2::Client.new(
   logger: Logger.new("example.log", "weekly")
 )
 ```
+
+Both the `OAuth2::Error` summary and the OAUTH_DEBUG record publish through
+`OAuth2::PublicationPolicy`. A custom logger formatter can extend the same view;
+this example keeps the old `event` field and adds a `kind` so existing
+integrations can compare old and new records during migration
+(also runnable at `examples/custom_log_formatter.rb`):
+
+```ruby
+require "json"
+require "oauth2"
+
+class PublishedEventFormatter < ::Logger::Formatter
+  def call(severity, _time, _progname, message)
+    payload = message.is_a?(String) ? message : OAuth2::PublicationPolicy.inspect_text(message)
+    kind = payload.start_with?("request:") ? "request" : "response"
+    %(#{JSON.dump("kind" => kind, "event" => payload, "severity" => severity.downcase)}\n)
+  end
+end
+
+logger = Logger.new($stdout)
+logger.formatter = PublishedEventFormatter.new
+client = OAuth2::Client.new("client_id", "client_secret", site: "https://example.org", logger: logger)
+```
+
+Requests and responses still receive and return their original values; only the
+published projections are redacted. A runnable copy of this formatter is in
+`examples/custom_log_formatter.rb`.
 
 </details>
 

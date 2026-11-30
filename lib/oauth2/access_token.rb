@@ -157,11 +157,7 @@ You may need to set `snaky: false`. See inline documentation for more info.
       no_tokens = (@token.nil? || @token.empty?) && (@refresh_token.nil? || @refresh_token.empty?)
       if no_tokens
         if @client.options[:raise_errors]
-          sanitized_opts = OAuth2::AUTH_SANITIZER.sanitize(
-            opts,
-            filtered_keys: OAuth2.config[:filtered_debug_keys],
-            label: OAuth2.config[:filtered_label]
-          )
+          sanitized_opts = OAuth2::PublicationPolicy.sanitize(opts)
           raise Error.new({
             error: "OAuth2::AccessToken has no token",
             error_description: "Options are: #{sanitized_opts.inspect}",

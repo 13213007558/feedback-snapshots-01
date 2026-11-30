@@ -10,6 +10,36 @@ module OAuth2
     VERSION: String
   end
   VERSION: String
+  module AUTH_SANITIZER
+    class SanitizedLogger
+    end
+  end
+
+  class PublicationPolicy
+    DEFAULT_LABEL: String
+    CONTEXTUAL_KEYS: Array[String]
+    HEADER_KEYS: Array[String]
+
+    def self.published_error_keys: () -> Array[String]
+    def self.label: () -> String
+    def self.sanitize: (untyped value, ?contextual: bool, ?seen: Hash[Integer, untyped]) -> untyped
+    def self.scrub: (untyped text, ?contextual: bool) -> String
+    def self.inspect_text: (untyped object) -> String
+    def self.publish_payload: (untyped object) -> String
+
+    class SanitizedLogger < OAuth2::AUTH_SANITIZER::SanitizedLogger
+      def initialize: (untyped logger, **untyped options) -> void
+      def add: (untyped severity, ?untyped message, ?untyped progname) { () -> untyped } -> untyped
+      def <<: (String message) -> untyped
+      def debug: (?untyped progname) { () -> untyped } -> untyped
+      def info: (?untyped progname) { () -> untyped } -> untyped
+      def warn: (?untyped progname) { () -> untyped } -> untyped
+      def error: (?untyped progname) { () -> untyped } -> untyped
+      def fatal: (?untyped progname) { () -> untyped } -> untyped
+      def unknown: (?untyped progname) { () -> untyped } -> untyped
+    end
+  end
+
   class AccessToken
     def self.from_hash: (OAuth2::Client, Hash[untyped, untyped]) -> OAuth2::AccessToken
     def self.from_kvform: (OAuth2::Client, String) -> OAuth2::AccessToken
@@ -138,6 +168,13 @@ module OAuth2
 
     attr_reader response: untyped
     attr_accessor options: Hash[Symbol, untyped]
+  end
+
+  class SanitizedLogFormatter
+    def initialize: (?filtered_keys: Array[String]?, ?label: String?, **untyped options) -> void
+    def request: (untyped env) -> untyped
+    def response: (untyped env) -> untyped
+    def dump_body: (untyped body) -> String
   end
 
   class SanitizedLogger

@@ -20,6 +20,13 @@ Please file a bug if you notice a violation of semantic versioning.
 
 ### Added
 
+- `OAuth2::PublicationPolicy` gives the `OAuth2::Error` summary and the
+  OAUTH_DEBUG record one shared public-field policy. It follows
+  `OAuth2.config[:filtered_debug_keys]` and `OAuth2.config[:filtered_label]`,
+  with optional `OAuth2.config[:published_error_keys]` and
+  `OAuth2.config[:published_error_label]` overrides, so provider extension attributes
+  are redacted by the same rules. Normal requests and `OAuth2::Error#body`
+  still return the original values.
 - kettle-jem-template-20261025-001 - Duel performance regression guards: the
   Perf workflow compares each pull request, each push to main, and, on a
   schedule, the last release, and `rake duel` compares local changes, with

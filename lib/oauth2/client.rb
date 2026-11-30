@@ -42,7 +42,7 @@ module OAuth2
     # @option options [Hash] :connection_opts ({}) Hash of connection options to pass to initialize Faraday
     # @option options [Boolean] :raise_errors (true) whether to raise an OAuth2::Error on responses with 400+ status codes
     # @option options [Integer] :max_redirects (5) maximum number of redirects to follow
-    # @option options [Logger] :logger (::Logger.new($stdout)) Logger instance for HTTP request/response output; requires OAUTH_DEBUG to be true. When debug logging is enabled, sensitive values are filtered using {OAuth2::AUTH_SANITIZER::SanitizedLogger} initialized from `OAuth2.config[:filtered_label]` and the key names in `OAuth2.config[:filtered_debug_keys]`.
+    # @option options [Logger] :logger (::Logger.new($stdout)) Logger instance for HTTP request/response output; requires OAUTH_DEBUG to be true. When debug logging is enabled, values are redacted by {OAuth2::PublicationPolicy}, so the debug record and an {OAuth2::Error} summary release the same credential fields (configured by `OAuth2.config[:filtered_debug_keys]` or the optional `OAuth2.config[:published_error_keys]` override, and `OAuth2.config[:published_error_label]`/`filtered_label`).
     # @option options [Class] :access_token_class (AccessToken) class to use for access tokens; you can subclass OAuth2::AccessToken, @version 2.0+
     # @option options [Hash] :ssl SSL options for Faraday
     #
@@ -632,23 +632,18 @@ module OAuth2
 
     def oauth_debug_logging(builder)
       if OAuth2::OAUTH_DEBUG
-        config = OAuth2.config
         logger_options = {bodies: true}
         # Faraday >= 1.0 supports pluggable formatters; use ours to redact
         # structured (Hash/Array) bodies before Faraday renders them.
         # The else arm only runs on Faraday 0.x, which the coverage run does not load.
         if defined?(OAuth2::SanitizedLogFormatter) # simplecov:disable branch
-          # Faraday instantiates the formatter with (logger:, options:); the
-          # formatter snapshots redaction config from OAuth2.config at that point.
+          # The formatter and the logger wrapper both publish through
+          # PublicationPolicy, which reads the live configuration per record.
           logger_options[:formatter] = OAuth2::SanitizedLogFormatter
         end
         builder.response(
           :logger,
-          OAuth2::AUTH_SANITIZER::SanitizedLogger.new(
-            options[:logger],
-            filtered_keys: config[:filtered_debug_keys],
-            label: config[:filtered_label]
-          ),
+          OAuth2::PublicationPolicy::SanitizedLogger.new(options[:logger]),
           **logger_options
         )
       end
