@@ -105,6 +105,11 @@ class ScriptMaker(object):
         self.add_launchers = add_launchers
         self.force = False
         self.clobber = False
+        # When set, the complete set of script destinations is checked against
+        # these directories before anything is written. An installation whose
+        # destinations are not all approved is rejected without touching any
+        # existing executable.
+        self.approved_dirs = None
         # It only makes sense to set mode bits on POSIX.
         self.set_mode = (os.name == 'posix') or (os.name == 'java' and os._name == 'posix')
         self.variants = set(('', 'X.Y'))
@@ -260,6 +265,27 @@ class ScriptMaker(object):
         base = os.path.basename(exename)
         return self.manifest % base
 
+    def _get_output_names(self, names, ext):
+        """
+        Return the absolute destination paths for the given script names,
+        applying the same platform-specific transformations that writing
+        would (launcher/``.exe`` packaging on Windows, extension fallback for
+        copy-only scripts, variant expansion having already happened).
+        """
+        use_launcher = self.add_launchers and self._is_nt
+        result = set()
+        for name in names:
+            outname = os.path.abspath(os.path.join(self.target_dir, name))
+            if use_launcher:  # pragma: no cover
+                n, e = os.path.splitext(outname)
+                if e.startswith('.py'):
+                    outname = n
+                outname = '%s.exe' % outname
+            elif self._is_nt and not outname.endswith('.' + ext):  # pragma: no cover
+                outname = '%s.%s' % (outname, ext)
+            result.add(outname)
+        return result
+
     def _write_script(self, names, shebang, script_bytes, filenames, ext):
         use_launcher = self.add_launchers and self._is_nt
         if not use_launcher:
@@ -407,6 +433,109 @@ class ScriptMaker(object):
     def dry_run(self, value):
         self._fileop.dry_run = value
 
+    def _plan_copy_script(self, script):
+        """
+        Compute the destinations that copying ``script`` from the source
+        directory would write to, without writing anything.
+        """
+        script = os.path.join(self.source_dir, convert_path(script))
+        outname = os.path.join(self.target_dir, os.path.basename(script))
+        adjust = False
+        ext = 'py'
+        try:
+            with open(script, 'rb') as f:
+                first_line = f.readline()
+        except (IOError, OSError):
+            # Mirror _copy_script, which tolerates an unreadable source in
+            # dry-run mode; the actual write will surface the real error.
+            first_line = b''
+        else:
+            if first_line and FIRST_LINE_RE.match(first_line.replace(b'\r\n', b'\n')):
+                adjust = True
+                if b'pythonw' in first_line:  # pragma: no cover
+                    ext = 'pyw'
+        if not adjust:
+            return {os.path.abspath(outname)}
+        return self._get_output_names([os.path.basename(outname)], ext)
+
+    def _plan_made_script(self, entry, options=None):
+        """
+        Compute the destinations that generating a script for the export
+        ``entry`` would write to, without writing anything.
+        """
+        if options and options.get('gui', False):
+            ext = 'pyw'
+        else:
+            ext = 'py'
+        names = self.get_script_filenames(entry.name)
+        return self._get_output_names(names, ext)
+
+    def plan_operations(self, operations):
+        """
+        Compute the complete, de-duplicated set of absolute destination paths
+        for a batch of script operations, without writing anything.
+
+        :param operations: an iterable of dictionaries, each describing one
+                           specification. Recognised keys are ``specification``
+                           (a callable export specification or a source script
+                           filename), ``options`` (generation options) and
+                           ``target_dir`` (an override for this maker's target
+                           directory, as used when installing wheels whose
+                           scripts live in different data directories).
+        :return: a set of absolute destination paths, after script-name
+                 conversion, variant expansion and platform packaging.
+        """
+        saved_target_dir = self.target_dir
+        targets = set()
+        try:
+            for operation in operations:
+                specification = operation['specification']
+                base = os.path.abspath(operation.get('target_dir', self.target_dir))
+                self.target_dir = base
+                options = operation.get('options')
+                entry = get_export_entry(specification)
+                if entry is None:
+                    operation_targets = self._plan_copy_script(specification)
+                else:
+                    operation_targets = self._plan_made_script(entry, options)
+                targets |= operation_targets
+        finally:
+            self.target_dir = saved_target_dir
+        return targets
+
+    def _check_approved_targets(self, targets):
+        approved = [os.path.abspath(d) for d in self.approved_dirs]
+        offenders = sorted(t for t in targets
+                           if not any(is_in_directory(t, d) for d in approved))
+        if offenders:
+            raise DistlibException(
+                'Refusing to install scripts outside the approved '
+                'directories: %s' % ', '.join(offenders))
+        # Escape checking is done per operation against that operation's own
+        # target directory (see plan_operations callers), since a batch may
+        # legitimately span several target directories.
+
+    def validate_operations(self, operations):
+        """
+        Plan a batch of script operations and, when :attr:`approved_dirs` is
+        configured, verify every resulting destination before any write could
+        take place. Returns the planned destination set.
+        """
+        targets = self.plan_operations(operations)
+        # When all operations share this maker's fixed target directory, an
+        # in-directory escape check is meaningful and cheap. Wheel installs
+        # drive target_dir per operation and perform their own per-operation
+        # check instead.
+        fixed_base = all('target_dir' not in op for op in operations)
+        if fixed_base and self.target_dir is not None:
+            base = os.path.abspath(self.target_dir)
+            for target in targets:
+                if not is_in_directory(target, base):
+                    raise DistlibException('Attempt to escape script directory')
+        if self.approved_dirs is not None:
+            self._check_approved_targets(targets)
+        return targets
+
     if os.name == 'nt' or (os.name == 'java' and os._name == 'nt'):  # pragma: no cover
         # Executable launcher support.
         # Launchers are from https://bitbucket.org/vinay.sajip/simple_launcher/
@@ -451,6 +580,12 @@ class ScriptMaker(object):
         :param specifications: A list of specifications.
         :return: A list of all absolute pathnames written to,
         """
+        if self.approved_dirs is not None:
+            operations = [
+                {'specification': specification, 'options': options}
+                for specification in specifications
+            ]
+            self.validate_operations(operations)
         filenames = []
         for specification in specifications:
             filenames.extend(self.make(specification, options))

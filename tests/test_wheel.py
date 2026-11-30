@@ -118,6 +118,67 @@ def install_dist(distname, workdir):
     return result
 
 
+def _record_digest(data):
+    import base64
+    import hashlib
+    digest = base64.urlsafe_b64encode(hashlib.sha256(data).digest()).rstrip(b'=').decode()
+    return 'sha256=%s' % digest
+
+
+def build_script_wheel(directory, scripts, console_scripts=(), name='scriptpkg', version='0.1'):
+    """
+    Build a small, valid legacy (Wheel-Version 1.0) wheel containing a package,
+    bundled data/scripts and declared console entry points.
+
+    ``scripts`` maps an archive-relative script path (under ``.data/scripts``)
+    to its bytes, and ``console_scripts`` is an iterable of ``(name, spec)``
+    pairs written to ``entry_points.txt``. Returns the wheel pathname.
+    """
+    info_dir = '%s-%s.dist-info' % (name, version)
+    data_dir = '%s-%s.data' % (name, version)
+    members = [
+        ('%s/__init__.py' % name, b"def main():\n    return 0\n"),
+        ('%s/METADATA' % info_dir,
+         ('Metadata-Version: 1.1\nName: %s\nVersion: %s\n\n' % (name, version)).encode('utf-8')),
+        ('%s/WHEEL' % info_dir,
+         b'Wheel-Version: 1.0\nGenerator: distlib-test\nRoot-Is-Purelib: true\nTag: py3-none-any\n'),
+    ]
+    for arcname, data in scripts.items():
+        members.append(('%s/scripts/%s' % (data_dir, arcname), data))
+    if console_scripts:
+        body = '[console_scripts]\n'
+        for entry_name, spec in console_scripts:
+            body += '%s = %s\n' % (entry_name, spec)
+        members.append(('%s/entry_points.txt' % info_dir, body.encode('utf-8')))
+    if not os.path.isdir(directory):
+        os.makedirs(directory)
+    wheel_path = os.path.join(directory, '%s-%s-py3-none-any.whl' % (name, version))
+    record_rows = []
+    with ZipFile(wheel_path, 'w') as zf:
+        for arcname, data in members:
+            zf.writestr(arcname, data)
+            record_rows.append('%s,%s,%d' % (arcname, _record_digest(data), len(data)))
+        record_rows.append('%s/RECORD,,' % info_dir)
+        zf.writestr('%s/RECORD' % info_dir, '\n'.join(record_rows))
+    return wheel_path
+
+
+def make_script_install_paths(root):
+    bindir = os.path.join(root, 'bin')
+    libdir = os.path.join(root, 'lib', 'site-packages')
+    for directory in (bindir, libdir):
+        os.makedirs(directory)
+    paths = {
+        'prefix': root,
+        'purelib': libdir,
+        'platlib': libdir,
+        'scripts': bindir,
+        'headers': os.path.join(root, 'include'),
+        'data': root,
+    }
+    return paths, bindir, libdir
+
+
 class WheelTestCase(DistlibTestCase):
 
     def test_valid_filename(self):
@@ -832,6 +893,158 @@ class WheelTestCase(DistlibTestCase):
         with self.assertRaises(DistlibException) as ctx:
             w.install(paths, maker)
         self.assertIn('Wheel member escapes installation directory', str(ctx.exception))
+
+    def _script_maker(self, bindir, approved_dirs=None):
+        maker = ScriptMaker(None, None, add_launchers=False)
+        maker.variants = set([''])
+        maker.executable = os.path.join(bindir, 'python')
+        if approved_dirs is not None:
+            maker.approved_dirs = approved_dirs
+        return maker
+
+    def test_script_install_rejected_before_writes(self):
+        # A wheel that both bundles a script and declares an entry point which
+        # convert to the same target, while another entry point targets a
+        # directory outside the approved list. The full destination set is
+        # rejected before any write, so an existing executable is untouched.
+        workdir = tempfile.mkdtemp(prefix='distlib-test-')
+        self.addCleanup(shutil.rmtree, workdir)
+        wheel_dir = os.path.join(workdir, 'wheels')
+        wheel_path = build_script_wheel(
+            wheel_dir,
+            {'dup': b'#!python\nprint("bundled")\n'},
+            console_scripts=[
+                ('dup', 'scriptpkg:main'),
+                ('rogue', 'scriptpkg:main'),
+            ])
+        root = os.path.join(workdir, 'venv')
+        paths, bindir, libdir = make_script_install_paths(root)
+        rogue_dir = os.path.join(workdir, 'rogue-bin')
+        os.makedirs(rogue_dir)
+        # Redirect only the rogue entry point to the unapproved directory.
+        paths['scripts'] = bindir
+        victim = os.path.join(bindir, 'preexisting')
+        with open(victim, 'w') as f:
+            f.write('KNOWN GOOD')
+        os.chmod(victim, 0o755)
+
+        w = Wheel(wheel_path)
+        maker = self._script_maker(bindir, approved_dirs=[bindir])
+        real_collect = w._collect_script_operations
+
+        def collect_with_rogue(zf, wheel_paths, workdir, fileop, records,
+                               data_dir, info_dir, script_pfx, metadata_name):
+            operations = real_collect(zf, wheel_paths, workdir, fileop, records,
+                                      data_dir, info_dir, script_pfx, metadata_name)
+            for op in operations:
+                if op.get('entry_point') and op['specification'].startswith('rogue'):
+                    op['target_dir'] = rogue_dir
+            return operations
+
+        w._collect_script_operations = collect_with_rogue
+        with self.assertRaises(DistlibException) as ctx:
+            w.install(paths, maker)
+        self.assertIn('Refusing to install scripts outside the approved '
+                      'directories', str(ctx.exception))
+        self.assertIn(os.path.join('rogue-bin', 'rogue'), str(ctx.exception))
+        # The complete planned set is observable even though nothing was
+        # written; the colliding name is de-duplicated to one destination.
+        basenames = set(os.path.basename(p) for p in w.script_targets)
+        self.assertEqual(basenames, set(['dup', 'rogue']))
+        # The existing executable survives and no library files were written.
+        self.assertEqual(sorted(os.listdir(bindir)), ['preexisting'])
+        with open(victim) as f:
+            self.assertEqual(f.read(), 'KNOWN GOOD')
+        self.assertEqual(os.listdir(libdir), [])
+        self.assertEqual(os.listdir(rogue_dir), [])
+
+    def test_script_install_approved_rewrites_and_packages(self):
+        # An approved install with independent bundled and declared targets
+        # still performs interpreter rewriting and executable packaging.
+        workdir = tempfile.mkdtemp(prefix='distlib-test-')
+        self.addCleanup(shutil.rmtree, workdir)
+        wheel_path = build_script_wheel(
+            os.path.join(workdir, 'wheels'),
+            {'goodscript': b'#!python\nprint("bundled")\n'},
+            console_scripts=[('mycli', 'scriptpkg:main')])
+        paths, bindir, libdir = make_script_install_paths(os.path.join(workdir, 'venv'))
+        maker = self._script_maker(bindir, approved_dirs=[bindir])
+        w = Wheel(wheel_path)
+        dist = w.install(paths, maker)
+        self.assertEqual((dist.name, dist.version), ('scriptpkg', '0.1'))
+        self.assertEqual(set(os.listdir(bindir)), set(['goodscript', 'mycli']))
+        # Every destination that was planned was actually written.
+        written = set(os.path.join(bindir, n) for n in os.listdir(bindir))
+        self.assertEqual(set(w.script_targets), written)
+        executable = maker.executable.encode('utf-8')
+        for name in ('goodscript', 'mycli'):
+            path = os.path.join(bindir, name)
+            if os.name == 'posix':
+                self.assertEqual(os.stat(path).st_mode & 0o777, 0o755)
+            with open(path, 'rb') as f:
+                self.assertTrue(f.readline().startswith(b'#!' + executable))
+        # The interpreter rewrite must also be visible inside the packaged
+        # bundled script body.
+        with open(os.path.join(bindir, 'goodscript'), 'rb') as f:
+            self.assertIn(executable, f.read())
+
+    def test_script_install_failure_rolls_back_and_retries(self):
+        # A controlled failure mid-install rolls back every partial result and
+        # a subsequent retry succeeds without the partial state being mistaken
+        # for a completed installation.
+        workdir = tempfile.mkdtemp(prefix='distlib-test-')
+        self.addCleanup(shutil.rmtree, workdir)
+        wheel_path = build_script_wheel(
+            os.path.join(workdir, 'wheels'),
+            {'goodscript': b'#!python\nprint("bundled")\n'},
+            console_scripts=[
+                ('mycli', 'scriptpkg:main'),
+                ('othercli', 'scriptpkg:main'),
+            ])
+        paths, bindir, libdir = make_script_install_paths(os.path.join(workdir, 'venv'))
+        victim = os.path.join(bindir, 'preexisting')
+        with open(victim, 'w') as f:
+            f.write('OLD')
+        os.chmod(victim, 0o755)
+
+        maker = self._script_maker(bindir, approved_dirs=[bindir])
+        failure = RuntimeError('controlled write failure')
+        calls = []
+        original_write_script = ScriptMaker._write_script
+
+        def failing_write_script(self, names, shebang, script_bytes, filenames, ext):
+            calls.append(names)
+            if len(calls) == 2:
+                raise failure
+            return original_write_script(self, names, shebang, script_bytes, filenames, ext)
+
+        ScriptMaker._write_script = failing_write_script
+        try:
+            w = Wheel(wheel_path)
+            with self.assertRaises(RuntimeError) as ctx:
+                w.install(paths, maker)
+        finally:
+            ScriptMaker._write_script = original_write_script
+        self.assertIs(ctx.exception, failure)
+        # Rollback removed every partial installation but kept the old script.
+        self.assertEqual(sorted(os.listdir(bindir)), ['preexisting'])
+        with open(victim) as f:
+            self.assertEqual(f.read(), 'OLD')
+        self.assertEqual(os.listdir(libdir), [])
+        self.assertFalse(os.path.exists(os.path.join(libdir, 'scriptpkg-0.1.dist-info')))
+
+        # Retry with a healthy maker completes normally.
+        retry_maker = self._script_maker(bindir, approved_dirs=[bindir])
+        retry_wheel = Wheel(wheel_path)
+        dist = retry_wheel.install(paths, retry_maker)
+        self.assertEqual((dist.name, dist.version), ('scriptpkg', '0.1'))
+        self.assertEqual(set(os.listdir(bindir)),
+                         set(['preexisting', 'goodscript', 'mycli', 'othercli']))
+        for name in ('goodscript', 'mycli', 'othercli'):
+            path = os.path.join(bindir, name)
+            self.assertTrue(os.path.exists(path))
+            if os.name == 'posix':
+                self.assertEqual(os.stat(path).st_mode & 0o777, 0o755)
 
 
 if __name__ == '__main__':  # pragma: no cover

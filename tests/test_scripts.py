@@ -542,5 +542,130 @@ class ScriptTestCase(DistlibTestCase):
                 self.maker.make(spec)
             self.assertEqual(str(ctx.exception), 'Attempt to escape script directory')
 
+    def _write_source(self, name, data):
+        path = os.path.join(self.maker.source_dir, name)
+        with open(path, 'wb') as f:
+            f.write(data)
+        self.addCleanup(lambda: os.path.exists(path) and os.remove(path))
+        return path
+
+    def test_plan_operations_includes_conversions_and_variants(self):
+        self._write_source('bundled', b'#!python\nprint("bundled")\n')
+        self._write_source('plain.sh', b'#!/bin/sh\necho hi\n')
+        operations = [
+            {'specification': 'bundled'},
+            {'specification': 'plain.sh'},
+            {'specification': 'cli = dummy.module:main'},
+        ]
+        targets = self.maker.plan_operations(operations)
+        expected = set()
+        # The copied scripts keep their names; the callable entry expands to
+        # the default '' and 'X.Y' variants.
+        expected.add(os.path.abspath(os.path.join(self.maker.target_dir, 'bundled')))
+        expected.add(os.path.abspath(os.path.join(self.maker.target_dir, 'plain.sh')))
+        for variant in self.maker.get_script_filenames('cli'):
+            expected.add(os.path.abspath(os.path.join(self.maker.target_dir, variant)))
+        self.assertEqual(targets, expected)
+        # Planning never writes.
+        self.assertEqual(os.listdir(self.maker.target_dir), [])
+
+    def test_plan_dedupes_colliding_targets(self):
+        # A bundled script and an entry point that convert to the same name
+        # collapse to a single destination in the planned set.
+        self._write_source('dup', b'#!python\nprint("bundled")\n')
+        self.maker.variants = set([''])
+        operations = [
+            {'specification': 'dup'},
+            {'specification': 'dup = dummy.module:main'},
+        ]
+        targets = self.maker.plan_operations(operations)
+        self.assertEqual(targets, {
+            os.path.abspath(os.path.join(self.maker.target_dir, 'dup'))
+        })
+
+    def test_validate_operations_approves_and_rejects(self):
+        other_dir = tempfile.mkdtemp(prefix='distlib-test-')
+        self.addCleanup(shutil.rmtree, other_dir)
+        self.maker.variants = set([''])
+        operations = [
+            {'specification': 'inside = dummy.module:main'},
+            {'specification': 'outside = dummy.module:main', 'target_dir': other_dir},
+        ]
+        # Without an allowlist, planning alone does not raise.
+        self.maker.plan_operations(operations)
+        self.maker.approved_dirs = [self.maker.target_dir]
+        with self.assertRaises(DistlibException) as ctx:
+            self.maker.validate_operations(operations)
+        self.assertIn('Refusing to install scripts outside the approved '
+                      'directories', str(ctx.exception))
+        self.assertIn(os.path.join(os.path.basename(other_dir), 'outside'),
+                      str(ctx.exception))
+        # Nothing was written while validating.
+        self.assertEqual(os.listdir(self.maker.target_dir), [])
+        self.assertEqual(os.listdir(other_dir), [])
+        # Approving both directories makes the batch valid.
+        self.maker.approved_dirs = [self.maker.target_dir, other_dir]
+        planned = self.maker.validate_operations(operations)
+        self.assertEqual(set(os.path.basename(p) for p in planned),
+                         set(['inside', 'outside']))
+
+    def test_validate_operations_catches_escape(self):
+        self.maker.variants = set([''])
+        self.maker.approved_dirs = [self.maker.target_dir]
+        spec = os.path.join('..', 'sneaky') + ' = dummy.module:main'
+        with self.assertRaises(DistlibException) as ctx:
+            self.maker.validate_operations([{'specification': spec}])
+        self.assertEqual(str(ctx.exception), 'Attempt to escape script directory')
+        self.assertEqual(os.listdir(self.maker.target_dir), [])
+
+    def test_make_multiple_validates_before_writing(self):
+        self.maker.variants = set([''])
+        self.maker.approved_dirs = [self.maker.target_dir]
+        # An allowed batch still installs normally.
+        filenames = self.maker.make_multiple(['a = dummy.module:main',
+                                              'b = dummy.module:main'])
+        self.assertEqual(set(os.path.basename(f) for f in filenames),
+                         set(['a', 'b']))
+        # A batch whose destinations are not covered by the allowlist is
+        # rejected wholesale, leaving the previously installed scripts intact.
+        other_dir = tempfile.mkdtemp(prefix='distlib-test-')
+        self.addCleanup(shutil.rmtree, other_dir)
+        with self.assertRaises(DistlibException):
+            self.maker.validate_operations([
+                {'specification': 'c = dummy.module:main'},
+                {'specification': 'd = dummy.module:main', 'target_dir': other_dir},
+            ])
+        self.assertEqual(set(os.listdir(self.maker.target_dir)), set(['a', 'b']))
+
+    @unittest.skipIf(os.name != 'nt', 'Test is Windows-specific')
+    def test_plan_windows_launcher_naming(self):  # pragma: no cover
+        self.maker.add_launchers = True
+        self.maker.variants = set([''])
+        targets = self.maker.plan_operations([
+            {'specification': 'cli = dummy.module:main'},
+        ])
+        self.assertEqual(targets, {
+            os.path.abspath(os.path.join(self.maker.target_dir, 'cli.exe'))
+        })
+
+    def test_plan_windows_naming_simulated(self):
+        # Platform packaging is otherwise only exercised on Windows; force the
+        # relevant flags to assert name conversion logic portably.
+        maker = ScriptMaker(self.maker.source_dir, self.maker.target_dir,
+                            add_launchers=False)
+        maker._is_nt = True
+        maker.variants = set([''])
+        targets = maker.plan_operations([
+            {'specification': 'cli = dummy.module:main'},
+        ])
+        expected = os.path.abspath(os.path.join(maker.target_dir, 'cli.py'))
+        self.assertEqual(targets, {expected})
+        maker.add_launchers = True
+        targets = maker.plan_operations([
+            {'specification': 'cli = dummy.module:main'},
+        ])
+        expected = os.path.abspath(os.path.join(maker.target_dir, 'cli.exe'))
+        self.assertEqual(targets, {expected})
+
 if __name__ == '__main__':  # pragma: no cover
     unittest.main()

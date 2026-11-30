@@ -507,6 +507,103 @@ class Wheel(object):
         #
         return arcname.endswith(('/', '/RECORD.jws'))
 
+    def _read_commands(self, zf, info_dir, metadata_name):
+        """
+        Read declared console/gui script commands from a wheel's metadata,
+        supporting both the legacy 1.0 entry_points.txt format and the JSON
+        metadata used by later wheel versions.
+        """
+        file_version = self.info['Wheel-Version']
+        if file_version == '1.0':
+            ep = posixpath.join(info_dir, 'entry_points.txt')
+            try:
+                with zf.open(ep) as bwf:
+                    epdata = read_exports(bwf)
+                commands = {}
+                for key in ('console', 'gui'):
+                    k = '%s_scripts' % key
+                    if k in epdata:
+                        commands['wrap_%s' % key] = d = {}
+                        for v in epdata[k].values():
+                            s = '%s:%s' % (v.prefix, v.suffix)
+                            if v.flags:
+                                s += ' [%s]' % ','.join(v.flags)
+                            d[v.name] = s
+            except Exception:
+                logger.warning('Unable to read legacy script '
+                               'metadata, so cannot generate '
+                               'scripts')
+                commands = None
+        else:
+            try:
+                with zf.open(metadata_name) as bwf:
+                    wf = wrapper(bwf)
+                    commands = json.load(wf).get('extensions')
+                    if commands:
+                        commands = commands.get('python.commands')
+            except Exception:
+                logger.warning('Unable to read JSON metadata, so '
+                               'cannot generate scripts')
+                commands = None
+        return commands or {}
+
+    def _collect_script_operations(self, zf, paths, workdir, fileop, records,
+                                   data_dir, info_dir, script_pfx, metadata_name):
+        """
+        Walk the wheel once to build the complete set of script operations
+        (bundled scripts to copy and declared entry points to generate) before
+        anything is written. Bundled scripts are extracted to the work
+        directory so their shebangs can be examined during planning.
+        """
+        operations = []
+        for zinfo in zf.infolist():
+            arcname = zinfo.filename
+            if isinstance(arcname, text_type):
+                u_arcname = arcname
+            else:
+                u_arcname = arcname.decode('utf-8')
+            if self.skip_entry(u_arcname):
+                continue
+            if not u_arcname.startswith(script_pfx):
+                continue
+            row = records[u_arcname]
+            if row[2] and str(zinfo.file_size) != row[2]:
+                raise DistlibException('size mismatch for %s' % u_arcname)
+            if row[1]:
+                kind, value = row[1].split('=', 1)
+                with zf.open(arcname) as bf:
+                    data = bf.read()
+                _, digest = self.get_hash(data, kind)
+                if digest != value:
+                    raise DistlibException('digest mismatch for %s' % arcname)
+            _, _, rp = u_arcname.split('/', 2)
+            target_dir = paths['scripts']
+            fn = os.path.basename(convert_path(rp))
+            if u_arcname.endswith('.exe'):
+                # Launcher binaries are copied verbatim; plan their exact
+                # destination so approval covers them too.
+                outname = os.path.abspath(os.path.join(target_dir, fn))
+                operations.append({'targets': {outname}, 'target_dir': target_dir})
+                continue
+            workname = os.path.join(workdir, fn)
+            with zf.open(arcname) as bf:
+                fileop.copy_stream(bf, workname)
+            operations.append({
+                'specification': fn,
+                'target_dir': target_dir,
+                'entry_point': False,
+            })
+        commands = self._read_commands(zf, info_dir, metadata_name)
+        for group, options in (('wrap_console', None), ('wrap_gui', {'gui': True})):
+            for k, v in commands.get(group, {}).items():
+                operations.append({
+                    'specification': '%s = %s' % (k, v),
+                    'options': options,
+                    'target_dir': paths['scripts'],
+                    'entry_point': True,
+                })
+        return operations
+
     def install(self, paths, maker, **kwargs):
         """
         Install a wheel to the specified paths. If kwarg ``warner`` is
@@ -569,6 +666,10 @@ class Wheel(object):
             # as we mutate it
             fileop = FileOperator(dry_run=dry_run)
             fileop.record = True  # so we can rollback if needed
+            # Share the recording file operator with the maker so that scripts
+            # written part-way through a failed installation are rolled back
+            # together with every other written file.
+            maker._fileop = fileop
 
             bc = not sys.dont_write_bytecode  # Double negatives. Lovely!
 
@@ -581,6 +682,50 @@ class Wheel(object):
             # Python Launcher should be used instead
             maker.source_dir = workdir
             maker.target_dir = None
+
+            if not lib_only:
+                # Plan the complete set of script destinations (bundled scripts
+                # and declared entry points alike) before writing anything.
+                # When the maker has approved directories, the whole
+                # installation is rejected up-front if any destination falls
+                # outside them, leaving existing executables untouched.
+                script_operations = self._collect_script_operations(
+                    zf, paths, workdir, fileop, records, data_dir, info_dir,
+                    script_pfx, metadata_name)
+                plan_operations = [op for op in script_operations
+                                   if 'specification' in op]
+                self.script_targets = maker.plan_operations(plan_operations)
+                for op in script_operations:
+                    if 'targets' in op:
+                        self.script_targets |= op['targets']
+                # Reject any destination that escapes its own target
+                # directory before a single byte is written. Each operation
+                # carries its own base directory, so this is checked per
+                # operation rather than against a single maker target.
+                for op in plan_operations:
+                    base = os.path.abspath(op['target_dir'])
+                    for target in maker.plan_operations([op]):
+                        if not is_in_directory(target, base):
+                            raise DistlibException(
+                                'Attempt to escape script directory')
+                for op in script_operations:
+                    base = os.path.abspath(op['target_dir'])
+                    for target in op.get('targets', ()):
+                        if not is_in_directory(target, base):
+                            raise DistlibException(
+                                'Attempt to escape script directory')
+                if maker.approved_dirs is not None:
+                    maker._check_approved_targets(self.script_targets)
+                script_dir = paths.get('scripts', '')
+                # Preserve the historical, lazy check: only require an
+                # existing script directory when entry points need generating.
+                entry_operations = [op for op in plan_operations
+                                    if op.get('entry_point')]
+                if entry_operations and not os.path.isdir(script_dir):
+                    raise ValueError('Valid script path not specified')
+            else:
+                script_operations = []
+                self.script_targets = set()
             try:
                 for zinfo in zf.infolist():
                     arcname = zinfo.filename
@@ -623,6 +768,14 @@ class Wheel(object):
                     if not is_in_directory(outfile, base):
                         raise DistlibException('Wheel member escapes installation directory: %r' % cp)
                     if not is_script:
+                        if u_arcname.endswith('.exe') and u_arcname.startswith(script_pfx):
+                            # Prebuilt launcher binaries are copied verbatim,
+                            # bypassing the maker entirely.
+                            with zf.open(arcname) as bf:
+                                fileop.copy_stream(bf, outfile)
+                            fileop.set_executable_mode([outfile])
+                            outfiles.append(outfile)
+                            continue
                         with zf.open(arcname) as bf:
                             fileop.copy_stream(bf, outfile)
                         # Issue #147: permission bits aren't preserved. Using
@@ -653,8 +806,13 @@ class Wheel(object):
                     else:
                         fn = os.path.basename(convert_path(arcname))
                         workname = os.path.join(workdir, fn)
-                        with zf.open(arcname) as bf:
-                            fileop.copy_stream(bf, workname)
+                        if not os.path.exists(workname):
+                            # The planning pass extracts scripts via the
+                            # (recording) file operator; in dry-run mode that
+                            # is a no-op, so extract here instead. In normal
+                            # runs the file is already present.
+                            with zf.open(arcname) as bf:
+                                fileop.copy_stream(bf, workname)
 
                         dn, fn = os.path.split(outfile)
                         maker.target_dir = dn
@@ -666,63 +824,27 @@ class Wheel(object):
                     logger.debug('lib_only: returning None')
                     dist = None
                 else:
-                    # Generate scripts
+                    # Generate scripts from the declared entry points. The
+                    # destinations were planned and approved before any write;
+                    # the metadata was already parsed during that pass.
+                    commands = self._read_commands(zf, info_dir, metadata_name)
+                    console_scripts = commands.get('wrap_console', {})
+                    gui_scripts = commands.get('wrap_gui', {})
+                    if console_scripts or gui_scripts:
+                        maker.target_dir = script_dir
+                        for k, v in console_scripts.items():
+                            script = '%s = %s' % (k, v)
+                            filenames = maker.make(script)
+                            fileop.set_executable_mode(filenames)
+                            outfiles.extend(filenames)
 
-                    # Try to get pydist.json so we can see if there are
-                    # any commands to generate. If this fails (e.g. because
-                    # of a legacy wheel), log a warning but don't give up.
-                    commands = None
-                    file_version = self.info['Wheel-Version']
-                    if file_version == '1.0':
-                        # Use legacy info
-                        ep = posixpath.join(info_dir, 'entry_points.txt')
-                        try:
-                            with zf.open(ep) as bwf:
-                                epdata = read_exports(bwf)
-                            commands = {}
-                            for key in ('console', 'gui'):
-                                k = '%s_scripts' % key
-                                if k in epdata:
-                                    commands['wrap_%s' % key] = d = {}
-                                    for v in epdata[k].values():
-                                        s = '%s:%s' % (v.prefix, v.suffix)
-                                        if v.flags:
-                                            s += ' [%s]' % ','.join(v.flags)
-                                        d[v.name] = s
-                        except Exception:
-                            logger.warning('Unable to read legacy script '
-                                           'metadata, so cannot generate '
-                                           'scripts')
-                    else:
-                        try:
-                            with zf.open(metadata_name) as bwf:
-                                wf = wrapper(bwf)
-                                commands = json.load(wf).get('extensions')
-                                if commands:
-                                    commands = commands.get('python.commands')
-                        except Exception:
-                            logger.warning('Unable to read JSON metadata, so '
-                                           'cannot generate scripts')
-                    if commands:
-                        console_scripts = commands.get('wrap_console', {})
-                        gui_scripts = commands.get('wrap_gui', {})
-                        if console_scripts or gui_scripts:
-                            script_dir = paths.get('scripts', '')
-                            if not os.path.isdir(script_dir):
-                                raise ValueError('Valid script path not '
-                                                 'specified')
-                            maker.target_dir = script_dir
-                            for k, v in console_scripts.items():
+                        if gui_scripts:
+                            options = {'gui': True}
+                            for k, v in gui_scripts.items():
                                 script = '%s = %s' % (k, v)
-                                filenames = maker.make(script)
+                                filenames = maker.make(script, options)
                                 fileop.set_executable_mode(filenames)
-
-                            if gui_scripts:
-                                options = {'gui': True}
-                                for k, v in gui_scripts.items():
-                                    script = '%s = %s' % (k, v)
-                                    filenames = maker.make(script, options)
-                                    fileop.set_executable_mode(filenames)
+                                outfiles.extend(filenames)
 
                     p = os.path.join(libdir, info_dir)
                     dist = InstalledDistribution(p)
