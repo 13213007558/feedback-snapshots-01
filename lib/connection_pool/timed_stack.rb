@@ -30,14 +30,46 @@ class ConnectionPool::TimedStack
     @mutex = Thread::Mutex.new
     @resource = Thread::ConditionVariable.new
     @shutdown_block = nil
+    @rebuild_restricted = false
+    @rebuild_failure = nil
+    @approved = nil
+  end
+
+  ##
+  # Drops every inherited connection without closing it or handing it to a
+  # user block, and optionally replaces the creation strategy. This is used in
+  # a forked child process: inherited connections belong to the parent, so they
+  # must never be served or cleaned up from the child.
+  #
+  # When +factory+ is given, new connections are created only by that factory
+  # and only connections it produced may be reused. When +failure+ is given,
+  # the stack refuses to create connections and raises that failure instead.
+  def rebuild(factory: nil, failure: nil)
+    @mutex.synchronize do
+      @que.clear
+      @created = 0
+      @shutdown_block = nil
+      @rebuild_restricted = true
+      @rebuild_failure = failure
+      @approved = {}.compare_by_identity if factory
+      @create_block = factory if factory
+      @resource.broadcast
+    end
   end
 
   ##
   # Returns +obj+ to the stack. Additional kwargs are ignored in TimedStack but may be
   # used by subclasses that extend TimedStack.
+  #
+  # In a restricted child stack a connection that was not created by the
+  # approved factory is dropped rather than reused. It is also not handed to a
+  # shutdown block, since inherited connections must not be touched from the
+  # child.
   def push(obj, **kwargs)
     @mutex.synchronize do
-      if @shutdown_block
+      if @approved && !@approved.key?(obj)
+        # An inherited/foreign connection: drop it without serving or closing.
+      elsif @shutdown_block
         @created -= 1 unless @created == 0
         @shutdown_block.call(obj)
       else
@@ -64,6 +96,7 @@ class ConnectionPool::TimedStack
     @mutex.synchronize do
       loop do
         raise ConnectionPool::PoolShuttingDownError if @shutdown_block
+        raise @rebuild_failure if @rebuild_failure
         if (conn = try_fetch_connection(**kwargs))
           return conn
         end
@@ -229,10 +262,24 @@ class ConnectionPool::TimedStack
   #
   # This method must create a connection if and only if the total number of
   # connections allowed has not been met.
+  #
+  # In a restricted child pool a factory failure is recorded and every later
+  # checkout raises the same failure instead of retrying or falling back.
   def try_create(**_kwargs)
+    return if @rebuild_failure
+
     unless @created == @max
-      object = @create_block.call
+      begin
+        object = @create_block.call
+      rescue => error
+        raise unless @rebuild_restricted
+        @rebuild_failure = ConnectionPool::ForkRebuildError.new(
+          "fork factory failed: #{error.class}: #{error.message}"
+        )
+        raise @rebuild_failure
+      end
       @created += 1
+      @approved[object] = true if @approved
       object
     end
   end

@@ -1,5 +1,14 @@
 # connection_pool Changelog
 
+Unreleased
+----------
+
+- Add per-pool fork rebuild strategies. `fork_factory:` rebuilds a pool in the
+  child only from an approved factory, dropping inherited connections without
+  closing them; the parent keeps its original factory. `fork_rebuild:` selects
+  `:restricted`, `:reload`, or `:inherit` per pool. A missing or failing
+  factory raises `ConnectionPool::ForkRebuildError` for that pool only.
+
 3.0.3
 ------
 

@@ -100,6 +100,41 @@ cp.with { |conn| conn.get('some-count') }
 
 Like `shutdown`, `reload` will block until all connections are checked in and closed.
 
+## Rebuilding After Fork
+
+A pre-forked worker inherits every pool from the parent, but connections held by
+the parent (e.g. read and write database sessions) must not be shared with the
+child. The default behavior reloads every pool in the child. That is not always
+safe when each pool has its own access configuration.
+
+Use `fork_factory:` to give a pool a child-only factory. Such a pool is
+*restricted* in the child: inherited connections are dropped without being
+closed, and every new connection comes from the approved factory. The parent
+keeps using the original block.
+
+```ruby
+read_pool = ConnectionPool.new(size: 5, fork_factory: -> { ReadDb.connect }) { ReadDb.connect }
+write_pool = ConnectionPool.new(size: 5, fork_factory: -> { WriteDb.connect }) { WriteDb.connect }
+```
+
+The policy is per pool and only affects the child:
+
+```ruby
+# Rebuild only from this factory; refuse checkout if none is configured.
+ConnectionPool.new(fork_rebuild: :restricted) { Redis.new }
+
+# Keep the historical behavior explicitly.
+ConnectionPool.new(fork_rebuild: :reload) { Redis.new }
+
+# Leave inherited connections alone (same as auto_reload_after_fork: false).
+ConnectionPool.new(fork_rebuild: :inherit) { Redis.new }
+```
+
+If a restricted pool has no `fork_factory`, or its factory raises while
+building the first connection, checkout in the child raises
+`ConnectionPool::ForkRebuildError`. Other pools in the same child remain usable,
+and the parent's pool and factory are unaffected.
+
 ## Reap
 
 You can call `reap` periodically on the ConnectionPool instance to close connections that were created but have not been used for a certain amount of time. This can be useful in environments where connections are expensive.

@@ -812,6 +812,280 @@ class TestConnectionPool < Minitest::Test
     assert_predicate(status, :success?)
   end
 
+  # Fake connection carrying the PID that created it, so a test can prove a
+  # connection was created in the child rather than inherited from the parent.
+  # The label is a per-process allocation counter so identities are meaningful
+  # even across a fork, where object_ids are not comparable.
+  class ForkConnection
+    @@sequence = 0
+
+    attr_reader :pid, :label
+
+    def initialize(pid)
+      @pid = pid
+      @label = "#{pid}:#{@@sequence += 1}"
+    end
+
+    def close
+      @closed = true
+    end
+
+    def closed?
+      @closed == true
+    end
+  end
+
+  # Runs +block+ in a forked child and returns [status, child_pid, value].
+  # The child always exits, so this does not run TestCase teardown twice.
+  def fork_capture
+    reader, writer = IO.pipe
+    pid = fork do
+      reader.close
+      begin
+        writer.write(Marshal.dump([:ok, Process.pid, yield]))
+      rescue => error
+        writer.write(Marshal.dump([:error, error.class.name, error.message]))
+      ensure
+        writer.close
+        exit!(0)
+      end
+    end
+    writer.close
+    payload = reader.read
+    reader.close
+    _, status = Process.waitpid2(pid)
+    assert_predicate(status, :success?)
+    Marshal.load(payload)
+  end
+
+  def test_fork_factory_rebuilds_restricted_pools_per_pool_and_keeps_parent_intact
+    skip("MRI feature") unless Process.respond_to?(:fork)
+    GC.start # cleanup instances created by other tests
+
+    parent_pid = Process.pid
+    read_created = []
+    write_created = []
+
+    read_pool = ConnectionPool.new(size: 1, fork_factory: -> { ForkConnection.new(Process.pid).tap { |c| read_created << c } }) {
+      ForkConnection.new(Process.pid).tap { |c| read_created << c }
+    }
+    # The write pool is restricted but has no approved factory; it must refuse
+    # checkout in the child and never hand over the inherited parent connection.
+    write_pool = ConnectionPool.new(size: 1, fork_rebuild: :restricted) {
+      ForkConnection.new(Process.pid).tap { |c| write_created << c }
+    }
+
+    parent_inner = nil
+
+    # Parent holds a nested borrow across the fork. The outer connection stays
+    # checked out while the inner one is also checked out by the same thread.
+    read_pool.with do |outer|
+      parent_inner = read_pool.checkout
+      assert_same outer, parent_inner
+
+      result = fork_capture do
+        first = read_pool.with { |c| [c.label, c.pid] }
+        write_error = begin
+          write_pool.with { |c| c }
+          nil
+        rescue ConnectionPool::ForkRebuildError => error
+          [error.class.name, error.message]
+        end
+        [first, write_error]
+      end
+
+      status, child_pid, payload = result
+      assert_equal :ok, status, result.inspect
+      first_borrow, write_error = payload
+      # The child's first borrow is a new connection created by the approved
+      # factory in the child, not the inherited parent connection.
+      refute_equal parent_inner.label, first_borrow.first
+      refute_equal parent_pid, first_borrow.last
+      assert_equal child_pid, first_borrow.last
+      # The pool without an approved factory refuses checkout in the child.
+      assert_equal "ConnectionPool::ForkRebuildError", write_error.first
+    end
+    read_pool.checkin # finish the parent's outer borrow
+
+    # The inherited parent connection was never used by the child, so the
+    # parent can finish its outer borrow and borrow again with its own factory.
+    assert_same parent_inner, read_pool.with { |c| c }
+    assert_equal [parent_pid], read_created.map(&:pid).uniq
+    assert_empty write_created.select { |c| c.pid != parent_pid }
+
+    # The parent's pool is still fully usable after the child cleaned up.
+    assert_equal parent_pid, write_pool.with { |c| c.pid }
+  end
+
+  def test_fork_factory_failure_isolated_to_its_pool
+    skip("MRI feature") unless Process.respond_to?(:fork)
+    GC.start # cleanup instances created by other tests
+
+    healthy = ConnectionPool.new(size: 1, fork_factory: -> { ForkConnection.new(Process.pid) }) {
+      ForkConnection.new(Process.pid)
+    }
+    failing = ConnectionPool.new(size: 1, fork_factory: -> { raise "no route to write db" }) {
+      ForkConnection.new(Process.pid)
+    }
+    failing.checkout # parent creates and holds an inherited connection before fork
+
+    result = fork_capture do
+      healthy_conn = healthy.with { |c| c.pid }
+      first_failure = begin
+        failing.with { |c| c.pid }
+        nil
+      rescue ConnectionPool::ForkRebuildError => error
+        error.message
+      end
+      # A second borrow raises the recorded failure instead of retrying and
+      # never falls back to the inherited connection.
+      second_failure = begin
+        failing.with { |c| c.pid }
+        nil
+      rescue ConnectionPool::ForkRebuildError => error
+        error.message
+      end
+      [healthy_conn, first_failure, second_failure]
+    end
+
+    status, child_pid, payload = result
+    assert_equal :ok, status, result.inspect
+    healthy_pid, first_failure, second_failure = payload
+    assert_equal child_pid, healthy_pid
+    assert_match(/no route to write db/, first_failure)
+    assert_equal first_failure, second_failure
+
+    # The parent's failing pool keeps its original factory and connection.
+    failing.checkin
+    assert_equal Process.pid, failing.with { |c| c.pid }
+  end
+
+  def test_fork_factory_missing_in_child_refuses_without_affecting_other_pools
+    skip("MRI feature") unless Process.respond_to?(:fork)
+    GC.start # cleanup instances created by other tests
+
+    unrestricted = ConnectionPool.new(size: 1) { ForkConnection.new(Process.pid) }
+    restricted_unsupported = ConnectionPool.new(size: 1, fork_rebuild: :restricted) { ForkConnection.new(Process.pid) }
+    unrestricted.checkout
+    restricted_unsupported.checkout
+
+    result = fork_capture do
+      served = unrestricted.with { |c| c.pid }
+      refused = begin
+        restricted_unsupported.with { |c| c.pid }
+        nil
+      rescue ConnectionPool::ForkRebuildError => error
+        error.message
+      end
+      [served, refused]
+    end
+
+    status, _child_pid, payload = result
+    assert_equal :ok, status, result.inspect
+    served_pid, refused = payload
+    # auto_reload rebuilds the unrestricted pool's connection in the child,
+    # while the restricted pool without a factory refuses checkout.
+    refute_equal Process.pid, served_pid
+    assert_match(/no fork_factory configured/, refused)
+
+    unrestricted.checkin
+    restricted_unsupported.checkin
+    assert_equal Process.pid, unrestricted.with { |c| c.pid }
+  end
+
+  def test_fork_strategy_is_per_pool_and_keeps_legacy_behavior_without_it
+    skip("MRI feature") unless Process.respond_to?(:fork)
+    GC.start # cleanup instances created by other tests
+
+    parent_pid = Process.pid
+    legacy = ConnectionPool.new(size: 1, auto_reload_after_fork: true) { ForkConnection.new(Process.pid) }
+    inherited = ConnectionPool.new(size: 1, auto_reload_after_fork: false) { ForkConnection.new(Process.pid) }
+    legacy_conn = legacy.checkout
+    inherited_conn = inherited.checkout
+
+    result = fork_capture do
+      # Unmodified pools keep the existing behavior: auto_reload replaces the
+      # inherited connection with a child-created one, auto_reload: false hands
+      # the inherited parent connection back unchanged.
+      [legacy.with { |c| c.pid }, inherited.with { |c| c.pid }]
+    end
+
+    status, child_pid, payload = result
+    assert_equal :ok, status, result.inspect
+    legacy_child_pid, inherited_child_pid = payload
+    assert_equal child_pid, legacy_child_pid
+    assert_equal parent_pid, inherited_child_pid
+    assert_equal parent_pid, legacy_conn.pid
+    assert_equal parent_pid, inherited_conn.pid
+  end
+
+  def test_fork_factory_option_validation
+    assert_raises(ArgumentError) {
+      ConnectionPool.new(size: 1, fork_factory: :not_callable) { Object.new }
+    }
+    assert_raises(ArgumentError) {
+      ConnectionPool.new(size: 1, fork_rebuild: :bogus) { Object.new }
+    }
+  end
+
+  def test_restricted_child_drops_nested_inherited_checkouts_without_returning_them
+    skip("MRI feature") unless Process.respond_to?(:fork)
+    GC.start # cleanup instances created by other tests
+
+    parent_pid = Process.pid
+    pool = ConnectionPool.new(size: 2, fork_factory: -> { ForkConnection.new(Process.pid) }) {
+      ForkConnection.new(Process.pid)
+    }
+
+    # Two nested checkouts held by the parent at fork time. The child must not
+    # push either inherited connection back; it rebuilds from its factory.
+    outer = pool.checkout
+    refute_nil outer
+    nested = pool.checkout
+    assert_same outer, nested
+
+    result = fork_capture do
+      pool.with { |c| c.pid }
+    end
+    status, child_pid, served_pid = result
+    assert_equal :ok, status, result.inspect
+    assert_equal child_pid, served_pid
+
+    # The parent's own nested checkout is untouched and can be closed normally.
+    pool.checkin
+    pool.checkin
+    assert_equal parent_pid, pool.with { |c| c.pid }
+  end
+
+  def test_restricted_child_cleanup_only_closes_child_owned_connections
+    skip("MRI feature") unless Process.respond_to?(:fork)
+    GC.start # cleanup instances created by other tests
+
+    parent_pid = Process.pid
+    closed_in_parent = []
+    pool = ConnectionPool.new(size: 2, fork_factory: -> { ForkConnection.new(Process.pid) }) {
+      ForkConnection.new(Process.pid).tap { |c| c.define_singleton_method(:close) { closed_in_parent << c } }
+    }
+    parent_conn = pool.checkout
+
+    result = fork_capture do
+      child_conn = pool.with { |c| c }
+      closed = []
+      pool.shutdown { |c| closed << c.pid }
+      [child_conn.pid, closed]
+    end
+    status, child_pid, payload = result
+    assert_equal :ok, status, result.inspect
+    child_conn_pid, closed_pids = payload
+    assert_equal child_pid, child_conn_pid
+    assert_equal [child_pid], closed_pids
+
+    # The parent's connection was never closed by the child's cleanup.
+    assert_empty closed_in_parent
+    pool.checkin
+    assert_equal parent_pid, pool.with { |c| c.pid }
+  end
+
   def test_ractors_pool_usage
     begin
       Ractor

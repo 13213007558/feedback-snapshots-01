@@ -5,15 +5,10 @@ class ConnectionPool
 
     def self.after_fork
       INSTANCES.each_value do |pool|
-        # We're in after_fork, so we know all other threads are dead.
-        # All we need to do is ensure the main thread doesn't have a
-        # checked out connection
-        pool.checkin(force: true)
-        pool.reload do |connection|
-          # Unfortunately we don't know what method to call to close the connection,
-          # so we try the most common one.
-          connection.close if connection.respond_to?(:close)
-        end
+        # Each pool owns its fork strategy: restricted pools rebuild only from
+        # their approved factory and drop inherited connections, while pools
+        # without a strategy keep the historical auto-reload behavior.
+        pool.after_fork
       end
       nil
     end
