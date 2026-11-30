@@ -22,6 +22,8 @@ require_relative "oauth2/strategy/password"
 require_relative "oauth2/strategy/client_credentials"
 require_relative "oauth2/strategy/assertion"
 require_relative "oauth2/access_token"
+require_relative "oauth2/pending_refresh"
+require_relative "oauth2/token_refresher"
 require_relative "oauth2/response"
 require_relative "oauth2/version"
 

@@ -123,6 +123,25 @@ module OAuth2
     def thing_filter: () -> OAuth2::ThingFilter
   end
 
+  class PendingRefresh
+    PENDING: Symbol
+    KEPT: Symbol
+    REPLACED: Symbol
+    UNCONFIRMED: Symbol
+    STATUSES: Array[Symbol]
+
+    attr_reader previous: OAuth2::AccessToken
+    attr_reader candidate: OAuth2::AccessToken
+    attr_reader status: Symbol
+
+    def initialize: (previous: OAuth2::AccessToken, candidate: OAuth2::AccessToken, **untyped) -> void
+    def pending?: () -> bool
+    def confirmed?: () -> bool
+    def rotation: () -> Symbol
+    def confirm!: () -> OAuth2::AccessToken
+    def reject!: () -> OAuth2::AccessToken
+  end
+
   class Response
     DEFAULT_OPTIONS: Hash[Symbol, untyped]
 

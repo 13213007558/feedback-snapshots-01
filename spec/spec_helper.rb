@@ -37,6 +37,9 @@ end
 
 # This gem
 require "oauth2"
+
+# Support classes
+require_relative "support/classes/local_token_provider"
 RSpec.configure do |config|
   # Enable flags like --only-failures and --next-failure
   config.example_status_persistence_file_path = ".rspec_status"
