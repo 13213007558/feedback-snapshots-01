@@ -9,6 +9,22 @@ and this project adheres to [Break Versioning](https://www.taoensso.com/break-ve
 
 ### Added
 
+- Settings can now declare aliases via the `aliases:` option (also accepted as `alias:` or `renamed_from:`), or later via `Setting#alias_setting`. An alias resolves to the same setting as its canonical name, so reads, writes, `#update`, `#configured?` and nested configs all share one value and one constructor. Config exports (`#to_h`, `#values`, `#to_data`) list only the canonical key.
+
+  ```ruby
+  setting :db do
+    setting :port, default: 5432, aliases: [:listen_port]
+  end
+
+  config.db.listen_port = "6000"
+  config.db.port # => 6000
+  config.to_h   # => {db: {port: 6000}}
+  ```
+
+- Added `rename_setting` (`rename_setting :old_name, :new_name`, or `rename_setting :group, :old_name, :new_name` for nested members) and the declarative `renamed_from:` option. The previous name stays usable as an alias, values already stored under it follow the rename, and the change applies only to the class (or subgroup) where it is declared, so a parent keeps its own definition.
+
+- `Config#update` now rejects an input that supplies both a canonical name and an alias with conflicting values, regardless of key order, and plans nested groups recursively before writing. A conversion failure therefore leaves the config unchanged.
+
 ### Changed
 
 ### Deprecated
@@ -16,6 +32,8 @@ and this project adheres to [Break Versioning](https://www.taoensso.com/break-ve
 ### Removed
 
 ### Fixed
+
+- A nested group redefined in a subclass is now bound to the subclass's own settings (and values), instead of continuing to serve the parent's group definition after the parent config had been read.
 
 ### Security
 

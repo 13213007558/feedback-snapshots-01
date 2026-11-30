@@ -28,10 +28,15 @@ module Dry
 
       # @api private
       def visit_nested(node)
-        parent, children = node
-        name, opts = parent[1]
+        # The DSL already built the children table (including any inherited
+        # declarations), so reuse it instead of rebuilding a second table.
+        name, opts, children = node
 
-        Setting.new(name, **opts, children: Settings.new(call(children)))
+        if children.is_a?(Settings)
+          Setting.new(name, **opts, children: children)
+        else
+          Setting.new(name, **opts, children: Settings.new(call(children)))
+        end
       end
     end
   end

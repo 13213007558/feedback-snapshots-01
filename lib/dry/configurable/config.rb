@@ -34,20 +34,46 @@ module Dry
 
       # @api private
       def dup_for_settings(settings)
-        dup.tap { |config| config.instance_variable_set(:@_settings, settings) }
+        dup.tap { |config| config.rebind_settings(settings) }
+      end
+
+      # Rebinds this config (and its nested configs) to a settings table. Nested
+      # configs are attached to the current children of their setting.
+      #
+      # @api private
+      def rebind_settings(settings)
+        @_values = _values.each_with_object({}) { |(key, value), hsh|
+          new_key = settings.resolve_name(key)
+          setting = settings[new_key]
+          next unless setting
+
+          hsh[new_key] = if value.is_a?(self.class) && setting.children.is_a?(Settings)
+            value.dup_for_settings(setting.children)
+          elsif !value.is_a?(self.class) && !setting.children.is_a?(Settings)
+            value
+          end
+        }
+
+        @_configured = _configured.each_with_object(Set.new) { |key, set|
+          new_key = settings.resolve_name(key)
+          set.add(new_key) if settings.key?(new_key)
+        }
+
+        @_settings = settings
+        self
       end
 
       # Get config value by a key
+      #
+      # Alias names resolve to the canonical setting, so both spellings always
+      # return the same value.
       #
       # @param [String,Symbol] name
       #
       # @return Config value
       def [](name)
         name = name.to_sym
-
-        unless (setting = _settings[name])
-          raise ArgumentError, "+#{name}+ is not a setting name"
-        end
+        setting, name = setting_for(name)
 
         _values.fetch(name) {
           # Mutable settings may be configured after read
@@ -62,23 +88,31 @@ module Dry
       # Set config value.
       # Note that finalized configs cannot be changed.
       #
+      # Values are stored only under the canonical setting name, even when the
+      # alias spelling is used.
+      #
       # @param [String,Symbol] name
       # @param [Object] value
       def []=(name, value)
         raise FrozenConfigError, "Cannot modify frozen config" if frozen?
 
         name = name.to_sym
+        setting, name = setting_for(name)
 
-        unless (setting = _settings[name])
-          raise ArgumentError, "+#{name}+ is not a setting name"
-        end
+        converted = setting.constructor.(value)
 
         _configured.add(name)
-
-        _values[name] = setting.constructor.(value)
+        _values[name] = converted
       end
 
       # Update config with new values
+      #
+      # The complete input is vetted before any value is written: unknown keys
+      # are rejected, and an input that supplies both an alias and the canonical
+      # name with conflicting values is rejected regardless of key order.
+      #
+      # Nested groups are normalized and checked recursively before any write,
+      # so a conflict inside a group also leaves the config untouched.
       #
       # @param values [Hash, #to_hash] A hash with new values
       #
@@ -86,17 +120,9 @@ module Dry
       #
       # @api public
       def update(values)
-        values.each do |key, value|
-          if self[key].is_a?(self.class)
-            unless value.respond_to?(:to_hash)
-              raise ArgumentError, "#{value.inspect} is not a valid setting value"
-            end
+        raise FrozenConfigError, "Cannot modify frozen config" if frozen?
 
-            self[key].update(value.to_hash)
-          else
-            self[key] = value
-          end
-        end
+        apply_plan(plan_update(values))
         self
       end
 
@@ -112,8 +138,12 @@ module Dry
       #
       # @api public
       def configured?(key)
-        if _configured.include?(key) && _settings[key].cloneable?
-          return _values[key] != _settings[key].to_value
+        key = _settings.resolve_name(key).to_sym
+
+        return false unless (setting = _settings[key])
+
+        if _configured.include?(key) && setting.cloneable?
+          return _values[key] != setting.to_value
         end
 
         _configured.include?(key)
@@ -225,7 +255,7 @@ module Dry
       private
 
       def to_data_attrs
-        _values.each_with_object({}) do |(name, value), hsh|
+        values.each_with_object({}) do |(name, value), hsh|
           hsh[name] = value.is_a?(self.class) ? value.to_data : value
         end
       end
@@ -249,6 +279,97 @@ module Dry
 
       def setting_name_from_method(method_name)
         method_name.to_s.tr("=", "").to_sym
+      end
+
+      # Resolves the given name to a setting and its canonical name, raising the
+      # usual error for unknown names.
+      def setting_for(name)
+        canonical = _settings.resolve_name(name)
+
+        unless (setting = _settings[canonical])
+          raise ArgumentError, "+#{name}+ is not a setting name"
+        end
+
+        [setting, canonical]
+      end
+
+      # Builds the list of writes for an update without touching any values.
+      #
+      # Every accepted value is converted here, before anything is written, so
+      # a conversion failure cannot leave a partially applied batch. Nested
+      # groups are planned recursively and yield their own converted leaf values.
+      #
+      # Two spellings that point at the same setting with different values are
+      # rejected up front, so the outcome never depends on hash ordering.
+      def plan_update(values)
+        unless values.respond_to?(:to_hash)
+          raise ArgumentError, "#{values.inspect} is not a valid setting value"
+        end
+
+        grouped = {}
+
+        values.to_hash.each do |key, raw|
+          key = key.to_sym
+          canonical = _settings.resolve_name(key)
+
+          unless _settings[canonical]
+            raise ArgumentError, "+#{key}+ is not a setting name"
+          end
+
+          (grouped[canonical] ||= []) << [key, raw]
+        end
+
+        grouped.each_with_object({}) do |(canonical, entries), planned|
+          setting = _settings[canonical]
+
+          raw_values = entries.map(&:last)
+
+          # Identical inputs (including the same spelling given twice) are
+          # compared as-is and converted at most once.
+          if raw_values.uniq.length == 1
+            converted = [convert_update_value(setting, canonical, raw_values.first)]
+          else
+            # Values that differ in spelling may normalize to the same result
+            # (for example "1" and 1), in which case they are accepted.
+            converted = entries.map do |_name, raw|
+              convert_update_value(setting, canonical, raw)
+            end
+          end
+
+          unless converted.all? { |value| value == converted.first }
+            names = entries.map { |name, _| "+#{name}+" }.uniq.join(" and ")
+            raise ArgumentError, "conflicting values for #{canonical}: #{names}"
+          end
+
+          planned[canonical] = converted.first
+        end
+      end
+
+      def convert_update_value(setting, canonical, raw)
+        if setting.children.is_a?(Settings)
+          unless raw.respond_to?(:to_hash)
+            raise ArgumentError, "#{raw.inspect} is not a valid setting value"
+          end
+
+          self[canonical].__send__(:plan_update, raw)
+        else
+          setting.constructor.(raw)
+        end
+      end
+
+      # Writes a plan produced by {#plan_update}. All conversion already
+      # happened during planning.
+      def apply_plan(assignments)
+        assignments.each do |name, value|
+          setting = _settings[name]
+
+          if setting.children.is_a?(Settings)
+            self[name].__send__(:apply_plan, value)
+          else
+            _configured.add(name)
+            _values[name] = value
+          end
+        end
       end
 
       def dup_values
