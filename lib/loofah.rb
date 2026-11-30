@@ -22,6 +22,7 @@ require_relative "loofah/scrubber"
 require_relative "loofah/scrubbers"
 
 require_relative "loofah/concerns"
+require_relative "loofah/publish_check"
 require_relative "loofah/xml/document"
 require_relative "loofah/xml/document_fragment"
 require_relative "loofah/html4/document"
@@ -157,6 +158,14 @@ module Loofah
     # Shortcut for Loofah.xml_document(string_or_io).scrub!(method)
     def scrub_xml_document(string_or_io, method)
       Loofah.xml_document(string_or_io).scrub!(method)
+    end
+
+    # Shortcut for Loofah::PublishCheck.new(container, scrubber: scrubber)
+    #
+    # This checks the merged container's actual output tree. It does not run as part of
+    # composition, and it does not modify the source fragments.
+    def publish_check(container, scrubber: :prune)
+      PublishCheck.new(container, scrubber: scrubber)
     end
 
     # A helper to remove extraneous whitespace from text-ified HTML

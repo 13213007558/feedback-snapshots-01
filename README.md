@@ -254,6 +254,30 @@ Loofah.html5_fragment("<span>hello</span> <script>alert('OHAI')</script>") \
 # => "<div>hello</div> "
 ```
 
+### Publish Check
+
+When several already-scrubbed fragments are composed into one host, the per-fragment rules are not enough: composing copies nodes into a new host, and a serialized host can reparse into a different tree. For example, text inside a raw-text element can close that element and become live markup when the browser reads the output again.
+
+`Loofah.publish_check` checks the host's actual output string after composition. It reparses that string in the host's context, applies the publishing scrubber, and approves only if both steps leave the output unchanged:
+
+``` ruby
+host = Loofah.html5_fragment('<div id="mail"></div>')
+slot = host.at_css("#mail")
+
+first = Loofah.html5_fragment("<h1>Subject</h1>")
+second = Loofah.html5_fragment("<p>Body</p>")
+
+[first, second].each do |fragment|
+  fragment.children.each { |node| slot.add_child(node.dup(1, host.document)) }
+end
+
+check = Loofah.publish_check(host)
+check.approved? # => true
+check.output    # => "<div id=\"mail\"><h1>Subject</h1><p>Body</p></div>"
+```
+
+The check is read-only: it does not modify the host or consume the source fragments, so the fragments remain available for later edits. It runs only when called: `add_child`, `dup`, `scrub!`, and serialization do not run it implicitly. `check.publish!` returns the output when approved and raises `Loofah::PublishRejected` otherwise; `check.to_h` returns the loggable details.
+
 ### Shorthand
 
 The class methods `Loofah.scrub_html5_fragment` and `Loofah.scrub_html5_document` (and the corresponding HTML4 methods) are shorthand.
