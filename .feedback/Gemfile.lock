@@ -1,0 +1,24 @@
+PATH
+  remote: ..
+  specs:
+    yard (0.9.46)
+
+GEM
+  remote: https://rubygems.org/
+  specs:
+
+PLATFORMS
+  arm64-darwin-25
+  ruby
+
+DEPENDENCIES
+  yard!
+
+CHECKSUMS
+  yard (0.9.46)
+
+RUBY VERSION
+  ruby 3.3.12
+
+BUNDLED WITH
+  4.0.16
