@@ -19,7 +19,7 @@ module OAuth2
   # The OAuth2::Client class
   class Client # rubocop:disable Metrics/ClassLength
     RESERVED_REQ_KEYS = %w[body headers params redirect_count].freeze
-    RESERVED_PARAM_KEYS = (RESERVED_REQ_KEYS + %w[parse snaky snaky_hash_klass token_method]).freeze
+    RESERVED_PARAM_KEYS = (RESERVED_REQ_KEYS + %w[parse snaky snaky_hash_klass token_method auth_scheme auth_app]).freeze
 
     include FilteredAttributes
 
@@ -39,6 +39,9 @@ module OAuth2
     # @option options [String] :token_url ('/oauth/token') absolute or relative URL path to the Token endpoint
     # @option options [Symbol] :token_method (:post) HTTP method to use to request token (:get, :post, :post_with_query_string)
     # @option options [Symbol] :auth_scheme (:basic_auth) the authentication scheme (:basic_auth, :request_body, :tls_client_auth, :private_key_jwt)
+    # @option options [String] :auth_app the application scope used to resolve :auth_scheme_policy
+    # @option options [OAuth2::AuthSchemePolicy] :auth_scheme_policy a policy that selects the
+    #   authentication scheme by application and grant type; takes precedence over :auth_scheme
     # @option options [Hash] :connection_opts ({}) Hash of connection options to pass to initialize Faraday
     # @option options [Boolean] :raise_errors (true) whether to raise an OAuth2::Error on responses with 400+ status codes
     # @option options [Integer] :max_redirects (5) maximum number of redirects to follow
@@ -60,6 +63,8 @@ module OAuth2
         token_url: "oauth/token",
         token_method: :post,
         auth_scheme: :basic_auth,
+        auth_scheme_policy: nil,
+        auth_app: nil,
         connection_opts: {},
         connection_build: block,
         max_redirects: 5,
@@ -194,6 +199,7 @@ module OAuth2
     #   * params can include a 'snaky' key to control snake_case conversion (default: false)
     # @param [Hash] access_token_opts options that will be passed to the AccessToken initialization
     # @param [Proc] extract_access_token (deprecated) a proc that can extract the access token from the response
+    # @param [Hash] request_opts per-request authentication overrides, see {#authenticator_for}
     #
     # @yield [opts] The block is passed the options being used to make the request
     # @yieldparam [Hash] opts options being passed to the http library
@@ -204,16 +210,19 @@ module OAuth2
     # @note The extract_access_token parameter is deprecated and will be removed in oauth2 v3.
     #   Use access_token_class on initialization instead.
     #
+    # @note A rejected exchange is reported as-is. Credentials are never
+    #   resent with a different authentication scheme after an error.
+    #
     # @example
     #   client.get_token(
     #     'grant_type' => 'authorization_code',
     #     'code' => 'auth_code_value',
     #     'headers' => {'Authorization' => 'Basic ...'}
     #   )
-    def get_token(params, access_token_opts = {}, extract_access_token = nil, &block)
+    def get_token(params, access_token_opts = {}, extract_access_token = nil, request_opts = {}, &block)
       warn("OAuth2::Client#get_token argument `extract_access_token` will be removed in oauth2 v3. Refactor to use `access_token_class` on #initialize.") if extract_access_token
       extract_access_token ||= options[:extract_access_token]
-      req_opts = params_to_req_opts(params)
+      req_opts = params_to_req_opts(params, request_opts)
       response = request(http_method, token_url, req_opts, &block)
 
       # In v1.4.x, the deprecated extract_access_token option retrieves the token from the response.
@@ -350,6 +359,29 @@ module OAuth2
       end
     end
 
+    # Resolve the authentication scheme for an application and grant type.
+    #
+    # This is the scheme a call starting now would use. It is useful before
+    # sending the user to the authorization endpoint, so the eventual callback
+    # can pin the same decision.
+    #
+    # @param [String, Symbol, nil] app application scope; defaults to :auth_app
+    # @param [String, Symbol, nil] grant_type grant-type scope
+    # @return [Symbol, String]
+    def auth_scheme_for(app: nil, grant_type: nil)
+      app = options[:auth_app] if app.nil?
+      resolve_auth_scheme({auth_app: app, grant_type: grant_type})
+    end
+
+    # The authorization-code strategy
+    #
+    # Alias of {#auth_code} with a name that emphasizes returning the strategy.
+    #
+    # @return [OAuth2::Strategy::AuthCode]
+    def authorization_code
+      auth_code
+    end
+
   private
 
     # Processes request parameters and transforms them into request options
@@ -359,13 +391,16 @@ module OAuth2
     # @option params [Boolean] :snaky (true) whether to convert response keys to snake_case
     # @option params [Class] :snaky_hash_klass (SnakyHash::StringKeyed) class to use for snake_case hash conversion
     # @option params [Symbol] :token_method (:post) HTTP method to use for token request
+    # @option params [Symbol, String] :auth_scheme override the configured scheme for this request
+    # @option params [String, Symbol] :auth_app override the configured application scope for this request
     # @option params [Hash] :headers Additional HTTP headers for the request
+    # @option request_opts [Hash] per-request authentication overrides
     #
     # @return [Hash] the processed request options
     #
     # @api private
-    def params_to_req_opts(params)
-      parse, snaky, snaky_hash_klass, token_method, params, headers = parse_snaky_params_headers(params)
+    def params_to_req_opts(params, request_opts = {})
+      parse, snaky, snaky_hash_klass, token_method, params, headers = parse_snaky_params_headers(params, request_opts)
       req_opts = {
         raise_errors: options[:raise_errors],
         token_method: token_method || options[:token_method],
@@ -398,6 +433,8 @@ module OAuth2
     # @option params [Boolean] :snaky (true) whether to convert response keys to snake_case
     # @option params [Class] :snaky_hash_klass (SnakyHash::StringKeyed) class to use for snake_case hash conversion
     # @option params [Symbol] :token_method overrides the default token method for this request
+    # @option params [Symbol, String] :auth_scheme overrides the scheme for this request
+    # @option params [String, Symbol] :auth_app overrides the application scope for this request
     # @option params [Hash] :headers HTTP headers for the request
     #
     # @return [Array<(Symbol, Boolean, Class, Symbol, Hash, Hash)>] Returns an array containing:
@@ -409,7 +446,7 @@ module OAuth2
     #   - HTTP headers (Hash)
     #
     # @api private
-    def parse_snaky_params_headers(params)
+    def parse_snaky_params_headers(params, request_opts = {})
       params = params.map do |key, value|
         if RESERVED_PARAM_KEYS.include?(key)
           [key.to_sym, value]
@@ -421,7 +458,11 @@ module OAuth2
       snaky = params.key?(:snaky) ? params.delete(:snaky) : Response::DEFAULT_OPTIONS[:snaky]
       snaky_hash_klass = params.key?(:snaky_hash_klass) ? params.delete(:snaky_hash_klass) : Response::DEFAULT_OPTIONS[:snaky_hash_klass]
       token_method = params.delete(:token_method) if params.key?(:token_method)
-      params = authenticator.apply(params)
+      request_opts = request_opts.dup
+      request_opts[:auth_scheme] ||= params.delete(:auth_scheme) if params.key?(:auth_scheme)
+      request_opts[:auth_app] ||= params.delete(:auth_app) if params.key?(:auth_app)
+      request_opts[:grant_type] ||= params["grant_type"] if params.key?("grant_type")
+      params = authenticator_for(request_opts).apply(params)
       # authenticator may add :headers, and we separate them from params here
       headers = params.delete(:headers) || {}
       [parse, snaky, snaky_hash_klass, token_method, params, headers]
@@ -534,7 +575,34 @@ module OAuth2
     #
     # @return [Authenticator] the initialized Authenticator
     def authenticator
-      Authenticator.new(id, secret, options[:auth_scheme])
+      authenticator_for({})
+    end
+
+    # Returns an authenticator for one token-endpoint exchange.
+    #
+    # Explicit per-request overrides win. Otherwise the configured
+    # :auth_scheme_policy resolves the scheme by application and grant type.
+    # When no policy is configured, :auth_scheme is used unchanged.
+    #
+    # @param [Hash] request_opts per-request authentication overrides
+    # @option request_opts [Symbol, String] :auth_scheme explicit scheme
+    # @option request_opts [String, Symbol] :auth_app explicit application scope
+    # @option request_opts [Symbol, String] :grant_type grant type for policy resolution
+    #
+    # @return [Authenticator]
+    #
+    # @api private
+    def authenticator_for(request_opts = {})
+      scheme = request_opts[:auth_scheme] || resolve_auth_scheme(request_opts)
+      Authenticator.new(id, secret, scheme)
+    end
+
+    def resolve_auth_scheme(request_opts)
+      policy = options[:auth_scheme_policy]
+      return options[:auth_scheme] unless policy
+
+      app = request_opts.key?(:auth_app) ? request_opts[:auth_app] : options[:auth_app]
+      policy.resolve(app: app, grant_type: request_opts[:grant_type])
     end
 
     # Parses the OAuth response and builds an access token using legacy extraction method

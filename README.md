@@ -263,8 +263,73 @@ end
 - `:authorize_url`: The authorization endpoint (default: `"oauth/authorize"`).
 - `:token_url`: The token endpoint (default: `"oauth/token"`).
 - `:auth_scheme`: The authentication scheme (`:basic_auth`, `:request_body`, `:tls_client_auth`, `:private_key_jwt`). Default is `:basic_auth`.
+- `:auth_scheme_policy`: An `OAuth2::AuthSchemePolicy` that selects the scheme by application and grant type. See [Migrating Client Authentication](#migrating-client-authentication).
+- `:auth_app`: The application name used to resolve `:auth_scheme_policy` for this client.
 - `:connection_opts`: Options for the underlying Faraday connection (timeouts, proxy, etc.).
 - `:raise_errors`: Whether to raise `OAuth2::Error` on 400+ responses (default: `true`).
+
+### Migrating Client Authentication
+
+An authorization server may require some applications to move their token
+endpoint credentials from the request body (`:request_body`) to HTTP Basic
+(`:basic_auth`). A shared `OAuth2::AuthSchemePolicy` lets each application make
+that move, and roll it back, on its own:
+
+```ruby
+policy = OAuth2::AuthSchemePolicy.new(default: :request_body)
+policy.switch(app: "billing", grant_type: "client_credentials", scheme: :basic_auth)
+
+billing = OAuth2::Client.new(
+  "billing-id", "billing-secret",
+  site: "https://auth.example.org",
+  auth_scheme_policy: policy,
+  auth_app: "billing"
+)
+reports = OAuth2::Client.new(
+  "reports-id", "reports-secret",
+  site: "https://auth.example.org",
+  auth_scheme_policy: policy,
+  auth_app: "reports"
+)
+
+billing.client_credentials.get_token # HTTP Basic
+reports.client_credentials.get_token # still :request_body
+```
+
+Resolution is most-specific first: application plus grant type, application,
+grant type, then `default`. `switch` changes only the scope it is given;
+`rollback(app: ...)` removes only that application's overrides. A client with no
+policy keeps using its `:auth_scheme` exactly as before.
+
+Machine-to-machine grants resolve the policy on every call. Authorization-code
+round trips resolve it once, when the round trip starts, and replay that
+decision on the callback even if the policy changed while the user was away:
+
+```ruby
+trip = client.auth_code.start(redirect_uri: callback_url)
+session[:oauth_round_trip] = trip.to_h
+redirect_to trip.authorize_url
+
+# ... later, after a deployment that changed the policy ...
+trip = OAuth2::AuthCodeRoundTrip.from_h(session[:oauth_round_trip])
+trip.get_token(client, params[:code])
+```
+
+`authorize_url` also records the scheme for the round trip it starts. A
+callback carrying the matching `state` uses that recording even without an
+explicit round-trip object, and a stateless callback consumes the oldest
+pending authorization request. Use `start`/`AuthCodeRoundTrip` when the callback
+is handled by another process or after a deploy, because the in-memory recording
+does not survive either.
+
+A single exchange can override the policy without changing it:
+`client.client_credentials.get_token(auth_scheme: :basic_auth)` or
+`client.auth_code.get_token(code, {}, {}, round_trip: trip)`.
+
+A rejected exchange is reported as-is. When the server answers
+`invalid_client`, `get_token` raises `OAuth2::Error` (or, with
+`raise_errors: false`, parses the failed response like any other response).
+It never re-sends the same credentials using another scheme.
 
 <details markdown="1">
   <summary><em>authorize_url</em> and <em>token_url</em></summary>

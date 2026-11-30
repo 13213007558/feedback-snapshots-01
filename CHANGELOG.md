@@ -20,12 +20,26 @@ Please file a bug if you notice a violation of semantic versioning.
 
 ### Added
 
+- `OAuth2::AuthSchemePolicy` selects the token-endpoint authentication scheme by
+  application and grant type, so applications sharing a client wrapper can move
+  from `:request_body` to `:basic_auth` (or roll back) independently.
+- `OAuth2::Strategy::AuthCode#start` and `OAuth2::AuthCodeRoundTrip` snapshot the
+  scheme approved when an authorization-code round trip begins, so a callback
+  that arrives after a later deployment still exchanges its code with that
+  scheme.
+- Per-exchange `auth_scheme:` and `auth_app:` overrides on
+  `ClientCredentials#get_token` and `AuthCode#get_token`; `Client#get_token`
+  accepts a fourth `request_opts` argument, and `Client#auth_scheme_for`
+  reports the scheme a call made now would use.
 - kettle-jem-template-20261025-001 - Duel performance regression guards: the
   Perf workflow compares each pull request, each push to main, and, on a
   schedule, the last release, and `rake duel` compares local changes, with
   the benchmarks in `duel/`.
 
 ### Changed
+
+- A rejected token exchange is never retried with the same credentials moved to
+  another authentication scheme; `invalid_client` is returned as received.
 
 ### Deprecated
 

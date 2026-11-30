@@ -10,10 +10,12 @@ require "version_gem"
 
 # includes gem files
 require_relative "oauth2/auth_sanitizer"
+require_relative "oauth2/auth_scheme_policy"
 require_relative "oauth2/filtered_attributes"
 require_relative "oauth2/sanitized_log_formatter"
 require_relative "oauth2/error"
 require_relative "oauth2/authenticator"
+require_relative "oauth2/auth_code_round_trip"
 require_relative "oauth2/client"
 require_relative "oauth2/strategy/base"
 require_relative "oauth2/strategy/auth_code"

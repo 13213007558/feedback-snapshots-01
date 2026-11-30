@@ -34,6 +34,38 @@ module OAuth2
     attr_accessor response: OAuth2::Response
   end
 
+  class AuthSchemePolicy
+    @default_scheme: (Symbol | String)
+    attr_reader default_scheme: (Symbol | String)
+
+    def initialize: (?default: (Symbol | String), ?apps: Hash[untyped, untyped], ?grants: Hash[untyped, untyped], ?app_grants: Hash[untyped, untyped]) -> void
+
+    def resolve: (?app: (String | Symbol)?, ?grant_type: (String | Symbol)?) -> (Symbol | String)
+    def snapshot: (?app: (String | Symbol)?, ?grant_type: (String | Symbol)?) -> (Symbol | String)
+    def switch: (scheme: (Symbol | String), ?app: (String | Symbol)?, ?grant_type: (String | Symbol)?) -> self
+    def rollback: (?app: (String | Symbol)?, ?grant_type: (String | Symbol)?) -> self
+    def dup: () -> OAuth2::AuthSchemePolicy
+    def to_h: () -> Hash[Symbol, untyped]
+    def inspect: () -> String
+    def normalize_app: ((String | Symbol)? app) -> String?
+    def normalize_grant: ((String | Symbol)? grant_type) -> String?
+  end
+
+  class AuthCodeRoundTrip
+    attr_reader authorize_url: String
+    attr_reader state: String
+    attr_reader auth_scheme: (Symbol | String)
+    attr_reader auth_app: String?
+    attr_reader redirect_uri: String?
+
+    def initialize: (authorize_url: String, state: String, auth_scheme: (Symbol | String), ?auth_app: String?, ?redirect_uri: String?) -> void
+
+    def self.from_h: (Hash[untyped, untyped] attributes) -> OAuth2::AuthCodeRoundTrip
+    def to_h: () -> Hash[Symbol, untyped]
+    def request_opts: () -> Hash[Symbol, untyped]
+    def get_token: (OAuth2::Client client, String code, ?Hash[untyped, untyped] params, ?Hash[Symbol, untyped] opts) -> OAuth2::AccessToken
+  end
+
   class Authenticator
     include OAuth2::FilteredAttributes
 
@@ -79,13 +111,15 @@ module OAuth2
 
     def request: (Symbol verb, String url, ?Hash[Symbol, untyped]) { (untyped) -> void } -> OAuth2::Response
 
-    def get_token: (Hash[untyped, untyped] params, ?Hash[Symbol, untyped] access_token_opts, ?Proc) { (Hash[Symbol, untyped]) -> void } -> (OAuth2::AccessToken | nil)
+    def get_token: (Hash[untyped, untyped] params, ?Hash[Symbol, untyped] access_token_opts, ?Proc, ?Hash[Symbol, untyped] request_opts) { (Hash[Symbol, untyped]) -> void } -> (OAuth2::AccessToken | nil)
 
     def revoke_token: (String token, ?String token_type_hint, ?Hash[Symbol, untyped]) { (untyped) -> void } -> OAuth2::Response
 
     def http_method: () -> Symbol
 
     def auth_code: () -> OAuth2::Strategy::AuthCode
+    def authorization_code: () -> OAuth2::Strategy::AuthCode
+    def auth_scheme_for: (?app: (String | Symbol)?, ?grant_type: (String | Symbol)?) -> (Symbol | String)
     def implicit: () -> OAuth2::Strategy::Implicit
     def password: () -> OAuth2::Strategy::Password
     def client_credentials: () -> OAuth2::Strategy::ClientCredentials
@@ -95,10 +129,12 @@ module OAuth2
 
     private
 
-    def params_to_req_opts: (Hash[untyped, untyped]) -> Hash[Symbol, untyped]
-    def parse_snaky_params_headers: (Hash[untyped, untyped]) -> [Symbol, bool, untyped, (Symbol | nil), Hash[untyped, untyped], Hash[String, String]]
+    def params_to_req_opts: (Hash[untyped, untyped], ?Hash[Symbol, untyped] request_opts) -> Hash[Symbol, untyped]
+    def parse_snaky_params_headers: (Hash[untyped, untyped], ?Hash[Symbol, untyped] request_opts) -> [Symbol, bool, untyped, (Symbol | nil), Hash[untyped, untyped], Hash[String, String]]
     def execute_request: (Symbol verb, String url, ?Hash[Symbol, untyped]) { (Faraday::Request) -> void } -> OAuth2::Response
     def authenticator: () -> OAuth2::Authenticator
+    def authenticator_for: (?Hash[Symbol, untyped] request_opts) -> OAuth2::Authenticator
+    def resolve_auth_scheme: (Hash[Symbol, untyped] request_opts) -> (Symbol | String)
     def parse_response_legacy: (OAuth2::Response, Hash[Symbol, untyped], Proc) -> (OAuth2::AccessToken | nil)
     def parse_response: (OAuth2::Response, Hash[Symbol, untyped]) -> (OAuth2::AccessToken | nil)
     def build_access_token: (OAuth2::Response, Hash[Symbol, untyped], untyped) -> OAuth2::AccessToken
@@ -179,7 +215,8 @@ module OAuth2
     class AuthCode < Base
       def authorize_params: (?Hash[untyped, untyped]) -> Hash[untyped, untyped]
       def authorize_url: (?Hash[untyped, untyped]) -> String
-      def get_token: (String, ?Hash[untyped, untyped], ?Hash[Symbol, untyped]) -> OAuth2::AccessToken
+      def start: (?Hash[untyped, untyped] params, ?auth_scheme: (Symbol | String)?, ?auth_app: (String | Symbol)?, ?redirect_uri: String?) -> OAuth2::AuthCodeRoundTrip
+      def get_token: (String, ?Hash[untyped, untyped], ?Hash[Symbol, untyped], ?round_trip: OAuth2::AuthCodeRoundTrip?, ?auth_scheme: (Symbol | String)?, ?auth_app: (String | Symbol)?) -> OAuth2::AccessToken
     end
 
     class Implicit < Base
@@ -195,7 +232,7 @@ module OAuth2
 
     class ClientCredentials < Base
       def authorize_url: () -> void
-      def get_token: (?Hash[untyped, untyped], ?Hash[Symbol, untyped]) -> OAuth2::AccessToken
+      def get_token: (?Hash[untyped, untyped], ?Hash[Symbol, untyped], ?auth_scheme: (Symbol | String)?, ?auth_app: (String | Symbol)?) -> OAuth2::AccessToken
     end
 
     class Assertion < Base
