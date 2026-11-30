@@ -2237,6 +2237,49 @@ This directive takes the name of a directory (relative to the base) and removes
 all the names under it from :attr:`~distlib.manifest.Manifest.files`.
 
 
+The provenance API
+~~~~~~~~~~~~~~~~~~
+
+.. index::
+   single: Manifest; provenance
+
+By default, a manifest only knows its final members. If you need to explain why
+a particular file ended up in (or out of) the manifest, create the manifest with
+``track=True``::
+
+    >>> manifest = Manifest('/path/to/my/sources', track=True)
+
+Every call to :meth:`~distlib.manifest.Manifest.process_directive` then returns
+a :class:`~distlib.manifest.DirectiveRecord`. It contains the directive, the
+matched relative names, and the names the directive actually added or removed.
+A record whose ``matched_only`` list is non-empty while ``changed`` is false
+describes a rule which matched files but did not alter the result, for example a
+repeated ``include`` or a ``prune`` after the directory has already been
+removed::
+
+    >>> record = manifest.process_directive('prune subdir/lose')
+    >>> record.changed
+    True
+    >>> record.removed
+    ['subdir/lose/lose.txt']
+
+The complete history is available from
+:meth:`~distlib.manifest.Manifest.records`, or only the effective directives
+from :meth:`~distlib.manifest.Manifest.changed_records`. To explain a single
+path, use :meth:`~distlib.manifest.Manifest.explain_member`; to explain all
+final members, use
+:meth:`~distlib.manifest.Manifest.explain_final_members`::
+
+    >>> manifest.explain_member('subdir/lose/lose.txt').action
+    'remove'
+    >>> manifest.explain_final_members().keys()
+    ['keep/keep.txt', 'subdir/somedata.txt', ...]
+
+All names returned by the provenance API are relative to the manifest base
+directory. The API is entirely opt-in: without ``track=True`` the manifest
+behaves exactly as before.
+
+
 Next steps
 ----------
 

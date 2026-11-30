@@ -15,6 +15,13 @@ Released: Not yet.
 
     - Skip resource children that no longer exist during iteration.
 
+- manifest
+
+    - Add opt-in directive tracking to ``Manifest`` (``track=True``), with
+      ``DirectiveRecord`` and ``MemberExplanation`` results. Reports use names
+      relative to the manifest base and distinguish rules which matched files
+      from those which actually changed the manifest.
+
 - util
 
     - Raise ``SyntaxError`` rather than ``IndexError`` for environment markers

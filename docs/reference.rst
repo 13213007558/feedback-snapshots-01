@@ -1701,10 +1701,162 @@ Classes
 
       The base directory on which this manifest instance is based.
 
+   .. attribute:: tracking
+
+      Whether directive tracking is enabled. Tracking is opt-in: create the
+      manifest with ``Manifest(base, track=True)`` (``explain=True`` and
+      ``provenance=True`` are accepted as aliases) or call
+      :meth:`enable_tracking`. When disabled, the provenance methods return
+      empty results and :meth:`process_directive` returns ``None``.
+
    .. method:: process_directive(directive)
 
       Process a *directive* which either adds some files from ``allfiles`` to
-        ``files``, or removes some files from ``files``.
+        ``files``, or removes some files from ``files``. When tracking is
+        enabled, return a :class:`DirectiveRecord` for the directive.
+
+   .. method:: enable_tracking()
+
+      Enable directive tracking for subsequently processed directives.
+
+   .. method:: records()
+
+      Return the list of :class:`DirectiveRecord` objects for the directives
+      processed while tracking was enabled.
+
+   .. method:: changed_records()
+
+      Return only the records for directives which actually changed the set of
+      manifest members.
+
+   .. method:: matched_only_records()
+
+      Return only the records for directives which matched files but changed
+      nothing.
+
+   .. method:: explain(names=None)
+
+      Return a dictionary mapping relative names to
+      :class:`MemberExplanation` objects. If *names* is omitted, all paths
+      touched by tracked directives or direct :meth:`add` calls are explained.
+      Absolute paths passed in *names* are converted to relative names; the
+      output never contains absolute paths. An empty mapping is returned if
+      tracking is disabled.
+
+   .. method:: explain_member(name)
+
+      Return the :class:`MemberExplanation` for a single path.
+
+   .. method:: explain_final_members()
+
+      Return explanations for every path currently present in the manifest.
+
+   .. method:: provenance(names=None)
+
+      Alias for :meth:`explain`.
+
+.. class:: DirectiveRecord
+
+   A record of one directive, returned by
+   :meth:`Manifest.process_directive` when tracking is enabled. It behaves like
+   a dictionary and also exposes its keys as attributes. All names are relative
+   to the manifest base.
+
+   .. attribute:: index
+
+      Zero-based position of the directive in the tracked history.
+
+   .. attribute:: directive
+
+      The directive string as supplied.
+
+   .. attribute:: action
+
+      The action name, such as ``'recursive-include'`` or ``'prune'``.
+
+   .. attribute:: patterns
+
+      A tuple of the patterns associated with the directive.
+
+   .. attribute:: directory
+
+      The directory argument for recursive actions, if any.
+
+   .. attribute:: dir_pattern
+
+      The directory pattern for ``graft`` or ``prune``, if any.
+
+   .. attribute:: matched
+
+      Sorted relative names matched by the directive. This includes names
+      which were already present (for includes) or already absent (for
+      excludes and prunes).
+
+   .. attribute:: added / removed
+
+      Sorted relative names which the directive actually added or removed.
+
+   .. attribute:: changed
+
+      ``True`` if the directive added or removed at least one name.
+
+   .. attribute:: matched_only
+
+      Sorted relative names which matched but were not added or removed.
+
+   .. attribute:: noop
+
+      ``True`` if the directive matched at least one name but changed nothing.
+
+   .. method:: as_dict()
+
+      Return a plain dictionary representation of the record.
+
+.. class:: MemberExplanation
+
+   Explains how one path became a manifest member. It behaves like a dictionary
+   and also exposes its keys as attributes. The ``name`` key is always relative
+   to the manifest base.
+
+   .. attribute:: name
+
+      The relative name of the path.
+
+   .. attribute:: current / in_manifest
+
+      Whether the path is currently a member of the manifest.
+
+   .. attribute:: action
+
+      The last action which affected the path (``'add'`` or ``'remove'``), or
+      ``None`` if no tracked operation affected it.
+
+   .. attribute:: directive
+
+      The last directive which affected the path, or ``None`` for a direct
+      :meth:`Manifest.add` call or an untracked path.
+
+   .. attribute:: index
+
+      Index of the last directive which affected the path, or ``None``.
+
+   .. attribute:: history
+
+      Ordered list of dictionaries with keys ``index``, ``action`` and
+      ``directive``, one for each effective change to the path.
+
+   .. attribute:: matched_only
+
+      Indices of directives which matched the path but did not add or remove
+      it.
+
+   .. attribute:: added_by / removed_by
+
+      Indices of directives which added or removed the path.
+
+   .. method:: as_dict()
+
+      Return a plain dictionary representation of the explanation.
 
 The ``distlib.metadata`` package
 --------------------------------
