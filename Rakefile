@@ -12,13 +12,13 @@ end
 
 desc "Run specs"
 task :spec do
-  sh "#{FileUtils::RUBY} #{'-w' if RUBY_VERSION >= '3'} #{'-W:strict_unused_block' if RUBY_VERSION >= '3.4'} spec/unreloader_spec.rb"
+  sh "#{FileUtils::RUBY} #{'-w' if RUBY_VERSION >= '3'} #{'-W:strict_unused_block' if RUBY_VERSION >= '3.4'} spec/unreloader_spec.rb spec/transactional_spec.rb"
 end
 
 desc "Run specs with coverage"
 task :spec_cov do
   ENV['COVERAGE'] = '1'
-  sh "#{FileUtils::RUBY} spec/unreloader_spec.rb"
+  sh "#{FileUtils::RUBY} spec/unreloader_spec.rb spec/transactional_spec.rb"
 end
 
 task :default => :spec

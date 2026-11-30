@@ -292,6 +292,119 @@ separate scenarios:
 4. Require without reload: Normal production/testing mode with nothing autoloaded
    or reloaded
 
+== Transactional Reloading
+
+The default reloader unloads the constants of the active application before
+loading changed files.  That is fine for development, but for a release or
+canary service there are cases where you want to build a complete candidate
+version first, decide whether to switch, and keep serving the current version
+while the candidate is being prepared.  Requests that have already started on
+the old version must also finish on the old version.
+
+Passing the +:transactional+ option switches to
++Rack::Unreloader::TransactionalReloader+, which loads every candidate in a
+separate anonymous namespace.  A candidate's constants, and the files it
+loads, are not visible from +Object+ and do not change the active version:
+
+  Unreloader = Rack::Unreloader.new(
+    :transactional=>true,
+    :entries=>%w'ProjectsApp AdminApp'
+  ){ProjectsApp}
+  Unreloader.require './projects.rb'
+  Unreloader.require './admin.rb'
+  Unreloader.start!   # prepare and adopt the first version
+
+  run Unreloader.endpoint('ProjectsApp')
+
+Instead of mounting one application, you can mount one endpoint per entry.
+All endpoints share the same candidate version, so they switch together:
+
+  map('/projects'){run Unreloader.endpoint('ProjectsApp')}
+  map('/admin'){run Unreloader.endpoint('AdminApp')}
+
+The +:entries+ option names the constants that must be defined by every
+candidate.  The first entry is the primary application returned by
++Unreloader#call+; the others are available through +Unreloader#endpoint+ and
++Unreloader#app+.  The Rack::Unreloader.new block may also accept the candidate
+and return the primary application, which is useful when the application is
+not a constant:
+
+  Rack::Unreloader.new(:transactional=>true) do |candidate|
+    candidate.app_for(:ProjectsApp)
+  end
+
+=== Preparing and switching
+
+The first version is built on demand from the first request if +start!+ is not
+called.  Calling +start!+ after all entry files have been registered makes boot
+fail early when an entry file is missing or does not define its application.
+
+An explicit release can prepare a complete candidate, inspect it, and then
+either adopt or reject it:
+
+  candidate = Unreloader.prepare_candidate
+  # ... validation or approval steps ...
+  Unreloader.adopt_candidate(candidate)   # switch
+  # or
+  Unreloader.reject_candidate(candidate)  # discard, keep serving the old version
+
+Preparing a candidate does not change the active version.  Requests that
+arrive while a candidate is being prepared keep using the current version.
++prepare_candidate+ raises if any file in the candidate fails to load.  The
+partially loaded candidate is unloaded first, so the constants and
+registrations it introduced are discarded and a later candidate can try again
+normally.
+
+When a candidate is adopted, requests that are already running on the old
+version finish on the old version.  The old version is unloaded only after its
+last active request completes.  New requests use the new version immediately.
++Unreloader#unloads+ returns a record for every unloaded version, including the
+files and constants that were part of it, so the switch can be verified:
+
+  Unreloader.unloads
+  # => [#<struct ... version=1, reason=:superseded, files=[...], constants=[...]>]
+
+Only the active version's registrations are returned by
++Unreloader#registrations+.  Failed, rejected, and superseded candidates do not
+leave usable registrations behind.
+
+=== Automatic reloading and approval
+
+For services that use the normal cooldown-based reloading, pass an approval
+proc with the +:approve+ option (or use +Unreloader#approve_candidate+):
+
+  Unreloader = Rack::Unreloader.new(
+    :transactional=>true,
+    :approve=>proc{|candidate| candidate.app.healthy?}
+  ){ProjectsApp}
+
+When a change is detected, the reloader prepares a candidate and passes it to
+the approval proc.  If the proc returns a truthy value the candidate is
+adopted; otherwise it is rejected and the current version keeps serving.  A
+loading exception is also logged and leaves the current version in place, so
+the next reload check can try again.  +Unreloader#reload!+ can be called
+directly for the same behavior.
+
+=== Differences from the default reloader
+
+The transactional reloader does not use Ruby's +require+ for project files;
+each candidate loads its source files with +module_eval+ into its own
+namespace.  +require_relative+, +require+, and +load+ calls made by candidate
+files are redirected to that namespace, so helper files loaded on the first
+request stay inside the candidate.  Files that are not part of the project
+source set (for example gems) are loaded normally, and candidate constants are
+never added to +Object+.
+
+Because candidates are isolated, top-level constants defined by different
+entry files in the same candidate are kept in one shared namespace.  A
+candidate is therefore best used for one deployable service with multiple
+Rack entries, not for mixing unrelated applications that define constants
+with the same name.
+
+If +:transactional+ is not given, the default reloader is used, and the
+existing +require+, +autoload+, +record_dependency+, and +reload!+ behavior is
+unchanged.
+
 == Usage Outside Rack
 
 While +Rack::Unreloader+ is usually in the development of rack applications,

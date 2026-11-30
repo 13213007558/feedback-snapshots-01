@@ -1,3 +1,11 @@
+= 2.2.0 (unreleased)
+
+* Add optional transactional reloading with :transactional, which prepares candidates in isolated namespaces, adopts them only when requested, keeps in-flight requests on the prior version, and leaves no registrations for failed or rejected candidates.
+
+* Add Unreloader#prepare_candidate, #adopt_candidate, #reject_candidate, #offer_candidate, #approve_candidate, #start!, #endpoint, #app, #version, #unloads, and #registrations for transactional reloading.
+
+* Add Unreloader#transactional? for determining whether transactional reloading is enabled.
+
 = 2.1.0 (2023-01-18)
 
 * Add reload? and autoload? methods for determining what mode the unreloader is operating in (jeremyevans)
