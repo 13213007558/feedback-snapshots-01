@@ -9,6 +9,8 @@ and this project adheres to [Break Versioning](https://www.taoensso.com/break-ve
 
 ### Added
 
+- Added atomic, versioned batched configuration publishing. `#candidate` builds an isolated working copy where per-setting constructors run, and `Candidate#commit!` (or the one-step `#publish`) validates the whole converted config before replacing the live config in a single step. Candidates capture a base version and raise `Dry::Configurable::StaleCandidateError` when another publish has advanced the config since they were created. Whole-config cross-setting constraints are registered with the new `config_validator` class macro (or passed per call). Failed conversions or validations leave no partial values visible, and readers holding an earlier config object keep a consistent snapshot.
+
 ### Changed
 
 ### Deprecated

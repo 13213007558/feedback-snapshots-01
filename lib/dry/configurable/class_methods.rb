@@ -14,12 +14,34 @@ module Dry
         new_settings = settings.dup
         subclass.instance_variable_set(:@__settings__, new_settings)
 
+        subclass.instance_variable_set(:@__config_version__, __config_version__)
+        subclass.instance_variable_set(:@__config_validator__, @__config_validator__)
+
         # Only classes **extending** Dry::Configurable have class-level config. When
         # Dry::Configurable is **included**, the class-level config method is undefined because it
         # resides at the instance-level instead (see `Configurable.included`).
         if respond_to?(:config)
           subclass.instance_variable_set(:@__config__, config.dup_for_settings(new_settings))
         end
+      end
+
+      # Register a whole-config validator run against a candidate before it is published.
+      #
+      # The callable receives the fully converted working copy. To reject the publish, raise an
+      # error (typically {ValidationError}); otherwise return normally.
+      #
+      # @param validator [#call, nil] a callable receiving the candidate config, or nil to clear
+      #
+      # @return [void]
+      #
+      # @api public
+      def config_validator(validator = nil, &block)
+        @__config_validator__ = validator || block
+      end
+
+      # @api private
+      def __config_validator__
+        @__config_validator__
       end
 
       # Add a setting to the configuration
