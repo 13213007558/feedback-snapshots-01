@@ -1,6 +1,16 @@
 Changelog
 =========
 
+v1.4 (in development)
+---------------------
+
+- Add an optional :class:`~pyproject_hooks.FailureReporter` for hook callers,
+  which sends sanitised build-failure summaries (hook name, stable stage and
+  an approved diagnostic code) to a public channel while keeping the original
+  exception, traceback and process output on a separate local channel.
+  Sensitive fields are omitted from public events rather than replaced with
+  placeholders, and observer errors never mask the original build failure.
+
 v1.3.3
 ------
 

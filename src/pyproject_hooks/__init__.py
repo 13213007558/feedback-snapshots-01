@@ -12,6 +12,16 @@ from ._impl import (
     default_subprocess_runner,
     quiet_subprocess_runner,
 )
+from ._reporting import (
+    REDACTION_PLACEHOLDER,
+    BuildFailureEvent,
+    DiagnosticCode,
+    FailureRecord,
+    FailureReporter,
+    Stage,
+    contains_sensitive,
+    scrub_sensitive,
+)
 
 __version__ = "1.3.3"
 __all__ = [
@@ -23,6 +33,14 @@ __all__ = [
     "default_subprocess_runner",
     "quiet_subprocess_runner",
     "BuildBackendHookCaller",
+    "FailureReporter",
+    "BuildFailureEvent",
+    "FailureRecord",
+    "Stage",
+    "DiagnosticCode",
+    "REDACTION_PLACEHOLDER",
+    "scrub_sensitive",
+    "contains_sensitive",
 ]
 
 BackendInvalid = BackendUnavailable  # Deprecated alias, previously a separate exception

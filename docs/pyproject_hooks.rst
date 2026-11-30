@@ -55,3 +55,39 @@ Each exception has public attributes with the same name as their constructors.
 .. autoexception:: pyproject_hooks.BackendUnavailable
 .. autoexception:: pyproject_hooks.HookMissing
 .. autoexception:: pyproject_hooks.UnsupportedOperation
+
+Failure reporting
+-----------------
+
+A :class:`pyproject_hooks.FailureReporter` can be attached to a hook caller
+(through the constructor or the
+:meth:`~pyproject_hooks.BuildBackendHookCaller.failure_reporter` context
+manager) to feed two independent channels whenever a hook call fails:
+
+* a **public channel** receives a :class:`pyproject_hooks.BuildFailureEvent`
+  containing only an allow-list of safe, primitive fields: the hook name, a
+  stable :class:`~pyproject_hooks.Stage`, an approved
+  :class:`~pyproject_hooks.DiagnosticCode`, an optional process exit code and
+  the names of any withheld fields. It never carries exception messages,
+  tracebacks, process output or redaction placeholders, so local addresses and
+  credentials cannot leak into a public event or its nested exceptions;
+* a **local channel** receives the full :class:`pyproject_hooks.FailureRecord`,
+  including the original exception object, traceback and captured
+  ``stdout``/``stderr``, for on-site debugging.
+
+Reporting never changes hook behaviour: the original exception is still raised
+with its original type, and errors raised by either channel observer are
+captured instead of masking the build failure.
+
+.. autoclass:: pyproject_hooks.FailureReporter
+   :members:
+.. autoclass:: pyproject_hooks.BuildFailureEvent
+   :members:
+.. autoclass:: pyproject_hooks.FailureRecord
+   :members:
+.. autoclass:: pyproject_hooks.Stage
+   :members:
+.. autoclass:: pyproject_hooks.DiagnosticCode
+   :members:
+.. autofunction:: pyproject_hooks.scrub_sensitive
+.. autofunction:: pyproject_hooks.contains_sensitive

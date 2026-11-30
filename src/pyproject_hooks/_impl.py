@@ -9,10 +9,13 @@ from os.path import join as pjoin
 from typing import TYPE_CHECKING, Any, Iterator, Mapping, Optional, Sequence
 import warnings
 
+from . import _reporting
 from ._in_process import _in_proc_script_path
 
 if TYPE_CHECKING:
     from typing import Protocol
+
+    from ._reporting import FailureReporter
 
     class SubprocessRunner(Protocol):
         """A protocol for the subprocess runner."""
@@ -146,6 +149,7 @@ class BuildBackendHookCaller:
         backend_path: Optional[Sequence[str]] = None,
         runner: Optional["SubprocessRunner"] = None,
         python_executable: Optional[str] = None,
+        failure_reporter: Optional["FailureReporter"] = None,
     ) -> None:
         """
         :param source_dir: The source directory to invoke the build backend for
@@ -154,6 +158,11 @@ class BuildBackendHookCaller:
         :param runner: The :ref:`subprocess runner <Subprocess Runners>` to use
         :param python_executable:
             The Python executable used to invoke the build backend
+        :param failure_reporter:
+            An optional :class:`~pyproject_hooks.FailureReporter` which receives
+            sanitised failure events on a public channel and the full failure
+            record on a local channel. It does not change the exceptions raised
+            by hook calls.
         """
         if runner is None:
             runner = default_subprocess_runner
@@ -167,6 +176,26 @@ class BuildBackendHookCaller:
         if not python_executable:
             python_executable = sys.executable
         self.python_executable = python_executable
+        self._failure_reporter = failure_reporter
+
+    @contextmanager
+    def failure_reporter(
+        self, failure_reporter: "FailureReporter"
+    ) -> Iterator[None]:
+        """A context manager for temporarily overriding the
+        :class:`~pyproject_hooks.FailureReporter`.
+
+        :param failure_reporter: The reporter to use within the context.
+
+        Like :meth:`subprocess_runner`, this temporarily mutates the hook
+        caller instance and is not thread-safe.
+        """
+        prev = self._failure_reporter
+        self._failure_reporter = failure_reporter
+        try:
+            yield
+        finally:
+            self._failure_reporter = prev
 
     @contextmanager
     def subprocess_runner(self, runner: "SubprocessRunner") -> Iterator[None]:
@@ -408,32 +437,60 @@ class BuildBackendHookCaller:
             write_json(hook_input, pjoin(td, "input.json"), indent=2)
 
             # Run the hook in a subprocess
-            with _in_proc_script_path() as script:
-                python = self.python_executable
-                self._subprocess_runner(
-                    [python, abspath(str(script)), hook_name, td],
-                    cwd=self.source_dir,
-                    extra_environ=extra_environ,
-                )
+            stage = _reporting.Stage.SUBPROCESS
+            try:
+                with _in_proc_script_path() as script:
+                    python = self.python_executable
+                    self._subprocess_runner(
+                        [python, abspath(str(script)), hook_name, td],
+                        cwd=self.source_dir,
+                        extra_environ=extra_environ,
+                    )
 
-            data = read_json(pjoin(td, "output.json"))
-            if data.get("unsupported"):
-                raise UnsupportedOperation(data.get("traceback", ""))
-            if data.get("no_backend"):
-                raise BackendUnavailable(
-                    data.get("traceback", ""),
-                    message=data.get("backend_error", ""),
-                    backend_name=self.build_backend,
-                    backend_path=self.backend_path,
-                )
-            if data.get("hook_missing"):
-                raise HookMissing(data.get("missing_hook_name") or hook_name)
+                data = read_json(pjoin(td, "output.json"))
+            except Exception as exc:
+                self._report_failure(hook_name, stage, exc)
+                raise
 
-            for w in data.get("warnings", []):
-                warnings.warn_explicit(
-                    message=w["message"],
-                    category=BuildBackendWarning,
-                    filename=w["filename"],
-                    lineno=w["lineno"],
-                )
-            return data["return_val"]
+            stage = _reporting.Stage.BACKEND
+            try:
+                if data.get("unsupported"):
+                    raise UnsupportedOperation(data.get("traceback", ""))
+                if data.get("no_backend"):
+                    raise BackendUnavailable(
+                        data.get("traceback", ""),
+                        message=data.get("backend_error", ""),
+                        backend_name=self.build_backend,
+                        backend_path=self.backend_path,
+                    )
+                if data.get("hook_missing"):
+                    raise HookMissing(data.get("missing_hook_name") or hook_name)
+
+                for w in data.get("warnings", []):
+                    warnings.warn_explicit(
+                        message=w["message"],
+                        category=BuildBackendWarning,
+                        filename=w["filename"],
+                        lineno=w["lineno"],
+                    )
+                return data["return_val"]
+            except Exception as exc:
+                self._report_failure(hook_name, stage, exc)
+                raise
+
+    def _report_failure(
+        self,
+        hook_name: str,
+        stage: "_reporting.Stage",
+        exc: Exception,
+    ) -> None:
+        if self._failure_reporter is None:
+            return
+        self._failure_reporter.report(
+            hook_name=hook_name,
+            stage=stage,
+            exc=exc,
+            exit_code=getattr(exc, "returncode", None),
+            stdout=getattr(exc, "stdout", None),
+            stderr=getattr(exc, "stderr", None),
+        )
