@@ -288,6 +288,29 @@ Loofah has two "view helpers": `Loofah::Helpers.sanitize` and `Loofah::Helpers.s
 These are not required automatically. You must require `loofah/helpers` to use them.
 
 
+### Scrub Receipts
+
+When you need structural evidence of what a series of scrubbers did — without exposing node text or attribute values — bind a `Loofah::Receipt::Recorder` to the document or fragment before scrubbing:
+
+``` ruby
+fragment = Loofah.html5_fragment(unsafe_html)
+recorder = Loofah::Receipt::Recorder.new(fragment)
+
+recorder.apply("unwrap-spans", unwrap_scrubber)
+recorder.apply("strip-ids", strip_scrubber)
+# or equivalently: fragment.scrub!(scrubber, receipt: recorder)
+
+receipt = recorder.receipt
+receipt.entries.each { |entry| p entry.to_h }
+# => {rule: "unwrap-spans", action: :removed, tag: "span",
+#     original_index: 1, final_index: nil, attribute: nil}
+```
+
+Each entry records the responsible rule, the action (`:kept`, `:attribute_removed`, or `:removed`), the tag name, the node's ordinal among same-tag elements in the input, and — for surviving nodes — its ordinal in the output. Because nodes are identified by their input position, their identity survives structural changes like unwrapping a container, which renumbers its former children.
+
+If a scrubber raises partway through, the actions confirmed before the failure remain available via `recorder.entries`, but `recorder.receipt` raises `Loofah::IncompleteReceipt` since the run can no longer be fully accounted for.
+
+
 ## Requirements
 
 * Nokogiri >= 1.5.9

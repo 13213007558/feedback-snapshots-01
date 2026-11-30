@@ -24,25 +24,36 @@ module Loofah
   #  Note that this method is called implicitly from the shortcuts Loofah.scrub_html5_fragment et
   #  al.
   #
+  #  Pass a Loofah::Receipt::Recorder as +receipt+ to record structural evidence of what the
+  #  scrubber changed. With or without a receipt recorder, this method returns the document or
+  #  fragment itself.
+  #
   #  Please see Scrubber for more information on implementation and traversal, and README.rdoc for
   #  more example usage.
   #
   module ScrubBehavior
     module Node # :nodoc:
-      def scrub!(scrubber)
+      def scrub!(scrubber, receipt: nil)
         #
         #  yes. this should be three separate methods. but nokogiri decorates (or not) based on
         #  whether the module name has already been included. and since documents get decorated just
         #  like their constituent nodes, we need to jam all the logic into a single module.
         #
         scrubber = ScrubBehavior.resolve_scrubber(scrubber)
-        case self
-        when Nokogiri::XML::Document
-          scrubber.traverse(root) if root
-        when Nokogiri::XML::DocumentFragment
-          children.scrub!(scrubber)
+        traversal = lambda do
+          case self
+          when Nokogiri::XML::Document
+            scrubber.traverse(root) if root
+          when Nokogiri::XML::DocumentFragment
+            children.scrub!(scrubber)
+          else
+            scrubber.traverse(self)
+          end
+        end
+        if receipt
+          receipt.record(scrubber, &traversal)
         else
-          scrubber.traverse(self)
+          traversal.call
         end
         self
       end
