@@ -403,6 +403,63 @@ module Loofah
       end
     end
     #
+    #  === Loofah::Scrubbers::RestrictedPublish / scrub!(:restricted_publish)
+    #
+    #  +:restricted_publish+ produces markup and visible text from a single node
+    #  visibility decision, so the same content is published to the web page and
+    #  to the email.
+    #
+    #  An element carrying the +data-confidential+ marker is treated as a
+    #  confidential annotation: the element and its whole subtree are pruned,
+    #  including the marker attribute itself and every attribute value on the
+    #  subtree. Because the marker is checked before any container is unwrapped,
+    #  text nested inside an annotation can never enter the output through an
+    #  unwrapping pass.
+    #
+    #  Every other node follows the safelist rules used by +:strip+: unknown or
+    #  unsafe layout containers are unwrapped, leaving their public contents in
+    #  place and in order. The bottom-up traversal reparents a container's
+    #  children before the container is removed, so public text moved by an
+    #  unwrap is never lost.
+    #
+    #     markup = %(<div data-confidential="token">secret</div><wrapper>public <b>body</b></wrapper>)
+    #     Loofah.html5_fragment(markup).scrub!(:restricted_publish)
+    #     # => "public <b>body</b>"
+    #
+    class RestrictedPublish < Scrubber
+      # Presence of this attribute marks an element (and its subtree) as a
+      # confidential annotation to prune in full.
+      CONFIDENTIAL_ATTRIBUTE = "data-confidential"
+
+      def initialize # rubocop:disable Lint/MissingSuper
+        # bottom-up so that a container's children are reparented (unwrapped)
+        # before the container itself is removed, and so the marker is always
+        # evaluated on the original parent/child relationships
+        @direction = :bottom_up
+      end
+
+      def scrub(node)
+        if confidential?(node)
+          node.remove
+          return STOP
+        end
+
+        return CONTINUE if html5lib_sanitize(node) == CONTINUE
+
+        node.before(node.children)
+        node.remove
+        STOP
+      end
+
+      private
+
+      def confidential?(node)
+        node.type == Nokogiri::XML::Node::ELEMENT_NODE &&
+          node.has_attribute?(CONFIDENTIAL_ATTRIBUTE)
+      end
+    end
+
+    #
     #  A hash that maps a symbol (like +:prune+) to the appropriate Scrubber (Loofah::Scrubbers::Prune).
     #
     MAP = {
@@ -417,6 +474,7 @@ module Loofah
       newline_block_elements: NewlineBlockElements,
       unprintable: Unprintable,
       double_breakpoint: DoubleBreakpoint,
+      restricted_publish: RestrictedPublish,
     }
 
     class << self

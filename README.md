@@ -238,6 +238,9 @@ doc.scrub!(:noreferrer)        # adds rel="noreferrer" attribute to links
 doc.scrub!(:unprintable)       # removes unprintable characters from text nodes
 doc.scrub!(:targetblank)       # adds target="_blank" attribute to links
 doc.scrub!(:double_breakpoint) # where `<br><br>` appears in a `p` tag, close the `p` and open a new one
+doc.scrub!(:restricted_publish) # prunes any element carrying a `data-confidential` marker and its
+                                # subtree, then unwraps ordinary layout containers like `:strip`,
+                                # so the HTML and plain-text exports share one visibility decision
 ```
 
 See `Loofah::Scrubbers` for more details and example usage.
