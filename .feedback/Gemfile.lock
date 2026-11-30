@@ -1,0 +1,30 @@
+PATH
+  remote: ..
+  specs:
+    net-ssh (8.2.0)
+      logger
+      openssl (>= 3.2.0)
+
+GEM
+  remote: https://rubygems.org/
+  specs:
+    logger (1.6.0)
+    openssl (3.2.4)
+
+PLATFORMS
+  arm64-darwin-25
+  ruby
+
+DEPENDENCIES
+  net-ssh!
+
+CHECKSUMS
+  logger (1.6.0)
+  net-ssh (8.2.0)
+  openssl (3.2.4)
+
+RUBY VERSION
+  ruby 3.3.12
+
+BUNDLED WITH
+  4.0.16
