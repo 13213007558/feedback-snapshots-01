@@ -27,6 +27,7 @@ require_relative 'psych/stream'
 require_relative 'psych/json/tree_builder'
 require_relative 'psych/json/stream'
 require_relative 'psych/handlers/document_stream'
+require_relative 'psych/document_importer'
 require_relative 'psych/class_loader'
 
 ###
@@ -624,6 +625,23 @@ module Psych
     visitor = Psych::Visitors::JSONTree.create
     visitor << object
     visitor.tree.yaml
+  end
+
+  ###
+  # Imports the documents in +yaml+ one at a time, calling +submitter+ only
+  # after a document is complete and accepted by +policy+.  See
+  # Psych::DocumentImporter for the document numbering, skip, halt, and
+  # resume semantics.
+  #
+  # Example:
+  #
+  #   result = Psych.import_stream(yaml,
+  #                                policy: ->(document, number) { true },
+  #                                submitter: ->(document, number) { submit document })
+  #
+  def self.import_stream yaml, policy: nil, submitter:, filename: nil, resume_from: 1
+    DocumentImporter.new(policy: policy, submitter: submitter)
+      .import(yaml, filename: filename, resume_from: resume_from)
   end
 
   ###
