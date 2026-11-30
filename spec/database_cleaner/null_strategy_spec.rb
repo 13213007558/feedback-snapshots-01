@@ -1,4 +1,5 @@
 require "database_cleaner/null_strategy"
+require "database_cleaner/event_recorder"
 
 module DatabaseCleaner
   RSpec.describe NullStrategy do
@@ -24,6 +25,15 @@ module DatabaseCleaner
         strategy.cleaning do
           effect.occur
         end
+      end
+
+      it 'accepts an optional recorder without recording anything' do
+        recorder = DatabaseCleaner::EventRecorder.new
+
+        result = strategy.cleaning(recorder: recorder) { :ok }
+
+        expect(result).to eq(:ok)
+        expect(recorder.events).to be_empty
       end
     end
   end

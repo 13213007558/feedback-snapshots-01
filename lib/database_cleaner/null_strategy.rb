@@ -12,8 +12,8 @@ module DatabaseCleaner
       # no-op
     end
 
-    def cleaning(&block)
-      # no-op
+    def cleaning(recorder: nil, &block)
+      # no-op: there is no lifecycle to record, so the recorder is ignored.
       yield
     end
   end
