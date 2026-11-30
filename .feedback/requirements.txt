@@ -1,0 +1,6 @@
+aiosqlite==0.22.1
+anyio==4.16.0
+idna==3.20
+iso8601==2.1.0
+pypika-tortoise==0.6.5
+typing-extensions==4.16.0
