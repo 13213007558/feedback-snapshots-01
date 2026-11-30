@@ -99,6 +99,7 @@ module OAuth2
     def parse_snaky_params_headers: (Hash[untyped, untyped]) -> [Symbol, bool, untyped, (Symbol | nil), Hash[untyped, untyped], Hash[String, String]]
     def execute_request: (Symbol verb, String url, ?Hash[Symbol, untyped]) { (Faraday::Request) -> void } -> OAuth2::Response
     def authenticator: () -> OAuth2::Authenticator
+    def report_token_failure: (untyped exchange, StandardError exception) -> bool
     def parse_response_legacy: (OAuth2::Response, Hash[Symbol, untyped], Proc) -> (OAuth2::AccessToken | nil)
     def parse_response: (OAuth2::Response, Hash[Symbol, untyped]) -> (OAuth2::AccessToken | nil)
     def build_access_token: (OAuth2::Response, Hash[Symbol, untyped], untyped) -> OAuth2::AccessToken
@@ -111,6 +112,57 @@ module OAuth2
     def code: () -> (String | Integer | nil)
     def description: () -> (String | nil)
     def response: () -> OAuth2::Response
+  end
+
+  module FailureReporter
+    STAGES: Array[Symbol]
+    CATEGORIES: Array[Symbol]
+    DEFAULT_POLICY: String
+
+    class Event
+      attr_reader correlation_id: String
+      attr_reader policy: String
+      attr_reader failure_stage: Symbol
+      attr_reader failure_category: Symbol
+
+      def initialize: (correlation_id: untyped, policy: untyped, failure_stage: untyped, failure_category: untyped) -> void
+
+      def to_h: () -> Hash[Symbol, untyped]
+    end
+
+    class Exchange
+      attr_reader correlation_id: String
+
+      def initialize: (provider_code: untyped, policy: untyped, subscribers: untyped) -> void
+
+      def report: (Symbol failure_stage, Symbol failure_category) -> bool
+      def delivered?: () -> bool
+    end
+
+    class Provider
+      attr_reader code: String
+      attr_reader policy: String
+      attr_reader subscribers: Array[untyped]
+
+      def initialize: (code: untyped, policy: untyped, subscribers: untyped) -> void
+
+      def start_exchange: () -> OAuth2::FailureReporter::Exchange
+    end
+
+    class NullExchange
+      def correlation_id: () -> nil
+      def report: (*untyped) -> bool
+      def delivered?: () -> bool
+    end
+
+    def self.registry_mutex: () -> Mutex
+    def self.registry: () -> Hash[String, OAuth2::FailureReporter::Provider]
+    def self.register: (untyped provider_code, policy: untyped, subscribers: untyped) -> Symbol
+    def self.unregister: (untyped provider_code) -> bool
+    def self.registered?: (untyped provider_code) -> bool
+    def self.reset!: () -> void
+    def self.start_exchange: (untyped provider_code) -> (OAuth2::FailureReporter::Exchange | OAuth2::FailureReporter::NullExchange)
+    def self.classify: (StandardError exception) -> [Symbol, Symbol]
   end
 
   module FilteredAttributes

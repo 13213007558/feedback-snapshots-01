@@ -45,6 +45,7 @@ module OAuth2
     # @option options [Logger] :logger (::Logger.new($stdout)) Logger instance for HTTP request/response output; requires OAUTH_DEBUG to be true. When debug logging is enabled, sensitive values are filtered using {OAuth2::AUTH_SANITIZER::SanitizedLogger} initialized from `OAuth2.config[:filtered_label]` and the key names in `OAuth2.config[:filtered_debug_keys]`.
     # @option options [Class] :access_token_class (AccessToken) class to use for access tokens; you can subclass OAuth2::AccessToken, @version 2.0+
     # @option options [Hash] :ssl SSL options for Faraday
+    # @option options [String, Symbol, nil] :failure_provider_code (nil) provider code used to look up a registered {OAuth2::FailureReporter} collector for restricted token-failure reporting. When nil, or no collector is registered for the code, token failures are not reported externally.
     #
     # @yield [builder] The Faraday connection builder
     def initialize(client_id, client_secret, options = {}, &block)
@@ -69,6 +70,9 @@ module OAuth2
         # Default changed from true to false in 2.1.0 for security.
         # Cross-origin redirects are now rejected before credentials are replayed.
         allow_cross_origin_redirects: false,
+        # When set, token-exchange failures are reported through the matching
+        # OAuth2::FailureReporter registration. nil keeps reporting disabled.
+        failure_provider_code: nil,
       }.merge(opts)
       @options[:connection_opts][:ssl] = ssl if ssl
     end
@@ -214,15 +218,22 @@ module OAuth2
       warn("OAuth2::Client#get_token argument `extract_access_token` will be removed in oauth2 v3. Refactor to use `access_token_class` on #initialize.") if extract_access_token
       extract_access_token ||= options[:extract_access_token]
       req_opts = params_to_req_opts(params)
-      response = request(http_method, token_url, req_opts, &block)
 
-      # In v1.4.x, the deprecated extract_access_token option retrieves the token from the response.
-      # We preserve this behavior here, but a custom access_token_class that implements #from_hash
-      # should be used instead.
-      if extract_access_token
-        parse_response_legacy(response, access_token_opts, extract_access_token)
-      else
-        parse_response(response, access_token_opts)
+      reporting_exchange = FailureReporter.start_exchange(options[:failure_provider_code])
+      begin
+        response = request(http_method, token_url, req_opts, &block)
+
+        # In v1.4.x, the deprecated extract_access_token option retrieves the token from the response.
+        # We preserve this behavior here, but a custom access_token_class that implements #from_hash
+        # should be used instead.
+        if extract_access_token
+          parse_response_legacy(response, access_token_opts, extract_access_token)
+        else
+          parse_response(response, access_token_opts)
+        end
+      rescue StandardError => exception
+        report_token_failure(reporting_exchange, exception)
+        raise
       end
     end
 
@@ -562,6 +573,27 @@ module OAuth2
       end
 
       nil
+    end
+
+    # Reports a token-exchange failure through the restricted
+    # {OAuth2::FailureReporter} channel.
+    #
+    # Only the stable stage/category derived from the exception's class is
+    # forwarded. The exception itself, its message, response body, URL, and any
+    # credentials are never passed to the collector. The exchange guarantees a
+    # single terminal event even if several failure points are hit, and
+    # subscriber errors are contained inside the reporter.
+    #
+    # @param exchange [OAuth2::FailureReporter::Exchange,
+    #   OAuth2::FailureReporter::NullExchange] the per-exchange handle
+    # @param exception [StandardError] the failure being re-raised to the caller
+    #
+    # @return [Boolean] whether the terminal event was delivered
+    #
+    # @api private
+    def report_token_failure(exchange, exception)
+      failure_stage, failure_category = FailureReporter.classify(exception)
+      exchange.report(failure_stage, failure_category)
     end
 
     # Parses the OAuth response and builds an access token using the configured access token class
