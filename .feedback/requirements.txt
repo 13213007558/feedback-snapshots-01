@@ -1,0 +1,10 @@
+cfgv==3.5.0
+distlib==0.4.4
+filelock==4.3.2
+identify==2.6.20
+nodeenv==1.12.0
+packaging==26.4
+platformdirs==4.14.9
+python-discovery==1.9.8
+pyyaml==6.0.4
+virtualenv==21.15.14
