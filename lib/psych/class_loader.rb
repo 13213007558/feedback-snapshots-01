@@ -76,9 +76,10 @@ module Psych
     }.compact].freeze
 
     class Restricted < ClassLoader
-      def initialize classes, symbols
+      def initialize classes, symbols, class_approver: nil
         @classes = classes
         @symbols = symbols
+        @class_approver = class_approver
         super()
       end
 
@@ -95,11 +96,22 @@ module Psych
       private
 
       def find klassname
-        if @classes.include? klassname
-          super
-        else
+        return super if @classes.include? klassname
+
+        # The decision is made before any instance of the requested class
+        # exists, and an approval is remembered only for the lifetime of this
+        # loader, i.e. a single safe_load call.
+        klass = resolve(klassname)
+        if @class_approver.nil? || !@class_approver.call(klass)
           raise DisallowedClass.new('load', klassname)
         end
+        @cache[klassname] = klass
+      rescue DisallowedClass
+        raise
+      rescue StandardError
+        # A class that cannot be resolved, or an approver that fails, falls
+        # back to the same safe behavior as a missing permission.
+        raise DisallowedClass.new('load', klassname)
       end
     end
   end

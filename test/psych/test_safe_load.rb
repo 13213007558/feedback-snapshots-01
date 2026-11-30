@@ -163,6 +163,228 @@ module Psych
       assert_nil Psych.safe_load("")
     end
 
+    class ApprovalValue
+      @allocations = 0
+
+      class << self
+        attr_accessor :allocations
+      end
+
+      attr_accessor :label
+
+      def self.allocate
+        self.allocations += 1
+        super
+      end
+
+      def initialize label
+        @label = label
+        self.class.allocations += 1
+      end
+
+      def init_with coder
+        @label = coder['label']
+      end
+    end
+
+    # A document where both entries refer to the same object, so a permitted
+    # load reconstructs exactly one instance and reuses it through an alias.
+    def shared_approval_yaml
+      @shared_approval_yaml ||= begin
+        value = ApprovalValue.new('shared')
+        Psych.dump('first' => value, 'second' => value)
+      end
+    end
+
+    def test_class_approver_allows_the_requested_class_for_one_load
+      yaml = shared_approval_yaml
+      ApprovalValue.allocations = 0
+      seen = []
+      result = Psych.safe_load(
+        yaml,
+        aliases: true,
+        class_approver: ->(klass) { seen << klass; true }
+      )
+
+      assert_kind_of ApprovalValue, result['first']
+      assert_same result['first'], result['second']
+      assert_equal [ApprovalValue], seen
+      assert_equal 1, ApprovalValue.allocations
+    end
+
+    def test_class_approver_rejection_never_constructs
+      yaml = shared_approval_yaml
+      ApprovalValue.allocations = 0
+
+      assert_raise(Psych::DisallowedClass) do
+        Psych.safe_load(yaml, aliases: true,
+                        class_approver: ->(klass) { false })
+      end
+      assert_equal 0, ApprovalValue.allocations
+
+      assert_raise(Psych::DisallowedClass) do
+        Psych.safe_load(yaml, aliases: true)
+      end
+      assert_equal 0, ApprovalValue.allocations
+    end
+
+    def test_class_approval_is_not_reused_across_loads
+      yaml = shared_approval_yaml
+      ApprovalValue.allocations = 0
+
+      result = Psych.safe_load(yaml, aliases: true,
+                               class_approver: ->(klass) { true })
+      assert_same result['first'], result['second']
+      assert_equal 1, ApprovalValue.allocations
+
+      assert_raise(Psych::DisallowedClass) do
+        Psych.safe_load(yaml, aliases: true)
+      end
+      assert_equal 1, ApprovalValue.allocations
+    end
+
+    def test_class_approval_is_isolated_for_interleaved_loads
+      yaml = shared_approval_yaml
+      ApprovalValue.allocations = 0
+      nested_error = nil
+
+      result = Psych.safe_load(yaml, aliases: true,
+        class_approver: ->(klass) {
+          begin
+            Psych.safe_load(yaml, aliases: true)
+          rescue Psych::DisallowedClass => error
+            nested_error = error
+          end
+          true
+        })
+
+      assert_kind_of ApprovalValue, result['first']
+      assert_same result['first'], result['second']
+      assert_kind_of Psych::DisallowedClass, nested_error
+      assert_equal 1, ApprovalValue.allocations
+    end
+
+    def test_class_approver_failure_falls_back_to_safe_rules
+      yaml = shared_approval_yaml
+      ApprovalValue.allocations = 0
+
+      assert_raise(Psych::DisallowedClass) do
+        Psych.safe_load(yaml, aliases: true,
+                        class_approver: ->(klass) { raise 'approver exploded' })
+      end
+      assert_equal 0, ApprovalValue.allocations
+    end
+
+    def test_unresolvable_class_is_denied_before_approval
+      assert_raise(Psych::DisallowedClass) do
+        Psych.safe_load("--- !ruby/object:DoesNotExist {}\n",
+                        class_approver: ->(klass) { flunk 'approver was called' })
+      end
+    end
+
+    def test_ordinary_config_load_succeeds_after_approver_failure
+      assert_raise(Psych::DisallowedClass) do
+        Psych.safe_load(shared_approval_yaml, aliases: true,
+                        class_approver: ->(klass) { raise 'approver exploded' })
+      end
+
+      result = Psych.safe_load(<<~YAML)
+        name: config
+        count: 3
+        enabled: true
+        items:
+          - alpha
+          - beta
+      YAML
+
+      assert_equal(
+        {
+          'name' => 'config',
+          'count' => 3,
+          'enabled' => true,
+          'items' => ['alpha', 'beta']
+        },
+        result
+      )
+      assert_kind_of Hash, result
+      assert_kind_of Array, result['items']
+    end
+
+    def test_explicit_permitted_classes_bypass_the_approver
+      seen = []
+      result = Psych.safe_load(
+        Psych.dump(ApprovalValue.new('direct')),
+        permitted_classes: [ApprovalValue],
+        class_approver: ->(klass) { seen << klass; false }
+      )
+
+      assert_kind_of ApprovalValue, result
+      assert_equal 'direct', result.label
+      assert_empty seen
+    end
+
+    def test_class_approver_receives_the_actual_class
+      received = nil
+      Psych.safe_load(
+        Psych.dump(ApprovalValue.new('typed')),
+        class_approver: ->(klass) { received = klass; true }
+      )
+
+      assert_same ApprovalValue, received
+    end
+
+    def test_class_approver_works_through_load
+      result = Psych.load(
+        Psych.dump(ApprovalValue.new('via load')),
+        class_approver: ->(klass) { klass == ApprovalValue }
+      )
+
+      assert_kind_of ApprovalValue, result
+      assert_equal 'via load', result.label
+    end
+
+    def test_explicit_symbol_permission_bypasses_the_approver
+      seen = []
+      result = Psych.safe_load(
+        '--- :foo',
+        permitted_classes: [Symbol],
+        permitted_symbols: [:foo],
+        class_approver: ->(klass) { seen << klass; false }
+      )
+
+      assert_equal :foo, result
+      assert_empty seen
+    end
+
+    def test_class_approver_governs_symbols_without_explicit_permission
+      assert_raise(Psych::DisallowedClass) do
+        Psych.safe_load('--- :foo', class_approver: ->(klass) { false })
+      end
+
+      seen = []
+      result = Psych.safe_load(
+        '--- :foo',
+        class_approver: ->(klass) { seen << klass; true }
+      )
+
+      assert_equal :foo, result
+      assert_equal [Symbol], seen
+    end
+
+    def test_standard_scalars_and_mappings_skip_the_approver
+      seen = []
+      result = Psych.safe_load(
+        "---\nlist: [1, 2.0, true]\ntext: plain\n",
+        class_approver: ->(klass) { seen << klass; true }
+      )
+
+      assert_equal(
+        { 'list' => [1, 2.0, true], 'text' => 'plain' },
+        result
+      )
+      assert_empty seen
+    end
+
     def test_safe_load
       assert_equal %w[a b], Psych.safe_load("- a\n- b")
     end
