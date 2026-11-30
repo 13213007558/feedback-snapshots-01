@@ -47,7 +47,7 @@ module Excon
           connection = datum.delete(:connection)
           valid_keys = Set.new(connection.valid_request_keys(datum[:middlewares]))
           datum.select! {|key, _| valid_keys.include?(key) }
-          connection.request(datum)
+          Excon::Telemetry.with_retry { connection.request(datum) }
         else
           @stack.error_call(datum)
         end

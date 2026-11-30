@@ -173,6 +173,10 @@ module Excon
           # add additional "\r\n" to indicate end of headers
           request << CR_NL
 
+          # The request head is now built and validated, so this is the point
+          # at which Excon attempts to put it on the wire.
+          Excon::Telemetry.record_send(datum)
+
           if datum.has_key?(:request_block)
             socket(datum).write(request) # write out request + headers
             while true # write out body with chunked encoding
@@ -249,6 +253,13 @@ module Excon
     # @option params [String] :path appears after 'scheme://host:port/'
     # @option params [Hash]   :query appended to the 'scheme://host:port/path/' in the form of '?key=value'
     def request(params={}, &block)
+      Excon::Telemetry.trace_request(self, params) do
+        request_uninstrumented(params, &block)
+      end
+    end
+
+    # @api private
+    def request_uninstrumented(params={}, &block)
       # Set once the socket is left fit for the next request. Leaving early
       # without passing through the rescue below (Timeout.timeout,
       # Thread#raise, Thread#kill, Interrupt, throw) can leave a request
@@ -372,7 +383,14 @@ module Excon
       responses = pipeline_params.map do |params|
         request(params)
       end.map do |datum|
-        Excon::Response.new(response(datum)[:response])
+        begin
+          response(datum)
+        rescue Exception => error # rubocop:disable Lint/RescueException
+          Excon::Telemetry.finish_pipelined(datum, error)
+          raise
+        end
+        Excon::Telemetry.finish_pipelined(datum)
+        Excon::Response.new(datum[:response])
       end
 
       if @data[:persistent]

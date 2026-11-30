@@ -97,7 +97,9 @@ module Excon
             params[:user] = Utils.unescape_uri(uri.user) if uri.user
             params[:password] = Utils.unescape_uri(uri.password) if uri.password
 
-            response = Excon::Connection.new(params).request
+            response = Excon::Telemetry.with_redirect_hop do
+              Excon::Connection.new(params).request
+            end
             datum.merge!({
               :remote_ip  => response.remote_ip,
               :response   => response.data

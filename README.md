@@ -501,6 +501,40 @@ For debugging purposes you can also use `Excon::StandardInstrumentor` to output 
 
 See [the documentation for ActiveSupport::Notifications](http://api.rubyonrails.org/classes/ActiveSupport/Notifications.html) for more detail on using the subscription interface. See excon's [instrumentation_test.rb](https://github.com/excon/excon/blob/master/test/middlewares/instrumentation_test.rb) for more examples of instrumenting excon.
 
+### Restricted transport telemetry
+
+An instrumentor receives the full request datum, including headers, body and query. When events go to another team or service, subscribe to `Excon::Telemetry` instead. Telemetry is opt-in and independent of `:instrumentor`, so ordinary calls need no subscriber.
+
+```ruby
+subscription = Excon::Telemetry.subscribe do |event|
+  # event.type == :send or :result
+end
+
+subscription.unsubscribe
+```
+
+A logical call emits one `:send` event for each actual transport attempt, and exactly one `:result` event when it succeeds or finally fails. Mocked (stubbed) responses emit no `:send` events because nothing is sent. Events are frozen and expose only:
+
+- `type` — `:send` or `:result`
+- `parent_id` — the same id for every attempt and redirect of one logical call
+- `send_id` — the send that produced this event; the result references the send that produced the final response
+- `hop` — `0` for the original destination, incremented for each followed redirect
+- `attempt` — `1` for the first try at that hop, incremented on retries
+- `method`, `scheme`, `host`, `port`, `path` — no userinfo, query string or fragment
+- `state` — `:sent` for sends, `:success` or `:failure` for the result
+- `http_status` — the status read from the response, when there was one
+
+Headers, bodies, query strings, exception text, and the request/response/connection objects are deliberately left to the local debugging channels (the instrumentor and `EXCON_DEBUG`). Telemetry is out-of-band: a subscriber that raises cannot change a request's outcome or prevent other subscribers from receiving the event.
+
+A retry and a redirect of the same call look like this:
+
+```ruby
+# send, hop 0, attempt 1
+# send, hop 0, attempt 2   (retry)
+# send, hop 1, attempt 1   (redirect)
+# result, success, send_id of the last send
+```
+
 ## HTTPS client certificate
 
 You can supply a client side certificate if the server requires it for authentication:
