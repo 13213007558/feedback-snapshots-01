@@ -59,29 +59,45 @@ class ConnectionPool::TimedStack
   #   if an entry was not available within the timeout period. Use `exception: false` to return nil.
   #
   # Other options may be used by subclasses that extend TimedStack.
-  def pop(timeout: 0.5, exception: ConnectionPool::TimeoutError, **kwargs)
+  #
+  # An optional block is called once, immediately before the wait is reported
+  # as timed out, whether that report is an exception or a nil return. It
+  # receives no arguments and its return value is ignored; exceptions it
+  # raises are not rescued. This is how ConnectionPool reports a lease timeout
+  # without having to guess at the exception class the caller asked for.
+  def pop(timeout: 0.5, exception: ConnectionPool::TimeoutError, **kwargs, &on_timeout)
     deadline = current_time + timeout
-    @mutex.synchronize do
+    timed_out = false
+    message = nil
+
+    conn = @mutex.synchronize do
       loop do
         raise ConnectionPool::PoolShuttingDownError if @shutdown_block
-        if (conn = try_fetch_connection(**kwargs))
-          return conn
+        if (connection = try_fetch_connection(**kwargs))
+          break connection
         end
 
-        connection = try_create(**kwargs)
-        return connection if connection
+        if (connection = try_create(**kwargs))
+          break connection
+        end
 
         to_wait = deadline - current_time
         if to_wait <= 0
-          if exception
-            raise exception, "Waited #{timeout} sec, #{length}/#{@max} available"
-          else
-            return nil
-          end
+          timed_out = true
+          message = "Waited #{timeout} sec, #{length}/#{@max} available"
+          break nil
         end
         @resource.wait(@mutex, to_wait)
       end
     end
+
+    return conn unless timed_out
+
+    # Called outside the mutex so the observer can safely use the pool.
+    on_timeout&.call
+    raise exception, message if exception
+
+    nil
   end
 
   ##

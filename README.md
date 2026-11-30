@@ -73,6 +73,50 @@ end
 Once you've ported your entire system to use `with`, you can remove `::Wrapper` and use `ConnectionPool` directly.
 
 
+## Lease Audit Events
+
+By default a pool emits no events. Pass `:on_event` when constructing a pool
+(or a `ConnectionPool.wrap`) to receive anonymous audit events for borrows,
+returns and checkout timeouts:
+
+```ruby
+audit = []
+pool = ConnectionPool.new(size: 5, on_event: ->(event) { audit << event }) { Redis.new }
+
+pool.with do |redis|
+  pool.with { |same| same }   # nested checkout of the same lease
+end
+```
+
+Each `ConnectionPool::LeaseEvent` is frozen, has no connection reference and
+carries only what a shared audit stream needs to join a timeline:
+
+- `type` - `:borrow`, `:return` or `:timeout` (also `event`).
+- `pool` - a stable token for this pool (alias `pool_token`).
+- `lease` - a token for one checkout of one connection (alias `lease_token`);
+  every nested checkout of the same lease reuses it.
+- `seq` - a per-pool, monotonically increasing sequence number.
+- `depth` - outstanding borrows of the lease after this event. A borrow is 1
+  for the outermost checkout and 2 for a nested one; `:return` is the final
+  checkin and has depth 0.
+- `timeout` - the wait limit that expired, for `:timeout` only.
+- `connection?` - false only for a `:timeout` event, since no connection was
+  handed out.
+
+`borrow?`, `return?` and `timeout?` are convenience predicates.
+A `:timeout` event has a nil `lease`, so it cannot be confused with a borrow.
+A broken sink never changes the result of a borrow, return or timeout; its
+exceptions are swallowed. The sink may be a callable, an object responding to
+`#record`, or an `Array` to append to. A single sink can be shared by several
+pools; join events on `lease` within the matching `pool`.
+
+Assign `pool.on_event = nil` to stop recording later, or install a sink on an
+already created pool with `pool.on_event = sink`.
+
+```ruby
+pool = ConnectionPool.new(size: 5, on_event: $audit) { Dalli::Client.new }
+```
+
 ## Shutdown
 
 You can shut down a ConnectionPool instance once it should no longer be used.

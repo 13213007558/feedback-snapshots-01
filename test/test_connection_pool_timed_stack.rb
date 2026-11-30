@@ -403,4 +403,38 @@ class TestConnectionPoolTimedStack < Minitest::Test
 
     assert_equal 2, close_attempts
   end
+
+  def test_pop_forwards_fetched_connection_with_kwargs
+    stack = ConnectionPool::TimedStack.new(size: 1) { Object.new }
+    stack.define_singleton_method(:try_fetch_connection) { |role:| role }
+
+    assert_equal :primary, stack.pop(role: :primary, timeout: 0)
+  end
+
+  def test_pop_timeout_block_runs_once_before_exception
+    stack = ConnectionPool::TimedStack.new(size: 0) { Object.new }
+    calls = 0
+
+    assert_raises(ConnectionPool::TimeoutError) do
+      stack.pop(timeout: 0) { calls += 1 }
+    end
+
+    assert_equal 1, calls
+  end
+
+  def test_pop_timeout_block_runs_before_nil_return
+    stack = ConnectionPool::TimedStack.new(size: 0) { Object.new }
+    calls = 0
+
+    assert_nil stack.pop(timeout: 0, exception: false) { calls += 1 }
+    assert_equal 1, calls
+  end
+
+  def test_pop_timeout_block_is_not_called_on_success
+    stack = ConnectionPool::TimedStack.new(size: 1) { Object.new }
+    calls = 0
+
+    refute_nil stack.pop(timeout: 0) { calls += 1 }
+    assert_equal 0, calls
+  end
 end

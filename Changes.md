@@ -1,5 +1,16 @@
 # connection_pool Changelog
 
+Unreleased
+----------
+
+- Add an optional `:on_event` sink to `ConnectionPool.new` and
+  `ConnectionPool.wrap`. It receives frozen, anonymous
+  `ConnectionPool::LeaseEvent`s for borrows, the final return, and checkout
+  timeouts. Events carry pool/lease tokens and a per-pool sequence number so a
+  shared audit stream can correlate a lease without exposing the connection;
+  sink failures do not affect the pool operation. The sink can also be set or
+  cleared later via `ConnectionPool#on_event=`.
+
 3.0.3
 ------
 

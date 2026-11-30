@@ -1,6 +1,6 @@
 class ConnectionPool
   class Wrapper < ::BasicObject
-    METHODS = [:with, :pool_shutdown, :pool_size, :pool_available, :wrapped_pool]
+    METHODS = [:with, :checkout, :checkin, :pool_shutdown, :pool_size, :pool_available, :wrapped_pool]
 
     def initialize(**options, &block)
       @pool = options.fetch(:pool) { ::ConnectionPool.new(**options, &block) }
@@ -12,6 +12,14 @@ class ConnectionPool
 
     def with(**kwargs, &block)
       @pool.with(**kwargs, &block)
+    end
+
+    def checkout(**kwargs)
+      @pool.checkout(**kwargs)
+    end
+
+    def checkin(**kwargs)
+      @pool.checkin(**kwargs)
     end
 
     def pool_shutdown(&block)
