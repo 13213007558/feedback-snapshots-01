@@ -13,6 +13,7 @@ require 'httparty/logger/logger'
 require 'httparty/request/body'
 require 'httparty/response_fragment'
 require 'httparty/decompressor'
+require 'httparty/response_size_guard'
 require 'httparty/text_encoder'
 require 'httparty/headers_processor'
 
@@ -46,6 +47,7 @@ module HTTParty
   # [:+local_port+:] Local port to bind to before connecting.
   # [:+body_stream+:] Allow streaming to a REST server to specify a body_stream.
   # [:+stream_body+:] When downloading with a block, avoids accumulating the response in memory. When uploading files, streams the request body to reduce memory usage (opt-in).
+  # [:+max_response_size+:] Maximum number of decompressed bytes delivered for a single response, applied identically to a whole-body read and to block/stream consumption. Compressed (e.g. gzip) responses are measured after decompression. Crossing the limit raises HTTParty::ResponseTooLarge before the offending fragment is delivered, at a point where the response can still be closed. nil (the default) disables the limit.
   # [:+multipart+:] Force content-type to be multipart
   #
   # There are also another set of options with names corresponding to various class methods. The methods in question are those that let you set a class-wide default, and the options override the defaults on a request-by-request basis. Those options are:
@@ -426,6 +428,21 @@ module HTTParty
     #   end
     def skip_decompression(value = true)
       default_options[:skip_decompression] = !!value
+    end
+
+    # Set a default ceiling, in decompressed bytes, for the size of a single
+    # response. It applies to both whole-body reads and block/stream
+    # consumption and can be overridden per request with the
+    # :+max_response_size+ option. Pass nil to remove the default.
+    #
+    # @example
+    #   class Foo
+    #     include HTTParty
+    #     max_response_size 5 * 1024 * 1024
+    #   end
+    def max_response_size(value)
+      raise ArgumentError, 'max_response_size must be an integer or nil' unless value.nil? || value.is_a?(Integer)
+      default_options[:max_response_size] = value
     end
 
     # Allows setting of SSL ciphers to use.

@@ -166,6 +166,7 @@ module HTTParty
       setup_raw_request
       chunked_body = nil
       current_http = http
+      @size_guard = ResponseSizeGuard.new(options[:max_response_size])
 
       begin
         self.last_response = current_http.request(@raw_request) do |http_response|
@@ -174,6 +175,7 @@ module HTTParty
 
             http_response.read_body do |fragment|
               encoded_fragment = encode_text(fragment, http_response['content-type'])
+              size_guard.record!(encoded_fragment, http_response)
               chunks << encoded_fragment if !options[:stream_body]
               block.call ResponseFragment.new(encoded_fragment, http_response, current_http)
             end
@@ -211,6 +213,13 @@ module HTTParty
 
     def http
       connection_adapter.call(uri, options)
+    end
+
+    # One ceiling per delivery. #perform resets it so that each redirect hop or
+    # digest retry counts its own response rather than accumulating across them,
+    # while the immediate and block paths of a single delivery share the guard.
+    def size_guard
+      @size_guard ||= ResponseSizeGuard.new(options[:max_response_size])
     end
 
     def credentials
@@ -332,6 +341,9 @@ module HTTParty
 
         unless body.nil?
           body = encode_text(body, last_response['content-type'])
+          # The block/stream path already enforced the limit per fragment, so
+          # only the immediate whole-body path counts here.
+          size_guard.record!(body, last_response) if block.nil?
 
           if decompress_content?
             last_response.delete('content-encoding')

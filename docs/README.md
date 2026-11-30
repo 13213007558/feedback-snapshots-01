@@ -223,6 +223,27 @@ encoding = res.headers['Content-Encoding']
 JSON.parse(your_decompression_handling(res.body, encoding))
 ```
 
+## Response Size Limit
+
+Cap how much of a single response is handed to you with `max_response_size`. The same ceiling applies whether you read the whole body at once or consume it with a block, and the size is measured on the **decompressed** bytes, so a small gzip payload that expands past the limit is still rejected.
+
+```ruby
+# Whole-body read
+begin
+  HTTParty.get('https://example.com/big.json', max_response_size: 5 * 1024 * 1024)
+rescue HTTParty::ResponseTooLarge => e
+  puts "got #{e.received} bytes, limit was #{e.limit}"
+  puts e.response.code # the response is still available and already closed
+end
+
+# Block/stream consumption: the offending fragment is never delivered
+HTTParty.get('https://example.com/stream', max_response_size: 4096, stream_body: true) do |fragment|
+  # stops (and raises ResponseTooLarge) before a fragment would cross 4096 bytes
+end
+```
+
+When the limit is crossed, HTTParty raises `HTTParty::ResponseTooLarge` at the point where the response can still be closed, so the underlying connection is released and the next request is unaffected. The exception exposes `response`, `limit`, and `received`. Set a class-wide default with the `max_response_size` class method; pass `nil` (the default) to leave responses unbounded.
+
 ## Timeouts and Retries
 
 HTTParty doesn't set timeouts of its own, so a request uses Net::HTTP's defaults: 60 seconds each to open the connection, read and write. Set shorter ones for anything a person is waiting on:
