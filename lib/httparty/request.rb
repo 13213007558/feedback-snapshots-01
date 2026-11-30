@@ -24,6 +24,10 @@ module HTTParty
     # Headers that describe a request body, and so are dropped along with it
     CONTENT_HEADERS = %w[content-encoding content-language content-length content-location content-type transfer-encoding].freeze
 
+    # Marks option keys that held no value before a destination's
+    # configuration was applied, so reverting can remove them again.
+    DESTINATION_OPTION_ABSENT = Object.new.freeze
+
     NON_RAILS_QUERY_STRING_NORMALIZER = proc do |query|
       Array(query).sort_by { |a| a[0].to_s }.map do |key, value|
         if value.nil?
@@ -162,6 +166,7 @@ module HTTParty
     end
 
     def perform(&block)
+      apply_destination_options
       validate
       setup_raw_request
       chunked_body = nil
@@ -242,7 +247,9 @@ module HTTParty
         headers_hash = options[:headers].to_hash
         unless send_authorization_header?
           # Header names are case-insensitive, and reject leaves the caller's hash alone
-          headers_hash = headers_hash.reject { |name, _| name.to_s.casecmp?('authorization') }
+          headers_hash = headers_hash.reject do |name, _|
+            name.to_s.casecmp?('authorization') && !destination_header?(name)
+          end
         end
       else
         headers_hash = nil
@@ -281,6 +288,86 @@ module HTTParty
         @credentials_sent = true
       end
       setup_digest_auth if digest_auth? && send_authorization_header? && response_unauthorized? && response_has_digest_auth_challenge?
+    end
+
+    # Per-destination headers and client options are (re)selected for the
+    # address each request is actually sent to, so following a redirect to
+    # another approved destination picks up that destination's
+    # configuration, and redirecting back restores the original one.
+    def apply_destination_options
+      destinations = options[:destinations]
+      return unless destinations.is_a?(Hash) && !destinations.empty?
+
+      key = HTTParty.destination_key(uri)
+      return if key == @destination_key
+
+      revert_destination_options
+      @destination_key = key
+
+      config = destinations[key]
+      return unless config
+
+      call_options = options[:destination_call_options] || {}
+      override_keys = call_options[:keys] || []
+      override_header_names = call_options[:header_names] || []
+
+      @destination_option_backups = {}
+      config.each do |name, value|
+        next if name.to_sym == :headers
+        next if override_keys.include?(name)
+        @destination_option_backups[name] = options.key?(name) ? options[name] : DESTINATION_OPTION_ABSENT
+        options[name] = value
+      end
+
+      apply_destination_headers(config[:headers], override_header_names) if config[:headers]
+    end
+
+    def apply_destination_headers(headers, override_header_names)
+      current = options[:headers].respond_to?(:to_hash) ? options[:headers].to_hash.dup : {}
+      @destination_header_backups = {}
+      @destination_header_names = []
+      headers.to_hash.each do |name, value|
+        next if override_header_names.include?(name.to_s.downcase)
+        existing = current.keys.find { |key| key.to_s.casecmp?(name.to_s) }
+        @destination_header_backups[name.to_s.downcase] = existing ? [existing, current[existing]] : nil
+        current.delete(existing) if existing
+        current[name.to_s] = value
+        @destination_header_names << name.to_s.downcase
+      end
+      options[:headers] = current
+    end
+
+    def revert_destination_options
+      if @destination_option_backups
+        @destination_option_backups.each do |name, backup|
+          if backup.equal?(DESTINATION_OPTION_ABSENT)
+            options.delete(name)
+          else
+            options[name] = backup
+          end
+        end
+        @destination_option_backups = nil
+      end
+
+      if @destination_header_backups
+        current = options[:headers].respond_to?(:to_hash) ? options[:headers].to_hash.dup : {}
+        @destination_header_backups.each do |downcased, backup|
+          existing = current.keys.find { |key| key.to_s.casecmp?(downcased) }
+          current.delete(existing) if existing
+          current[backup.first] = backup.last if backup
+        end
+        options[:headers] = current
+        @destination_header_backups = nil
+      end
+
+      @destination_header_names = nil
+    end
+
+    # Headers from an approved destination's own configuration are meant
+    # for that destination, so they go out even after a cross-origin
+    # redirect dropped the credentials of the previous origin.
+    def destination_header?(name)
+      (@destination_header_names || []).include?(name.to_s.downcase)
     end
 
     def digest_auth?

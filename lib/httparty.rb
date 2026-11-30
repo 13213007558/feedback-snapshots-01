@@ -258,6 +258,41 @@ module HTTParty
       default_cookies.add_cookies(h.to_hash)
     end
 
+    # Allows setting application headers and client options for a specific
+    # destination, identified by scheme, host and port. Useful when one
+    # client talks to several approved origins, such as a main site and its
+    # file mirror. The configuration is (re)selected for the address each
+    # request is actually sent to, so a redirect to another configured
+    # destination picks up that destination's headers and options.
+    #
+    # Destination configuration sits between class-level defaults and
+    # per-call options: it overrides the defaults, and options or headers
+    # given to a single call still win over it.
+    #
+    #   class Foo
+    #     include HTTParty
+    #     destination 'https://api.example.com',
+    #                 headers: {'Authorization' => 'Bearer main-token'},
+    #                 timeout: 10
+    #     destination 'https://files.example.com',
+    #                 headers: {'Authorization' => 'Bearer mirror-token'},
+    #                 timeout: 60
+    #   end
+    def destination(uri, options = {})
+      raise ArgumentError, 'Destination options must be an object which responds to #to_hash' unless options.respond_to?(:to_hash)
+      default_options[:destinations] ||= {}
+      key = HTTParty.destination_key(HTTParty.normalize_base_uri(uri.to_s))
+      config = (default_options[:destinations][key] ||= {})
+      options.to_hash.each do |name, value|
+        if name.to_sym == :headers
+          raise ArgumentError, 'Headers must be an object which responds to #to_hash' unless value.respond_to?(:to_hash)
+          config[:headers] = (config[:headers] || {}).merge(value.to_hash)
+        else
+          config[name.to_sym] = value
+        end
+      end
+    end
+
     # Proceed to the location header when an HTTP response dictates a redirect.
     # Redirects are always followed by default.
     #
@@ -604,7 +639,17 @@ module HTTParty
     end
 
     def build_request(http_method, path, options = {})
-      options = ModuleInheritableAttributes.hash_deep_dup(default_options).merge(options)
+      call_options = options
+      options = ModuleInheritableAttributes.hash_deep_dup(default_options).merge(call_options)
+      if options[:destinations].is_a?(Hash) && !options[:destinations].empty?
+        # Remember what a single call set explicitly so it keeps winning
+        # over per-destination configuration when requests are (re)sent.
+        options[:destination_call_options] = {
+          keys: call_options.keys,
+          header_names: call_options[:headers].respond_to?(:to_hash) ?
+            call_options[:headers].to_hash.keys.map { |name| name.to_s.downcase } : []
+        }
+      end
       HeadersProcessor.new(headers, options).call
       process_cookies(options)
       Request.new(http_method, path, options)
@@ -649,6 +694,15 @@ module HTTParty
 
   class Basement #:nodoc:
     include HTTParty
+  end
+
+  # Normalizes a URI or URI string to the "scheme://host:port" key used to
+  # look up per-destination configuration, filling in default ports.
+  def self.destination_key(uri) #:nodoc:
+    uri = URI.parse(uri.to_s) if uri.is_a?(String)
+    scheme = uri.scheme.to_s.downcase
+    port = uri.port || Request::DEFAULT_PORTS[scheme]
+    "#{scheme}://#{uri.host.to_s.downcase}:#{port}"
   end
 
   def self.get(*args, &block)
