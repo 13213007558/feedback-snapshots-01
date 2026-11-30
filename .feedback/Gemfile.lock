@@ -1,0 +1,33 @@
+PATH
+  remote: ..
+  specs:
+    net-imap (0.6.8)
+      date
+      net-protocol
+
+GEM
+  remote: https://rubygems.org/
+  specs:
+    date (3.3.4)
+    net-protocol (0.2.2)
+      timeout
+    timeout (0.4.1)
+
+PLATFORMS
+  arm64-darwin-25
+  ruby
+
+DEPENDENCIES
+  net-imap!
+
+CHECKSUMS
+  date (3.3.4)
+  net-imap (0.6.8)
+  net-protocol (0.2.2)
+  timeout (0.4.1)
+
+RUBY VERSION
+  ruby 3.3.12
+
+BUNDLED WITH
+  4.0.16
