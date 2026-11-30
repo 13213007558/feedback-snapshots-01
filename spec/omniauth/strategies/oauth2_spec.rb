@@ -395,7 +395,7 @@ end
 
 # Mutant runs a method's mutations against the specs that describe that
 # method, so list the methods these end-to-end specs exercise.
-FLOW_METHODS = %w[client request_phase authorize_params callback_sign_in_key token_params callback_phase csrf_detected? sign_in_data stored_sign_in stored_redirect_uri callback_url_without_query pkce_authorize_params pkce_token_params fetch_access_token build_access_token deep_symbolize options_for secure_compare].freeze
+FLOW_METHODS = %w[client request_phase authorize_params callback_sign_in_key token_params callback_phase authenticate normal_callback strict_callback raw_info csrf_detected? sign_in_data stored_sign_in stored_redirect_uri callback_url_without_query pkce_authorize_params pkce_token_params fetch_access_token build_access_token deep_symbolize options_for secure_compare].freeze
 
 describe "OmniAuth::Strategies::OAuth2 request and callback", :mutant_expression => FLOW_METHODS.map { |name| "OmniAuth::Strategies::OAuth2##{name}" } do
   let(:strategy) do

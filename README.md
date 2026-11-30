@@ -67,6 +67,36 @@ end
 
 That's pretty much it!
 
+## Strict callback
+
+Set `option :strict_callback, true` when nothing downstream may treat the
+token exchange alone as a successful sign-in. In a normal callback OmniAuth
+sets `omniauth.auth` before the app runs. In a strict callback the strategy
+first calls your `raw_info` with the new token, and sets `omniauth.auth`
+only once the profile makes the auth hash valid. Until then, the rest of the
+Rack middleware stack and the app see only the session committed before the
+callback; the strategy itself still uses the new token to fetch the profile.
+
+```ruby
+class SomeSite < OmniAuth::Strategies::OAuth2
+  option :strict_callback, true
+
+  uid { raw_info["id"] }
+  info { {:name => raw_info["name"]} }
+
+  def raw_info
+    @raw_info ||= access_token.get("/me").parsed
+  end
+end
+```
+
+A `raw_info` that is missing or empty, or an auth hash that is not valid,
+fails the callback with `:missing_info`. A profile request that times out or
+cannot connect fails with `:timeout` or `:failed_to_connect`, the same as
+the token request. Any failure removes the sign-in the attempt stored. With
+`:strict_callback` off (the default), callbacks keep their previous
+behavior.
+
 ## Supported Ruby Versions
 
 OmniAuth OAuth2 is tested on Ruby 2.5 through 4.0, JRuby, and TruffleRuby,

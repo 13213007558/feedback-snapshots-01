@@ -29,6 +29,12 @@ module OmniAuth
       option :token_options, []
       option :auth_token_params, {}
       option :provider_ignores_state, false
+      # In strict callback mode the strategy fetches the user's profile with
+      # the new token and keeps its auth hash out of the Rack environment
+      # until the profile makes it valid, so nothing downstream can sign the
+      # user in on a token alone. A subclass provides the profile with
+      # #raw_info.
+      option :strict_callback, false
       option :pkce, false
       option :pkce_options, {
         :code_challenge => proc { |verifier|
@@ -103,8 +109,7 @@ module OmniAuth
         elsif error
           fail!(error, CallbackError.new(request.params["error"], request.params["error_description"], request.params["error_uri"], :error_reason => request.params["error_reason"]))
         else
-          self.access_token = fetch_access_token
-          super
+          authenticate
         end
       rescue ::OAuth2::Error, CallbackError => e
         fail!(:invalid_credentials, e)
@@ -115,6 +120,45 @@ module OmniAuth
       end
 
     protected
+
+      # Exchange the callback's code for a token, then either validate a
+      # fetched profile in strict mode or run OmniAuth's normal callback,
+      # which builds the auth hash and publishes it before the app runs.
+      def authenticate
+        self.access_token = fetch_access_token
+        options.strict_callback ? strict_callback : normal_callback
+      end
+
+      # OmniAuth's Strategy#callback_phase behavior: build the auth hash and
+      # hand the environment to the app. Named here so authenticate can take
+      # the strict path instead.
+      def normal_callback
+        env["omniauth.auth"] = auth_hash
+        call_app!
+      end
+
+      # The strict callback: fetch the profile with the new token and publish
+      # the auth hash only once the profile makes it valid, so downstream
+      # middleware and the app never see it on a token alone. A missing or
+      # incomplete profile takes the existing failure path, and the profile
+      # request's network errors fall through to callback_phase's rescues.
+      def strict_callback
+        info = raw_info
+        if info.nil? || info.empty? || !auth_hash.valid?
+          return fail!(:missing_info, CallbackError.new(:missing_info, "No complete user info"))
+        end
+
+        env["omniauth.auth"] = auth_hash
+        call_app!
+      end
+
+      # The user's profile, fetched with the new access token, which the uid,
+      # info, and extra blocks read. The base strategy has no profile
+      # endpoint, so it returns nil; a strict callback subclass overrides it,
+      # as the README documents.
+      def raw_info
+        nil
+      end
 
       # Whether no sign-in is stored for the callback's state, unless the
       # provider ignores state.

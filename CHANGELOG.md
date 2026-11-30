@@ -9,6 +9,21 @@ Changes before 1.8.0 were originally published only on [GitHub Releases](https:/
 
 ## [Unreleased]
 
+### Added
+
+- A `strict_callback` strategy option. With it on, the callback exchanges
+  the code for a token, fetches the user's profile with that token through
+  the subclass's `raw_info`, and sets `omniauth.auth` only once the profile
+  makes the auth hash valid. Until then, downstream Rack middleware and the
+  app see only the session committed before the callback, while the
+  strategy still uses the new token for its profile request. A missing or
+  incomplete profile fails with the new `:missing_info` type, and profile
+  request timeouts and connection errors take the existing `:timeout` and
+  `:failed_to_connect` paths. Every failure removes the sign-in the attempt
+  stored. With the option off, callbacks behave exactly as before,
+  including subclasses that build the auth hash from `raw_info` in their
+  `uid`, `info`, and `extra` blocks.
+
 ### Changed
 
 - **Breaking:** `CallbackError#error_reason` is now only the provider's

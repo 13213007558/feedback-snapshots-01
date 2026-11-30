@@ -25,6 +25,9 @@ module OmniAuth
         def token_options: () -> Array[Symbol | String]
         def auth_token_params: () -> Strategy::Options
         def provider_ignores_state: () -> bool
+        # When true, fetch the profile with #raw_info and publish
+        # omniauth.auth only once it is valid.
+        def strict_callback: () -> bool
         def pkce: () -> bool
         # :code_challenge, a callable that takes the verifier, and
         # :code_challenge_method
@@ -77,6 +80,22 @@ module OmniAuth
 
       # These are protected in Ruby, which RBS has no way to say.
       private
+
+      # Fetches the token, then runs the strict profile validation or
+      # OmniAuth's normal callback.
+      def authenticate: () -> rack_response
+
+      # Builds and publishes the auth hash, then calls the app, matching
+      # OmniAuth's own callback behavior.
+      def normal_callback: () -> rack_response
+
+      # Fetches the profile and publishes the auth hash only once it is
+      # valid, otherwise takes the failure path.
+      def strict_callback: () -> rack_response
+
+      # The profile fetched with the new access token, nil for the base
+      # strategy, which a strict callback subclass overrides.
+      def raw_info: () -> untyped
 
       # Whether no sign-in is stored for the callback's state, unless the
       # provider ignores state.
