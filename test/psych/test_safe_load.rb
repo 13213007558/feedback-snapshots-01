@@ -171,7 +171,103 @@ module Psych
       assert_raise(Psych::SyntaxError) { Psych.safe_load("--- `") }
     end
 
+    def test_type_observer_is_off_by_default
+      assert_equal 42, Psych.safe_load("--- 42\n")
+      assert_equal 42, Psych.safe_load("--- 42\n", type_observer: nil)
+    end
+
+    def test_type_observer_reports_explicit_and_implicit_types
+      decisions = observe_type_decisions do |observer|
+        Psych.safe_load(<<~YAML, permitted_classes: [Date, Symbol], type_observer: observer)
+          ---
+          when: 2024-01-02
+          name: plain string
+          kind: !ruby/symbol foo
+        YAML
+      end
+
+      date = decisions.find { |d| d.type_code == 'Date' }
+      symbol = decisions.find { |d| d.type_code == 'Symbol' }
+
+      refute_nil date
+      refute date.explicit?
+      assert date.accepted?
+      assert_equal :implicit_scalar, date.reason
+
+      refute_nil symbol
+      assert symbol.explicit?
+      assert symbol.accepted?
+      assert_equal :explicit_tag, symbol.reason
+
+      strings = decisions.select { |d| d.type_code == 'String' }
+      refute_empty strings
+      assert(strings.all? { |d| !d.explicit? && d.accepted? })
+    end
+
+    def test_type_observer_matches_actual_ruby_types
+      yaml = <<~YAML
+        ---
+        when: 2024-01-02
+        name: plain string
+        kind: !ruby/symbol foo
+      YAML
+
+      result = nil
+      decisions = observe_type_decisions do |observer|
+        result = Psych.safe_load(yaml, permitted_classes: [Date, Symbol], type_observer: observer)
+      end
+
+      by_type = decisions.group_by(&:type_code)
+      assert_equal Date, result['when'].class
+      assert by_type.key?('Date')
+      assert_equal String, result['name'].class
+      assert by_type.key?('String')
+      assert_equal Symbol, result['kind'].class
+      assert by_type.key?('Symbol')
+    end
+
+    def test_type_observer_reports_rejection_once_without_payload
+      decisions = observe_type_decisions do |observer|
+        assert_raise(Psych::DisallowedClass) do
+          Psych.safe_load("--- !ruby/object:Object {}\n", type_observer: observer)
+        end
+      end
+
+      rejected = decisions.select { |d| !d.accepted? }
+      assert_equal 1, rejected.length
+      assert_equal 'Object', rejected.first.type_code
+      assert rejected.first.explicit?
+      assert_equal :disallowed_class, rejected.first.reason
+
+      decisions.each do |decision|
+        refute_includes decision.to_h.values, '!ruby/object:Object {}'
+        refute_includes decision.inspect, '!ruby/object:Object {}'
+      end
+    end
+
+    def test_type_observer_ignores_observability_errors
+      result = Psych.safe_load("--- 42\n", type_observer: ->(_decision) { raise 'observer failed' })
+      assert_equal 42, result
+    end
+
+    def test_type_observer_does_not_report_internal_range_scalars
+      decisions = observe_type_decisions do |observer|
+        result = Psych.safe_load("--- !ruby/range '1..3'\n", permitted_classes: [Range], type_observer: observer)
+        assert_equal 1..3, result
+      end
+
+      assert_equal 1, decisions.length
+      assert_equal 'Range', decisions.first.type_code
+      assert decisions.first.explicit?
+    end
+
     private
+
+    def observe_type_decisions
+      decisions = []
+      yield ->(decision) { decisions << decision }
+      decisions
+    end
 
     def cycle object, permitted_classes: []
       Psych.safe_load(Psych.dump(object), permitted_classes: permitted_classes)

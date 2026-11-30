@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 require_relative '../scalar_scanner'
 require_relative '../class_loader'
+require_relative '../type_decision'
 require_relative '../exception'
 
 unless defined?(Regexp::NOENCODING)
@@ -16,15 +17,15 @@ module Psych
         DATA_INITIALIZE = Data.instance_method(:initialize)
       end
 
-      def self.create(symbolize_names: false, freeze: false, strict_integer: false, parse_symbols: true)
+      def self.create(symbolize_names: false, freeze: false, strict_integer: false, parse_symbols: true, type_observer: nil)
         class_loader = ClassLoader.new
         scanner      = ScalarScanner.new class_loader, strict_integer: strict_integer, parse_symbols: parse_symbols
-        new(scanner, class_loader, symbolize_names: symbolize_names, freeze: freeze)
+        new(scanner, class_loader, symbolize_names: symbolize_names, freeze: freeze, type_observer: type_observer)
       end
 
       attr_reader :class_loader
 
-      def initialize ss, class_loader, symbolize_names: false, freeze: false
+      def initialize ss, class_loader, symbolize_names: false, freeze: false, type_observer: nil
         super()
         @st = {}
         @ss = ss
@@ -33,6 +34,8 @@ module Psych
         @class_loader = class_loader
         @symbolize_names = symbolize_names
         @freeze = freeze
+        @type_observer = type_observer
+        @observed_rejections = {}.compare_by_identity
       end
 
       def accept target
@@ -49,7 +52,11 @@ module Psych
         end
 
         result = deduplicate(result).freeze if @freeze
+        observe_type(target, result) if @type_observer
         result
+      rescue DisallowedClass => e
+        observe_rejection(target, e)
+        raise
       end
 
       def deserialize o
@@ -118,7 +125,7 @@ module Psych
         when "!ruby/range"
           klass = class_loader.range
           args = o.value.split(/([.]{2,3})/, 2).map { |s|
-            accept Nodes::Scalar.new(s)
+            accept_internal Nodes::Scalar.new(s)
           }
           args.push(args.delete_at(1) == '...')
           klass.new(*args)
@@ -359,6 +366,50 @@ module Psych
       end
 
       private
+
+      # Convert a node that Psych created itself while deserializing another
+      # node (for example the endpoints of a scalar-form Range).  Its value is
+      # not a distinct value in the document, so it is not reported.
+      def accept_internal node
+        previous = @type_observer
+        @type_observer = nil
+        accept node
+      ensure
+        @type_observer = previous
+      end
+
+      def observe_type node, result
+        explicit = !node.tag.nil?
+        return unless explicit || node.is_a?(Nodes::Scalar)
+
+        @type_observer.call TypeDecision.new(
+          type_code: result.class.name || result.class.inspect,
+          explicit: explicit,
+          accepted: true,
+          reason: explicit ? :explicit_tag : implicit_reason(node)
+        )
+      rescue StandardError
+        # Observability must never change load behavior.
+      end
+
+      def observe_rejection node, error
+        return if @observed_rejections.key?(error)
+        return unless error.action == 'load'
+
+        @observed_rejections[error] = true
+        @type_observer.call TypeDecision.new(
+          type_code: error.klass_name,
+          explicit: !node.tag.nil?,
+          accepted: false,
+          reason: :disallowed_class
+        )
+      rescue StandardError
+        # Observability must never change load behavior.
+      end
+
+      def implicit_reason node
+        node.quoted ? :quoted_scalar : :implicit_scalar
+      end
 
       def register node, object
         @st[node.anchor] = object if node.anchor

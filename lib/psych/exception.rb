@@ -21,7 +21,15 @@ module Psych
   end
 
   class DisallowedClass < Exception
+    # The operation that was attempted, such as +"load"+ or +"dump"+.
+    attr_reader :action
+
+    # The name of the class that was not permitted.
+    attr_reader :klass_name
+
     def initialize action, klass_name
+      @action = action
+      @klass_name = klass_name
       super "Tried to #{action} unspecified class: #{klass_name}"
     end
   end
