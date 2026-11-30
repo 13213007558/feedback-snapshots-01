@@ -20,6 +20,17 @@ module DatabaseCleaner
           super("ENV['DATABASE_URL'] is set to a URL that is not on the allowlist. Please refer to https://github.com/DatabaseCleaner/database_cleaner#safeguards")
         end
       end
+
+      class WrongEnvironment < Error
+        def initialize(identity, identities)
+          list = identities.map { |entry| "  - #{entry}" }.join("\n")
+          super(
+            "Refusing to clean: #{identity} is not in the '#{DatabaseCleaner.target_environment}' environment. " \
+            "Every registered connection was inspected before cleaning:\n#{list}\n" \
+            "Please refer to https://github.com/DatabaseCleaner/database_cleaner#safeguards"
+          )
+        end
+      end
     end
 
     class AllowedUrl
@@ -92,14 +103,50 @@ module DatabaseCleaner
         end
     end
 
+    # Collects the identity of every registered connection (explicit and
+    # default strategies alike) and refuses to clean if any of them does not
+    # point at the target environment. Identity extraction is delegated to the
+    # adapter via Strategy#database_identity, so the whole batch is verified
+    # before any cleaning begins.
+    class DatabaseEnvironment
+      def initialize(cleaners = [])
+        @cleaners = cleaners
+      end
+
+      def run
+        identities = collect_identities
+        invalid = identities.detect { |identity| identity.environment != DatabaseCleaner.target_environment }
+        raise Error::WrongEnvironment.new(invalid, identities) if invalid
+      end
+
+      private
+
+        def collect_identities
+          @cleaners.filter_map do |cleaner|
+            next unless cleaner.respond_to?(:strategy)
+
+            strategy = cleaner.strategy
+            strategy.database_identity if strategy.respond_to?(:database_identity)
+          end
+        end
+    end
+
     CHECKS = [
       RemoteDatabaseUrl,
       Production,
-      AllowedUrl
+      AllowedUrl,
+      DatabaseEnvironment
     ]
 
+    def initialize(cleaners = [])
+      @cleaners = cleaners
+    end
+
     def run
-      CHECKS.each { |const| const.new.run }
+      CHECKS.each do |const|
+        check = const.instance_method(:initialize).arity == 0 ? const.new : const.new(@cleaners)
+        check.run
+      end
     end
   end
 end

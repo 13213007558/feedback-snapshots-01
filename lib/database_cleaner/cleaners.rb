@@ -38,28 +38,32 @@ module DatabaseCleaner
     end
 
     def start
-      Safeguard.new.run
+      safeguard
       values.each { |cleaner| cleaner.start }
     end
 
     def clean
-      Safeguard.new.run
+      safeguard
       values.each { |cleaner| cleaner.clean }
     end
 
     def cleaning(&inner_block)
-      Safeguard.new.run
+      safeguard
       values.inject(inner_block) do |curr_block, cleaner|
         proc { cleaner.cleaning(&curr_block) }
       end.call
     end
 
     def clean_with(*args)
-      Safeguard.new.run
+      safeguard
       values.each { |cleaner| cleaner.clean_with(*args) }
     end
 
     private
+
+      def safeguard
+        Safeguard.new(values).run
+      end
 
     def add_cleaner(orm, **opts)
       self[[orm, opts]] = Cleaner.new(orm, **opts)
