@@ -25,6 +25,53 @@ module Dry
       #   @api private
       option :macros, default: proc { EMPTY_ARRAY.dup }
 
+      # @!attribute [r] name
+      #   @return [Symbol, nil] Optional identifier used in execution records
+      #   @api public
+      option :name, optional: true
+
+      # @!attribute [r] stages
+      #   @return [Array<Symbol>] Stages during which the rule runs. Empty means
+      #     the rule runs in every stage.
+      #   @api public
+      option :stages, default: proc { EMPTY_ARRAY.dup }
+
+      # @!attribute [r] root_keys
+      #   @return [Array] Original dependency keys, kept by {#each} rules whose
+      #     working +keys+ are rewritten to per-item paths
+      #   @api private
+      option :root_keys, default: proc { keys }
+
+      # Restrict the rule to one or more contract stages
+      #
+      # @example
+      #   rule(:email).stage(:sign_up) do
+      #     key.failure("must be unique") unless unique?
+      #   end
+      #
+      # @param [Array<Symbol>] names
+      #
+      # @return [Rule]
+      #
+      # @api public
+      def stage(*names)
+        @stages = names.flatten
+        self
+      end
+
+      # Return whether the rule is applicable to the given stage
+      #
+      # Rules without an explicit stage apply to every stage.
+      #
+      # @param [Symbol, nil] current_stage
+      #
+      # @return [Boolean]
+      #
+      # @api private
+      def applies_to_stage?(current_stage)
+        stages.empty? || stages.include?(current_stage)
+      end
+
       # Evaluate the rule within the provided context
       #
       # @param [Contract] contract
@@ -78,6 +125,7 @@ module Dry
       def each(*macros, &block)
         root = keys[0]
         macros = parse_macros(*macros)
+        @root_keys = keys.dup
         @keys = []
 
         @block = proc do

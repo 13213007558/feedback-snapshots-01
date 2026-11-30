@@ -83,32 +83,40 @@ module Dry
       # Apply the contract to an input
       #
       # @param [Hash] input The input to validate
-      # @param [Hash] context Initial context for rules
+      # @param [Hash] context Initial context for rules. Pass +stage: name+
+      #   here to select a contract stage; rules registered for other stages
+      #   are skipped and recorded accordingly. The +:stage+ key is consumed
+      #   by the contract and never exposed to rule blocks.
       #
       # @return [Result]
       #
       # @api public
       # rubocop: disable Metrics/AbcSize
+      # rubocop: disable Metrics/MethodLength
       def call(input, context = EMPTY_HASH)
         validate_input_type(input)
 
+        stage = context[:stage]
+        rule_context = context.except(:stage)
+
         context_map = ::Concurrent::Map.new.tap do |map|
           default_context.each { |key, value| map[key] = value }
-          context.each { |key, value| map[key] = value }
+          rule_context.each { |key, value| map[key] = value }
         end
 
-        Result.new(schema.(input), context_map) do |result|
+        schema_result = schema.(input)
+        execution_log = []
+
+        result = Result.new(schema_result, context_map, rule_executions: execution_log) do |built|
           rules.each do |rule|
-            next if rule.keys.any? { |key| error?(result, key) }
-
-            rule_result = rule.(self, result)
-
-            rule_result.failures.each do |failure|
-              result.add_error(message_resolver.(**failure))
-            end
+            execution_log << apply_rule(rule, built, stage)
           end
         end
+        execution_log.freeze
+
+        result
       end
+      # rubocop: enable Metrics/MethodLength
       # rubocop: enable Metrics/AbcSize
 
       # Return a nice string representation
@@ -121,6 +129,45 @@ module Dry
       end
 
       private
+
+      # Run a single rule, or record why it was skipped, and return the record
+      #
+      # @return [ExecutionRecord]
+      #
+      # @api private
+      # rubocop: disable Metrics/AbcSize
+      def apply_rule(rule, result, stage)
+        base_record = {
+          name: rule.name, keys: rule.root_keys, stages: rule.stages.dup, stage: stage
+        }
+
+        unless rule.applies_to_stage?(stage)
+          return ExecutionRecord.new(**base_record, outcome: :skipped_for_stage)
+        end
+
+        # `each` rules carry an empty working key set and decide per-item whether
+        # a schema error skips the block, so only gate the other rules here.
+        if !rule.keys.empty? && rule.keys.any? { |key| error?(result, key) }
+          return ExecutionRecord.new(**base_record, outcome: :skipped_for_dependency)
+        end
+
+        errors_before = result.errors.to_a.size
+
+        begin
+          rule_result = rule.(self, result)
+        rescue ::StandardError => exception
+          return ExecutionRecord.new(**base_record, outcome: :error, exception: exception)
+        end
+
+        rule_result.failures.each do |failure|
+          result.add_error(message_resolver.(**failure))
+        end
+
+        error_paths = result.errors.to_a[errors_before..].map(&:path)
+
+        ExecutionRecord.new(**base_record, outcome: :executed, error_paths: error_paths)
+      end
+      # rubocop: enable Metrics/AbcSize
 
       # @api private
       def error?(result, spec)

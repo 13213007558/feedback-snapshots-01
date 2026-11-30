@@ -90,13 +90,27 @@ module Dry
         #     failure('please provide a valid street address') if valid_street?(values[:street])
         #   end
         #
+        # @example naming a rule and restricting it to a stage
+        #   rule(:email, name: :unique_email, stage: :sign_up) do
+        #     key.failure('is already taken') unless unique?(values[:email])
+        #   end
+        #
         # @return [Rule]
         #
         # @api public
-        def rule(*keys, &block)
+        def rule(*keys, **options, &block)
+          name = options.delete(:name)
+          stage = options.delete(:stage)
+
+          keys << options unless options.empty?
+
           ensure_valid_keys(*keys) if __schema__
 
-          Rule.new(keys: keys, block: block).tap do |rule|
+          rule_options = {keys: keys, block: block}
+          rule_options[:name] = name if name
+          rule_options[:stages] = Array(stage) if stage
+
+          Rule.new(**rule_options).tap do |rule|
             rules << rule
           end
         end

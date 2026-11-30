@@ -30,6 +30,13 @@ module Dry
       # @api public
       attr_reader :context
 
+      # Per-rule execution records produced during the owning contract call
+      #
+      # @return [Array<ExecutionRecord>]
+      #
+      # @api public
+      attr_reader :rule_executions
+
       # Result from contract's schema
       #
       # @return [Dry::Schema::Result]
@@ -52,6 +59,7 @@ module Dry
         @context = context
         @options = options
         @errors = initialize_errors
+        @rule_executions = options.fetch(:rule_executions, EMPTY_ARRAY)
       end
 
       # Return values wrapper with the input processed by schema
