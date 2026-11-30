@@ -1,5 +1,17 @@
 # News
 
+## Unreleased
+
+### Improvement
+
+  * Added `REXML::XPath.explain` for a sanitized match report.
+    * Public locations are classified by the namespace that each matched
+      node actually resolved to, not by the prefix written in the query.
+    * Matches that cannot be disclosed are counted without their locations.
+    * A failed query reports its phase and exception class only; the query,
+      variables, exception message, node text and debug output are not
+      included.
+
 ## 3.4.4 - 2025-09-10 {#version-3-4-4}
 
 ### Improvement

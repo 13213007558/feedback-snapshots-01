@@ -58,8 +58,11 @@ module REXML
 
     DEBUG = (ENV["REXML_XPATH_PARSER_DEBUG"] == "true")
 
-    def initialize(strict: false)
-      @debug = DEBUG
+    # +debug+ controls the parser trace.  It defaults to the
+    # REXML_XPATH_PARSER_DEBUG environment setting; XPath.explain passes
+    # +false+ explicitly so that a report is never built from debug output.
+    def initialize(strict: false, debug: DEBUG)
+      @debug = debug
       @parser = REXML::Parsers::XPathParser.new
       @namespaces = nil
       @variables = {}
