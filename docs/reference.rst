@@ -317,6 +317,99 @@ Functions
    Recursively generate a list of distributions from *dists* that are required by
    *dist*.
 
+Uninstallation planning
+^^^^^^^^^^^^^^^^^^^^^^^
+
+.. class:: UninstallPlan
+
+   A reviewable plan for removing the files listed in an installed
+   distribution's ``RECORD``. A plan records, for every entry, whether the
+   target distribution still owns it alone and what the file content looked
+   like when the plan was made. Shared paths are compared after normalising
+   absolute and relative spellings to the same location.
+
+   .. method:: approve()
+
+      Confirm the plan before anything is removed. Live ownership is checked
+      again, so a path which gained another owner after planning is retained
+      and the reason is recorded. Content is not re-baselined: a file changed
+      after planning remains protected and is skipped during execution.
+
+   .. method:: execute(stop_after=None)
+
+      Remove the approved entries. Before each removal, ownership and content
+      are checked again against the plan. If *stop_after* is given, execution
+      stops after that many actual deletions so a later call can resume.
+
+      :returns: An :class:`UninstallResult` with the paths removed by this
+                pass, the paths skipped with reasons, whether execution
+                stopped early, the count for this pass and the total number
+                of deletions recorded in the journal.
+
+   .. method:: review()
+
+      Return current evidence without changing anything: per-path owners,
+      whether the file still exists and its read-back size and digest,
+      the reason anything was retained, the paths still pending and the
+      number of deletions recorded in the journal.
+
+   .. method:: load(journal_path)
+
+      Class method that rebuilds a plan from its journal, so a completed or
+      interrupted removal can be reviewed and resumed in a later process.
+
+   .. attribute:: items
+
+      The planned entries. Each is an :class:`UninstallItem` with ``path``,
+      ``status`` (``'delete'`` or ``'keep'``), ``reason``, the plan-time
+      ``digest``, the current ``owners_at_plan`` and whether it was
+      ``removed``.
+
+   .. attribute:: journal_path
+
+      Where the plan, approvals, skips and removals are recorded. By default
+      this is a file under ``.distlib-uninstall`` next to the distribution.
+
+.. class:: UninstallResult
+
+   .. attribute:: removed
+
+      Paths actually deleted by this execution pass.
+
+   .. attribute:: skipped
+
+      ``(path, reason)`` pairs for entries retained by this pass or already
+      kept by the plan.
+
+   .. attribute:: failed
+
+      ``(path, reason)`` pairs for removals which raised an error.
+
+   .. attribute:: stopped
+
+      Whether execution stopped because ``stop_after`` was reached.
+
+   .. attribute:: deleted_count
+
+      Number of actual deletions made by this pass.
+
+   .. attribute:: total_deleted
+
+      Number of deletions recorded in the journal across all passes.
+
+   .. attribute:: pending
+
+      Entries still marked for deletion and not yet removed.
+
+.. function:: make_uninstall_plan(dist, dists=None, journal_path=None, scan_paths=None)
+
+   Build an :class:`UninstallPlan` for *dist*. *dists* supplies the other
+   distributions inspected for shared ownership; it can be a callable which
+   is re-evaluated at approval and execution so declarations added later are
+   seen. If omitted, *scan_paths* (or the directory containing *dist*) is
+   scanned with :class:`DistributionPath`. *journal_path* overrides where
+   progress is recorded.
+
 
 The ``distlib.resources`` package
 ---------------------------------

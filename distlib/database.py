@@ -10,10 +10,12 @@ from __future__ import unicode_literals
 import base64
 import contextlib
 import hashlib
+import json
 import logging
 import os
 import posixpath
 import sys
+import time
 import zipimport
 
 from . import DistlibException, resources
@@ -24,7 +26,8 @@ from .util import (parse_requirement, cached_property, parse_name_and_version, r
                    CSVWriter)
 
 __all__ = [
-    'Distribution', 'BaseInstalledDistribution', 'InstalledDistribution', 'EggInfoDistribution', 'DistributionPath'
+    'Distribution', 'BaseInstalledDistribution', 'InstalledDistribution', 'EggInfoDistribution', 'DistributionPath',
+    'UninstallItem', 'UninstallPlan', 'UninstallResult', 'make_uninstall_plan'
 ]
 
 logger = logging.getLogger(__name__)
@@ -1326,3 +1329,590 @@ def make_dist(name, version, **kwargs):
     md.version = version
     md.summary = summary or 'Placeholder for summary'
     return Distribution(md)
+
+
+#
+# Uninstallation planning. A plan is generated from the target distribution's
+# RECORD, capturing which files are still exclusive to it and what their
+# content looked like at plan time. Approval checks live ownership again, and
+# execution checks both ownership and content again before deleting anything.
+# Every decision is appended to a journal so an interrupted run can be
+# reviewed and resumed.
+#
+
+
+UNINSTALL_JOURNAL_VERSION = 1
+
+
+def _norm_abs(path, base):
+    """
+    Turn a RECORD path into a normalised absolute path. Paths are relative to
+    the parent directory of the ``.dist-info`` directory unless absolute.
+    """
+    if not os.path.isabs(path):
+        path = os.path.join(base, path)
+    return os.path.normpath(os.path.abspath(path))
+
+
+def _path_key(path):
+    return os.path.normcase(path)
+
+
+def _inside(path, base):
+    base = os.path.normcase(os.path.abspath(base))
+    path = os.path.normcase(os.path.abspath(path))
+    if path == base:
+        return True
+    if not base.endswith(os.sep):
+        base += os.sep
+    return path.startswith(base)
+
+
+def _dist_info(dist):
+    return {'name': dist.name, 'version': dist.version, 'path': dist.path}
+
+
+def _hash_record(data, checksum):
+    """
+    Return the digest of *data* formatted the way it appears in RECORD, or
+    ``None`` if the recorded algorithm isn't available.
+    """
+    if checksum and '=' in checksum:
+        algo, expected = checksum.split('=', 1)
+        prefixed = True
+    elif checksum:
+        algo, expected = 'md5', checksum
+        prefixed = False
+    else:
+        return None
+    try:
+        hasher = getattr(hashlib, algo)
+    except AttributeError:
+        return None
+    digest = base64.urlsafe_b64encode(hasher(data).digest()).rstrip(b'=').decode('ascii')
+    return '%s=%s' % (algo, digest) if prefixed else digest
+
+
+def _snapshot(path, checksum='', size=''):
+    """
+    Read a path once and return the evidence used for decisions: existence,
+    size, the digest formatted like RECORD's checksum and whether the content
+    still matches what RECORD says.
+    """
+    result = {
+        'exists': False,
+        'is_dir': False,
+        'is_link': False,
+        'size': None,
+        'digest': None,
+        'matches_record': None,
+    }
+    if not os.path.lexists(path):
+        return result
+    result['exists'] = True
+    result['is_link'] = os.path.islink(path)
+    if os.path.isdir(path) and not result['is_link']:
+        result['is_dir'] = True
+        return result
+    if not os.path.isfile(path):
+        return result
+    try:
+        with open(path, 'rb') as f:
+            data = f.read()
+    except (IOError, OSError):
+        return result
+    result['size'] = len(data)
+    result['digest'] = _hash_record(data, 'sha256=')
+    actual_size = str(len(data))
+    matches = True
+    if size not in (None, ''):
+        matches = actual_size == str(size)
+    if matches and checksum:
+        computed = _hash_record(data, checksum)
+        if computed is None:
+            matches = None
+        else:
+            matches = computed == checksum
+    result['matches_record'] = matches
+    return result
+
+
+def _scan_distributions(paths):
+    """
+    Return a live list of the distributions found on *paths*.
+    """
+    path = DistributionPath(paths, include_egg=True)
+    return list(path.get_distributions())
+
+
+def _collect_owners(dists, exclude_path):
+    """
+    Map normalised file paths to the distributions which list them in their
+    own RECORD. Paths are normalised so absolute and relative spellings of the
+    same location are treated as one.
+    """
+    owners = {}
+    exclude = _path_key(exclude_path)
+    for dist in dists:
+        if _path_key(dist.path) == exclude:
+            continue
+        try:
+            records = list(dist.list_installed_files())
+        except Exception:
+            logger.warning('Unable to read installed files for %s', dist, exc_info=True)
+            continue
+        base = os.path.dirname(dist.path)
+        info = _dist_info(dist)
+        for record in records:
+            path = record[0]
+            if not path:
+                continue
+            try:
+                actual = _norm_abs(path, base)
+            except (TypeError, ValueError):
+                continue
+            owners.setdefault(_path_key(actual), []).append(info)
+    return owners
+
+
+def _unique_owners(owners):
+    result = []
+    seen = set()
+    for owner in owners:
+        key = (owner['name'], owner['version'], owner['path'])
+        if key not in seen:
+            seen.add(key)
+            result.append(owner)
+    return result
+
+
+class UninstallItem(object):
+    """
+    One RECORD entry considered by an uninstall plan.
+    """
+
+    def __init__(self, path, record_path, checksum, size, base):
+        self.path = path
+        self.record_path = record_path
+        self.checksum = checksum
+        self.size = size
+        self.base = base
+        self.status = 'delete'
+        self.reason = ''
+        self.digest = None
+        self.file_size = None
+        self.matches_record = None
+        self.owners_at_plan = []
+        self.removed = False
+        self.skip_reason = ''
+
+    def __repr__(self):
+        return '<UninstallItem %r %s%s>' % (self.path, self.status, (' (%s)' % self.reason) if self.reason else '')
+
+    def to_dict(self):
+        return {
+            'path': self.path,
+            'record_path': self.record_path,
+            'checksum': self.checksum,
+            'size': self.size,
+            'status': self.status,
+            'reason': self.reason,
+            'digest': self.digest,
+            'file_size': self.file_size,
+            'matches_record': self.matches_record,
+            'owners_at_plan': self.owners_at_plan,
+            'removed': self.removed,
+            'skip_reason': self.skip_reason,
+        }
+
+    @classmethod
+    def from_dict(cls, d, base):
+        item = cls(d['path'], d.get('record_path'), d.get('checksum'), d.get('size'), base)
+        for name in ('status', 'reason', 'digest', 'file_size', 'matches_record', 'owners_at_plan', 'removed',
+                     'skip_reason'):
+            if name in d:
+                setattr(item, name, d[name])
+        return item
+
+
+class UninstallResult(object):
+    """
+    The outcome of one execution pass. ``deleted_count`` counts actual
+    deletions made by this pass; ``total_deleted`` counts everything recorded
+    as removed in the journal, including earlier interrupted passes.
+    """
+
+    def __init__(self, plan):
+        self.plan = plan
+        self.removed = []
+        self.skipped = []
+        self.failed = []
+        self.stopped = False
+        self.stop_reason = ''
+        self.deleted_count = 0
+        self.total_deleted = 0
+        self.pending = []
+
+    def __repr__(self):
+        return '<UninstallResult deleted=%d total=%d stopped=%r pending=%d>' % (
+            self.deleted_count, self.total_deleted, self.stopped, len(self.pending))
+
+
+class UninstallPlan(object):
+    """
+    A reviewable plan for removing the files of an installed distribution.
+    """
+
+    def __init__(self, dist, dists=None, journal_path=None, scan_paths=None):
+        self.dist = dist
+        self.base = os.path.dirname(dist.path)
+        if scan_paths is None:
+            scan_paths = [self.base]
+        self.scan_paths = list(scan_paths)
+        self.dists = dists
+        self.items = []
+        self.approved = False
+        self.approved_at = None
+        self.deleted_count = 0
+        self.journal_path = journal_path or self._default_journal_path()
+        self._build()
+
+    def _current_dists(self):
+        if callable(self.dists):
+            return self.dists()
+        if self.dists is not None:
+            return self.dists
+        return _scan_distributions(self.scan_paths)
+
+    def _default_journal_path(self):
+        directory = os.path.join(self.base, '.distlib-uninstall')
+        name = '%s-%s.jsonl' % (self.dist.name, self.dist.version)
+        return os.path.join(directory, name.replace(os.sep, '_'))
+
+    def _build(self):
+        owners = _collect_owners(self._current_dists(), self.dist.path)
+        record_path = os.path.normpath(os.path.join(self.dist.path, 'RECORD'))
+        if not os.path.isfile(record_path):
+            raise DistlibException('%s has no RECORD file' % self.dist)
+        seen = set()
+        for record in self.dist.list_installed_files():
+            path, checksum, size = record[0], record[1], record[2]
+            if not path:
+                continue
+            actual = _norm_abs(path, self.base)
+            key = _path_key(actual)
+            if key in seen:
+                continue
+            seen.add(key)
+            item = UninstallItem(actual, path, checksum, size, self.base)
+            snapshot = _snapshot(actual, checksum, size)
+            item.owners_at_plan = _unique_owners(owners.get(key, []))
+            item.digest = snapshot['digest']
+            item.file_size = snapshot['size']
+            item.matches_record = snapshot['matches_record']
+            if not _inside(actual, self.base) and not os.path.isabs(path):
+                item.status = 'keep'
+                item.reason = 'outside-base'
+            elif not snapshot['exists']:
+                item.status = 'keep'
+                item.reason = 'missing'
+            elif snapshot['is_dir']:
+                item.status = 'keep'
+                item.reason = 'directory'
+            elif item.owners_at_plan:
+                item.status = 'keep'
+                item.reason = 'shared'
+            elif snapshot['matches_record'] is False:
+                item.status = 'keep'
+                item.reason = 'changed'
+            elif not snapshot['is_link'] and snapshot['digest'] is None:
+                item.status = 'keep'
+                item.reason = 'unreadable'
+            self.items.append(item)
+        self.items.sort(key=lambda i: self._sort_key(i, record_path))
+        self._write_journal({'type': 'plan', 'version': UNINSTALL_JOURNAL_VERSION, 'dist': _dist_info(self.dist),
+                             'scan_paths': self.scan_paths, 'items': [i.to_dict() for i in self.items]}, mode='w')
+
+    @staticmethod
+    def _sort_key(item, record_path):
+        in_distinfo = _inside(item.path, os.path.dirname(record_path))
+        return (1 if in_distinfo else 0, 1 if _path_key(item.path) == _path_key(record_path) else 0, item.path)
+
+    def _write_journal(self, event, mode='a'):
+        directory = os.path.dirname(self.journal_path)
+        if directory and not os.path.isdir(directory):
+            os.makedirs(directory)
+        with text_open(self.journal_path, mode, encoding='utf-8') as f:
+            f.write(json.dumps(event, sort_keys=True) + '\n')
+            f.flush()
+
+    def _recheck(self, item, owners):
+        """
+        Return a skip reason if *item* must not be removed now, else ``None``.
+        The baseline is the plan-time content digest; later edits, including
+        a rewrite at approval time, are retained rather than blessed.
+        """
+        current = owners.get(_path_key(item.path), [])
+        if current:
+            names = ', '.join(sorted('%s %s' % (o['name'], o['version']) for o in _unique_owners(current)))
+            return 'shared (%s)' % names
+        snapshot = _snapshot(item.path, item.checksum, item.size)
+        if not snapshot['exists']:
+            return 'missing'
+        if snapshot['is_dir']:
+            return 'directory'
+        if item.digest is None:
+            return 'unverified'
+        if snapshot['digest'] != item.digest:
+            return 'changed-after-plan'
+        return None
+
+    def approve(self):
+        """
+        Confirm the plan. Live ownership is refreshed first, so paths which
+        gained another owner after planning are retained with the reason
+        recorded. Content is deliberately not re-baselined: files modified
+        after the plan was made remain protected by the plan-time digest.
+        """
+        if self.approved:
+            raise DistlibException('uninstall plan has already been approved')
+        owners = _collect_owners(self._current_dists(), self.dist.path)
+        for item in self.items:
+            if item.status != 'delete':
+                continue
+            current = _unique_owners(owners.get(_path_key(item.path), []))
+            if current:
+                item.status = 'keep'
+                item.reason = 'shared-after-plan'
+                item.skip_reason = 'shared (%s)' % ', '.join(
+                    sorted('%s %s' % (o['name'], o['version']) for o in current))
+                self._write_journal({'type': 'skip', 'path': item.path, 'reason': item.skip_reason})
+        self.approved = True
+        self.approved_at = time.time()
+        self._write_journal({'type': 'approved', 'dist': _dist_info(self.dist),
+                             'items': [i.to_dict() for i in self.items]})
+
+    def execute(self, stop_after=None):
+        """
+        Perform the approved removals.
+
+        :param stop_after: If specified, stop after this many actual deletions
+                           so a run can be resumed later. The journal always
+                           records what has already been done.
+        """
+        if not self.approved:
+            raise DistlibException('uninstall plan must be approved before execution')
+        result = UninstallResult(self)
+        owners = _collect_owners(self._current_dists(), self.dist.path)
+        for item in self.items:
+            if item.removed:
+                continue
+            if item.status != 'delete':
+                result.skipped.append((item.path, item.skip_reason or item.reason or 'kept'))
+                continue
+            reason = self._recheck(item, owners)
+            if reason is not None:
+                item.status = 'keep'
+                item.reason = reason
+                item.skip_reason = reason
+                self._write_journal({'type': 'skip', 'path': item.path, 'reason': reason})
+                result.skipped.append((item.path, reason))
+                continue
+            self._write_journal({'type': 'begin', 'path': item.path, 'digest': item.digest})
+            try:
+                os.remove(item.path)
+            except OSError as e:
+                item.skip_reason = 'remove failed: %s' % e
+                self._write_journal({'type': 'error', 'path': item.path, 'reason': item.skip_reason})
+                result.failed.append((item.path, item.skip_reason))
+                continue
+            item.removed = True
+            self.deleted_count += 1
+            result.deleted_count += 1
+            result.removed.append(item.path)
+            self._write_journal({'type': 'removed', 'path': item.path, 'digest': item.digest})
+            if stop_after is not None and result.deleted_count >= stop_after:
+                result.stopped = True
+                result.stop_reason = 'stop-after-reached'
+                self._write_journal({'type': 'stopped', 'reason': result.stop_reason,
+                                     'deleted': result.deleted_count})
+                break
+        result.pending = [i for i in self.items if i.status == 'delete' and not i.removed]
+        result.total_deleted = self._journal_deleted_count()
+        if not result.stopped and not result.pending:
+            self._remove_empty_dirs()
+        return result
+
+    def _journal_deleted_count(self):
+        count = 0
+        for event in self._read_journal():
+            if event.get('type') == 'removed':
+                count += 1
+        return count
+
+    def _remove_empty_dirs(self):
+        directory = self.dist.path
+        while _inside(directory, self.base) and _path_key(directory) != _path_key(self.base):
+            try:
+                if os.path.isdir(directory) and not os.path.islink(directory):
+                    os.rmdir(directory)
+            except OSError:
+                break
+            directory = os.path.dirname(directory)
+
+    def _read_journal(self):
+        if not os.path.isfile(self.journal_path):
+            return []
+        events = []
+        with text_open(self.journal_path, 'r', encoding='utf-8') as f:
+            for line in f:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    events.append(json.loads(line))
+                except ValueError:
+                    logger.warning('Ignoring malformed uninstall journal line: %r', line)
+        return events
+
+    def review(self):
+        """
+        Return current evidence for every item: current owners, what reading
+        the file back shows, why anything was skipped and how many deletions
+        were actually recorded. This works on a plan loaded from a journal,
+        including after an interrupted run.
+        """
+        owners = _collect_owners(self._current_dists(), self.dist.path)
+        items = []
+        skipped = []
+        pending = []
+        for item in self.items:
+            snapshot = _snapshot(item.path, item.checksum, item.size)
+            entry = item.to_dict()
+            entry['owners'] = _unique_owners(owners.get(_path_key(item.path), []))
+            entry['readback'] = {
+                'exists': snapshot['exists'],
+                'size': snapshot['size'],
+                'digest': snapshot['digest'],
+                'matches_record': snapshot['matches_record'],
+            }
+            entry['skip_reason'] = item.skip_reason or (item.reason if item.status == 'keep' else '')
+            if item.removed and not snapshot['exists']:
+                entry['outcome'] = 'removed'
+            elif item.removed:
+                entry['outcome'] = 'removed-but-reappeared'
+            elif item.status == 'keep':
+                entry['outcome'] = 'kept'
+            elif not snapshot['exists']:
+                entry['outcome'] = 'missing'
+            else:
+                entry['outcome'] = 'pending'
+            items.append(entry)
+            if item.status == 'keep':
+                skipped.append((item.path, entry['skip_reason']))
+            elif not item.removed:
+                pending.append(item.path)
+        return {
+            'dist': _dist_info(self.dist),
+            'approved': self.approved,
+            'journal': self.journal_path,
+            'items': items,
+            'skipped': skipped,
+            'pending': pending,
+            'deleted_count': self._journal_deleted_count(),
+            'deleted_this_plan': self.deleted_count,
+            'missing': [entry['path'] for entry in items if entry['outcome'] == 'missing'],
+        }
+
+    @classmethod
+    def load(cls, journal_path):
+        """
+        Rebuild a plan from its journal so a completed or interrupted removal
+        can be reviewed in a later process.
+        """
+        events = []
+        with text_open(journal_path, 'r', encoding='utf-8') as f:
+            for line in f:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    events.append(json.loads(line))
+                except ValueError:
+                    continue
+        header = None
+        for event in events:
+            if event.get('type') == 'plan':
+                header = event
+                break
+        if header is None:
+            raise DistlibException('no plan header in journal %r' % journal_path)
+        plan = cls.__new__(cls)
+        info = header['dist']
+        plan.dist = _JournalDistribution(info)
+        plan.base = os.path.dirname(info['path'])
+        plan.scan_paths = header.get('scan_paths') or [plan.base]
+        plan.dists = None
+        plan.items = [UninstallItem.from_dict(d, plan.base) for d in header.get('items', [])]
+        plan.approved = False
+        plan.approved_at = None
+        plan.deleted_count = 0
+        plan.journal_path = journal_path
+        for event in events:
+            kind = event.get('type')
+            if kind == 'approved':
+                plan.approved = True
+                by_path = {_path_key(i.path): i for i in plan.items}
+                for d in event.get('items', []):
+                    item = by_path.get(_path_key(d['path']))
+                    if item is not None:
+                        for name in ('status', 'reason', 'digest', 'file_size', 'matches_record'):
+                            if name in d:
+                                setattr(item, name, d[name])
+            elif kind == 'removed':
+                for item in plan.items:
+                    if _path_key(item.path) == _path_key(event.get('path', '')):
+                        item.removed = True
+                        plan.deleted_count += 1
+            elif kind == 'skip':
+                reason = event.get('reason', '')
+                for item in plan.items:
+                    if _path_key(item.path) == _path_key(event.get('path', '')):
+                        item.status = 'keep'
+                        item.reason = reason
+                        item.skip_reason = reason
+            elif kind == 'error':
+                reason = event.get('reason', '')
+                for item in plan.items:
+                    if _path_key(item.path) == _path_key(event.get('path', '')):
+                        item.skip_reason = reason
+        return plan
+
+
+class _JournalDistribution(object):
+    """
+    Minimal stand-in for a distribution when reviewing a journal whose
+    ``.dist-info`` directory may already be gone.
+    """
+
+    def __init__(self, info):
+        self.name = info['name']
+        self.version = info['version']
+        self.path = info['path']
+
+
+def make_uninstall_plan(dist, dists=None, journal_path=None, scan_paths=None):
+    """
+    Build a reviewable uninstall plan for *dist*.
+
+    :param dist: The :class:`InstalledDistribution` to remove.
+    :param dists: Other distributions to inspect for shared ownership. This
+                  can be an iterable or a callable returning the current
+                  distributions; a callable is re-evaluated at approval and
+                  execution so new declarations are seen. If not specified,
+                  the directory containing *dist* is scanned.
+    :param journal_path: Where to record the plan and its progress.
+    :param scan_paths: Paths to scan for ownership when *dists* is not given.
+    :returns: An :class:`UninstallPlan`.
+    """
+    return UninstallPlan(dist, dists=dists, journal_path=journal_path, scan_paths=scan_paths)

@@ -11,6 +11,14 @@ Released: Not yet.
     - Add ``text_open()``, used instead of ``codecs.open()``, which is deprecated
       in Python 3.14.
 
+- database
+
+    - Add uninstall planning through ``make_uninstall_plan()``. Plans record
+      exclusive ownership and content evidence, re-check current ownership on
+      approval, re-check ownership and content before each removal, retain
+      files with a recorded reason, journal every decision, and support review
+      and resumption after an interruption.
+
 - resources
 
     - Skip resource children that no longer exist during iteration.

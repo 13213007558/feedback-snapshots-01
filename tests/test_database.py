@@ -22,8 +22,9 @@ from distlib import DistlibException
 from distlib.compat import text_type, StringIO
 from distlib.metadata import Metadata, METADATA_FILENAME, LEGACY_METADATA_FILENAME
 from distlib.database import (InstalledDistribution, EggInfoDistribution, BaseInstalledDistribution, EXPORTS_FILENAME,
-                              DistributionPath, make_graph, get_required_dists, get_dependent_dists)
-from distlib.util import get_resources_dests, CSVReader, read_exports
+                              DistributionPath, make_graph, get_required_dists, get_dependent_dists,
+                              make_uninstall_plan, UninstallPlan)
+from distlib.util import get_resources_dests, CSVReader, CSVWriter, read_exports
 
 from test_util import GlobTestCaseBase
 from support import LoggingCatcher, requires_zlib, DistlibTestCase
@@ -1026,6 +1027,7 @@ def test_suite():
     suite.addTest(load(TestDistribution))
     suite.addTest(load(TestEggInfoDistribution))
     suite.addTest(load(TestDatabase))
+    suite.addTest(load(UninstallPlanTestCase))
     suite.addTest(load(DataFilesTestCase))
     suite.addTest(load(DepGraphTestCase))
     return suite
@@ -1033,3 +1035,184 @@ def test_suite():
 
 if __name__ == "__main__":  # pragma: no cover
     unittest.main(defaultTest='test_suite')
+
+
+class UninstallPlanTestCase(DistlibTestCase):
+    """
+    Acceptance tests for planning and performing a safe uninstall.
+    """
+
+    def setUp(self):
+        super(UninstallPlanTestCase, self).setUp()
+        self.site = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.site)
+        self.journal = os.path.join(tempfile.mkdtemp(), 'journal.jsonl')
+        self.addCleanup(shutil.rmtree, os.path.dirname(self.journal))
+        self._make_dists()
+
+    def _write(self, path, data):
+        directory = os.path.dirname(path)
+        if not os.path.isdir(directory):
+            os.makedirs(directory)
+        with open(path, 'wb') as f:
+            f.write(data if isinstance(data, bytes) else data.encode('utf-8'))
+        return path
+
+    def _make_dist(self, name, version, files):
+        info = os.path.join(self.site, '%s-%s.dist-info' % (name, version))
+        os.makedirs(info)
+        md = Metadata()
+        md.name = name
+        md.version = version
+        md.summary = 'test'
+        md.write(os.path.join(info, 'pydist.json'))
+        self._write(os.path.join(info, 'METADATA'),
+                    'Metadata-Version: 1.2\nName: %s\nVersion: %s\n' % (name, version))
+        dist = InstalledDistribution(info)
+        entries = []
+        rows = list(files)
+        for metadata_name in ('pydist.json', 'METADATA'):
+            actual = os.path.join(info, metadata_name)
+            rows.append((os.path.join(os.path.basename(info), metadata_name), None))
+        for record_path, data in rows:
+            actual = record_path if os.path.isabs(record_path) else os.path.join(self.site, record_path)
+            if data is not None:
+                self._write(actual, data)
+            with open(actual, 'rb') as f:
+                payload = f.read()
+            checksum = dist.get_hash(payload)
+            entries.append((record_path, checksum, str(len(payload))))
+        with CSVWriter(os.path.join(info, 'RECORD')) as writer:
+            for entry in entries:
+                writer.writerow(entry)
+            writer.writerow((os.path.basename(info) + '/RECORD', '', ''))
+        return dist
+
+    def _make_dists(self):
+        self.shared = 'data/shared.dat'
+        self.exclusive = 'data/exclusive.dat'
+        self.updated = 'data/updated.dat'
+        self.late = 'data/late.dat'
+        self.other_exclusive = 'data/other.dat'
+        # The target records the shared file relatively, while the other
+        # distribution records the same absolute location differently.
+        self.target = self._make_dist('target', '1.0', [
+            (self.exclusive, 'target only'),
+            (self.shared, 'common'),
+            (self.updated, 'archived version'),
+            (self.late, 'claimed later'),
+        ])
+        self.other = self._make_dist('other', '1.0', [
+            (os.path.join(self.site, self.shared), 'common'),
+            (self.other_exclusive, 'other only'),
+        ])
+
+    def _plan(self):
+        return make_uninstall_plan(self.target, journal_path=self.journal, scan_paths=[self.site])
+
+    def _by_path(self, plan):
+        return dict((os.path.basename(i.path), i) for i in plan.items)
+
+    def test_plan_reports_ownership_and_content(self):
+        plan = self._plan()
+        items = self._by_path(plan)
+        # Only the target owns this file.
+        self.assertEqual(items['exclusive.dat'].status, 'delete')
+        # Same absolute location, different RECORD spelling, so shared.
+        self.assertEqual(items['shared.dat'].status, 'keep')
+        self.assertEqual(items['shared.dat'].reason, 'shared')
+        self.assertEqual(items['shared.dat'].owners_at_plan[0]['name'], 'other')
+        # The archived file has not been changed yet.
+        self.assertEqual(items['updated.dat'].status, 'delete')
+        # A shared entry is never executable.
+        plan.approve()
+        result = plan.execute()
+        self.assertTrue(os.path.exists(os.path.join(self.site, self.shared)))
+        self.assertNotIn(os.path.join(self.site, self.shared), result.removed)
+
+    def test_updated_after_archive_is_retained(self):
+        self._write(os.path.join(self.site, self.updated), 'properly updated version')
+        plan = self._plan()
+        item = self._by_path(plan)['updated.dat']
+        self.assertEqual(item.status, 'keep')
+        self.assertEqual(item.reason, 'changed')
+        plan.approve()
+        result = plan.execute()
+        self.assertTrue(os.path.exists(os.path.join(self.site, self.updated)))
+        self.assertIn(os.path.join(self.site, self.updated), [p for p, _ in result.skipped])
+        review = plan.review()
+        entry = dict((os.path.basename(i['path']), i) for i in review['items'])['updated.dat']
+        self.assertEqual(entry['readback']['size'], len(b'properly updated version'))
+        self.assertFalse(entry['readback']['matches_record'])
+        self.assertEqual(entry['skip_reason'], 'changed')
+
+    def test_update_after_approval_is_retained(self):
+        plan = self._plan()
+        plan.approve()
+        self._write(os.path.join(self.site, self.updated), 'rewritten after approval')
+        result = plan.execute()
+        self.assertTrue(os.path.exists(os.path.join(self.site, self.updated)))
+        self.assertIn(os.path.join(self.site, self.updated), [p for p, reason in result.skipped
+                                                              if reason == 'changed-after-plan'])
+        review = plan.review()
+        entry = dict((os.path.basename(i['path']), i) for i in review['items'])['updated.dat']
+        self.assertEqual(entry['skip_reason'], 'changed-after-plan')
+
+    def test_late_shared_declaration_then_interrupted_cleanup(self):
+        plan = self._plan()
+        plan.approve()
+        # After approval, a new distribution declares the same file it had
+        # not claimed when the plan was generated.
+        self._make_dist('late', '1.0', [
+            (os.path.join(self.site, self.late), 'claimed later'),
+        ])
+
+        first = plan.execute(stop_after=1)
+        self.assertTrue(first.stopped)
+        self.assertEqual(first.deleted_count, 1)
+        self.assertEqual(first.removed, [os.path.join(self.site, self.exclusive)])
+        # Five entries were not reached; the late declaration is resolved
+        # when the resumed run re-checks ownership.
+        self.assertEqual(len(first.pending), 5)
+
+        # The interrupted run can be reviewed from the journal alone.
+        loaded = UninstallPlan.load(self.journal)
+        before = loaded.review()
+        self.assertEqual(before['deleted_count'], 1)
+        self.assertEqual(len(before['pending']), 5)
+        by_name = dict((os.path.basename(i['path']), i) for i in before['items'])
+        self.assertEqual(by_name['late.dat']['owners'][0]['name'], 'late')
+        self.assertTrue(by_name['late.dat']['readback']['exists'])
+        self.assertEqual(by_name['exclusive.dat']['outcome'], 'removed')
+
+        resumed = loaded.execute()
+        self.assertFalse(resumed.stopped)
+        self.assertEqual(resumed.deleted_count, 4)
+        self.assertEqual(resumed.total_deleted, 5)
+        reasons = dict((os.path.basename(p), r) for p, r in resumed.skipped)
+        self.assertEqual(reasons['late.dat'], 'shared (late 1.0)')
+        self.assertTrue(os.path.exists(os.path.join(self.site, self.late)))
+        self.assertTrue(os.path.exists(os.path.join(self.site, self.shared)))
+
+        after = loaded.review()
+        self.assertEqual(after['deleted_count'], 5)
+        by_name = dict((os.path.basename(i['path']), i) for i in after['items'])
+        self.assertEqual(by_name['late.dat']['skip_reason'], 'shared (late 1.0)')
+        self.assertEqual(by_name['shared.dat']['skip_reason'], 'shared')
+
+        # Remaining distributions can still be scanned normally.
+        path = DistributionPath([self.site], include_egg=True)
+        names = sorted(d.name for d in path.get_distributions())
+        self.assertEqual(names, ['late', 'other'])
+
+    def test_resume_after_review_skips_changed_file(self):
+        plan = self._plan()
+        plan.approve()
+        first = plan.execute(stop_after=1)
+        self.assertEqual(first.deleted_count, 1)
+        self._write(os.path.join(self.site, self.updated), 'changed between passes')
+        loaded = UninstallPlan.load(self.journal)
+        resumed = loaded.execute()
+        reasons = dict((os.path.basename(p), r) for p, r in resumed.skipped)
+        self.assertEqual(reasons['updated.dat'], 'changed-after-plan')
+        self.assertTrue(os.path.exists(os.path.join(self.site, self.updated)))
