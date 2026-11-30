@@ -56,6 +56,33 @@ class TestConnectionPool < Minitest::Test
     end
   end
 
+  # Observable fake connection that records the generation it was created in
+  # and every close, and can block a held connection at an explicit gate so a
+  # test can synchronize a reload against in-flight (nested) borrows.
+  class FakeConnection
+    attr_reader :generation, :closes
+
+    def initialize(generation)
+      @generation = generation
+      @closes = []
+      @gates = Hash.new { |hash, key| hash[key] = Thread::Queue.new }
+    end
+
+    # Block until the named gate is opened from the test thread.
+    def wait_at(gate)
+      @gates[gate].pop
+    end
+
+    # Release exactly one thread blocked at the named gate.
+    def open_gate(gate)
+      @gates[gate] << true
+    end
+
+    def close
+      @closes << @generation
+    end
+  end
+
   def use_pool(pool, size)
     Array.new(size) {
       Thread.new do
@@ -510,6 +537,140 @@ class TestConnectionPool < Minitest::Test
 
     assert_equal ["inner", "outer", "other"], recorder.calls
     refute_same @inner, pool.checkout
+  end
+
+  def test_nested_borrow_spanning_reload_keeps_old_generation_until_final_checkin
+    pool = ConnectionPool.new(size: 3) {
+      FakeConnection.new(pool&.generation || 0)
+    }
+    closed = []
+    in_flight_seen = nil
+
+    # A separate thread holds an old-generation connection across the reload,
+    # parked at an explicit synchronization gate inside its call.
+    in_flight = Thread.new do
+      pool.with do |conn|
+        in_flight_seen = conn
+        conn.wait_at(:in_flight)
+      end
+    end
+    Thread.pass until in_flight_seen
+
+    outer_seen = nil
+    pool.with do |outer|
+      outer_seen = outer
+      assert_equal 0, outer.generation
+      assert_equal 0, pool.generation
+      refute_same in_flight_seen, outer
+
+      # Re-entrant (nested) borrow on the same thread: the same connection is
+      # handed back without touching the pool, so it spans the reload too.
+      pool.with do |inner|
+        assert_same outer, inner
+        assert_equal 0, inner.generation
+
+        # Reload while outer + inner borrows and the in-flight call are active.
+        pool.reload do |conn|
+          conn.close
+          closed << conn
+        end
+      end
+
+      # Inner checkin only releases one nesting level: the outer borrow still
+      # holds the old connection, so nothing has been closed yet.
+      assert_empty closed
+      still_held = pool.checkout
+      assert_same outer, still_held
+      pool.checkin
+      assert_equal 0, pool.generation_of(outer)
+      assert_equal 1, pool.generation
+
+      # A borrow from another thread (no thread-local re-entry) must come from
+      # the new generation, never the retired one.
+      later = Thread.new do
+        conn = pool.checkout(timeout: 1)
+        pool.checkin
+        conn
+      end.value
+      assert_equal 1, later.generation
+      refute_same outer, later
+      refute_same in_flight_seen, later
+    end
+
+    # Outer (final) checkin of the nested borrow closes that old conn once.
+    assert_equal [outer_seen], closed
+    assert_equal 1, outer_seen.closes.size, "old connection closes exactly once"
+    assert_nil pool.generation_of(outer_seen)
+
+    # The other in-flight call is untouched until it reaches its own cleanup.
+    assert_equal 0, in_flight_seen.closes.size
+    in_flight_seen.open_gate(:in_flight)
+    in_flight.join
+    assert_equal [outer_seen, in_flight_seen], closed
+    assert_equal 1, in_flight_seen.closes.size
+    assert_nil pool.generation_of(in_flight_seen)
+
+    # Every subsequent checkout is served from the new generation.
+    pool.with do |conn|
+      assert_equal 1, conn.generation
+      refute_same outer_seen, conn
+      refute_same in_flight_seen, conn
+    end
+  end
+
+  def test_reload_closes_idle_connections_immediately_and_retired_conn_once
+    pool = ConnectionPool.new(size: 2) {
+      FakeConnection.new(pool&.generation || 0)
+    }
+    closed = []
+    idle_conn = nil
+    busy_conn = nil
+
+    # Two real concurrent holders (the pool's nested borrow is thread-local
+    # re-entrancy, so distinct connections need distinct threads).
+    idle_thread = Thread.new do
+      pool.with do |conn|
+        idle_conn = conn
+        conn.wait_at(:idle)
+      end
+    end
+    busy_thread = Thread.new do
+      pool.with do |conn|
+        busy_conn = conn
+        conn.wait_at(:busy)
+      end
+    end
+    Thread.pass until idle_conn && busy_conn
+    assert_equal [0, 0], [busy_conn.generation, idle_conn.generation]
+
+    # Release the idle holder so its connection is back in the pool, while the
+    # busy holder stays parked across the reload.
+    idle_conn.open_gate(:idle)
+    idle_thread.join
+
+    pool.reload do |conn|
+      conn.close
+      closed << conn
+    end
+
+    # The idle connection is closed during reload; the busy one is merely retired.
+    assert_equal [idle_conn], closed
+    assert_equal 1, idle_conn.closes.size
+    assert_equal 0, busy_conn.generation
+    assert_nil pool.generation_of(idle_conn)
+    assert_equal 0, pool.generation_of(busy_conn)
+    assert_equal 1, pool.generation
+
+    # The retired connection closes exactly once at its normal checkin point.
+    busy_conn.open_gate(:busy)
+    busy_thread.join
+    assert_equal [idle_conn, busy_conn], closed
+    assert_equal 1, busy_conn.closes.size, "retired connection closes exactly once"
+    assert_nil pool.generation_of(busy_conn)
+
+    pool.with do |conn|
+      assert_equal 1, conn.generation
+    end
   end
 
   def test_shutdown_is_executed_for_all_connections

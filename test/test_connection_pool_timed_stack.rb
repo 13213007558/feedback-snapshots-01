@@ -48,9 +48,39 @@ class TestConnectionPoolTimedStack < Minitest::Test
   def test_length_after_shutdown_reload_with_checked_out_conn
     stack = ConnectionPool::TimedStack.new(size: 1) { Object.new }
     conn = stack.pop
-    stack.shutdown(reload: true) {}
+    closed = []
+    stack.shutdown(reload: true) { |c| closed << c }
     assert_equal 0, stack.length
     stack.push(conn)
+    # The retired connection is closed on its final return, never re-stored.
+    assert_equal [conn], closed
+    assert_nil stack.generation_of(conn)
+    # Its slot is released, so a new connection can be created on the next pop.
+    assert_equal 1, stack.length
+  end
+
+  def test_shutdown_reload_retires_checked_out_connection_generation
+    stack = ConnectionPool::TimedStack.new(size: 2) { Object.new }
+    old = stack.pop
+    idle = stack.pop
+    stack.push(idle)
+
+    closed = []
+    stack.shutdown(reload: true) { |conn| closed << conn }
+
+    assert_equal 1, stack.generation
+    assert_equal [idle], closed
+    assert_nil stack.generation_of(idle)
+    assert_equal 0, stack.generation_of(old)
+
+    # New checkouts belong to the new generation and do not reuse the old conn.
+    new_conn = stack.pop
+    assert_equal 1, stack.generation_of(new_conn)
+    refute_equal old, new_conn
+
+    stack.push(old)
+    assert_equal [idle, old], closed
+    assert_nil stack.generation_of(old)
     assert_equal 1, stack.length
   end
 

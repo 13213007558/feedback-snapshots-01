@@ -26,6 +26,15 @@ class ConnectionPool::TimedStack
     @create_block = block
     @created = 0
     @que = []
+    # Maps each live connection's object_id to the generation it was created
+    # in. Keyed by object_id so the pool never calls `hash`/`eql?` on the
+    # connection objects themselves. Connections belonging to a retired
+    # generation are closed on their final checkin instead of being reused.
+    @generations = {}
+    # Close block registered for each retired generation, keyed by generation
+    # id, so connections returned after a reload are still closed correctly.
+    @retirement_blocks = {}
+    @generation = 0
     @max = size
     @mutex = Thread::Mutex.new
     @resource = Thread::ConditionVariable.new
@@ -33,15 +42,43 @@ class ConnectionPool::TimedStack
   end
 
   ##
+  # The generation that newly created connections currently belong to.
+  attr_reader :generation
+
+  ##
+  # Returns the generation the given connection belongs to, or +nil+ if the
+  # connection is no longer tracked by this stack.
+  def generation_of(connection)
+    @mutex.synchronize { @generations[connection.object_id] }
+  end
+
+  ##
   # Returns +obj+ to the stack. Additional kwargs are ignored in TimedStack but may be
   # used by subclasses that extend TimedStack.
+  #
+  # Connections that belong to a generation retired by a reload, or that are
+  # otherwise no longer tracked, are closed through that generation's block
+  # exactly once instead of being offered for reuse.
   def push(obj, **kwargs)
     @mutex.synchronize do
+      connection_generation = generation_for(obj)
       if @shutdown_block
-        @created -= 1 unless @created == 0
+        retire_connection(obj)
         @shutdown_block.call(obj)
-      else
+      elsif connection_generation.nil? || connection_generation == @generation
+        # An object pushed directly (not created through the stack) is adopted
+        # into the current generation without consuming the creation quota, so
+        # a later reload still knows to close it.
+        track_generation(obj) if connection_generation.nil?
         store_connection obj, **kwargs
+      else
+        retire_connection(obj)
+        @retirement_blocks[connection_generation]&.call(obj)
+        # The returning connection was the last reference to its retired
+        # generation, so its close block will never be needed again.
+        unless generation_exists?(connection_generation)
+          @retirement_blocks.delete(connection_generation)
+        end
       end
 
       @resource.broadcast
@@ -89,6 +126,11 @@ class ConnectionPool::TimedStack
   # removing it from the pool. Attempting to checkout a connection after
   # shutdown will raise +ConnectionPool::PoolShuttingDownError+ unless
   # +:reload+ is +true+.
+  #
+  # When +:reload+ is +true+ the current generation is retired and a new
+  # generation begins: idle connections are closed immediately and connections
+  # that are still checked out are closed exactly once when they are finally
+  # returned, while later checkouts create connections in the new generation.
   def shutdown(reload: false, &block)
     raise ArgumentError, "shutdown must receive a block" unless block
 
@@ -97,7 +139,13 @@ class ConnectionPool::TimedStack
       @resource.broadcast
 
       shutdown_connections
-      @shutdown_block = nil if reload
+      if reload
+        # Keep the block only while checked-out connections of this generation
+        # still exist; otherwise every connection was already closed above.
+        @retirement_blocks[@generation] = block if generation_exists?(@generation)
+        @generation += 1
+        @shutdown_block = nil
+      end
     end
   end
 
@@ -139,10 +187,13 @@ class ConnectionPool::TimedStack
   end
 
   ##
-  # Reduce the created count
-  def decrement_created
+  # Removes a connection that is being discarded from the pool's bookkeeping
+  # and releases its slot. Calling this more than once for the same connection,
+  # or for a connection whose generation was already retired, is a no-op so the
+  # connection is only ever accounted for (and closed) once.
+  def retire(connection)
     @mutex.synchronize do
-      @created -= 1 unless @created == 0
+      retire_connection(connection)
       @resource.broadcast
     end
   end
@@ -151,6 +202,30 @@ class ConnectionPool::TimedStack
 
   def current_time
     Process.clock_gettime(Process::CLOCK_MONOTONIC)
+  end
+
+  # Called with the mutex. Drops the connection from the bookkeeping exactly
+  # once so that retired connections are never re-stored or closed twice.
+  def retire_connection(connection)
+    return unless @generations.delete(connection.object_id)
+
+    @created -= 1 unless @created == 0
+  end
+
+  # Called with the mutex.
+  def generation_for(connection)
+    @generations[connection.object_id]
+  end
+
+  # Called with the mutex.
+  def track_generation(connection)
+    @generations[connection.object_id] = @generation
+  end
+
+  # Called with the mutex. True while any live connection belongs to the
+  # given generation.
+  def generation_exists?(generation)
+    @generations.value?(generation)
   end
 
   ##
@@ -185,7 +260,7 @@ class ConnectionPool::TimedStack
   # This method must shut down all connections on the stack.
   def shutdown_connections(**kwargs)
     while (conn = try_fetch_connection(**kwargs))
-      @created -= 1 unless @created == 0
+      retire_connection(conn)
       @shutdown_block.call(conn)
     end
   end
@@ -198,11 +273,11 @@ class ConnectionPool::TimedStack
   def reserve_idle_connection(idle_seconds)
     return unless idle_connections?(idle_seconds)
 
-    @created -= 1 unless @created == 0
-
     # Most active elements are at the tail of the array.
     # Most idle will be at the head so `shift` rather than `pop`.
-    @que.shift.first
+    conn = @que.shift.first
+    retire_connection(conn)
+    conn
   end
 
   ##
@@ -233,6 +308,7 @@ class ConnectionPool::TimedStack
     unless @created == @max
       object = @create_block.call
       @created += 1
+      track_generation(object)
       object
     end
   end

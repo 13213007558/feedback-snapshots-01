@@ -1,5 +1,14 @@
 # connection_pool Changelog
 
+Unreleased
+----------
+
+- `#reload` now tracks connection generations. Connections that are still
+  checked out (including nested re-entrant borrows) when a reload happens keep
+  working until their normal checkin, where they are closed exactly once
+  instead of being returned to and reused from the new generation. New
+  checkouts are always served from the current generation.
+
 3.0.3
 ------
 

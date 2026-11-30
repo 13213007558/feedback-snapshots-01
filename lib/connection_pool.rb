@@ -132,18 +132,20 @@ class ConnectionPool
   def checkin(force: false)
     if ::Thread.current[@key]
       if ::Thread.current[@key_count] == 1 || force
+        conn = ::Thread.current[@key]
+        discard_block = ::Thread.current[@discard_key]
+        ::Thread.current[@discard_key] = nil
+
         begin
-          if ::Thread.current[@discard_key]
+          if discard_block
+            @available.retire(conn)
             begin
-              @available.decrement_created
-              ::Thread.current[@discard_key].call(::Thread.current[@key])
+              discard_block.call(conn)
             rescue
               nil
-            ensure
-              ::Thread.current[@discard_key] = nil
             end
           else
-            @available.push(::Thread.current[@key], **::Thread.current[@key_kwargs])
+            @available.push(conn, **::Thread.current[@key_kwargs])
           end
         ensure
           ::Thread.current[@key] = nil
@@ -170,10 +172,29 @@ class ConnectionPool
 
   ##
   # Reloads the ConnectionPool by passing each connection to +block+ and then
-  # removing it the pool. Subsequent checkouts will create new connections as
-  # needed.
+  # removing it the pool. Subsequent checkouts create new connections in a new
+  # generation.
+  #
+  # Connections that are still checked out when the reload happens, including
+  # nested (re-entrant) checkouts held by the same thread, keep working until
+  # they reach their normal cleanup point. They are closed through +block+
+  # exactly once, at the final checkin, rather than being returned to the pool.
   def reload(&block)
     @available.shutdown(reload: true, &block)
+  end
+
+  ##
+  # The generation that connections created by the pool currently belong to.
+  # Every reload starts a new generation.
+  def generation
+    @available.generation
+  end
+
+  ##
+  # The generation the given connection belongs to, or +nil+ if it has already
+  # been retired from the pool.
+  def generation_of(connection)
+    @available.generation_of(connection)
   end
 
   ## Reaps idle connections that have been idle for over +idle_seconds+.
