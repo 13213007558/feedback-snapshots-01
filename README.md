@@ -499,6 +499,28 @@ The #instrument method will be called for each HTTP request, response, retry, an
 
 For debugging purposes you can also use `Excon::StandardInstrumentor` to output all events to stderr. This can also be specified by setting the `EXCON_DEBUG` ENV var.
 
+### Logging selected headers
+
+`Excon::LoggingInstrumentor` normally emits one line per request and response, with no headers. Pass `log_headers: true` to additionally pretty-print the request and response headers. By default only a standard, non-sensitive subset is logged (`Accept`, `Content-Type`, `Content-Length`, `Host`, `User-Agent`); name any extra headers — such as custom tracking headers — with `logged_headers`:
+
+```ruby
+connection = Excon.new(
+  'http://example.com',
+  instrumentor: Excon::LoggingInstrumentor,
+  logger: Logger.new($stderr),
+  log_headers: true,
+  logged_headers: ['X-Request-Id', 'X-Trace-Id']
+)
+```
+
+The same convention is applied to request and response headers:
+
+- names are matched case-insensitively and written lowercased, so `X-Request-Id`, `x-request-id` and `X-REQUEST-ID` collapse to one entry;
+- every value is written as an array, so a repeated same-name header keeps each value in order instead of being joined;
+- pass `logged_headers: nil` to keep every header (still lowercased and array-valued).
+
+Headers are only filtered when `log_headers` is enabled, and `Excon::StandardInstrumentor` / `EXCON_DEBUG` output is unchanged.
+
 See [the documentation for ActiveSupport::Notifications](http://api.rubyonrails.org/classes/ActiveSupport/Notifications.html) for more detail on using the subscription interface. See excon's [instrumentation_test.rb](https://github.com/excon/excon/blob/master/test/middlewares/instrumentation_test.rb) for more examples of instrumenting excon.
 
 ## HTTPS client certificate

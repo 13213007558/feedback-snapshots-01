@@ -119,4 +119,57 @@ class UtilsTest < Minitest::Test
     end
     assert_equal [], result
   end
+
+  # filter_headers
+
+  def test_filter_headers_keeps_only_the_default_standard_subset
+    headers = {
+      'Accept' => 'application/json',
+      'Authorization' => 'Bearer token',
+      'Content-Type' => 'application/json',
+      'X-Request-Id' => 'abc'
+    }
+
+    assert_equal %w[accept content-type], Excon::Utils.filter_headers(headers).keys.sort
+  end
+
+  def test_filter_headers_matches_names_case_insensitively_and_lowercases_them
+    headers = { 'CONTENT-TYPE' => 'text/plain', 'content-type' => 'text/html' }
+
+    filtered = Excon::Utils.filter_headers(headers, ['Content-Type'])
+
+    assert_equal ['content-type'], filtered.keys
+    assert_equal ['text/plain', 'text/html'], filtered['content-type']
+  end
+
+  def test_filter_headers_represents_every_value_as_an_array
+    headers = { 'X-Request-Id' => ['first', 'second'], 'Accept' => 'application/json' }
+
+    filtered = Excon::Utils.filter_headers(headers, ['X-Request-Id', 'Accept'])
+
+    assert_equal [['first', 'second'], ['application/json']],
+                 filtered.values_at('x-request-id', 'accept')
+  end
+
+  def test_filter_headers_with_nil_keeps_every_header_but_still_normalizes
+    headers = { 'Accept' => 'application/json', 'X-Trace' => ['a', 'b'] }
+
+    filtered = Excon::Utils.filter_headers(headers, nil)
+
+    assert_equal({ 'accept' => ['application/json'], 'x-trace' => ['a', 'b'] }, filtered)
+  end
+
+  def test_filter_headers_does_not_mutate_the_source
+    headers = Excon::Headers.new
+    headers['X-Request-Id'] = ['a', 'b']
+
+    Excon::Utils.filter_headers(headers, ['X-Request-Id'])
+
+    assert_equal ['X-Request-Id'], headers.keys
+    assert_equal ['a', 'b'], headers['X-Request-Id']
+  end
+
+  def test_filter_headers_returns_an_empty_hash_when_nothing_matches
+    assert_equal({}, Excon::Utils.filter_headers({ 'X-Secret' => 'shh' }, ['Accept']))
+  end
 end

@@ -50,6 +50,8 @@ module Excon
     headers
     instrumentor
     logger
+    log_headers
+    logged_headers
     method
     middlewares
     password

@@ -47,6 +47,12 @@ module Excon
             if stub_datum.has_key?(:headers)
               datum[:response][:headers].merge!(stub_datum[:headers])
             end
+
+            # keep the logging options on the response so its instrumentor
+            # event filters headers like the request event
+            datum[:response][:logger] = datum[:logger] if datum.key?(:logger)
+            datum[:response][:log_headers] = datum[:log_headers] if datum.key?(:log_headers)
+            datum[:response][:logged_headers] = datum[:logged_headers] if datum.key?(:logged_headers)
           elsif datum[:allow_unstubbed_requests] != true
             # if we reach here no stubs matched
             message = StringIO.new

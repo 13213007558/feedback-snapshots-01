@@ -93,6 +93,12 @@ module Excon
         :reason_phrase => reason_phrase
       }
 
+      # carry the logging options over so the response instrumentor event
+      # filters and represents its headers the same way the request event does
+      datum[:response][:logger] = datum[:logger] if datum.key?(:logger)
+      datum[:response][:log_headers] = datum[:log_headers] if datum.key?(:log_headers)
+      datum[:response][:logged_headers] = datum[:logged_headers] if datum.key?(:logged_headers)
+
       unix_proxy = datum[:proxy] ? datum[:proxy][:scheme] == UNIX : false
       unless datum[:scheme] == UNIX || unix_proxy
         datum[:response].merge!(

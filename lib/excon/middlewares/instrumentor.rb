@@ -6,7 +6,9 @@ module Excon
         [
           :logger,
           :instrumentor,
-          :instrumentor_name
+          :instrumentor_name,
+          :log_headers,
+          :logged_headers
         ]
       end
 

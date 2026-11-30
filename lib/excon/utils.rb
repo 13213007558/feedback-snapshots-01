@@ -51,6 +51,38 @@ module Excon
       datum
     end
 
+    # Header names exposed by default when a log only allows a subset. These
+    # are the standard, non-sensitive headers a support ticket needs; anything
+    # carrying credentials and custom tracking headers are opt-in.
+    DEFAULT_LOGGED_HEADERS = %w[
+      Accept
+      Content-Type
+      Content-Length
+      Host
+      User-Agent
+    ].freeze
+
+    # Filters +headers+ down to the names in +allowed+ and lowers the retained
+    # names. The same convention applies to request and response headers:
+    #
+    # - names match case-insensitively and the retained key is lowercase, so
+    #   "Content-Type", "content-type" and "CONTENT-TYPE" collapse to one entry;
+    # - every value (including repeated same-name headers) is represented as an
+    #   array, in the order the names were given;
+    # - +allowed+ of nil keeps every header, still normalized to lowercase
+    #   names and array values.
+    def filter_headers(headers, allowed = DEFAULT_LOGGED_HEADERS)
+      filtered = {}
+      headers.each do |key, value|
+        name = key.to_s.downcase
+        next if allowed && allowed.none? { |allowed_name| allowed_name.to_s.casecmp?(name) }
+
+        values = filtered[name] ||= []
+        Array(value).each { |entry| values << entry }
+      end
+      filtered
+    end
+
     def request_uri(datum)
       connection_uri(datum) + datum[:path] + query_string(datum)
     end
