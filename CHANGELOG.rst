@@ -4,6 +4,17 @@ Changelog
 *unreleased*
 ~~~~~~~~~~~~
 
+Features:
+
+* Add :mod:`packaging.release`, a release-gating model for maintenance lines
+  that checks candidates against a patch baseline expressed as a
+  :class:`~packaging.specifiers.SpecifierSet`. It supports line-scoped,
+  time-bounded :class:`~packaging.release.TemporaryApproval` objects, immediate
+  :class:`~packaging.release.EmergencyRevocation` objects, PEP 440
+  prerelease/public/local candidate classification, and immutable
+  :class:`~packaging.release.ReleaseRecord` snapshots that replay a past
+  decision from the inputs saved at release time.
+
 Removals:
 
 * Drop support for EOL Python 3.9. (:pull:`1263`)
