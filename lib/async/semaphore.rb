@@ -30,21 +30,14 @@ module Async
 		
 		# Allow setting the limit. This is useful for cases where the semaphore is used to limit the number of concurrent tasks, but the number of tasks is not known in advance or needs to be modified.
 		#
-		# On increasing the limit, some tasks may be immediately resumed. On decreasing the limit, some tasks may execute until the count is < than the limit. 
+		# On increasing the limit, some tasks may be immediately scheduled. On decreasing the limit, some tasks may execute until the count is < than the limit.
 		#
 		# @parameter limit [Integer] The new limit.
 		def limit= limit
-			difference = limit - @limit
 			@limit = limit
 			
-			# We can't suspend 
-			if difference > 0
-				difference.times do
-					break unless node = @waiting.first
-					
-					node.resume
-				end
-			end
+			# Grant any newly available capacity:
+			grant
 		end
 		
 		# Is the semaphore currently acquired?
@@ -59,16 +52,28 @@ module Async
 		
 		# Run an async task. Will wait until the semaphore is ready until spawning and running the task.
 		def async(*arguments, parent: (@parent or Task.current), **options)
-			wait
+			acquire_permit
 			
-			parent.async(**options) do |task|
-				@count += 1
-				
-				begin
-					yield task, *arguments
-				ensure
+			released = false
+			release_permit = proc do
+				unless released
+					released = true
 					self.release
 				end
+			end
+			
+			begin
+				parent.async(**options) do |task|
+					begin
+						yield task, *arguments
+					ensure
+						release_permit.call
+					end
+				end
+			rescue Exception
+				# If the task could not be scheduled, the permit must not be leaked:
+				release_permit.call
+				raise
 			end
 		end
 		
@@ -77,9 +82,7 @@ module Async
 		# @yields {...} When the semaphore can be acquired.
 		# @returns The result of the block if invoked.
 		def acquire
-			wait
-			
-			@count += 1
+			acquire_permit
 			
 			return unless block_given?
 			
@@ -92,35 +95,81 @@ module Async
 		
 		# Release the semaphore. Must match up with a corresponding call to `acquire`. Will release waiting fibers in FIFO order.
 		def release
-			@count -= 1
+			# Extra releases must not manufacture capacity:
+			@count -= 1 if @count > 0
 			
-			while (@limit - @count) > 0 and node = @waiting.first
-				node.resume
-			end
+			grant
 		end
 		
 		private
 		
+		# A fiber waiting for a permit. The permit is reserved by {#grant} before the fiber is resumed, so a concurrent cancellation can return it exactly once:
 		class FiberNode < List::Node
 			def initialize(fiber)
 				@fiber = fiber
+				@granted = false
 			end
 			
+			def alive?
+				@fiber.alive?
+			end
+			
+			def granted?
+				@granted
+			end
+			
+			# Mark the permit as granted, and schedule the fiber to continue on the next iteration of the event loop. Scheduling rather than transferring means the cancel operation that released the permit can finish cancelling the rest of the group first.
 			def resume
-				if @fiber.alive?
-					Fiber.scheduler.resume(@fiber)
+				@granted = true
+				Fiber.scheduler.push(self)
+			end
+			
+			# Consume the grant, returning true if the fiber now owns a permit.
+			def consume
+				if @granted
+					@granted = false
+					return true
 				end
+				
+				return false
+			end
+			
+			def transfer
+				@fiber.transfer
 			end
 		end
 		
 		private_constant :FiberNode
 		
-		# Wait until the semaphore becomes available.
-		def wait
-			return unless blocking?
+		# Reserve a permit, waiting for one to become available if necessary. When this method returns, the caller owns one permit.
+		def acquire_permit
+			return if @count < @limit and (@count += 1)
 			
-			@waiting.stack(FiberNode.new(Fiber.current)) do
-				Fiber.scheduler.transfer while blocking?
+			node = FiberNode.new(Fiber.current)
+			@waiting.append(node)
+			
+			begin
+				# The node is removed from the waiting list when it is granted, so a grant can't be handed out twice:
+				Fiber.scheduler.transfer until node.consume
+			rescue Exception
+				# If we were cancelled after the permit was reserved but before we could use it, return the permit to the semaphore:
+				release if node.consume
+				
+				raise
+			ensure
+				@waiting.remove?(node)
+			end
+		end
+		
+		# Grant available permits to waiting fibers in FIFO order. Permits are reserved immediately, so releasing a permit can't be lost or handed out more than once.
+		def grant
+			while @count < @limit and node = @waiting.first
+				@waiting.remove(node)
+				
+				if node.alive?
+					@count += 1
+					node.resume
+				end
 			end
 		end
 	end

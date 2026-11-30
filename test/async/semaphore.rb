@@ -6,6 +6,7 @@
 
 require "async/semaphore"
 require "async/barrier"
+require "async/queue"
 require "sus/fixtures/async"
 
 require "async/chainable_async"
@@ -195,6 +196,110 @@ describe Async::Semaphore do
 			task.wait
 			
 			expect(semaphore.count).to be == 1
+		end
+	end
+	
+	with "stopping a group of tasks" do
+		let(:barrier) {Async::Barrier.new}
+		let(:gate) {Async::Queue.new}
+		let(:started) {Async::Queue.new}
+		
+		def start_task(semaphore, barrier, gate, started, name)
+			barrier.async do
+				semaphore.acquire do
+					started.push(name)
+					gate.pop
+				end
+			ensure
+				# Asynchronous cleanup, which should be allowed to finish:
+				sleep(0.001)
+			end
+		end
+		
+		def acquire_all(reactor, semaphore, count)
+			entered = Async::Queue.new
+			release = Async::Queue.new
+			
+			tasks = count.times.map do
+				reactor.async do
+					semaphore.acquire do
+						entered.push(true)
+						release.pop
+					end
+				end
+			end
+			
+			results = count.times.map{entered.pop}
+			release.push(true) while release.size < count
+			tasks.each(&:wait)
+			
+			return results
+		end
+		
+		it "cancels tasks which are still waiting for a permit" do
+			holder = start_task(semaphore, barrier, gate, started, :holder)
+			started.pop
+			
+			waiters = 3.times.map{start_task(semaphore, barrier, gate, started, :waiter)}
+			
+			# Wait for the waiters to queue up behind the holder:
+			reactor.run_once(0) until semaphore.waiting.size == 3
+			
+			barrier.stop
+			
+			# The waiting tasks exit immediately, and no extra task starts:
+			expect(started).to be(:empty?)
+			expect(semaphore.count).to be == 0
+			expect(semaphore.waiting).to be(:empty?)
+			
+			expect(barrier.wait).to be == 4
+			expect(barrier).to be(:empty?)
+			expect([holder, *waiters].map(&:status)).to be == [:cancelled] * 4
+			
+			# The capacity is returned exactly once:
+			expect(acquire_all(reactor, semaphore, 1).size).to be == 1
+			expect(semaphore.count).to be == 0
+		end
+		
+		it "lets tasks which already acquired a permit finish" do
+			holder = start_task(semaphore, barrier, gate, started, :holder)
+			started.pop
+			
+			barrier.stop
+			
+			# The task can still run its cleanup and release its permit:
+			gate.push(true)
+			
+			expect(barrier.wait).to be == 1
+			expect(barrier).to be(:empty?)
+			expect(holder).to be(:cancelled?)
+			expect(semaphore.count).to be == 0
+			
+			expect(acquire_all(reactor, semaphore, 1).size).to be == 1
+			expect(semaphore.count).to be == 0
+		end
+		
+		it "returns only the permits which were acquired when stopping a larger group" do
+			semaphore.limit = 2
+			
+			holders = 2.times.map{start_task(semaphore, barrier, gate, started, :holder)}
+			2.times{started.pop}
+			waiters = 2.times.map{start_task(semaphore, barrier, gate, started, :waiter)}
+			
+			reactor.run_once(0) until semaphore.waiting.size == 2
+			
+			barrier.stop
+			
+			expect(semaphore.count).to be == 0
+			expect(semaphore.waiting).to be(:empty?)
+			
+			expect(barrier.wait).to be == 4
+			expect(barrier).to be(:empty?)
+			expect([*holders, *waiters].map(&:status)).to be == [:cancelled] * 4
+			
+			# Both permits are available again, but no more:
+			expect(acquire_all(reactor, semaphore, 2).size).to be == 2
+			expect(semaphore.count).to be == 0
 		end
 	end
 	

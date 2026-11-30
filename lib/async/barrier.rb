@@ -20,6 +20,8 @@ module Async
 			@tasks = List.new
 			@finished = Queue.new
 			@condition = Condition.new
+			@waiters = 0
+			@stopped = false
 			
 			@parent = parent
 		end
@@ -34,6 +36,10 @@ module Async
 		
 		private_constant :TaskNode
 		
+		# Used to wake up a waiting task after another task has already drained the barrier:
+		DRAINED = Object.new
+		private_constant :DRAINED
+		
 		# Number of tasks being held by the barrier.
 		def size
 			@tasks.size
@@ -42,11 +48,17 @@ module Async
 		# All tasks which have been invoked into the barrier.
 		attr :tasks
 		
+		# Whether the barrier has been stopped.
+		# @returns [Boolean]
+		def stopped?
+			@stopped
+		end
+		
 		# Execute a child task and add it to the barrier.
 		# @asynchronous Executes the given block concurrently.
 		# @returns [Task] The task which was created to execute the block.
 		def async(*arguments, parent: (@parent or Task.current), **options, &block)
-			raise "Barrier is stopped!" if @finished.closed?
+			raise "Barrier is stopped!" if @stopped
 			
 			waiting = nil
 			
@@ -59,11 +71,14 @@ module Async
 				waiting = node
 				@condition.signal
 				
+				# If the barrier was stopped while this task was being scheduled, it must not start any new work:
+				task.cancel if @stopped
+				
 				# Invoke the block, which may raise an error. If it does, we will still signal that the task has finished:
 				block.call(task, *arguments)
 			ensure
 				# Signal that the task has finished, which will unblock the waiting task:
-				@finished.signal(node) unless @finished.closed?
+				@finished.signal(node)
 			end
 			
 			# `parent.async` may yield before the child block executes, so we wait here until the child has appended itself to `@tasks`, ensuring `wait` cannot return early and miss tracking it:
@@ -88,26 +103,42 @@ module Async
 			return nil if @tasks.empty?
 			count = 0
 			
-			while true
-				# Wait for a task to finish (we get the task node):
-				break unless waiting = @finished.wait
-				count += 1
-				
-				# Remove the task as it is now finishing:
-				@tasks.remove?(waiting)
-				
-				# Get the task:
-				task = waiting.task
-				
-				# If a block is given, the user can implement their own behaviour:
-				if block_given?
-					yield task
-				else
-					# Wait for it to either complete or raise an error:
-					task.wait
+			@waiters += 1
+			
+			begin
+				while true
+					if @tasks.empty?
+						# Wake any other waiters so they can observe that the barrier is now empty too:
+						(@waiters - 1).times{@finished.signal(DRAINED)}
+						break
+					end
+					
+					# Wait for a task to finish (we get the task node):
+					waiting = @finished.wait
+					
+					# Another waiter may have removed the last task, in which case we should check again:
+					if waiting.equal?(DRAINED)
+						next
+					end
+					
+					count += 1
+					
+					# Remove the task as it is now finishing:
+					@tasks.remove?(waiting)
+					
+					# Get the task:
+					task = waiting.task
+					
+					# If a block is given, the user can implement their own behaviour:
+					if block_given?
+						yield task
+					else
+						# Wait for it to either complete or raise an error:
+						task.wait
+					end
 				end
-				
-				break if @tasks.empty?
+			ensure
+				@waiters -= 1
 			end
 			
 			return count
@@ -116,11 +147,11 @@ module Async
 		# Cancel all tasks held by the barrier.
 		# @asynchronous May wait for tasks to finish executing.
 		def cancel
+			@stopped = true
+			
 			@tasks.each do |waiting|
 				waiting.task.cancel
 			end
-			
-			@finished.close
 		end
 		
 		# Backward compatibility alias for {#cancel}.

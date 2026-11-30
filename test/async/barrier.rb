@@ -9,6 +9,7 @@ require "async/clock"
 require "sus/fixtures/async"
 require "sus/fixtures/time"
 require "async/semaphore"
+require "async/queue"
 
 require "async/chainable_async"
 
@@ -298,6 +299,75 @@ describe Async::Barrier do
 			
 			expect(barrier.size).to be == repeats
 			barrier.wait
+		end
+	end
+	
+	with "stopping a group of tasks" do
+		let(:semaphore) {Async::Semaphore.new(1)}
+		let(:gate) {Async::Queue.new}
+		let(:started) {Async::Queue.new}
+		
+		def start_task(barrier, semaphore, gate, started, name)
+			barrier.async do
+				semaphore.acquire do
+					started.push(name)
+					gate.pop
+				end
+			ensure
+				# Asynchronous cleanup, which should be allowed to finish:
+				sleep(0.001)
+			end
+		end
+		
+		it "lets acquired tasks finish after stop" do
+			holder = start_task(barrier, semaphore, gate, started, :holder)
+			started.pop
+			
+			barrier.stop
+			
+			# The acquired task is allowed to run its cleanup:
+			gate.push(true)
+			
+			expect(barrier.wait).to be == 1
+			expect(barrier).to be(:empty?)
+			expect(holder).to be(:cancelled?)
+			expect(semaphore.count).to be == 0
+		end
+		
+		it "cancels waiting tasks and returns their permit exactly once" do
+			holder = start_task(barrier, semaphore, gate, started, :holder)
+			started.pop
+			
+			waiters = 2.times.map{start_task(barrier, semaphore, gate, started, :waiter)}
+			reactor.run_once(0) until semaphore.waiting.size == 2
+			
+			barrier.stop
+			
+			expect(barrier).to be(:stopped?)
+			expect(semaphore.count).to be == 0
+			expect(semaphore.waiting).to be(:empty?)
+			expect(started).to be(:empty?)
+			
+			expect(barrier.wait).to be == 3
+			expect(barrier).to be(:empty?)
+			expect([holder, *waiters].map(&:status)).to be == [:cancelled] * 3
+			
+			# The single permit is available exactly once:
+			entered = Async::Queue.new
+			task = reactor.async do
+				semaphore.acquire{entered.push(true)}
+			end
+			expect(entered.pop).to be == true
+			task.wait
+			expect(semaphore.count).to be == 0
+		end
+		
+		it "refuses to add tasks after stopping" do
+			barrier.stop
+			
+			expect do
+				barrier.async{}
+			end.to raise_exception(RuntimeError, message: be =~ /Barrier is stopped/)
 		end
 	end
 	
