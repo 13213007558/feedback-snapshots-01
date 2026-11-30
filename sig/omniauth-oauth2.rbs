@@ -25,6 +25,9 @@ module OmniAuth
         def token_options: () -> Array[Symbol | String]
         def auth_token_params: () -> Strategy::Options
         def provider_ignores_state: () -> bool
+        # The callables the callback phase tells a failure's terminal
+        # state
+        def failure_observers: () -> Array[^(Hash[String, untyped]) -> untyped]
         def pkce: () -> bool
         # :code_challenge, a callable that takes the verifier, and
         # :code_challenge_method
@@ -75,8 +78,28 @@ module OmniAuth
 
       def callback_phase: () -> rack_response
 
+      # The safe phases an authorization round trip can fail in.
+      FAILURE_PHASES: Array[Symbol]
+
+      # The callback failure's local correlation id, and whether the
+      # failure observers were told its terminal state.
+      @failure_correlation_id: String?
+      @failure_observers_notified: bool
+
       # These are protected in Ruby, which RBS has no way to say.
       private
+
+      # Fails like OmniAuth's fail!, with the failure's safe phase and a
+      # local correlation id in the env, then tells the failure
+      # observers.
+      def fail_with_phase: (Symbol phase, Symbol | String message_key, StandardError exception) -> rack_response
+
+      # A random id for each callback's failure.
+      def failure_correlation_id: () -> String
+
+      # Tells each failure observer the terminal state once, rescuing
+      # the observer's own errors.
+      def notify_failure_observers: (Symbol phase) -> void
 
       # Whether no sign-in is stored for the callback's state, unless the
       # provider ignores state.

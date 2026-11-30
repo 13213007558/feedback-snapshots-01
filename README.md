@@ -67,6 +67,25 @@ end
 
 That's pretty much it!
 
+## Observing Failures
+
+When a callback fails, the strategy puts a safe failure phase in
+`env["omniauth.failure.phase"]` — `:user_termination`, `:session_validation`,
+`:token_exchange`, or `:identity_construction` — and a random local correlation
+id in `env["omniauth.failure.correlation_id"]`, so a failure page can say
+where the authorization round trip ended without seeing anything sensitive.
+
+To watch failures from elsewhere, pass callables in the `:failure_observers`
+option. Each observer is called once per failed callback with a frozen
+terminal state — only its `"phase"`, `"strategy"` name, and `"correlation_id"`,
+never the authorization response, the session, or the tokens. An observer that
+raises changes nothing.
+
+```ruby
+use OmniAuth::Strategies::SomeSite, "client_id", "secret",
+    :failure_observers => [->(state) { Rails.logger.info(state) }]
+```
+
 ## Supported Ruby Versions
 
 OmniAuth OAuth2 is tested on Ruby 2.5 through 4.0, JRuby, and TruffleRuby,

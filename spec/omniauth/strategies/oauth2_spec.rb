@@ -247,6 +247,7 @@ describe OmniAuth::Strategies::OAuth2 do
         double("Request", :params => params)
       end
 
+      allow(instance).to receive(:env).and_return({})
       allow(instance).to receive(:session).and_return("omniauth.sign_ins" => {state => {}})
     end
 
@@ -905,5 +906,262 @@ describe "OmniAuth::Strategies::OAuth2 request and callback", :mutant_expression
     expect(last_request.env["omniauth.error.type"]).to eq(:user_denied)
     expect([callback_error.error, callback_error.error_description, callback_error.error_uri, callback_error.error_reason]).to eq(["access_denied", "Permissions error", nil, "user_denied"])
     expect(callback_error.message).to eq("access_denied | user_denied | Permissions error")
+  end
+end
+
+# End-to-end specs for the safe failure phases and the failure observers,
+# through real Rack request and callback round trips.
+describe "OmniAuth::Strategies::OAuth2 failure phases and observers", :mutant_expression => %w[callback_phase fail_with_phase failure_correlation_id notify_failure_observers].map { |name| "OmniAuth::Strategies::OAuth2##{name}" } do
+  # What each part of the run saw: the observers' terminal states, the
+  # auth hash the application got, and the envs the failure callback got.
+  let(:terminal_states) { [] }
+  let(:app_auth) { [] }
+  let(:failure_envs) { [] }
+  let(:observers) { [->(state) { terminal_states << state }] }
+  let(:strategy) do
+    strategy_observers = observers
+    Class.new(OmniAuth::Strategies::OAuth2) do
+      option :name, "example"
+      option :client_options, :site => "https://example.com"
+      option :failure_observers, strategy_observers
+    end
+  end
+  let(:app) do
+    strategy_class = strategy
+    seen_auth = app_auth
+    Rack::Builder.new do
+      use OmniAuth::Test::PhonySession
+      use strategy_class, "abc", "def"
+      run lambda { |env|
+        seen_auth << env["omniauth.auth"]
+        [200, {}, [JSON.generate(env["omniauth.auth"]["credentials"])]]
+      }
+    end.to_app
+  end
+  # A sign-in stored for the "secret" state, as a test sets one up.
+  let(:session) { {"omniauth.sign_ins" => {"secret" => {}}} }
+
+  around do |example|
+    validation_phase = OmniAuth.config.request_validation_phase
+    OmniAuth.config.request_validation_phase = nil
+    on_failure = OmniAuth.config.on_failure
+    envs = failure_envs
+    OmniAuth.config.on_failure = proc do |env|
+      envs << env
+      on_failure.call(env)
+    end
+    example.run
+  ensure
+    OmniAuth.config.request_validation_phase = validation_phase
+    OmniAuth.config.on_failure = on_failure
+  end
+
+  def callback(params)
+    get "/auth/example/callback", params, "rack.session" => session
+  end
+
+  def stub_token(status, body)
+    stub_request(:post, "https://example.com/oauth/token")
+      .to_return(:status => status, :body => JSON.generate(body), :headers => {"Content-Type" => "application/json"})
+  end
+
+  def token_request
+    a_request(:post, "https://example.com/oauth/token")
+  end
+
+  def phases
+    terminal_states.map { |state| state["phase"] }
+  end
+
+  it "reports :user_termination when the provider sends an error, without a token request" do
+    callback("state" => "secret", "error" => "access_denied", "error_description" => "The user said no")
+
+    # The failure callback and its redirect are unchanged.
+    expect(last_request.env["omniauth.error.type"]).to eq(:access_denied)
+    expect(last_request.env["omniauth.error"]).to be_a(OmniAuth::Strategies::OAuth2::CallbackError)
+    expect(last_response.headers["Location"]).to start_with("/auth/failure?message=access_denied")
+    expect(failure_envs.size).to eq(1)
+    expect(failure_envs.last.values_at("omniauth.error.type", "omniauth.failure.phase")).to eq([:access_denied, :user_termination])
+    expect(token_request).not_to have_been_made
+    expect(app_auth).to be_empty
+
+    expect(phases).to eq([:user_termination])
+    expect(terminal_states.first["correlation_id"]).to eq(last_request.env["omniauth.failure.correlation_id"])
+  end
+
+  it "reports :session_validation when the state matches no sign-in, without a token request" do
+    callback("code" => "code", "state" => "wrong")
+
+    expect(last_request.env["omniauth.error.type"]).to eq(:csrf_detected)
+    expect(last_request.env["omniauth.failure.phase"]).to eq(:session_validation)
+    expect(last_response.headers["Location"]).to start_with("/auth/failure?message=csrf_detected")
+    expect(token_request).not_to have_been_made
+    expect(app_auth).to be_empty
+    expect(phases).to eq([:session_validation])
+  end
+
+  it "reports :token_exchange when the token request fails" do
+    stub_token(400, "error" => "invalid_grant")
+    callback("code" => "code", "state" => "secret")
+
+    expect(token_request).to have_been_made
+    expect(last_request.env["omniauth.error.type"]).to eq(:invalid_credentials)
+    expect(last_request.env["omniauth.error"]).to be_a(OAuth2::Error)
+    expect(last_request.env["omniauth.failure.phase"]).to eq(:token_exchange)
+    expect(failure_envs.last["omniauth.failure.phase"]).to eq(:token_exchange)
+    expect(app_auth).to be_empty
+    expect(phases).to eq([:token_exchange])
+  end
+
+  context "when building the auth hash raises" do
+    let(:strategy) do
+      strategy_observers = observers
+      Class.new(OmniAuth::Strategies::OAuth2) do
+        option :name, "example"
+        option :client_options, :site => "https://example.com"
+        option :failure_observers, strategy_observers
+
+        def uid
+          raise "profile is broken"
+        end
+      end
+    end
+
+    it "reports :identity_construction after the token request" do
+      stub_token(200, "access_token" => "token")
+      callback("code" => "code", "state" => "secret")
+
+      expect(token_request).to have_been_made
+      expect(last_request.env["omniauth.error.type"]).to eq(:identity_construction)
+      expect(last_request.env["omniauth.error"].message).to eq("profile is broken")
+      expect(last_request.env["omniauth.failure.phase"]).to eq(:identity_construction)
+      expect(last_response.headers["Location"]).to start_with("/auth/failure?message=identity_construction")
+      expect(app_auth).to be_empty
+      expect(phases).to eq([:identity_construction])
+    end
+
+    context "with a token-exchange error" do
+      let(:strategy) do
+        strategy_observers = observers
+        Class.new(OmniAuth::Strategies::OAuth2) do
+          option :name, "example"
+          option :client_options, :site => "https://example.com"
+          option :failure_observers, strategy_observers
+
+          def uid
+            raise OAuth2::Error, "token rejected"
+          end
+        end
+      end
+
+      it "keeps the token-exchange failure and phase" do
+        stub_token(200, "access_token" => "token")
+        callback("code" => "code", "state" => "secret")
+
+        expect(last_request.env["omniauth.error.type"]).to eq(:invalid_credentials)
+        expect(last_request.env["omniauth.failure.phase"]).to eq(:token_exchange)
+        expect(phases).to eq([:token_exchange])
+      end
+    end
+  end
+
+  context "when the application raises" do
+    let(:app) do
+      strategy_class = strategy
+      Rack::Builder.new do
+        use OmniAuth::Test::PhonySession
+        use strategy_class, "abc", "def"
+        run ->(_env) { raise "app is broken" }
+      end.to_app
+    end
+
+    it "propagates the error without a terminal state" do
+      stub_token(200, "access_token" => "token")
+      expect { callback("code" => "code", "state" => "secret") }.to raise_error("app is broken")
+
+      expect(terminal_states).to be_empty
+      expect(failure_envs).to be_empty
+    end
+  end
+
+  it "reports nothing when the callback succeeds" do
+    stub_token(200, "access_token" => "token")
+    callback("code" => "code", "state" => "secret")
+
+    expect(JSON.parse(last_response.body)).to eq("token" => "token", "expires" => false)
+    expect(app_auth.size).to eq(1)
+    expect(terminal_states).to be_empty
+    expect(failure_envs).to be_empty
+    expect(last_request.env["omniauth.failure.phase"]).to be_nil
+  end
+
+  it "shows observers only the phase, strategy, and correlation id, frozen" do
+    stub_token(400, "error" => "invalid_grant")
+    callback("code" => "code", "state" => "secret")
+
+    expect(terminal_states.size).to eq(1)
+    state = terminal_states.first
+    expect(state).to be_frozen
+    expect(state.keys).to contain_exactly("correlation_id", "strategy", "phase")
+    expect(state["strategy"]).to eq("example")
+    expect(state["correlation_id"]).to match(/\A\h{24}\z/)
+  end
+
+  it "gives each callback's terminal state its own correlation id, matching the failure callback's env" do
+    callback("state" => "secret", "error" => "access_denied")
+    callback("state" => "secret", "error" => "access_denied")
+
+    # The second callback's sign-in is gone, so its phase differs.
+    expect(phases).to eq(%i[user_termination session_validation])
+    ids = terminal_states.map { |state| state["correlation_id"] }
+    expect(ids.uniq.size).to eq(2)
+    expect(ids).to eq(failure_envs.map { |env| env["omniauth.failure.correlation_id"] })
+  end
+
+  it "follows a real authorization round trip from the request phase" do
+    real_session = {}
+    post "/auth/example", {}, "rack.session" => real_session
+    state = Rack::Utils.parse_query(URI.parse(last_response.headers["Location"]).query)["state"]
+
+    get "/auth/example/callback", {"state" => state, "error" => "access_denied"}, "rack.session" => real_session
+    expect(last_request.env["omniauth.failure.phase"]).to eq(:user_termination)
+    expect(phases).to eq([:user_termination])
+  end
+
+  context "with a failing observer" do
+    let(:observers) do
+      [->(_state) { raise "observer is broken" }, ->(state) { terminal_states << state }]
+    end
+
+    it "still fails the callback the same way, with one terminal state" do
+      callback("code" => "code", "state" => "wrong")
+
+      expect(last_request.env["omniauth.error.type"]).to eq(:csrf_detected)
+      expect(last_response.headers["Location"]).to start_with("/auth/failure?message=csrf_detected")
+      expect(failure_envs.size).to eq(1)
+      expect(phases).to eq([:session_validation])
+    end
+  end
+
+  it "notifies each observer of one terminal state per callback, even if told again" do
+    instance = strategy.new(app)
+    2.times { instance.send(:notify_failure_observers, :session_validation) }
+
+    expect(terminal_states.size).to eq(1)
+    expect(terminal_states.first["phase"]).to eq(:session_validation)
+  end
+
+  context "with a single observer instead of a list" do
+    let(:observers) { ->(state) { terminal_states << state } }
+
+    it "still notifies it" do
+      callback("code" => "code", "state" => "wrong")
+
+      expect(phases).to eq([:session_validation])
+    end
+  end
+
+  it "knows the safe failure phases" do
+    expect(OmniAuth::Strategies::OAuth2::FAILURE_PHASES).to eq(%i[user_termination session_validation token_exchange identity_construction])
   end
 end

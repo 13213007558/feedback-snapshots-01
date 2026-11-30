@@ -9,6 +9,23 @@ Changes before 1.8.0 were originally published only on [GitHub Releases](https:/
 
 ## [Unreleased]
 
+### Added
+
+- The callback phase reports where the authorization round trip failed
+  in `env["omniauth.failure.phase"]` — `:user_termination` when the
+  provider sent an error, `:session_validation` when the state matched
+  no sign-in, `:token_exchange` when the code's exchange for a token
+  failed, or `:identity_construction` when the auth hash couldn't be
+  built — with a random local correlation id in
+  `env["omniauth.failure.correlation_id"]`. A failure while building the
+  auth hash now fails with `:identity_construction` instead of raising,
+  while an error the application itself raises still propagates. The new
+  `:failure_observers` option takes callables that each see the
+  failure's terminal state once — only its phase, the strategy's name,
+  and the correlation id, never the authorization response, the session,
+  or the tokens. An observer's own error changes neither the failure nor
+  the other observers.
+
 ### Changed
 
 - **Breaking:** `CallbackError#error_reason` is now only the provider's

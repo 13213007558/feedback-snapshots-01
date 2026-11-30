@@ -29,6 +29,9 @@ module OmniAuth
       option :token_options, []
       option :auth_token_params, {}
       option :provider_ignores_state, false
+      # Callables the callback phase tells a failure's terminal state,
+      # such as ->(state) { Rails.logger.info(state) }.
+      option :failure_observers, []
       option :pkce, false
       option :pkce_options, {
         :code_challenge => proc { |verifier|
@@ -99,22 +102,81 @@ module OmniAuth
       def callback_phase
         error = request.params["error_reason"] || request.params["error"]
         if csrf_detected?
-          fail!(:csrf_detected, CallbackError.new(:csrf_detected, "CSRF detected"))
+          fail_with_phase(:session_validation, :csrf_detected, CallbackError.new(:csrf_detected, "CSRF detected"))
         elsif error
-          fail!(error, CallbackError.new(request.params["error"], request.params["error_description"], request.params["error_uri"], :error_reason => request.params["error_reason"]))
+          fail_with_phase(:user_termination, error, CallbackError.new(request.params["error"], request.params["error_description"], request.params["error_uri"], :error_reason => request.params["error_reason"]))
         else
           self.access_token = fetch_access_token
-          super
+          begin
+            super
+          rescue ::OAuth2::Error, CallbackError, ::Timeout::Error, ::Errno::ETIMEDOUT, ::OAuth2::TimeoutError, ::OAuth2::ConnectionError, ::SocketError
+            raise
+          rescue StandardError => e
+            # An error the application raises is its own, not the
+            # identity's, and propagates as it always has.
+            raise if env["omniauth.error.app"]
+
+            fail_with_phase(:identity_construction, :identity_construction, e)
+          end
         end
       rescue ::OAuth2::Error, CallbackError => e
-        fail!(:invalid_credentials, e)
+        fail_with_phase(:token_exchange, :invalid_credentials, e)
       rescue ::Timeout::Error, ::Errno::ETIMEDOUT, ::OAuth2::TimeoutError, ::OAuth2::ConnectionError => e
-        fail!(:timeout, e)
+        fail_with_phase(:token_exchange, :timeout, e)
       rescue ::SocketError => e
-        fail!(:failed_to_connect, e)
+        fail_with_phase(:token_exchange, :failed_to_connect, e)
       end
 
     protected
+
+      # The safe phases an authorization round trip can fail in: the
+      # provider sent an error, such as the user denying access, the
+      # callback's state matched no sign-in, the code's exchange for a
+      # token failed, or the auth hash couldn't be built from the
+      # provider's data.
+      FAILURE_PHASES = %i[user_termination session_validation token_exchange identity_construction].freeze
+
+      # Fails like OmniAuth's fail!, with the failure's safe phase and a
+      # local correlation id in the env for the failure callback, then
+      # tells the failure observers. Returns fail!'s response, so the
+      # failure callback and its redirect are unchanged.
+      def fail_with_phase(phase, message_key, exception)
+        env["omniauth.failure.phase"] = phase
+        env["omniauth.failure.correlation_id"] = failure_correlation_id
+        response = fail!(message_key, exception)
+        notify_failure_observers(phase)
+        response
+      end
+
+      # A random id for each callback's failure, which correlates the
+      # terminal state with the failure callback's env without exposing
+      # the authorization response, the session, or the tokens.
+      def failure_correlation_id
+        @failure_correlation_id ||= SecureRandom.hex(12)
+      end
+
+      # Tells each failure observer the terminal state once: only its
+      # safe phase, the strategy's name, and the correlation id, never
+      # the request, the session, or the tokens. An observer's own error
+      # changes neither the failure nor the other observers, and produces
+      # no second terminal state.
+      def notify_failure_observers(phase)
+        return if @failure_observers_notified
+
+        @failure_observers_notified = true
+        terminal_state = {
+          "correlation_id" => failure_correlation_id,
+          "strategy" => name.to_s,
+          "phase" => phase,
+        }.freeze
+        Array(options.failure_observers).each do |observer|
+          begin
+            observer.call(terminal_state)
+          rescue StandardError => e
+            log(:error, "Failure observer #{observer.class} raised #{e.class}")
+          end
+        end
+      end
 
       # Whether no sign-in is stored for the callback's state, unless the
       # provider ignores state.
