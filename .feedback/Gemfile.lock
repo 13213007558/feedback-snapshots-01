@@ -1,0 +1,27 @@
+PATH
+  remote: ..
+  specs:
+    protocol-http1 (0.41.1)
+      protocol-http (~> 0.68)
+
+GEM
+  remote: https://rubygems.org/
+  specs:
+    protocol-http (0.72.1)
+
+PLATFORMS
+  arm64-darwin-25
+  ruby
+
+DEPENDENCIES
+  protocol-http1!
+
+CHECKSUMS
+  protocol-http (0.72.1) sha256=5b0d718fb5d45ebc2690bf204977bb62d6550773e55c417ee9aa61be032876f3
+  protocol-http1 (0.41.1)
+
+RUBY VERSION
+  ruby 3.3.12
+
+BUNDLED WITH
+  4.0.16
