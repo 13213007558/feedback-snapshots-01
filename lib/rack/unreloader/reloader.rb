@@ -5,10 +5,11 @@ module Rack
     class Reloader
       File = ::File
 
-      # Setup the reloader.  Supports :logger and :subclasses options, see
-      # Rack::Unloader.new for details.
+      # Setup the reloader.  Supports :logger, :ownership, and :subclasses
+      # options, see Rack::Unloader.new for details.
       def initialize(opts={})
         @logger = opts[:logger]
+        @ownership = opts[:ownership]
         @classes = opts[:subclasses] ?  Array(opts[:subclasses]).map(&:to_s) : %w'Object'
 
         # Hash of files being monitored for changes, keyed by absolute path of file name,
@@ -284,12 +285,28 @@ module Rack
       end
 
       # Remove the given file, removing any constants and other files loaded
-      # by the file.
+      # by the file.  If the :ownership option is used, constants and features
+      # that are still recorded by other monitored files are kept, so the
+      # other files retain access to them until they are removed themselves.
       def remove(name)
         file = @files[name] || return
         remove_feature(name) if $LOADED_FEATURES.include?(name)
-        file[:features].each{|feature| remove_feature(feature)}
-        remove_constants(name){file[:constants]}
+        features = file[:features]
+        constants = file[:constants]
+        if @ownership
+          other_features = []
+          other_constants = []
+          @files.each do |other_name, entry|
+            unless other_name == name
+              entry[:features].each{|feature| other_features << feature}
+              entry[:constants].each{|constant| other_constants << constant}
+            end
+          end
+          features -= other_features
+          constants -= other_constants
+        end
+        features.each{|feature| remove_feature(feature)}
+        remove_constants(name){constants}
         @files.delete(name)
       end
 

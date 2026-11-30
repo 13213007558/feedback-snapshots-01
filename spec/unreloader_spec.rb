@@ -43,6 +43,62 @@ describe Rack::Unreloader do
               "Removed constant App"
   end
 
+  it "should unload shared constant when first file recording it is deleted by default" do
+    base_ru(:block=>proc{App2})
+    update_app("module B; def self.tag; :shared end; end", 'spec/app_shared.rb')
+    update_app("require_relative 'app_shared'; class App; def self.call(env) [B.tag, :a] end; end", 'spec/app_a.rb')
+    update_app("require_relative 'app_shared'; class App2; def self.call(env) [B.tag, :b] end; end", 'spec/app_b.rb')
+    @ru.require('spec/app_a.rb'){[:App, :B]}
+    @ru.require('spec/app_b.rb'){[:App2, :B]}
+    ru.call({}).must_equal [:shared, :b]
+    file_delete('spec/app_a.rb')
+    proc{ru.call({})}.must_raise NameError
+    file_delete('spec/app_b.rb')
+    @ru.reload!
+    defined?(::App).must_be_nil
+    defined?(::App2).must_be_nil
+    defined?(::B).must_be_nil
+    log_match %r{\ALoading.*spec/app_a\.rb\z},
+              %r{\ANew classes in .*spec/app_a\.rb: App B\z},
+              %r{\AConstants already defined before loading .*spec/app_b\.rb: B\z},
+              %r{\ALoading.*spec/app_b\.rb\z},
+              %r{\ANew classes in .*spec/app_b\.rb: App2 B\z},
+              %r{\AUnloading.*spec/app_a\.rb\z},
+              "Removed constant App",
+              "Removed constant B",
+              %r{\AUnloading.*spec/app_b\.rb\z},
+              "Removed constant App2",
+              "Error removing constant: B"
+  end
+
+  it "should keep shared constant until last file recording it is deleted when using :ownership" do
+    base_ru(:block=>proc{App2}, :ownership=>true)
+    update_app("module B; def self.tag; :shared end; end", 'spec/app_shared.rb')
+    update_app("require_relative 'app_shared'; class App; def self.call(env) [B.tag, :a] end; end", 'spec/app_a.rb')
+    update_app("require_relative 'app_shared'; class App2; def self.call(env) [B.tag, :b] end; end", 'spec/app_b.rb')
+    @ru.require('spec/app_a.rb'){[:App, :B]}
+    @ru.require('spec/app_b.rb'){[:App2, :B]}
+    ru.call({}).must_equal [:shared, :b]
+    file_delete('spec/app_a.rb')
+    ru.call({}).must_equal [:shared, :b]
+    defined?(::App).must_be_nil
+    defined?(::B).wont_be_nil
+    file_delete('spec/app_b.rb')
+    @ru.reload!
+    defined?(::App2).must_be_nil
+    defined?(::B).must_be_nil
+    log_match %r{\ALoading.*spec/app_a\.rb\z},
+              %r{\ANew classes in .*spec/app_a\.rb: App B\z},
+              %r{\AConstants already defined before loading .*spec/app_b\.rb: B\z},
+              %r{\ALoading.*spec/app_b\.rb\z},
+              %r{\ANew classes in .*spec/app_b\.rb: App2 B\z},
+              %r{\AUnloading.*spec/app_a\.rb\z},
+              "Removed constant App",
+              %r{\AUnloading.*spec/app_b\.rb\z},
+              "Removed constant App2",
+              "Removed constant B"
+  end
+
   it "should check constants using ObjectSpace if require proc returns :ObjectSpace" do
     base_ru
     update_app(code(1))

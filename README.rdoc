@@ -137,6 +137,21 @@ need to specify the module name if you want to reload it:
 
   Unreloader = Rack::Unreloader.new(:subclasses=>%w'MyModule'){App}
 
+== Shared Constants
+
+If multiple files record the same constant (such as plugins sharing an
+auxiliary module), the default behavior unloads the constant as soon as
+any file recording it is removed, which breaks the remaining files that
+still reference the constant.  You can use the +:ownership+ option to
+only unload constants and features when the last file recording them is
+removed:
+
+  Unreloader = Rack::Unreloader.new(:ownership=>true){App}
+
+With this option, removing a file keeps the constants and features that
+are still recorded by other monitored files, so the other files continue
+to work until they are removed themselves.
+
 == Dependencies
 
 To correctly handle modules and superclasses, if a change is made to a module

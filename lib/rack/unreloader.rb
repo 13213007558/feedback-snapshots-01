@@ -96,6 +96,13 @@ module Rack
     # :reload :: Set to false to not setup a reloader, and just have require work
     #            directly.  Should be set to false in production mode.
     # :logger :: A Logger instance which will log information related to reloading.
+    # :ownership :: Whether to only unload constants and features when the last
+    #               file recording them is removed.  If multiple files record the
+    #               same constant or feature (such as plugins sharing an auxiliary
+    #               module), removing one of the files will keep the constant or
+    #               feature, so the remaining files can still use it.  The constant
+    #               or feature is only unloaded after all files recording it have
+    #               been removed.
     # :subclasses :: A string or array of strings of class names that should be unloaded.
     #                Any classes that are not subclasses of these classes will not be
     #                unloaded.  This also handles modules, but module names given must
