@@ -659,14 +659,19 @@ module Async
 		# @parameter message [String] The message to pass to the exception.
 		# @yields {|timeout| ...} The block to execute with a timeout.
 		def with_timeout(duration, exception = TimeoutError, message = "execution expired", &block)
+			# Delegate deadline-aware timeouts to the current task, so the deadline is visible to child tasks:
+			if task = Task.current? and exception <= TimeoutError
+				return task.with_timeout(duration, exception, message, &block)
+			end
+
 			fiber = Fiber.current
-			
+
 			timer = @timers.after(duration) do
 				if fiber.alive?
 					fiber.raise(exception, message)
 				end
 			end
-			
+
 			if block.arity.zero?
 				yield
 			else
@@ -691,6 +696,40 @@ module Async
 			end
 		end
 		
+		# Arm a timer which terminates the given fiber when the deadline expires.
+		#
+		# The exception raised carries the provenance of the deadline and a
+		# coarse duration bucket. The timer is cancelled by the caller when the
+		# effective deadline changes or the task finishes.
+		#
+		# @parameter fiber [Fiber] The fiber to terminate.
+		# @parameter limit [Async::Deadline::Limit] The deadline to enforce.
+		# @parameter started_at [Numeric | Nil] The time the task started, for coarse duration accounting.
+		# @returns [IO::Event::Timers::Handle] The timer handle.
+		# @private
+		def after_deadline(fiber, limit, started_at = nil)
+			remaining = limit.remaining
+			remaining = 0 if remaining < 0
+
+			@timers.after(remaining) do
+				if fiber.alive?
+					duration = Async::Deadline.bucket(Async::Deadline.clock.now - started_at) if started_at
+					error = limit.build_exception(duration: duration || :unknown)
+
+					fiber.raise(error)
+				end
+			end
+		end
+
+		# Build a {Timeout} view over a deadline timer handle.
+		#
+		# @parameter handle [IO::Event::Timers::Handle] The timer handle.
+		# @returns [Timeout] The timeout view.
+		# @private
+		def deadline_timeout(handle)
+			Timeout.new(@timers, handle)
+		end
+
 		# Handle fork in the child process. This method is called automatically when `Process.fork` is invoked on Ruby versions < 4 and cleans up the scheduler state. On Ruby 4+, the scheduler is automatically cleaned up by the Ruby runtime.
 		#
 		# The child process starts with a clean slate - no scheduler is set. Users can create a new scheduler if needed.

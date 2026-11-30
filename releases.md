@@ -1,5 +1,13 @@
 # Releases
 
+## v2.47.0
+
+  - Introduce `Async::Task#with_deadline` for installing a labelled deadline which is inherited by child tasks. Local deadlines narrow the effective deadline without affecting the parent or siblings, and are restored when the block exits.
+  - `Async::Task#with_timeout` and `Async::Scheduler#with_timeout` now propagate deadlines to child tasks, so a single timeout can bound an entire subtree.
+  - Deadline expiry raises `Async::Deadline::Expired` (a subclass of `Async::TimeoutError`) which carries the effective `source` (kind, label, and installing task) and coarse `duration`/`window` buckets.
+  - Introduce `Async::Deadline::Recorder` and `Task#with_deadline_recorder` for optional, coarse-grained records of each task's terminal status and effective deadline. Records never include precise timestamps or durations.
+  - Introduce `Async::Deadline.with_clock` for deterministic replay of deadline attribution.
+
 ## v2.46.0
 
   - Fixed `Thread#kill` raising a `TypeError` while shutting down a thread with an active `Async::Reactor`.

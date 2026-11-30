@@ -124,3 +124,129 @@ describe Async::Deadline do
 		expect(deadline.expired?).to be == false
 	end
 end
+
+describe Async::Deadline::Source do
+	it "records the installing layer" do
+		source = subject.new(kind: :local, label: "step", task: "task-1")
+		
+		expect(source.kind).to be == :local
+		expect(source.label).to be == "step"
+		expect(source.task).to be == "task-1"
+	end
+	
+	it "can be derived as inherited while preserving the installer" do
+		source = subject.new(kind: :local, label: "root", task: "task-1")
+		inherited = source.inherited
+		
+		expect(inherited.kind).to be == :inherited
+		expect(inherited.label).to be == "root"
+		expect(inherited.task).to be == "task-1"
+	end
+	
+	it "serializes without timing information" do
+		source = subject.new(kind: :local, label: "root", task: "task-1")
+		
+		expect(source.as_json).to be == {kind: :local, label: "root", task: "task-1"}
+	end
+end
+
+describe Async::Deadline::Limit do
+	let(:source) {Async::Deadline::Source.new(kind: :local, label: "root", task: "task-1")}
+	
+	it "expires after the given duration" do
+		limit = subject.after(0.01, source: source)
+		
+		expect(limit).not.to be(:expired?)
+		
+		sleep(0.02)
+		
+		expect(limit).to be(:expired?)
+	end
+	
+	it "selects the earliest limit" do
+		first = subject.after(1.0, source: source)
+		second = subject.after(2.0, source: source)
+		
+		expect(subject.earliest(second, first)).to be_equal(first)
+		expect(subject.earliest(nil, first)).to be_equal(first)
+		expect(subject.earliest(nil, nil)).to be_nil
+	end
+	
+	it "builds an exception carrying provenance and coarse buckets" do
+		limit = subject.after(1.0, source: source)
+		error = limit.build_exception(duration: :short)
+		
+		expect(error).to be_a(Async::Deadline::Expired)
+		expect(error.source).to be_equal(source)
+		expect(error.duration).to be == :short
+		expect(error.window).to be == :ten_seconds
+	end
+end
+
+describe Async::Deadline::Expired do
+	it "is a TimeoutError for backwards compatibility" do
+		expect(subject.new).to be_a(Async::TimeoutError)
+	end
+	
+	it "serializes status, source and coarse buckets" do
+		source = Async::Deadline::Source.new(kind: :inherited, label: "root", task: "task-1")
+		error = subject.new("execution expired", source: source, duration: :short, window: :second)
+		
+		expect(error.status).to be == :expired
+		expect(error.as_json).to be == {
+			status: :expired,
+			source: {kind: :inherited, label: "root", task: "task-1"},
+			duration: :short,
+			window: :second,
+		}
+	end
+end
+
+describe Async::Deadline::Record do
+	it "serializes without precise timing" do
+		source = Async::Deadline::Source.new(kind: :local, label: "step", task: "task-2")
+		record = subject.new(task: "task-2", parent: "task-1", status: :expired, source: source, duration: :short, window: :second)
+		
+		expect(record.to_h).to be == {
+			task: "task-2",
+			parent: "task-1",
+			status: :expired,
+			source: {kind: :local, label: "step", task: "task-2"},
+			duration: :short,
+			window: :second,
+		}
+	end
+end
+
+describe Async::Deadline::Recorder do
+	it "collects records" do
+		recorder = subject.new
+		record = Async::Deadline::Record.new(task: "task-1", status: :completed)
+		
+		recorder.call(record)
+		
+		expect(recorder.size).to be == 1
+		expect(recorder.to_a).to be == [record]
+	end
+	
+	it "can be cleared" do
+		recorder = subject.new
+		recorder << Async::Deadline::Record.new(task: "task-1", status: :completed)
+		recorder.clear
+
+		expect(recorder.size).to be == 0
+	end
+end
+
+describe Async::Deadline do
+	with ".bucket" do
+		it "maps durations to coarse buckets" do
+			expect(subject.bucket(nil)).to be == :unknown
+			expect(subject.bucket(0.001)).to be == :instant
+			expect(subject.bucket(0.05)).to be == :short
+			expect(subject.bucket(0.5)).to be == :second
+			expect(subject.bucket(5)).to be == :ten_seconds
+			expect(subject.bucket(60)).to be == :long
+		end
+	end
+end

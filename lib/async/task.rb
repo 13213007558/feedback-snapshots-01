@@ -18,6 +18,7 @@ require_relative "condition"
 require_relative "error"
 require_relative "promise"
 require_relative "stop"
+require_relative "task/deadline"
 
 Fiber.attr_accessor :async_task
 
@@ -50,6 +51,9 @@ module Async
 	#
 	# @public Since *Async v1*.
 	class Task < Node
+		# Deadline support, including inheritance, provenance, and optional records:
+		include Deadline
+
 		# Raised when a child task is created within a task that has finished execution.
 		class FinishedError < RuntimeError
 			# Create a new finished error.
@@ -100,9 +104,19 @@ module Async
 			end
 			
 			@defer_cancel = nil
-			
+
+			# Deadline state, captured from the current fiber below, once the parent is known:
+			@parent_deadline = nil
+			@effective_deadline = nil
+			@observed_deadline = nil
+			@deadline_timer = nil
+			@deadline_started_at = nil
+
 			# Call this after all state is initialized, as it may call `add_child` which will set the parent and make it visible to the scheduler.
 			super(parent, **options)
+
+			# Capture the effective deadline which was active when this task was spawned:
+			self.capture_deadline!
 		end
 		
 		# @returns [Scheduler] The scheduler for this task.
@@ -150,7 +164,20 @@ module Async
 		end
 		
 		# Execute the given block of code, raising the specified exception if it exceeds the given duration during a non-blocking operation.
+		#
+		# This installs a deadline for the duration of the block which is visible to
+		# tasks spawned inside it. The effective deadline is the earliest of the
+		# inherited deadline and the locally installed one, and is restored when
+		# the block exits. See {with_deadline} for the provenance-aware variant.
+		#
+		# When the timeout is expressed as a {TimeoutError} (the default), the
+		# raised exception is an {Async::Deadline::Expired} which carries the
+		# effective source. Rescuing {TimeoutError} continues to work.
 		def with_timeout(duration, exception = TimeoutError, message = "execution expired", &block)
+			if exception <= TimeoutError
+				return self.with_deadline(duration, exception: exception, message: message, &block)
+			end
+
 			Fiber.scheduler.with_timeout(duration, exception, message, &block)
 		end
 		
@@ -462,15 +489,66 @@ module Async
 		
 		# Finish the current task, moving any children to the parent.
 		def finish!
+			# Cancel any pending deadline timer:
+			@deadline_timer&.cancel!
+			@deadline_timer = nil
+
+			# Emit an optional, coarse-grained record of how this task finished:
+			status, source = self.finish_status
+			self.emit_deadline_record(
+				status: status,
+				source: source,
+				duration: finish_duration,
+				window: finish_window
+			)
+
 			# Break the cycle:
 			@fiber&.async_task = nil
-			
+
 			# Don't hold references to the fiber or block after the task has finished:
 			@fiber = nil
 			@block = nil # If some how we went directly from initialized to finished.
-			
+
 			# Attempt to remove this node from the task tree.
 			consume
+		end
+
+		# @returns [Array(Symbol, Async::Deadline::Source | Nil)] The terminal status and the effective deadline source which actually terminated the task, if any.
+		# @private
+		def finish_status
+			if error = @promise.value
+				if error.is_a?(Async::Deadline::Expired)
+					return :expired, error.source
+				end
+			end
+
+			return self.status, self.observed_deadline_source
+		end
+
+		# @returns [Symbol] A coarse bucket for this task's lifetime.
+		# @private
+		def finish_duration
+			if started_at = @deadline_started_at
+				Async::Deadline.bucket(Async::Deadline.clock.now - started_at)
+			else
+				:unknown
+			end
+		end
+
+		# @returns [Symbol] A coarse bucket for the effective deadline window.
+		# @private
+		def finish_window
+			if error = @promise.value
+				if error.is_a?(Async::Deadline::Expired)
+					return error.window
+				end
+			end
+
+			if limit = self.observed_deadline
+				Async::Deadline.bucket(limit.window)
+			else
+				:unknown
+			end
 		end
 		
 		# State transition into the completed state.
@@ -524,6 +602,10 @@ module Async
 		
 		def schedule(&block)
 			@fiber = Fiber.new(annotation: self.annotation) do
+				# The task's fiber starts with the effective deadline inherited at creation. Locally installed deadlines are pushed and popped by {with_deadline}.
+				Fiber[Deadline::EFFECTIVE] = @parent_deadline
+				Fiber[Deadline::STACK] = []
+
 				begin
 					completed!(yield)
 				rescue Cancel => exception
@@ -532,7 +614,7 @@ module Async
 					failed!(error)
 				rescue Exception => exception
 					failed!(exception)
-					
+
 					# This is a critical failure, we should stop the reactor:
 					raise
 				ensure
@@ -540,9 +622,12 @@ module Async
 					finish!
 				end
 			end
-			
+
 			@fiber.async_task = self
-			
+
+			# Arm the inherited deadline against this task's fiber before it starts executing:
+			self.arm_deadline!
+
 			(Fiber.scheduler || self.reactor).resume(@fiber)
 		end
 	end

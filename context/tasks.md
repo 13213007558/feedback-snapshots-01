@@ -337,6 +337,78 @@ Async do |task|
 end
 ~~~
 
+Timeouts are deadlines, and deadlines are inherited by tasks spawned within them. A task may install a shorter local deadline without affecting its parent or siblings:
+
+~~~ ruby
+require 'async'
+
+Async do |task|
+	task.with_timeout(10) do
+		task.async do |child|
+			# This child narrows the deadline to 1 second for itself only:
+			child.with_timeout(1) do
+				sleep(100)
+			end
+		end
+	end
+end
+~~~
+
+### Deadline Provenance
+
+When a deadline fires, you often need to know *which* deadline ended the work. `Task#with_deadline` provides the same behaviour as `with_timeout`, but accepts a `label:` for the layer which installed the deadline. The raised {ruby Async::Deadline::Expired} exception exposes the effective source:
+
+~~~ ruby
+require 'async'
+
+Async do |task|
+	task.with_deadline(10, label: "request") do
+		child = task.async do |child|
+			child.with_deadline(1, label: "query") do
+				sleep(100)
+			end
+		end
+		
+		begin
+			child.wait
+		rescue Async::Deadline::Expired => error
+			# => :inherited, "query"
+			puts error.source.kind, error.source.label
+		end
+	end
+end
+~~~
+
+The `source` records the kind (`:local` or `:inherited`), the label, and the identity of the task which originally installed the deadline. When a deadline is inherited, `label` and `task` still refer to the installer, so you can trace the derivation back to its origin.
+
+### Deadline Records
+
+For operational troubleshooting, you can install an optional recorder. It emits one coarse-grained {ruby Async::Deadline::Record} per task as it finishes. Records contain only coarse duration buckets, never precise timestamps:
+
+~~~ ruby
+require 'async'
+
+recorder = Async::Deadline::Recorder.new
+
+Async do |task|
+	task.with_deadline_recorder(recorder) do
+		task.with_deadline(10, label: "request") do
+			task.async do |child|
+				child.with_deadline(1, label: "query") { sleep(0.5) }
+			end.wait
+		end
+	end
+end
+
+recorder.to_a.each do |record|
+	# e.g. status: :completed, source: {kind: :inherited, label: "query", ...},
+	#      duration: :second, window: :second
+	puts record.to_h
+end
+~~~
+
+Records deliberately omit exact durations and timestamps. Use them to correlate a task's terminal status with the deadline that constrained it, not to reconstruct precise timing.
+
 ### Periodic Timers
 
 Sometimes you need to do some recurring work in a loop. Often it's best to measure the periodic delay end-to-start, so that your process always takes a break between iterations and doesn't risk spending 100% of its time on the periodic work. In this case, simply call {ruby sleep} between iterations:
