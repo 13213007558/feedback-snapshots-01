@@ -1,0 +1,36 @@
+PATH
+  remote: ..
+  specs:
+    net-ftp (0.3.9)
+      net-protocol
+      time
+
+GEM
+  remote: https://rubygems.org/
+  specs:
+    date (3.3.4)
+    net-protocol (0.2.2)
+      timeout
+    time (0.3.0)
+      date
+    timeout (0.4.1)
+
+PLATFORMS
+  arm64-darwin-25
+  ruby
+
+DEPENDENCIES
+  net-ftp!
+
+CHECKSUMS
+  date (3.3.4)
+  net-ftp (0.3.9)
+  net-protocol (0.2.2)
+  time (0.3.0)
+  timeout (0.4.1)
+
+RUBY VERSION
+  ruby 3.3.12
+
+BUNDLED WITH
+  4.0.16
