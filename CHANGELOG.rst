@@ -4,6 +4,19 @@ Changelog
 *unreleased*
 ~~~~~~~~~~~~
 
+Features:
+
+* Add :mod:`packaging.audit`, a batch auditing API that evaluates dependency
+  markers against platform-supplied target environments without consulting
+  the auditing machine. :func:`~packaging.audit.audit_batch` captures an
+  immutable :class:`~packaging.audit.AuditSnapshot` of the supplied targets,
+  extras and dependency groups, distinguishes included, excluded and
+  inconclusive (missing environment information) decisions, records
+  short-circuiting per-comparison traces and which ``or`` group matched, and
+  round-trips the whole :class:`~packaging.audit.AuditReport` through JSON for
+  independent review. The existing single
+  :meth:`~packaging.markers.Marker.evaluate` behavior is unchanged.
+
 Removals:
 
 * Drop support for EOL Python 3.9. (:pull:`1263`)

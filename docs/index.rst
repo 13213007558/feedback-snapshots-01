@@ -27,6 +27,7 @@ The ``packaging`` library uses calendar-based versioning (``YY.N``).
     specifiers
     ranges
     markers
+    audit
     licenses
     requirements
     metadata
