@@ -1,0 +1,658 @@
+{
+  "scenario": "邮件服务 Mako 片段缓存：用途隔离 + 按提供模板版本失效 + 迟到写回栅栏",
+  "workdir": "/tmp/claude-501/email-fragment-service-3098bq9b",
+  "template_dir": "/tmp/claude-501/email-fragment-service-3098bq9b/templates",
+  "plugin": "email-fragment-recording (mako.cache.CacheImpl)",
+  "checks": [
+    {
+      "name": "两站点交替生成（公开→内部→公开→内部）",
+      "ok": true,
+      "detail": "实际顺序：[('public', 'warmup:public#1'), ('internal', 'warmup:internal#1'), ('public', 'warmup:public#2'), ('internal', 'warmup:internal#2')]"
+    },
+    {
+      "name": "首轮各建立 4 个用途隔离条目（每站点直接+继承片段）",
+      "ok": true,
+      "detail": "warmup 创建坐标：[\"('mail.internal', 'direct_banner', 'internal_email.mako')\", \"('mail.internal', 'shared_footer', 'email_base.mako')\", \"('mail.public', 'direct_banner', 'public_email.mako')\", \"('mail.public', 'shared_footer', 'email_base.mako')\"]"
+    },
+    {
+      "name": "请求只读取本用途片段（事件用途与站点步骤一致）",
+      "ok": true,
+      "detail": "全部事件用途匹配"
+    },
+    {
+      "name": "继承片段按实际提供模板归属共享父模板（恢复位置指向父模板 def 行）",
+      "ok": true,
+      "detail": "footer providers=['email_base.mako', 'email_base.mako']；恢复位置=['email_base.mako:36 (<%def name=\"shared_footer\">)', 'email_base.mako:36 (<%def name=\"shared_footer\">)']"
+    },
+    {
+      "name": "子模板规则更新只失效公开直接片段旧代条目，失效位置记录在 rules.py",
+      "ok": true,
+      "detail": "location=rules.py:46 in apply_child_cache_rule_update；removed=['email-fragment|purpose=mail.public|fragment=direct_banner|provider=public_email.mako|rev=sha256:52ee4d90bb6a3873']；reason=缓存规则更新仅作用于子模板 public_email.mako：PUBLIC_DIRECT_CACHE_RULE public-direct-rule-v1 -> public-direct-rule-v2；按实际提供内容的模板 public_email.mako 对用途 mail.public 的片段 direct_banner 做版本失效（父模板继承片段与另一站点不受影响）"
+    },
+    {
+      "name": "版本变更跟随实际提供模板：仅公开子模板修订号变化，父模板/内部子模板不变",
+      "ok": true,
+      "detail": "pub-direct rev sha256:52ee4d90bb6a387 -> sha256:a01032000634f6c；parent rev=sha256:b94c95dda288398；internal-direct rev=sha256:42a6fafa05f3f66"
+    },
+    {
+      "name": "先重渲染规则变化的公开版本：直接片段命中恢复(重算)，继承片段仍命中",
+      "ok": true,
+      "detail": "miss=[('direct_banner', 'public_email.mako:11 (<%def name=\"direct_banner\">)')]；hits=[('shared_footer', 'email_base.mako')]"
+    },
+    {
+      "name": "另一站点(内部)重渲染：直接+继承两个未变片段全部命中复用",
+      "ok": true,
+      "detail": "hits=[('mail.internal', 'shared_footer', 'email_base.mako'), ('mail.internal', 'direct_banner', 'internal_email.mako')]"
+    },
+    {
+      "name": "每个缓存条目的实际命中步骤与台账一致",
+      "ok": true,
+      "detail": "13 次命中分布符合预期（旧代 1 / 内部直接 3 / 公开页脚 4 / 内部页脚 3 / 新公开直接 2）"
+    },
+    {
+      "name": "旧生产者迟到写回被失效栅栏拦截并隔离，旧代条目不会复活",
+      "ok": true,
+      "detail": "disposition=stale_fence_rejected；quarantine=1；write_location=scenario.py:771 in run_full_scenario"
+    },
+    {
+      "name": "最终公开正文反映子模板新规则 v2，且仍含未变共享父片段 v1",
+      "ok": true,
+      "detail": "包含 public-direct-rule-v2 / shared-footer-rule-v1 / parent-content-v1；无 v1 规则戳"
+    },
+    {
+      "name": "最终内部正文保持未变的内部规则与共享父片段，无公开规则泄漏",
+      "ok": true,
+      "detail": "包含 internal-direct-rule-v1 / shared-footer-rule-v1；无 public-direct-*"
+    },
+    {
+      "name": "共享父片段在两个用途下各有独立条目，但实际内容一致（未变片段复用）",
+      "ok": true,
+      "detail": "存活 footer 条目数=2；内容逐字节一致=True"
+    },
+    {
+      "name": "保留 Mako 默认缓存用法（默认 render_<def> 键 + invalidate_def）",
+      "ok": true,
+      "detail": "default-usage-content-2"
+    }
+  ],
+  "all_passed": true,
+  "entry_audit": [
+    {
+      "key": "email-fragment|purpose=mail.public|fragment=shared_footer|provider=email_base.mako|rev=sha256:b94c95dda2883984",
+      "purpose": "mail.public",
+      "fragment": "shared_footer",
+      "provider": "email_base.mako",
+      "revision": "sha256:b94c95dda2883984",
+      "created_event_seq": 2,
+      "created_step": "warmup:public#1",
+      "recovery_location": "email_base.mako:36 (<%def name=\"shared_footer\">)",
+      "hit_steps": [
+        "warmup:public#2",
+        "rerender:public#1",
+        "rerender:public#2",
+        "final-verify:public"
+      ],
+      "hit_count": 4,
+      "invalidated": false,
+      "invalidation_location": null,
+      "invalidation_step": null,
+      "invalidation_reason": null,
+      "fence_epoch_after_invalidation": null,
+      "live_at_end": true,
+      "stored_value": "\n  <section class=\"fragment shared-footer\"\n           data-fragment=\"shared_footer\"\n           data-provider=\"email_base.mako\"\n           data-cache-rule=\"shared-footer-rule-v1\">\n    <p class=\"fragment-title\">【继承片段】共享父模板 · 合规页脚</p>\n    <p class=\"fragment-body\">\n      本片段由共享父模板 <code>email_base.mako</code> 实际提供，公开版与内部版通过继承复用；\n      内容标记 <strong>parent-content-v1</strong>，缓存规则\n      <strong>shared-footer-rule-v1</strong>。\n    </p>\n  </section>\n"
+    },
+    {
+      "key": "email-fragment|purpose=mail.public|fragment=direct_banner|provider=public_email.mako|rev=sha256:52ee4d90bb6a3873",
+      "purpose": "mail.public",
+      "fragment": "direct_banner",
+      "provider": "public_email.mako",
+      "revision": "sha256:52ee4d90bb6a3873",
+      "created_event_seq": 4,
+      "created_step": "warmup:public#1",
+      "recovery_location": "public_email.mako:11 (<%def name=\"direct_banner\">)",
+      "hit_steps": [
+        "warmup:public#2"
+      ],
+      "hit_count": 1,
+      "invalidated": true,
+      "invalidation_location": "rules.py:46 in apply_child_cache_rule_update",
+      "invalidation_step": "rule-update:public-child-v2",
+      "invalidation_reason": "缓存规则更新仅作用于子模板 public_email.mako：PUBLIC_DIRECT_CACHE_RULE public-direct-rule-v1 -> public-direct-rule-v2；按实际提供内容的模板 public_email.mako 对用途 mail.public 的片段 direct_banner 做版本失效（父模板继承片段与另一站点不受影响）",
+      "fence_epoch_after_invalidation": 1,
+      "live_at_end": false,
+      "stored_value": "\n  <section class=\"fragment direct-banner public\"\n           data-fragment=\"direct_banner\"\n           data-provider=\"public_email.mako\"\n           data-purpose=\"mail.public\"\n           data-cache-rule=\"public-direct-rule-v1\">\n    <p class=\"fragment-title\">【直接片段】公开站点 · 营销横幅</p>\n    <p class=\"fragment-body\">\n      面向外部订阅者的公开横幅，由子模板 <code>public_email.mako</code> 直接提供；\n      内容标记 <strong>public-banner-content</strong>，当前缓存规则版本\n      <strong>public-direct-rule-v1</strong>。\n    </p>\n  </section>\n"
+    },
+    {
+      "key": "email-fragment|purpose=mail.internal|fragment=shared_footer|provider=email_base.mako|rev=sha256:b94c95dda2883984",
+      "purpose": "mail.internal",
+      "fragment": "shared_footer",
+      "provider": "email_base.mako",
+      "revision": "sha256:b94c95dda2883984",
+      "created_event_seq": 6,
+      "created_step": "warmup:internal#1",
+      "recovery_location": "email_base.mako:36 (<%def name=\"shared_footer\">)",
+      "hit_steps": [
+        "warmup:internal#2",
+        "rerender:internal#1",
+        "final-verify:internal"
+      ],
+      "hit_count": 3,
+      "invalidated": false,
+      "invalidation_location": null,
+      "invalidation_step": null,
+      "invalidation_reason": null,
+      "fence_epoch_after_invalidation": null,
+      "live_at_end": true,
+      "stored_value": "\n  <section class=\"fragment shared-footer\"\n           data-fragment=\"shared_footer\"\n           data-provider=\"email_base.mako\"\n           data-cache-rule=\"shared-footer-rule-v1\">\n    <p class=\"fragment-title\">【继承片段】共享父模板 · 合规页脚</p>\n    <p class=\"fragment-body\">\n      本片段由共享父模板 <code>email_base.mako</code> 实际提供，公开版与内部版通过继承复用；\n      内容标记 <strong>parent-content-v1</strong>，缓存规则\n      <strong>shared-footer-rule-v1</strong>。\n    </p>\n  </section>\n"
+    },
+    {
+      "key": "email-fragment|purpose=mail.internal|fragment=direct_banner|provider=internal_email.mako|rev=sha256:42a6fafa05f3f662",
+      "purpose": "mail.internal",
+      "fragment": "direct_banner",
+      "provider": "internal_email.mako",
+      "revision": "sha256:42a6fafa05f3f662",
+      "created_event_seq": 8,
+      "created_step": "warmup:internal#1",
+      "recovery_location": "internal_email.mako:10 (<%def name=\"direct_banner\">)",
+      "hit_steps": [
+        "warmup:internal#2",
+        "rerender:internal#1",
+        "final-verify:internal"
+      ],
+      "hit_count": 3,
+      "invalidated": false,
+      "invalidation_location": null,
+      "invalidation_step": null,
+      "invalidation_reason": null,
+      "fence_epoch_after_invalidation": null,
+      "live_at_end": true,
+      "stored_value": "\n  <section class=\"fragment direct-banner internal\"\n           data-fragment=\"direct_banner\"\n           data-provider=\"internal_email.mako\"\n           data-purpose=\"mail.internal\"\n           data-cache-rule=\"internal-direct-rule-v1\">\n    <p class=\"fragment-title\">【直接片段】内部站点 · 运营通知横幅</p>\n    <p class=\"fragment-body\">\n      面向内部员工的运营通知，由子模板 <code>internal_email.mako</code> 直接提供；\n      内容标记 <strong>internal-banner-content</strong>，当前缓存规则版本\n      <strong>internal-direct-rule-v1</strong>。\n    </p>\n  </section>\n"
+    },
+    {
+      "key": "email-fragment|purpose=mail.public|fragment=direct_banner|provider=public_email.mako|rev=sha256:a01032000634f6cc",
+      "purpose": "mail.public",
+      "fragment": "direct_banner",
+      "provider": "public_email.mako",
+      "revision": "sha256:a01032000634f6cc",
+      "created_event_seq": 16,
+      "created_step": "rerender:public#1",
+      "recovery_location": "public_email.mako:11 (<%def name=\"direct_banner\">)",
+      "hit_steps": [
+        "rerender:public#2",
+        "final-verify:public"
+      ],
+      "hit_count": 2,
+      "invalidated": false,
+      "invalidation_location": null,
+      "invalidation_step": null,
+      "invalidation_reason": null,
+      "fence_epoch_after_invalidation": null,
+      "live_at_end": true,
+      "stored_value": "\n  <section class=\"fragment direct-banner public\"\n           data-fragment=\"direct_banner\"\n           data-provider=\"public_email.mako\"\n           data-purpose=\"mail.public\"\n           data-cache-rule=\"public-direct-rule-v2\">\n    <p class=\"fragment-title\">【直接片段】公开站点 · 营销横幅</p>\n    <p class=\"fragment-body\">\n      面向外部订阅者的公开横幅，由子模板 <code>public_email.mako</code> 直接提供；\n      内容标记 <strong>public-banner-content</strong>，当前缓存规则版本\n      <strong>public-direct-rule-v2</strong>。\n    </p>\n  </section>\n"
+    }
+  ],
+  "invalidations": [
+    {
+      "seq": 13,
+      "ts": 1796149216.371859,
+      "step": "rule-update:public-child-v2",
+      "kind": "invalidation",
+      "key": null,
+      "scope": "selector",
+      "purpose": "mail.public",
+      "fragment": "direct_banner",
+      "provider": "public_email.mako",
+      "reason": "缓存规则更新仅作用于子模板 public_email.mako：PUBLIC_DIRECT_CACHE_RULE public-direct-rule-v1 -> public-direct-rule-v2；按实际提供内容的模板 public_email.mako 对用途 mail.public 的片段 direct_banner 做版本失效（父模板继承片段与另一站点不受影响）",
+      "location": "rules.py:46 in apply_child_cache_rule_update",
+      "fence_epoch": 1,
+      "removed_keys": [
+        "email-fragment|purpose=mail.public|fragment=direct_banner|provider=public_email.mako|rev=sha256:52ee4d90bb6a3873"
+      ]
+    }
+  ],
+  "late_writebacks": [
+    {
+      "seq": 21,
+      "ts": 1796149216.373165,
+      "step": "late-writeback:old-producer",
+      "kind": "late_write_rejected_stale",
+      "key": "email-fragment|purpose=mail.public|fragment=direct_banner|provider=public_email.mako|rev=sha256:52ee4d90bb6a3873",
+      "purpose": "mail.public",
+      "fragment": "direct_banner",
+      "provider": "public_email.mako",
+      "rev": "sha256:52ee4d90bb6a3873",
+      "producer": "old-producer:public:direct_banner@public-direct-rule-v1",
+      "fence_epoch": 0,
+      "current_epoch": 1,
+      "location": "scenario.py:771 in run_full_scenario",
+      "disposition": "quarantined_not_installed"
+    }
+  ],
+  "quarantine": [
+    {
+      "key": "email-fragment|purpose=mail.public|fragment=direct_banner|provider=public_email.mako|rev=sha256:52ee4d90bb6a3873",
+      "value_preview": "\n  <section class=\"fragment direct-banner public\"\n           data-fragment=\"direct_banner\"\n           data-provider=\"public_email.mako\"\n           data-purpose=\"mail.public\"\n           data-cache-rule=\"public-direct-rule-v1\">\n    <p class=\"fragment-title\">【直接片段】公开站点 · 营销横幅</p>\n    <p class=\"fragment-body\">\n      面向外部订阅者的公开横幅，由子模板 <code>public_email.mako</code> 直接提供；\n      内容标记 <strong>public-banner-content</strong>，当前缓存规则版本\n      <strong>public-direct-rule-v1</strong>。\n    </p>\n  </section>\n",
+      "producer": "old-producer:public:direct_banner@public-direct-rule-v1",
+      "selector": [
+        "mail.public",
+        "direct_banner",
+        "public_email.mako"
+      ],
+      "fence_epoch": 0,
+      "current_epoch": 1,
+      "location": "scenario.py:771 in run_full_scenario",
+      "step": "late-writeback:old-producer",
+      "quarantined_at": 1796149216.373164
+    }
+  ],
+  "fences": {
+    "mail.public|direct_banner|public_email.mako": 1
+  },
+  "events": [
+    {
+      "seq": 1,
+      "ts": 1796149216.362555,
+      "step": "warmup:public#1",
+      "kind": "cache_miss_recover",
+      "key": "email-fragment|purpose=mail.public|fragment=shared_footer|provider=email_base.mako|rev=sha256:b94c95dda2883984",
+      "purpose": "mail.public",
+      "fragment": "shared_footer",
+      "provider": "email_base.mako",
+      "rev": "sha256:b94c95dda2883984",
+      "recovery_location": "email_base.mako:36 (<%def name=\"shared_footer\">)",
+      "reason": "entry absent for purpose/provider revision"
+    },
+    {
+      "seq": 2,
+      "ts": 1796149216.362569,
+      "step": "warmup:public#1",
+      "kind": "cache_write_create",
+      "key": "email-fragment|purpose=mail.public|fragment=shared_footer|provider=email_base.mako|rev=sha256:b94c95dda2883984",
+      "purpose": "mail.public",
+      "fragment": "shared_footer",
+      "provider": "email_base.mako",
+      "rev": "sha256:b94c95dda2883984",
+      "entry_seq": 2,
+      "recovery_location": "email_base.mako:36 (<%def name=\"shared_footer\">)",
+      "value_preview": "\n  <section class=\"fragment shared-footer\"\n           data-fragment=\"shared_footer\"\n           data-provider=\"email_base.mako\"\n           data-cache-rule=\"shared-footer-rule-v1\">\n    <p class=\"fragment-title\">【继承片段】共享父模板 · 合规页脚</p>\n    <p class=\"fragment-body\">\n      本片段由共享父模板 <code>email_base.mako</code> 实际提供，公开版与内部版通过继承复用；\n      内容标记 <strong>parent-content-v1</strong>，缓存规则\n      <strong>shared-footer-rule-v1</strong>。\n    </p>\n  </section>\n"
+    },
+    {
+      "seq": 3,
+      "ts": 1796149216.362621,
+      "step": "warmup:public#1",
+      "kind": "cache_miss_recover",
+      "key": "email-fragment|purpose=mail.public|fragment=direct_banner|provider=public_email.mako|rev=sha256:52ee4d90bb6a3873",
+      "purpose": "mail.public",
+      "fragment": "direct_banner",
+      "provider": "public_email.mako",
+      "rev": "sha256:52ee4d90bb6a3873",
+      "recovery_location": "public_email.mako:11 (<%def name=\"direct_banner\">)",
+      "reason": "entry absent for purpose/provider revision"
+    },
+    {
+      "seq": 4,
+      "ts": 1796149216.362628,
+      "step": "warmup:public#1",
+      "kind": "cache_write_create",
+      "key": "email-fragment|purpose=mail.public|fragment=direct_banner|provider=public_email.mako|rev=sha256:52ee4d90bb6a3873",
+      "purpose": "mail.public",
+      "fragment": "direct_banner",
+      "provider": "public_email.mako",
+      "rev": "sha256:52ee4d90bb6a3873",
+      "entry_seq": 4,
+      "recovery_location": "public_email.mako:11 (<%def name=\"direct_banner\">)",
+      "value_preview": "\n  <section class=\"fragment direct-banner public\"\n           data-fragment=\"direct_banner\"\n           data-provider=\"public_email.mako\"\n           data-purpose=\"mail.public\"\n           data-cache-rule=\"public-direct-rule-v1\">\n    <p class=\"fragment-title\">【直接片段】公开站点 · 营销横幅</p>\n    <p class=\"fragment-body\">\n      面向外部订阅者的公开横幅，由子模板 <code>public_email.mako</code> 直接提供；\n      内容标记 <strong>public-banner-content</strong>，当前缓存规则版本\n      <strong>public-direct-rule-v1</strong>。\n    </p>\n  </section>\n"
+    },
+    {
+      "seq": 5,
+      "ts": 1796149216.363578,
+      "step": "warmup:internal#1",
+      "kind": "cache_miss_recover",
+      "key": "email-fragment|purpose=mail.internal|fragment=shared_footer|provider=email_base.mako|rev=sha256:b94c95dda2883984",
+      "purpose": "mail.internal",
+      "fragment": "shared_footer",
+      "provider": "email_base.mako",
+      "rev": "sha256:b94c95dda2883984",
+      "recovery_location": "email_base.mako:36 (<%def name=\"shared_footer\">)",
+      "reason": "entry absent for purpose/provider revision"
+    },
+    {
+      "seq": 6,
+      "ts": 1796149216.363587,
+      "step": "warmup:internal#1",
+      "kind": "cache_write_create",
+      "key": "email-fragment|purpose=mail.internal|fragment=shared_footer|provider=email_base.mako|rev=sha256:b94c95dda2883984",
+      "purpose": "mail.internal",
+      "fragment": "shared_footer",
+      "provider": "email_base.mako",
+      "rev": "sha256:b94c95dda2883984",
+      "entry_seq": 6,
+      "recovery_location": "email_base.mako:36 (<%def name=\"shared_footer\">)",
+      "value_preview": "\n  <section class=\"fragment shared-footer\"\n           data-fragment=\"shared_footer\"\n           data-provider=\"email_base.mako\"\n           data-cache-rule=\"shared-footer-rule-v1\">\n    <p class=\"fragment-title\">【继承片段】共享父模板 · 合规页脚</p>\n    <p class=\"fragment-body\">\n      本片段由共享父模板 <code>email_base.mako</code> 实际提供，公开版与内部版通过继承复用；\n      内容标记 <strong>parent-content-v1</strong>，缓存规则\n      <strong>shared-footer-rule-v1</strong>。\n    </p>\n  </section>\n"
+    },
+    {
+      "seq": 7,
+      "ts": 1796149216.363631,
+      "step": "warmup:internal#1",
+      "kind": "cache_miss_recover",
+      "key": "email-fragment|purpose=mail.internal|fragment=direct_banner|provider=internal_email.mako|rev=sha256:42a6fafa05f3f662",
+      "purpose": "mail.internal",
+      "fragment": "direct_banner",
+      "provider": "internal_email.mako",
+      "rev": "sha256:42a6fafa05f3f662",
+      "recovery_location": "internal_email.mako:10 (<%def name=\"direct_banner\">)",
+      "reason": "entry absent for purpose/provider revision"
+    },
+    {
+      "seq": 8,
+      "ts": 1796149216.363637,
+      "step": "warmup:internal#1",
+      "kind": "cache_write_create",
+      "key": "email-fragment|purpose=mail.internal|fragment=direct_banner|provider=internal_email.mako|rev=sha256:42a6fafa05f3f662",
+      "purpose": "mail.internal",
+      "fragment": "direct_banner",
+      "provider": "internal_email.mako",
+      "rev": "sha256:42a6fafa05f3f662",
+      "entry_seq": 8,
+      "recovery_location": "internal_email.mako:10 (<%def name=\"direct_banner\">)",
+      "value_preview": "\n  <section class=\"fragment direct-banner internal\"\n           data-fragment=\"direct_banner\"\n           data-provider=\"internal_email.mako\"\n           data-purpose=\"mail.internal\"\n           data-cache-rule=\"internal-direct-rule-v1\">\n    <p class=\"fragment-title\">【直接片段】内部站点 · 运营通知横幅</p>\n    <p class=\"fragment-body\">\n      面向内部员工的运营通知，由子模板 <code>internal_email.mako</code> 直接提供；\n      内容标记 <strong>internal-banner-content</strong>，当前缓存规则版本\n      <strong>internal-direct-rule-v1</strong>。\n    </p>\n  </section>\n"
+    },
+    {
+      "seq": 9,
+      "ts": 1796149216.363711,
+      "step": "warmup:public#2",
+      "kind": "cache_hit",
+      "key": "email-fragment|purpose=mail.public|fragment=shared_footer|provider=email_base.mako|rev=sha256:b94c95dda2883984",
+      "purpose": "mail.public",
+      "fragment": "shared_footer",
+      "provider": "email_base.mako",
+      "rev": "sha256:b94c95dda2883984",
+      "entry_created_seq": 2,
+      "hit_no": 1
+    },
+    {
+      "seq": 10,
+      "ts": 1796149216.363748,
+      "step": "warmup:public#2",
+      "kind": "cache_hit",
+      "key": "email-fragment|purpose=mail.public|fragment=direct_banner|provider=public_email.mako|rev=sha256:52ee4d90bb6a3873",
+      "purpose": "mail.public",
+      "fragment": "direct_banner",
+      "provider": "public_email.mako",
+      "rev": "sha256:52ee4d90bb6a3873",
+      "entry_created_seq": 4,
+      "hit_no": 1
+    },
+    {
+      "seq": 11,
+      "ts": 1796149216.363807,
+      "step": "warmup:internal#2",
+      "kind": "cache_hit",
+      "key": "email-fragment|purpose=mail.internal|fragment=shared_footer|provider=email_base.mako|rev=sha256:b94c95dda2883984",
+      "purpose": "mail.internal",
+      "fragment": "shared_footer",
+      "provider": "email_base.mako",
+      "rev": "sha256:b94c95dda2883984",
+      "entry_created_seq": 6,
+      "hit_no": 1
+    },
+    {
+      "seq": 12,
+      "ts": 1796149216.363841,
+      "step": "warmup:internal#2",
+      "kind": "cache_hit",
+      "key": "email-fragment|purpose=mail.internal|fragment=direct_banner|provider=internal_email.mako|rev=sha256:42a6fafa05f3f662",
+      "purpose": "mail.internal",
+      "fragment": "direct_banner",
+      "provider": "internal_email.mako",
+      "rev": "sha256:42a6fafa05f3f662",
+      "entry_created_seq": 8,
+      "hit_no": 1
+    },
+    {
+      "seq": 13,
+      "ts": 1796149216.371859,
+      "step": "rule-update:public-child-v2",
+      "kind": "invalidation",
+      "key": null,
+      "scope": "selector",
+      "purpose": "mail.public",
+      "fragment": "direct_banner",
+      "provider": "public_email.mako",
+      "reason": "缓存规则更新仅作用于子模板 public_email.mako：PUBLIC_DIRECT_CACHE_RULE public-direct-rule-v1 -> public-direct-rule-v2；按实际提供内容的模板 public_email.mako 对用途 mail.public 的片段 direct_banner 做版本失效（父模板继承片段与另一站点不受影响）",
+      "location": "rules.py:46 in apply_child_cache_rule_update",
+      "fence_epoch": 1,
+      "removed_keys": [
+        "email-fragment|purpose=mail.public|fragment=direct_banner|provider=public_email.mako|rev=sha256:52ee4d90bb6a3873"
+      ]
+    },
+    {
+      "seq": 14,
+      "ts": 1796149216.372795,
+      "step": "rerender:public#1",
+      "kind": "cache_hit",
+      "key": "email-fragment|purpose=mail.public|fragment=shared_footer|provider=email_base.mako|rev=sha256:b94c95dda2883984",
+      "purpose": "mail.public",
+      "fragment": "shared_footer",
+      "provider": "email_base.mako",
+      "rev": "sha256:b94c95dda2883984",
+      "entry_created_seq": 2,
+      "hit_no": 2
+    },
+    {
+      "seq": 15,
+      "ts": 1796149216.372841,
+      "step": "rerender:public#1",
+      "kind": "cache_miss_recover",
+      "key": "email-fragment|purpose=mail.public|fragment=direct_banner|provider=public_email.mako|rev=sha256:a01032000634f6cc",
+      "purpose": "mail.public",
+      "fragment": "direct_banner",
+      "provider": "public_email.mako",
+      "rev": "sha256:a01032000634f6cc",
+      "recovery_location": "public_email.mako:11 (<%def name=\"direct_banner\">)",
+      "reason": "entry absent for purpose/provider revision"
+    },
+    {
+      "seq": 16,
+      "ts": 1796149216.372849,
+      "step": "rerender:public#1",
+      "kind": "cache_write_create",
+      "key": "email-fragment|purpose=mail.public|fragment=direct_banner|provider=public_email.mako|rev=sha256:a01032000634f6cc",
+      "purpose": "mail.public",
+      "fragment": "direct_banner",
+      "provider": "public_email.mako",
+      "rev": "sha256:a01032000634f6cc",
+      "entry_seq": 16,
+      "recovery_location": "public_email.mako:11 (<%def name=\"direct_banner\">)",
+      "value_preview": "\n  <section class=\"fragment direct-banner public\"\n           data-fragment=\"direct_banner\"\n           data-provider=\"public_email.mako\"\n           data-purpose=\"mail.public\"\n           data-cache-rule=\"public-direct-rule-v2\">\n    <p class=\"fragment-title\">【直接片段】公开站点 · 营销横幅</p>\n    <p class=\"fragment-body\">\n      面向外部订阅者的公开横幅，由子模板 <code>public_email.mako</code> 直接提供；\n      内容标记 <strong>public-banner-content</strong>，当前缓存规则版本\n      <strong>public-direct-rule-v2</strong>。\n    </p>\n  </section>\n"
+    },
+    {
+      "seq": 17,
+      "ts": 1796149216.372917,
+      "step": "rerender:internal#1",
+      "kind": "cache_hit",
+      "key": "email-fragment|purpose=mail.internal|fragment=shared_footer|provider=email_base.mako|rev=sha256:b94c95dda2883984",
+      "purpose": "mail.internal",
+      "fragment": "shared_footer",
+      "provider": "email_base.mako",
+      "rev": "sha256:b94c95dda2883984",
+      "entry_created_seq": 6,
+      "hit_no": 2
+    },
+    {
+      "seq": 18,
+      "ts": 1796149216.372953,
+      "step": "rerender:internal#1",
+      "kind": "cache_hit",
+      "key": "email-fragment|purpose=mail.internal|fragment=direct_banner|provider=internal_email.mako|rev=sha256:42a6fafa05f3f662",
+      "purpose": "mail.internal",
+      "fragment": "direct_banner",
+      "provider": "internal_email.mako",
+      "rev": "sha256:42a6fafa05f3f662",
+      "entry_created_seq": 8,
+      "hit_no": 2
+    },
+    {
+      "seq": 19,
+      "ts": 1796149216.37302,
+      "step": "rerender:public#2",
+      "kind": "cache_hit",
+      "key": "email-fragment|purpose=mail.public|fragment=shared_footer|provider=email_base.mako|rev=sha256:b94c95dda2883984",
+      "purpose": "mail.public",
+      "fragment": "shared_footer",
+      "provider": "email_base.mako",
+      "rev": "sha256:b94c95dda2883984",
+      "entry_created_seq": 2,
+      "hit_no": 3
+    },
+    {
+      "seq": 20,
+      "ts": 1796149216.373054,
+      "step": "rerender:public#2",
+      "kind": "cache_hit",
+      "key": "email-fragment|purpose=mail.public|fragment=direct_banner|provider=public_email.mako|rev=sha256:a01032000634f6cc",
+      "purpose": "mail.public",
+      "fragment": "direct_banner",
+      "provider": "public_email.mako",
+      "rev": "sha256:a01032000634f6cc",
+      "entry_created_seq": 16,
+      "hit_no": 1
+    },
+    {
+      "seq": 21,
+      "ts": 1796149216.373165,
+      "step": "late-writeback:old-producer",
+      "kind": "late_write_rejected_stale",
+      "key": "email-fragment|purpose=mail.public|fragment=direct_banner|provider=public_email.mako|rev=sha256:52ee4d90bb6a3873",
+      "purpose": "mail.public",
+      "fragment": "direct_banner",
+      "provider": "public_email.mako",
+      "rev": "sha256:52ee4d90bb6a3873",
+      "producer": "old-producer:public:direct_banner@public-direct-rule-v1",
+      "fence_epoch": 0,
+      "current_epoch": 1,
+      "location": "scenario.py:771 in run_full_scenario",
+      "disposition": "quarantined_not_installed"
+    },
+    {
+      "seq": 22,
+      "ts": 1796149216.373225,
+      "step": "final-verify:public",
+      "kind": "cache_hit",
+      "key": "email-fragment|purpose=mail.public|fragment=shared_footer|provider=email_base.mako|rev=sha256:b94c95dda2883984",
+      "purpose": "mail.public",
+      "fragment": "shared_footer",
+      "provider": "email_base.mako",
+      "rev": "sha256:b94c95dda2883984",
+      "entry_created_seq": 2,
+      "hit_no": 4
+    },
+    {
+      "seq": 23,
+      "ts": 1796149216.373259,
+      "step": "final-verify:public",
+      "kind": "cache_hit",
+      "key": "email-fragment|purpose=mail.public|fragment=direct_banner|provider=public_email.mako|rev=sha256:a01032000634f6cc",
+      "purpose": "mail.public",
+      "fragment": "direct_banner",
+      "provider": "public_email.mako",
+      "rev": "sha256:a01032000634f6cc",
+      "entry_created_seq": 16,
+      "hit_no": 2
+    },
+    {
+      "seq": 24,
+      "ts": 1796149216.373314,
+      "step": "final-verify:internal",
+      "kind": "cache_hit",
+      "key": "email-fragment|purpose=mail.internal|fragment=shared_footer|provider=email_base.mako|rev=sha256:b94c95dda2883984",
+      "purpose": "mail.internal",
+      "fragment": "shared_footer",
+      "provider": "email_base.mako",
+      "rev": "sha256:b94c95dda2883984",
+      "entry_created_seq": 6,
+      "hit_no": 3
+    },
+    {
+      "seq": 25,
+      "ts": 1796149216.373345,
+      "step": "final-verify:internal",
+      "kind": "cache_hit",
+      "key": "email-fragment|purpose=mail.internal|fragment=direct_banner|provider=internal_email.mako|rev=sha256:42a6fafa05f3f662",
+      "purpose": "mail.internal",
+      "fragment": "direct_banner",
+      "provider": "internal_email.mako",
+      "rev": "sha256:42a6fafa05f3f662",
+      "entry_created_seq": 8,
+      "hit_no": 3
+    }
+  ],
+  "default_usage": {
+    "ok": true,
+    "default_key": "render_plain_fragment",
+    "call_count_after_three_renders": 1,
+    "call_count_after_invalidation_recovery": 2,
+    "invalidate_api": "Template.cache.invalidate_def('plain_fragment')",
+    "stored_value_before_invalidation": "default-usage-content-1",
+    "body_after_invalidation": "default-usage-content-2",
+    "key_removed_by_invalidation": true,
+    "events": [
+      {
+        "seq": 1,
+        "kind": "cache_miss_recover",
+        "key": "render_plain_fragment",
+        "step": "-"
+      },
+      {
+        "seq": 2,
+        "kind": "cache_write_create",
+        "key": "render_plain_fragment",
+        "step": "-"
+      },
+      {
+        "seq": 3,
+        "kind": "cache_hit",
+        "key": "render_plain_fragment",
+        "step": "-"
+      },
+      {
+        "seq": 4,
+        "kind": "cache_hit",
+        "key": "render_plain_fragment",
+        "step": "-"
+      },
+      {
+        "seq": 5,
+        "kind": "cache_hit",
+        "key": "render_plain_fragment",
+        "step": "-"
+      },
+      {
+        "seq": 6,
+        "kind": "invalidation",
+        "key": "render_plain_fragment",
+        "step": "-"
+      },
+      {
+        "seq": 7,
+        "kind": "cache_miss_recover",
+        "key": "render_plain_fragment",
+        "step": "-"
+      },
+      {
+        "seq": 8,
+        "kind": "cache_write_create",
+        "key": "render_plain_fragment",
+        "step": "-"
+      }
+    ]
+  },
+  "final_bodies": {
+    "public": "\n<!DOCTYPE html>\n<html lang=\"zh-CN\">\n<head>\n  <meta charset=\"utf-8\"/>\n  <title>季度账单 2026-Q4（公开）</title>\n</head>\n<body>\n  <div class=\"email-shell\" data-provider=\"email_base.mako\">\n    <header class=\"email-header\">\n      <span class=\"email-subject\">邮件主题：季度账单 2026-Q4（公开）</span>\n    </header>\n\n    \n  <section class=\"fragment shared-footer\"\n           data-fragment=\"shared_footer\"\n           data-provider=\"email_base.mako\"\n           data-cache-rule=\"shared-footer-rule-v1\">\n    <p class=\"fragment-title\">【继承片段】共享父模板 · 合规页脚</p>\n    <p class=\"fragment-body\">\n      本片段由共享父模板 <code>email_base.mako</code> 实际提供，公开版与内部版通过继承复用；\n      内容标记 <strong>parent-content-v1</strong>，缓存规则\n      <strong>shared-footer-rule-v1</strong>。\n    </p>\n  </section>\n\n\n    <main class=\"email-body\">\n      \n\n\n\n\n<h1 class=\"mail-title\">公开版邮件：季度账单 2026-Q4（公开）</h1>\n<p class=\"mail-intro\">这是面向外部订阅者的公开邮件正文，可自由转发。</p>\n\n  <section class=\"fragment direct-banner public\"\n           data-fragment=\"direct_banner\"\n           data-provider=\"public_email.mako\"\n           data-purpose=\"mail.public\"\n           data-cache-rule=\"public-direct-rule-v2\">\n    <p class=\"fragment-title\">【直接片段】公开站点 · 营销横幅</p>\n    <p class=\"fragment-body\">\n      面向外部订阅者的公开横幅，由子模板 <code>public_email.mako</code> 直接提供；\n      内容标记 <strong>public-banner-content</strong>，当前缓存规则版本\n      <strong>public-direct-rule-v2</strong>。\n    </p>\n  </section>\n\n<p class=\"mail-outro\">感谢订阅公开通讯，祝好。</p>\n\n    </main>\n\n    <footer class=\"email-page-footer\">\n      <span>邮件服务 · Mako 片段缓存演示（共享父模板骨架）</span>\n    </footer>\n  </div>\n</body>\n</html>\n\n\n",
+    "internal": "\n<!DOCTYPE html>\n<html lang=\"zh-CN\">\n<head>\n  <meta charset=\"utf-8\"/>\n  <title>季度账单 2026-Q4（内部）</title>\n</head>\n<body>\n  <div class=\"email-shell\" data-provider=\"email_base.mako\">\n    <header class=\"email-header\">\n      <span class=\"email-subject\">邮件主题：季度账单 2026-Q4（内部）</span>\n    </header>\n\n    \n  <section class=\"fragment shared-footer\"\n           data-fragment=\"shared_footer\"\n           data-provider=\"email_base.mako\"\n           data-cache-rule=\"shared-footer-rule-v1\">\n    <p class=\"fragment-title\">【继承片段】共享父模板 · 合规页脚</p>\n    <p class=\"fragment-body\">\n      本片段由共享父模板 <code>email_base.mako</code> 实际提供，公开版与内部版通过继承复用；\n      内容标记 <strong>parent-content-v1</strong>，缓存规则\n      <strong>shared-footer-rule-v1</strong>。\n    </p>\n  </section>\n\n\n    <main class=\"email-body\">\n      \n\n\n\n\n<h1 class=\"mail-title\">内部版邮件：季度账单 2026-Q4（内部）</h1>\n<p class=\"mail-intro\">这是仅限内部员工的邮件正文，请勿外发。</p>\n\n  <section class=\"fragment direct-banner internal\"\n           data-fragment=\"direct_banner\"\n           data-provider=\"internal_email.mako\"\n           data-purpose=\"mail.internal\"\n           data-cache-rule=\"internal-direct-rule-v1\">\n    <p class=\"fragment-title\">【直接片段】内部站点 · 运营通知横幅</p>\n    <p class=\"fragment-body\">\n      面向内部员工的运营通知，由子模板 <code>internal_email.mako</code> 直接提供；\n      内容标记 <strong>internal-banner-content</strong>，当前缓存规则版本\n      <strong>internal-direct-rule-v1</strong>。\n    </p>\n  </section>\n\n<p class=\"mail-outro\">请按内部流程处理，谢谢。</p>\n\n    </main>\n\n    <footer class=\"email-page-footer\">\n      <span>邮件服务 · Mako 片段缓存演示（共享父模板骨架）</span>\n    </footer>\n  </div>\n</body>\n</html>\n\n\n"
+  },
+  "warmup_bodies": {
+    "public#1": "\n<!DOCTYPE html>\n<html lang=\"zh-CN\">\n<head>\n  <meta charset=\"utf-8\"/>\n  <title>季度账单 2026-Q4（公开）</title>\n</head>\n<body>\n  <div class=\"email-shell\" data-provider=\"email_base.mako\">\n    <header class=\"email-header\">\n      <span class=\"email-subject\">邮件主题：季度账单 2026-Q4（公开）</span>\n    </header>\n\n    \n  <section class=\"fragment shared-footer\"\n           data-fragment=\"shared_footer\"\n           data-provider=\"email_base.mako\"\n           data-cache-rule=\"shared-footer-rule-v1\">\n    <p class=\"fragment-title\">【继承片段】共享父模板 · 合规页脚</p>\n    <p class=\"fragment-body\">\n      本片段由共享父模板 <code>email_base.mako</code> 实际提供，公开版与内部版通过继承复用；\n      内容标记 <strong>parent-content-v1</strong>，缓存规则\n      <strong>shared-footer-rule-v1</strong>。\n    </p>\n  </section>\n\n\n    <main class=\"email-body\">\n      \n\n\n\n\n<h1 class=\"mail-title\">公开版邮件：季度账单 2026-Q4（公开）</h1>\n<p class=\"mail-intro\">这是面向外部订阅者的公开邮件正文，可自由转发。</p>\n\n  <section class=\"fragment direct-banner public\"\n           data-fragment=\"direct_banner\"\n           data-provider=\"public_email.mako\"\n           data-purpose=\"mail.public\"\n           data-cache-rule=\"public-direct-rule-v1\">\n    <p class=\"fragment-title\">【直接片段】公开站点 · 营销横幅</p>\n    <p class=\"fragment-body\">\n      面向外部订阅者的公开横幅，由子模板 <code>public_email.mako</code> 直接提供；\n      内容标记 <strong>public-banner-content</strong>，当前缓存规则版本\n      <strong>public-direct-rule-v1</strong>。\n    </p>\n  </section>\n\n<p class=\"mail-outro\">感谢订阅公开通讯，祝好。</p>\n\n    </main>\n\n    <footer class=\"email-page-footer\">\n      <span>邮件服务 · Mako 片段缓存演示（共享父模板骨架）</span>\n    </footer>\n  </div>\n</body>\n</html>\n\n\n",
+    "internal#1": "\n<!DOCTYPE html>\n<html lang=\"zh-CN\">\n<head>\n  <meta charset=\"utf-8\"/>\n  <title>季度账单 2026-Q4（内部）</title>\n</head>\n<body>\n  <div class=\"email-shell\" data-provider=\"email_base.mako\">\n    <header class=\"email-header\">\n      <span class=\"email-subject\">邮件主题：季度账单 2026-Q4（内部）</span>\n    </header>\n\n    \n  <section class=\"fragment shared-footer\"\n           data-fragment=\"shared_footer\"\n           data-provider=\"email_base.mako\"\n           data-cache-rule=\"shared-footer-rule-v1\">\n    <p class=\"fragment-title\">【继承片段】共享父模板 · 合规页脚</p>\n    <p class=\"fragment-body\">\n      本片段由共享父模板 <code>email_base.mako</code> 实际提供，公开版与内部版通过继承复用；\n      内容标记 <strong>parent-content-v1</strong>，缓存规则\n      <strong>shared-footer-rule-v1</strong>。\n    </p>\n  </section>\n\n\n    <main class=\"email-body\">\n      \n\n\n\n\n<h1 class=\"mail-title\">内部版邮件：季度账单 2026-Q4（内部）</h1>\n<p class=\"mail-intro\">这是仅限内部员工的邮件正文，请勿外发。</p>\n\n  <section class=\"fragment direct-banner internal\"\n           data-fragment=\"direct_banner\"\n           data-provider=\"internal_email.mako\"\n           data-purpose=\"mail.internal\"\n           data-cache-rule=\"internal-direct-rule-v1\">\n    <p class=\"fragment-title\">【直接片段】内部站点 · 运营通知横幅</p>\n    <p class=\"fragment-body\">\n      面向内部员工的运营通知，由子模板 <code>internal_email.mako</code> 直接提供；\n      内容标记 <strong>internal-banner-content</strong>，当前缓存规则版本\n      <strong>internal-direct-rule-v1</strong>。\n    </p>\n  </section>\n\n<p class=\"mail-outro\">请按内部流程处理，谢谢。</p>\n\n    </main>\n\n    <footer class=\"email-page-footer\">\n      <span>邮件服务 · Mako 片段缓存演示（共享父模板骨架）</span>\n    </footer>\n  </div>\n</body>\n</html>\n\n\n"
+  }
+}
