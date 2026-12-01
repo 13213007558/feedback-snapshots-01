@@ -1,0 +1,705 @@
+{
+  "report_purpose": "Associate every validated input with the exact rule bytes used, including cached downstream $ref content. Same URL and a cache hit do not prove identical content; sha256 content hashes do.",
+  "command_argv": [
+    "check-jsonschema",
+    "--schemafile",
+    "https://rules.invalid/compliance/main-rule.json",
+    "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57053/workspace/compliance-demo/instances/record-a.json",
+    "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57053/workspace/compliance-demo/instances/record-b.json"
+  ],
+  "environment": {
+    "python": "3.12.11",
+    "platform": "macOS-26.5.2-arm64-arm-64bit",
+    "check-jsonschema": "0.39.0",
+    "jsonschema": "4.26.0",
+    "referencing": "0.37.0",
+    "requests": "2.34.2",
+    "click": "8.5.1",
+    "cache_root": "/tmp/claude-501/cjs-compliance-cache-6j1pyaek"
+  },
+  "inputs": [
+    {
+      "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57053/workspace/compliance-demo/instances/record-a.json",
+      "sha256": "5b34958ed0c3567ab8846dfef5010f11f4a25cae775faa1302aacce57389e871"
+    },
+    {
+      "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57053/workspace/compliance-demo/instances/record-b.json",
+      "sha256": "0a2ddd0cee4c0f9749eb8cf2614b6496070c62a3fa0d7ff721765a7e2492ce12"
+    }
+  ],
+  "rule_registry": {
+    "main_rule": {
+      "label": "main-rule",
+      "url": "https://rules.invalid/compliance/main-rule.json",
+      "sha256": "bebefe0e771a37f76710ba77d960fe5ef675c5fc9c7411dd5e9e3dcc217cb683",
+      "last_modified": "Mon, 01 Jan 2024 00:00:00 GMT",
+      "keywords": [
+        "additionalProperties",
+        "properties",
+        "required",
+        "title",
+        "type"
+      ],
+      "body": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "$id": "https://rules.invalid/compliance/main-rule.json",
+        "title": "Compliance record rule (stable across every run)",
+        "type": "object",
+        "required": [
+          "record_id",
+          "name"
+        ],
+        "properties": {
+          "record_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "name": {
+            "$ref": "https://rules.invalid/compliance/shared-name-rule.json"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "shared_subrule_versions": {
+      "shared-name-rule-v1": {
+        "label": "shared-name-rule-v1",
+        "url": "https://rules.invalid/compliance/shared-name-rule.json",
+        "sha256": "03447e0341e15aa93afb65980edb0b2e29560577b35bc412167d2c642b14f91e",
+        "last_modified": "Mon, 01 Jan 2024 00:00:00 GMT",
+        "keywords": [
+          "description",
+          "minLength",
+          "title",
+          "type"
+        ],
+        "body": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "$id": "https://rules.invalid/compliance/shared-name-rule.json",
+          "title": "Shared name sub-rule, version 1",
+          "description": "name must be a non-empty string",
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "shared-name-rule-v2": {
+        "label": "shared-name-rule-v2",
+        "url": "https://rules.invalid/compliance/shared-name-rule.json",
+        "sha256": "50fe3e0753a8664829e71f9a71e01f9f20e16294669868a30d435f58b2263f05",
+        "last_modified": "Thu, 01 Jan 2026 00:00:00 GMT",
+        "keywords": [
+          "description",
+          "maxLength",
+          "minLength",
+          "pattern",
+          "title",
+          "type"
+        ],
+        "body": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "$id": "https://rules.invalid/compliance/shared-name-rule.json",
+          "title": "Shared name sub-rule, version 2",
+          "description": "name must be a short alphabetic string",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 5,
+          "pattern": "^[A-Za-z]+$"
+        }
+      }
+    }
+  },
+  "runs": [
+    {
+      "run": 1,
+      "title": "Cold start: v1 downloaded and cached",
+      "cache_events": [
+        {
+          "url": "https://rules.invalid/compliance/main-rule.json",
+          "event": "miss:downloaded",
+          "requests": [
+            {
+              "url": "https://rules.invalid/compliance/main-rule.json",
+              "label": "main-rule",
+              "sha256": "bebefe0e771a37f76710ba77d960fe5ef675c5fc9c7411dd5e9e3dcc217cb683",
+              "last_modified": "Mon, 01 Jan 2024 00:00:00 GMT",
+              "stream": true
+            },
+            {
+              "url": "https://rules.invalid/compliance/main-rule.json",
+              "label": "main-rule",
+              "sha256": "bebefe0e771a37f76710ba77d960fe5ef675c5fc9c7411dd5e9e3dcc217cb683",
+              "last_modified": "Mon, 01 Jan 2024 00:00:00 GMT",
+              "stream": true
+            }
+          ],
+          "sha256_before": null,
+          "sha256_after": "bebefe0e771a37f76710ba77d960fe5ef675c5fc9c7411dd5e9e3dcc217cb683",
+          "cache_file": "/tmp/claude-501/cjs-compliance-cache-6j1pyaek/check_jsonschema/schemas/c563072931672bfe2953d8cae4067d8641ea6c69fe974cde7252d18409771441.json"
+        },
+        {
+          "url": "https://rules.invalid/compliance/shared-name-rule.json",
+          "event": "miss:downloaded",
+          "requests": [
+            {
+              "url": "https://rules.invalid/compliance/shared-name-rule.json",
+              "label": "shared-name-rule-v1",
+              "sha256": "03447e0341e15aa93afb65980edb0b2e29560577b35bc412167d2c642b14f91e",
+              "last_modified": "Mon, 01 Jan 2024 00:00:00 GMT",
+              "stream": true
+            },
+            {
+              "url": "https://rules.invalid/compliance/shared-name-rule.json",
+              "label": "shared-name-rule-v1",
+              "sha256": "03447e0341e15aa93afb65980edb0b2e29560577b35bc412167d2c642b14f91e",
+              "last_modified": "Mon, 01 Jan 2024 00:00:00 GMT",
+              "stream": true
+            }
+          ],
+          "sha256_before": null,
+          "sha256_after": "03447e0341e15aa93afb65980edb0b2e29560577b35bc412167d2c642b14f91e",
+          "cache_file": "/tmp/claude-501/cjs-compliance-cache-6j1pyaek/check_jsonschema/refs/dd5c0313781c478efddbe20ddf20bd88b9e0036fdb49f1c38beb33dafd707c89.json"
+        }
+      ],
+      "main_rule": {
+        "label": "main-rule",
+        "url": "https://rules.invalid/compliance/main-rule.json",
+        "sha256": "bebefe0e771a37f76710ba77d960fe5ef675c5fc9c7411dd5e9e3dcc217cb683",
+        "last_modified": "Mon, 01 Jan 2024 00:00:00 GMT",
+        "keywords": [
+          "additionalProperties",
+          "properties",
+          "required",
+          "title",
+          "type"
+        ],
+        "body": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "$id": "https://rules.invalid/compliance/main-rule.json",
+          "title": "Compliance record rule (stable across every run)",
+          "type": "object",
+          "required": [
+            "record_id",
+            "name"
+          ],
+          "properties": {
+            "record_id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "name": {
+              "$ref": "https://rules.invalid/compliance/shared-name-rule.json"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "subrule_versions_served_in_order": [
+        {
+          "label": "shared-name-rule-v1",
+          "sha256": "03447e0341e15aa93afb65980edb0b2e29560577b35bc412167d2c642b14f91e",
+          "last_modified": "Mon, 01 Jan 2024 00:00:00 GMT"
+        },
+        {
+          "label": "shared-name-rule-v1",
+          "sha256": "03447e0341e15aa93afb65980edb0b2e29560577b35bc412167d2c642b14f91e",
+          "last_modified": "Mon, 01 Jan 2024 00:00:00 GMT"
+        }
+      ],
+      "effective_subrule": {
+        "label": "shared-name-rule-v1",
+        "url": "https://rules.invalid/compliance/shared-name-rule.json",
+        "sha256": "03447e0341e15aa93afb65980edb0b2e29560577b35bc412167d2c642b14f91e",
+        "last_modified": "Mon, 01 Jan 2024 00:00:00 GMT",
+        "keywords": [
+          "description",
+          "minLength",
+          "title",
+          "type"
+        ],
+        "body": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "$id": "https://rules.invalid/compliance/shared-name-rule.json",
+          "title": "Shared name sub-rule, version 1",
+          "description": "name must be a non-empty string",
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "instances": [
+        {
+          "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57053/workspace/compliance-demo/instances/record-a.json",
+          "input_sha256": "5b34958ed0c3567ab8846dfef5010f11f4a25cae775faa1302aacce57389e871",
+          "exit_outcome": "pass",
+          "check_jsonschema_reported": "pass",
+          "errors": [],
+          "failing_subrule": null
+        },
+        {
+          "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57053/workspace/compliance-demo/instances/record-b.json",
+          "input_sha256": "0a2ddd0cee4c0f9749eb8cf2614b6496070c62a3fa0d7ff721765a7e2492ce12",
+          "exit_outcome": "pass",
+          "check_jsonschema_reported": "pass",
+          "errors": [],
+          "failing_subrule": null
+        }
+      ],
+      "command_exit_code": 0,
+      "check_jsonschema_text_output": "ok -- validation done\n",
+      "check_jsonschema_json_output": "{\n  \"status\": \"ok\",\n  \"errors\": []\n}\n"
+    },
+    {
+      "run": 2,
+      "title": "Revalidation without change: v2 bytes are answered with v1's old Last-Modified, so the cache hits and v1 stays effective",
+      "cache_events": [
+        {
+          "url": "https://rules.invalid/compliance/main-rule.json",
+          "event": "revalidate:unchanged",
+          "requests": [
+            {
+              "url": "https://rules.invalid/compliance/main-rule.json",
+              "label": "main-rule",
+              "sha256": "bebefe0e771a37f76710ba77d960fe5ef675c5fc9c7411dd5e9e3dcc217cb683",
+              "last_modified": "Mon, 01 Jan 2024 00:00:00 GMT",
+              "stream": true
+            },
+            {
+              "url": "https://rules.invalid/compliance/main-rule.json",
+              "label": "main-rule",
+              "sha256": "bebefe0e771a37f76710ba77d960fe5ef675c5fc9c7411dd5e9e3dcc217cb683",
+              "last_modified": "Mon, 01 Jan 2024 00:00:00 GMT",
+              "stream": true
+            }
+          ],
+          "sha256_before": "bebefe0e771a37f76710ba77d960fe5ef675c5fc9c7411dd5e9e3dcc217cb683",
+          "sha256_after": "bebefe0e771a37f76710ba77d960fe5ef675c5fc9c7411dd5e9e3dcc217cb683",
+          "cache_file": "/tmp/claude-501/cjs-compliance-cache-6j1pyaek/check_jsonschema/schemas/c563072931672bfe2953d8cae4067d8641ea6c69fe974cde7252d18409771441.json"
+        },
+        {
+          "url": "https://rules.invalid/compliance/shared-name-rule.json",
+          "event": "revalidate:unchanged",
+          "requests": [
+            {
+              "url": "https://rules.invalid/compliance/shared-name-rule.json",
+              "label": "shared-name-rule-v2",
+              "sha256": "50fe3e0753a8664829e71f9a71e01f9f20e16294669868a30d435f58b2263f05",
+              "last_modified": "Mon, 01 Jan 2024 00:00:00 GMT",
+              "stream": true
+            },
+            {
+              "url": "https://rules.invalid/compliance/shared-name-rule.json",
+              "label": "shared-name-rule-v2",
+              "sha256": "50fe3e0753a8664829e71f9a71e01f9f20e16294669868a30d435f58b2263f05",
+              "last_modified": "Mon, 01 Jan 2024 00:00:00 GMT",
+              "stream": true
+            }
+          ],
+          "sha256_before": "03447e0341e15aa93afb65980edb0b2e29560577b35bc412167d2c642b14f91e",
+          "sha256_after": "03447e0341e15aa93afb65980edb0b2e29560577b35bc412167d2c642b14f91e",
+          "cache_file": "/tmp/claude-501/cjs-compliance-cache-6j1pyaek/check_jsonschema/refs/dd5c0313781c478efddbe20ddf20bd88b9e0036fdb49f1c38beb33dafd707c89.json"
+        }
+      ],
+      "main_rule": {
+        "label": "main-rule",
+        "url": "https://rules.invalid/compliance/main-rule.json",
+        "sha256": "bebefe0e771a37f76710ba77d960fe5ef675c5fc9c7411dd5e9e3dcc217cb683",
+        "last_modified": "Mon, 01 Jan 2024 00:00:00 GMT",
+        "keywords": [
+          "additionalProperties",
+          "properties",
+          "required",
+          "title",
+          "type"
+        ],
+        "body": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "$id": "https://rules.invalid/compliance/main-rule.json",
+          "title": "Compliance record rule (stable across every run)",
+          "type": "object",
+          "required": [
+            "record_id",
+            "name"
+          ],
+          "properties": {
+            "record_id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "name": {
+              "$ref": "https://rules.invalid/compliance/shared-name-rule.json"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "subrule_versions_served_in_order": [
+        {
+          "label": "shared-name-rule-v2",
+          "sha256": "50fe3e0753a8664829e71f9a71e01f9f20e16294669868a30d435f58b2263f05",
+          "last_modified": "Mon, 01 Jan 2024 00:00:00 GMT"
+        },
+        {
+          "label": "shared-name-rule-v2",
+          "sha256": "50fe3e0753a8664829e71f9a71e01f9f20e16294669868a30d435f58b2263f05",
+          "last_modified": "Mon, 01 Jan 2024 00:00:00 GMT"
+        }
+      ],
+      "effective_subrule": {
+        "label": "shared-name-rule-v1",
+        "url": "https://rules.invalid/compliance/shared-name-rule.json",
+        "sha256": "03447e0341e15aa93afb65980edb0b2e29560577b35bc412167d2c642b14f91e",
+        "last_modified": "Mon, 01 Jan 2024 00:00:00 GMT",
+        "keywords": [
+          "description",
+          "minLength",
+          "title",
+          "type"
+        ],
+        "body": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "$id": "https://rules.invalid/compliance/shared-name-rule.json",
+          "title": "Shared name sub-rule, version 1",
+          "description": "name must be a non-empty string",
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "instances": [
+        {
+          "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57053/workspace/compliance-demo/instances/record-a.json",
+          "input_sha256": "5b34958ed0c3567ab8846dfef5010f11f4a25cae775faa1302aacce57389e871",
+          "exit_outcome": "pass",
+          "check_jsonschema_reported": "pass",
+          "errors": [],
+          "failing_subrule": null
+        },
+        {
+          "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57053/workspace/compliance-demo/instances/record-b.json",
+          "input_sha256": "0a2ddd0cee4c0f9749eb8cf2614b6496070c62a3fa0d7ff721765a7e2492ce12",
+          "exit_outcome": "pass",
+          "check_jsonschema_reported": "pass",
+          "errors": [],
+          "failing_subrule": null
+        }
+      ],
+      "command_exit_code": 0,
+      "check_jsonschema_text_output": "ok -- validation done\n",
+      "check_jsonschema_json_output": "{\n  \"status\": \"ok\",\n  \"errors\": []\n}\n"
+    },
+    {
+      "run": 3,
+      "title": "Revalidation with newer Last-Modified: v2 content takes effect",
+      "cache_events": [
+        {
+          "url": "https://rules.invalid/compliance/main-rule.json",
+          "event": "revalidate:unchanged",
+          "requests": [
+            {
+              "url": "https://rules.invalid/compliance/main-rule.json",
+              "label": "main-rule",
+              "sha256": "bebefe0e771a37f76710ba77d960fe5ef675c5fc9c7411dd5e9e3dcc217cb683",
+              "last_modified": "Mon, 01 Jan 2024 00:00:00 GMT",
+              "stream": true
+            },
+            {
+              "url": "https://rules.invalid/compliance/main-rule.json",
+              "label": "main-rule",
+              "sha256": "bebefe0e771a37f76710ba77d960fe5ef675c5fc9c7411dd5e9e3dcc217cb683",
+              "last_modified": "Mon, 01 Jan 2024 00:00:00 GMT",
+              "stream": true
+            }
+          ],
+          "sha256_before": "bebefe0e771a37f76710ba77d960fe5ef675c5fc9c7411dd5e9e3dcc217cb683",
+          "sha256_after": "bebefe0e771a37f76710ba77d960fe5ef675c5fc9c7411dd5e9e3dcc217cb683",
+          "cache_file": "/tmp/claude-501/cjs-compliance-cache-6j1pyaek/check_jsonschema/schemas/c563072931672bfe2953d8cae4067d8641ea6c69fe974cde7252d18409771441.json"
+        },
+        {
+          "url": "https://rules.invalid/compliance/shared-name-rule.json",
+          "event": "revalidate:content-changed",
+          "requests": [
+            {
+              "url": "https://rules.invalid/compliance/shared-name-rule.json",
+              "label": "shared-name-rule-v2",
+              "sha256": "50fe3e0753a8664829e71f9a71e01f9f20e16294669868a30d435f58b2263f05",
+              "last_modified": "Thu, 01 Jan 2026 00:00:00 GMT",
+              "stream": true
+            },
+            {
+              "url": "https://rules.invalid/compliance/shared-name-rule.json",
+              "label": "shared-name-rule-v2",
+              "sha256": "50fe3e0753a8664829e71f9a71e01f9f20e16294669868a30d435f58b2263f05",
+              "last_modified": "Thu, 01 Jan 2026 00:00:00 GMT",
+              "stream": true
+            }
+          ],
+          "sha256_before": "03447e0341e15aa93afb65980edb0b2e29560577b35bc412167d2c642b14f91e",
+          "sha256_after": "50fe3e0753a8664829e71f9a71e01f9f20e16294669868a30d435f58b2263f05",
+          "cache_file": "/tmp/claude-501/cjs-compliance-cache-6j1pyaek/check_jsonschema/refs/dd5c0313781c478efddbe20ddf20bd88b9e0036fdb49f1c38beb33dafd707c89.json"
+        }
+      ],
+      "main_rule": {
+        "label": "main-rule",
+        "url": "https://rules.invalid/compliance/main-rule.json",
+        "sha256": "bebefe0e771a37f76710ba77d960fe5ef675c5fc9c7411dd5e9e3dcc217cb683",
+        "last_modified": "Mon, 01 Jan 2024 00:00:00 GMT",
+        "keywords": [
+          "additionalProperties",
+          "properties",
+          "required",
+          "title",
+          "type"
+        ],
+        "body": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "$id": "https://rules.invalid/compliance/main-rule.json",
+          "title": "Compliance record rule (stable across every run)",
+          "type": "object",
+          "required": [
+            "record_id",
+            "name"
+          ],
+          "properties": {
+            "record_id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "name": {
+              "$ref": "https://rules.invalid/compliance/shared-name-rule.json"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "subrule_versions_served_in_order": [
+        {
+          "label": "shared-name-rule-v2",
+          "sha256": "50fe3e0753a8664829e71f9a71e01f9f20e16294669868a30d435f58b2263f05",
+          "last_modified": "Thu, 01 Jan 2026 00:00:00 GMT"
+        },
+        {
+          "label": "shared-name-rule-v2",
+          "sha256": "50fe3e0753a8664829e71f9a71e01f9f20e16294669868a30d435f58b2263f05",
+          "last_modified": "Thu, 01 Jan 2026 00:00:00 GMT"
+        }
+      ],
+      "effective_subrule": {
+        "label": "shared-name-rule-v2",
+        "url": "https://rules.invalid/compliance/shared-name-rule.json",
+        "sha256": "50fe3e0753a8664829e71f9a71e01f9f20e16294669868a30d435f58b2263f05",
+        "last_modified": "Thu, 01 Jan 2026 00:00:00 GMT",
+        "keywords": [
+          "description",
+          "maxLength",
+          "minLength",
+          "pattern",
+          "title",
+          "type"
+        ],
+        "body": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "$id": "https://rules.invalid/compliance/shared-name-rule.json",
+          "title": "Shared name sub-rule, version 2",
+          "description": "name must be a short alphabetic string",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 5,
+          "pattern": "^[A-Za-z]+$"
+        }
+      },
+      "instances": [
+        {
+          "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57053/workspace/compliance-demo/instances/record-a.json",
+          "input_sha256": "5b34958ed0c3567ab8846dfef5010f11f4a25cae775faa1302aacce57389e871",
+          "exit_outcome": "pass",
+          "check_jsonschema_reported": "pass",
+          "errors": [],
+          "failing_subrule": null
+        },
+        {
+          "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57053/workspace/compliance-demo/instances/record-b.json",
+          "input_sha256": "0a2ddd0cee4c0f9749eb8cf2614b6496070c62a3fa0d7ff721765a7e2492ce12",
+          "exit_outcome": "fail",
+          "check_jsonschema_reported": "fail",
+          "errors": [
+            {
+              "json_path": "$.name",
+              "keyword": "maxLength",
+              "message": "'Babbage-07' is too long",
+              "rule_source": "https://rules.invalid/compliance/shared-name-rule.json"
+            },
+            {
+              "json_path": "$.name",
+              "keyword": "pattern",
+              "message": "'Babbage-07' does not match '^[A-Za-z]+$'",
+              "rule_source": "https://rules.invalid/compliance/shared-name-rule.json"
+            }
+          ],
+          "failing_subrule": "https://rules.invalid/compliance/shared-name-rule.json"
+        }
+      ],
+      "command_exit_code": 1,
+      "check_jsonschema_text_output": "Schema validation errors were encountered.\n  /Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57053/workspace/compliance-demo/instances/record-b.json::$.name: 'Babbage-07' is too long\n  /Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57053/workspace/compliance-demo/instances/record-b.json::$.name: 'Babbage-07' does not match '^[A-Za-z]+$'\n",
+      "check_jsonschema_json_output": "{\n  \"status\": \"fail\",\n  \"errors\": [\n    {\n      \"filename\": \"/Users/apple/Documents/\\u7528\\u6237\\u53cd\\u9988\\u9879\\u76ee/run-control/launch-20261202-0000/jobs/57053/workspace/compliance-demo/instances/record-b.json\",\n      \"path\": \"$.name\",\n      \"message\": \"'Babbage-07' is too long\",\n      \"has_sub_errors\": false\n    },\n    {\n      \"filename\": \"/Users/apple/Documents/\\u7528\\u6237\\u53cd\\u9988\\u9879\\u76ee/run-control/launch-20261202-0000/jobs/57053/workspace/compliance-demo/instances/record-b.json\",\n      \"path\": \"$.name\",\n      \"message\": \"'Babbage-07' does not match '^[A-Za-z]+$'\",\n      \"has_sub_errors\": false\n    }\n  ],\n  \"parse_errors\": []\n}\n"
+    },
+    {
+      "run": 4,
+      "title": "Alternating back: v1 bytes are answered with v2's Last-Modified, the cache hits again and v2 remains effective",
+      "cache_events": [
+        {
+          "url": "https://rules.invalid/compliance/main-rule.json",
+          "event": "revalidate:unchanged",
+          "requests": [
+            {
+              "url": "https://rules.invalid/compliance/main-rule.json",
+              "label": "main-rule",
+              "sha256": "bebefe0e771a37f76710ba77d960fe5ef675c5fc9c7411dd5e9e3dcc217cb683",
+              "last_modified": "Mon, 01 Jan 2024 00:00:00 GMT",
+              "stream": true
+            },
+            {
+              "url": "https://rules.invalid/compliance/main-rule.json",
+              "label": "main-rule",
+              "sha256": "bebefe0e771a37f76710ba77d960fe5ef675c5fc9c7411dd5e9e3dcc217cb683",
+              "last_modified": "Mon, 01 Jan 2024 00:00:00 GMT",
+              "stream": true
+            }
+          ],
+          "sha256_before": "bebefe0e771a37f76710ba77d960fe5ef675c5fc9c7411dd5e9e3dcc217cb683",
+          "sha256_after": "bebefe0e771a37f76710ba77d960fe5ef675c5fc9c7411dd5e9e3dcc217cb683",
+          "cache_file": "/tmp/claude-501/cjs-compliance-cache-6j1pyaek/check_jsonschema/schemas/c563072931672bfe2953d8cae4067d8641ea6c69fe974cde7252d18409771441.json"
+        },
+        {
+          "url": "https://rules.invalid/compliance/shared-name-rule.json",
+          "event": "revalidate:unchanged",
+          "requests": [
+            {
+              "url": "https://rules.invalid/compliance/shared-name-rule.json",
+              "label": "shared-name-rule-v1",
+              "sha256": "03447e0341e15aa93afb65980edb0b2e29560577b35bc412167d2c642b14f91e",
+              "last_modified": "Thu, 01 Jan 2026 00:00:00 GMT",
+              "stream": true
+            },
+            {
+              "url": "https://rules.invalid/compliance/shared-name-rule.json",
+              "label": "shared-name-rule-v1",
+              "sha256": "03447e0341e15aa93afb65980edb0b2e29560577b35bc412167d2c642b14f91e",
+              "last_modified": "Thu, 01 Jan 2026 00:00:00 GMT",
+              "stream": true
+            }
+          ],
+          "sha256_before": "50fe3e0753a8664829e71f9a71e01f9f20e16294669868a30d435f58b2263f05",
+          "sha256_after": "50fe3e0753a8664829e71f9a71e01f9f20e16294669868a30d435f58b2263f05",
+          "cache_file": "/tmp/claude-501/cjs-compliance-cache-6j1pyaek/check_jsonschema/refs/dd5c0313781c478efddbe20ddf20bd88b9e0036fdb49f1c38beb33dafd707c89.json"
+        }
+      ],
+      "main_rule": {
+        "label": "main-rule",
+        "url": "https://rules.invalid/compliance/main-rule.json",
+        "sha256": "bebefe0e771a37f76710ba77d960fe5ef675c5fc9c7411dd5e9e3dcc217cb683",
+        "last_modified": "Mon, 01 Jan 2024 00:00:00 GMT",
+        "keywords": [
+          "additionalProperties",
+          "properties",
+          "required",
+          "title",
+          "type"
+        ],
+        "body": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "$id": "https://rules.invalid/compliance/main-rule.json",
+          "title": "Compliance record rule (stable across every run)",
+          "type": "object",
+          "required": [
+            "record_id",
+            "name"
+          ],
+          "properties": {
+            "record_id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "name": {
+              "$ref": "https://rules.invalid/compliance/shared-name-rule.json"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "subrule_versions_served_in_order": [
+        {
+          "label": "shared-name-rule-v1",
+          "sha256": "03447e0341e15aa93afb65980edb0b2e29560577b35bc412167d2c642b14f91e",
+          "last_modified": "Thu, 01 Jan 2026 00:00:00 GMT"
+        },
+        {
+          "label": "shared-name-rule-v1",
+          "sha256": "03447e0341e15aa93afb65980edb0b2e29560577b35bc412167d2c642b14f91e",
+          "last_modified": "Thu, 01 Jan 2026 00:00:00 GMT"
+        }
+      ],
+      "effective_subrule": {
+        "label": "shared-name-rule-v2",
+        "url": "https://rules.invalid/compliance/shared-name-rule.json",
+        "sha256": "50fe3e0753a8664829e71f9a71e01f9f20e16294669868a30d435f58b2263f05",
+        "last_modified": "Thu, 01 Jan 2026 00:00:00 GMT",
+        "keywords": [
+          "description",
+          "maxLength",
+          "minLength",
+          "pattern",
+          "title",
+          "type"
+        ],
+        "body": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "$id": "https://rules.invalid/compliance/shared-name-rule.json",
+          "title": "Shared name sub-rule, version 2",
+          "description": "name must be a short alphabetic string",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 5,
+          "pattern": "^[A-Za-z]+$"
+        }
+      },
+      "instances": [
+        {
+          "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57053/workspace/compliance-demo/instances/record-a.json",
+          "input_sha256": "5b34958ed0c3567ab8846dfef5010f11f4a25cae775faa1302aacce57389e871",
+          "exit_outcome": "pass",
+          "check_jsonschema_reported": "pass",
+          "errors": [],
+          "failing_subrule": null
+        },
+        {
+          "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57053/workspace/compliance-demo/instances/record-b.json",
+          "input_sha256": "0a2ddd0cee4c0f9749eb8cf2614b6496070c62a3fa0d7ff721765a7e2492ce12",
+          "exit_outcome": "fail",
+          "check_jsonschema_reported": "fail",
+          "errors": [
+            {
+              "json_path": "$.name",
+              "keyword": "maxLength",
+              "message": "'Babbage-07' is too long",
+              "rule_source": "https://rules.invalid/compliance/shared-name-rule.json"
+            },
+            {
+              "json_path": "$.name",
+              "keyword": "pattern",
+              "message": "'Babbage-07' does not match '^[A-Za-z]+$'",
+              "rule_source": "https://rules.invalid/compliance/shared-name-rule.json"
+            }
+          ],
+          "failing_subrule": "https://rules.invalid/compliance/shared-name-rule.json"
+        }
+      ],
+      "command_exit_code": 1,
+      "check_jsonschema_text_output": "Schema validation errors were encountered.\n  /Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57053/workspace/compliance-demo/instances/record-b.json::$.name: 'Babbage-07' is too long\n  /Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57053/workspace/compliance-demo/instances/record-b.json::$.name: 'Babbage-07' does not match '^[A-Za-z]+$'\n",
+      "check_jsonschema_json_output": "{\n  \"status\": \"fail\",\n  \"errors\": [\n    {\n      \"filename\": \"/Users/apple/Documents/\\u7528\\u6237\\u53cd\\u9988\\u9879\\u76ee/run-control/launch-20261202-0000/jobs/57053/workspace/compliance-demo/instances/record-b.json\",\n      \"path\": \"$.name\",\n      \"message\": \"'Babbage-07' is too long\",\n      \"has_sub_errors\": false\n    },\n    {\n      \"filename\": \"/Users/apple/Documents/\\u7528\\u6237\\u53cd\\u9988\\u9879\\u76ee/run-control/launch-20261202-0000/jobs/57053/workspace/compliance-demo/instances/record-b.json\",\n      \"path\": \"$.name\",\n      \"message\": \"'Babbage-07' does not match '^[A-Za-z]+$'\",\n      \"has_sub_errors\": false\n    }\n  ],\n  \"parse_errors\": []\n}\n"
+    }
+  ],
+  "key_findings": [
+    "Run 2: the sub-rule URL answered with different bytes (served sha256 50fe3e0753a8...) but the cache stayed a hit (revalidate:unchanged); check-jsonschema evaluated the cached v1 bytes (03447e0341e1...). URL + cache hit alone cannot prove same content.",
+    "Run 3: a newer Last-Modified forced revalidate:content-changed and v2 bytes took effect. /Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57053/workspace/compliance-demo/instances/record-b.json then failed at $.name on keyword 'maxLength' from https://rules.invalid/compliance/shared-name-rule.json; the other file passed.",
+    "The main rule bytes are identical (same sha256) in every run; only the shared downstream sub-rule changed, yet the validation verdict changed.",
+    "Every run uses one check-jsonschema command over both files; exit code 1 is returned only when at least one file fails, preserving normal semantics."
+  ]
+}

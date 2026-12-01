@@ -1,0 +1,10 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://rules.invalid/compliance/shared-name-rule.json",
+  "title": "Shared name sub-rule, version 2",
+  "description": "name must be a short alphabetic string",
+  "type": "string",
+  "minLength": 1,
+  "maxLength": 5,
+  "pattern": "^[A-Za-z]+$"
+}

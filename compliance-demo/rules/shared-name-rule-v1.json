@@ -1,0 +1,8 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://rules.invalid/compliance/shared-name-rule.json",
+  "title": "Shared name sub-rule, version 1",
+  "description": "name must be a non-empty string",
+  "type": "string",
+  "minLength": 1
+}

@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://rules.invalid/compliance/main-rule.json",
+  "title": "Compliance record rule (stable across every run)",
+  "type": "object",
+  "required": ["record_id", "name"],
+  "properties": {
+    "record_id": { "type": "string", "minLength": 1 },
+    "name": {
+      "$ref": "https://rules.invalid/compliance/shared-name-rule.json"
+    }
+  },
+  "additionalProperties": false
+}
