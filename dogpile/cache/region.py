@@ -9,6 +9,7 @@ import contextlib
 import datetime
 from functools import partial
 from functools import wraps
+import itertools
 import json
 import logging
 from numbers import Number
@@ -16,6 +17,7 @@ import threading
 import time
 from typing import Any
 from typing import cast
+from typing import NamedTuple
 from typing import Type
 from typing import TYPE_CHECKING
 
@@ -24,10 +26,12 @@ from decorator import decorate
 from . import exception
 from .api import BackendArguments
 from .api import BackendFormatted
+from .api import CacheBackend
 from .api import CachedValue
 from .api import CacheMutex
 from .api import CacheReturnType
 from .api import CantDeserializeException
+from .api import Deserializer
 from .api import KeyType
 from .api import MetaDataType
 from .api import NO_VALUE
@@ -37,6 +41,8 @@ from .api import Serializer
 from .api import ValuePayload
 from .backends import _backend_loader
 from .backends import register_backend  # noqa
+from .proxy import probe_capabilities
+from .proxy import probe_chain_capabilities
 from .proxy import ProxyBackend
 from .util import function_key_generator
 from .util import function_multi_key_generator
@@ -70,6 +76,162 @@ ToStr = Callable[[Any], str]
 FunctionKeyGenerator = Callable[..., Callable[..., KeyType]]
 
 FunctionMultiKeyGenerator = Callable[..., Callable[..., Sequence[KeyType]]]
+
+
+#: A switch attempt passed its capability check and its fully assembled
+#: backend configuration was atomically published as the active backend.
+SWITCH_COMMITTED = "committed"
+
+#: A switch attempt was refused by the optional capability preflight (a
+#: required capability was missing on the wrapped chain, or the check
+#: callable returned false / raised).  The previously serving backend
+#: remains active.
+SWITCH_REJECTED = "rejected"
+
+#: Assembling or installing the candidate configuration raised an error.
+#: The previously serving backend remains active.
+SWITCH_FAILED = "failed"
+
+#: A newer configuration update was issued while this attempt was still
+#: in flight (or before its commit); the stale check result is discarded
+#: and this attempt never publishes.
+SWITCH_SUPERSEDED = "superseded"
+
+SWITCH_STATUSES = (
+    SWITCH_COMMITTED,
+    SWITCH_REJECTED,
+    SWITCH_FAILED,
+    SWITCH_SUPERSEDED,
+)
+
+#: The standard :class:`.CacheBackend` surface probed by
+#: :attr:`BackendSwitchStatus.capabilities` of the currently serving
+#: chain, plus the optional whole-cache ``clear`` capability that some
+#: regions rely on and that proxy chains may fail to forward.
+CORE_BACKEND_CAPABILITIES: tuple[str, ...] = (
+    "get",
+    "get_multi",
+    "set",
+    "set_multi",
+    "delete",
+    "delete_multi",
+    "get_serialized",
+    "get_serialized_multi",
+    "set_serialized",
+    "set_serialized_multi",
+    "get_mutex",
+    "clear",
+)
+
+
+class _UnsetType:
+    """Sentinel for configuration values that should inherit the current
+    region value instead of being reset."""
+
+    def __repr__(self) -> str:
+        return "<UNSET>"
+
+
+_UNSET = _UnsetType()
+
+
+class _PreflightRejected(Exception):
+    """Internal signal that a capability preflight refused a candidate."""
+
+    def __init__(self, reason: str):
+        super().__init__(reason)
+        self.reason = reason
+
+
+class BackendSwitchReport(NamedTuple):
+    """Report describing one :meth:`CacheRegion.switch_backend` attempt.
+
+    The report is a complete, immutable record of what the attempt tried
+    to install, what the capability check saw on the *assembled proxy
+    chain*, and which backend was actually serving once the attempt
+    resolved.  Inspect :attr:`status` to determine the outcome:
+
+    * ``"committed"`` - the candidate is now the active backend;
+      :attr:`serving_backend` is the published chain and
+      :attr:`serving_actual_backend` is the concrete backend beneath it.
+    * ``"rejected"`` - the capability preflight refused the candidate;
+      the previous backend keeps serving and :attr:`reason` explains why.
+    * ``"failed"`` - assembly or installation raised; :attr:`error`
+      carries the exception and the previous backend keeps serving.
+    * ``"superseded"`` - a later update won the generation race; this
+      attempt's check result was discarded and it never installed.
+
+    .. versionadded:: 1.5.1
+
+    """
+
+    generation: int
+    status: str
+    label: str | None
+    reason: str | None
+    candidate_backend: CacheBackend | None
+    candidate_actual_backend: CacheBackend | None
+    serving_generation: int
+    serving_backend: CacheBackend | None
+    serving_actual_backend: CacheBackend | None
+    capabilities: Mapping[str, bool]
+    underlying_capabilities: Mapping[str, bool]
+    error: BaseException | None
+
+    @property
+    def committed(self) -> bool:
+        """True if this attempt was published as the active backend."""
+
+        return self.status == SWITCH_COMMITTED
+
+    @property
+    def accepted(self) -> bool:
+        """Alias for :attr:`committed`."""
+
+        return self.status == SWITCH_COMMITTED
+
+
+class BackendSwitchStatus(NamedTuple):
+    """Point-in-time snapshot of the backend currently serving a region.
+
+    Returned by :attr:`CacheRegion.backend_switch_status`.  The
+    :attr:`capabilities` mapping describes the exact outermost proxy
+    chain that readers dispatch to (so proxy-masked methods show as
+    absent), while :attr:`reports` retains the recent switch attempt
+    reports in issuance order.
+
+    .. versionadded:: 1.5.1
+
+    """
+
+    generation: int
+    configured: bool
+    backend: CacheBackend | None
+    actual_backend: CacheBackend | None
+    label: str | None
+    capabilities: Mapping[str, bool]
+    last_report: BackendSwitchReport | None
+    reports: tuple[BackendSwitchReport, ...]
+
+
+class _BackendBundle(NamedTuple):
+    """A fully assembled, publishable backend configuration.
+
+    All backend-derived pieces (the wrapped chain, the key mangler,
+    serializers and the mutex registry) are resolved before a bundle is
+    published, so readers can never observe a partially assembled
+    configuration.
+    """
+
+    generation: int
+    label: str | None
+    backend: CacheBackend
+    actual_backend: CacheBackend
+    key_mangler: Callable[[KeyType], KeyType] | None
+    serializer: Serializer | None
+    deserializer: Deserializer | None
+    lock_registry: NameRegistry
+    expiration_time: float | None
 
 
 class RegionInvalidationStrategy:
@@ -418,9 +580,24 @@ class CacheRegion:
             DefaultInvalidationStrategy()
         )
 
+        # Backend switch coordination.  ``_backend_switch_lock`` guards the
+        # generation counters, report history and the atomic publication
+        # of a fully assembled ``_BackendBundle``.  It is never held while
+        # a candidate backend is built or its preflight check runs, so the
+        # old backend keeps serving application requests during
+        # preparation.
+        self._backend_switch_lock = threading.RLock()
+        self._operation_sequence = itertools.count(1)
+        self._last_issued_sequence = 0
+        self._config_generation = 0
+        self._backend_bundle: _BackendBundle | None = None
+        self._backend_label: str | None = None
+        self._switch_reports: list[BackendSwitchReport] = []
+        self._last_switch_report: BackendSwitchReport | None = None
+
     def configure(
         self,
-        backend: str,
+        backend: str | CacheBackend | Type[CacheBackend],
         expiration_time: float | datetime.timedelta | None = None,
         arguments: BackendArguments | None = None,
         _config_argument_dict: Mapping[str, Any] | None = None,
@@ -428,6 +605,7 @@ class CacheRegion:
         wrap: Sequence[ProxyBackend | Type[ProxyBackend]] = (),
         replace_existing_backend: bool = False,
         region_invalidator: RegionInvalidationStrategy | None = None,
+        label: str | None = None,
     ) -> Self:
         """Configure a :class:`.CacheRegion`.
 
@@ -436,7 +614,10 @@ class CacheRegion:
 
         :param backend:   Required.  This is the name of the
          :class:`.CacheBackend` to use, and is resolved by loading
-         the class from the ``dogpile.cache`` entrypoint.
+         the class from the ``dogpile.cache`` entrypoint.  A ready-made
+         :class:`.CacheBackend` instance or subclass may also be passed
+         directly, which is useful for tests and for custom backends
+         constructed outside the plugin registry.
 
         :param expiration_time:   Optional.  The expiration time passed
          to the dogpile system.  May be passed as an integer number
@@ -460,6 +641,7 @@ class CacheRegion:
          classes and/or instances, each of which will be applied
          in a chain to ultimately wrap the original backend,
          so that custom functionality augmentation can be applied.
+         The first item in the list is the outermost wrapper.
 
          .. versionadded:: 0.5.0
 
@@ -479,6 +661,17 @@ class CacheRegion:
 
          .. versionadded:: 0.6.2
 
+        :param label: Optional.  A human readable label recorded with the
+         published configuration and visible in
+         :attr:`BackendSwitchStatus.label`.
+
+         .. versionadded:: 1.5.1
+
+        For a long-running region that should switch backends with an
+        optional capability check and a status report, see
+        :meth:`.switch_backend`.  This method remains the plain, direct
+        initialization/replacement path and performs no preflight.
+
         """
 
         if "backend" in self.__dict__ and not replace_existing_backend:
@@ -489,6 +682,56 @@ class CacheRegion:
                 % self.backend
             )
 
+        generation = self._issue_configuration_sequence()
+
+        bundle = self._assemble_backend_bundle(
+            backend,
+            expiration_time=expiration_time,
+            arguments=arguments,
+            _config_argument_dict=_config_argument_dict,
+            _config_prefix=_config_prefix,
+            wrap=wrap,
+            label=label,
+            generation=generation,
+        )
+
+        if region_invalidator:
+            self.region_invalidator = region_invalidator
+
+        self._publish_backend_bundle(bundle)
+
+        return self
+
+    def _issue_configuration_sequence(self) -> int:
+        """Allocate a monotonic generation for a configuration operation.
+
+        Sequences are issued at the start of every ``configure`` or
+        ``switch_backend`` attempt.  The highest issued sequence fences
+        stale switch commits: an attempt whose sequence is no longer the
+        latest one is superseded by a later update.
+        """
+
+        sequence = next(self._operation_sequence)
+        with self._backend_switch_lock:
+            if sequence > self._last_issued_sequence:
+                self._last_issued_sequence = sequence
+        return sequence
+
+    def _instantiate_backend(
+        self,
+        backend: str | CacheBackend | Type[CacheBackend],
+        arguments: BackendArguments | None,
+        _config_argument_dict: Mapping[str, Any] | None,
+        _config_prefix: str | None,
+    ) -> CacheBackend:
+        """Resolve a ``backend`` argument to a fresh backend instance."""
+
+        if isinstance(backend, CacheBackend):
+            return backend
+
+        if isinstance(backend, type) and issubclass(backend, CacheBackend):
+            return backend(arguments or {})
+
         try:
             backend_cls = _backend_loader.load(backend)
         except PluginLoader.NotFound:
@@ -497,46 +740,34 @@ class CacheRegion:
             )
 
         if _config_argument_dict:
-            self.backend = backend_cls.from_config_dict(
-                _config_argument_dict, _config_prefix
+            return cast(
+                CacheBackend,
+                backend_cls.from_config_dict(
+                    _config_argument_dict, _config_prefix
+                ),
             )
         else:
-            self.backend = backend_cls(arguments or {})
+            return cast(CacheBackend, backend_cls(arguments or {}))
 
-        self.expiration_time: float | None
-
+    @staticmethod
+    def _coerce_expiration_time(
+        expiration_time: float | datetime.timedelta | None,
+    ) -> float | None:
         if not expiration_time or isinstance(expiration_time, Number):
-            self.expiration_time = cast(None | float, expiration_time)
+            return cast(None | float, expiration_time)
         elif isinstance(expiration_time, datetime.timedelta):
-            self.expiration_time = int(expiration_time.total_seconds())
+            return int(expiration_time.total_seconds())
         else:
             raise exception.ValidationError(
                 "expiration_time is not a number or timedelta."
             )
 
-        if not self._user_defined_key_mangler:
-            self.key_mangler = self.backend.key_mangler
-
-        if not self._user_defined_serializer:
-            self.serializer = self.backend.serializer
-
-        if not self._user_defined_deserializer:
-            self.deserializer = self.backend.deserializer
-
-        self._lock_registry = NameRegistry(self._create_mutex)
-
-        if getattr(wrap, "__iter__", False):
-            for wrapper in reversed(wrap):
-                self.wrap(wrapper)
-
-        if region_invalidator:
-            self.region_invalidator = region_invalidator
-
-        return self
-
-    def wrap(self, proxy: ProxyBackend | Type[ProxyBackend]) -> None:
-        """Takes a ProxyBackend instance or class and wraps the
-        attached backend."""
+    @staticmethod
+    def _wrap_backend_with(
+        backend: CacheBackend,
+        proxy: ProxyBackend | Type[ProxyBackend],
+    ) -> ProxyBackend:
+        """Instantiate a proxy (if a class was given) and wrap ``backend``."""
 
         # if we were passed a type rather than an instance then
         # initialize it.
@@ -550,7 +781,454 @@ class CacheRegion:
                 "%r is not a valid ProxyBackend" % (proxy_instance,)
             )
 
-        self.backend = proxy_instance.wrap(self.backend)
+        return proxy_instance.wrap(backend)
+
+    def _apply_proxy_wraps(
+        self,
+        backend: CacheBackend,
+        wrap: Sequence[ProxyBackend | Type[ProxyBackend]],
+    ) -> CacheBackend:
+        """Apply the ``wrap`` chain to ``backend`` without touching the
+        region's currently published backend."""
+
+        chain: CacheBackend = backend
+        if getattr(wrap, "__iter__", False):
+            for wrapper in reversed(tuple(wrap)):
+                chain = self._wrap_backend_with(chain, wrapper)
+        return chain
+
+    @staticmethod
+    def _resolve_actual_backend(backend: CacheBackend) -> CacheBackend:
+        """Return the concrete backend at the bottom of a proxy chain."""
+
+        current: CacheBackend = backend
+        while hasattr(current, "proxied"):
+            current = current.proxied
+        return current
+
+    def _assemble_backend_bundle(
+        self,
+        backend: str | CacheBackend | Type[CacheBackend],
+        *,
+        expiration_time: Any = _UNSET,
+        arguments: BackendArguments | None = None,
+        _config_argument_dict: Mapping[str, Any] | None = None,
+        _config_prefix: str | None = None,
+        wrap: Sequence[ProxyBackend | Type[ProxyBackend]] = (),
+        label: str | None = None,
+        generation: int = 0,
+    ) -> _BackendBundle:
+        """Build a complete :class:`_BackendBundle` without mutating the
+        live region.
+
+        All backend-derived state (wrapped chain, mangler/serializer
+        defaults, mutex registry) is resolved here so the bundle can be
+        checked and later published as one unit.
+        """
+
+        chain = self._instantiate_backend(
+            backend, arguments, _config_argument_dict, _config_prefix
+        )
+
+        # Backend-default mangler/serializer/deserializer are resolved
+        # from the raw backend, matching ``configure`` semantics: proxy
+        # chains only explicitly forward the backend surface and do not
+        # carry these defaults.  The capability preflight, by contrast,
+        # deliberately inspects the wrapped chain below.
+        raw_backend = chain
+
+        chain = self._apply_proxy_wraps(chain, wrap)
+
+        if isinstance(expiration_time, _UnsetType):
+            resolved_expiration = cast(
+                float | None, getattr(self, "expiration_time", None)
+            )
+        else:
+            resolved_expiration = self._coerce_expiration_time(expiration_time)
+
+        if not self._user_defined_key_mangler:
+            key_mangler = raw_backend.key_mangler
+        else:
+            key_mangler = self._user_defined_key_mangler
+
+        if not self._user_defined_serializer:
+            serializer = raw_backend.serializer
+        else:
+            serializer = self._user_defined_serializer
+
+        if not self._user_defined_deserializer:
+            deserializer = raw_backend.deserializer
+        else:
+            deserializer = self._user_defined_deserializer
+
+        lock_registry = NameRegistry(self._create_mutex)
+
+        return _BackendBundle(
+            generation=generation,
+            label=label,
+            backend=chain,
+            actual_backend=self._resolve_actual_backend(chain),
+            key_mangler=key_mangler,
+            serializer=serializer,
+            deserializer=deserializer,
+            lock_registry=lock_registry,
+            expiration_time=resolved_expiration,
+        )
+
+    def _publish_backend_bundle(self, bundle: _BackendBundle) -> None:
+        """Atomically make a fully assembled bundle the active configuration.
+
+        The individual attribute assignments are the publication point:
+        the bundle itself is complete before any of them runs, and the
+        switch lock serializes publications so a stale attempt can never
+        overwrite a newer generation.
+        """
+
+        with self._backend_switch_lock:
+            self._backend_bundle = bundle
+            self.backend = bundle.backend
+            self.key_mangler = bundle.key_mangler
+            self.serializer = bundle.serializer
+            self.deserializer = bundle.deserializer
+            self._lock_registry = bundle.lock_registry
+            self.expiration_time = bundle.expiration_time
+            self._actual_backend = None
+            self._backend_label = bundle.label
+            self._config_generation = bundle.generation
+
+    def wrap(self, proxy: ProxyBackend | Type[ProxyBackend]) -> None:
+        """Takes a ProxyBackend instance or class and wraps the
+        attached backend."""
+
+        self.backend = self._wrap_backend_with(self.backend, proxy)
+
+    def switch_backend(
+        self,
+        backend: str | CacheBackend | Type[CacheBackend],
+        *,
+        expiration_time: Any = _UNSET,
+        arguments: BackendArguments | None = None,
+        wrap: Sequence[ProxyBackend | Type[ProxyBackend]] = (),
+        required_capabilities: Iterable[str] = (),
+        preflight: Callable[[CacheBackend], bool | None] | None = None,
+        label: str | None = None,
+        region_invalidator: RegionInvalidationStrategy | None = None,
+    ) -> BackendSwitchReport:
+        """Switch this region to a new backend after an optional check.
+
+        The candidate backend and its full proxy chain are assembled and
+        the optional capability preflight runs *before* the live region
+        is touched.  While the candidate is being prepared and checked,
+        application requests continue to be served by the currently
+        configured backend.
+
+        :param backend: The new backend, given as a plugin name (as for
+         :meth:`configure`), a :class:`.CacheBackend` instance or a
+         backend class.
+
+        :param expiration_time: Expiration time for the new configuration.
+         When omitted, the region's current expiration time is kept; pass
+         ``None`` explicitly to clear it.
+
+        :param arguments: Arguments passed to a plugin-loaded backend
+         constructor.
+
+        :param wrap: Proxy chain applied to the candidate backend, using
+         the same ordering and semantics as :meth:`configure`.  The
+         capability check inspects the *outermost* assembled chain, i.e.
+         the exact object readers will dispatch to; a proxy that does not
+         forward an extra backend method such as ``clear`` therefore makes
+         that capability report as missing.
+
+        :param required_capabilities: Optional iterable of capability
+         names that must be callable on the assembled proxy chain.  For a
+         region that depends on whole-cache clear semantics, pass
+         ``("clear",)``.  A missing capability rejects the switch.
+
+        :param preflight: Optional callable invoked with the assembled
+         outermost chain after the attribute capability check.  Return
+         ``True``/``None`` to accept, or ``False`` to reject.  If it
+         raises, the switch is rejected and the exception is recorded in
+         the report.  The callable may perform an active probe (for
+         example a ping round-trip) or block to simulate a slow check.
+
+        :param label: Optional label for the new generation, visible in
+         the returned report and :attr:`backend_switch_status`.
+
+        :param region_invalidator: Optional replacement invalidation
+         strategy installed only if the switch is committed.
+
+        :return: A :class:`BackendSwitchReport` describing the outcome.
+         A rejected, failed or superseded attempt never replaces the
+         serving backend; inspect
+         :attr:`BackendSwitchReport.serving_backend` and
+         :attr:`~CacheRegion.backend_switch_status` to see which backend
+         is actually serving.
+
+        Overlapping switches are generation-fenced: each attempt receives
+        a monotonic generation when issued, and an attempt whose check
+        completes after a later update was issued is reported as
+        ``"superseded"`` and does not publish its (possibly successful)
+        check result.
+
+        .. versionadded:: 1.5.1
+
+        """
+
+        sequence = self._issue_configuration_sequence()
+        required = tuple(required_capabilities)
+
+        candidate_bundle: _BackendBundle | None = None
+        capabilities: Mapping[str, bool] = {}
+        underlying_capabilities: Mapping[str, bool] = {}
+        status = SWITCH_FAILED
+        reason: str | None = None
+        error: BaseException | None = None
+
+        # Phase 1: assemble the complete candidate configuration.  Any
+        # failure here is an installation failure; the live bundle is
+        # untouched.
+        try:
+            candidate_bundle = self._assemble_backend_bundle(
+                backend,
+                expiration_time=expiration_time,
+                arguments=arguments,
+                wrap=wrap,
+                label=label,
+                generation=sequence,
+            )
+        except Exception as exc:  # noqa: BLE001 - reported, not raised
+            status = SWITCH_FAILED
+            reason = (
+                "failed to assemble the new backend configuration: "
+                "%s: %s" % (type(exc).__name__, exc)
+            )
+            error = exc
+            report = self._build_switch_report(
+                sequence,
+                status,
+                label,
+                reason,
+                candidate_bundle=None,
+                capabilities={},
+                underlying_capabilities={},
+                error=error,
+            )
+            self._record_switch_report(report)
+            return report
+
+        # Phase 2: capability preflight against the exact chain readers
+        # would use.  No region state has changed at this point.
+        try:
+            (
+                capabilities,
+                underlying_capabilities,
+                _chain,
+            ) = probe_chain_capabilities(candidate_bundle.backend, required)
+            missing = [name for name in required if not capabilities.get(name)]
+            if missing:
+                raise _PreflightRejected(
+                    "the assembled backend/proxy chain does not expose "
+                    "required capability(ies): %s" % ", ".join(missing)
+                )
+
+            if preflight is not None:
+                preflight_result = preflight(candidate_bundle.backend)
+                if preflight_result is False:
+                    raise _PreflightRejected(
+                        "the capability preflight check returned False"
+                    )
+        except _PreflightRejected as exc:
+            status = SWITCH_REJECTED
+            reason = exc.reason
+            error = exc
+        except Exception as exc:  # noqa: BLE001 - check failure is a rejection
+            status = SWITCH_REJECTED
+            reason = "the capability preflight check raised %s: %s" % (
+                type(exc).__name__,
+                exc,
+            )
+            error = exc
+
+        # Phase 3: fenced atomic commit.  Only the latest issued
+        # generation may publish; a stale successful check is discarded.
+        if status != SWITCH_REJECTED:
+            with self._backend_switch_lock:
+                if sequence < self._last_issued_sequence:
+                    status = SWITCH_SUPERSEDED
+                    reason = (
+                        "switch generation %d was superseded by a later "
+                        "configuration update (latest issued generation "
+                        "%d); its preflight result was not installed"
+                        % (sequence, self._last_issued_sequence)
+                    )
+                else:
+                    try:
+                        if region_invalidator is not None:
+                            self.region_invalidator = region_invalidator
+                        self._publish_backend_bundle(candidate_bundle)
+                        status = SWITCH_COMMITTED
+                        reason = None
+                    except Exception as exc:  # noqa: BLE001 - install failure
+                        status = SWITCH_FAILED
+                        reason = (
+                            "failed to install the validated backend: "
+                            "%s: %s" % (type(exc).__name__, exc)
+                        )
+                        error = exc
+
+        report = self._build_switch_report(
+            sequence,
+            status,
+            label,
+            reason,
+            candidate_bundle=candidate_bundle,
+            capabilities=capabilities,
+            underlying_capabilities=underlying_capabilities,
+            error=error,
+        )
+        self._record_switch_report(report)
+        return report
+
+    def _build_switch_report(
+        self,
+        generation: int,
+        status: str,
+        label: str | None,
+        reason: str | None,
+        *,
+        candidate_bundle: _BackendBundle | None,
+        capabilities: Mapping[str, bool],
+        underlying_capabilities: Mapping[str, bool],
+        error: BaseException | None,
+    ) -> BackendSwitchReport:
+        serving_bundle = self._backend_bundle
+        serving_backend: CacheBackend | None
+        serving_actual: CacheBackend | None
+        if serving_bundle is not None:
+            serving_generation = serving_bundle.generation
+            serving_backend = serving_bundle.backend
+            serving_actual = serving_bundle.actual_backend
+        else:
+            serving_generation = self._config_generation
+            serving_backend = cast(
+                CacheBackend | None, self.__dict__.get("backend")
+            )
+            serving_actual = (
+                self._resolve_actual_backend(serving_backend)
+                if serving_backend is not None
+                else None
+            )
+
+        return BackendSwitchReport(
+            generation=generation,
+            status=status,
+            label=label,
+            reason=reason,
+            candidate_backend=(
+                candidate_bundle.backend if candidate_bundle else None
+            ),
+            candidate_actual_backend=(
+                candidate_bundle.actual_backend if candidate_bundle else None
+            ),
+            serving_generation=serving_generation,
+            serving_backend=serving_backend,
+            serving_actual_backend=serving_actual,
+            capabilities=dict(capabilities),
+            underlying_capabilities=dict(underlying_capabilities),
+            error=error,
+        )
+
+    def _record_switch_report(self, report: BackendSwitchReport) -> None:
+        with self._backend_switch_lock:
+            self._switch_reports.append(report)
+            if len(self._switch_reports) > 64:
+                del self._switch_reports[:-64]
+            self._last_switch_report = report
+
+    @property
+    def backend_switch_status(self) -> BackendSwitchStatus:
+        """Return a snapshot of the backend currently serving this region.
+
+        The snapshot includes the active generation, the exact outermost
+        backend/proxy chain used by readers, the concrete backend beneath
+        it, a capability map for the standard backend surface plus
+        ``clear``, and the recent :class:`BackendSwitchReport` history.
+
+        .. versionadded:: 1.5.1
+
+        """
+
+        bundle = self._backend_bundle
+        chain = (
+            bundle.backend
+            if bundle is not None
+            else self.__dict__.get("backend")
+        )
+        capabilities = (
+            probe_capabilities(chain, CORE_BACKEND_CAPABILITIES)
+            if chain is not None
+            else {}
+        )
+        with self._backend_switch_lock:
+            reports = tuple(self._switch_reports)
+            last_report = self._last_switch_report
+        return BackendSwitchStatus(
+            generation=self._config_generation,
+            configured="backend" in self.__dict__,
+            backend=chain,
+            actual_backend=(
+                bundle.actual_backend
+                if bundle is not None
+                else (
+                    self._resolve_actual_backend(chain)
+                    if chain is not None
+                    else None
+                )
+            ),
+            label=self._backend_label,
+            capabilities=capabilities,
+            last_report=last_report,
+            reports=reports,
+        )
+
+    def backend_capabilities(
+        self,
+        capability_names: Iterable[str] = CORE_BACKEND_CAPABILITIES,
+    ) -> dict[str, bool]:
+        """Probe capabilities on the outermost backend chain in use.
+
+        .. versionadded:: 1.5.1
+
+        """
+
+        return probe_capabilities(self.backend, capability_names)
+
+    def clear(self) -> None:
+        """Clear all entries held by the configured backend.
+
+        This is an explicit whole-cache clear operation for regions whose
+        backend (and proxy chain) provides one; it is distinct from
+        :meth:`invalidate`, which only records a local invalidation
+        timestamp.  The call is dispatched through the same outermost
+        proxy chain used by all other region operations, so a proxy that
+        does not forward ``clear`` makes the capability unavailable.
+
+        :raises exception.BackendCapabilityMissing: if the current
+         backend chain does not expose a callable ``clear`` method.
+
+        .. versionadded:: 1.5.1
+
+        """
+
+        clear = getattr(self.backend, "clear", None)
+        if not callable(clear):
+            raise exception.BackendCapabilityMissing(
+                "The backend chain currently serving this region (%r) "
+                "does not expose a callable 'clear()' capability; the "
+                "outermost proxy may not forward it." % self.backend
+            )
+        clear()
 
     def _mutex(self, key):
         return self._lock_registry.get(key)

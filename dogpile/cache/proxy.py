@@ -13,6 +13,7 @@ base backend.
 from __future__ import annotations
 
 from collections.abc import Iterable
+from collections.abc import Iterator
 from collections.abc import Mapping
 from collections.abc import Sequence
 
@@ -23,6 +24,69 @@ from .api import CacheMutex
 from .api import KeyType
 from .api import SerializedReturnType
 from ..util.typing import Self
+
+
+def walk_proxy_chain(
+    backend: CacheBackend,
+) -> Iterator[CacheBackend]:
+    """Yield the backends that make up a proxy chain.
+
+    The outermost wrapper that a :class:`.CacheRegion` dispatches to is
+    yielded first; iteration then follows each ``.proxied`` link down to
+    the concrete backend.  A backend without a ``proxied`` attribute is
+    yielded as the final element.  Cycles are guarded against.
+
+    .. versionadded:: 1.5.1
+
+    """
+    seen: set[int] = set()
+    current: CacheBackend | None = backend
+    while current is not None and id(current) not in seen:
+        yield current
+        seen.add(id(current))
+        current = getattr(current, "proxied", None)
+
+
+def probe_capabilities(
+    backend: CacheBackend, capability_names: Iterable[str]
+) -> dict[str, bool]:
+    """Report which named capabilities are reachable on ``backend``.
+
+    The lookup is performed on the exact object that the region uses as
+    its backend (the outermost wrapper of the configured proxy chain).
+    This means that an extra method implemented by the concrete backend
+    but not forwarded by a wrapping :class:`.ProxyBackend` is reported as
+    absent, which is exactly the capability surface application code can
+    actually call through the region.
+
+    .. versionadded:: 1.5.1
+
+    """
+    return {
+        name: callable(getattr(backend, name, None))
+        for name in capability_names
+    }
+
+
+def probe_chain_capabilities(
+    backend: CacheBackend, capability_names: Iterable[str]
+) -> tuple[dict[str, bool], dict[str, bool], tuple[CacheBackend, ...]]:
+    """Probe capabilities at both ends of a proxy chain.
+
+    Returns a ``(exposed, underlying, chain)`` tuple where ``exposed``
+    describes the outermost wrapper (what readers can call) and
+    ``underlying`` describes the concrete backend at the bottom of the
+    chain (what the raw backend implements).  Comparing the two makes
+    proxy-induced capability masking visible.
+
+    .. versionadded:: 1.5.1
+
+    """
+    names = tuple(capability_names)
+    chain = tuple(walk_proxy_chain(backend))
+    exposed = probe_capabilities(chain[0], names) if chain else {}
+    underlying = probe_capabilities(chain[-1], names) if chain else {}
+    return exposed, underlying, chain
 
 
 class ProxyBackend(CacheBackend):

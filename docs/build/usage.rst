@@ -269,6 +269,102 @@ requests on behalf of the original dogpile.cache.pylibmc backend.
 .. versionadded:: 0.4.4  Added support for the :class:`.ProxyBackend` class.
 
 
+Switching Backends on a Running Region
+======================================
+
+A long-running :class:`.CacheRegion` can be moved from one backend to
+another with :meth:`.CacheRegion.switch_backend`.  Unlike a direct
+:meth:`.CacheRegion.configure` with ``replace_existing_backend=True``,
+the switch assembles the complete new backend configuration - including
+the proxy chain - and runs an optional capability check *before* the live
+region is touched.  While the candidate is being prepared and checked,
+application requests continue to be served by the current backend.
+
+Some regions depend on an explicit whole-cache clear operation
+(``backend.clear()``) in addition to the standard ``delete`` /
+``delete_multi`` surface.  Because :class:`.ProxyBackend` forwards only
+the methods it explicitly delegates, a proxy chain can hide an extra
+method that the concrete backend implements.  The capability check is
+therefore evaluated on the **outermost assembled chain** - the exact
+object readers dispatch to - not on the raw backend::
+
+    from dogpile.cache import make_region
+    from dogpile.cache.backends.memory import MemoryBackend
+    from dogpile.cache.proxy import ProxyBackend
+
+    class ClearMemoryBackend(MemoryBackend):
+        def clear(self):
+            # explicit whole-cache clear semantics
+            self._cache.clear()
+
+    class ClearForwardingProxy(ProxyBackend):
+        def clear(self):
+            # forward the extra clear capability through the chain
+            return self.proxied.clear()
+
+    region = make_region().configure(
+        "dogpile.cache.memory",
+        label="old-backend",
+    )
+
+    report = region.switch_backend(
+        ClearMemoryBackend,
+        wrap=[ClearForwardingProxy],
+        required_capabilities=("clear",),
+        label="new-backend",
+    )
+
+    if report.committed:
+        # report.serving_backend is the published (wrapped) chain and
+        # report.serving_actual_backend is the ClearMemoryBackend.
+        region.clear()
+    else:
+        # rejected / failed / superseded: the old backend is still serving
+        status = region.backend_switch_status
+        print(report.status, report.reason, status.backend)
+
+The returned :class:`.BackendSwitchReport` has one of four ``status``
+values:
+
+* ``"committed"`` - the checked configuration was published atomically
+  and is now the serving backend;
+* ``"rejected"`` - a required capability was missing on the assembled
+  chain, or the optional ``preflight`` callable returned ``False`` or
+  raised; the previous backend keeps serving and ``report.reason``
+  explains the refusal;
+* ``"failed"`` - assembling or installing the candidate raised (for
+  example the backend constructor failed); ``report.error`` carries the
+  exception and the previous backend keeps serving;
+* ``"superseded"`` - a later configuration update was issued while this
+  attempt was in flight; this attempt's check result, even if successful,
+  is discarded and it never publishes.
+
+Each switch attempt receives a monotonic generation when it is issued.
+At commit time only the latest issued generation may publish, so a slow
+or stale capability result can never overwrite a newer configuration,
+and readers never observe a partially assembled configuration: the full
+bundle (wrapped chain, key mangler, serializers, mutex registry and
+expiration) is resolved before a single publication point.
+
+The current serving backend and the recent report history are available
+from :attr:`.CacheRegion.backend_switch_status`, a
+:class:`.BackendSwitchStatus` snapshot whose ``backend`` is the live
+outermost chain, whose ``actual_backend`` is the concrete backend beneath
+any proxies, and whose ``capabilities`` mapping reports the callable
+surface reachable through that chain.  :meth:`.CacheRegion.clear`
+dispatches an explicit clear through the same chain and raises
+:class:`.exception.BackendCapabilityMissing` when the chain does not
+forward ``clear``.
+
+The ordinary :meth:`.CacheRegion.configure` initialization path is
+unchanged: when no preflight is requested, configuration is applied
+directly exactly as before.
+
+.. versionadded:: 1.5.1  Added :meth:`.CacheRegion.switch_backend`,
+   :class:`.BackendSwitchReport`, :class:`.BackendSwitchStatus`,
+   :meth:`.CacheRegion.clear` and the proxy-chain capability probes.
+
+
 Configuring Logging
 ====================
 
