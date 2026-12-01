@@ -1,0 +1,7 @@
+boolean-py==5.0
+defusedxml==0.7.1
+license-expression==30.4.4
+packageurl-python==0.17.6
+py-serializable==2.2.0
+sortedcontainers==2.4.0
+typing-extensions==4.16.0
