@@ -1,0 +1,14 @@
+test_committed_fixtures_and_reports_verify (header_length_audit.tests.test_header_audit.DeliveredArtifactsTest.test_committed_fixtures_and_reports_verify) ... ok
+test_connection_compare_cross_link (header_length_audit.tests.test_header_audit.MatrixFixtureTest.test_connection_compare_cross_link) ... ok
+test_dpkt_lenient_parse_hides_truncation (header_length_audit.tests.test_header_audit.MatrixFixtureTest.test_dpkt_lenient_parse_hides_truncation) ... ok
+test_dpkt_reader_and_standalone_parse_agree (header_length_audit.tests.test_header_audit.MatrixFixtureTest.test_dpkt_reader_and_standalone_parse_agree) ... ok
+test_edge_truncation_records (header_length_audit.tests.test_header_audit.MatrixFixtureTest.test_edge_truncation_records) ... ok
+test_ethernet_three_case_matrix (header_length_audit.tests.test_header_audit.MatrixFixtureTest.test_ethernet_three_case_matrix) ... ok
+test_independent_verifier_passes (header_length_audit.tests.test_header_audit.MatrixFixtureTest.test_independent_verifier_passes) ... ok
+test_sll_link_control_matrix (header_length_audit.tests.test_header_audit.MatrixFixtureTest.test_sll_link_control_matrix) ... ok
+test_verifier_catches_tampered_boundary (header_length_audit.tests.test_header_audit.MatrixFixtureTest.test_verifier_catches_tampered_boundary) ... ok
+
+----------------------------------------------------------------------
+Ran 9 tests in 0.006s
+
+OK

@@ -1,0 +1,118 @@
+{
+  "schema": "header-length-connection-compare/1",
+  "generated_at_utc": "2026-12-01T18:54:06.869319Z",
+  "report_count": 2,
+  "connections": [
+    {
+      "tuple": "tcp:192.0.2.10:49152-198.51.100.20:80",
+      "protocol": "tcp",
+      "captures": [
+        "ethernet_headlen.pcapng",
+        "linux_sll_headlen.pcapng"
+      ],
+      "cross_link_control": true,
+      "observations": [
+        {
+          "capture": "ethernet_headlen.pcapng",
+          "capture_path": "fixtures/ethernet_headlen.pcapng",
+          "record_index": 0,
+          "scenario": "full",
+          "classification": "complete",
+          "eligible": true,
+          "tuple": "tcp:192.0.2.10:49152-198.51.100.20:80",
+          "protocol": "tcp",
+          "l2_header_bytes": 14,
+          "ipv4_header_bytes": 28,
+          "l4_header_bytes": 32,
+          "final_readable_boundary": 74
+        },
+        {
+          "capture": "ethernet_headlen.pcapng",
+          "capture_path": "fixtures/ethernet_headlen.pcapng",
+          "record_index": 2,
+          "scenario": "length_declaration_only",
+          "classification": "declared_wire_longer",
+          "eligible": true,
+          "tuple": "tcp:192.0.2.10:49152-198.51.100.20:80",
+          "protocol": "tcp",
+          "l2_header_bytes": 14,
+          "ipv4_header_bytes": 28,
+          "l4_header_bytes": 32,
+          "final_readable_boundary": 74
+        },
+        {
+          "capture": "linux_sll_headlen.pcapng",
+          "capture_path": "fixtures/linux_sll_headlen.pcapng",
+          "record_index": 0,
+          "scenario": "full",
+          "classification": "complete",
+          "eligible": true,
+          "tuple": "tcp:192.0.2.10:49152-198.51.100.20:80",
+          "protocol": "tcp",
+          "l2_header_bytes": 16,
+          "ipv4_header_bytes": 28,
+          "l4_header_bytes": 32,
+          "final_readable_boundary": 76
+        },
+        {
+          "capture": "linux_sll_headlen.pcapng",
+          "capture_path": "fixtures/linux_sll_headlen.pcapng",
+          "record_index": 2,
+          "scenario": "length_declaration_only",
+          "classification": "declared_wire_longer",
+          "eligible": true,
+          "tuple": "tcp:192.0.2.10:49152-198.51.100.20:80",
+          "protocol": "tcp",
+          "l2_header_bytes": 16,
+          "ipv4_header_bytes": 28,
+          "l4_header_bytes": 32,
+          "final_readable_boundary": 76
+        }
+      ],
+      "eligible_observation_count": 4,
+      "header_length_by_capture": {
+        "ethernet_headlen.pcapng": {
+          "l2_header_bytes": 14,
+          "ipv4_header_bytes": 28,
+          "l4_header_bytes": 32,
+          "source_record_indices": [
+            0,
+            2
+          ],
+          "lengths_consistent_within_capture": true
+        },
+        "linux_sll_headlen.pcapng": {
+          "l2_header_bytes": 16,
+          "ipv4_header_bytes": 28,
+          "l4_header_bytes": 32,
+          "source_record_indices": [
+            0,
+            2
+          ],
+          "lengths_consistent_within_capture": true
+        }
+      },
+      "cross_segment_header_comparison": {
+        "inner_ipv4_header_match_across_segments": true,
+        "inner_l4_header_match_across_segments": true,
+        "l2_header_differs_due_to_link_encapsulation": true,
+        "usable_for_header_expansion_stats": true,
+        "conclusion_zh": "同一连接的内层 IPv4/TCP 头部长度在各捕获段一致，可纳入头部展开比较；L2 头长差异来自链路封装（Ethernet 14 / Linux SLL 16），比较时需分层处理"
+      },
+      "proven_header_lengths": {
+        "ipv4": [
+          28
+        ],
+        "l4": [
+          32
+        ],
+        "l2": [
+          14,
+          16
+        ]
+      },
+      "inner_header_length_consistent_across_links": true,
+      "note": "同一内层连接在不同链路封装下：L2 头长随链路类型变化（Ethernet=14 / Linux SLL=16），IPv4/TCP 头长应一致；统计只采用 eligible=true 的记录"
+    }
+  ]
+}

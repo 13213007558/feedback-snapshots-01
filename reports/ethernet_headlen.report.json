@@ -1,0 +1,541 @@
+{
+  "schema": "header-length-audit/1",
+  "tool": "header_length_audit",
+  "generated_at_utc": "2026-12-01T18:54:06.685653Z",
+  "dpkt_version": "1.9.8",
+  "capture": {
+    "path": "fixtures/ethernet_headlen.pcapng",
+    "sha256": "49666e1973ddbdf9cba019ed91dcfae921cf45e8014b17b2c66b364ac423503a",
+    "size_bytes": 992,
+    "endian": "little",
+    "section_count": 1,
+    "parse_warnings": []
+  },
+  "interfaces": [
+    {
+      "section_index": 0,
+      "interface_id": 0,
+      "linktype": 1,
+      "linktype_name": "Ethernet II (DLT_EN10MB)",
+      "snaplen": 65535,
+      "timestamp_resolution_seconds": 1e-06,
+      "timestamp_offset_seconds": 0,
+      "name": "ethernet-full",
+      "description": null,
+      "comment": "完整样本所在接口：snaplen 充足",
+      "block_offset": 76
+    },
+    {
+      "section_index": 0,
+      "interface_id": 1,
+      "linktype": 1,
+      "linktype_name": "Ethernet II (DLT_EN10MB)",
+      "snaplen": 40,
+      "timestamp_resolution_seconds": 1e-06,
+      "timestamp_offset_seconds": 0,
+      "name": "ethernet-ipopt-trunc",
+      "description": null,
+      "comment": "可变长头部截断接口：snaplen=40，记录在 IPv4 选项区内被采集上限截断",
+      "block_offset": 176
+    },
+    {
+      "section_index": 0,
+      "interface_id": 2,
+      "linktype": 1,
+      "linktype_name": "Ethernet II (DLT_EN10MB)",
+      "snaplen": 65535,
+      "timestamp_resolution_seconds": 1e-06,
+      "timestamp_offset_seconds": 0,
+      "name": "ethernet-decl-longer",
+      "description": null,
+      "comment": "仅声明传输更长：块内字节完整，packet_len 含额外声明",
+      "block_offset": 328
+    }
+  ],
+  "records": [
+    {
+      "record_index": 0,
+      "block_type": 6,
+      "block_offset": 460,
+      "block_length": 176,
+      "timestamp": {
+        "ticks": 1796119200000000,
+        "resolution_seconds": 1e-06,
+        "offset_seconds": 0,
+        "epoch_seconds": 1796119200.0,
+        "utc": "2026-12-01T10:00:00.000000Z"
+      },
+      "interface": {
+        "section_index": 0,
+        "interface_id": 0,
+        "linktype": 1,
+        "linktype_name": "Ethernet II (DLT_EN10MB)",
+        "snaplen": 65535,
+        "name": "ethernet-full",
+        "description": null,
+        "block_offset": 76
+      },
+      "lengths": {
+        "captured_len": 94,
+        "bytes_present_in_block": 94,
+        "declared_wire_len": 94,
+        "interface_snaplen": 65535,
+        "caplen_vs_declared_wire": "equal",
+        "caplen_vs_interface_snaplen": "within_interface_snaplen",
+        "declared_extra_octets_beyond_capture": 0
+      },
+      "scenario_hint": {
+        "tag": "full",
+        "id": "complete",
+        "label_zh": "完整样本（长度三证一致）"
+      },
+      "classification": "complete",
+      "classification_label_zh": "完整且长度一致",
+      "connection": {
+        "protocol": "tcp",
+        "src": "192.0.2.10",
+        "sport": 49152,
+        "dst": "198.51.100.20",
+        "dport": 80,
+        "tuple": "tcp:192.0.2.10:49152-198.51.100.20:80"
+      },
+      "boundaries": [
+        {
+          "layer": "ethernet",
+          "start": 0,
+          "fixed_header_len": 14,
+          "declared_header_len": 14,
+          "declared_header_end": 14,
+          "proven_header_end": 14,
+          "status": "complete",
+          "fields": {
+            "dst_mac": "02:00:00:00:00:01",
+            "src_mac": "02:00:00:00:00:02",
+            "ethertype": "0x0800"
+          },
+          "note": "Ethernet II 固定头 14 字节完整"
+        },
+        {
+          "layer": "ipv4",
+          "start": 14,
+          "fixed_header_len": 20,
+          "declared_header_len": 28,
+          "declared_header_end": 42,
+          "proven_header_end": 42,
+          "status": "complete",
+          "fields": {
+            "version": 4,
+            "ihl_nibble": 7,
+            "ihl_bytes": 28,
+            "total_length": 80,
+            "protocol": 6,
+            "src": "192.0.2.10",
+            "dst": "198.51.100.20"
+          },
+          "note": "IPv4 头部 28 字节（含 8 字节选项）全部在捕获字节内"
+        },
+        {
+          "layer": "tcp",
+          "start": 42,
+          "fixed_header_len": 20,
+          "declared_header_len": 32,
+          "declared_header_end": 74,
+          "proven_header_end": 74,
+          "status": "complete",
+          "fields": {
+            "sport": 49152,
+            "dport": 80,
+            "seq": 287454020,
+            "ack": 1432778632,
+            "data_offset_nibble": 8,
+            "tcp_header_bytes": 32,
+            "flags": "0x018",
+            "src": "192.0.2.10",
+            "dst": "198.51.100.20",
+            "protocol": "tcp"
+          },
+          "note": "TCP 头部 32 字节（含 12 字节选项）全部在捕获字节内"
+        }
+      ],
+      "final_readable_boundary": {
+        "offset": 74,
+        "meaning": "最深处完整证明的头部边界为 tcp 结束于偏移 74（其后为同层载荷或记录结束）"
+      },
+      "cut": null,
+      "header_lengths_proven": {
+        "l2_header_bytes": 14,
+        "ipv4_header_bytes": 28,
+        "ipv4_ihl": 7,
+        "tcp_header_bytes": 32,
+        "tcp_data_offset_words": 8
+      },
+      "provable": [
+        "接口证据：记录属于接口 #0（section 0），链路类型 1=Ethernet II (DLT_EN10MB)，IDB 采集上限 snaplen=65535 字节，接口名 'ethernet-full'",
+        "长度三证：EPB captured_len=94，块内实存字节=94，EPB packet_len（线上声明）=94",
+        "时间证据：时间戳滴答=1796119200000000，分辨率=1e-06 秒/滴答，UTC=2026-12-01T10:00:00.000000Z",
+        "已证明边界：ethernet 头部覆盖记录偏移 [0, 14)，共 14 字节，长度字段自洽（dst_mac=02:00:00:00:00:01, src_mac=02:00:00:00:00:02, ethertype=0x0800）",
+        "已证明边界：ipv4 头部覆盖记录偏移 [14, 42)，共 28 字节，长度字段自洽（version=4, ihl_nibble=7, ihl_bytes=28, total_length=80）",
+        "已证明边界：tcp 头部覆盖记录偏移 [42, 74)，共 32 字节，长度字段自洽（sport=49152, dport=80, seq=287454020, ack=1432778632, data_offset_nibble=8, tcp_header_bytes=32, flags=0x018）"
+      ],
+      "undeterminable": [],
+      "eligibility": {
+        "include_in_header_expansion_stats": true,
+        "tier": "all_headers_proven",
+        "reasons": [
+          "链路/网络/传输层头部（含可变长选项）的完整声明范围均在捕获字节内，边界与长度字段互相印证"
+        ]
+      },
+      "dpkt_crosscheck": {
+        "dpkt_version": "1.9.8",
+        "link_layer": "dpkt.ethernet.Ethernet",
+        "ethertype": "0x0800",
+        "ipv4": {
+          "ihl_bytes": 28,
+          "total_length_field": 80,
+          "protocol": 6,
+          "src": "192.0.2.10",
+          "dst": "198.51.100.20",
+          "option_bytes_seen_by_dpkt": 8
+        },
+        "tcp": {
+          "header_bytes": 32,
+          "sport": 49152,
+          "dport": 80,
+          "option_bytes_seen_by_dpkt": 12
+        },
+        "decoded": true
+      },
+      "epb_comment": "case=full;link=ethernet;variant=complete"
+    },
+    {
+      "record_index": 1,
+      "block_type": 6,
+      "block_offset": 636,
+      "block_length": 156,
+      "timestamp": {
+        "ticks": 1796119200001000,
+        "resolution_seconds": 1e-06,
+        "offset_seconds": 0,
+        "epoch_seconds": 1796119200.001,
+        "utc": "2026-12-01T10:00:00.001000Z"
+      },
+      "interface": {
+        "section_index": 0,
+        "interface_id": 1,
+        "linktype": 1,
+        "linktype_name": "Ethernet II (DLT_EN10MB)",
+        "snaplen": 40,
+        "name": "ethernet-ipopt-trunc",
+        "description": null,
+        "block_offset": 176
+      },
+      "lengths": {
+        "captured_len": 40,
+        "bytes_present_in_block": 40,
+        "declared_wire_len": 94,
+        "interface_snaplen": 40,
+        "caplen_vs_declared_wire": "captured_shorter_than_declared_wire",
+        "caplen_vs_interface_snaplen": "equals_interface_snaplen",
+        "declared_extra_octets_beyond_capture": 54
+      },
+      "scenario_hint": {
+        "tag": "trunc_ip_options",
+        "id": "truncated_in_variable_header",
+        "label_zh": "截在可变长头部中（IPv4 选项区内）"
+      },
+      "classification": "truncated_header",
+      "classification_label_zh": "捕获字节在头部内截断",
+      "connection": null,
+      "boundaries": [
+        {
+          "layer": "ethernet",
+          "start": 0,
+          "fixed_header_len": 14,
+          "declared_header_len": 14,
+          "declared_header_end": 14,
+          "proven_header_end": 14,
+          "status": "complete",
+          "fields": {
+            "dst_mac": "02:00:00:00:00:01",
+            "src_mac": "02:00:00:00:00:02",
+            "ethertype": "0x0800"
+          },
+          "note": "Ethernet II 固定头 14 字节完整"
+        },
+        {
+          "layer": "ipv4",
+          "start": 14,
+          "fixed_header_len": 20,
+          "declared_header_len": 28,
+          "declared_header_end": 42,
+          "proven_header_end": 34,
+          "status": "truncated_in_options",
+          "fields": {
+            "version": 4,
+            "ihl_nibble": 7,
+            "ihl_bytes": 28,
+            "total_length": 80,
+            "protocol": 6,
+            "src": "192.0.2.10",
+            "dst": "198.51.100.20"
+          },
+          "note": "IPv4 固定头 20 字节完整；IHL 声明头部 28 字节，但记录在偏移 40 结束，选项区仅存 6/8 字节",
+          "option_region": {
+            "region": "ipv4_options",
+            "declared_option_bytes": 8,
+            "available_option_bytes": 6,
+            "missing_option_bytes": 2,
+            "partial_option": {
+              "kind": 7,
+              "name": "RecordRoute",
+              "declared_length": 7,
+              "available_bytes": 6,
+              "missing_bytes": 1
+            },
+            "parsed_options": []
+          }
+        }
+      ],
+      "final_readable_boundary": {
+        "offset": 34,
+        "meaning": "最深可可靠读出的边界是 ipv4 固定头结束于偏移 34；可变长选项及更上层不可证明"
+      },
+      "cut": {
+        "offset_in_record": 40,
+        "offset_in_layer": 26,
+        "options_start_in_record": 34,
+        "declared_ip_header_end": 42,
+        "bytes_missing_to_complete_ip_header": 2,
+        "option_truncation": {
+          "declared_option_bytes": 8,
+          "available_option_bytes": 6,
+          "missing_option_bytes": 2,
+          "partial_option": {
+            "kind": 7,
+            "name": "RecordRoute",
+            "declared_length": 7,
+            "available_bytes": 6,
+            "missing_bytes": 1
+          }
+        },
+        "next_layer_start": 42,
+        "cut_offset": 40,
+        "cut_layer": "ipv4_options"
+      },
+      "header_lengths_proven": {
+        "l2_header_bytes": 14
+      },
+      "provable": [
+        "接口证据：记录属于接口 #1（section 0），链路类型 1=Ethernet II (DLT_EN10MB)，IDB 采集上限 snaplen=40 字节，接口名 'ethernet-ipopt-trunc'",
+        "长度三证：EPB captured_len=40，块内实存字节=40，EPB packet_len（线上声明）=94",
+        "时间证据：时间戳滴答=1796119200001000，分辨率=1e-06 秒/滴答，UTC=2026-12-01T10:00:00.001000Z",
+        "已证明边界：ethernet 头部覆盖记录偏移 [0, 14)，共 14 字节，长度字段自洽（dst_mac=02:00:00:00:00:01, src_mac=02:00:00:00:00:02, ethertype=0x0800）",
+        "已证明边界：ipv4 固定头 20 字节完整，即偏移 [14, 34) 可可靠读出；其可变长选项区从偏移 34 开始",
+        "截取点定位：选项流在 RecordRoute 选项内中断（该选项声明长度 7，仅见到 6 字节）",
+        "截取位置：记录字节在偏移 40 处结束（cut_layer=ipv4_options）；相对截断层起点偏移 26 字节"
+      ],
+      "undeterminable": [
+        "IPv4 可变长头部按 IHL 声明应结束于记录偏移 42，捕获在偏移 40 结束，尚缺 2 字节；缺失的 IPv4 选项字节（含被截断选项的尾部）无法从现有字节确认",
+        "上层头部（TCP/UDP）声明起点为记录偏移 42，已超出捕获长度 40：传输层端口、数据偏移/选项长度及载荷均无法可靠读出",
+        "记录 packet_len 声明线上 94 字节而 captured_len=40，截点之后另有 54 个声明字节不在块内，其内容（含被截头部/载荷）不能用协议猜测补全"
+      ],
+      "eligibility": {
+        "include_in_header_expansion_stats": false,
+        "tier": "excluded",
+        "reasons": [
+          "存在头部截断：可变长头部的声明结束位置超出实际捕获字节，或上层固定头未读完，头部长度无法从现有字节可靠证明",
+          "仅以下已完整证明的长度可单独使用：l2_header_bytes=14"
+        ]
+      },
+      "dpkt_crosscheck": {
+        "dpkt_version": "1.9.8",
+        "link_layer": "dpkt.ethernet.Ethernet",
+        "ethertype": "0x0800",
+        "ipv4": {
+          "ihl_bytes": 28,
+          "total_length_field": 80,
+          "protocol": 6,
+          "src": "192.0.2.10",
+          "dst": "198.51.100.20",
+          "option_bytes_seen_by_dpkt": 6
+        },
+        "decoded": true,
+        "strict_warning": "dpkt 普通解码按长度字段切片、对短缓冲宽容，未自行报告字节缺失；是否截断必须以本报告的逐边界字节检查为准"
+      },
+      "epb_comment": "case=trunc_ip_options;link=ethernet;cut=ipv4_options;caplen=40;pkt_len=94"
+    },
+    {
+      "record_index": 2,
+      "block_type": 6,
+      "block_offset": 792,
+      "block_length": 200,
+      "timestamp": {
+        "ticks": 1796119200002000,
+        "resolution_seconds": 1e-06,
+        "offset_seconds": 0,
+        "epoch_seconds": 1796119200.0019999,
+        "utc": "2026-12-01T10:00:00.002000Z"
+      },
+      "interface": {
+        "section_index": 0,
+        "interface_id": 2,
+        "linktype": 1,
+        "linktype_name": "Ethernet II (DLT_EN10MB)",
+        "snaplen": 65535,
+        "name": "ethernet-decl-longer",
+        "description": null,
+        "block_offset": 328
+      },
+      "lengths": {
+        "captured_len": 94,
+        "bytes_present_in_block": 94,
+        "declared_wire_len": 118,
+        "interface_snaplen": 65535,
+        "caplen_vs_declared_wire": "captured_shorter_than_declared_wire",
+        "caplen_vs_interface_snaplen": "within_interface_snaplen",
+        "declared_extra_octets_beyond_capture": 24
+      },
+      "scenario_hint": {
+        "tag": "length_declaration_only",
+        "id": "length_metadata_only",
+        "label_zh": "仅采集/声明长度口径不同（字节完整，线上声明更长）"
+      },
+      "classification": "declared_wire_longer",
+      "classification_label_zh": "字节覆盖全部头部，仅线上声明长度更大",
+      "connection": {
+        "protocol": "tcp",
+        "src": "192.0.2.10",
+        "sport": 49152,
+        "dst": "198.51.100.20",
+        "dport": 80,
+        "tuple": "tcp:192.0.2.10:49152-198.51.100.20:80"
+      },
+      "boundaries": [
+        {
+          "layer": "ethernet",
+          "start": 0,
+          "fixed_header_len": 14,
+          "declared_header_len": 14,
+          "declared_header_end": 14,
+          "proven_header_end": 14,
+          "status": "complete",
+          "fields": {
+            "dst_mac": "02:00:00:00:00:01",
+            "src_mac": "02:00:00:00:00:02",
+            "ethertype": "0x0800"
+          },
+          "note": "Ethernet II 固定头 14 字节完整"
+        },
+        {
+          "layer": "ipv4",
+          "start": 14,
+          "fixed_header_len": 20,
+          "declared_header_len": 28,
+          "declared_header_end": 42,
+          "proven_header_end": 42,
+          "status": "complete",
+          "fields": {
+            "version": 4,
+            "ihl_nibble": 7,
+            "ihl_bytes": 28,
+            "total_length": 80,
+            "protocol": 6,
+            "src": "192.0.2.10",
+            "dst": "198.51.100.20"
+          },
+          "note": "IPv4 头部 28 字节（含 8 字节选项）全部在捕获字节内"
+        },
+        {
+          "layer": "tcp",
+          "start": 42,
+          "fixed_header_len": 20,
+          "declared_header_len": 32,
+          "declared_header_end": 74,
+          "proven_header_end": 74,
+          "status": "complete",
+          "fields": {
+            "sport": 49152,
+            "dport": 80,
+            "seq": 287454020,
+            "ack": 1432778632,
+            "data_offset_nibble": 8,
+            "tcp_header_bytes": 32,
+            "flags": "0x018",
+            "src": "192.0.2.10",
+            "dst": "198.51.100.20",
+            "protocol": "tcp"
+          },
+          "note": "TCP 头部 32 字节（含 12 字节选项）全部在捕获字节内"
+        }
+      ],
+      "final_readable_boundary": {
+        "offset": 74,
+        "meaning": "最深处完整证明的头部边界为 tcp 结束于偏移 74（其后为同层载荷或记录结束）"
+      },
+      "cut": null,
+      "header_lengths_proven": {
+        "l2_header_bytes": 14,
+        "ipv4_header_bytes": 28,
+        "ipv4_ihl": 7,
+        "tcp_header_bytes": 32,
+        "tcp_data_offset_words": 8
+      },
+      "provable": [
+        "接口证据：记录属于接口 #2（section 0），链路类型 1=Ethernet II (DLT_EN10MB)，IDB 采集上限 snaplen=65535 字节，接口名 'ethernet-decl-longer'",
+        "长度三证：EPB captured_len=94，块内实存字节=94，EPB packet_len（线上声明）=118",
+        "时间证据：时间戳滴答=1796119200002000，分辨率=1e-06 秒/滴答，UTC=2026-12-01T10:00:00.002000Z",
+        "已证明边界：ethernet 头部覆盖记录偏移 [0, 14)，共 14 字节，长度字段自洽（dst_mac=02:00:00:00:00:01, src_mac=02:00:00:00:00:02, ethertype=0x0800）",
+        "已证明边界：ipv4 头部覆盖记录偏移 [14, 42)，共 28 字节，长度字段自洽（version=4, ihl_nibble=7, ihl_bytes=28, total_length=80）",
+        "已证明边界：tcp 头部覆盖记录偏移 [42, 74)，共 32 字节，长度字段自洽（sport=49152, dport=80, seq=287454020, ack=1432778632, data_offset_nibble=8, tcp_header_bytes=32, flags=0x018）"
+      ],
+      "undeterminable": [
+        "packet_len 比 captured_len 多声明 24 个线上字节；这些尾部字节不在捕获块中，其内容（填充/FCS/额外载荷或长度元数据误差）无法判断；但全部已支持的头部边界均由现有字节完整证明"
+      ],
+      "eligibility": {
+        "include_in_header_expansion_stats": true,
+        "tier": "headers_proven_declared_tail_unverified",
+        "reasons": [
+          "全部头部边界由现有字节完整证明，头部长度可纳入展开统计；但 packet_len 多出的 24 个声明尾部字节不可验证，总帧长/载荷长度类统计不得使用 packet_len"
+        ]
+      },
+      "dpkt_crosscheck": {
+        "dpkt_version": "1.9.8",
+        "link_layer": "dpkt.ethernet.Ethernet",
+        "ethertype": "0x0800",
+        "ipv4": {
+          "ihl_bytes": 28,
+          "total_length_field": 80,
+          "protocol": 6,
+          "src": "192.0.2.10",
+          "dst": "198.51.100.20",
+          "option_bytes_seen_by_dpkt": 8
+        },
+        "tcp": {
+          "header_bytes": 32,
+          "sport": 49152,
+          "dport": 80,
+          "option_bytes_seen_by_dpkt": 12
+        },
+        "decoded": true
+      },
+      "epb_comment": "case=length_declaration_only;link=ethernet;caplen=94;pkt_len=118"
+    }
+  ],
+  "summary": {
+    "records_total": 3,
+    "records_eligible_for_header_stats": 2,
+    "records_excluded": [
+      1
+    ],
+    "classification_counts": {
+      "complete": 1,
+      "truncated_header": 1,
+      "declared_wire_longer": 1
+    },
+    "scenario_counts": {
+      "complete": 1,
+      "truncated_in_variable_header": 1,
+      "length_metadata_only": 1
+    }
+  }
+}

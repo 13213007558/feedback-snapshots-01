@@ -1,0 +1,101 @@
+{
+  "schema": "header-length-verify/1",
+  "capture": "fixtures/ethernet_headlen.pcapng",
+  "report": "reports/ethernet_headlen.report.json",
+  "capture_sha256": "49666e1973ddbdf9cba019ed91dcfae921cf45e8014b17b2c66b364ac423503a",
+  "ok": true,
+  "summary": {
+    "records_total": 3,
+    "records_verified": 3,
+    "records_failed": 0
+  },
+  "checks": [
+    {
+      "name": "capture_sha256",
+      "record_index": null,
+      "ok": true,
+      "detail": "raw=49666e1973ddbdf9cba019ed91dcfae921cf45e8014b17b2c66b364ac423503a report=49666e1973ddbdf9cba019ed91dcfae921cf45e8014b17b2c66b364ac423503a"
+    },
+    {
+      "name": "dpkt_reader_record_count",
+      "record_index": null,
+      "ok": true,
+      "detail": "dpkt=3 raw=3 error=None"
+    },
+    {
+      "name": "record#0_recompute",
+      "record_index": 0,
+      "ok": true,
+      "detail": "全部一致"
+    },
+    {
+      "name": "record#1_recompute",
+      "record_index": 1,
+      "ok": true,
+      "detail": "全部一致"
+    },
+    {
+      "name": "record#2_recompute",
+      "record_index": 2,
+      "ok": true,
+      "detail": "全部一致"
+    }
+  ],
+  "record_results": [
+    {
+      "record_index": 0,
+      "ok": true,
+      "timestamp_utc": "2026-12-01T10:00:00.000000Z",
+      "interface_id": 0,
+      "linktype": 1,
+      "caplen": 94,
+      "pkt_len": 94,
+      "data_sha256": "d2dcdc5945036663997f22342359d3213e255cb2f245fac077e1a67a59011f72",
+      "recomputed_final_boundary": 74,
+      "recomputed_cut": [
+        null,
+        null
+      ],
+      "dpkt_byte_match": true,
+      "dpkt_timestamp_match": true,
+      "mismatches": []
+    },
+    {
+      "record_index": 1,
+      "ok": true,
+      "timestamp_utc": "2026-12-01T10:00:00.001000Z",
+      "interface_id": 1,
+      "linktype": 1,
+      "caplen": 40,
+      "pkt_len": 94,
+      "data_sha256": "621923d559942e6e85e576e3899fe80285d1f4571c5cf62a76437040a7a8ca43",
+      "recomputed_final_boundary": 34,
+      "recomputed_cut": [
+        "ipv4_options",
+        40
+      ],
+      "dpkt_byte_match": true,
+      "dpkt_timestamp_match": true,
+      "mismatches": []
+    },
+    {
+      "record_index": 2,
+      "ok": true,
+      "timestamp_utc": "2026-12-01T10:00:00.002000Z",
+      "interface_id": 2,
+      "linktype": 1,
+      "caplen": 94,
+      "pkt_len": 118,
+      "data_sha256": "d2dcdc5945036663997f22342359d3213e255cb2f245fac077e1a67a59011f72",
+      "recomputed_final_boundary": 74,
+      "recomputed_cut": [
+        null,
+        null
+      ],
+      "dpkt_byte_match": true,
+      "dpkt_timestamp_match": true,
+      "mismatches": []
+    }
+  ],
+  "errors": []
+}

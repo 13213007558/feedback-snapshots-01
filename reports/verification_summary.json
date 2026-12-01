@@ -1,0 +1,36 @@
+{
+  "schema": "header-length-verification-summary/1",
+  "ok": true,
+  "results": [
+    {
+      "file": "verify_ethernet.json",
+      "ok": true,
+      "summary": {
+        "records_total": 3,
+        "records_verified": 3,
+        "records_failed": 0
+      },
+      "capture_sha256": "49666e1973ddbdf9cba019ed91dcfae921cf45e8014b17b2c66b364ac423503a"
+    },
+    {
+      "file": "verify_sll.json",
+      "ok": true,
+      "summary": {
+        "records_total": 3,
+        "records_verified": 3,
+        "records_failed": 0
+      },
+      "capture_sha256": "b22554de1bb69b8b68911f8311003a317c0364ce79ec567cf0814ab9fd754328"
+    },
+    {
+      "file": "verify_edge.json",
+      "ok": true,
+      "summary": {
+        "records_total": 2,
+        "records_verified": 2,
+        "records_failed": 0
+      },
+      "capture_sha256": "e552b5996ccfa9f5ba085f15c66892bbca15e72eec53aa4fc35485b49e57586e"
+    }
+  ]
+}

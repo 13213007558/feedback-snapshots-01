@@ -1,0 +1,77 @@
+{
+  "schema": "header-length-verify/1",
+  "capture": "fixtures/edge_truncations.pcapng",
+  "report": "reports/edge_truncations.report.json",
+  "capture_sha256": "e552b5996ccfa9f5ba085f15c66892bbca15e72eec53aa4fc35485b49e57586e",
+  "ok": true,
+  "summary": {
+    "records_total": 2,
+    "records_verified": 2,
+    "records_failed": 0
+  },
+  "checks": [
+    {
+      "name": "capture_sha256",
+      "record_index": null,
+      "ok": true,
+      "detail": "raw=e552b5996ccfa9f5ba085f15c66892bbca15e72eec53aa4fc35485b49e57586e report=e552b5996ccfa9f5ba085f15c66892bbca15e72eec53aa4fc35485b49e57586e"
+    },
+    {
+      "name": "dpkt_reader_record_count",
+      "record_index": null,
+      "ok": true,
+      "detail": "dpkt=2 raw=2 error=None"
+    },
+    {
+      "name": "record#0_recompute",
+      "record_index": 0,
+      "ok": true,
+      "detail": "全部一致"
+    },
+    {
+      "name": "record#1_recompute",
+      "record_index": 1,
+      "ok": true,
+      "detail": "全部一致"
+    }
+  ],
+  "record_results": [
+    {
+      "record_index": 0,
+      "ok": true,
+      "timestamp_utc": "2026-12-01T10:00:00.000000Z",
+      "interface_id": 0,
+      "linktype": 1,
+      "caplen": 68,
+      "pkt_len": 94,
+      "data_sha256": "6a1e83d8b9412f46c8864df5a4b9fdd9e3fdb6bbfaad0cee68338cfbc1497610",
+      "recomputed_final_boundary": 62,
+      "recomputed_cut": [
+        "tcp_options",
+        68
+      ],
+      "dpkt_byte_match": true,
+      "dpkt_timestamp_match": true,
+      "mismatches": []
+    },
+    {
+      "record_index": 1,
+      "ok": true,
+      "timestamp_utc": "2026-12-01T10:00:00.001000Z",
+      "interface_id": 1,
+      "linktype": 1,
+      "caplen": 54,
+      "pkt_len": 54,
+      "data_sha256": "0c665f4b759fa7cb35aaf6774ada0e9f46588b566e5318e83b12c77eb32d8632",
+      "recomputed_final_boundary": 42,
+      "recomputed_cut": [
+        "tcp_fixed",
+        54
+      ],
+      "dpkt_byte_match": true,
+      "dpkt_timestamp_match": true,
+      "mismatches": []
+    }
+  ],
+  "errors": []
+}
