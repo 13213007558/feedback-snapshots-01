@@ -1,0 +1,10 @@
+# Runtime caches
+__pycache__/
+*.pyc
+
+# Regenerable SQLite database (rebuilt by run_demo.sh)
+app.db
+
+# Keep this project's Alembic config even though the root .gitignore
+# excludes a top-level alembic.ini.
+!alembic.ini
