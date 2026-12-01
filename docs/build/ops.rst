@@ -53,3 +53,6 @@ method.
 
 .. autoclass:: BatchOperations
     :members:
+
+.. autoclass:: alembic.operations.batch.BatchRecreatePlan
+

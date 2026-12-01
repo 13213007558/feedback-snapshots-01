@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 import re
 from typing import Any
 from typing import TYPE_CHECKING
@@ -20,6 +22,7 @@ from .base import format_table_name
 from .base import RenameTable
 from .impl import DefaultImpl
 from .. import util
+from ..util import exc
 from ..util.sqla_compat import compiles
 
 if TYPE_CHECKING:
@@ -33,6 +36,18 @@ if TYPE_CHECKING:
     from sqlalchemy.sql.type_api import TypeEngine
 
     from ..operations.batch import BatchOperationsImpl
+
+
+def _quote_pragma_identifier(name: str) -> str:
+    """quote a table name for use as an argument to a PRAGMA function.
+
+    SQLite accepts either single-quoted or double-quoted identifiers as
+    the argument to ``PRAGMA foreign_key_check``.  Double quotes are used
+    and embedded characters are doubled, consistent with SQLite's
+    identifier quoting.
+
+    """
+    return '"%s"' % name.replace('"', '""')
 
 
 class SQLiteImpl(DefaultImpl):
@@ -70,6 +85,57 @@ class SQLiteImpl(DefaultImpl):
                 return True
         else:
             return False
+
+    def validate_batch_recreate(self, table: Table) -> None:
+        """assert that rows copied to the staging table satisfy its
+        outgoing foreign keys.
+
+        ``PRAGMA foreign_key_check`` reports every row in the given table
+        whose foreign key does not resolve to a parent row.  Running it
+        against the staging table catches rows that were valid under the
+        old schema but violate a newly added or changed foreign key, as
+        well as orphans that were already present, before the original
+        table is replaced.
+
+        """
+        conn = self.connection
+        if conn is None or self.as_sql:
+            return
+        rows = conn.exec_driver_sql(
+            f"PRAGMA foreign_key_check({_quote_pragma_identifier(table.name)})"
+        ).fetchall()
+        if rows:
+            violations = ", ".join(
+                f"({row[0]}, rowid {row[1]} -> {row[2]})" for row in rows
+            )
+            raise exc.BatchRecreateValidationError(
+                f"Rows copied into the new version of table "
+                f"'{table.name}' violate its foreign key constraints: "
+                f"{violations}",
+                violations=[tuple(row) for row in rows],
+            )
+
+    @contextmanager
+    def batch_recreate_scope(self, table: Table) -> Iterator[None]:
+        """run the recreate in a savepoint.
+
+        SQLite DDL is transactional only when it runs inside a transaction.
+        Under pysqlite, a ``CREATE TABLE`` or ``INSERT`` issued without an
+        enclosing transaction is committed immediately, so a failure raised
+        by the copy or validation would survive the rollback the caller
+        performs, leaving the temporary table behind.  Wrapping the whole
+        recreate in a savepoint makes both the copy and the cleanup of the
+        temporary table roll back atomically.  The original table survives
+        regardless of the transaction; the savepoint is what keeps the
+        temporary table from being left behind.
+
+        """
+        conn = self.connection
+        if conn is None or self.as_sql:
+            yield
+            return
+        with conn.begin_nested():
+            yield
 
     def add_constraint(self, const: Constraint, **kw: Any):
         # attempt to distinguish between an

@@ -4,8 +4,10 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
+from collections.abc import Iterator
 from collections.abc import Mapping
 from collections.abc import Sequence
+from contextlib import nullcontext
 import logging
 import re
 from typing import Any
@@ -201,6 +203,28 @@ class DefaultImpl(metaclass=ImplMeta):
         before the new one uses those same names.
 
         """
+
+    def validate_batch_recreate(self, table: Table) -> None:
+        """validate rows copied to the staging table before the swap.
+
+        called after the data has been copied into the temporary table
+        used by a batch "recreate" operation, and before the original
+        table is dropped.  The SQLite dialect uses this to run
+        ``PRAGMA foreign_key_check`` against the staging table.
+
+        """
+
+    def batch_recreate_scope(self, table: Table) -> Iterator[None]:
+        """context manager wrapping the table copy and swap.
+
+        dialects whose DDL is not fully transactional can override this
+        to run the recreate within a savepoint, so that a failed copy or
+        validation rolls the temporary table back along with the data
+        it received.  The default implementation runs the recreate
+        directly.
+
+        """
+        return nullcontext()
 
     @property
     def bind(self) -> Connection | None:

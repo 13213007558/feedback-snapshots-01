@@ -249,6 +249,7 @@ class AbstractOperations(util.ModuleClsProxy):
         reflect_args: tuple[Any, ...] = (),
         reflect_kwargs: Mapping[str, Any] = util.immutabledict(),
         naming_convention: dict[str, str] | None = None,
+        before_replace: Callable[[Any], None] | None = None,
     ) -> Iterator[BatchOperations]:
         """Invoke a series of per-table migrations in batch.
 
@@ -379,6 +380,16 @@ class AbstractOperations(util.ModuleClsProxy):
          set is undefined.   Therefore it is best to specify the complete
          ordering of all columns for best results.
 
+        :param before_replace: optional callable invoked after the table
+         has been recreated and its rows validated, but before the original
+         table is dropped.   The callable is given a
+         :class:`.BatchRecreatePlan` describing the replacement, which may
+         be used to inspect and record the changes for review.   Raising an
+         exception inside the callable aborts the replacement; the original
+         table remains in place and the staging table is rolled back.  This
+         parameter has no effect for operations that do not recreate the
+         table.
+
         .. note:: batch mode requires SQLAlchemy 0.8 or above.
 
         .. seealso::
@@ -398,6 +409,7 @@ class AbstractOperations(util.ModuleClsProxy):
             reflect_kwargs,
             naming_convention,
             partial_reordering,
+            before_replace,
         )
         batch_op = BatchOperations(self.migration_context, impl=impl)
         yield batch_op

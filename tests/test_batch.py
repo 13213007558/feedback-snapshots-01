@@ -2947,6 +2947,402 @@ class BatchUnnamedCheckConstraintTest(_BatchRoundTripBase, TestBase):
         eq_(self._check_constraints(connection), [(None, "x > 5")])
 
 
+class BatchReplaceLegacySchemaTest(_BatchRoundTripBase, TestBase):
+    """replace a table whose constraint representation differs between two
+    versions of the same SQLite database.
+
+    One legacy database names both the composite UNIQUE constraint and the
+    CHECK constraint; the other leaves both unnamed.  The column that the
+    composite constraint covers is renamed during the migration, and a
+    second table refers to the table being replaced.  The tests assert that
+    both constraints still enforce, that the referring foreign key still
+    resolves, and that a copy that violates the new CHECK constraint leaves
+    the original table and data in place with no temporary objects.
+
+    """
+
+    __only_on__ = "sqlite"
+
+    named_legacy_ddl = """CREATE TABLE account (
+        id INTEGER PRIMARY KEY,
+        account_code TEXT NOT NULL,
+        region TEXT NOT NULL,
+        balance INTEGER NOT NULL,
+        CONSTRAINT uq_account_code_region UNIQUE (account_code, region),
+        CONSTRAINT ck_account_balance CHECK (balance >= 0))"""
+
+    unnamed_legacy_ddl = """CREATE TABLE account (
+        id INTEGER PRIMARY KEY,
+        account_code TEXT NOT NULL,
+        region TEXT NOT NULL,
+        balance INTEGER NOT NULL,
+        UNIQUE (account_code, region),
+        CHECK (balance >= 0))"""
+
+    @testing.fixture(autouse=True)
+    def _reflect_for_teardown_fixture(self, metadata, connection):
+        yield
+        metadata.reflect(connection)
+
+    @testing.fixture
+    def legacy_schema(self, connection):
+        def go(ddl, bad_balance=None):
+            connection.exec_driver_sql("DROP TABLE IF EXISTS ledger")
+            connection.exec_driver_sql("DROP TABLE IF EXISTS account")
+            connection.exec_driver_sql("DROP TABLE IF EXISTS owners")
+            connection.commit()
+            with connection.begin():
+                connection.exec_driver_sql(ddl)
+                connection.exec_driver_sql(
+                    "CREATE TABLE ledger ("
+                    "id INTEGER PRIMARY KEY, "
+                    "account_id INTEGER NOT NULL REFERENCES account(id), "
+                    "amount INTEGER NOT NULL)"
+                )
+                rows = [
+                    "INSERT INTO account (id, account_code, region, balance) "
+                    "VALUES (1, 'A1', 'EU', 100)"
+                ]
+                if bad_balance is not None:
+                    rows.append(
+                        "INSERT INTO account (id, account_code, region, "
+                        "balance) VALUES (2, 'BAD', 'EU', "
+                        f"{bad_balance})"
+                    )
+                for stmt in rows:
+                    connection.exec_driver_sql(stmt)
+                connection.exec_driver_sql(
+                    "INSERT INTO ledger (id, account_id, amount) "
+                    "VALUES (1, 1, 10)"
+                )
+            return "account"
+
+        yield go
+
+        if connection.in_transaction():
+            connection.rollback()
+        connection.exec_driver_sql("DROP TABLE IF EXISTS ledger")
+        connection.exec_driver_sql("DROP TABLE IF EXISTS account")
+        connection.exec_driver_sql("DROP TABLE IF EXISTS owners")
+        connection.commit()
+
+    def _migrate(
+        self, table_name, variant, before_replace=None
+    ):
+        named = variant == "named"
+        table_args = [
+            CheckConstraint(
+                "balance >= 0", name="ck_account_balance_nonnegative"
+            )
+        ]
+        with self.op.batch_alter_table(
+            table_name,
+            recreate="always",
+            table_args=table_args,
+            before_replace=before_replace,
+        ) as batch_op:
+            if named:
+                batch_op.drop_constraint(
+                    "ck_account_balance", type_="check"
+                )
+            batch_op.alter_column(
+                "account_code",
+                new_column_name="code",
+                existing_type=String(50),
+            )
+
+    def _check_constraints(self, connection):
+        return sorted(
+            (c["name"], c["sqltext"])
+            for c in inspect(connection).get_check_constraints("account")
+        )
+
+    def _unique_constraints(self, connection):
+        return sorted(
+            (c["name"], tuple(c["column_names"]))
+            for c in inspect(connection).get_unique_constraints("account")
+        )
+
+    def _ledger_fks(self, connection):
+        return [
+            (
+                k["constrained_columns"],
+                k["referred_table"],
+                k["referred_columns"],
+            )
+            for k in inspect(connection).get_foreign_keys("ledger")
+        ]
+
+    def _legacy_ddl(self, variant):
+        return (
+            self.named_legacy_ddl
+            if variant == "named"
+            else self.unnamed_legacy_ddl
+        )
+
+    def _assert_no_extra_tables(self, connection):
+        tables = set(inspect(connection).get_table_names())
+        eq_(
+            {t for t in tables if t.startswith("_alembic_tmp_")},
+            set(),
+        )
+        eq_(tables & {"account"}, {"account"})
+
+    @testing.combinations(("named",), ("unnamed",), argnames="variant")
+    def test_review_callback_sees_plan(
+        self, variant, legacy_schema, connection
+    ):
+        legacy_schema(self._legacy_ddl(variant))
+        plans = []
+
+        self._migrate("account", variant, before_replace=plans.append)
+
+        eq_(len(plans), 1)
+        plan = plans[0]
+        eq_(plan.table_name, "account")
+        eq_(plan.columns, ["id", "code", "region", "balance"])
+        eq_(
+            plan.check_constraints,
+            [("ck_account_balance_nonnegative", "balance >= 0")],
+        )
+        if variant == "unnamed":
+            eq_(plan.omitted_unnamed_check_constraints, ["balance >= 0"])
+        else:
+            eq_(plan.omitted_unnamed_check_constraints, [])
+
+    @testing.combinations(("named",), ("unnamed",), argnames="variant")
+    def test_constraints_still_enforced(
+        self, variant, legacy_schema, connection
+    ):
+        legacy_schema(self._legacy_ddl(variant))
+        self._migrate("account", variant)
+
+        eq_(self._check_constraints(connection), [
+            ("ck_account_balance_nonnegative", "balance >= 0")
+        ])
+        eq_(
+            self._unique_constraints(connection),
+            [
+                (
+                    "uq_account_code_region"
+                    if variant == "named"
+                    else None,
+                    ("code", "region"),
+                )
+            ],
+        )
+
+        # both constraints are enforced after the rename; a plain DDL
+        # string comparison would not have exercised either one
+        with expect_raises_message(sqla_exc.IntegrityError, "(?i)unique"):
+            connection.exec_driver_sql(
+                "INSERT INTO account (id, code, region, balance) "
+                "VALUES (2, 'A1', 'EU', 100)"
+            )
+        connection.rollback()
+
+        with expect_raises_message(sqla_exc.IntegrityError, "(?i)check"):
+            connection.exec_driver_sql(
+                "INSERT INTO account (id, code, region, balance) "
+                "VALUES (3, 'A3', 'EU', -1)"
+            )
+        connection.rollback()
+
+    @testing.combinations(("named",), ("unnamed",), argnames="variant")
+    def test_referring_table_still_resolves(
+        self, variant, legacy_schema, connection
+    ):
+        legacy_schema(self._legacy_ddl(variant))
+        self._migrate("account", variant)
+
+        eq_(
+            self._ledger_fks(connection),
+            [(["account_id"], "account", ["id"])],
+        )
+        eq_(
+            connection.exec_driver_sql(
+                "SELECT a.code, l.amount FROM ledger l "
+                "JOIN account a ON a.id = l.account_id"
+            ).fetchall(),
+            [("A1", 10)],
+        )
+
+        # turn enforcement on only for the insert; the batch recreate
+        # itself must run with PRAGMA foreign_keys=OFF, as documented
+        connection.exec_driver_sql("PRAGMA foreign_keys=ON")
+        _safe_commit_connection_transaction(connection)
+        with expect_raises_message(
+            sqla_exc.IntegrityError, "FOREIGN KEY constraint failed"
+        ):
+            connection.exec_driver_sql(
+                "INSERT INTO ledger (id, account_id, amount) "
+                "VALUES (2, 999, 5)"
+            )
+        connection.rollback()
+        connection.exec_driver_sql("PRAGMA foreign_keys=OFF")
+
+    @testing.combinations(("named",), ("unnamed",), argnames="variant")
+    def test_copy_failure_leaves_original(
+        self, variant, legacy_schema, connection
+    ):
+        # the old CHECK constraint allows a negative balance; the new one
+        # does not, so the copy fails partway through
+        ddl = self._legacy_ddl(variant).replace(
+            "balance >= 0", "balance >= -100"
+        )
+        legacy_schema(ddl, bad_balance=-5)
+        before = {
+            "ddl": connection.exec_driver_sql(
+                "SELECT sql FROM sqlite_master WHERE name = 'account'"
+            ).scalar(),
+            "rows": connection.exec_driver_sql(
+                "SELECT id, account_code, region, balance FROM account "
+                "ORDER BY id"
+            ).fetchall(),
+            "fk": self._ledger_fks(connection),
+            "ledger_ddl": connection.exec_driver_sql(
+                "SELECT sql FROM sqlite_master WHERE name = 'ledger'"
+            ).scalar(),
+        }
+
+        with expect_raises_message(sqla_exc.IntegrityError, "CHECK"):
+            self._migrate("account", variant)
+
+        # the original table, its data and its DDL are unchanged
+        eq_(
+            connection.exec_driver_sql(
+                "SELECT sql FROM sqlite_master WHERE name = 'account'"
+            ).scalar(),
+            before["ddl"],
+        )
+        eq_(
+            connection.exec_driver_sql(
+                "SELECT id, account_code, region, balance FROM account "
+                "ORDER BY id"
+            ).fetchall(),
+            before["rows"],
+        )
+        eq_(self._ledger_fks(connection), before["fk"])
+        eq_(
+            connection.exec_driver_sql(
+                "SELECT sql FROM sqlite_master WHERE name = 'ledger'"
+            ).scalar(),
+            before["ledger_ddl"],
+        )
+
+        _safe_rollback_connection_transaction(connection)
+
+        # after the caller's transaction exits, the data is still there
+        # and no temporary staging table has been left behind
+        self._assert_no_extra_tables(connection)
+        eq_(
+            connection.exec_driver_sql(
+                "SELECT id, account_code, region, balance FROM account "
+                "ORDER BY id"
+            ).fetchall(),
+            before["rows"],
+        )
+        eq_(self._ledger_fks(connection), before["fk"])
+
+    def test_foreign_key_validation_leaves_original(
+        self, legacy_schema, connection
+    ):
+        """an outgoing FK on the replaced table rejects orphan rows.
+
+        the legacy table already has a foreign key from ``account`` to
+        ``owners``; a pre-existing row has no matching owner, which
+        ``PRAGMA foreign_key_check`` reports before the swap.  The original
+        table must be left intact.
+
+        """
+        with connection.begin():
+            connection.exec_driver_sql(
+                """CREATE TABLE account (
+                    id INTEGER PRIMARY KEY,
+                    account_code TEXT NOT NULL,
+                    region TEXT NOT NULL,
+                    balance INTEGER NOT NULL,
+                    owner_id INTEGER REFERENCES owners(id),
+                    CONSTRAINT uq_account_code_region
+                        UNIQUE (account_code, region),
+                    CONSTRAINT ck_account_balance CHECK (balance >= 0))"""
+            )
+            connection.exec_driver_sql(
+                "CREATE TABLE owners (id INTEGER PRIMARY KEY)"
+            )
+            connection.exec_driver_sql("INSERT INTO owners (id) VALUES (1)")
+            connection.exec_driver_sql(
+                "INSERT INTO account (id, account_code, region, balance, "
+                "owner_id) VALUES (1, 'A1', 'EU', 100, 99)"
+            )
+        before = connection.exec_driver_sql(
+            "SELECT sql FROM sqlite_master WHERE name = 'account'"
+        ).scalar()
+
+        with expect_raises_message(
+            alembic_exc.BatchRecreateValidationError,
+            "rowid 1 -> owners",
+        ):
+            with self.op.batch_alter_table(
+                "account",
+                recreate="always",
+                table_args=[
+                    CheckConstraint(
+                        "balance >= 0",
+                        name="ck_account_balance_nonnegative",
+                    )
+                ],
+            ) as batch_op:
+                batch_op.alter_column(
+                    "account_code",
+                    new_column_name="code",
+                    existing_type=String(50),
+                )
+
+        eq_(
+            connection.exec_driver_sql(
+                "SELECT sql FROM sqlite_master WHERE name = 'account'"
+            ).scalar(),
+            before,
+        )
+        _safe_rollback_connection_transaction(connection)
+        self._assert_no_extra_tables(connection)
+
+    @testing.combinations(("named",), ("unnamed",), argnames="variant")
+    def test_review_veto_leaves_original(
+        self, variant, legacy_schema, connection
+    ):
+        legacy_schema(self._legacy_ddl(variant))
+        before = connection.exec_driver_sql(
+            "SELECT sql FROM sqlite_master WHERE name = 'account'"
+        ).scalar()
+
+        def veto(plan):
+            raise RuntimeError("reviewer rejected the replacement")
+
+        with expect_raises_message(RuntimeError, "reviewer rejected"):
+            self._migrate("account", variant, before_replace=veto)
+
+        eq_(
+            connection.exec_driver_sql(
+                "SELECT sql FROM sqlite_master WHERE name = 'account'"
+            ).scalar(),
+            before,
+        )
+        eq_(
+            connection.exec_driver_sql(
+                "SELECT account_code FROM account ORDER BY id"
+            ).fetchall(),
+            [("A1",)],
+        )
+        _safe_rollback_connection_transaction(connection)
+        self._assert_no_extra_tables(connection)
+        eq_(
+            self._ledger_fks(connection),
+            [(["account_id"], "account", ["id"])],
+        )
+
+
 class OfflineTest(TestBase):
     @testing.fixture
     def no_reflect_batch_fixture(self):

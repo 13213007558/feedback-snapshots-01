@@ -315,6 +315,7 @@ def batch_alter_table(
     reflect_args: tuple[Any, ...] = (),
     reflect_kwargs: Mapping[str, Any] = immutabledict({}),
     naming_convention: dict[str, str] | None = None,
+    before_replace: Callable[[Any], None] | None = None,
 ) -> Iterator[BatchOperations]:
     """Invoke a series of per-table migrations in batch.
 
@@ -444,6 +445,16 @@ def batch_alter_table(
      The ordering of columns not included in the partial_reordering
      set is undefined.   Therefore it is best to specify the complete
      ordering of all columns for best results.
+
+    :param before_replace: optional callable invoked after the table
+     has been recreated and its rows validated, but before the original
+     table is dropped.   The callable is given a
+     :class:`.BatchRecreatePlan` describing the replacement, which may
+     be used to inspect and record the changes for review.   Raising an
+     exception inside the callable aborts the replacement; the original
+     table remains in place and the staging table is rolled back.  This
+     parameter has no effect for operations that do not recreate the
+     table.
 
     .. note:: batch mode requires SQLAlchemy 0.8 or above.
 

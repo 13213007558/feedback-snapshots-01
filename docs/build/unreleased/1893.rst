@@ -1,0 +1,30 @@
+.. change::
+    :tags: usecase, batch, sqlite
+    :tickets: 1893
+
+    Added the :paramref:`.Operations.batch_alter_table.before_replace`
+    parameter, which accepts a callable invoked after a batch table recreate
+    has copied and validated the new table, but before the original table is
+    dropped.  The callable receives a :class:`.BatchRecreatePlan` describing
+    the replacement, including the new column names and any unnamed CHECK
+    constraints that is being omitted from the recreated table, so that the
+    changes can be recorded and reviewed by a database administrator before
+    the existing table is replaced.  Raising an exception within the callable
+    aborts the replacement and leaves the original table and its rows intact.
+
+    As part of this change, a batch recreate on SQLite now validates the
+    copied rows with ``PRAGMA foreign_key_check`` before the table is
+    swapped, and runs the recreate within a savepoint.  A copy that violates
+    a newly added or changed constraint, or a foreign key, now rolls back
+    cleanly rather than leaving the ``_alembic_tmp_`` table behind, even
+    when the caller subsequently rolls back the surrounding transaction.
+
+.. change::
+    :tags: bug, batch, sqlite
+
+    Fixed issue in batch mode where a failed copy during a table recreate on
+    SQLite could leave the temporary ``_alembic_tmp_`` table behind after the
+    caller rolled back the surrounding transaction, as SQLite's DDL was not
+    participating in that transaction.  The recreate now runs within a
+    savepoint, so that the temporary table is removed along with the data it
+    received.

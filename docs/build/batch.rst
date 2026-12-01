@@ -285,6 +285,48 @@ by a batch migration.  Therefore it may be necessary to manipulate the
 ``PRAGMA FOREIGN KEYS`` setting if a migration seeks to rename a table vs.
 batch migrate it.
 
+.. _batch_recreate_validation:
+
+Reviewing and Validating a Recreate
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+When a batch operation recreates a table, the new version of the table is
+created under a temporary name and the existing rows are copied into it before
+the original table is dropped.  Alembic performs the following steps, in
+order:
+
+1. Create the replacement table under a temporary name.
+
+2. Copy the existing rows into the replacement table.  On SQLite the copy
+   runs within a savepoint, so that a constraint violation raised partway
+   through the copy is rolled back and the temporary table is removed.
+
+3. Validate the copied rows against the new table.  On SQLite this runs
+   ``PRAGMA foreign_key_check`` against the replacement table, so that rows
+   whose outgoing foreign keys do not resolve are reported before the swap.
+
+4. Invoke the optional
+   :paramref:`~.Operations.batch_alter_table.before_replace` callable with a
+   :class:`.BatchRecreatePlan`.   A database administrator can use this
+   permit the replacement, by returning normally, or abort it, by raising
+   an exception.   The plan lists the replacement table name, its columns,
+   and any unnamed CHECK constraints that are being omitted from the
+   recreated table.  The original table is still in place at this point.
+
+5. Drop the original table and rename the replacement table to its name.
+
+If any step raises, the original table and its rows remain; only the
+temporary table is removed.  A failed copy therefore leaves the database
+exactly as it was before the migration, and a raised exception within
+``before_replace`` has the same effect.  Note that the SQLite savepoint
+cannot undo DDL statements that were already committed before this batch
+operation began; the original table, however, is never touched until the
+final step.
+
+.. versionadded:: 1.20.2  The ``before_replace`` parameter and the
+   :class:`.BatchRecreatePlan` object, as well as row validation via
+   ``PRAGMA foreign_key_check`` on SQLite.
+
 .. _batch_offline_mode:
 
 Working in Offline Mode

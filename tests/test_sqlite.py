@@ -9,6 +9,7 @@ from sqlalchemy import Integer
 from sqlalchemy import MetaData
 from sqlalchemy import String
 from sqlalchemy import Table
+from sqlalchemy import testing
 from sqlalchemy import text
 from sqlalchemy.sql import column
 
@@ -21,12 +22,14 @@ from alembic.testing import assert_raises_message
 from alembic.testing import config
 from alembic.testing import eq_
 from alembic.testing import eq_ignore_whitespace
+from alembic.testing import expect_raises_message
 from alembic.testing.assertions import expect_warnings
 from alembic.testing.env import clear_staging_env
 from alembic.testing.env import staging_env
 from alembic.testing.fixtures import op_fixture
 from alembic.testing.fixtures import TestBase
 from alembic.testing.suite._autogen_fixtures import AutogenFixtureTest
+from alembic.util import exc as alembic_exc
 
 if True:
     from alembic.autogenerate.compare.server_defaults import (
@@ -93,6 +96,81 @@ class SQLiteTest(TestBase):
         context = op_fixture("sqlite")
         op.rename_table("old_name", "new_name", schema="my_schema")
         context.assert_("ALTER TABLE my_schema.old_name RENAME TO new_name")
+
+
+class SQLiteBatchRecreateValidationTest(TestBase):
+    __only_on__ = "sqlite"
+
+    @testing.fixture
+    def connection(self):
+        with config.db.connect() as conn:
+            yield conn
+
+    @testing.fixture
+    def impl(self, connection):
+        return MigrationContext.configure(connection).impl
+
+    @testing.fixture
+    def tables(self, connection):
+        def go():
+            with connection.begin():
+                connection.exec_driver_sql(
+                    "CREATE TABLE parent (id INTEGER PRIMARY KEY)"
+                )
+                connection.exec_driver_sql(
+                    "CREATE TABLE staging ("
+                    "id INTEGER PRIMARY KEY, "
+                    "parent_id INTEGER REFERENCES parent(id))"
+                )
+                connection.exec_driver_sql(
+                    "INSERT INTO parent (id) VALUES (1)"
+                )
+
+        yield go
+
+        if connection.in_transaction():
+            connection.rollback()
+        with connection.begin():
+            connection.exec_driver_sql("DROP TABLE IF EXISTS staging")
+            connection.exec_driver_sql("DROP TABLE IF EXISTS parent")
+
+    def test_foreign_key_check_accepts_valid_rows(
+        self, impl, connection, tables
+    ):
+        tables()
+        with connection.begin():
+            connection.exec_driver_sql(
+                "INSERT INTO staging (id, parent_id) VALUES (1, 1)"
+            )
+        impl.validate_batch_recreate(Table("staging", MetaData()))
+
+    def test_foreign_key_check_rejects_orphan(self, impl, connection, tables):
+        tables()
+        with connection.begin():
+            connection.exec_driver_sql(
+                "INSERT INTO staging (id, parent_id) VALUES (1, 99)"
+            )
+
+        assert_raises_message(
+            alembic_exc.BatchRecreateValidationError,
+            "staging.*rowid 1.*parent",
+            impl.validate_batch_recreate,
+            Table("staging", MetaData()),
+        )
+
+    def test_recreate_scope_rolls_back_staging(self, impl, connection, tables):
+        tables()
+        with expect_raises_message(RuntimeError, "copy failed"):
+            with impl.batch_recreate_scope(Table("staging", MetaData())):
+                connection.exec_driver_sql(
+                    "CREATE TABLE _alembic_tmp_staging (id INTEGER)"
+                )
+                raise RuntimeError("copy failed")
+
+        eq_(
+            "_alembic_tmp_staging" not in inspect(connection).get_table_names(),
+            True,
+        )
 
 
 class SQLiteDefaultCompareTest(TestBase):
