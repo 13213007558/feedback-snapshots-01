@@ -1,0 +1,7 @@
+asgiref==3.13.0
+django==5.2.19
+django-formtools==2.7
+django-otp==1.7.5
+django-phonenumber-field==8.5.0
+qrcode==8.2
+sqlparse==0.6.1
