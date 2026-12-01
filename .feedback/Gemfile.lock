@@ -1,0 +1,30 @@
+PATH
+  remote: ..
+  specs:
+    config (5.6.1)
+      deep_merge (~> 1.2, >= 1.2.1)
+      ostruct
+
+GEM
+  remote: https://rubygems.org/
+  specs:
+    deep_merge (1.2.2)
+    ostruct (0.6.3)
+
+PLATFORMS
+  arm64-darwin-25
+  ruby
+
+DEPENDENCIES
+  config!
+
+CHECKSUMS
+  config (5.6.1)
+  deep_merge (1.2.2) sha256=83ced3a3d7f95f67de958d2ce41b1874e83c8d94fe2ddbff50c8b4b82323563a
+  ostruct (0.6.3) sha256=95a2ed4a4bd1d190784e666b47b2d3f078e4a9efda2fccf18f84ddc6538ed912
+
+RUBY VERSION
+  ruby 3.3.12
+
+BUNDLED WITH
+  4.0.16
