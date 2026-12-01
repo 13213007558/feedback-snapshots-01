@@ -46,11 +46,36 @@ ACCEPT_HEADER: str = (
 )
 
 
-def get(url: str, result: dict[str, typing.Any]) -> bytes:
+def conditional_headers(
+    etag: str | None = None,
+    last_modified: str | None = None,
+) -> dict[str, str]:
+    """Build the conditional request headers for saved validators.
+
+    ``etag`` is sent as ``If-None-Match`` and ``last_modified`` (the raw
+    ``Last-Modified`` header value) as ``If-Modified-Since``. Empty or
+    ``None`` validators are omitted so an ordinary fetch stays unconditional.
+    """
+    headers: dict[str, str] = {}
+    if etag:
+        headers["If-None-Match"] = etag
+    if last_modified:
+        headers["If-Modified-Since"] = last_modified
+    return headers
+
+
+def get(
+    url: str,
+    result: dict[str, typing.Any],
+    headers: dict[str, str] | None = None,
+) -> bytes:
+    request_headers = {"Accept": ACCEPT_HEADER}
+    if headers:
+        request_headers.update(headers)
     try:
         response = requests.get(
             url,
-            headers={"Accept": ACCEPT_HEADER},
+            headers=request_headers,
             timeout=10,
         )
     except requests.RequestException as exception:
@@ -71,4 +96,9 @@ def get(url: str, result: dict[str, typing.Any]) -> bytes:
             result["modified_parsed"] = _parse_date(modified)
     result["href"] = response.url
     result["status"] = response.status_code
+    if response.history:
+        # The final URL is already in ``href``; retain the chain so callers
+        # can tell that the logical source migrated (and where to re-anchor
+        # the validator identity).
+        result["redirect_history"] = [previous.url for previous in response.history]
     return response.content

@@ -86,6 +86,44 @@ Clients should support both ETag and Last-Modified headers, as some servers supp
     this should be used with consideration.
 
 
+Incremental collection cache handoff
+------------------------------------
+
+A scheduler that saves ``etag`` and ``modified`` between polls should not
+replace its collection store with the (empty) ``entries`` of a ``304``
+response.  The ``feedparser.cache_handoff`` module defines the explicit
+handoff contract for this situation.  ``IncrementalCollector.poll()`` sends
+the saved validators through ``feedparser.parse(etag=..., modified=...)``
+and returns a ``HandoffResult`` with one of four outcomes:
+
+``fresh``
+    A full body was parsed and committed as a new content generation.
+
+``reused``
+    A ``304`` was received and the retained parse snapshot for the saved
+    validator is still available; the original entries and generation are
+    kept on display and no supplementary read is made.
+
+``refetch_required``
+    The ``304`` cannot restore content (the parsed snapshot was reclaimed,
+    or the validator identity no longer matches).  ``entries`` is ``None``
+    and ``next_step`` prescribes an unconditional supplementary read via
+    ``IncrementalCollector.supplementary_read()``.  The collection
+    repository is never written for this outcome.
+
+``failed``
+    The transport failed before a status was available; ``next_step``
+    prescribes a retry.
+
+Validators are scoped to the URL that issued them.  When a source redirects
+to a new location the collector re-anchors the validator to the final URL
+(``d.href``); if the new URL echoes the same validator value the result records
+the ``marker_value_reused_at_new_origin`` event and advances the generation
+because the evidence was re-acquired.  A runnable end-to-end walkthrough with
+a scripted local transport lives at ``examples/cache_handoff_demo.py`` and the
+scenario is locked by ``tests/test_cache_handoff_contract.py``.
+
+
 .. seealso::
 
     * `HTTP Conditional Get For RSS Hackers <http://fishbowl.pastiche.org/2002/10/21/http_conditional_get_for_rss_hackers>`_

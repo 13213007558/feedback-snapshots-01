@@ -74,6 +74,7 @@ SUPPORTED_VERSIONS = {
 def _open_resource(
     url_file_stream_or_string,
     result,
+    headers: dict[str, str] | None = None,
 ):
     """URL, filename, or string --> stream
 
@@ -114,7 +115,7 @@ def _open_resource(
         "https",
     )
     if looks_like_url:
-        data = http.get(url_file_stream_or_string, result)
+        data = http.get(url_file_stream_or_string, result, headers=headers)
         return io.BytesIO(data)
 
     # try to open with native open function (if url_file_stream_or_string is a filename)
@@ -154,6 +155,9 @@ def parse(
     resolve_relative_uris: bool | None = None,
     sanitize_html: bool | None = None,
     optimistic_encoding_detection: bool | None = None,
+    etag: str | None = None,
+    modified: str | None = None,
+    request_headers: dict[str, str] | None = None,
 ) -> FeedParserDict:
     """Parse a feed from a URL, file, stream, or string.
 
@@ -188,6 +192,20 @@ def parse(
         (uses less memory, but the wrong encoding may be detected in rare cases).
         Defaults to the value of
         :data:`feedparser.OPTIMISTIC_ENCODING_DETECTION`, which is ``True``.
+    :param etag:
+        The previously saved ``ETag`` validator, sent as
+        ``If-None-Match`` on the request. When the server replies ``304`` the
+        returned mapping has ``status == 304`` and empty ``entries``; the
+        caller remains responsible for the previous parse result (see
+        :mod:`feedparser.cache_handoff` for the incremental collection
+        contract).
+    :param modified:
+        The previously saved ``Last-Modified`` header value, sent as
+        ``If-Modified-Since`` on the request.
+    :param request_headers:
+        Additional request headers merged into the HTTP request (for example
+        ``Cache-Control``). Headers built from ``etag`` and ``modified`` are
+        included first and may be overridden by this mapping.
 
     """
 
@@ -198,10 +216,15 @@ def parse(
         headers={},
     )
 
+    request_headers_to_send = http.conditional_headers(etag, modified)
+    if request_headers:
+        request_headers_to_send.update(request_headers)
+
     try:
         file = _open_resource(
             url_file_stream_or_string,
             result,
+            headers=request_headers_to_send or None,
         )
     except urllib.error.URLError as error:
         result.update(
