@@ -1,0 +1,35 @@
+PATH
+  remote: ..
+  specs:
+    nori (2.9.1)
+      bigdecimal
+      stringio
+
+GEM
+  remote: https://rubygems.org/
+  specs:
+    bigdecimal (3.1.5)
+    nokogiri (1.19.7-arm64-darwin)
+      racc (~> 1.4)
+    racc (1.8.1)
+    stringio (3.1.1)
+
+PLATFORMS
+  arm64-darwin-25
+
+DEPENDENCIES
+  nokogiri
+  nori!
+
+CHECKSUMS
+  bigdecimal (3.1.5) sha256=534faee5ae3b4a0a6369fe56cd944e907bf862a9209544a9e55f550592c22fac
+  nokogiri (1.19.7-arm64-darwin) sha256=f27d7f25f4873fbc3aa35a2cc2fb680c98555fec1925348da439d0869d541142
+  nori (2.9.1)
+  racc (1.8.1) sha256=4a7f6929691dbec8b5209a0b373bc2614882b55fc5d2e447a21aaa691303d62f
+  stringio (3.1.1) sha256=53456e14175c594e0e8eb2206a1be33f3974d4fe21c131e628908b05c8c2ae1e
+
+RUBY VERSION
+  ruby 3.3.12
+
+BUNDLED WITH
+  4.0.16
