@@ -7,6 +7,12 @@ https://github.com/coleifer/peewee/releases
 
 ## master
 
+* Add opt-in `Query.approve_columns()` column-approval gate. Approval is
+  decided by the field a projected column actually reads, not by the name it
+  is selected under, so aliasing an unapproved column does not expose it.
+  Applies through subqueries joined into the query and raises
+  `ColumnNotApproved` before any SQL is sent to the database. Calculated
+  columns and row-wrappers are unaffected.
 * Clear `after_commit` callbacks registered on a savepoint if that savepoint is
   then rolled-back.
 * Re-create triggers during sqlite migrator table rebuilds.

@@ -2952,6 +2952,13 @@ Model
    Exception wrappers for DB-API errors raised by the driver. Allows users to
    catch the Peewee exception wrappers rather than the driver-specific types.
 
+.. class:: ColumnNotApproved
+
+   Raised when a query using :meth:`Query.approve_columns` projects a source
+   column that was not approved. The rejected column is available as
+   ``column`` (a :class:`Column`), ``source``, and ``column_name``. The query
+   is rejected before any SQL is sent to the database.
+
 
 .. _fields-api:
 
@@ -5811,6 +5818,48 @@ Queries
       Include the given common-table expressions in the query. Any previously
       specified CTEs will be overwritten. For examples of common-table
       expressions, see :ref:`cte`.
+
+   .. method:: approve_columns(*columns)
+
+      :param columns: zero or more :class:`Model`, :class:`ModelAlias`,
+          :class:`Table`, :class:`Field` or :class:`Column` instances, or a
+          callable of ``(source, field)`` returning a bool.
+
+      Opt in to a column-approval gate for this query. The decision is made
+      from the field each projected column actually reads, *not* from the name
+      it is selected under. Selecting an unapproved column under an alias is
+      therefore rejected, and so is an unapproved column projected by a
+      subquery joined into the query. Calculated columns (functions and
+      expressions) and the row-wrappers (``dicts()``, ``tuples()``,
+      ``namedtuples()``, ``objects()``) are unaffected.
+
+      When approval is active, the projection is validated before any SQL is
+      emitted; a rejected query raises :class:`ColumnNotApproved` and never
+      reaches the database. Calling ``approve_columns()`` with no arguments
+      approves nothing. Without this method, no gating is performed.
+
+      Example -- expose only a tweet's body and its author's name, each under
+      a caller-facing alias:
+
+      .. code-block:: python
+
+         query = (Tweet
+                  .select(Tweet.body.alias('text'),
+                          User.name.alias('author'))
+                  .join(User)
+                  .approve_columns(Tweet.body, User.name))
+
+      The same works when the approved fields are selected through a
+      subquery -- approval follows ``subq.c.author`` back to ``User.name``:
+
+      .. code-block:: python
+
+         subq = User.select(User.id.alias('uid'),
+                            User.name.alias('author'))
+         query = (Tweet
+                  .select(Tweet.body.alias('text'), subq.c.author)
+                  .join(subq, on=(Tweet.user == subq.c.uid))
+                  .approve_columns(Tweet.body, User.id, User.name))
 
    .. method:: where(*expressions)
 

@@ -11,6 +11,8 @@ MODULES = []
 # Core modules.
 from . import db_tests
 MODULES.append(db_tests)
+from . import column_approval
+MODULES.append(column_approval)
 from . import fields
 MODULES.append(fields)
 from . import manytomany

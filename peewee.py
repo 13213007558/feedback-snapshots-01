@@ -87,6 +87,7 @@ __all__ = [
     'Check',
     'chunked',
     'Column',
+    'ColumnNotApproved',
     'CompositeKey',
     'Context',
     'Database',
@@ -2066,6 +2067,272 @@ def qualify_names(node):
     return node
 
 
+# Column approval.
+#
+# A business layer is permitted to read a subset of a source's columns and
+# then re-labels them with aliases, so as to avoid exposing the physical
+# table/column names to its callers. Approval must therefore be decided from
+# the field a projected column is actually read from, never from the name it
+# is selected under -- otherwise an alias would launder an unapproved column.
+#
+# Approval is opt-in per query via Query.approve_columns(). When active, every
+# projected leaf column must trace back to an approved source column. Ordinary
+# calculated columns (functions/expressions) are derived values, not raw
+# reads, and are not gated. Row-wrappers (dicts/tuples/namedtuples/objects)
+# operate after SQL generation and are likewise unaffected.
+
+def _is_model_alias(obj):
+    return isinstance(obj, ModelAlias)
+
+
+def _real_field(field):
+    # An aliased model yields FieldAlias instances; approval is about the
+    # underlying source column.
+    if isinstance(field, FieldAlias):
+        return field.field
+    return field
+
+
+def _projection_output_name(item):
+    if isinstance(item, Alias):
+        return item._alias
+    elif isinstance(item, Field):
+        return item.name
+    elif isinstance(item, Column):
+        return item.name
+    elif isinstance(item, Entity) and item._path:
+        return item._path[-1]
+    return None
+
+
+def _find_projection_item(returning, name):
+    for item in returning:
+        if _projection_output_name(item) == name:
+            return item
+        # Fields also have a physical column name; a subquery source may be
+        # referenced by either the field name or the underlying column.
+        if isinstance(item, Field) and item.column_name == name:
+            return item
+    return None
+
+
+def _column_provenance(column, seen):
+    """Trace a Column to the real (source, field) reads behind it.
+
+    Returns a list of ``(source, field, column_name)`` tuples. A subquery
+    source is followed through its projection, so ``subq.c.alias`` is judged
+    by the field the subquery actually selected.
+    """
+    source, name = column.source, column.name
+    if isinstance(source, Alias):
+        source = source.node
+
+    if isinstance(source, SelectBase):
+        return _select_column_provenance(source, name, seen)
+    elif isinstance(source, CTE):
+        return _select_column_provenance(source._query, name, seen)
+    elif _is_model_alias(source):
+        field = source.model._meta.columns.get(name)
+        return [(source, field, name)]
+    elif isinstance(source, Table):
+        field = None
+        if source._model is not None:
+            field = source._model._meta.columns.get(name)
+        return [(source, field, name)]
+    # An unrecognized source (e.g. VALUES) cannot be verified by provenance.
+    return [(source, None, name)]
+
+
+def _select_column_provenance(select, name, seen):
+    key = (id(select), name)
+    if key in seen:
+        return []
+    seen.add(key)
+    item = _find_projection_item(select._returning, name)
+    if item is None:
+        # Column does not correspond to a projected name.
+        return [(select, None, name)]
+    return _projection_provenance(item, seen)
+
+
+def _star_provenance(source, seen):
+    """Provenance for ``source.*``: every column the source exposes."""
+    if isinstance(source, Alias):
+        source = source.node
+    if isinstance(source, SelectBase):
+        accum = []
+        for item in (source._returning or ()):
+            accum.extend(_projection_provenance(item, seen))
+        return accum
+    elif isinstance(source, CTE):
+        accum = []
+        for item in (source._query._returning or ()):
+            accum.extend(_projection_provenance(item, seen))
+        return accum
+    elif _is_model_alias(source):
+        return [(source, field, field.column_name)
+                for field in source.model._meta.sorted_fields]
+    elif is_model(source):
+        return [(source, field, field.column_name)
+                for field in source._meta.sorted_fields]
+    elif isinstance(source, Table):
+        field_map = {}
+        if source._model is not None:
+            field_map = source._model._meta.columns
+        names = source._columns
+        if names is None:
+            names = [f.column_name for f in field_map.values()]
+        return [(source, field_map.get(name), name) for name in names]
+    return []
+
+
+def _projection_provenance(item, seen):
+    """Provenance for a single item in a SELECT-list."""
+    if isinstance(item, Column):
+        return _column_provenance(item, seen)
+    elif isinstance(item, FieldAlias):
+        return [(item.source, item.field, item.name)]
+    elif isinstance(item, Field):
+        return [(item.model, item, item.column_name)]
+    elif isinstance(item, Star):
+        return _star_provenance(item.source, seen)
+    elif isinstance(item, WrappedNode):
+        # Alias/Cast/BindTo and friends: unwrap to the underlying read.
+        return _projection_provenance(item.node, seen)
+    elif isinstance(item, NodeList):
+        accum = []
+        for node in item.nodes:
+            accum.extend(_projection_provenance(node, seen))
+        return accum
+    # Functions, expressions, CASE, etc. are calculated columns -- they do
+    # not expose a source column directly and are left ungated.
+    return []
+
+
+def _iter_selects(node, seen):
+    """Yield every SelectBase reachable from ``node`` (incl. subqueries)."""
+    if isinstance(node, CTE):
+        yield from _iter_selects(node._query, seen)
+        return
+    if id(node) in seen:
+        return
+    if isinstance(node, SelectBase):
+        seen.add(id(node))
+        yield node
+    if isinstance(node, Node):
+        seen.add(id(node))
+        values = node.__dict__.values()
+    elif isinstance(node, (list, tuple, set, frozenset)):
+        values = node
+    else:
+        return
+    for value in values:
+        yield from _iter_selects(value, seen)
+
+
+_MISSING = object()
+
+
+class ColumnApproval(object):
+    """Policy describing which source columns may be projected."""
+    def __init__(self, columns):
+        self.models = {}      # id(model) -> None (all columns) or field-set.
+        self.aliases = {}     # (id(model), alias) -> None or field-set.
+        self.tables = {}      # id(table) -> None (all) or column-name set.
+        self.fields = set()   # Individually-approved source fields.
+        self.columns = set()  # Individually-approved raw (source, name).
+        self.predicate = None
+        for column in columns:
+            self._add(column)
+
+    def copy(self):
+        clone = ColumnApproval(())
+        clone.models = dict(self.models)
+        clone.aliases = dict(self.aliases)
+        clone.tables = {k: (None if v is None else set(v))
+                        for k, v in self.tables.items()}
+        clone.fields = set(self.fields)
+        clone.columns = set(self.columns)
+        clone.predicate = self.predicate
+        return clone
+
+    def _add(self, item):
+        if isinstance(item, Field):
+            self.fields.add(_real_field(item))
+        elif isinstance(item, Column):
+            self.columns.add((item.source, item.name))
+        elif isinstance(item, ModelAlias):
+            self.aliases[(id(item.model), item.alias)] = None
+        elif is_model(item):
+            self.models[id(item)] = None
+        elif isinstance(item, Table):
+            if item._columns is None:
+                self.tables[id(item)] = None
+            else:
+                self.tables[id(item)] = set(item._columns)
+        elif callable(item):
+            if self.predicate is not None:
+                raise TypeError('Only one predicate may be supplied to '
+                                'approve_columns().')
+            self.predicate = item
+        else:
+            raise TypeError('approve_columns() expects Model, ModelAlias, '
+                            'Table, Field or Column instances, or a '
+                            'predicate callable; got %r.' % (item,))
+
+    def _allows(self, allowed, field):
+        if allowed is None:
+            return True
+        return field is not None and field in allowed
+
+    def allows(self, source, field, name):
+        field = _real_field(field)
+        if field is not None and field in self.fields:
+            return True
+        if (source, name) in self.columns:
+            return True
+
+        if _is_model_alias(source):
+            key = (id(source.model), source.alias)
+            if key in self.aliases:
+                return self._allows(self.aliases[key], field)
+            allowed = self.models.get(id(source.model), _MISSING)
+            if allowed is not _MISSING:
+                return self._allows(allowed, field)
+        elif is_model(source):
+            allowed = self.models.get(id(source), _MISSING)
+            if allowed is not _MISSING:
+                return self._allows(allowed, field)
+        elif isinstance(source, Table):
+            if id(source) in self.tables:
+                allowed = self.tables[id(source)]
+                if allowed is None:
+                    return True
+                return name in allowed
+            if source._model is not None:
+                allowed = self.models.get(id(source._model), _MISSING)
+                if allowed is not _MISSING:
+                    return self._allows(allowed, field)
+
+        if self.predicate is not None:
+            return bool(self.predicate(source, field))
+        return False
+
+    def check(self, item):
+        for source, field, name in _projection_provenance(item, set()):
+            if not self.allows(source, field, name):
+                raise ColumnNotApproved(Column(source, name))
+
+    def validate(self, query):
+        # Every SelectBase reachable from the query is a source of rows, so
+        # each is checked -- including subqueries joined in FROM. A select
+        # nested directly in a SELECT-list is not a source, and is skipped.
+        seen = set()
+        for select in _iter_selects(query, seen):
+            for item in (select._returning or ()):
+                self.check(item)
+
+
 class OnConflict(Node):
     def __init__(self, action=None, update=None, preserve=None, where=None,
                  conflict_target=None, conflict_where=None,
@@ -2260,11 +2527,25 @@ class Query(BaseQuery):
         self._limit = limit
         self._offset = offset
 
+        self._column_approval = None
         self._cte_list = None
 
     @Node.copy
     def with_cte(self, *cte_list):
         self._cte_list = cte_list
+
+    @Node.copy
+    def approve_columns(self, *columns):
+        # Opt-in per query: restrict which source columns may be projected.
+        # Judged by the field each selected column reads, so aliases cannot
+        # launder an unapproved column. With no arguments, approve nothing.
+        # Clone the policy first: Node.clone() is shallow, and an inherited
+        # policy must not be mutated through this query.
+        approval = ColumnApproval(()) if self._column_approval is None else \
+            self._column_approval.copy()
+        for column in columns:
+            approval._add(column)
+        self._column_approval = approval
 
     @Node.copy
     def where(self, *expressions):
@@ -2530,6 +2811,10 @@ class CompoundSelectQuery(SelectBase):
         if ctx.scope == SCOPE_COLUMN:
             return self.apply_column(ctx)
 
+        approval = getattr(self, '_column_approval', None)
+        if approval is not None:
+            approval.validate(self)
+
         # Call parent method to handle any CTEs.
         super(CompoundSelectQuery, self).__sql__(ctx)
 
@@ -2685,6 +2970,12 @@ class Select(SelectBase):
     def __sql__(self, ctx):
         if ctx.scope == SCOPE_COLUMN:
             return self.apply_column(ctx)
+
+        approval = getattr(self, '_column_approval', None)
+        if approval is not None:
+            # Validate before emitting any SQL so a rejected projection never
+            # reaches the database.
+            approval.validate(self)
 
         if self._lateral and ctx.scope == SCOPE_SOURCE:
             ctx.literal('LATERAL ')
@@ -3574,6 +3865,28 @@ class InternalError(DatabaseError): pass
 class NotSupportedError(DatabaseError): pass
 class OperationalError(DatabaseError): pass
 class ProgrammingError(DatabaseError): pass
+
+
+class ColumnNotApproved(PeeweeException):
+    def __init__(self, column, message=None):
+        self.column = column
+        self.source = column.source
+        self.column_name = column.name
+        if message is None:
+            source = self.source
+            if is_model(source):
+                label = source.__name__
+            elif isinstance(source, ModelAlias):
+                label = source.alias or source.model.__name__
+            elif isinstance(source, Table):
+                label = source.__name__
+            elif isinstance(source, SelectBase):
+                label = source._alias or 'subquery'
+            else:
+                label = repr(source)
+            message = ('Column "%s" from "%s" is not approved for this query.' %
+                       (column.name, label))
+        super(ColumnNotApproved, self).__init__(message)
 
 
 class ExceptionWrapper(object):
