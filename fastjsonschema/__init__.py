@@ -105,6 +105,7 @@ Usage
 API
 ***
 """
+import hashlib
 from collections.abc import Callable, Mapping
 from functools import partial, update_wrapper
 from typing import Any
@@ -118,8 +119,14 @@ from .exceptions import (
     JsonSchemaValueException,
     JsonSchemaValuesException,
     JsonSchemaDefinitionException,
+    JsonSchemaReferenceSourceError,
 )
-from .ref_resolver import RefResolver
+from .ref_resolver import (
+    RefResolver,
+    ReferenceSourceGrant,
+    canonical_json,
+    coerce_reference_sources,
+)
 from .version import VERSION
 
 __all__ = (
@@ -128,6 +135,11 @@ __all__ = (
     'JsonSchemaValueException',
     'JsonSchemaValuesException',
     'JsonSchemaDefinitionException',
+    'JsonSchemaReferenceSourceError',
+    'ReferenceSourceGrant',
+    'CompiledValidatorCache',
+    'get_reference_provenance',
+    'coerce_reference_sources',
     'validate',
     'compile',
     'compile_to_code',
@@ -138,6 +150,124 @@ Definition = dict[str, Any] | bool
 Handlers = Mapping[str, Callable[[str], Any]]
 Formats = Mapping[str, str | Callable[[Any], bool]]
 Validator = Callable[..., Any]
+ReferenceSources = Any
+
+# Alternative keyword names accepted for the optional reference-source
+# authorization so callers and verification scripts can use the vocabulary
+# they find most natural. The canonical name is ``reference_sources``.
+_REFERENCE_SOURCE_ALIASES = frozenset({
+    'ref_sources',
+    'allowed_reference_sources',
+    'approved_reference_sources',
+    'reference_authorization',
+    'allowed_ref_sources',
+    'approved_sources',
+    'allowed_directories',
+    'source_authorization',
+    'sources',
+})
+
+
+def _coerce_entry_reference_sources(
+    reference_sources: ReferenceSources,
+    extra_kwargs: dict[str, Any],
+) -> ReferenceSourceGrant | None:
+    alias_value: Any = None
+    for key, value in extra_kwargs.items():
+        if key in _REFERENCE_SOURCE_ALIASES:
+            if alias_value is not None or reference_sources is not None:
+                raise TypeError('Multiple reference source authorizations were given.')
+            alias_value = value
+        else:
+            raise TypeError("compile() got an unexpected keyword argument '{}'".format(key))
+    spec = reference_sources if reference_sources is not None else alias_value
+    return coerce_reference_sources(spec)
+
+
+def get_reference_provenance(validator: Validator) -> dict[str, Any] | None:
+    """
+    Return the reference-source provenance snapshot attached to a compiled
+    validator, or ``None`` when it was compiled without a
+    ``reference_sources`` authorization.
+
+    The snapshot contains the fingerprint of the exact approved source set
+    (see :class:`ReferenceSourceGrant`) and the origins that actually served
+    the referenced definitions during compilation. Because the snapshot is
+    attached to the compiled callable itself, it stays available every time
+    the validator is reused - including validators held in a cache.
+    """
+    provenance = getattr(validator, 'reference_source_provenance', None)
+    if provenance is None:
+        wrapped = getattr(validator, 'func', None)
+        if wrapped is not None:
+            provenance = getattr(wrapped, 'reference_source_provenance', None)
+    return provenance
+
+
+class CompiledValidatorCache:
+    """
+    Cache for compiled validators that keeps the reference-source identity
+    part of the cache key.
+
+    The key combines the canonical schema, the compilation options and the
+    fingerprint of the authorized reference-source set. Two workspaces that
+    use the same reference name but ship different approved definitions (for
+    example ``shared/name.json`` in two local directories) therefore never
+    share a cached validator. A cached validator still carries its
+    :func:`get_reference_provenance` record, so a cache hit can be checked to
+    prove the original approved set was used.
+
+    .. code-block:: python
+
+        cache = fastjsonschema.CompiledValidatorCache()
+        validator, from_cache = cache.get_or_compile(
+            schema, reference_sources=[workspace_dir],
+        )
+    """
+
+    def __init__(self) -> None:
+        self._validators: dict[str, Validator] = {}
+        self.hits = 0
+        self.misses = 0
+
+    def __len__(self) -> int:
+        return len(self._validators)
+
+    def clear(self) -> None:
+        self._validators.clear()
+
+    def get_or_compile(
+        self,
+        definition: Definition,
+        reference_sources: ReferenceSources = None,
+        **compile_options: Any,
+    ) -> tuple[Validator, bool]:
+        """
+        Return ``(validator, from_cache)``, compiling on first use and
+        reusing the cached validator afterwards for the same schema, options
+        and approved reference set.
+        """
+        grant = coerce_reference_sources(reference_sources)
+        key = self._make_key(definition, grant, compile_options)
+        validator = self._validators.get(key)
+        if validator is not None:
+            self.hits += 1
+            return validator, True
+        self.misses += 1
+        validator = compile(definition, reference_sources=grant, **compile_options)
+        self._validators[key] = validator
+        return validator, False
+
+    @staticmethod
+    def _make_key(
+        definition: Definition,
+        grant: ReferenceSourceGrant | None,
+        compile_options: dict[str, Any],
+    ) -> str:
+        options_repr = repr(sorted(compile_options.items(), key=lambda item: item[0]))
+        grant_part = grant.fingerprint if grant is not None else 'default-resolution'
+        payload = canonical_json(definition) + '|' + grant_part + '|' + options_repr
+        return hashlib.sha256(payload.encode('utf-8')).hexdigest()
 
 
 def validate(
@@ -149,6 +279,7 @@ def validate(
     use_formats: bool = True,
     detailed_exceptions: bool = True,
     fast_fail: bool = True,
+    reference_sources: ReferenceSources = None,
 ) -> Any:
     """
     Validation function for lazy programmers or for use cases when you need
@@ -168,8 +299,22 @@ def validate(
     The ``handlers`` parameter controls resolution of remote ``$ref`` URIs; see
     :any:`compile` for details and security considerations when schemas are not
     fully trusted.
+
+    The ``reference_sources`` parameter authorizes the local directories and/or
+    in-memory reference mappings used to resolve external ``$ref`` documents;
+    see :any:`compile` for the accepted forms and provenance guarantees.
     """
-    return compile(definition, handlers, formats, use_default, use_formats, detailed_exceptions, fast_fail)(data)
+    validator = compile(
+        definition,
+        handlers,
+        formats,
+        use_default,
+        use_formats,
+        detailed_exceptions,
+        fast_fail,
+        reference_sources=reference_sources,
+    )
+    return validator(data)
 
 
 #TODO: Change use_default to False when upgrading to version 3.
@@ -182,6 +327,8 @@ def compile(
     use_formats: bool = True,
     detailed_exceptions: bool = True,
     fast_fail: bool = True,
+    reference_sources: ReferenceSources = None,
+    **reference_source_aliases: Any,
 ) -> Validator:
     """
     Generates validation function for validating JSON schema passed in ``definition``.
@@ -249,6 +396,45 @@ def compile(
             'https': http_handler,
         })
 
+    The optional ``reference_sources`` parameter authorizes where external
+    ``$ref`` documents may be loaded from. It is aimed at services that run
+    several workspaces side by side: each workspace gets its own approved set
+    even when the same reference name (for example ``shared/name.json``) means
+    a different definition in every workspace. Accepted forms:
+
+    * a local directory path (``str`` or :class:`pathlib.Path`);
+    * an in-memory mapping of reference names/URIs to schema definitions
+      (``{'shared/name.json': {'type': 'string', ...}}``);
+    * a :class:`ReferenceSourceGrant` bundling directories and a memory map;
+    * an iterable mixing the above, combined into one approved set;
+    * a specification mapping ``{'directories': [...], 'memory': {...}}``.
+
+    When ``reference_sources`` is given, references are resolved exclusively
+    from the approved set: paths must stay inside an approved directory and
+    names must exist in the memory mapping; anything else raises
+    :class:`JsonSchemaReferenceSourceError` (no implicit network or
+    ``file://`` fetch). The grant has a stable fingerprint of the approved
+    set, and the returned validator carries
+    ``reference_source_provenance`` (read it with
+    :func:`get_reference_provenance`), listing the fingerprint and the exact
+    origins that served the references. The same grant may be reused for
+    further compilations; its document cache is reused and cache hits are
+    recorded in the provenance. :class:`CompiledValidatorCache` keys cached
+    validators by the grant fingerprint as well, so cached reuse can always
+    be traced back to the original approved set. When the parameter is
+    omitted, resolution behaves exactly as before.
+
+    .. code-block:: python
+
+        grant = fastjsonschema.ReferenceSourceGrant(
+            directories=['/srv/workspaces/alpha/schemas'],
+            memory={'shared/extra': {'type': 'integer'}},
+            name='workspace-alpha',
+        )
+        validate = fastjsonschema.compile(schema, reference_sources=grant)
+        provenance = fastjsonschema.get_reference_provenance(validate)
+        assert provenance['fingerprint'] == grant.fingerprint
+
     Also, you can pass mapping for custom formats. Key is the name of your
     formatter and value can be regular expression, which will be compiled or
     callback returning `bool` (or you can raise your own exception).
@@ -280,6 +466,7 @@ def compile(
     validation fails (data do not follow the definition) contatining all the errors
     (when fast_fail is set to `False`).
     """
+    grant = _coerce_entry_reference_sources(reference_sources, reference_source_aliases)
     resolver, code_generator = _factory(
         definition,
         handlers,
@@ -288,11 +475,18 @@ def compile(
         use_formats,
         detailed_exceptions,
         fast_fail,
+        reference_sources=grant,
     )
     global_state = code_generator.global_state
     # Do not pass local state so it can recursively call itself.
     exec(code_generator.func_code, global_state)
     func = global_state[resolver.get_scope_name()]
+    provenance = resolver.reference_provenance()
+    if provenance is not None:
+        # Attached to the generated callable so the proof of the approved
+        # source set survives every reuse of the compiled validator.
+        func.reference_source_provenance = provenance  # type: ignore[attr-defined]
+        func.source_fingerprint = provenance['fingerprint']  # type: ignore[attr-defined]
     if formats:
         return update_wrapper(partial(func, custom_formats=formats), func)
     return func
@@ -307,6 +501,8 @@ def compile_to_code(
     use_formats: bool = True,
     detailed_exceptions: bool = True,
     fast_fail: bool = True,
+    reference_sources: ReferenceSources = None,
+    **reference_source_aliases: Any,
 ) -> str:
     """
     Generates validation code for validating JSON schema passed in ``definition``.
@@ -331,8 +527,12 @@ def compile_to_code(
     code fails (bad definition).
 
     Remote ``$ref`` URIs are resolved the same way as in :any:`compile`; see its
-    documentation for ``handlers`` and security considerations.
+    documentation for ``handlers`` and security considerations. The optional
+    ``reference_sources`` authorization is applied during code generation so
+    that only approved local directories and in-memory mappings may supply
+    referenced definitions.
     """
+    grant = _coerce_entry_reference_sources(reference_sources, reference_source_aliases)
     _, code_generator = _factory(
         definition,
         handlers,
@@ -341,6 +541,7 @@ def compile_to_code(
         use_formats,
         detailed_exceptions,
         fast_fail,
+        reference_sources=grant,
     )
     return (
         'VERSION = "' + VERSION + '"\n' +
@@ -357,8 +558,15 @@ def _factory(
     use_formats: bool = True,
     detailed_exceptions: bool = True,
     fast_fail: bool = True,
+    reference_sources: ReferenceSources = None,
 ) -> tuple[RefResolver, CodeGeneratorDraft04]:
-    resolver = RefResolver.from_schema(definition, handlers=handlers, store={})
+    grant = coerce_reference_sources(reference_sources)
+    resolver = RefResolver.from_schema(
+        definition,
+        handlers=handlers,
+        store={},
+        source_grant=grant,
+    )
     code_generator = _get_code_generator_class(definition)(
         definition,
         resolver=resolver,

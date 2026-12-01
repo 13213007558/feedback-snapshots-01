@@ -73,3 +73,15 @@ class JsonSchemaDefinitionException(JsonSchemaException):
     """
     Exception raised by generator of validation function.
     """
+
+
+class JsonSchemaReferenceSourceError(JsonSchemaDefinitionException):
+    """
+    Exception raised when a ``$ref`` cannot be resolved from the reference
+    sources explicitly authorized for a compilation.
+
+    It is raised by :func:`fastjsonschema.compile` (and related entry points)
+    when ``reference_sources`` is provided and the referenced document is not
+    part of the approved local directories or the in-memory reference mapping,
+    or when a local reference escapes an approved directory.
+    """
