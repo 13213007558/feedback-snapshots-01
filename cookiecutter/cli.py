@@ -23,6 +23,7 @@ from cookiecutter.exceptions import (
     ContextDecodingException,
     EmptyDirNameException,
     FailedHookException,
+    HookApprovalError,
     InvalidModeException,
     InvalidZipRepository,
     OutputDirExistsException,
@@ -168,6 +169,14 @@ def list_installed_templates(
     is_flag=True,
     help='Do not delete project folder on failure',
 )
+@click.option(
+    '--hook-approval',
+    type=click.Path(),
+    default=None,
+    help='Path to a pre-review hook approval registration JSON file. '
+    'Locks generation to the approved template content and hook files; '
+    'current files are re-verified before each hook phase runs.',
+)
 def main(
     template: str,
     extra_context: dict[str, Any],
@@ -186,6 +195,7 @@ def main(
     replay_file: str | None,
     list_installed: bool,
     keep_project_on_failure: bool,
+    hook_approval: str | None,
 ) -> None:
     """Create a project from a Cookiecutter project template (TEMPLATE).
 
@@ -215,22 +225,30 @@ def main(
     if replay_file:
         replay = replay_file
 
+    cookiecutter_kwargs: dict[str, Any] = {
+        'extra_context': extra_context,
+        'replay': replay,
+        'overwrite_if_exists': overwrite_if_exists,
+        'output_dir': output_dir,
+        'config_file': config_file,
+        'default_config': default_config,
+        'password': os.environ.get('COOKIECUTTER_REPO_PASSWORD'),
+        'directory': directory,
+        'skip_if_file_exists': skip_if_file_exists,
+        'accept_hooks': _accept_hooks,
+        'keep_project_on_failure': keep_project_on_failure,
+    }
+    # Only forward the approval lock when the registration option is used so
+    # that plain CLI invocations keep the exact historical call surface.
+    if hook_approval is not None:
+        cookiecutter_kwargs['hook_approval'] = hook_approval
+
     try:
         cookiecutter(
             template,
             checkout,
             no_input,
-            extra_context=extra_context,
-            replay=replay,
-            overwrite_if_exists=overwrite_if_exists,
-            output_dir=output_dir,
-            config_file=config_file,
-            default_config=default_config,
-            password=os.environ.get('COOKIECUTTER_REPO_PASSWORD'),
-            directory=directory,
-            skip_if_file_exists=skip_if_file_exists,
-            accept_hooks=_accept_hooks,
-            keep_project_on_failure=keep_project_on_failure,
+            **cookiecutter_kwargs,
         )
     except (
         ContextDecodingException,
@@ -238,6 +256,7 @@ def main(
         EmptyDirNameException,
         InvalidModeException,
         FailedHookException,
+        HookApprovalError,
         UnknownExtension,
         InvalidZipRepository,
         RepositoryNotFound,

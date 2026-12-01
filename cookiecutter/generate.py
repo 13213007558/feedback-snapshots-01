@@ -24,6 +24,7 @@ from cookiecutter.exceptions import (
     UndefinedVariableInTemplate,
 )
 from cookiecutter.find import find_template
+from cookiecutter.hook_approval import HookApproval, coerce_approval
 from cookiecutter.hooks import run_hook_from_repo_dir
 from cookiecutter.prompt import YesNoPrompt
 from cookiecutter.utils import (
@@ -332,6 +333,7 @@ def generate_files(
     skip_if_file_exists: bool = False,
     accept_hooks: bool = True,
     keep_project_on_failure: bool = False,
+    hook_approval: HookApproval | str | Path | None = None,
 ) -> str:
     """Render the templates and saves them to files.
 
@@ -345,8 +347,14 @@ def generate_files(
     :param accept_hooks: Accept pre and post hooks if set to `True`.
     :param keep_project_on_failure: If `True` keep generated project directory even when
         generation fails
+    :param hook_approval: Optional locked pre-review approval (or path to a
+        registration JSON file). When provided, each local hook phase is
+        re-verified against the approved template content and hook files
+        before execution. When ``None`` (the default) the historical hook
+        discovery and execution behaviour is unchanged.
     """
     context = context or OrderedDict([])
+    approval = coerce_approval(hook_approval)
 
     env = create_env_with_context(context)
 
@@ -379,7 +387,12 @@ def generate_files(
 
     if accept_hooks:
         run_hook_from_repo_dir(
-            repo_dir, 'pre_gen_project', project_dir, context, delete_project_on_failure
+            repo_dir,
+            'pre_gen_project',
+            project_dir,
+            context,
+            delete_project_on_failure,
+            hook_approval=approval,
         )
 
     with work_in(template_dir):
@@ -461,6 +474,7 @@ def generate_files(
             project_dir,
             context,
             delete_project_on_failure,
+            hook_approval=approval,
         )
 
     return project_dir

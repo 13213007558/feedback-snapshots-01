@@ -17,6 +17,7 @@ from typing import Any
 from cookiecutter.config import get_user_config
 from cookiecutter.exceptions import InvalidModeException
 from cookiecutter.generate import generate_context, generate_files
+from cookiecutter.hook_approval import HookApproval, coerce_approval
 from cookiecutter.hooks import run_pre_prompt_hook
 from cookiecutter.prompt import choose_nested_template, prompt_for_config
 from cookiecutter.replay import dump, load
@@ -41,6 +42,7 @@ def cookiecutter(
     skip_if_file_exists: bool = False,
     accept_hooks: bool = True,
     keep_project_on_failure: bool = False,
+    hook_approval: HookApproval | str | Path | None = None,
 ) -> str:
     """
     Run Cookiecutter just as if using it from the command line.
@@ -68,6 +70,13 @@ def cookiecutter(
     :param accept_hooks: Accept pre and post hooks if set to `True`.
     :param keep_project_on_failure: If `True` keep generated project directory even when
         generation fails
+    :param hook_approval: Lock the generation to a pre-review-approved hook set.
+        Accepts a :class:`~cookiecutter.hook_approval.HookApproval` or a path to
+        a registration JSON document produced by the internal review tool. When
+        provided, every local hook phase is re-verified against the approved
+        template content and concrete hook files immediately before execution.
+        When ``None`` (the default) the existing interface and behaviour are
+        unchanged.
     """
     if replay and ((no_input is not False) or (extra_context is not None)):
         err_msg = (
@@ -75,6 +84,8 @@ def cookiecutter(
             "at the same time."
         )
         raise InvalidModeException(err_msg)
+
+    approval = coerce_approval(hook_approval)
 
     config_dict = get_user_config(
         config_file=config_file,
@@ -91,7 +102,11 @@ def cookiecutter(
     )
     repo_dir, cleanup = base_repo_dir, cleanup_base_repo_dir
     # Run pre_prompt hook
-    repo_dir = str(run_pre_prompt_hook(base_repo_dir)) if accept_hooks else repo_dir
+    repo_dir = (
+        str(run_pre_prompt_hook(base_repo_dir, hook_approval=approval))
+        if accept_hooks
+        else repo_dir
+    )
     # Always remove temporary dir if it was created
     cleanup = repo_dir != base_repo_dir
 
@@ -158,6 +173,7 @@ def cookiecutter(
                 skip_if_file_exists=skip_if_file_exists,
                 accept_hooks=accept_hooks,
                 keep_project_on_failure=keep_project_on_failure,
+                hook_approval=approval,
             )
         if context_for_prompting['cookiecutter']:
             context['cookiecutter'].update(
@@ -181,16 +197,21 @@ def cookiecutter(
     dump(config_dict['replay_dir'], template_name, context)
 
     # Create project from local context and project template.
+    generate_kwargs: dict[str, Any] = {
+        'repo_dir': repo_dir,
+        'context': context,
+        'overwrite_if_exists': overwrite_if_exists,
+        'skip_if_file_exists': skip_if_file_exists,
+        'output_dir': output_dir,
+        'accept_hooks': accept_hooks,
+        'keep_project_on_failure': keep_project_on_failure,
+    }
+    # Preserve the exact historical generate_files call when no approval
+    # lock was requested; forward the lock only for approved runs.
+    if approval is not None:
+        generate_kwargs['hook_approval'] = approval
     with import_patch:
-        result = generate_files(
-            repo_dir=repo_dir,
-            context=context,
-            overwrite_if_exists=overwrite_if_exists,
-            skip_if_file_exists=skip_if_file_exists,
-            output_dir=output_dir,
-            accept_hooks=accept_hooks,
-            keep_project_on_failure=keep_project_on_failure,
-        )
+        result = generate_files(**generate_kwargs)
 
     # Cleanup (if required)
     if cleanup:

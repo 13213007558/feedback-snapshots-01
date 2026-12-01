@@ -14,7 +14,8 @@ from typing import Any
 from jinja2.exceptions import UndefinedError
 
 from cookiecutter import utils
-from cookiecutter.exceptions import FailedHookException
+from cookiecutter.exceptions import FailedHookException, HookApprovalMismatch
+from cookiecutter.hook_approval import HookApproval, verify_hook_phase
 from cookiecutter.utils import (
     create_env_with_context,
     create_tmp_repo_dir,
@@ -150,6 +151,7 @@ def run_hook_from_repo_dir(
     project_dir: Path | str,
     context: dict[str, Any],
     delete_project_on_failure: bool,
+    hook_approval: HookApproval | None = None,
 ) -> None:
     """Run hook from repo directory, clean project directory if hook fails.
 
@@ -159,14 +161,26 @@ def run_hook_from_repo_dir(
     :param context: Cookiecutter project context.
     :param delete_project_on_failure: Delete the project directory on hook
         failure?
+    :param hook_approval: Optional locked pre-review approval. When given, the
+        current template files are re-verified against the approved hook set
+        before the normal local hook is discovered and executed. A mismatch is
+        handled like a hook failure (project directory is disposed according
+        to ``delete_project_on_failure``).
     """
+    # Resolve before ``work_in`` changes the process cwd. ``Path.absolute``
+    # does not resolve symlinks, so a template path that is itself a symlink
+    # keeps pointing at the (possibly re-selected) template version.
+    repo_dir_abs = Path(repo_dir).absolute()
     with work_in(repo_dir):
         try:
+            if hook_approval is not None:
+                verify_hook_phase(hook_approval, repo_dir_abs, hook_name)
             run_hook(hook_name, project_dir, context)
         except (
             FailedHookException,
             UndefinedError,
-        ):
+            HookApprovalMismatch,
+        ) as exc:
             if delete_project_on_failure:
                 rmtree(project_dir)
             logger.exception(
@@ -174,16 +188,31 @@ def run_hook_from_repo_dir(
                 "script didn't exit successfully",
                 hook_name,
             )
+            if isinstance(exc, FailedHookException) and exc.hook_phase is None:
+                exc.hook_phase = hook_name
+            if isinstance(exc, HookApprovalMismatch) and exc.phase is None:
+                exc.phase = hook_name
             raise
 
 
-def run_pre_prompt_hook(repo_dir: Path | str) -> Path | str:
+def run_pre_prompt_hook(
+    repo_dir: Path | str,
+    hook_approval: HookApproval | None = None,
+) -> Path | str:
     """Run pre_prompt hook from repo directory.
 
     :param repo_dir: Project template input directory.
+    :param hook_approval: Optional locked pre-review approval. When given, the
+        selected template is re-verified for the ``pre_prompt`` phase before
+        the hook is executed.
     """
+    # Resolve before ``work_in`` changes the process cwd (see
+    # ``run_hook_from_repo_dir`` for why symlinks are left un-resolved).
+    repo_dir_abs = Path(repo_dir).absolute()
     # Check if we have a valid pre_prompt script
     with work_in(repo_dir):
+        if hook_approval is not None:
+            verify_hook_phase(hook_approval, repo_dir_abs, 'pre_prompt')
         scripts = find_hook('pre_prompt')
         if not scripts:
             return repo_dir
@@ -197,5 +226,5 @@ def run_pre_prompt_hook(repo_dir: Path | str) -> Path | str:
                 run_script(script, str(repo_dir))
             except FailedHookException as e:  # noqa: PERF203
                 msg = 'Pre-Prompt Hook script failed'
-                raise FailedHookException(msg) from e
+                raise FailedHookException(msg, hook_phase='pre_prompt') from e
     return repo_dir

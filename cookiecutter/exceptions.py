@@ -121,6 +121,46 @@ class FailedHookException(CookiecutterException):
     Raised when a hook script fails.
     """
 
+    def __init__(self, message: str = "", *, hook_phase: str | None = None) -> None:
+        super().__init__(message)
+        # Name of the hook phase (e.g. ``post_gen_project``) during which the
+        # failing script was invoked, when known.
+        self.hook_phase = hook_phase
+
+
+class HookApprovalError(CookiecutterException):
+    """
+    Base class for problems with a pre-review hook approval record.
+    """
+
+
+class HookApprovalMismatch(HookApprovalError):
+    """
+    Raised when the current template files no longer match an approved lock.
+
+    The generation entry point verifies the approved template fingerprint and
+    the concrete approved hook files immediately before each local hook phase
+    runs. A template re-selection or a cache refresh that changes the approved
+    content raises this error so that unapproved hooks are never launched.
+    """
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        phase: str | None = None,
+        approval_ref: str | None = None,
+        mismatches: tuple[str, ...] = (),
+        expected_fingerprint: str | None = None,
+        actual_fingerprint: str | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.phase = phase
+        self.approval_ref = approval_ref
+        self.mismatches = mismatches
+        self.expected_fingerprint = expected_fingerprint
+        self.actual_fingerprint = actual_fingerprint
+
 
 class UndefinedVariableInTemplate(CookiecutterException):
     """
