@@ -1,0 +1,34 @@
+#!/usr/bin/env python3
+# Copyright 2026, TUF contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+"""Root entry point for the pre-deployment approval-gate demonstration.
+
+Thin wrapper around ``examples/approval_workflow/demo.py``.  Run from the
+repository root with the project virtualenv::
+
+    .venv/bin/python approval_demo
+    .venv/bin/python approval_demo --workdir /tmp/approval-demo
+
+The demo builds two trusted local TUF releases and verifies the three
+required scenarios (delegated-role change with identical content, same-name
+content change, post-approval cache replacement) plus retry semantics and
+the existing no-approval update path.  Exit code is 0 only if every check
+passes.
+"""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+EXAMPLE_DIR = ROOT / "examples" / "approval_workflow"
+for path in (str(ROOT), str(EXAMPLE_DIR)):
+    if path not in sys.path:
+        sys.path.insert(0, path)
+
+import demo  # noqa: E402
+
+if __name__ == "__main__":
+    raise SystemExit(demo.main())

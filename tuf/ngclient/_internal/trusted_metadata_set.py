@@ -76,6 +76,7 @@ from tuf.api.metadata import (
     Signed,
     Snapshot,
     T,
+    TargetFile,
     Targets,
     Timestamp,
 )
@@ -152,6 +153,46 @@ class TrustedMetadataSet(abc.Mapping):
         ``TrustedMetadataSet``.
         """
         return iter(self._trusted_set.values())
+
+    def delegation_chain(
+        self, target_filepath: str, target: TargetFile
+    ) -> tuple[str, ...]:
+        """Return the ordered targets-role chain that authorized ``target``.
+
+        The chain starts at the top-level ``targets`` role and ends at the
+        role whose signed targets metadata lists ``target`` at
+        ``target_filepath``.  The containing role is identified by object
+        identity first and by :class:`TargetFile` value equality as a
+        fallback.  This supports the pre-deployment approval gate, which
+        records the exact trust view (including delegated role changes).
+        """
+        container = Targets.type
+        for role_name, signed in self._trusted_set.items():
+            if isinstance(signed, Targets):
+                listed = signed.targets.get(target_filepath)
+                if listed is target or (
+                    listed is not None and listed == target
+                ):
+                    container = role_name
+                    break
+
+        parent_of: dict[str, str] = {}
+        for delegator, role in self._trusted_delegations:
+            parent_of.setdefault(role, delegator)
+
+        upwards: list[str] = []
+        current = container
+        seen: set[str] = set()
+        while current != Targets.type:
+            if current in seen:  # defensive cycle guard
+                break
+            seen.add(current)
+            upwards.append(current)
+            parent = parent_of.get(current)
+            if parent is None or parent == Root.type:
+                break
+            current = parent
+        return (Targets.type, *reversed(upwards))
 
     # Helper properties for top level metadata
     @property

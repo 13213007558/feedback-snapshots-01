@@ -153,6 +153,18 @@ class Updater:
         """Read-only configuration used for this Updater's lifetime."""
         return self._config
 
+    @property
+    def trusted_set(self) -> TrustedMetadataSet:
+        """The verified trusted metadata set for this Updater instance.
+
+        Exposed for audit/evidence use such as the pre-deployment approval
+        gate: callers can inspect metadata versions and the verified
+        delegation chain of a resolved target.  The set is mutated by
+        ``refresh()`` and ``get_targetinfo()`` for the lifetime of this
+        Updater only.
+        """
+        return self._trusted_set
+
     def refresh(self) -> None:
         """Refresh top-level metadata.
 

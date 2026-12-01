@@ -18,6 +18,11 @@ TUF provides multiple APIs:
   is implemented on top of the Metadata API and can be used to implement
   various TUF clients with relatively little effort.
 
+* The :doc:`tuf.approval` module provides the pre-deployment approval gate for
+  targets that require human or service approval before activation: it binds
+  an approval to the verified byte digest, target path and TUF trust view and
+  re-verifies all three at delivery time.
+
 Code `examples <https://github.com/theupdateframework/python-tuf/tree/develop/examples>`_
 are available for client implementation using ngclient and a
 basic repository using Metadata API.
@@ -29,6 +34,7 @@ basic repository using Metadata API.
 
    tuf.api
    tuf.ngclient
+   tuf.approval
 
 .. _client update workflow: https://theupdateframework.github.io/specification/latest/#detailed-client-workflow
 .. _document formats: https://theupdateframework.github.io/specification/latest/#document-formats
