@@ -5,6 +5,7 @@ import re
 
 from .exceptions import JsonSchemaValueException, JsonSchemaValuesException, JsonSchemaDefinitionException
 from .indent import indent
+from .naming import FunctionNameContract
 from .ref_resolver import DATA_KEYWORDS, RefResolver
 
 # Both mean "this subschema did not match": a subschema behind a $ref becomes its own
@@ -62,6 +63,10 @@ class CodeGenerator:
         self._root_definition = definition
         self._definition = None
 
+        # Stable contract mapping canonical schema URIs to validation
+        # function names, shared by emitted definitions and call sites.
+        self.naming = FunctionNameContract()
+
         # map schema URIs to validation function names for functions
         # that are not yet generated, but need to be generated
         self._needed_validation_functions = {}
@@ -73,9 +78,32 @@ class CodeGenerator:
         self._resolver = resolver
 
         # add main function to `self._needed_validation_functions`
-        self._needed_validation_functions[self._resolver.get_uri()] = self._resolver.get_scope_name()
+        self._root_uri = self._resolver.get_uri()
+        self._root_name = self.add_root(self._root_uri)
 
         self._json_keywords_to_function = OrderedDict()
+
+    @property
+    def root_function_name(self):
+        """
+        Name of the validation function implementing the root schema.
+        """
+        return self._root_name
+
+    def add_root(self, uri, name=None):
+        """
+        Register a root validation function for ``uri``.
+
+        When ``name`` is omitted the stable naming contract derives the name
+        from the canonical URI; an explicit name (for example a build-system
+        entry key) is bound through the same collision-safe contract.
+        """
+        if name is None:
+            name = self.naming.name_for_uri(uri)
+        else:
+            name = self.naming.bind_entry(uri, name)
+        self._needed_validation_functions[uri] = name
+        return name
 
     @property
     def func_code(self):
@@ -142,7 +170,13 @@ class CodeGenerator:
             # During generation of validation function, could be needed to generate
             # new one that is added again to `_needed_validation_functions`.
             # Therefore usage of while instead of for loop.
-            uri, name = self._needed_validation_functions.popitem()
+            #
+            # Always pick the smallest canonical URI so the emitted order (and
+            # therefore counter-derived local names and the resulting source) is
+            # a pure function of the schema graph, independent of insertion or
+            # document-loading order.
+            uri = min(self._needed_validation_functions)
+            name = self._needed_validation_functions.pop(uri)
             self.generate_validation_function(uri, name)
 
     def generate_validation_function(self, uri, name):
@@ -225,8 +259,10 @@ class CodeGenerator:
             }
         """
         with self._resolver.in_scope(self._definition['$ref']):
-            name = self._resolver.get_scope_name()
             uri = self._resolver.get_uri()
+            # The contract returns the name bound when this URI's function was
+            # registered (an entry name) or the stable URI-derived name.
+            name = self.naming.name_for_uri(uri)
             if uri not in self._validation_functions_done:
                 self._needed_validation_functions[uri] = name
             # call validation function
@@ -396,10 +432,11 @@ class CodeGenerator:
 
 def serialize_regexes(patterns_dict):
     # Unfortunately using `pprint.pformat` is causing errors
-    # specially with big regexes
+    # specially with big regexes. Sorting by key keeps the emitted source
+    # reproducible regardless of the order patterns were encountered.
     regex_patterns = (
         repr(k) + ": " + repr_regex(v)
-        for k, v in patterns_dict.items()
+        for k, v in sorted(patterns_dict.items(), key=lambda item: item[0])
     )
     return '{\n    ' + ",\n    ".join(regex_patterns) + "\n}"
 

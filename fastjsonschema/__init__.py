@@ -120,6 +120,7 @@ from .exceptions import (
     JsonSchemaDefinitionException,
 )
 from .ref_resolver import RefResolver
+from .module import compile_to_module
 from .version import VERSION
 
 __all__ = (
@@ -131,6 +132,7 @@ __all__ = (
     'validate',
     'compile',
     'compile_to_code',
+    'compile_to_module',
 )
 
 
@@ -280,7 +282,7 @@ def compile(
     validation fails (data do not follow the definition) contatining all the errors
     (when fast_fail is set to `False`).
     """
-    resolver, code_generator = _factory(
+    _, code_generator = _factory(
         definition,
         handlers,
         formats,
@@ -292,7 +294,7 @@ def compile(
     global_state = code_generator.global_state
     # Do not pass local state so it can recursively call itself.
     exec(code_generator.func_code, global_state)
-    func = global_state[resolver.get_scope_name()]
+    func = global_state[code_generator.root_function_name]
     if formats:
         return update_wrapper(partial(func, custom_formats=formats), func)
     return func
@@ -332,6 +334,11 @@ def compile_to_code(
 
     Remote ``$ref`` URIs are resolved the same way as in :any:`compile`; see its
     documentation for ``handlers`` and security considerations.
+
+    When one delivered module must contain several entries (for example two
+    rule documents sharing same local definition names), use
+    :func:`compile_to_module`; it assigns stable, collision-safe function names
+    across all entries and emits shared definitions only once.
     """
     _, code_generator = _factory(
         definition,

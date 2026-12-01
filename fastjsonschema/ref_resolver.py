@@ -10,7 +10,6 @@ Code adapted from https://github.com/Julian/jsonschema
 
 import contextlib
 import json
-import re
 import sys
 from collections.abc import Callable, Iterator, Mapping
 from typing import Any
@@ -18,6 +17,7 @@ from urllib import parse as urlparse
 from urllib.parse import unquote
 
 from .exceptions import JsonSchemaDefinitionException
+from .naming import scope_identifier
 
 MAX_SCHEMA_WALK_DEPTH = min(500, sys.getrecursionlimit() // 2)
 SUBSCHEMA_ARRAY_KEYWORDS = ('allOf', 'anyOf', 'oneOf', 'items')
@@ -201,11 +201,13 @@ class RefResolver:
     def get_scope_name(self) -> str:
         """
         Get current scope and return it as a valid function name.
+
+        The spelling is the legacy URI-derived identifier shared with
+        :mod:`fastjsonschema.naming`; code generation routes through
+        :class:`fastjsonschema.naming.FunctionNameContract` to add stable
+        collision disambiguation when distinct URIs sanitize to one name.
         """
-        name = 'validate_' + unquote(self.resolution_scope).replace('~1', '_').replace('~0', '_').replace('"', '')
-        name = re.sub(r'($[^a-zA-Z]|[^a-zA-Z0-9])', '_', name)
-        name = name.lower().rstrip('_')
-        return name
+        return scope_identifier(self.resolution_scope)
 
     def walk(self, node: dict[str, Any] | bool, depth: int = 0, rewrite_refs: bool = True) -> None:
         """
