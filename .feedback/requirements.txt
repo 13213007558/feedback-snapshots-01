@@ -1,0 +1,4 @@
+asgiref==3.13.0
+django==5.2.19
+packaging==26.4
+sqlparse==0.6.1
