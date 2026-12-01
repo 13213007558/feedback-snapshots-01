@@ -14,9 +14,15 @@ from functools import partial
 from functools import wraps
 
 from huey import signals as S
+from huey.capabilities import Capability
+from huey.capabilities import active_capabilities
+from huey.capabilities import capability_boundary
+from huey.capabilities import capability_matches
+from huey.capabilities import coerce_capabilities
 from huey.constants import EmptyData
 from huey.consumer import Consumer
 from huey.exceptions import CancelExecution
+from huey.exceptions import CapabilityDenied
 from huey.exceptions import ConfigurationError
 from huey.exceptions import RateLimitExceeded
 from huey.exceptions import RETRYING_EXCEPTIONS
@@ -123,6 +129,9 @@ class Huey(object):
         self._startup = {}
         self._shutdown = {}
         self._registry = Registry()
+        # task registry identifier -> required capability action. Declared via
+        # Huey.require_capability() or the required_capability task setting.
+        self._capability_requirements = {}
         self._signal = S.Signal()
         self._tasks_in_flight = set()
         self._timeout_handler = None  # This is consumer-specific.
@@ -301,11 +310,107 @@ class Huey(object):
         message = self.serializer.deserialize(data)
         return self._registry.create_task(message)
 
-    def enqueue(self, task):
+    def task_identifier(self, task):
+        """Resolve a TaskWrapper, Task class, Task instance or registry name
+        to the stable ``module.TaskName`` identifier used in messages."""
+        if isinstance(task, str):
+            return task
+        if isinstance(task, TaskWrapper):
+            task = task.task_class
+        if inspect.isclass(task) and issubclass(task, Task):
+            return self._registry.task_to_string(task)
+        if isinstance(task, Task):
+            return self._registry.task_to_string(type(task))
+        raise TypeError('Cannot resolve task identifier for %r' % (task,))
+
+    def require_capability(self, task, action=None):
+        """Declare that the named task step requires ``action`` approval.
+
+        The requirement is enforced at the execution boundary: a serialized
+        message for the step only runs when it carries a matching
+        :class:`~huey.capabilities.Capability` registered for that chain
+        successor. This is the policy side of the capability mechanism; the
+        grant side is :meth:`Task.grant` or ``enqueue(head, capabilities=...)``.
+        """
+        task_name = self.task_identifier(task)
+        if action is None:
+            action = task_name.rsplit('.', 1)[-1]
+        self._capability_requirements[task_name] = action
+        return action
+
+    def unrequire_capability(self, task):
+        return self._capability_requirements.pop(
+            self.task_identifier(task), None) is not None
+
+    def requires_capability(self, action=None, **task_kwargs):
+        """Task decorator marking the wrapped step as requiring ``action``.
+
+        Equivalent to ``@huey.task(required_capability=<action>)``; the step
+        will be denied unless the executing message carries a matching grant.
+        """
+        def decorator(func):
+            required = action or func.__name__
+            wrapper = self.task(required_capability=required, **task_kwargs)(func)
+            self._capability_requirements[
+                self._registry.task_to_string(wrapper.task_class)] = required
+            return wrapper
+        return decorator
+
+    def _required_capability(self, task):
+        action = getattr(task, 'required_capability', None)
+        if action:
+            return action
+        return self._capability_requirements.get(
+            self._registry.task_to_string(type(task)))
+
+    def _propagate_chain_capabilities(self, task):
+        # When a task running inside an approved chain enqueues a successor,
+        # hand over only the grants explicitly bound to that successor's
+        # identity. Grants for other steps never leave the chain boundary.
+        active = active_capabilities()
+        if not active or not isinstance(task, Task):
+            return task
+        task_name = self._registry.task_to_string(type(task))
+        carried = tuple(getattr(task, 'capabilities', ()) or ())
+        merged = list(carried)
+        for grant in active:
+            if grant.target == task_name and grant not in merged:
+                merged.append(grant)
+        if len(merged) != len(carried):
+            task.capabilities = tuple(merged)
+        return task
+
+    def enforce_capabilities(self, task):
+        """Check the chain capability boundary for ``task``.
+
+        Returns ``None`` when the step may run (it declares no requirement or
+        carries a matching grant); raises :class:`CapabilityDenied` otherwise.
+        """
+        required = self._required_capability(task)
+        if not required:
+            return None
+        task_name = self._registry.task_to_string(type(task))
+        carried = tuple(getattr(task, 'capabilities', ()) or ())
+        for grant in carried:
+            if capability_matches(grant, required, task_name):
+                return None
+        raise CapabilityDenied(required, task_name, capabilities=carried)
+
+    def enqueue(self, task, capabilities=None):
         if isinstance(task, group):
             return ResultGroup([self.enqueue(t) for t in task.tasks])
         elif isinstance(task, chord):
             return self._enqueue_chord(task)
+
+        # Capabilities registered explicitly at submission time are carried by
+        # this task message (e.g. a chain head holding grants for its named
+        # successor steps).
+        if capabilities is not None:
+            task.capabilities = coerce_capabilities(capabilities)
+
+        # Hand grants registered for this exact successor identity to a task
+        # spawned from inside an executing approved chain.
+        task = self._propagate_chain_capabilities(task)
 
         # Resolve the expiration time when the task is enqueued.
         if task.expires:
@@ -427,7 +532,10 @@ class Huey(object):
         else:
             logger.info('Executing %s', task)
             self._emit(S.SIGNAL_EXECUTING, task)
-            return self._execute(task, timestamp)
+            # The capabilities carried by the message define the chain
+            # boundary for this execution, including successors it enqueues.
+            with capability_boundary(getattr(task, 'capabilities', ())):
+                return self._execute(task, timestamp)
 
     def _execute(self, task, timestamp):
         if self._pre_execute:
@@ -447,6 +555,9 @@ class Huey(object):
             task._deadline = start + task.timeout
 
         try:
+            # Enforce the scoped capability boundary before any step code
+            # runs. A denial is handled as a terminal task failure below.
+            self.enforce_capabilities(task)
             self._tasks_in_flight.add(task)
             try:
                 with self._timeout_context(task):
@@ -500,6 +611,8 @@ class Huey(object):
             logger.exception('Unhandled exception in task %s.', task.id)
             exception = exc
             self._emit(S.SIGNAL_ERROR, task, exc)
+            if isinstance(exc, CapabilityDenied):
+                self._emit(S.SIGNAL_CAPABILITY_DENIED, task, exc)
         else:
             logger.info('%s executed in %0.3fs', task, duration)
 
@@ -520,6 +633,10 @@ class Huey(object):
             if task.chord_config is not None:
                 self._check_chord(task.chord_config, task_value)
         else:
+            # A missing chain capability is a policy denial, not a transient
+            # failure: retrying the same unapproved message cannot grant it.
+            if isinstance(exception, CapabilityDenied):
+                task.retries = 0
             final = not task.retries
             surface = final or (self.store_intermediate_errors and
                                 not isinstance(exception, RETRYING_EXCEPTIONS))
@@ -799,11 +916,15 @@ class Task(object):
     default_retry_delay = 0
     default_retry_backoff = 0
     default_timeout = None
+    # Capability action this step requires in order to execute. Declared via
+    # the required_capability= task setting or Huey.require_capability().
+    required_capability = None
 
     def __init__(self, args=None, kwargs=None, id=None, eta=None, retries=None,
                  retry_delay=None, priority=None, expires=None,
                  on_complete=None, on_error=None, expires_resolved=None,
-                 timeout=None, chord_config=None, retry_backoff=None):
+                 timeout=None, chord_config=None, retry_backoff=None,
+                 capabilities=None):
         self.name = type(self).__name__
         self.args = () if args is None else args
         self.kwargs = {} if kwargs is None else kwargs
@@ -825,6 +946,39 @@ class Task(object):
 
         self.on_complete = on_complete
         self.on_error = on_error
+
+        # Scoped approval credentials carried by this message. These are
+        # serialized with the task and restored on the worker side.
+        self.capabilities = tuple(capabilities or ())
+
+    @property
+    def registry_name(self):
+        """Stable registry identifier (``module.TaskName`` / explicit name)."""
+        return self._registry_name_for(type(self))
+
+    @staticmethod
+    def _registry_name_for(task_class):
+        return '%s.%s' % (task_class.__module__, task_class.__name__)
+
+    def grant(self, capability=None, action=None, target=None, chain=None,
+              token=None, granted_by=None):
+        """Register a capability for this explicit successor step.
+
+        Attaches a :class:`~huey.capabilities.Capability` to this task message
+        (the credential travels with serialization). When ``target`` is not
+        given the grant is bound to this task's own registry identity. Returns
+        the task so calls can be chained while building a pipeline.
+        """
+        if capability is None:
+            capability = Capability(
+                action=action,
+                target=target if target is not None else self.registry_name,
+                chain=chain, token=token, granted_by=granted_by)
+        else:
+            capability = coerce_capabilities(capability)[0]
+        if capability not in self.capabilities:
+            self.capabilities = self.capabilities + (capability,)
+        return self
 
     @property
     def data(self):
@@ -998,7 +1152,8 @@ class TaskWrapper(object):
 
     def schedule(self, args=None, kwargs=None, eta=None, delay=None,
                  priority=None, retries=None, retry_delay=None,
-                 retry_backoff=None, expires=None, timeout=None, id=None):
+                 retry_backoff=None, expires=None, timeout=None, id=None,
+                 capabilities=None):
         if eta is None and delay is None:
             if isinstance(args, (int, float)):
                 delay = args
@@ -1024,7 +1179,8 @@ class TaskWrapper(object):
             retry_backoff=retry_backoff,
             priority=priority,
             expires=expires,
-            timeout=timeout)
+            timeout=timeout,
+            capabilities=coerce_capabilities(capabilities))
         return self.huey.enqueue(task)
 
     def _apply(self, it):
@@ -1057,7 +1213,9 @@ class TaskWrapper(object):
                                retry_backoff=kwargs.pop('retry_backoff', None),
                                priority=kwargs.pop('priority', None),
                                expires=kwargs.pop('expires', None),
-                               timeout=kwargs.pop('timeout', None))
+                               timeout=kwargs.pop('timeout', None),
+                               capabilities=coerce_capabilities(
+                                   kwargs.pop('capabilities', None)))
 
 
 class TaskLock(object):
@@ -1298,7 +1456,8 @@ class Result(object):
             timeout=self.task.timeout,
             chord_config=self.task.chord_config,
             on_complete=on_complete,
-            on_error=on_error)
+            on_error=on_error,
+            capabilities=self.task.capabilities)
         return self.huey.enqueue(task)
 
     def reset(self):

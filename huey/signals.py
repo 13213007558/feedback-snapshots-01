@@ -17,6 +17,7 @@ SIGNAL_INTERRUPTED = 'interrupted'
 SIGNAL_ENQUEUED = 'enqueued'
 SIGNAL_TIMEOUT = 'timeout'
 SIGNAL_RATE_LIMITED = 'rate-limited'
+SIGNAL_CAPABILITY_DENIED = 'capability-denied'
 
 
 class Signal(object):

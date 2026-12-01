@@ -64,6 +64,11 @@ handler beyond the standard ``(signal, task)`` pair.
    * - ``SIGNAL_RATE_LIMITED``
      - Task was rate-limited by a :py:meth:`Huey.rate_limit`.
      - None
+   * - ``SIGNAL_CAPABILITY_DENIED``
+     - A task step that declares a required chain capability was executed
+       without a matching serialized :py:class:`~huey.capabilities.Capability`.
+       The task fails terminally with :py:class:`CapabilityDenied`.
+     - ``exc``: the :py:class:`~huey.exceptions.CapabilityDenied` instance.
    * - ``SIGNAL_INTERRUPTED``
      - Consumer was shut down while the task was still executing (e.g., via
        ``SIGTERM``).

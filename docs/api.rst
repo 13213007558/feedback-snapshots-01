@@ -2267,6 +2267,66 @@ Serializer
     Both the application and the consumer must use the same ``secret`` and
     ``salt``.
 
+
+.. _capabilities:
+
+Chain capabilities
+------------------
+
+.. py:class:: Capability(action=None, target=None, chain=None, token=None, granted_by=None)
+
+    A serializable, scoped approval credential carried inside a task message.
+
+    :param str action: capability action the successor step requires (e.g.
+        ``'finance.approve'``). Must match the step's required capability.
+    :param str target: optional registry task identifier
+        (``module.TaskName`` or explicit ``name=``) the grant is bound to.
+        Grants propagated along a chain only attach to the matching successor.
+    :param str chain: optional chain/instance label used for audit and to keep
+        parallel chains apart.
+    :param str token: optional opaque approval token / audit id.
+    :param str granted_by: optional identity of the approver.
+
+    ``Capability`` is a pickle-friendly namedtuple, so grants are serialized
+    by the configured :py:class:`Serializer` together with the
+    :py:class:`~huey.registry.Message` and restored on the worker.
+
+.. py:method:: Huey.require_capability(task, action=None)
+
+    Register that ``task`` (a :py:class:`TaskWrapper`, task class,
+    :py:class:`Task` instance or registry name) requires ``action`` when it
+    executes. When ``action`` is omitted it defaults to the task's registry
+    name. The check runs at the execution boundary before the task function.
+
+.. py:method:: Huey.requires_capability(action=None, **task_kwargs)
+
+    Decorator shorthand for ``@huey.task(required_capability=<action>)`` that
+    also registers the requirement.
+
+.. py:method:: Huey.task_identifier(task)
+
+    Resolve a task wrapper/class/instance/name to the stable registry
+    identifier stored in messages.
+
+.. py:method:: Huey.enqueue(task, capabilities=None)
+
+    In addition to the normal enqueue behavior, ``capabilities`` (a
+    :py:class:`Capability`, mapping, tuple or iterable of these) attaches
+    submission-time approval grants to the task message. Grants explicitly
+    targeting the enqueued task's identifier are also inherited from the
+    capability boundary of a task currently executing in the same chain.
+
+.. py:method:: Task.grant(capability=None, action=None, target=None, chain=None, token=None, granted_by=None)
+
+    Attach a :py:class:`Capability` to this task message and return the task,
+    convenient for registering an approval on an explicit successor while
+    building a :py:meth:`Task.then` pipeline. With no ``target`` the grant is
+    bound to this task's own registry identity.
+
+See :ref:`chain-capabilities` for the end-to-end usage guide and
+``examples/capability_chain.py`` for a runnable acceptance scenario.
+
+
 .. _exceptions:
 
 Exceptions
@@ -2292,6 +2352,15 @@ Exceptions
 .. py:class:: TaskTimeout
 
     Raised when a task exceeds its specified execution time.
+
+.. py:class:: CapabilityDenied(action, task_name, reason=None, capabilities=())
+
+    Raised at the execution boundary when a step declares a required chain
+    capability but the deserialized task message carries no matching
+    :py:class:`Capability` (action and explicit successor target). The denial
+    is terminal -- the task is not retried -- is stored as the task's error
+    result, and emits ``SIGNAL_CAPABILITY_DENIED`` with the exception as the
+    extra ``exc`` argument.
 
 .. py:class:: RateLimitExceeded(key, delay, retry=True)
 

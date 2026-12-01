@@ -5,6 +5,19 @@ Changelog
 
 [View commits](https://github.com/coleifer/huey/compare/3.5.4...master)
 
+* Add scoped chain capabilities: successor steps can declare a required
+  capability (``@huey.task(required_capability=...)`` /
+  :py:meth:`Huey.require_capability`) and approvals can be registered for
+  explicit successor identities at submission time
+  (``Huey.enqueue(head, capabilities=[Capability(...)])`` or
+  :py:meth:`Task.grant`). Capabilities are serialized in the task message,
+  survive deserialization and storage round-trips, propagate only to the
+  matching successor within the approved chain boundary, and are never
+  available to an independently enqueued task with the same function. Missing
+  grants raise terminal :py:class:`CapabilityDenied` and emit
+  ``SIGNAL_CAPABILITY_DENIED``. See ``examples/capability_chain.py`` and
+  ``huey/tests/test_capabilities.py``.
+
 ## 3.5.4
 
 * Fix possible hang if worker holding the stop flag was killed while holding

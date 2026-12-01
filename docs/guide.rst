@@ -1465,6 +1465,88 @@ For more information, see the following API docs:
 * :py:class:`ResultGroup` and :py:class:`ChordResult`
 
 
+.. _chain-capabilities:
+
+Chain capabilities (scoped approvals)
+------------------------------------
+
+Some successor steps in a task chain are privileged: they should only run
+when they belong to an explicitly approved chain. Huey provides a small,
+serializable capability mechanism for this boundary. A
+:py:class:`~huey.capabilities.Capability` is an approval credential bound to
+an action and, optionally, to one explicit successor task identifier (the
+``module.TaskName`` / ``name=`` string stored in messages). The credential
+rides inside the task message, so it survives ``serialize_task`` /
+``deserialize_task`` and every storage backend (in-memory, Redis, SQLite,
+file, ...). A task enqueued on its own -- even one that wraps the same
+function and therefore shares the same registry identifier -- carries no
+grant and is rejected.
+
+Mark the steps that require approval with the ``required_capability`` task
+setting (the :py:meth:`Huey.requires_capability` decorator is a shorthand, and
+:py:meth:`Huey.require_capability` registers the policy for an already
+registered task):
+
+.. code-block:: python
+
+    from huey import Capability, MemoryHuey
+
+    huey = MemoryHuey()
+
+    @huey.task(required_capability='finance.approve')
+    def approve_payment(chain_id):
+        # The function body only runs when the message carries a matching
+        # capability for this step.
+        ledger.post(chain_id)
+
+    @huey.task()
+    def payment_chain(chain_id):
+        # The successor is scheduled after the head completes, as usual.
+        approve_payment(chain_id)
+
+At submission time, register the approval for the explicit successor. The
+grant's ``target`` is the successor's registry identifier, which
+:py:meth:`Huey.task_identifier` resolves from the task wrapper:
+
+.. code-block:: python
+
+    successor_id = huey.task_identifier(approve_payment)
+    head = payment_chain.s('PAY-1')
+    huey.enqueue(head, capabilities=[
+        Capability(action='finance.approve', target=successor_id,
+                   chain='PAY-1', granted_by='approval-service')
+    ])
+
+While the approved head executes, the matching grant is handed to the
+successor task it enqueues. The successor message is serialized together
+with the grant, and the execution boundary enforces the policy before the
+step function runs -- including after the message has been read back from
+the queue or rebuilt from disk by a restarted worker.
+
+Grants can also be attached directly to an explicit successor while building
+a :py:meth:`Task.then` pipeline via :py:meth:`Task.grant`:
+
+.. code-block:: python
+
+    successor = approve_payment.s('PAY-2').grant(
+        action='finance.approve', chain='PAY-2')
+    huey.enqueue(payment_chain.s('PAY-2').then(successor))
+
+When a required capability is missing or does not match the action/target,
+execution raises :py:class:`~huey.exceptions.CapabilityDenied` at the
+boundary. The denial is terminal (it is never retried), is stored as the
+task's error result, and is announced with the ``SIGNAL_CAPABILITY_DENIED``
+signal. Tasks that do not declare a required capability behave exactly as
+before, and grants bound to another successor identity or another chain do
+not cross the boundary to other branches.
+
+A runnable end-to-end acceptance scenario -- two ordinary work chains plus
+one independently enqueued task wrapping the same function, printing the
+actual execution records and the remaining queue -- is provided at
+``examples/capability_chain.py`` and covered by
+``huey/tests/test_capabilities.py``.
+
+
 Signals
 -------
 
@@ -1508,6 +1590,8 @@ Huey emits the following signals:
 * ``SIGNAL_LOCKED`` - task could not acquire its lock.
 * ``SIGNAL_TIMEOUT`` - task exceeded its execution timeout.
 * ``SIGNAL_RATE_LIMITED`` - task was rate-limited.
+* ``SIGNAL_CAPABILITY_DENIED`` - a step requiring a chain capability ran
+  without a matching grant (``exc`` is the :py:class:`CapabilityDenied`).
 * ``SIGNAL_INTERRUPTED`` - consumer was shut down while the task was still
   executing.
 
