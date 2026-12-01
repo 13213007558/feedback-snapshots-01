@@ -38,6 +38,7 @@ from securesystemslib._gpg.exceptions import KeyExpirationError
 import in_toto.exceptions
 import in_toto.settings
 from in_toto.exceptions import (
+    ApprovalWindowError,
     BadReturnValueError,
     LayoutExpiredError,
     RuleVerificationError,
@@ -54,6 +55,7 @@ from in_toto.models.link import FILENAME_FORMAT, Link
 from in_toto.models.metadata import Metablock
 from in_toto.rulelib import unpack_rule
 from in_toto.verifylib import (
+    _parse_verification_time,
     _raise_on_bad_retval,
     get_summary_link,
     in_toto_verify,
@@ -61,11 +63,13 @@ from in_toto.verifylib import (
     run_all_inspections,
     verify_all_item_rules,
     verify_allow_rule,
+    verify_approval_window,
     verify_command_alignment,
     verify_create_rule,
     verify_delete_rule,
     verify_disallow_rule,
     verify_item_rules,
+    verify_layout_expiration,
     verify_link_signature_thresholds,
     verify_match_rule,
     verify_modify_rule,
@@ -1862,6 +1866,247 @@ class TestGetSummaryLink(unittest.TestCase, TmpDirMixin):
             sum_link.byproducts.get("return-value"),
             self.package_link.signed.byproducts.get("return-value"),
         )
+
+
+class TestVerificationTime(unittest.TestCase):
+    """Tests parsing and use of the fixed verification time."""
+
+    def test_parse_iso_string(self):
+        parsed = _parse_verification_time("2026-12-01T09:00:00Z")
+        self.assertEqual(
+            parsed, datetime(2026, 12, 1, 9, 0, 0, tzinfo=timezone.utc)
+        )
+
+    def test_parse_aware_datetime(self):
+        dt = datetime(2026, 12, 1, 9, 0, 0, tzinfo=timezone.utc)
+        self.assertIs(_parse_verification_time(dt), dt)
+
+    def test_parse_naive_datetime_raises(self):
+        with self.assertRaises(
+            securesystemslib.exceptions.FormatError
+        ):
+            _parse_verification_time(datetime(2026, 12, 1, 9, 0, 0))
+
+    def test_parse_bad_string_raises(self):
+        with self.assertRaises(
+            securesystemslib.exceptions.FormatError
+        ):
+            _parse_verification_time("not-a-timestamp")
+
+    def test_parse_bad_type_raises(self):
+        with self.assertRaises(
+            securesystemslib.exceptions.FormatError
+        ):
+            _parse_verification_time(12345)
+
+    def test_layout_expiration_accepts_iso_string(self):
+        layout = Layout(
+            expires="2026-12-01T10:00:00Z"
+        )
+        verify_layout_expiration(layout, "2026-12-01T09:00:00Z")
+
+    def test_layout_expiration_fails_at_expiry_instant(self):
+        layout = Layout(expires="2026-12-01T10:00:00Z")
+        with self.assertRaises(LayoutExpiredError):
+            verify_layout_expiration(layout, "2026-12-01T10:00:00Z")
+
+    def test_layout_expiration_message_carries_both_times(self):
+        layout = Layout(expires="2026-12-01T10:00:00Z")
+        try:
+            verify_layout_expiration(layout, "2026-12-01T11:00:00Z")
+        except LayoutExpiredError as e:
+            message = str(e)
+        else:
+            self.fail("LayoutExpiredError not raised")
+        self.assertIn("2026-12-01T10:00:00Z", message)
+        self.assertIn("2026-12-01T11:00:00Z", message)
+
+
+class TestApprovalWindow(unittest.TestCase):
+    """Tests the approval window check."""
+
+    NOT_BEFORE = "2026-12-01T08:00:00Z"
+    NOT_AFTER = "2026-12-01T12:00:00Z"
+
+    def test_none_window_is_noop(self):
+        verify_approval_window(None, "2026-12-01T09:00:00Z")
+
+    def test_time_inside_window_passes(self):
+        verify_approval_window(
+            (self.NOT_BEFORE, self.NOT_AFTER), "2026-12-01T09:00:00Z"
+        )
+
+    def test_window_bounds_are_inclusive(self):
+        verify_approval_window(
+            (self.NOT_BEFORE, self.NOT_AFTER), self.NOT_BEFORE
+        )
+        verify_approval_window(
+            (self.NOT_BEFORE, self.NOT_AFTER), self.NOT_AFTER
+        )
+
+    def test_time_before_window_raises(self):
+        with self.assertRaises(ApprovalWindowError):
+            verify_approval_window(
+                (self.NOT_BEFORE, self.NOT_AFTER),
+                "2026-12-01T07:59:59Z",
+            )
+
+    def test_time_after_window_raises(self):
+        with self.assertRaises(ApprovalWindowError):
+            verify_approval_window(
+                (self.NOT_BEFORE, self.NOT_AFTER),
+                "2026-12-01T12:00:01Z",
+            )
+
+    def test_malformed_window_raises(self):
+        with self.assertRaises(
+            securesystemslib.exceptions.FormatError
+        ):
+            verify_approval_window(
+                (self.NOT_BEFORE,), "2026-12-01T09:00:00Z"
+            )
+
+    def test_inverted_window_raises(self):
+        with self.assertRaises(
+            securesystemslib.exceptions.FormatError
+        ):
+            verify_approval_window(
+                (self.NOT_AFTER, self.NOT_BEFORE),
+                "2026-12-01T09:00:00Z",
+            )
+
+
+class TestInTotoVerifyFixedTime(unittest.TestCase, TmpDirMixin):
+    """Tests that a verification run with a root layout and two sublayouts
+    evaluates every layout's expiration against one fixed point in time."""
+
+    def setUp(self):
+        self.set_up_test_dir()
+
+        self.keys = {
+            "alice_priv": SignerStore.rsa,
+            "alice_pub": SignerStore.rsa_pub,
+            "bob_priv": SignerStore.ecdsa,
+            "bob_pub": SignerStore.ecdsa_pub,
+            "carl_priv": SignerStore.ed25519,
+            "carl_pub": SignerStore.ed25519_pub,
+        }
+
+        # Each sublayout is an empty layout living in a namespaced link dir,
+        # i.e. it requires no link metadata of its own.
+        self.sublayouts = [
+            ("build-one", "bob", "2026-12-01T10:00:00Z"),
+            ("build-two", "carl", "2026-12-01T12:00:00Z"),
+        ]
+
+        root_layout = Layout(
+            expires="2026-12-02T00:00:00Z",
+            keys={
+                self.keys["bob_pub"]["keyid"]: self.keys["bob_pub"],
+                self.keys["carl_pub"]["keyid"]: self.keys["carl_pub"],
+            },
+            steps=[
+                Step(
+                    name=name,
+                    pubkeys=[self.keys[f"{who}_pub"]["keyid"]],
+                )
+                for name, who, _ in self.sublayouts
+            ],
+        )
+        self.root_layout = Metablock(signed=root_layout)
+        self.root_layout.create_signature(self.keys["alice_priv"])
+        self.root_key_dict = {
+            self.keys["alice_pub"]["keyid"]: self.keys["alice_pub"]
+        }
+
+        for name, who, expires in self.sublayouts:
+            keyid = self.keys[f"{who}_pub"]["keyid"]
+            link_dir = SUBLAYOUT_LINK_DIR_FORMAT.format(
+                name=name, keyid=keyid
+            )
+            os.mkdir(link_dir)
+
+            sublayout = Metablock(signed=Layout(expires=expires))
+            sublayout.create_signature(self.keys[f"{who}_priv"])
+            sublayout.dump(
+                FILENAME_FORMAT.format(step_name=name, keyid=keyid)
+            )
+
+    def tearDown(self):
+        self.tear_down_test_dir()
+
+    def test_fixed_time_before_all_expirations_passes(self):
+        # One instant fixed at initiation is accepted by the root layout and
+        # both sublayouts even though they expire independently.
+        in_toto_verify(
+            self.root_layout,
+            self.root_key_dict,
+            verification_time="2026-12-01T09:00:00Z",
+        )
+
+    def test_fixed_time_after_first_sublayout_expiration_fails(self):
+        # The run is re-initiated at a later instant: the first sublayout,
+        # which expired at 10:00, is rejected and the error names both the
+        # layout's expiration and the fixed verification time.
+        with self.assertRaises(LayoutExpiredError) as ctx:
+            in_toto_verify(
+                self.root_layout,
+                self.root_key_dict,
+                verification_time="2026-12-01T11:00:00Z",
+            )
+        message = str(ctx.exception)
+        self.assertIn("2026-12-01T10:00:00Z", message)
+        self.assertIn("2026-12-01T11:00:00Z", message)
+
+    def test_fixed_time_after_second_sublayout_expiration_fails(self):
+        with self.assertRaises(LayoutExpiredError):
+            in_toto_verify(
+                self.root_layout,
+                self.root_key_dict,
+                verification_time="2026-12-01T13:00:00Z",
+            )
+
+    def test_approval_window_narrows_release_date(self):
+        # The layout itself is still valid at 11:00, but the approval window
+        # only permits a release between 08:00 and 10:00, so verification is
+        # rejected before any expiration check fails.
+        with self.assertRaises(ApprovalWindowError):
+            in_toto_verify(
+                self.root_layout,
+                self.root_key_dict,
+                verification_time="2026-12-01T11:00:00Z",
+                approval_window=(
+                    "2026-12-01T08:00:00Z",
+                    "2026-12-01T10:00:00Z",
+                ),
+            )
+
+    def test_approval_window_accepts_in_window_release(self):
+        in_toto_verify(
+            self.root_layout,
+            self.root_key_dict,
+            verification_time="2026-12-01T09:00:00Z",
+            approval_window=(
+                "2026-12-01T08:00:00Z",
+                "2026-12-01T12:00:00Z",
+            ),
+        )
+
+    def test_legacy_default_uses_wall_clock(self):
+        # No fixed time: an already expired sublayout is rejected based on
+        # the current wall clock, preserving the pre-existing behavior for
+        # old projects.
+        expired = Metablock(signed=Layout())
+        expired.signed.set_relative_expiration(months=-1)
+        expired.create_signature(self.keys["bob_priv"])
+        expired.dump(
+            FILENAME_FORMAT.format(
+                step_name="build-one",
+                keyid=self.keys["bob_pub"]["keyid"],
+            )
+        )
+        with self.assertRaises(LayoutExpiredError):
+            in_toto_verify(self.root_layout, self.root_key_dict)
 
 
 if __name__ == "__main__":

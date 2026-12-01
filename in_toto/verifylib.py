@@ -43,6 +43,7 @@ import in_toto.rulelib
 import in_toto.runlib
 import in_toto.settings
 from in_toto.exceptions import (
+    ApprovalWindowError,
     BadReturnValueError,
     LayoutExpiredError,
     RuleVerificationError,
@@ -54,6 +55,10 @@ from in_toto.models.metadata import Metadata
 
 # Inherits from in_toto base logger (c.f. in_toto.log)
 LOG = logging.getLogger(__name__)
+
+# Keep an unpatched reference to the real datetime class so that time checks
+# remain correct even if tests or callers replace ``datetime.datetime``.
+_DATETIME_TYPE = datetime.datetime
 
 RULE_TRACE = {}
 
@@ -257,28 +262,164 @@ def run_all_inspections(
     return inspection_links_dict
 
 
-def verify_layout_expiration(layout):
+def _parse_verification_time(verification_time):
+    """Normalizes a verification time argument to a timezone-aware datetime.
+
+    The argument may be an ISO-8601 string (e.g. produced by
+    ``datetime.isoformat``) or a timezone-aware ``datetime.datetime`` object.
+    Naive datetimes are rejected to avoid ambiguous, environment-dependent
+    results.
+
+    Arguments:
+      verification_time: An ISO-8601 string or a timezone-aware datetime.
+
+    Raises:
+      securesystemslib.exceptions.FormatError: The argument is not a valid
+          ISO-8601 timestamp or is a naive datetime.
+
+    Returns:
+      A timezone-aware ``datetime.datetime`` object (UTC if the input carries
+      a UTC offset, otherwise the input's own timezone information).
+
+    """
+    if isinstance(verification_time, str):
+        try:
+            return iso8601.parse_date(verification_time)
+        except iso8601.ParseError as e:
+            raise securesystemslib.exceptions.FormatError(
+                f"verification_time is not a valid ISO-8601 timestamp:"
+                f" {verification_time!r}"
+            ) from e
+
+    # The module level ``datetime`` may be mocked in tests, making
+    # ``isinstance`` unreliable. Use the captured real datetime class and fall
+    # back to duck typing if that check itself raises.
+    try:
+        is_datetime = isinstance(verification_time, _DATETIME_TYPE)
+    except TypeError:
+        is_datetime = hasattr(verification_time, "tzinfo") and hasattr(
+            verification_time, "strftime"
+        )
+
+    if is_datetime:
+        if getattr(verification_time, "tzinfo", None) is None:
+            raise securesystemslib.exceptions.FormatError(
+                "verification_time needs to be timezone-aware, got a naive"
+                " datetime"
+            )
+        return verification_time
+
+    raise securesystemslib.exceptions.FormatError(
+        "verification_time needs to be an ISO-8601 string or a"
+        " timezone-aware datetime, got"
+        f" {type(verification_time).__name__}"
+    )
+
+
+def verify_layout_expiration(layout, verification_time=None):
     """
     <Purpose>
       Raises an exception if the passed layout has expired, i.e. if its
-      `expires` property is lesser "now".
+      `expires` property is lesser than or equal to the verification time.
       Time zone aware datetime objects in UTC+00:00 (Zulu Time) are used.
+
+      All layouts of a verification run (root layout and sublayouts) must be
+      checked against the same point in time. That point is determined once,
+      when the top level verification is initiated, and threaded through the
+      recursive sublayout verification. If no verification time is passed the
+      current wall clock time is used, which preserves the legacy behavior.
 
     <Arguments>
       layout:
               The Layout object to be verified.
 
+      verification_time (optional):
+              A timezone-aware datetime or ISO-8601 string representing the
+              point in time at which verification was initiated. Defaults to
+              the current UTC time.
+
     <Exceptions>
       LayoutExpiredError
+      securesystemslib.exceptions.FormatError
       TBA (see https://github.com/in-toto/in-toto/issues/6)
 
     <Side Effects>
       None.
 
     """
+    if verification_time is None:
+        verification_time = datetime.datetime.now(tz.tzutc())
+    else:
+        verification_time = _parse_verification_time(verification_time)
+
     expire_datetime = iso8601.parse_date(layout.expires)
-    if expire_datetime <= datetime.datetime.now(tz.tzutc()):
-        raise LayoutExpiredError("Layout expired")
+    if expire_datetime <= verification_time:
+        raise LayoutExpiredError(
+            f"Layout expired: layout expires at {layout.expires},"
+            " verification time is"
+            f" {verification_time.strftime('%Y-%m-%dT%H:%M:%SZ')}"
+        )
+
+
+def verify_approval_window(approval_window, verification_time):
+    """
+    <Purpose>
+      Narrows the dates on which a release may actually be accepted. A layout
+      expiration marks the end of the layout's validity, whereas the approval
+      window additionally requires the fixed verification time to fall within
+      an explicitly approved interval. The window only constrains the top
+      level verification, it is not applied recursively to sublayouts.
+
+    <Arguments>
+      approval_window:
+              A tuple of two timezone-aware datetimes or ISO-8601 strings,
+              the inclusive lower and upper bounds of the approved release
+              window, in that order.
+
+      verification_time:
+              The fixed point in time determined when verification was
+              initiated.
+
+    <Exceptions>
+      ApprovalWindowError:
+              If the verification time is not within the approval window.
+
+      securesystemslib.exceptions.FormatError:
+              If the window or the verification time is malformed.
+
+    <Side Effects>
+      None.
+
+    """
+    if approval_window is None:
+        return
+
+    if (
+        not isinstance(approval_window, (list, tuple))
+        or len(approval_window) != 2
+    ):
+        raise securesystemslib.exceptions.FormatError(
+            "approval_window needs to be a pair of (not_before, not_after)"
+            " timestamps"
+        )
+
+    not_before, not_after = (
+        _parse_verification_time(item) for item in approval_window
+    )
+    verification_time = _parse_verification_time(verification_time)
+
+    if not_before > not_after:
+        raise securesystemslib.exceptions.FormatError(
+            "approval_window not_before must not be later than not_after"
+        )
+
+    if not not_before <= verification_time <= not_after:
+        raise ApprovalWindowError(
+            "Verification time outside approval window: verification time"
+            f" {verification_time.strftime('%Y-%m-%dT%H:%M:%SZ')} is not"
+            f" within [{not_before.strftime('%Y-%m-%dT%H:%M:%SZ')},"
+            f" {not_after.strftime('%Y-%m-%dT%H:%M:%SZ')}]"
+        )
 
 
 def substitute_parameters(layout, parameter_dictionary):
@@ -1324,7 +1465,11 @@ def reduce_chain_links(chain_link_dict):
 
 
 def verify_sublayouts(
-    layout, steps_metadata, superlayout_link_dir_path, inspect_timeout
+    layout,
+    steps_metadata,
+    superlayout_link_dir_path,
+    inspect_timeout,
+    verification_time=None,
 ):
     """
     <Purpose>
@@ -1357,6 +1502,12 @@ def verify_sublayouts(
       inspect_timeout:
               Integer value that is the number of seconds to pass to the run
               command to timeout the subprocess within.
+
+      verification_time (optional):
+              The fixed point in time determined when the top level
+              verification was initiated. It is passed unchanged to every
+              recursively verified sublayout, so every layout checks its
+              expiration against the same time.
 
     <Exceptions>
       raises an Exception if verification of the delegated step fails.
@@ -1413,6 +1564,7 @@ def verify_sublayouts(
                     link_dir_path=sublayout_link_dir_path,
                     step_name=step_name,
                     inspect_timeout=inspect_timeout,
+                    verification_time=verification_time,
                 )
 
                 # Replace the layout object with the link object returned
@@ -1489,6 +1641,8 @@ def in_toto_verify(  # noqa: PLR0913, PLR0917, RUF100
     step_name="",
     persist_inspection_links=True,
     inspect_timeout=in_toto.settings.LINK_CMD_EXEC_TIMEOUT,
+    verification_time=None,
+    approval_window=None,
 ):
     """Performs complete in-toto supply chain verification for a final product.
 
@@ -1547,6 +1701,22 @@ def in_toto_verify(  # noqa: PLR0913, PLR0917, RUF100
           in_toto.settings.LINK_CMD_EXEC_TIMEOUT in seconds which ends up timing
           out the run command subprocess if it runs over.
 
+      verification_time (optional): A timezone-aware datetime or an ISO-8601
+          string that fixes the point in time against which every layout's
+          expiration is checked. It is resolved once at the start of the top
+          level verification and passed unchanged through recursive sublayout
+          verification, so the root layout and all sublayouts use the same
+          time even if wall clock time advances mid-run. If not passed, each
+          expiration check uses the current UTC time (legacy behavior).
+
+      approval_window (optional): A tuple of two timezone-aware datetimes or
+          ISO-8601 strings, ``(not_before, not_after)``, that further restricts
+          the dates on which a release may be accepted. The fixed
+          ``verification_time`` (or the current UTC time if none is passed)
+          must fall within the inclusive window. The window is only evaluated
+          for the top level verification and is not applied to sublayouts.
+          Defaults to no additional restriction.
+
     Raises:
       securesystemslib.exceptions.FormatError: Passed parameters are malformed.
 
@@ -1554,6 +1724,8 @@ def in_toto_verify(  # noqa: PLR0913, PLR0917, RUF100
           the passed keys fails to verify a signature.
 
       LayoutExpiredError: The layout is expired.
+
+      ApprovalWindowError: The verification time is outside the approval window.
 
       LinkNotFoundError: Fewer than threshold link metadata files can be found
           for a step of the layout.
@@ -1583,6 +1755,21 @@ def in_toto_verify(  # noqa: PLR0913, PLR0917, RUF100
     LOG.info("Verifying layout metadata signatures...")
     verify_metadata_signatures(metadata, layout_key_dict)
 
+    # Resolve the point in time this verification run is committed to exactly
+    # once. It is passed unchanged to every recursively verified sublayout so
+    # that all layouts judge their expiration against the same instant.
+    # Without an explicit time the current UTC wall clock is used (legacy
+    # behavior). The approval window is only checked for the top level run:
+    # recursive sublayout calls in ``verify_sublayouts`` never forward it, so
+    # ``approval_window`` is always ``None`` for a sublayout.
+    if verification_time is None:
+        effective_time = datetime.datetime.now(tz.tzutc())
+    else:
+        effective_time = _parse_verification_time(verification_time)
+
+    LOG.info("Verifying approval window...")
+    verify_approval_window(approval_window, effective_time)
+
     # For the rest of the verification we only care about the layout payload
     # (Layout) that carries all the information and not about the layout
     # container (Metablock) that also carries the signatures
@@ -1590,7 +1777,7 @@ def in_toto_verify(  # noqa: PLR0913, PLR0917, RUF100
     layout = metadata.get_payload()
 
     LOG.info("Verifying layout expiration...")
-    verify_layout_expiration(layout)
+    verify_layout_expiration(layout, effective_time)
 
     # If there are parameters sent to the translation layer, substitute them
     if substitution_parameters is not None:
@@ -1605,7 +1792,11 @@ def in_toto_verify(  # noqa: PLR0913, PLR0917, RUF100
 
     LOG.info("Verifying sublayouts...")
     chain_link_dict = verify_sublayouts(
-        layout, steps_metadata, link_dir_path, inspect_timeout
+        layout,
+        steps_metadata,
+        link_dir_path,
+        inspect_timeout,
+        effective_time,
     )
 
     LOG.info("Verifying alignment of reported commands...")

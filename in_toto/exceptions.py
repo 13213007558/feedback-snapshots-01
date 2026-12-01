@@ -14,6 +14,11 @@ class LayoutExpiredError(Error):
     """Indicates that the layout expired."""
 
 
+class ApprovalWindowError(Error):
+    """Indicates that the verification time is outside of the approved
+    release window."""
+
+
 class RuleVerificationError(Error):
     """Indicates that artifact rule verification failed."""
 

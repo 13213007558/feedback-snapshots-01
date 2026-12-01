@@ -186,6 +186,36 @@ for which the public part can be found in the GPG keyring at '~/.gnupg'.
         ),
     )
 
+    parser.add_argument(
+        "--verification-time",
+        dest="verification_time",
+        type=str,
+        metavar="<iso-8601 timestamp>",
+        help=(
+            "point in time (ISO-8601, e.g. '2026-12-01T09:00:00Z') at which"
+            " this verification run is considered to be initiated. It is fixed"
+            " once and used to check the expiration of the root layout and all"
+            " sublayouts, so every layout is judged against the same instant"
+            " even if wall clock time changes during verification. If not"
+            " passed, each check uses the current time."
+        ),
+    )
+
+    parser.add_argument(
+        "--approval-window",
+        dest="approval_window",
+        type=str,
+        metavar="<iso-8601 timestamp>",
+        nargs=2,
+        help=(
+            "inclusive release window given as two ISO-8601 timestamps,"
+            " NOT_BEFORE and NOT_AFTER. Verification only passes if the"
+            " verification time falls within this window. This further narrows"
+            " the dates allowed by the layout's own expiration and is only"
+            " applied to the root layout."
+        ),
+    )
+
     verbosity_args = parser.add_mutually_exclusive_group(required=False)
     verbosity_args.add_argument(*VERBOSE_ARGS, **VERBOSE_KWARGS)
     verbosity_args.add_argument(*QUIET_ARGS, **QUIET_KWARGS)
@@ -238,6 +268,8 @@ def main():
             layout_key_dict,
             args.link_dir,
             inspect_timeout=args.inspect_timeout,
+            verification_time=args.verification_time,
+            approval_window=args.approval_window,
         )
 
     except Exception as e:  # noqa: BLE001
