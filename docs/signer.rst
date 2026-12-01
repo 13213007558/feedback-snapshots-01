@@ -70,6 +70,51 @@ same signing and verification code works for all signers and public keys.
    :meth:`Key.verify_signature`. The verifying application does not need to
    know where or how the signature was created.
 
+Preflight checks
+~~~~~~~~~~~~~~~~
+
+A service that stores signer configuration separately from the approved public
+key can check the pair before any provider call:
+
+.. code-block:: python
+
+    from securesystemslib.signer import Signer
+
+    check = Signer.preflight_from_config(
+        {
+            "uri": "gcpkms:projects/repo-a/locations/global/"
+            "keyRings/release/cryptoKeys/sign/cryptoKeyVersions/1"
+            "?keyid=<approved keyid>",
+            "provider": "gcpkms",
+            "provider_module": "securesystemslib.signer._gcp_signer",
+            "project": "repo-a",
+            "keyid": "<approved keyid>",
+        },
+        approved_public_key,
+    )
+
+    # Provider, URI and public key identity are now bound together.
+    # check.checks lists what was verified locally; check.unverified lists
+    # facts that need the provider and were therefore not confirmed.
+    signer = Signer.from_priv_key_uri(
+        check.uri, approved_public_key, preflight=check
+    )
+    signature = signer.sign(b"data")
+
+Preflight resolves the URI scheme through ``SIGNER_FOR_URI_SCHEME`` but never
+instantiates the provider, reads credentials, or opens a network connection.
+It rejects missing configuration fields, conflicting URI identities, a provider
+(or provider module) that does not match the URI scheme, and an approved
+project that does not match the project named in the URI. URI query parameters
+``keyid`` (also accepted as ``identity``) and ``project`` (also accepted as
+``gcp_project``) provide the locally verifiable identity and project claims.
+
+The returned :class:`SignerPreflight` is immutable and bound to the exact
+configuration it checked. If the configuration is reloaded between preflight
+and :meth:`Signer.from_priv_key_uri`, the call raises
+:class:`~securesystemslib.exceptions.SignerConfigChangedError` instead of
+creating a signer; run preflight again for the new configuration.
+
 
 Example
 ~~~~~~~
@@ -126,6 +171,7 @@ API documentation
 .. autodata:: securesystemslib.signer._key.KEY_FOR_TYPE_AND_SCHEME
    :no-value:
 .. autoclass:: securesystemslib.signer.Signer
+.. autoclass:: securesystemslib.signer.SignerPreflight
 .. autoclass:: securesystemslib.signer.Key
 .. autoclass:: securesystemslib.signer.Signature
 

@@ -11,6 +11,10 @@ from securesystemslib._gpg import constants as gpg_constants
 from securesystemslib._gpg import exceptions as gpg_exceptions
 from securesystemslib._gpg import functions as gpg
 from securesystemslib.signer._key import Key
+from securesystemslib.signer._preflight import (
+    SignerPreflight,
+    validate_preflight,
+)
 from securesystemslib.signer._signer import SecretsHandler, Signature, Signer
 
 logger = logging.getLogger(__name__)
@@ -101,9 +105,12 @@ class GPGSigner(Signer):
         priv_key_uri: str,
         public_key: Key,
         secrets_handler: SecretsHandler | None = None,
+        preflight: SignerPreflight | None = None,
     ) -> GPGSigner:
         if not isinstance(public_key, GPGKey):
             raise ValueError(f"expected GPGKey for {priv_key_uri}")
+
+        validate_preflight(preflight, priv_key_uri, public_key, cls)
 
         uri = parse.urlparse(priv_key_uri)
 

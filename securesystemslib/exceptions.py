@@ -38,6 +38,28 @@ class KeyMismatchError(ValueError):
     """Indicate that a private key does not match the expected public key."""
 
 
+class SignerPreflightError(Error, ValueError):
+    """Indicate that a signer configuration failed offline preflight checks.
+
+    Attributes:
+        errors: Individual problems found. The mapping may be empty when the
+            configuration as a whole is unusable (for example a non-mapping
+            configuration).
+    """
+
+    def __init__(
+        self,
+        message: str,
+        errors: dict[str, str] | None = None,
+    ):
+        super().__init__(message)
+        self.errors = errors or {}
+
+
+class SignerConfigChangedError(SignerPreflightError):
+    """Indicate that a configuration changed after a successful preflight."""
+
+
 class StorageError(Error):
     """Indicate an error occured during interaction with an abstracted storage
     backend."""

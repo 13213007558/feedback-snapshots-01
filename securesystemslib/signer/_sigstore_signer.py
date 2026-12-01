@@ -12,6 +12,10 @@ from securesystemslib.exceptions import (
     UnverifiedSignatureError,
     VerificationError,
 )
+from securesystemslib.signer._preflight import (
+    SignerPreflight,
+    validate_preflight,
+)
 from securesystemslib.signer._signer import (
     Key,
     SecretsHandler,
@@ -150,20 +154,23 @@ class SigstoreSigner(Signer):
         priv_key_uri: str,
         public_key: Key,
         secrets_handler: SecretsHandler | None = None,
+        preflight: SignerPreflight | None = None,
     ) -> SigstoreSigner:
-        try:
-            from sigstore.models import ClientTrustConfig
-            from sigstore.oidc import IdentityToken, Issuer, detect_credential
-        except ImportError as e:
-            raise UnsupportedLibraryError(IMPORT_ERROR) from e
-
         if not isinstance(public_key, SigstoreKey):
             raise ValueError(f"expected SigstoreKey for {priv_key_uri}")
+
+        validate_preflight(preflight, priv_key_uri, public_key, cls)
 
         uri = parse.urlparse(priv_key_uri)
 
         if uri.scheme != cls.SCHEME:
             raise ValueError(f"SigstoreSigner does not support {priv_key_uri}")
+
+        try:
+            from sigstore.models import ClientTrustConfig
+            from sigstore.oidc import IdentityToken, Issuer, detect_credential
+        except ImportError as e:
+            raise UnsupportedLibraryError(IMPORT_ERROR) from e
 
         params = dict(parse.parse_qsl(uri.query))
         ambient = params.get("ambient", "true") == "true"

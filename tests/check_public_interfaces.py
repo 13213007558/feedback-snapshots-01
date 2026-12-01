@@ -48,6 +48,7 @@ from securesystemslib.signer import (  # noqa: F401
     HSMSigner,
     Key,
     Signature,
+    SignerPreflight,
     SigstoreKey,
     SigstoreSigner,
     SSlibKey,

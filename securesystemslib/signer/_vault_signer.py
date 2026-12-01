@@ -7,6 +7,10 @@ from urllib import parse
 
 from securesystemslib.exceptions import UnsupportedLibraryError
 from securesystemslib.signer._key import Key, SSlibKey
+from securesystemslib.signer._preflight import (
+    SignerPreflight,
+    validate_preflight,
+)
 from securesystemslib.signer._signer import SecretsHandler, Signature, Signer
 
 VAULT_IMPORT_ERROR = None
@@ -80,9 +84,12 @@ class VaultSigner(Signer):
         priv_key_uri: str,
         public_key: Key,
         secrets_handler: SecretsHandler | None = None,
+        preflight: SignerPreflight | None = None,
     ) -> VaultSigner:
         if not isinstance(public_key, SSlibKey):
             raise ValueError(f"Expected SSlibKey for {priv_key_uri}")
+
+        validate_preflight(preflight, priv_key_uri, public_key, cls)
 
         uri = parse.urlparse(priv_key_uri)
 

@@ -15,6 +15,10 @@ from urllib import parse
 from securesystemslib.exceptions import UnsupportedLibraryError
 from securesystemslib.signer._constants import ECDSA_SHA2_NISTP256, ECDSA_SHA2_NISTP384
 from securesystemslib.signer._key import Key, SSlibKey
+from securesystemslib.signer._preflight import (
+    SignerPreflight,
+    validate_preflight,
+)
 from securesystemslib.signer._signature import Signature
 from securesystemslib.signer._signer import SecretsHandler, Signer
 
@@ -232,9 +236,12 @@ class HSMSigner(Signer):
         priv_key_uri: str,
         public_key: Key,
         secrets_handler: SecretsHandler | None = None,
+        preflight: SignerPreflight | None = None,
     ) -> HSMSigner:
         if not isinstance(public_key, SSlibKey):
             raise ValueError(f"expected SSlibKey for {priv_key_uri}")
+
+        validate_preflight(preflight, priv_key_uri, public_key, cls)
 
         uri = parse.urlparse(priv_key_uri)
 

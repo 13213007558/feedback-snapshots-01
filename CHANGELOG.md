@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Added
+
+* `Signer.preflight()` and `Signer.preflight_from_config()` perform offline
+  signer configuration checks: the URI scheme is resolved to a provider, the
+  URI and approved public key identity are bound together, and facts that
+  cannot be confirmed without contacting the provider are reported.
+  `Signer.from_priv_key_uri()` accepts the result and raises
+  `SignerConfigChangedError` if the configuration changed since the check.
+
 ## 1.6.0
 
 ### Changed
