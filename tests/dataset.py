@@ -4,10 +4,12 @@ import json
 import operator
 import os
 import tempfile
+import unittest
 from io import StringIO
 
 from peewee import *
 from playhouse.dataset import DataSet
+from playhouse.dataset import Scope
 
 from .base import ModelTestCase
 from .base import TestModel
@@ -742,3 +744,260 @@ class TestDataSet(ModelTestCase):
 
         ref2 = self.dataset['new_table']
         self.assertEqual(list(ref2.all()), [{'id': 1, 'data': 'foo'}])
+
+
+class TestDataSetScope(unittest.TestCase):
+    """Two databases with the same table names but different foreign keys."""
+
+    def setUp(self):
+        self.tmpdir = tempfile.mkdtemp()
+        self.path_a = os.path.join(self.tmpdir, 'shared-a.db')
+        self.path_b = os.path.join(self.tmpdir, 'shared-b.db')
+        self._build_database(self.path_a, 'users')
+        self._build_database(self.path_b, 'archive_users')
+
+        self.scope = Scope(
+            columns={
+                'users': ['id', 'username'],
+                'archive_users': ['id', 'username'],
+                'notes': ['id', 'content', 'author_id'],
+            },
+            relations={
+                'notes': [('author_id', 'users')],
+            })
+
+    def tearDown(self):
+        for dataset in getattr(self, '_datasets', ()):
+            dataset.close()
+        for path in (self.path_a, self.path_b):
+            if os.path.exists(path):
+                os.unlink(path)
+
+    def _dataset(self, path, scoped):
+        dataset = DataSet(
+            'sqlite:///%s' % path,
+            scope=self.scope if scoped else None)
+        self._datasets = getattr(self, '_datasets', ()) + (dataset,)
+        return dataset
+
+    def _build_database(self, path, fk_target):
+        if os.path.exists(path):
+            os.unlink(path)
+        dataset = DataSet('sqlite:///%s' % path)
+        execute = dataset.query
+        execute('CREATE TABLE users (id INTEGER PRIMARY KEY, username TEXT, '
+                'secret TEXT)')
+        execute('CREATE TABLE archive_users (id INTEGER PRIMARY KEY, '
+                'username TEXT, secret TEXT)')
+        execute('CREATE TABLE notes (id INTEGER PRIMARY KEY, content TEXT, '
+                'author_id INTEGER NOT NULL, hidden_note TEXT, '
+                'FOREIGN KEY(author_id) REFERENCES %s(id))' % fk_target)
+        execute("INSERT INTO users VALUES (1, 'alice', 'users-secret')")
+        execute("INSERT INTO archive_users VALUES (1, 'archivist', "
+                "'archive-secret')")
+        execute("INSERT INTO notes VALUES (1, 'hello', 1, 'private-note')")
+        dataset.close()
+
+    def _repoint_notes_fk(self, dataset, new_target):
+        execute = dataset.query
+        execute('CREATE TABLE notes__migrated (id INTEGER PRIMARY KEY, '
+                'content TEXT, author_id INTEGER NOT NULL, hidden_note TEXT, '
+                'FOREIGN KEY(author_id) REFERENCES %s(id))' % new_target)
+        execute('INSERT INTO notes__migrated '
+                'SELECT id, content, author_id, hidden_note FROM notes')
+        execute('DROP TABLE notes')
+        execute('ALTER TABLE notes__migrated RENAME TO notes')
+
+    def test_internal_views_remain_unconstrained(self):
+        internal_a = self._dataset(self.path_a, scoped=False)
+        internal_b = self._dataset(self.path_b, scoped=False)
+
+        notes_a = internal_a['notes']
+        notes_b = internal_b['notes']
+        self.assertEqual(
+            sorted(notes_a.columns),
+            ['author_id', 'content', 'hidden_note', 'id'])
+        self.assertEqual(
+            sorted(notes_b.columns),
+            ['author_id', 'content', 'hidden_note', 'id'])
+        self.assertEqual(notes_a.relations, [('author_id', 'users')])
+        self.assertEqual(notes_b.relations,
+                         [('author_id', 'archive_users')])
+        self.assertEqual(list(notes_a.all()), [{
+            'id': 1, 'content': 'hello', 'author_id': 1,
+            'hidden_note': 'private-note'}])
+        self.assertEqual(list(notes_b.all()), [{
+            'id': 1, 'content': 'hello', 'author_id': 1,
+            'hidden_note': 'private-note'}])
+
+    def test_scoped_catalog_and_columns(self):
+        external_a = self._dataset(self.path_a, scoped=True)
+        external_b = self._dataset(self.path_b, scoped=True)
+
+        self.assertEqual(sorted(external_a.tables),
+                         ['archive_users', 'notes', 'users'])
+        self.assertEqual(sorted(external_b.tables),
+                         ['archive_users', 'notes', 'users'])
+        self.assertNotIn('sqlite_sequence', external_a)
+
+        notes_a = external_a['notes']
+        notes_b = external_b['notes']
+        self.assertEqual(notes_a.columns, ['id', 'content', 'author_id'])
+        self.assertEqual(notes_b.columns, ['id', 'content', 'author_id'])
+        self.assertNotIn('hidden_note', notes_a.model_class._meta.fields)
+        self.assertNotIn('secret', external_a['users'].model_class._meta.fields)
+
+        with self.assertRaises(PermissionError):
+            external_a['unlisted_table']
+
+    def test_scoped_reads_only_query_allowed_columns(self):
+        external_a = self._dataset(self.path_a, scoped=True)
+        external_b = self._dataset(self.path_b, scoped=True)
+
+        notes_a = external_a['notes']
+        notes_b = external_b['notes']
+        sql_a = notes_a.model_class.select().sql()[0]
+        sql_b = notes_b.model_class.select().sql()[0]
+        self.assertIn('"id"', sql_a)
+        self.assertIn('"content"', sql_a)
+        self.assertIn('"author_id"', sql_a)
+        self.assertNotIn('hidden_note', sql_a)
+        self.assertNotIn('hidden_note', sql_b)
+
+        self.assertEqual(list(notes_a.all()), [
+            {'id': 1, 'content': 'hello', 'author_id': 1}])
+        self.assertEqual(list(notes_b.all()), [
+            {'id': 1, 'content': 'hello', 'author_id': 1}])
+        self.assertEqual(
+            list(external_a['users'].all()),
+            [{'id': 1, 'username': 'alice'}])
+
+    def test_only_agreed_relations_are_public(self):
+        external_a = self._dataset(self.path_a, scoped=True)
+        external_b = self._dataset(self.path_b, scoped=True)
+
+        notes_a = external_a['notes']
+        notes_b = external_b['notes']
+        self.assertEqual(notes_a.relations, [('author_id', 'users')])
+        # Same column name on database B, but its foreign key points at a
+        # different table that was never agreed upon.
+        self.assertEqual(notes_b.relations, [])
+
+        fk_a = notes_a.model_class._meta.fields['author_id']
+        fk_b = notes_b.model_class._meta.fields['author_id']
+        self.assertIsInstance(fk_a, ForeignKeyField)
+        self.assertEqual(fk_a.rel_model._meta.table_name, 'users')
+        self.assertNotIsInstance(fk_b, ForeignKeyField)
+        self.assertEqual(fk_b.column_name, 'author_id')
+
+        # The public relation still joins against the constrained users model,
+        # which cannot leak the hidden secret column.
+        query = (notes_a.model_class
+                 .select(notes_a.model_class,
+                         external_a['users'].model_class)
+                 .join(external_a['users'].model_class,
+                       on=(notes_a.model_class.author_id ==
+                           external_a['users'].model_class.id)))
+        self.assertNotIn('secret', query.sql()[0])
+        self.assertEqual(list(query.dicts()), [{
+            'id': 1, 'content': 'hello', 'author_id': 1,
+            'id_2': 1, 'username': 'alice'}])
+
+    def test_alternating_internal_and_external_views(self):
+        internal_a = self._dataset(self.path_a, scoped=False)
+        external_a = self._dataset(self.path_a, scoped=True)
+        internal_b = self._dataset(self.path_b, scoped=False)
+        external_b = self._dataset(self.path_b, scoped=True)
+
+        # Repeated interleaving must keep each view's scope stable.
+        for _ in range(3):
+            self.assertIn('hidden_note', internal_a['notes'].columns)
+            self.assertIn('hidden_note', internal_b['notes'].columns)
+            self.assertNotIn(
+                'hidden_note', external_a['notes'].columns)
+            self.assertNotIn(
+                'hidden_note', external_b['notes'].columns)
+            self.assertEqual(
+                internal_a['notes'].relations,
+                [('author_id', 'users')])
+            self.assertEqual(
+                internal_b['notes'].relations,
+                [('author_id', 'archive_users')])
+            self.assertEqual(
+                external_a['notes'].relations,
+                [('author_id', 'users')])
+            self.assertEqual(external_b['notes'].relations, [])
+
+        # Identical table/column names in B must not widen A's public scope.
+        self.assertEqual(external_a['notes'].columns,
+                         external_b['notes'].columns)
+        external_b_fk = external_b['notes'].model_class._meta.fields[
+            'author_id']
+        self.assertNotIsInstance(external_b_fk, ForeignKeyField)
+
+    def test_migration_repointing_foreign_key_refreshes_scope(self):
+        internal_a = self._dataset(self.path_a, scoped=False)
+        external_a = self._dataset(self.path_a, scoped=True)
+        external_b = self._dataset(self.path_b, scoped=True)
+
+        notes_before = external_a['notes']
+        stale_row = list(notes_before.all())
+        self.assertEqual(stale_row, [
+            {'id': 1, 'content': 'hello', 'author_id': 1}])
+
+        self._repoint_notes_fk(internal_a, 'archive_users')
+        internal_a.update_cache('notes')
+        self.assertEqual(
+            internal_a['notes'].relations,
+            [('author_id', 'archive_users')])
+
+        # The old external object still answers through its constrained
+        # columns; refreshing then replaces the cached constrained model.
+        self.assertEqual(list(notes_before.all()), [
+            {'id': 1, 'content': 'hello', 'author_id': 1}])
+
+        external_a.update_cache('notes')
+        notes_after = external_a['notes']
+        self.assertEqual(notes_after.columns,
+                         ['id', 'content', 'author_id'])
+        self.assertEqual(notes_after.relations, [])
+        migrated_fk = notes_after.model_class._meta.fields['author_id']
+        self.assertNotIsInstance(migrated_fk, ForeignKeyField)
+        self.assertEqual(list(notes_after.all()), [
+            {'id': 1, 'content': 'hello', 'author_id': 1}])
+
+        # Database B and its previously cached full structure are untouched.
+        self.assertEqual(external_b['notes'].relations, [])
+        other_fk = external_b['notes'].model_class._meta.fields['author_id']
+        self.assertNotIsInstance(other_fk, ForeignKeyField)
+        self.assertEqual(internal_a['notes'].columns,
+                         ['id', 'content', 'author_id', 'hidden_note'])
+
+    def test_scoped_cache_does_not_reuse_stale_full_model(self):
+        external_a = self._dataset(self.path_a, scoped=True)
+        internal_a = self._dataset(self.path_a, scoped=False)
+
+        # Populate both caches before the migration.
+        scoped_before = external_a['notes'].model_class
+        full_before = internal_a['notes'].model_class
+        self.assertIsNot(scoped_before, full_before)
+
+        self._repoint_notes_fk(internal_a, 'archive_users')
+        internal_a.update_cache('notes')
+        external_a.update_cache('notes')
+
+        scoped_after = external_a['notes'].model_class
+        full_after = internal_a['notes'].model_class
+        self.assertIsNot(scoped_after, scoped_before)
+        self.assertIsNot(full_after, full_before)
+        self.assertIsNot(scoped_after, full_after)
+        self.assertNotIn('hidden_note', scoped_after._meta.fields)
+        self.assertIn('hidden_note', full_after._meta.fields)
+
+        # A second constrained view built after the migration gets the same
+        # fresh, still-constrained structure.
+        late_external = self._dataset(self.path_a, scoped=True)
+        late_notes = late_external['notes']
+        self.assertEqual(late_notes.relations, [])
+        self.assertEqual(late_notes.columns,
+                         ['id', 'content', 'author_id'])

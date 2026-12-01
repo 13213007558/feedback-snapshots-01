@@ -1036,23 +1036,92 @@ Introspection:
    print(len(db['user']))
    # 2
 
+Constrained views with :class:`Scope`:
 
-.. class:: DataSet(url, include_views=False, **kwargs)
+The introspector always reflects the complete database, and a ``DataSet``
+without a scope keeps the full, unconstrained API for internal use. Passing a
+:class:`Scope` produces a second, constrained view of the same database whose
+catalog, generated models and reads only expose the agreed column names and
+foreign-key relationships. A foreign-key column whose relationship is not
+public remains readable as a plain scalar value but exposes no model edge.
+
+.. code-block:: python
+
+   from playhouse.dataset import DataSet, Scope
+
+   scope = Scope(
+       # Table name -> columns that may appear in the external catalog.
+       columns={'user': ['id', 'username'],
+                'note': ['id', 'content', 'user_id']},
+       # Table -> (foreign-key column, destination table) pairs that are
+       # public. Other foreign keys are exposed as scalar columns only.
+       relations={'note': [('user_id', 'user')]})
+
+   external = DataSet('sqlite:///data.db', scope=scope)
+   external.tables             # Only tables listed in the scope.
+   external['note'].columns    # ['id', 'content', 'user_id']
+   external['note'].relations  # [('user_id', 'user')]
+   external['secret_table']    # Raises PermissionError.
+
+   # Reads generated from the constrained model select only allowed columns.
+   external['note'].model_class.select().sql()
+   # SELECT "t1"."id", "t1"."content", "t1"."user_id" FROM "note" AS "t1"
+
+Constrained models are cached separately from the full reflection. After a
+migration, call :meth:`DataSet.update_cache` to re-introspect; the cached
+constrained models for the refreshed tables are discarded, so a foreign key
+repointed at a new destination cannot be traversed through the old mapping.
+
+
+.. class:: Scope(columns, relations=None)
+
+   :param dict columns: Mapping of table name to the list of column names that
+      are visible through a constrained :class:`DataSet`.
+   :param dict relations: Optional mapping of table name to a list of
+      ``(foreign-key column, destination table)`` pairs that remain traversable
+      as relationships. A pair may also be given as a bare column name, in
+      which case the destination is taken from the live reflection.
+
+   Table and column names are matched case-insensitively.
+
+.. class:: DataSet(url, include_views=False, scope=None, **kwargs)
 
    :param url: :ref:`db-url` or a :class:`Database` instance.
    :param bool include_views: Expose database views as tables.
+   :param Scope scope: Optional :class:`Scope` restricting the tables, columns
+      and relationships exposed by this instance. When omitted, the full
+      reflected structure is available.
    :param kwargs: additional keyword arguments passed to
        :meth:`~playhouse.reflection.Introspector.generate_models` when
        introspecting the db.
 
    .. attribute:: tables
 
-      List of table names in the database (computed dynamically).
+      List of table names in the database (computed dynamically, and filtered
+      through the :class:`Scope` when one is configured).
+
+   .. attribute:: scope
+
+      The :class:`Scope` applied to this instance, or ``None``.
 
    .. method:: __getitem__(table_name)
 
       Return a :class:`Table` for the given name. Creates the table if
-      it doesn't exist.
+      it doesn't exist. Raises :class:`PermissionError` when a scope is
+      configured and the table is not exposed.
+
+   .. method:: public_relations(table_name)
+
+      Return the ``(foreign-key column, destination table)`` pairs that are
+      both declared in the scope and present in the live reflection of
+      ``table_name``. Without a scope, every reflected foreign key is returned.
+
+   .. method:: update_cache(table=None)
+
+      Re-introspect the given table (and its foreign-key dependencies), or the
+      whole database when no table is given. Any constrained models cached for
+      refreshed tables are discarded so they are rebuilt from the new
+      structure.
 
    .. method:: query(sql, params=None)
 
@@ -1109,6 +1178,11 @@ Introspection:
    .. attribute:: columns
 
       List of column names.
+
+   .. attribute:: relations
+
+      List of ``(foreign-key column, destination table)`` pairs reachable
+      through this table, filtered by the :class:`Scope` when one is in use.
 
    .. attribute:: model_class
 

@@ -16,8 +16,76 @@ from playhouse.migrate import SchemaMigrator
 from playhouse.reflection import Introspector
 
 
+class Scope(object):
+    """
+    Declare the subset of a database that may be exposed externally.
+
+    A scope is keyed by the real table name and lists the column names that
+    are allowed to appear in an external catalog, together with the foreign
+    keys whose relationships may be traversed. The introspector always reads
+    the full structure; the scope is applied on top of the reflected models
+    so that internal and external views of the same database share one
+    source of truth while only the agreed columns and relations are exposed.
+    """
+    def __init__(self, columns, relations=None):
+        # Mapping of table name -> set of allowed column names.
+        self._columns = self._normalize(columns)
+        # Mapping of (table, fk column) -> destination table.
+        self._relations = {}
+        if relations is not None:
+            for table, fks in relations.items():
+                for entry in fks:
+                    if isinstance(entry, (tuple, list)):
+                        column, dest = entry
+                    else:
+                        column, dest = entry, None
+                    self._relations[(self._key(table),
+                                     self._key(column))] = (
+                        self._key(dest) if dest is not None else None)
+
+    @staticmethod
+    def _key(value):
+        return value.lower() if isinstance(value, str) else value
+
+    @classmethod
+    def _normalize(cls, mapping):
+        normalized = {}
+        if mapping:
+            for table, columns in mapping.items():
+                normalized[cls._key(table)] = set(
+                    cls._key(column) for column in columns)
+        return normalized
+
+    @property
+    def tables(self):
+        return set(self._columns)
+
+    def has_table(self, table):
+        return self._key(table) in self._columns
+
+    def allowed_columns(self, table):
+        return self._columns.get(self._key(table), set())
+
+    def has_column(self, table, column):
+        return self._key(column) in self.allowed_columns(table)
+
+    def has_relation(self, table, column, dest_table=None):
+        key = (self._key(table), self._key(column))
+        if key not in self._relations:
+            return False
+        allowed_dest = self._relations[key]
+        if allowed_dest is None or dest_table is None:
+            return True
+        return self._key(dest_table) == allowed_dest
+
+    def public_relations(self, table):
+        table_key = self._key(table)
+        return [(column, dest) for (source, column), dest
+                in self._relations.items() if source == table_key]
+
+
 class DataSet(object):
-    def __init__(self, url, include_views=False, **kwargs):
+    def __init__(self, url, include_views=False, scope=None, **kwargs):
         if isinstance(url, Database):
             self._database = url
             self._database_path = self._database.database
@@ -31,15 +99,19 @@ class DataSet(object):
         # Open a connection if one does not already exist.
         self._database.connect(reuse_if_open=True)
 
-        # Introspect the database and generate models.
+        # Introspect the database and generate models. The full, unconstrained
+        # reflection is always retained for internal use; when a scope is
+        # given it produces a separate, constrained set of models.
         self._introspector = Introspector.from_database(self._database)
         self._include_views = include_views
+        self._scope = scope
         self._model_kwargs = kwargs
         self._models = self._introspector.generate_models(
             skip_invalid=True,
             literal_column_names=True,
             include_views=self._include_views,
             **self._model_kwargs)
+        self._scoped_models = {}
         self._migrator = SchemaMigrator.from_database(self._database)
 
         class BaseModel(Model):
@@ -67,14 +139,21 @@ class DataSet(object):
     def __getitem__(self, table):
         if table not in self._models and table in self.tables:
             self.update_cache(table)
-        return Table(self, table, self._models.get(table))
+        return Table(self, table, self._get_model(table))
 
     @property
     def tables(self):
         tables = self._database.get_tables()
         if self._include_views:
             tables += self.views
+        if self._scope is not None:
+            tables = [table for table in tables
+                      if self._scope.has_table(table)]
         return tables
+
+    @property
+    def scope(self):
+        return self._scope
 
     @property
     def views(self):
@@ -102,6 +181,7 @@ class DataSet(object):
         else:
             dependencies = None  # Update all tables.
             self._models = {}
+            self._scoped_models = {}
         updated = self._introspector.generate_models(
             skip_invalid=True,
             table_names=dependencies,
@@ -109,6 +189,10 @@ class DataSet(object):
             include_views=self._include_views,
             **self._model_kwargs)
         self._models.update(updated)
+        # A migration may keep the table name while changing the foreign-key
+        # target, so constrained views cannot reuse previously built models.
+        for refreshed in updated:
+            self._scoped_models.pop(refreshed, None)
 
     def get_table_dependencies(self, table):
         stack = [table]
@@ -123,6 +207,134 @@ class DataSet(object):
                     stack.append(dest)
                     accum.append(dest)
         return accum
+
+    def _get_model(self, table):
+        if self._scope is None:
+            return self._models.get(table)
+        if not self._scope.has_table(table):
+            raise PermissionError(
+                'Table "%s" is not exposed by this scope.' % table)
+        if table not in self._scoped_models:
+            self._scoped_models[table] = self._build_scoped_model(table)
+        return self._scoped_models[table]
+
+    def _build_scoped_model(self, table):
+        allowed_tables = [name for name in self._models
+                          if self._scope.has_table(name)]
+        pending_fks = []
+
+        def build(name):
+            if name in self._scoped_models:
+                return self._scoped_models[name]
+
+            source = self._models[name]
+            attrs = {}
+            for field in source._meta.sorted_fields:
+                if not self._scope.has_column(name, field.name):
+                    continue
+                if isinstance(field, ForeignKeyField):
+                    dest_table = field.rel_model._meta.table_name
+                    if self._scope.has_relation(name, field.name,
+                                                dest_table):
+                        # Placeholder scalar while all models are being built;
+                        # replaced by a real foreign key in the second pass.
+                        placeholder = self._demote_foreign_key(field)
+                        pending_fks.append((name, field, dest_table))
+                        attrs[field.name] = placeholder
+                        continue
+                    # Relation is not public: keep the stored scalar column
+                    # readable, but expose no model graph edge.
+                    attrs[field.name] = self._demote_foreign_key(field)
+                else:
+                    attrs[field.name] = field.clone()
+
+            class Meta:
+                table_name = name
+                database = self._database
+
+            source_meta = source._meta
+            if source_meta.composite_key:
+                scoped_pk_names = source_meta.primary_key.field_names
+            elif source_meta.primary_key:
+                scoped_pk_names = [source_meta.primary_key.name]
+            else:
+                scoped_pk_names = []
+            if scoped_pk_names and not all(
+                    self._scope.has_column(name, pk_name)
+                    for pk_name in scoped_pk_names):
+                # Primary key column(s) are hidden, so declare no key instead
+                # of synthesizing an auto-incrementing id.
+                Meta.primary_key = False
+
+            model_class = type(
+                str(name),
+                (self._base_model,),
+                {'Meta': Meta, **attrs})
+            self._scoped_models[name] = model_class
+            return model_class
+
+        # Build every exposed table up-front so foreign keys can always point
+        # at an existing constrained model, regardless of build order.
+        for name in allowed_tables:
+            build(name)
+
+        for source_name, original_fk, dest_table in pending_fks:
+            source_model = self._scoped_models[source_name]
+            destination = (source_model if dest_table == source_name
+                           else self._scoped_models[dest_table])
+            rel_field = original_fk.rel_field
+            if isinstance(rel_field, str):
+                rel_field = destination._meta.fields[rel_field]
+            elif rel_field is None:
+                rel_field = destination._meta.primary_key
+            foreign_key = ForeignKeyField(
+                destination,
+                field=rel_field,
+                backref='+',
+                column_name=original_fk.column_name,
+                null=original_fk.null,
+                on_delete=original_fk.on_delete,
+                on_update=original_fk.on_update)
+            source_model._meta.add_field(original_fk.name, foreign_key)
+
+        return self._scoped_models[table]
+
+    @staticmethod
+    def _demote_foreign_key(field):
+        rel_field = field.rel_field
+        if isinstance(rel_field, str):
+            scalar_class = IntegerField
+        else:
+            scalar_class = type(rel_field)
+            if isinstance(rel_field, AutoField):
+                scalar_class = IntegerField
+            elif isinstance(rel_field, BigAutoField):
+                scalar_class = BigIntegerField
+        return scalar_class(
+            column_name=field.column_name,
+            null=field.null,
+            index=False)
+
+    def public_relations(self, table):
+        """Return the (fk column, destination table) pairs exposed for table.
+
+        The agreed scope is intersected with the live reflection, so a
+        migration that repointed a foreign key cannot leave a stale
+        relationship on display after the model cache is refreshed.
+        """
+        model_class = self._models.get(table)
+        if model_class is None:
+            return []
+        actual = {}
+        for field in model_class._meta.sorted_fields:
+            if isinstance(field, ForeignKeyField):
+                actual[field.name] = field.rel_model._meta.table_name
+        if self._scope is None:
+            return sorted(actual.items())
+        return sorted(
+            (column, dest_table)
+            for column, dest_table in actual.items()
+            if self._scope.has_relation(table, column, dest_table))
 
     def __enter__(self):
         self.connect()
@@ -193,13 +405,17 @@ class Table(object):
         self.dataset = dataset
         self.name = name
         if model_class is None:
+            if dataset._scope is not None and not dataset._scope.has_table(
+                    name):
+                raise PermissionError(
+                    'Table "%s" is not exposed by this scope.' % name)
             model_class = self._create_model()
             model_class.create_table()
             self.dataset._models[name] = model_class
 
     @property
     def model_class(self):
-        return self.dataset._models[self.name]
+        return self.dataset._get_model(self.name)
 
     def __repr__(self):
         return '<Table: %s>' % self.name
@@ -217,6 +433,10 @@ class Table(object):
             str(self.name),
             (self.dataset._base_model,),
             {'Meta': Meta})
+
+    @property
+    def relations(self):
+        return self.dataset.public_relations(self.name)
 
     def create_index(self, columns, unique=False):
         index = ModelIndex(self.model_class, columns, unique=unique)
