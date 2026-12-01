@@ -51,6 +51,13 @@ from nats.protocol.parser import (
     Parser,
 )
 
+from .drain import (
+    CONNECTION_MODE,
+    DrainPhase,
+    DrainReceipt,
+    DrainTracer,
+    active_callback_sub,
+)
 from .errors import ErrInvalidUserCredentials, ErrStaleConnection
 from .msg import Msg
 from .subscription import (
@@ -358,9 +365,16 @@ class Client:
 
         # pending queue of commands that will be flushed to the server.
         self._pending: List[bytes] = []
+        # Per-command metadata parallel to ``_pending`` (e.g. the publish
+        # outcome record used by drain diagnostics).
+        self._pending_meta: List[Dict[str, Any]] = []
 
         # current size of pending data in total.
         self._pending_data_size: int = 0
+
+        # Code-only drain diagnostics ledger and latest drain receipt.
+        self._drain_tracer = DrainTracer()
+        self._drain_receipt: Optional[DrainReceipt] = None
 
         # max pending size is the maximum size of the data that can be buffered.
         self._max_pending_size: int = 0
@@ -865,11 +879,10 @@ class Client:
 
         if self._current_server is not None and self._transport:
             # In case there is any pending data at this point, flush before disconnecting.
+            # This is the last chance for result publishes emitted by callbacks
+            # that were still in flight when a drain timed out.
             if self._pending_data_size > 0:
-                self._transport.writelines(self._pending[:])
-                self._pending = []
-                self._pending_data_size = 0
-                await self._transport.drain()
+                await self._write_pending_batch()
 
         # Cleanup subscriptions since not reconnecting so no need
         # to replay the subscriptions anymore.
@@ -905,48 +918,102 @@ class Client:
         self._client_ip = None
         self._resp_sub_prefix = None
 
-    async def drain(self) -> None:
+    async def drain(self) -> Optional[DrainReceipt]:
         """
-        drain will put a connection into a drain state. All subscriptions will
-        immediately be put into a drain state. Upon completion, the publishers
-        will be drained and can not publish any additional messages. Upon draining
-        of the publishers, the connection will be closed. Use the `closed_cb`
-        option to know when the connection has moved from draining to closed.
+        Drain the connection gracefully.
 
+        The ordering and boundaries are:
+
+        1. New deliveries stop first. The connection moves to
+           ``DRAINING_SUBS`` before the per-subscription drain tasks start, so
+           ``subscribe`` is rejected and every subscription is sent UNSUB.
+           Each subscription drain then flushes the UNSUB and does a PING/PONG
+           barrier; frames already delivered into local queues are still
+           processed by their callbacks.
+        2. In-flight callbacks keep running and their result publishes remain
+           accepted during the subscription phase. A publish issued from a
+           callback that started before the deadline is attributed to that
+           subscription code and tracked through to the transport
+           (``PUB_WRITTEN``/``PUB_FLUSHED``). Ordinary new publishes are
+           refused once the connection enters ``DRAINING_PUBS`` or closes.
+        3. If the subscription joins do not finish within ``drain_timeout``
+           the gather wait is cancelled once. A code-only
+           :class:`~nats.aio.drain.DrainReceipt` snapshot is attached to the
+           reported `DrainTimeoutError` and stored as ``drain_receipt``;
+           ``receipt.redelivery_codes()`` lists subscription codes whose
+           callbacks were still in flight or whose result publishes were not
+           confirmed at the transport, so the on-call operator can decide
+           which results need upstream redelivery. The outbound buffer is
+           flushed and the connection is then closed.
+
+        Returns the final :class:`DrainReceipt`. Use the ``closed_cb`` option
+        to know when the connection has moved from draining to closed.
         """
         if self.is_draining:
-            return
+            return self._drain_receipt
         if self.is_closed:
             raise errors.ConnectionClosedError
         if self.is_connecting or self.is_reconnecting:
             raise errors.ConnectionReconnectingError
 
-        drain_tasks = []
-        for sub in self._subs.values():
-            coro = sub._drain()
-            task = asyncio.get_running_loop().create_task(coro)
-            drain_tasks.append(task)
+        tracer = self._drain_tracer
+        drain_timeout = self.options["drain_timeout"]
+        tracer.event(DrainPhase.DRAIN_START)
 
-        drain_is_done = asyncio.gather(*drain_tasks)
-
-        # Start draining the subscriptions.
-        # Relinquish CPU to allow drain tasks to start in the background,
-        # before setting state to draining.
-        await asyncio.sleep(0)
+        # Stop accepting new subscriptions and new deliveries before any
+        # drain work starts. ``is_connected`` still covers DRAINING_SUBS so
+        # UNSUB and flush commands are written.
         self._status = Client.DRAINING_SUBS
 
+        drain_tasks = [asyncio.get_running_loop().create_task(sub._drain()) for sub in list(self._subs.values())]
+        drain_is_done = asyncio.gather(*drain_tasks)
+
+        timed_out = False
         try:
-            await asyncio.wait_for(drain_is_done, self.options["drain_timeout"])
+            await asyncio.wait_for(drain_is_done, drain_timeout)
         except asyncio.TimeoutError:
-            drain_is_done.exception()
+            timed_out = True
             drain_is_done.cancel()
-            await self._error_cb(errors.DrainTimeoutError())
+            try:
+                await drain_is_done
+            except BaseException:
+                pass
+
+            # The deadline expired while at least one subscription join was
+            # still pending. Record the phase for every subscription still
+            # registered and snapshot the receipt BEFORE close cancels the
+            # background callback processors.
+            for sub in list(self._subs.values()):
+                report = tracer.report(sub.code, sub._id)
+                if not report.removed:
+                    tracer.mark_timeout(sub.code)
+
+            timeout_receipt = tracer.build_receipt(CONNECTION_MODE, True, drain_timeout).snapshot()
+            timeout_error = errors.DrainTimeoutError(receipt=timeout_receipt)
+            self._drain_receipt = timeout_receipt
+            await self._error_cb(timeout_error)
         except asyncio.CancelledError:
-            pass
+            drain_is_done.cancel()
+            try:
+                await drain_is_done
+            except BaseException:
+                pass
+            raise
         finally:
+            # Subscription phase is over (completed or timed out). Move to the
+            # publishers phase, round-trip/flush accepted result publishes and
+            # then close; ``_close`` performs the final transport flush.
             self._status = Client.DRAINING_PUBS
-            await self.flush()
+            try:
+                await self.flush()
+            except Exception as flush_error:
+                await self._error_cb(flush_error)
             await self._close(Client.CLOSED)
+
+        receipt = tracer.build_receipt(CONNECTION_MODE, timed_out, drain_timeout).snapshot()
+        self._drain_receipt = receipt
+        tracer.event(DrainPhase.DRAIN_COMPLETED)
+        return receipt
 
     async def publish(
         self,
@@ -1006,7 +1073,13 @@ class Client:
 
         if self.is_closed:
             raise errors.ConnectionClosedError
-        if self.is_draining_pubs:
+        if self.is_draining_pubs and active_callback_sub.get() is None:
+            # The subscription phase has finished and the connection is moving
+            # to closed: new application publishes are refused. Publishes issued
+            # by a callback that was already running when drain started are
+            # still accepted so its result can reach the transport via the
+            # final outbound flush.
+            self._drain_tracer.publish_rejected(None)
             raise errors.ConnectionDrainingError
 
         payload_size = len(payload)
@@ -1059,7 +1132,8 @@ class Client:
 
         self.stats["out_msgs"] += 1
         self.stats["out_bytes"] += payload_size
-        await self._send_command(pub_cmd)
+        publish_record = self._drain_tracer.new_publish(active_callback_sub.get())
+        await self._send_command(pub_cmd, meta={"pub": publish_record})
         if self._flush_queue is not None and self._flush_queue.empty():
             await self._flush_pending()
 
@@ -1072,6 +1146,7 @@ class Client:
         max_msgs: int = 0,
         pending_msgs_limit: int = DEFAULT_SUB_PENDING_MSGS_LIMIT,
         pending_bytes_limit: int = DEFAULT_SUB_PENDING_BYTES_LIMIT,
+        code: Optional[str] = None,
     ) -> Subscription:
         """
         subscribe registers interest in a given subject.
@@ -1080,6 +1155,9 @@ class Client:
 
         If a callback isn't provided, messages can be retrieved via an
         asynchronous iterator on the returned subscription object.
+
+        ``code`` optionally assigns a stable, non-subject identifier used by
+        code-only drain diagnostics (defaults to ``S<sid>``).
         """
         if self._skip_subject_validation:
             if not subject:
@@ -1107,6 +1185,7 @@ class Client:
             max_msgs=max_msgs,
             pending_msgs_limit=pending_msgs_limit,
             pending_bytes_limit=pending_bytes_limit,
+            code=code,
         )
 
         sub._start(self._error_cb)
@@ -1438,6 +1517,22 @@ class Client:
         return self._status == Client.DRAINING_PUBS
 
     @property
+    def drain_receipt(self) -> Optional[DrainReceipt]:
+        """
+        Code-only receipt from the most recent connection drain (or the timeout
+        snapshot attached to the reported `DrainTimeoutError`). It reports, per
+        subscription code, callback phases and which result publishes reached
+        the transport, so an on-call operator can tell which results need
+        upstream redelivery.
+        """
+        return self._drain_receipt
+
+    @property
+    def drain_trace(self) -> List[str]:
+        """Ordered code-only drain diagnostic lines (``PHASE SUB=.. PUB=..``)."""
+        return [event.code() for event in self._drain_tracer.events]
+
+    @property
     def connected_server_version(self) -> ServerVersion:
         """
         Returns the ServerVersion of the server to which the client
@@ -1458,12 +1553,48 @@ class Client:
             raise errors.Error("nats: no ssl context provided")
         return ssl_context
 
-    async def _send_command(self, cmd: bytes) -> None:
+    async def _send_command(
+        self,
+        cmd: bytes,
+        meta: Optional[Dict[str, Any]] = None,
+    ) -> None:
         self._pending.append(cmd)
+        self._pending_meta.append(meta or {})
         self._pending_data_size += len(cmd)
         if self._max_pending_size > 0 and self._pending_data_size > self._max_pending_size:
             # Only flush force timeout on publish
             await self._flush_pending(force_flush=True)
+
+    def _take_pending_batch(self) -> Tuple[List[bytes], List[Any]]:
+        """
+        Snapshot and clear the outbound command batch together with its
+        metadata, keeping the two parallel lists aligned.
+        """
+        batch = self._pending[:]
+        metas = self._pending_meta[: len(batch)]
+        records = [meta["pub"] for meta in metas if meta.get("pub") is not None]
+        self._pending = []
+        self._pending_meta = []
+        self._pending_data_size = 0
+        return batch, records
+
+    async def _write_pending_batch(self) -> List[Any]:
+        """
+        Hand the current outbound batch to the transport and wait for the
+        transport flush. Publish outcome records are advanced to
+        PUB_WRITTEN when the bytes are passed to the transport and to
+        PUB_FLUSHED once ``transport.drain()`` completes.
+        """
+        assert self._transport is not None
+        batch, records = self._take_pending_batch()
+        if batch:
+            self._transport.writelines(batch)
+            for record in records:
+                self._drain_tracer.publish_written(record)
+        await self._transport.drain()
+        for record in records:
+            self._drain_tracer.publish_flushed(record)
+        return records
 
     async def _flush_pending(
         self,
@@ -1481,10 +1612,7 @@ class Client:
             # queueing a future that will never be resolved.
             if self._flusher_task is None or self._flusher_task.done():
                 if self._pending_data_size > 0:
-                    self._transport.writelines(self._pending[:])
-                    self._pending = []
-                    self._pending_data_size = 0
-                    await self._transport.drain()
+                    await self._write_pending_batch()
                 future.set_result(None)
                 return future
 
@@ -2147,6 +2275,7 @@ class Client:
                     )
                     return
                 sub._pending_queue.put_nowait(msg)
+                self._drain_tracer.delivery(sub.code, sid)
             except asyncio.QueueFull:
                 sub._pending_size -= len(msg.data)
                 await self._error_cb(errors.SlowConsumerError(subject=msg.subject, reply=msg.reply, sid=sid, sub=sub))
@@ -2431,10 +2560,7 @@ class Client:
 
             try:
                 if self._pending_data_size > 0:
-                    self._transport.writelines(self._pending[:])
-                    self._pending = []
-                    self._pending_data_size = 0
-                    await self._transport.drain()
+                    await self._write_pending_batch()
             except OSError as e:
                 await self._error_cb(e)
                 await self._process_op_err(e)

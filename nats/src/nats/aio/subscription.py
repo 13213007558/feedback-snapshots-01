@@ -29,6 +29,7 @@ from uuid import uuid4
 from nats import errors
 
 # Default Pending Limits of Subscriptions
+from nats.aio.drain import DrainPhase, DrainReceipt, active_callback_sub
 from nats.aio.msg import Msg
 
 if TYPE_CHECKING:
@@ -72,9 +73,12 @@ class Subscription:
         max_msgs: int = 0,
         pending_msgs_limit: int = DEFAULT_SUB_PENDING_MSGS_LIMIT,
         pending_bytes_limit: int = DEFAULT_SUB_PENDING_BYTES_LIMIT,
+        code: Optional[str] = None,
     ) -> None:
         self._conn = conn
         self._id = id
+        # Stable subscription code used by code-only drain diagnostics.
+        self._code = code or f"S{id}"
         self._subject = subject
         self._queue = queue
         self._max_msgs = max_msgs
@@ -106,6 +110,14 @@ class Subscription:
         Returns the subject of the `Subscription`.
         """
         return self._subject
+
+    @property
+    def code(self) -> str:
+        """
+        Stable subscription code used by drain diagnostics (default ``S<sid>``
+        or the explicit code supplied to `nats.aio.client.Client.subscribe`).
+        """
+        return self._code
 
     @property
     def queue(self) -> str:
@@ -221,9 +233,22 @@ class Subscription:
         else:
             self._message_iterator = _SubscriptionMessageIterator(self)
 
-    async def drain(self):
+    async def drain(self, timeout: Optional[float] = None) -> Optional[DrainReceipt]:
         """
         Removes interest in a subject, but will process remaining messages.
+
+        When ``timeout`` is given, the drain is bounded: if the subscription
+        callback does not finish within the deadline the drain wait is
+        cancelled (the already-started callback keeps running in the
+        background, exactly like a connection drain timeout) and a code-only
+        :class:`~nats.aio.drain.DrainReceipt` is returned with
+        ``timed_out=True`` and the subscription's phase state. Without a
+        timeout the call waits for all queued callbacks to finish and returns
+        the receipt for this subscription.
+
+        Draining a single subscription never changes the connection drain
+        state, so other subscriptions and publishes issued from still-running
+        callbacks on the same connection keep working.
         """
         if self._conn.is_closed:
             raise errors.ConnectionClosedError
@@ -231,13 +256,31 @@ class Subscription:
             raise errors.ConnectionDrainingError
         if self._closed:
             raise errors.BadSubscriptionError
-        await self._drain()
+
+        tracer = self._conn._drain_tracer
+        if timeout is not None and timeout > 0:
+            try:
+                await asyncio.wait_for(self._drain(), timeout)
+            except asyncio.TimeoutError:
+                tracer.mark_timeout(self._code)
+                return tracer.build_receipt("subscription", True, timeout, codes=[self._code]).snapshot()
+        else:
+            await self._drain()
+
+        return tracer.build_receipt("subscription", False, timeout, codes=[self._code]).snapshot()
 
     async def _drain(self) -> None:
+        tracer = self._conn._drain_tracer
+        tracer.event(DrainPhase.DRAIN_START, sub=self._code)
         try:
             # Announce server that no longer want to receive more
             # messages in this sub and just process the ones remaining.
             await self._conn._send_unsubscribe(self._id)
+            tracer.event(DrainPhase.UNSUB_SENT, sub=self._code)
+
+            # Make sure the UNSUB frame is handed to the transport before the
+            # PING/PONG barrier so the server stops this interest first.
+            await self._conn._flush_pending(force_flush=True)
 
             # Roundtrip to ensure that the server has sent all messages.
             await self._conn.flush()
@@ -246,14 +289,22 @@ class Subscription:
                 # Wait until no more messages are left,
                 # then cancel the subscription task.
                 await self._pending_queue.join()
+            tracer.event(DrainPhase.QUEUE_JOINED, sub=self._code)
 
             # stop waiting for messages
             self._stop_processing()
+            tracer.event(DrainPhase.SUB_PROCESSING_STOPPED, sub=self._code)
 
             # Subscription is done and won't be receiving further
             # messages so can throw it away now.
             self._conn._remove_sub(self._id)
+            tracer.subscription_removed(self._code)
         except asyncio.CancelledError:
+            # The outer connection drain timeout (or a caller-side
+            # wait_for) cancels the join while a callback may still be in
+            # flight. Leave the processor task and callback untouched so the
+            # started callback can finish and its result publish can still be
+            # observed; the timeout receipt records this phase.
             raise
         finally:
             self._closed = True
@@ -300,24 +351,31 @@ class Subscription:
         Should be called as a task.
         """
         assert self._cb, "_wait_for_msgs can be called only from _start"
+        tracer = self._conn._drain_tracer
         while True:
             try:
                 msg = await self._pending_queue.get()
                 self._pending_size -= len(msg.data)
 
+                token = active_callback_sub.set(self._code)
+                tracer.callback_started(self._code)
                 try:
                     # Invoke depending of type of handler.
                     await self._cb(msg)
+                    tracer.callback_completed(self._code)
                 except asyncio.CancelledError:
                     # In case the coroutine handler gets cancelled
                     # then stop task loop and return.
+                    tracer.callback_cancelled(self._code)
                     break
                 except Exception as e:
                     # All errors from calling a handler
                     # are async errors.
+                    tracer.callback_failed(self._code)
                     if error_cb:
                         await error_cb(e)
                 finally:
+                    active_callback_sub.reset(token)
                     # indicate the message finished processing so drain can continue.
                     self._pending_queue.task_done()
 

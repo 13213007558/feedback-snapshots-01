@@ -14,9 +14,10 @@
 from __future__ import annotations
 
 import asyncio
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Optional
 
 if TYPE_CHECKING:
+    from nats.aio.drain import DrainReceipt
     from nats.aio.subscription import Subscription
 
 
@@ -136,6 +137,12 @@ class MaxPayloadError(Error):
 
 
 class DrainTimeoutError(TimeoutError):
+    def __init__(self, receipt: "Optional[DrainReceipt]" = None) -> None:
+        super().__init__("nats: draining connection timed out")
+        # Code-only per-subscription/phase diagnostic snapshot from the drain
+        # that exceeded its deadline (see nats.aio.drain.DrainReceipt).
+        self.receipt = receipt
+
     def __str__(self) -> str:
         return "nats: draining connection timed out"
 
