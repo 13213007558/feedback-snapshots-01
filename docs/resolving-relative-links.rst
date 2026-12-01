@@ -271,3 +271,58 @@ How to disable relative :abbr:`URI (Uniform Resource Identifier)` resolution
     <p id="anchor1"><a href="#anchor2">skip to anchor 2</a></p>
     <p>Some content</p>
     <p id="anchor2">This is anchor 2</p>
+
+
+.. _advanced.base.publish_policy:
+
+Restricting Link Targets for Publication
+----------------------------------------
+
+A service that republishes feed content can limit which sites may be
+referenced from HTML content, such as entry summaries.  Pass
+``allowed_link_hosts`` to ``feedparser.parse()`` to enable this restriction.
+The policy is applied to the final summary markup, *after* relative
+:abbr:`URI (Uniform Resource Identifier)`\s have been resolved and after HTML
+sanitization, so the decision is based on the address that would actually be
+published:
+
+..  code-block:: pycon
+
+    >>> import feedparser
+    >>> d = feedparser.parse(
+    ...     '$READTHEDOCS_CANONICAL_URL/examples/base.xml',
+    ...     allowed_link_hosts=['example.org'],
+    ... )
+    >>> d.entries[0].content[0].value
+    '<p id="anchor1"><a href="http://example.org/archives/000001.html#anchor2">skip to anchor 2</a></p>...'
+
+Entries may be bare host names, full URLs (only the host name is used), or
+``"*"`` to allow every host.  When a reference is not allowed, its URI
+attribute (for example ``href`` or ``src``) is removed from the published
+markup; the surrounding element and its text are kept.  References that could
+not be resolved to an absolute address, such as when
+``resolve_relative_uris=False``, are treated as not allowed.
+
+This policy only affects HTML content (summaries, content, titles, and similar
+elements); feed-level and entry-level values such as ``entry.link`` are
+unchanged.  When the option is omitted, no restriction is applied and behavior
+is the same as before.
+
+Every decision is recorded in ``d.link_policy`` for the duration of a single
+call:
+
+..  code-block:: pycon
+
+    >>> d.link_policy
+    {'allowed_hosts': ('example.org',),
+     'records': [{'tag': 'a', 'attribute': 'href',
+                  'target': 'http://example.org/archives/000001.html#anchor2',
+                  'host': 'example.org', 'allowed': True,
+                  'element': 'content',
+                  'base': 'http://example.org/archives/000001.html',
+                  'base_host': 'example.org'}]}
+
+``allowed_hosts`` records the allowlist that was in effect for this call, and
+each record shows the element, attribute, final target, host, decision, and the
+base :abbr:`URI (Uniform Resource Identifier)` used to resolve it.  The report
+is stored per call, so it is not affected by later ``parse()`` invocations.

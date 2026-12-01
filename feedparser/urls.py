@@ -172,3 +172,110 @@ def resolve_relative_uris(html_source, base_uri, encoding, type_):
     p = RelativeURIResolver(base_uri, encoding, type_)
     p.feed(html_source)
     return p.output()
+
+
+def normalize_link_hosts(allowed_hosts):
+    """Normalize an allowlist of hosts for :func:`apply_link_policy`.
+
+    Entries may be bare host names (``example.com``), full URLs
+    (``https://example.com/path``), or the ``*`` wildcard.  Host names are
+    matched case-insensitively.
+    """
+
+    if allowed_hosts is None:
+        return None
+    if isinstance(allowed_hosts, str):
+        allowed_hosts = (allowed_hosts,)
+    normalized = []
+    for entry in allowed_hosts:
+        value = entry.strip()
+        if not value:
+            continue
+        if value == "*":
+            normalized.append("*")
+            continue
+        try:
+            host = urllib.parse.urlsplit(value).hostname
+        except ValueError:
+            host = None
+        if host is None:
+            host = value
+        host = host.lower()
+        if host not in normalized:
+            normalized.append(host)
+    return tuple(normalized)
+
+
+class LinkAllowlist(BaseHTMLProcessor):
+    """Remove URI attributes whose final target is not allowed for publication.
+
+    This processor runs after relative URI resolution and HTML sanitization,
+    so decisions are made on the references that would actually be published.
+    Disallowed attributes are dropped from the markup (the surrounding
+    element and its text are kept) and every decision is appended to
+    ``receipt``.
+    """
+
+    relative_uris = RelativeURIResolver.relative_uris
+
+    def __init__(self, allowed_hosts, encoding, _type, receipt=None, context=None):
+        BaseHTMLProcessor.__init__(self, encoding, _type)
+        self.allowed_hosts = allowed_hosts
+        self.receipt = receipt if receipt is not None else []
+        self.context = dict(context or {})
+
+    def is_allowed(self, uri):
+        try:
+            host = urllib.parse.urlsplit(uri.strip()).hostname
+        except ValueError:
+            host = None
+        host = host.lower() if host else None
+        if host is None:
+            # Relative or scheme-only references (for example ``javascript:``)
+            # are not a public site reference, so they are never published.
+            return None, False
+        if "*" in self.allowed_hosts:
+            return host, True
+        return host, host in self.allowed_hosts
+
+    def unknown_starttag(self, tag, attrs):
+        attrs = self.normalize_attrs(attrs)
+        clean_attrs = []
+        for key, value in attrs:
+            if (tag, key) in self.relative_uris and value:
+                host, allowed = self.is_allowed(value)
+                record = {
+                    "tag": tag,
+                    "attribute": key,
+                    "target": value,
+                    "host": host,
+                    "allowed": allowed,
+                }
+                record.update(self.context)
+                self.receipt.append(record)
+                if not allowed:
+                    continue
+            clean_attrs.append((key, value))
+        super().unknown_starttag(tag, clean_attrs)
+
+
+def apply_link_policy(
+    html_source,
+    allowed_hosts,
+    encoding,
+    type_,
+    receipt=None,
+    context=None,
+):
+    """Drop references that are not allowed for publication.
+
+    ``allowed_hosts`` must have been normalized with
+    :func:`normalize_link_hosts`.  Decisions are based on the URI as it
+    appears in ``html_source``, i.e. after relative URIs have been resolved
+    and the markup has been sanitized.  Each considered reference is appended
+    to ``receipt``.
+    """
+
+    p = LinkAllowlist(allowed_hosts, encoding, type_, receipt, context)
+    p.feed(html_source)
+    return p.output()

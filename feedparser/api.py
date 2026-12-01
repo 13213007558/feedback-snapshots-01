@@ -40,7 +40,7 @@ from .parsers.json import JSONParser
 from .parsers.loose import LooseXMLParser
 from .parsers.strict import StrictXMLParser
 from .sanitizer import replace_doctype
-from .urls import make_safe_absolute_uri
+from .urls import make_safe_absolute_uri, normalize_link_hosts
 from .util import FeedParserDict
 
 # List of preferred XML parsers, by SAX driver name.  These will be tried first,
@@ -154,6 +154,7 @@ def parse(
     resolve_relative_uris: bool | None = None,
     sanitize_html: bool | None = None,
     optimistic_encoding_detection: bool | None = None,
+    allowed_link_hosts: str | list[str] | tuple[str, ...] | None = None,
 ) -> FeedParserDict:
     """Parse a feed from a URL, file, stream, or string.
 
@@ -188,6 +189,16 @@ def parse(
         (uses less memory, but the wrong encoding may be detected in rare cases).
         Defaults to the value of
         :data:`feedparser.OPTIMISTIC_ENCODING_DETECTION`, which is ``True``.
+    :param allowed_link_hosts:
+        Restrict which sites may be referenced from published ``<summary>``
+        (and summary-like) HTML, based on the final resolved URI. Host names
+        are matched case-insensitively; full URLs are accepted and reduced to
+        their host name, and ``"*"`` allows every host. When this is ``None``
+        (the default) no publication restriction is applied and references
+        behave exactly as before. When a restriction is set, disallowed URI
+        attributes are removed from the published markup (the text is kept)
+        and the decisions for this call are recorded in
+        ``result["link_policy"]``.
 
     """
 
@@ -230,6 +241,7 @@ def parse(
             resolve_relative_uris=resolve_relative_uris,
             sanitize_html=sanitize_html,
             optimistic_encoding_detection=optimistic_encoding_detection,
+            allowed_link_hosts=allowed_link_hosts,
         )
     finally:
         if not hasattr(url_file_stream_or_string, "read"):
@@ -246,6 +258,7 @@ def _parse_file_inplace(
     resolve_relative_uris: bool | None = None,
     sanitize_html: bool | None = None,
     optimistic_encoding_detection: bool | None = None,
+    allowed_link_hosts: str | list[str] | tuple[str, ...] | None = None,
 ) -> None:
     # Avoid a cyclic import.
     import feedparser
@@ -256,6 +269,8 @@ def _parse_file_inplace(
         resolve_relative_uris = bool(feedparser.RESOLVE_RELATIVE_URIS)
     if optimistic_encoding_detection is None:
         optimistic_encoding_detection = bool(feedparser.OPTIMISTIC_ENCODING_DETECTION)
+    normalized_hosts = normalize_link_hosts(allowed_link_hosts)
+    receipt = [] if normalized_hosts is not None else None
 
     stream_factory = convert_file_to_utf8(
         result["headers"], file, result, optimistic_encoding_detection
@@ -305,6 +320,8 @@ def _parse_file_inplace(
         feed_parser = StrictFeedParser(baseuri, baselang, "utf-8")
         feed_parser.resolve_relative_uris = resolve_relative_uris
         feed_parser.sanitize_html = sanitize_html
+        feed_parser.allowed_link_hosts = normalized_hosts
+        feed_parser.link_policy_receipt = receipt
         saxparser = xml.sax.make_parser(PREFERRED_XML_PARSERS)
         saxparser.setFeature(xml.sax.handler.feature_namespaces, 1)
         try:
@@ -336,6 +353,8 @@ def _parse_file_inplace(
         feed_parser = LooseFeedParser(baseuri, baselang, "utf-8", entities)
         feed_parser.resolve_relative_uris = resolve_relative_uris
         feed_parser.sanitize_html = sanitize_html
+        feed_parser.allowed_link_hosts = normalized_hosts
+        feed_parser.link_policy_receipt = receipt
 
         # If an encoding was detected, use it; otherwise, assume utf-8 and do your best.
         # Will raise io.UnsupportedOperation if the underlying file is not seekable.
@@ -361,6 +380,8 @@ def _parse_file_inplace(
     if use_json_parser:
         result["version"] = None
         feed_parser = JSONParser(baseuri, baselang, "utf-8")
+        feed_parser.allowed_link_hosts = normalized_hosts
+        feed_parser.link_policy_receipt = receipt
         try:
             feed_parser.feed(stream_factory.get_file())
         except Exception as e:
@@ -374,3 +395,10 @@ def _parse_file_inplace(
         result["namespaces"] = {}
     else:
         result["namespaces"] = feed_parser.namespaces_in_use
+    if receipt is not None:
+        result["link_policy"] = FeedParserDict(
+            {
+                "allowed_hosts": normalized_hosts,
+                "records": receipt,
+            }
+        )

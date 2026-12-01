@@ -1,0 +1,7 @@
+Added
+-----
+
+*   Add an optional ``allowed_link_hosts`` argument to ``feedparser.parse()``
+    that restricts which sites may be referenced from published HTML content,
+    based on the final resolved URI. Each parse call can also record its
+    decisions in ``result.link_policy``.

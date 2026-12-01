@@ -30,12 +30,18 @@ import binascii
 import copy
 import html.entities
 import re
+import urllib.parse
 import xml.sax.saxutils
 
 from .html import _cp1252
 from .namespaces import _base, cc, dc, georss, itunes, mediarss, psc
 from .sanitizer import HTMLSanitizer, sanitize_html
-from .urls import _urljoin, make_safe_absolute_uri, resolve_relative_uris
+from .urls import (
+    _urljoin,
+    apply_link_policy,
+    make_safe_absolute_uri,
+    resolve_relative_uris,
+)
 from .util import FeedParserDict
 
 email_pattern = re.compile(
@@ -179,6 +185,8 @@ class XMLParserMixin(
         self.namespaces_in_use = {}  # dictionary of namespaces defined by the feed
         self.resolve_relative_uris = False
         self.sanitize_html = False
+        self.allowed_link_hosts = None
+        self.link_policy_receipt = None
 
         # the following are used internally to track state;
         # this is really out of control and should be refactored
@@ -580,6 +588,23 @@ class XMLParserMixin(
             if element in self.can_contain_dangerous_markup:
                 output = sanitize_html(
                     output, self.encoding, self.contentparams.get("type", "text/html")
+                )
+
+        # apply the publication link policy to the final markup
+        if is_htmlish and self.allowed_link_hosts is not None:
+            if element in self.can_contain_dangerous_markup:
+                host = urllib.parse.urlsplit(self.baseuri or "").hostname
+                output = apply_link_policy(
+                    output,
+                    self.allowed_link_hosts,
+                    self.encoding,
+                    self.contentparams.get("type", "text/html"),
+                    receipt=self.link_policy_receipt,
+                    context={
+                        "element": element,
+                        "base": self.baseuri,
+                        "base_host": host.lower() if host else None,
+                    },
                 )
 
         if self.encoding and isinstance(output, bytes):

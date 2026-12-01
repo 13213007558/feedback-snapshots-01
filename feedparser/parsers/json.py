@@ -26,10 +26,20 @@
 # POSSIBILITY OF SUCH DAMAGE.
 
 import json
+import urllib.parse
 
 from ..datetimes import _parse_date
 from ..sanitizer import sanitize_html
+from ..urls import apply_link_policy
 from ..util import FeedParserDict
+
+
+def _hostname(uri):
+    try:
+        host = urllib.parse.urlsplit(uri or "").hostname
+    except ValueError:
+        return None
+    return host.lower() if host else None
 
 
 class JSONParser:
@@ -60,6 +70,8 @@ class JSONParser:
         self.feeddata = FeedParserDict()
         self.namespacesInUse = []
         self.entries = []
+        self.allowed_link_hosts = None
+        self.link_policy_receipt = None
 
     def feed(self, file):
         data = json.load(file)
@@ -95,6 +107,19 @@ class JSONParser:
                 e["content_html"], self.encoding, "application/json"
             )
             c["type"] = "html"
+            if self.allowed_link_hosts is not None:
+                c["value"] = apply_link_policy(
+                    c["value"],
+                    self.allowed_link_hosts,
+                    self.encoding,
+                    "application/json",
+                    receipt=self.link_policy_receipt,
+                    context={
+                        "element": "content",
+                        "base": self.baseuri,
+                        "base_host": _hostname(self.baseuri),
+                    },
+                )
 
         if "date_published" in e:
             entry["published"] = e["date_published"]
