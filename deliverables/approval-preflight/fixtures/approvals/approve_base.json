@@ -1,0 +1,4 @@
+{
+  "description": "Only the shared baseline revision is approved (used to seed the starting database).",
+  "approved": ["0001_base"]
+}

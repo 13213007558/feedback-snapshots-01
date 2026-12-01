@@ -1,0 +1,10 @@
+{
+  "description": "Full approval for the merged upgrade: baseline, both branch chains and the merge point.",
+  "approved": [
+    "0001_base",
+    "a001_alpha",
+    "a002_alpha",
+    "b001_beta",
+    "m0001_merge"
+  ]
+}

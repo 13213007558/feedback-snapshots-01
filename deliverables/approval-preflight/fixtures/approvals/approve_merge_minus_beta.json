@@ -1,0 +1,4 @@
+{
+  "description": "Partial approval trap: branch A chain and the merge point are approved, but b001_beta (a real dependency of the merge) is NOT approved.",
+  "approved": ["0001_base", "a001_alpha", "a002_alpha", "m0001_merge"]
+}

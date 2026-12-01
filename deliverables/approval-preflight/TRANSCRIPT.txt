@@ -1,0 +1,511 @@
+======================================================================================
+多分支迁移「已批准路径预检」证据演示  (Alembic approval preflight + SQLite)
+repository root : /Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57036/workspace
+python          : /Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57036/workspace/.venv/bin/python
+transcript file : /Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57036/workspace/deliverables/approval-preflight/TRANSCRIPT.txt
+======================================================================================
+
+######################################################################################
+# 0. 最小临时迁移脚本（运行时从 fixtures 复制到 $TMPDIR 临时目录）
+######################################################################################
+  temporary workspace: /tmp/claude-501/alembic-approval-demo-fgz0fj_3
+  graph: 0001_base -> a001_alpha -> a002_alpha   (branch A)
+         0001_base -> b001_beta                 (branch B)
+         a002_alpha + b001_beta -> m0001_merge   (next-version merge)
+
+  ===== migrations/versions/0001_base.py =====
+  | """0001_base: create the shared base_info table (baseline state)."""
+  | 
+  | revision = "0001_base"
+  | down_revision = None
+  | branch_labels = None
+  | depends_on = None
+  | 
+  | import sqlalchemy as sa
+  | 
+  | from alembic import op
+  | 
+  | 
+  | def upgrade() -> None:
+  |     op.create_table(
+  |         "base_info",
+  |         sa.Column("id", sa.Integer(), primary_key=True),
+  |         sa.Column("label", sa.String(length=64), nullable=False),
+  |     )
+  | 
+  | 
+  | def downgrade() -> None:
+  |     op.drop_table("base_info")
+
+  ===== migrations/versions/a001_alpha_create.py =====
+  | """a001_alpha: branch A step 1 - create the alpha_widget table."""
+  | 
+  | revision = "a001_alpha"
+  | down_revision = "0001_base"
+  | branch_labels = None
+  | depends_on = None
+  | 
+  | import sqlalchemy as sa
+  | 
+  | from alembic import op
+  | 
+  | 
+  | def upgrade() -> None:
+  |     op.create_table(
+  |         "alpha_widget",
+  |         sa.Column("id", sa.Integer(), primary_key=True),
+  |         sa.Column("name", sa.String(length=64), nullable=False),
+  |     )
+  | 
+  | 
+  | def downgrade() -> None:
+  |     op.drop_table("alpha_widget")
+
+  ===== migrations/versions/a002_alpha_note.py =====
+  | """a002_alpha: branch A step 2 - add alpha_widget.note column."""
+  | 
+  | revision = "a002_alpha"
+  | down_revision = "a001_alpha"
+  | branch_labels = None
+  | depends_on = None
+  | 
+  | import sqlalchemy as sa
+  | 
+  | from alembic import op
+  | 
+  | 
+  | def upgrade() -> None:
+  |     op.add_column(
+  |         "alpha_widget",
+  |         sa.Column("note", sa.String(length=200), nullable=True),
+  |     )
+  | 
+  | 
+  | def downgrade() -> None:
+  |     op.drop_column("alpha_widget", "note")
+
+  ===== migrations/versions/b001_beta_create.py =====
+  | """b001_beta: branch B step 1 - create the beta_widget table."""
+  | 
+  | revision = "b001_beta"
+  | down_revision = "0001_base"
+  | branch_labels = None
+  | depends_on = None
+  | 
+  | import sqlalchemy as sa
+  | 
+  | from alembic import op
+  | 
+  | 
+  | def upgrade() -> None:
+  |     op.create_table(
+  |         "beta_widget",
+  |         sa.Column("id", sa.Integer(), primary_key=True),
+  |         sa.Column("code", sa.String(length=32), nullable=False),
+  |     )
+  | 
+  | 
+  | def downgrade() -> None:
+  |     op.drop_table("beta_widget")
+
+  ===== migrations/versions/m0001_merge.py =====
+  | """m0001_merge: merge alpha branch (a002_alpha) with beta branch (b001_beta).
+  | 
+  | The merge point itself records a merged-state table, so the merge revision
+  | has an observable state change that an approval set must cover together
+  | with both branch tips it depends on.
+  | """
+  | 
+  | revision = "m0001_merge"
+  | down_revision = ("a002_alpha", "b001_beta")
+  | branch_labels = None
+  | depends_on = None
+  | 
+  | import sqlalchemy as sa
+  | 
+  | from alembic import op
+  | 
+  | 
+  | def upgrade() -> None:
+  |     op.create_table(
+  |         "merge_ledger",
+  |         sa.Column("id", sa.Integer(), primary_key=True),
+  |         sa.Column("alpha_rev", sa.String(length=32), nullable=False),
+  |         sa.Column("beta_rev", sa.String(length=32), nullable=False),
+  |     )
+  | 
+  | 
+  | def downgrade() -> None:
+  |     op.drop_table("merge_ledger")
+
+  ===== approvals/*.json (operator allow-lists) =====
+  ----- approvals/approve_all.json -----
+  | {
+  |   "description": "Full approval for the merged upgrade: baseline, both branch chains and the merge point.",
+  |   "approved": [
+  |     "0001_base",
+  |     "a001_alpha",
+  |     "a002_alpha",
+  |     "b001_beta",
+  |     "m0001_merge"
+  |   ]
+  | }
+  ----- approvals/approve_base.json -----
+  | {
+  |   "description": "Only the shared baseline revision is approved (used to seed the starting database).",
+  |   "approved": ["0001_base"]
+  | }
+  ----- approvals/approve_branch_a.json -----
+  | {
+  |   "description": "Pre-merge path: only branch A chain is approved (base + a001 + a002).",
+  |   "approved": ["0001_base", "a001_alpha", "a002_alpha"]
+  | }
+  ----- approvals/approve_branch_b.json -----
+  | {
+  |   "description": "Pre-merge path: only branch B chain is approved (base + b001).",
+  |   "approved": ["0001_base", "b001_beta"]
+  | }
+  ----- approvals/approve_merge_minus_beta.json -----
+  | {
+  |   "description": "Partial approval trap: branch A chain and the merge point are approved, but b001_beta (a real dependency of the merge) is NOT approved.",
+  |   "approved": ["0001_base", "a001_alpha", "a002_alpha", "m0001_merge"]
+  | }
+
+######################################################################################
+# 1. 准备共享基线数据库：仅批准 0001_base，真实执行基线迁移
+######################################################################################
+  $ /Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57036/workspace/.venv/bin/python -m alembic.approval --script-dir /tmp/claude-501/alembic-approval-demo-fgz0fj_3/migrations --db-url sqlite:////private/tmp/claude-501/alembic-approval-demo-fgz0fj_3/db/seed_base.sqlite --target 0001_base --approved-file /tmp/claude-501/alembic-approval-demo-fgz0fj_3/approvals/approve_base.json
+==============================================================================
+ALEMBIC APPROVAL PREFLIGHT  (phase: planning; no DDL yet)
+script_dir  : /private/tmp/claude-501/alembic-approval-demo-fgz0fj_3/migrations
+target      : 0001_base
+current_heads (alembic_version): (none)
+revisions that will really run : 1
+------------------------------------------------------------------------------
+ # | revision         | verdict  | branch       | depends_on (down_revision)
+------------------------------------------------------------------------------
+ 1 | 0001_base        | APPROVED | -            | (base)
+   change: 0001_base: create the shared base_info table (baseline state).
+------------------------------------------------------------------------------
+dependency edges (parent -> child, incl. merge branches):
+  (root revision, no parent dependencies)
+------------------------------------------------------------------------------
+PLAN_ORDER=0001_base
+RESULT: APPROVED — every revision in the real execution plan (including merge dependencies) is allowed.
+PLAN_OK
+==============================================================================
+[approval-preflight] gate passed; running `alembic upgrade 0001_base` ...
+[approval-preflight] UPGRADE_OK; current_heads=0001_base
+  [process exit code] 0
+  [PASS] 基线迁移进程退出码为 0  ::  rc=0
+  [raw sqlite3] SELECT version_num FROM alembic_version; -> [('0001_base',)]
+  [PASS] 基线版本表 alembic_version 可读且记录 0001_base  ::  versions=['0001_base']
+  [PASS] 基线库只含 alembic_version 与 base_info  ::  tables=['alembic_version', 'base_info']
+  已复制基线库到 5 个场景数据库：['db_branch_a.sqlite', 'db_branch_b.sqlite', 'db_merge_denied.sqlite', 'db_merge_ok.sqlite', 'db_plan_only.sqlite']
+
+######################################################################################
+# 2. 合并前路径 A：两条分支尚未在目标中合并，只批准分支 A 链
+######################################################################################
+
+--- 2a. 可选预检 --plan-only：执行前列出将真正运行的修订与依赖 ---
+  $ /Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57036/workspace/.venv/bin/python -m alembic.approval --script-dir /tmp/claude-501/alembic-approval-demo-fgz0fj_3/migrations --db-url sqlite:////private/tmp/claude-501/alembic-approval-demo-fgz0fj_3/db/db_branch_a.sqlite --target a002_alpha --approved-file /tmp/claude-501/alembic-approval-demo-fgz0fj_3/approvals/approve_branch_a.json --plan-only
+==============================================================================
+ALEMBIC APPROVAL PREFLIGHT  (phase: planning; no DDL yet)
+script_dir  : /private/tmp/claude-501/alembic-approval-demo-fgz0fj_3/migrations
+target      : a002_alpha
+current_heads (alembic_version): 0001_base
+revisions that will really run : 2
+------------------------------------------------------------------------------
+ # | revision         | verdict  | branch       | depends_on (down_revision)
+------------------------------------------------------------------------------
+ 1 | a001_alpha       | APPROVED | -            | 0001_base
+   change: a001_alpha: branch A step 1 - create the alpha_widget table.
+ 2 | a002_alpha       | APPROVED | -            | a001_alpha
+   change: a002_alpha: branch A step 2 - add alpha_widget.note column.
+------------------------------------------------------------------------------
+dependency edges (parent -> child, incl. merge branches):
+  0001_base        -> a001_alpha
+  a001_alpha       -> a002_alpha
+------------------------------------------------------------------------------
+PLAN_ORDER=a001_alpha,a002_alpha
+RESULT: APPROVED — every revision in the real execution plan (including merge dependencies) is allowed.
+PLAN_OK
+==============================================================================
+  [stderr] [approval-preflight] PLAN_ONLY: preflight passed; database unchanged.
+  [process exit code] 0
+  [PASS] 分支 A 预检进程退出码为 0  ::  rc=0
+  [PASS] 预检报告包含 PLAN_OK
+  [PASS] 规划的真实执行顺序为 a001_alpha -> a002_alpha  ::  order=('a001_alpha', 'a002_alpha')
+  [PASS] 分支 A 规划全部在批准范围内
+  [PASS] a002_alpha 的依赖是 a001_alpha  ::  ('a001_alpha',)
+
+--- 2b. 同一批准集下执行带门禁的真实升级 ---
+  $ /Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57036/workspace/.venv/bin/python -m alembic.approval --script-dir /tmp/claude-501/alembic-approval-demo-fgz0fj_3/migrations --db-url sqlite:////private/tmp/claude-501/alembic-approval-demo-fgz0fj_3/db/db_branch_a.sqlite --target a002_alpha --approved-file /tmp/claude-501/alembic-approval-demo-fgz0fj_3/approvals/approve_branch_a.json
+==============================================================================
+ALEMBIC APPROVAL PREFLIGHT  (phase: planning; no DDL yet)
+script_dir  : /private/tmp/claude-501/alembic-approval-demo-fgz0fj_3/migrations
+target      : a002_alpha
+current_heads (alembic_version): 0001_base
+revisions that will really run : 2
+------------------------------------------------------------------------------
+ # | revision         | verdict  | branch       | depends_on (down_revision)
+------------------------------------------------------------------------------
+ 1 | a001_alpha       | APPROVED | -            | 0001_base
+   change: a001_alpha: branch A step 1 - create the alpha_widget table.
+ 2 | a002_alpha       | APPROVED | -            | a001_alpha
+   change: a002_alpha: branch A step 2 - add alpha_widget.note column.
+------------------------------------------------------------------------------
+dependency edges (parent -> child, incl. merge branches):
+  0001_base        -> a001_alpha
+  a001_alpha       -> a002_alpha
+------------------------------------------------------------------------------
+PLAN_ORDER=a001_alpha,a002_alpha
+RESULT: APPROVED — every revision in the real execution plan (including merge dependencies) is allowed.
+PLAN_OK
+==============================================================================
+[approval-preflight] gate passed; running `alembic upgrade a002_alpha` ...
+[approval-preflight] UPGRADE_OK; current_heads=a002_alpha
+  [process exit code] 0
+  [PASS] 分支 A 受控升级进程退出码为 0  ::  rc=0
+  [raw sqlite3] SELECT version_num FROM alembic_version; -> [('a002_alpha',)]
+  [PASS] 升级后版本表记录 a002_alpha  ::  versions=['a002_alpha']
+  [PASS] 分支 A 状态变化已落库：alpha_widget 存在
+  [PASS] a002_alpha 的列变更已落库：alpha_widget.note 存在  ::  ['id', 'name', 'note']
+  [PASS] 分支 B 的 beta_widget 未被该路径触碰
+  [PASS] 合并点 merge_ledger 未被该路径触碰
+
+######################################################################################
+# 3. 合并前路径 B：只批准分支 B 链，验证另一条分支的独立路径
+######################################################################################
+  [PASS] 分支 B 规划仅含 b001_beta 且全部批准  ::  order=('b001_beta',)
+  $ /Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57036/workspace/.venv/bin/python -m alembic.approval --script-dir /tmp/claude-501/alembic-approval-demo-fgz0fj_3/migrations --db-url sqlite:////private/tmp/claude-501/alembic-approval-demo-fgz0fj_3/db/db_branch_b.sqlite --target b001_beta --approved-file /tmp/claude-501/alembic-approval-demo-fgz0fj_3/approvals/approve_branch_b.json
+==============================================================================
+ALEMBIC APPROVAL PREFLIGHT  (phase: planning; no DDL yet)
+script_dir  : /private/tmp/claude-501/alembic-approval-demo-fgz0fj_3/migrations
+target      : b001_beta
+current_heads (alembic_version): 0001_base
+revisions that will really run : 1
+------------------------------------------------------------------------------
+ # | revision         | verdict  | branch       | depends_on (down_revision)
+------------------------------------------------------------------------------
+ 1 | b001_beta        | APPROVED | -            | 0001_base
+   change: b001_beta: branch B step 1 - create the beta_widget table.
+------------------------------------------------------------------------------
+dependency edges (parent -> child, incl. merge branches):
+  0001_base        -> b001_beta
+------------------------------------------------------------------------------
+PLAN_ORDER=b001_beta
+RESULT: APPROVED — every revision in the real execution plan (including merge dependencies) is allowed.
+PLAN_OK
+==============================================================================
+[approval-preflight] gate passed; running `alembic upgrade b001_beta` ...
+[approval-preflight] UPGRADE_OK; current_heads=b001_beta
+  [process exit code] 0
+  [PASS] 分支 B 受控升级进程退出码为 0  ::  rc=0
+  [raw sqlite3] SELECT version_num FROM alembic_version; -> [('b001_beta',)]
+  [PASS] 升级后版本表记录 b001_beta  ::  versions=['b001_beta']
+  [PASS] 分支 B 状态变化已落库：beta_widget 存在
+  [PASS] b001_beta 的列变更已落库：beta_widget.code 存在  ::  ['id', 'code']
+  [PASS] 分支 A 的 alpha_widget 未被该路径触碰
+  [PASS] 合并点 merge_ledger 未被该路径触碰
+
+######################################################################################
+# 4. 合并后路径（负向证据）：批准了分支 A 与合并点，却拒绝了分支 B 修订
+######################################################################################
+
+--- 4a. 以真实升级入口运行（内置可选预检门禁），预期在规划阶段中止 ---
+  $ /Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57036/workspace/.venv/bin/python -m alembic.approval --script-dir /tmp/claude-501/alembic-approval-demo-fgz0fj_3/migrations --db-url sqlite:////private/tmp/claude-501/alembic-approval-demo-fgz0fj_3/db/db_merge_denied.sqlite --target m0001_merge --approved-file /tmp/claude-501/alembic-approval-demo-fgz0fj_3/approvals/approve_merge_minus_beta.json
+==============================================================================
+ALEMBIC APPROVAL PREFLIGHT  (phase: planning; no DDL yet)
+script_dir  : /private/tmp/claude-501/alembic-approval-demo-fgz0fj_3/migrations
+target      : m0001_merge
+current_heads (alembic_version): 0001_base
+revisions that will really run : 4
+------------------------------------------------------------------------------
+ # | revision         | verdict  | branch       | depends_on (down_revision)
+------------------------------------------------------------------------------
+ 1 | b001_beta        | DENIED   | -            | 0001_base
+   change: b001_beta: branch B step 1 - create the beta_widget table.
+ 2 | a001_alpha       | APPROVED | -            | 0001_base
+   change: a001_alpha: branch A step 1 - create the alpha_widget table.
+ 3 | a002_alpha       | APPROVED | -            | a001_alpha
+   change: a002_alpha: branch A step 2 - add alpha_widget.note column.
+ 4 | m0001_merge      | APPROVED | -            | a002_alpha, b001_beta
+   change: m0001_merge: merge alpha branch (a002_alpha) with beta branch (b001_beta).
+------------------------------------------------------------------------------
+dependency edges (parent -> child, incl. merge branches):
+  0001_base        -> b001_beta
+  0001_base        -> a001_alpha
+  a001_alpha       -> a002_alpha
+  a002_alpha       -> m0001_merge
+  b001_beta        -> m0001_merge
+------------------------------------------------------------------------------
+PLAN_ORDER=b001_beta,a001_alpha,a002_alpha,m0001_merge
+DENIED_REVISIONS=b001_beta
+RESULT: REJECTED — the real execution plan reaches revisions that are not in the approved set.
+  denied: b001_beta (execution order #1; its dependencies: 0001_base)
+STOP_AT_PLANNING: the upgrade is not invoked; no migration function runs and the version table is left readable.
+==============================================================================
+  [stderr] [approval-preflight] STOP_AT_PLANNING exit=3: 1 revision(s) not approved; no migration ran.
+  [process exit code] 3
+  [PASS] 被拒绝时程序退出码为 3 (EXIT_DENIED)  ::  rc=3
+  [PASS] 预检报告列出真实将运行的修订 b001_beta
+  [PASS] 预检报告列出真实将运行的修订 a001_alpha
+  [PASS] 预检报告列出真实将运行的修订 a002_alpha
+  [PASS] 预检报告列出真实将运行的修订 m0001_merge
+  [PASS] 报告显式给出合并点依赖两条分支 (a002_alpha, b001_beta)
+  [PASS] b001_beta 在报告中被标记为 DENIED
+  [PASS] 输出包含 STOP_AT_PLANNING 规划阶段中止标记
+  [PASS] stderr 明确说明没有任何迁移运行  ::  [approval-preflight] STOP_AT_PLANNING exit=3: 1 revision(s) not approved; no migration ran.
+  [PASS] 结构化规划的唯一越权修订是合并依赖 b001_beta（批准合并点不等于批准其分支依赖）  ::  denied=['b001_beta']
+  [PASS] 文本报告的 PLAN_ORDER 与 Alembic 运行时遍历顺序一致  ::  runtime order=('b001_beta', 'a001_alpha', 'a002_alpha', 'm0001_merge')
+  [PASS] 规划顺序满足依赖约束（两个分支先于合并点，a001 先于 a002）  ::  ('b001_beta', 'a001_alpha', 'a002_alpha', 'm0001_merge')
+
+--- 4b. 进程已退出；独立连接检查 SQLite：版本表仍可读且停在基线 ---
+  [raw sqlite3] SELECT version_num FROM alembic_version; -> [('0001_base',)]
+  [PASS] 停止后 alembic_version 表仍可正常读取
+  [PASS] 版本表仍为 0001_base —— 拒绝发生在任何状态变化之前  ::  versions=['0001_base']
+  [PASS] 数据库表集合与基线完全一致（两条分支与合并点的 DDL 均未执行）  ::  tables=['alembic_version', 'base_info']
+
+######################################################################################
+# 5. 合并后路径（正向对照）：全部修订获批，两条分支在合并版本一起落地
+######################################################################################
+  $ /Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57036/workspace/.venv/bin/python -m alembic.approval --script-dir /tmp/claude-501/alembic-approval-demo-fgz0fj_3/migrations --db-url sqlite:////private/tmp/claude-501/alembic-approval-demo-fgz0fj_3/db/db_merge_ok.sqlite --target m0001_merge --approved-file /tmp/claude-501/alembic-approval-demo-fgz0fj_3/approvals/approve_all.json
+==============================================================================
+ALEMBIC APPROVAL PREFLIGHT  (phase: planning; no DDL yet)
+script_dir  : /private/tmp/claude-501/alembic-approval-demo-fgz0fj_3/migrations
+target      : m0001_merge
+current_heads (alembic_version): 0001_base
+revisions that will really run : 4
+------------------------------------------------------------------------------
+ # | revision         | verdict  | branch       | depends_on (down_revision)
+------------------------------------------------------------------------------
+ 1 | b001_beta        | APPROVED | -            | 0001_base
+   change: b001_beta: branch B step 1 - create the beta_widget table.
+ 2 | a001_alpha       | APPROVED | -            | 0001_base
+   change: a001_alpha: branch A step 1 - create the alpha_widget table.
+ 3 | a002_alpha       | APPROVED | -            | a001_alpha
+   change: a002_alpha: branch A step 2 - add alpha_widget.note column.
+ 4 | m0001_merge      | APPROVED | -            | a002_alpha, b001_beta
+   change: m0001_merge: merge alpha branch (a002_alpha) with beta branch (b001_beta).
+------------------------------------------------------------------------------
+dependency edges (parent -> child, incl. merge branches):
+  0001_base        -> b001_beta
+  0001_base        -> a001_alpha
+  a001_alpha       -> a002_alpha
+  a002_alpha       -> m0001_merge
+  b001_beta        -> m0001_merge
+------------------------------------------------------------------------------
+PLAN_ORDER=b001_beta,a001_alpha,a002_alpha,m0001_merge
+RESULT: APPROVED — every revision in the real execution plan (including merge dependencies) is allowed.
+PLAN_OK
+==============================================================================
+[approval-preflight] gate passed; running `alembic upgrade m0001_merge` ...
+[approval-preflight] UPGRADE_OK; current_heads=m0001_merge
+  [process exit code] 0
+  [PASS] 全量批准的合并升级进程退出码为 0  ::  rc=0
+  [PASS] 报告包含 RESULT: APPROVED / PLAN_OK
+  [PASS] 升级完成标记 UPGRADE_OK 且当前头为 m0001_merge
+  [raw sqlite3] SELECT version_num FROM alembic_version; -> [('m0001_merge',)]
+  [PASS] 合并升级后版本表记录 m0001_merge  ::  versions=['m0001_merge']
+  [PASS] 五条修订的状态变化全部落库（base + alpha + alpha-note + beta + merge）  ::  tables=['alembic_version', 'alpha_widget', 'base_info', 'beta_widget', 'merge_ledger']
+  [PASS] 分支 A 的 note 列存在
+  [PASS] 分支 B 的 code 列存在
+  [PASS] 合并点 merge_ledger 及其两个分支引用列存在  ::  ['id', 'alpha_rev', 'beta_rev']
+
+######################################################################################
+# 6. 可选预检的非变更性：--plan-only 全量规划合并路径但不执行
+######################################################################################
+  $ /Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57036/workspace/.venv/bin/python -m alembic.approval --script-dir /tmp/claude-501/alembic-approval-demo-fgz0fj_3/migrations --db-url sqlite:////private/tmp/claude-501/alembic-approval-demo-fgz0fj_3/db/db_plan_only.sqlite --target m0001_merge --approved-file /tmp/claude-501/alembic-approval-demo-fgz0fj_3/approvals/approve_all.json --plan-only
+==============================================================================
+ALEMBIC APPROVAL PREFLIGHT  (phase: planning; no DDL yet)
+script_dir  : /private/tmp/claude-501/alembic-approval-demo-fgz0fj_3/migrations
+target      : m0001_merge
+current_heads (alembic_version): 0001_base
+revisions that will really run : 4
+------------------------------------------------------------------------------
+ # | revision         | verdict  | branch       | depends_on (down_revision)
+------------------------------------------------------------------------------
+ 1 | b001_beta        | APPROVED | -            | 0001_base
+   change: b001_beta: branch B step 1 - create the beta_widget table.
+ 2 | a001_alpha       | APPROVED | -            | 0001_base
+   change: a001_alpha: branch A step 1 - create the alpha_widget table.
+ 3 | a002_alpha       | APPROVED | -            | a001_alpha
+   change: a002_alpha: branch A step 2 - add alpha_widget.note column.
+ 4 | m0001_merge      | APPROVED | -            | a002_alpha, b001_beta
+   change: m0001_merge: merge alpha branch (a002_alpha) with beta branch (b001_beta).
+------------------------------------------------------------------------------
+dependency edges (parent -> child, incl. merge branches):
+  0001_base        -> b001_beta
+  0001_base        -> a001_alpha
+  a001_alpha       -> a002_alpha
+  a002_alpha       -> m0001_merge
+  b001_beta        -> m0001_merge
+------------------------------------------------------------------------------
+PLAN_ORDER=b001_beta,a001_alpha,a002_alpha,m0001_merge
+RESULT: APPROVED — every revision in the real execution plan (including merge dependencies) is allowed.
+PLAN_OK
+==============================================================================
+  [stderr] [approval-preflight] PLAN_ONLY: preflight passed; database unchanged.
+  [process exit code] 0
+  [PASS] plan-only 预检退出码为 0  ::  rc=0
+  [PASS] stderr 声明数据库未改变  ::  [approval-preflight] PLAN_ONLY: preflight passed; database unchanged.
+  [raw sqlite3] SELECT version_num FROM alembic_version; -> [('0001_base',)]
+  [PASS] 预检后版本表仍为基线 0001_base  ::  versions=['0001_base']
+  [PASS] 预检后没有任何新表  ::  tables=['alembic_version', 'base_info']
+
+######################################################################################
+# 汇总
+######################################################################################
+  [PASS] 基线迁移进程退出码为 0
+  [PASS] 基线版本表 alembic_version 可读且记录 0001_base
+  [PASS] 基线库只含 alembic_version 与 base_info
+  [PASS] 分支 A 预检进程退出码为 0
+  [PASS] 预检报告包含 PLAN_OK
+  [PASS] 规划的真实执行顺序为 a001_alpha -> a002_alpha
+  [PASS] 分支 A 规划全部在批准范围内
+  [PASS] a002_alpha 的依赖是 a001_alpha
+  [PASS] 分支 A 受控升级进程退出码为 0
+  [PASS] 升级后版本表记录 a002_alpha
+  [PASS] 分支 A 状态变化已落库：alpha_widget 存在
+  [PASS] a002_alpha 的列变更已落库：alpha_widget.note 存在
+  [PASS] 分支 B 的 beta_widget 未被该路径触碰
+  [PASS] 合并点 merge_ledger 未被该路径触碰
+  [PASS] 分支 B 规划仅含 b001_beta 且全部批准
+  [PASS] 分支 B 受控升级进程退出码为 0
+  [PASS] 升级后版本表记录 b001_beta
+  [PASS] 分支 B 状态变化已落库：beta_widget 存在
+  [PASS] b001_beta 的列变更已落库：beta_widget.code 存在
+  [PASS] 分支 A 的 alpha_widget 未被该路径触碰
+  [PASS] 合并点 merge_ledger 未被该路径触碰
+  [PASS] 被拒绝时程序退出码为 3 (EXIT_DENIED)
+  [PASS] 预检报告列出真实将运行的修订 b001_beta
+  [PASS] 预检报告列出真实将运行的修订 a001_alpha
+  [PASS] 预检报告列出真实将运行的修订 a002_alpha
+  [PASS] 预检报告列出真实将运行的修订 m0001_merge
+  [PASS] 报告显式给出合并点依赖两条分支 (a002_alpha, b001_beta)
+  [PASS] b001_beta 在报告中被标记为 DENIED
+  [PASS] 输出包含 STOP_AT_PLANNING 规划阶段中止标记
+  [PASS] stderr 明确说明没有任何迁移运行
+  [PASS] 结构化规划的唯一越权修订是合并依赖 b001_beta（批准合并点不等于批准其分支依赖）
+  [PASS] 文本报告的 PLAN_ORDER 与 Alembic 运行时遍历顺序一致
+  [PASS] 规划顺序满足依赖约束（两个分支先于合并点，a001 先于 a002）
+  [PASS] 停止后 alembic_version 表仍可正常读取
+  [PASS] 版本表仍为 0001_base —— 拒绝发生在任何状态变化之前
+  [PASS] 数据库表集合与基线完全一致（两条分支与合并点的 DDL 均未执行）
+  [PASS] 全量批准的合并升级进程退出码为 0
+  [PASS] 报告包含 RESULT: APPROVED / PLAN_OK
+  [PASS] 升级完成标记 UPGRADE_OK 且当前头为 m0001_merge
+  [PASS] 合并升级后版本表记录 m0001_merge
+  [PASS] 五条修订的状态变化全部落库（base + alpha + alpha-note + beta + merge）
+  [PASS] 分支 A 的 note 列存在
+  [PASS] 分支 B 的 code 列存在
+  [PASS] 合并点 merge_ledger 及其两个分支引用列存在
+  [PASS] plan-only 预检退出码为 0
+  [PASS] stderr 声明数据库未改变
+  [PASS] 预检后版本表仍为基线 0001_base
+  [PASS] 预检后没有任何新表
+
+RESULT: 48/48 checks passed
+temporary workspace retained at: /tmp/claude-501/alembic-approval-demo-fgz0fj_3
+transcript written to: /Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57036/workspace/deliverables/approval-preflight/TRANSCRIPT.txt

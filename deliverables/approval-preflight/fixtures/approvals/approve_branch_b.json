@@ -1,0 +1,4 @@
+{
+  "description": "Pre-merge path: only branch B chain is approved (base + b001).",
+  "approved": ["0001_base", "b001_beta"]
+}
