@@ -784,3 +784,23 @@ def test_prompt_should_not_ask_if_no_input_and_rm_repo_file(mocker, tmp_path) ->
     assert not mock_read_user.called
     assert not repo_file.exists()
     assert deleted
+
+
+def test_prompt_for_config_base_context_renders_defaults() -> None:
+    """Values supplied as base context feed later default expressions."""
+    context = {
+        'cookiecutter': {
+            'project_name': 'From Replay',
+            'repo_name': "{{ cookiecutter.project_name|lower|replace(' ', '-') }}",
+        }
+    }
+    base = {'project_name': 'From Replay'}
+
+    result = prompt.prompt_for_config(
+        {'cookiecutter': {'repo_name': context['cookiecutter']['repo_name']}},
+        no_input=True,
+        base_context=base,
+    )
+
+    assert result['project_name'] == 'From Replay'
+    assert result['repo_name'] == 'from-replay'

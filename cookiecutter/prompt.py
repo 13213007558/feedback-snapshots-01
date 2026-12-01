@@ -282,16 +282,22 @@ def prompt_choice_for_config(
 
 
 def prompt_for_config(
-    context: dict[str, Any], no_input: bool = False
+    context: dict[str, Any],
+    no_input: bool = False,
+    base_context: dict[str, Any] | None = None,
 ) -> OrderedDict[str, Any]:
     """Prompt user to enter a new config.
 
     :param dict context: Source for field names and sample values.
     :param no_input: Do not prompt for user input and use only values from context.
+    :param base_context: Values already known (for example, retained replay
+        entries). They are available when rendering defaults for the variables
+        being prompted, but are not prompted for again.
     """
-    cookiecutter_dict = OrderedDict([])
+    cookiecutter_dict: OrderedDict[str, Any] = OrderedDict(base_context or {})
     env = create_env_with_context(context)
     prompts = context['cookiecutter'].pop('__prompts__', {})
+    known_keys = set(cookiecutter_dict) - set(context['cookiecutter'])
 
     # First pass: Handle simple and raw variables, plus choices.
     # These must be done first because the dictionaries keys and
@@ -301,6 +307,8 @@ def prompt_for_config(
     visible_prompts = [k for k, _ in all_prompts if not k.startswith("_")]
     size = len(visible_prompts)
     for key, raw in all_prompts:
+        if key in known_keys:
+            continue
         if key.startswith('_') and not key.startswith('__'):
             cookiecutter_dict[key] = raw
             continue
@@ -341,6 +349,8 @@ def prompt_for_config(
 
     # Second pass; handle the dictionaries.
     for key, raw in context['cookiecutter'].items():
+        if key in known_keys:
+            continue
         # Skip private type dicts not to be rendered.
         if key.startswith('_') and not key.startswith('__'):
             continue

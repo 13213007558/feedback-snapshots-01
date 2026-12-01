@@ -35,7 +35,9 @@ def test_main_does_not_invoke_dump_but_load(mocker) -> None:
     mock_gen_context = mocker.patch('cookiecutter.main.generate_context')
     mock_gen_files = mocker.patch('cookiecutter.main.generate_files')
     mock_replay_dump = mocker.patch('cookiecutter.main.dump')
-    mock_replay_load = mocker.patch('cookiecutter.main.load')
+    mock_replay_load = mocker.patch(
+        'cookiecutter.main.load', return_value={'cookiecutter': {}}
+    )
 
     main.cookiecutter('tests/fake-repo-tmpl/', replay=True)
 

@@ -1,0 +1,3 @@
+host={{ cookiecutter.registry_host }}
+package={{ cookiecutter.package_name }}
+token={{ cookiecutter.token }}

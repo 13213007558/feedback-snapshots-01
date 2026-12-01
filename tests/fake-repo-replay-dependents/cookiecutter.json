@@ -1,0 +1,7 @@
+{
+  "project_name": "Dependent Project",
+  "token": "default-token",
+  "repo_name": "{{ cookiecutter.project_name|lower|replace(' ', '-') }}",
+  "registry_host": "{{ cookiecutter.token }}.registry.example.com",
+  "package_name": "{{ cookiecutter.repo_name | replace('-', '_') }}"
+}

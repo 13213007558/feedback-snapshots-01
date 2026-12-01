@@ -10,18 +10,31 @@ from __future__ import annotations
 import logging
 import os
 import sys
+from collections import OrderedDict
+from collections.abc import Collection
 from copy import copy
 from pathlib import Path
 from typing import Any
 
 from cookiecutter.config import get_user_config
-from cookiecutter.exceptions import InvalidModeException
-from cookiecutter.generate import generate_context, generate_files
+from cookiecutter.exceptions import (
+    InvalidModeException,
+    ReplayValuesMissingException,
+)
+from cookiecutter.generate import (
+    apply_overwrites_to_context,
+    generate_context,
+    generate_files,
+)
 from cookiecutter.hooks import run_pre_prompt_hook
-from cookiecutter.prompt import choose_nested_template, prompt_for_config
-from cookiecutter.replay import dump, load
+from cookiecutter.prompt import (
+    choose_nested_template,
+    prompt_for_config,
+    render_variable,
+)
+from cookiecutter.replay import dump, is_retained, load
 from cookiecutter.repository import determine_repo_dir
-from cookiecutter.utils import rmtree
+from cookiecutter.utils import create_env_with_context, rmtree
 
 logger = logging.getLogger(__name__)
 
@@ -41,6 +54,8 @@ def cookiecutter(
     skip_if_file_exists: bool = False,
     accept_hooks: bool = True,
     keep_project_on_failure: bool = False,
+    replay_keep_fields: Collection[str] | None = None,
+    replay_exclude_fields: Collection[str] | None = None,
 ) -> str:
     """
     Run Cookiecutter just as if using it from the command line.
@@ -68,18 +83,34 @@ def cookiecutter(
     :param accept_hooks: Accept pre and post hooks if set to `True`.
     :param keep_project_on_failure: If `True` keep generated project directory even when
         generation fails
+    :param replay_keep_fields: Optional allowlist of template variables that may be
+        saved to and reused from the replay file. ``None`` keeps the historical
+        behavior of retaining every variable.
+    :param replay_exclude_fields: Optional denylist of template variables that must
+        never be saved to or reused from a replay file. It takes precedence over
+        ``replay_keep_fields`` and also removes matching values from replay files
+        written by older Cookiecutter versions.
     """
-    if replay and ((no_input is not False) or (extra_context is not None)):
+    config_dict = get_user_config(
+        config_file=config_file,
+        default_config=default_config,
+    )
+    if replay_keep_fields is None:
+        replay_keep_fields = config_dict.get('replay_keep_fields')
+    if replay_exclude_fields is None:
+        replay_exclude_fields = config_dict.get('replay_exclude_fields')
+    replay_policy = replay_keep_fields is not None or replay_exclude_fields is not None
+
+    if (
+        replay
+        and ((no_input is not False) or (extra_context is not None))
+        and not replay_policy
+    ):
         err_msg = (
             "You can not use both replay and no_input or extra_context "
             "at the same time."
         )
         raise InvalidModeException(err_msg)
-
-    config_dict = get_user_config(
-        config_file=config_file,
-        default_config=default_config,
-    )
     base_repo_dir, cleanup_base_repo_dir = determine_repo_dir(
         template=template,
         abbreviations=config_dict['abbreviations'],
@@ -100,29 +131,94 @@ def cookiecutter(
     if replay:
         with import_patch:
             if isinstance(replay, bool):
-                context_from_replayfile = load(config_dict['replay_dir'], template_name)
+                replay_path, replay_name = config_dict['replay_dir'], template_name
             else:
-                path, template_name = os.path.split(os.path.splitext(replay)[0])
-                context_from_replayfile = load(path, template_name)
+                replay_path, replay_name = os.path.split(os.path.splitext(replay)[0])
+                template_name = replay_name
+            context_from_replayfile = load(
+                replay_path,
+                replay_name,
+                keep_fields=replay_keep_fields,
+                exclude_fields=replay_exclude_fields,
+            )
 
     context_file = os.path.join(repo_dir, 'cookiecutter.json')
     logger.debug('context_file is %s', context_file)
 
     if replay:
-        context = generate_context(
+        template_context = generate_context(
             context_file=context_file,
             default_context=config_dict['default_context'],
             extra_context=None,
         )
         logger.debug('replayfile context: %s', context_from_replayfile)
-        items_for_prompting = {
-            k: v
-            for k, v in context['cookiecutter'].items()
-            if k not in context_from_replayfile['cookiecutter']
+        replayed_values = context_from_replayfile['cookiecutter']
+        # Start from the current template so newly added variables still have
+        # their defaults, then let retained replay values take precedence.
+        merged_values = OrderedDict(template_context['cookiecutter'])
+        merged_values.update(replayed_values)
+        merged_values.pop('__prompts__', None)
+        filtered_keys: set[str] = set()
+        if replay_policy:
+            filtered_keys = {
+                key
+                for key in replayed_values
+                if not key.startswith('_')
+                and not is_retained(key, replay_keep_fields, replay_exclude_fields)
+            }
+            for key in filtered_keys:
+                # A filtered value must not leak in through a replay file
+                # written before the retention policy existed.
+                merged_values.pop(key, None)
+        if extra_context:
+            apply_overwrites_to_context(merged_values, extra_context)
+
+        skipped_keys = set(extra_context or ())
+        prompted_keys = {
+            key
+            for key in template_context['cookiecutter']
+            if not key.startswith('_')
+            and key not in skipped_keys
+            and (key in filtered_keys or key not in replayed_values)
         }
-        context_for_prompting = {}
-        context_for_prompting['cookiecutter'] = items_for_prompting
-        context = context_from_replayfile
+        if replay_policy and no_input:
+            missing_keys = prompted_keys | {
+                key
+                for key in filtered_keys
+                if key not in merged_values and key not in skipped_keys
+            }
+            if missing_keys:
+                raise ReplayValuesMissingException(sorted(missing_keys))
+
+        private_keys = {
+            key
+            for key in template_context['cookiecutter']
+            if key.startswith('_') and key not in replayed_values
+        }
+        items_for_prompting = {
+            key: value
+            for key, value in template_context['cookiecutter'].items()
+            if key in prompted_keys or key in private_keys
+        }
+        context_for_prompting = {'cookiecutter': items_for_prompting}
+        context = {'cookiecutter': merged_values}
+        if replay_policy:
+            context['_cookiecutter'] = context_from_replayfile.get(
+                '_cookiecutter',
+                {
+                    key: value
+                    for key, value in merged_values.items()
+                    if not key.startswith('_')
+                },
+            )
+        else:
+            # Historical behavior: the saved copy mirrors the replayed values
+            # that were used for this run.
+            context['_cookiecutter'] = {
+                key: value
+                for key, value in replayed_values.items()
+                if not key.startswith('_')
+            }
         logger.debug('prompting context: %s', context_for_prompting)
     else:
         context = generate_context(
@@ -131,12 +227,13 @@ def cookiecutter(
             extra_context=extra_context,
         )
         context_for_prompting = context
-    # preserve the original cookiecutter options
-    # print(context['cookiecutter'])
-    context['_cookiecutter'] = {
-        k: v for k, v in context['cookiecutter'].items() if not k.startswith("_")
-    }
-
+        # Keep the raw template options for templates that inspect them. This
+        # must snapshot the template defaults before prompting.
+        context['_cookiecutter'] = {
+            key: value
+            for key, value in context['cookiecutter'].items()
+            if not key.startswith('_')
+        }
     # prompt the user to manually configure at the command line.
     # except when 'no-input' flag is set
 
@@ -158,10 +255,22 @@ def cookiecutter(
                 skip_if_file_exists=skip_if_file_exists,
                 accept_hooks=accept_hooks,
                 keep_project_on_failure=keep_project_on_failure,
+                replay_keep_fields=replay_keep_fields,
+                replay_exclude_fields=replay_exclude_fields,
             )
         if context_for_prompting['cookiecutter']:
             context['cookiecutter'].update(
-                prompt_for_config(context_for_prompting, no_input)
+                prompt_for_config(
+                    context_for_prompting,
+                    no_input,
+                    base_context=context['cookiecutter'],
+                )
+            )
+        if replay and replay_policy:
+            _refresh_replay_dependents(
+                template_context['cookiecutter'],
+                context['cookiecutter'],
+                prompted_keys | set(extra_context or ()),
             )
 
     logger.debug('context is %s', context)
@@ -178,7 +287,13 @@ def cookiecutter(
     # include checkout details in the context dict
     context['cookiecutter']['_checkout'] = checkout
 
-    dump(config_dict['replay_dir'], template_name, context)
+    dump(
+        config_dict['replay_dir'],
+        template_name,
+        context,
+        keep_fields=replay_keep_fields,
+        exclude_fields=replay_exclude_fields,
+    )
 
     # Create project from local context and project template.
     with import_patch:
@@ -198,6 +313,57 @@ def cookiecutter(
     if cleanup_base_repo_dir:
         rmtree(base_repo_dir)
     return result
+
+
+def _references_variable(raw: Any, name: str) -> bool:
+    """Return whether a raw template value refers to *name* in the context."""
+    if isinstance(raw, dict):
+        return any(
+            _references_variable(key, name) or _references_variable(value, name)
+            for key, value in raw.items()
+        )
+    if isinstance(raw, list):
+        return any(_references_variable(value, name) for value in raw)
+    if not isinstance(raw, str):
+        return False
+    return (
+        f'cookiecutter.{name}' in raw
+        or f"cookiecutter['{name}']" in raw
+        or f'cookiecutter["{name}"]' in raw
+    )
+
+
+def _refresh_replay_dependents(
+    template_values: dict[str, Any],
+    resolved_values: dict[str, Any],
+    changed_keys: Collection[str],
+) -> None:
+    """Re-render retained defaults that depend on values entered again.
+
+    A retained replay value is normally reused. When a value the policy
+    filtered out is entered interactively (or explicitly overridden), any
+    retained field whose default expression refers to that value must be
+    rendered again so the project and the new replay file stay consistent.
+    """
+    if not changed_keys:
+        return
+    context = {'cookiecutter': resolved_values}
+    env = create_env_with_context(context)
+    for key, raw in template_values.items():
+        if key.startswith('_') or key not in resolved_values:
+            continue
+        if isinstance(raw, (dict, list, bool)) or isinstance(
+            resolved_values[key], (dict, list, bool)
+        ):
+            # Choice, boolean and dictionary values are fully resolved by the
+            # caller or prompt loop; do not turn them back into raw defaults.
+            continue
+        if not any(_references_variable(raw, changed) for changed in changed_keys):
+            continue
+        try:
+            resolved_values[key] = render_variable(env, raw, resolved_values)
+        except Exception:
+            logger.debug('Unable to re-render dependent replay value %s', key)
 
 
 class _patch_import_path_for_repo:  # noqa: N801

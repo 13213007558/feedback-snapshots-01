@@ -39,6 +39,16 @@ def _expand_path(path: str) -> str:
     return os.path.expanduser(path)
 
 
+LIST_CONFIG_KEYS = frozenset({'replay_keep_fields', 'replay_exclude_fields'})
+
+
+def _normalize_list_option(key: str, value: Any) -> Any:
+    """Turn a single configured field name into a one-item collection."""
+    if key in LIST_CONFIG_KEYS and isinstance(value, str):
+        return [value]
+    return value
+
+
 def merge_configs(default: dict[str, Any], overwrite: dict[str, Any]) -> dict[str, Any]:
     """Recursively update a dict with the key/value pair of another.
 
@@ -53,7 +63,7 @@ def merge_configs(default: dict[str, Any], overwrite: dict[str, Any]) -> dict[st
         if isinstance(v, dict):
             new_config[k] = merge_configs(default.get(k, {}), v)
         else:
-            new_config[k] = v
+            new_config[k] = _normalize_list_option(k, v)
 
     return new_config
 

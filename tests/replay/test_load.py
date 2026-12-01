@@ -52,3 +52,39 @@ def test_run_json_load(
     (infile_handler,), _kwargs = mock_json_load.call_args
     assert infile_handler.name == replay_file
     assert loaded_context == context
+
+
+def test_load_excludes_fields_from_existing_file(tmp_path, context) -> None:
+    """Values already present in an old replay file are filtered on load."""
+    replay.dump(tmp_path, 'retained', context)
+
+    loaded = replay.load(tmp_path, 'retained', exclude_fields={'email'})
+
+    assert 'email' not in loaded['cookiecutter']
+    assert loaded['cookiecutter']['github_username'] == 'hackebrot'
+
+
+def test_load_filters_legacy_original_copy(tmp_path) -> None:
+    """The `_cookiecutter` copy in old replay files is filtered too."""
+    replay.dump(
+        tmp_path,
+        'retained',
+        {
+            'cookiecutter': {'project_name': 'Demo', 'api_token': 'old'},
+            '_cookiecutter': {'project_name': 'Demo', 'api_token': 'old'},
+        },
+    )
+
+    loaded = replay.load(tmp_path, 'retained', exclude_fields={'api_token'})
+
+    assert loaded['cookiecutter'] == {'project_name': 'Demo'}
+    assert loaded['_cookiecutter'] == {'project_name': 'Demo'}
+
+
+def test_load_without_policy_keeps_everything(tmp_path, context) -> None:
+    """No retention policy preserves the historical replay behavior."""
+    replay.dump(tmp_path, 'retained', context)
+
+    loaded = replay.load(tmp_path, 'retained')
+
+    assert loaded == context

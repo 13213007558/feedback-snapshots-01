@@ -1,0 +1,7 @@
+{
+  "project_name": "Retained Project",
+  "api_token": "default-token",
+  "repo_name": "{{ cookiecutter.project_name|lower|replace(' ', '-') }}",
+  "service_url": "https://{{ cookiecutter.repo_name }}.example.com",
+  "description": "service {{ cookiecutter.repo_name }} uses {{ cookiecutter.api_token }}"
+}

@@ -59,6 +59,8 @@ def test_replay_dump_template_name(
         user_config_data['replay_dir'],
         'fake-repo-tmpl',
         mocker.ANY,
+        keep_fields=None,
+        exclude_fields=None,
     )
 
 
@@ -90,6 +92,8 @@ def test_replay_load_template_name(
     mock_replay_load.assert_called_once_with(
         user_config_data['replay_dir'],
         'fake-repo-tmpl',
+        keep_fields=None,
+        exclude_fields=None,
     )
 
 
@@ -113,4 +117,6 @@ def test_custom_replay_file(monkeypatch, mocker, user_config_file) -> None:
     mock_replay_load.assert_called_once_with(
         '.',
         'custom-replay-file',
+        keep_fields=None,
+        exclude_fields=None,
     )

@@ -122,6 +122,25 @@ class FailedHookException(CookiecutterException):
     """
 
 
+class ReplayValuesMissingException(CookiecutterException):
+    """
+    Exception for replay values dropped by a retention policy.
+
+    Raised in non-interactive mode when a template variable cannot be taken
+    from the replay file because the retention policy filtered it out, and
+    there is no user available to supply it again.
+    """
+
+    def __init__(self, missing_fields: list[str]) -> None:
+        """Record the variables that must be provided again."""
+        self.missing_fields = missing_fields
+        fields = ', '.join(missing_fields)
+        super().__init__(
+            f"Replay file does not contain the required values: {fields}. "
+            f"Provide them with extra_context or run without --no-input."
+        )
+
+
 class UndefinedVariableInTemplate(CookiecutterException):
     """
     Exception for out-of-scope variables.

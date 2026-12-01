@@ -51,6 +51,21 @@ def test_merge_configs() -> None:
     assert config.merge_configs(default, user_config) == expected_config
 
 
+def test_merge_configs_normalizes_single_retention_field() -> None:
+    """A single retention field name is accepted as a one-item list."""
+    merged = config.merge_configs(
+        config.DEFAULT_CONFIG,
+        {'replay_exclude_fields': 'api_token'},
+    )
+    assert merged['replay_exclude_fields'] == ['api_token']
+
+    merged = config.merge_configs(
+        config.DEFAULT_CONFIG,
+        {'replay_keep_fields': ['project_name']},
+    )
+    assert merged['replay_keep_fields'] == ['project_name']
+
+
 def test_get_config() -> None:
     """Verify valid config opened and rendered correctly."""
     conf = config.get_config('tests/test-config/valid-config.yaml')
@@ -149,3 +164,17 @@ def test_get_config_invalid_file_with_multiple_docs() -> None:
     with pytest.raises(InvalidConfiguration) as exc_info:
         config.get_config('tests/test-config/invalid-config-w-multiple-docs.yaml')
     assert expected_error_msg in str(exc_info.value)
+
+
+def test_get_config_retention_fields(tmp_path) -> None:
+    """Retention fields can be supplied by a user config file."""
+    config_file = tmp_path / 'config.yaml'
+    config_file.write_text(
+        'replay_keep_fields:\n  - project_name\nreplay_exclude_fields: api_token\n',
+        encoding='utf-8',
+    )
+
+    conf = config.get_config(str(config_file))
+
+    assert conf['replay_keep_fields'] == ['project_name']
+    assert conf['replay_exclude_fields'] == ['api_token']

@@ -96,3 +96,98 @@ def test_run_json_dump(
     (dumped_context, outfile_handler), _kwargs = mock_json_dump.call_args
     assert outfile_handler.name == replay_file
     assert dumped_context == context
+
+
+def test_dump_excludes_fields(replay_test_dir, template_name, context) -> None:
+    """`replay.dump` must not write fields named in the denylist."""
+    replay.dump(
+        replay_test_dir,
+        template_name,
+        context,
+        exclude_fields={'email'},
+    )
+
+    with open(
+        replay.get_file_name(replay_test_dir, template_name), encoding='utf-8'
+    ) as infile:
+        dumped = json.load(infile)
+
+    assert 'email' not in dumped['cookiecutter']
+    assert dumped['cookiecutter']['full_name'] == 'Raphael Pierzina'
+
+
+def test_dump_keep_fields_allowlist(replay_test_dir, template_name) -> None:
+    """`replay.dump` only writes allowlisted fields plus bookkeeping entries."""
+    replay.dump(
+        replay_test_dir,
+        template_name,
+        {
+            'cookiecutter': {
+                'project_name': 'Demo',
+                'api_token': 'secret',
+                '_template': 'tests/fake-repo-tmpl',
+            },
+            '_cookiecutter': {'project_name': 'Demo', 'api_token': 'secret'},
+        },
+        keep_fields=['project_name'],
+    )
+
+    with open(
+        replay.get_file_name(replay_test_dir, template_name), encoding='utf-8'
+    ) as infile:
+        dumped = json.load(infile)
+
+    assert dumped['cookiecutter'] == {
+        'project_name': 'Demo',
+        '_template': 'tests/fake-repo-tmpl',
+    }
+    assert dumped['_cookiecutter'] == {'project_name': 'Demo'}
+
+
+def test_dump_exclude_wins_over_keep(replay_test_dir, template_name, context) -> None:
+    """The denylist takes precedence over the allowlist."""
+    replay.dump(
+        replay_test_dir,
+        template_name,
+        context,
+        keep_fields=['email', 'full_name'],
+        exclude_fields=['email'],
+    )
+
+    with open(
+        replay.get_file_name(replay_test_dir, template_name), encoding='utf-8'
+    ) as infile:
+        dumped = json.load(infile)
+
+    assert 'email' not in dumped['cookiecutter']
+    assert 'full_name' in dumped['cookiecutter']
+
+
+def test_dump_allowlist_keeps_template_configuration(
+    replay_test_dir, template_name
+) -> None:
+    """Underscore-prefixed template configuration survives an allowlist."""
+    replay.dump(
+        replay_test_dir,
+        template_name,
+        {
+            'cookiecutter': {
+                'project_name': 'Demo',
+                'api_token': 'secret',
+                '_copy_without_render': ['*.png'],
+                '_new_lines': '\n',
+            }
+        },
+        keep_fields=['project_name'],
+    )
+
+    with open(
+        replay.get_file_name(replay_test_dir, template_name), encoding='utf-8'
+    ) as infile:
+        dumped = json.load(infile)
+
+    assert dumped['cookiecutter'] == {
+        'project_name': 'Demo',
+        '_copy_without_render': ['*.png'],
+        '_new_lines': '\n',
+    }

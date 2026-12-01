@@ -26,6 +26,7 @@ from cookiecutter.exceptions import (
     InvalidModeException,
     InvalidZipRepository,
     OutputDirExistsException,
+    ReplayValuesMissingException,
     RepositoryCloneFailed,
     RepositoryNotFound,
     UndefinedVariableInTemplate,
@@ -240,6 +241,7 @@ def main(
         FailedHookException,
         UnknownExtension,
         InvalidZipRepository,
+        ReplayValuesMissingException,
         RepositoryNotFound,
         RepositoryCloneFailed,
     ) as e:
