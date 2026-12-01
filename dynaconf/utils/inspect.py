@@ -17,6 +17,7 @@ from typing import TextIO
 from typing import TYPE_CHECKING
 from typing import Union
 
+from dynaconf.base import _is_key_internal
 from dynaconf.loaders.base import SourceMetadata
 from dynaconf.nodes import DataDict
 from dynaconf.nodes import DataList
@@ -85,6 +86,121 @@ class EnvNotFoundError(Exception):
 
 class OutputFormatError(Exception):
     pass
+
+
+# Value reported in place of restricted (non-public) field values
+REDACTED_VALUE = "***redacted***"
+
+
+def _normalize_key(key: str) -> str:
+    """Canonicalize a key path: upper-case with ``.`` as the separator.
+
+    ``DB__PASSWORD``, ``db.password`` and ``db_password`` all become
+    ``DB.PASSWORD``, while distinct paths such as ``DB.PASSWORD`` and
+    ``DB.PASSWORDLESS`` stay distinct.
+    """
+    return key.replace("__", ".").replace("_", ".").upper()
+
+
+def _is_restricted(
+    dotted_key: str, restricted_keys: str | list[str] | tuple[str, ...]
+) -> bool:
+    """True when a dotted key path matches any of the restricted key names.
+
+    Matching is case-insensitive and ignores the nested separator, so a
+    restricted ``db.password`` matches ``DB__PASSWORD`` / ``DB.PASSWORD``.
+    """
+    if isinstance(restricted_keys, str):
+        restricted_keys = [restricted_keys]
+    normalized = _normalize_key(dotted_key)
+    return any(
+        normalized == _normalize_key(candidate)
+        or normalized.startswith(_normalize_key(candidate) + ".")
+        for candidate in restricted_keys
+    )
+
+
+def _flatten_data(data: Any, prefix: str = "") -> dict[str, Any]:
+    """Flatten a nested dict into ``{"DOTTED.KEY": leaf_value}`` pairs.
+
+    Lists and scalar values are treated as leaf values; only nested dicts are
+    traversed.
+    """
+    flat: dict[str, Any] = {}
+    if isinstance(data, (DataDict, dict)):
+        for key, value in data.items():
+            path = f"{prefix}.{key}" if prefix else str(key)
+            if isinstance(value, (DataDict, dict)):
+                flat.update(_flatten_data(value, path))
+            else:
+                flat[path] = value
+    else:
+        flat[prefix] = data
+    return flat
+
+
+def build_change_events(
+    settings: Settings | LazySettings,
+    *,
+    restricted_keys: str | list[str] | tuple[str, ...] | None = None,
+    env: str | None = None,
+    include_internal: bool = False,
+) -> list[dict]:
+    """Walk the loading history and emit one event per value assignment.
+
+    The returned list is in chronological (oldest-first) order so support
+    personnel can see the exact sequence of configuration changes. Public
+    fields carry their actual value; restricted fields only record that a
+    change happened, never the value itself.
+    """
+    restricted_keys = restricted_keys or []
+    env_filter = None  # type: ignore
+    if env:
+        target = settings.from_env(env)
+        registered_envs = {
+            src_meta.env for src_meta in target.loaded_by_loaders.keys()
+        }
+        if env.lower() not in registered_envs:
+            raise EnvNotFoundError(f"The requested env is not valid: {env!r}")
+
+        def env_filter(src: SourceMetadata) -> bool:  # noqa: F811
+            return src.env.lower() == env.lower()
+
+    internal_identifiers = ["default_settings", "_root_path"]
+    events: list[dict] = []
+    sequence = 0
+    for source_metadata, source_data in settings.loaded_by_loaders.items():
+        if env_filter is not None and not env_filter(source_metadata):
+            continue
+        if (
+            not include_internal
+            and source_metadata.identifier in internal_identifiers
+        ):
+            continue
+
+        for dotted_key, raw_value in _flatten_data(source_data).items():
+            if not include_internal and _is_key_internal(dotted_key.split(".")[0]):
+                continue
+            restricted = _is_restricted(dotted_key, restricted_keys)
+            value = (
+                REDACTED_VALUE
+                if restricted
+                else _ensure_serializable(raw_value)
+            )
+            events.append(
+                {
+                    "sequence": sequence,
+                    "key": dotted_key,
+                    "value": value,
+                    "restricted": restricted,
+                    "loader": source_metadata.loader,
+                    "identifier": source_metadata.identifier,
+                    "env": source_metadata.env,
+                    "merged": source_metadata.merged,
+                }
+            )
+            sequence += 1
+    return events
 
 
 def inspect_settings(
@@ -192,6 +308,123 @@ def inspect_settings(
         _dumper(dict_report, sys.stdout)
 
     return dict_report
+
+
+def diagnose_settings(
+    settings: Settings | LazySettings,
+    key: str | None = None,
+    env: str | None = None,
+    *,
+    restricted_keys: str | list[str] | tuple[str, ...] | None = None,
+    new_first: bool = False,
+    include_internal: bool = False,
+    to_file: str | PosixPath | None = None,
+    print_report: bool = False,
+    dumper: DumperPreset | DumperType | None = None,
+):
+    """
+    Build a support-oriented diagnostic report of the loading history.
+
+    Unlike :func:`inspect_settings`, this view is meant to be shared with
+    support personnel. It exposes:
+
+    - the ordered sequence of every value assignment (the change order);
+    - the final value of public (non-restricted) fields;
+    - for restricted fields, only the fact that a change happened
+      (``value`` is redacted, both in the history and in ``current``).
+
+    The library entry and the ``dynaconf diagnose`` CLI command share this
+    same function, so their content scope is identical.
+
+    Optional arguments must be provided as kwargs.
+
+    :param settings: A Dynaconf instance
+    :param key: Dotted path. E.g ``"path.to.key"``; filters the report
+    :param env: Filter by this env
+    :param restricted_keys: One or more key names whose values must never be
+        exposed. Matching is case-insensitive and separator-agnostic.
+    :param new_first: If True, lists changes newest-first instead of the
+        chronological oldest-first default.
+    :param include_internal: If True, include internal loaders (e.g defaults).
+    :param to_file: If specified, write to this filename
+    :param print_report: If true, prints the dumped report to stdout
+    :param dumper: Preset string (e.g ``"yaml"``, ``"json"``) or custom
+        dumper callable ``(dict, TextIO) -> None``. Defaults to ``"yaml"``.
+
+    :return: Dict containing the diagnostic report
+    :rtype: dict
+    """
+    if dumper is None:
+        _dumper = builtin_dumpers["yaml"]
+    elif isinstance(dumper, str):
+        _dumper = builtin_dumpers.get(dumper)
+        if _dumper is None:
+            raise OutputFormatError(
+                f"The desired format is not available: {dumper!r}"
+            )
+    else:
+        _dumper = dumper
+
+    events = build_change_events(
+        settings,
+        restricted_keys=restricted_keys,
+        env=env,
+        include_internal=include_internal,
+    )
+
+    if key:
+        target = _normalize_key(key)
+        events = [
+            event
+            for event in events
+            if _normalize_key(event["key"]) == target
+        ]
+        if not events:
+            raise KeyNotFoundError(f"The requested key was not found: {key!r}")
+
+    # Compute the final values from the chronological order first.
+    current = _diagnostic_current(events)
+
+    # Chronological change order by default; invert on demand.
+    if new_first:
+        events.reverse()
+
+    report = {
+        "header": {
+            "view": "diagnostic",
+            "env_filter": str(env),
+            "key_filter": str(key),
+            "new_first": str(new_first),
+            "include_internal": str(include_internal),
+            "restricted_keys": list(restricted_keys or []),
+        },
+        "current": current,
+        "changes": events,
+    }
+
+    if to_file is not None:
+        _encoding = settings.get("ENCODER_FOR_DYNACONF")
+        with open(to_file, "w", encoding=_encoding) as file:
+            _dumper(report, file)
+
+    if print_report is True:
+        _dumper(report, sys.stdout)
+
+    return report
+
+
+def _diagnostic_current(events: list[dict]) -> dict:
+    """Collapse change events into the final value of each key.
+
+    The events are expected in chronological order. Restricted keys keep a
+    redacted placeholder instead of any actual value.
+    """
+    current: dict[str, Any] = {}
+    for event in events:
+        current[event["key"]] = (
+            REDACTED_VALUE if event["restricted"] else event["value"]
+        )
+    return current
 
 
 def _default_report_builder(**kwargs) -> dict:

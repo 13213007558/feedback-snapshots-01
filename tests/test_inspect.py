@@ -12,13 +12,17 @@ import pytest
 
 from dynaconf import Dynaconf
 from dynaconf.utils.inspect import _ensure_serializable
+from dynaconf.utils.inspect import _flatten_data
 from dynaconf.utils.inspect import _get_data_by_key
+from dynaconf.utils.inspect import build_change_events
+from dynaconf.utils.inspect import diagnose_settings
 from dynaconf.utils.inspect import EnvNotFoundError
 from dynaconf.utils.inspect import get_debug_info
 from dynaconf.utils.inspect import get_history
 from dynaconf.utils.inspect import inspect_settings
 from dynaconf.utils.inspect import KeyNotFoundError
 from dynaconf.utils.inspect import OutputFormatError
+from dynaconf.utils.inspect import REDACTED_VALUE
 from dynaconf.validator import Validator
 
 pytestmark = pytest.mark.usefixtures("no_deprecations")
@@ -1039,3 +1043,269 @@ def test_get_debug_info(tmp_path):
     assert debug_info["history"][10]["data"] == {}
     assert debug_info["loaded_hooks"][0]["data"] == {}
     assert debug_info["loaded_hooks"][1]["data"] == {}
+
+
+# ---------------------------------------------------------------------------
+# Diagnostic view (support-oriented, restricted/public field handling)
+# ---------------------------------------------------------------------------
+
+
+def _make_two_loader_settings(tmp_path):
+    """Two local loaders with mock settings; one field changed after load."""
+    file_a = create_file(
+        tmp_path / "settings_a.toml",
+        """\
+        public_name = "alpha"
+        api_endpoint = "https://api.example.com"
+        db_password = "secret-from-a"
+        """,
+    )
+    file_b = create_file(
+        tmp_path / "settings_b.toml",
+        """\
+        api_endpoint = "https://api.example.com/v2"
+        db_password = "secret-from-b"
+        feature_flag = true
+        """,
+    )
+    settings = Dynaconf(
+        settings_file=[file_a, file_b],
+        environments=False,
+    )
+    # change one field after the initial load
+    settings.set("db_password", "rotated-after-load")
+    return settings, file_a, file_b
+
+
+def test_flatten_data():
+    flat = _flatten_data(
+        {"DB": {"PASSWORD": "x", "HOST": "h"}, "NAME": "n"}
+    )
+    assert flat == {
+        "DB.PASSWORD": "x",
+        "DB.HOST": "h",
+        "NAME": "n",
+    }
+
+
+def test_restricted_matching_is_separator_and_case_agnostic():
+    from dynaconf.utils.inspect import _is_restricted
+
+    assert _is_restricted("DB.PASSWORD", ["db_password"]) is True
+    assert _is_restricted("DB__PASSWORD", ["db.password"]) is True
+    # prefix of a distinct key must not be treated as restricted
+    assert _is_restricted("DB.PASSWORDLESS", ["db.password"]) is False
+    # nested children of a restricted container are also restricted
+    assert _is_restricted("API.TOKEN.SCOPE", ["api.token"]) is True
+    assert _is_restricted("API.ENDPOINT", ["api.token"]) is False
+
+
+def test_build_change_events_redacts_restricted(tmp_path):
+    settings, file_a, file_b = _make_two_loader_settings(tmp_path)
+
+    events = build_change_events(settings, restricted_keys=["db_password"])
+
+    # chronological order: a.toml assignments, then b.toml, then the set()
+    db_events = [e for e in events if e["key"] == "DB_PASSWORD"]
+    assert [e["identifier"] for e in db_events] == [
+        str(file_a),
+        str(file_b),
+        "undefined",
+    ]
+    # restricted values are never exposed, even though they changed
+    assert all(e["value"] == REDACTED_VALUE for e in db_events)
+    assert all(e["restricted"] is True for e in db_events)
+
+    # a public field keeps its actual values and source metadata
+    api_events = [e for e in events if e["key"] == "API_ENDPOINT"]
+    assert [e["value"] for e in api_events] == [
+        "https://api.example.com",
+        "https://api.example.com/v2",
+    ]
+    assert all(e["restricted"] is False for e in api_events)
+
+    # sequences are contiguous and start at 0
+    assert [e["sequence"] for e in events] == list(range(len(events)))
+
+
+def test_build_change_events_nested_restricted(tmp_path):
+    create_file(
+        tmp_path / "nested.toml",
+        """\
+        [db]
+        password = "nested-secret"
+        host = "db.internal"
+        """,
+    )
+    settings = Dynaconf(
+        settings_file=tmp_path / "nested.toml", environments=False
+    )
+    settings.update({"db": {"password": "rotated-nested"}})
+
+    events = build_change_events(settings, restricted_keys=["db.password"])
+    password_events = [e for e in events if e["key"] == "DB.password"]
+    assert len(password_events) == 2
+    assert all(e["value"] == REDACTED_VALUE for e in password_events)
+
+    host_events = [e for e in events if e["key"] == "DB.host"]
+    assert host_events[0]["value"] == "db.internal"
+
+
+def test_diagnose_settings_two_readers_field_scope(tmp_path):
+    """The full reader sees values; the support reader only sees changes."""
+    settings, _, _ = _make_two_loader_settings(tmp_path)
+    restricted = ["db_password"]
+
+    full = inspect_settings(settings)
+    diag = diagnose_settings(settings, restricted_keys=restricted)
+
+    # full-access reader: actual secret value present in current and history
+    assert full["current"]["DB_PASSWORD"] == "rotated-after-load"
+    full_password_history = get_history(settings, key="db_password")
+    assert {
+        event["value"] for event in full_password_history
+    } == {"secret-from-a", "secret-from-b", "rotated-after-load"}
+
+    # support reader: restricted value never present anywhere
+    assert diag["current"]["DB_PASSWORD"] == REDACTED_VALUE
+    assert all(
+        event["value"] == REDACTED_VALUE
+        for event in diag["changes"]
+        if event["key"] == "DB_PASSWORD"
+    )
+    serialized = str(diag)
+    assert "secret-from-a" not in serialized
+    assert "secret-from-b" not in serialized
+    assert "rotated-after-load" not in serialized
+
+    # public fields still expose their real final value to the support reader
+    assert diag["current"]["PUBLIC_NAME"] == "alpha"
+    assert diag["current"]["API_ENDPOINT"] == "https://api.example.com/v2"
+    assert diag["current"]["FEATURE_FLAG"] is True
+
+
+def test_diagnose_and_inspect_share_the_same_field_scope(tmp_path):
+    """Both readers expose the same (user-facing) set of fields."""
+    settings, _, _ = _make_two_loader_settings(tmp_path)
+
+    full = inspect_settings(settings)
+    diag = diagnose_settings(settings, restricted_keys=["db_password"])
+
+    assert set(diag["current"]) == set(full["current"])
+    assert all(not key.endswith("_FOR_DYNACONF") for key in diag["current"])
+
+    # include_internal brings the internal assignments back into the timeline
+    diag_internal = diagnose_settings(
+        settings, restricted_keys=["db_password"], include_internal=True
+    )
+    assert any(
+        event["key"].endswith("_FOR_DYNACONF")
+        for event in diag_internal["changes"]
+    )
+
+
+def test_diagnose_settings_change_order_and_final_values(tmp_path):
+    settings, file_a, file_b = _make_two_loader_settings(tmp_path)
+    diag = diagnose_settings(settings, restricted_keys=["db_password"])
+
+    # only the keys that actually changed more than once repeat in the timeline
+    keys_in_order = [event["key"] for event in diag["changes"]]
+    assert keys_in_order.index("PUBLIC_NAME") < keys_in_order.index(
+        "FEATURE_FLAG"
+    )
+
+    # DB_PASSWORD change order across both loaders and the post-load set
+    password_sources = [
+        event["identifier"]
+        for event in diag["changes"]
+        if event["key"] == "DB_PASSWORD"
+    ]
+    assert password_sources == [str(file_a), str(file_b), "undefined"]
+
+    # the collapsed current value reflects the last assignment
+    assert diag["current"]["API_ENDPOINT"] == "https://api.example.com/v2"
+    assert diag["current"]["DB_PASSWORD"] == REDACTED_VALUE
+
+
+def test_diagnose_settings_key_filter(tmp_path):
+    settings, _, _ = _make_two_loader_settings(tmp_path)
+    diag = diagnose_settings(
+        settings, key="api_endpoint", restricted_keys=["db_password"]
+    )
+    assert {event["key"] for event in diag["changes"]} == {"API_ENDPOINT"}
+    assert list(diag["current"]) == ["API_ENDPOINT"]
+    assert diag["header"]["key_filter"] == "api_endpoint"
+
+
+def test_diagnose_settings_key_not_found(tmp_path):
+    settings, _, _ = _make_two_loader_settings(tmp_path)
+    with pytest.raises(KeyNotFoundError):
+        diagnose_settings(settings, key="does_not_exist")
+
+
+def test_diagnose_settings_new_first_reverses_events(tmp_path):
+    settings, file_a, file_b = _make_two_loader_settings(tmp_path)
+    old_first = diagnose_settings(
+        settings, restricted_keys=["db_password"]
+    )
+    new_first = diagnose_settings(
+        settings, restricted_keys=["db_password"], new_first=True
+    )
+
+    assert [event["sequence"] for event in old_first["changes"]] == list(
+        range(len(old_first["changes"]))
+    )
+    # current is identical regardless of display ordering
+    assert new_first["current"] == old_first["current"]
+    assert new_first["changes"] == list(reversed(old_first["changes"]))
+
+
+def test_diagnose_settings_to_file(tmp_path):
+    settings, _, _ = _make_two_loader_settings(tmp_path)
+    out = tmp_path / "diagnose.yml"
+    diagnose_settings(
+        settings,
+        restricted_keys=["db_password"],
+        to_file=out,
+        dumper="yaml",
+    )
+    content = out.read_text()
+    assert "view: diagnostic" in content
+    assert REDACTED_VALUE in content
+    assert "rotated-after-load" not in content
+    assert "secret-from-a" not in content
+
+
+def test_diagnose_settings_invalid_format(tmp_path):
+    settings, _, _ = _make_two_loader_settings(tmp_path)
+    with pytest.raises(OutputFormatError):
+        diagnose_settings(settings, dumper="invalid_format")
+
+
+def test_diagnose_settings_env_filter(tmp_path):
+    file_a = create_file(
+        tmp_path / "env_a.toml",
+        """\
+        [default]
+        foo = "default-a"
+        [prod]
+        foo = "prod-a"
+        db_password = "prod-secret"
+        """,
+    )
+    settings = Dynaconf(settings_file=file_a, environments=True)
+    settings.from_env("prod")
+
+    diag = diagnose_settings(
+        settings, env="prod", restricted_keys=["db_password"]
+    )
+    assert all(event["env"] == "prod" for event in diag["changes"])
+    assert diag["current"]["DB_PASSWORD"] == REDACTED_VALUE
+    assert diag["current"]["FOO"] == "prod-a"
+
+
+def test_diagnose_settings_env_not_found(tmp_path):
+    file_a = create_file(tmp_path / "env_b.toml", "foo='bar'")
+    settings = Dynaconf(settings_file=file_a, environments=True)
+    with pytest.raises(EnvNotFoundError):
+        diagnose_settings(settings, env="non_existent")

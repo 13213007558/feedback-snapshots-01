@@ -25,6 +25,7 @@ from dynaconf.utils import upperfy
 from dynaconf.utils.files import read_file
 from dynaconf.utils.functional import empty
 from dynaconf.utils.inspect import builtin_dumpers
+from dynaconf.utils.inspect import diagnose_settings
 from dynaconf.utils.inspect import EnvNotFoundError
 from dynaconf.utils.inspect import inspect_settings
 from dynaconf.utils.inspect import KeyNotFoundError
@@ -62,6 +63,7 @@ def set_settings(ctx, instance=None):
     _echo_enabled = ctx.invoked_subcommand not in [
         "get",
         "inspect",
+        "diagnose",
         "debug-info",
         None,
     ]
@@ -951,6 +953,71 @@ def inspect(
             sys.exit(1)
     else:
         click.echo("Invalid report mode")
+        sys.exit(1)
+
+
+@main.command()
+@click.option("--key", "-k", help="Filters result by key.")
+@click.option(
+    "--env",
+    "-e",
+    help="Filters result by environment.",
+    default=None,
+)
+@click.option(
+    "--format",
+    "-f",
+    help="The output format.",
+    default="json",
+    type=click.Choice(INSPECT_FORMATS),
+)
+@click.option(
+    "--new-first",
+    "new_first",
+    help="Invert change sorting to 'newest-first' (default is oldest-first).",
+    default=False,
+    is_flag=True,
+)
+@click.option(
+    "--all",
+    "_all",
+    "-a",
+    default=False,
+    is_flag=True,
+    help="Show dynaconf internal settings?",
+)
+@click.option(
+    "--restrict",
+    "restricted_keys",
+    default=None,
+    multiple=True,
+    help=(
+        "Key whose value must never be exposed (only its changes are shown). "
+        "Can be passed multiple times."
+    ),
+)
+def diagnose(key, env, format, new_first, _all, restricted_keys):  # pragma: no cover
+    """
+    Diagnostic view of the loading history safe to share with support.
+
+    Public fields expose their final value; restricted fields only record
+    that they changed. The content scope matches the library
+    `dynaconf.diagnose_settings` entry.
+    """
+    try:
+        diagnose_settings(
+            settings,
+            key=key,
+            env=env or None,
+            dumper=format,
+            new_first=new_first,
+            include_internal=_all,
+            restricted_keys=list(restricted_keys) or None,
+            print_report=True,
+        )
+        click.echo()
+    except (KeyNotFoundError, EnvNotFoundError, OutputFormatError) as err:
+        click.echo(err)
         sys.exit(1)
 
 

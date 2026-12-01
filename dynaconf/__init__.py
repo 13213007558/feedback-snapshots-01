@@ -6,6 +6,7 @@ from dynaconf.contrib import DjangoDynaconf
 from dynaconf.contrib import FlaskDynaconf
 from dynaconf.hooking import post_hook
 from dynaconf.nodes import DataDict
+from dynaconf.utils.inspect import diagnose_settings
 from dynaconf.utils.inspect import get_history
 from dynaconf.utils.inspect import inspect_settings
 from dynaconf.utils.parse_conf import add_converter
@@ -39,6 +40,7 @@ __all__ = [
     "DjangoDynaconf",
     "add_converter",
     "inspect_settings",
+    "diagnose_settings",
     "get_history",
     "DynaconfFormatError",
     "DynaconfParseError",

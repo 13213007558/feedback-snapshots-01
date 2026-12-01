@@ -222,6 +222,43 @@ Kwargs-only:
 Returns a list of history-records (the same as in the `history` key of `inspect_settings` records. In fact, `inspect_settings` uses `get_history`, so this is just available if your main goal is to use the data directly. It offer some basic filtering capabilities, but it is assumed that if you choose to use this you'll probably want to process and filter the data by your own.
 
 
+### `diagnose_settings`
+
+A support-oriented diagnostic view built on top of the same loading history. It answers two questions that come up when handing a report to support personnel:
+
+- **In what order did configuration change?** every value assignment is listed as a chronological event (`changes`, oldest-first by default).
+- **What is safe to share?** public fields expose their final value; fields listed in `restricted_keys` never expose a value — neither in `current` nor in `changes`. For those, only the fact that a change happened (and its source/order) is reported, with the value replaced by `***redacted***`.
+
+The library entry and the [`dynaconf diagnose` CLI command](cli.md#dynaconf-diagnose-tech-preview) call the same function, so their content scope is identical.
+
+```python
+from dynaconf import diagnose_settings
+
+diagnose_settings(
+    settings_obj,
+    restricted_keys=["db_password", "api.token"],
+)
+# {
+#   "header":  {"view": "diagnostic", "restricted_keys": ["db_password", ...], ...},
+#   "current": {"PUBLIC_NAME": "alpha", "DB_PASSWORD": "***redacted***", ...},
+#   "changes": [
+#     {"sequence": 0, "key": "DB_PASSWORD", "value": "***redacted***",
+#      "restricted": true, "loader": "toml", "identifier": "settings.toml", ...},
+#     ...
+#   ],
+# }
+```
+
+Options:
+
+- `settings` (required): A Dynaconf instance
+- `key`: Filter by dotted key path. E.g `"path.to.key"`
+- `env`: Filter by this env
+- `restricted_keys` (kwarg): one key name or a list of them; matching is case-insensitive and separator-agnostic (`db.password` matches `DB__PASSWORD`)
+- `new_first` (kwarg): list changes newest-first instead of oldest-first
+- `include_internal`, `to_file`, `print_report`, `dumper`: behave exactly as in `inspect_settings`
+
+
 ### `get_debug_info`
 
 Returns a dictionary containing debug information about the settings object. This information includes the current environment, the settings file, the loaders, and the history of the settings object.

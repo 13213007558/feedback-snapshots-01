@@ -947,3 +947,122 @@ def test_inspect_invalid_format(tmp_path):
     )
 
     assert expected in result
+
+
+def test_diagnose_redacts_restricted_and_keeps_order(tmp_path):
+    """CLI diagnostic view matches the library entry's content scope."""
+    instance_name = get_current_test_name()
+
+    file_a = tmp_path / "a.toml"
+    file_b = tmp_path / "b.toml"
+    create_file(
+        file_a,
+        """\
+        public_name = "alpha"
+        api_endpoint = "https://api.example.com"
+        db_password = "secret-from-a"
+        """,
+    )
+    create_file(
+        file_b,
+        """\
+        api_endpoint = "https://api.example.com/v2"
+        db_password = "secret-from-b"
+        feature_flag = true
+        """,
+    )
+    create_file(
+        tmp_path / f"{instance_name}.py",
+        f"""\
+        from dynaconf import Dynaconf
+        settings = Dynaconf(
+            settings_file=[{str(file_a)!r}, {str(file_b)!r}],
+            environments=False,
+        )
+        settings.set("db_password", "rotated-after-load")
+        """,
+    )
+
+    cmd = [
+        "-i",
+        f"{instance_name}.settings",
+        "diagnose",
+        "--restrict",
+        "db_password",
+        "-f",
+        "json",
+    ]
+    result = run(cmd)
+    report = json.loads(result)
+
+    # header advertises the diagnostic view and the restricted keys
+    assert report["header"]["view"] == "diagnostic"
+    assert report["header"]["restricted_keys"] == ["db_password"]
+
+    # public final values are exposed; restricted final value is redacted
+    assert report["current"]["PUBLIC_NAME"] == "alpha"
+    assert report["current"]["API_ENDPOINT"] == "https://api.example.com/v2"
+    assert report["current"]["FEATURE_FLAG"] is True
+    assert report["current"]["DB_PASSWORD"] == "***redacted***"
+
+    # restricted changes are recorded in order but never carry a value
+    password_events = [
+        event for event in report["changes"] if event["key"] == "DB_PASSWORD"
+    ]
+    assert [event["identifier"] for event in password_events] == [
+        str(file_a),
+        str(file_b),
+        "undefined",
+    ]
+    assert all(event["value"] == "***redacted***" for event in password_events)
+
+    # no restricted value leaks anywhere in the rendered output
+    for leaked in ("secret-from-a", "secret-from-b", "rotated-after-load"):
+        assert leaked not in result
+
+
+def test_diagnose_key_filter(tmp_path):
+    instance_name = get_current_test_name()
+    setting_file = tmp_path / "a.toml"
+    create_file(
+        setting_file,
+        "api_endpoint='https://api.example.com'\ndb_password='topsecret'",
+    )
+    create_file(
+        tmp_path / f"{instance_name}.py",
+        f"""\
+        from dynaconf import Dynaconf
+        settings = Dynaconf(
+            settings_file={str(setting_file)!r}, environments=False
+        )
+        """,
+    )
+
+    cmd = [
+        "-i",
+        f"{instance_name}.settings",
+        "diagnose",
+        "-k",
+        "api_endpoint",
+        "--restrict",
+        "db_password",
+    ]
+    result = run(cmd)
+    report = json.loads(result)
+    assert {event["key"] for event in report["changes"]} == {"API_ENDPOINT"}
+    assert "topsecret" not in result
+
+
+def test_diagnose_invalid_key(tmp_path):
+    instance_name = get_current_test_name()
+    create_file(
+        tmp_path / f"{instance_name}.py",
+        """\
+        from dynaconf import Dynaconf
+        settings = Dynaconf()
+        """,
+    )
+    result = run(
+        ["-i", f"{instance_name}.settings", "diagnose", "-k", "dont_exist"]
+    )
+    assert result == "The requested key was not found: 'dont_exist'\n"

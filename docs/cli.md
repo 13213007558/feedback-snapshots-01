@@ -28,6 +28,7 @@ Options:
   --help               Show this message and exit.
 
 Commands:
+  diagnose  Support-oriented diagnostic view of the loading history.
   get       Returns the raw value for a settings key.
   init      Inits a dynaconf project.
   inspect   Inspect the loading history of the given settings instance.
@@ -195,6 +196,52 @@ Verbosity levels are
 
 
 Debug mode also accepts the `-k key` to filter the output by a specific key.
+
+
+### Dynaconf diagnose (tech preview)
+
+> **NEW** in version 3.3.6
+
+!!! warning
+    This feature is in **tech preview** the usage interface and output format is
+    subject to change.
+
+A support-oriented view of the loading history. It shares the same data and
+content scope as the [`diagnose_settings` utility function](advanced.md#diagnose_settings),
+so a report generated on the CLI is identical to one generated in code.
+
+Public fields expose their final value; fields passed with `--restrict` never
+expose a value — only the fact that they changed is reported, in chronological
+order, with the value replaced by `***redacted***`.
+
+```
+Usage: dynaconf diagnose [OPTIONS]
+
+  Diagnostic view of the loading history safe to share with support.
+
+Options:
+  -k, --key TEXT                  Filters result by key.
+  -e, --env TEXT                  Filters result by environment.
+  -f, --format [yaml|json|json-compact]
+                                  The output format.
+  --new-first                     Invert change sorting to 'newest-first'.
+  -a, --all                       Show dynaconf internal settings?
+  --restrict TEXT                 Key whose value must never be exposed
+                                  (only its changes are shown). Can be passed
+                                  multiple times.
+  --help                          Show this message and exit.
+```
+
+Sample usage:
+
+```bash
+$ dynaconf -i app.settings diagnose --restrict db_password --restrict api.token -f json
+```
+
+The report contains a `header`, a `current` mapping of final values (restricted
+keys redacted), and a `changes` list ordered oldest-first, each entry carrying
+the `sequence`, `key`, `value`, a `restricted` flag and the source metadata
+(`loader`, `identifier`, `env`, `merged`).
 
 
 Sample output in YAML format:
