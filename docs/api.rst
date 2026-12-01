@@ -231,7 +231,7 @@ Huey types
 Huey object
 -----------
 
-.. py:class:: Huey(name='huey', results=True, store_none=False, utc=True, immediate=False, serializer=None, compression=False, use_zlib=False, immediate_use_memory=True, storage_class=None, store_intermediate_errors=True, **storage_kwargs)
+.. py:class:: Huey(name='huey', results=True, store_none=False, utc=True, immediate=False, serializer=None, compression=False, use_zlib=False, immediate_use_memory=True, storage_class=None, store_intermediate_errors=True, status_notifications=False, **storage_kwargs)
 
     :param str name: the name of the task queue, e.g. your application's name.
     :param bool results: whether to store task results.
@@ -243,6 +243,9 @@ Huey object
         lock rejection with a retry pending is not a failure and is never
         stored. Defaults to ``True`` for backwards
         compatibility. See :ref:`store-intermediate-errors`.
+    :param bool status_notifications: emit a ``SIGNAL_STATUS`` notification
+        from the worker after each attempt at executing a task. See
+        :ref:`status-notifications`. Defaults to ``False``.
     :param bool utc: use UTC internally, convert naive datetimes from local
         time to UTC (if local time is other than UTC).
     :param bool immediate: useful for debugging, causes tasks to be executed
@@ -2166,6 +2169,50 @@ Result
     :py:class:`Result` raises :py:class:`TaskException`. A chord callback
     receives it in place of the failed sub-task's return value. Import it
     from ``huey``.
+
+.. py:class:: TaskStatus(task, timestamp)
+
+    Per-attempt status notification emitted by the worker as the extra
+    argument of ``SIGNAL_STATUS``, when the Huey instance is configured with
+    ``status_notifications=True``. Import it from ``huey``. See
+    :ref:`status-notifications`.
+
+    Attributes:
+
+    * ``task_id`` - id of the task the attempt belongs to.
+    * ``attempt`` - 1-based attempt number, carried across retries of the
+      same task id.
+    * ``timestamp`` - timestamp of the attempt.
+    * ``status`` - execution conclusion: ``TaskStatus.SUCCESS`` or
+      ``TaskStatus.ERROR``.
+    * ``error`` - the exception that failed the attempt, or ``None``.
+    * ``result_state`` - ``TaskStatus.RESULT_STORED``,
+      ``TaskStatus.RESULT_NOT_STORED`` or ``TaskStatus.RESULT_ERROR``.
+    * ``successor_state`` - ``TaskStatus.SUCCESSOR_NONE``,
+      ``TaskStatus.SUCCESSOR_ENQUEUED`` or ``TaskStatus.SUCCESSOR_ERROR``.
+
+    .. py:attribute:: ok
+
+        ``True`` only when the task executed successfully and nothing went
+        wrong storing the result or enqueueing the successor.
+
+.. py:class:: StatusTracker(huey)
+
+    :param huey: the :py:class:`Huey` instance to track.
+
+    Consumer-side helper that listens for ``SIGNAL_STATUS`` and tracks the
+    most recent :py:class:`TaskStatus` for each task id. Notifications from
+    older attempts that arrive late do not overwrite the latest status.
+    Import it from ``huey``.
+
+    .. py:method:: get(task_id, default=None)
+
+        Return the latest :py:class:`TaskStatus` recorded for the given task
+        id, or ``default`` if none has been received.
+
+    .. py:method:: close()
+
+        Unregister the tracker's signal handler.
 
 Consumer
 --------

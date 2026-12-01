@@ -40,6 +40,7 @@ from huey.storage import SqliteStorage
 from huey.utils import ChordConfig
 from huey.utils import Error
 from huey.utils import SKIPPED
+from huey.utils import TaskStatus
 from huey.utils import noop_context
 from huey.utils import normalize_expire_time
 from huey.utils import normalize_time
@@ -63,6 +64,12 @@ class Huey(object):
         any ``on_error`` handler. When ``False``, the error is withheld until
         the task's retries are exhausted. Defaults to ``True`` for backwards
         compatibility.
+    :param bool status_notifications: emit a ``SIGNAL_STATUS`` notification
+        from the worker after each attempt at executing a task. The
+        notification (a :py:class:`TaskStatus`) allows the execution
+        conclusion, the readability of the result, and whether the successor
+        task was actually enqueued to be verified independently for each
+        attempt. Defaults to ``False``.
     :param bool utc: use UTC internally by converting from local time.
     :param bool immediate: useful for debugging; causes tasks to be executed
         synchronously in the application.
@@ -95,12 +102,14 @@ class Huey(object):
     def __init__(self, name='huey', results=True, store_none=False, utc=True,
                  immediate=False, serializer=None, compression=False,
                  use_zlib=False, immediate_use_memory=True, storage_class=None,
-                 store_intermediate_errors=True, **storage_kwargs):
+                 store_intermediate_errors=True, status_notifications=False,
+                 **storage_kwargs):
 
         self.name = name
         self.results = results
         self.store_none = store_none
         self.store_intermediate_errors = store_intermediate_errors
+        self.status_notifications = status_notifications
         self.utc = utc
         self._immediate = immediate
         self.immediate_use_memory = immediate_use_memory
@@ -442,6 +451,9 @@ class Huey(object):
         exception = None
         retry_eta = None
         task_value = None
+        task.attempts += 1
+        status = TaskStatus(task, timestamp) if self.status_notifications \
+                else None
 
         if task.timeout:
             task._deadline = start + task.timeout
@@ -508,18 +520,50 @@ class Huey(object):
         if not isinstance(task, PeriodicTask):
             self.delete(task.revoke_id)
 
+        if status is not None:
+            status.status = (TaskStatus.ERROR if exception is not None
+                             else TaskStatus.SUCCESS)
+            status.error = exception
+
         store = self.results and not isinstance(task, PeriodicTask)
         if exception is None:
             if store and (task_value is not None or self.store_none):
-                self.put_result(task.id, task_value)
+                try:
+                    self.put_result(task.id, task_value)
+                except Exception as exc:
+                    logger.exception('Error storing result for task %s.',
+                                     task.id)
+                    exception = exc
+                    self._emit(S.SIGNAL_ERROR, task, exc)
+                    if status is not None:
+                        status.result_state = TaskStatus.RESULT_ERROR
+                else:
+                    if status is not None:
+                        status.result_state = TaskStatus.RESULT_STORED
+            elif status is not None:
+                status.result_state = TaskStatus.RESULT_NOT_STORED
+
+        if exception is None:
             self._run_post_execute(task, task_value, exception)
             self._emit(S.SIGNAL_COMPLETE, task)
             if task.on_complete:
                 task.on_complete.extend_data(task_value)
-                self.enqueue(task.on_complete)
-            if task.chord_config is not None:
+                try:
+                    self.enqueue(task.on_complete)
+                except Exception as exc:
+                    logger.exception('Error enqueueing on_complete task for '
+                                     '%s.', task.id)
+                    exception = exc
+                    self._emit(S.SIGNAL_ERROR, task, exc)
+                    if status is not None:
+                        status.successor_state = TaskStatus.SUCCESSOR_ERROR
+                else:
+                    if status is not None:
+                        status.successor_state = TaskStatus.SUCCESSOR_ENQUEUED
+            if exception is None and task.chord_config is not None:
                 self._check_chord(task.chord_config, task_value)
-        else:
+
+        if exception is not None:
             final = not task.retries
             surface = final or (self.store_intermediate_errors and
                                 not isinstance(exception, RETRYING_EXCEPTIONS))
@@ -527,7 +571,11 @@ class Huey(object):
                 error = Error(self.build_error_result(task, exception))
                 next_task = task if store else None
                 while next_task is not None:
-                    self.put_result(next_task.id, error)
+                    try:
+                        self.put_result(next_task.id, error)
+                    except Exception:
+                        logger.exception('Error storing error result for task '
+                                         '%s.', next_task.id)
                     next_task = next_task.on_complete if final else None
             self._run_post_execute(task, task_value, exception)
             if surface and task.on_error:
@@ -540,6 +588,10 @@ class Huey(object):
             else:
                 self._emit(S.SIGNAL_RETRYING, task)
                 self._requeue_task(task, self._get_timestamp(), retry_eta)
+
+        if status is not None:
+            status.error = exception
+            self._emit(S.SIGNAL_STATUS, task, status)
 
         return task_value
 
@@ -803,7 +855,8 @@ class Task(object):
     def __init__(self, args=None, kwargs=None, id=None, eta=None, retries=None,
                  retry_delay=None, priority=None, expires=None,
                  on_complete=None, on_error=None, expires_resolved=None,
-                 timeout=None, chord_config=None, retry_backoff=None):
+                 timeout=None, chord_config=None, retry_backoff=None,
+                 attempts=None):
         self.name = type(self).__name__
         self.args = () if args is None else args
         self.kwargs = {} if kwargs is None else kwargs
@@ -821,6 +874,7 @@ class Task(object):
         self.expires_resolved = expires_resolved
         self.timeout = timeout if timeout is not None else self.default_timeout
         self.chord_config = chord_config
+        self.attempts = attempts if attempts is not None else 0
         self._deadline = None
 
         self.on_complete = on_complete

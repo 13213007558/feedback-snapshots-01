@@ -3,6 +3,16 @@ Changelog
 
 ## Master
 
+* Add optional per-attempt task status notifications. Huey instances created
+  with `status_notifications=True` emit a `SIGNAL_STATUS` signal from the
+  worker after every attempt, carrying a `TaskStatus` that lets consumers
+  independently verify the execution conclusion, the readability of the
+  result, and whether the `on_complete` successor was actually enqueued.
+  Failures while storing a result or enqueueing a successor are now treated
+  as attempt failures and follow the normal retry path instead of being
+  lost. A `StatusTracker` helper tracks the latest status per task id and
+  ignores late notifications from older attempts.
+
 [View commits](https://github.com/coleifer/huey/compare/3.5.4...master)
 
 ## 3.5.4

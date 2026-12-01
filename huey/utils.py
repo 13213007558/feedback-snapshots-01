@@ -12,6 +12,8 @@ try:
 except ImportError:
     fcntl = None
 
+from huey.signals import SIGNAL_STATUS
+
 
 if sys.version_info < (3, 12):
     utcnow = datetime.datetime.utcnow
@@ -23,6 +25,84 @@ else:
 
 
 Error = namedtuple('Error', ('metadata',))
+
+
+class TaskStatus(object):
+    """
+    Per-attempt status notification emitted by the worker when the Huey
+    instance is configured with ``status_notifications=True``.
+
+    The notification allows consumers to independently verify, for a single
+    attempt at executing a task:
+
+    * ``status`` - the execution conclusion (``success`` or ``error``).
+    * ``result_state`` - whether the result is readable (``stored``), was
+      intentionally not stored (``not-stored``), or could not be saved
+      (``error``).
+    * ``successor_state`` - whether the ``on_complete`` successor was actually
+      enqueued (``enqueued``), does not exist or was never reached (``none``),
+      or could not be enqueued (``error``).
+
+    The notification is emitted in the worker process itself; the message
+    body never passes through the queue or result-store.
+    """
+    SUCCESS = 'success'
+    ERROR = 'error'
+
+    RESULT_STORED = 'stored'
+    RESULT_NOT_STORED = 'not-stored'
+    RESULT_ERROR = 'error'
+
+    SUCCESSOR_NONE = 'none'
+    SUCCESSOR_ENQUEUED = 'enqueued'
+    SUCCESSOR_ERROR = 'error'
+
+    def __init__(self, task, timestamp):
+        self.task_id = task.id
+        self.attempt = task.attempts
+        self.timestamp = timestamp
+        self.status = None
+        self.error = None
+        self.result_state = self.RESULT_NOT_STORED
+        self.successor_state = self.SUCCESSOR_NONE
+
+    @property
+    def ok(self):
+        return (self.status == self.SUCCESS and
+                self.result_state != self.RESULT_ERROR and
+                self.successor_state != self.SUCCESSOR_ERROR)
+
+    def __repr__(self):
+        return ('<TaskStatus: %s attempt=%s status=%s result=%s '
+                'successor=%s>' % (self.task_id, self.attempt, self.status,
+                                   self.result_state, self.successor_state))
+
+
+class StatusTracker(object):
+    """
+    Consumer-side helper that tracks the most recent :py:class:`TaskStatus`
+    for each task id. Notifications belonging to older attempts that arrive
+    late (e.g. emitted by another worker) will not overwrite the latest
+    status recorded for the task.
+    """
+    def __init__(self, huey):
+        self.huey = huey
+        self._statuses = {}
+        huey.signal(SIGNAL_STATUS)(self.handle_status)
+
+    def handle_status(self, signal, task, status):
+        current = self._statuses.get(status.task_id)
+        if current is None or status.attempt > current.attempt:
+            self._statuses[status.task_id] = status
+
+    def get(self, task_id, default=None):
+        return self._statuses.get(task_id, default)
+
+    def __contains__(self, task_id):
+        return task_id in self._statuses
+
+    def close(self):
+        self.huey.disconnect_signal(self.handle_status, SIGNAL_STATUS)
 
 
 class _Skipped(object):

@@ -68,6 +68,13 @@ handler beyond the standard ``(signal, task)`` pair.
      - Consumer was shut down while the task was still executing (e.g., via
        ``SIGTERM``).
      - None
+   * - ``SIGNAL_STATUS``
+     - Emitted by the worker after each attempt at executing a task, but only
+       when the Huey instance is configured with
+       ``status_notifications=True``. See :ref:`status-notifications`.
+     - ``status``: a :py:class:`huey.utils.TaskStatus` describing the
+       execution conclusion, the readability of the result, and whether the
+       successor task was actually enqueued.
 
 Signal Ordering
 ---------------
@@ -128,6 +135,64 @@ When a chord is enqueued, each sub-task emits its own ``SIGNAL_ENQUEUED``.
 As sub-tasks complete, they emit ``SIGNAL_COMPLETE`` (or ``SIGNAL_ERROR``).
 When the last sub-task finishes, the callback is enqueued
 (``SIGNAL_ENQUEUED``), then executed (``SIGNAL_EXECUTING``, etc.).
+
+.. _status-notifications:
+
+Task status notifications
+-------------------------
+
+``SIGNAL_COMPLETE`` alone is not always enough to decide whether it is safe
+to notify a downstream service:
+
+* Tasks running on a Huey instance with ``results=False`` complete normally
+  but intentionally store no result.
+* A task may finish executing, yet fail afterwards when its result is being
+  stored or when its ``on_complete`` successor is being enqueued.
+
+To make these situations distinguishable, configure the Huey instance with
+``status_notifications=True``. The worker will then emit a ``SIGNAL_STATUS``
+notification after **every attempt** at executing a task. The notification
+is delivered in-process to signal handlers -- the message body never passes
+through the queue or the result-store.
+
+The handler receives a :py:class:`huey.utils.TaskStatus` which allows three
+facts about the same attempt to be verified independently:
+
+* ``status`` - the execution conclusion: ``success`` or ``error``.
+* ``result_state`` - ``stored`` (result is readable), ``not-stored``
+  (results disabled, periodic task, or ``None`` with ``store_none=False``),
+  or ``error`` (saving the result failed).
+* ``successor_state`` - ``enqueued`` (the ``on_complete`` successor is really
+  on the queue), ``none`` (no successor, or it was never reached), or
+  ``error`` (enqueueing the successor failed).
+
+Additionally, ``task_id`` and ``attempt`` (1-based, carried across retries of
+the same task id) identify the attempt, ``error`` holds the exception that
+failed the attempt (if any), and the ``ok`` property is true only when the
+task succeeded and nothing went wrong storing the result or enqueueing the
+successor.
+
+Failures while storing the result or enqueueing the successor are treated as
+attempt failures: ``SIGNAL_ERROR`` is emitted and the task follows the normal
+retry path, so the same task id can be retried instead of being lost.
+
+Because notifications for the same task id may arrive out of order when
+multiple workers are involved, :py:class:`huey.utils.StatusTracker` is
+provided as a consumer-side helper. It keeps the latest status per task id
+and ignores late notifications from older attempts:
+
+.. code-block:: python
+
+    from huey import MemoryHuey, StatusTracker
+    from huey.signals import SIGNAL_STATUS
+
+    huey = MemoryHuey('my-app', status_notifications=True)
+    tracker = StatusTracker(huey)
+
+    # ... run consumer, then for a given task id:
+    status = tracker.get(task_id)
+    if status is not None and status.ok:
+        notify_downstream_service(task_id)
 
 Registering Signal Handlers
 ----------------------------

@@ -1510,6 +1510,9 @@ Huey emits the following signals:
 * ``SIGNAL_RATE_LIMITED`` - task was rate-limited.
 * ``SIGNAL_INTERRUPTED`` - consumer was shut down while the task was still
   executing.
+* ``SIGNAL_STATUS`` - per-attempt status notification, emitted by the worker
+  only when the Huey instance is configured with
+  ``status_notifications=True``. See :ref:`status-notifications`.
 
 All signals are available in the ``huey.signals`` module. See the
 :ref:`signals` document and the :py:meth:`Huey.signal` API documentation.
