@@ -1,6 +1,20 @@
 Cerberus Changelog
 ==================
 
+Unreleased
+----------
+
+New
+~~~
+
+- Optional field provenance tracking for normalization: passing
+  ``provenance=True`` to ``Validator.normalized``, ``Validator.validate`` or
+  the constructor records the source path, action and origin category
+  (provided, renamed, default) of each normalized field, including failed
+  coercion attempts, via ``Validator.provenance`` and
+  ``Validator.provenance_for``. Records contain no document values.
+
+
 Version 1.3.8
 -------------
 

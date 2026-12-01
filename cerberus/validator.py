@@ -47,6 +47,65 @@ class DocumentError(Exception):
     pass
 
 
+class ProvenanceRecord(object):
+    """
+    A single entry of a normalized document's field provenance.
+
+    A record never holds a value from the document, it only references paths
+    and categorizes what happened, so it is safe to use as audit material.
+    The actual values remain visible in the normalized document itself.
+
+    :ivar path: The path of the field within the normalized document.
+    :type path: :class:`tuple`
+    :ivar source_path: The path of the corresponding field in the input
+                       document, or :obj:`None` if the field had no
+                       counterpart there (e.g. a default for a missing field).
+    :type source_path: :class:`tuple` or :obj:`None`
+    :ivar action: The normalization action that was performed. One of the
+                  strings in :attr:`Validator.provenance_actions`.
+    :type action: :class:`str`
+    :ivar origin: The category of the field's source. One of the strings in
+                  :attr:`Validator.provenance_origins`.
+    :type origin: :class:`str`
+    :ivar status: Whether the action actually changed the document
+                  (``'applied'``) or was merely attempted and failed
+                  (``'attempted'``).
+    :type status: :class:`str`
+    """
+
+    __slots__ = ('path', 'source_path', 'action', 'origin', 'status')
+
+    def __init__(self, path, source_path, action, origin, status):
+        self.path = path
+        self.source_path = source_path
+        self.action = action
+        self.origin = origin
+        self.status = status
+
+    def __iter__(self):
+        return iter(
+            (self.path, self.source_path, self.action, self.origin, self.status)
+        )
+
+    def __eq__(self, other):
+        if isinstance(other, ProvenanceRecord):
+            return tuple(self) == tuple(other)
+        if isinstance(other, tuple):
+            return tuple(self) == other
+        return NotImplemented
+
+    def __hash__(self):
+        return hash(tuple(self))
+
+    def __repr__(self):
+        return (
+            'ProvenanceRecord(path={0!r}, source_path={1!r}, action={2!r}, '
+            'origin={3!r}, status={4!r})'.format(
+                self.path, self.source_path, self.action, self.origin, self.status
+            )
+        )
+
+
 class _SchemaRuleTypeError(Exception):
     """
     Raised when a schema (list) validation encounters a mapping.
@@ -139,6 +198,53 @@ class BareValidator(object):
     particular ``Validator`` class.
     """
 
+    provenance_origins = ('provided', 'renamed', 'default')
+    """
+    The categories that describe where a normalized field's value comes from:
+
+    - ``'provided'``: the value was provided by the client under the same path.
+    - ``'renamed'``: the value was provided by the client under another path
+      and carried over by a renaming.
+    - ``'default'``: the value was supplied by the system via a ``default`` or
+      ``default_setter`` rule.
+    Type: :class:`tuple`
+    """
+
+    provenance_actions = (
+        'none',
+        'rename',
+        'default',
+        'default_setter',
+        'coerce',
+    )
+    """
+    The normalization actions that can be recorded in a
+    :class:`ProvenanceRecord`. ``'none'`` marks a field that passed through
+    normalization untouched.
+    Type: :class:`tuple`
+    """
+
+    provenance_statuses = ('applied', 'attempted')
+    """
+    The possible outcomes of a recorded action: ``'applied'`` actions are
+    reflected in the normalized document, ``'attempted'`` actions failed and
+    left the document unchanged.
+    Type: :class:`tuple`
+    """
+
+    PROVENANCE_PROVIDED = 'provided'
+    PROVENANCE_RENAMED = 'renamed'
+    PROVENANCE_DEFAULT = 'default'
+
+    PROVENANCE_NONE = 'none'
+    PROVENANCE_RENAME = 'rename'
+    PROVENANCE_DEFAULT_ACTION = 'default'
+    PROVENANCE_DEFAULT_SETTER = 'default_setter'
+    PROVENANCE_COERCE = 'coerce'
+
+    PROVENANCE_APPLIED = 'applied'
+    PROVENANCE_ATTEMPTED = 'attempted'
+
     def __init__(self, *args, **kwargs):
         """
         The arguments will be treated as with this signature:
@@ -146,7 +252,8 @@ class BareValidator(object):
         __init__(self, schema=None, ignore_none_values=False,
                  allow_unknown=False, require_all=False,
                  purge_unknown=False, purge_readonly=False,
-                 error_handler=errors.BasicErrorHandler)
+                 error_handler=errors.BasicErrorHandler,
+                 provenance=False)
         """
 
         self.document = None
@@ -174,6 +281,11 @@ class BareValidator(object):
         """ The path within the schema to the current sub-schema.
             Type: :class:`tuple` """
         self.update = False
+        self._provenance = []
+        """ Chronological list of :class:`ProvenanceRecord` instances of the
+            last document processing. Only populated when provenance tracking
+            is enabled.
+            Type: :class:`list` """
         self.error_handler = self.__init_error_handler(kwargs)
         """ The error handler used to format :attr:`~cerberus.Validator.errors`
             and process submitted errors with
@@ -532,6 +644,54 @@ class BareValidator(object):
         self._config['purge_readonly'] = value
 
     @property
+    def provenance(self):
+        """
+        The provenance records collected during the last document processing,
+        in chronological order. Empty unless provenance tracking was enabled
+        via the ``provenance`` keyword-argument of
+        :meth:`~cerberus.Validator.normalized`,
+        :meth:`~cerberus.Validator.validate` or the constructor.
+
+        Records contain only paths, action names and source categories, never
+        document values.
+        Type: :class:`list` of :class:`ProvenanceRecord`
+        """
+        return self._provenance
+
+    def _record_provenance(self, path, source_path, action, origin, status):
+        if not self._config.get('provenance'):
+            return
+        self._provenance.append(
+            ProvenanceRecord(
+                self.document_path + tuple(path),
+                None if source_path is None else tuple(source_path),
+                action,
+                origin,
+                status,
+            )
+        )
+
+    def _merge_child_provenance(self, validator):
+        if self._config.get('provenance') and validator._provenance:
+            self._provenance.extend(validator._provenance)
+
+    def provenance_for(self, path):
+        """
+        Returns the provenance records that relate to a field of the
+        normalized document.
+
+        :param path: The path within the normalized document, given as a
+                     :class:`tuple` or a single field name.
+        :return: A list of :class:`ProvenanceRecord` instances in
+                 chronological order. The last applied record describes the
+                 origin of the value that actually remains in the document.
+        :rtype: :class:`list`
+        """
+        if not isinstance(path, tuple):
+            path = (path,)
+        return [record for record in self._provenance if record.path == path]
+
+    @property
     def root_allow_unknown(self):
         """
         The :attr:`~cerberus.Validator.allow_unknown` attribute of the first level
@@ -629,6 +789,8 @@ class BareValidator(object):
         self.recent_error = None
         self.document_error_tree = errors.DocumentErrorTree()
         self.schema_error_tree = errors.SchemaErrorTree()
+        if not self.is_child:
+            self._provenance = []
         self.document = copy(document)
         if not self.is_child:
             self._is_normalized = False
@@ -663,7 +825,9 @@ class BareValidator(object):
 
     # # Normalizing
 
-    def normalized(self, document, schema=None, always_return_document=False):
+    def normalized(
+        self, document, schema=None, always_return_document=False, provenance=None
+    ):
         """
         Returns the document normalized according to the specified rules of a schema.
 
@@ -676,9 +840,17 @@ class BareValidator(object):
         :param always_return_document: Return the document, even if an error
                                        occurred. Defaults to: ``False``.
         :type always_return_document: :class:`bool`
+        :param provenance: If ``True``, records the provenance of each
+                           normalized field (renamings, defaults, coercions)
+                           and exposes it via the :attr:`provenance`
+                           property. Defaults to :obj:`None`, which keeps the
+                           setting given at instantiation.
+        :type provenance: :class:`bool` or :obj:`None`
         :return: A normalized copy of the provided mapping or :obj:`None` if an
                  error occurred during normalization.
         """
+        if provenance is not None:
+            self._config['provenance'] = provenance
         self.__init_processing(document, schema)
         self.__normalize_mapping(self.document, self.schema)
         self.error_handler.end(self)
@@ -694,6 +866,8 @@ class BareValidator(object):
         for field in schema:
             schema[field] = self._resolve_rules_set(schema[field])
 
+        self._field_sources = {}
+        self._field_origins = {}
         self.__normalize_rename_fields(mapping, schema)
         if self.purge_unknown and not self.allow_unknown:
             self._normalize_purge_unknown(mapping, schema)
@@ -703,11 +877,27 @@ class BareValidator(object):
         # a field's schema definition might contain both `readonly` and
         # `default`.
         self.__validate_readonly_fields(mapping, schema)
+        self.__record_provided_fields(mapping)
         self.__normalize_default_fields(mapping, schema)
         self._normalize_coerce(mapping, schema)
         self.__normalize_containers(mapping, schema)
         self._is_normalized = True
         return mapping
+
+    def __record_provided_fields(self, mapping):
+        for field in mapping:
+            if field in self._field_sources:
+                continue
+            source_path = self.document_path + (field,)
+            self._field_sources[field] = source_path
+            self._field_origins[field] = self.PROVENANCE_PROVIDED
+            self._record_provenance(
+                (field,),
+                source_path,
+                self.PROVENANCE_NONE,
+                self.PROVENANCE_PROVIDED,
+                self.PROVENANCE_APPLIED,
+            )
 
     def _normalize_coerce(self, mapping, schema):
         """
@@ -742,14 +932,23 @@ class BareValidator(object):
                     error,
                 )
 
-    def __normalize_coerce(self, processor, field, value, nullable, error):
+    def __normalize_coerce(
+        self, processor, field, value, nullable, error, _skip_provenance=False
+    ):
         if isinstance(processor, _str_type):
             processor = self.__get_rule_handler('normalize_coerce', processor)
 
         elif isinstance(processor, Iterable):
             result = value
             for p in processor:
-                result = self.__normalize_coerce(p, field, result, nullable, error)
+                result = self.__normalize_coerce(
+                    p,
+                    field,
+                    result,
+                    nullable,
+                    error,
+                    _skip_provenance=_skip_provenance,
+                )
                 if (
                     errors.COERCION_FAILED
                     in self.document_error_tree.fetch_errors_from(
@@ -760,11 +959,35 @@ class BareValidator(object):
             return result
 
         try:
-            return processor(value)
+            result = processor(value)
         except Exception as e:
             if not (nullable and value is None):
                 self._error(field, error, str(e))
+                if not _skip_provenance:
+                    self._record_provenance(
+                        (field,),
+                        self._current_source_path(field),
+                        self.PROVENANCE_COERCE,
+                        self._current_origin(field),
+                        self.PROVENANCE_ATTEMPTED,
+                    )
             return value
+        else:
+            if not _skip_provenance:
+                self._record_provenance(
+                    (field,),
+                    self._current_source_path(field),
+                    self.PROVENANCE_COERCE,
+                    self._current_origin(field),
+                    self.PROVENANCE_APPLIED,
+                )
+            return result
+
+    def _current_source_path(self, field):
+        return self._field_sources.get(field, self.document_path + (field,))
+
+    def _current_origin(self, field):
+        return self._field_origins.get(field, self.PROVENANCE_DEFAULT)
 
     def __normalize_containers(self, mapping, schema):
         for field in mapping:
@@ -804,6 +1027,7 @@ class BareValidator(object):
             document_crumb=field, schema_crumb=(field, 'keysrules'), schema=schema
         )
         result = validator.normalized(document, always_return_document=True)
+        self._merge_child_provenance(validator)
         if validator._errors:
             self._drop_nodes_from_errorpaths(validator._errors, [], [2, 4])
             self._error(validator._errors)
@@ -831,6 +1055,7 @@ class BareValidator(object):
         mapping[field] = validator.normalized(
             mapping[field], always_return_document=True
         )
+        self._merge_child_provenance(validator)
         if validator._errors:
             self._drop_nodes_from_errorpaths(validator._errors, [], [2])
             self._error(validator._errors)
@@ -849,6 +1074,7 @@ class BareValidator(object):
         )  # noqa: E501
         value_type = type(mapping[field])
         result_value = validator.normalized(mapping[field], always_return_document=True)
+        self._merge_child_provenance(validator)
         mapping[field] = value_type(result_value)
         if validator._errors:
             self._error(validator._errors)
@@ -863,6 +1089,7 @@ class BareValidator(object):
         )
         value_type = type(mapping[field])
         result = validator.normalized(document, always_return_document=True)
+        self._merge_child_provenance(validator)
         mapping[field] = value_type(result.values())
         if validator._errors:
             self._drop_nodes_from_errorpaths(validator._errors, [], [2])
@@ -879,6 +1106,7 @@ class BareValidator(object):
         )
         value_type = type(mapping[field])
         result = validator.normalized(document, always_return_document=True)
+        self._merge_child_provenance(validator)
         mapping[field] = value_type(result.values())
         if validator._errors:
             self._drop_nodes_from_errorpaths(validator._errors, [], [2])
@@ -914,8 +1142,19 @@ class BareValidator(object):
     def _normalize_rename(self, mapping, schema, field):
         """{'type': 'hashable'}"""
         if 'rename' in schema[field]:
-            mapping[schema[field]['rename']] = mapping[field]
+            new_name = schema[field]['rename']
+            source_path = self.document_path + (field,)
+            mapping[new_name] = mapping[field]
             del mapping[field]
+            self._field_sources[new_name] = source_path
+            self._field_origins[new_name] = self.PROVENANCE_RENAMED
+            self._record_provenance(
+                (new_name,),
+                source_path,
+                self.PROVENANCE_RENAME,
+                self.PROVENANCE_RENAMED,
+                self.PROVENANCE_APPLIED,
+            )
 
     def _normalize_rename_handler(self, mapping, schema, field):
         """
@@ -929,12 +1168,39 @@ class BareValidator(object):
         """
         if 'rename_handler' not in schema[field]:
             return
+        source_path = self.document_path + (field,)
         new_name = self.__normalize_coerce(
-            schema[field]['rename_handler'], field, field, False, errors.RENAMING_FAILED
+            schema[field]['rename_handler'],
+            field,
+            field,
+            False,
+            errors.RENAMING_FAILED,
+            _skip_provenance=True,
         )
         if new_name != field:
             mapping[new_name] = mapping[field]
             del mapping[field]
+            self._field_sources[new_name] = source_path
+            self._field_origins[new_name] = self.PROVENANCE_RENAMED
+            self._record_provenance(
+                (new_name,),
+                source_path,
+                self.PROVENANCE_RENAME,
+                self.PROVENANCE_RENAMED,
+                self.PROVENANCE_APPLIED,
+            )
+        elif errors.RENAMING_FAILED in self.document_error_tree.fetch_errors_from(
+            source_path
+        ):
+            self._field_sources[field] = source_path
+            self._field_origins[field] = self.PROVENANCE_RENAMED
+            self._record_provenance(
+                (field,),
+                source_path,
+                self.PROVENANCE_RENAME,
+                self.PROVENANCE_RENAMED,
+                self.PROVENANCE_ATTEMPTED,
+            )
 
     def __validate_readonly_fields(self, mapping, schema):
         for field in (
@@ -974,6 +1240,13 @@ class BareValidator(object):
                 fields_with_default_setter.append(field)
             except Exception as e:
                 self._error(field, errors.SETTING_DEFAULT_FAILED, str(e))
+                self._record_provenance(
+                    (field,),
+                    self._default_source_path(mapping, field),
+                    self.PROVENANCE_DEFAULT_SETTER,
+                    self.PROVENANCE_DEFAULT,
+                    self.PROVENANCE_ATTEMPTED,
+                )
 
             fields_processing_state = hash(tuple(fields_with_default_setter))
             if fields_processing_state in known_fields_states:
@@ -983,13 +1256,35 @@ class BareValidator(object):
                         errors.SETTING_DEFAULT_FAILED,
                         'Circular dependencies of default setters.',
                     )
+                    self._record_provenance(
+                        (field,),
+                        self._default_source_path(mapping, field),
+                        self.PROVENANCE_DEFAULT_SETTER,
+                        self.PROVENANCE_DEFAULT,
+                        self.PROVENANCE_ATTEMPTED,
+                    )
                 break
             else:
                 known_fields_states.add(fields_processing_state)
 
+    def _default_source_path(self, mapping, field):
+        if field in mapping and mapping[field] is None:
+            return self.document_path + (field,)
+        return None
+
     def _normalize_default(self, mapping, schema, field):
         """{'nullable': True}"""
+        source_path = self._default_source_path(mapping, field)
         mapping[field] = schema[field]['default']
+        self._field_sources[field] = source_path
+        self._field_origins[field] = self.PROVENANCE_DEFAULT
+        self._record_provenance(
+            (field,),
+            source_path,
+            self.PROVENANCE_DEFAULT_ACTION,
+            self.PROVENANCE_DEFAULT,
+            self.PROVENANCE_APPLIED,
+        )
 
     def _normalize_default_setter(self, mapping, schema, field):
         """
@@ -1002,11 +1297,23 @@ class BareValidator(object):
             setter = schema[field]['default_setter']
             if isinstance(setter, _str_type):
                 setter = self.__get_rule_handler('normalize_default_setter', setter)
+            source_path = self._default_source_path(mapping, field)
             mapping[field] = setter(mapping)
+            self._field_sources[field] = source_path
+            self._field_origins[field] = self.PROVENANCE_DEFAULT
+            self._record_provenance(
+                (field,),
+                source_path,
+                self.PROVENANCE_DEFAULT_SETTER,
+                self.PROVENANCE_DEFAULT,
+                self.PROVENANCE_APPLIED,
+            )
 
     # # Validating
 
-    def validate(self, document, schema=None, update=False, normalize=True):
+    def validate(
+        self, document, schema=None, update=False, normalize=True, provenance=None
+    ):
         """
         Normalizes and validates a mapping against a validation-schema of defined rules.
 
@@ -1020,6 +1327,12 @@ class BareValidator(object):
         :type update: :class:`bool`
         :param normalize: If ``True``, normalize the document before validation.
         :type normalize: :class:`bool`
+        :param provenance: If ``True``, records the provenance of each
+                           normalized field (renamings, defaults, coercions)
+                           and exposes it via the :attr:`provenance`
+                           property. Defaults to :obj:`None`, which keeps the
+                           setting given at instantiation.
+        :type provenance: :class:`bool` or :obj:`None`
 
         :return: ``True`` if validation succeeds, otherwise ``False``. Check
                  the :func:`errors` property for a list of processing errors.
@@ -1028,6 +1341,8 @@ class BareValidator(object):
         self.update = update
         self._unrequired_by_excludes = set()
 
+        if provenance is not None:
+            self._config['provenance'] = provenance
         self.__init_processing(document, schema)
         if normalize:
             self.__normalize_mapping(self.document, self.schema)

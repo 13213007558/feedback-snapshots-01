@@ -137,3 +137,66 @@ is processed through that chain of coercers.
    {'flag': True}
 
 .. versionadded:: 0.9
+
+.. _field-provenance:
+
+Field Provenance
+----------------
+To preview how a document will be normalized before an import, or to answer
+where a final field's value came from, provenance tracking can be enabled with
+the ``provenance`` keyword-argument of
+:meth:`~cerberus.Validator.normalized` (or :meth:`~cerberus.Validator.validate`,
+or at instantiation). It is opt-in and leaves the normalization result
+untouched; the normalized document still contains all visible values.
+
+The records are available as :class:`~cerberus.ProvenanceRecord` instances via
+the :attr:`~cerberus.Validator.provenance` property, in chronological order.
+Each record holds a normalized document ``path``, the corresponding
+``source_path`` in the input document (``None`` when the field was missing),
+an ``action``, an ``origin`` category (``provided``, ``renamed`` or
+``default``) and a ``status`` (``applied`` or ``attempted``). Records never
+contain values, so they are safe to hand out as audit material.
+
+.. doctest::
+
+   >>> schema = {'old_name': {'rename': 'new_name'},
+   ...           'new_name': {'coerce': str.upper},
+   ...           'kind': {'default': 'purchase'}}
+   >>> v = Validator(schema)
+   >>> v.normalized({'old_name': 'name', 'kind': None}, provenance=True)
+   {'kind': 'purchase', 'new_name': 'NAME'}
+   >>> for record in v.provenance:
+   ...     print(record)
+   ProvenanceRecord(path=('new_name',), source_path=('old_name',), action='rename', origin='renamed', status='applied')
+   ProvenanceRecord(path=('kind',), source_path=('kind',), action='none', origin='provided', status='applied')
+   ProvenanceRecord(path=('kind',), source_path=('kind',), action='default', origin='default', status='applied')
+   ProvenanceRecord(path=('new_name',), source_path=('old_name',), action='coerce', origin='renamed', status='applied')
+
+Use :meth:`~cerberus.Validator.provenance_for` to look up all operations for
+one final path. A default that fills a truly missing field has ``None`` as its
+``source_path``, while an explicitly provided empty value that is replaced
+keeps its input path.
+
+.. doctest::
+
+   >>> v.normalized({}, provenance=True)
+   {'kind': 'purchase'}
+   >>> v.provenance_for('kind')
+   [ProvenanceRecord(path=('kind',), source_path=None, action='default', origin='default', status='applied')]
+
+When a coercion fails, the original value remains in the document. The failed
+operation is still recorded, but with an ``attempted`` status, so the value
+that is actually retained can be told apart from an action that was merely
+tried.
+
+.. doctest::
+
+   >>> v = Validator({'amount': {'coerce': int}})
+   >>> v.normalized({'amount': 'not_a_number'}, always_return_document=True, provenance=True)
+   {'amount': 'not_a_number'}
+   >>> v.provenance_for('amount')  # doctest: +NORMALIZE_WHITESPACE
+   [ProvenanceRecord(path=('amount',), source_path=('amount',), action='none', origin='provided', status='applied'),
+    ProvenanceRecord(path=('amount',), source_path=('amount',), action='coerce', origin='provided', status='attempted')]
+
+Paths of fields inside mappings and sequences include the container crumbs and
+list indices, so every final path can be traced back to its input path.

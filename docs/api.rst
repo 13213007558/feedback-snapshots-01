@@ -9,11 +9,17 @@ Validator Class
             document_path, _drop_remaining_rules, _error, error_handler,
             _errors, errors, _get_child_validator, ignore_none_values,
             is_child, _lookup_field, mandatory_validations, normalized,
-            priority_validations, purge_unknown, recent_error,
+            priority_validations, provenance, provenance_actions,
+            provenance_for, provenance_origins, provenance_statuses,
+            purge_unknown, purge_readonly, recent_error,
             require_all, _remaining_rules, root_allow_unknown, root_document,
             root_require_all, root_schema, rules_set_registry, schema,
             schema_error_tree, schema_path, schema_registry, types,
             types_mapping, _valid_schemas, validate, validated
+
+
+.. autoclass:: cerberus.ProvenanceRecord
+  :members:
 
 
 Rules Set & Schema Registry
