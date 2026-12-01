@@ -10,6 +10,13 @@ Region
     :members:
     :show-inheritance:
 
+Batch Diagnostics
+=================
+
+.. automodule:: dogpile.cache.provenance
+    :members:
+    :show-inheritance:
+
 Backend API
 =============
 

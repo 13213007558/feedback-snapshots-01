@@ -23,3 +23,15 @@ class PluginNotFound(DogpileCacheException):
     .. versionadded:: 0.6.4
 
     """
+
+
+class MultiKeyCreationError(DogpileCacheException):
+    """Raised when a batch creator returns fewer values than the keys it
+    was asked to generate.
+
+    This indicates a broken creator contract rather than a transient
+    failure; no partial result is written to the backend.
+
+    .. versionadded:: 1.6.0
+
+    """

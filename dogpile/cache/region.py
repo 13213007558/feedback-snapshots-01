@@ -37,6 +37,9 @@ from .api import Serializer
 from .api import ValuePayload
 from .backends import _backend_loader
 from .backends import register_backend  # noqa
+from .provenance import CacheOrigin
+from .provenance import KeyProvenance
+from .provenance import MultiKeyDiagnostics
 from .proxy import ProxyBackend
 from .util import function_key_generator
 from .util import function_multi_key_generator
@@ -1106,10 +1109,11 @@ class CacheRegion:
     def get_or_create_multi(
         self,
         keys: Iterable[KeyType],
-        creator: Callable[[], ValuePayload],
+        creator: Callable[..., ValuePayload],
         expiration_time: float | None = None,
         should_cache_fn: Callable[[ValuePayload], bool] | None = None,
-    ) -> Sequence[ValuePayload]:
+        include_diagnostics: bool = False,
+    ) -> Sequence[ValuePayload] | MultiKeyDiagnostics:
         """Return a sequence of cached values based on a sequence of keys.
 
         The behavior for generation of values based on keys corresponds
@@ -1144,7 +1148,20 @@ class CacheRegion:
          False, indicating if the value should actually be cached or not.  If
          it returns False, the value is still returned, but isn't cached.
 
+        :param include_diagnostics: if True, return a
+         :class:`.MultiKeyDiagnostics` object describing each result
+         position instead of a plain list of values.
+
+         .. versionadded:: 1.6.0
+
         .. versionadded:: 0.5.0
+
+        .. versionchanged:: 1.6.0
+
+            Added the
+            :paramref:`.CacheRegion.get_or_create_multi.include_diagnostics`
+            parameter.  When ``True``, the method returns a
+            :class:`.MultiKeyDiagnostics` object instead of a plain list.
 
         .. seealso::
 
@@ -1153,10 +1170,110 @@ class CacheRegion:
 
             :meth:`.CacheRegion.get_or_create`
 
-        """
+            :meth:`.CacheRegion.get_or_create_multi_with_diagnostics`
 
-        def get_value(key):
-            value = values.get(key, NO_VALUE)
+        """
+        if include_diagnostics:
+            return self._get_or_create_multi_impl(
+                keys,
+                creator,
+                expiration_time,
+                should_cache_fn,
+                raise_on_error=False,
+            )
+        else:
+            diagnostics = self._get_or_create_multi_impl(
+                keys,
+                creator,
+                expiration_time,
+                should_cache_fn,
+                raise_on_error=True,
+            )
+            return list(diagnostics.results)
+
+    def get_or_create_multi_with_diagnostics(
+        self,
+        keys: Iterable[KeyType],
+        creator: Callable[..., ValuePayload],
+        expiration_time: float | None = None,
+        should_cache_fn: Callable[[ValuePayload], bool] | None = None,
+    ) -> MultiKeyDiagnostics:
+        """Return a :class:`.MultiKeyDiagnostics` for a batch request.
+
+        This method behaves like :meth:`.CacheRegion.get_or_create_multi`
+        except that it returns a diagnostics object describing, for every
+        requested position, which real cache read or creator generation
+        supplied that position.  Values that could not be produced
+        because the creator failed are reported with the
+        :data:`.api.NO_VALUE` token and a provenance entry whose
+        ``origin`` is ``"failed"``; the creator exception is available
+        as :attr:`.MultiKeyDiagnostics.creator_error`.
+
+        Requested keys are never collapsed in the result: each position
+        in the input sequence has a corresponding position in the result
+        and in the provenance, even when duplicate keys or keys that
+        mangle to the same physical cache key are present.
+
+        .. versionadded:: 1.6.0
+
+        .. seealso::
+
+            :meth:`.CacheRegion.get_or_create_multi`
+
+        """
+        return self._get_or_create_multi_impl(
+            keys,
+            creator,
+            expiration_time,
+            should_cache_fn,
+            raise_on_error=False,
+        )
+
+    def _get_or_create_multi_impl(
+        self,
+        keys: Iterable[KeyType],
+        creator: Callable[..., ValuePayload],
+        expiration_time: float | None,
+        should_cache_fn: Callable[[ValuePayload], bool] | None,
+        raise_on_error: bool,
+    ) -> MultiKeyDiagnostics:
+        keys_list = list(keys)
+
+        if not keys_list:
+            return MultiKeyDiagnostics([], [], 0, 0, 0, [], [], None)
+
+        if expiration_time is None:
+            expiration_time = self.expiration_time
+
+        if expiration_time == -1:
+            expiration_time = None
+
+        # Different requested keys may mangle to the same physical cache
+        # key.  Work in terms of the unique physical keys only, so that
+        # one backend read and at most one generation are performed for
+        # each physical key, and no mutex is acquired twice.
+        sorted_originals = sorted(set(keys_list))
+
+        orig_to_mangled: dict[KeyType, KeyType] = {}
+        mangled_to_orig: dict[KeyType, KeyType] = {}
+        mangled_keys: list[KeyType] = []
+
+        for orig_key in sorted_originals:
+            if self.key_mangler is not None:
+                mangled_key = self.key_mangler(orig_key)
+            else:
+                mangled_key = orig_key
+            orig_to_mangled[orig_key] = mangled_key
+            if mangled_key not in mangled_to_orig:
+                mangled_to_orig[mangled_key] = orig_key
+
+        # Sort the physical keys for deadlock avoidance and to preserve
+        # the backend access ordering used by earlier versions when the
+        # key mangler is order-preserving.
+        mangled_keys = sorted(mangled_to_orig)
+
+        def get_value(mangled_key, orig_key):
+            value = values.get(mangled_key, NO_VALUE)
 
             if self._is_cache_miss(value, orig_key):
                 # dogpile.core understands a 0 here as
@@ -1178,81 +1295,190 @@ class CacheRegion:
         def gen_value() -> ValuePayload:
             raise NotImplementedError()
 
-        def async_creator(mutexes, key, mutex):
-            mutexes[key] = mutex
-
-        if expiration_time is None:
-            expiration_time = self.expiration_time
-
-        if expiration_time == -1:
-            expiration_time = None
-
-        sorted_unique_keys = sorted(set(keys))
-
-        if self.key_mangler:
-            mangled_keys = [self.key_mangler(k) for k in sorted_unique_keys]
-        else:
-            mangled_keys = sorted_unique_keys
-
-        orig_to_mangled = dict(zip(sorted_unique_keys, mangled_keys))
-
         values = dict(
             zip(mangled_keys, self._get_multi_from_backend(mangled_keys))
         )
+        backend_reads = 1
 
-        mutexes: Mapping[KeyType, Any] = {}
+        mutexes: dict[KeyType, Any] = {}
 
-        for orig_key, mangled_key in orig_to_mangled.items():
+        def async_creator_for(orig_key):
+            def async_creator(mutex):
+                mutexes[orig_key] = mutex
+
+            return async_creator
+
+        for mangled_key in mangled_keys:
+            orig_key = mangled_to_orig[mangled_key]
             with Lock(
                 self._mutex(mangled_key),
                 gen_value,
-                lambda: get_value(mangled_key),
-                expiration_time,
-                async_creator=lambda mutex: async_creator(
-                    mutexes, orig_key, mutex
+                lambda mangled_key=mangled_key, orig_key=orig_key: get_value(
+                    mangled_key, orig_key
                 ),
+                expiration_time,
+                async_creator=async_creator_for(orig_key),
             ):
                 pass
+
+        created_values: dict[KeyType, CachedValue] = {}
+        stored_values: set[KeyType] = set()
+        backend_writes = 0
+        creator_error: BaseException | None = None
+
         try:
             if mutexes:
                 # sort the keys, the idea is to prevent deadlocks.
-                # though haven't been able to simulate one anyway.
                 keys_to_get = sorted(mutexes)
 
-                with self._log_time(keys_to_get):
-                    new_values = creator(*keys_to_get)
+                try:
+                    with self._log_time(keys_to_get):
+                        new_values = list(creator(*keys_to_get))
 
-                values_w_created = {
-                    orig_to_mangled[k]: self._value(v)
-                    for k, v in zip(keys_to_get, new_values)
-                }
-
-                if (
-                    expiration_time is None
-                    and self.region_invalidator.was_soft_invalidated()
-                ):
-                    raise exception.DogpileCacheException(
-                        "Non-None expiration time required "
-                        "for soft invalidation"
-                    )
-
-                if not should_cache_fn:
-                    self._set_multi_cached_value_to_backend(values_w_created)
-
+                    if len(new_values) < len(keys_to_get):
+                        raise exception.MultiKeyCreationError(
+                            "Batch creator returned %d value(s) for %d "
+                            "key(s); all requested values must be "
+                            "returned" % (len(new_values), len(keys_to_get))
+                        )
+                except Exception as err:
+                    creator_error = err
                 else:
-                    self._set_multi_cached_value_to_backend(
-                        {
+                    if (
+                        expiration_time is None
+                        and self.region_invalidator.was_soft_invalidated()
+                    ):
+                        raise exception.DogpileCacheException(
+                            "Non-None expiration time required "
+                            "for soft invalidation"
+                        )
+
+                    values_w_created = {
+                        orig_to_mangled[k]: self._value(v)
+                        for k, v in zip(keys_to_get, new_values)
+                    }
+
+                    if not should_cache_fn:
+                        values_to_cache = values_w_created
+                    else:
+                        values_to_cache = {
                             k: v
                             for k, v in values_w_created.items()
                             if should_cache_fn(v.payload)
                         }
-                    )
 
-                values.update(values_w_created)
-            return [values[orig_to_mangled[k]].payload for k in keys]
+                    self._set_multi_cached_value_to_backend(values_to_cache)
+                    if values_to_cache:
+                        backend_writes = 1
+
+                    created_values = values_w_created
+                    stored_values = set(values_to_cache)
+                    values.update(values_w_created)
+
+            if raise_on_error and creator_error is not None:
+                raise creator_error
+
+            return self._build_multi_diagnostics(
+                keys_list,
+                orig_to_mangled,
+                mangled_keys,
+                values,
+                created_values,
+                stored_values,
+                backend_reads,
+                backend_writes,
+                creator_error,
+            )
         finally:
             for mutex in mutexes.values():
                 mutex.release()
+
+    def _build_multi_diagnostics(
+        self,
+        keys_list: Sequence[KeyType],
+        orig_to_mangled: Mapping[KeyType, KeyType],
+        mangled_keys: Sequence[KeyType],
+        values: Mapping[KeyType, CacheReturnType],
+        created_values: Mapping[KeyType, CachedValue],
+        stored_values: set[KeyType],
+        backend_reads: int,
+        backend_writes: int,
+        creator_error: BaseException | None,
+    ) -> MultiKeyDiagnostics:
+        # physical key -> (origin, payload, cached)
+        outcomes: dict[KeyType, tuple[CacheOrigin, ValuePayload, bool]] = {}
+
+        for mangled_key in mangled_keys:
+            if mangled_key in created_values:
+                created = created_values[mangled_key]
+                outcomes[mangled_key] = (
+                    "created",
+                    created.payload,
+                    mangled_key in stored_values,
+                )
+            elif values.get(mangled_key) is not NO_VALUE:
+                # A value read from the backend, even one which is expired
+                # and awaiting regeneration, is still delivered.  This
+                # matches the dogpile lock behavior of returning a previous
+                # value while creation proceeds.
+                cached_value = values[mangled_key]
+                outcomes[mangled_key] = (
+                    "cache",
+                    cast(CachedValue, cached_value).payload,
+                    True,
+                )
+            else:
+                outcomes[mangled_key] = ("failed", NO_VALUE, False)
+
+        source_ids: dict[KeyType, int] = {}
+        next_source_id = 0
+        provenance: list[KeyProvenance] = []
+        results: list[ValuePayload] = []
+
+        cache_hits = 0
+        for mangled_key in mangled_keys:
+            origin, payload, cached = outcomes[mangled_key]
+            if origin == "cache":
+                cache_hits += 1
+            if mangled_key not in source_ids:
+                source_ids[mangled_key] = next_source_id
+                next_source_id += 1
+
+        for requested_key in keys_list:
+            mangled_key = orig_to_mangled[requested_key]
+            origin, payload, cached = outcomes[mangled_key]
+            provenance.append(
+                KeyProvenance(
+                    requested_key=requested_key,
+                    mangled_key=mangled_key,
+                    origin=cast("CacheOrigin", origin),
+                    source_id=source_ids[mangled_key],
+                    cached=cached,
+                )
+            )
+            results.append(payload)
+
+        created_keys = [
+            mangled_key
+            for mangled_key in mangled_keys
+            if outcomes[mangled_key][0] == "created"
+        ]
+        failed_keys = [
+            mangled_key
+            for mangled_key in mangled_keys
+            if outcomes[mangled_key][0] == "failed"
+        ]
+
+        return MultiKeyDiagnostics(
+            results=results,
+            provenance=provenance,
+            backend_reads=backend_reads,
+            backend_writes=backend_writes,
+            cache_hits=cache_hits,
+            created_keys=created_keys,
+            failed_keys=failed_keys,
+            creator_error=creator_error,
+        )
 
     def _value(
         self, value: Any, metadata: MetaDataType | None = None
@@ -1902,10 +2128,34 @@ class CacheRegion:
                     self.set_multi(dict(zip(keys, values)))
                     return values
 
+            def get_with_diagnostics(*arg):
+                keys = key_generator(*arg)
+                cache_keys = arg
+                lookup = dict(zip(keys, cache_keys))
+
+                @wraps(user_func)
+                def diag_creator(*keys_to_create):
+                    return user_func(*[lookup[k] for k in keys_to_create])
+
+                timeout: float | None = (
+                    cast(ExpirationTimeCallable, expiration_time)()
+                    if expiration_time_is_callable
+                    else cast(float | None, expiration_time)
+                )
+
+                return self.get_or_create_multi(
+                    keys,
+                    diag_creator,
+                    timeout,
+                    should_cache_fn,
+                    include_diagnostics=True,
+                )
+
             user_func.set = set_
             user_func.invalidate = invalidate
             user_func.refresh = refresh
             user_func.get = get
+            user_func.get_with_diagnostics = get_with_diagnostics
 
             # Use `decorate` to preserve the signature of :param:`user_func`.
 
