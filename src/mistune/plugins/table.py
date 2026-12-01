@@ -1,6 +1,8 @@
 import re
 from typing import TYPE_CHECKING, Any, Dict, List, Match, Optional, Tuple, Union
 
+from ..source_map import INLINE_BASE_KEY, POSITION_KEY
+
 if TYPE_CHECKING:
     from ..block_parser import BlockParser
     from ..core import BaseRenderer, BlockState
@@ -22,6 +24,7 @@ ALIGN_NONE = re.compile(r"^ *-+ *$")
 
 def parse_table(block: "BlockParser", m: Match[str], state: "BlockState") -> Optional[int]:
     pos = m.end()
+    table_start = m.start()
     header = _strip_pipe_table_row(m.group(0))
     if header is None:
         return None
@@ -31,10 +34,11 @@ def parse_table(block: "BlockParser", m: Match[str], state: "BlockState") -> Opt
     if align is None:
         return None
 
-    thead, aligns = _process_thead(header, align)
+    thead, aligns = _process_thead(header, align, state.to_root(table_start))
     if not thead:
         return _parse_invalid_pipe_table(state, pos + len(align_line))
     assert aligns is not None
+    _stamp_inherited(state, thead, table_start, pos)
     pos += len(align_line)
 
     rows = []
@@ -44,19 +48,24 @@ def parse_table(block: "BlockParser", m: Match[str], state: "BlockState") -> Opt
         if text is None:
             break
 
-        row = _process_row(text, aligns)
+        row_start = pos
+        row = _process_row(text, aligns, state.to_root(row_start))
         if not row:
             return _parse_invalid_pipe_table(state, pos + len(line))
+        _stamp_inherited(state, row, row_start, pos + len(line))
         rows.append(row)
         pos += len(line)
 
     children = [thead, {"type": "table_body", "children": rows}]
-    state.append_token({"type": "table", "children": children})
+    token = {"type": "table", "children": children}
+    state.stamp(token, table_start, pos)
+    state.append_token(token)
     return pos
 
 
 def parse_nptable(block: "BlockParser", m: Match[str], state: "BlockState") -> Optional[int]:
     pos = m.end()
+    table_start = m.start()
     header = _strip_table_line(m.group(0))
     if header is None:
         return None
@@ -66,10 +75,11 @@ def parse_nptable(block: "BlockParser", m: Match[str], state: "BlockState") -> O
     if align is None:
         return None
 
-    thead, aligns = _process_thead(header, align)
+    thead, aligns = _process_thead(header, align, state.to_root(table_start))
     if not thead:
         return None
     assert aligns is not None
+    _stamp_inherited(state, thead, table_start, pos)
     pos += len(align_line)
 
     rows = []
@@ -79,19 +89,43 @@ def parse_nptable(block: "BlockParser", m: Match[str], state: "BlockState") -> O
         if text is None:
             break
 
-        row = _process_row(text, aligns)
+        row_start = pos
+        row = _process_row(text, aligns, state.to_root(row_start))
         if not row:
             return None
+        _stamp_inherited(state, row, row_start, pos + len(line))
         rows.append(row)
         pos += len(line)
 
     children = [thead, {"type": "table_body", "children": rows}]
-    state.append_token({"type": "table", "children": children})
+    token = {"type": "table", "children": children}
+    state.stamp(token, table_start, pos)
+    state.append_token(token)
     return pos
 
 
-def _process_thead(header: str, align: str) -> Union[Tuple[None, None], Tuple[Dict[str, Any], List[Optional[str]]]]:
-    headers = _split_table_cells(header)
+def _stamp_inherited(state: "BlockState", token: Dict[str, Any], start: int, end: int) -> None:
+    """Mark a synthesized row/head and its cells.
+
+    The row itself corresponds to a concrete source line (direct), while each
+    cell is carved out of that line by the plugin and has no grammar match of
+    its own, so it inherits the row's container range (``direct=False``).
+    """
+    if state.source_map is None:
+        return
+    root_start = state.to_root(start)
+    root_end = state.to_root(end)
+    token[POSITION_KEY] = (root_start, root_end, True)
+    for cell in token.get("children", []):
+        cell[POSITION_KEY] = (root_start, root_end, False)
+
+
+def _process_thead(
+    header: str,
+    align: str,
+    root_line_start: Optional[int] = None,
+) -> Union[Tuple[None, None], Tuple[Dict[str, Any], List[Optional[str]]]]:
+    headers = _split_table_cells_with_offsets(header)
     raw_aligns = _split_table_cells(align)
     if len(headers) != len(raw_aligns):
         return None, None
@@ -111,23 +145,37 @@ def _process_thead(header: str, align: str) -> Union[Tuple[None, None], Tuple[Di
             # anything else means this is not a delimiter row, so not a table
             return None, None
 
-    children: List[Dict[str, Any]] = [
-        {"type": "table_cell", "text": text.strip(), "attrs": {"align": aligns[i], "head": True}}
-        for i, text in enumerate(headers)
-    ]
+    children: List[Dict[str, Any]] = []
+    for i, (text, offset) in enumerate(headers):
+        token: Dict[str, Any] = {
+            "type": "table_cell",
+            "text": text.strip(),
+            "attrs": {"align": aligns[i], "head": True},
+        }
+        if root_line_start is not None:
+            token[INLINE_BASE_KEY] = root_line_start
+        children.append(token)
     thead: Dict[str, Any] = {"type": "table_head", "children": children}
     return thead, aligns
 
 
-def _process_row(text: str, aligns: List[Optional[str]]) -> Optional[Dict[str, Any]]:
-    cells = _split_table_cells(text)
+def _process_row(
+    text: str, aligns: List[Optional[str]], root_line_start: Optional[int] = None
+) -> Optional[Dict[str, Any]]:
+    cells = _split_table_cells_with_offsets(text)
     if len(cells) != len(aligns):
         return None
 
-    children: List[Dict[str, Any]] = [
-        {"type": "table_cell", "text": text.strip(), "attrs": {"align": aligns[i], "head": False}}
-        for i, text in enumerate(cells)
-    ]
+    children: List[Dict[str, Any]] = []
+    for i, (cell_text, cell_offset) in enumerate(cells):
+        token: Dict[str, Any] = {
+            "type": "table_cell",
+            "text": cell_text.strip(),
+            "attrs": {"align": aligns[i], "head": False},
+        }
+        if root_line_start is not None:
+            token[INLINE_BASE_KEY] = root_line_start
+        children.append(token)
     return {"type": "table_row", "children": children}
 
 
@@ -158,15 +206,19 @@ def _strip_table_line(line: str) -> Optional[str]:
 
 
 def _split_table_cells(text: str) -> List[str]:
-    cells = []
+    return [cell for cell, _ in _split_table_cells_with_offsets(text)]
+
+
+def _split_table_cells_with_offsets(text: str) -> List[Tuple[str, int]]:
+    cells: List[Tuple[str, int]] = []
     start = 0
     pos = 0
     while pos < len(text):
         if text[pos] == "|" and not _is_escaped_pipe(text, pos):
-            cells.append(text[start:pos].strip())
+            cells.append((text[start:pos].strip(), start))
             start = pos + 1
         pos += 1
-    cells.append(text[start:].strip())
+    cells.append((text[start:].strip(), start))
     return cells
 
 

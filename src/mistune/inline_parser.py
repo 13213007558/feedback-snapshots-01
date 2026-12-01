@@ -197,14 +197,18 @@ class InlineParser(Parser[InlineState]):
         return pos
 
     def _add_auto_link(self, url: str, text: str, state: InlineState) -> None:
-        state.append_token(
-            {
-                "type": "link",
-                "children": [{"type": "text", "raw": text}],
-                "attrs": {"url": escape_url(url)},
-                "_autolink": "<" + text + ">",
-            }
-        )
+        inner: Dict[str, Any] = {"type": "text", "raw": text}
+        token: Dict[str, Any] = {
+            "type": "link",
+            "children": [inner],
+            "attrs": {"url": escape_url(url)},
+            "_autolink": "<" + text + ">",
+        }
+        if state._pending_span is not None:
+            start, end = state._pending_span
+            state.stamp_token(token, start, end)
+            state.stamp_token(inner, start + 1, end - 1)
+        state.append_token(token)
 
     def parse_emphasis(self, m: Match[str], state: InlineState) -> int:
         # Delimiter flanking and matching are resolved together after scanning.
@@ -221,7 +225,10 @@ class InlineParser(Parser[InlineState]):
         code = state.src[pos:end].replace("\n", " ")
         if code.strip(" ") and code.startswith(" ") and code.endswith(" "):
             code = code[1:-1]
-        state.append_token({"type": "codespan", "raw": code})
+        token: Dict[str, Any] = {"type": "codespan", "raw": code}
+        if state.base is not None:
+            state.stamp_token(token, m.start(), end + len(marker))
+        state.append_token(token)
         return end + len(marker)
 
     def parse_linebreak(self, m: Match[str], state: InlineState) -> int:
@@ -264,7 +271,10 @@ class InlineParser(Parser[InlineState]):
                     return None
                 end_pos = tag.end()
         html = src[start:end_pos]
-        state.append_token({"type": "inline_html", "raw": html})
+        token = {"type": "inline_html", "raw": html}
+        if state.base is not None:
+            state.stamp_token(token, start, end_pos)
+        state.append_token(token)
         if html.startswith(("<a ", "<a>", "<A ", "<A>")):
             state.in_link = True
         elif html.startswith(("</a ", "</a>", "</A ", "</A>")):
@@ -275,6 +285,9 @@ class InlineParser(Parser[InlineState]):
         token: Dict[str, Any] = {"type": "text", "raw": text}
         if not parse_emphasis:
             token["_emphasis"] = False
+        if state.base is not None and state._pending_span is not None:
+            start, end = state._pending_span
+            state.stamp_token(token, start, end)
         state.append_token(token)
 
     def parse(self, state: InlineState) -> List[Dict[str, Any]]:
@@ -286,6 +299,7 @@ class InlineParser(Parser[InlineState]):
                 m = sc.search(state.src, pos)
             else:
                 if fast_end > pos:
+                    state.set_pending_span(pos, fast_end)
                     self.process_text(state.src[pos:fast_end], state)
                     pos = fast_end
                 if pos >= len(state.src):
@@ -294,6 +308,7 @@ class InlineParser(Parser[InlineState]):
 
             if not m:
                 if fast_end is not None:
+                    state.set_pending_span(pos, pos + 1)
                     self.process_text(state.src[pos : pos + 1], state)
                     pos += 1
                     continue
@@ -302,28 +317,40 @@ class InlineParser(Parser[InlineState]):
             end_pos = m.start()
             if end_pos > pos:
                 hole = state.src[pos:end_pos]
+                state.set_pending_span(pos, end_pos)
                 self.process_text(hole, state)
 
+            state.set_pending_span(m.start(), m.end())
             new_pos = self.parse_method(m, state)
             if not new_pos:
                 # move cursor 1 character forward
                 pos = end_pos + 1
                 hole = state.src[end_pos:pos]
+                state.set_pending_span(end_pos, pos)
                 self.process_text(hole, state)
             else:
                 pos = new_pos
 
         if pos == 0:
             # special case, just pure text
+            state.set_pending_span(0, len(state.src))
             self.process_text(state.src, state)
         elif pos < len(state.src):
+            state.set_pending_span(pos, len(state.src))
             self.process_text(state.src[pos:], state)
-        state.tokens = self.finalize_tokens(state.tokens, state.depth)
+        state.tokens = self.finalize_tokens(state.tokens, state.depth, state)
         return state.tokens
 
-    def finalize_tokens(self, tokens: List[Dict[str, Any]], depth: int) -> List[Dict[str, Any]]:
+    def finalize_tokens(
+        self, tokens: List[Dict[str, Any]], depth: int, state: Optional[InlineState] = None
+    ) -> List[Dict[str, Any]]:
         remaining = self.max_nested_level - depth
-        return finalize_emphasis_tokens(tokens, "emphasis" in self.rules and remaining > 0, remaining)
+        return finalize_emphasis_tokens(
+            tokens,
+            "emphasis" in self.rules and remaining > 0,
+            remaining,
+            state,
+        )
 
     def _find_fast_text_end(self, src: str, pos: int) -> Optional[int]:
         chars = self._get_fast_trigger_chars()
@@ -404,7 +431,10 @@ class InlineParser(Parser[InlineState]):
             return None
 
         raw_text = state.src[m.start() : m2.start()]
-        state.append_token({"type": "text", "raw": raw_text})
+        text_token: Dict[str, Any] = {"type": "text", "raw": raw_text}
+        if state.base is not None:
+            state.stamp_token(text_token, m.start(), m2.start())
+        state.append_token(text_token)
         for token in new_state.tokens:
             state.append_token(token)
         return m2_pos
@@ -413,8 +443,14 @@ class InlineParser(Parser[InlineState]):
         self.parse(state)
         return state.tokens
 
-    def __call__(self, s: str, env: MutableMapping[str, Any]) -> List[Dict[str, Any]]:
-        state = self.state_cls(env)
+    def __call__(
+        self,
+        s: str,
+        env: MutableMapping[str, Any],
+        state: Optional[InlineState] = None,
+    ) -> List[Dict[str, Any]]:
+        if state is None:
+            state = self.state_cls(env)
         state.src = s
         return self.render(state)
 

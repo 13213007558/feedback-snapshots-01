@@ -1,7 +1,7 @@
 import re
 import string
 from bisect import bisect_left
-from typing import List, Match, Optional, Pattern, Set, Tuple
+from typing import Any, List, Match, Optional, Pattern, Set, Tuple
 
 from .core import DEFAULT_MAX_NESTED_LEVEL, BlockState, Parser
 from .helpers import (
@@ -15,6 +15,7 @@ from .helpers import (
     unescape_char,
 )
 from .list_parser import LIST_PATTERN, parse_list
+from .source_map import POSITION_KEY, LineMap
 from .util import escape_url, expand_leading_tab, expand_tab, unikey
 
 _INDENT_CODE_TRIM = re.compile(r"^ {1,4}", flags=re.M)
@@ -56,14 +57,8 @@ class BlockParser(Parser[BlockState]):
         "blank_line": r"(^[ \t\v\f]*\n)+",
         "atx_heading": r"^ {0,3}(?P<atx_1>#{1,6})(?!#+)(?P<atx_2>[ \t]*|[ \t]+.*?)$",
         "setex_heading": r"^ {0,3}(?P<setext_1>=|-){1,}[ \t]*$",
-        "fenced_code": (
-            r"^(?P<fenced_1> {0,3})(?P<fenced_2>`{3,}|~{3,})"
-            r"[ \t]*(?P<fenced_3>.*?)$"
-        ),
-        "indent_code": (
-            r"^(?: {4}| *\t)[^\n]+(?:\n+|$)"
-            r"((?:(?: {4}| *\t)[^\n]+(?:\n+|$))|\s)*"
-        ),
+        "fenced_code": (r"^(?P<fenced_1> {0,3})(?P<fenced_2>`{3,}|~{3,})" r"[ \t]*(?P<fenced_3>.*?)$"),
+        "indent_code": (r"^(?: {4}| *\t)[^\n]+(?:\n+|$)" r"((?:(?: {4}| *\t)[^\n]+(?:\n+|$))|\s)*"),
         "thematic_break": r"^ {0,3}((?:-[ \t]*){3,}|(?:_[ \t]*){3,}|(?:\*[ \t]*){3,})$",
         "ref_link": r"^ {0,3}\[(?P<reflink_1>" + LINK_LABEL + r")\]:",
         "block_quote": r"^ {0,3}>(?P<quote_1>.*?)$",
@@ -109,15 +104,20 @@ class BlockParser(Parser[BlockState]):
 
     def parse_blank_line(self, m: Match[str], state: BlockState) -> int:
         """Parse token for blank lines."""
+        start = state.cursor
         if state.cursor == 0:
-            state.append_token({"type": "blank_line", "newlines": m.group(0).count("\n")})
+            token = {"type": "blank_line", "newlines": m.group(0).count("\n")}
         else:
-            state.append_token({"type": "blank_line"})
+            token = {"type": "blank_line"}
+        state.stamp(token, start, m.end())
+        state.append_token(token)
         return m.end()
 
     def parse_thematic_break(self, m: Match[str], state: BlockState) -> int:
         """Parse token for thematic break, e.g. ``<hr>`` tag in HTML."""
-        state.append_token({"type": "thematic_break"})
+        token: dict[str, Any] = {"type": "thematic_break"}
+        state.stamp(token, state.cursor, m.end())
+        state.append_token(token)
         # $ does not count '\n'
         return m.end() + 1
 
@@ -135,7 +135,9 @@ class BlockParser(Parser[BlockState]):
         code = expand_leading_tab(code)
         code = _INDENT_CODE_TRIM.sub("", code)
         code = code.strip("\n")
-        state.append_token({"type": "block_code", "raw": code, "style": "indent"})
+        token = {"type": "block_code", "raw": code, "style": "indent"}
+        state.stamp(token, state.cursor, end_pos)
+        state.append_token(token)
         return end_pos
 
     def parse_fenced_code(self, m: Match[str], state: BlockState) -> Optional[int]:
@@ -182,6 +184,7 @@ class BlockParser(Parser[BlockState]):
             info = unescape_char(info)
             token["attrs"] = {"info": info.strip()}
 
+        state.stamp(token, m.start(), end_pos)
         state.append_token(token)
         return end_pos
 
@@ -194,7 +197,9 @@ class BlockParser(Parser[BlockState]):
         if text:
             text = _ATX_HEADING_TRIM.sub("", text)
 
+        content_pos = m.start("atx_2") + (len(m.group("atx_2")) - len(m.group("atx_2").lstrip()))
         token = {"type": "heading", "text": text, "attrs": {"level": level}, "style": "atx"}
+        state.stamp(token, m.start(), m.end(), inline_base=content_pos)
         state.append_token(token)
         return m.end() + 1
 
@@ -212,9 +217,12 @@ class BlockParser(Parser[BlockState]):
         last_token = state.last_token()
         if last_token and last_token["type"] == "paragraph":
             level = 1 if m.group("setext_1") == "=" else 2
+            start = state.cursor
             last_token["type"] = "heading"
             last_token["style"] = "setext"
             last_token["attrs"] = {"level": level}
+            position = last_token.get(POSITION_KEY)
+            state.stamp(last_token, position[0] if position else start, m.end())
             return m.end() + 1
 
         sc = self.compile_sc(["thematic_break", "list"])
@@ -292,26 +300,49 @@ class BlockParser(Parser[BlockState]):
             state.env["ref_links"][key] = data
         return end_pos
 
-    def extract_block_quote(self, m: Match[str], state: BlockState) -> Tuple[str, Optional[int], Set[int]]:
+    def extract_block_quote(
+        self, m: Match[str], state: BlockState
+    ) -> Tuple[str, Optional[int], Set[int], Optional[LineMap]]:
         """Extract text and cursor end position of a block quote."""
 
-        text = _parse_block_quote_line(state.get_line(state.cursor))
-        assert text is not None
+        line_map: Optional[LineMap] = None
+        child_starts: List[int] = []
+        parent_starts: List[int] = []
+        if state.source_map is not None:
+            line_map = LineMap([], [])
+
+        def remember(raw_line: str, quote: str, content_local_pos: int) -> None:
+            if line_map is not None:
+                child_starts.append(len(text_so_far[0]))
+                # store the parent-state *local* offset; conversion to the root
+                # document is performed lazily by BlockState.to_root so nested
+                # containers are translated exactly once per parent level.
+                parent_starts.append(content_local_pos)
+            text_so_far[0] += quote
+
+        text_so_far = [""]
+        first_line = state.get_line(state.cursor)
+        first_quote = _parse_block_quote_line(first_line)
+        assert first_quote is not None
+        first_content = _block_quote_content_offset(first_line)
+        remember(first_line, first_quote, state.cursor + first_content)
+        text = text_so_far[0]
         lazy_line_starts: Set[int] = set()
 
         sc = self.compile_sc(["blank_line", "indent_code", "fenced_code"])
         require_marker = bool(sc.match(text))
 
-        state.cursor += len(state.get_line(state.cursor))
+        state.cursor += len(first_line)
 
         end_pos: Optional[int] = None
         if require_marker:
             while state.cursor < state.cursor_max:
-                quote = _parse_block_quote_line(state.get_line(state.cursor))
+                raw_line = state.get_line(state.cursor)
+                quote = _parse_block_quote_line(raw_line)
                 if quote is None:
                     break
-                text += quote
-                state.cursor += len(state.get_line(state.cursor))
+                remember(raw_line, quote, state.cursor + _block_quote_content_offset(raw_line))
+                state.cursor += len(raw_line)
         else:
             prev_blank_line = False
             break_sc = self.compile_sc(
@@ -324,10 +355,11 @@ class BlockParser(Parser[BlockState]):
                 ]
             )
             while state.cursor < state.cursor_max:
-                quote = _parse_block_quote_line(state.get_line(state.cursor))
+                raw_line = state.get_line(state.cursor)
+                quote = _parse_block_quote_line(raw_line)
                 if quote is not None:
-                    text += quote
-                    state.cursor += len(state.get_line(state.cursor))
+                    remember(raw_line, quote, state.cursor + _block_quote_content_offset(raw_line))
+                    state.cursor += len(raw_line)
                     if not quote.strip():
                         prev_blank_line = True
                     else:
@@ -348,13 +380,19 @@ class BlockParser(Parser[BlockState]):
 
                 # lazy continuation line
                 line = state.get_line(state.cursor)
-                lazy_line_starts.add(len(text))
-                text += expand_leading_tab(line, 3)
+                lazy_line_starts.add(len(text_so_far[0]))
+                remember(line, expand_leading_tab(line, 3), state.cursor)
                 state.cursor += len(line)
 
         # according to CommonMark Example 6, the second tab should be
         # treated as 4 spaces
-        return expand_tab(text), end_pos, lazy_line_starts
+        raw_text = text_so_far[0]
+        expanded = expand_tab(raw_text)
+        if line_map is not None:
+            line_map.child_starts = child_starts
+            line_map.root_starts = parent_starts
+            line_map = _rebase_line_map(line_map, raw_text, expanded)
+        return expanded, end_pos, lazy_line_starts, line_map
 
     def parse_block_quote(self, m: Match[str], state: BlockState) -> int:
         """Parse token for block quote. Here is an example of the syntax:
@@ -364,9 +402,10 @@ class BlockParser(Parser[BlockState]):
             > a block quote starts
             > with right arrows
         """
-        text, end_pos, lazy_line_starts = self.extract_block_quote(m, state)
+        start = state.cursor
+        text, end_pos, lazy_line_starts, line_map = self.extract_block_quote(m, state)
         # scan children state
-        child = state.child_state(text, lazy_line_starts=lazy_line_starts)
+        child = state.child_state(text, lazy_line_starts=lazy_line_starts, line_map=line_map)
         if state.depth() >= self.max_nested_level - 1:
             # At the nesting limit, stop descending into any further container
             # blocks. Trimming only "block_quote" still allowed block quotes and
@@ -377,6 +416,7 @@ class BlockParser(Parser[BlockState]):
 
         self.parse(child, rules)
         token = {"type": "block_quote", "children": child.tokens}
+        state.stamp(token, start, state.cursor)
         if end_pos:
             state.prepend_token(token)
             return end_pos
@@ -492,11 +532,14 @@ class BlockParser(Parser[BlockState]):
             return state.append_paragraph()
 
         end_pos = _find_indent_code_end(state.src, line_end, state.cursor_max)
+        start_pos = state.cursor
         code = state.get_text(end_pos)
         code = expand_leading_tab(code)
         code = _INDENT_CODE_TRIM.sub("", code)
         code = code.strip("\n")
-        state.append_token({"type": "block_code", "raw": code, "style": "indent"})
+        token = {"type": "block_code", "raw": code, "style": "indent"}
+        state.stamp(token, start_pos, end_pos)
+        state.append_token(token)
         return end_pos
 
     def _parse_plain_paragraph(self, state: BlockState, sc: Pattern[str]) -> bool:
@@ -523,6 +566,7 @@ class BlockParser(Parser[BlockState]):
 
 
 def _parse_html_to_end(state: BlockState, end_marker: str, start_pos: int) -> int:
+    block_start = state.cursor
     marker_pos = state.src.find(end_marker, start_pos)
     if marker_pos == -1:
         text = state.src[state.cursor :]
@@ -533,11 +577,14 @@ def _parse_html_to_end(state: BlockState, end_marker: str, start_pos: int) -> in
         end_pos = state.find_line_end()
         text += state.get_text(end_pos)
 
-    state.append_token({"type": "block_html", "raw": text})
+    token = {"type": "block_html", "raw": text}
+    state.stamp(token, block_start, end_pos)
+    state.append_token(token)
     return end_pos
 
 
 def _parse_html_to_newline(state: BlockState, newline: Pattern[str]) -> int:
+    block_start = state.cursor
     m = newline.search(state.src, state.cursor)
     if m:
         end_pos = m.start()
@@ -546,7 +593,9 @@ def _parse_html_to_newline(state: BlockState, newline: Pattern[str]) -> int:
         text = state.src[state.cursor :]
         end_pos = state.cursor_max
 
-    state.append_token({"type": "block_html", "raw": text})
+    token = {"type": "block_html", "raw": text}
+    state.stamp(token, block_start, end_pos)
+    state.append_token(token)
     return end_pos
 
 
@@ -556,6 +605,35 @@ def _parse_block_quote_line(line: str) -> Optional[str]:
         return None
     text = expand_leading_tab(m.group(1), 3)
     return _BLOCK_QUOTE_TRIM.sub("", text)
+
+
+def _block_quote_content_offset(line: str) -> int:
+    """Column where the quoted content begins (after the ``>`` marker)."""
+    stripped = line.lstrip(" ")
+    offset = len(line) - len(stripped)
+    if stripped.startswith(">"):
+        offset += 1
+        if len(stripped) > 1 and stripped[1] == " ":
+            offset += 1
+    return offset
+
+
+def _rebase_line_map(line_map: Optional[LineMap], before: str, after: str) -> Optional[LineMap]:
+    """Recompute child line starts after ``expand_tab`` rewrites the text."""
+    if line_map is None:
+        return None
+    before_starts = _line_start_offsets(before)
+    after_starts = _line_start_offsets(after)
+    count = min(len(before_starts), len(after_starts))
+    return LineMap(after_starts[:count], line_map.root_starts[:count])
+
+
+def _line_start_offsets(text: str) -> List[int]:
+    starts = [0]
+    for index, char in enumerate(text):
+        if char == "\n":
+            starts.append(index + 1)
+    return starts
 
 
 def _find_next_blank_line(state: BlockState, pos: int, pattern: Pattern[str]) -> Optional[int]:

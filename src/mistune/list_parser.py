@@ -6,17 +6,14 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Iterable, Match, Optional, Pattern, cast
 
+from .source_map import LineMap
 from .util import strip_end
 
 if TYPE_CHECKING:
     from .block_parser import BlockParser
     from .core import BlockState
 
-LIST_PATTERN = (
-    r"^(?P<list_1> {0,3})"
-    r"(?P<list_2>[\*\+-]|\d{1,9}[.)])"
-    r"(?P<list_3>[ \t]*|[ \t].+)$"
-)
+LIST_PATTERN = r"^(?P<list_1> {0,3})" r"(?P<list_2>[\*\+-]|\d{1,9}[.)])" r"(?P<list_3>[ \t]*|[ \t].+)$"
 
 _LINE_HAS_TEXT = re.compile(r"(\s*)\S")
 
@@ -47,6 +44,13 @@ class _ListItemLines:
     loose: bool = False
     end_pos: Optional[int] = None
     token_index: Optional[int] = None
+    root_start: Optional[int] = None
+    root_end: Optional[int] = None
+    local_start: Optional[int] = None
+    local_end: Optional[int] = None
+    root_line_starts: Optional[list[int]] = None
+    next_marker_local: Optional[int] = None
+    next_content_local: Optional[int] = None
 
 
 def parse_list(block: "BlockParser", m: Match[str], state: "BlockState") -> int:
@@ -62,6 +66,7 @@ def parse_list(block: "BlockParser", m: Match[str], state: "BlockState") -> int:
 
     marker = item.marker
     depth = state.depth()
+    list_start = state.cursor
     token: dict[str, Any] = {
         "type": "list",
         "children": [],
@@ -94,11 +99,28 @@ def parse_list(block: "BlockParser", m: Match[str], state: "BlockState") -> int:
         rules = block.list_rules
 
     bullet = _get_list_bullet(item.bullet)
+    first_marker_start: Optional[int] = m.start()
+    first_content_start: Optional[int] = m.start() + len(item.spaces) + len(item.marker) + 1
+    next_holder: list[Optional[int]] = [None, None]
     while item_or_none:
-        item_or_none = _parse_list_item(block, bullet, item_or_none, token, state, rules)
+        item_or_none = _parse_list_item(
+            block,
+            bullet,
+            item_or_none,
+            token,
+            state,
+            rules,
+            first_content_start,
+            first_marker_start,
+            next_holder,
+        )
+        first_marker_start = next_holder[0]
+        first_content_start = next_holder[1]
+        next_holder = [None, None]
 
     end_pos = cast(Optional[int], token.pop("_end_pos", None))
     _transform_tight_list(token)
+    state.stamp(token, list_start, end_pos if end_pos else state.cursor)
     if end_pos:
         index = cast(int, token.pop("_tok_index"))
         state.tokens.insert(index, token)
@@ -126,6 +148,9 @@ def _parse_list_item(
     token: dict[str, Any],
     state: "BlockState",
     rules: list[str],
+    first_content_start: Optional[int] = None,
+    marker_start: Optional[int] = None,
+    next_marker_holder: Optional[list[Optional[int]]] = None,
 ) -> _ListMarker | None:
     text = item.text
     leading_width = item.leading_width
@@ -133,26 +158,43 @@ def _parse_list_item(
     list_item_re = re.compile(_compile_list_item_pattern(bullet, leading_width))
     break_sc = _compile_list_break_sc(block, leading_width)
 
-    lines = _collect_list_item_lines(block, list_item_re, break_sc, state, text, continue_width)
+    lines = _collect_list_item_lines(
+        block,
+        list_item_re,
+        break_sc,
+        state,
+        text,
+        continue_width,
+        first_content_start,
+        marker_start,
+    )
+    if next_marker_holder is not None and lines.next_marker_local is not None:
+        next_marker_holder[0] = lines.next_marker_local
+        next_marker_holder[1] = lines.next_content_local
+        if marker_start is None and lines.root_line_starts and lines.next_content_local is not None:
+            lines.root_line_starts[0] = lines.next_content_local
     if lines.loose:
         token["tight"] = False
     if lines.end_pos is not None:
         token["_tok_index"] = lines.token_index
         token["_end_pos"] = lines.end_pos
 
-    child = state.child_state(_build_list_item_source(text, lines.src, continue_width))
+    item_source = _build_list_item_source(text, lines.src, continue_width)
+    line_map = _build_list_item_line_map(state, item_source, lines, text, continue_width)
+    child = state.child_state(item_source, line_map=line_map)
 
     block.parse(child, rules)
 
     if token["tight"] and _is_loose_list(child.tokens):
         token["tight"] = False
 
-    token["children"].append(
-        {
-            "type": "list_item",
-            "children": child.tokens,
-        }
-    )
+    list_item_token: dict[str, Any] = {
+        "type": "list_item",
+        "children": child.tokens,
+    }
+    if lines.local_start is not None and lines.local_end is not None:
+        state.stamp(list_item_token, lines.local_start, lines.local_end)
+    token["children"].append(list_item_token)
     if lines.next_item:
         return lines.next_item
 
@@ -166,10 +208,21 @@ def _collect_list_item_lines(
     state: "BlockState",
     text: str,
     continue_width: int,
+    first_content_start: Optional[int] = None,
+    marker_start: Optional[int] = None,
 ) -> _ListItemLines:
     src = ""
     next_item = None
     prev_blank_line = False
+    line_starts: list[int] = []
+    item_start = marker_start if marker_start is not None else state.cursor
+    if state.source_map is not None and text.strip():
+        if first_content_start is not None:
+            line_starts.append(first_content_start)
+        else:
+            # state.cursor sits right after this item's marker and its
+            # separating whitespace, i.e. at the first content column
+            line_starts.append(state.cursor)
     while state.cursor < state.cursor_max:
         raw_line = state.get_line(state.cursor)
         next_pos = state.cursor + len(raw_line)
@@ -186,6 +239,10 @@ def _collect_list_item_lines(
                 # A list item can begin with at most one blank line
                 break
 
+            if state.source_map is not None:
+                # the derived item source strips ``continue_width`` columns of
+                # indentation, so map the child line to the content column.
+                line_starts.append(state.cursor + continue_width)
             src += raw_line
             prev_blank_line = False
             state.cursor = next_pos
@@ -197,8 +254,22 @@ def _collect_list_item_lines(
             tok_type, m = line_break
             if tok_type == "list_item":
                 next_item = _create_list_marker(m, "listitem")
+                item_end = state.cursor
+                line_start = state.src.rfind("\n", 0, state.cursor)
+                next_marker = line_start + 1 if line_start >= 0 else 0
+                next_content = next_marker + len(next_item.spaces) + len(next_item.marker)
                 state.cursor = next_pos
-                return _ListItemLines(src, next_item=next_item, loose=prev_blank_line)
+                return _finalize_list_item_lines(
+                    state,
+                    src,
+                    next_item,
+                    prev_blank_line,
+                    item_start,
+                    line_starts,
+                    item_end=item_end,
+                    next_marker=next_marker,
+                    next_content=next_content,
+                )
 
             if tok_type == "list":
                 break
@@ -206,7 +277,16 @@ def _collect_list_item_lines(
             tok_index = len(state.tokens)
             end_pos = block.parse_method(m, state)
             if end_pos:
-                return _ListItemLines(src, end_pos=end_pos, token_index=tok_index)
+                return _ListItemLines(
+                    src,
+                    end_pos=end_pos,
+                    token_index=tok_index,
+                    root_start=state.to_root(item_start),
+                    root_end=state.to_root(end_pos),
+                    local_start=item_start,
+                    local_end=end_pos,
+                    root_line_starts=line_starts,
+                )
 
         if prev_blank_line and not has_continuation:
             # not a continue line, and previous line is blank
@@ -217,10 +297,40 @@ def _collect_list_item_lines(
             # so a line without enough indentation ends the list
             break
 
+        if state.source_map is not None:
+            line_starts.append(state.cursor)
         src += raw_line
         state.cursor = next_pos
 
-    return _ListItemLines(src)
+    return _finalize_list_item_lines(state, src, None, False, item_start, line_starts)
+
+
+def _finalize_list_item_lines(
+    state: "BlockState",
+    src: str,
+    next_item: Optional[_ListMarker],
+    loose: bool,
+    item_start: int,
+    line_starts: list[int],
+    item_end: Optional[int] = None,
+    next_marker: Optional[int] = None,
+    next_content: Optional[int] = None,
+) -> _ListItemLines:
+    local_end = state.cursor if item_end is None else item_end
+    return _ListItemLines(
+        src,
+        next_item=next_item,
+        loose=loose,
+        root_start=state.to_root(item_start),
+        root_end=state.to_root(local_end),
+        local_start=item_start,
+        local_end=local_end,
+        # line map needs parent-local offsets; root conversion is deferred to
+        # BlockState.to_root walking the parent chain.
+        root_line_starts=line_starts,
+        next_marker_local=next_marker,
+        next_content_local=next_content,
+    )
 
 
 def _create_list_marker(m: Match[str], prefix: str) -> _ListMarker:
@@ -234,6 +344,25 @@ def _create_list_marker(m: Match[str], prefix: str) -> _ListMarker:
 def _build_list_item_source(text: str, src: str, continue_width: int) -> str:
     text += _clean_list_item_text(src, continue_width)
     return strip_end(text)
+
+
+def _build_list_item_line_map(
+    state: "BlockState",
+    item_source: str,
+    lines: _ListItemLines,
+    first_text: str,
+    continue_width: int,
+) -> Optional[LineMap]:
+    if state.source_map is None or not lines.root_line_starts:
+        return None
+
+    child_starts = [0]
+    for index, char in enumerate(item_source):
+        if char == "\n":
+            child_starts.append(index + 1)
+
+    count = min(len(child_starts), len(lines.root_line_starts))
+    return LineMap(child_starts[:count], lines.root_line_starts[:count])
 
 
 def _compile_list_break_sc(block: "BlockParser", leading_width: int) -> Pattern[str]:

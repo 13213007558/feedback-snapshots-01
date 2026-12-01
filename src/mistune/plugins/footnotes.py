@@ -2,6 +2,7 @@ import re
 from typing import TYPE_CHECKING, Any, Dict, List, Match, Union
 
 from ..core import BlockState
+from ..source_map import POSITION_KEY
 from ..util import unikey
 
 if TYPE_CHECKING:
@@ -57,6 +58,9 @@ def parse_ref_footnote(block: "BlockParser", m: Match[str], state: BlockState) -
     if key not in ref:
         ref[key] = m.group("footnote_text")
         state.env["ref_footnotes"] = ref
+        ranges = state.env.setdefault("footnote_ranges", {})
+        if state.source_map is not None:
+            ranges[key] = (state.to_root(m.start()), state.to_root(m.end()))
     return m.end()
 
 
@@ -83,7 +87,15 @@ def parse_footnote_item(block: "BlockParser", key: str, index: int, state: Block
     else:
         text = text.strip()
         children = [{"type": "paragraph", "text": text}]
-    return {"type": "footnote_item", "children": children, "attrs": {"key": key, "index": index}}
+    item_token: Dict[str, Any] = {
+        "type": "footnote_item",
+        "children": children,
+        "attrs": {"key": key, "index": index},
+    }
+    range_ = state.env.get("footnote_ranges", {}).get(key)
+    if range_ is not None:
+        item_token[POSITION_KEY] = (range_[0], range_[1], True)
+    return item_token
 
 
 def md_footnotes_hook(
@@ -94,9 +106,16 @@ def md_footnotes_hook(
         return result
 
     children = [parse_footnote_item(md.block, k, i + 1, state) for i, k in enumerate(notes)]
-    state = BlockState(parent=state)
-    state.tokens = [{"type": "footnotes", "children": children}]
-    output = md.render_state(state)
+    section_state = BlockState(parent=state)
+    wrapper: Dict[str, Any] = {"type": "footnotes", "children": children}
+    if state.source_map is not None:
+        # the wrapper is synthesized at render time; its content lives at the
+        # footnote definitions, so it inherits their combined range.
+        ranges = [child[POSITION_KEY] for child in children if POSITION_KEY in child]
+        if ranges:
+            wrapper[POSITION_KEY] = (min(r[0] for r in ranges), max(r[1] for r in ranges), False)
+    section_state.tokens = [wrapper]
+    output = md.render_state(section_state)
     return result + output  # type: ignore[operator]
 
 

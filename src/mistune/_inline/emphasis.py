@@ -2,15 +2,41 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional, Tuple, cast
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple, cast
 
 from ..core import token_depth
+from ..source_map import POSITION_KEY
+
+if TYPE_CHECKING:
+    from ..core import InlineState
 
 _CHARREF_PREFIX = re.compile(r"(#[0-9]{1,7};|#[xX][0-9a-fA-F]+;|[^\t\n\f <&#;]{1,32};)")
 
 
 def is_entity_boundary(left: str, right: str) -> bool:
     return left.endswith("&") and _CHARREF_PREFIX.match(right) is not None
+
+
+def _envelope(tokens: List[Dict[str, Any]]) -> Optional[Tuple[int, int, bool]]:
+    starts: List[int] = []
+    ends: List[int] = []
+    direct = True
+    for token in tokens:
+        position = token.get(POSITION_KEY)
+        if position is None:
+            continue
+        starts.append(position[0])
+        ends.append(position[1])
+        direct = direct and position[2]
+    if not starts:
+        return None
+    return min(starts), max(ends), direct
+
+
+def _stamp_container(token: Dict[str, Any], children: List[Dict[str, Any]]) -> None:
+    envelope = _envelope(children)
+    if envelope is not None:
+        token[POSITION_KEY] = envelope
 
 
 @dataclass(slots=True)
@@ -75,6 +101,7 @@ def finalize_emphasis_tokens(
     tokens: List[Dict[str, Any]],
     enabled: bool,
     max_depth: int,
+    state: Optional["InlineState"] = None,
 ) -> List[Dict[str, Any]]:
     if len(tokens) > 1:
         tokens = _coalesce_emphasis_text(tokens)
@@ -102,6 +129,7 @@ def finalize_emphasis_tokens(
 def _coalesce_emphasis_text(tokens: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     result: List[Dict[str, Any]] = []
     chunks: List[str] = []
+    pending: List[Dict[str, Any]] = []
     enabled = True
 
     def flush() -> None:
@@ -109,8 +137,12 @@ def _coalesce_emphasis_text(tokens: List[Dict[str, Any]]) -> List[Dict[str, Any]
             token: Dict[str, Any] = {"type": "text", "raw": "".join(chunks)}
             if not enabled:
                 token["_emphasis"] = False
+            envelope = _envelope(pending)
+            if envelope is not None:
+                token[POSITION_KEY] = envelope
             result.append(token)
             chunks.clear()
+            pending.clear()
 
     for token in tokens:
         if token["type"] != "text":
@@ -122,6 +154,7 @@ def _coalesce_emphasis_text(tokens: List[Dict[str, Any]]) -> List[Dict[str, Any]
                 flush()
             enabled = mode
             chunks.append(token["raw"])
+            pending.append(token)
     flush()
     return result
 
@@ -160,12 +193,12 @@ def _process_dense_emphasis(parts: List[Dict[str, Any]], delimiters: List[_Delim
 
         if pair_index:
             processed.append(parts[opener.index - 1])
-        processed.append(
-            {
-                "type": "emphasis",
-                "children": [parts[opener.index + 1]],
-            }
-        )
+        container: Dict[str, Any] = {
+            "type": "emphasis",
+            "children": [parts[opener.index + 1]],
+        }
+        _stamp_container(container, [parts[opener.index], parts[opener.index + 1], parts[closer.index]])
+        processed.append(container)
 
     if pair_count:
         last_close = delimiters[pair_count * 2 - 1].index
@@ -217,11 +250,15 @@ def _split_text_token(
     delimiters: List[_Delimiter],
 ) -> None:
     text = token["raw"]
+    position = token.get(POSITION_KEY)
     pos = 0
     while pos < len(text):
         if text[pos] not in "*_":
             end = _next_delimiter_run(text, pos)
-            parts.append({"type": "text", "raw": text[pos:end]})
+            part: Dict[str, Any] = {"type": "text", "raw": text[pos:end]}
+            if position is not None:
+                part[POSITION_KEY] = (position[0] + pos, position[0] + end, position[2])
+            parts.append(part)
             pos = end
             continue
 
@@ -234,7 +271,10 @@ def _split_text_token(
         can_open = _can_open_emphasis(source, absolute, length, marker)
         can_close = _can_close_emphasis(source, absolute, length, marker)
         index = len(parts)
-        parts.append({"type": "text", "raw": text[pos:end]})
+        part = {"type": "text", "raw": text[pos:end]}
+        if position is not None:
+            part[POSITION_KEY] = (position[0] + pos, position[0] + end, position[2])
+        parts.append(part)
         if can_open or can_close:
             delimiters.append(_Delimiter(index, marker, length, can_open, can_close, length, len(delimiters)))
         pos = end
@@ -367,10 +407,27 @@ def _apply_emphasis_match(
 ) -> None:
     opener_text = parts[opener_index]
     closer_text = parts[closer_index]
+    opener_position = opener_text.get(POSITION_KEY)
+    closer_position = closer_text.get(POSITION_KEY)
     opener_text["raw"] = opener_text["raw"][:-use_length]
     closer_text["raw"] = closer_text["raw"][use_length:]
+    if opener_position is not None:
+        opener_text[POSITION_KEY] = (
+            opener_position[0],
+            opener_position[1] - use_length,
+            opener_position[2],
+        )
+    if closer_position is not None:
+        closer_text[POSITION_KEY] = (
+            closer_position[0] + use_length,
+            closer_position[1],
+            closer_position[2],
+        )
     node_type = "strong" if use_length == 2 else "emphasis"
-    parts[opener_index + 1 : closer_index] = [{"type": node_type, "children": children}]
+    node: Dict[str, Any] = {"type": node_type, "children": children}
+    if opener_position is not None and closer_position is not None:
+        node[POSITION_KEY] = (opener_position[1] - use_length, closer_position[0] + use_length, True)
+    parts[opener_index + 1 : closer_index] = [node]
 
     removed = closer_index - opener_index - 2
     if removed:
@@ -447,20 +504,29 @@ def _is_punctuation(char: str) -> bool:
 def _merge_text_tokens(tokens: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     result: List[Dict[str, Any]] = []
     chunks: List[str] = []
+    pending: List[Dict[str, Any]] = []
+
+    def flush() -> None:
+        if chunks:
+            merged: Dict[str, Any] = {"type": "text", "raw": "".join(chunks)}
+            envelope = _envelope(pending)
+            if envelope is not None:
+                merged[POSITION_KEY] = envelope
+            result.append(merged)
+            chunks.clear()
+            pending.clear()
+
     for token in tokens:
         if token["type"] == "text":
             raw = token["raw"]
             if not raw:
                 continue
             if chunks and is_entity_boundary(chunks[-1], raw):
-                result.append({"type": "text", "raw": "".join(chunks)})
-                chunks = []
+                flush()
             chunks.append(raw)
+            pending.append(token)
         else:
-            if chunks:
-                result.append({"type": "text", "raw": "".join(chunks)})
-                chunks = []
+            flush()
             result.append(_clean_emphasis_token(token))
-    if chunks:
-        result.append({"type": "text", "raw": "".join(chunks)})
+    flush()
     return result

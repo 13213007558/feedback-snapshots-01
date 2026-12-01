@@ -1,6 +1,7 @@
 import re
 from typing import TYPE_CHECKING, Any, Dict, Iterable, List, Match, Optional, Tuple
 
+from ..source_map import POSITION_KEY
 from ..util import strip_end
 
 if TYPE_CHECKING:
@@ -28,7 +29,8 @@ def parse_def_list(block: "BlockParser", m: Match[str], state: "BlockState") -> 
     if not definitions:
         return None
 
-    children = list(_parse_def_item(block, head[0], definitions))
+    head_range = head[2] if len(head) > 2 else None
+    children = list(_parse_def_item(block, head[0], definitions, state, head_range))
     _replace_previous_paragraph(state, children)
     return end_pos
 
@@ -37,24 +39,29 @@ def _parse_def_item(
     block: "BlockParser",
     head: str,
     definitions: List[Tuple[str, bool]],
+    state: "BlockState",
+    head_range: Optional[Tuple[int, int]],
 ) -> Iterable[Dict[str, Any]]:
     for line in head.splitlines():
-        yield {
+        token: Dict[str, Any] = {
             "type": "def_list_head",
             "text": line,
         }
+        if head_range is not None and state.source_map is not None:
+            token[POSITION_KEY] = (head_range[0], head_range[1], True)
+        yield token
 
     for text, loose in definitions:
-        children = _process_text(block, text, loose)
+        children = _process_text(block, text, loose, state)
         yield {
             "type": "def_list_item",
             "children": children,
         }
 
 
-def _process_text(block: "BlockParser", text: str, loose: bool) -> List[Any]:
+def _process_text(block: "BlockParser", text: str, loose: bool, parent: "BlockState") -> List[Any]:
     text = TRIM_RE.sub("", text)
-    state = block.state_cls()
+    state = block.state_cls(parent)
     state.process(strip_end(text))
     # use default list rules
     block.parse(state, block.list_rules)
@@ -64,18 +71,20 @@ def _process_text(block: "BlockParser", text: str, loose: bool) -> List[Any]:
     return tokens
 
 
-def _get_previous_paragraph(state: "BlockState") -> Optional[Tuple[str, bool]]:
+def _get_previous_paragraph(state: "BlockState") -> Optional[Tuple[str, bool, Optional[Tuple[int, int]]]]:
     if not state.tokens:
         return None
 
     last_token = state.tokens[-1]
     if last_token["type"] == "paragraph":
-        return last_token["text"], False
+        position = last_token.get(POSITION_KEY)
+        return last_token["text"], False, position[:2] if position else None
 
     if last_token["type"] == "blank_line" and len(state.tokens) > 1:
         prev_token = state.tokens[-2]
         if prev_token["type"] == "paragraph":
-            return prev_token["text"], True
+            position = prev_token.get(POSITION_KEY)
+            return prev_token["text"], True, position[:2] if position else None
 
     return None
 
@@ -88,12 +97,19 @@ def _replace_previous_paragraph(state: "BlockState", children: List[Dict[str, An
     if state.tokens and state.tokens[-1]["type"] == "def_list":
         state.tokens[-1]["children"].extend(children)
     else:
-        state.append_token(
-            {
-                "type": "def_list",
-                "children": children,
-            }
-        )
+        token: Dict[str, Any] = {
+            "type": "def_list",
+            "children": children,
+        }
+        if state.source_map is not None:
+            ranges = [child[POSITION_KEY] for child in children if POSITION_KEY in child]
+            if ranges:
+                token[POSITION_KEY] = (
+                    min(r[0] for r in ranges),
+                    max(r[1] for r in ranges),
+                    False,
+                )
+        state.append_token(token)
 
 
 def _collect_definitions(src: str, pos: int, max_pos: int, loose: bool) -> Tuple[List[Tuple[str, bool]], int]:

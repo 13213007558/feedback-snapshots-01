@@ -414,3 +414,60 @@ Plugin elements
     # spoiler plugin
     { 'type': 'block_spoiler', 'children': list[dict] }
     { 'type': 'inline_spoiler', 'children': list[dict] }
+
+Source positions
+----------------
+
+A Markdown editor that reorders blocks (a table or list plugin, for example)
+needs to map a rendered token back to the text it came from. Mistune can record
+these ranges when a :class:`Markdown` instance is created with
+``source_map=True``:
+
+.. code-block:: python
+
+    md = mistune.Markdown(source_map=True)
+    html, state = md.parse('hello **world**\n')
+    source_map = state.source_map
+
+The feature is opt-in: without the flag, tokens and rendered output are
+byte-for-byte identical to the default behavior, and no private keys are added.
+
+Each token receives a ``_position`` triple ``(start, end, direct)`` whose
+offsets address the *normalized* source (CRLF and bare CR folded to LF, one
+trailing newline appended). Query it through the source map rather than reading
+the key directly:
+
+.. code-block:: python
+
+    strong = state.tokens[0]['children'][1]
+    info = source_map.get(strong)
+    info.start, info.end        # offsets in the normalized source
+    info.line, info.column      # 1-based line, 0-based column
+    info.direct                 # True for a grammar-matched span
+    source_map.text(strong)     # '**world**'
+    source_map.original_range(strong)  # same range in the un-normalized input
+
+Direct versus inherited ranges
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+``direct`` distinguishes two kinds of provenance:
+
+* ``True`` -- the token was produced by a grammar rule that matched a concrete
+  span: plain paragraphs, headings, code blocks, block quotes, lists, inline
+  emphasis, links, code spans, table rows, footnote references and the footnote
+  items that back a definition.
+* ``False`` -- a structural token synthesized by a plugin that has no text of
+  its own. A table cell, a table body, the footnotes wrapper or a definition
+  list container inherit the range of the nearest enclosing token instead of
+  claiming their own.
+
+Nested blocks (block quotes, lists) parse a derived text, so their child
+states carry a line map that translates local offsets back to the root
+document. Tab expansion and marker stripping keep the mapping exact on line
+starts and line-accurate within a derived line. Offsets are code-point based,
+so multibyte characters are handled correctly.
+
+Each parse gets a fresh :class:`SourceMap` on its own state, so parsing two
+documents one after another never shares position state. A token that appears
+twice with identical text is therefore located independently -- a plain
+``str.find`` based locator would resolve both occurrences to the first hit.

@@ -50,6 +50,14 @@ Advanced
 .. autoclass:: InlineParser
     :inherited-members: register
 
+.. module:: mistune.source_map
+
+.. autoclass:: SourceMap
+    :members:
+
+.. autoclass:: TokenSource
+    :members:
+
 Plugins
 -------
 

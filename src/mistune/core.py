@@ -14,6 +14,7 @@ from typing import (
     Pattern,
     Self,
     Set,
+    Tuple,
     Type,
     TypeVar,
     Union,
@@ -21,9 +22,11 @@ from typing import (
 )
 
 from ._inline.delimiters import DelimiterScanner
+from .source_map import INLINE_BASE_KEY, POSITION_KEY, SOURCE_MAP_KEY, LineMap
 
 if TYPE_CHECKING:
     from ._inline.links import Bracket
+    from .source_map import SourceMap
 
 DEFAULT_MAX_NESTED_LEVEL = 20
 
@@ -39,6 +42,8 @@ class BlockState:
     parent: Any
     env: MutableMapping[str, Any]
     lazy_line_starts: Set[int]
+    source_map: Optional["SourceMap"]
+    line_map: Optional[LineMap]
 
     def __init__(self, parent: Optional[Any] = None) -> None:
         self.src = ""
@@ -53,18 +58,51 @@ class BlockState:
         self.parent = parent
         self.lazy_line_starts = set()
 
+        # optional source position tracking
+        self.source_map = parent.source_map if parent else None
+        self.line_map = None
+
         # for saving def references
         if parent:
             self.env = parent.env
         else:
             self.env = {"ref_links": {}}
 
-    def child_state(self, src: str, lazy_line_starts: Optional[Set[int]] = None) -> "BlockState":
+    def child_state(
+        self,
+        src: str,
+        lazy_line_starts: Optional[Set[int]] = None,
+        line_map: Optional[LineMap] = None,
+    ) -> "BlockState":
         child = self.__class__(self)
         child.process(src)
+        child.line_map = line_map
         if lazy_line_starts:
             child.lazy_line_starts = lazy_line_starts
         return child
+
+    def to_root(self, pos: int) -> int:
+        """Translate a local offset to an offset in the root document."""
+        state: Optional[BlockState] = self
+        while state is not None and state.line_map is not None:
+            pos = state.line_map.to_root(pos)
+            state = state.parent
+        return pos
+
+    def stamp(
+        self,
+        token: Dict[str, Any],
+        start: int,
+        end: int,
+        direct: bool = True,
+        inline_base: Optional[int] = None,
+    ) -> None:
+        """Record the root-document range that produced ``token``."""
+        if self.source_map is None:
+            return
+        token[POSITION_KEY] = (self.to_root(start), self.to_root(end), direct)
+        if inline_base is not None:
+            token[INLINE_BASE_KEY] = self.to_root(inline_base)
 
     def process(self, src: str) -> None:
         self.src = src
@@ -100,9 +138,14 @@ class BlockState:
     def add_paragraph(self, text: str) -> None:
         last_token = self.last_token()
         if last_token and last_token["type"] == "paragraph":
+            start = self.cursor
             last_token["text"] += text
+            self.stamp(last_token, start, start + len(text))
         else:
-            self.tokens.append({"type": "paragraph", "text": text})
+            token: Dict[str, Any] = {"type": "paragraph", "text": text}
+            start = self.cursor
+            self.stamp(token, start, start + len(text), inline_base=start)
+            self.tokens.append(token)
 
     def append_paragraph(self) -> Optional[int]:
         last_token = self.last_token()
@@ -134,6 +177,19 @@ class InlineState:
         self.brackets: List["Bracket"] = []
         self.last_link: Optional["Bracket"] = None
         self._delimiters: Optional[DelimiterScanner] = None
+        # optional source position tracking; ``base`` is the root offset of
+        # src[0] and ``_pending_span`` is the local (src-relative) match range
+        # of the rule currently emitting a token.
+        self.base: Optional[int] = 0 if SOURCE_MAP_KEY in env else None
+        self._pending_span: Optional[Tuple[int, int]] = None
+
+    def stamp_token(self, token: Dict[str, Any], start: int, end: int, direct: bool = True) -> None:
+        if self.base is None:
+            return
+        token[POSITION_KEY] = (self.base + start, self.base + end, direct)
+
+    def set_pending_span(self, start: int, end: int) -> None:
+        self._pending_span = (start, end)
 
     def prepend_token(self, token: Dict[str, Any]) -> None:
         """Insert token before the last token."""
@@ -141,18 +197,29 @@ class InlineState:
 
     def append_token(self, token: Dict[str, Any]) -> None:
         """Add token to the end of token list."""
+        if POSITION_KEY not in token and self.base is not None and self._pending_span is not None:
+            start, end = self._pending_span
+            self.stamp_token(token, start, end)
         self.tokens.append(token)
+        self._pending_span = None
         if self.brackets and "children" in token:
             bracket = self.brackets[-1]
             if "_autolink" not in token or bracket.image:
                 bracket.child_depth = max(bracket.child_depth, token_depth([token]))
 
-    def copy(self) -> "InlineState":
-        """Create a copy of current state."""
+    def copy(self, src_start: Optional[int] = None) -> "InlineState":
+        """Create a copy of current state.
+
+        When a plugin parses a sub-string of ``src`` (e.g. the text inside
+        ``~~...~~``), ``src_start`` is the offset of that sub-string within
+        ``src`` so the child's ranges still resolve to the root document.
+        """
         state = self.__class__(self.env)
         state.in_image = self.in_image
         state.depth = self.depth + 1
         state.in_link = self.in_link
+        if self.base is not None:
+            state.base = self.base + (src_start or 0)
         return state
 
     @property

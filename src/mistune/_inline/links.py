@@ -103,8 +103,10 @@ def _close_bracket(inline: InlineParser, state: InlineState, close: int) -> int:
             {"type": "text", "raw": child["_autolink"], "_emphasis": False} if "_autolink" in child else child
             for child in children
         ]
-    children = inline.finalize_tokens(children, state.depth + 1)
+    children = inline.finalize_tokens(children, state.depth + 1, state)
     token: Dict[str, Any] = {"type": "image" if opener.image else "link", "children": children, "attrs": attrs}
+    if state.base is not None:
+        state.stamp_token(token, opener.start - 1, end)
     if label is not None:
         token.update(ref=unikey(label), label=label)
     del state.tokens[opener.token_index :]

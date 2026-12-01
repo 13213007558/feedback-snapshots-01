@@ -16,7 +16,7 @@ INLINE_SPOILER_PATTERN = r">!"
 
 
 def parse_block_spoiler(block: "BlockParser", m: Match[str], state: "BlockState") -> int:
-    text, end_pos, lazy_line_starts = block.extract_block_quote(m, state)
+    text, end_pos, lazy_line_starts, line_map = block.extract_block_quote(m, state)
     if not text.endswith("\n"):
         # ensure it endswith \n to make sure
         # _BLOCK_SPOILER_MATCH.match works
@@ -30,7 +30,7 @@ def parse_block_spoiler(block: "BlockParser", m: Match[str], state: "BlockState"
         tok_type = "block_quote"
 
     # scan children state
-    child = state.child_state(text, lazy_line_starts=lazy_line_starts)
+    child = state.child_state(text, lazy_line_starts=lazy_line_starts, line_map=line_map)
     if state.depth() >= block.max_nested_level - 1:
         rules = list(block.block_quote_rules)
         rules.remove("block_quote")
@@ -56,10 +56,12 @@ def parse_inline_spoiler(inline: "InlineParser", m: Match[str], state: "InlineSt
     text = state.src[pos:close].strip()
     if not text:
         return None
-    new_state = state.copy()
+    new_state = state.copy(pos)
     new_state.src = text
     children = inline.render(new_state)
-    state.append_token({"type": "inline_spoiler", "children": children})
+    token = {"type": "inline_spoiler", "children": children}
+    state.stamp_token(token, m.start(), close + 2)
+    state.append_token(token)
     return close + 2
 
 

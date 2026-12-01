@@ -17,6 +17,7 @@ from .inline_parser import InlineParser
 from .markdown import Markdown
 from .plugins import Plugin, PluginRef, import_plugin
 from .renderers.html import HTMLRenderer
+from .source_map import SourceMap, TokenSource
 from .util import escape, escape_url, safe_entity, unikey
 
 RendererRef = Union[Literal["html", "ast"], BaseRenderer]
@@ -27,6 +28,7 @@ def create_markdown(
     hard_wrap: bool = False,
     renderer: Optional[RendererRef] = "html",
     plugins: Optional[Iterable[PluginRef]] = None,
+    source_map: bool = False,
 ) -> Markdown:
     """Create a Markdown instance based on the given condition.
 
@@ -35,6 +37,8 @@ def create_markdown(
     :param hard_wrap: Boolean. Break every new line into ``<br>``.
     :param renderer: renderer instance, default is HTMLRenderer.
     :param plugins: List of plugins.
+    :param source_map: when True, record the source range of every token,
+        reachable through ``state.source_map``.
 
     This method is used when you want to re-use a Markdown instance::
 
@@ -58,7 +62,7 @@ def create_markdown(
     real_plugins: Optional[Iterable[Plugin]] = None
     if plugins is not None:
         real_plugins = [import_plugin(n) for n in plugins if n != "speedup"]
-    return Markdown(renderer=renderer, inline=inline, plugins=real_plugins)
+    return Markdown(renderer=renderer, inline=inline, plugins=real_plugins, source_map=source_map)
 
 
 html: Markdown = create_markdown(escape=False, plugins=["strikethrough", "footnotes", "table"])
@@ -77,14 +81,17 @@ def markdown(
     escape: bool = True,
     renderer: Optional[RendererRef] = "html",
     plugins: Optional[Iterable[Any]] = None,
+    source_map: bool = False,
 ) -> Union[str, List[Dict[str, Any]]]:
     plugin_refs = tuple(plugins) if plugins is not None else ()
-    if (renderer is None or (isinstance(renderer, str) and renderer in ("html", "ast"))) and all(
-        isinstance(plugin, str) for plugin in plugin_refs
+    if (
+        not source_map
+        and (renderer is None or (isinstance(renderer, str) and renderer in ("html", "ast")))
+        and all(isinstance(plugin, str) for plugin in plugin_refs)
     ):
         md = _cached_markdown(escape, renderer, plugin_refs)
     else:
-        md = create_markdown(escape=escape, renderer=renderer, plugins=plugin_refs)
+        md = create_markdown(escape=escape, renderer=renderer, plugins=plugin_refs, source_map=source_map)
     return md(text)
 
 
@@ -96,6 +103,8 @@ __all__ = [
     "BaseRenderer",
     "InlineParser",
     "InlineState",
+    "SourceMap",
+    "TokenSource",
     "escape",
     "escape_url",
     "safe_entity",

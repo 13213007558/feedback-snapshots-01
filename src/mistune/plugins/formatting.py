@@ -1,4 +1,4 @@
-from typing import TYPE_CHECKING, Match, Optional
+from typing import TYPE_CHECKING, Any, Match, Optional
 
 from ..helpers import PREVENT_BACKSLASH
 
@@ -68,10 +68,12 @@ def _parse_to_end(
         return None
     end_pos = close + len(marker)
     text = state.src[pos:close]
-    new_state = state.copy()
+    new_state = state.copy(pos)
     new_state.src = text
     children = inline.render(new_state)
-    state.append_token({"type": tok_type, "children": children})
+    token: dict[str, Any] = {"type": tok_type, "children": children}
+    state.stamp_token(token, m.start(), end_pos)
+    state.append_token(token)
     return end_pos
 
 
@@ -79,10 +81,12 @@ def _parse_script(inline: "InlineParser", m: Match[str], state: "InlineState", t
     if state.depth >= inline.max_nested_level:
         return None
     text = m.group(0)
-    new_state = state.copy()
+    new_state = state.copy(m.start() + 1)
     new_state.src = text[1:-1].replace("\\ ", " ")
     children = inline.render(new_state)
-    state.append_token({"type": tok_type, "children": children})
+    token: dict[str, Any] = {"type": tok_type, "children": children}
+    state.stamp_token(token, m.start(), m.end())
+    state.append_token(token)
     return m.end()
 
 
