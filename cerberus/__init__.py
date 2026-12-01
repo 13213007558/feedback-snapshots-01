@@ -14,6 +14,7 @@ from cerberus.platform import importlib_metadata
 from cerberus.schema import rules_set_registry, schema_registry, SchemaError
 from cerberus.utils import TypeDefinition
 from cerberus.validator import DocumentError, Validator
+from cerberus.versioned_store import VersionedRecordStore
 
 try:
     __version__ = importlib_metadata.version("Cerberus")
@@ -25,6 +26,7 @@ __all__ = [
     SchemaError.__name__,
     TypeDefinition.__name__,
     Validator.__name__,
+    VersionedRecordStore.__name__,
     "schema_registry",
     "rules_set_registry",
     "__version__",
