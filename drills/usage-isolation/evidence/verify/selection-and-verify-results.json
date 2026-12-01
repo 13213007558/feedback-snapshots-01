@@ -1,0 +1,182 @@
+{
+  "legacy-through-real-verify": {
+    "canonical_link": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/verify/legacy-entry-dir/release.6cf4c371.link",
+    "conclusion": "existing in-toto-verify entry parsed the usage-less old record, found its source key unregistered/invalid for the authorized functionary, and raised ThresholdVerificationError (exit 1)",
+    "handled_without_usage_format_error": true,
+    "link_dir": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/verify/legacy-entry-dir",
+    "log": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/transcript/verify-legacy-unregistered.log",
+    "returncode": 1
+  },
+  "order-generation": {
+    "archive": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/archives/order-generation",
+    "candidate_rationale": [
+      {
+        "accepted": true,
+        "archived_name": "00__formal__release__6cf4c371.link",
+        "reasons": [
+          "usage 'formal' matches allowed usages ['formal']",
+          "signature verifies under layout-registered key '6cf4c371'",
+          "source key '6cf4c371' is a registered functionary authorized for step 'release'",
+          "SELECTED: candidate is a permitted formal use and passes the configured trust checks"
+        ],
+        "signature_verified_keyid": "6cf4c371460530a6bd30d26561f0f1ead33c87e3b8a5243a89edb1bb859b0cae",
+        "signer_keyids": [
+          "6cf4c371460530a6bd30d26561f0f1ead33c87e3b8a5243a89edb1bb859b0cae"
+        ],
+        "source_registered": true,
+        "step_name": "release",
+        "usage": "formal"
+      },
+      {
+        "accepted": false,
+        "archived_name": "01__drill-a__release__6cf4c371.link",
+        "reasons": [
+          "usage 'drill' is outside allowed usages ['formal']; same-named rehearsal/drill candidate is not a permitted formal use",
+          "signature verifies under layout-registered key '6cf4c371'",
+          "source key '6cf4c371' is a registered functionary authorized for step 'release'",
+          "REJECTED: candidate does not satisfy the explicit selection policy"
+        ],
+        "signature_verified_keyid": "6cf4c371460530a6bd30d26561f0f1ead33c87e3b8a5243a89edb1bb859b0cae",
+        "signer_keyids": [
+          "6cf4c371460530a6bd30d26561f0f1ead33c87e3b8a5243a89edb1bb859b0cae"
+        ],
+        "source_registered": true,
+        "step_name": "release",
+        "usage": "drill"
+      },
+      {
+        "accepted": false,
+        "archived_name": "02__drill-b__release__6cf4c371.link",
+        "reasons": [
+          "usage 'drill' is outside allowed usages ['formal']; same-named rehearsal/drill candidate is not a permitted formal use",
+          "signature verifies under layout-registered key '6cf4c371'",
+          "source key '6cf4c371' is a registered functionary authorized for step 'release'",
+          "REJECTED: candidate does not satisfy the explicit selection policy"
+        ],
+        "signature_verified_keyid": "6cf4c371460530a6bd30d26561f0f1ead33c87e3b8a5243a89edb1bb859b0cae",
+        "signer_keyids": [
+          "6cf4c371460530a6bd30d26561f0f1ead33c87e3b8a5243a89edb1bb859b0cae"
+        ],
+        "source_registered": true,
+        "step_name": "release",
+        "usage": "drill"
+      },
+      {
+        "accepted": false,
+        "archived_name": "03__legacy__release__5a3c8d7a.link",
+        "reasons": [
+          "link carries no usage field (legacy record without usage metadata)",
+          "explicit usage policy allows ['formal'] only; untagged legacy candidate is not selectable",
+          "signature does not verify under any key registered in the layout",
+          "source key(s) ['5a3c8d7a'] are not registered or authorized for step 'release' (unregistered source)",
+          "REJECTED: candidate does not satisfy the explicit selection policy"
+        ],
+        "signature_verified_keyid": null,
+        "signer_keyids": [
+          "5a3c8d7a457a5cc8d1e6332d417f1a491fa945376b0eb03471936b146158e164"
+        ],
+        "source_registered": false,
+        "step_name": "release",
+        "usage": null
+      }
+    ],
+    "decision": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/selection/order-generation/decision.json",
+    "formal_sha256": "498994281462464e2ef3fb728e8e852ac7aeacad3f66590efcf499e209001be9",
+    "selected_record_ids": [
+      "formal"
+    ],
+    "selected_sha256": "498994281462464e2ef3fb728e8e852ac7aeacad3f66590efcf499e209001be9",
+    "selection_returncode": 0,
+    "staged_canonical_link": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/selection/order-generation/staged/release.6cf4c371.link",
+    "staged_matches_formal": true,
+    "verify_log": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/verify/verify-order-generation.log",
+    "verify_passed": true,
+    "verify_returncode": 0
+  },
+  "order-reversed": {
+    "archive": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/archives/order-reversed",
+    "candidate_rationale": [
+      {
+        "accepted": false,
+        "archived_name": "00__legacy__release__5a3c8d7a.link",
+        "reasons": [
+          "link carries no usage field (legacy record without usage metadata)",
+          "explicit usage policy allows ['formal'] only; untagged legacy candidate is not selectable",
+          "signature does not verify under any key registered in the layout",
+          "source key(s) ['5a3c8d7a'] are not registered or authorized for step 'release' (unregistered source)",
+          "REJECTED: candidate does not satisfy the explicit selection policy"
+        ],
+        "signature_verified_keyid": null,
+        "signer_keyids": [
+          "5a3c8d7a457a5cc8d1e6332d417f1a491fa945376b0eb03471936b146158e164"
+        ],
+        "source_registered": false,
+        "step_name": "release",
+        "usage": null
+      },
+      {
+        "accepted": false,
+        "archived_name": "01__drill-b__release__6cf4c371.link",
+        "reasons": [
+          "usage 'drill' is outside allowed usages ['formal']; same-named rehearsal/drill candidate is not a permitted formal use",
+          "signature verifies under layout-registered key '6cf4c371'",
+          "source key '6cf4c371' is a registered functionary authorized for step 'release'",
+          "REJECTED: candidate does not satisfy the explicit selection policy"
+        ],
+        "signature_verified_keyid": "6cf4c371460530a6bd30d26561f0f1ead33c87e3b8a5243a89edb1bb859b0cae",
+        "signer_keyids": [
+          "6cf4c371460530a6bd30d26561f0f1ead33c87e3b8a5243a89edb1bb859b0cae"
+        ],
+        "source_registered": true,
+        "step_name": "release",
+        "usage": "drill"
+      },
+      {
+        "accepted": false,
+        "archived_name": "02__drill-a__release__6cf4c371.link",
+        "reasons": [
+          "usage 'drill' is outside allowed usages ['formal']; same-named rehearsal/drill candidate is not a permitted formal use",
+          "signature verifies under layout-registered key '6cf4c371'",
+          "source key '6cf4c371' is a registered functionary authorized for step 'release'",
+          "REJECTED: candidate does not satisfy the explicit selection policy"
+        ],
+        "signature_verified_keyid": "6cf4c371460530a6bd30d26561f0f1ead33c87e3b8a5243a89edb1bb859b0cae",
+        "signer_keyids": [
+          "6cf4c371460530a6bd30d26561f0f1ead33c87e3b8a5243a89edb1bb859b0cae"
+        ],
+        "source_registered": true,
+        "step_name": "release",
+        "usage": "drill"
+      },
+      {
+        "accepted": true,
+        "archived_name": "03__formal__release__6cf4c371.link",
+        "reasons": [
+          "usage 'formal' matches allowed usages ['formal']",
+          "signature verifies under layout-registered key '6cf4c371'",
+          "source key '6cf4c371' is a registered functionary authorized for step 'release'",
+          "SELECTED: candidate is a permitted formal use and passes the configured trust checks"
+        ],
+        "signature_verified_keyid": "6cf4c371460530a6bd30d26561f0f1ead33c87e3b8a5243a89edb1bb859b0cae",
+        "signer_keyids": [
+          "6cf4c371460530a6bd30d26561f0f1ead33c87e3b8a5243a89edb1bb859b0cae"
+        ],
+        "source_registered": true,
+        "step_name": "release",
+        "usage": "formal"
+      }
+    ],
+    "decision": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/selection/order-reversed/decision.json",
+    "formal_sha256": "498994281462464e2ef3fb728e8e852ac7aeacad3f66590efcf499e209001be9",
+    "selected_record_ids": [
+      "formal"
+    ],
+    "selected_sha256": "498994281462464e2ef3fb728e8e852ac7aeacad3f66590efcf499e209001be9",
+    "selection_returncode": 0,
+    "staged_canonical_link": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/selection/order-reversed/staged/release.6cf4c371.link",
+    "staged_matches_formal": true,
+    "verify_log": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/verify/verify-order-reversed.log",
+    "verify_passed": true,
+    "verify_returncode": 0
+  }
+}

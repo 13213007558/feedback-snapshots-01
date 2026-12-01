@@ -36,6 +36,7 @@ from in_toto.common_args import (
     sort_action_groups,
     title_case_action_groups,
 )
+from in_toto.models.link import USAGE_DRILL
 
 # Command line interfaces should use in_toto base logger (c.f. in_toto.log)
 LOG = logging.getLogger("in_toto")
@@ -56,6 +57,10 @@ This is useful for trying out how to generate a link without the need for a
 key, or knowledge about all 'in-toto-run' arguments. It can also be used to
 quickly generate link metadata, inspect it and sign it retroactively.
 
+Mock links are tagged with '--usage drill' by default, so repeated
+rehearsals of a step that also has formal pipeline deliveries can be told
+apart when candidates are archived together and selected with an explicit
+usage policy.
 """,
     )
 
@@ -89,6 +94,20 @@ Generate unsigned link metadata 'foo.link' for the activity of creating file
             "name for the resulting link metadata file, which is written to"
             " '<name>.link'. It is also used to associate the link with a step"
             " defined in an in-toto layout."
+        ),
+    )
+
+    parser.add_argument(
+        "--usage",
+        type=str,
+        default=USAGE_DRILL,
+        metavar="<usage>",
+        help=(
+            "delivery usage label stored in the generated link metadata to"
+            " mark rehearsal records that share a step name with formal"
+            " pipeline deliveries. Defaults to 'drill', so mock runs are"
+            " recognizable as rehearsal candidates during usage-aware"
+            " selection. Pass any policy-defined label (e.g. 'formal')."
         ),
     )
 
@@ -128,7 +147,9 @@ def main():
     LOG.setLevel(logging.INFO)
 
     try:
-        in_toto.runlib.in_toto_mock(args.name, args.link_cmd, args.use_dsse)
+        in_toto.runlib.in_toto_mock(
+            args.name, args.link_cmd, args.use_dsse, usage=args.usage
+        )
 
     except Exception as e:  # noqa: BLE001
         LOG.error("(in-toto-mock) %s: %s", type(e).__name__, e)

@@ -1,0 +1,3 @@
+in-toto usage-isolation drill marker
+label: fail-injected
+effect: write-local-marker-only

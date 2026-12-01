@@ -1,0 +1,31 @@
+{
+ "signatures": [],
+ "signed": {
+  "_type": "link",
+  "byproducts": {
+   "return-value": 3,
+   "stderr": "[marker_step] simulated step failure; exiting 3\n",
+   "stdout": "[marker_step] wrote marker 'marker-fail.txt' label='fail-injected' bytes=90\n"
+  },
+  "command": [
+   "/Users/apple/Documents/\u7528\u6237\u53cd\u9988\u9879\u76ee/run-control/launch-20261202-0000/jobs/57026/workspace/.venv/bin/python",
+   "/Users/apple/Documents/\u7528\u6237\u53cd\u9988\u9879\u76ee/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/marker_step.py",
+   "--marker",
+   "marker-fail.txt",
+   "--label",
+   "fail-injected",
+   "--fail",
+   "--exit-code",
+   "3"
+  ],
+  "environment": {},
+  "materials": {},
+  "name": "release",
+  "products": {
+   "marker-fail.txt": {
+    "sha256": "b88135f1421da66bdd1230ba4c693800e112b9443c6d933e03fbce81f85a8397"
+   }
+  },
+  "usage": "drill"
+ }
+}

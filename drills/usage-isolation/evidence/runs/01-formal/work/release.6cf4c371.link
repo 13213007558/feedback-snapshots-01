@@ -1,0 +1,33 @@
+{
+ "signatures": [
+  {
+   "keyid": "6cf4c371460530a6bd30d26561f0f1ead33c87e3b8a5243a89edb1bb859b0cae",
+   "sig": "8a9f4cb48ddfb012f51bd2726c19407b08846ddc6dd6cf5b0380ce95a35dc6357e06aac14e87677759fcca796ed0aac27e8a43981ac28bc3b74511e00996c30d"
+  }
+ ],
+ "signed": {
+  "_type": "link",
+  "byproducts": {
+   "return-value": 0,
+   "stderr": "",
+   "stdout": "[marker_step] wrote marker 'marker-formal.txt' label='formal' bytes=83\n"
+  },
+  "command": [
+   "/Users/apple/Documents/\u7528\u6237\u53cd\u9988\u9879\u76ee/run-control/launch-20261202-0000/jobs/57026/workspace/.venv/bin/python",
+   "/Users/apple/Documents/\u7528\u6237\u53cd\u9988\u9879\u76ee/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/marker_step.py",
+   "--marker",
+   "marker-formal.txt",
+   "--label",
+   "formal"
+  ],
+  "environment": {},
+  "materials": {},
+  "name": "release",
+  "products": {
+   "marker-formal.txt": {
+    "sha256": "a72b130ce07529e5956c073036b0361fd177b9f032cab6f140ad88f6d0bb0ec4"
+   }
+  },
+  "usage": "formal"
+ }
+}

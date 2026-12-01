@@ -1,0 +1,3 @@
+in-toto usage-isolation drill marker
+label: drill-a
+effect: write-local-marker-only

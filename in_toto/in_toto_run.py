@@ -207,6 +207,18 @@ e.g. 'document.pdf'.
     parser.add_argument(*BASE_PATH_ARGS, **BASE_PATH_KWARGS)
     parser.add_argument(*LSTRIP_PATHS_ARGS, **LSTRIP_PATHS_KWARGS)
     parser.add_argument(*METADATA_DIRECTORY_ARGS, **METADATA_DIRECTORY_KWARGS)
+    parser.add_argument(
+        "--usage",
+        type=str,
+        default=None,
+        metavar="<usage>",
+        help=(
+            "optional delivery usage label stored in the link metadata, e.g."
+            " 'formal' for an official pipeline delivery. Unset (default)"
+            " produces a link without usage information, compatible with"
+            " legacy records and the default verifier."
+        ),
+    )
     parser.add_argument(*DSSE_ARGS, **DSSE_KWARGS)
     parser.add_argument(*RUN_TIMEOUT_ARGS, **RUN_TIMEOUT_KWARGS)
 
@@ -307,6 +319,7 @@ def main():
             use_dsse=args.use_dsse,
             timeout=args.run_timeout,
             signer=signer,
+            usage=args.usage,
         )
         # FIXME the link has just been serialized and the payload
         # is being deserialized in order to get the 'return-value'.

@@ -1,0 +1,68 @@
+{
+  "archive": "/Users/apple/Documents/\u7528\u6237\u53cd\u9988\u9879\u76ee/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/archives/order-reversed",
+  "candidates": [
+    {
+      "archived_name": "00__legacy__release__5a3c8d7a.link",
+      "order_index": 0,
+      "payload_type": "link",
+      "record_id": "legacy",
+      "role": "unregistered-source-old-record",
+      "sha256": "cd32cc0b0e9b40ce7c003be3cf10c4a66798368602cbd2d5df441d35913796c4",
+      "signer_keyids": [
+        "5a3c8d7a457a5cc8d1e6332d417f1a491fa945376b0eb03471936b146158e164"
+      ],
+      "source": "/Users/apple/Documents/\u7528\u6237\u53cd\u9988\u9879\u76ee/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/runs/04-legacy/work/release.5a3c8d7a.link",
+      "step_name": "release",
+      "usage": null
+    },
+    {
+      "archived_name": "01__drill-b__release__6cf4c371.link",
+      "order_index": 1,
+      "payload_type": "link",
+      "record_id": "drill-b",
+      "role": "same-name-drill-2",
+      "sha256": "0ed8ca66209ea90d24bc3523231525fca893a876f20c1d16f2d659e28fab47d9",
+      "signer_keyids": [
+        "6cf4c371460530a6bd30d26561f0f1ead33c87e3b8a5243a89edb1bb859b0cae"
+      ],
+      "source": "/Users/apple/Documents/\u7528\u6237\u53cd\u9988\u9879\u76ee/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/runs/03-drill-b/work/release.6cf4c371.link",
+      "step_name": "release",
+      "usage": "drill"
+    },
+    {
+      "archived_name": "02__drill-a__release__6cf4c371.link",
+      "order_index": 2,
+      "payload_type": "link",
+      "record_id": "drill-a",
+      "role": "same-name-drill-1",
+      "sha256": "f82daa697dffe2d8925f1ef3da8a04bcc48b8d985946ff6f40a9292be06c7143",
+      "signer_keyids": [
+        "6cf4c371460530a6bd30d26561f0f1ead33c87e3b8a5243a89edb1bb859b0cae"
+      ],
+      "source": "/Users/apple/Documents/\u7528\u6237\u53cd\u9988\u9879\u76ee/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/runs/02-drill-a/work/release.6cf4c371.link",
+      "step_name": "release",
+      "usage": "drill"
+    },
+    {
+      "archived_name": "03__formal__release__6cf4c371.link",
+      "order_index": 3,
+      "payload_type": "link",
+      "record_id": "formal",
+      "role": "formal-delivery",
+      "sha256": "498994281462464e2ef3fb728e8e852ac7aeacad3f66590efcf499e209001be9",
+      "signer_keyids": [
+        "6cf4c371460530a6bd30d26561f0f1ead33c87e3b8a5243a89edb1bb859b0cae"
+      ],
+      "source": "/Users/apple/Documents/\u7528\u6237\u53cd\u9988\u9879\u76ee/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/runs/01-formal/work/release.6cf4c371.link",
+      "step_name": "release",
+      "usage": "formal"
+    }
+  ],
+  "manifest_version": 1,
+  "order": [
+    "legacy",
+    "drill-b",
+    "drill-a",
+    "formal"
+  ]
+}

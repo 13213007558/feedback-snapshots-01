@@ -1,0 +1,44 @@
+{
+ "signatures": [
+  {
+   "keyid": "17d451b87a5bd7a5724fc911c96f3c20d75aef98000d01b2cb41e812b0b0fa41",
+   "sig": "b8cacb7ab8dd03c836f901d41c5e53d394d4ac6853e0636c89aa4bcf92c63b8aae6b0607d9c12b5c7060e1bad23b12a9848154cf62ea41468115dab0e4bac00c"
+  }
+ ],
+ "signed": {
+  "_type": "layout",
+  "expires": "2027-01-01T16:27:42Z",
+  "inspect": [],
+  "keys": {
+   "6cf4c371460530a6bd30d26561f0f1ead33c87e3b8a5243a89edb1bb859b0cae": {
+    "keyid": "6cf4c371460530a6bd30d26561f0f1ead33c87e3b8a5243a89edb1bb859b0cae",
+    "keytype": "ed25519",
+    "keyval": {
+     "public": "3656ef316760154a9c03b0fdd48681796cf7cb6bc9ba31ff1ef6172d10a149f4"
+    },
+    "scheme": "ed25519"
+   }
+  },
+  "readme": "Usage-isolation drill layout: single release step whose formal delivery must carry usage='formal'; same-named in-toto-mock drills carry usage='drill'.",
+  "steps": [
+   {
+    "_type": "step",
+    "expected_command": [
+     "/Users/apple/Documents/\u7528\u6237\u53cd\u9988\u9879\u76ee/run-control/launch-20261202-0000/jobs/57026/workspace/.venv/bin/python",
+     "/Users/apple/Documents/\u7528\u6237\u53cd\u9988\u9879\u76ee/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/marker_step.py",
+     "--marker",
+     "marker-formal.txt",
+     "--label",
+     "formal"
+    ],
+    "expected_materials": [],
+    "expected_products": [],
+    "name": "release",
+    "pubkeys": [
+     "6cf4c371460530a6bd30d26561f0f1ead33c87e3b8a5243a89edb1bb859b0cae"
+    ],
+    "threshold": 1
+   }
+  ]
+ }
+}

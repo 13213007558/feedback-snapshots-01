@@ -1,0 +1,33 @@
+{
+ "signatures": [
+  {
+   "keyid": "6cf4c371460530a6bd30d26561f0f1ead33c87e3b8a5243a89edb1bb859b0cae",
+   "sig": "31e56122925c88ae914c7a618e3290a3a14d07327a803d610ea4e787b1f98865a989a8f4e4940fca70e4b29d81845312251aacdaf5e23e3c44dd79c3f392e901"
+  }
+ ],
+ "signed": {
+  "_type": "link",
+  "byproducts": {
+   "return-value": 0,
+   "stderr": "",
+   "stdout": "[marker_step] wrote marker 'marker-drill-b.txt' label='drill-b' bytes=84\n"
+  },
+  "command": [
+   "/Users/apple/Documents/\u7528\u6237\u53cd\u9988\u9879\u76ee/run-control/launch-20261202-0000/jobs/57026/workspace/.venv/bin/python",
+   "/Users/apple/Documents/\u7528\u6237\u53cd\u9988\u9879\u76ee/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/marker_step.py",
+   "--marker",
+   "marker-drill-b.txt",
+   "--label",
+   "drill-b"
+  ],
+  "environment": {},
+  "materials": {},
+  "name": "release",
+  "products": {
+   "marker-drill-b.txt": {
+    "sha256": "1ddab23999f3e20b1339146b3292240f4b4d3e949c10b1ba092822ac03fbe020"
+   }
+  },
+  "usage": "drill"
+ }
+}

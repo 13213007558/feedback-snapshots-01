@@ -1,0 +1,823 @@
+{
+  "all_checks_passed": true,
+  "checks": [
+    {
+      "detail": "verify_metadata_signatures -> None",
+      "name": "layout-signature-library-returns",
+      "ok": true
+    },
+    {
+      "detail": "in-toto-sign --verify exit=0",
+      "name": "layout-signature-cli-verify",
+      "ok": true
+    },
+    {
+      "detail": "in-toto-run --usage formal exit=0, link=release.6cf4c371.link",
+      "name": "generate-formal",
+      "ok": true
+    },
+    {
+      "detail": "mock exit=0, sign exit=0, signed=release.6cf4c371.link",
+      "name": "generate-drill-a",
+      "ok": true
+    },
+    {
+      "detail": "mock exit=0, sign exit=0, signed=release.6cf4c371.link",
+      "name": "generate-drill-b",
+      "ok": true
+    },
+    {
+      "detail": "in-toto-run legacy key exit=0",
+      "name": "generate-legacy-unregistered",
+      "ok": true
+    },
+    {
+      "detail": "in-toto-sign --verify on usage-less old record exits 0",
+      "name": "legacy-missing-usage-still-verifies",
+      "ok": true
+    },
+    {
+      "detail": "archived 4 candidates in order ['formal', 'drill-a', 'drill-b', 'legacy']",
+      "name": "archive-order-generation",
+      "ok": true
+    },
+    {
+      "detail": "archived 4 candidates in order ['legacy', 'drill-b', 'drill-a', 'formal']",
+      "name": "archive-order-reversed",
+      "ok": true
+    },
+    {
+      "detail": "selected=['formal'] sha=498994281462",
+      "name": "selection-order-generation-selects-formal-only",
+      "ok": true
+    },
+    {
+      "detail": "staged release.6cf4c371.link byte-identical to formal record",
+      "name": "selection-order-generation-stages-canonical",
+      "ok": true
+    },
+    {
+      "detail": "in-toto-verify exit=0",
+      "name": "verify-order-generation-real-entry-passes",
+      "ok": true
+    },
+    {
+      "detail": "selected=['formal'] sha=498994281462",
+      "name": "selection-order-reversed-selects-formal-only",
+      "ok": true
+    },
+    {
+      "detail": "staged release.6cf4c371.link byte-identical to formal record",
+      "name": "selection-order-reversed-stages-canonical",
+      "ok": true
+    },
+    {
+      "detail": "in-toto-verify exit=0",
+      "name": "verify-order-reversed-real-entry-passes",
+      "ok": true
+    },
+    {
+      "detail": "both archival orders select the same formal bytes",
+      "name": "selection-order-independent",
+      "ok": true
+    },
+    {
+      "detail": "in-toto-verify exit=1 with a clear threshold/authorization conclusion",
+      "name": "legacy-record-handled-by-real-verify",
+      "ok": true
+    },
+    {
+      "detail": "mock preserved diagnostic link with return-value=3",
+      "name": "failed-step-command-is-diagnosable",
+      "ok": true
+    },
+    {
+      "detail": "missing-command mock exit=1, no link written",
+      "name": "hard-generation-failure-exits-nonzero",
+      "ok": true
+    },
+    {
+      "detail": "sha256 of formal link, both archives, staging and layout unchanged",
+      "name": "formal-records-survive-failure",
+      "ok": true
+    },
+    {
+      "detail": "both archives still contain exactly the four intended candidates",
+      "name": "archives-not-polluted-by-failed-drills",
+      "ok": true
+    },
+    {
+      "detail": "selector still picks formal and in-toto-verify still passes",
+      "name": "diagnostics-survive-failure",
+      "ok": true
+    }
+  ],
+  "commands": [
+    {
+      "argv": [
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/.venv/bin/in-toto-sign",
+        "--verify",
+        "-f",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/layout/release.layout",
+        "-k",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/keys/root_pub.pem"
+      ],
+      "cwd": null,
+      "log": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/transcript/00-layout-sign-verify.log",
+      "returncode": 0
+    },
+    {
+      "argv": [
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/.venv/bin/in-toto-run",
+        "--step-name",
+        "release",
+        "--signing-key",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/keys/func_priv.pem",
+        "--usage",
+        "formal",
+        "--record-streams",
+        "--materials",
+        ".",
+        "--products",
+        ".",
+        "-v",
+        "--",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/.venv/bin/python",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/marker_step.py",
+        "--marker",
+        "marker-formal.txt",
+        "--label",
+        "formal"
+      ],
+      "cwd": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/runs/01-formal/work",
+      "log": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/transcript/01-formal-in-toto-run.log",
+      "returncode": 0
+    },
+    {
+      "argv": [
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/.venv/bin/in-toto-mock",
+        "--name",
+        "release",
+        "--usage",
+        "drill",
+        "--",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/.venv/bin/python",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/marker_step.py",
+        "--marker",
+        "marker-drill-a.txt",
+        "--label",
+        "drill-a"
+      ],
+      "cwd": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/runs/02-drill-a/work",
+      "log": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/transcript/02-drill-a-in-toto-mock.log",
+      "returncode": 0
+    },
+    {
+      "argv": [
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/.venv/bin/in-toto-sign",
+        "-f",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/runs/02-drill-a/work/release.link",
+        "-k",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/keys/func_priv.pem",
+        "-o",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/runs/02-drill-a/work/release.6cf4c371.link",
+        "-v"
+      ],
+      "cwd": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/runs/02-drill-a/work",
+      "log": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/transcript/02-drill-a-in-toto-sign.log",
+      "returncode": 0
+    },
+    {
+      "argv": [
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/.venv/bin/in-toto-mock",
+        "--name",
+        "release",
+        "--usage",
+        "drill",
+        "--",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/.venv/bin/python",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/marker_step.py",
+        "--marker",
+        "marker-drill-b.txt",
+        "--label",
+        "drill-b"
+      ],
+      "cwd": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/runs/03-drill-b/work",
+      "log": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/transcript/03-drill-b-in-toto-mock.log",
+      "returncode": 0
+    },
+    {
+      "argv": [
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/.venv/bin/in-toto-sign",
+        "-f",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/runs/03-drill-b/work/release.link",
+        "-k",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/keys/func_priv.pem",
+        "-o",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/runs/03-drill-b/work/release.6cf4c371.link",
+        "-v"
+      ],
+      "cwd": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/runs/03-drill-b/work",
+      "log": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/transcript/03-drill-b-in-toto-sign.log",
+      "returncode": 0
+    },
+    {
+      "argv": [
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/.venv/bin/in-toto-run",
+        "--step-name",
+        "release",
+        "--signing-key",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/keys/legacy_priv.pem",
+        "--record-streams",
+        "--materials",
+        ".",
+        "--products",
+        ".",
+        "-v",
+        "--",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/.venv/bin/python",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/marker_step.py",
+        "--marker",
+        "marker-legacy.txt",
+        "--label",
+        "legacy-source"
+      ],
+      "cwd": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/runs/04-legacy/work",
+      "log": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/transcript/04-legacy-in-toto-run.log",
+      "returncode": 0
+    },
+    {
+      "argv": [
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/.venv/bin/in-toto-sign",
+        "--verify",
+        "-f",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/runs/04-legacy/work/release.5a3c8d7a.link",
+        "-k",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/keys/legacy_pub.pem"
+      ],
+      "cwd": null,
+      "log": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/transcript/04-legacy-sign-verify.log",
+      "returncode": 0
+    },
+    {
+      "argv": [
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/.venv/bin/python",
+        "-m",
+        "in_toto.usage_policy",
+        "select",
+        "--archive",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/archives/order-generation",
+        "--step",
+        "release",
+        "--layout",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/layout/release.layout",
+        "--allowed-usage",
+        "formal",
+        "--stage",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/selection/order-generation/staged",
+        "--output",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/selection/order-generation/decision.json"
+      ],
+      "cwd": null,
+      "log": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/transcript/select-order-generation.log",
+      "returncode": 0
+    },
+    {
+      "argv": [
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/.venv/bin/in-toto-verify",
+        "--layout",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/layout/release.layout",
+        "--verification-keys",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/keys/root_pub.pem",
+        "--link-dir",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/selection/order-generation/staged",
+        "-v"
+      ],
+      "cwd": null,
+      "log": null,
+      "returncode": 0
+    },
+    {
+      "argv": [
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/.venv/bin/python",
+        "-m",
+        "in_toto.usage_policy",
+        "select",
+        "--archive",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/archives/order-reversed",
+        "--step",
+        "release",
+        "--layout",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/layout/release.layout",
+        "--allowed-usage",
+        "formal",
+        "--stage",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/selection/order-reversed/staged",
+        "--output",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/selection/order-reversed/decision.json"
+      ],
+      "cwd": null,
+      "log": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/transcript/select-order-reversed.log",
+      "returncode": 0
+    },
+    {
+      "argv": [
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/.venv/bin/in-toto-verify",
+        "--layout",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/layout/release.layout",
+        "--verification-keys",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/keys/root_pub.pem",
+        "--link-dir",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/selection/order-reversed/staged",
+        "-v"
+      ],
+      "cwd": null,
+      "log": null,
+      "returncode": 0
+    },
+    {
+      "argv": [
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/.venv/bin/in-toto-verify",
+        "--layout",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/layout/release.layout",
+        "--verification-keys",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/keys/root_pub.pem",
+        "--link-dir",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/verify/legacy-entry-dir",
+        "-v"
+      ],
+      "cwd": null,
+      "log": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/transcript/verify-legacy-unregistered.log",
+      "returncode": 1
+    },
+    {
+      "argv": [
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/.venv/bin/in-toto-mock",
+        "--name",
+        "release",
+        "--usage",
+        "drill",
+        "--",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/.venv/bin/python",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/marker_step.py",
+        "--marker",
+        "marker-fail.txt",
+        "--label",
+        "fail-injected",
+        "--fail",
+        "--exit-code",
+        "3"
+      ],
+      "cwd": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/failure/failed-command-work",
+      "log": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/transcript/failed-drill-command.log",
+      "returncode": 0
+    },
+    {
+      "argv": [
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/.venv/bin/in-toto-mock",
+        "--name",
+        "release",
+        "--usage",
+        "drill",
+        "--",
+        "/nonexistent/in-toto-drill-missing-marker-command"
+      ],
+      "cwd": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/failure/missing-command-work",
+      "log": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/transcript/failed-drill-generator.log",
+      "returncode": 1
+    },
+    {
+      "argv": [
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/.venv/bin/python",
+        "-m",
+        "in_toto.usage_policy",
+        "select",
+        "--archive",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/archives/order-generation",
+        "--step",
+        "release",
+        "--layout",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/layout/release.layout",
+        "--allowed-usage",
+        "formal",
+        "--output",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/failure/decision-after-failure.json"
+      ],
+      "cwd": null,
+      "log": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/transcript/select-after-failure.log",
+      "returncode": 0
+    },
+    {
+      "argv": [
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/.venv/bin/in-toto-verify",
+        "--layout",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/layout/release.layout",
+        "--verification-keys",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/keys/root_pub.pem",
+        "--link-dir",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/selection/order-generation/staged",
+        "-v"
+      ],
+      "cwd": null,
+      "log": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/transcript/verify-after-failure.log",
+      "returncode": 0
+    }
+  ],
+  "failure_resilience": {
+    "archive_candidate_count_after_failure": 4,
+    "archive_untouched": true,
+    "diagnostics_after_failure": {
+      "reselect_returncode": 0,
+      "reselected_sha256": "498994281462464e2ef3fb728e8e852ac7aeacad3f66590efcf499e209001be9",
+      "reverify_passed": true,
+      "reverify_returncode": 0,
+      "still_selects_formal": true,
+      "verify_log": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/transcript/verify-after-failure.log"
+    },
+    "formal_hashes_after": {
+      "formal_archive_generation": "498994281462464e2ef3fb728e8e852ac7aeacad3f66590efcf499e209001be9",
+      "formal_archive_reversed": "498994281462464e2ef3fb728e8e852ac7aeacad3f66590efcf499e209001be9",
+      "formal_run_link": "498994281462464e2ef3fb728e8e852ac7aeacad3f66590efcf499e209001be9",
+      "layout": "8a4b29ec67f1145c16f4e760e2483ac8e15c707659cf717878fe2fe842923186",
+      "manifest_generation": "3a2c8bf8dea75b668db60dc9e6d4a992949aafff4d9f78a02a00919178d9ddd9",
+      "manifest_reversed": "889ae0b88cbf1c37dbbb79055a0567ab0f87f9d0248f52d14ec1c3536b4b223c",
+      "staged_generation": "498994281462464e2ef3fb728e8e852ac7aeacad3f66590efcf499e209001be9"
+    },
+    "formal_hashes_before": {
+      "formal_archive_generation": "498994281462464e2ef3fb728e8e852ac7aeacad3f66590efcf499e209001be9",
+      "formal_archive_reversed": "498994281462464e2ef3fb728e8e852ac7aeacad3f66590efcf499e209001be9",
+      "formal_run_link": "498994281462464e2ef3fb728e8e852ac7aeacad3f66590efcf499e209001be9",
+      "layout": "8a4b29ec67f1145c16f4e760e2483ac8e15c707659cf717878fe2fe842923186",
+      "manifest_generation": "3a2c8bf8dea75b668db60dc9e6d4a992949aafff4d9f78a02a00919178d9ddd9",
+      "manifest_reversed": "889ae0b88cbf1c37dbbb79055a0567ab0f87f9d0248f52d14ec1c3536b4b223c",
+      "staged_generation": "498994281462464e2ef3fb728e8e852ac7aeacad3f66590efcf499e209001be9"
+    },
+    "formal_records_byte_identical": true,
+    "injected_failed_step_command": {
+      "diagnostic_link": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/failure/failed-command-work/release.link",
+      "log": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/transcript/failed-drill-command.log",
+      "mock_returncode": 0,
+      "recorded_return_value": 3
+    },
+    "injected_hard_generation_failure": {
+      "error_log": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/transcript/failed-drill-generator.log",
+      "mock_returncode": 1,
+      "no_link_written": true,
+      "stderr_tail": [
+        "Recording materials '.'...",
+        "Running command '/nonexistent/in-toto-drill-missing-marker-command'...",
+        "(in-toto-mock) FileNotFoundError: [Errno 2] No such file or directory: '/nonexistent/in-toto-drill-missing-marker-command'"
+      ]
+    }
+  },
+  "generated_at_utc": "2026-12-01T16:27:44.295847+00:00",
+  "generation_records": [
+    {
+      "command": [
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/.venv/bin/in-toto-run",
+        "--step-name",
+        "release",
+        "--signing-key",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/keys/func_priv.pem",
+        "--usage",
+        "formal",
+        "--record-streams",
+        "--materials",
+        ".",
+        "--products",
+        ".",
+        "-v",
+        "--",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/.venv/bin/python",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/marker_step.py",
+        "--marker",
+        "marker-formal.txt",
+        "--label",
+        "formal"
+      ],
+      "cwd": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/runs/01-formal/work",
+      "link": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/runs/01-formal/work/release.6cf4c371.link",
+      "log": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/transcript/01-formal-in-toto-run.log",
+      "record_id": "formal",
+      "returncode": 0
+    },
+    {
+      "link": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/runs/02-drill-a/work/release.6cf4c371.link",
+      "mock_command": [
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/.venv/bin/in-toto-mock",
+        "--name",
+        "release",
+        "--usage",
+        "drill",
+        "--",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/.venv/bin/python",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/marker_step.py",
+        "--marker",
+        "marker-drill-a.txt",
+        "--label",
+        "drill-a"
+      ],
+      "mock_log": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/transcript/02-drill-a-in-toto-mock.log",
+      "mock_returncode": 0,
+      "record_id": "drill-a",
+      "sign_command": [
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/.venv/bin/in-toto-sign",
+        "-f",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/runs/02-drill-a/work/release.link",
+        "-k",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/keys/func_priv.pem",
+        "-o",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/runs/02-drill-a/work/release.6cf4c371.link",
+        "-v"
+      ],
+      "sign_log": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/transcript/02-drill-a-in-toto-sign.log",
+      "sign_returncode": 0,
+      "unsigned_link": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/runs/02-drill-a/work/release.link"
+    },
+    {
+      "link": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/runs/03-drill-b/work/release.6cf4c371.link",
+      "mock_command": [
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/.venv/bin/in-toto-mock",
+        "--name",
+        "release",
+        "--usage",
+        "drill",
+        "--",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/.venv/bin/python",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/marker_step.py",
+        "--marker",
+        "marker-drill-b.txt",
+        "--label",
+        "drill-b"
+      ],
+      "mock_log": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/transcript/03-drill-b-in-toto-mock.log",
+      "mock_returncode": 0,
+      "record_id": "drill-b",
+      "sign_command": [
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/.venv/bin/in-toto-sign",
+        "-f",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/runs/03-drill-b/work/release.link",
+        "-k",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/keys/func_priv.pem",
+        "-o",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/runs/03-drill-b/work/release.6cf4c371.link",
+        "-v"
+      ],
+      "sign_log": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/transcript/03-drill-b-in-toto-sign.log",
+      "sign_returncode": 0,
+      "unsigned_link": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/runs/03-drill-b/work/release.link"
+    },
+    {
+      "command": [
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/.venv/bin/in-toto-run",
+        "--step-name",
+        "release",
+        "--signing-key",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/keys/legacy_priv.pem",
+        "--record-streams",
+        "--materials",
+        ".",
+        "--products",
+        ".",
+        "-v",
+        "--",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/.venv/bin/python",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/marker_step.py",
+        "--marker",
+        "marker-legacy.txt",
+        "--label",
+        "legacy-source"
+      ],
+      "cwd": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/runs/04-legacy/work",
+      "legacy_sign_verify_log": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/transcript/04-legacy-sign-verify.log",
+      "legacy_sign_verify_returncode": 0,
+      "link": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/runs/04-legacy/work/release.5a3c8d7a.link",
+      "log": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/transcript/04-legacy-in-toto-run.log",
+      "raw_usage_field_removed": null,
+      "record_id": "legacy",
+      "returncode": 0
+    }
+  ],
+  "in_toto_version": "3.0.0",
+  "keys": {
+    "func": {
+      "keyid": "6cf4c371460530a6bd30d26561f0f1ead33c87e3b8a5243a89edb1bb859b0cae",
+      "private": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/keys/func_priv.pem",
+      "public": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/keys/func_pub.pem"
+    },
+    "legacy": {
+      "keyid": "5a3c8d7a457a5cc8d1e6332d417f1a491fa945376b0eb03471936b146158e164",
+      "private": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/keys/legacy_priv.pem",
+      "public": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/keys/legacy_pub.pem"
+    },
+    "root": {
+      "keyid": "17d451b87a5bd7a5724fc911c96f3c20d75aef98000d01b2cb41e812b0b0fa41",
+      "private": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/keys/root_priv.pem",
+      "public": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/keys/root_pub.pem"
+    }
+  },
+  "layout": {
+    "func_keyid": "6cf4c371460530a6bd30d26561f0f1ead33c87e3b8a5243a89edb1bb859b0cae",
+    "layout_signature_keyid": "17d451b87a5bd7a5724fc911c96f3c20d75aef98000d01b2cb41e812b0b0fa41",
+    "legacy_keyid": "5a3c8d7a457a5cc8d1e6332d417f1a491fa945376b0eb03471936b146158e164",
+    "library_verification": {
+      "entry": "in_toto.verifylib.verify_metadata_signatures",
+      "layout": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/layout/release.layout",
+      "raised": null,
+      "return_value_is_none": true,
+      "return_value_repr": "None",
+      "verification_keyids": [
+        "17d451b87a5bd7a5724fc911c96f3c20d75aef98000d01b2cb41e812b0b0fa41"
+      ],
+      "verified": true
+    },
+    "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/layout/release.layout",
+    "root_keyid": "17d451b87a5bd7a5724fc911c96f3c20d75aef98000d01b2cb41e812b0b0fa41",
+    "sign_cli_verify_log": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/transcript/00-layout-sign-verify.log",
+    "sign_cli_verify_returncode": 0
+  },
+  "order_results": {
+    "legacy-through-real-verify": {
+      "canonical_link": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/verify/legacy-entry-dir/release.6cf4c371.link",
+      "conclusion": "existing in-toto-verify entry parsed the usage-less old record, found its source key unregistered/invalid for the authorized functionary, and raised ThresholdVerificationError (exit 1)",
+      "handled_without_usage_format_error": true,
+      "link_dir": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/verify/legacy-entry-dir",
+      "log": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/transcript/verify-legacy-unregistered.log",
+      "returncode": 1
+    },
+    "order-generation": {
+      "archive": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/archives/order-generation",
+      "candidate_rationale": [
+        {
+          "accepted": true,
+          "archived_name": "00__formal__release__6cf4c371.link",
+          "reasons": [
+            "usage 'formal' matches allowed usages ['formal']",
+            "signature verifies under layout-registered key '6cf4c371'",
+            "source key '6cf4c371' is a registered functionary authorized for step 'release'",
+            "SELECTED: candidate is a permitted formal use and passes the configured trust checks"
+          ],
+          "signature_verified_keyid": "6cf4c371460530a6bd30d26561f0f1ead33c87e3b8a5243a89edb1bb859b0cae",
+          "signer_keyids": [
+            "6cf4c371460530a6bd30d26561f0f1ead33c87e3b8a5243a89edb1bb859b0cae"
+          ],
+          "source_registered": true,
+          "step_name": "release",
+          "usage": "formal"
+        },
+        {
+          "accepted": false,
+          "archived_name": "01__drill-a__release__6cf4c371.link",
+          "reasons": [
+            "usage 'drill' is outside allowed usages ['formal']; same-named rehearsal/drill candidate is not a permitted formal use",
+            "signature verifies under layout-registered key '6cf4c371'",
+            "source key '6cf4c371' is a registered functionary authorized for step 'release'",
+            "REJECTED: candidate does not satisfy the explicit selection policy"
+          ],
+          "signature_verified_keyid": "6cf4c371460530a6bd30d26561f0f1ead33c87e3b8a5243a89edb1bb859b0cae",
+          "signer_keyids": [
+            "6cf4c371460530a6bd30d26561f0f1ead33c87e3b8a5243a89edb1bb859b0cae"
+          ],
+          "source_registered": true,
+          "step_name": "release",
+          "usage": "drill"
+        },
+        {
+          "accepted": false,
+          "archived_name": "02__drill-b__release__6cf4c371.link",
+          "reasons": [
+            "usage 'drill' is outside allowed usages ['formal']; same-named rehearsal/drill candidate is not a permitted formal use",
+            "signature verifies under layout-registered key '6cf4c371'",
+            "source key '6cf4c371' is a registered functionary authorized for step 'release'",
+            "REJECTED: candidate does not satisfy the explicit selection policy"
+          ],
+          "signature_verified_keyid": "6cf4c371460530a6bd30d26561f0f1ead33c87e3b8a5243a89edb1bb859b0cae",
+          "signer_keyids": [
+            "6cf4c371460530a6bd30d26561f0f1ead33c87e3b8a5243a89edb1bb859b0cae"
+          ],
+          "source_registered": true,
+          "step_name": "release",
+          "usage": "drill"
+        },
+        {
+          "accepted": false,
+          "archived_name": "03__legacy__release__5a3c8d7a.link",
+          "reasons": [
+            "link carries no usage field (legacy record without usage metadata)",
+            "explicit usage policy allows ['formal'] only; untagged legacy candidate is not selectable",
+            "signature does not verify under any key registered in the layout",
+            "source key(s) ['5a3c8d7a'] are not registered or authorized for step 'release' (unregistered source)",
+            "REJECTED: candidate does not satisfy the explicit selection policy"
+          ],
+          "signature_verified_keyid": null,
+          "signer_keyids": [
+            "5a3c8d7a457a5cc8d1e6332d417f1a491fa945376b0eb03471936b146158e164"
+          ],
+          "source_registered": false,
+          "step_name": "release",
+          "usage": null
+        }
+      ],
+      "decision": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/selection/order-generation/decision.json",
+      "formal_sha256": "498994281462464e2ef3fb728e8e852ac7aeacad3f66590efcf499e209001be9",
+      "selected_record_ids": [
+        "formal"
+      ],
+      "selected_sha256": "498994281462464e2ef3fb728e8e852ac7aeacad3f66590efcf499e209001be9",
+      "selection_returncode": 0,
+      "staged_canonical_link": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/selection/order-generation/staged/release.6cf4c371.link",
+      "staged_matches_formal": true,
+      "verify_log": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/verify/verify-order-generation.log",
+      "verify_passed": true,
+      "verify_returncode": 0
+    },
+    "order-reversed": {
+      "archive": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/archives/order-reversed",
+      "candidate_rationale": [
+        {
+          "accepted": false,
+          "archived_name": "00__legacy__release__5a3c8d7a.link",
+          "reasons": [
+            "link carries no usage field (legacy record without usage metadata)",
+            "explicit usage policy allows ['formal'] only; untagged legacy candidate is not selectable",
+            "signature does not verify under any key registered in the layout",
+            "source key(s) ['5a3c8d7a'] are not registered or authorized for step 'release' (unregistered source)",
+            "REJECTED: candidate does not satisfy the explicit selection policy"
+          ],
+          "signature_verified_keyid": null,
+          "signer_keyids": [
+            "5a3c8d7a457a5cc8d1e6332d417f1a491fa945376b0eb03471936b146158e164"
+          ],
+          "source_registered": false,
+          "step_name": "release",
+          "usage": null
+        },
+        {
+          "accepted": false,
+          "archived_name": "01__drill-b__release__6cf4c371.link",
+          "reasons": [
+            "usage 'drill' is outside allowed usages ['formal']; same-named rehearsal/drill candidate is not a permitted formal use",
+            "signature verifies under layout-registered key '6cf4c371'",
+            "source key '6cf4c371' is a registered functionary authorized for step 'release'",
+            "REJECTED: candidate does not satisfy the explicit selection policy"
+          ],
+          "signature_verified_keyid": "6cf4c371460530a6bd30d26561f0f1ead33c87e3b8a5243a89edb1bb859b0cae",
+          "signer_keyids": [
+            "6cf4c371460530a6bd30d26561f0f1ead33c87e3b8a5243a89edb1bb859b0cae"
+          ],
+          "source_registered": true,
+          "step_name": "release",
+          "usage": "drill"
+        },
+        {
+          "accepted": false,
+          "archived_name": "02__drill-a__release__6cf4c371.link",
+          "reasons": [
+            "usage 'drill' is outside allowed usages ['formal']; same-named rehearsal/drill candidate is not a permitted formal use",
+            "signature verifies under layout-registered key '6cf4c371'",
+            "source key '6cf4c371' is a registered functionary authorized for step 'release'",
+            "REJECTED: candidate does not satisfy the explicit selection policy"
+          ],
+          "signature_verified_keyid": "6cf4c371460530a6bd30d26561f0f1ead33c87e3b8a5243a89edb1bb859b0cae",
+          "signer_keyids": [
+            "6cf4c371460530a6bd30d26561f0f1ead33c87e3b8a5243a89edb1bb859b0cae"
+          ],
+          "source_registered": true,
+          "step_name": "release",
+          "usage": "drill"
+        },
+        {
+          "accepted": true,
+          "archived_name": "03__formal__release__6cf4c371.link",
+          "reasons": [
+            "usage 'formal' matches allowed usages ['formal']",
+            "signature verifies under layout-registered key '6cf4c371'",
+            "source key '6cf4c371' is a registered functionary authorized for step 'release'",
+            "SELECTED: candidate is a permitted formal use and passes the configured trust checks"
+          ],
+          "signature_verified_keyid": "6cf4c371460530a6bd30d26561f0f1ead33c87e3b8a5243a89edb1bb859b0cae",
+          "signer_keyids": [
+            "6cf4c371460530a6bd30d26561f0f1ead33c87e3b8a5243a89edb1bb859b0cae"
+          ],
+          "source_registered": true,
+          "step_name": "release",
+          "usage": "formal"
+        }
+      ],
+      "decision": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/selection/order-reversed/decision.json",
+      "formal_sha256": "498994281462464e2ef3fb728e8e852ac7aeacad3f66590efcf499e209001be9",
+      "selected_record_ids": [
+        "formal"
+      ],
+      "selected_sha256": "498994281462464e2ef3fb728e8e852ac7aeacad3f66590efcf499e209001be9",
+      "selection_returncode": 0,
+      "staged_canonical_link": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/selection/order-reversed/staged/release.6cf4c371.link",
+      "staged_matches_formal": true,
+      "verify_log": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/verify/verify-order-reversed.log",
+      "verify_passed": true,
+      "verify_returncode": 0
+    }
+  },
+  "python_version": "3.12.11",
+  "step_name": "release"
+}

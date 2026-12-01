@@ -20,6 +20,8 @@
   step of the supply chain is performed.
 """
 
+import re
+
 import attr
 import securesystemslib.formats
 
@@ -30,6 +32,16 @@ FILENAME_FORMAT = "{step_name}.{keyid:.8}.link"
 FILENAME_FORMAT_SHORT = "{step_name}.link"
 UNFINISHED_FILENAME_FORMAT = ".{step_name}.{keyid:.8}.link-unfinished"
 UNFINISHED_FILENAME_FORMAT_GLOB = ".{step_name}.{pattern}.link-unfinished"
+
+# Delivery usage labels carried by link metadata. They allow a review
+# directory to keep formal deliveries and repeated same-named rehearsal
+# (mock/drill) records apart during candidate selection.
+USAGE_FORMAL = "formal"
+USAGE_DRILL = "drill"
+
+# Usage labels are open-ended policy tokens but restricted to a conservative
+# filename/JSON-safe alphabet so they can be used in logs and archive names.
+USAGE_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$")
 
 
 @attr.s(repr=False, init=False)
@@ -79,6 +91,13 @@ class Link(Signable):
                 "workdir": "<CWD when executing link command>"
               }
 
+      usage: An optional delivery usage label, e.g. "formal" for a record
+          produced by the formal release pipeline or "drill" for a local
+          in-toto-mock rehearsal of the same step. It is used by explicit
+          usage policies when selecting among same-named candidates in a
+          review directory. Links created before this field existed carry no
+          usage (None) and remain verifiable through the regular entry point.
+
     """
 
     _type = attr.ib()
@@ -88,6 +107,7 @@ class Link(Signable):
     byproducts = attr.ib()
     command = attr.ib()
     environment = attr.ib()
+    usage = attr.ib()
 
     def __init__(self, **kwargs):
         super().__init__()
@@ -99,8 +119,24 @@ class Link(Signable):
         self.byproducts = kwargs.get("byproducts", {})
         self.command = kwargs.get("command", [])
         self.environment = kwargs.get("environment", {})
+        self.usage = kwargs.get("usage")
 
         self.validate()
+
+    @property
+    def signable_bytes(self):
+        """Canonical JSON bytes signed for this link.
+
+        The optional ``usage`` field is omitted when it is unset so that
+        legacy link metadata produced before the field was introduced keeps
+        its original signed byte representation and its signatures continue
+        to verify with the current validation entry point.
+        """
+        data = attr.asdict(self)
+        if data.get("usage") is None:
+            data.pop("usage", None)
+
+        return securesystemslib.formats.encode_canonical(data).encode("UTF-8")
 
     @property
     def type_(self):
@@ -173,4 +209,17 @@ class Link(Signable):
         if not isinstance(self.environment, dict):
             raise securesystemslib.exceptions.FormatError(
                 f"Invalid Link: field `environment` must be of type dict, got: {type(self.environment)}"
+            )
+
+    def _validate_usage(self):
+        """Private method to check the optional delivery usage label."""
+        if self.usage is None:
+            return
+
+        if not isinstance(self.usage, str) or not USAGE_PATTERN.match(
+            self.usage
+        ):
+            raise securesystemslib.exceptions.FormatError(
+                "Invalid Link: field `usage` must be None or a non-empty label"
+                f" matching '{USAGE_PATTERN.pattern}', got: {self.usage!r}"
             )

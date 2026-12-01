@@ -1,0 +1,20 @@
+{
+  "func_keyid": "6cf4c371460530a6bd30d26561f0f1ead33c87e3b8a5243a89edb1bb859b0cae",
+  "layout_signature_keyid": "17d451b87a5bd7a5724fc911c96f3c20d75aef98000d01b2cb41e812b0b0fa41",
+  "legacy_keyid": "5a3c8d7a457a5cc8d1e6332d417f1a491fa945376b0eb03471936b146158e164",
+  "library_verification": {
+    "entry": "in_toto.verifylib.verify_metadata_signatures",
+    "layout": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/layout/release.layout",
+    "raised": null,
+    "return_value_is_none": true,
+    "return_value_repr": "None",
+    "verification_keyids": [
+      "17d451b87a5bd7a5724fc911c96f3c20d75aef98000d01b2cb41e812b0b0fa41"
+    ],
+    "verified": true
+  },
+  "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/layout/release.layout",
+  "root_keyid": "17d451b87a5bd7a5724fc911c96f3c20d75aef98000d01b2cb41e812b0b0fa41",
+  "sign_cli_verify_log": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/transcript/00-layout-sign-verify.log",
+  "sign_cli_verify_returncode": 0
+}

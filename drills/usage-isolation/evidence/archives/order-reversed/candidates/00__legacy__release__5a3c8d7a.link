@@ -1,0 +1,32 @@
+{
+  "signatures": [
+    {
+      "keyid": "5a3c8d7a457a5cc8d1e6332d417f1a491fa945376b0eb03471936b146158e164",
+      "sig": "5685516e154682d4858b701fc43f3c558157ab9be465501fa978790b715e447e1ae3c091e5a8b4210a4cd28d354a5a392f172c52c2f1b2bf1b42ed2a5aaf700c"
+    }
+  ],
+  "signed": {
+    "_type": "link",
+    "byproducts": {
+      "return-value": 0,
+      "stderr": "",
+      "stdout": "[marker_step] wrote marker 'marker-legacy.txt' label='legacy-source' bytes=90\n"
+    },
+    "command": [
+      "/Users/apple/Documents/\u7528\u6237\u53cd\u9988\u9879\u76ee/run-control/launch-20261202-0000/jobs/57026/workspace/.venv/bin/python",
+      "/Users/apple/Documents/\u7528\u6237\u53cd\u9988\u9879\u76ee/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/marker_step.py",
+      "--marker",
+      "marker-legacy.txt",
+      "--label",
+      "legacy-source"
+    ],
+    "environment": {},
+    "materials": {},
+    "name": "release",
+    "products": {
+      "marker-legacy.txt": {
+        "sha256": "493feb183acdfb9c4e485a27f3ee74b5076f1849941ec395dc4c10e110cede97"
+      }
+    }
+  }
+}

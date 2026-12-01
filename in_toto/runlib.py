@@ -52,6 +52,8 @@ from in_toto.models.link import (
     FILENAME_FORMAT_SHORT,
     UNFINISHED_FILENAME_FORMAT,
     UNFINISHED_FILENAME_FORMAT_GLOB,
+    USAGE_DRILL,
+    USAGE_PATTERN,
 )
 from in_toto.models.metadata import Envelope, Metablock, Metadata
 from in_toto.resolver import (
@@ -347,13 +349,15 @@ def execute_link(link_cmd_args, record_streams, timeout):
     }
 
 
-def in_toto_mock(name, link_cmd_args, use_dsse=False):
+def in_toto_mock(name, link_cmd_args, use_dsse=False, usage=USAGE_DRILL):
     """
     <Purpose>
       in_toto_run with defaults
        - Records materials and products in current directory
        - Does not sign resulting link file
        - Stores resulting link file under "<name>.link"
+       - Tags the link with delivery usage "drill" so rehearsal records are
+         recognizable alongside formal deliveries of the same step
 
     <Arguments>
       name:
@@ -364,6 +368,10 @@ def in_toto_mock(name, link_cmd_args, use_dsse=False):
               elements are arguments passed to that command.
       use_dsse (optional):
               A boolean indicating if DSSE should be used to generate metadata.
+      usage (optional):
+              Delivery usage label stamped into the generated link metadata.
+              Defaults to in_toto.models.link.USAGE_DRILL ("drill"). Pass
+              None to omit the usage field (legacy-compatible output).
 
     <Exceptions>
       None.
@@ -383,6 +391,7 @@ def in_toto_mock(name, link_cmd_args, use_dsse=False):
         link_cmd_args,
         record_streams=True,
         use_dsse=use_dsse,
+        usage=usage,
     )
 
     filename = FILENAME_FORMAT_SHORT.format(step_name=name)
@@ -422,6 +431,7 @@ def in_toto_run(  # noqa: C901, PLR0912, PLR0913, PLR0914, PLR0915, PLR0917, RUF
     use_dsse=False,
     timeout=in_toto.settings.LINK_CMD_EXEC_TIMEOUT,
     signer=None,
+    usage=None,
 ):
     """Performs a supply chain step or inspection generating link metadata.
 
@@ -489,6 +499,12 @@ def in_toto_run(  # noqa: C901, PLR0912, PLR0913, PLR0914, PLR0915, PLR0917, RUF
     signer (optional): A securesystemslib Signer instance used to
         sign the resulting link metadata.
 
+    usage (optional): An explicit delivery usage label stored in the link,
+        e.g. "formal" for a formal pipeline delivery. When None (default)
+        the link carries no usage field, matching legacy metadata and the
+        default verification behavior. The label is used by usage-aware
+        candidate selection (see in_toto.usage_policy).
+
   Raises:
     securesystemslib.exceptions.FormatError: Passed arguments are malformed.
 
@@ -539,6 +555,14 @@ def in_toto_run(  # noqa: C901, PLR0912, PLR0913, PLR0914, PLR0915, PLR0917, RUF
     if metadata_directory:
         _check_str(metadata_directory)
 
+    if usage is not None and (
+        not isinstance(usage, str) or not USAGE_PATTERN.match(usage)
+    ):
+        raise securesystemslib.exceptions.FormatError(
+            "Invalid usage label: must be None or a non-empty string matching"
+            f" '{USAGE_PATTERN.pattern}', got: {usage!r}"
+        )
+
     if material_list:
         LOG.info("Recording materials '%s'...", ", ".join(material_list))
 
@@ -583,6 +607,7 @@ def in_toto_run(  # noqa: C901, PLR0912, PLR0913, PLR0914, PLR0915, PLR0917, RUF
         command=link_cmd_args,
         byproducts=byproducts,
         environment=environment,
+        usage=usage,
     )
 
     if use_dsse:

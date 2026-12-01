@@ -1,0 +1,47 @@
+{
+  "archive_candidate_count_after_failure": 4,
+  "archive_untouched": true,
+  "diagnostics_after_failure": {
+    "reselect_returncode": 0,
+    "reselected_sha256": "498994281462464e2ef3fb728e8e852ac7aeacad3f66590efcf499e209001be9",
+    "reverify_passed": true,
+    "reverify_returncode": 0,
+    "still_selects_formal": true,
+    "verify_log": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/transcript/verify-after-failure.log"
+  },
+  "formal_hashes_after": {
+    "formal_archive_generation": "498994281462464e2ef3fb728e8e852ac7aeacad3f66590efcf499e209001be9",
+    "formal_archive_reversed": "498994281462464e2ef3fb728e8e852ac7aeacad3f66590efcf499e209001be9",
+    "formal_run_link": "498994281462464e2ef3fb728e8e852ac7aeacad3f66590efcf499e209001be9",
+    "layout": "8a4b29ec67f1145c16f4e760e2483ac8e15c707659cf717878fe2fe842923186",
+    "manifest_generation": "3a2c8bf8dea75b668db60dc9e6d4a992949aafff4d9f78a02a00919178d9ddd9",
+    "manifest_reversed": "889ae0b88cbf1c37dbbb79055a0567ab0f87f9d0248f52d14ec1c3536b4b223c",
+    "staged_generation": "498994281462464e2ef3fb728e8e852ac7aeacad3f66590efcf499e209001be9"
+  },
+  "formal_hashes_before": {
+    "formal_archive_generation": "498994281462464e2ef3fb728e8e852ac7aeacad3f66590efcf499e209001be9",
+    "formal_archive_reversed": "498994281462464e2ef3fb728e8e852ac7aeacad3f66590efcf499e209001be9",
+    "formal_run_link": "498994281462464e2ef3fb728e8e852ac7aeacad3f66590efcf499e209001be9",
+    "layout": "8a4b29ec67f1145c16f4e760e2483ac8e15c707659cf717878fe2fe842923186",
+    "manifest_generation": "3a2c8bf8dea75b668db60dc9e6d4a992949aafff4d9f78a02a00919178d9ddd9",
+    "manifest_reversed": "889ae0b88cbf1c37dbbb79055a0567ab0f87f9d0248f52d14ec1c3536b4b223c",
+    "staged_generation": "498994281462464e2ef3fb728e8e852ac7aeacad3f66590efcf499e209001be9"
+  },
+  "formal_records_byte_identical": true,
+  "injected_failed_step_command": {
+    "diagnostic_link": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/failure/failed-command-work/release.link",
+    "log": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/transcript/failed-drill-command.log",
+    "mock_returncode": 0,
+    "recorded_return_value": 3
+  },
+  "injected_hard_generation_failure": {
+    "error_log": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/transcript/failed-drill-generator.log",
+    "mock_returncode": 1,
+    "no_link_written": true,
+    "stderr_tail": [
+      "Recording materials '.'...",
+      "Running command '/nonexistent/in-toto-drill-missing-marker-command'...",
+      "(in-toto-mock) FileNotFoundError: [Errno 2] No such file or directory: '/nonexistent/in-toto-drill-missing-marker-command'"
+    ]
+  }
+}

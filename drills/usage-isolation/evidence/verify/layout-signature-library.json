@@ -1,0 +1,11 @@
+{
+  "entry": "in_toto.verifylib.verify_metadata_signatures",
+  "layout": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57026/workspace/drills/usage-isolation/evidence/layout/release.layout",
+  "raised": null,
+  "return_value_is_none": true,
+  "return_value_repr": "None",
+  "verification_keyids": [
+    "17d451b87a5bd7a5724fc911c96f3c20d75aef98000d01b2cb41e812b0b0fa41"
+  ],
+  "verified": true
+}
