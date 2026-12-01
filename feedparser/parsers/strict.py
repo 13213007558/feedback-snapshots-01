@@ -37,7 +37,15 @@ class StrictXMLParser:
         self.baseuri = baseuri or ""
         self.lang = baselang
         self.encoding = encoding
+        # When enabled, record document positions for each entry start tag.
+        # Positions refer to the normalized character stream given to SAX.
+        self.record_positions = False
+        self.entry_positions: dict[int, dict] = {}
+        self.locator = None
         super().__init__()
+
+    def setDocumentLocator(self, locator):
+        self.locator = locator
 
     @staticmethod
     def _normalize_attributes(kv):
@@ -107,6 +115,11 @@ class StrictXMLParser:
             attrsD[str(qname).lower()] = attrs.getValueByQName(qname)
         localname = str(localname).lower()
         self.unknown_starttag(localname, list(attrsD.items()))
+        if self.record_positions and localname in ("item", "entry"):
+            if self.locator is not None and self.entries:
+                position = self.entry_positions.setdefault(id(self.entries[-1]), {})
+                position["line"] = self.locator.getLineNumber()
+                position["column"] = self.locator.getColumnNumber()
 
     def characters(self, text):
         self.handle_data(text)
@@ -127,6 +140,11 @@ class StrictXMLParser:
                     localname = name + ":" + localname
                     break
         localname = str(localname).lower()
+        if self.record_positions and localname in ("item", "entry"):
+            if self.locator is not None and self.entries:
+                position = self.entry_positions.setdefault(id(self.entries[-1]), {})
+                position["end_line"] = self.locator.getLineNumber()
+                position["end_column"] = self.locator.getColumnNumber()
         self.unknown_endtag(localname)
 
     def error(self, exc):

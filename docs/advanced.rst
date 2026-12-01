@@ -11,4 +11,5 @@ Advanced Features
     resolving-relative-links
     version-detection
     character-encoding
+    provenance
     bozo

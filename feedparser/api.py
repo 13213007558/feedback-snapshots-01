@@ -33,6 +33,7 @@ import xml.sax
 from typing import IO
 
 from . import http
+from . import provenance as provenance_module
 from .encodings import MissingEncoding, convert_file_to_utf8
 from .html import BaseHTMLProcessor
 from .mixin import XMLParserMixin
@@ -154,6 +155,7 @@ def parse(
     resolve_relative_uris: bool | None = None,
     sanitize_html: bool | None = None,
     optimistic_encoding_detection: bool | None = None,
+    include_provenance: bool = False,
 ) -> FeedParserDict:
     """Parse a feed from a URL, file, stream, or string.
 
@@ -188,6 +190,12 @@ def parse(
         (uses less memory, but the wrong encoding may be detected in rare cases).
         Defaults to the value of
         :data:`feedparser.OPTIMISTIC_ENCODING_DETECTION`, which is ``True``.
+    :param include_provenance:
+        Should feedparser add a ``provenance`` report to the result? The report
+        describes the source bytes, the encoding decision, the parser stage
+        that produced the final entries, and any entries that were only seen
+        by a parser stage that was later discarded. Defaults to ``False`` and
+        never changes the ``feed`` or ``entries`` values.
 
     """
 
@@ -197,6 +205,18 @@ def parse(
         feed=FeedParserDict(),
         headers={},
     )
+    provenance: FeedParserDict | None = None
+    if include_provenance:
+        provenance = FeedParserDict(
+            source=FeedParserDict(),
+            encoding=FeedParserDict(),
+            parsers=[],
+            entries=[],
+            lost_entries=[],
+            shared_ids=[],
+            evidence_scope=FeedParserDict(),
+        )
+        result["provenance"] = provenance
 
     try:
         file = _open_resource(
@@ -217,11 +237,27 @@ def parse(
     # (this preserves the behavior in 6.0.8)
     initial_file_offset = file.tell()
     if not file.read(1):
+        if provenance is not None:
+            provenance["source"] = provenance_module.hash_source(
+                file, initial_file_offset
+            )
+            provenance["source"]["href"] = result.get("href")
+            provenance["source"]["status"] = result.get("status")
+            provenance["evidence_scope"] = provenance_module.evidence_scope(
+                provenance["source"], [], []
+            )
         return result
     file.seek(initial_file_offset)
 
     # overwrite existing headers using response_headers
     result["headers"].update(response_headers or {})
+
+    if provenance is not None:
+        provenance["source"] = FeedParserDict(
+            provenance_module.hash_source(file, initial_file_offset)
+        )
+        provenance["source"]["href"] = result.get("href")
+        provenance["source"]["status"] = result.get("status")
 
     try:
         _parse_file_inplace(
@@ -230,6 +266,7 @@ def parse(
             resolve_relative_uris=resolve_relative_uris,
             sanitize_html=sanitize_html,
             optimistic_encoding_detection=optimistic_encoding_detection,
+            provenance=provenance,
         )
     finally:
         if not hasattr(url_file_stream_or_string, "read"):
@@ -239,6 +276,99 @@ def parse(
     return result
 
 
+def _finish_provenance(
+    provenance: dict,
+    result: dict,
+    feed_parser,
+    strict_parser,
+    strict_failed: bool,
+) -> None:
+    """Populate the report after parsing has finished."""
+
+    if isinstance(feed_parser, JSONParser):
+        stage = "json"
+    elif isinstance(feed_parser, StrictFeedParser):
+        stage = "strict"
+    else:
+        stage = "loose"
+
+    provenance["encoding"].setdefault("input", "unknown")
+    provenance["encoding"]["parser_encoding"] = result.get("encoding")
+    provenance["encoding"]["bozo"] = bool(result.get("bozo"))
+    exception = result.get("bozo_exception")
+    provenance["encoding"]["bozo_exception"] = provenance_module.summarize_exception(
+        exception
+    )
+
+    stages = []
+    if strict_parser is not None:
+        stages.append(
+            {
+                "stage": "strict",
+                "status": "failed" if strict_failed else "completed",
+                "entries": len(strict_parser.entries),
+                "error": provenance_module.summarize_exception(
+                    result.get("bozo_exception") if strict_failed else None
+                ),
+            }
+        )
+    if stage == "loose":
+        # The loose parser may have been the first parser (SAX unavailable)
+        # or the fallback after a strict failure.
+        stages.append(
+            {
+                "stage": "loose",
+                "status": "completed",
+                "entries": len(feed_parser.entries),
+                "error": None,
+            }
+        )
+    elif stage == "json":
+        stages.append(
+            {
+                "stage": "json",
+                "status": "completed" if not result.get("bozo") else "bozo",
+                "entries": len(feed_parser.entries),
+                "error": None,
+            }
+        )
+    provenance["parsers"] = stages
+    provenance["final_parser"] = stage
+    provenance["trusted_stage"] = stage
+
+    # A JSON decode failure is not an encoding failure.  Keep the encoding
+    # section focused on the decoding decision so its fields stay comparable
+    # across document formats.
+    if stage == "json":
+        provenance["encoding"].pop("bozo", None)
+        provenance["encoding"].pop("bozo_exception", None)
+
+    source_sha256 = provenance["source"].get("sha256")
+
+    if strict_parser is not None:
+        strict_snapshots = provenance_module.snapshot_entries(
+            strict_parser.entries, strict_parser.entry_positions
+        )
+    else:
+        strict_snapshots = []
+
+    records, lost = provenance_module.build_entries_report(
+        feed_parser.entries,
+        stage,
+        strict_snapshots,
+        source_sha256,
+        strict_parser.entry_positions if strict_parser is not None else None,
+    )
+    provenance["entries"] = [FeedParserDict(record) for record in records]
+    provenance["lost_entries"] = [FeedParserDict(item) for item in lost]
+    provenance["shared_ids"] = [
+        FeedParserDict(item) for item in provenance_module.shared_ids(records)
+    ]
+    provenance["evidence_scope"] = FeedParserDict(
+        provenance_module.evidence_scope(provenance["source"], strict_snapshots, lost)
+    )
+
+
 def _parse_file_inplace(
     file: IO[bytes] | IO[str],
     result: dict,
@@ -246,6 +376,7 @@ def _parse_file_inplace(
     resolve_relative_uris: bool | None = None,
     sanitize_html: bool | None = None,
     optimistic_encoding_detection: bool | None = None,
+    provenance: dict | None = None,
 ) -> None:
     # Avoid a cyclic import.
     import feedparser
@@ -258,7 +389,11 @@ def _parse_file_inplace(
         optimistic_encoding_detection = bool(feedparser.OPTIMISTIC_ENCODING_DETECTION)
 
     stream_factory = convert_file_to_utf8(
-        result["headers"], file, result, optimistic_encoding_detection
+        result["headers"],
+        file,
+        result,
+        optimistic_encoding_detection,
+        encoding_report=provenance["encoding"] if provenance is not None else None,
     )
     # We're done with file, all access must happen through stream_factory.
     del file
@@ -299,12 +434,17 @@ def _parse_file_inplace(
         use_strict_parser = False
 
     feed_parser: JSONParser | StrictFeedParser | LooseFeedParser
+    strict_parser: StrictFeedParser | None = None
+    strict_failed = False
 
     if use_strict_parser and not use_json_parser:
         # Initialize the SAX parser.
         feed_parser = StrictFeedParser(baseuri, baselang, "utf-8")
         feed_parser.resolve_relative_uris = resolve_relative_uris
         feed_parser.sanitize_html = sanitize_html
+        if provenance is not None:
+            feed_parser.record_positions = True
+        strict_parser = feed_parser
         saxparser = xml.sax.make_parser(PREFERRED_XML_PARSERS)
         saxparser.setFeature(xml.sax.handler.feature_namespaces, 1)
         try:
@@ -329,13 +469,14 @@ def _parse_file_inplace(
             result["bozo"] = 1
             result["bozo_exception"] = feed_parser.exc or e
             use_strict_parser = False
+            strict_failed = True
 
     # The loose XML parser will be tried if the strict XML parser was not used
     # (or if it failed to parse the feed).
     if not use_strict_parser and not use_json_parser:
-        feed_parser = LooseFeedParser(baseuri, baselang, "utf-8", entities)
-        feed_parser.resolve_relative_uris = resolve_relative_uris
-        feed_parser.sanitize_html = sanitize_html
+        loose_parser = LooseFeedParser(baseuri, baselang, "utf-8", entities)
+        loose_parser.resolve_relative_uris = resolve_relative_uris
+        loose_parser.sanitize_html = sanitize_html
 
         # If an encoding was detected, use it; otherwise, assume utf-8 and do your best.
         # Will raise io.UnsupportedOperation if the underlying file is not seekable.
@@ -351,12 +492,14 @@ def _parse_file_inplace(
         # When/if LooseFeedParser will support being fed chunks,
         # replace the read() call above with read(size)/feed() calls in a loop.
 
-        feed_parser.feed(data)
+        loose_parser.feed(data)
 
         # If parsing with the loose XML parser resulted in no information,
         # flag that the JSON parser should be tried.
-        if not (feed_parser.entries or feed_parser.feeddata or feed_parser.version):
+        if not (loose_parser.entries or loose_parser.feeddata or loose_parser.version):
             use_json_parser = True
+        else:
+            feed_parser = loose_parser
 
     if use_json_parser:
         result["version"] = None
@@ -374,3 +517,12 @@ def _parse_file_inplace(
         result["namespaces"] = {}
     else:
         result["namespaces"] = feed_parser.namespaces_in_use
+
+    if provenance is not None:
+        _finish_provenance(
+            provenance,
+            result,
+            feed_parser,
+            strict_parser,
+            strict_failed,
+        )

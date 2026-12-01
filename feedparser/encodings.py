@@ -97,9 +97,18 @@ def parse_content_type(line: str) -> tuple[str, str]:
 
 
 def convert_to_utf8(
-    http_headers: dict[str, str], data: bytes, result: dict[str, typing.Any]
+    http_headers: dict[str, str],
+    data: bytes,
+    result: dict[str, typing.Any],
+    *,
+    encoding_report: dict[str, typing.Any] | None = None,
 ) -> bytes:
-    """Detect and convert the character encoding to UTF-8."""
+    """Detect and convert the character encoding to UTF-8.
+
+    If *encoding_report* is a dict, the encoding facts that feedparser used
+    to make this decision are recorded in it (see
+    :func:`feedparser.api.parse` for the public form of the report).
+    """
 
     # This is so much trickier than it sounds, it's not even funny.
     # According to RFC 3023 ('XML Media Types'), if the HTTP Content-Type
@@ -258,6 +267,17 @@ def convert_to_utf8(
     if xml_encoding.lower() == "gb2312":
         xml_encoding = "gb18030"
 
+    if encoding_report is not None:
+        encoding_report.update(
+            {
+                "content_type": http_content_type,
+                "http_charset": http_encoding,
+                "xml_declared": xml_encoding,
+                "bom_detected": bom_encoding,
+                "rfc3023_declared": rfc3023_encoding,
+            }
+        )
+
     # there are four encodings to keep track of:
     # - http_encoding is the encoding declared in the Content-Type HTTP header
     # - xml_encoding is the encoding declared in the <?xml declaration
@@ -331,6 +351,21 @@ def convert_to_utf8(
     if error:
         result["bozo"] = True
         result["bozo_exception"] = error
+    if encoding_report is not None:
+        # Keep the declared value separate from the adopted one, so callers
+        # can tell when the root encoding decision changed.
+        declared = encoding_report.get("rfc3023_declared")
+        encoding_report.update(
+            {
+                "encoding_used": rfc3023_encoding,
+                "tried_encodings": tried_encodings,
+                "override": isinstance(error, CharacterEncodingOverride),
+                "unknown": isinstance(error, CharacterEncodingUnknown),
+                "root_encoding_changed": (
+                    declared is not None and declared != rfc3023_encoding
+                ),
+            }
+        )
     return data
 
 
@@ -347,7 +382,12 @@ CONVERT_FILE_TEST_CHUNK_LEN = 2**16
 
 
 def convert_file_to_utf8(
-    http_headers, file, result, optimistic_encoding_detection=True
+    http_headers,
+    file,
+    result,
+    optimistic_encoding_detection=True,
+    *,
+    encoding_report: dict[str, typing.Any] | None = None,
 ):
     """Like convert_to_utf8(), but for a stream.
 
@@ -385,12 +425,23 @@ def convert_file_to_utf8(
 
     if isinstance(file.read(0), str):
         prefix = file.read(CONVERT_FILE_STR_PREFIX_LEN).encode("utf-8")
-        prefix = convert_to_utf8(http_headers, prefix, result)
+        prefix = convert_to_utf8(
+            http_headers, prefix, result, encoding_report=encoding_report
+        )
         result["encoding"] = "utf-8"
+        if encoding_report is not None:
+            encoding_report["input"] = "text"
+            encoding_report["encoding_used"] = "utf-8"
         return StreamFactory(prefix, file, "utf-8")
 
+    if encoding_report is not None:
+        encoding_report["input"] = "bytes"
+        encoding_report["optimistic_detection"] = bool(optimistic_encoding_detection)
+
     if optimistic_encoding_detection:
-        prefix = convert_file_prefix_to_utf8(http_headers, file, result)
+        prefix = convert_file_prefix_to_utf8(
+            http_headers, file, result, encoding_report=encoding_report
+        )
         factory = StreamFactory(prefix, file, result.get("encoding"))
 
         # Before returning factory, ensure the entire file can be decoded;
@@ -411,12 +462,18 @@ def convert_file_to_utf8(
         except UnicodeDecodeError:
             # fall back to convert_to_utf8()
             file = factory.get_binary_file()
+            if encoding_report is not None:
+                encoding_report["whole_file_fallback"] = True
         else:
             return factory
 
     # this shouldn't increase memory usage if file is BytesIO,
     # since BytesIO does copy-on-write; https://bugs.python.org/issue22003
-    data = convert_to_utf8(http_headers, file.read(), result)
+    if encoding_report is not None:
+        encoding_report["whole_file_fallback"] = True
+    data = convert_to_utf8(
+        http_headers, file.read(), result, encoding_report=encoding_report
+    )
 
     # note that data *is* the prefix
     return StreamFactory(data, io.BytesIO(b""), result.get("encoding"))
@@ -429,6 +486,7 @@ def convert_file_prefix_to_utf8(
     *,
     prefix_len: int = CONVERT_FILE_PREFIX_LEN,
     read_to_ascii_len: int = 2**8,
+    encoding_report: dict[str, typing.Any] | None = None,
 ) -> bytes:
     """Like convert_to_utf8(), but only use the prefix of a binary file.
 
@@ -462,7 +520,13 @@ def convert_file_prefix_to_utf8(
         prefix += byte
 
         fake_result: typing.Any = {}
-        converted_prefix = convert_to_utf8(http_headers, prefix, fake_result)
+        # Only the final attempt defines the encoding that will be used.
+        converted_prefix = convert_to_utf8(
+            http_headers,
+            prefix,
+            fake_result,
+            encoding_report=encoding_report,
+        )
 
         # an encoding was detected successfully, keep it
         if not fake_result.get("bozo"):
