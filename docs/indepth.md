@@ -16,6 +16,78 @@ Currently, a converter contains the following state:
 Converters may be cloned using the {meth}`Converter.copy() <cattrs.BaseConverter.copy>` method.
 The new copy may be changed through the `copy` arguments, but will retain all manually registered hooks from the original.
 
+## Rules Generations and Batches
+
+Converters allow their rules to be updated at any time by registering hooks and hook factories.
+Long-running processes often need more than that, though: a batch that already started should finish with the rules it started with, while batches started after an update should see the new rules.
+
+Every call to {meth}`Converter.unstructure() <cattrs.BaseConverter.unstructure>` or {meth}`Converter.structure() <cattrs.BaseConverter.structure>` is treated as one such batch.
+If a rule changes while the call is running (from a custom hook, another thread, or anything else), the conversion in flight keeps using the rules it started with.
+The update is committed to the converter and used by the next call.
+
+```{doctest}
+>>> from attrs import define
+>>> from cattrs import Converter
+
+>>> @define
+... class Inner:
+...     value: int
+
+>>> @define
+... class Outer:
+...     name: str
+...     first: Inner
+...     second: Inner
+
+>>> converter = Converter()
+>>> converter.register_unstructure_hook(int, lambda v: f"old{v}")
+>>> fired = []
+>>> def name_hook(value):
+...     if not fired:
+...         fired.append(value)
+...         converter.register_unstructure_hook(int, lambda v: f"new{v}")
+...     return value
+>>> converter.register_unstructure_hook(str, name_hook)
+
+>>> converter.unstructure(Outer("x", Inner(1), Inner(2)))
+{'name': 'x', 'first': {'value': 'old1'}, 'second': {'value': 'old2'}}
+
+>>> converter.unstructure(Outer("x", Inner(1), Inner(2)))
+{'name': 'x', 'first': {'value': 'new1'}, 'second': {'value': 'new2'}}
+```
+
+Use {meth}`Converter.rules_snapshot() <cattrs.BaseConverter.rules_snapshot>` to keep one rules generation for several conversion calls.
+Inside the context manager, all conversions use the rules captured when the batch started, and updates only apply to batches started afterwards.
+
+```{doctest}
+>>> from attrs import define
+>>> from cattrs import Converter
+
+>>> @define
+... class Inner:
+...     value: int
+
+>>> @define
+... class Outer:
+...     name: str
+...     inner: Inner
+...     other: Inner
+
+>>> converter = Converter()
+>>> converter.register_unstructure_hook(int, lambda v: f"old{v}")
+>>> with converter.rules_snapshot():
+...     converter.register_unstructure_hook(int, lambda v: f"new{v}")
+...     result = converter.unstructure(Outer("x", Inner(1), Inner(2)))
+>>> result["inner"]["value"]
+'old1'
+>>> converter.unstructure(Outer("x", Inner(1), Inner(2)))["inner"]["value"]
+'new1'
+```
+
+```{versionadded} NEXT
+
+```
+
 
 ## Customizing Collection Unstructuring
 

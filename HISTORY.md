@@ -13,6 +13,9 @@ Our backwards-compatibility policy can be found [here](https://github.com/python
 
 ## NEXT
 
+- Conversions now pin the rules generation they started with.
+  A single {meth}`BaseConverter.unstructure` or {meth}`BaseConverter.structure` call keeps using the hooks that were registered when it started, even if a hook updates the converter while it runs; updates apply to the next conversion.
+  Use {meth}`BaseConverter.rules_snapshot` to extend this guarantee to a whole batch spanning multiple calls.
 - Fix the msgspec converter passing typed deques directly to the encoder, which cannot serialize them. Deques are now unstructured into lists, including when nested in attrs classes or dataclasses.
   ([#818](https://github.com/python-attrs/cattrs/issues/818) [#819](https://github.com/python-attrs/cattrs/pull/819))
 

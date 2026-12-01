@@ -4,12 +4,13 @@ from collections import Counter, deque
 from collections.abc import Callable, Iterable
 from collections.abc import Mapping as AbcMapping
 from collections.abc import MutableMapping as AbcMutableMapping
+from contextlib import contextmanager
 from dataclasses import Field
 from enum import Enum
 from inspect import Signature
 from inspect import signature as inspect_signature
 from pathlib import Path
-from typing import Any, Optional, Tuple, TypeVar, overload
+from typing import Any, Iterator, Optional, Tuple, TypeVar, overload
 
 from attrs import Attribute, resolve_types
 from attrs import has as attrs_has
@@ -83,6 +84,12 @@ from .dispatch import (
     TargetType,
     UnstructuredValue,
     UnstructureHook,
+    enter_rule_batch,
+    exit_rule_batch,
+    freeze_rule_batch,
+    read_union_registry,
+    rule_registration_dispatch,
+    rule_registration_union_registry,
 )
 from .enums import enum_structure_factory, enum_unstructure_factory
 from .errors import (
@@ -189,6 +196,7 @@ class BaseConverter:
     """Converts between structured and unstructured data."""
 
     __slots__ = (
+        "_active_rule_frames",
         "_dict_factory",
         "_prefer_attrib_converters",
         "_struct_copy_skip",
@@ -231,6 +239,9 @@ class BaseConverter:
 
         self.detailed_validation = detailed_validation
         self._union_struct_registry: dict[Any, Callable[[Any, type[T]], T]] = {}
+        # Conversions currently running on this converter; they pin the rules
+        # they started with when the converter is reconfigured.
+        self._active_rule_frames: list[Any] = []
 
         # Create a per-instance cache.
         if unstruct_strat is UnstructureStrategy.AS_DICT:
@@ -241,7 +252,7 @@ class BaseConverter:
             self._structure_attrs = self.structure_attrs_fromtuple
 
         self._unstructure_func = MultiStrategyDispatch(
-            unstructure_fallback_factory, self
+            unstructure_fallback_factory, self, is_unstructure=True
         )
         self._unstructure_func.register_cls_list(
             [(bytes, identity), (str, identity), (Path, str)]
@@ -332,8 +343,8 @@ class BaseConverter:
                 (is_sentinel, sentinel_structure),
                 (is_sentinel_union, sentinel_union_structure_factory, "extended"),
                 (
-                    lambda t: is_union_type(t) and t in self._union_struct_registry,
-                    self._union_struct_registry.__getitem__,
+                    lambda t: is_union_type(t) and t in read_union_registry(self),
+                    lambda t: read_union_registry(self)[t],
                     True,
                 ),
                 (lambda t: is_subclass(t, Enum), enum_structure_factory, "extended"),
@@ -357,9 +368,35 @@ class BaseConverter:
         self._struct_copy_skip = self._structure_func.get_num_fns()
 
     def unstructure(self, obj: Any, unstructure_as: Any = None) -> Any:
-        return self._unstructure_func.dispatch(
-            obj.__class__ if unstructure_as is None else unstructure_as
-        )(obj)
+        frame, outermost = enter_rule_batch(self)
+        try:
+            return self._unstructure_func.dispatch(
+                obj.__class__ if unstructure_as is None else unstructure_as
+            )(obj)
+        finally:
+            exit_rule_batch(self, frame, outermost)
+
+    @contextmanager
+    def rules_snapshot(self) -> Iterator[None]:
+        """Keep using the current conversion rules for a whole batch.
+
+        While the context is active, the rules of this converter are captured
+        into the batch, so every ``unstructure``/``structure`` call made inside
+        it keeps using one consistent rules generation. Rule updates made on
+        the converter during the batch (from hook factories, event callbacks,
+        another thread...) only affect batches started afterwards.
+
+        Conversions already in progress are captured too, so even a rule update
+        triggered midway through a batch doesn't change the remaining items.
+
+        .. versionadded:: NEXT
+        """
+        frame, outermost = enter_rule_batch(self)
+        freeze_rule_batch(self)
+        try:
+            yield
+        finally:
+            exit_rule_batch(self, frame, outermost)
 
     @property
     def unstruct_strat(self) -> UnstructureStrategy:
@@ -406,15 +443,18 @@ class BaseConverter:
 
         if attrs_has(cls):
             resolve_types(cls)
+        # A rule update made during a conversion belongs to the next one; the
+        # conversion in flight keeps the generation it started with.
+        dispatch = rule_registration_dispatch(self, "unstructure")
         if is_union_type(cls):
-            self._unstructure_func.register_func_list([(lambda t: t == cls, func)])
+            dispatch.register_func_list([(lambda t: t == cls, func)])
         elif is_type_alias(cls) or is_sentinel(cls):
-            self._unstructure_func.register_func_list([(lambda t: t is cls, func)])
+            dispatch.register_func_list([(lambda t: t is cls, func)])
         elif get_newtype_base(cls) is not None:
             # This is a newtype, so we handle it specially.
-            self._unstructure_func.register_func_list([(lambda t: t is cls, func)])
+            dispatch.register_func_list([(lambda t: t is cls, func)])
         else:
-            self._unstructure_func.register_cls_list([(cls, func)])
+            dispatch.register_cls_list([(cls, func)])
         return None
 
     def register_unstructure_hook_func(
@@ -423,7 +463,9 @@ class BaseConverter:
         """Register a class-to-primitive converter function for a class, using
         a function to check if it's a match.
         """
-        self._unstructure_func.register_func_list([(check_func, func)])
+        rule_registration_dispatch(self, "unstructure").register_func_list(
+            [(check_func, func)]
+        )
 
     @overload
     def register_unstructure_hook_factory(
@@ -441,6 +483,17 @@ class BaseConverter:
         predicate: Predicate,
         factory: ExtendedUnstructureHookFactory[BaseConverter],
     ) -> ExtendedUnstructureHookFactory[BaseConverter]: ...
+
+    def _register_unstructure_factory(self, predicate, factory) -> None:
+        rule_registration_dispatch(self, "unstructure").register_func_list(
+            [
+                (
+                    predicate,
+                    factory,
+                    "extended" if _is_extended_factory(factory) else True,
+                )
+            ]
+        )
 
     def register_unstructure_hook_factory(self, predicate, factory=None):
         """
@@ -464,28 +517,12 @@ class BaseConverter:
         if factory is None:
 
             def decorator(factory):
-                # Is this an extended factory (takes a converter too)?
-                if _is_extended_factory(factory):
-                    self._unstructure_func.register_func_list(
-                        [(predicate, factory, "extended")]
-                    )
-                else:
-                    self._unstructure_func.register_func_list(
-                        [(predicate, factory, True)]
-                    )
+                self._register_unstructure_factory(predicate, factory)
                 return factory
 
             return decorator
 
-        self._unstructure_func.register_func_list(
-            [
-                (
-                    predicate,
-                    factory,
-                    "extended" if _is_extended_factory(factory) else True,
-                )
-            ]
-        )
+        self._register_unstructure_factory(predicate, factory)
         return factory
 
     def get_unstructure_hook(
@@ -548,16 +585,23 @@ class BaseConverter:
         if attrs_has(cl):
             resolve_types(cl)
         if is_union_type(cl):
-            self._union_struct_registry[cl] = func
+            registry = rule_registration_union_registry(self)
+            registry[cl] = func
             self._structure_func.clear_cache()
         elif is_type_alias(cl) or is_sentinel(cl):
             # Type aliases and sentinel instances are special-cased.
-            self._structure_func.register_func_list([(lambda t: t is cl, func)])
+            rule_registration_dispatch(self, "structure").register_func_list(
+                [(lambda t: t is cl, func)]
+            )
         elif get_newtype_base(cl) is not None:
             # This is a newtype, so we handle it specially.
-            self._structure_func.register_func_list([(lambda t: t is cl, func)])
+            rule_registration_dispatch(self, "structure").register_func_list(
+                [(lambda t: t is cl, func)]
+            )
         else:
-            self._structure_func.register_cls_list([(cl, func)])
+            rule_registration_dispatch(self, "structure").register_cls_list(
+                [(cl, func)]
+            )
         return None
 
     def register_structure_hook_func(
@@ -566,7 +610,9 @@ class BaseConverter:
         """Register a class-to-primitive converter function for a class, using
         a function to check if it's a match.
         """
-        self._structure_func.register_func_list([(check_func, func)])
+        rule_registration_dispatch(self, "structure").register_func_list(
+            [(check_func, func)]
+        )
 
     @overload
     def register_structure_hook_factory(
@@ -605,19 +651,15 @@ class BaseConverter:
         if factory is None:
             # Decorator use.
             def decorator(factory):
-                # Is this an extended factory (takes a converter too)?
-                if _is_extended_factory(factory):
-                    self._structure_func.register_func_list(
-                        [(predicate, factory, "extended")]
-                    )
-                else:
-                    self._structure_func.register_func_list(
-                        [(predicate, factory, True)]
-                    )
+                self._register_structure_factory(predicate, factory)
                 return factory
 
             return decorator
-        self._structure_func.register_func_list(
+        self._register_structure_factory(predicate, factory)
+        return factory
+
+    def _register_structure_factory(self, predicate, factory) -> None:
+        rule_registration_dispatch(self, "structure").register_func_list(
             [
                 (
                     predicate,
@@ -626,7 +668,6 @@ class BaseConverter:
                 )
             ]
         )
-        return factory
 
     def structure(self, obj: UnstructuredValue, cl: TypeForm[T]) -> T:
         """Convert unstructured Python data structures to structured data.
@@ -635,7 +676,11 @@ class BaseConverter:
             The target type is now annotated with ``TypeForm`` to support
             stronger type hints.
         """
-        return self._structure_func.dispatch(cl)(obj, cl)
+        frame, outermost = enter_rule_batch(self)
+        try:
+            return self._structure_func.dispatch(cl)(obj, cl)
+        finally:
+            exit_rule_batch(self, frame, outermost)
 
     def get_structure_hook(
         self, type: TypeForm[T], cache_result: bool = True
@@ -1414,7 +1459,9 @@ class Converter(BaseConverter):
             get_origin(cl) or cl, unstructure_to or list
         )
         h = iterable_unstructure_factory(cl, self, unstructure_to=unstructure_to)
-        self._unstructure_func.register_cls_list([(cl, h)], direct=True)
+        rule_registration_dispatch(self, "unstructure").register_cls_list(
+            [(cl, h)], direct=True
+        )
         return h
 
     def gen_unstructure_hetero_tuple(
@@ -1424,7 +1471,9 @@ class Converter(BaseConverter):
             get_origin(cl) or cl, unstructure_to or tuple
         )
         h = make_hetero_tuple_unstructure_fn(cl, self, unstructure_to=unstructure_to)
-        self._unstructure_func.register_cls_list([(cl, h)], direct=True)
+        rule_registration_dispatch(self, "unstructure").register_cls_list(
+            [(cl, h)], direct=True
+        )
         return h
 
     def gen_unstructure_mapping(
@@ -1439,7 +1488,9 @@ class Converter(BaseConverter):
         h = mapping_unstructure_factory(
             cl, self, unstructure_to=unstructure_to, key_handler=key_handler
         )
-        self._unstructure_func.register_cls_list([(cl, h)], direct=True)
+        rule_registration_dispatch(self, "unstructure").register_cls_list(
+            [(cl, h)], direct=True
+        )
         return h
 
     def gen_structure_counter(
@@ -1452,7 +1503,9 @@ class Converter(BaseConverter):
             val_type=int,
             detailed_validation=self.detailed_validation,
         )
-        self._structure_func.register_cls_list([(cl, h)], direct=True)
+        rule_registration_dispatch(self, "structure").register_cls_list(
+            [(cl, h)], direct=True
+        )
         return h
 
     def gen_structure_mapping(
@@ -1469,7 +1522,9 @@ class Converter(BaseConverter):
         h = mapping_structure_factory(
             cl, self, structure_to, detailed_validation=self.detailed_validation
         )
-        self._structure_func.register_cls_list([(cl, h)], direct=True)
+        rule_registration_dispatch(self, "structure").register_cls_list(
+            [(cl, h)], direct=True
+        )
         return h
 
     def copy(
