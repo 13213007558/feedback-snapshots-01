@@ -68,6 +68,9 @@ DLT_IEEE802_11 = 105
 DLT_LINUX_SLL = 113
 DLT_PFLOG = 117
 DLT_IEEE802_11_RADIO = 127
+DLT_LINUX_SLL2 = 276
+DLT_IPV4 = 228
+DLT_IPV6 = 229
 
 if sys.platform.find('openbsd') != -1:
     DLT_LOOP = 12
@@ -78,8 +81,119 @@ else:
 
 dltoff = {DLT_NULL: 4, DLT_EN10MB: 14, DLT_IEEE802: 22, DLT_ARCNET: 6,
           DLT_SLIP: 16, DLT_PPP: 4, DLT_FDDI: 21, DLT_PFLOG: 48, DLT_PFSYNC: 4,
-          DLT_LOOP: 4, DLT_LINUX_SLL: 16}
+          DLT_LOOP: 4, DLT_LINUX_SLL: 16, DLT_LINUX_SLL2: 20}
 # </copied from pcap.py>
+
+# Link types with a dpkt parser that accepts the captured frame bytes as-is.
+# The imports are deferred so that importing dpkt.pcapng does not create
+# import cycles with the link-layer modules.
+_LINKTYPE_PARSER_IMPORTS = {
+    DLT_NULL: ('loopback', 'Loopback'),
+    DLT_EN10MB: ('ethernet', 'Ethernet'),
+    DLT_PPP: ('ppp', 'PPP'),
+    DLT_IEEE802_11: ('ieee80211', 'IEEE80211'),
+    DLT_IEEE802_11_RADIO: ('radiotap', 'Radiotap'),
+    DLT_LINUX_SLL: ('sll', 'SLL'),
+    DLT_LINUX_SLL2: ('sll2', 'SLL2'),
+    DLT_IPV4: ('ip', 'IP'),
+    DLT_IPV6: ('ip6', 'IP6'),
+}
+if DLT_LOOP != DLT_NULL:
+    # On most platforms LINKTYPE_LOOP uses a BSD loopback header just like
+    # LINKTYPE_NULL; on OpenBSD it shares the numeric value.
+    _LINKTYPE_PARSER_IMPORTS[DLT_LOOP] = ('loopback', 'Loopback')
+
+LINKTYPE_PARSERS = {}
+
+
+def _load_linktype_parsers():
+    """Populate LINKTYPE_PARSERS with the built-in link-layer parsers."""
+    if LINKTYPE_PARSERS:
+        return
+
+    from . import ethernet, ieee80211, ip, ip6, loopback, ppp, radiotap, sll, sll2
+
+    modules = {
+        'ethernet': ethernet,
+        'ieee80211': ieee80211,
+        'ip': ip,
+        'ip6': ip6,
+        'loopback': loopback,
+        'ppp': ppp,
+        'radiotap': radiotap,
+        'sll': sll,
+        'sll2': sll2,
+    }
+    for linktype, (module_name, class_name) in _LINKTYPE_PARSER_IMPORTS.items():
+        LINKTYPE_PARSERS[linktype] = getattr(modules[module_name], class_name)
+
+
+def get_linktype_parser(linktype):
+    """Return the parser class for a link type, or None if none is available.
+
+    The caller can retain the returned class as the basis for how a frame was
+    decoded.  A missing entry is an explicit "no parser for this link type"
+    result rather than an error.
+    """
+    _load_linktype_parsers()
+    return LINKTYPE_PARSERS.get(linktype)
+
+
+class PacketRecord(object):
+    """A packet record together with the interface and parser used for it.
+
+    Attributes:
+        ts: timestamp in seconds, using the referenced interface's resolution
+            and offset
+        raw: the captured frame bytes exactly as stored in the pcapng file
+        iface_id: interface id referenced by the packet block
+        interface: InterfaceDescriptionBlock for ``iface_id``
+        linktype: link type declared by that interface
+        parser: parser class selected for ``linktype``, or None if no parser
+                is available
+        packet: parser result, or None when no parser was selected or the
+                parser could not decode the frame
+        error: exception raised by the parser, or None
+        pkt: alias for ``packet`` when parsed, otherwise the raw frame bytes
+    """
+
+    __slots__ = ('ts', 'raw', 'iface_id', 'interface', 'linktype', 'parser',
+                 'packet', 'error')
+
+    def __init__(self, ts, raw, iface_id, interface, linktype, parser, packet,
+                 error=None):
+        self.ts = ts
+        self.raw = raw
+        self.iface_id = iface_id
+        self.interface = interface
+        self.linktype = linktype
+        self.parser = parser
+        self.packet = packet
+        self.error = error
+
+    @property
+    def pkt(self):
+        """The parsed packet, or the untouched captured bytes if unparsed."""
+        return self.raw if self.packet is None else self.packet
+
+    @property
+    def parsed(self):
+        """True when a parser was selected and it produced a result."""
+        return self.packet is not None
+
+    @property
+    def parse_error(self):
+        """The exception raised while parsing, or None."""
+        return self.error
+
+    def __iter__(self):
+        """Allow tuple-unpacking as ``ts, pkt`` like Reader iteration."""
+        return iter((self.ts, self.pkt))
+
+    def __repr__(self):
+        parser_name = self.parser.__name__ if self.parser is not None else None
+        return ('PacketRecord(ts={0!r}, iface_id={1!r}, linktype={2!r}, '
+                'parser={3!r})'.format(self.ts, self.iface_id, self.linktype, parser_name))
 
 
 def _swap32b(i):
@@ -557,7 +671,13 @@ class Writer(object):
 
 
 class Reader(object):
-    """Simple pypcap-compatible pcapng file reader."""
+    """Simple pypcap-compatible pcapng file reader.
+
+    Iterating the reader (or calling ``readpkts()``) keeps the historical
+    ``(timestamp, raw_frame_bytes)`` shape.  ``iter_records()`` and
+    ``readrecords()`` expose :class:`PacketRecord` objects that additionally
+    report which interface and link-type parser were selected for each frame.
+    """
 
     def __init__(self, fileobj):
         self.name = getattr(fileobj, 'name', '<{0}>'.format(fileobj.__class__.__name__))
@@ -589,6 +709,11 @@ class Reader(object):
         if shb.v_major != PCAPNG_VERSION_MAJOR:
             raise ValueError('unknown pcapng version {0}.{1}'.format(shb.v_major, shb.v_minor,))
 
+        # Interface metadata, indexed by interface id.  Each entry is
+        # (InterfaceDescriptionBlock, timestamp divisor, timestamp offset).
+        self.interfaces = []
+        self._iface_meta = []
+
         # look for a mandatory IDB
         idb = None
         while 1:
@@ -600,29 +725,13 @@ class Reader(object):
             buf += self.__f.read(blk_len - 8)
 
             if blk_type == PCAPNG_BT_IDB:
-                idb = (InterfaceDescriptionBlockLE(buf) if self.__le
-                       else InterfaceDescriptionBlock(buf))
+                idb = self._unpack_idb(buf)
+                self._add_interface(idb)
                 break
             # just skip other blocks
 
         if idb is None:
             raise ValueError('IDB not found')
-
-        # set timestamp resolution and offset
-        self._divisor = 1000000  # defaults
-        self._tsoffset = 0
-        for opt in idb.opts:
-            if opt.code == PCAPNG_OPT_IF_TSRESOL:
-                # if MSB=0, the remaining bits is a neg power of 10 (e.g. 6 means microsecs)
-                # if MSB=1, the remaining bits is a neg power of 2 (e.g. 10 means 1/1024 of second)
-                opt_val = struct_unpack('b', opt.data)[0]
-                pow_num = 2 if opt_val & 0b10000000 else 10
-                self._divisor = pow_num ** (opt_val & 0b01111111)
-
-            elif opt.code == PCAPNG_OPT_IF_TSOFFSET:
-                # 64-bit int that specifies an offset (in seconds) that must be added to the
-                # timestamp of each packet
-                self._tsoffset = struct_unpack('<q' if self.__le else '>q', opt.data)[0]
 
         if idb.linktype in dltoff:
             self.dloff = dltoff[idb.linktype]
@@ -633,6 +742,49 @@ class Reader(object):
         self.snaplen = idb.snaplen
         self.filter = ''
         self.__iter = iter(self)
+
+    def _unpack_idb(self, buf):
+        return (InterfaceDescriptionBlockLE(buf) if self.__le
+                else InterfaceDescriptionBlock(buf))
+
+    def _add_interface(self, idb):
+        """Register an IDB and its timestamp metadata.
+
+        Returns the interface id, which is its position in ``interfaces``.
+        """
+        divisor = 1000000  # defaults
+        tsoffset = 0
+        for opt in idb.opts:
+            if opt.code == PCAPNG_OPT_IF_TSRESOL:
+                # if MSB=0, the remaining bits is a neg power of 10 (e.g. 6 means microsecs)
+                # if MSB=1, the remaining bits is a neg power of 2 (e.g. 10 means 1/1024 of second)
+                opt_val = struct_unpack('b', opt.data)[0]
+                pow_num = 2 if opt_val & 0b10000000 else 10
+                divisor = pow_num ** (opt_val & 0b01111111)
+
+            elif opt.code == PCAPNG_OPT_IF_TSOFFSET:
+                # 64-bit int that specifies an offset (in seconds) that must be added to the
+                # timestamp of each packet
+                tsoffset = struct_unpack('<q' if self.__le else '>q', opt.data)[0]
+
+        iface_id = len(self.interfaces)
+        self.interfaces.append(idb)
+        self._iface_meta.append((idb, divisor, tsoffset))
+        return iface_id
+
+    def _interface_for(self, iface_id):
+        if iface_id >= len(self._iface_meta):
+            return None
+        return self._iface_meta[iface_id]
+
+    def _timestamp(self, block):
+        meta = self._interface_for(block.iface_id)
+        if meta is None:
+            # Unknown interface: keep the historic default timestamp scale.
+            divisor, tsoffset = 1000000, 0
+        else:
+            _, divisor, tsoffset = meta
+        return tsoffset + (((block.ts_high << 32) | block.ts_low) / divisor)
 
     @property
     def fd(self):
@@ -684,7 +836,8 @@ class Reader(object):
     def loop(self, callback, *args):
         self.dispatch(0, callback, *args)
 
-    def __iter__(self):
+    def _iter_blocks(self):
+        """Yield packet blocks together with the interface they reference."""
         while 1:
             buf = self.__f.read(8)
             if len(buf) < 8:
@@ -693,16 +846,58 @@ class Reader(object):
             blk_type, blk_len = struct_unpack('<II' if self.__le else '>II', buf)
             buf += self.__f.read(blk_len - 8)
 
-            if blk_type == PCAPNG_BT_EPB:
-                epb = EnhancedPacketBlockLE(buf) if self.__le else EnhancedPacketBlock(buf)
-                ts = self._tsoffset + (((epb.ts_high << 32) | epb.ts_low) / self._divisor)
-                yield (ts, epb.pkt_data)
+            if blk_type == PCAPNG_BT_IDB:
+                # Additional IDBs may appear inside a section.  They are
+                # registered in file order so iface_id keeps its pcapng
+                # meaning even when a capture mixes link types.
+                self._add_interface(self._unpack_idb(buf))
+            elif blk_type == PCAPNG_BT_EPB:
+                yield (EnhancedPacketBlockLE(buf) if self.__le else EnhancedPacketBlock(buf))
             elif blk_type == PCAPNG_BT_PB:
-                pb = PacketBlockLE(buf) if self.__le else PacketBlock(buf)
-                ts = self._tsoffset + (((pb.ts_high << 32) | pb.ts_low) / self._divisor)
-                yield (ts, pb.pkt_data)
+                yield (PacketBlockLE(buf) if self.__le else PacketBlock(buf))
 
             # just ignore other blocks
+
+    def __iter__(self):
+        """Yield the historical ``(timestamp, raw_frame_bytes)`` pairs."""
+        for block in self._iter_blocks():
+            yield (self._timestamp(block), block.pkt_data)
+
+    def iter_records(self):
+        """Yield :class:`PacketRecord` objects with parser selection context.
+
+        A record's parser is chosen from the link type declared by the
+        Interface Description Block identified by the packet's ``iface_id``.
+        If no parser is registered for that link type, the record still has
+        its original bytes in ``raw``/``pkt`` and ``parser`` is ``None``, so
+        reading continues with later records.  A parser that cannot decode a
+        truncated or malformed frame is reported through ``error`` without
+        stopping iteration.
+        """
+        for block in self._iter_blocks():
+            ts = self._timestamp(block)
+            raw = block.pkt_data
+            meta = self._interface_for(block.iface_id)
+            if meta is None:
+                interface = None
+                linktype = None
+            else:
+                interface, _, _ = meta
+                linktype = interface.linktype
+            parser = None if linktype is None else get_linktype_parser(linktype)
+            packet = None
+            error = None
+            if parser is not None:
+                try:
+                    packet = parser(raw)
+                except Exception as exc:  # malformed/truncated frame
+                    error = exc
+            yield PacketRecord(ts, raw, block.iface_id, interface, linktype,
+                               parser, packet, error)
+
+    def readrecords(self):
+        """Return all parsed records as a list."""
+        return list(self.iter_records())
 
 
 #########
@@ -1332,6 +1527,134 @@ def test_custom_read_write():
     if sys.byteorder == 'little':
         assert fobj.getvalue() == buf
     fobj.close()
+
+
+def _build_multi_linktype_capture():
+    """Build an in-memory capture with Ethernet, SLL, Loopback and unknown types."""
+    from . import ethernet, ip, loopback, sll
+
+    ip_buf = bytes(ip.IP(src=b'\x7f\x00\x00\x01', dst=b'\x7f\x00\x00\x01', p=ip.IP_PROTO_ICMP, data=b'1234'))
+    frames = [
+        (0, bytes(ethernet.Ethernet(dst=b'123456', src=b'ABCDEF', type=ethernet.ETH_TYPE_IP, data=ip_buf))),
+        (2, b'RAW-UNKNOWN-FRAME-ONE'),
+        (1, bytes(sll.SLL(ethtype=ethernet.ETH_TYPE_IP, data=ip_buf))),
+        (2, b'RAW-UNKNOWN-FRAME-TWO'),
+        (3, bytes(loopback.Loopback(family=2, data=ip_buf))),
+    ]
+
+    shb = SectionHeaderBlockLE() if sys.byteorder == 'little' else SectionHeaderBlock()
+    idb_kls = InterfaceDescriptionBlockLE if sys.byteorder == 'little' else InterfaceDescriptionBlock
+    epb_kls = EnhancedPacketBlockLE if sys.byteorder == 'little' else EnhancedPacketBlock
+
+    # The unknown and loopback interfaces are deliberately placed after the
+    # first IDB so that registering all IDBs (not only the first) is required
+    # to resolve iface_id 2 and 3.
+    interfaces = [idb_kls(linktype=DLT_EN10MB, snaplen=0xffff),
+                  idb_kls(linktype=DLT_LINUX_SLL, snaplen=0xffff),
+                  idb_kls(linktype=0x9999, snaplen=0xffff),
+                  idb_kls(linktype=DLT_NULL, snaplen=0xffff)]
+
+    buf = bytes(shb) + b''.join(bytes(idb) for idb in interfaces)
+    for (iface_id, frame), ts in zip(frames, [10.0, 11.0, 12.0, 13.0, 14.0]):
+        # The default interface timestamp resolution is microseconds.
+        ticks = int(ts * 1000000)
+        epb = epb_kls(iface_id=iface_id, pkt_data=frame,
+                      ts_high=ticks >> 32, ts_low=ticks & 0xffffffff,
+                      caplen=len(frame), pkt_len=len(frame))
+        buf += bytes(epb)
+    return buf, frames
+
+
+def test_iter_records_multi_linktype():
+    """Per-record parser selection in a multi-interface capture."""
+    from . import ethernet, loopback, sll
+
+    buf, frames = _build_multi_linktype_capture()
+
+    # Raw iteration remains the historical (timestamp, raw bytes) sequence.
+    fobj = BytesIO(buf)
+    raw = list(Reader(fobj))
+    assert [ts for ts, _ in raw] == [10.0, 11.0, 12.0, 13.0, 14.0]
+    assert [pkt for _, pkt in raw] == [frame for _, frame in frames]
+
+    # Record iteration reports the parser, interface and raw bytes.
+    fobj.seek(0)
+    records = Reader(fobj).readrecords()
+    assert len(records) == len(frames)
+    expected_parsers = [ethernet.Ethernet, None, sll.SLL, None, loopback.Loopback]
+    expected_linktypes = [DLT_EN10MB, 0x9999, DLT_LINUX_SLL, 0x9999, DLT_NULL]
+    expected_iface_ids = [0, 2, 1, 2, 3]
+    expected_ts = [10.0, 11.0, 12.0, 13.0, 14.0]
+
+    for rec, parser, linktype, iface_id, ts, (_, frame) in zip(
+            records, expected_parsers, expected_linktypes, expected_iface_ids,
+            expected_ts, frames):
+        assert rec.parser is parser
+        assert rec.linktype == linktype
+        assert rec.iface_id == iface_id
+        assert rec.raw == frame
+        assert rec.ts == ts
+        if parser is None:
+            # No parser: the original bytes remain available and reading continues.
+            assert rec.packet is None
+            assert rec.parsed is False
+            assert rec.pkt == frame
+        else:
+            assert isinstance(rec.packet, parser)
+            assert rec.parsed is True
+            assert rec.pkt is rec.packet
+
+    # PacketRecord still unpacks like the raw iteration.
+    assert tuple(records[0]) == (records[0].ts, records[0].packet)
+    assert tuple(records[1]) == (records[1].ts, records[1].raw)
+    fobj.close()
+
+
+def test_iter_records_parser_failure_continues():
+    """A parser error is reported on the record without stopping iteration."""
+    from . import sll
+
+    shb = SectionHeaderBlockLE() if sys.byteorder == 'little' else SectionHeaderBlock()
+    idb_kls = InterfaceDescriptionBlockLE if sys.byteorder == 'little' else InterfaceDescriptionBlock
+    epb_kls = EnhancedPacketBlockLE if sys.byteorder == 'little' else EnhancedPacketBlock
+
+    interfaces = [idb_kls(linktype=DLT_EN10MB, snaplen=0xffff),
+                  idb_kls(linktype=DLT_LINUX_SLL, snaplen=0xffff)]
+    frames = [(0, b'too-short'),
+              (1, bytes.fromhex('0000000100060000') + b'\x08\x00' + b'\x45' * 20)]
+    buf = bytes(shb) + b''.join(bytes(idb) for idb in interfaces)
+    for iface_id, frame in frames:
+        buf += bytes(epb_kls(iface_id=iface_id, pkt_data=frame))
+
+    records = Reader(BytesIO(buf)).readrecords()
+    assert len(records) == 2
+
+    # The Ethernet parser was selected but could not decode the short frame;
+    # the raw bytes are preserved and parsing continues to the SLL frame.
+    assert records[0].parser is not None
+    assert records[0].packet is None
+    assert records[0].error is not None
+    assert records[0].pkt == frames[0][1]
+
+    assert records[1].parser is sll.SLL
+    assert isinstance(records[1].packet, sll.SLL)
+    assert records[1].error is None
+
+
+def test_get_linktype_parser():
+    """Known link types map to a parser; unsupported ones are marked None."""
+    from . import ethernet, ip, ip6, loopback, ppp, sll, sll2
+
+    assert get_linktype_parser(DLT_EN10MB) is ethernet.Ethernet
+    assert get_linktype_parser(DLT_LINUX_SLL) is sll.SLL
+    assert get_linktype_parser(DLT_LINUX_SLL2) is sll2.SLL2
+    if DLT_LOOP != DLT_NULL:
+        assert get_linktype_parser(DLT_LOOP) is loopback.Loopback
+    assert get_linktype_parser(DLT_NULL) is loopback.Loopback
+    assert get_linktype_parser(DLT_PPP) is ppp.PPP
+    assert get_linktype_parser(DLT_IPV4) is ip.IP
+    assert get_linktype_parser(DLT_IPV6) is ip6.IP6
+    assert get_linktype_parser(0x9999) is None
 
 
 def test_multi_idb_writer():

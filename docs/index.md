@@ -15,6 +15,7 @@ pip install dpkt
 
 ### Documentation
 - [DPKT Key Concepts for Creating Parsers](creating_parsers.md)
+- [Per-record pcapng parser selection](pcapng_records.md)
 - [Changelog](changelog.md)
 - [Authors](authors.md)
 - [Contributing](contributing.md)

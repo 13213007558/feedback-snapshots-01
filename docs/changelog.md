@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+- Added per-record link-type parser selection for multi-interface PCAPNG captures
+  (`dpkt.pcapng.Reader.iter_records()`, `readrecords()`, `PacketRecord` and
+  `get_linktype_parser()`). Raw `(timestamp, bytes)` iteration is unchanged.
+
 ## 1.9.8
 **[2022-08-17]**
 - Fixed endianness issues in PCAPNG, Loopback
