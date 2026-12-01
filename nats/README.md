@@ -164,6 +164,55 @@ if __name__ == '__main__':
     asyncio.run(main())
 ```
 
+### Acknowledgment results for redeliveries
+
+`Msg.ack()` remains the unchanged fire-and-forget interface: it publishes an
+empty ACK to the message's `$JS.ACK...` reply subject and returns `None`.
+When the business needs to know what happened with the ACK — especially when
+the ACK was submitted but the server receipt may have been lost and the same
+message is redelivered — use the optional result-bearing call:
+
+```python
+from nats.js import AckState
+
+# One-way result: the ACK for THIS delivery attempt was sent to its own
+# $JS.ACK.<stream>.<consumer>.<delivered>... destination.
+result = await msg.ack_result()
+assert result.state is AckState.SENT
+
+# Wait for the server's ACK receipt (request-style ACK with a reply inbox).
+try:
+    result = await msg.ack_result(wait=True, timeout=2.0)
+except Exception:
+    raise
+if result.state is AckState.CONFIRMED:
+    ...  # server confirmed this exact delivery attempt
+elif result.state is AckState.UNKNOWN:
+    ...  # ACK was sent but no receipt arrived; the server outcome is unknown
+elif result.state is AckState.EXPIRED:
+    ...  # a newer redelivery of the same stored message already started;
+         # result.server_confirmed may be True for the old attempt's late
+         # receipt, but it never settles the new attempt
+```
+
+Results are bound to the concrete delivery instance (stream sequence plus the
+`delivered` counter in the ACK subject). The `JetStreamContext.ack_tracker`
+registry tracks every message from the push callback, push `next_msg` and pull
+`fetch` paths; when a redelivery of the same stream message arrives, the
+previous attempt's `AckHandle` is marked expired and linked to the new
+attempt. The new attempt is never implicitly acknowledged by an old attempt's
+unknown or late result — the business must acknowledge the new `Msg` itself.
+
+A runnable, self-contained acceptance scenario with a scripted fake NATS
+server interleaving push, pull, a delayed ACK receipt and a redelivery lives
+at `nats/examples/js_ack_result.py` (no `nats-server` binary required):
+
+```sh
+.venv/bin/python nats/examples/js_ack_result.py
+```
+
+The same choreography is covered by `nats/tests/test_js_ack_result.py`.
+
 ## TLS
 
 TLS connections can be configured with an [ssl context](https://docs.python.org/3/library/ssl.html#context-creation)

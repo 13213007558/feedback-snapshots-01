@@ -34,6 +34,7 @@ import nats.js.errors
 from nats.aio.msg import Msg
 from nats.aio.subscription import Subscription
 from nats.js import api
+from nats.js.ackresult import AckTracker
 from nats.js.errors import (
     BadBucketError,
     BucketNotFoundError,
@@ -125,6 +126,25 @@ class JetStreamContext(JetStreamManager):
         self._publish_async_completed_event.set()
 
         self._publish_async_pending_semaphore = asyncio.Semaphore(publish_async_max_pending)
+
+        # Delivery-instance registry used by Msg.ack_result() to bind ACK
+        # outcomes to the exact delivery attempt and detect redelivery
+        # supersession.  Populated by the push and pull delivery paths.
+        self._ack_tracker = AckTracker()
+
+    @property
+    def ack_tracker(self) -> AckTracker:
+        """
+        Registry of delivery handles for this JetStream context.
+
+        Every message delivered through a push callback, push
+        ``next_msg`` or pull ``fetch`` is registered here with its
+        JetStream delivery identity.  Use it to inspect the current
+        attempt of a redelivered message or the handles superseded by a
+        newer delivery.  The ordinary ``Msg.ack()`` interface does not
+        require or consult this registry.
+        """
+        return self._ack_tracker
 
     @property
     def _jsm(self) -> JetStreamManager:
@@ -515,6 +535,11 @@ class JetStreamContext(JetStreamManager):
         #
         if cb and (not manual_ack) and config.ack_policy not in (api.AckPolicy.NONE, api.AckPolicy.FLOW_CONTROL):
             cb = self._auto_ack_callback(cb)
+        if cb is not None:
+            # Register the real delivery instance before the business (or the
+            # auto-ack wrapper) runs, so ack_result() can bind its verdict and
+            # a redelivery can expire the previous attempt's handle.
+            cb = self._track_delivery_callback(cb)
         if config.deliver_subject is None:
             raise TypeError("config.deliver_subject is required")
         sub = await self._nc.subscribe(
@@ -555,6 +580,15 @@ class JetStreamContext(JetStreamManager):
                 pass
 
         return new_callback
+
+    def _track_delivery_callback(self, callback: Callback) -> Callback:
+        """Wrap a push callback so every delivered Msg is registered."""
+
+        async def tracked_callback(msg: Msg) -> None:
+            self._ack_tracker.register(msg)
+            await callback(msg)
+
+        return tracked_callback
 
     async def pull_subscribe(
         self,
@@ -996,6 +1030,7 @@ class JetStreamContext(JetStreamManager):
             await syntax, this only works when not passing a callback on `subscribe`::
             """
             msg = await self._sub.next_msg(timeout)
+            self._js._ack_tracker.register(msg)
 
             # In case there is a flow control reply present need to handle here.
             if self._sub and self._sub._jsi:
@@ -1225,10 +1260,13 @@ class JetStreamContext(JetStreamManager):
                 msg = await self._fetch_one(
                     expires, timeout, connection_lost, heartbeat, min_pending, min_ack_pending, priority
                 )
+                self._js._ack_tracker.register(msg)
                 return [msg]
             msgs = await self._fetch_n(
                 batch, expires, timeout, connection_lost, heartbeat, min_pending, min_ack_pending, priority
             )
+            for msg in msgs:
+                self._js._ack_tracker.register(msg)
             return msgs
 
         async def _fetch_one(

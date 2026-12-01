@@ -13,15 +13,17 @@
 #
 from __future__ import annotations
 
+import asyncio
 import datetime
 import json
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Dict, List, Optional, Union
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Union
 
 from nats.errors import Error, MsgAlreadyAckdError, NotJSMessageError
 
 if TYPE_CHECKING:
     from nats import NATS
+    from nats.js.ackresult import AckResult
 
 # Subject without domain:
 # $JS.ACK.<stream>.<consumer>.<delivered>.<sseq>.<cseq>.<tm>.<pending>
@@ -50,6 +52,10 @@ class Msg:
     _metadata: Optional[Metadata] = None
     _ackd: bool = False
     _sid: Optional[int] = None
+
+    # Delivery-instance handle installed by the JetStream AckTracker.
+    # Not part of the public constructor and does not affect ack() behavior.
+    _ack_handle: Optional[Any] = None
 
     class Ack:
         Ack = b"+ACK"
@@ -120,6 +126,136 @@ class Msg:
         resp = await self._client.request(self.reply, timeout=timeout)
         self._ackd = True
         return resp
+
+    async def ack_result(
+        self,
+        *,
+        wait: bool = False,
+        timeout: float = 1.0,
+    ) -> "AckResult":
+        """
+        Acknowledge this delivery and return a delivery-bound AckResult.
+
+        This is the optional, result-bearing companion to :meth:`ack`; the
+        ordinary ``ack()`` interface is unchanged and remains a
+        fire-and-forget call.  The result is bound to this concrete delivery
+        attempt (the ``$JS.ACK`` reply subject with its delivered counter),
+        not merely to the stored stream message.
+
+        - With ``wait=False`` (the default) the ACK frame is published to this
+          delivery's own ack destination and the result state is ``SENT`` (this
+          delivery's acknowledgment was submitted).  If a redelivery of the
+          same stored message has already started, the bound handle is stale
+          and the state is ``EXPIRED``.
+        - With ``wait=True`` the ACK is sent as a request carrying a reply
+          inbox and the call waits for the server's ACK receipt up to
+          ``timeout`` seconds: ``CONFIRMED`` on a matching receipt,
+          ``UNKNOWN`` on timeout (the ACK may still have been applied by the
+          server), and ``EXPIRED`` when a newer attempt started while the
+          outcome was pending.  A late receipt for the old attempt is reported
+          with ``server_confirmed=True`` but never settles the new attempt.
+
+        Raises:
+            NotJSMessageError: If the message has no JetStream reply subject.
+            MsgAlreadyAckdError: If this message was already acked.
+        """
+        # Lazy import: nats.js imports nats.aio.msg, so a module-level import
+        # would form a cycle when importing nats.aio.msg directly.
+        from nats.js.ackresult import AckResult, AckState, DeliveryId
+
+        self._check_reply()
+
+        handle = self._ack_handle
+        if handle is not None:
+            delivery = handle.delivery
+        else:
+            delivery = DeliveryId.from_message(self)
+
+        ack_subject = self.reply
+        mode = "wait" if wait else "oneway"
+
+        if not wait:
+            await self._client.publish(self.reply)
+            self._ackd = True
+            if handle is not None:
+                handle.record_sent(ack_subject)
+
+            superseded_by = handle.superseded_by if handle is not None else None
+            if superseded_by is not None:
+                result = AckResult(
+                    state=AckState.EXPIRED,
+                    delivery=delivery,
+                    ack_subject=ack_subject,
+                    mode=mode,
+                    server_confirmed=None,
+                    superseded_by=superseded_by,
+                    detail="ACK was sent for an attempt already superseded by a redelivery",
+                )
+            else:
+                result = AckResult(
+                    state=AckState.SENT,
+                    delivery=delivery,
+                    ack_subject=ack_subject,
+                    mode=mode,
+                    detail="ACK published to this delivery's JetStream ack subject",
+                )
+
+            if handle is not None:
+                handle.record_result(result)
+            return result
+
+        # Wait for the server's ACK receipt using the request/reply multiplexer.
+        # The ACK frame itself is published by client.request before waiting.
+        server_confirmed = False
+        try:
+            await self._client.request(self.reply, timeout=timeout)
+            server_confirmed = True
+        except asyncio.TimeoutError:
+            # client.request converts its wait timeout into
+            # nats.errors.TimeoutError, which is an asyncio.TimeoutError.
+            server_confirmed = False
+
+        self._ackd = True
+        if handle is not None:
+            handle.record_sent(ack_subject)
+
+        superseded_by = handle.superseded_by if handle is not None else None
+        if superseded_by is not None:
+            state = AckState.EXPIRED
+            if server_confirmed:
+                detail = (
+                    "the server ACK receipt for this old attempt arrived only "
+                    "after the newer redelivery started; it is bound to the "
+                    "old delivery identity and does not confirm the new attempt"
+                )
+            else:
+                detail = (
+                    "no server ACK receipt arrived before the timeout and this "
+                    "attempt was superseded by a redelivery"
+                )
+        elif server_confirmed:
+            state = AckState.CONFIRMED
+            detail = "the server confirmed this delivery attempt's ACK"
+        else:
+            state = AckState.UNKNOWN
+            detail = (
+                "the ACK was submitted to the connection but no server ACK "
+                "receipt arrived within the timeout; the server result is unknown"
+            )
+
+        result = AckResult(
+            state=state,
+            delivery=delivery,
+            ack_subject=ack_subject,
+            mode=mode,
+            timeout=timeout,
+            server_confirmed=server_confirmed,
+            superseded_by=superseded_by,
+            detail=detail,
+        )
+        if handle is not None:
+            handle.record_result(result)
+        return result
 
     async def nak(self, delay: Union[int, float, None] = None) -> None:
         """

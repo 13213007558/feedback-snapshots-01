@@ -15,7 +15,17 @@
 from __future__ import annotations
 
 from . import api
+from .ackresult import AckHandle, AckResult, AckState, AckTracker, DeliveryId
 from .client import JetStreamContext
 from .manager import JetStreamManager
 
-__all__ = ["api", "JetStreamManager", "JetStreamContext"]
+__all__ = [
+    "api",
+    "JetStreamManager",
+    "JetStreamContext",
+    "AckState",
+    "AckResult",
+    "AckHandle",
+    "AckTracker",
+    "DeliveryId",
+]
