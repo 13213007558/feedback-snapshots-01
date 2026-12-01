@@ -158,6 +158,55 @@ Include
 The ``include`` plugin embeds content from other files. Use it for
 documentation generators.
 
+With no arguments the directive keeps its original safety boundary: an
+include may only reference files inside the directory of the source file
+that contains the directive, and parent traversal or absolute paths are
+rejected.
+
+For a document service that maintains controlled fragment directories,
+pass ``allowed_dirs`` to declare the directories this document pipeline is
+allowed to read from. A target is accepted only when its resolved path is
+inside one of the listed directories. The policy is evaluated for every
+expansion, so nested includes follow the same allowlist::
+
+    import mistune
+    from mistune.directives import Include, RSTDirective
+
+    markdown = mistune.create_markdown(
+        plugins=[
+            RSTDirective([
+                Include(allowed_dirs=["/srv/docs/fragments", "/srv/docs/sections"]),
+            ]),
+        ]
+    )
+    html = markdown.read("/srv/docs/guide.md")[0]
+
+The allowlist and reader can also be supplied per render through
+``Markdown.read(..., env=...)`` using the
+``mistune.directives.include.INCLUDE_ALLOWED_DIRS_ENV`` and
+``INCLUDE_READER_ENV`` keys; the values are shared with every nested child
+state.
+
+The file read itself goes through an injectable reader. Pass a callable or
+an object with a ``read(path)`` method (it must return ``bytes`` or
+``str``) to replace disk access, for example with a counting reader used in
+tests::
+
+    class CountingReader:
+        def __init__(self):
+            self.read_paths = []
+
+        def read(self, path):
+            self.read_paths.append(path)
+            with open(path, "rb") as f:
+                return f.read()
+
+    reader = CountingReader()
+    include = Include(allowed_dirs=["/srv/docs/fragments"], reader=reader)
+
+Authorization is checked before the reader is called, so a path outside the
+allowlist is never read.
+
 
 Image
 -----

@@ -102,11 +102,19 @@ class Markdown:
         return result, state
 
     def read(
-        self, filepath: str, encoding: str = "utf-8", state: Optional[BlockState] = None
+        self,
+        filepath: str,
+        encoding: str = "utf-8",
+        state: Optional[BlockState] = None,
+        env: Optional[Dict[str, Any]] = None,
     ) -> Tuple[Union[str, List[Dict[str, Any]]], BlockState]:
         if state is None:
             state = self.block.state_cls()
 
+        if env:
+            # Per-document configuration (for example the Include allowlist and
+            # reader) is visible to this render and every nested child state.
+            state.env.update(env)
         state.env["__file__"] = filepath
         with open(filepath, "rb") as f:
             s = f.read()
