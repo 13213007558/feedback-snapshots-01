@@ -21,6 +21,35 @@ Check Description Locally
 To locally check whether your long descriptions will render on PyPI, first
 build your distributions, and then use the |twine check|_ command.
 
+Location-aware diagnostics
+--------------------------
+
+Every renderer accepts an optional ``diagnostics`` list (or any callable
+sink).  Records point back at the submitted README, even when the renderer
+normalized newlines, decoded bytes, or sanitized embedded HTML::
+
+    from readme_renderer import diagnose
+
+    result = diagnose(b"...", "rst", source="README.rst")
+    print(result.explain())
+
+``diagnose`` accepts ``rst``, ``markdown`` (``md``/``gfm``/``commonmark``),
+and ``txt``, plus ``str`` or ``bytes`` input and an optional ``encoding``.
+Each record carries ``format``, ``stage`` (``decode``/``parse``/
+``render``/``sanitize``), ``severity``, ``line``/``column`` in the decoded
+original text, the inclusive ``start_*``/``end_*`` span, the exact original
+``excerpt``, and ``traceable``/``evidence``.  When a stage cannot recover a
+position the record keeps the stage name and states the evidence limit
+instead of inventing a location.
+
+The command line uses the same records::
+
+    python -m readme_renderer --diagnostics README.rst
+    python -m readme_renderer --diagnostics --json README.md
+
+Diagnostics go to stderr, rendered HTML continues to go to stdout or
+``--output``, and a blocking diagnostic still exits with status 1.
+
 
 Code of Conduct
 ---------------

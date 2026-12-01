@@ -14,6 +14,15 @@
 
 import nh3
 
+from .diagnostics import (
+    Diagnostic,
+    DiagnosticSink,
+    SourceText,
+    as_sink,
+    scan_html,
+    strip_location_attributes,
+)
+
 ALLOWED_TAGS = {
     # Bleach Defaults
     "a", "abbr", "acronym", "b", "blockquote", "code", "em", "i", "li", "ol",
@@ -62,15 +71,37 @@ ALLOWED_ATTRIBUTES = {
 }
 
 
+URL_SCHEMES = {"http", "https", "mailto"}
+
+
 def clean(
     html: str,
     tags: set[str] | None = None,
-    attributes: dict[str, set[str]] | None = None
+    attributes: dict[str, set[str]] | None = None,
+    *,
+    source: SourceText | None = None,
+    format: str = "html",
+    diagnostics: DiagnosticSink | object | None = None,
+    positioned_html: str | None = None,
 ) -> str | None:
     if tags is None:
         tags = ALLOWED_TAGS
     if attributes is None:
         attributes = ALLOWED_ATTRIBUTES
+
+    sink = as_sink(diagnostics)
+    if source is not None:
+        evidence = positioned_html if positioned_html is not None else html
+        for diagnostic in scan_html(
+            evidence,
+            source=source,
+            format=format,
+            allowed_tags=tags,
+            allowed_attributes=attributes,
+            url_schemes=URL_SCHEMES,
+        ):
+            sink.add(diagnostic)
+        html = strip_location_attributes(html)
 
     try:
         cleaned = nh3.clean(
@@ -78,9 +109,28 @@ def clean(
             tags=tags,
             attributes=attributes,
             link_rel="nofollow",
-            url_schemes={"http", "https", "mailto"},
+            url_schemes=URL_SCHEMES,
             set_tag_attribute_values={"input": {"disabled": ""}},
         )
-    except ValueError:
+    except ValueError as error:
+        if source is not None:
+            sink.add(
+                Diagnostic(
+                    format=format,
+                    stage="sanitize",
+                    severity="error",
+                    message=(
+                        f"HTML sanitizer rejected the rendered output: {error}"
+                    ),
+                    source=source.source,
+                    blocking=True,
+                    evidence=(
+                        (
+                            "the sanitizer failed after parsing; no source "
+                            "position is available"
+                        ),
+                    ),
+                )
+            )
         return None
     return cleaned

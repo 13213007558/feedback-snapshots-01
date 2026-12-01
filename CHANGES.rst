@@ -1,6 +1,16 @@
 Changes
 =======
 
+Unreleased
+----------
+
+* Add location-aware diagnostics shared by the RST, Markdown, and plain-text
+  renderers and by the command line.  Records point back at the submitted
+  README (including multibyte text and CRLF newlines), identify the pipeline
+  stage, and keep sanitized-markup findings attached to their original span.
+  ``readme_renderer.diagnose()`` and ``--diagnostics``/``--json`` expose the
+  same records; ``--encoding`` is available for non-UTF-8 input.
+
 46.0 (2026-08-28)
 -----------------
 

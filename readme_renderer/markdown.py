@@ -24,6 +24,13 @@ import pygments.formatters
 import pygments.lexers
 
 from .clean import clean
+from .diagnostics import (
+    Diagnostic,
+    DiagnosticSink,
+    SourceText,
+    as_sink,
+    build_diagnostic,
+)
 
 _EXTRA_WARNING = (
     "Markdown renderers are not available. "
@@ -52,6 +59,31 @@ try:
     common_render_options.unsafe_ = True  # handled by nh3
     common_render_options.alert_style = comrak.AlertStyle.Semantic
 
+    diagnostic_render_options = comrak.RenderOptions()
+    diagnostic_render_options.unsafe_ = True  # handled by nh3
+    diagnostic_render_options.alert_style = comrak.AlertStyle.Semantic
+    diagnostic_render_options.sourcepos = True
+
+    parse_options: Any = comrak.ParseOptions()
+    if hasattr(parse_options, "sourcepos_chars"):
+        # Count columns in Unicode characters instead of bytes so positions
+        # remain meaningful for multibyte README text.
+        parse_options.sourcepos_chars = True
+
+    diagnostic_variants: dict[str, Callable[[str], str]] = {
+        "GFM": lambda raw: comrak.render_markdown(
+            raw,
+            extension_options=gfm_extension_options,
+            render_options=diagnostic_render_options,
+            parse_options=parse_options,
+        ),
+        "CommonMark": lambda raw: comrak.render_markdown(
+            raw,
+            render_options=diagnostic_render_options,
+            parse_options=parse_options,
+        ),
+    }
+
     variants: dict[str, Callable[[str], str]] = {
         "GFM": lambda raw: comrak.render_markdown(
             raw,
@@ -67,19 +99,11 @@ try:
 except ImportError:
     warnings.warn(_EXTRA_WARNING)
     variants = {}
+    diagnostic_variants = {}
 
 
-def render(
-    raw: str,
-    variant: str = "GFM",
-    **kwargs: Any
-) -> str | None:
-    if not variants:
-        warnings.warn(_EXTRA_WARNING)
-        return None
-
+def _render_fragment(raw: str, variant: str) -> str | None:
     renderer = variants.get(variant)
-
     if not renderer:
         return None
 
@@ -93,9 +117,107 @@ def render(
     if variant == "GFM":
         rendered = _prefix_relative_links(rendered, _HEADER_ID_PREFIX)
 
-    highlighted = _highlight(rendered)
-    cleaned = clean(highlighted)
-    return cleaned
+    return _highlight(rendered)
+
+
+def _render_with_diagnostics(
+    prepared: SourceText,
+    *,
+    variant: str = "GFM",
+    diagnostics: DiagnosticSink | Any | None = None,
+) -> str | None:
+    """Render Markdown and report sanitizer findings against original text."""
+    sink = as_sink(diagnostics)
+    if not variants:
+        warnings.warn(_EXTRA_WARNING)
+        sink.add(
+            build_diagnostic(
+                source=prepared,
+                format="markdown",
+                stage="render",
+                severity="error",
+                message=_EXTRA_WARNING,
+                evidence=(
+                    (
+                        "the optional comrak Markdown renderer is not installed; "
+                        "no Markdown parsing or source positions are available"
+                    ),
+                ),
+                blocking=True,
+            )
+        )
+        return None
+    if variant not in variants:
+        sink.add(
+            build_diagnostic(
+                source=prepared,
+                format="markdown",
+                stage="render",
+                severity="error",
+                message=(
+                    f"unknown Markdown variant {variant!r}; expected one of "
+                    + ", ".join(sorted(variants))
+                ),
+                evidence=("the input was not parsed by any renderer",),
+                blocking=True,
+            )
+        )
+        return None
+
+    rendered = _render_fragment(prepared.text, variant)
+    if not rendered:
+        sink.add(
+            Diagnostic(
+                format="markdown",
+                stage="render",
+                severity="error",
+                message="No HTML rendered from Markdown source.",
+                level=3,
+                source=prepared.source,
+                blocking=True,
+                evidence=("the Markdown renderer produced an empty document",),
+            )
+        )
+        return None
+
+    if sink.target is None and diagnostics is None:
+        # No report requested; skip the second parse that adds positions.
+        return clean(rendered)
+
+    # Reparse with source positions so cleanup findings can point back at the
+    # original Markdown text.  The author-facing output still comes from the
+    # regular renderer above.
+    positioned = diagnostic_variants[variant](prepared.text)
+    if variant == "GFM":
+        positioned = _prefix_relative_links(positioned, _HEADER_ID_PREFIX)
+    return clean(
+        rendered,
+        source=prepared,
+        format="markdown",
+        diagnostics=sink,
+        positioned_html=positioned,
+    )
+
+
+def render(
+    raw: str,
+    variant: str = "GFM",
+    **kwargs: Any
+) -> str | None:
+    diagnostics = kwargs.pop("diagnostics", None)
+    source = kwargs.pop("source", None)
+    prepared = SourceText(raw, source)
+
+    if diagnostics is None:
+        if not variants:
+            warnings.warn(_EXTRA_WARNING)
+            return None
+        rendered = _render_fragment(prepared.text, variant)
+        return clean(rendered) if rendered else None
+
+    return _render_with_diagnostics(
+        prepared, variant=variant, diagnostics=diagnostics
+    )
 
 
 def _highlight(html: str) -> str:
