@@ -1,0 +1,52 @@
+PATH
+  remote: ../rspec-core
+  specs:
+    rspec-core (4.0.0.beta1)
+      rspec-support (= 4.0.0.beta1)
+
+PATH
+  remote: ../rspec-expectations
+  specs:
+    rspec-expectations (4.0.0.beta1)
+      diff-lcs (>= 1.6.0, < 3.0)
+      rspec-support (= 4.0.0.beta1)
+
+PATH
+  remote: ../rspec-mocks
+  specs:
+    rspec-mocks (4.0.0.beta1)
+      diff-lcs (>= 1.6.0, < 3.0)
+      rspec-support (= 4.0.0.beta1)
+
+PATH
+  remote: ../rspec-support
+  specs:
+    rspec-support (4.0.0.beta1)
+
+GEM
+  remote: https://rubygems.org/
+  specs:
+    diff-lcs (2.1.0)
+
+PLATFORMS
+  arm64-darwin-25
+  ruby
+
+DEPENDENCIES
+  rspec-core!
+  rspec-expectations!
+  rspec-mocks!
+  rspec-support!
+
+CHECKSUMS
+  diff-lcs (2.1.0) sha256=dbb79800bf020b1c864a045e12fae8901b4986559f4078b79fe0541975506a7a
+  rspec-core (4.0.0.beta1)
+  rspec-expectations (4.0.0.beta1)
+  rspec-mocks (4.0.0.beta1)
+  rspec-support (4.0.0.beta1)
+
+RUBY VERSION
+  ruby 3.3.12
+
+BUNDLED WITH
+  4.0.16

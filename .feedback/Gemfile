@@ -1,0 +1,6 @@
+source 'https://rubygems.org'
+ruby '>= 3.3', '< 4'
+gem 'rspec-mocks', path: '../rspec-mocks'
+gem 'rspec-support', path: '../rspec-support'
+gem 'rspec-core', path: '../rspec-core'
+gem 'rspec-expectations', path: '../rspec-expectations'
