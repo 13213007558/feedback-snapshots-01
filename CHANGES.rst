@@ -1,6 +1,14 @@
 Changes
 =======
 
+46.1 (unreleased)
+-----------------
+
+* Add an optional ``LinkManifest`` to the Markdown and reStructuredText
+  render entry points. It records the final visible links of each
+  registered source, and exports an external summary that reconciles
+  with the published HTML while excluding internal-only sources
+
 46.0 (2026-08-28)
 -----------------
 

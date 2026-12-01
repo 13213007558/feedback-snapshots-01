@@ -24,6 +24,7 @@ import pygments.formatters
 import pygments.lexers
 
 from .clean import clean
+from .manifest import LinkManifest
 
 _EXTRA_WARNING = (
     "Markdown renderers are not available. "
@@ -72,6 +73,8 @@ except ImportError:
 def render(
     raw: str,
     variant: str = "GFM",
+    link_manifest: LinkManifest | None = None,
+    link_source: str | None = None,
     **kwargs: Any
 ) -> str | None:
     if not variants:
@@ -95,6 +98,10 @@ def render(
 
     highlighted = _highlight(rendered)
     cleaned = clean(highlighted)
+
+    if cleaned is not None and link_manifest is not None:
+        link_manifest.record(link_source, cleaned)
+
     return cleaned
 
 

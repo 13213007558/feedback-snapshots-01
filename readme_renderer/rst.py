@@ -21,6 +21,7 @@ from docutils.utils import SystemMessage
 from docutils.writers.html5_polyglot import HTMLTranslator, Writer
 
 from .clean import clean
+from .manifest import LinkManifest
 
 
 class ReadMeHTMLTranslator(HTMLTranslator):
@@ -123,6 +124,8 @@ SETTINGS = {
 def render(
     raw: str,
     stream: IO[str] | None = None,
+    link_manifest: LinkManifest | None = None,
+    link_source: str | None = None,
     **kwargs: Any
 ) -> str | None:
     if stream is None:
@@ -144,7 +147,10 @@ def render(
         rendered = parts.get("docinfo", "") + parts.get("fragment", "")
 
     if rendered:
-        return clean(rendered)
+        cleaned = clean(rendered)
+        if cleaned is not None and link_manifest is not None:
+            link_manifest.record(link_source, cleaned)
+        return cleaned
     else:
         # If the warnings stream is empty, docutils had none, so add ours.
         if not stream.tell():
