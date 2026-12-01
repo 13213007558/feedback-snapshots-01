@@ -6,7 +6,13 @@ from pathlib import Path
 
 from cryptography.hazmat.primitives.serialization import load_pem_private_key
 
-from securesystemslib.dsse import Envelope
+from securesystemslib.dsse import (
+    EVIDENCE_DUPLICATE,
+    EVIDENCE_UNPROVEN,
+    EVIDENCE_VERIFIED,
+    Envelope,
+    VerificationEvidence,
+)
 from securesystemslib.exceptions import VerificationError
 from securesystemslib.signer import CryptoSigner, Signature
 
@@ -176,6 +182,186 @@ class TestEnvelope(unittest.TestCase):
         duplicate_keys = key_list + key_list
         with self.assertRaises(VerificationError):
             envelope_obj.verify(duplicate_keys, 4)  # 3 unique keys, threshold 4.
+
+    def test_verify_without_evidence_is_unchanged(self):
+        """Default verify() keeps returning the accepted key mapping."""
+
+        envelope = self._make_envelope(*self.signers)
+        keys = [signer.public_key for signer in self.signers]
+
+        accepted = envelope.verify(keys, 2)
+        self.assertIsInstance(accepted, dict)
+        self.assertEqual(set(accepted), {key.keyid for key in keys[:2]})
+
+        stranger = CryptoSigner.generate_ed25519().public_key
+        with self.assertRaises(VerificationError):
+            envelope.verify([keys[0], stranger], 2)
+
+    def test_evidence_for_rotation(self):
+        """One artifact passes the old approval set, not the new one.
+
+        Both sets contain only locally generated keys. The old set also keeps
+        the identity that just rotated out; the new set replaces it. The same
+        ordinary payload (and thus the same envelope) is checked against both.
+        """
+
+        old_signer = CryptoSigner.generate_ed25519()
+        new_signer = CryptoSigner.generate_ed25519()
+        retired_signer = CryptoSigner.generate_ed25519()
+
+        # One ordinary artifact, approved by the old identity and the one
+        # identity that survives the rotation.
+        envelope = self._make_envelope(old_signer, new_signer)
+
+        # Before rotation both signing identities are approved.
+        old_keys = [old_signer.public_key, new_signer.public_key]
+        old_result = envelope.verify(old_keys, 2, return_evidence=True)
+
+        self.assertTrue(old_result.passed)
+        self.assertEqual(old_result.threshold, 2)
+        self.assertEqual(
+            [e.status for e in old_result.evidence], [EVIDENCE_VERIFIED] * 2
+        )
+        self.assertEqual(old_result.unproven_signatures, [])
+        # The evidence accepted every distinct verifying identity.
+        self.assertEqual(set(old_result.accepted_keys), {key.keyid for key in old_keys})
+        self.assertEqual(old_result.accepted_keys, envelope.verify(old_keys, 2))
+
+        # After rotation the retired identity is no longer approved; only one
+        # genuinely approved signer remains.
+        new_keys = [new_signer.public_key, retired_signer.public_key]
+        new_result = envelope.verify(new_keys, 2, return_evidence=True)
+
+        self.assertFalse(new_result.passed)
+        self.assertEqual(
+            new_result.evidence,
+            [
+                VerificationEvidence(new_signer.public_key.keyid, EVIDENCE_VERIFIED),
+                VerificationEvidence(
+                    retired_signer.public_key.keyid, EVIDENCE_UNPROVEN
+                ),
+            ],
+        )
+        # The retired identity is approved in form but did not sign this
+        # payload; the surviving signer alone cannot reach the threshold.
+        self.assertEqual(list(new_result.accepted_keys), [new_signer.public_key.keyid])
+        # The old signature is visible but unprovable under the new key set.
+        self.assertEqual(new_result.unproven_signatures, [old_signer.public_key.keyid])
+
+        # Legacy behaviour still refuses the same rotated set.
+        with self.assertRaises(VerificationError):
+            envelope.verify(new_keys, 2)
+
+    def test_evidence_duplicates_and_order(self):
+        """Duplicates are counted once and evidence follows the key order."""
+
+        signer_a = CryptoSigner.generate_ed25519()
+        signer_b = CryptoSigner.generate_ed25519()
+        envelope = self._make_envelope(signer_a, signer_b)
+
+        key_a = signer_a.public_key
+        key_b = signer_b.public_key
+
+        # Baseline: both unique identities contribute.
+        result = envelope.verify([key_a, key_b], 2, return_evidence=True)
+        self.assertTrue(result.passed)
+        self.assertEqual(len(result.accepted_keys), 2)
+
+        # Putting a verified entry before and after duplicates must not change
+        # either the verdict or which identity each entry reports.
+        ordered = [key_a, key_a, key_b, key_b, key_a]
+        result = envelope.verify(ordered, 2, return_evidence=True)
+
+        self.assertTrue(result.passed)
+        self.assertEqual(
+            result.evidence,
+            [
+                VerificationEvidence(key_a.keyid, EVIDENCE_VERIFIED),
+                VerificationEvidence(key_a.keyid, EVIDENCE_DUPLICATE),
+                VerificationEvidence(key_b.keyid, EVIDENCE_VERIFIED),
+                VerificationEvidence(key_b.keyid, EVIDENCE_DUPLICATE),
+                VerificationEvidence(key_a.keyid, EVIDENCE_DUPLICATE),
+            ],
+        )
+
+        # Interleaving duplicates with unproven entries keeps positions stable.
+        stranger = CryptoSigner.generate_ed25519()
+        mixed = [stranger.public_key, key_a, key_a, key_b]
+        result = envelope.verify(mixed, 2, return_evidence=True)
+        self.assertTrue(result.passed)
+        self.assertEqual(
+            result.evidence,
+            [
+                VerificationEvidence(stranger.public_key.keyid, EVIDENCE_UNPROVEN),
+                VerificationEvidence(key_a.keyid, EVIDENCE_VERIFIED),
+                VerificationEvidence(key_a.keyid, EVIDENCE_DUPLICATE),
+                VerificationEvidence(key_b.keyid, EVIDENCE_VERIFIED),
+            ],
+        )
+
+        # Duplicates alone can never manufacture a second identity.
+        dup_only = [key_a, key_a]
+        result = envelope.verify(dup_only, 2, return_evidence=True)
+        self.assertFalse(result.passed)
+        self.assertEqual(
+            result.evidence,
+            [
+                VerificationEvidence(key_a.keyid, EVIDENCE_VERIFIED),
+                VerificationEvidence(key_a.keyid, EVIDENCE_DUPLICATE),
+            ],
+        )
+
+        # Swapping the duplicate/verified order changes neither the verdict nor
+        # the per-entry status corresponding to each position.
+        forward = [key_a, key_b, key_b]
+        backward = [key_b, key_b, key_a]
+        forward_result = envelope.verify(forward, 2, return_evidence=True)
+        backward_result = envelope.verify(backward, 2, return_evidence=True)
+
+        self.assertTrue(forward_result.passed)
+        self.assertTrue(backward_result.passed)
+        self.assertEqual(
+            forward_result.evidence,
+            [
+                VerificationEvidence(key_a.keyid, EVIDENCE_VERIFIED),
+                VerificationEvidence(key_b.keyid, EVIDENCE_VERIFIED),
+                VerificationEvidence(key_b.keyid, EVIDENCE_DUPLICATE),
+            ],
+        )
+        self.assertEqual(
+            backward_result.evidence,
+            [
+                VerificationEvidence(key_b.keyid, EVIDENCE_VERIFIED),
+                VerificationEvidence(key_b.keyid, EVIDENCE_DUPLICATE),
+                VerificationEvidence(key_a.keyid, EVIDENCE_VERIFIED),
+            ],
+        )
+        self.assertEqual(forward_result.accepted_keys, backward_result.accepted_keys)
+
+    def test_evidence_preserves_validation_errors(self):
+        """Invalid thresholds raise in both modes; evidence never hides them."""
+
+        envelope = self._make_envelope()
+
+        for return_evidence in (False, True):
+            with self.assertRaises(ValueError):
+                envelope.verify([], 1, return_evidence=return_evidence)
+            with self.assertRaises(ValueError):
+                envelope.verify(
+                    [self.signers[0].public_key],
+                    0,
+                    return_evidence=return_evidence,
+                )
+
+    def _make_envelope(self, *signers: CryptoSigner) -> Envelope:
+        """Build one ordinary, locally signed envelope for the given signers."""
+
+        envelope = Envelope(
+            b"release artifact bytes", "application/vnd.example+json", {}
+        )
+        for signer in signers:
+            envelope.sign(signer)
+        return envelope
 
 
 # Run the unit tests.

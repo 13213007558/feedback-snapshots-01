@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Added
+
+* DSSE `Envelope.verify()` accepts `return_evidence=True` to return a
+  `VerificationResult` describing which supplied key entries contributed to
+  the threshold, which only repeated an already counted identity, and which
+  signatures the supplied key set cannot prove. The default call is unchanged.
+
 ## 1.6.0
 
 ### Changed
