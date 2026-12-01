@@ -5,6 +5,32 @@ All notable changes to `nats-py` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- `Client.request_result()` and `request(..., return_result=True)` report a
+  connection-bound outcome instead of a bare timeout: `COMPLETED` for a reply
+  on the issuing connection, `NOT_SENT` when the frame never reached a
+  transport and `UNCONFIRMED` when it was written but the connection changed
+  before a reply, plus `TIMED_OUT` when the wait expires. Cancelling the call
+  raises `asyncio.CancelledError` as usual. `RequestResult.safe_to_retry` and
+  `delivery_unknown` encode the retry decision.
+
+### Changed
+
+- Request reply routing is bound to a connection generation. Each reconnect
+  re-establishes the single reply subscription for the current generation, so a
+  late reply from an older connection cannot complete a newer request (whether
+  by an old prefix or a reused token). Ordinary subscriptions keep their
+  existing replay behaviour.
+- The recovery path no longer republishes a pending business request on its
+  own. Requests whose frame was still buffered are settled and dropped before
+  reconnect.
+
+`Client.request()` keeps its existing `Msg`/`TimeoutError` contract; the new
+outcomes are opt-in.
+
 ## [2.17.0] - 2026-11-17
 
 ### Added

@@ -81,6 +81,17 @@ async def main():
     # Remove interest in subscription.
     await sub.unsubscribe()
 
+    # When a connection may change while a request is outstanding, ask for a
+    # structured outcome instead of a bare timeout. Each result is bound to
+    # the connection generation the request was issued on.
+    result = await nc.request_result("help", b'help me', timeout=0.5)
+    if result.completed:
+        print("Received response: {message}".format(message=result.message.data.decode()))
+    elif result.never_sent:
+        print("Not sent; safe to retry")
+    elif result.delivery_unknown:
+        print("Sent, but no reply before the connection changed")
+
     # Terminate connection to NATS.
     await nc.drain()
 

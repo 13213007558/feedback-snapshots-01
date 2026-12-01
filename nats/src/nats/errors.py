@@ -170,6 +170,39 @@ class ServerNotInPoolError(Error):
         return "nats: selected server is not in the pool"
 
 
+class RequestNotSentError(Error):
+    """
+    Raised when a request is still waiting on its original connection when
+    that connection is lost, and its frame never reached a transport.
+
+    The request is known not to have been delivered, so the caller may retry
+    it once the connection is restored.
+    """
+
+    def __str__(self) -> str:
+        return "nats: request was not sent before the connection was lost"
+
+
+class RequestOutcomeUnknownError(Error):
+    """
+    Raised when a request frame was written but the connection was lost
+    before a reply arrived.
+
+    The service may or may not have processed the request, so automatically
+    repeating the business call is unsafe.
+    """
+
+    def __str__(self) -> str:
+        return "nats: request outcome unknown; the connection was lost after the request was sent"
+
+
+class RequestCancelledError(Error):
+    """Raised when a request wait was cancelled before a reply arrived."""
+
+    def __str__(self) -> str:
+        return "nats: request cancelled"
+
+
 class NotJSMessageError(Error):
     """
     When it is attempted to use an API meant for JetStream on a message

@@ -53,6 +53,11 @@ from nats.protocol.parser import (
 
 from .errors import ErrInvalidUserCredentials, ErrStaleConnection
 from .msg import Msg
+from .request import (
+    RequestResult,
+    RequestState,
+    _RequestEntry,
+)
 from .subscription import (
     DEFAULT_SUB_PENDING_BYTES_LIMIT,
     DEFAULT_SUB_PENDING_MSGS_LIMIT,
@@ -369,9 +374,25 @@ class Client:
         self._flusher_task: Optional[asyncio.Task] = None
         self._flush_timeout: Optional[float] = 0
 
-        # New style request/response
-        self._resp_map: Dict[str, asyncio.Future] = {}
+        # New style request/response.
         self._resp_sub_prefix: Optional[bytearray] = None
+        # Reply subscription generation. Each (re)connection that (re)creates
+        # the wildcard reply subscription gets a fresh generation, and every
+        # reply-generation token points at the generation it was issued for.
+        self._reply_generation: int = 0
+        # Set when a connection loss has already rotated the reply generation,
+        # cleared once the new connection is live. Keeps the rotation
+        # idempotent across the several entry points that observe a loss.
+        self._reply_generation_pending: bool = False
+        self._resp_sub_sid: Optional[int] = None
+        # Request PUB commands that have been buffered but not yet handed to a
+        # transport. Used to distinguish "not sent" from "sent, outcome unknown"
+        # when the connection is lost.
+        self._request_entries: Dict[str, _RequestEntry] = {}
+        self._pending_requests: Dict[bytes, _RequestEntry] = {}
+        # Old-style requests are tracked per inbox because they do not carry a
+        # multiplexing token.
+        self._old_style_requests: Dict[str, _RequestEntry] = {}
         self._nuid = NUID()
         self._inbox_prefix = bytearray(DEFAULT_INBOX_PREFIX)
         self._auth_configured: bool = False
@@ -866,10 +887,11 @@ class Client:
         if self._current_server is not None and self._transport:
             # In case there is any pending data at this point, flush before disconnecting.
             if self._pending_data_size > 0:
-                self._transport.writelines(self._pending[:])
-                self._pending = []
-                self._pending_data_size = 0
+                self._flush_pending_now()
                 await self._transport.drain()
+
+        # Closing ends every outstanding request wait locally.
+        self._settle_pending_requests()
 
         # Cleanup subscriptions since not reconnecting so no need
         # to replay the subscriptions anymore.
@@ -904,6 +926,7 @@ class Client:
         self._client_id = None
         self._client_ip = None
         self._resp_sub_prefix = None
+        self._reply_generation_pending = False
 
     async def drain(self) -> None:
         """
@@ -1020,17 +1043,14 @@ class Client:
             raise errors.MaxPayloadError
         await self._send_publish(subject, reply, payload, payload_size, headers)
 
-    async def _send_publish(
+    def _build_publish_command(
         self,
         subject: str,
         reply: str,
         payload: bytes,
-        payload_size: int,
         headers: Optional[Dict[str, Any]],
-    ) -> None:
-        """
-        Sends PUB command to the NATS server.
-        """
+    ) -> bytes:
+        """Encode a PUB/HPUB command without mutating stats or buffers."""
         if subject == "":
             # Avoid sending messages with empty replies.
             raise errors.BadSubjectError
@@ -1056,12 +1076,59 @@ class Client:
                 hdr.extend(_CRLF_)
             hdr.extend(_CRLF_)
             pub_cmd = prot_command.hpub_cmd(subject, reply, hdr, payload)
+        return pub_cmd
+
+    async def _send_publish(
+        self,
+        subject: str,
+        reply: str,
+        payload: bytes,
+        payload_size: int,
+        headers: Optional[Dict[str, Any]],
+    ) -> None:
+        """
+        Sends PUB command to the NATS server.
+        """
+        pub_cmd = self._build_publish_command(subject, reply, payload, headers)
 
         self.stats["out_msgs"] += 1
         self.stats["out_bytes"] += payload_size
         await self._send_command(pub_cmd)
         if self._flush_queue is not None and self._flush_queue.empty():
             await self._flush_pending()
+
+    def _write_pending_requests(self, commands: List[bytes]) -> None:
+        """
+        Mark request frames about to be written to the transport as sent.
+
+        Called with the exact batch handed to ``writelines``; requests still
+        buffered afterwards remain NOT_SENT if the connection is lost.
+        """
+        if not self._pending_requests:
+            return
+        for cmd in commands:
+            for entry in list(self._pending_requests.values()):
+                if entry.command == cmd:
+                    entry.written = True
+                    entry.state = RequestState.SENT
+                    self._pending_requests.pop(entry.pending_key, None)
+                    break
+
+    def _flush_pending_now(self) -> None:
+        """
+        Hand buffered commands to the current transport.
+
+        This is the single place that transfers the pending buffer, so request
+        send-confirmation is recorded consistently for the close/flush/flusher
+        paths.
+        """
+        if self._pending_data_size <= 0:
+            return
+        commands = self._pending[:]
+        self._pending = []
+        self._pending_data_size = 0
+        self._write_pending_requests(commands)
+        self._transport.writelines(commands)
 
     async def subscribe(
         self,
@@ -1127,25 +1194,85 @@ class Client:
         await self._flush_pending()
 
     async def _init_request_sub(self) -> None:
-        self._resp_map = {}
+        # The wildcard reply subscription is replayed with ordinary
+        # subscriptions on reconnect, so it keeps its SID. A fresh prefix and
+        # generation are only issued on first use or by
+        # _reset_reply_generation() when a new connection is established.
+        if self._resp_sub_prefix is not None:
+            return
+        self._new_reply_generation()
+        assert self._resp_sub_prefix is not None
+        resp_mux_subject = self._resp_sub_prefix[:]
+        resp_mux_subject.extend(b"*")
+        sub = await self.subscribe(resp_mux_subject.decode(), cb=self._request_sub_callback)
+        self._resp_sub_sid = sub._id
 
+    def _new_reply_generation(self) -> None:
+        """
+        Issue a new reply inbox prefix and generation.
+
+        Requests remember the generation they were issued under. A reply is
+        only routed to the request whose generation is current, so a token
+        from an older connection can never complete a newer request.
+        """
         self._resp_sub_prefix = self._inbox_prefix[:]
         self._resp_sub_prefix.extend(b".")
         self._resp_sub_prefix.extend(self._nuid.next())
         self._resp_sub_prefix.extend(b".")
-        resp_mux_subject = self._resp_sub_prefix[:]
-        resp_mux_subject.extend(b"*")
-        await self.subscribe(resp_mux_subject.decode(), cb=self._request_sub_callback)
+        self._reply_generation += 1
+
+    def _reset_reply_generation(self) -> None:
+        """
+        Rotate the reply inbox prefix for a new connection generation.
+
+        Requests made from now on use a fresh prefix, so a late reply from the
+        old connection is never routed to them. Idempotent per connection loss:
+        the rotation happens once and is re-armed when the new connection is
+        live.
+        """
+        if self._resp_sub_prefix is None:
+            return
+        if self._reply_generation_pending:
+            return
+        self._new_reply_generation()
+        self._reply_generation_pending = True
 
     async def _request_sub_callback(self, msg: Msg) -> None:
-        token = msg.subject[len(self._inbox_prefix) + 22 + 2 :]
-        future = self._resp_map.get(token)
+        """
+        Route one reply message to its pending request.
 
-        if not future:
+        The token is taken relative to the current reply prefix. A late reply
+        carrying an old-generation token is dropped.
+        """
+        prefix = self._resp_sub_prefix
+        if prefix is None:
             return
-
-        if not future.done():
-            future.set_result(msg)
+        # Only replies addressed to the current generation's inbox prefix can
+        # belong to a live request. A reply carrying an older prefix (a late
+        # reply from a previous connection) is dropped even when its token
+        # bytes happen to match a newer request.
+        if not msg.subject.startswith(prefix.decode()):
+            return
+        token = msg.subject[len(prefix) :]
+        entry = self._request_entries.pop(token, None)
+        if entry is None:
+            return
+        if entry.settled:
+            return
+        entry.settled = True
+        entry.state = RequestState.COMPLETED
+        entry.confirmed = True
+        if not entry.future.done():
+            entry.future.set_result(
+                RequestResult(
+                    state=RequestState.COMPLETED,
+                    subject=entry.subject,
+                    reply=entry.inbox,
+                    generation=entry.generation,
+                    message=msg,
+                    detail="reply received on the connection where the request was issued",
+                )
+            )
 
     async def request(
         self,
@@ -1154,12 +1281,17 @@ class Client:
         timeout: float = 0.5,
         old_style: bool = False,
         headers: Optional[Dict[str, Any]] = None,
-    ) -> Msg:
+        return_result: bool = False,
+    ) -> Union[Msg, RequestResult]:
         """
         Implements the request/response pattern via pub/sub
         using a single wildcard subscription that handles
         the responses.
 
+        With ``return_result=True`` the call returns a
+        :class:`nats.aio.request.RequestResult` instead of raising for
+        connection-bound outcomes. Use :meth:`request_result` for the same
+        behaviour without a boolean flag.
         """
         # Validated here as well as in publish() so a bad subject fails
         # before the inbox subscription and response future are set up.
@@ -1168,12 +1300,52 @@ class Client:
 
         if old_style:
             # FIXME: Support headers in old style requests.
-            return await self._request_old_style(subject, payload, timeout=timeout)
+            result = await self._request_old_style(
+                subject, payload, timeout=timeout, return_result=return_result
+            )
         else:
-            msg = await self._request_new_style(subject, payload, timeout=timeout, headers=headers)
-        if msg.headers and msg.headers.get(nats.js.api.Header.STATUS) == NO_RESPONDERS_STATUS:
+            result = await self._request_new_style(
+                subject, payload, timeout=timeout, headers=headers, return_result=return_result
+            )
+
+        if return_result:
+            assert isinstance(result, RequestResult)
+            return result
+
+        assert isinstance(result, Msg)
+        if result.headers and result.headers.get(nats.js.api.Header.STATUS) == NO_RESPONDERS_STATUS:
             raise errors.NoRespondersError
-        return msg
+        return result
+
+    async def request_result(
+        self,
+        subject: str,
+        payload: bytes = b"",
+        timeout: float = 0.5,
+        headers: Optional[Dict[str, Any]] = None,
+    ) -> RequestResult:
+        """
+        Send a request and report a connection-bound outcome instead of raising.
+
+        Unlike :meth:`request`, this never retries the business request. A
+        connection loss settles the outstanding call with one of:
+
+        * ``NOT_SENT``: the frame never reached a transport (safe to retry).
+        * ``UNCONFIRMED``: the frame was written but no reply arrived; the
+          service may or may not have processed the request.
+        * ``COMPLETED``: a reply bound to this request's generation arrived.
+
+        ``TIMED_OUT`` describes a wait that expired with no reply. Cancelling
+        the call raises ``asyncio.CancelledError`` after releasing the pending
+        entry, matching normal asyncio cancellation semantics.
+        """
+        return await self.request(
+            subject,
+            payload,
+            timeout=timeout,
+            headers=headers,
+            return_result=True,
+        )
 
     async def _request_new_style(
         self,
@@ -1181,7 +1353,8 @@ class Client:
         payload: bytes,
         timeout: float = 1,
         headers: Optional[Dict[str, Any]] = None,
-    ) -> Msg:
+        return_result: bool = False,
+    ) -> Union[Msg, RequestResult]:
         if self.is_draining_pubs:
             raise errors.ConnectionDrainingError
 
@@ -1194,20 +1367,231 @@ class Client:
         token.extend(token_hex(2).encode())
         inbox = self._resp_sub_prefix[:]
         inbox.extend(token)
+        token_str = token.decode()
 
-        # Then use the future to get the response.
-        future: asyncio.Future = asyncio.Future()
-        future.add_done_callback(lambda f: self._resp_map.pop(token.decode(), None))
-        self._resp_map[token.decode()] = future
+        generation = self._reply_generation
+        result_future: asyncio.Future[RequestResult] = asyncio.get_running_loop().create_future()
+        entry = _RequestEntry(
+            token=token_str.encode(),
+            subject=subject,
+            inbox=inbox.decode(),
+            future=result_future,
+            generation=generation,
+        )
+        self._request_entries[token_str] = entry
 
-        # Publish the request
-        await self.publish(subject, payload, reply=inbox.decode(), headers=headers)
-
-        # Wait for the response or give up on timeout.
         try:
-            return await asyncio.wait_for(future, timeout)
+            # Publish the request, tracking whether it reaches a transport.
+            await self._publish_request_command(subject, payload, inbox.decode(), headers, entry)
+        except BaseException:
+            self._discard_entry(entry)
+            raise
+
+        result = await self._await_request(entry, timeout, return_result=return_result)
+        if return_result:
+            return result
+        assert result.message is not None
+        return result.message
+
+    async def _await_request(
+        self,
+        entry: "_RequestEntry",
+        timeout: float,
+        return_result: bool,
+    ) -> RequestResult:
+        """
+        Wait for one request entry to settle and translate the outcome.
+
+        With ``return_result`` the caller receives the ``RequestResult``
+        describing NOT_SENT / UNCONFIRMED / COMPLETED / TIMED_OUT.
+        Without it, connection loss keeps the historical ``TimeoutError``
+        contract and a timeout raises ``TimeoutError`` as before.
+        """
+        try:
+            result = await asyncio.wait_for(asyncio.shield(entry.future), timeout)
         except asyncio.TimeoutError:
+            self._discard_entry(entry)
+            if not entry.future.done():
+                entry.future.cancel()
+            if return_result:
+                return self._terminal_result(entry, RequestState.TIMED_OUT, "no reply arrived before the timeout")
             raise errors.TimeoutError
+        except asyncio.CancelledError:
+            # Cancellation is a caller decision, not a result: propagate it
+            # after releasing the pending entry.
+            self._discard_entry(entry)
+            if not entry.future.done():
+                entry.future.cancel()
+            raise
+
+        if result.state is RequestState.COMPLETED:
+            return result
+        if return_result:
+            return result
+        # Classic API: a connection loss ends the wait the same way the old
+        # timeout did, so existing callers keep their contract. Callers that
+        # need the NOT_SENT / UNCONFIRMED distinction use request_result().
+        if result.state in (RequestState.NOT_SENT, RequestState.UNCONFIRMED):
+            raise errors.TimeoutError
+        return result
+
+    def _terminal_result(self, entry: "_RequestEntry", state: RequestState, detail: str) -> RequestResult:
+        return RequestResult(
+            state=state,
+            subject=entry.subject,
+            reply=entry.inbox,
+            generation=entry.generation,
+            detail=detail,
+        )
+
+    def _discard_entry(self, entry: "_RequestEntry") -> None:
+        """Forget an entry that ended locally (timeout/cancel/publish failure)."""
+        token_str = entry.token.decode(errors="replace")
+        self._request_entries.pop(token_str, None)
+        if entry.pending_key:
+            self._pending_requests.pop(entry.pending_key, None)
+
+    async def _publish_request_command(
+        self,
+        subject: str,
+        payload: bytes,
+        reply: str,
+        headers: Optional[Dict[str, Any]],
+        entry: "_RequestEntry",
+        track: bool = True,
+    ) -> None:
+        """
+        Publish a request PUB/HPUB frame and register it for send tracking.
+
+        The frame is buffered exactly like a normal publish. It only counts as
+        sent once the flusher hands it to the transport, which is what lets a
+        connection loss distinguish "never sent" from "sent, outcome unknown".
+        """
+        if self.is_closed:
+            raise errors.ConnectionClosedError
+        if self.is_draining_pubs:
+            raise errors.ConnectionDrainingError
+
+        payload_size = len(payload)
+        if not self.is_connected:
+            if self._max_pending_size <= 0 or payload_size + self._pending_data_size > self._max_pending_size:
+                raise errors.OutboundBufferLimitError
+        if payload_size > self._max_payload:
+            raise errors.MaxPayloadError
+
+        cmd = self._build_publish_command(subject, reply, payload, headers)
+        self.stats["out_msgs"] += 1
+        self.stats["out_bytes"] += payload_size
+
+        entry.generation = self._reply_generation
+        entry.command = cmd
+        entry.old_style = not track
+        key = entry.token if track else reply.encode()
+        entry.pending_key = key
+        self._pending_requests[key] = entry
+        try:
+            await self._send_command(cmd)
+        except BaseException:
+            self._pending_requests.pop(key, None)
+            raise
+
+        if self._flush_queue is not None and self._flush_queue.empty():
+            await self._flush_pending()
+
+    def _settle_pending_requests(self) -> None:
+        """
+        Settle every outstanding request when the connection it was bound to
+        is lost.
+
+        Requests whose frame never reached the transport become NOT_SENT;
+        requests whose frame was written become UNCONFIRMED. In both cases the
+        business request is not republished by the recovery path.
+        """
+        for entry in list(self._request_entries.values()):
+            self._finish_entry(entry)
+        for entry in list(self._old_style_requests.values()):
+            self._finish_entry(entry)
+        self._request_entries.clear()
+        self._old_style_requests.clear()
+        self._pending_requests.clear()
+
+    async def _discard_old_style_sub(self, entry: "_RequestEntry") -> None:
+        """Stop waiting on an old-style request subscription without a reply."""
+        sub = entry.old_style_sub
+        if sub is None or sub._closed:
+            return
+        sub._closed = True
+        sub._stop_processing()
+        self._remove_sub(sub._id)
+
+    def _handle_connection_lost_for_requests(self) -> None:
+        """
+        End the wait for every request bound to the lost connection.
+
+        A request whose frame never reached a transport is NOT_SENT; one that
+        was written is UNCONFIRMED. Unsent request frames are dropped from the
+        outgoing buffer so recovery never republishes a business request on
+        its own. The reply generation advances so future requests cannot be
+        identified by the old connection's inbox sequence.
+        """
+        if self._request_entries or self._old_style_requests:
+            self._purge_pending_request_commands()
+            self._settle_pending_requests()
+        self._reset_reply_generation()
+
+    def _purge_pending_request_commands(self) -> None:
+        """
+        Drop request frames that are still buffered from the outgoing queue.
+
+        The recovery path must not republish a business request on its own:
+        an unsent request is reported NOT_SENT to its caller, who decides
+        whether to retry, rather than being silently sent on the new
+        connection as well.
+        """
+        if not self._pending:
+            return
+        pending_commands = {entry.command for entry in self._pending_requests.values()}
+        if not pending_commands:
+            return
+        kept: List[bytes] = []
+        for cmd in self._pending:
+            if cmd in pending_commands:
+                self._pending_data_size -= len(cmd)
+                continue
+            kept.append(cmd)
+        self._pending = kept
+
+    def _finish_entry(self, entry: "_RequestEntry") -> None:
+        if entry.settled:
+            return
+        if entry.written:
+            state = RequestState.UNCONFIRMED
+            error: Optional[BaseException] = errors.RequestOutcomeUnknownError()
+            detail = "the request was written before the connection was lost; the service result is unknown"
+        else:
+            state = RequestState.NOT_SENT
+            error = errors.RequestNotSentError()
+            detail = "the connection was lost before the request reached a transport"
+        entry.settled = True
+        entry.state = state
+        if entry.old_style:
+            # Abandon the one-shot subscription: no reply will be accepted.
+            sub = entry.old_style_sub
+            if sub is not None and not sub._closed:
+                sub._closed = True
+                sub._stop_processing()
+                self._remove_sub(sub._id)
+        if not entry.future.done():
+            entry.future.set_result(
+                RequestResult(
+                    state=state,
+                    subject=entry.subject,
+                    reply=entry.inbox,
+                    generation=entry.generation,
+                    error=error,
+                    detail=detail,
+                )
+            )
 
     def new_inbox(self) -> str:
         """
@@ -1225,30 +1609,97 @@ class Client:
         next_inbox.extend(self._nuid.next())
         return next_inbox.decode()
 
-    async def _request_old_style(self, subject: str, payload: bytes, timeout: float = 1) -> Msg:
+    async def _request_old_style(
+        self,
+        subject: str,
+        payload: bytes,
+        timeout: float = 1,
+        return_result: bool = False,
+    ) -> Union[Msg, RequestResult]:
         """
         Implements the request/response pattern via pub/sub
         using an ephemeral subscription which will be published
         with a limited interest of 1 reply returning the response
         or raising a Timeout error.
+
+        Old-style requests own a one-shot subscription rather than the shared
+        reply multiplexer. The subscription is replayed on reconnect like any
+        ordinary subscription, so a reply from the new connection can still
+        complete the same call. With ``return_result`` a frame that was never
+        written is reported as NOT_SENT and its subscription is removed instead
+        of being resumed; a written frame with no reply is UNCONFIRMED.
         """
         inbox = self.new_inbox()
+        generation = self._reply_generation
 
-        future: asyncio.Future[Msg] = asyncio.Future()
-        sub = await self.subscribe(inbox, future=future, max_msgs=1)
+        msg_future: asyncio.Future[Msg] = asyncio.Future()
+        sub = await self.subscribe(inbox, future=msg_future, max_msgs=1)
         await sub.unsubscribe(limit=1)
-        await self.publish(subject, payload, reply=inbox)
+
+        result_future: asyncio.Future[RequestResult] = asyncio.get_running_loop().create_future()
+        entry = _RequestEntry(
+            token=b"",
+            subject=subject,
+            inbox=inbox,
+            future=result_future,
+            generation=generation,
+            old_style_sub=sub,
+            old_style=True,
+        )
+        self._old_style_requests[inbox] = entry
+
+        def on_reply(fut: asyncio.Future) -> None:
+            if entry.settled or result_future.done():
+                return
+            if fut.cancelled():
+                return
+            entry.settled = True
+            entry.state = RequestState.COMPLETED
+            entry.confirmed = True
+            result_future.set_result(
+                RequestResult(
+                    state=RequestState.COMPLETED,
+                    subject=subject,
+                    reply=inbox,
+                    generation=generation,
+                    message=fut.result(),
+                    detail="reply received on the old-style request subscription",
+                )
+            )
+
+        msg_future.add_done_callback(on_reply)
 
         try:
-            msg = await asyncio.wait_for(future, timeout)
-            if msg.headers:
-                if msg.headers.get(nats.js.api.Header.STATUS) == NO_RESPONDERS_STATUS:
-                    raise errors.NoRespondersError
-            return msg
+            await self._publish_request_command(subject, payload, inbox, None, entry, track=False)
+            result = await asyncio.wait_for(asyncio.shield(result_future), timeout)
         except asyncio.TimeoutError:
-            await sub.unsubscribe()
-            future.cancel()
+            self._old_style_requests.pop(inbox, None)
+            msg_future.cancel()
+            await self._discard_old_style_sub(entry)
+            if return_result:
+                return self._terminal_result(entry, RequestState.TIMED_OUT, "no reply arrived before the timeout")
             raise errors.TimeoutError
+        except asyncio.CancelledError:
+            # Cancellation propagates to the caller; the one-shot subscription
+            # is removed so it is not replayed as stale interest.
+            self._old_style_requests.pop(inbox, None)
+            msg_future.cancel()
+            await self._discard_old_style_sub(entry)
+            raise
+        except BaseException:
+            self._old_style_requests.pop(inbox, None)
+            msg_future.cancel()
+            raise
+        finally:
+            self._old_style_requests.pop(inbox, None)
+
+        if return_result:
+            return result
+        msg = result.message
+        assert msg is not None
+        if msg.headers and msg.headers.get(nats.js.api.Header.STATUS) == NO_RESPONDERS_STATUS:
+            raise errors.NoRespondersError
+        return msg
 
     async def _send_unsubscribe(self, sid: int, limit: int = 0) -> None:
         unsub_cmd = prot_command.unsub_cmd(sid, limit)
@@ -1481,9 +1932,7 @@ class Client:
             # queueing a future that will never be resolved.
             if self._flusher_task is None or self._flusher_task.done():
                 if self._pending_data_size > 0:
-                    self._transport.writelines(self._pending[:])
-                    self._pending = []
-                    self._pending_data_size = 0
+                    self._flush_pending_now()
                     await self._transport.drain()
                 future.set_result(None)
                 return future
@@ -1660,6 +2109,7 @@ class Client:
             return
         self._status = Client.RECONNECTING
         self._notify_connection_lost()
+        self._handle_connection_lost_for_requests()
         self._ps.reset()
         if self._reconnection_task is not None and not self._reconnection_task.cancelled():
             self._reconnection_task.cancel()
@@ -1678,6 +2128,7 @@ class Client:
         if self.options["allow_reconnect"] and (self.is_connected or self.is_connecting):
             self._status = Client.RECONNECTING
             self._notify_connection_lost()
+            self._handle_connection_lost_for_requests()
             self._ps.reset()
 
             if self._reconnection_task is not None and not self._reconnection_task.cancelled():
@@ -1692,6 +2143,9 @@ class Client:
 
     async def _attempt_reconnect(self) -> None:
         assert self._current_server, "Client.connect must be called first"
+        # Idempotent: settles/rotates only if a loss was not already handled by
+        # force_reconnect() or _process_op_err().
+        self._handle_connection_lost_for_requests()
         if self._reading_task is not None and not self._reading_task.cancelled():
             self._reading_task.cancel()
 
@@ -1781,6 +2235,15 @@ class Client:
                 # Replay all the subscriptions in case there were some.
                 subs_to_remove = []
                 for sid, sub in self._subs.items():
+                    if sid == self._resp_sub_sid and self._resp_sub_prefix is not None:
+                        # The reply subscription is re-established for the
+                        # current connection generation, so replies for
+                        # requests issued from now on use the current prefix.
+                        # Its SID and the single-subscription invariant are
+                        # preserved; ordinary subscriptions replay unchanged.
+                        resp_mux_subject = self._resp_sub_prefix[:]
+                        resp_mux_subject.extend(b"*")
+                        sub._subject = resp_mux_subject.decode()
                     max_msgs = 0
                     if sub._max_msgs > 0:
                         # If we already hit the message limit, remove the subscription and don't
@@ -1809,6 +2272,7 @@ class Client:
                 # await self._flush_pending(force_flush=True)
                 await self._flush_pending()
                 self._status = Client.CONNECTED
+                self._reply_generation_pending = False
                 await self.flush()
                 if self._reconnected_cb is not None:
                     await self._reconnected_cb()
@@ -2431,9 +2895,7 @@ class Client:
 
             try:
                 if self._pending_data_size > 0:
-                    self._transport.writelines(self._pending[:])
-                    self._pending = []
-                    self._pending_data_size = 0
+                    self._flush_pending_now()
                     await self._transport.drain()
             except OSError as e:
                 await self._error_cb(e)
