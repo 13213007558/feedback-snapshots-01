@@ -35,6 +35,15 @@ Using registries is particularly interesting if
   - schemas shall include references to themselves, vulgo: schema recursion
   - schemas contain a lot of reused parts and are supposed to be
     :ref:`serialized <schema-serialization>`
+  - several tenants, i.e. separate sets of definitions with overlapping
+    names, are served by one application; bind a separate ``Registry``
+    instance to each ``Validator`` in that case
+
+A validation works on a snapshot of the registries that is taken when the
+processing starts. Changes that are made to a registry while a validation is
+running, for instance from a custom rule, only affect the next validation.
+This also keeps validations that were started at the same time from seeing
+each other's registry state.
 
 
 .. doctest::

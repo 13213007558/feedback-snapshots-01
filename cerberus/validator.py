@@ -318,6 +318,10 @@ class BareValidator(object):
         parent are passed to the initialization, unless a parameter is given as an
         explicit *keyword*-parameter.
 
+        The registries that were snapshotted when the root validation started are
+        carried over to the child so that all reference lookups of a single
+        validation see the same registry state.
+
         :param document_crumb: Extends the
                                :attr:`~cerberus.Validator.document_path`
                                of the child-validator.
@@ -558,9 +562,13 @@ class BareValidator(object):
     @property
     def rules_set_registry(self):
         """
-        The registry that holds referenced rules sets.
+        The registry that holds referenced rules sets. During a running validation
+        this is the snapshot that was taken when the processing began.
         Type: :class:`~cerberus.Registry`
         """
+        view = self._config.get('rules_set_registry_view')
+        if view is not None:
+            return view
         return self._config.get('rules_set_registry', rules_set_registry)
 
     @rules_set_registry.setter
@@ -596,9 +604,13 @@ class BareValidator(object):
     @property
     def schema_registry(self):
         """
-        The registry that holds referenced schemas.
+        The registry that holds referenced schemas. During a running validation this is
+        the snapshot that was taken when the processing began.
         Type: :class:`~cerberus.Registry`
         """
+        view = self._config.get('schema_registry_view')
+        if view is not None:
+            return view
         return self._config.get('schema_registry', schema_registry)
 
     @schema_registry.setter
@@ -632,19 +644,45 @@ class BareValidator(object):
         self.document = copy(document)
         if not self.is_child:
             self._is_normalized = False
+            if self._lock_registries_for_processing:
+                self._lock_registries()
 
-        if schema is not None:
-            self.schema = DefinitionSchema(self, schema)
-        elif self.schema is None:
-            if isinstance(self.allow_unknown, Mapping):
-                self._schema = {}
-            else:
-                raise SchemaError(errors.SCHEMA_ERROR_MISSING)
-        if document is None:
-            raise DocumentError(errors.DOCUMENT_MISSING)
-        if not isinstance(document, Mapping):
-            raise DocumentError(errors.DOCUMENT_FORMAT.format(document))
-        self.error_handler.start(self)
+        try:
+            if schema is not None:
+                self.schema = DefinitionSchema(self, schema)
+            elif self.schema is None:
+                if isinstance(self.allow_unknown, Mapping):
+                    self._schema = {}
+                else:
+                    raise SchemaError(errors.SCHEMA_ERROR_MISSING)
+            if document is None:
+                raise DocumentError(errors.DOCUMENT_MISSING)
+            if not isinstance(document, Mapping):
+                raise DocumentError(errors.DOCUMENT_FORMAT.format(document))
+            self.error_handler.start(self)
+        except Exception:
+            if not self.is_child:
+                self._release_registries()
+            raise
+
+    @property
+    def _lock_registries_for_processing(self):
+        return self._config.get('_lock_registries_for_processing', True)
+
+    def _lock_registries(self):
+        """
+        Take a snapshot of both registries for the current processing run. Child
+        validators inherit the snapshot, so every reference lookup of a validation
+        sees the same state, even if the registries are modified while the validation
+        is in progress.
+        """
+        self._config['rules_set_registry_view'] = self.rules_set_registry.snapshot()
+        self._config['schema_registry_view'] = self.schema_registry.snapshot()
+
+    def _release_registries(self):
+        """Drop the snapshots after a processing run so later runs take fresh ones."""
+        self._config.pop('rules_set_registry_view', None)
+        self._config.pop('schema_registry_view', None)
 
     def _drop_remaining_rules(self, *rules):
         """
@@ -680,8 +718,11 @@ class BareValidator(object):
                  error occurred during normalization.
         """
         self.__init_processing(document, schema)
-        self.__normalize_mapping(self.document, self.schema)
-        self.error_handler.end(self)
+        try:
+            self.__normalize_mapping(self.document, self.schema)
+            self.error_handler.end(self)
+        finally:
+            self._release_registries()
         if self._errors and not always_return_document:
             return None
         else:
@@ -1029,20 +1070,23 @@ class BareValidator(object):
         self._unrequired_by_excludes = set()
 
         self.__init_processing(document, schema)
-        if normalize:
-            self.__normalize_mapping(self.document, self.schema)
+        try:
+            if normalize:
+                self.__normalize_mapping(self.document, self.schema)
 
-        for field in self.document:
-            if self.ignore_none_values and self.document[field] is None:
-                continue
-            definitions = self.schema.get(field)
-            if definitions is not None:
-                self.__validate_definitions(definitions, field)
-            else:
-                self.__validate_unknown_fields(field)
+            for field in self.document:
+                if self.ignore_none_values and self.document[field] is None:
+                    continue
+                definitions = self.schema.get(field)
+                if definitions is not None:
+                    self.__validate_definitions(definitions, field)
+                else:
+                    self.__validate_unknown_fields(field)
 
-        if not self.update:
-            self.__validate_required_fields(self.document)
+            if not self.update:
+                self.__validate_required_fields(self.document)
+        finally:
+            self._release_registries()
 
         self.error_handler.end(self)
 

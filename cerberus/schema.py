@@ -1,5 +1,6 @@
 from __future__ import absolute_import
 
+from copy import copy
 from warnings import warn
 
 from cerberus import errors
@@ -260,7 +261,12 @@ class DefinitionSchema(MutableMapping):
         """
         if schema is None:
             schema = self.schema
-        _hash = (mapping_hash(schema), mapping_hash(self.validator.types_mapping))
+        _hash = (
+            mapping_hash(schema),
+            mapping_hash(self.validator.types_mapping),
+            self.validator.rules_set_registry._cache_key(),
+            self.validator.schema_registry._cache_key(),
+        )
         if _hash not in self.validator._valid_schemas:
             self._validate(schema)
             self.validator._valid_schemas.add(_hash)
@@ -272,7 +278,9 @@ class DefinitionSchema(MutableMapping):
         test_schema = {}
         for field, rules in schema.items():
             if isinstance(rules, _str_type):
-                test_schema[field] = rules_set_registry.get(rules, rules)
+                test_schema[field] = self.validator.rules_set_registry.get(
+                    rules, rules
+                )
             else:
                 test_rules = {}
                 for rule, constraint in rules.items():
@@ -316,6 +324,7 @@ class SchemaValidatorMixin(object):
     def __init__(self, *args, **kwargs):
         kwargs.setdefault('known_rules_set_refs', set())
         kwargs.setdefault('known_schema_refs', set())
+        kwargs.setdefault('_lock_registries_for_processing', False)
         super(SchemaValidatorMixin, self).__init__(*args, **kwargs)
 
     @property
@@ -338,6 +347,13 @@ class SchemaValidatorMixin(object):
         """The validator whose schema is being validated."""
         return self._config['target_validator']
 
+    def _registry_hash(self):
+        """Part of the valid-schema cache key that is specific to a registry's state."""
+        return (
+            self.target_validator.rules_set_registry._cache_key(),
+            self.target_validator.schema_registry._cache_key(),
+        )
+
     def _check_with_bulk_schema(self, field, value):
         # resolve schema registry reference
         if isinstance(value, _str_type):
@@ -355,7 +371,7 @@ class SchemaValidatorMixin(object):
         _hash = (
             mapping_hash({'turing': value}),
             mapping_hash(self.target_validator.types_mapping),
-        )
+        ) + self._registry_hash()
         if _hash in self.target_validator._valid_schemas:
             return
 
@@ -396,7 +412,10 @@ class SchemaValidatorMixin(object):
         except _Abort:
             return
 
-        _hash = (mapping_hash(value), mapping_hash(self.target_validator.types_mapping))
+        _hash = (
+            mapping_hash(value),
+            mapping_hash(self.target_validator.types_mapping),
+        ) + self._registry_hash()
         if _hash in self.target_validator._valid_schemas:
             return
 
@@ -456,7 +475,7 @@ class SchemaValidatorMixin(object):
             _hash = (
                 mapping_hash({'turing': constraints}),
                 mapping_hash(self.target_validator.types_mapping),
-            )
+            ) + self._registry_hash()
             if _hash in self.target_validator._valid_schemas:
                 continue
 
@@ -481,7 +500,12 @@ class Registry(object):
 
     def __init__(self, definitions={}):
         self._storage = {}
+        self.cache_key = object()
         self.extend(definitions)
+
+    def _cache_key(self):
+        """Identifies this registry (and its snapshots) in schema caches."""
+        return self.cache_key
 
     def add(self, name, definition):
         """
@@ -537,6 +561,27 @@ class Registry(object):
         """
         for name in names:
             self._storage.pop(name, None)
+
+    def snapshot(self):
+        """
+        Return a copy of the registry that is unaffected by later changes. Registered
+        definitions are copied recursively so that in-place modifications of nested
+        rules are isolated from a running validation as well. The snapshot shares the
+        cache key of its source as its definitions are identical at creation time.
+        """
+        snapshot = copy(self)
+        snapshot._storage = _copy_definitions(self._storage)
+        return snapshot
+
+
+def _copy_definitions(value):
+    if isinstance(value, MutableMapping):
+        return {key: _copy_definitions(item) for key, item in value.items()}
+    elif isinstance(value, (list, tuple)):
+        return type(value)(_copy_definitions(item) for item in value)
+    elif isinstance(value, set):
+        return value.copy()
+    return value
 
 
 class SchemaRegistry(Registry):
