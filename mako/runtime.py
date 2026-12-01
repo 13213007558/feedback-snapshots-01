@@ -32,6 +32,14 @@ class Context:
 
         self._kwargs = data.copy()
         self._with_template = None
+        # Optional, render-pinned TemplateCollection.  When set, every
+        # template resolution performed anywhere in this render
+        # (dynamic include, inheritance chain, namespace) reads through
+        # this scope instead of the lookup attached to the currently
+        # active template.  It is copied with the Context so the scope
+        # follows the render through ``_copy`` /
+        # ``_clean_inheritance_tokens``.
+        self._scope_lookup = None
         self._outputting_as_unicode = None
         self.namespaces = {}
 
@@ -51,12 +59,31 @@ class Context:
                 % ", ".join(illegal_names)
             )
 
+    def bind_lookup_scope(self, lookup):
+        """Pin the :class:`.TemplateCollection` used by every template
+        resolution in this render.
+
+        The scope is bound to this :class:`.Context` (and the copies made
+        for includes, inheritance and namespaces), so a single complete
+        render reads all of its levels -- runtime-selected
+        ``<%include>`` targets, the ``<%inherit>`` chain and
+        ``<%namespace>`` files -- from the same explicit source range.
+
+        """
+        self._scope_lookup = lookup
+
     @property
     def lookup(self):
         """Return the :class:`.TemplateLookup` associated
         with this :class:`.Context`.
 
+        When a render-scoped collection has been bound via
+        :meth:`bind_lookup_scope`, that scope wins; otherwise the lookup
+        attached to the active template is used.
+
         """
+        if self._scope_lookup is not None:
+            return self._scope_lookup
         return self._with_template.lookup
 
     @property
@@ -153,6 +180,7 @@ class Context:
         c._data = self._data.copy()
         c._kwargs = self._kwargs
         c._with_template = self._with_template
+        c._scope_lookup = self._scope_lookup
         c._outputting_as_unicode = self._outputting_as_unicode
         c.namespaces = self.namespaces
         c.caller_stack = self.caller_stack
@@ -819,7 +847,12 @@ def _inherit_from(context, uri, calling_uri):
 
 
 def _lookup_template(context, uri, relativeto):
-    lookup = context._with_template.lookup
+    # ``context.lookup`` honors a render-pinned scope (see
+    # Context.bind_lookup_scope) and otherwise falls back to the lookup
+    # attached to the active template.  Every tag-driven resolution
+    # (include / inherit / namespace) funnels through this function, so the
+    # scope covers the whole render tree.
+    lookup = context.lookup
     if lookup is None:
         raise exceptions.TemplateLookupException(
             "Template '%s' has no TemplateLookup associated"
@@ -850,7 +883,9 @@ def _populate_self_namespace(context, template, self_ns=None):
     return (template.callable_, context)
 
 
-def _render(template, callable_, args, data, as_unicode=False):
+def _render(
+    template, callable_, args, data, as_unicode=False, scope_lookup=None
+):
     """create a Context and return the string
     output of the given template and template callable."""
 
@@ -863,6 +898,8 @@ def _render(template, callable_, args, data, as_unicode=False):
     context = Context(buf, **data)
     context._outputting_as_unicode = as_unicode
     context._set_with_template(template)
+    if scope_lookup is not None:
+        context.bind_lookup_scope(scope_lookup)
 
     _render_context(
         template,

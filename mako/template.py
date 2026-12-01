@@ -434,7 +434,7 @@ class Template:
     def cache_type(self):
         return self.cache_args["type"]
 
-    def render(self, *args, **data):
+    def render(self, *args, scope_lookup=None, **data):
         """Render the output of this template as a string.
 
         If the template specifies an output encoding, the string
@@ -445,14 +445,34 @@ class Template:
         by this template's internal rendering method are also
         pulled from the given ``*args``, ``**data`` members.
 
-        """
-        return runtime._render(self, self.callable_, args, data)
+        :param scope_lookup: optional :class:`.TemplateCollection` that
+            pins the template source range for this complete render.
+            Every resolution performed while rendering -- runtime-selected
+            ``<%include>`` files, the ``<%inherit>`` chain and
+            ``<%namespace>`` files -- is served from this scope, even if
+            this template itself was constructed with a different lookup
+            or with none.  When omitted, the lookup attached to this
+            template is used, preserving the historical behavior.
 
-    def render_unicode(self, *args, **data):
+        """
+        return runtime._render(
+            self,
+            self.callable_,
+            args,
+            data,
+            scope_lookup=scope_lookup,
+        )
+
+    def render_unicode(self, *args, scope_lookup=None, **data):
         """Render the output of this template as a unicode object."""
 
         return runtime._render(
-            self, self.callable_, args, data, as_unicode=True
+            self,
+            self.callable_,
+            args,
+            data,
+            as_unicode=True,
+            scope_lookup=scope_lookup,
         )
 
     def render_context(self, context, *args, **kwargs):
