@@ -7,6 +7,11 @@ https://github.com/coleifer/peewee/releases
 
 ## master
 
+* Add optional net-change reading to `playhouse.sqlite_changelog`. A receipt
+  merges committed changelog rows per business key, distinguishes a
+  delete-then-recreate from an update, omits rows that cancelled out, and
+  reconciles committed operations against driver row counts and savepoint
+  dispositions.
 * Clear `after_commit` callbacks registered on a savepoint if that savepoint is
   then rolled-back.
 * Re-create triggers during sqlite migrator table rebuilds.

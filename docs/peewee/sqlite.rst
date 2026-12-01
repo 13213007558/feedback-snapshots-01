@@ -340,6 +340,87 @@ SQLite transactions can be opened in *deferred* (default), *immediate* or
    is handled automatically by :class:`SqliteDatabase`.
 
 
+.. _sqlite-changelog:
+
+Change tracking and net changes
+-------------------------------
+
+``playhouse.sqlite_changelog`` installs ``AFTER`` triggers that record the
+old and new value of every changed column in a changelog table. The raw
+records are useful for audit, but a caller reconciling a batch of writes
+usually wants the *net* change for each business key after the transaction
+commits. The optional reader merges the raw rows that are actually visible
+after commit:
+
+.. code-block:: python
+
+   from playhouse.sqlite_changelog import ChangeLog
+
+   changelog = ChangeLog(db)
+   changelog.install(Account)
+
+   with changelog.receipt() as receipt:
+       with db.atomic():
+           # Batch upsert, a rolled-back savepoint, and further updates.
+           Account.insert_many(rows).on_conflict(...).execute()
+           with db.atomic() as sp:
+               Account.update(balance=0).where(...).execute()
+               sp.rollback()
+           Account.update(balance=final).where(...).execute()
+
+   for change in receipt.net_changes():
+       print(change.action, change.primary_key, change.changes)
+
+Each :class:`NetChange` reports ``action``, ``primary_key``, ``changes`` (the
+same ``{column: [old, new]}`` shape as the raw rows) and ``n_ops`` (the number
+of raw changelog rows merged into it). Because the reader only sees committed
+changelog rows, a separate connection never observes uncommitted or
+rolled-back operations. The receipt is a window: it starts at the largest
+committed changelog id, so the result only covers operations after the
+receipt began.
+
+The merged action distinguishes the observable outcomes:
+
+* ``INSERT`` - the key was created in the window and still exists.
+* ``UPDATE`` - the key existed before and after, with an in-place change.
+  Intermediate values are collapsed to the first old and last new value.
+* ``DELETE`` - the key was removed in the window and is still absent.
+* ``RECREATE`` - the key existed before, was deleted and then inserted again.
+  This stays distinct from ``UPDATE`` so a delete-then-rebuild is not lost.
+
+Rows created and then deleted in the same window cancel out and are omitted.
+``receipt.raw_changes()`` exposes the committed raw rows, and
+``receipt.savepoints`` records each savepoint observed while the receipt was
+active, including whether it was released or rolled back and how many
+changelog rows it discarded.
+
+Reconciling driver-reported counts
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Drivers report work per statement, while a net-change reader reports
+observable state. SQLite's ``Connection.total_changes`` is cumulative: it is
+*not* reduced by rolling back to a savepoint or by a failed commit, so it can
+count work that is no longer visible. :meth:`ChangeReceipt.reconcile`
+separates the two:
+
+.. code-block:: python
+
+   recon = receipt.reconcile(driver_rowcount=driver_rows)
+   print(recon.operations)          # Committed raw changelog rows.
+   print(recon.net_changes)         # Merged observable changes.
+   print(recon.savepoint_discarded) # Raw rows discarded by savepoints.
+   print(recon.unexplained)         # driver_rowcount not in committed rows.
+   print(recon.unattributed)        # Unexplained work not from savepoints.
+
+``driver_rowcount`` is normally the sum of the values returned by write
+statements (for example, ``as_rowcount()``). Any part of it not represented
+by committed changelog rows is reported as ``unexplained``; the portion
+attributed to rolled-back savepoints is ``savepoint_discarded``, and the
+remainder (such as work from a transaction whose commit failed) is
+``unattributed``. This makes the cumulative-counter gap auditable instead of
+silently inflating the reported row count.
+
+
 .. _cysqlite-ext:
 
 CySqlite
