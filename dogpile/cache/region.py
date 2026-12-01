@@ -9,11 +9,13 @@ import contextlib
 import datetime
 from functools import partial
 from functools import wraps
+import itertools
 import json
 import logging
 from numbers import Number
 import threading
 import time
+import uuid
 from typing import Any
 from typing import cast
 from typing import Type
@@ -22,6 +24,7 @@ from typing import TYPE_CHECKING
 from decorator import decorate
 
 from . import exception
+from .api import ABSENT
 from .api import BackendArguments
 from .api import BackendFormatted
 from .api import CachedValue
@@ -64,6 +67,34 @@ AsyncCreator = Callable[
 ]
 
 ExpirationTimeCallable = Callable[[], float | None]
+
+
+class AsyncCreationToken:
+    """Ordering token passed along with an async creation request.
+
+    The token records when the asynchronous refresh was started.  A runner
+    that calls :meth:`.CacheRegion.set_guarded` with this token (or that
+    simply finishes late and uses the region's guarded storage) cannot
+    overwrite a newer value that was cached after the refresh began.
+
+    The instance exposes ``generation`` and ``started`` attributes.
+
+    .. versionadded:: 1.6.0
+
+    """
+
+    __slots__ = ("generation", "started")
+
+    def __init__(self, generation: int, started: float):
+        self.generation = generation
+        self.started = started
+
+    def __repr__(self):
+        return "<AsyncCreationToken generation=%r started=%r>" % (
+            self.generation,
+            self.started,
+        )
+
 
 ToStr = Callable[[Any], str]
 
@@ -394,6 +425,29 @@ class CacheRegion:
      .. versionadded:: 0.4.2 added the async_creation_runner
         feature.
 
+     .. note::
+
+        A runner that stores an :data:`.api.ABSENT` result resolves to a
+        confirmed absence; if a newer value was written after the refresh
+        began, that late absence is discarded rather than overwriting the
+        newer data.  Ordinary values passed to :meth:`.CacheRegion.set`
+        retain the historical unconditional behavior.  See
+        :ref:`confirmed_absences` for details.
+
+    :param absence_expiration_time: Optional.  The number of seconds, or a
+     ``datetime.timedelta``, that a *confirmed absence* of an item may be
+     served from the cache.  A creation function indicates a confirmed
+     absence by returning :data:`.api.ABSENT`; the region then stores a
+     marker for the key for this many seconds.  Calls for the key during
+     that window return ``None`` without invoking the creation function.
+
+     This lifetime is entirely independent of the region's
+     :paramref:`.CacheRegion.configure.expiration_time`; normal values keep
+     using the regular dogpile refresh semantics.  When left at ``None``,
+     confirmed absences are not stored and ``None`` is merely returned.
+
+     .. versionadded:: 1.6.0
+
     """
 
     def __init__(
@@ -405,6 +459,7 @@ class CacheRegion:
         serializer: Callable[[ValuePayload], bytes] | None = None,
         deserializer: Callable[[bytes], ValuePayload] | None = None,
         async_creation_runner: AsyncCreator | None = None,
+        absence_expiration_time: float | datetime.timedelta | None = None,
     ):
         """Construct a new :class:`.CacheRegion`."""
         self.name = name
@@ -414,9 +469,46 @@ class CacheRegion:
         self.serializer = self._user_defined_serializer = serializer
         self.deserializer = self._user_defined_deserializer = deserializer
         self.async_creation_runner = async_creation_runner
+        self.absence_expiration_time: float | None = (
+            self._coerce_expiration_time(
+                absence_expiration_time, "absence_expiration_time"
+            )
+        )
         self.region_invalidator: RegionInvalidationStrategy = (
             DefaultInvalidationStrategy()
         )
+        # used to tell cached entries written by this region apart from
+        # entries written by other processes sharing the same backend, so
+        # that ordering comparisons only apply where a common clock holds.
+        self._region_token = uuid.uuid4().hex
+        # monotonically increasing per-region counter used to order cached
+        # entries against one another.  Entries carry the counter value at
+        # the time their creation was *started*; an entry that finishes
+        # later may only replace an entry carrying a lower generation.
+        self._generation_counter = itertools.count(1)
+        self._generation_lock = threading.Lock()
+        # async runners keep their historical signature, so the ordering
+        # token for a background refresh is associated with its key here.
+        self._pending_async_tokens: dict[KeyType, AsyncCreationToken] = {}
+        self._async_token_lock = threading.Lock()
+
+    def _coerce_expiration_time(
+        self,
+        value: float | datetime.timedelta | None,
+        name: str,
+    ) -> float | None:
+        if value is None or isinstance(value, Number):
+            return cast(float | None, value)
+        elif isinstance(value, datetime.timedelta):
+            return int(value.total_seconds())
+        else:
+            raise exception.ValidationError(
+                "%s is not a number or timedelta." % name
+            )
+
+    def _next_generation(self) -> int:
+        with self._generation_lock:
+            return next(self._generation_counter)
 
     def configure(
         self,
@@ -428,6 +520,7 @@ class CacheRegion:
         wrap: Sequence[ProxyBackend | Type[ProxyBackend]] = (),
         replace_existing_backend: bool = False,
         region_invalidator: RegionInvalidationStrategy | None = None,
+        absence_expiration_time: float | datetime.timedelta | None = None,
     ) -> Self:
         """Configure a :class:`.CacheRegion`.
 
@@ -479,6 +572,24 @@ class CacheRegion:
 
          .. versionadded:: 0.6.2
 
+        :param absence_expiration_time: Optional.  The number of seconds,
+         or a ``datetime.timedelta``, that a *confirmed absence* of an item
+         may be served from the cache.  This is independent of
+         :paramref:`.CacheRegion.configure.expiration_time`; values which
+         are cached normally continue to use the regular expiration time.
+         Absences are placed into the cache when a creation function
+         returns :data:`.api.ABSENT`, indicating that the data source
+         definitively answered that no such item exists.  When this
+         parameter is ``None`` (the default), confirmed absences are
+         never cached.
+
+         Unlike a normal cached value, an absence that is past its
+         ``absence_expiration_time`` does not fall back to the creator's
+         previous result; it is treated as a cache miss and the creator is
+         invoked again.
+
+         .. versionadded:: 1.6.0
+
         """
 
         if "backend" in self.__dict__ and not replace_existing_backend:
@@ -512,6 +623,11 @@ class CacheRegion:
         else:
             raise exception.ValidationError(
                 "expiration_time is not a number or timedelta."
+            )
+
+        if absence_expiration_time is not None:
+            self.absence_expiration_time = self._coerce_expiration_time(
+                absence_expiration_time, "absence_expiration_time"
             )
 
         if not self._user_defined_key_mangler:
@@ -679,6 +795,9 @@ class CacheRegion:
             expiration_time=config_dict.get(
                 "%sexpiration_time" % prefix, None
             ),
+            absence_expiration_time=config_dict.get(
+                "%sabsence_expiration_time" % prefix, None
+            ),
             _config_argument_dict=config_dict,
             _config_prefix="%sarguments." % prefix,
             wrap=config_dict.get("%swrap" % prefix, None),  # type: ignore
@@ -781,6 +900,11 @@ class CacheRegion:
 
         """
         value = self._get_cache_value(key, expiration_time, ignore_expiration)
+        if value is not NO_VALUE and cast(CachedValue, value).is_absence:
+            # a confirmed absence reads as "not present" through the plain
+            # get() API.  get_value_metadata() still exposes the stored
+            # entry for observability.
+            return NO_VALUE
         return value.payload
 
     def get_value_metadata(
@@ -838,9 +962,8 @@ class CacheRegion:
             def value_fn(value):
                 if value is NO_VALUE:
                     return value
-                elif (
-                    expiration_time is not None
-                    and current_time - value.metadata["ct"] > expiration_time
+                elif self._entry_is_stale(
+                    cast(CachedValue, value), expiration_time, current_time
                 ):
                     return NO_VALUE
                 elif self.region_invalidator.is_invalidated(
@@ -851,6 +974,29 @@ class CacheRegion:
                     return value
 
             return value_fn
+
+    @staticmethod
+    def _entry_is_stale(
+        value: CachedValue,
+        expiration_time: float | None,
+        current_time: float,
+    ) -> bool:
+        """Return True if the cached entry has passed its lifetime.
+
+        Regular values are compared against ``expiration_time``; a
+        confirmed absence uses its own separately configured
+        ``absence_expiration_time``, stored with the entry itself.
+
+        """
+        if value.is_absence:
+            absence_timeout = value.absence_timeout
+            if absence_timeout is None:
+                return False
+            return current_time - value.cached_time > absence_timeout
+        elif expiration_time is not None:
+            return current_time - value.cached_time > expiration_time
+        else:
+            return False
 
     def get_multi(self, keys, expiration_time=None, ignore_expiration=False):
         """Return multiple values from the cache, based on the given keys.
@@ -896,7 +1042,11 @@ class CacheRegion:
             expiration_time, ignore_expiration
         )
         return [
-            value.payload if value is not NO_VALUE else value
+            (
+                value.payload
+                if value is not NO_VALUE and not value.is_absence
+                else NO_VALUE
+            )
             for value in (
                 _unexpired_value_fn(value) for value in backend_values
             )
@@ -1029,23 +1179,37 @@ class CacheRegion:
         if self.key_mangler:
             key = self.key_mangler(key)
 
+        def entry_expiration_time(entry):
+            # a confirmed absence carries its own lifetime; everything
+            # else follows the normal refresh semantics.
+            if isinstance(entry, CachedValue) and entry.is_absence:
+                return entry.absence_timeout
+            return expiration_time
+
         def get_value():
             value = self._get_from_backend(key)
             if self._is_cache_miss(value, orig_key):
                 raise NeedRegenerationException()
 
-            ct = cast(CachedValue, value).metadata["ct"]
+            cached = cast(CachedValue, value)
+            ct = cached.metadata["ct"]
             if self.region_invalidator.is_soft_invalidated(ct):
                 if expiration_time is None:
                     raise exception.DogpileCacheException(
                         "Non-None expiration time required "
                         "for soft invalidation"
                     )
+                # an absence is not carried forward as a soft-invalidated
+                # stale value; it is simply a miss.
+                if cached.is_absence:
+                    raise NeedRegenerationException()
                 ct = time.time() - expiration_time - 0.0001
 
-            return value.payload, ct
+            return value, ct
 
         def gen_value():
+            generation = self._next_generation()
+            started = time.time()
             with self._log_time(orig_key):
                 if creator_args:
                     created_value = creator(
@@ -1053,7 +1217,6 @@ class CacheRegion:
                     )
                 else:
                     created_value = creator()
-            value = self._value(created_value)
 
             if (
                 expiration_time is None
@@ -1064,8 +1227,33 @@ class CacheRegion:
                     "for soft invalidation"
                 )
 
+            if created_value is ABSENT:
+                if absence_timeout is None:
+                    # no confirmed absence caching configured; the caller
+                    # still observes "not present" but nothing is stored.
+                    return ABSENT, 0.0
+                value = self._value(
+                    ABSENT,
+                    self._absence_metadata(
+                        absence_timeout,
+                        generation=generation,
+                        started=started,
+                    ),
+                )
+                self._set_cached_value_guarded(
+                    key, value, generation, started, self._region_token
+                )
+                return ABSENT, value.metadata["ct"]
+
+            value = self._value(
+                created_value,
+                self._cached_metadata(generation, started),
+            )
+
             if not should_cache_fn or should_cache_fn(created_value):
-                self._set_cached_value_to_backend(key, value)
+                self._set_cached_value_guarded(
+                    key, value, generation, started, self._region_token
+                )
 
             return value.payload, value.metadata["ct"]
 
@@ -1075,11 +1263,18 @@ class CacheRegion:
         if expiration_time == -1:
             expiration_time = None
 
+        absence_timeout = self.absence_expiration_time
+
         async_creator: Callable[[CacheMutex], AsyncCreator] | None
         if self.async_creation_runner:
             acr = self.async_creation_runner
 
             def async_creator(mutex):
+                # record when this refresh *started* so that a late finish
+                # can be ordered against anything written in the meantime
+                async_token = AsyncCreationToken(
+                    self._next_generation(), time.time()
+                )
                 if creator_args:
                     ca = creator_args
 
@@ -1089,7 +1284,9 @@ class CacheRegion:
 
                 else:
                     go = creator  # type: ignore
-                return acr(self, orig_key, go, mutex)
+                return self._invoke_async_runner(
+                    acr, orig_key, go, mutex, async_token
+                )
 
         else:
             async_creator = None
@@ -1098,10 +1295,39 @@ class CacheRegion:
             self._mutex(key),
             gen_value,
             get_value,
-            expiration_time,
+            entry_expiration_time,
             async_creator,
-        ) as value:
-            return value
+        ) as result:
+            return self._payload_of_absence(result)
+
+    def _invoke_async_runner(
+        self,
+        acr: AsyncCreator,
+        key: KeyType,
+        creator: Callable[[], ValuePayload],
+        mutex: CacheMutex,
+        token: AsyncCreationToken,
+    ) -> None:
+        """Call the user-supplied async runner, recording the token.
+
+        The runner keeps its historical four-argument signature.  The
+        token is associated with the key so that, if the runner later
+        stores an :data:`.ABSENT` result through :meth:`.CacheRegion.set`,
+        that write is ordered against anything written in the meantime.
+
+        """
+        with self._async_token_lock:
+            self._pending_async_tokens[key] = token
+
+        return cast(None, acr(self, key, creator, mutex))
+
+    def _pop_async_token(self, *keys: KeyType) -> AsyncCreationToken | None:
+        with self._async_token_lock:
+            for key in keys:
+                token = self._pending_async_tokens.pop(key, None)
+                if token is not None:
+                    return token
+        return None
 
     def get_or_create_multi(
         self,
@@ -1144,6 +1370,18 @@ class CacheRegion:
          False, indicating if the value should actually be cached or not.  If
          it returns False, the value is still returned, but isn't cached.
 
+         Elements equal to :data:`.api.ABSENT` are a *confirmed absence*
+         and are cached for
+         :paramref:`.CacheRegion.configure.absence_expiration_time`
+         regardless of this callable.  Elements equal to
+         :data:`.api.NO_VALUE` mean "no answer for this key" and are never
+         cached; the creator will be asked for them again on the next
+         call.
+
+         .. versionchanged:: 1.6.0
+            :data:`.api.ABSENT` and :data:`.api.NO_VALUE` are distinguished
+            in multi-value creators.
+
         .. versionadded:: 0.5.0
 
         .. seealso::
@@ -1155,25 +1393,33 @@ class CacheRegion:
 
         """
 
+        def entry_expiration_time(entry):
+            if isinstance(entry, CachedValue) and entry.is_absence:
+                return entry.absence_timeout
+            return expiration_time
+
         def get_value(key):
             value = values.get(key, NO_VALUE)
 
-            if self._is_cache_miss(value, orig_key):
+            if self._is_cache_miss(value, key):
                 # dogpile.core understands a 0 here as
                 # "the value is not available", e.g.
                 # _has_value() will return False.
-                return value.payload, 0
+                return NO_VALUE, 0
             else:
-                ct = cast(CachedValue, value).metadata["ct"]
+                cached = cast(CachedValue, value)
+                ct = cached.metadata["ct"]
                 if self.region_invalidator.is_soft_invalidated(ct):
                     if expiration_time is None:
                         raise exception.DogpileCacheException(
                             "Non-None expiration time required "
                             "for soft invalidation"
                         )
+                    if cached.is_absence:
+                        return NO_VALUE, 0
                     ct = time.time() - expiration_time - 0.0001
 
-                return value.payload, ct
+                return value, ct
 
         def gen_value() -> ValuePayload:
             raise NotImplementedError()
@@ -1187,6 +1433,8 @@ class CacheRegion:
         if expiration_time == -1:
             expiration_time = None
 
+        absence_timeout = self.absence_expiration_time
+
         sorted_unique_keys = sorted(set(keys))
 
         if self.key_mangler:
@@ -1196,18 +1444,18 @@ class CacheRegion:
 
         orig_to_mangled = dict(zip(sorted_unique_keys, mangled_keys))
 
-        values = dict(
+        values: dict[KeyType, CacheReturnType] = dict(
             zip(mangled_keys, self._get_multi_from_backend(mangled_keys))
         )
 
-        mutexes: Mapping[KeyType, Any] = {}
+        mutexes: dict[KeyType, Any] = {}
 
         for orig_key, mangled_key in orig_to_mangled.items():
             with Lock(
                 self._mutex(mangled_key),
                 gen_value,
                 lambda: get_value(mangled_key),
-                expiration_time,
+                entry_expiration_time,
                 async_creator=lambda mutex: async_creator(
                     mutexes, orig_key, mutex
                 ),
@@ -1219,13 +1467,11 @@ class CacheRegion:
                 # though haven't been able to simulate one anyway.
                 keys_to_get = sorted(mutexes)
 
+                generation = self._next_generation()
+                metadata = self._cached_metadata(generation)
+
                 with self._log_time(keys_to_get):
                     new_values = creator(*keys_to_get)
-
-                values_w_created = {
-                    orig_to_mangled[k]: self._value(v)
-                    for k, v in zip(keys_to_get, new_values)
-                }
 
                 if (
                     expiration_time is None
@@ -1236,20 +1482,53 @@ class CacheRegion:
                         "for soft invalidation"
                     )
 
-                if not should_cache_fn:
-                    self._set_multi_cached_value_to_backend(values_w_created)
+                values_w_created: dict[KeyType, CachedValue] = {}
+                for k, v in zip(keys_to_get, new_values):
+                    mangled = orig_to_mangled[k]
+                    if v is ABSENT:
+                        if absence_timeout is not None:
+                            values_w_created[mangled] = self._value(
+                                ABSENT,
+                                self._absence_metadata(
+                                    absence_timeout,
+                                    generation=generation,
+                                ),
+                            )
+                        else:
+                            # absence caching not enabled; report "not
+                            # present" to this caller without storing.
+                            values[mangled] = NO_VALUE
+                    elif v is NO_VALUE:
+                        # "no answer for this key"; ask again next time.
+                        values[mangled] = NO_VALUE
+                    elif not should_cache_fn or should_cache_fn(v):
+                        values_w_created[mangled] = self._value(v, metadata)
+                    else:
+                        # returned to this caller but not stored.
+                        values[mangled] = self._value(v, metadata)
 
-                else:
-                    self._set_multi_cached_value_to_backend(
-                        {
-                            k: v
-                            for k, v in values_w_created.items()
-                            if should_cache_fn(v.payload)
-                        }
-                    )
+                writable = {
+                    k: v
+                    for k, v in values_w_created.items()
+                    if not v.is_absence
+                }
+                absence_entries = {
+                    k: v
+                    for k, v in values_w_created.items()
+                    if v.is_absence
+                }
 
-                values.update(values_w_created)
-            return [values[orig_to_mangled[k]].payload for k in keys]
+                stored = self._set_multi_cached_value_guarded(
+                    writable, generation
+                )
+                stored_absences = self._set_multi_cached_value_guarded(
+                    absence_entries, generation
+                )
+                values.update(stored)
+                values.update(stored_absences)
+            return [
+                self._multi_payload(values[orig_to_mangled[k]]) for k in keys
+            ]
         finally:
             for mutex in mutexes.values():
                 mutex.release()
@@ -1261,7 +1540,91 @@ class CacheRegion:
 
         if metadata is None:
             metadata = self._gen_metadata()
+        if value is ABSENT:
+            metadata = dict(metadata)
+            metadata["absent"] = True
+            if "absence_timeout" not in metadata:
+                metadata["absence_timeout"] = self.absence_expiration_time
         return CachedValue(value, metadata)
+
+    def _cached_metadata(
+        self, generation: int, started: float | None = None
+    ) -> MetaDataType:
+        metadata: dict[str, Any] = dict(self._gen_metadata())
+        metadata["gen"] = generation
+        metadata["token"] = self._region_token
+        if started is not None:
+            metadata["started"] = started
+        return metadata
+
+    def set_guarded(
+        self,
+        key: KeyType,
+        value: ValuePayload,
+        token: AsyncCreationToken | None = None,
+    ) -> bool:
+        """Place a value in the cache unless a newer write has landed.
+
+        ``token`` is the token handed to an
+        :paramref:`.CacheRegion.async_creation_runner` via
+        :class:`.CacheRegion.AsyncCreationToken`.  A background refresh
+        that completed after a newer value was written can call this
+        method with its token and the region will discard the late result,
+        preventing a stale outcome (in particular a stale confirmed
+        absence) from overwriting newer data.
+
+        Returns True if the value was stored.
+
+        .. versionadded:: 1.6.0
+
+        """
+        if self.key_mangler:
+            key = self.key_mangler(key)
+
+        if token is None:
+            token = AsyncCreationToken(
+                self._next_generation(), time.time()
+            )
+
+        started = token.started
+        generation = token.generation
+
+        if value is ABSENT:
+            value_obj = self._value(
+                ABSENT,
+                self._absence_metadata(
+                    self.absence_expiration_time,
+                    generation=generation,
+                    started=started,
+                ),
+            )
+        else:
+            value_obj = self._value(
+                value, self._cached_metadata(generation, started)
+            )
+        return self._set_cached_value_guarded(
+            key, value_obj, generation, started, self._region_token
+        )
+
+    @staticmethod
+    def _payload_of_absence(result: Any) -> ValuePayload:
+        """Turn a lock result carrying an absence into ``None``."""
+
+        if result is ABSENT:
+            return None
+        if isinstance(result, CachedValue):
+            if result.is_absence:
+                return None
+            return result.payload
+        return result
+
+    @classmethod
+    def _multi_payload(cls, result: Any) -> ValuePayload:
+        if isinstance(result, CachedValue):
+            if result.is_absence:
+                return None
+            return result.payload
+        return result
 
     def _parse_serialized_from_backend(
         self, value: SerializedReturnType
@@ -1278,6 +1641,10 @@ class CacheRegion:
         except CantDeserializeException:
             return NO_VALUE
         else:
+            if metadata.get("absent"):
+                return CachedValue(ABSENT, metadata)
+            if payload is ABSENT:
+                return CachedValue(ABSENT, metadata)
             return CachedValue(payload, metadata)
 
     def _serialize_cached_value_elements(
@@ -1314,6 +1681,13 @@ class CacheRegion:
         """
 
         assert self.serializer
+        if value.is_absence:
+            # store a placeholder payload and let the metadata flag the
+            # entry as an absence; deserialization recognizes it without
+            # requiring the serializer to round-trip the sentinel.
+            return self._serialize_cached_value_elements(
+                None, value.metadata
+            )
         return self._serialize_cached_value_elements(
             value.payload, value.metadata
         )
@@ -1349,6 +1723,116 @@ class CacheRegion:
         else:
             self.backend.set(key, value)
 
+    def _compare_generations(
+        self,
+        existing: CacheReturnType,
+        generation: int | None,
+        started: float | None,
+        token: str | None,
+    ) -> bool:
+        """Return True if ``existing`` supersedes the work being stored.
+
+        Ordering uses a shared region token plus a wall-clock ``started``
+        timestamp recorded when creation *begins*.  If the entry currently
+        in the cache was started at or after the write being considered,
+        it wins.  Entries written by other processes (a different token,
+        or no token at all) are never ordered against and remain
+        replaceable.
+
+        ``generation`` is accepted for symmetry with older call sites but
+        the timestamp comparison is authoritative, since a background
+        refresh starts before any work it might have to be ordered
+        against.
+
+        """
+        if existing is NO_VALUE:
+            return False
+        metadata = cast(CachedValue, existing).metadata
+        existing_started = metadata.get("started")
+        if (
+            started is None
+            or existing_started is None
+            or token is None
+            or metadata.get("token") != token
+        ):
+            return False
+        return existing_started >= started
+
+    def _set_cached_value_guarded(
+        self,
+        key: KeyType,
+        value: CachedValue,
+        generation: int | None = None,
+        started: float | None = None,
+        token: str | None = None,
+    ) -> bool:
+        """Store ``value`` unless a newer entry is already in the cache.
+
+        ``started`` identifies when the work that produced ``value``
+        began.  If the entry currently in the cache was started at or
+        after that time, the write is discarded, so that a slow or
+        late-arriving result (for example a stale background refresh that
+        resolved to an absence) can never overwrite data that was written
+        after the work had begun.
+
+        Ordinary value writes skip the extra read; only a confirmed
+        absence needs ordering against newer data, since it is the case
+        where "empty" can incorrectly shadow a real result.
+
+        Returns True if the value was stored.
+
+        """
+        if started is not None and value.is_absence:
+            existing = self._get_from_backend(key)
+            if self._compare_generations(
+                existing, generation, started, token
+            ):
+                log.debug(
+                    "Discarding stale absence write for key: %r", key
+                )
+                return False
+        self._set_cached_value_to_backend(key, value)
+        return True
+
+    def _set_multi_cached_value_guarded(
+        self,
+        mapping: Mapping[KeyType, CachedValue],
+        generation: int | None,
+        started: float | None = None,
+        token: str | None = None,
+    ) -> Mapping[KeyType, CachedValue]:
+        """Store the subset of ``mapping`` not superseded by newer entries.
+
+        Ordering only matters for confirmed absences; a batch made up
+        entirely of ordinary values is written without an extra read.
+
+        Returns the mapping of entries that were actually stored.
+
+        """
+        if not mapping:
+            return {}
+
+        if not any(v.is_absence for v in mapping.values()):
+            self._set_multi_cached_value_to_backend(mapping)
+            return mapping
+
+        existing = dict(
+            zip(mapping, self._get_multi_from_backend(list(mapping)))
+        )
+        writable = {}
+        for key, value in mapping.items():
+            if value.is_absence and self._compare_generations(
+                existing.get(key, NO_VALUE), generation, started, token
+            ):
+                log.debug(
+                    "Discarding stale absence write for key: %r", key
+                )
+                continue
+            writable[key] = value
+
+        self._set_multi_cached_value_to_backend(writable)
+        return writable
+
     def _set_multi_cached_value_to_backend(
         self, mapping: Mapping[KeyType, CachedValue]
     ) -> None:
@@ -1368,50 +1852,75 @@ class CacheRegion:
     def _gen_metadata(self) -> MetaDataType:
         return {"ct": time.time(), "v": value_version}
 
+    def _absence_metadata(
+        self,
+        absence_expiration_time: float | None,
+        generation: int | None = None,
+        started: float | None = None,
+        created_time: float | None = None,
+    ) -> MetaDataType:
+        metadata: dict[str, Any] = {
+            "ct": time.time() if created_time is None else created_time,
+            "v": value_version,
+            "absent": True,
+            "absence_timeout": absence_expiration_time,
+            "token": self._region_token,
+        }
+        if generation is not None:
+            metadata["gen"] = generation
+        if started is not None:
+            metadata["started"] = started
+        return metadata
+
     def set(self, key: KeyType, value: ValuePayload) -> None:
         """Place a new value in the cache under the given key."""
 
         if self.key_mangler:
             key = self.key_mangler(key)
 
+        if value is ABSENT:
+            # a background refresh that resolved to a confirmed absence is
+            # ordered against anything written since it started.  Ordinary
+            # values keep the historical unconditional set() behavior.
+            token = self._pop_async_token(key)
+            if token is not None:
+                self.set_guarded(key, value, token=token)
+                return
+
+        metadata = self._cached_metadata(self._next_generation(), time.time())
+        value_obj = self._value(value, metadata)
         if self.serializer:
-            self.backend.set_serialized(key, self._serialized_payload(value))
+            self.backend.set_serialized(
+                key, self._serialized_cached_value(value_obj)
+            )
         else:
-            self.backend.set(key, self._value(value))
+            self.backend.set(key, value_obj)
 
     def set_multi(self, mapping: Mapping[KeyType, ValuePayload]) -> None:
         """Place new values in the cache under the given keys."""
+
+        self._set_multi_cached_value_to_backend(
+            self._build_cached_value_mapping(mapping)
+        )
+
+    def _build_cached_value_mapping(
+        self, mapping: Mapping[KeyType, ValuePayload]
+    ) -> Mapping[KeyType, CachedValue]:
         if not mapping:
-            return
+            return {}
 
         metadata = self._gen_metadata()
 
-        if self.serializer:
-            if self.key_mangler:
-                mapping = {
-                    self.key_mangler(k): self._serialized_payload(
-                        v, metadata=metadata
-                    )
-                    for k, v in mapping.items()
-                }
-            else:
-                mapping = {
-                    k: self._serialized_payload(v, metadata=metadata)
-                    for k, v in mapping.items()
-                }
-            self.backend.set_serialized_multi(mapping)
+        if self.key_mangler:
+            return {
+                self.key_mangler(k): self._value(v, metadata=metadata)
+                for k, v in mapping.items()
+            }
         else:
-            if self.key_mangler:
-                mapping = {
-                    self.key_mangler(k): self._value(v, metadata=metadata)
-                    for k, v in mapping.items()
-                }
-            else:
-                mapping = {
-                    k: self._value(v, metadata=metadata)
-                    for k, v in mapping.items()
-                }
-            self.backend.set_multi(mapping)
+            return {
+                k: self._value(v, metadata=metadata)
+                for k, v in mapping.items()
+            }
 
     def delete(self, key: KeyType) -> None:
         """Remove a value from the cache.

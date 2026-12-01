@@ -43,7 +43,10 @@ class Lock:
     :param expiretime: Expiration time in seconds.  Set to
      ``None`` for never expires.  This timestamp is compared
      to the creation_time result and ``time.time()`` to determine if
-     the value returned by value_and_created_fn is "expired".
+     the value returned by value_and_created_fn is "expired".  May also
+     be a callable that accepts the value returned by
+     ``value_and_created_fn`` and returns the expiration time to use for
+     that particular value.
     :param async_creator: A callable.  If specified, this callable will be
      passed the mutex as an argument and is responsible for releasing the mutex
      after it finishes some asynchronous value creation.  The intent is for
@@ -66,13 +69,20 @@ class Lock:
         self.expiretime = expiretime
         self.async_creator = async_creator
 
-    def _is_expired(self, createdtime):
+    def _expiretime_for(self, value):
+        if callable(self.expiretime):
+            return self.expiretime(value)
+        return self.expiretime
+
+    def _is_expired(self, createdtime, value=None):
         """Return true if the expiration time is reached, or no
         value is available."""
 
-        return not self._has_value(createdtime) or (
-            self.expiretime is not None
-            and time.time() - createdtime > self.expiretime
+        if not self._has_value(createdtime):
+            return True
+        expiretime = self._expiretime_for(value)
+        return expiretime is not None and (
+            time.time() - createdtime > expiretime
         )
 
     def _has_value(self, createdtime):
@@ -116,7 +126,7 @@ class Lock:
             return value
 
     def _enter_create(self, value, createdtime):
-        if not self._is_expired(createdtime):
+        if not self._is_expired(createdtime, value):
             return NOT_REGENERATED
 
         _async = False
@@ -151,7 +161,7 @@ class Lock:
                     has_value = True
                     # caller is telling us there is a value and that we can
                     # use async creation if it is expired.
-                    if not self._is_expired(createdtime):
+                    if not self._is_expired(createdtime, value):
                         # it's not expired, return it
                         log.debug("Concurrent thread created the value")
                         return value, createdtime

@@ -46,6 +46,68 @@ NO_VALUE = NoValue.NO_VALUE
 """Value returned from :meth:`.CacheRegion.get` that describes
 a  key not present."""
 
+
+class CachedAbsence:
+    """Describe a confirmed "no such item" result.
+
+    A :class:`.CachedAbsence` is used by :meth:`.CacheRegion.get_or_create`
+    and related methods to place a *confirmed* empty result in the cache
+    for a limited period of time.  Unlike :data:`.NO_VALUE`, which means
+    "the cache does not know the answer", :class:`.CachedAbsence` means
+    "the data source was asked and answered that the item does not exist".
+
+    Creators indicate a confirmed absence by returning the
+    :data:`.ABSENT` singleton.  The region stores the timeout it was
+    configured with alongside the entry.
+
+    :attr:`.CachedAbsence.timeout` is the number of seconds the absence
+    may be delivered for; ``None`` means it does not expire by time.  The
+    attribute is filled in by the region using
+    :paramref:`.CacheRegion.configure.absence_expiration_time`.
+
+    .. versionadded:: 1.6.0
+
+    """
+
+    __slots__ = ("timeout",)
+
+    def __init__(self, timeout: float | None = None):
+        self.timeout = timeout
+
+    def __repr__(self):
+        return "<dogpile.cache.api.CachedAbsence timeout=%r>" % (
+            self.timeout,
+        )
+
+    def __bool__(self) -> Literal[False]:
+        return False
+
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, CachedAbsence) and (
+            other.timeout == self.timeout
+        )
+
+    def __hash__(self) -> int:
+        return hash((CachedAbsence, self.timeout))
+
+    def __reduce__(self):
+        return (CachedAbsence, (self.timeout,))
+
+
+ABSENT = CachedAbsence()
+"""Value a creator may return to indicate a confirmed empty result.
+
+When ``absence_expiration_time`` is configured on the
+:class:`.CacheRegion`, returning :data:`.ABSENT` from a creation function
+will cache the absence for that period, and subsequent calls will return
+``None`` without invoking the creator until the absence expires or is
+replaced by a real value.
+
+.. versionadded:: 1.6.0
+
+"""
+
+
 MetaDataType = Mapping[str, Any]
 
 
@@ -163,6 +225,30 @@ class CachedValue(NamedTuple):
 
         """
         return time.time() - self.cached_time
+
+    @property
+    def is_absence(self) -> bool:
+        """Return True if this cached entry represents a confirmed
+        absence of the item, rather than a value or an unknown state.
+
+        .. versionadded:: 1.6.0
+
+        """
+        return bool(self.metadata.get("absent"))
+
+    @property
+    def absence_timeout(self) -> float | None:
+        """For a confirmed absence, the number of seconds it may be
+        delivered for.
+
+        Returns ``None`` for regular cached values.
+
+        .. versionadded:: 1.6.0
+
+        """
+        if self.metadata.get("absent"):
+            return cast(float | None, self.metadata.get("absence_timeout"))
+        return None
 
 
 CacheReturnType = CachedValue | NoValueType

@@ -126,6 +126,76 @@ the following methods:
 .. automethod:: dogpile.cache.region.CacheRegion.cache_on_arguments
     :noindex:
 
+.. _confirmed_absences:
+
+Caching Confirmed Absences
+==========================
+
+A read-heavy service often cannot tell "the item does not exist" apart from
+"the lookup did not complete".  Both look like a ``None``, yet the first is a
+definitive answer worth remembering and the second must never be cached.
+
+A creation function can communicate a definitive empty answer by returning
+the :data:`.api.ABSENT` sentinel.  Configure an ``absence_expiration_time``
+on the region and that answer is then cached for its own lifetime, separate
+from the region's regular ``expiration_time``::
+
+    from dogpile.cache import make_region
+    from dogpile.cache.api import ABSENT
+
+    region = make_region().configure(
+        "dogpile.cache.memory",
+        expiration_time=3600,
+        absence_expiration_time=30,
+    )
+
+    def lookup(key):
+        row = data_source.fetch(key)
+        if row is None and data_source.confirmed_missing(key):
+            return ABSENT
+        return row
+
+    value = region.get_or_create("some key", lookup)
+
+``value`` is ``None`` for both a cached absence and a fresh absence.  While
+the absence is cached, ``lookup()`` is not called at all.  A plain
+:meth:`.CacheRegion.get` reports the absence as :data:`.api.NO_VALUE`, i.e.
+as "not present", while :meth:`.CacheRegion.get_value_metadata` exposes the
+entry and :attr:`.CachedValue.is_absence`.
+
+Design points:
+
+* Normal values keep the ordinary dogpile refresh semantics; only entries
+  flagged as absences use ``absence_expiration_time``.
+* When an absence expires it is treated as a cache miss.  Unlike an expired
+  ordinary value, it is not served while a refresh happens, because "not
+  present" is not usable as a fallback.
+* If the refresh raises, nothing is written.  A connection failure or a
+  creator that is cancelled therefore cannot replace a good value, nor
+  convert it into a cached absence.
+* Each entry records a ``started`` timestamp for the work that produced it,
+  plus a token identifying the region.  A write whose work began before an
+  entry that is already stored is discarded.  This stops an older background
+  refresh that finally resolves to an absence from overwriting a newer value
+  written in the meantime.
+* With :paramref:`.CacheRegion.async_creation_runner`, keep storing results
+  with :meth:`.CacheRegion.set` for compatibility; a background refresh that
+  resolves to :data:`.api.ABSENT` is protected by the same ordering, so it
+  cannot replace a newer value that was written after it began.  A runner
+  that stores results itself can use the explicit
+  :meth:`.CacheRegion.set_guarded` API with an
+  :class:`.CacheRegion.AsyncCreationToken`, but the four-argument runner
+  contract described in the :class:`.CacheRegion` documentation remains
+  unchanged.
+
+For :meth:`.CacheRegion.get_or_create_multi`, only an element that is
+exactly :data:`.api.ABSENT` is negatively cached.  An element returned as
+:data:`.api.NO_VALUE` means "no answer for this key" and is neither cached
+nor treated as a confirmed absence; the next request will ask the creator
+for it again.  In other words, a batch that mixes hits, misses and
+confirmed absences caches only the entries the data source actually
+answered.
+
 .. _creating_backends:
 
 Creating Backends
