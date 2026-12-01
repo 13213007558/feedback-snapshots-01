@@ -121,6 +121,42 @@ needed because a common pattern is to call the latest `load_file` with `run_hook
 
 Notice that load_file will execute all collected hooks that have not been called yet, it does not execute hooks that have already been called (unless the hook itself is marked as `_called=False`). This is useful when you want to reload a file and re-execute hooks.
 
+#### Update pre-review
+
+An optional `update_pre_review` callable can be passed to the Dynaconf
+instantiation to pre-review every settings update (`set`/`update`, including
+the ones triggered by loaders) before anything is stored.
+
+The callable receives `(key, value, source_metadata)` where `source_metadata`
+is the final `SourceMetadata` (loader, identifier, env) the update will be
+attributed to. Returning `False` rejects the update with a `ValidationError`
+(raising also rejects). Rejected updates never touch the store, so the
+existing config remains readable. Within `update()`, a rejected key is
+skipped while the remaining keys are still applied.
+
+```python
+from dynaconf import Dynaconf
+
+GOVERNANCE_KEYS = {"GOVERNANCE_MODE"}
+
+
+def pre_review(key, value, source_metadata):
+    # governance options only from the approved local config file,
+    # normal settings may also come from environment variables
+    if key in GOVERNANCE_KEYS:
+        return (
+            source_metadata.loader == "toml"
+            and source_metadata.identifier == "/etc/myapp/approved.toml"
+        )
+    return True
+
+
+settings = Dynaconf(
+    settings_file="/etc/myapp/approved.toml",
+    update_pre_review=pre_review,
+)
+```
+
 ## Inspecting History
 
 > **NEW** in version 3.2.0

@@ -158,6 +158,7 @@ class DynaconfConfig:
 
     # hooks
     post_hooks: list[Callable] = field(default_factory=list)
+    update_pre_review: Optional[Callable] = None
 
     # general
     fresh: bool = False
@@ -1158,6 +1159,11 @@ class Settings:
         :param merge: Bool define if existing nested data will be merged.
         :param validate: Bool define if validation will be triggered
         :param tomlfy_filter: Optional tuple with the keys where tomlfy should apply
+
+        If an `update_pre_review` callable is configured it is invoked with
+        `(key, value, source_metadata)` before anything is stored. When it
+        returns `False` (or raises) the update is rejected with a
+        `ValidationError` and the existing config is left untouched.
         """
         core = self.__core__
         config = core.config
@@ -1206,6 +1212,19 @@ class Settings:
                     list_merge=list_merge,
                 )
             key = upperfy(key.strip())
+
+        if config.update_pre_review is not None:
+            # Optional pre-review of the update, judged by the final
+            # specified source. Returning False (or raising) rejects the
+            # update before anything is mutated, so the existing config
+            # remains readable.
+            decision = config.update_pre_review(key, value, source_metadata)
+            if decision is False:
+                raise ValidationError(
+                    f"Update to {key!r} from source "
+                    f"{source_metadata.loader}:{source_metadata.identifier} "
+                    "was rejected by the update_pre_review hook."
+                )
 
         parsed = parse_conf_data(
             value,
