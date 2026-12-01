@@ -231,7 +231,7 @@ Huey types
 Huey object
 -----------
 
-.. py:class:: Huey(name='huey', results=True, store_none=False, utc=True, immediate=False, serializer=None, compression=False, use_zlib=False, immediate_use_memory=True, storage_class=None, store_intermediate_errors=True, **storage_kwargs)
+.. py:class:: Huey(name='huey', results=True, store_none=False, utc=True, immediate=False, serializer=None, compression=False, use_zlib=False, immediate_use_memory=True, storage_class=None, store_intermediate_errors=True, format_policy=None, **storage_kwargs)
 
     :param str name: the name of the task queue, e.g. your application's name.
     :param bool results: whether to store task results.
@@ -257,6 +257,12 @@ Huey object
         :py:class:`SqliteStorage`. Overrides the class's default.
     :param storage_kwargs: arbitrary keyword arguments that will be passed to
         the storage backend for additional configuration.
+    :param MigrationPolicy format_policy: optional compatibility policy for
+        mixed serialization formats in the queue and schedule. Enables the
+        legacy read deadline, the unsupported-version/read-failure recovery
+        ledger and :py:meth:`Huey.migration_status`. A
+        :py:class:`~huey.serializer.VersionedSerializer` gets a default policy
+        when none is supplied. See :ref:`recipe-format-migration`.
 
     Huey executes tasks by exposing function decorators that cause the function
     call to be enqueued for execution by the consumer.
@@ -2266,6 +2272,92 @@ Serializer
 
     Both the application and the consumer must use the same ``secret`` and
     ``salt``.
+
+
+.. py:class:: VersionedSerializer(compression=False, compression_level=6, use_zlib=False, pickle_protocol=pickle.HIGHEST_PROTOCOL, legacy_serializer=None, format_version=2)
+
+    A :py:class:`Serializer` that frames every payload in a versioned
+    envelope (magic prefix ``HUEYFMT`` plus a one-byte format version). The
+    envelope is written outside the legacy pickle/compression pipeline, so
+    the format can be detected on raw stored bytes. New records are written
+    with ``format_version`` (currently ``2``); :py:meth:`deserialize_any`
+    reads both framed records and bare legacy v1 payloads by delegating to
+    the inner ``legacy_serializer`` (a regular :py:class:`Serializer` by
+    default). The time-based legacy read deadline is enforced by
+    :py:class:`~huey.compat.MigrationPolicy` at the Huey claim boundary.
+
+    .. py:method:: deserialize_any(data)
+
+        Decode a versioned envelope or a bare legacy payload.
+
+
+Serialization migration
+-----------------------
+
+.. py:class:: huey.compat.MigrationPolicy(current_version=2, supported_versions=(1, 2), legacy_read_deadlines=None, clock=None)
+
+    Defines the compatibility rules for a worker/producer profile during a
+    serialization-format rollout.
+
+    :param int current_version: format version written by this profile.
+    :param tuple supported_versions: format versions this profile may read;
+        a legacy-only worker uses ``(1,)``.
+    :param dict legacy_read_deadlines: mapping of legacy format version to a
+        naive :class:`datetime.datetime` after which that format is no longer
+        delivered (e.g. ``{1: deadline}``). Missing or ``None`` means no
+        deadline.
+    :param clock: zero-argument callable returning the current naive
+        datetime; tests pass a controllable clock.
+
+    .. py:method:: classify(data, at=None)
+
+        Return a :py:class:`~huey.compat.RecordInfo` with the record's
+        ``version``, ``family`` (``'legacy'`` or ``'envelope'``) and ``state``:
+        ``current``, ``legacy_readable``, ``legacy_expired``,
+        ``unsupported_version`` or ``unreadable``.
+
+    .. py:method:: reader_report(at=None)
+
+        Return an operations-oriented list of per-version dictionaries with
+        ``supported``, ``read_deadline``, ``within_compatibility_window`` and
+        ``readable`` flags.
+
+.. py:class:: huey.compat.RecoveryEntry(id, source, reason, format_version, raw, captured_at, detail)
+
+    A raw record that was claimed from the queue (``source='queue'``) or
+    schedule (``source='schedule'``) but could not be executed by the claiming
+    worker. ``raw`` is the verbatim stored payload, preserved in the storage
+    key/value store under the ``huey.recovery.<name>.`` prefix.
+
+The migration-aware :py:class:`Huey` claim path (used by :py:meth:`Huey.dequeue`
+and :py:meth:`Huey.read_schedule`) applies the policy automatically: expired
+legacy records are restored to their original lane; unsupported, malformed or
+undecodable records are written to the recovery ledger; readable records are
+deserialized and executed as usual.
+
+.. py:method:: Huey.migration_status(at=None)
+
+    Return a snapshot dict with the format ``formats`` readability matrix,
+    classified ``queue``/``schedule`` raw records, an ``unclaimed`` summary
+    (records still in the live lanes, by state), the ``recoverable`` ledger
+    entries and the per-claim ``audit`` trail. This is the operations view
+    that distinguishes records not yet claimed from records claimed but not
+    executed on the current pass.
+
+.. py:method:: Huey.recoverable_items()
+
+    Return all :py:class:`~huey.compat.RecoveryEntry` records in the ledger,
+    oldest first.
+
+.. py:method:: Huey.restore_recovery(entry_id, target='queue')
+
+    Replay a preserved record by putting its original raw bytes back into the
+    queue (or schedule) and removing the ledger entry.
+
+.. py:method:: Huey.discard_recovery(entry_id)
+
+    Delete a recovery ledger entry without replaying it.
+
 
 .. _exceptions:
 

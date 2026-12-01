@@ -347,6 +347,106 @@ consumer. If a message has been tampered with, deserialization will raise a
     ``cryptography``.
 
 
+.. _recipe-format-migration:
+
+Migrating the Serialization Format
+----------------------------------
+
+When the producer switches to a new serialization configuration before the
+worker fleet has been fully upgraded, the queue and schedule can contain a mix
+of old (v1, bare :py:class:`~huey.serializer.Serializer` payloads) and new
+(v2, versioned :py:class:`~huey.serializer.VersionedSerializer` envelopes)
+records. Huey ships a compatibility policy and a recoverable-record ledger for
+this rolling upgrade.
+
+The migration rules are:
+
+* **New enqueues** use the configured serializer. Configure the new producer
+  and the upgraded workers with :py:class:`~huey.serializer.VersionedSerializer`;
+  every record is written with a magic prefix and an explicit format version.
+* **Scheduled-task relay** migrates records automatically: the scheduler reads
+  due schedule entries and re-enqueues the deserialized task through
+  :py:meth:`Huey.enqueue`, which serializes with the current format.
+* **Retries** use the same write path. A retry produced by an upgraded worker
+  is therefore migrated to the new format even when its ETA is later than the
+  legacy last-read deadline -- this is the case where a long-delayed retry
+  crosses the compatibility window.
+* **Legacy read deadline.** A :py:class:`~huey.compat.MigrationPolicy` can
+  set ``legacy_read_deadlines={1: deadline}``. At or before the deadline v1
+  records are delivered; past it they are classified as ``legacy_expired``,
+  are never executed, and are restored to their original queue/schedule lane
+  so they remain visible to operations instead of being dropped.
+* **Incompatible or unreadable records** (a format version the worker does not
+  support, a malformed envelope, or a deserialization failure) are copied into
+  the storage-backed recovery ledger with their raw bytes intact. The record
+  leaves the live lane through the atomic claim, but
+  :py:meth:`Huey.recoverable_items` and :py:meth:`Huey.restore_recovery` let
+  operations inspect and replay it after the fleet is upgraded or the
+  deadline is extended.
+
+.. code-block:: python
+
+    import datetime
+    from huey import RedisHuey
+    from huey.compat import MigrationPolicy, FORMAT_LEGACY
+    from huey.serializer import VersionedSerializer
+
+    # Last instant the bare-pickle v1 format may be delivered. Use naive
+    # datetimes on the same time basis as the Huey instance (UTC when
+    # utc=True, the default).
+    legacy_deadline = datetime.datetime(2026, 1, 1, 0, 0, 0)
+
+    policy = MigrationPolicy(
+        supported_versions=(FORMAT_LEGACY, 2),
+        legacy_read_deadlines={FORMAT_LEGACY: legacy_deadline})
+
+    huey = RedisHuey(
+        'my-app',
+        serializer=VersionedSerializer(),  # writes v2, still reads bare v1
+        format_policy=policy)
+
+A not-yet-updated worker profile reads only v1. It can be configured with the
+plain serializer and a v1-only policy; when it claims a v2 envelope the claim
+gate preserves the raw record in the shared recovery ledger instead of
+losing it to a pickle error:
+
+.. code-block:: python
+
+    from huey.serializer import Serializer
+
+    legacy_policy = MigrationPolicy(
+        supported_versions=(FORMAT_LEGACY,),
+        legacy_read_deadlines={FORMAT_LEGACY: legacy_deadline})
+
+    legacy_huey = RedisHuey(
+        'my-app',
+        serializer=Serializer(),
+        format_policy=legacy_policy)
+
+Operations can inspect the rollout at any time:
+
+.. code-block:: python
+
+    status = huey.migration_status()
+    print(status['formats'])        # which versions are still readable
+    print(status['unclaimed'])       # records still in queue/schedule, by state
+    print(huey.recoverable_items()) # claimed-but-not-executed preserved records
+
+    # After upgrading the remaining workers, replay a preserved record:
+    huey.restore_recovery(entry_id, target='queue')
+
+The distinction between *not yet claimed* and *claimed but not executed this
+pass* is explicit: records currently in the queue or schedule appear under
+``status['unclaimed']`` (including expired v1 records retained in place),
+while records that were claimed and could not be processed appear in the
+recovery ledger and the ``status['audit']`` trail.
+
+A deterministic regression using :class:`huey.storage.MemoryStorage` and a
+controllable clock, driving old and new workers through
+``Worker.loop(now=...)`` and ``Scheduler.loop(now=...)``, is included in
+``huey/tests/test_migration.py``.
+
+
 .. _recipe-exponential-backoff:
 
 Exponential Backoff Retries

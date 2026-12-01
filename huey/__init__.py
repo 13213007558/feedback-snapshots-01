@@ -16,7 +16,13 @@ from huey.api import SqliteHuey
 from huey.api import chord
 from huey.api import crontab
 from huey.api import group
+from huey.compat import CURRENT_FORMAT
+from huey.compat import FORMAT_ENVELOPE
+from huey.compat import FORMAT_LEGACY
+from huey.compat import MigrationPolicy
+from huey.compat import RecoveryEntry
 from huey.exceptions import CancelExecution
 from huey.exceptions import RetryTask
+from huey.serializer import VersionedSerializer
 from huey.utils import Error
 from huey.utils import SKIPPED

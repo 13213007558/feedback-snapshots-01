@@ -4,6 +4,17 @@ class TaskLockedException(HueyException): pass
 class ResultTimeout(HueyException): pass
 class TaskTimeout(HueyException): pass
 
+class SerializationFormatError(HueyException):
+    """Raised when stored task data uses a framing/format that cannot be read."""
+
+class UnsupportedSerializerVersion(SerializationFormatError):
+    def __init__(self, version, supported_versions):
+        self.version = version
+        self.supported_versions = tuple(supported_versions)
+        super(UnsupportedSerializerVersion, self).__init__(
+            'Unsupported serialization format version %s; supported '
+            'versions: %s.' % (version, ', '.join(map(str, self.supported_versions))))
+
 class RateLimitExceeded(HueyException):
     def __init__(self, key, delay, retry=True):
         self.key, self.delay, self.retry = key, delay, retry

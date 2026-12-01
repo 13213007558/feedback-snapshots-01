@@ -3,6 +3,19 @@ Changelog
 
 ## Master
 
+* Add serialization-format compatibility migration rules for rolling
+  upgrades: `VersionedSerializer` frames task payloads with an explicit format
+  version while still reading bare legacy payloads; `huey.compat.MigrationPolicy`
+  defines the legacy read deadline and classifies records as current,
+  legacy-readable, legacy-expired, unsupported or unreadable. New enqueues,
+  scheduler relay of due tasks and retries all migrate through the configured
+  serializer, so a retry crossing the legacy deadline is re-written in the new
+  format. Expired legacy records are retained in their queue/schedule lane;
+  unsupported or unreadable claimed records are preserved verbatim in a
+  storage-backed recovery ledger (`Huey.recoverable_items`,
+  `Huey.restore_recovery`, `Huey.migration_status`). Regression coverage is in
+  `huey/tests/test_migration.py`.
+
 [View commits](https://github.com/coleifer/huey/compare/3.5.4...master)
 
 ## 3.5.4

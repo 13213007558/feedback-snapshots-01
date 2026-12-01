@@ -14,6 +14,18 @@ from functools import partial
 from functools import wraps
 
 from huey import signals as S
+from huey.compat import FORMAT_LEGACY
+from huey.compat import REASON_DESERIALIZE_ERROR
+from huey.compat import REASON_LEGACY_EXPIRED
+from huey.compat import REASON_MALFORMED_ENVELOPE
+from huey.compat import REASON_UNSUPPORTED_VERSION
+from huey.compat import SOURCE_QUEUE
+from huey.compat import SOURCE_SCHEDULE
+from huey.compat import STATE_LEGACY_EXPIRED
+from huey.compat import STATE_UNREADABLE
+from huey.compat import STATE_UNSUPPORTED
+from huey.compat import MigrationPolicy
+from huey.compat import RecoveryEntry
 from huey.constants import EmptyData
 from huey.consumer import Consumer
 from huey.exceptions import CancelExecution
@@ -27,6 +39,7 @@ from huey.exceptions import TaskLockedException
 from huey.exceptions import TaskTimeout
 from huey.registry import Registry
 from huey.serializer import Serializer
+from huey.serializer import VersionedSerializer
 from huey.storage import BlackHoleStorage
 from huey.storage import CySqliteStorage
 from huey.storage import FileStorage
@@ -95,7 +108,8 @@ class Huey(object):
     def __init__(self, name='huey', results=True, store_none=False, utc=True,
                  immediate=False, serializer=None, compression=False,
                  use_zlib=False, immediate_use_memory=True, storage_class=None,
-                 store_intermediate_errors=True, **storage_kwargs):
+                 store_intermediate_errors=True, format_policy=None,
+                 **storage_kwargs):
 
         self.name = name
         self.results = results
@@ -107,6 +121,19 @@ class Huey(object):
         if serializer is None:
             serializer = Serializer(compression, use_zlib=use_zlib)
         self.serializer = serializer
+
+        # Compatibility / migration policy for mixed old- and new-format
+        # records in the queue and schedule. A versioned serializer gets a
+        # default policy (both known formats readable, no forced deadline);
+        # deployments rolling out a new format pass an explicit policy with
+        # the legacy last-read deadline and a controllable clock.
+        if format_policy is None and isinstance(serializer, VersionedSerializer):
+            format_policy = MigrationPolicy(
+                current_version=serializer.format_version,
+                supported_versions=(FORMAT_LEGACY, serializer.format_version))
+        self.format_policy = format_policy
+        self._migration_audit = []
+        self._recovery_prefix = 'huey.recovery.%s.' % self.name
 
         # Initialize storage.
         self.storage_kwargs = storage_kwargs
@@ -297,8 +324,17 @@ class Huey(object):
         message = self._registry.create_message(task)
         return self.serializer.serialize(message)
 
+    def _deserialize_data(self, data):
+        # VersionedSerializer can read both framed current records and bare
+        # legacy payloads; plain serializers only understand their own wire
+        # format.
+        deserialize_any = getattr(self.serializer, 'deserialize_any', None)
+        if deserialize_any is not None:
+            return deserialize_any(data)
+        return self.serializer.deserialize(data)
+
     def deserialize_task(self, data):
-        message = self.serializer.deserialize(data)
+        message = self._deserialize_data(data)
         return self._registry.create_task(message)
 
     def enqueue(self, task):
@@ -373,7 +409,243 @@ class Huey(object):
     def dequeue(self):
         data = self.storage.dequeue()
         if data is not None:
+            return self._claim_raw_record(data, SOURCE_QUEUE)
+
+    # -- Serialization-format migration / recovery -----------------------
+
+    def _recovery_key(self, entry_id):
+        return '%s%s' % (self._recovery_prefix, entry_id)
+
+    def _migration_now(self):
+        if self.format_policy is not None:
+            return self.format_policy.now()
+        return self._get_timestamp()
+
+    def _record_migration_audit(self, action, source, reason, entry_id=None,
+                                format_version=None, at=None):
+        event = {
+            'at': at or self._migration_now(),
+            'action': action,
+            'source': source,
+            'reason': reason,
+            'entry_id': entry_id,
+            'format_version': format_version,
+        }
+        self._migration_audit.append(event)
+        return event
+
+    def _preserve_recovery_record(self, raw, source, reason, info=None,
+                                  exc=None, at=None):
+        """
+        Copy a claimed-but-unprocessable raw record into the recoverable
+        record ledger. The original bytes are preserved verbatim so the
+        record can be replayed after upgrading workers or extending the
+        compatibility policy.
+        """
+        if not isinstance(raw, bytes):
+            raw = bytes(raw)
+        entry_id = str(uuid.uuid4())
+        captured_at = at or self._migration_now()
+        detail = ''
+        if exc is not None:
+            detail = '%s: %s' % (type(exc).__name__, exc)
+        elif info is not None and info.reason:
+            detail = info.reason
+        entry = RecoveryEntry(
+            id=entry_id,
+            source=source,
+            reason=reason,
+            format_version=getattr(info, 'version', None),
+            raw=raw,
+            captured_at=captured_at,
+            detail=detail)
+        self.storage.put_data(self._recovery_key(entry_id),
+                              self.serializer.serialize(entry))
+        self._record_migration_audit(
+            'preserved', source, reason, entry_id=entry_id,
+            format_version=entry.format_version, at=captured_at)
+        logger.warning('Preserved %s record (%s) in recovery ledger key %s: %s',
+                       source, reason, self._recovery_key(entry_id), detail)
+        return entry
+
+    def _retain_expired_record(self, raw, source, info, scheduled_ts=None,
+                               at=None):
+        """
+        Put an expired legacy-format record back into the lane it was claimed
+        from. It stays in the queue/schedule as an unclaimed, retained record
+        rather than being executed or deleted.
+        """
+        retained_at = at or self._migration_now()
+        if source == SOURCE_SCHEDULE:
+            self.storage.add_to_schedule(raw, scheduled_ts or retained_at)
+        else:
+            self.storage.enqueue(raw)
+        self._record_migration_audit(
+            'retained_expired', source, REASON_LEGACY_EXPIRED,
+            format_version=getattr(info, 'version', FORMAT_LEGACY),
+            at=retained_at)
+        logger.warning('Legacy format v%s past its read deadline at %s; '
+                       'record retained in %s and not executed.',
+                       getattr(info, 'version', FORMAT_LEGACY), retained_at,
+                       source)
+
+    def _claim_raw_record(self, data, source, scheduled_ts=None, at=None):
+        """
+        Apply the compatibility migration rules to a raw record that has
+        just been atomically claimed from storage.
+
+        Returns the deserialized :class:`Task` when the record is deliverable,
+        or ``None`` when the record was retained in its lane or preserved in
+        the recovery ledger (the caller should treat the claim as "no task
+        this pass").
+        """
+        if at is None:
+            # The Huey owns the time basis (utc/local or an injected test
+            # clock); the policy's own clock is only used for standalone use.
+            at = self._get_timestamp()
+
+        policy = self.format_policy
+        if policy is None:
             return self.deserialize_task(data)
+
+        info = policy.classify(data, at)
+        if info.state == STATE_LEGACY_EXPIRED:
+            self._retain_expired_record(data, source, info, scheduled_ts, at)
+            return None
+        if info.state == STATE_UNSUPPORTED:
+            self._preserve_recovery_record(
+                data, source, REASON_UNSUPPORTED_VERSION, info, at=at)
+            return None
+        if info.state == STATE_UNREADABLE:
+            self._preserve_recovery_record(
+                data, source, REASON_MALFORMED_ENVELOPE, info, at=at)
+            return None
+
+        try:
+            return self.deserialize_task(data)
+        except Exception as exc:
+            logger.exception('Unable to deserialize %s record; preserving '
+                             'raw bytes for recovery.', source)
+            self._preserve_recovery_record(
+                data, source, REASON_DESERIALIZE_ERROR, info, exc=exc, at=at)
+            return None
+
+    def recoverable_items(self):
+        """
+        Return all :class:`RecoveryEntry` records held in the storage-backed
+        recovery ledger, oldest first. Entries written by a different
+        serializer profile that cannot be decoded are skipped.
+        """
+        entries = []
+        for key, value in self.storage.result_items().items():
+            if not isinstance(key, str) or not key.startswith(self._recovery_prefix):
+                continue
+            try:
+                entry = self._deserialize_data(value)
+            except Exception:
+                logger.exception('Unable to read recovery record %s.', key)
+                continue
+            if isinstance(entry, RecoveryEntry):
+                entries.append(entry)
+        entries.sort(key=lambda entry: entry.captured_at or
+                     datetime.datetime.min)
+        return entries
+
+    def recoverable_count(self):
+        return len(self.recoverable_items())
+
+    def get_recovery_entry(self, entry_id):
+        data = self.storage.peek_data(self._recovery_key(entry_id))
+        if data is EmptyData:
+            raise KeyError(entry_id)
+        entry = self._deserialize_data(data)
+        if not isinstance(entry, RecoveryEntry):
+            raise KeyError(entry_id)
+        return entry
+
+    def restore_recovery(self, entry_id, target=SOURCE_QUEUE):
+        """
+        Replay a preserved recovery record by putting its original raw bytes
+        back into the queue (or schedule) and removing the ledger entry.
+        Useful after upgrading the remaining workers or extending the
+        legacy read deadline.
+        """
+        entry = self.get_recovery_entry(entry_id)
+        if target == SOURCE_SCHEDULE:
+            self.storage.add_to_schedule(entry.raw,
+                                         entry.captured_at or self._get_timestamp())
+        else:
+            self.storage.enqueue(entry.raw)
+        self.storage.delete_data(self._recovery_key(entry_id))
+        self._record_migration_audit(
+            'restored', target, entry.reason, entry_id=entry_id,
+            format_version=entry.format_version)
+        return entry
+
+    def discard_recovery(self, entry_id):
+        """Delete a recovery ledger entry without replaying it."""
+        self.storage.delete_data(self._recovery_key(entry_id))
+        self._record_migration_audit('discarded', None, None, entry_id=entry_id)
+        return True
+
+    def migration_status(self, at=None):
+        """
+        Operations snapshot of the format rollout.
+
+        The ``formats`` list reports which wire versions this profile can
+        still read and whether the legacy compatibility window is open. The
+        ``unclaimed`` buckets classify records currently sitting in the live
+        queue/schedule (never successfully delivered); ``recoverable`` lists
+        records that were claimed but could not be executed this pass and
+        were preserved; ``audit`` is the per-claim migration trail.
+        """
+        if at is None:
+            at = self._migration_now()
+
+        policy = self.format_policy
+        queue_items = self.storage.enqueued_items()
+        schedule_items = self.storage.scheduled_items()
+
+        def classify_all(items):
+            if policy is None:
+                return [{'version': None, 'family': None, 'state': 'unmanaged',
+                         'reason': None, 'deadline': None,
+                         'within_window': None} for _ in items]
+            return [info._asdict() for info in
+                    (policy.classify(data, at) for data in items)]
+
+        queue_info = classify_all(queue_items)
+        schedule_info = classify_all(schedule_items)
+
+        def state_counts(infos):
+            counts = {}
+            for info in infos:
+                state = info['state']
+                counts[state] = counts.get(state, 0) + 1
+            return counts
+
+        try:
+            current_version = self.serializer.format_version
+        except AttributeError:
+            current_version = FORMAT_LEGACY
+
+        return {
+            'at': at,
+            'huey': self.name,
+            'current_format': current_version,
+            'formats': policy.reader_report(at) if policy is not None else [],
+            'queue': queue_info,
+            'schedule': schedule_info,
+            'unclaimed': {
+                'queue_size': len(queue_items),
+                'schedule_size': len(schedule_items),
+                'queue_states': state_counts(queue_info),
+                'schedule_states': state_counts(schedule_info),
+            },
+            'recoverable': [entry._asdict() for entry in self.recoverable_items()],
+            'recoverable_count': self.recoverable_count(),
+            'audit': list(self._migration_audit),
+        }
 
     def put(self, key, data):
         return self.storage.put_data(key, self.serializer.serialize(data))
@@ -407,6 +679,12 @@ class Huey(object):
         return self._timeout_handler(task.timeout)
 
     def _get_timestamp(self):
+        # A migration policy with an injected clock makes every time-based
+        # Huey decision (retry ETAs, expiry, revocation) deterministic in
+        # regression tests. Production policies leave the clock unset and
+        # the usual utc/local behavior is preserved.
+        if self.format_policy is not None and self.format_policy.clock is not None:
+            return self.format_policy.now()
         return (utcnow() if self.utc else
                 datetime.datetime.now())
 
@@ -705,7 +983,26 @@ class Huey(object):
     def read_schedule(self, timestamp=None):
         if timestamp is None:
             timestamp = self._get_timestamp()
-        return self._deserialize_all(self.storage.read_schedule(timestamp))
+
+        if self.format_policy is None:
+            return self._deserialize_all(self.storage.read_schedule(timestamp))
+
+        # Use timestamp-aware reads so expired legacy records can be restored
+        # to the schedule with their original due time.
+        reader = getattr(self.storage, 'read_schedule_entries', None)
+        if reader is None:
+            entries = [(data, None)
+                       for data in self.storage.read_schedule(timestamp)]
+        else:
+            entries = reader(timestamp)
+
+        tasks = []
+        for data, scheduled_ts in entries:
+            task = self._claim_raw_record(
+                data, SOURCE_SCHEDULE, scheduled_ts=scheduled_ts, at=timestamp)
+            if task is not None:
+                tasks.append(task)
+        return tasks
 
     def _deserialize_all(self, messages):
         accum = []

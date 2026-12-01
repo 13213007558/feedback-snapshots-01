@@ -127,6 +127,18 @@ class BaseStorage(object):
         """
         raise NotImplementedError
 
+    def read_schedule_entries(self, ts):
+        """
+        Like :meth:`read_schedule`, but returns a list of ``(data, scheduled_ts)``
+        tuples so callers that reject a record (for example an expired
+        serialization format) can restore it with its original due timestamp.
+
+        The default implementation does not expose the scheduled timestamp
+        and returns ``None`` in its place; backends that retain timestamps
+        should override this method.
+        """
+        return [(data, None) for data in self.read_schedule(ts)]
+
     def schedule_size(self):
         """
         :return: The number of tasks currently in the schedule.
@@ -373,18 +385,21 @@ class MemoryStorage(BaseStorage):
         with self._lock:
             heapq.heappush(self._schedule, (ts, data))
 
-    def read_schedule(self, ts):
+    def read_schedule_entries(self, ts):
         with self._lock:
             accum = []
             while self._schedule:
                 sts, data = heapq.heappop(self._schedule)
                 if sts <= ts:
-                    accum.append(data)
+                    accum.append((data, sts))
                 else:
                     heapq.heappush(self._schedule, (sts, data))
                     break
 
         return accum
+
+    def read_schedule(self, ts):
+        return [data for data, _ in self.read_schedule_entries(ts)]
 
     def schedule_size(self):
         return len(self._schedule)
