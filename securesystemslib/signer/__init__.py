@@ -8,6 +8,24 @@ Some implementations are provided by default but more can be added by users.
 # ruff: noqa: F401
 from securesystemslib.signer._aws_signer import AWSSigner
 from securesystemslib.signer._azure_signer import AzureSigner
+from securesystemslib.signer._commitment import (
+    CommitmentConflictError,
+    CommitmentContentMismatchError,
+    CommitmentError,
+    CommitmentIdentityError,
+    CommitmentNotFoundError,
+    CommitmentNotIssuedError,
+    CommitmentSigningError,
+    CommitmentVerificationError,
+    ContentFingerprint,
+    IssuanceCredential,
+    IssuanceStatus,
+    KeyRegistry,
+    SignerResolver,
+    SigningAttempt,
+    SigningCommitment,
+    SigningCommitmentIssuer,
+)
 from securesystemslib.signer._constants import (
     ECDSA_SHA2_NISTP256,
     ECDSA_SHA2_NISTP384,

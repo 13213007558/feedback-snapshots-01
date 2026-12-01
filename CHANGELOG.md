@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+### Added
+
+* Rotation-safe per-request signing commitments in ``securesystemslib.signer``
+  (``SigningCommitmentIssuer``, ``SigningCommitment``, ``IssuanceCredential``,
+  ``KeyRegistry`` and ``ContentFingerprint``). A commitment binds a caller
+  supplied request id to the reviewed public key and a content fingerprint
+  before delayed signing; issuance resolves the signer by the pinned keyid
+  (not the current active signer), re-checks the content fingerprint and
+  verifies the produced signature with the pinned key. Signer rejection,
+  content change, identity mismatch or verification failure returns an
+  explicitly failed credential with no signature instead of a
+  completed-looking voucher, and retrying the same request records every
+  attempt. Covered by deterministic ordered local tests in
+  ``tests/test_signing_commitment.py``.
+
 ## 1.6.0
 
 ### Changed

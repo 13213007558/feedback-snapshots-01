@@ -116,6 +116,81 @@ The following example illustrates the full lifecycle using :class:`HSMSigner`
    See `'New Signer API' <https://theupdateframework.github.io/python-tuf/2023/01/24/securesystemslib-signer-api.html>`_ blog post
    for background information.
 
+
+Signing commitments for delayed issuance and rotation
+------------------------------------------------------
+
+The ``Signer`` interface signs bytes immediately.  A publishing pipeline
+that first hands the signing identity and the content to another service
+for review, and only signs later (possibly after the in-process signer has
+been rotated), needs a two-phase contract that keeps the reviewed identity
+and content bound to one request.
+
+The :mod:`securesystemslib.signer` commitment layer provides this on top of
+the existing ``Signer`` / ``Key`` / ``Signature`` interfaces:
+
+* :meth:`SigningCommitmentIssuer.commit` records a :class:`SigningCommitment`
+  that binds a caller supplied ``request_id`` to the selected
+  :class:`Key` (the reviewed public identity) and a
+  :class:`ContentFingerprint` of the exact bytes.  The commitment is an
+  immutable, JSON-serializable value object (``to_dict`` / ``from_dict``)
+  intended for the review handoff; it never references the signer that is
+  active when signing runs.
+* :meth:`SigningCommitmentIssuer.complete` re-checks the presented bytes
+  against the committed fingerprint, resolves the signer for the **pinned**
+  keyid (from a :class:`KeyRegistry` or a resolver callback), calls
+  :meth:`Signer.sign`, and verifies the produced :class:`Signature` with the
+  pinned public key over the exact committed bytes.
+* The returned :class:`IssuanceCredential` states unambiguously whether a
+  verifiable signature exists: ``is_issued`` is ``True`` only for a
+  verified signature.  A signer rejection, a content change after
+  commitment, a signer bound to another key, or a signature that fails
+  verification yields a ``FAILED`` credential with ``signature is None``
+  (or raises the matching :class:`CommitmentError` when
+  ``raise_on_failure=True``).  Calling ``complete`` again with the same
+  ``request_id`` retries against the original commitment, and every attempt
+  is recorded on the credential.
+
+Because the signer is resolved by the committed keyid rather than read from
+the current active configuration, :meth:`KeyRegistry.rotate` only changes
+the identity selected by **new** commitments: an already committed request
+continues to be signed and verified with the identity and content that were
+reviewed.
+
+.. code-block:: python
+
+    import json
+
+    from securesystemslib.signer import (
+        CryptoSigner,
+        KeyRegistry,
+        SigningCommitmentIssuer,
+    )
+
+    registry = KeyRegistry()
+    registry.register_signer(CryptoSigner.generate_ed25519(), activate=True)
+    issuer = SigningCommitmentIssuer(registry)
+
+    payload = b"release artifact bytes"
+
+    # Phase 1: pre-commit and hand the binding to the review service.
+    commitment = issuer.commit("release-request-7", payload)
+    review_record = json.dumps(commitment.to_dict())
+
+    # ... time passes; the active key may be rotated to a new KeyRegistry
+    # entry, but "release-request-7" keeps its pinned keyid and fingerprint.
+
+    # Phase 2: sign the same request with its pinned identity.
+    credential = issuer.complete("release-request-7", payload)
+    if not credential.is_issued:
+        raise RuntimeError(f"issuance failed: {credential.error}")
+
+    # Independent verification with the registered public key.
+    registry.get_key(credential.pinned_keyid).verify_signature(
+        credential.signature, payload
+    )
+
+
 API documentation
 -----------------
 
@@ -128,6 +203,22 @@ API documentation
 .. autoclass:: securesystemslib.signer.Signer
 .. autoclass:: securesystemslib.signer.Key
 .. autoclass:: securesystemslib.signer.Signature
+
+Signing commitments
+~~~~~~~~~~~~~~~~~~~
+
+Rotation-safe per-request commitments that pin the reviewed public identity
+and content fingerprint to one request, and report whether issuance produced
+a verifiable signature.
+
+.. autoclass:: securesystemslib.signer.SigningCommitmentIssuer
+.. autoclass:: securesystemslib.signer.SigningCommitment
+.. autoclass:: securesystemslib.signer.IssuanceCredential
+.. autoclass:: securesystemslib.signer.KeyRegistry
+.. autoclass:: securesystemslib.signer.ContentFingerprint
+.. autoclass:: securesystemslib.signer.SigningAttempt
+.. autoclass:: securesystemslib.signer.IssuanceStatus
+.. autoclass:: securesystemslib.signer.CommitmentError
 
 Key type constants
 ~~~~~~~~~~~~~~~~~~
