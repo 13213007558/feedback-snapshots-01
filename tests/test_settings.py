@@ -198,3 +198,16 @@ class TestArgumentParsing:
     def test_attestations_flag(self):
         args = self.parse_args(["--attestations"])
         assert args.attestations
+
+
+def test_create_repository_forwards_progress_contract(make_settings):
+    """The repository created from settings shares the callback and display flag."""
+    upload_settings = make_settings(disable_progress_bar=True)
+    snapshots = []
+    upload_settings.progress_callback = snapshots.append
+
+    repo = upload_settings.create_repository()
+
+    assert repo.disable_progress_bar is True
+    assert repo.progress_callback == snapshots.append
+    assert repo.last_progress is None

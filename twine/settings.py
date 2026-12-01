@@ -112,6 +112,7 @@ class Settings:
         self.comment = comment
         self.verbose = verbose
         self.disable_progress_bar = disable_progress_bar
+        self.progress_callback: Optional[repository.ProgressCallback] = None
         self.skip_existing = skip_existing
         self._handle_repository_options(
             repository_name=repository_name,
@@ -354,6 +355,7 @@ class Settings:
             self.username,
             self.password,
             self.disable_progress_bar,
+            self.progress_callback,
         )
         repo.set_certificate_authority(self.cacert)
         repo.set_client_certificate(self.client_cert)

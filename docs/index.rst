@@ -115,6 +115,12 @@ Uploads one or more distributions to a repository.
 
 .. program-output:: twine upload -h
 
+When the upload progress display is enabled, each attempt restarts from the
+beginning of the same distribution. :class:`twine.repository.UploadProgress`
+reports that attempt's distribution and signature bytes separately from the
+multipart envelope, and :class:`twine.repository.Repository` can forward every
+snapshot to a ``progress_callback`` for scripted verification.
+
 ``twine check``
 ^^^^^^^^^^^^^^^
 
