@@ -4,10 +4,13 @@
 """CLI to check local artifacts."""
 
 import argparse
+import json
 import logging
 import sys
 
 from in_toto.common_args import (
+    BASE_PATH_ARGS,
+    BASE_PATH_KWARGS,
     LSTRIP_PATHS_ARGS,
     LSTRIP_PATHS_KWARGS,
     VERBOSE_ARGS,
@@ -55,6 +58,14 @@ def create_parser():
         help="gitignore-style patterns to exclude artifacts from matching.",
     )
 
+    parser.add_argument(
+        "--json",
+        dest="json",
+        action="store_true",
+        help="print a machine-readable report of read and unread artifacts.",
+    )
+
+    parser.add_argument(*BASE_PATH_ARGS, **BASE_PATH_KWARGS)
     parser.add_argument(*LSTRIP_PATHS_ARGS, **LSTRIP_PATHS_KWARGS)
     parser.add_argument(*VERBOSE_ARGS, **VERBOSE_KWARGS)
 
@@ -64,33 +75,79 @@ def create_parser():
     return parser
 
 
+def _normalize_report(result):
+    """Return report for a match result, including plain three-way results."""
+    only_products, not_in_products, differ = result
+    report = getattr(result, "report", None)
+
+    if report is not None:
+        return report
+
+    return {
+        "read": [],
+        "read_paths": {},
+        "not_read": [],
+        "not_read_reasons": {},
+        "missing": sorted(only_products),
+        "differ": sorted(differ),
+        "not_in_products": sorted(not_in_products),
+    }
+
+
+def _failed(report):
+    """Return True if the scoped check has findings that must not pass.
+
+    Products outside the selected paths, or excluded on purpose, are reported
+    but do not make an otherwise scoped check fail.
+    """
+    return bool(
+        report["missing"] or report["differ"] or report["not_in_products"]
+    )
+
+
+def _print_report(report):
+    """Print human-readable report."""
+    for name in report["read"]:
+        print(f"Read: {name} ({report['read_paths'][name]})")
+
+    for name in report["not_read"]:
+        print(f"Not read: {name} ({report['not_read_reasons'][name]})")
+
+    for name in report["missing"]:
+        print(f"Missing: {name}")
+
+    for name in report["not_in_products"]:
+        print(f"Not in products: {name}")
+
+    for name in report["differ"]:
+        print(f"Hashes differ: {name}")
+
+
 def main():
     """CLI."""
     parser = create_parser()
     args = parser.parse_args()
 
     metadata = Metadata.load(args.link)
-    only_products, not_in_products, differ = match_products(
-        metadata.signed,
-        paths=args.paths,
-        exclude_patterns=args.exclude,
-        lstrip_paths=args.lstrip_paths,
-    )
-    # raise Exception("test")
-    if only_products or not_in_products or differ:
-        if args.verbose:
-            print("Local artifacts don't match products in passed link.")
-            for name in only_products:
-                print(f"Only in products: {name}")
+    kwargs = {
+        "paths": args.paths,
+        "exclude_patterns": args.exclude,
+        "lstrip_paths": args.lstrip_paths,
+    }
+    if args.base_path is not None:
+        kwargs["base_path"] = args.base_path
 
-            for name in not_in_products:
-                print(f"Not in products: {name}")
+    report = _normalize_report(match_products(metadata.signed, **kwargs))
+    failed = _failed(report)
 
-            for name in differ:
-                print(f"Hashes differ: {name}")
-
-        sys.exit(1)
+    if args.json:
+        print(json.dumps(report, indent=2, sort_keys=True))
 
     if args.verbose:
-        print("Local artifacts match products in passed link.")
-    sys.exit(0)
+        if failed:
+            print("Local artifacts don't match products in passed link.")
+        else:
+            print("Local artifacts match products in passed link.")
+        _print_report(report)
+
+    sys.exit(1 if failed else 0)

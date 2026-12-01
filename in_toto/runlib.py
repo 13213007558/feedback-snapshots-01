@@ -37,10 +37,12 @@ import sys
 import tempfile
 import time
 from collections import defaultdict
+from os.path import normpath
 
 import securesystemslib._gpg
 import securesystemslib.exceptions
 import securesystemslib.formats
+from pathspec import GitIgnoreSpec
 from securesystemslib.signer import Signer
 
 import in_toto.exceptions
@@ -1057,41 +1059,230 @@ def in_toto_record_stop(  # noqa: C901, PLR0912, PLR0913, PLR0914, PLR0915, PLR0
     os.remove(unfinished_fn)
 
 
+class MatchProductsResult(tuple):
+    """Three-way match result with additional scoped report.
+
+    The tuple contents and comparison behavior are unchanged from previous
+    versions. The ``report`` attribute contains a dict with the artifact names
+    that were actually read, and the product names that were not read,
+    missing, or changed. See ``in_toto_match_products`` for details.
+    """
+
+    def __new__(cls, only_products, not_in_products, differ, report=None):
+        result = super().__new__(cls, (only_products, not_in_products, differ))
+        result.report = {} if report is None else report
+        return result
+
+
+def _name_prefix(path, lstrip_paths):
+    """Map a local path argument to the artifact name prefix it selects."""
+    if path.startswith(FileResolver.SCHEME + ":"):
+        path = path[len(FileResolver.SCHEME) + 1 :]
+
+    path = normpath(path).replace("\\", "/").strip("/")
+    if path == ".":
+        path = ""
+
+    for lstrip_path in lstrip_paths or []:
+        prefix = lstrip_path.replace("\\", "/").strip("/")
+        if path == prefix:
+            path = ""
+            break
+
+        # The passed path may be an ancestor of the stripped prefix, in which
+        # case all of its recorded names are below the stripped root.
+        if path and prefix.startswith(path + "/"):
+            path = ""
+            break
+
+        if path.startswith(prefix + "/"):
+            path = path[len(prefix) + 1 :]
+            break
+
+    return path
+
+
+def _join_name(prefix, name):
+    """Join an optional left-strip prefix and a registered artifact name."""
+    prefix = prefix.replace("\\", "/")
+    if not prefix:
+        return name
+
+    if not prefix.endswith("/"):
+        prefix += "/"
+
+    return prefix + name
+
+
+def _in_scope(name, prefixes):
+    """Return True if product name is selected by one of the name prefixes."""
+    for prefix in prefixes:
+        if prefix == "":
+            return True
+        if name == prefix or name.startswith(prefix + "/"):
+            return True
+    return False
+
+
+def _is_excluded(name, exclude_patterns, lstrip_paths):
+    """Return True if name or one of its parents matches an exclude pattern.
+
+    Registered artifact names are checked as-is, and additionally with each
+    left-strip prefix re-applied, because exclude patterns are evaluated on
+    the pre-strip path during recording.
+    """
+    if not exclude_patterns:
+        return False
+
+    exclude_filter = GitIgnoreSpec.from_lines("gitwildmatch", exclude_patterns)
+    candidates = [name]
+    candidates.extend(_join_name(prefix, name) for prefix in lstrip_paths or [])
+
+    for candidate in candidates:
+        candidate = candidate.replace("\\", "/").lstrip("/")
+        parts = candidate.split("/")
+        for index in range(1, len(parts) + 1):
+            if exclude_filter.match_file("/".join(parts[:index])):
+                return True
+    return False
+
+
+def _local_path(name, base_path, lstrip_paths):
+    """Best-effort local path for a registered artifact name."""
+    candidates = [name]
+    candidates.extend(_join_name(prefix, name) for prefix in lstrip_paths or [])
+    root = base_path or "."
+
+    for candidate in candidates:
+        path = os.path.join(root, candidate)
+        if os.path.exists(path):
+            return os.path.abspath(path)
+
+    return os.path.abspath(os.path.join(root, candidates[0]))
+
+
+def _product_exists(name, base_path, lstrip_paths):
+    """Return True if a registered product name exists as a local file."""
+    candidates = [name]
+    candidates.extend(_join_name(prefix, name) for prefix in lstrip_paths or [])
+    root = base_path or "."
+
+    return any(
+        os.path.exists(os.path.join(root, candidate))
+        for candidate in candidates
+    )
+
+
 def in_toto_match_products(
-    link, paths=None, exclude_patterns=None, lstrip_paths=None
+    link,
+    paths=None,
+    exclude_patterns=None,
+    lstrip_paths=None,
+    base_path=None,
 ):
     """Check if local artifacts match products in passed link.
 
     NOTE: Does not check integrity or authenticity of passed link!
 
+    Artifact names in the report are the names as registered in the link,
+    i.e. after left-stripping configured prefixes. ``base_path`` may be used
+    to record the same relative names from a moved artifact root.
+
+    Products outside the passed paths, or matched by exclude patterns, are
+    not read. They are reported separately from products that were in scope
+    but do not exist, and from products whose content differs.
+
     Arguments:
       link: The Link object to match.
+      paths: File or directory paths to local artifacts. Default is CWD.
+      exclude_patterns: gitignore-style patterns for artifacts that should
+          not be read. Defaults to ``ARTIFACT_EXCLUDE_PATTERNS``.
+      lstrip_paths: Prefixes stripped from artifact names before they are
+          stored and compared.
+      base_path: Root directory relative to which artifacts are read. Default
+          is the current working directory.
 
-    See ``in_toto_run`` for details about arguments, and exceptions that may
-    occur while recording artifact hashes.
+    See ``in_toto_run`` for further details about the arguments, and
+    exceptions that may occur while recording artifact hashes.
 
     Returns:
       A 3-tuple with artifact names that are
-      - only in products,
+      - only in products (not read, or missing),
       - not in products,
       - have different hashes.
+
+      The returned object also has a ``report`` dict with these keys:
+      - ``read``: artifact names actually read and hashed;
+      - ``read_paths``: mapping of those names to local absolute paths;
+      - ``not_read``: product names outside the selected paths or excluded;
+      - ``not_read_reasons``: mapping of not-read names to a reason;
+      - ``missing``: in-scope product names that do not exist locally;
+      - ``differ``: read product names whose hashes differ;
+      - ``not_in_products``: local artifact names absent from the link;
+      - ``paths`` and ``base_path``: the selection used for this report.
     """
     if paths is None:
         paths = ["."]
 
+    if not exclude_patterns:
+        exclude_patterns = in_toto.settings.ARTIFACT_EXCLUDE_PATTERNS
+
+    effective_base_path = base_path or in_toto.settings.ARTIFACT_BASE_PATH
+
     artifacts = record_artifacts_as_dict(
-        paths, exclude_patterns=exclude_patterns, lstrip_paths=lstrip_paths
+        paths,
+        exclude_patterns=exclude_patterns,
+        base_path=base_path,
+        lstrip_paths=lstrip_paths,
     )
 
-    artifact_names = artifacts.keys()
-    product_names = link.products.keys()
+    artifact_names = set(artifacts)
+    product_names = set(link.products)
+    prefixes = [_name_prefix(path, lstrip_paths) for path in paths]
 
-    only_products = product_names - artifact_names
+    not_read = set()
+    not_read_reasons = {}
+    missing = set()
+    for name in product_names - artifact_names:
+        if not _in_scope(name, prefixes):
+            not_read.add(name)
+            not_read_reasons[name] = "outside selected paths"
+        elif _is_excluded(name, exclude_patterns, lstrip_paths):
+            not_read.add(name)
+            not_read_reasons[name] = "excluded by pattern"
+        elif _product_exists(name, effective_base_path, lstrip_paths):
+            # In scope and not excluded, but still not hashed, e.g. because
+            # a path argument was read differently. Do not let it vanish.
+            not_read.add(name)
+            not_read_reasons[name] = "not read by selection"
+        else:
+            missing.add(name)
+
     not_in_products = artifact_names - product_names
     differ = {
         name
         for name in product_names & artifact_names
         if link.products[name] != artifacts[name]
     }
+    only_products = not_read | missing
 
-    return only_products, not_in_products, differ
+    report = {
+        "paths": list(paths),
+        "base_path": effective_base_path,
+        "read": sorted(artifact_names),
+        "read_paths": {
+            name: _local_path(name, effective_base_path, lstrip_paths)
+            for name in sorted(artifact_names)
+        },
+        "not_read": sorted(not_read),
+        "not_read_reasons": {
+            name: not_read_reasons[name] for name in sorted(not_read)
+        },
+        "missing": sorted(missing),
+        "differ": sorted(differ),
+        "not_in_products": sorted(not_in_products),
+    }
+
+    return MatchProductsResult(
+        only_products, not_in_products, differ, report=report
+    )

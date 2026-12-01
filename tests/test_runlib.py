@@ -1383,6 +1383,175 @@ class TestInTotoMatchProducts(TmpDirMixin, unittest.TestCase):
             )
 
 
+class TestInTotoMatchProductsScoped(TmpDirMixin, unittest.TestCase):
+    """Test scoped matching from a moved artifact root."""
+
+    @classmethod
+    def setUpClass(cls):
+        # Build the same relative artifact tree at an old and a new root.
+        cls.set_up_test_dir()
+        cls.old_root = Path("old-root")
+        cls.new_root = Path("new-root")
+
+        for root in (cls.old_root, cls.new_root):
+            (root / "approved" / "one").mkdir(parents=True)
+            (root / "approved" / "two").mkdir(parents=True)
+            (root / "unchecked").mkdir(parents=True)
+
+        # Reference artifacts as registered in the link, recorded at old root.
+        (cls.old_root / "approved" / "one" / "same.txt").write_text("same")
+        (cls.old_root / "approved" / "two" / "changed.txt").write_text("before")
+        (cls.old_root / "approved" / "two" / "kept.txt").write_text("kept")
+        (cls.old_root / "unchecked" / "not-authorized.txt").write_text(
+            "unchecked"
+        )
+        cls.link_products = record_artifacts_as_dict(
+            [
+                "approved/one/same.txt",
+                "approved/two/changed.txt",
+                "approved/two/kept.txt",
+                "unchecked/not-authorized.txt",
+                "excluded/ignored.txt",
+            ],
+            base_path=str(cls.old_root),
+        )
+
+        # Moved artifacts: one content change, one product absent locally.
+        (cls.new_root / "approved" / "one" / "same.txt").write_text("same")
+        (cls.new_root / "approved" / "two" / "changed.txt").write_text("after")
+        (cls.new_root / "approved" / "two" / "kept.txt").write_text("kept")
+        (cls.new_root / "unchecked" / "not-authorized.txt").write_text(
+            "unchecked"
+        )
+
+    def test_moved_root_scoped_report(self):
+        """Read only approved subtrees and report unread, missing, changed."""
+        new_root = self.new_root
+        products = dict(self.link_products)
+        # The Link may register a product that is now absent locally.
+        products["approved/two/missing.txt"] = {
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca4"
+            "95991b7852b855"
+        }
+        link = Link(products=products)
+
+        result = in_toto_match_products(
+            link,
+            paths=[
+                str((new_root / "approved" / "one").absolute()),
+                str((new_root / "approved" / "two").absolute()),
+                str((new_root / "excluded").absolute()),
+            ],
+            base_path=str(new_root),
+            lstrip_paths=[str(new_root.absolute()) + "/"],
+        )
+
+        report = result.report
+        self.assertEqual(
+            report["read"],
+            [
+                "approved/one/same.txt",
+                "approved/two/changed.txt",
+                "approved/two/kept.txt",
+            ],
+        )
+        self.assertEqual(
+            sorted(report["read_paths"]),
+            [
+                "approved/one/same.txt",
+                "approved/two/changed.txt",
+                "approved/two/kept.txt",
+            ],
+        )
+        self.assertTrue(
+            report["read_paths"]["approved/one/same.txt"].endswith(
+                "new-root/approved/one/same.txt"
+            )
+        )
+        self.assertEqual(report["not_read"], ["unchecked/not-authorized.txt"])
+        self.assertEqual(
+            report["not_read_reasons"],
+            {"unchecked/not-authorized.txt": "outside selected paths"},
+        )
+        self.assertEqual(report["missing"], ["approved/two/missing.txt"])
+        self.assertEqual(report["differ"], ["approved/two/changed.txt"])
+        self.assertEqual(result[2], {"approved/two/changed.txt"})
+
+    def test_products_outside_selection_are_not_read(self):
+        """Existing products outside the path selection are not missing."""
+        new_root = Path("new-root")
+        (new_root / "approved" / "one").mkdir(parents=True, exist_ok=True)
+        (new_root / "approved" / "one" / "same.txt").write_text("same")
+
+        link = Link(
+            products=record_artifacts_as_dict(
+                ["approved/one/same.txt"], base_path=str(new_root)
+            )
+        )
+
+        # The path argument is resolved below base_path, so the product
+        # exists locally but is outside the selection that was read. It must
+        # be reported as not read, and must not be mistaken for missing.
+        result = in_toto_match_products(
+            link,
+            paths=[str(new_root / "approved" / "one")],
+            base_path=str(new_root),
+        )
+
+        report = result.report
+        self.assertEqual(report["read"], [])
+        self.assertEqual(report["missing"], [])
+        self.assertEqual(report["not_read"], ["approved/one/same.txt"])
+        self.assertEqual(
+            report["not_read_reasons"]["approved/one/same.txt"],
+            "outside selected paths",
+        )
+
+    def test_exclude_is_reported_as_not_read(self):
+        """Excluded in-scope products are not read and not failures."""
+        new_root = Path("new-root")
+        (new_root / "approved" / "one").mkdir(parents=True, exist_ok=True)
+        (new_root / "approved" / "one" / "same.txt").write_text("same")
+
+        link = Link(
+            products=record_artifacts_as_dict(
+                [str(new_root / "approved")], lstrip_paths=[str(new_root)]
+            )
+        )
+
+        result = in_toto_match_products(
+            link,
+            paths=["approved"],
+            base_path=str(new_root),
+            exclude_patterns=["*.txt"],
+        )
+        self.assertEqual(result.report["read"], [])
+
+        # Exclusion applies to names as registered after stripping.
+        product = Link(
+            products={
+                "approved/one/same.txt": {
+                    "sha256": (
+                        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934"
+                        "ca495991b7852b855"
+                    )
+                }
+            }
+        )
+        result = in_toto_match_products(
+            product,
+            paths=["approved"],
+            base_path=str(new_root),
+            exclude_patterns=["approved/one/*"],
+        )
+        self.assertEqual(result.report["not_read"], ["approved/one/same.txt"])
+        self.assertEqual(
+            result.report["not_read_reasons"]["approved/one/same.txt"],
+            "excluded by pattern",
+        )
+        self.assertEqual(result.report["missing"], [])
+
+
 class TestSigner(unittest.TestCase, TmpDirMixin):
     """Test signer argument in runlib API functions (run, record)."""
 
