@@ -1,5 +1,9 @@
 === UNRELEASED
 
+* Defaults are now committed only with a successful validation: values written by an `anyOf`, `oneOf`, `if`, `not`, `contains` or `propertyNames` trial that is rejected are rolled back, and a document that fails validation is left exactly as the caller supplied it
+* A default from the conditional branch that actually passed now takes precedence over an outer default for the same field; a caller-supplied value is still never overwritten
+* Added `provenance` (also available as `validator.provenance`) reporting where every applied default came from: data path, input path, value, the `default` keyword's location in the schema, the schema document and an optional caller-provided schema version, and the conditional branch that was taken
+* `compile_to_code` output includes `provenance_report` with the same information
 * Fixed `$` in `patternProperties` matching before a trailing newline, which also made a `pattern` with the same regex accept a trailing newline
 * Fixed `$ref` resolution for subschemas inside `allOf`, `anyOf`, `oneOf` and `items` arrays: an `$id` (or draft 04 `id`) there was not found, and a relative `$ref` there ignored the base URI of its parent `$id`
 * Fixed `$id` and `$ref` inside `const`, `default`, `enum` and `examples` values being treated as schema keywords (a `$ref` there was rewritten to an absolute URI)

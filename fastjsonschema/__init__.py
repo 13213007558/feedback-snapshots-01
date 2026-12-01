@@ -109,6 +109,7 @@ from collections.abc import Callable, Mapping
 from functools import partial, update_wrapper
 from typing import Any
 
+from .defaults import DefaultTracker, provenance_report
 from .draft04 import CodeGeneratorDraft04
 from .draft06 import CodeGeneratorDraft06
 from .draft07 import CodeGeneratorDraft07
@@ -119,6 +120,7 @@ from .exceptions import (
     JsonSchemaValuesException,
     JsonSchemaDefinitionException,
 )
+from .generator import schema_identity
 from .ref_resolver import RefResolver
 from .version import VERSION
 
@@ -128,9 +130,11 @@ __all__ = (
     'JsonSchemaValueException',
     'JsonSchemaValuesException',
     'JsonSchemaDefinitionException',
+    'DefaultTracker',
     'validate',
     'compile',
     'compile_to_code',
+    'provenance',
 )
 
 
@@ -208,6 +212,28 @@ def compile(
 
         data = validate({})
         assert data == {'a': 42}
+
+    Defaults are committed only with a successful validation.  A value filled
+    in by a subschema that is only tried out (``anyOf``, ``oneOf``, ``if``,
+    ``not``, ``contains`` or ``propertyNames``) is rolled back when that
+    subschema is rejected.  The same is true for a document that fails
+    validation as a whole: the caller's input is left untouched, and the
+    exception still points at the original input path.  When an outer rule and
+    the conditional branch that actually passed both define a default for the
+    same field, the branch's value wins; a value supplied by the caller is
+    never overwritten.
+
+    The returned validator also has a ``provenance(data, schema_version=None)``
+    method, and :any:`provenance` accepts any validator.  It validates exactly
+    like a normal call and reports where every applied default came from, so one
+    compiled validator can serve several historical schema versions:
+
+    .. code-block:: python
+
+        report = validate.provenance({'b': 1}, schema_version='archive-v3')
+        # [{'path': 'data.a', 'input_path': 'data', 'value': 42,
+        #   'rule': '/properties/a/default', 'schema': 'https://example/schema',
+        #   'schema_version': 'archive-v3', 'branch': None, ...}]
 
     Supported implementations are draft-04, draft-06 and draft-07. Which version
     should be used is determined by `$draft` in your ``definition``. When not
@@ -293,9 +319,47 @@ def compile(
     # Do not pass local state so it can recursively call itself.
     exec(code_generator.func_code, global_state)
     func = global_state[resolver.get_scope_name()]
-    if formats:
-        return update_wrapper(partial(func, custom_formats=formats), func)
-    return func
+    schema_version = _schema_version(definition)
+    validator = update_wrapper(partial(func, custom_formats=formats), func) if formats else func
+    validator.schema_version = schema_version
+    validator.schema_identity = schema_identity(definition)
+    validator.provenance = partial(provenance_report, validator, schema_version=schema_version)
+    return validator
+
+
+def provenance(validator: Validator, data: Any, schema_version: str | None = None) -> list[dict[str, Any]]:
+    """Validate ``data`` and report where every applied default came from.
+
+    The return value is a list of records with ``path`` (where the value was
+    placed in the document), ``input_path`` (the same location in the caller's
+    input), ``value``, ``rule`` (location of the ``default`` keyword in the
+    schema), ``schema`` and ``schema_version``, and ``branch`` (the conditional
+    branch that was actually taken, if any).
+
+    Validation behaves exactly like calling the validator directly, including
+    mutating ``data`` in place.  A failing document raises the usual
+    :any:`JsonSchemaValueException` (or :any:`JsonSchemaValuesException`) with
+    the original input path; defaults from failed or untried branches are
+    rolled back and never reported.  When the same compiled validator is used
+    on inputs belonging to several historical schema versions, pass
+    ``schema_version`` to label the run.
+    """
+    if not isinstance(data, (dict, list)):
+        validator(data)
+        return []
+    if schema_version is None:
+        schema_version = getattr(validator, 'schema_version', None)
+    tracker = DefaultTracker(schema_version)
+    validator(data, defaults=tracker)
+    return tracker.report(data)
+
+
+def _schema_version(definition: Definition) -> str:
+    if isinstance(definition, dict):
+        version = definition.get('$schema')
+        if isinstance(version, str) and version:
+            return version
+    return 'https://json-schema.org/draft/2019-09/schema'
 
 
 # pylint: disable=dangerous-default-value

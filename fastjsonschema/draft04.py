@@ -46,6 +46,7 @@ class CodeGeneratorDraft04(CodeGenerator):
         self._custom_formats = formats
         self._use_formats = use_formats
         self._use_default = use_default
+        self._defaults_enabled = use_default
         self._json_keywords_to_function.update((
             ('type', self.generate_type),
             ('enum', self.generate_enum),
@@ -177,8 +178,9 @@ class CodeGeneratorDraft04(CodeGenerator):
 
         Valid values for this definition are 5, 6, 7, ... but not 4 or 'abc' for example.
         """
-        for definition_item in self._definition['allOf']:
-            self.generate_func_code_block(definition_item, self._variable, self._variable_name, clear_variables=True)
+        for index, definition_item in enumerate(self._definition['allOf']):
+            with self.schema_location('allOf', index):
+                self.generate_func_code_block(definition_item, self._variable, self._variable_name, clear_variables=True)
 
     def generate_any_of(self):
         """
@@ -199,14 +201,22 @@ class CodeGeneratorDraft04(CodeGenerator):
         self._any_or_one_of_count += 1
         count = self._any_or_one_of_count
         self.l('{variable}_any_of_count{count} = 0', count=count)
-        for definition_item in self._definition['anyOf']:
+        for index, definition_item in enumerate(self._definition['anyOf']):
             # When we know it's passing (at least once), we do not need to do another expensive try-except.
             with self.l('if not {variable}_any_of_count{count}:', count=count, optimize=False):
-                with self.l('try:', optimize=False):
-                    with self.trial_validation():
-                        self.generate_func_code_block(definition_item, self._variable, self._variable_name, clear_variables=True)
-                    self.l('{variable}_any_of_count{count} += 1', count=count)
-                self.l('except {}: pass', VALIDATION_EXCEPTIONS)
+                mark = self.default_mark()
+                try:
+                    with self.l('try:', optimize=False):
+                        with self.trial_validation():
+                            with self.branch('anyOf[{}]'.format(index)):
+                                with self.schema_location('anyOf', index):
+                                    self.generate_func_code_block(definition_item, self._variable, self._variable_name, clear_variables=True)
+                        self.l('{variable}_any_of_count{count} += 1', count=count)
+                    with self.l('except {}:', VALIDATION_EXCEPTIONS):
+                        self.rollback_line(mark)
+                        self.l('pass')
+                except Exception:
+                    raise
 
         with self.l('if not {variable}_any_of_count{count}:', count=count, optimize=False):
             self.exc('{name} cannot be validated by any definition', rule='anyOf')
@@ -230,14 +240,19 @@ class CodeGeneratorDraft04(CodeGenerator):
         self._any_or_one_of_count += 1
         count = self._any_or_one_of_count
         self.l('{variable}_one_of_count{count} = 0', count=count)
-        for definition_item in self._definition['oneOf']:
+        for index, definition_item in enumerate(self._definition['oneOf']):
             # When we know it's failing (one of means exactly once), we do not need to do another expensive try-except.
             with self.l('if {variable}_one_of_count{count} < 2:', count=count, optimize=False):
+                mark = self.default_mark()
                 with self.l('try:', optimize=False):
                     with self.trial_validation():
-                        self.generate_func_code_block(definition_item, self._variable, self._variable_name, clear_variables=True)
+                        with self.branch('oneOf[{}]'.format(index)):
+                            with self.schema_location('oneOf', index):
+                                self.generate_func_code_block(definition_item, self._variable, self._variable_name, clear_variables=True)
                     self.l('{variable}_one_of_count{count} += 1', count=count)
-                self.l('except {}: pass', VALIDATION_EXCEPTIONS)
+                with self.l('except {}:', VALIDATION_EXCEPTIONS):
+                    self.rollback_line(mark)
+                    self.l('pass')
 
         with self.l('if {variable}_one_of_count{count} != 1:', count=count):
             dynamic = '" (" + str({variable}_one_of_count{}) + " matches found)"'
@@ -266,8 +281,10 @@ class CodeGeneratorDraft04(CodeGenerator):
         else:
             with self.l('try:', optimize=False):
                 code_len = len(self._code)
-                with self.trial_validation():
-                    self.generate_func_code_block(not_definition, self._variable, self._variable_name, clear_variables=True)
+                with self.defaults_discard():
+                    with self.trial_validation():
+                        with self.schema_location('not'):
+                            self.generate_func_code_block(not_definition, self._variable, self._variable_name, clear_variables=True)
                 if len(self._code) == code_len:
                     self.l('pass')
             self.l('except {}: pass', VALIDATION_EXCEPTIONS)
@@ -461,15 +478,21 @@ class CodeGeneratorDraft04(CodeGenerator):
                     self.exc('{name} must not be there', rule='items')
             elif isinstance(items_definition, list):
                 for idx, item_definition in enumerate(items_definition):
+                    has_default = self._use_default and isinstance(item_definition, dict) and 'default' in item_definition
+                    slot = 'data_item{}'.format(idx)
+                    self.l('{}_present = {variable}_len > {}', slot, idx)
                     with self.l('if {variable}_len > {}:', idx):
                         self.l('{variable}__{0} = {variable}[{0}]', idx)
-                        self.generate_func_code_block(
-                            item_definition,
-                            '{}__{}'.format(self._variable, idx),
-                            '{}[{}]'.format(self._variable_name, idx),
-                        )
-                    if self._use_default and isinstance(item_definition, dict) and 'default' in item_definition:
-                        self.l('else: {variable}.append({})', repr_default(item_definition['default']))
+                        with self.schema_location('items', idx):
+                            self.generate_func_code_block(
+                                item_definition,
+                                '{}__{}'.format(self._variable, idx),
+                                '{}[{}]'.format(self._variable_name, idx),
+                            )
+                    if has_default:
+                        with self.schema_location('items', idx):
+                            with self.l('if not {}_present:', slot):
+                                self.emit_default(item_definition['default'], append=True)
 
                 if 'additionalItems' in self._definition:
                     if self._definition['additionalItems'] is False:
@@ -558,17 +581,21 @@ class CodeGeneratorDraft04(CodeGenerator):
                 key_name = re.sub(r'($[^a-zA-Z]|[^a-zA-Z0-9])', '', key)
                 if not isinstance(prop_definition, (dict, bool)):
                     raise JsonSchemaDefinitionException('{}[{}] must be object'.format(self._variable, key_name))
-                with self.l('if "{}" in {variable}_keys:', self.e(key)):
-                    self.l('{variable}_keys.remove("{}")', self.e(key))
-                    self.l('{variable}__{0} = {variable}["{1}"]', key_name, self.e(key))
-                    self.generate_func_code_block(
-                        prop_definition,
-                        '{}__{}'.format(self._variable, key_name),
-                        '{}.{}'.format(self._variable_name, self.e(key).replace('{', '{{').replace('}', '}}')),
-                        clear_variables=True,
-                    )
-                if self._use_default and isinstance(prop_definition, dict) and 'default' in prop_definition:
-                    self.l('else: {variable}["{}"] = {}', self.e(key), repr_default(prop_definition['default']))
+                with self.schema_location('properties', key):
+                    with self.l('if "{}" in {variable}_keys:', self.e(key)):
+                        self.l('{variable}_keys.remove("{}")', self.e(key))
+                        self.l('{variable}__{0} = {variable}["{1}"]', key_name, self.e(key))
+                        self.generate_func_code_block(
+                            prop_definition,
+                            '{}__{}'.format(self._variable, key_name),
+                            '{}.{}'.format(self._variable_name, self.e(key).replace('{', '{{').replace('}', '}}')),
+                            clear_variables=True,
+                        )
+                    if self._use_default and isinstance(prop_definition, dict) and 'default' in prop_definition:
+                        # Always offer the default: input values are never overwritten,
+                        # but a default from a started conditional branch may replace
+                        # a value another default already placed here.
+                        self.emit_default(prop_definition['default'], key=key)
 
     def generate_pattern_properties(self):
         """
@@ -598,12 +625,13 @@ class CodeGeneratorDraft04(CodeGenerator):
                     with self.l('if REGEX_PATTERNS[{}].search({variable}_key):', repr(pattern)):
                         with self.l('if {variable}_key in {variable}_keys:'):
                             self.l('{variable}_keys.remove({variable}_key)')
-                        self.generate_func_code_block(
-                            definition,
-                            '{}_val'.format(self._variable),
-                            '{}.{{{}_key}}'.format(self._variable_name, self._variable),
-                            clear_variables=True,
-                        )
+                        with self.schema_location('patternProperties', pattern):
+                            self.generate_func_code_block(
+                                definition,
+                                '{}_val'.format(self._variable),
+                                '{}.{{{}_key}}'.format(self._variable_name, self._variable),
+                                clear_variables=True,
+                            )
 
     def generate_additional_properties(self):
         """
@@ -632,11 +660,12 @@ class CodeGeneratorDraft04(CodeGenerator):
                 with self.l('for {variable}_key in {variable}_keys:'):
                     with self.l('if {variable}_key not in {}:', properties_keys):
                         self.l('{variable}_value = {variable}.get({variable}_key)')
-                        self.generate_func_code_block(
-                            add_prop_definition,
-                            '{}_value'.format(self._variable),
-                            '{}.{{{}_key}}'.format(self._variable_name, self._variable),
-                        )
+                        with self.schema_location('additionalProperties'):
+                            self.generate_func_code_block(
+                                add_prop_definition,
+                                '{}_value'.format(self._variable),
+                                '{}.{{{}_key}}'.format(self._variable_name, self._variable),
+                            )
             else:
                 with self.l('if {variable}_keys:'):
                     self.exc('{name} must not contain "+str({variable}_keys)+" properties', rule='additionalProperties')

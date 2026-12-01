@@ -1,11 +1,16 @@
 from collections import OrderedDict
 from contextlib import contextmanager
+from dataclasses import dataclass
 from decimal import Decimal
+import hashlib
+import json as json_module
 import re
+from urllib.parse import unquote, urldefrag, urljoin
 
+from .defaults import DefaultTracker
 from .exceptions import JsonSchemaValueException, JsonSchemaValuesException, JsonSchemaDefinitionException
 from .indent import indent
-from .ref_resolver import DATA_KEYWORDS, RefResolver
+from .ref_resolver import DATA_KEYWORDS, RefResolver, normalize
 
 # Both mean "this subschema did not match": a subschema behind a $ref becomes its own
 # function, which reports through JsonSchemaValuesException while errors are collected.
@@ -16,6 +21,58 @@ def enforce_list(variable):
     if isinstance(variable, list):
         return variable
     return [variable]
+
+
+def path_token(value):
+    """Render one schema location token in the slash-separated report form."""
+    return str(value).replace('~', '~0').replace('/', '~1')
+
+
+def schema_identity(definition):
+    """A stable label for a schema document used in default provenance.
+
+    An explicit ``$id`` is the natural label.  Historical schema versions
+    without one are identified by a digest of their content, so structurally
+    equal values can still be traced to the schema that produced them.
+    """
+    if isinstance(definition, dict):
+        for key in ('$id', 'id'):
+            value = definition.get(key)
+            if isinstance(value, str) and value:
+                return value
+    payload = json_module.dumps(definition, sort_keys=True, default=repr).encode('utf-8')
+    return 'sha256:' + hashlib.sha256(payload).hexdigest()
+
+
+@dataclass(frozen=True)
+class DefaultSite:
+    """Location of the schema node that generated defaults belong to."""
+
+    tokens: tuple = ()
+    schema: str | None = None
+
+
+DEFAULT_SITE = DefaultSite()
+
+
+def child_site(site, tokens=(), schema=None):
+    """Derive the location of a nested schema node from its parent."""
+    return DefaultSite(
+        tokens=site.tokens + tuple(tokens),
+        schema=site.schema if schema is None else schema,
+    )
+
+
+def ref_site(ref, resolution_scope, fallback_schema):
+    """Location of a ``$ref`` target, derived from its URI fragment."""
+    absolute = urljoin(resolution_scope, ref)
+    uri, fragment = urldefrag(absolute)
+    tokens = tuple(
+        unquote(part).replace('~1', '/').replace('~0', '~')
+        for part in fragment.lstrip('/').split('/')
+        if part
+    )
+    return DefaultSite(tokens=tokens, schema=normalize(uri) if uri else fallback_schema)
 
 
 # pylint: disable=too-many-instance-attributes,too-many-public-methods
@@ -61,10 +118,17 @@ class CodeGenerator:
         self._variable_name = None
         self._root_definition = definition
         self._definition = None
+        self._default_site = DEFAULT_SITE
+        self._transaction_counter = 0
+        self._defaults_enabled = False
+        self._root_schema = schema_identity(definition)
+        self._use_default = True
 
         # map schema URIs to validation function names for functions
         # that are not yet generated, but need to be generated
         self._needed_validation_functions = {}
+        # schema locations of those referenced functions, for default provenance
+        self._function_sites = {}
         # validation function names that are already done
         self._validation_functions_done = set()
 
@@ -101,6 +165,7 @@ class CodeGenerator:
             re=re,
             JsonSchemaValueException=JsonSchemaValueException,
             JsonSchemaValuesException=JsonSchemaValuesException,
+            DefaultTracker=DefaultTracker,
         )
 
     @property
@@ -114,12 +179,14 @@ class CodeGenerator:
         if not self._compile_regexps:
             return '\n'.join(self._extra_imports_lines + [
                 'from fastjsonschema import JsonSchemaValueException, JsonSchemaValuesException',
+                'from fastjsonschema.defaults import DefaultTracker, provenance_report',
                 '',
                 '',
             ])
         return '\n'.join(self._extra_imports_lines + [
             'import re',
             'from fastjsonschema import JsonSchemaValueException, JsonSchemaValuesException',
+            'from fastjsonschema.defaults import DefaultTracker, provenance_report',
             '',
             '',
             'REGEX_PATTERNS = ' + serialize_regexes(self._compile_regexps),
@@ -152,33 +219,73 @@ class CodeGenerator:
         self._validation_functions_done.add(uri)
         self.l('')
         with self._resolver.resolving(uri) as definition:
-            with self.l('def {}(data, custom_formats={{}}, name_prefix=None):', name):
+            site = self._function_sites.pop(uri, DefaultSite((), self._root_schema))
+            with self.l('def {}(data, custom_formats={{}}, name_prefix=None, defaults=None):', name):
+                if self._defaults_enabled:
+                    self.l('if defaults is None: defaults = DefaultTracker()')
+                self.l('_defaults_mark = defaults.enter() if defaults is not None else None')
                 if not self._fast_fail:
                     self.l('errors = []')
-                self.generate_func_code_block(definition, 'data', 'data', clear_variables=True)
-                if not self._fast_fail:
-                    self.l('if errors: raise JsonSchemaValuesException(errors)')
+                with self.l('try:'):
+                    code_len = len(self._code)
+                    with self.default_site(site):
+                        self.generate_func_code_block(
+                            definition,
+                            'data',
+                            'data',
+                            clear_variables=True,
+                        )
+                    if len(self._code) == code_len:
+                        self.l('pass')
+                    if not self._fast_fail:
+                        self.l('if errors: raise JsonSchemaValuesException(errors)')
+                with self.l('except {}:', VALIDATION_EXCEPTIONS):
+                    self.l('if defaults is not None: defaults.leave(_defaults_mark, False)')
+                    self.l('raise')
+                with self.l('else:'):
+                    self.l('if defaults is not None: defaults.leave(_defaults_mark, True)')
                 self.l('return data')
 
-    def generate_func_code_block(self, definition, variable, variable_name, clear_variables=False):
+    def generate_func_code_block(self, definition, variable, variable_name, clear_variables=False, root_site=None):
         """
         Creates validation rules for current definition.
 
         Returns the number of validation rules generated as code.
         """
-        backup = self._definition, self._variable, self._variable_name
+        backup = self._definition, self._variable, self._variable_name, self._default_site
         self._definition, self._variable, self._variable_name = definition, variable, variable_name
+        if root_site is not None:
+            self._default_site = root_site
         if clear_variables:
             backup_variables = self._variables
             self._variables = {}
 
         count = self._generate_func_code_block(definition)
 
-        self._definition, self._variable, self._variable_name = backup
+        self._definition, self._variable, self._variable_name, self._default_site = backup
         if clear_variables:
             self._variables = backup_variables
 
         return count
+
+    @contextmanager
+    def schema_location(self, *tokens, schema=None):
+        """Track the schema location that nested generated rules belong to."""
+        previous_site = self._default_site
+        self._default_site = child_site(previous_site, tokens, schema)
+        try:
+            yield
+        finally:
+            self._default_site = previous_site
+
+    @contextmanager
+    def default_site(self, site):
+        previous_site = self._default_site
+        self._default_site = site
+        try:
+            yield
+        finally:
+            self._default_site = previous_site
 
     @contextmanager
     def trial_validation(self):
@@ -192,6 +299,97 @@ class CodeGenerator:
             yield
         finally:
             self._fast_fail = fast_fail
+
+    @contextmanager
+    def defaults_discard(self):
+        """Run a trial whose defaults must never be committed, pass or fail.
+
+        ``if`` conditions and the subschema of ``not`` only decide control
+        flow.  Their annotations are not applied to the result.
+        """
+        if not self._defaults_enabled:
+            yield
+            return
+        mark_name = 'defaults_mark{}'.format(self._transaction_counter)
+        self._transaction_counter += 1
+        self.l('{} = defaults.mark() if defaults is not None else None', mark_name)
+        with self.l('try:', optimize=False):
+            code_len = len(self._code)
+            yield
+            if len(self._code) == code_len:
+                self.l('pass')
+        with self.l('finally:'):
+            self.l('if defaults is not None: defaults.rollback_to({})', mark_name)
+
+    def default_mark(self):
+        """Emit a rollback point before a trial and return its variable name."""
+        if not self._defaults_enabled:
+            return None
+        mark_name = 'defaults_mark{}'.format(self._transaction_counter)
+        self._transaction_counter += 1
+        self.l('{} = defaults.mark() if defaults is not None else None', mark_name)
+        return mark_name
+
+    def rollback_line(self, mark_name):
+        """Undo the defaults written since ``mark_name`` on the current path."""
+        if mark_name:
+            self.l('if defaults is not None: defaults.rollback_to({})', mark_name)
+
+    @contextmanager
+    def branch(self, label):
+        """Mark rules as belonging to a conditional branch that was taken."""
+        if not self._defaults_enabled:
+            yield
+            return
+        mark_name = 'defaults_branch{}'.format(self._transaction_counter)
+        self._transaction_counter += 1
+        self.l('{} = defaults.push_branch({!r}) if defaults is not None else None', mark_name, label)
+        with self.l('try:', optimize=False):
+            code_len = len(self._code)
+            yield
+            if len(self._code) == code_len:
+                self.l('pass')
+        with self.l('finally:'):
+            self.l('if defaults is not None: defaults.pop_branch({})', mark_name)
+
+    def _rule_path(self, *extra):
+        """Location of the current keyword in the schema, as ``/a/b/c``."""
+        tokens = self._default_site.tokens + tuple(extra)
+        return ''.join('/' + path_token(token) for token in tokens)
+
+    def emit_default(self, value, *, key=None, append=False):
+        """Write a default value through the tracker when one is in use.
+
+        The path of a default in the validated document is resolved by the
+        tracker from the container object itself, so this only records the
+        schema rule that supplies the value.  Defaults are always offered, even
+        when the field already has a value: input values are never overwritten,
+        but a default from a started conditional branch may replace a value that
+        an outer default placed there first.
+        """
+        if not self._defaults_enabled:
+            return False
+        rule = self._rule_path('default') if self._default_site.tokens else 'default'
+        schema = self._default_site.schema or ''
+        value_code = repr_default(value)
+        container = self._variable
+        if not self._defaults_enabled:
+            if append:
+                self.l('{variable}.append({value})', variable=container, value=value_code)
+            else:
+                self.l('{variable}[{key}] = {value}', variable=container, key=repr(key), value=value_code)
+            return True
+        if append:
+            self.l(
+                'defaults.append_default({container}, {value}, rule={rule}, schema={schema})',
+                container=container, value=value_code, rule=repr(rule), schema=repr(schema),
+            )
+        else:
+            self.l(
+                'defaults.set_default({container}, {key}, {value}, rule={rule}, schema={schema})',
+                container=container, key=repr(key), value=value_code, rule=repr(rule), schema=repr(schema),
+            )
+        return True
 
     def _generate_func_code_block(self, definition):
         if not isinstance(definition, dict):
@@ -229,6 +427,11 @@ class CodeGenerator:
             uri = self._resolver.get_uri()
             if uri not in self._validation_functions_done:
                 self._needed_validation_functions[uri] = name
+                self._function_sites[uri] = ref_site(
+                    self._definition['$ref'],
+                    self._resolver.resolution_scope,
+                    self._default_site.schema,
+                )
             # call validation function
             assert self._variable_name.startswith("data")
             path = self._variable_name[4:]
@@ -238,16 +441,16 @@ class CodeGenerator:
                 # local variables on each call.
                 fields = [part.split('}', 1)[0] for part in path.replace('{{', '').split('{')[1:]]
                 name_arg = name_arg + '.format(' + ', '.join(field + '=' + field for field in fields) + ')'
+            defaults_arg = ', defaults=defaults' if self._defaults_enabled else ''
             if self._fast_fail:
-                self.l('{}({variable}, custom_formats, {name_arg})', name, name_arg=name_arg)
+                self.l('{}({variable}, custom_formats, {name_arg}{defaults})', name, name_arg=name_arg, defaults=defaults_arg)
             else:
                 # The referenced function collects into its own list, so merge it into ours
                 # instead of letting it abort the validation of the rest of the document.
                 with self.l('try:', optimize=False):
-                    self.l('{}({variable}, custom_formats, {name_arg})', name, name_arg=name_arg)
+                    self.l('{}({variable}, custom_formats, {name_arg}{defaults})', name, name_arg=name_arg, defaults=defaults_arg)
                 with self.l('except JsonSchemaValuesException as e:'):
                     self.l('errors.extend(e.errors)')
-
 
     # pylint: disable=invalid-name
     @indent

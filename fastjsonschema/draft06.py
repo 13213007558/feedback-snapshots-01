@@ -147,18 +147,22 @@ class CodeGeneratorDraft06(CodeGeneratorDraft04):
                 with self.l('if {variable}_len != 0:'):
                     self.l('{variable}_property_names = True')
                     with self.l('for {variable}_key in {variable}:'):
+                        mark = self.default_mark()
                         with self.l('try:'):
                             code_len = len(self._code)
                             with self.trial_validation():
-                                self.generate_func_code_block(
-                                    property_names_definition,
-                                    '{}_key'.format(self._variable),
-                                    self._variable_name,
-                                    clear_variables=True,
-                                )
+                                with self.branch('propertyNames'):
+                                    with self.schema_location('propertyNames'):
+                                        self.generate_func_code_block(
+                                            property_names_definition,
+                                            '{}_key'.format(self._variable),
+                                            self._variable_name,
+                                            clear_variables=True,
+                                        )
                             if len(self._code) == code_len:
                                 self.l('pass')
                         with self.l('except {}:', VALIDATION_EXCEPTIONS):
+                            self.rollback_line(mark)
                             self.l('{variable}_property_names = False')
                     with self.l('if not {variable}_property_names:'):
                         self.exc('{name} must be named by propertyName definition', rule='propertyNames')
@@ -189,17 +193,22 @@ class CodeGeneratorDraft06(CodeGeneratorDraft04):
             else:
                 self.l('{variable}_contains = False')
                 with self.l('for {variable}_key in {variable}:'):
+                    mark = self.default_mark()
                     with self.l('try:'):
                         with self.trial_validation():
-                            self.generate_func_code_block(
-                                contains_definition,
-                                '{}_key'.format(self._variable),
-                                self._variable_name,
-                                clear_variables=True,
-                            )
+                            with self.branch('contains'):
+                                with self.schema_location('contains'):
+                                    self.generate_func_code_block(
+                                        contains_definition,
+                                        '{}_key'.format(self._variable),
+                                        self._variable_name,
+                                        clear_variables=True,
+                                    )
                         self.l('{variable}_contains = True')
                         self.l('break')
-                    self.l('except {}: pass', VALIDATION_EXCEPTIONS)
+                    with self.l('except {}:', VALIDATION_EXCEPTIONS):
+                        self.rollback_line(mark)
+                        self.l('pass')
 
                 with self.l('if not {variable}_contains:'):
                     self.exc('{name} must contain one of contains definition', rule='contains')

@@ -60,24 +60,28 @@ class CodeGeneratorDraft07(CodeGeneratorDraft06):
         """
         with self.l('try:', optimize=False):
             code_len = len(self._code)
-            with self.trial_validation():
-                self.generate_func_code_block(
-                    self._definition['if'],
-                    self._variable,
-                    self._variable_name,
-                    clear_variables=True
-                )
+            with self.defaults_discard():
+                with self.trial_validation():
+                    with self.schema_location('if'):
+                        self.generate_func_code_block(
+                            self._definition['if'],
+                            self._variable,
+                            self._variable_name,
+                            clear_variables=True
+                        )
             if len(self._code) == code_len:
                 self.l('pass')
         with self.l('except {}:', VALIDATION_EXCEPTIONS):
             if 'else' in self._definition:
                 code_len = len(self._code)
-                self.generate_func_code_block(
-                    self._definition['else'],
-                    self._variable,
-                    self._variable_name,
-                    clear_variables=True
-                )
+                with self.branch('if.else'):
+                    with self.schema_location('else'):
+                        self.generate_func_code_block(
+                            self._definition['else'],
+                            self._variable,
+                            self._variable_name,
+                            clear_variables=True
+                        )
                 if len(self._code) == code_len:
                     self.l('pass')
             else:
@@ -85,12 +89,14 @@ class CodeGeneratorDraft07(CodeGeneratorDraft06):
         if 'then' in self._definition:
             with self.l('else:'):
                 code_len = len(self._code)
-                self.generate_func_code_block(
-                    self._definition['then'],
-                    self._variable,
-                    self._variable_name,
-                    clear_variables=True
-                )
+                with self.branch('if.then'):
+                    with self.schema_location('then'):
+                        self.generate_func_code_block(
+                            self._definition['then'],
+                            self._variable,
+                            self._variable_name,
+                            clear_variables=True
+                        )
                 if len(self._code) == code_len:
                     self.l('pass')
 
