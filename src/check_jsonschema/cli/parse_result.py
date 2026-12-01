@@ -43,6 +43,10 @@ class ParseResult:
         self.verbosity: int = 1
         self.traceback_mode: t.Literal["short", "full"] = "short"
         self.output_format: str = "text"
+        # when enabled, diagnostics are sanitized for shared CI logs:
+        # only relative file identifiers, public field paths, and error
+        # categories are reported (no messages, values, or parser positions)
+        self.shared_diagnostics: bool = False
 
     def set_regex_variant(
         self,

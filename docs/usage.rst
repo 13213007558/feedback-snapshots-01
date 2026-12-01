@@ -31,6 +31,12 @@ Detailed helptext is always available interactively via
    * - ``-o [TEXT|JSON]``, ``--output-format [TEXT|JSON]``
      - Use this option to choose how the output is presented. Either as ``TEXT`` (the
        default) or ``JSON``, as in ``-o JSON``.
+   * - ``--shared-diagnostics``
+     - Sanitize diagnostics for publication in shared CI logs. Only relative file
+       identifiers, public field paths, and error categories are reported; messages,
+       sample values from the input, and parser line/column details are withheld.
+       The exit code is unaffected, so local and shared runs have the same pass/fail
+       meaning. Detailed, local diagnostics remain available without this flag.
    * - ``--color [always|never|auto]``
      - Control colorization of output. ``auto`` (the default) autodetects if
        the output is a terminal. ``always`` and ``never`` enable and disable

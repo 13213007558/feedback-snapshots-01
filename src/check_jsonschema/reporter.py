@@ -13,15 +13,18 @@ import typing as t
 import click
 import jsonschema
 
-from . import format_errors
+from . import diagnostics, format_errors
 from .parsers import ParseError
 from .result import CheckResult
 from .utils import iter_validation_error
 
 
 class Reporter(abc.ABC):
-    def __init__(self, *, verbosity: int, **kwargs: t.Any) -> None:
+    def __init__(
+        self, *, verbosity: int, shared_diagnostics: bool = False, **kwargs: t.Any
+    ) -> None:
         self.verbosity = verbosity
+        self.shared_diagnostics = shared_diagnostics
         super().__init__(**kwargs)
 
     @abc.abstractmethod
@@ -44,13 +47,21 @@ class TextReporter(Reporter):
         self,
         *,
         verbosity: int,
+        shared_diagnostics: bool = False,
         stream: t.TextIO | None = None,  # default stream is stdout (None)
     ) -> None:
-        super().__init__(verbosity=verbosity)
+        super().__init__(
+            verbosity=verbosity, shared_diagnostics=shared_diagnostics
+        )
         self.stream = stream
 
     def _echo(self, s: str, *, indent: int = 0) -> None:
         click.echo(" " * indent + s, file=self.stream)
+
+    def _file_id(self, filename: str) -> str:
+        if self.shared_diagnostics:
+            return diagnostics.relative_file_identifier(filename)
+        return filename
 
     def report_success(self, result: CheckResult) -> None:
         if self.verbosity < 1:
@@ -60,15 +71,18 @@ class TextReporter(Reporter):
         if self.verbosity > 2:
             self._echo("The following files were checked:")
             for filename in result.successes:
-                self._echo(f"  {filename}")
+                self._echo(f"  {self._file_id(filename)}")
 
     def _format_validation_error_message(
         self, err: jsonschema.ValidationError, filename: str | None = None
     ) -> str:
         error_loc = err.json_path
         if filename:
-            error_loc = f"{filename}::{error_loc}"
+            error_loc = f"{self._file_id(filename)}::{error_loc}"
         error_loc = click.style(error_loc, fg="yellow")
+        if self.shared_diagnostics:
+            category = diagnostics.validation_error_category(err)
+            return f"{error_loc}: [{category}]"
         return f"{error_loc}: {err.message}"
 
     def _show_validation_error(
@@ -80,6 +94,20 @@ class TextReporter(Reporter):
             self._format_validation_error_message(err, filename=filename), indent=2
         )
         if err.context:
+            if self.shared_diagnostics:
+                # shared logs keep the nested structure but only expose the
+                # public paths and categories, never quoted instance values
+                num_other_errors = len(list(iter_validation_error(err))) - 1
+                if num_other_errors > 0:
+                    self._echo("")
+                    self._echo(
+                        f"{click.style(str(num_other_errors), fg='yellow')} other "
+                        "errors were produced. "
+                        "Use '--verbose' to see all errors.",
+                        indent=2,
+                    )
+                return
+
             best_match = jsonschema.exceptions.best_match(err.context)
             self._echo("Underlying errors caused this.", indent=2)
             self._echo("")
@@ -111,6 +139,14 @@ class TextReporter(Reporter):
                     )
 
     def _show_parse_error(self, filename: str, err: ParseError) -> None:
+        if self.shared_diagnostics:
+            # shared logs disclose only the relative file identifier and the
+            # parser error category, withholding messages and line details
+            self._echo(
+                f"  {self._file_id(filename)}: "
+                f"[{diagnostics.parse_error_category(err)}]"
+            )
+            return
         if self.verbosity < 2:
             mode: t.Literal["minimal", "short", "full"] = "minimal"
         elif self.verbosity < 3:
@@ -135,10 +171,23 @@ class TextReporter(Reporter):
 
 
 class JsonReporter(Reporter):
-    def __init__(self, *, verbosity: int, pretty: bool = True) -> None:
-        super().__init__(verbosity=verbosity)
+    def __init__(
+        self,
+        *,
+        verbosity: int,
+        shared_diagnostics: bool = False,
+        pretty: bool = True,
+    ) -> None:
+        super().__init__(
+            verbosity=verbosity, shared_diagnostics=shared_diagnostics
+        )
         # default to pretty output, can add a switch to disable this in the future
         self.pretty = pretty
+
+    def _file_id(self, filename: str) -> str:
+        if self.shared_diagnostics:
+            return diagnostics.relative_file_identifier(filename)
+        return filename
 
     def _dump(self, data: t.Any) -> None:
         if self.pretty:
@@ -151,7 +200,9 @@ class JsonReporter(Reporter):
         if self.verbosity > 0:
             report_obj["errors"] = []
         if self.verbosity > 1:
-            report_obj["checked_paths"] = list(result.successes)
+            report_obj["checked_paths"] = [
+                self._file_id(filename) for filename in result.successes
+            ]
         self._dump(report_obj)
 
     def _dump_error_map(
@@ -160,6 +211,32 @@ class JsonReporter(Reporter):
     ) -> t.Iterator[dict[str, t.Any]]:
         for filename, errors in error_map.items():
             for err in errors:
+                if self.shared_diagnostics:
+                    item: dict[str, t.Any] = {
+                        "filename": self._file_id(filename),
+                        "path": err.json_path,
+                        "category": diagnostics.validation_error_category(err),
+                        "has_sub_errors": bool(err.context),
+                    }
+                    if err.context:
+                        # counts and public paths are safe, but messages and
+                        # quoted instance values are withheld
+                        item["num_sub_errors"] = (
+                            len(list(iter_validation_error(err))) - 1
+                        )
+                        if self.verbosity > 1:
+                            item["sub_errors"] = [
+                                {
+                                    "path": suberr.json_path,
+                                    "category": diagnostics.validation_error_category(
+                                        suberr
+                                    ),
+                                }
+                                for suberr in iter_validation_error(err)
+                            ]
+                    yield item
+                    continue
+
                 item = {
                     "filename": filename,
                     "path": err.json_path,
@@ -193,15 +270,23 @@ class JsonReporter(Reporter):
     ) -> t.Iterator[dict[str, str]]:
         for filename, errors in error_map.items():
             for err in errors:
-                yield {
-                    "filename": filename,
-                    "message": str(err),
-                }
+                if self.shared_diagnostics:
+                    yield {
+                        "filename": self._file_id(filename),
+                        "category": diagnostics.parse_error_category(err),
+                    }
+                else:
+                    yield {
+                        "filename": filename,
+                        "message": str(err),
+                    }
 
     def report_errors(self, result: CheckResult) -> None:
         report_obj: dict[str, t.Any] = {"status": "fail"}
         if self.verbosity > 1:
-            report_obj["successes"] = list(result.successes)
+            report_obj["successes"] = [
+                self._file_id(filename) for filename in result.successes
+            ]
         if self.verbosity > 0:
             report_obj["errors"] = list(self._dump_error_map(result.validation_errors))
             report_obj["parse_errors"] = list(

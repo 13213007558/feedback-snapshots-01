@@ -210,6 +210,17 @@ The '--disable-formats' flag supports the following formats:
     default="text",
 )
 @click.option(
+    "--shared-diagnostics",
+    help=(
+        "Sanitize diagnostics for publication in shared CI logs. "
+        "Only relative file identifiers, public field paths, and error "
+        "categories are reported; messages, sample values, and parser "
+        "line/column details are withheld. The exit code is unchanged."
+    ),
+    is_flag=True,
+    default=False,
+)
+@click.option(
     "--color",
     help="Force or disable colorized output. Defaults to autodetection.",
     default="auto",
@@ -251,6 +262,7 @@ def main(
     fill_defaults: bool,
     validator_class: type[jsonschema.protocols.Validator] | None,
     output_format: t.Literal["text", "json"],
+    shared_diagnostics: bool,
     verbose: int,
     quiet: int,
     instancefiles: tuple[t.BinaryIO, ...],
@@ -287,6 +299,7 @@ def main(
     args.verbosity = 1 + verbose - quiet
     args.traceback_mode = traceback_mode
     args.output_format = output_format
+    args.shared_diagnostics = shared_diagnostics
 
     execute(args)
 
@@ -323,7 +336,9 @@ def build_instance_loader(args: ParseResult) -> InstanceLoader:
 
 def build_reporter(args: ParseResult) -> Reporter:
     cls = REPORTER_BY_NAME[args.output_format]
-    return cls(verbosity=args.verbosity)
+    return cls(
+        verbosity=args.verbosity, shared_diagnostics=args.shared_diagnostics
+    )
 
 
 def build_checker(args: ParseResult) -> SchemaChecker:

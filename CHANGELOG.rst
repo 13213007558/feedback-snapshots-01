@@ -10,6 +10,10 @@ Unreleased
 
 .. vendor-insert-here
 
+- Add a ``--shared-diagnostics`` flag which sanitizes both ``TEXT`` and ``JSON``
+  output for shared CI logs. When enabled, reports contain only relative file
+  identifiers, public field paths, and error categories, withholding messages,
+  quoted input values, and parser line/column details. Exit codes are unchanged.
 - Update vendored schemas: mergify, renovate (2026-11-01)
 
 0.39.0

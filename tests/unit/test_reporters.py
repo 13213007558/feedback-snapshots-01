@@ -261,3 +261,114 @@ def test_text_print_parse_error_with_cause(capsys):
               whoopsie during parsing
                 JSONDecodeError: a bad thing happened: line 1 column 2 (char 1)
             """) in captured.out
+
+
+def _nested_anyof_error():
+    validator = Draft7Validator(
+        {
+            "properties": {
+                "foo": {
+                    "anyOf": [
+                        {"type": "string"},
+                        {
+                            "type": "object",
+                            "properties": {"bar": {"type": "array"}},
+                        },
+                    ]
+                }
+            }
+        }
+    )
+    return next(validator.iter_errors({"foo": {"bar": 1}}))
+
+
+def test_text_shared_diagnostics_validation_error(capsys):
+    result = CheckResult()
+    result.record_validation_error("/secret/local/foo.yaml", _nested_anyof_error())
+
+    reporter = TextReporter(verbosity=1, shared_diagnostics=True)
+    reporter.report_result(result)
+    captured = capsys.readouterr()
+
+    # no absolute path, no quoted sample value, no raw message
+    assert "/secret/local/foo.yaml" not in captured.out
+    assert "{" not in captured.out
+    assert "is not of type" not in captured.out
+    # only relative identifier, public json path, and category
+    assert "foo.yaml::$.foo: [anyOf]" in captured.out
+
+
+def test_text_shared_diagnostics_parse_error(capsys):
+    cause = json.JSONDecodeError("a bad thing happened", "{,}", 1)
+    error = ParseError("whoopsie during parsing")
+    error.__cause__ = cause
+
+    result = CheckResult()
+    result.record_parse_error("/secret/local/foo.json", error)
+
+    reporter = TextReporter(verbosity=3, shared_diagnostics=True)
+    reporter.report_result(result)
+    captured = capsys.readouterr()
+
+    # verbosity is ignored for shared parse errors: no message or line detail
+    assert "whoopsie" not in captured.out
+    assert "line 1" not in captured.out
+    assert "foo.json: [JSONDecodeError]" in captured.out
+
+
+def test_json_shared_diagnostics_validation_error(capsys):
+    result = CheckResult()
+    result.record_validation_error("/secret/local/foo.yaml", _nested_anyof_error())
+
+    reporter = JsonReporter(
+        verbosity=2, pretty=False, shared_diagnostics=True
+    )
+    reporter.report_result(result)
+    data = json.loads(capsys.readouterr().out)
+
+    assert data["status"] == "fail"
+    assert len(data["errors"]) == 1
+    item = data["errors"][0]
+    assert item == {
+        "filename": "foo.yaml",
+        "path": "$.foo",
+        "category": "anyOf",
+        "has_sub_errors": True,
+        "num_sub_errors": 1,
+        "sub_errors": [
+            {"path": "$.foo", "category": "type"},
+            {"path": "$.foo.bar", "category": "type"},
+        ],
+    }
+    assert "message" not in item
+
+
+def test_json_shared_diagnostics_parse_error(capsys):
+    cause = json.JSONDecodeError("a bad thing happened", "{,}", 1)
+    error = ParseError("whoopsie during parsing")
+    error.__cause__ = cause
+
+    result = CheckResult()
+    result.record_parse_error("/secret/local/foo.json", error)
+
+    reporter = JsonReporter(
+        verbosity=2, pretty=False, shared_diagnostics=True
+    )
+    reporter.report_result(result)
+    data = json.loads(capsys.readouterr().out)
+
+    assert data["parse_errors"] == [
+        {"filename": "foo.json", "category": "JSONDecodeError"}
+    ]
+
+
+def test_json_local_diagnostics_unchanged(capsys):
+    result = CheckResult()
+    result.record_validation_error("foo.json", _nested_anyof_error())
+
+    reporter = JsonReporter(verbosity=1, pretty=False)
+    reporter.report_result(result)
+    item = json.loads(capsys.readouterr().out)["errors"][0]
+    assert item["filename"] == "foo.json"
+    assert "message" in item
+    assert "category" not in item
