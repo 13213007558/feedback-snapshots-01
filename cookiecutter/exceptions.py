@@ -178,3 +178,37 @@ class InvalidZipRepository(CookiecutterException):
     Raised when the specified cookiecutter repository isn't a valid
     Zip archive.
     """
+
+
+class OutputPathCollisionException(CookiecutterException):
+    """
+    Exception for two template items rendering to the same output path.
+
+    Generation is refused rather than letting one source silently overwrite
+    another.
+    """
+
+    def __init__(self, path: str, existing_source: str, incoming_source: str) -> None:
+        """Record the colliding output path and both template sources."""
+        self.path = path
+        self.existing_source = existing_source
+        self.incoming_source = incoming_source
+        msg = (
+            f"Output path collision at '{path}': "
+            f"'{existing_source}' and '{incoming_source}' both render to it"
+        )
+        super().__init__(msg)
+
+
+class UnsafeOutputPathException(CookiecutterException):
+    """
+    Exception for a rendered output path that escapes the project directory.
+    """
+
+
+class IncompleteOutputException(CookiecutterException):
+    """
+    Exception for a staged project that does not match its manifest.
+
+    Raised before an incomplete or inconsistent tree is published.
+    """

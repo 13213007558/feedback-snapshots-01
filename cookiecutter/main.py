@@ -41,6 +41,7 @@ def cookiecutter(
     skip_if_file_exists: bool = False,
     accept_hooks: bool = True,
     keep_project_on_failure: bool = False,
+    manifest_path: str | None = None,
 ) -> str:
     """
     Run Cookiecutter just as if using it from the command line.
@@ -67,7 +68,10 @@ def cookiecutter(
         if they already exist.
     :param accept_hooks: Accept pre and post hooks if set to `True`.
     :param keep_project_on_failure: If `True` keep generated project directory even when
-        generation fails
+        generation fails. A failed rerun keeps its partial tree beside an
+        existing project as ``<project>.failed``.
+    :param manifest_path: Additional path where the release manifest is written.
+        Every published project contains its own manifest.
     """
     if replay and ((no_input is not False) or (extra_context is not None)):
         err_msg = (
@@ -158,6 +162,7 @@ def cookiecutter(
                 skip_if_file_exists=skip_if_file_exists,
                 accept_hooks=accept_hooks,
                 keep_project_on_failure=keep_project_on_failure,
+                manifest_path=manifest_path,
             )
         if context_for_prompting['cookiecutter']:
             context['cookiecutter'].update(
@@ -181,22 +186,32 @@ def cookiecutter(
     dump(config_dict['replay_dir'], template_name, context)
 
     # Create project from local context and project template.
-    with import_patch:
-        result = generate_files(
-            repo_dir=repo_dir,
-            context=context,
-            overwrite_if_exists=overwrite_if_exists,
-            skip_if_file_exists=skip_if_file_exists,
-            output_dir=output_dir,
-            accept_hooks=accept_hooks,
-            keep_project_on_failure=keep_project_on_failure,
-        )
-
-    # Cleanup (if required)
-    if cleanup:
-        rmtree(repo_dir)
-    if cleanup_base_repo_dir:
-        rmtree(base_repo_dir)
+    try:
+        with import_patch:
+            result = generate_files(
+                repo_dir=repo_dir,
+                context=context,
+                overwrite_if_exists=overwrite_if_exists,
+                skip_if_file_exists=skip_if_file_exists,
+                output_dir=output_dir,
+                accept_hooks=accept_hooks,
+                keep_project_on_failure=keep_project_on_failure,
+                manifest_path=manifest_path,
+            )
+    finally:
+        # Cleanup (if required)
+        if cleanup:
+            try:
+                rmtree(repo_dir)
+            except OSError:
+                logger.exception('Unable to clean up template directory %s', repo_dir)
+        if cleanup_base_repo_dir:
+            try:
+                rmtree(base_repo_dir)
+            except OSError:
+                logger.exception(
+                    'Unable to clean up template directory %s', base_repo_dir
+                )
     return result
 
 

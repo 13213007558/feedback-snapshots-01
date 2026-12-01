@@ -25,13 +25,17 @@ from cookiecutter.exceptions import (
     FailedHookException,
     InvalidModeException,
     InvalidZipRepository,
+    IncompleteOutputException,
     OutputDirExistsException,
+    OutputPathCollisionException,
     RepositoryCloneFailed,
     RepositoryNotFound,
     UndefinedVariableInTemplate,
     UnknownExtension,
+    UnsafeOutputPathException,
 )
 from cookiecutter.log import configure_logger
+from cookiecutter.manifest import MANIFEST_INTERNAL_NAME, render_report
 from cookiecutter.main import cookiecutter
 
 
@@ -168,7 +172,19 @@ def list_installed_templates(
     is_flag=True,
     help='Do not delete project folder on failure',
 )
-def main(
+@click.option(
+    '--manifest-path',
+    type=click.Path(),
+    default=None,
+    help='Also write the release manifest to this path. '
+    'Every published project includes its own manifest.',
+)
+@click.option(
+    '--manifest-report',
+    is_flag=True,
+    help='Print the release manifest inventory after generation.',
+)
+def main(  # noqa: PLR0913
     template: str,
     extra_context: dict[str, Any],
     no_input: bool,
@@ -186,6 +202,8 @@ def main(
     replay_file: str | None,
     list_installed: bool,
     keep_project_on_failure: bool,
+    manifest_path: str | None,
+    manifest_report: bool,
 ) -> None:
     """Create a project from a Cookiecutter project template (TEMPLATE).
 
@@ -216,7 +234,7 @@ def main(
         replay = replay_file
 
     try:
-        cookiecutter(
+        project_dir = cookiecutter(
             template,
             checkout,
             no_input,
@@ -231,7 +249,13 @@ def main(
             skip_if_file_exists=skip_if_file_exists,
             accept_hooks=_accept_hooks,
             keep_project_on_failure=keep_project_on_failure,
+            manifest_path=manifest_path,
         )
+        if manifest_report:
+            report_path = manifest_path or os.path.join(
+                project_dir, MANIFEST_INTERNAL_NAME
+            )
+            click.echo(render_report(report_path))
     except (
         ContextDecodingException,
         OutputDirExistsException,
@@ -242,6 +266,9 @@ def main(
         InvalidZipRepository,
         RepositoryNotFound,
         RepositoryCloneFailed,
+        OutputPathCollisionException,
+        IncompleteOutputException,
+        UnsafeOutputPathException,
     ) as e:
         click.echo(e)
         sys.exit(1)
