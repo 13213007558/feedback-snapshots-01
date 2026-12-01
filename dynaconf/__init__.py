@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dynaconf.base import EnvScopeError
 from dynaconf.base import LazySettings
 from dynaconf.constants import DEFAULT_SETTINGS_FILES
 from dynaconf.contrib import DjangoDynaconf
@@ -32,6 +33,7 @@ Dynaconf = LazySettings  # noqa
 __all__ = [
     "DataDict",
     "Dynaconf",
+    "EnvScopeError",
     "LazySettings",
     "Validator",
     "FlaskDynaconf",

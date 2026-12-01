@@ -636,6 +636,52 @@ with settings.using_env('other'):
 assert settings.MESSAGE == 'This is in dev'
 ```
 
+#### Nested scopes and the approved range
+
+`using_env` is a stack scope, so it can be nested. Leaving an inner block
+restores the outer selection (even when the block raises), and leaving the
+outermost block restores the configured `ENV_FOR_DYNACONF` default:
+
+```python
+with settings.using_env('alpha'):
+    assert settings.current_env == 'ALPHA'
+    with settings.using_env('beta'):
+        assert settings.current_env == 'BETA'
+    # exception inside the inner block is fine too:
+    # the outer ALPHA selection is restored on exit
+    assert settings.current_env == 'ALPHA'
+
+assert settings.current_env == 'DEVELOPMENT'  # original default
+```
+
+The optional `scope` argument declares the approved range of environments
+this switching entry may select. It accepts a single env name or an iterable
+of env names; the selected `env` and every nested switch inside the block
+must stay within the effective range. A nested `scope` narrows the outer
+range (intersection). A request outside the range raises
+`dynaconf.EnvScopeError` (a `PermissionError` and `ValueError`) before the
+active selection is changed:
+
+```python
+from dynaconf import Dynaconf, EnvScopeError
+
+settings = Dynaconf(settings_files=['envs.json'], env='development')
+
+with settings.using_env('alpha', scope=['alpha', 'beta']):
+    with settings.using_env('beta'):  # allowed by the outer scope
+        ...
+    try:
+        with settings.using_env('gamma'):  # outside the approved range
+            ...
+    except EnvScopeError:
+        pass
+    assert settings.current_env == 'ALPHA'  # outer selection preserved
+
+assert settings.current_env == 'DEVELOPMENT'  # original default preserved
+```
+
+The `allowed_envs` keyword is an alias for `scope`.
+
 ## Populating objects
 
 > **New in 2.0.0**

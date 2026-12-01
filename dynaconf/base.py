@@ -58,6 +58,86 @@ from dynaconf.validator import ValidationError
 from dynaconf.validator import ValidatorList
 
 
+class EnvScopeError(PermissionError, ValueError):
+    """Raised when an environment switch leaves the approved scope.
+
+    The optional ``scope`` of :meth:`Settings.using_env` declares the
+    range of environments a switch is allowed to select. A request that
+    targets an environment outside that range raises this error before
+    the active selection is changed.
+
+    It is a subclass of both :class:`PermissionError` (the access is not
+    granted) and :class:`ValueError` (the requested selection is not
+    valid for the declared range), so callers can catch either family.
+    """
+
+
+def normalize_env_name(env: Any) -> str:
+    """Validate a single environment name and return its upper form."""
+    if not isinstance(env, str) or not env.strip() or " " in env:
+        raise ValueError("env should be a string without spaces")
+    return env.strip().upper()
+
+
+def normalize_env_scope(scope: Any) -> Optional[frozenset[str]]:
+    """Normalize the optional approved range passed to ``using_env``.
+
+    ``scope`` is either a single environment name or an iterable of
+    environment names. Returns ``None`` when no range was declared,
+    meaning the switch is unrestricted by a scope.
+    """
+    if scope is None:
+        return None
+    if isinstance(scope, str):
+        candidates: list[Any] = [scope]
+    else:
+        try:
+            candidates = list(scope)
+        except TypeError as exc:  # pragma: no cover - defensive
+            raise TypeError(
+                "scope must be an environment name or an iterable "
+                "of environment names"
+            ) from exc
+
+    normalized: list[str] = []
+    for candidate in candidates:
+        name = normalize_env_name(candidate)
+        if name not in normalized:
+            normalized.append(name)
+    if not normalized:
+        raise ValueError("scope must contain at least one environment name")
+    return frozenset(normalized)
+
+
+def narrow_env_scope(
+    outer_scope: Optional[frozenset[str]],
+    declared_scope: Optional[frozenset[str]],
+) -> Optional[frozenset[str]]:
+    """Resolve the effective range of a nested switch layer.
+
+    An inner scope converges with the outer range through intersection
+    (nested use can only narrow the granted range); a layer that does not
+    declare its own scope inherits the outer range.
+    """
+    if outer_scope is None:
+        return declared_scope
+    if declared_scope is None:
+        return outer_scope
+    return outer_scope & declared_scope
+
+
+def ensure_env_in_scope(
+    env: str, effective_scope: Optional[frozenset[str]]
+) -> None:
+    """Raise :class:`EnvScopeError` when ``env`` is outside the range."""
+    if effective_scope is not None and env not in effective_scope:
+        allowed = ", ".join(sorted(effective_scope))
+        raise EnvScopeError(
+            f"Environment '{env}' is outside the approved scope "
+            f"[{allowed}]; the switching entry only allows: {allowed}"
+        )
+
+
 class LazySettings(LazyObject):
     """Loads settings lazily from multiple sources:
 
@@ -169,6 +249,8 @@ class DynaconfConfig:
     # getting them out of this config, later
     defaults: Optional[dict] = None
     loaded_envs: list[str] = field(default_factory=list)
+    # Stack of effective approved ranges for nested using_env scopes.
+    env_scope_stack: list[frozenset[str]] = field(default_factory=list)
     loaded_hooks: dict[str, dict] = field(
         default_factory=lambda: defaultdict(dict)
     )
@@ -191,6 +273,7 @@ class DynaconfConfig:
         exclude = [
             "defaults",
             "loaded_envs",
+            "env_scope_stack",
             "loaded_hooks",
             "loaded_py_modules",
             "loaded_files",
@@ -822,7 +905,15 @@ class Settings:
 
     @contextmanager
     @invalidates_cache
-    def using_env(self, env, clean=True, silent=True, filename=None):
+    def using_env(
+        self,
+        env,
+        clean=True,
+        silent=True,
+        filename=None,
+        scope=None,
+        allowed_envs=None,
+    ):
         """
         This context manager allows the contextual use of a different env
         Example of settings.toml::
@@ -841,22 +932,79 @@ class Settings:
             ...    print settings.MESSAGE
             'this is in other env'
 
+        The context is a proper stack scope: nested ``using_env`` blocks
+        restore the outer selection when they exit (even if the block
+        raised), and the outermost block restores the configured default
+        environment.
+
+        An optional ``scope`` declares the approved range of environments
+        this switching entry may select, e.g.
+        ``using_env("ALPHA", scope=["ALPHA", "BETA"])``. The selected
+        ``env`` and every nested switch inside the block must stay within
+        the effective range; a nested scope narrows the outer range
+        (intersection). A request outside the range raises
+        :class:`EnvScopeError` before the active selection changes.
+
         :param env: Upper case name of env without any _
         :param clean: If preloaded vars should be cleaned
         :param silent: Silence errors
         :param filename: Custom filename to load (optional)
+        :param scope: Optional approved range, a env name string or an
+            iterable of env names allowed by this switch
+        :param allowed_envs: Alias for ``scope``
         :return: context
         """
+        target_env = normalize_env_name(env)
+        declared_scope = normalize_env_scope(
+            scope if scope is not None else allowed_envs
+        )
+
+        config = self.__core__.config
+        outer_scope = (
+            config.env_scope_stack[-1] if config.env_scope_stack else None
+        )
+        effective_scope = narrow_env_scope(outer_scope, declared_scope)
+        ensure_env_in_scope(target_env, effective_scope)
+
+        # Snapshot the selection state so exiting restores the outer
+        # choice (when nested) or the original configured default (at
+        # the top level), including when the block raises an exception.
+        saved_env_stack = list(config.loaded_envs)
+        saved_scope_depth = len(config.env_scope_stack)
+
+        config.loaded_envs.append(target_env)
+        if effective_scope is not None:
+            config.env_scope_stack.append(effective_scope)
+
         try:
-            self.setenv(env, clean=clean, silent=silent, filename=filename)
+            self._load_env_selection(
+                target_env, clean=clean, silent=silent, filename=filename
+            )
             yield
         finally:
-            if env.lower() != self.ENV_FOR_DYNACONF.lower():
-                del self.loaded_envs[-1]
-            self.setenv(self.current_env, clean=clean, filename=filename)
+            del config.env_scope_stack[saved_scope_depth:]
+            config.loaded_envs[:] = saved_env_stack
+            restored_env = self.current_env
+            # Recovery is always silent so a reload problem cannot mask
+            # the exception that triggered the cleanup.
+            self._load_env_selection(
+                restored_env, clean=clean, silent=True, filename=filename
+            )
 
     # compat
     using_namespace = using_env
+
+    @invalidates_cache
+    def _load_env_selection(self, env, clean=True, silent=True, filename=None):
+        """Clean the store and load the data for the given env.
+
+        Single loading path shared by the imperative :meth:`setenv` and
+        the stack-scoped :meth:`using_env`, so direct reads and nested
+        reads resolve the same fields for the selected environment.
+        """
+        if clean:
+            self.clean(env=env)
+        self.execute_loaders(env=env, silent=silent, filename=filename)
 
     @contextmanager
     @invalidates_cache
@@ -967,9 +1115,9 @@ class Settings:
         else:
             self.loaded_envs = []
 
-        if clean:
-            self.clean(env=env)
-        self.execute_loaders(env=env, silent=silent, filename=filename)
+        self._load_env_selection(
+            env, clean=clean, silent=silent, filename=filename
+        )
 
     # compat
     namespace = setenv
