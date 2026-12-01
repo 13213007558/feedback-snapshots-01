@@ -368,3 +368,31 @@ class KeyValueLimitMarkerTTLNotSupportedError(Error):
 
     def __str__(self):
         return "nats: limit marker TTLs not supported by server"
+
+
+class KeyWatchPermissionError(KeyValueError):
+    """
+    Raised when a KeyValue watch scope is outside the caller's permission.
+    """
+
+    def __init__(self, pattern: Optional[str] = None, prefix: Optional[str] = None) -> None:
+        self.pattern = pattern
+        self.prefix = prefix
+        description = "watch scope is not permitted"
+        if prefix:
+            description += f" for prefix {prefix!r}"
+        if pattern:
+            description += f" (requested {pattern!r})"
+        super().__init__(description=description)
+
+    def __str__(self) -> str:
+        return f"nats: {self.description}"
+
+
+class KeyWatchPermissionRevokedError(KeyWatchPermissionError):
+    """
+    Raised when a permission has been revoked and can no longer start watches.
+    """
+
+    def __str__(self) -> str:
+        return "nats: watch permission has been revoked"

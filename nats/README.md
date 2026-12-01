@@ -164,6 +164,32 @@ if __name__ == '__main__':
     asyncio.run(main())
 ```
 
+### Key-Value watches with a prefix permission
+
+`KeyValue.watch` and `watchall` accept an optional `permission` (or the
+`allowed_prefix` shorthand) that limits a watcher to one key namespace. The
+limit applies to the initial snapshot and to later live updates, and the
+underlying JetStream subscription is filtered to the approved prefix:
+
+```python
+from nats.js.kv import KeyWatchPermission
+
+kv = await js.key_value("CONFIG")
+team_permission = KeyWatchPermission("config.team")
+
+# Watches only config.team.* and its descendants.
+watcher = await kv.watch(">", permission=team_permission)
+```
+
+Revoking the permission closes only the watchers created with it; other
+watchers, including unrestricted ones, keep running:
+
+```python
+await team_permission.revoke()
+```
+
+Watching without a permission keeps the previous unrestricted behaviour.
+
 ## TLS
 
 TLS connections can be configured with an [ssl context](https://docs.python.org/3/library/ssl.html#context-creation)

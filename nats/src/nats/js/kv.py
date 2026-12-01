@@ -38,12 +38,161 @@ KV_MARKER_REASON = "Nats-Marker-Reason"
 logger = logging.getLogger(__name__)
 
 VALID_KEY_RE = re.compile(r"^[-/_=\.a-zA-Z0-9]+$")
+VALID_SEARCH_KEY_RE = re.compile(r"^[-/_=\.a-zA-Z0-9*]*[>]?$")
 
 
 def _is_key_valid(key: str) -> bool:
     if len(key) == 0 or key[0] == "." or key[-1] == ".":
         return False
     return bool(VALID_KEY_RE.match(key))
+
+
+def _is_search_key_valid(key: str) -> bool:
+    if len(key) == 0 or key[0] == "." or key[-1] == ".":
+        return False
+    return bool(VALID_SEARCH_KEY_RE.match(key))
+
+
+def _watch_pattern_covered_by_prefix(pattern: str, prefix: str) -> bool:
+    """Whether every key matched by ``pattern`` is inside the permitted prefix."""
+    if pattern == ">":
+        # The actual subscription is narrowed to the prefix below.
+        return True
+    if not _is_search_key_valid(pattern):
+        return False
+
+    prefix_tokens = prefix.split(".")
+    pattern_tokens = pattern.split(".")
+
+    # A pattern can only be inside a literal prefix when its leading tokens are
+    # exactly that literal prefix. A wildcard among those leading tokens could
+    # match keys outside the approved namespace, so it is rejected rather than
+    # narrowed. Wildcards after the prefix only expand below it.
+    if len(pattern_tokens) < len(prefix_tokens):
+        return False
+    for index, token in enumerate(prefix_tokens):
+        if pattern_tokens[index] != token:
+            return False
+    return True
+
+
+class KeyWatchPermission:
+    """An optional prefix-scoped permission for a KeyValue watcher.
+
+    A permission is limited to keys at or below ``prefix``. Watchers created with
+    it subscribe only to that namespace, so both the initial snapshot and live
+    updates stay inside the approved scope. Calling :meth:`revoke` closes the
+    watchers that were created with this permission and leaves other watchers
+    untouched.
+    """
+
+    def __init__(self, prefix: str, *, description: Optional[str] = None) -> None:
+        if not isinstance(prefix, str):
+            raise TypeError("nats: watch permission prefix must be a string")
+        normalized = prefix[:-1] if prefix.endswith(".") else prefix
+        if not normalized or not _is_key_valid(normalized):
+            raise ValueError(f"nats: invalid watch permission prefix {prefix!r}")
+
+        self._prefix = normalized
+        self._description = description
+        self._revoked = False
+        # A watcher is only known to this permission once its real subscription
+        # exists, so an empty scan cannot leave a stale registration behind.
+        self._watchers: set[KeyValue.KeyWatcher] = set()
+
+    @property
+    def prefix(self) -> str:
+        """The key namespace this permission allows."""
+        return self._prefix
+
+    @property
+    def description(self) -> Optional[str]:
+        """An optional human-readable description."""
+        return self._description
+
+    @property
+    def revoked(self) -> bool:
+        """Whether this permission has been revoked."""
+        return self._revoked
+
+    def permits(self, key: str) -> bool:
+        """Whether ``key`` is at or below the permitted prefix."""
+        return key == self._prefix or key.startswith(f"{self._prefix}.")
+
+    def revoke(self) -> "_WatchPermissionRevocation":
+        """Revoke this permission and close only watchers created with it.
+
+        The returned object can be awaited to wait for the underlying
+        subscriptions to unsubscribe::
+
+            await permission.revoke()
+        """
+        tasks: list[asyncio.Task] = []
+        if not self._revoked:
+            self._revoked = True
+            for watcher in tuple(self._watchers):
+                task = watcher._close_for_permission()
+                if task is not None:
+                    tasks.append(task)
+            self._watchers.clear()
+        return _WatchPermissionRevocation(tasks)
+
+    async def arevoke(self) -> None:
+        """Revoke the permission and wait for its subscriptions to stop."""
+        await self.revoke()
+
+    def _register(self, watcher: "KeyValue.KeyWatcher") -> None:
+        if self._revoked:
+            raise nats.js.errors.KeyWatchPermissionRevokedError(prefix=self._prefix)
+        self._watchers.add(watcher)
+
+    def _discard(self, watcher: "KeyValue.KeyWatcher") -> None:
+        self._watchers.discard(watcher)
+
+    def __repr__(self) -> str:
+        state = "revoked" if self._revoked else "active"
+        return f"<KeyWatchPermission prefix={self._prefix!r} {state}>"
+
+
+# Compatibility aliases for callers that use a shorter or KV-prefixed name.
+KVWatchPermission = KeyWatchPermission
+WatchPermission = KeyWatchPermission
+
+
+def _coerce_watch_permission(
+    permission: Optional["KeyWatchPermission | str"],
+    allowed_prefix: Optional[str],
+) -> Optional[KeyWatchPermission]:
+    """Normalize the optional permission arguments accepted by watch()."""
+    if permission is not None and allowed_prefix is not None:
+        raise ValueError("nats: pass either permission or allowed_prefix, not both")
+    if allowed_prefix is not None:
+        return KeyWatchPermission(allowed_prefix)
+    if isinstance(permission, str):
+        return KeyWatchPermission(permission)
+    return permission
+
+
+class _WatchPermissionRevocation:
+    """Awaitable returned by :meth:`KeyWatchPermission.revoke`."""
+
+    def __init__(self, tasks: list[asyncio.Task]) -> None:
+        self._tasks = tuple(task for task in tasks if task is not None)
+
+    def __await__(self):
+        async def wait() -> None:
+            if not self._tasks:
+                return
+            # Only wait for tasks belonging to this running loop. A permission
+            # may be revoked from another thread's loop; those tasks are already
+            # closing their subscriptions and cannot be awaited here.
+            current = asyncio.get_running_loop()
+            await asyncio.gather(
+                *[task for task in self._tasks if task.get_loop() is current],
+                return_exceptions=True,
+            )
+
+        return wait().__await__()
 
 
 class StopIterSentinel:
@@ -394,11 +543,15 @@ class KeyValue:
     class KeyWatcher:
         STOP_ITER = StopIterSentinel()
 
-        def __init__(self, js):
+        def __init__(self, js, permission: Optional["KeyWatchPermission"] = None):
             self._js = js
             self._updates: asyncio.Queue[KeyValue.Entry | None | StopIterSentinel] = asyncio.Queue(maxsize=256)
             self._sub = None
             self._pending: Optional[int] = None
+            self._permission = permission
+            self._stopped = False
+            self._closing = False
+            self._revocation: Optional[asyncio.Task] = None
 
             # init done means that the nil marker has been sent,
             # once this is sent it won't be sent anymore.
@@ -408,7 +561,42 @@ class KeyValue:
             """
             stop will stop this watcher.
             """
-            await self._sub.unsubscribe()
+            if self._stopped:
+                return
+            self._closing = True
+            await self._finish()
+
+        def _close_for_permission(self) -> Optional[asyncio.Task]:
+            """Close this watcher because its permission was revoked."""
+            if self._closing or self._sub is None:
+                return None
+
+            # Set this synchronously so a delivery that is already queued in
+            # the event loop cannot observe the watcher as still active.
+            self._closing = True
+            if self._revocation is None:
+                self._revocation = asyncio.create_task(self._finish(discard_pending=True))
+            return self._revocation
+
+        async def _finish(self, *, discard_pending: bool = False):
+            if self._stopped:
+                return
+            self._stopped = True
+            if self._permission is not None:
+                self._permission._discard(self)
+            if self._sub is not None:
+                try:
+                    await self._sub.unsubscribe()
+                except Exception:
+                    # The connection may already be gone; the local iterator
+                    # still has to end.
+                    pass
+            if discard_pending:
+                while True:
+                    try:
+                        self._updates.get_nowait()
+                    except asyncio.QueueEmpty:
+                        break
             while True:
                 try:
                     self._updates.put_nowait(KeyValue.KeyWatcher.STOP_ITER)
@@ -514,20 +702,59 @@ class KeyValue:
         ignore_deletes=False,
         meta_only=False,
         inactive_threshold=None,
+        permission: Optional["KeyWatchPermission | str"] = None,
+        allowed_prefix: Optional[str] = None,
     ) -> KeyWatcher:
         """
         watch will fire a callback when a key that matches the keys
         pattern is updated.
         The first update after starting the watch is None in case
         there are no pending updates.
+
+        :param keys: Key pattern to watch, such as ``">"`` or ``"app.*"``.
+        :param permission: Optional :class:`KeyWatchPermission` limiting the
+            watched keys. Both the initial snapshot and subsequent live updates
+            stay inside the permitted prefix. A plain prefix string is also
+            accepted for convenience. If omitted, the watch keeps the existing
+            unrestricted behaviour.
+        :param allowed_prefix: Shorthand for ``permission=KeyWatchPermission(...)``.
         """
-        subject = f"{self._pre}{keys}"
-        watcher = KeyValue.KeyWatcher(self)
+        permission = _coerce_watch_permission(permission, allowed_prefix)
+        if permission is not None and permission.revoked:
+            raise nats.js.errors.KeyWatchPermissionRevokedError(prefix=permission.prefix)
+
+        if permission is not None:
+            if not _watch_pattern_covered_by_prefix(keys, permission.prefix):
+                raise nats.js.errors.KeyWatchPermissionError(pattern=keys, prefix=permission.prefix)
+            if keys == ">":
+                # Narrow the real subscription itself, not only the callback.
+                subject = f"{self._pre}{permission.prefix}.>"
+            else:
+                subject = f"{self._pre}{keys}"
+        else:
+            subject = f"{self._pre}{keys}"
+
+        watcher = KeyValue.KeyWatcher(self, permission=permission)
         init_setup: asyncio.Future[bool] = asyncio.Future()
 
         async def watch_updates(msg):
             if not init_setup.done():
                 await asyncio.wait_for(init_setup, timeout=self._js._timeout)
+
+            if watcher._closing:
+                return
+
+            key = msg.subject[len(self._pre) :]
+
+            # The subscription filter is already narrowed, but the callback
+            # check keeps a fake or permissive consumer from widening the
+            # approved scope when it ignores its filter.
+            if permission is not None and not permission.permits(key):
+                meta = msg.metadata
+                if meta.num_pending == 0 and not watcher._init_done:
+                    await watcher._updates.put(None)
+                    watcher._init_done = True
+                return
 
             meta = msg.metadata
             op = None
@@ -559,7 +786,7 @@ class KeyValue:
 
             entry = KeyValue.Entry(
                 bucket=self._name,
-                key=msg.subject[len(self._pre) :],
+                key=key,
                 value=msg.data,
                 revision=meta.sequence.stream,
                 delta=meta.num_pending,
@@ -598,6 +825,9 @@ class KeyValue:
         try:
             cinfo = await watcher._sub.consumer_info()
             watcher._pending = cinfo.num_pending
+
+            if permission is not None:
+                permission._register(watcher)
 
             # If no delivered and/or pending messages, then signal
             # that this is the start.

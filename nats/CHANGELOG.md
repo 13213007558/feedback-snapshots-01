@@ -5,6 +5,12 @@ All notable changes to `nats-py` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- Optional prefix-scoped permission for KeyValue watches. `KeyValue.watch` and `watchall` accept `permission` (a `KeyWatchPermission` or prefix string) or `allowed_prefix`; the approved namespace governs both the initial snapshot and later updates, and `revoke()` closes only watchers created with that permission.
+
 ## [2.17.0] - 2026-11-17
 
 ### Added
