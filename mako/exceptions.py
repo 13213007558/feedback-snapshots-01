@@ -29,7 +29,7 @@ def _format_filepos(lineno, pos, filename):
 
 
 class CompileException(MakoException):
-    def __init__(self, message, source, lineno, pos, filename):
+    def __init__(self, message, source, lineno, pos, filename, uri=None):
         MakoException.__init__(
             self, message + _format_filepos(lineno, pos, filename)
         )
@@ -37,10 +37,13 @@ class CompileException(MakoException):
         self.pos = pos
         self.filename = filename
         self.source = source
+        # Stable template identifier (the lookup URI when available), as
+        # opposed to the filesystem path in ``filename``.
+        self.uri = uri
 
 
 class SyntaxException(MakoException):
-    def __init__(self, message, source, lineno, pos, filename):
+    def __init__(self, message, source, lineno, pos, filename, uri=None):
         MakoException.__init__(
             self, message + _format_filepos(lineno, pos, filename)
         )
@@ -48,6 +51,7 @@ class SyntaxException(MakoException):
         self.pos = pos
         self.filename = filename
         self.source = source
+        self.uri = uri
 
 
 class UnsupportedError(MakoException):
@@ -66,6 +70,115 @@ class TopLevelLookupException(TemplateLookupException):
     pass
 
 
+class TemplateLocation:
+    """Verified attribution of a single stack frame to the exact version
+    of a template that was compiled into the module executing the frame.
+
+    Every field is derived from the :class:`~mako.template.ModuleInfo`
+    pinned to the executing generated module, so a later replacement of a
+    same-named template file (or a recompilation that reuses the same
+    module/registry key) cannot change the template id, line number or
+    source line reported for an already-running compiled result.
+
+    Attributes:
+
+        template_id: the public template identifier (the lookup URI when
+            known, otherwise the template filename).
+        template_uri: the URI recorded for the compiled template.
+        template_filename: the filesystem path of the template source
+            captured at compile time, if any.
+        lineno: the line number within the template source version that
+            was actually compiled.
+        source_line: the text of that template line.
+        function: the generated module function the frame was executing.
+        module_filename: the generated module filename (or module id)
+            appearing in the Python traceback.
+        module_lineno: the line number within the generated module.
+        source_digest: sha256 hex digest of the pinned template source.
+        source_mtime: filesystem mtime of the template file when this
+            version was compiled/loaded.
+        compiled_time: the generated module's ``_modified_time`` (the
+            compilation timestamp).
+
+    """
+
+    __slots__ = (
+        "template_id",
+        "template_uri",
+        "template_filename",
+        "lineno",
+        "source_line",
+        "function",
+        "module_filename",
+        "module_lineno",
+        "source_digest",
+        "source_mtime",
+        "compiled_time",
+    )
+
+    def __init__(
+        self,
+        *,
+        template_id,
+        lineno,
+        source_line=None,
+        function=None,
+        template_uri=None,
+        template_filename=None,
+        module_filename=None,
+        module_lineno=None,
+        source_digest=None,
+        source_mtime=None,
+        compiled_time=None,
+    ):
+        self.template_id = template_id
+        self.template_uri = template_uri
+        self.template_filename = template_filename
+        self.lineno = lineno
+        self.source_line = source_line
+        self.function = function
+        self.module_filename = module_filename
+        self.module_lineno = module_lineno
+        self.source_digest = source_digest
+        self.source_mtime = source_mtime
+        self.compiled_time = compiled_time
+
+    @property
+    def identifier(self):
+        """The most public stable identifier available for the template."""
+
+        return self.template_id or self.template_uri or self.template_filename
+
+    def format(self, *, with_source=True):
+        """Return a one-line, human-reviewable location description."""
+
+        location = "%s line %d" % (self.identifier, self.lineno)
+        if with_source and self.source_line:
+            location = "%s: %s" % (location, self.source_line.strip())
+        return location
+
+    def as_dict(self):
+        """Return the location as a plain, JSON-serializable dictionary."""
+
+        return {name: getattr(self, name) for name in self.__slots__}
+
+    def __repr__(self):
+        return "TemplateLocation(%s)" % self.format(with_source=False)
+
+
+def _template_source_line(source, lineno):
+    """Return ``lineno`` (1-based) of ``source`` as text, or ``None``."""
+
+    if not source or not lineno:
+        return None
+    if isinstance(source, bytes):
+        source = source.decode("utf-8", "replace")
+    lines = source.split("\n")
+    if 1 <= lineno <= len(lines):
+        return lines[lineno - 1]
+    return None
+
+
 class RichTraceback:
     """Pull the current exception from the ``sys`` traceback and extracts
     Mako-specific template information.
@@ -76,6 +189,15 @@ class RichTraceback:
 
     def __init__(self, error=None, traceback=None):
         self.source, self.lineno = "", 0
+
+        # Structured, version-pinned source locations for the mapped frames.
+        # ``_locations_by_index`` parallels ``self.records``; entries for
+        # plain Python frames are ``None``.
+        self._locations_by_index = []
+        self.locations = []
+        self.primary_location = None
+        self.template_id = None
+        self.template_filename = None
 
         if error is None or traceback is None:
             t, value, tback = sys.exc_info()
@@ -93,12 +215,33 @@ class RichTraceback:
             self.source = self.error.source
             self.lineno = self.error.lineno
             self._has_source = True
+            self.template_filename = self.error.filename
+            self.template_id = (
+                getattr(self.error, "uri", None) or self.error.filename
+            )
+            self.primary_location = TemplateLocation(
+                template_id=self.template_id,
+                template_uri=getattr(self.error, "uri", None),
+                template_filename=self.error.filename,
+                lineno=self.error.lineno,
+                source_line=_template_source_line(
+                    self.error.source, self.error.lineno
+                ),
+            )
+            if self.primary_location is not None:
+                self.locations = [self.primary_location]
 
         self._init_message()
 
     @property
     def errorname(self):
         return compat.exception_name(self.error)
+
+    @property
+    def reverse_locations(self):
+        """Same structured locations as :attr:`locations`, deepest first."""
+
+        return list(reversed(self.locations))
 
     def _init_message(self):
         """Find a unicode representation of self.error"""
@@ -140,47 +283,87 @@ class RichTraceback:
 
         return list(self._get_reformatted_records(self.reverse_records))
 
-    def _init(self, trcback):
-        """format a traceback from sys.exc_info() into 7-item tuples,
-        containing the regular four traceback tuple items, plus the original
-        template filename, the line number adjusted relative to the template
-        source, and code line from that line number of the template."""
+    def _resolve_module_info(self, frame, filename):
+        """Return the :class:`~mako.template.ModuleInfo pinned to the module
+        executing ``frame``.
+
+        The marker stamped into a generated module's globals points at the
+        exact ``ModuleInfo`` created for that compiled version.  A frame
+        from an already-running old compilation is therefore resolved
+        against the old source snapshot and line map even when a later
+        compilation of the same-named template reused the same module name
+        or generated-file path in the process-wide registry.
+
+        """
 
         import mako.template
 
-        mods = {}
+        globals_ = getattr(frame, "f_globals", None) or {}
+        marker = globals_.get(mako.template.MODULE_INFO_MARKER)
+        if isinstance(marker, mako.template.ModuleInfo):
+            return marker
+
+        # Backwards-compatible fallback for modules that were not stamped
+        # by this version (for example an externally supplied ModuleTemplate).
+        name = globals_.get("__name__")
+        for key in (filename, name):
+            if not key:
+                continue
+            try:
+                return mako.template._get_module_info(key)
+            except KeyError:
+                continue
+        return None
+
+    def _init(self, trcback):
+        """format a traceback from sys.exc_info() into 8-item tuples,
+        containing the regular four traceback tuple items, plus the original
+        template filename, the line number adjusted relative to the template
+        source, the code line from that line number of the template, and the
+        pinned template source.
+
+        """
+
+        import mako.template
+
         rawrecords = traceback.extract_tb(trcback)
+        frames = [frame for frame, _lineno in traceback.walk_tb(trcback)]
         new_trcback = []
-        for filename, lineno, function, line in rawrecords:
+        location_by_index = []
+        meta_cache = {}
+
+        for record, frame in zip(rawrecords, frames):
+            filename, lineno, function, line = (
+                record.filename,
+                record.lineno,
+                record.name,
+                record.line,
+            )
             if not line:
                 line = ""
-            try:
-                line_map, template_lines, template_filename = mods[filename]
-            except KeyError:
-                try:
-                    info = mako.template._get_module_info(filename)
-                    module_source = info.code
-                    template_source = info.source
-                    template_filename = (
-                        info.template_filename or info.template_uri or filename
-                    )
-                except KeyError:
-                    # A normal .py file (not a Template)
-                    new_trcback.append(
-                        (
-                            filename,
-                            lineno,
-                            function,
-                            line,
-                            None,
-                            None,
-                            None,
-                            None,
-                        )
-                    )
-                    continue
 
-                template_ln = 1
+            info = self._resolve_module_info(frame, filename)
+            if info is None:
+                # A normal .py file (not a Template)
+                new_trcback.append(
+                    (
+                        filename,
+                        lineno,
+                        function,
+                        line,
+                        None,
+                        None,
+                        None,
+                        None,
+                    )
+                )
+                location_by_index.append(None)
+                continue
+
+            meta = meta_cache.get(info)
+            if meta is None:
+                module_source = info.code
+                template_source = info.source
 
                 mtm = mako.template.ModuleInfo
                 source_map = mtm.get_module_source_metadata(
@@ -188,12 +371,57 @@ class RichTraceback:
                 )
                 line_map = source_map["full_line_map"]
 
-                template_lines = [
-                    line_ for line_ in template_source.split("\n")
-                ]
-                mods[filename] = (line_map, template_lines, template_filename)
+                if isinstance(template_source, bytes):
+                    encoding = info.module._source_encoding or "utf-8"
+                    template_source = template_source.decode(
+                        encoding, "replace"
+                    )
+                template_text = template_source
+                template_lines = template_text.split("\n")
+                template_filename = (
+                    info.template_filename or info.template_uri or filename
+                )
+                template_id = (
+                    info.template_uri or info.template_filename or filename
+                )
+                meta = (
+                    line_map,
+                    template_lines,
+                    template_text,
+                    template_filename,
+                    template_id,
+                    info,
+                )
+                meta_cache[info] = meta
 
-            template_ln = line_map[lineno - 1]
+            (
+                line_map,
+                template_lines,
+                template_text,
+                template_filename,
+                template_id,
+                info,
+            ) = meta
+
+            try:
+                template_ln = line_map[lineno - 1]
+            except IndexError:
+                # The generated line is outside the stored full line map;
+                # leave the frame unmapped rather than failing diagnosis.
+                new_trcback.append(
+                    (
+                        filename,
+                        lineno,
+                        function,
+                        line,
+                        None,
+                        None,
+                        None,
+                        None,
+                    )
+                )
+                location_by_index.append(None)
+                continue
 
             if template_ln <= len(template_lines):
                 template_line = template_lines[template_ln - 1]
@@ -208,30 +436,62 @@ class RichTraceback:
                     template_filename,
                     template_ln,
                     template_line,
-                    template_source,
+                    template_text,
                 )
             )
+            location_by_index.append(
+                TemplateLocation(
+                    template_id=template_id,
+                    template_uri=info.template_uri,
+                    template_filename=info.template_filename,
+                    lineno=template_ln,
+                    source_line=template_line,
+                    function=function,
+                    module_filename=filename,
+                    module_lineno=lineno,
+                    source_digest=getattr(info, "source_digest", None),
+                    source_mtime=getattr(info, "source_mtime", None),
+                    compiled_time=getattr(info, "compiled_time", None),
+                )
+            )
+
+        self._locations_by_index = location_by_index
+        self.locations = [
+            location for location in location_by_index if location is not None
+        ]
+
         if not self.source:
+            primary_index = None
             for l in range(len(new_trcback) - 1, 0, -1):
                 if new_trcback[l][5]:
-                    self.source = new_trcback[l][7]
-                    self.lineno = new_trcback[l][5]
+                    primary_index = l
                     break
-            else:
-                if new_trcback:
-                    try:
-                        # A normal .py file (not a Template)
-                        with open(new_trcback[-1][0], "rb") as fp:
-                            encoding = util.parse_encoding(fp)
-                            if not encoding:
-                                encoding = "utf-8"
-                            fp.seek(0)
-                            self.source = fp.read()
-                        if encoding:
-                            self.source = self.source.decode(encoding)
-                    except IOError:
-                        self.source = ""
-                    self.lineno = new_trcback[-1][1]
+            if primary_index is not None:
+                primary_record = new_trcback[primary_index]
+                self.source = primary_record[7]
+                self.lineno = primary_record[5]
+                self.primary_location = location_by_index[primary_index]
+                if self.primary_location is not None:
+                    self.template_id = self.primary_location.template_id
+                    self.template_filename = (
+                        self.primary_location.template_filename
+                    )
+            elif new_trcback:
+                try:
+                    # A normal .py file (not a Template)
+                    with open(new_trcback[-1][0], "rb") as fp:
+                        encoding = util.parse_encoding(fp)
+                        if not encoding:
+                            encoding = "utf-8"
+                        fp.seek(0)
+                        self.source = fp.read()
+                    if encoding:
+                        self.source = self.source.decode(encoding)
+                except IOError:
+                    self.source = ""
+                self.lineno = new_trcback[-1][1]
+                self.template_filename = new_trcback[-1][0]
+                self.template_id = new_trcback[-1][0]
         return new_trcback
 
 

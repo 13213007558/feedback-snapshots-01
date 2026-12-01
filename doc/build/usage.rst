@@ -332,6 +332,51 @@ which describes its general API:
             print(line, "\n")
         print("%s: %s" % (str(traceback.error.__class__.__name__), traceback.error))
 
+Version-pinned source locations
+-------------------------------
+
+When a template is compiled, its :class:`~mako.template.ModuleInfo` keeps
+an immutable snapshot of the exact template source and generated module
+source that were compiled, together with a ``sha256`` digest of the
+template source.  Each generated module also carries a private reference
+back to its own ``ModuleInfo``; :class:`.RichTraceback` resolves every
+mapped stack frame through that reference first.
+
+This matters for long-running preview services that keep rendering a
+warmed compiled template after the same-named file on disk has been
+replaced, and where a later recompilation may reuse the deterministic
+generated-module path or registry key.  Frames from the already-running
+old compilation are then attributed to the old template version's
+identifier and line number; the reported line and source text can never
+be taken from the file that replaced it.  The original exception object
+and traceback chain are never wrapped or replaced.
+
+For structured public diagnostics, use
+:attr:`.RichTraceback.locations` (and
+:attr:`.RichTraceback.reverse_locations`), a list of
+:class:`.TemplateLocation` objects with the template identifier (the
+lookup URI when available), template line number, source line, generated
+module position and version digest.  :attr:`.RichTraceback.primary_location`
+describes the deepest template frame, and
+:attr:`.RichTraceback.template_id` / :attr:`.RichTraceback.template_filename`
+expose its identifier and path.  Compile-time
+:class:`~mako.exceptions.CompileException` and
+:class:`~mako.exceptions.SyntaxException` carry the same stable identifier
+in their ``uri`` attribute.
+
+A complete, runnable drill with three local templates (nested
+``<%include>`` plus an inherited block), a precompiled cache, timestamped
+replacements, both a compile and a runtime failure, and a registered custom
+error page is shipped under ``examples/source_location/``::
+
+    .venv/bin/python examples/source_location/verify_source_location.py
+
+The script cross-checks the generated-code error position and line map,
+the pinned template source versus the replaced file, and the two
+diagnostic outputs (the built-in text traceback and the application's
+custom error page), writing the outputs and a JSON location map into its
+temporary work directory.
+
 Common Framework Integrations
 =============================
 
@@ -513,6 +558,36 @@ API Reference
     .. py:attribute:: reverse_traceback
 
        the traceback list in reverse.
+
+    .. py:attribute:: locations
+
+       a list of :class:`.TemplateLocation` objects, one per stack frame
+       that maps to a compiled template, in traceback (oldest-first) order.
+       Each location is pinned to the exact template version that was
+       compiled into the executing module.
+
+    .. py:attribute:: reverse_locations
+
+       the same :class:`.TemplateLocation` list in reverse order.
+
+    .. py:attribute:: primary_location
+
+       the :class:`.TemplateLocation` for the deepest template frame, or
+       for a :class:`~mako.exceptions.CompileException` /
+       :class:`~mako.exceptions.SyntaxException` when construction failed.
+
+    .. py:attribute:: template_id
+
+       the stable template identifier (lookup URI when known) for
+       :attr:`primary_location`.
+
+    .. py:attribute:: template_filename
+
+       the filesystem template path captured for :attr:`primary_location`.
+
+.. autoclass:: mako.exceptions.TemplateLocation
+    :show-inheritance:
+    :members:
 
 .. autofunction:: mako.exceptions.html_error_template
 

@@ -8,6 +8,7 @@
 template strings, as well as template runtime operations."""
 
 import contextlib
+import hashlib
 from importlib import abc
 from importlib import machinery
 import json
@@ -29,6 +30,15 @@ from mako import pyparser
 from mako import runtime
 from mako import util
 from mako.lexer import Lexer
+
+# Key in a generated module's global namespace under which the exact
+# :class:`ModuleInfo` for that compiled version is reachable from any of
+# its stack frames.  Error attribution uses this to pin a frame to the
+# template source and line map that were actually compiled into the
+# executing module, instead of looking the module's filename up in the
+# process-wide registry, where a later recompilation of the same-named
+# template may have installed a newer version.
+MODULE_INFO_MARKER = "__mako_module_info__"
 
 
 class Template:
@@ -374,6 +384,12 @@ class Template:
         if path is not None:
             util.verify_directory(os.path.dirname(path))
             filemtime = os.stat(filename)[stat.ST_MTIME]
+            # Capture the exact template source this Template is compiled
+            # against.  ModuleInfo keeps this snapshot (and the generated
+            # module source read below) for the lifetime of the compiled
+            # version, so error location never reads a same-named file that
+            # was replaced after this compilation.
+            template_data = util.read_file(filename)
             with _translate_module_warnings(
                 lambda: util.read_python_file(path), path, filename
             ):
@@ -381,29 +397,56 @@ class Template:
                     not os.path.exists(path)
                     or os.stat(path)[stat.ST_MTIME] < filemtime
                 ):
-                    data = util.read_file(filename)
                     with _drop_expression_warnings():
                         _compile_module_file(
-                            self, data, filename, path, self.module_writer
+                            self,
+                            template_data,
+                            filename,
+                            path,
+                            self.module_writer,
                         )
                 module = compat.load_module(self.module_id, path)
                 if module._magic_number != codegen.MAGIC_NUMBER:
-                    data = util.read_file(filename)
                     with _drop_expression_warnings():
                         _compile_module_file(
-                            self, data, filename, path, self.module_writer
+                            self,
+                            template_data,
+                            filename,
+                            path,
+                            self.module_writer,
                         )
                     module = compat.load_module(self.module_id, path)
 
-            ModuleInfo(module, path, self, filename, None, None, None)
+            # Pin the generated code of the module object that was loaded;
+            # the deterministic module path may be overwritten by a later
+            # recompilation of the same URI while this version is still
+            # executing.
+            module_source = util.read_python_file(path)
+            ModuleInfo(
+                module,
+                path,
+                self,
+                filename,
+                module_source,
+                template_data,
+                self.uri,
+            )
         else:
             # template filename and no module directory, compile code
             # in memory
-            data = util.read_file(filename)
-            code, module = _compile_text(self, data, filename)
+            template_data = util.read_file(filename)
+            code, module = _compile_text(self, template_data, filename)
             self._source = None
             self._code = code
-            ModuleInfo(module, None, self, filename, code, None, None)
+            ModuleInfo(
+                module,
+                None,
+                self,
+                filename,
+                code,
+                template_data,
+                self.uri,
+            )
         return module
 
     @property
@@ -606,9 +649,39 @@ class ModuleInfo:
         self.module_source = module_source
         self.template_source = template_source
         self.template_uri = template_uri
+
+        # Reviewable identity of the exact template version this ModuleInfo
+        # was compiled from.  The digest covers the source bytes that were
+        # actually parsed, so two same-named files can be told apart even
+        # when their paths and URIs are identical.
+        self.source_digest = None
+        self.source_mtime = None
+        self.compiled_time = getattr(module, "_modified_time", None)
+        if template_source is not None:
+            if isinstance(template_source, str):
+                source_bytes = template_source.encode(
+                    "utf-8", "surrogateescape"
+                )
+            else:
+                source_bytes = bytes(template_source)
+            self.source_digest = hashlib.sha256(source_bytes).hexdigest()
+        if template_filename:
+            try:
+                self.source_mtime = os.stat(template_filename)[stat.ST_MTIME]
+            except OSError:
+                self.source_mtime = None
+
         self._modules[module.__name__] = template._mmarker = self
         if module_filename:
             self._modules[module_filename] = self
+
+        # Make this exact version reachable from every frame executing in
+        # the generated module, independent of the path/name-keyed registry
+        # entries that a later recompilation may overwrite.
+        try:
+            module.__dict__[MODULE_INFO_MARKER] = self
+        except (AttributeError, TypeError):
+            pass
 
     @classmethod
     def get_module_source_metadata(cls, module_source, full_line_map=False):
@@ -661,21 +734,29 @@ def _compile(template, text, filename, generate_magic_comment):
         input_encoding=template.input_encoding,
         preprocessor=template.preprocessor,
     )
-    node = lexer.parse()
-    source = codegen.compile(
-        node,
-        template.uri,
-        filename,
-        default_filters=template.default_filters,
-        buffer_filters=template.buffer_filters,
-        imports=template.imports,
-        future_imports=template.future_imports,
-        source_encoding=lexer.encoding,
-        generate_magic_comment=generate_magic_comment,
-        strict_undefined=template.strict_undefined,
-        enable_loop=template.enable_loop,
-        reserved_names=template.reserved_names,
-    )
+    try:
+        node = lexer.parse()
+        source = codegen.compile(
+            node,
+            template.uri,
+            filename,
+            default_filters=template.default_filters,
+            buffer_filters=template.buffer_filters,
+            imports=template.imports,
+            future_imports=template.future_imports,
+            source_encoding=lexer.encoding,
+            generate_magic_comment=generate_magic_comment,
+            strict_undefined=template.strict_undefined,
+            enable_loop=template.enable_loop,
+            reserved_names=template.reserved_names,
+        )
+    except (exceptions.CompileException, exceptions.SyntaxException) as err:
+        # The lexer/parser only knows the filesystem filename; attach the
+        # stable template identifier so public diagnostics can name the
+        # template (URI) as well as the on-disk path.
+        if getattr(err, "uri", None) is None:
+            err.uri = template.uri
+        raise
     return source, lexer
 
 
