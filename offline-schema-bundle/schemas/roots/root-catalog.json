@@ -1,0 +1,10 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.example.net/roots/root-catalog.json",
+  "title": "root-catalog (base = external id, rewritten by catalog)",
+  "type": "object",
+  "properties": {
+    "shared": { "$ref": "https://schemas.example.net/shared/types.json" },
+    "loop":   { "$ref": "https://schemas.example.net/cycle/node-a.json" }
+  }
+}

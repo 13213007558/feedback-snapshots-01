@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.example.net/decoy/types.json",
+  "title": "shared-types (DECOY - must never be loaded)",
+  "type": "object",
+  "properties": {
+    "mode": {
+      "type": "string",
+      "enum": ["gamma", "delta"]
+    }
+  },
+  "required": ["mode"],
+  "additionalProperties": false
+}

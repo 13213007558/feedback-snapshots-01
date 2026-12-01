@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "description": "External identifier -> in-repository file rewrites for fully offline validation.",
+  "mappings": [
+    {
+      "external_id": "https://schemas.example.net/shared/types.json",
+      "local_path": "schemas/shared/types.json"
+    },
+    {
+      "external_id": "https://schemas.example.net/cycle/node-a.json",
+      "local_path": "schemas/cycle/node-a.json"
+    },
+    {
+      "external_id": "https://schemas.example.net/cycle/node-b.json",
+      "local_path": "schemas/cycle/node-b.json"
+    },
+    {
+      "external_id": "https://schemas.example.net/missing/ghost.json",
+      "local_path": "schemas/missing/ghost.json"
+    }
+  ]
+}

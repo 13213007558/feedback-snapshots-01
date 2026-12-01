@@ -1,0 +1,10 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.example.net/roots/root-broken.json",
+  "title": "root-broken (references a catalog id with no replayable file)",
+  "type": "object",
+  "properties": {
+    "shared": { "$ref": "https://schemas.example.net/shared/types.json" },
+    "ghost":  { "$ref": "https://schemas.example.net/missing/ghost.json" }
+  }
+}

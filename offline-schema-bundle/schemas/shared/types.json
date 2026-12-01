@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.example.net/shared/types.json",
+  "title": "shared-types (REAL)",
+  "type": "object",
+  "properties": {
+    "mode": {
+      "type": "string",
+      "enum": ["alpha", "beta"]
+    }
+  },
+  "required": ["mode"],
+  "additionalProperties": false
+}

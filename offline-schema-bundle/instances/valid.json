@@ -1,0 +1,4 @@
+{
+  "shared": { "mode": "alpha" },
+  "loop": { "name": "a0", "b": { "name": "b0", "a": { "b": {} } } }
+}

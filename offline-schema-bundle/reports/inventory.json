@@ -1,0 +1,282 @@
+{
+  "schema_version": 1,
+  "bundle_root": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261202-0000/jobs/57052/workspace/offline-schema-bundle",
+  "catalog_version": 1,
+  "catalog_mappings": [
+    {
+      "external_id": "https://schemas.example.net/cycle/node-a.json",
+      "local_path": "schemas/cycle/node-a.json",
+      "exists": true
+    },
+    {
+      "external_id": "https://schemas.example.net/cycle/node-b.json",
+      "local_path": "schemas/cycle/node-b.json",
+      "exists": true
+    },
+    {
+      "external_id": "https://schemas.example.net/missing/ghost.json",
+      "local_path": "schemas/missing/ghost.json",
+      "exists": false
+    },
+    {
+      "external_id": "https://schemas.example.net/shared/types.json",
+      "local_path": "schemas/shared/types.json",
+      "exists": true
+    }
+  ],
+  "roots": [
+    "schemas/roots/root-relative.json",
+    "schemas/roots/root-catalog.json",
+    "schemas/roots/root-broken.json"
+  ],
+  "summary": {
+    "documents": 6,
+    "references": 9,
+    "new_documents": 3,
+    "reused_documents": 3,
+    "circular_reuses": 2,
+    "missing_dependencies": 1
+  },
+  "documents": [
+    {
+      "local_path": "schemas/cycle/node-a.json",
+      "intrinsic_id": "./node-a.json",
+      "effective_ids": [
+        "file:///Users/apple/Documents/%E7%94%A8%E6%88%B7%E5%8F%8D%E9%A6%88%E9%A1%B9%E7%9B%AE/run-control/launch-20261202-0000/jobs/57052/workspace/offline-schema-bundle/schemas/cycle/node-a.json",
+        "https://schemas.example.net/cycle/node-a.json"
+      ],
+      "sha256": "dd08feeedbeeae75c197a2abc1b263e7a17185ba3f71cb6eff86b8d691b042a9",
+      "marker": "cycle-node-a",
+      "routes": [
+        {
+          "via": "relative-path",
+          "retrieval_uri": "file:///Users/apple/Documents/%E7%94%A8%E6%88%B7%E5%8F%8D%E9%A6%88%E9%A1%B9%E7%9B%AE/run-control/launch-20261202-0000/jobs/57052/workspace/offline-schema-bundle/schemas/cycle/node-a.json",
+          "effective_id": "file:///Users/apple/Documents/%E7%94%A8%E6%88%B7%E5%8F%8D%E9%A6%88%E9%A1%B9%E7%9B%AE/run-control/launch-20261202-0000/jobs/57052/workspace/offline-schema-bundle/schemas/cycle/node-a.json"
+        },
+        {
+          "via": "catalog",
+          "retrieval_uri": "https://schemas.example.net/cycle/node-a.json",
+          "effective_id": "https://schemas.example.net/cycle/node-a.json"
+        }
+      ],
+      "referenced_by": [
+        "schemas/cycle/node-b.json",
+        "schemas/roots/root-catalog.json",
+        "schemas/roots/root-relative.json"
+      ]
+    },
+    {
+      "local_path": "schemas/cycle/node-b.json",
+      "intrinsic_id": "./node-b.json",
+      "effective_ids": [
+        "file:///Users/apple/Documents/%E7%94%A8%E6%88%B7%E5%8F%8D%E9%A6%88%E9%A1%B9%E7%9B%AE/run-control/launch-20261202-0000/jobs/57052/workspace/offline-schema-bundle/schemas/cycle/node-b.json"
+      ],
+      "sha256": "8822faaf35451fe81102d67d2024cd335573d21d0186a3f8452aee38f79ce1ad",
+      "marker": "cycle-node-b",
+      "routes": [
+        {
+          "via": "relative-path",
+          "retrieval_uri": "file:///Users/apple/Documents/%E7%94%A8%E6%88%B7%E5%8F%8D%E9%A6%88%E9%A1%B9%E7%9B%AE/run-control/launch-20261202-0000/jobs/57052/workspace/offline-schema-bundle/schemas/cycle/node-b.json",
+          "effective_id": "file:///Users/apple/Documents/%E7%94%A8%E6%88%B7%E5%8F%8D%E9%A6%88%E9%A1%B9%E7%9B%AE/run-control/launch-20261202-0000/jobs/57052/workspace/offline-schema-bundle/schemas/cycle/node-b.json"
+        }
+      ],
+      "referenced_by": [
+        "schemas/cycle/node-a.json"
+      ]
+    },
+    {
+      "local_path": "schemas/roots/root-broken.json",
+      "intrinsic_id": "https://schemas.example.net/roots/root-broken.json",
+      "effective_ids": [
+        "https://schemas.example.net/roots/root-broken.json"
+      ],
+      "sha256": "06e5aa48f793948a69ca6d932290e864c38503ededa659a88d90306a10d26e9c",
+      "marker": "root-broken (references a catalog id with no replayable file)",
+      "routes": [
+        {
+          "via": "relative-path",
+          "retrieval_uri": "file:///Users/apple/Documents/%E7%94%A8%E6%88%B7%E5%8F%8D%E9%A6%88%E9%A1%B9%E7%9B%AE/run-control/launch-20261202-0000/jobs/57052/workspace/offline-schema-bundle/schemas/roots/root-broken.json",
+          "effective_id": "https://schemas.example.net/roots/root-broken.json"
+        }
+      ],
+      "referenced_by": []
+    },
+    {
+      "local_path": "schemas/roots/root-catalog.json",
+      "intrinsic_id": "https://schemas.example.net/roots/root-catalog.json",
+      "effective_ids": [
+        "https://schemas.example.net/roots/root-catalog.json"
+      ],
+      "sha256": "029388edcd84bb7c43d395ca29d1a4d8da0339653cf6670c1e574de9ff7342b6",
+      "marker": "root-catalog (base = external id, rewritten by catalog)",
+      "routes": [
+        {
+          "via": "relative-path",
+          "retrieval_uri": "file:///Users/apple/Documents/%E7%94%A8%E6%88%B7%E5%8F%8D%E9%A6%88%E9%A1%B9%E7%9B%AE/run-control/launch-20261202-0000/jobs/57052/workspace/offline-schema-bundle/schemas/roots/root-catalog.json",
+          "effective_id": "https://schemas.example.net/roots/root-catalog.json"
+        }
+      ],
+      "referenced_by": []
+    },
+    {
+      "local_path": "schemas/roots/root-relative.json",
+      "intrinsic_id": "./root-relative.json",
+      "effective_ids": [
+        "file:///Users/apple/Documents/%E7%94%A8%E6%88%B7%E5%8F%8D%E9%A6%88%E9%A1%B9%E7%9B%AE/run-control/launch-20261202-0000/jobs/57052/workspace/offline-schema-bundle/schemas/roots/root-relative.json"
+      ],
+      "sha256": "ec7862c21131ba2dffb322298cc578c6cda8e15d65781cba6d02a1e92c271af0",
+      "marker": "root-relative (relative $id, relative refs)",
+      "routes": [
+        {
+          "via": "relative-path",
+          "retrieval_uri": "file:///Users/apple/Documents/%E7%94%A8%E6%88%B7%E5%8F%8D%E9%A6%88%E9%A1%B9%E7%9B%AE/run-control/launch-20261202-0000/jobs/57052/workspace/offline-schema-bundle/schemas/roots/root-relative.json",
+          "effective_id": "file:///Users/apple/Documents/%E7%94%A8%E6%88%B7%E5%8F%8D%E9%A6%88%E9%A1%B9%E7%9B%AE/run-control/launch-20261202-0000/jobs/57052/workspace/offline-schema-bundle/schemas/roots/root-relative.json"
+        }
+      ],
+      "referenced_by": [
+        "schemas/roots/root-relative.json"
+      ]
+    },
+    {
+      "local_path": "schemas/shared/types.json",
+      "intrinsic_id": "https://schemas.example.net/shared/types.json",
+      "effective_ids": [
+        "https://schemas.example.net/shared/types.json"
+      ],
+      "sha256": "0077a5b6b782247330e0505a75ae8e96154a5894cdacb91d37a4499a9587027b",
+      "marker": "shared-types (REAL)",
+      "routes": [
+        {
+          "via": "relative-path",
+          "retrieval_uri": "file:///Users/apple/Documents/%E7%94%A8%E6%88%B7%E5%8F%8D%E9%A6%88%E9%A1%B9%E7%9B%AE/run-control/launch-20261202-0000/jobs/57052/workspace/offline-schema-bundle/schemas/shared/types.json",
+          "effective_id": "https://schemas.example.net/shared/types.json"
+        },
+        {
+          "via": "catalog",
+          "retrieval_uri": "https://schemas.example.net/shared/types.json",
+          "effective_id": "https://schemas.example.net/shared/types.json"
+        }
+      ],
+      "referenced_by": [
+        "schemas/roots/root-broken.json",
+        "schemas/roots/root-catalog.json",
+        "schemas/roots/root-relative.json"
+      ]
+    }
+  ],
+  "references": [
+    {
+      "source": "schemas/roots/root-relative.json",
+      "ref": "../shared/types.json",
+      "resolved_base": "file:///Users/apple/Documents/%E7%94%A8%E6%88%B7%E5%8F%8D%E9%A6%88%E9%A1%B9%E7%9B%AE/run-control/launch-20261202-0000/jobs/57052/workspace/offline-schema-bundle/schemas/shared/types.json",
+      "effective_id": "https://schemas.example.net/shared/types.json",
+      "target_path": "schemas/shared/types.json",
+      "kind": "new",
+      "detail": ""
+    },
+    {
+      "source": "schemas/roots/root-relative.json",
+      "ref": "../cycle/node-a.json",
+      "resolved_base": "file:///Users/apple/Documents/%E7%94%A8%E6%88%B7%E5%8F%8D%E9%A6%88%E9%A1%B9%E7%9B%AE/run-control/launch-20261202-0000/jobs/57052/workspace/offline-schema-bundle/schemas/cycle/node-a.json",
+      "effective_id": "file:///Users/apple/Documents/%E7%94%A8%E6%88%B7%E5%8F%8D%E9%A6%88%E9%A1%B9%E7%9B%AE/run-control/launch-20261202-0000/jobs/57052/workspace/offline-schema-bundle/schemas/cycle/node-a.json",
+      "target_path": "schemas/cycle/node-a.json",
+      "kind": "new",
+      "detail": ""
+    },
+    {
+      "source": "schemas/cycle/node-a.json",
+      "ref": "node-b.json",
+      "resolved_base": "file:///Users/apple/Documents/%E7%94%A8%E6%88%B7%E5%8F%8D%E9%A6%88%E9%A1%B9%E7%9B%AE/run-control/launch-20261202-0000/jobs/57052/workspace/offline-schema-bundle/schemas/cycle/node-b.json",
+      "effective_id": "file:///Users/apple/Documents/%E7%94%A8%E6%88%B7%E5%8F%8D%E9%A6%88%E9%A1%B9%E7%9B%AE/run-control/launch-20261202-0000/jobs/57052/workspace/offline-schema-bundle/schemas/cycle/node-b.json",
+      "target_path": "schemas/cycle/node-b.json",
+      "kind": "new",
+      "detail": ""
+    },
+    {
+      "source": "schemas/cycle/node-b.json",
+      "ref": "node-a.json",
+      "resolved_base": "file:///Users/apple/Documents/%E7%94%A8%E6%88%B7%E5%8F%8D%E9%A6%88%E9%A1%B9%E7%9B%AE/run-control/launch-20261202-0000/jobs/57052/workspace/offline-schema-bundle/schemas/cycle/node-a.json",
+      "effective_id": "file:///Users/apple/Documents/%E7%94%A8%E6%88%B7%E5%8F%8D%E9%A6%88%E9%A1%B9%E7%9B%AE/run-control/launch-20261202-0000/jobs/57052/workspace/offline-schema-bundle/schemas/cycle/node-a.json",
+      "target_path": "schemas/cycle/node-a.json",
+      "kind": "cycle",
+      "detail": "circular reference (legal: target is active on stack)"
+    },
+    {
+      "source": "schemas/roots/root-relative.json",
+      "ref": "#",
+      "resolved_base": "file:///Users/apple/Documents/%E7%94%A8%E6%88%B7%E5%8F%8D%E9%A6%88%E9%A1%B9%E7%9B%AE/run-control/launch-20261202-0000/jobs/57052/workspace/offline-schema-bundle/schemas/roots/root-relative.json",
+      "effective_id": "file:///Users/apple/Documents/%E7%94%A8%E6%88%B7%E5%8F%8D%E9%A6%88%E9%A1%B9%E7%9B%AE/run-control/launch-20261202-0000/jobs/57052/workspace/offline-schema-bundle/schemas/roots/root-relative.json",
+      "target_path": "schemas/roots/root-relative.json",
+      "kind": "cycle",
+      "detail": "circular reference (legal: target is active on stack)"
+    },
+    {
+      "source": "schemas/roots/root-catalog.json",
+      "ref": "https://schemas.example.net/shared/types.json",
+      "resolved_base": "https://schemas.example.net/shared/types.json",
+      "effective_id": "https://schemas.example.net/shared/types.json",
+      "target_path": "schemas/shared/types.json",
+      "kind": "reuse",
+      "detail": "shared document already loaded (diamond/cross-root)"
+    },
+    {
+      "source": "schemas/roots/root-catalog.json",
+      "ref": "https://schemas.example.net/cycle/node-a.json",
+      "resolved_base": "https://schemas.example.net/cycle/node-a.json",
+      "effective_id": "https://schemas.example.net/cycle/node-a.json",
+      "target_path": "schemas/cycle/node-a.json",
+      "kind": "reuse",
+      "detail": "shared document already loaded (diamond/cross-root)"
+    },
+    {
+      "source": "schemas/roots/root-broken.json",
+      "ref": "https://schemas.example.net/shared/types.json",
+      "resolved_base": "https://schemas.example.net/shared/types.json",
+      "effective_id": "https://schemas.example.net/shared/types.json",
+      "target_path": "schemas/shared/types.json",
+      "kind": "reuse",
+      "detail": "shared document already loaded (diamond/cross-root)"
+    },
+    {
+      "source": "schemas/roots/root-broken.json",
+      "ref": "https://schemas.example.net/missing/ghost.json",
+      "resolved_base": "https://schemas.example.net/missing/ghost.json",
+      "effective_id": "https://schemas.example.net/missing/ghost.json",
+      "target_path": "schemas/missing/ghost.json",
+      "kind": "missing",
+      "detail": "missing:catalog target file is absent"
+    }
+  ],
+  "missing_dependencies": [
+    {
+      "source": "schemas/roots/root-broken.json",
+      "ref": "https://schemas.example.net/missing/ghost.json",
+      "resolved_base": "https://schemas.example.net/missing/ghost.json",
+      "effective_id": "https://schemas.example.net/missing/ghost.json",
+      "target_path": "schemas/missing/ghost.json",
+      "kind": "missing",
+      "detail": "missing:catalog target file is absent"
+    }
+  ],
+  "circular_references": [
+    {
+      "source": "schemas/cycle/node-b.json",
+      "ref": "node-a.json",
+      "resolved_base": "file:///Users/apple/Documents/%E7%94%A8%E6%88%B7%E5%8F%8D%E9%A6%88%E9%A1%B9%E7%9B%AE/run-control/launch-20261202-0000/jobs/57052/workspace/offline-schema-bundle/schemas/cycle/node-a.json",
+      "effective_id": "file:///Users/apple/Documents/%E7%94%A8%E6%88%B7%E5%8F%8D%E9%A6%88%E9%A1%B9%E7%9B%AE/run-control/launch-20261202-0000/jobs/57052/workspace/offline-schema-bundle/schemas/cycle/node-a.json",
+      "target_path": "schemas/cycle/node-a.json",
+      "kind": "cycle",
+      "detail": "circular reference (legal: target is active on stack)"
+    },
+    {
+      "source": "schemas/roots/root-relative.json",
+      "ref": "#",
+      "resolved_base": "file:///Users/apple/Documents/%E7%94%A8%E6%88%B7%E5%8F%8D%E9%A6%88%E9%A1%B9%E7%9B%AE/run-control/launch-20261202-0000/jobs/57052/workspace/offline-schema-bundle/schemas/roots/root-relative.json",
+      "effective_id": "file:///Users/apple/Documents/%E7%94%A8%E6%88%B7%E5%8F%8D%E9%A6%88%E9%A1%B9%E7%9B%AE/run-control/launch-20261202-0000/jobs/57052/workspace/offline-schema-bundle/schemas/roots/root-relative.json",
+      "target_path": "schemas/roots/root-relative.json",
+      "kind": "cycle",
+      "detail": "circular reference (legal: target is active on stack)"
+    }
+  ],
+  "replay_hint": "Replay with: python tools/offline_inventory.py replay --catalog catalog/catalog.json --root <schema> --instance <data>"
+}
