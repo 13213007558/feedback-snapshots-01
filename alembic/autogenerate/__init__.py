@@ -3,6 +3,10 @@ from .api import compare_metadata as compare_metadata
 from .api import produce_migrations as produce_migrations
 from .api import render_python_code as render_python_code
 from .api import RevisionContext as RevisionContext
+from .approval import evaluate_approval as evaluate_approval
+from .approval import MigrationObject as MigrationObject
+from .approval import MigrationObjectManifest as MigrationObjectManifest
+from .approval import produce_approval_manifest as produce_approval_manifest
 from .compare import _produce_net_changes as _produce_net_changes
 from .compare import comparators as comparators
 from .render import render_op_text as render_op_text

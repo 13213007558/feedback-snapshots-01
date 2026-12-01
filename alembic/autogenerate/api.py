@@ -11,6 +11,8 @@ from sqlalchemy import inspect
 
 from . import compare
 from . import render
+from .approval import evaluate_approval
+from .approval import produce_approval_manifest
 from .. import util
 from ..operations import ops
 from ..runtime.plugins import Plugin
@@ -28,6 +30,7 @@ if TYPE_CHECKING:
     from ..operations.ops import DowngradeOps
     from ..operations.ops import MigrationScript
     from ..operations.ops import UpgradeOps
+    from ..runtime.environment import AutogenerateApprovalFn
     from ..runtime.environment import NameFilterParentNames
     from ..runtime.environment import NameFilterType
     from ..runtime.environment import ProcessRevisionDirectiveFn
@@ -37,6 +40,8 @@ if TYPE_CHECKING:
     from ..script.base import ScriptDirectory
     from ..script.revision import _GetRevArg
     from ..util import PriorityDispatcher
+    from .approval import MigrationObject
+    from .approval import MigrationObjectManifest
 
 
 log = logging.getLogger(__name__)
@@ -541,22 +546,74 @@ class RevisionContext:
         process_revision_directives: None | (
             ProcessRevisionDirectiveFn
         ) = None,
+        autogenerate_approval: AutogenerateApprovalFn | None = None,
     ) -> None:
         self.config = config
         self.script_directory = script_directory
         self.command_args = command_args
         self.process_revision_directives = process_revision_directives
+        self.autogenerate_approval = autogenerate_approval
         self.template_args = {
             "config": config  # Let templates use config for
             # e.g. multiple databases
         }
         self.generated_revisions = [self._default_revision()]
+        self._last_autogen_context: AutogenContext | None = None
+        self._approval_fn: AutogenerateApprovalFn | None = None
+        self._approval_context: MigrationContext | None = None
+        self._approval_rev: _GetRevArg | None = None
+
+    def _check_approval(self) -> None:
+        approval_fn = self._approval_fn
+        if approval_fn is None:
+            return
+
+        manifest = produce_approval_manifest(self.generated_revisions)
+        decision = approval_fn(
+            self._approval_context, self._approval_rev, manifest
+        )
+
+        if decision is False or decision is None:
+            rejected: tuple[MigrationObject, ...] = manifest.objects
+            rejected_note = "Autogenerate output was rejected.  Objects:\n"
+        else:
+            rejected = evaluate_approval(manifest, decision)
+            rejected_note = "Rejected objects:\n"
+
+        if rejected:
+            descriptions = "\n".join(
+                f"\t- {obj.describe()}" for obj in rejected
+            )
+            raise util.AutogenerateApprovalRejected(
+                "Autogenerate output was not approved; no revision file "
+                f"was generated.  {rejected_note}{descriptions}",
+                manifest=manifest,
+                rejected_objects=rejected,
+            )
+
+    def _record_approval_context(
+        self,
+        rev: _GetRevArg,
+        migration_context: MigrationContext,
+        autogenerate: bool,
+    ) -> None:
+        if not autogenerate:
+            return
+        approval_fn = self.autogenerate_approval
+        if approval_fn is None:
+            approval_fn = migration_context.opts.get("autogenerate_approval")
+        if approval_fn is None:
+            return
+        self._approval_fn = approval_fn
+        self._approval_context = migration_context
+        self._approval_rev = rev
 
     def _to_script(self, migration_script: MigrationScript) -> Script | None:
         template_args: dict[str, Any] = self.template_args.copy()
 
         if getattr(migration_script, "_needs_render", False):
             autogen_context = self._last_autogen_context
+            assert autogen_context is not None
 
             # clear out existing imports if we are doing multiple
             # renders
@@ -627,7 +684,7 @@ class RevisionContext:
         autogen_context = AutogenContext(
             migration_context, autogenerate=autogenerate
         )
-        self._last_autogen_context: AutogenContext = autogen_context
+        self._last_autogen_context = autogen_context
 
         if autogenerate:
             compare._populate_migration_script(
@@ -642,6 +699,8 @@ class RevisionContext:
         hook = migration_context.opts["process_revision_directives"]
         if hook:
             hook(migration_context, rev, self.generated_revisions)
+
+        self._record_approval_context(rev, migration_context, autogenerate)
 
         for migration_script in self.generated_revisions:
             migration_script._needs_render = True
@@ -662,5 +721,9 @@ class RevisionContext:
         return op
 
     def generate_scripts(self) -> Iterator[Script | None]:
+        self._check_approval()
+        return self._generate_scripts()
+
+    def _generate_scripts(self) -> Iterator[Script | None]:
         for generated_revision in self.generated_revisions:
             yield self._to_script(generated_revision)

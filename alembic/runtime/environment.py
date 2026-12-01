@@ -34,6 +34,8 @@ if TYPE_CHECKING:
 
     from .migration import MigrationInfo
     from ..autogenerate.api import AutogenContext
+    from ..autogenerate.approval import ApprovalDecision
+    from ..autogenerate.approval import MigrationObjectManifest
     from ..config import Config
     from ..ddl import DefaultImpl
     from ..operations.ops import MigrationScript
@@ -43,6 +45,15 @@ _RevNumber = Optional[Union[str, tuple[str, ...]]]
 
 ProcessRevisionDirectiveFn = Callable[
     [MigrationContext, _GetRevArg, list["MigrationScript"]], None
+]
+
+AutogenerateApprovalFn = Callable[
+    [
+        MigrationContext,
+        _GetRevArg,
+        "MigrationObjectManifest",
+    ],
+    "ApprovalDecision",
 ]
 
 RenderItemFn = Callable[
@@ -444,6 +455,7 @@ class EnvironmentContext(util.ModuleClsProxy):
         process_revision_directives: None | (
             ProcessRevisionDirectiveFn
         ) = None,
+        autogenerate_approval: AutogenerateApprovalFn | None = None,
         compare_type: bool | CompareType = True,
         compare_server_default: bool | CompareServerDefault = False,
         render_item: RenderItemFn | None = None,
@@ -879,6 +891,42 @@ class EnvironmentContext(util.ModuleClsProxy):
 
              :paramref:`.command.revision.process_revision_directives`
 
+        :param autogenerate_approval: an optional callable that is invoked
+         with the final set of schema objects that a newly generated
+         autogenerate revision will affect, before any revision file is
+         written.  This provides an approval gate around
+         ``alembic revision --autogenerate``.  The callable takes the
+         form::
+
+            def autogenerate_approval(context, revision, manifest):
+                return True
+
+         The ``manifest`` argument is a
+         :class:`.MigrationObjectManifest`, an iterable of
+         :class:`.MigrationObject` entries describing each table, column,
+         index, constraint and so forth that the migration will modify.
+         The manifest is produced from the **final** operation directives,
+         so it reflects the results of
+         :paramref:`.EnvironmentContext.configure.include_object`,
+         :paramref:`.EnvironmentContext.configure.include_name` and any
+         :paramref:`.EnvironmentContext.configure.process_revision_directives`
+         rewrites, including :class:`.Rewriter` chains.
+
+         The callable may return ``True`` to approve the whole manifest,
+         ``False`` or ``None`` to reject it, or a collection of
+         :class:`.MigrationObject` instances (or their
+         :attr:`.MigrationObject.key` tuples) to approve only those
+         objects.   If the returned decision does not cover every object
+         in the manifest, or the callable returns a false value, a
+         :class:`.CommandError` is raised and no revision file is
+         created.  The database is not otherwise modified.
+
+         .. versionadded:: 1.21.0
+
+         .. seealso::
+
+            :ref:`autogen_approval`
+
         :param autogenerate_plugins: A list of string names of "plugins" that
          should participate in this autogenerate run.   Defaults to the list
          ``["alembic.autogenerate.*"]``, which indicates that Alembic's default
@@ -942,6 +990,7 @@ class EnvironmentContext(util.ModuleClsProxy):
         opts["user_module_prefix"] = user_module_prefix
         opts["literal_binds"] = literal_binds
         opts["process_revision_directives"] = process_revision_directives
+        opts["autogenerate_approval"] = autogenerate_approval
         opts["on_version_apply"] = util.to_tuple(on_version_apply, default=())
 
         if autogenerate_plugins is not None:

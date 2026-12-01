@@ -16,6 +16,7 @@ if TYPE_CHECKING:
     from alembic.config import Config
     from alembic.script.base import Script
     from alembic.script.revision import _RevIdType
+    from .runtime.environment import AutogenerateApprovalFn
     from .runtime.environment import ProcessRevisionDirectiveFn
 
 
@@ -200,6 +201,7 @@ def revision(
     rev_id: str | None = None,
     depends_on: str | None = None,
     process_revision_directives: ProcessRevisionDirectiveFn | None = None,
+    autogenerate_approval: AutogenerateApprovalFn | None = None,
 ) -> Script | None | list[Script | None]:
     """Create a new revision file.
 
@@ -244,6 +246,16 @@ def revision(
      the other parameters, this option is only available via programmatic
      use of :func:`.command.revision`.
 
+    :param autogenerate_approval: this is a callable that takes the same
+     form as the callable described at
+     :paramref:`.EnvironmentContext.configure.autogenerate_approval`, and
+     is consulted before any revision file is written.  When passed, it
+     takes precedence over the option configured in ``env.py``.  Like
+     ``process_revision_directives``, this option is only available via
+     programmatic use of :func:`.command.revision`.
+
+     .. versionadded:: 1.21.0
+
     """
 
     script_directory = ScriptDirectory.from_config(config)
@@ -264,6 +276,7 @@ def revision(
         script_directory,
         command_args,
         process_revision_directives=process_revision_directives,
+        autogenerate_approval=autogenerate_approval,
     )
 
     environment = util.asbool(

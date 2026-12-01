@@ -83,6 +83,23 @@ class AutogenRenderTest(TestBase):
         )
         return t
 
+    def test_render_rename_table(self):
+        op_obj = ops.RenameTableOp("old_name", "new_name")
+        eq_ignore_whitespace(
+            autogenerate.render_op_text(self.autogen_context, op_obj),
+            "op.rename_table('old_name', 'new_name')",
+        )
+
+    def test_render_rename_table_schema(self):
+        op_obj = ops.RenameTableOp(
+            "old_name", "new_name", schema="test_schema"
+        )
+        eq_ignore_whitespace(
+            autogenerate.render_op_text(self.autogen_context, op_obj),
+            "op.rename_table('old_name', 'new_name', "
+            "schema='test_schema')",
+        )
+
     def test_render_add_index(self):
         """
         autogenerate.render._add_index

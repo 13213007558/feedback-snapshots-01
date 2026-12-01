@@ -43,6 +43,30 @@ which produces a structure consisting of operation directives detailed in
 
 .. autofunction:: alembic.autogenerate.produce_migrations
 
+.. _autogen_approval_api:
+
+Approval Manifests
+==================
+
+The final set of objects a generated migration will touch may be inspected
+independently of revision file generation using
+:func:`.produce_approval_manifest`, and a policy decision may be evaluated
+with :func:`.evaluate_approval`.   These functions back the
+:paramref:`.EnvironmentContext.configure.autogenerate_approval` hook
+described at :ref:`autogen_approval`.
+
+.. autofunction:: alembic.autogenerate.produce_approval_manifest
+
+.. autofunction:: alembic.autogenerate.evaluate_approval
+
+.. autoclass:: alembic.util.exc.AutogenerateApprovalRejected
+
+.. autoclass:: alembic.autogenerate.MigrationObject
+    :members:
+
+.. autoclass:: alembic.autogenerate.MigrationObjectManifest
+    :members:
+
 .. _customizing_revision:
 
 Customizing Revision Generation

@@ -2,6 +2,7 @@ import datetime
 import os
 from pathlib import Path
 import re
+import sys
 from unittest.mock import patch
 
 import sqlalchemy as sa
@@ -517,6 +518,105 @@ class RevisionCommandTest(TestBase):
             message="some message",
             branch_label="foobar",
         )
+
+
+class AutogenerateApprovalUnitTest(TestBase):
+    def _manifest(self):
+        from alembic.autogenerate import approval
+
+        upgrade_ops = ops.UpgradeOps(
+            ops=[
+                ops.CreateTableOp(
+                    "t1",
+                    [sa.Column("id", sa.Integer, primary_key=True)],
+                ),
+                ops.ModifyTableOps(
+                    "t1",
+                    ops=[
+                        ops.AddColumnOp(
+                            "t1", sa.Column("data", sa.String(50))
+                        ),
+                        ops.AlterColumnOp(
+                            "t1", "old_name", modify_name="new_name"
+                        ),
+                        ops.CreateIndexOp("ix_t1_data", "t1", ["data"]),
+                        ops.CreateUniqueConstraintOp(
+                            "uq_t1_data", "t1", ["data"]
+                        ),
+                    ],
+                ),
+                ops.DropTableOp("t2"),
+            ]
+        )
+        script = ops.MigrationScript(
+            "abc123", upgrade_ops, ops.DowngradeOps()
+        )
+        return approval.produce_approval_manifest([script])
+
+    def test_manifest_describes_schema_objects(self):
+        manifest = self._manifest()
+        eq_(
+            [obj.describe() for obj in manifest],
+            [
+                "create table t1",
+                "create column t1.data",
+                "rename column t1.old_name to new_name",
+                "create index 'ix_t1_data' on table t1",
+                "create unique constraint 'uq_t1_data' on table t1",
+                "drop table t2",
+            ],
+        )
+
+    def test_approve_whole_manifest(self):
+        manifest = self._manifest()
+        eq_(manifest.evaluate(True), ())
+
+    def test_reject_whole_manifest(self):
+        manifest = self._manifest()
+        eq_(manifest.evaluate(False), manifest.objects)
+        eq_(manifest.evaluate(None), manifest.objects)
+
+    def test_partial_approval_returns_rejected(self):
+        manifest = self._manifest()
+        approved = [manifest.objects[0], manifest.objects[1]]
+        eq_(manifest.evaluate(approved), manifest.objects[2:])
+
+    def test_partial_approval_by_key(self):
+        manifest = self._manifest()
+        approved_keys = [obj.key for obj in manifest if obj.action != "drop"]
+        eq_(manifest.evaluate(approved_keys), (manifest.objects[-1],))
+
+    def test_invalid_decision(self):
+        manifest = self._manifest()
+        assert_raises_message(
+            TypeError,
+            "must return True, False, None",
+            manifest.evaluate,
+            "yes",
+        )
+        assert_raises_message(
+            TypeError,
+            "unsupported approval item",
+            manifest.evaluate,
+            ["some-string"],
+        )
+
+    def test_duplicate_objects_preserved(self):
+        from alembic.autogenerate import approval
+
+        upgrade_ops = ops.UpgradeOps(
+            ops=[
+                ops.RenameTableOp("a", "b"),
+                ops.RenameTableOp("a", "b"),
+            ]
+        )
+        script = ops.MigrationScript(
+            "abc123", upgrade_ops, ops.DowngradeOps()
+        )
+        manifest = approval.produce_approval_manifest([script])
+        eq_(len(manifest), 2)
+        eq_(manifest.objects[0].key, manifest.objects[1].key)
+        assert "rename table a to b" in manifest.describe()
 
 
 class CustomizeRevisionTest(TestBase):
@@ -1603,3 +1703,233 @@ class NormPathTest(TestBase):
                 Path(sd, "model3").absolute(),
             ],
         )
+
+
+class AutogenerateApprovalTest(TestBase):
+    """test the autogenerate_approval gate around revision generation."""
+
+    def setUp(self):
+        self.env = staging_env()
+        self.cfg = _sqlite_testing_config()
+        self.engine = sa.create_engine(
+            self.cfg.get_main_option("sqlalchemy.url")
+        )
+        db_meta = sa.MetaData()
+        sa.Table(
+            "keep_me",
+            db_meta,
+            sa.Column("id", sa.Integer, primary_key=True),
+        )
+        sa.Table(
+            "old_name",
+            db_meta,
+            sa.Column("id", sa.Integer, primary_key=True),
+        )
+        db_meta.create_all(self.engine)
+        os.environ.pop("APPROVAL_MODE", None)
+        sys.modules.pop("approval_target", None)
+        sys.modules.pop("approval_policy", None)
+
+    def tearDown(self):
+        self.engine.dispose()
+        clear_staging_env()
+        os.environ.pop("APPROVAL_MODE", None)
+        sys.modules.pop("approval_target", None)
+        sys.modules.pop("approval_policy", None)
+
+    def _write_modules(self):
+        scripts = Path(self.env.dir)
+        (scripts / "approval_target.py").write_text(
+            "import sqlalchemy as sa\n"
+            "target_metadata = sa.MetaData()\n"
+            'sa.Table("keep_me", target_metadata, '
+            'sa.Column("id", sa.Integer, primary_key=True), '
+            'sa.Column("note", sa.String(50)))\n'
+            'sa.Table("old_name", target_metadata, '
+            'sa.Column("id", sa.Integer, primary_key=True), '
+            'sa.Column("hidden", sa.String(50)))\n'
+        )
+        (scripts / "approval_policy.py").write_text(
+            "import os\n"
+            "captured = []\n\n"
+            "def policy(context, revision, manifest):\n"
+            "    captured.append(manifest)\n"
+            "    mode = os.environ.get('APPROVAL_MODE', 'approve')\n"
+            "    if mode == 'reject':\n"
+            "        return False\n"
+            "    elif mode == 'partial':\n"
+            "        return [obj for obj in manifest "
+            "if obj.action != 'rename']\n"
+            "    else:\n"
+            "        return True\n"
+        )
+        sys.path.insert(0, str(scripts.absolute()))
+
+    def _env_fixture(self, use_hook=True):
+        hook_line = "autogenerate_approval=policy," if use_hook else ""
+        env_file_fixture(
+            """
+from sqlalchemy import engine_from_config
+from alembic.autogenerate import Rewriter
+from alembic.operations import ops
+from approval_target import target_metadata
+from approval_policy import policy
+
+writer = Rewriter()
+
+@writer.rewrites(ops.ModifyTableOps)
+def add_move(context, revision, op):
+    return [op, ops.RenameTableOp("old_name", "approved_move")]
+
+def include_object(obj, name, type_, reflected, compare_to):
+    if type_ == "table" and name == "old_name":
+        return False
+    return True
+
+engine = engine_from_config(
+    config.get_section(config.config_ini_section), prefix="sqlalchemy."
+)
+connection = engine.connect()
+context.configure(
+    connection=connection,
+    target_metadata=target_metadata,
+    include_object=include_object,
+    process_revision_directives=writer,
+    %s
+)
+try:
+    with context.begin_transaction():
+        context.run_migrations()
+finally:
+    connection.close()
+"""
+            % hook_line
+        )
+
+    def _version_files(self):
+        return set(Path(self.env.dir, "versions").glob("*.py"))
+
+    def _policy(self):
+        import approval_policy
+
+        return approval_policy
+
+    def _set_mode(self, mode):
+        os.environ["APPROVAL_MODE"] = mode
+
+    def test_manifest_reflects_include_and_rewriter(self):
+        self._write_modules()
+        self._env_fixture()
+        rev = command.revision(
+            self.cfg, message="approved", autogenerate=True
+        )
+
+        manifest = self._policy().captured[-1]
+        eq_(
+            [obj.describe() for obj in manifest],
+            [
+                "create column keep_me.note",
+                "rename table old_name to approved_move",
+            ],
+        )
+
+        assert rev is not None
+        text = Path(rev.path).read_text()
+        upgrade = text.split("def downgrade")[0]
+        assert "op.add_column('keep_me'" in upgrade
+        assert "sa.Column('note', sa.String(length=50), nullable=True)" in (
+            upgrade
+        )
+        assert "op.rename_table('old_name', 'approved_move')" in upgrade
+        # include_object excluded the differing old_name columns
+        assert "hidden" not in upgrade
+        assert "op.drop_table" not in upgrade
+
+    def test_rewrite_appended_object_requires_approval(self):
+        self._write_modules()
+        self._env_fixture()
+        self._set_mode("partial")
+
+        before = self._version_files()
+        with expect_raises_message(
+            util.AutogenerateApprovalRejected, "rename table old_name"
+        ) as err:
+            command.revision(self.cfg, message="blocked", autogenerate=True)
+
+        rejected = err.error.rejected_objects
+        eq_([obj.action for obj in rejected], ["rename"])
+        eq_(rejected[0].name, "old_name")
+        eq_(rejected[0].new_name, "approved_move")
+
+        manifest = err.error.manifest
+        eq_(
+            manifest.keys(),
+            (
+                ("column", "create", None, "keep_me", "note", None, None),
+                (
+                    "table",
+                    "rename",
+                    None,
+                    "old_name",
+                    "old_name",
+                    "approved_move",
+                    None,
+                ),
+            ),
+        )
+        eq_(self._version_files(), before)
+
+    def test_approved_run_writes_file_once(self):
+        self._write_modules()
+        self._env_fixture()
+        before = self._version_files()
+        rev = command.revision(
+            self.cfg, message="approved", autogenerate=True
+        )
+        assert rev is not None
+        eq_(self._version_files(), before | {Path(rev.path)})
+
+    def test_full_reject_leaves_no_file(self):
+        self._write_modules()
+        self._env_fixture()
+        self._set_mode("reject")
+        before = self._version_files()
+        with expect_raises_message(
+            util.AutogenerateApprovalRejected, "was rejected"
+        ):
+            command.revision(self.cfg, message="nope", autogenerate=True)
+        eq_(self._version_files(), before)
+
+    def test_programmatic_approval_option(self):
+        self._write_modules()
+        self._env_fixture(use_hook=False)
+        seen = []
+
+        def approval(context, revision, manifest):
+            seen.append(manifest)
+            return False
+
+        before = self._version_files()
+        with expect_raises_message(
+            util.AutogenerateApprovalRejected, "was rejected"
+        ):
+            command.revision(
+                self.cfg,
+                message="programmatic",
+                autogenerate=True,
+                autogenerate_approval=approval,
+            )
+        eq_(len(seen), 1)
+        eq_(self._version_files(), before)
+
+    def test_no_hook_keeps_existing_behavior(self):
+        self._write_modules()
+        self._env_fixture(use_hook=False)
+        rev = command.revision(
+            self.cfg, message="no hook", autogenerate=True
+        )
+        assert rev is not None
+        assert Path(rev.path).exists()
+        eq_(self._policy().captured, [])
+
+

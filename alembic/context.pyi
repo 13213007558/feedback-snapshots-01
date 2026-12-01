@@ -25,6 +25,8 @@ if TYPE_CHECKING:
     from sqlalchemy.sql.type_api import TypeEngine
 
     from .autogenerate.api import AutogenContext
+    from .autogenerate.approval import MigrationObject
+    from .autogenerate.approval import MigrationObjectManifest
     from .config import Config
     from .operations.ops import MigrationScript
     from .runtime.environment import OnVersionApplyFn
@@ -152,6 +154,20 @@ def configure(
                 list[MigrationScript],
             ],
             None,
+        ]
+    ) = None,
+    autogenerate_approval: (
+        None
+        | Callable[
+            [
+                MigrationContext,
+                str | Iterable[str | None] | Iterable[str],
+                MigrationObjectManifest,
+            ],
+            bool
+            | Iterable[MigrationObject]
+            | Iterable[tuple[Any, ...]]
+            | None,
         ]
     ) = None,
     compare_type: (

@@ -513,6 +513,73 @@ dictionary::
     )
 
 
+.. _autogen_approval:
+
+Requiring Approval of the Final Object Manifest
+-----------------------------------------------
+
+A database administrator may want to review and approve exactly which schema
+objects a new autogenerate revision is allowed to modify before a file is
+created.  The
+:paramref:`.EnvironmentContext.configure.autogenerate_approval` parameter
+adds such a gate.  It is an optional callable that receives the final
+:class:`.MigrationObjectManifest` and returns an approval decision.  If the
+decision does not cover every object in the manifest, or is false,
+revision generation is aborted and no file is written::
+
+    def autogenerate_approval(context, revision, manifest):
+        approved = {"account", "customer"}
+        return [
+            obj for obj in manifest if obj.table_name in approved
+        ]
+
+    context.configure(
+        # ...
+        autogenerate_approval=autogenerate_approval,
+    )
+
+The manifest is built from the **final** operation directives, after
+``include_object`` / ``include_name`` filtering and after every
+:paramref:`.EnvironmentContext.configure.process_revision_directives`
+hook has run.  This means that operations appended, removed or replaced by
+a :class:`.Rewriter` are taken into account::
+
+    from alembic.autogenerate import Rewriter
+    from alembic.operations import ops
+
+    writer = Rewriter()
+
+    @writer.rewrites(ops.ModifyTableOps)
+    def add_rename(context, revision, op):
+        return [op, ops.RenameTableOp("legacy", "account")]
+
+    context.configure(
+        # ...
+        process_revision_directives=writer,
+        autogenerate_approval=autogenerate_approval,
+    )
+
+Each :class:`.MigrationObject` entry exposes ``type``, ``action``, ``schema``,
+``table_name``, ``name``, ``new_name`` and ``constraint_type`` attributes;
+it can be compared, hashed and printed.  The hook may return ``True`` to
+approve the whole manifest, ``False`` or ``None`` to reject it, or an
+iterable of :class:`.MigrationObject` objects (or their
+:attr:`.MigrationObject.key` tuples) for partial approval.  A rejection
+raises :class:`.AutogenerateApprovalRejected`, whose ``manifest`` and
+``rejected_objects`` attributes allow the caller to report exactly what was
+not approved.
+
+The hook only applies to ``alembic revision --autogenerate``.  It may also
+be supplied programmatically via
+:paramref:`.command.revision.autogenerate_approval`, in the same way as
+:paramref:`.command.revision.process_revision_directives`.
+
+.. versionadded:: 1.21.0
+
+.. seealso::
+
+    :ref:`autogen_approval_api`
+
 
 Comparing and Rendering Types
 ------------------------------
