@@ -1,0 +1,154 @@
+
+==============================================================================
+0. 样例对象的三个必备要素
+==============================================================================
+  [PASS] 包含旧版省略的嵌套字段 risk（非空 RiskAssessment）  -> risk=RiskAssessment(level='high', score=82, factors=('金额超阈值', '跨部门会签'))
+  [PASS] 包含一条显式空值 note=None  -> note=None
+  [PASS] 包含已注册自定义转换的字段 submitted_at（aware datetime）  -> submitted_at=2026-11-30T09:05:30+00:00
+  [PASS] 数组审批人 Approver 与 TypedDict ApproverRecord 共用局部字段名  -> Approver=['badge', 'name', 'person_id', 'role'] / ApproverRecord=['badge', 'name', 'person_id', 'role']
+
+==============================================================================
+1. 注册顺序 A：order=('v1','v2')，构建同一 Converter 环境
+==============================================================================
+  [PASS] codec 内只有一个 cattrs.Converter
+  [PASS] 注册顺序记录为 v1 -> v2  -> ('v1', 'v2')
+  [PASS] 公开 DTO 与归档 TypedDict 类型都在同一转换器环境可解析
+
+==============================================================================
+2. 旧版 v1 实际写出的键（单层、历史命名、省略 risk）
+==============================================================================
+{
+  "approvalId": "AP-2026-1130-007",
+  "subject": "年度预算外采购审批",
+  "state": "approved",
+  "approvers": [
+    {
+      "uid": "u-1001",
+      "displayName": "林岚",
+      "approverRole": "chair",
+      "badgeTitle": "合规主审"
+    },
+    {
+      "uid": "u-1002",
+      "displayName": "陈默",
+      "approverRole": "member",
+      "badgeTitle": null
+    }
+  ],
+  "submittedAt": "2026-11-30T09:05:30Z",
+  "comment": null
+}
+  [PASS] v1 顶层键集合精确等于旧契约 6 键  -> actual=['approvalId', 'approvers', 'comment', 'state', 'subject', 'submittedAt']
+  [PASS] v1 不写出旧版省略的嵌套字段 risk（也无 assessment 段）
+  [PASS] 显式空值以 comment: null 原样写出（键存在且值为 None）
+  [PASS] 自定义 datetime 转换生效为紧凑 UTC 字符串  -> 2026-11-30T09:05:30Z
+  [PASS] v1 审批人数组元素使用历史键 uid/displayName/approverRole/badgeTitle  -> [{'displayName', 'uid', 'badgeTitle', 'approverRole'}, {'displayName', 'uid', 'badgeTitle', 'approverRole'}]
+  [PASS] v1 审批人字段值正确映射（含中文姓名与角色）
+  [PASS] v1 产物可直接 json.dumps（全部 JSON 原生类型）
+
+==============================================================================
+3. 旧版 v1 读回：缺项语义与唯一信息损失
+==============================================================================
+  [PASS] v1 往返后除被省略的 risk 外与原对象完全相等（精确的有损边界）  -> back_v1.risk=None
+  [PASS] 旧版省略的嵌套字段读回为 DTO 默认 None（不伪造 RiskAssessment）
+  [PASS] 显式 null 的 comment 读回为 note=None（与缺项不同）
+  [PASS] 自定义转换字段往返恢复为同一 aware datetime
+  [PASS] 审批人（含 badge 显式 null）逐字段往返一致
+  [PASS] v1 载荷缺少 comment 键时读回 UNSET 哨兵（缺项语义，而非 None）  -> note=UNSET
+  [PASS] v1 读取规则忽略不属于旧契约的 risk 键（版本规则不串用）
+
+==============================================================================
+4. 预热 v1 转换缓存（重复 dump/load v1）
+==============================================================================
+  [PASS] v1 标签 hook 已进入 dispatch lru 且重复命中同一生成函数  -> cache hits 10 -> 12, currsize=6
+
+==============================================================================
+5. 新版本 v2 分段归档的准确映射与无损读回（v1 缓存已热）
+==============================================================================
+{
+  "format": "approval-archive",
+  "version": 2,
+  "header": {
+    "approval_id": "AP-2026-1130-007",
+    "title": "年度预算外采购审批",
+    "status": "approved",
+    "submitted_at": "2026-11-30T09:05:30Z"
+  },
+  "people": {
+    "approvers": [
+      {
+        "person_id": "u-1001",
+        "name": "林岚",
+        "role": "chair",
+        "badge": "合规主审"
+      },
+      {
+        "person_id": "u-1002",
+        "name": "陈默",
+        "role": "member",
+        "badge": null
+      }
+    ]
+  },
+  "assessment": {
+    "risk": {
+      "level": "high",
+      "score": 82,
+      "factors": [
+        "金额超阈值",
+        "跨部门会签"
+      ]
+    }
+  },
+  "decisions": {
+    "note": null
+  }
+}
+  [PASS] v2 信封格式与版本号准确
+  [PASS] v2 header 段逐键准确（含自定义时间字符串）  -> {"approval_id": "AP-2026-1130-007", "title": "年度预算外采购审批", "status": "approved", "submitted_at": "2026-11-30T09:05:30Z"}
+  [PASS] v2 people.approvers 保留与 TypedDict 共用的局部字段名且值准确  -> {"approvers": [{"person_id": "u-1001", "name": "林岚", "role": "chair", "badge": "合规主审"}, {"person_id": "u-1002", "name": "陈默", "role": "member", "badge": null}]}
+  [PASS] v2 assessment.risk 准确映射旧版省略的嵌套对象  -> {"risk": {"level": "high", "score": 82, "factors": ["金额超阈值", "跨部门会签"]}}
+  [PASS] v2 decisions.note 以显式 null 落在分段路径上
+  [PASS] 归档 TypedDict hook 与公开 DTO hook 在同一 Converter 协同：header.submitted_at 还原为 datetime
+  [PASS] 归档图中的 assessment.risk 还原为公开 DTO RiskAssessment
+  [PASS] 归档图中的审批人元素是 ApproverRecord TypedDict dict
+  [PASS] 同一组共用局部字段可分别结构化为 TypedDict 与 attrs DTO，值一致、类型不同
+  [PASS] ApproverRecord(TypedDict) 与 Approver(attrs) 的生成 hook 是不同函数
+  [PASS] v2 往返对同一对象完全无损（含 risk / 显式 null / 自定义时间）
+  [PASS] v2 归档缺少 decisions.note 时读回 UNSET（缺项语义）
+  [PASS] v2 归档缺少 assessment.risk 时读回 risk=None（默认承接）
+  [PASS] 同一对象交替往返 6 轮（v2/v1 交替）：v2 始终无损、v1 始终仅丢 risk  -> round0 v2->lossless; round1 v1->stable_lossy; round2 v2->lossless; round3 v1->stable_lossy; round4 v2->lossless; round5 v1->stable_lossy
+  [PASS] 有状态交替链收敛：经过一次 v1 后再走 v2->v1 仍稳定在同一有损状态
+
+==============================================================================
+6. 缓存隔离取证：v1 已缓存，v2 不复用其字段规则
+==============================================================================
+  [PASS] dispatch 缓存中 V1Tag -> v1 生成函数、V2Tag -> v2 生成函数（各自独立）
+  [PASS] 两版生成函数携带的 override 改名规则不同（v1 历史键 vs v2 局部名）  -> v1={'approval_id': 'approvalId', 'title': 'subject', 'status': 'state', 'submitted_at': 'submittedAt', 'note': 'comment', 'risk': None, 'approvers': None}; v2={'approvers': None}
+  [PASS] v1 缓存热后读取真实 v2 归档仍得到规范映射（行为级隔离证据）
+  [PASS] v1 扁平载荷喂给 v2 生成规则 -> 报错而非套用 v1 改名  -> ClassValidationError: While structuring Approval (5 sub-exceptions)
+  [PASS] v2 扁平载荷喂给 v1 生成规则 -> 报错而非套用 v2 局部名  -> ClassValidationError: While structuring Approval (5 sub-exceptions)
+
+==============================================================================
+7. 调换注册顺序：order=('v2','v1') 的全新 codec 对照
+==============================================================================
+  [PASS] 顺序 B 记录为 v2 -> v1  -> ('v2', 'v1')
+  [PASS] 顺序交换后 v1 产物与顺序 A 深度一致
+  [PASS] 顺序交换后 v2 产物与顺序 A 深度一致
+  [PASS] 顺序 B 的 v2 往返无损
+  [PASS] 顺序 B 的 v1 往返保持同一有损边界
+  [PASS] 顺序 B 同样缓存两套互不相同的版本 hook
+  [PASS] 顺序 B 先预热 v2 后读 v1，仍正确应用旧版历史键规则
+  [PASS] 两种注册顺序产出的字段改名规则表一致
+
+==============================================================================
+8. 对照组：同一类型只注册一套缓存规则时会串版/误读
+==============================================================================
+  [PASS] 共享单一规则：v1 缓存预热成功；用同一缓存 hook 读 v2 局部名载荷 -> 失败  -> naive v2 read raised ClassValidationError: While structuring Approver (3 sub-exceptions)
+  [PASS] 本接入的版本标签+独立生成包避免了该复用（见第 6 节行为证据）
+
+##############################################################################
+验收检查合计：52/52 通过
+##############################################################################
+
+全部验收检查通过：两版双向转换、缺项/空值语义、准确映射、注册顺序交换与缓存隔离均已证明。
