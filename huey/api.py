@@ -311,12 +311,15 @@ class Huey(object):
         if task.expires:
             task.resolve_expires(self.utc)
 
-        self._emit(S.SIGNAL_ENQUEUED, task)
-
-        if self._immediate:
-            self.execute(task)
+        if self._retain_if_paused(task):
+            pass
         else:
-            self.storage.enqueue(self.serialize_task(task), task.priority)
+            self._emit(S.SIGNAL_ENQUEUED, task)
+
+            if self._immediate:
+                self.execute(task)
+            else:
+                self.storage.enqueue(self.serialize_task(task), task.priority)
 
         if not self.results:
             return
@@ -625,6 +628,75 @@ class Huey(object):
         if isinstance(task_class, TaskWrapper):
             task_class = task_class.task_class
         return ':'.join((key, self._registry.task_to_string(task_class)))
+
+    def pause(self, task_class, limit=None):
+        """
+        Pause a task-type. Tasks of the given type that are enqueued while
+        paused will not enter the queue, but are retained in the storage
+        layer (up to ``limit`` tasks, or all tasks when ``limit`` is None)
+        until the task-type is resumed. Due delayed tasks of a paused
+        task-type are also retained and count towards the limit. Tasks
+        beyond the limit are discarded. Other task-types are unaffected.
+        """
+        self.put(self._task_key(task_class, 'pt'), limit)
+
+    def resume(self, task_class):
+        """
+        Resume a paused task-type, re-enqueueing any retained tasks so they
+        are consumed according to the usual (priority) ordering.
+
+        :returns: number of retained tasks that were re-enqueued.
+        """
+        if not self.delete(self._task_key(task_class, 'pt')):
+            return 0
+
+        retained = self.get(self._task_key(task_class, 'ptq')) or []
+        restored = 0
+        for data in retained:
+            try:
+                task = self.deserialize_task(data)
+            except Exception:
+                logger.exception('Unable to deserialize paused task.')
+            else:
+                self.enqueue(task)
+                restored += 1
+        return restored
+
+    def is_paused(self, task_class):
+        data = self.get_raw(self._task_key(task_class, 'pt'), peek=True)
+        return data is not EmptyData
+
+    def _retain_if_paused(self, task):
+        data = self.get_raw(self._task_key(type(task), 'pt'), peek=True)
+        if data is EmptyData:
+            return False
+
+        limit = self.serializer.deserialize(data)
+        queue_key = self._task_key(type(task), 'ptq')
+        retained = self.get(queue_key, peek=True) or []
+        if limit is not None and len(retained) >= limit:
+            logger.warning('Task %s discarded, paused task-type %s reached '
+                           'its retention limit (%s).',
+                           task.id, task.name, limit)
+            return True
+
+        retained.append(self.serialize_task(task))
+        self.put(queue_key, retained)
+        logger.info('Task %s retained, task-type %s is paused.',
+                    task.id, task.name)
+        return True
+
+    def paused(self, task_class):
+        """
+        Return a list of the tasks of the given type currently being
+        retained while the task-type is paused.
+        """
+        data = self.get(self._task_key(task_class, 'ptq'), peek=True) or []
+        return self._deserialize_all(data)
+
+    def paused_count(self, task_class):
+        data = self.get(self._task_key(task_class, 'ptq'), peek=True)
+        return len(data) if data else 0
 
     def revoke_all(self, task_class, revoke_until=None, revoke_once=False):
         if revoke_until is not None:
@@ -989,6 +1061,15 @@ class TaskWrapper(object):
 
     def is_revoked(self, timestamp=None, peek=True):
         return self.huey.is_revoked(self.task_class, timestamp, peek)
+
+    def pause(self, limit=None):
+        self.huey.pause(self.task_class, limit)
+
+    def resume(self):
+        return self.huey.resume(self.task_class)
+
+    def is_paused(self):
+        return self.huey.is_paused(self.task_class)
 
     def revoke(self, revoke_until=None, revoke_once=False):
         self.huey.revoke_all(self.task_class, revoke_until, revoke_once)

@@ -3,6 +3,11 @@ Changelog
 
 ## Master
 
+* Add ability to pause an individual task-type (`task.pause(limit=N)` /
+  `task.resume()`). Tasks enqueued while paused are retained in the storage
+  layer up to an optional limit (due delayed tasks included) and are
+  re-enqueued in the usual priority order when the task-type is resumed.
+
 [View commits](https://github.com/coleifer/huey/compare/3.5.4...master)
 
 ## 3.5.4

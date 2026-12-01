@@ -486,6 +486,89 @@ class TestQueue(BaseTestCase):
         self.assertFalse(task_p.is_revoked())
         self.assertFalse(task_p.is_revoked(timestamp=timestamp - second))
 
+    def test_pause_task_type(self):
+        state = []
+        @self.huey.task()
+        def task_a(n):
+            state.append(('a', n))
+            return n
+
+        @self.huey.task()
+        def task_b(n):
+            state.append(('b', n))
+            return n
+
+        self.assertFalse(task_a.is_paused())
+        self.assertFalse(task_b.is_paused())
+
+        # Pause task-type "a", retaining at most 3 tasks while paused.
+        task_a.pause(limit=3)
+        self.assertTrue(task_a.is_paused())
+        self.assertTrue(self.huey.is_paused(task_a.task_class))
+        self.assertFalse(task_b.is_paused())
+
+        # Two regular tasks and one due delayed task are all retained, the
+        # delayed task counting towards the retention limit.
+        r_a1 = task_a(1)
+        r_a2 = task_a(2, priority=5)
+        eta = datetime.datetime(2000, 1, 1)  # In the past, i.e. due.
+        r_a3 = task_a.schedule((3,), eta=eta, priority=1)
+        self.assertEqual(self.huey.paused_count(task_a.task_class), 3)
+        self.assertEqual(len(self.huey), 0)  # Nothing entered the queue.
+
+        # The retention limit is reached, so this task is discarded.
+        r_a4 = task_a(4)
+        self.assertEqual(self.huey.paused_count(task_a.task_class), 3)
+        self.assertEqual(len(self.huey), 0)
+
+        # The other task-type is unaffected and executes normally.
+        r_b1 = task_b(1)
+        self.assertEqual(len(self.huey), 1)
+        self.assertEqual(self.execute_next(), 1)
+        self.assertEqual(r_b1.get(), 1)
+        self.assertEqual(state, [('b', 1)])
+
+        # Resume the paused task-type. The 3 retained tasks are re-enqueued
+        # and consumed according to the usual priority ordering.
+        self.assertEqual(task_a.resume(), 3)
+        self.assertFalse(task_a.is_paused())
+        self.assertEqual(self.huey.paused_count(task_a.task_class), 0)
+        self.assertEqual(len(self.huey), 3)
+
+        self.assertEqual(self.execute_next(), 2)  # priority=5
+        self.assertEqual(self.execute_next(), 3)  # priority=1
+        self.assertEqual(self.execute_next(), 1)  # no priority
+        self.assertEqual(state, [('b', 1), ('a', 2), ('a', 3), ('a', 1)])
+        self.assertEqual(len(self.huey), 0)
+
+        # Results for the retained tasks resolve once they have executed.
+        self.assertEqual(r_a2.get(), 2)
+        self.assertEqual(r_a3.get(), 3)
+        self.assertEqual(r_a1.get(), 1)
+
+        # Resuming a task-type that is not paused is a no-op.
+        self.assertEqual(task_a.resume(), 0)
+
+    def test_pause_task_type_unlimited(self):
+        state = []
+        @self.huey.task()
+        def task_a(n):
+            state.append(n)
+            return n
+
+        task_a.pause()
+        self.assertTrue(task_a.is_paused())
+
+        for i in range(5):
+            task_a(i)
+        self.assertEqual(self.huey.paused_count(task_a.task_class), 5)
+        self.assertEqual(len(self.huey), 0)
+
+        self.assertEqual(task_a.resume(), 5)
+        for i in range(5):
+            self.assertEqual(self.execute_next(), i)
+        self.assertEqual(state, [0, 1, 2, 3, 4])
+
     def test_reschedule(self):
         state = []
         @self.huey.task()

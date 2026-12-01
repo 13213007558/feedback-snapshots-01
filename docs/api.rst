@@ -829,6 +829,30 @@ Huey object
 
         .. seealso:: Use :py:meth:`TaskWrapper.restore` instead.
 
+    .. py:method:: pause(task_class, limit=None)
+
+        .. seealso:: Use :py:meth:`TaskWrapper.pause` instead.
+
+    .. py:method:: resume(task_class)
+
+        .. seealso:: Use :py:meth:`TaskWrapper.resume` instead.
+
+    .. py:method:: is_paused(task_class)
+
+        :returns: bool indicating whether the task-type is paused.
+
+        .. seealso:: Use :py:meth:`TaskWrapper.is_paused` instead.
+
+    .. py:method:: paused(task_class)
+
+        :returns: list of tasks currently retained while the task-type is
+            paused.
+
+    .. py:method:: paused_count(task_class)
+
+        :returns: number of tasks currently retained while the task-type is
+            paused.
+
     .. py:method:: is_revoked(task, timestamp=None, peek=True)
 
         :param task: either a task instance, a task ID, a Result, or a Task class.
@@ -1272,6 +1296,34 @@ Huey object
             and removed successfully.
 
         Removes a previous task revocation, if one was configured.
+
+    .. py:method:: pause(limit=None)
+
+        :param int limit: maximum number of tasks to retain while paused, or
+            ``None`` (the default) to retain all tasks.
+
+        Pause this task-type. Tasks enqueued while the task-type is paused
+        will not enter the queue, but are retained in the storage layer (up
+        to ``limit`` tasks) until :py:meth:`TaskWrapper.resume` is called.
+        Due delayed tasks of a paused task-type are also retained and count
+        towards the limit. Tasks enqueued once the limit has been reached
+        are discarded. Other task-types are not affected.
+
+        .. code-block:: python
+
+            # Pause send_emails, retaining at most 100 tasks.
+            send_emails.pause(limit=100)
+
+    .. py:method:: resume()
+
+        :returns: number of retained tasks that were re-enqueued.
+
+        Resume a paused task-type. Any retained tasks are re-enqueued and
+        will be consumed according to the usual (priority) ordering.
+
+    .. py:method:: is_paused()
+
+        :returns: bool indicating whether the task-type is paused.
 
     .. py:method:: call_local(*args, **kwargs)
 
