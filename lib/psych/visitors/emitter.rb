@@ -2,7 +2,13 @@
 module Psych
   module Visitors
     class Emitter < Psych::Visitors::Visitor
-      def initialize io, options = {}
+      def initialize io_or_handler, options = {}
+        if io_or_handler.is_a?(Psych::Handler)
+          @handler = io_or_handler
+          return
+        end
+
+        io = io_or_handler
         opts = [:indentation, :canonical, :line_width].find_all { |opt|
           options.key?(opt)
         }

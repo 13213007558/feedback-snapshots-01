@@ -98,6 +98,10 @@ module Psych
 
       def push object
         start unless started?
+        # Anchors and aliases are scoped to a single YAML document.  Reset the
+        # identity registry for every push so objects registered while writing
+        # an earlier document can never be referenced from a later one.
+        @st = Registrar.new
         version = []
         version = [1,1] if @options[:header]
 
