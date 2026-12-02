@@ -16,6 +16,7 @@ PyCA cryptography
 
 .. autofunction:: verify_certificate_hostname
 .. autofunction:: verify_certificate_ip_address
+.. autofunction:: match_certificate_hostname
 .. autofunction:: extract_patterns
 
 
@@ -33,6 +34,41 @@ pyOpenSSL
 
 .. autofunction:: verify_ip_address
 .. autofunction:: extract_patterns
+
+Deferred Handshake Identity
+---------------------------
+
+When a connection is returned to a pool right after the handshake and
+identity verification happens asynchronously, calling :func:`verify_hostname`
+later would read the connection's *current* peer certificate -- which may
+belong to a reused connection's next handshake.
+
+Capture the handshake identity immediately after the handshake completes
+with :func:`capture_handshake_identity`; it freezes the certificate that
+was actually obtained together with the hostname selected at that time
+into an immutable :class:`HandshakeIdentity`.  The deferred verification
+then only reads that snapshot and never touches the connection:
+
+.. code-block:: python
+
+    identity = service_identity.pyopenssl.capture_handshake_identity(
+        connection, hostname
+    )
+    if identity is None:
+        # No peer certificate / incomplete handshake: hand the situation
+        # to the upper layer; the immediate verify_hostname() entry point
+        # remains available for synchronous checks.
+        ...
+    else:
+        matches = service_identity.pyopenssl.verify_handshake_identity(
+            identity
+        )
+
+.. autoclass:: HandshakeIdentity
+   :members:
+
+.. autofunction:: capture_handshake_identity
+.. autofunction:: verify_handshake_identity
 
 
 Hazardous Materials

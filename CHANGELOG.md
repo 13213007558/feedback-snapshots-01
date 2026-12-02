@@ -15,6 +15,11 @@ You can find out backwards-compatibility policy [here](https://github.com/pyca/s
 
 ## [Unreleased](https://github.com/pyca/service-identity/compare/26.1.0...HEAD)
 
+### Added
+
+- `service_identity.pyopenssl.HandshakeIdentity` is an immutable snapshot of the certificate actually obtained during a handshake and the hostname selected at that time. `capture_handshake_identity(connection, hostname)` freezes that evidence immediately after the handshake (returning `None` when no peer certificate is available, e.g. for an incomplete handshake) and `verify_handshake_identity()` / `HandshakeIdentity.verify()` run the real matching against the frozen data and return the `ServiceMatch` objects, so asynchronous verification stays bound to the original handshake even if the connection is pooled and reused with a different certificate.
+- `service_identity.cryptography.match_certificate_hostname()` exposes the hostname matching core together with the concrete `ServiceMatch` results; `verify_certificate_hostname()` now delegates to it.
+
 ### Removed
 
 - Support for Python 3.8 and 3.9.

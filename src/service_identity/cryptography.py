@@ -27,13 +27,14 @@ from .hazmat import (
     DNSPattern,
     IPAddress_ID,
     IPAddressPattern,
+    ServiceMatch,
     SRVPattern,
     URIPattern,
     verify_service_identity,
 )
 
 
-__all__ = ["verify_certificate_hostname"]
+__all__ = ["match_certificate_hostname", "verify_certificate_hostname"]
 
 
 def verify_certificate_hostname(
@@ -65,7 +66,47 @@ def verify_certificate_hostname(
         contains no ``subjectAltName``\ s instead of
         :exc:`~service_identity.VerificationError`.
     """
-    verify_service_identity(
+    match_certificate_hostname(certificate, hostname)
+
+
+def match_certificate_hostname(
+    certificate: Certificate, hostname: str
+) -> list[ServiceMatch]:
+    r"""
+    Verify whether *certificate* is valid for *hostname* and return the
+    concrete matches.
+
+    This is the matching core of :func:`verify_certificate_hostname`.  On
+    success it returns the
+    :class:`~service_identity.hazmat.ServiceMatch` objects pairing the
+    obligatory :class:`~service_identity.hazmat.DNS_ID` with the exact
+    certificate patterns that matched; on failure it raises the same
+    exceptions as :func:`verify_certificate_hostname`.
+
+    It is the verification entry point used by the immutable handshake
+    identity snapshots in :mod:`service_identity.pyopenssl`, so the match
+    result stays associated with the certificate captured for one
+    particular handshake.
+
+    Args:
+        certificate: A *cryptography* X509 certificate object.
+
+        hostname: The hostname that *certificate* should be valid for.
+
+    Returns:
+        The matches found for *hostname*.
+
+    Raises:
+        service_identity.VerificationError:
+            If *certificate* is not valid for *hostname*.
+
+        service_identity.CertificateError:
+            If *certificate* contains invalid / unexpected data. This includes
+            the case where the certificate contains no `subjectAltName`\ s.
+
+    .. versionadded:: 26.2.0
+    """
+    return verify_service_identity(
         cert_patterns=extract_patterns(certificate),
         obligatory_ids=[DNS_ID(hostname)],
         optional_ids=[],
