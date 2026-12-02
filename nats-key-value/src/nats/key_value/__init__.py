@@ -7,7 +7,7 @@ import re
 from collections.abc import AsyncIterator
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 from enum import Enum
 from typing import Literal
 
@@ -26,6 +26,17 @@ from nats.key_value.errors import (
     KeyExistsError,
     KeyNotFoundError,
     KeyValueError,
+    RetryableCleanupError,
+)
+from nats.key_value.retention import (
+    CleanupClaim,
+    CleanupManager,
+    CleanupOutcome,
+    CleanupOutcomeKind,
+    CleanupReport,
+    JetStreamCleanupBackend,
+    TombstoneObservation,
+    claim_for,
 )
 
 logger = logging.getLogger(__name__)
@@ -593,33 +604,39 @@ class KeyValue:
         Args:
             older_than: Only remove markers older than this duration.
                        Use a negative value to remove all markers regardless of age.
+
+        This is a backwards-compatible wrapper over the versioned
+        :meth:`cleanup_deletes` contract. Each marker is removed only while it
+        is still the leading revision for its key, so a value written back
+        after the scan cannot be swept away. Retryable backend failures are
+        raised instead of being swallowed.
         """
-        subject = f"{self._pre}>"
-        config = OrderedConsumerConfig(
-            filter_subjects=[subject],
-            deliver_policy="all",
-        )
-        consumer = await self._js.ordered_consumer(self._stream_name, config)
-        info = await consumer.get_info()
+        reports = await self.cleanup_deletes(older_than=older_than)
+        final = reports[-1]
+        if not final.is_complete:
+            failed = final.retryable[0]
+            raise RetryableCleanupError(f"cleanup of key {failed.key!r} did not settle: {failed.error}")
 
-        delete_markers: list[KeyValueEntry] = []
-        if info.num_pending > 0:
-            hist = KeyHistory(consumer, (await consumer.messages()).__aiter__(), self._pre, self._name)
-            async for entry in hist:
-                if entry.operation in (KeyValueOp.DELETE, KeyValueOp.PURGE):
-                    delete_markers.append(entry)
-        else:
-            await consumer.close()
+    async def cleanup_deletes(
+        self,
+        *,
+        older_than: timedelta = timedelta(minutes=30),
+        max_attempts: int = 3,
+    ) -> tuple[CleanupReport, ...]:
+        """Scan old tombstones and remove them under a versioned contract.
 
-        now = datetime.now(timezone.utc)
-        for entry in delete_markers:
-            subject = f"{self._pre}{entry.key}"
-            keep = 0
-            if older_than.total_seconds() > 0:
-                age = now - entry.created
-                if age.total_seconds() < older_than.total_seconds():
-                    keep = 1
-            await self._stream.purge(filter=subject, keep=keep)
+        Args:
+            older_than: Only remove markers older than this duration. A
+                non-positive value removes every marker regardless of age.
+            max_attempts: Maximum execution passes while retrying failures.
+
+        Returns:
+            One report per execution pass. Every outcome names the exact
+            tombstone revision observed during the scan, the revision actually
+            purged, and any superseding revision written after the scan.
+        """
+        manager = CleanupManager(JetStreamCleanupBackend(self))
+        return await manager.run(older_than=older_than, max_attempts=max_attempts)
 
     async def status(self) -> KeyValueStatus:
         """Get the status of this bucket.
@@ -1077,6 +1094,15 @@ __all__ = [
     "KeyWatcher",
     "KeyHistory",
     "KeyLister",
+    # Versioned retention contract
+    "CleanupClaim",
+    "CleanupManager",
+    "CleanupOutcome",
+    "CleanupOutcomeKind",
+    "CleanupReport",
+    "JetStreamCleanupBackend",
+    "TombstoneObservation",
+    "claim_for",
     # Factory functions
     "create_key_value",
     "update_key_value",
@@ -1095,4 +1121,5 @@ __all__ = [
     "BucketNotFoundError",
     "BucketExistsError",
     "HistoryTooLargeError",
+    "RetryableCleanupError",
 ]

@@ -55,3 +55,15 @@ class HistoryTooLargeError(KeyValueError):
     """History value exceeds the maximum (64)."""
 
     pass
+
+
+class RetryableCleanupError(KeyValueError):
+    """A versioned cleanup action failed transiently and may be retried.
+
+    Raised by a cleanup backend when the purge request for an observed
+    tombstone could not be completed (for example a timeout or a 5xx
+    response). The observed claim is left untouched, so replaying the same
+    contract stays safe.
+    """
+
+    pass

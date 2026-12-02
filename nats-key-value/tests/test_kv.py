@@ -11,6 +11,7 @@ from nats.key_value import (
     BadBucketError,
     BucketExistsError,
     BucketNotFoundError,
+    CleanupOutcomeKind,
     HistoryTooLargeError,
     InvalidBucketNameError,
     InvalidKeyError,
@@ -947,6 +948,78 @@ async def test_purge_deletes(jetstream: JetStream):
     # Verify stream is empty
     info = await jetstream.get_stream_info("KV_KVS")
     assert info.state.messages == 0
+
+
+async def test_cleanup_deletes_reports_purged_versions(jetstream: JetStream):
+    """The versioned contract reports the exact revision it removed."""
+    kv = await create_key_value(jetstream, KeyValueConfig(bucket="KVS", history=10))
+
+    await kv.put("alpha.key", b"one")
+    tombstone = await kv.delete("alpha.key")
+
+    reports = await kv.cleanup_deletes(older_than=timedelta(seconds=-1))
+    assert len(reports) == 1
+    report = reports[0]
+    assert report.is_complete
+
+    outcome = report.outcome_for("alpha.key")
+    assert outcome.kind is CleanupOutcomeKind.PURGED
+    assert outcome.observed_tombstone_revision == tombstone
+    assert outcome.purged_revision == tombstone
+
+    info = await jetstream.get_stream_info("KV_KVS")
+    assert info.state.messages == 0
+
+
+async def test_cleanup_deletes_spares_key_rewritten_after_scan(jetstream: JetStream):
+    """A value written back between scan and commit is never swept away."""
+    from nats.key_value import CleanupManager, JetStreamCleanupBackend
+
+    kv = await create_key_value(jetstream, KeyValueConfig(bucket="KVS", history=10))
+    manager = CleanupManager(JetStreamCleanupBackend(kv))
+
+    await kv.put("alpha.rewritten", b"original")
+    tombstone = await kv.delete("alpha.rewritten")
+    claims = await manager.scan(older_than=timedelta(seconds=-1))
+    assert [claim.tombstone_revision for claim in claims] == [tombstone]
+
+    # Another writer recreates the key before the sweep executes.
+    fresh = await kv.put("alpha.rewritten", b"rewritten")
+
+    report = await manager.execute(claims)
+    outcome = report.outcome_for("alpha.rewritten")
+    assert outcome.kind is CleanupOutcomeKind.SUPERSEDED
+    assert outcome.observed_tombstone_revision == tombstone
+    assert outcome.superseding_revision == fresh
+    assert outcome.purged_revision is None
+
+    entry = await kv.get("alpha.rewritten")
+    assert entry.value == b"rewritten"
+    assert entry.revision == fresh
+
+    history = [entry async for entry in await kv.history("alpha.rewritten")]
+    assert [entry.revision for entry in history] == [tombstone, fresh]
+
+
+async def test_cleanup_deletes_repeated_run_is_idempotent(jetstream: JetStream):
+    """Replaying a stale claim after cleanup reports already-cleaned."""
+    from nats.key_value import CleanupManager, JetStreamCleanupBackend
+
+    kv = await create_key_value(jetstream, KeyValueConfig(bucket="KVS", history=10))
+    manager = CleanupManager(JetStreamCleanupBackend(kv))
+
+    await kv.put("alpha.key", b"value")
+    tombstone = await kv.delete("alpha.key")
+    claims = await manager.scan(older_than=timedelta(seconds=-1))
+
+    first = await manager.execute(claims)
+    assert first.outcome_for("alpha.key").kind is CleanupOutcomeKind.PURGED
+
+    second = await manager.execute(claims)
+    outcome = second.outcome_for("alpha.key")
+    assert outcome.kind is CleanupOutcomeKind.ALREADY_CLEANED
+    assert outcome.observed_tombstone_revision == tombstone
+    assert outcome.purged_revision is None
 
 
 async def test_status_bytes(jetstream: JetStream):
