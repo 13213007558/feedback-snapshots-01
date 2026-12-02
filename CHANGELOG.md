@@ -20,6 +20,12 @@ Please file a bug if you notice a violation of semantic versioning.
 
 ### Added
 
+- `OAuth2::AccessToken#effective_scope` (with `#scopes` and `#scope_source`):
+  reports the granted scopes, where they came from (`:token_response`,
+  `:prior_grant`, or `:unknown`), and which required scopes are missing, so a
+  client can decide whether a token is sufficient to start local work.
+  `AccessToken#refresh` carries the original grant's scope over when the
+  refresh response omits it (RFC 6749 §6).
 - kettle-jem-template-20261025-001 - Duel performance regression guards: the
   Perf workflow compares each pull request, each push to main, and, on a
   schedule, the last release, and `rake duel` compares local changes, with

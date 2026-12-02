@@ -1274,4 +1274,84 @@ RSpec.describe OAuth2::AccessToken do
       expect(inspect_result).to include("@refresh_token=[FILTERED]")
     end
   end
+
+  describe "#effective_scope" do
+    # A fake provider whose refresh responses cover the three normal shapes:
+    #   full    - scope is returned in full
+    #   reduced - scope is returned narrowed down
+    #   omitted - scope is not returned at all (RFC 6749 §6)
+    let(:client) do
+      OAuth2::Client.new("abc", "def", site: "https://api.example.com") do |builder|
+        builder.request :url_encoded
+        builder.adapter :test do |stub|
+          stub.post("/oauth/token") do |env|
+            body = Faraday::Utils.parse_query(env[:body])
+            json =
+              case body["refresh_token"]
+              when "full" then {access_token: "t_full", refresh_token: "full", scope: "read write"}
+              when "reduced" then {access_token: "t_reduced", refresh_token: "reduced", scope: "read"}
+              when "omitted" then {access_token: "t_omitted", refresh_token: "omitted"}
+              else {access_token: "t_other"}
+              end
+            [200, {"Content-Type" => "application/json"}, JSON.dump(json)]
+          end
+        end
+      end
+    end
+
+    # A local process that only starts when the token provably covers what it needs
+    def start_work?(token, required_scopes)
+      token.effective_scope(required_scopes).sufficient?
+    end
+
+    it "reports the selected scopes, their source, and whether work starts for each provider shape" do
+      aggregate_failures do
+        # Full: the refresh response reports every requested scope
+        granted = described_class.new(client, "t0", refresh_token: "full", scope: "read write")
+        decision = granted.refresh.effective_scope(%w[read write])
+        expect(decision.granted).to eq(%w[read write])
+        expect(decision.source).to eq(:token_response)
+        expect(decision.missing).to be_empty
+        expect(start_work?(granted.refresh, %w[read write])).to be(true)
+
+        # Reduced: the refresh response narrows the granted scope
+        narrowed = described_class.new(client, "t0", refresh_token: "reduced", scope: "read write")
+        decision = narrowed.refresh.effective_scope(%w[read write])
+        expect(decision.granted).to eq(%w[read])
+        expect(decision.source).to eq(:token_response)
+        expect(decision.missing).to eq(%w[write])
+        expect(start_work?(narrowed.refresh, %w[read write])).to be(false)
+
+        # Omitted: the refresh response omits scope, so the original grant applies
+        carried = described_class.new(client, "t0", refresh_token: "omitted", scope: "read write")
+        decision = carried.refresh.effective_scope(%w[read write])
+        expect(decision.granted).to eq(%w[read write])
+        expect(decision.source).to eq(:prior_grant)
+        expect(decision.missing).to be_empty
+        expect(start_work?(carried.refresh, %w[read write])).to be(true)
+
+        # Unknown: no scope anywhere, so sufficiency cannot be verified
+        blind = described_class.new(client, "t0", refresh_token: "omitted")
+        decision = blind.refresh.effective_scope(%w[read write])
+        expect(decision.granted).to be_nil
+        expect(decision.source).to eq(:unknown)
+        expect(decision.missing).to be_nil
+        expect(decision).not_to be_sufficient
+        expect(start_work?(blind.refresh, %w[read write])).to be(false)
+      end
+    end
+
+    it "accepts a single required scope and symbol requirements" do
+      token = described_class.new(client, "t0", scope: "read write")
+      expect(token.effective_scope("read")).to be_sufficient
+      expect(token.effective_scope([:read, :admin]).missing).to eq(%w[admin])
+    end
+
+    it "exposes scopes and scope_source directly on the token" do
+      token = described_class.new(client, "t0", "scope" => "read write")
+      expect(token.scopes).to eq(%w[read write])
+      expect(token.scope_source).to eq(:token_response)
+      expect(described_class.new(client, "t0").scope_source).to eq(:unknown)
+    end
+  end
 end

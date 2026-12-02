@@ -23,6 +23,38 @@ module OAuth2
 
     include FilteredAttributes
 
+    # Describes the effective scope granted to an AccessToken, so a client
+    #   application can decide whether the token is sufficient to start work.
+    #
+    # @!attribute granted
+    #   @return [Array<String>, nil] the granted scopes, or nil when the
+    #     authorization server did not report any scope and none could be
+    #     inherited from a prior grant
+    # @!attribute source
+    #   @return [Symbol] where the scope information came from:
+    #     :token_response (the token/refresh response reported a scope),
+    #     :prior_grant (the refresh response omitted scope, so the scope of
+    #     the original grant applies, per RFC 6749 §6), or
+    #     :unknown (no scope information is available at all)
+    # @!attribute missing
+    #   @return [Array<String>, nil] the required scopes that were not granted,
+    #     or nil when the granted scopes are unknown
+    EffectiveScope = Struct.new(:granted, :source, :missing) do
+      # Whether the granted scopes are known
+      #
+      # @return [Boolean]
+      def known?
+        !granted.nil?
+      end
+
+      # Whether the granted scopes are known and cover everything required
+      #
+      # @return [Boolean]
+      def sufficient?
+        known? && missing.empty?
+      end
+    end
+
     attr_reader :client, :token, :expires_in, :expires_at, :expires_latency, :params
     attr_accessor :options, :refresh_token, :response
     filtered_attributes :token, :refresh_token
@@ -208,6 +240,52 @@ You may need to set `snaky: false`. See inline documentation for more info.
       expires? && (expires_at <= Time.now.to_i)
     end
 
+    # The scopes granted to this token, if known
+    #
+    # @note When a refresh response omits the scope, the scope of the original
+    #   grant still applies (RFC 6749 §6); AccessToken#refresh carries it over,
+    #   so it is included here.
+    #
+    # @return [Array<String>, nil] the granted scopes, or nil when no scope
+    #   information is available
+    def scopes
+      raw = reported_scope
+      raw = @inherited_scopes if raw.nil?
+      return nil if raw.nil?
+
+      raw = raw.join(" ") if raw.is_a?(Array)
+      raw.to_s.split(" ")
+    end
+
+    # Where the scope information for this token came from
+    #
+    # @return [Symbol] :token_response, :prior_grant, or :unknown
+    def scope_source
+      return :token_response unless reported_scope.nil?
+      return :prior_grant if @inherited_scopes
+
+      :unknown
+    end
+
+    # The effective scope of this token, optionally checked against the scopes
+    #   a local process requires before it is started
+    #
+    # @param [Array<String, Symbol>, String, nil] required the scopes the
+    #   caller needs; when nil, no sufficiency check is performed
+    #
+    # @return [EffectiveScope] the granted scopes, their source, and which of
+    #   the required scopes are missing (nil when the granted scopes are unknown)
+    #
+    # @example
+    #   decision = access_token.effective_scope(%w[read write])
+    #   start_work if decision.sufficient?
+    def effective_scope(required = nil)
+      granted = scopes
+      wanted = Array(required).map(&:to_s)
+      missing = granted.nil? ? nil : wanted - granted
+      EffectiveScope.new(granted, scope_source, missing)
+    end
+
     # Refreshes the current Access Token
     #
     # @param [Hash] params additional params to pass to the refresh token request
@@ -231,6 +309,9 @@ You may need to set `snaky: false`. See inline documentation for more info.
       else
         new_token.refresh_token = refresh_token
       end
+      # RFC 6749 §6: when the refresh response omits the scope, the granted
+      # scope is unchanged from the original grant, so carry it over.
+      new_token.inherit_scope_from(self) if new_token.respond_to?(:inherit_scope_from, true)
       new_token
     end
     # A compatibility alias
@@ -381,7 +462,26 @@ You may need to set `snaky: false`. See inline documentation for more info.
       {"Authorization" => options[:header_format] % token}
     end
 
+  protected
+
+    # Inherit the granted scopes from another token when this token's response
+    #   did not report any scope (e.g. a refresh response that omitted it)
+    #
+    # @param [OAuth2::AccessToken] other the token whose grant applies
+    #
+    # @api private
+    def inherit_scope_from(other)
+      return unless reported_scope.nil?
+
+      inherited = other.scopes
+      @inherited_scopes = inherited if inherited
+    end
+
   private
+
+    def reported_scope
+      @params[:scope] || @params["scope"]
+    end
 
     def configure_authentication!(opts, verb)
       mode_opt = options[:mode]
