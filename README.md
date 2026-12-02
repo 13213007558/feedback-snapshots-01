@@ -314,6 +314,19 @@ Most applications should use a new, separate database used only for `rack-attack
 
 Note that `Rack::Attack.cache` is only used for throttling, allow2ban and fail2ban filtering; not blocklisting and safelisting. Your cache store must implement `increment` and `write` like [ActiveSupport::Cache::Store](http://api.rubyonrails.org/classes/ActiveSupport/Cache/Store.html). This means that other cache stores which inherit from ActiveSupport::Cache::Store are also compatible. In-memory stores which are not backed by an external database, such as `ActiveSupport::Cache::MemoryStore.new`, will be mostly ineffective because each Ruby process in your deployment will have it's own state, effectively multiplying the number of requests each client can make by the number of Ruby processes you have deployed.
 
+#### Scoped retention cleanup
+
+When rolling out a new rule version, `Rack::Attack.cache.plan_cleanup` and `Rack::Attack.cache.execute_cleanup` can reclaim expired state for a scope of keys without touching state that is still valid. Planning observes which in-scope entries have expired; execution deletes only entries whose state is unchanged since observation, so valid state formed after the plan was taken (e.g. by another worker, or by a normal request that arrived later) is preserved:
+
+```ruby
+plan = Rack::Attack.cache.plan_cleanup(["allow2ban:ban:1.2.3.4", "allow2ban:count:1.2.3.4"])
+result = Rack::Attack.cache.execute_cleanup(plan)
+result.deleted   # expired entries removed by this run
+result.preserved # planned entries whose state changed since observation (kept)
+```
+
+This requires a record store exposing entry records (such as an `ActiveSupport::Cache::Store`). Adapters that cannot prove cached state is unchanged raise `Rack::Attack::IncompatibleStoreError`.
+
 ## Customizing responses
 
 Customize the response of blocklisted and throttled requests using an object that adheres to the [Rack app interface](http://www.rubydoc.info/github/rack/rack/file/SPEC.rdoc).
