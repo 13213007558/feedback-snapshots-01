@@ -17,7 +17,15 @@ from typing import (
 )
 
 from astroid import nodes, util
-from astroid.context import InferenceContext
+from astroid.context import (
+    _INFERENCE_PROVENANCE,
+    InferenceBudget,
+    InferenceCacheRecord,
+    InferenceContext,
+    InferenceReport,
+    _describe_cache_record,
+    _result_outcome,
+)
 from astroid.exceptions import (
     AstroidError,
     InferenceError,
@@ -126,12 +134,30 @@ class NodeNG:
         If the instance has some explicit inference function set, it will be
         called instead of the default interface.
 
+        When *context* carries an :class:`~astroid.context.InferenceBudget`,
+        every cache probe, computed result and cached result is charged to
+        that budget.  Use :meth:`infer_report` to get the outcome of a
+        request without having to interpret a partially consumed generator.
+
         :returns: The inferred values.
         """
         if context is None:
             context = InferenceContext()
         else:
             context = context.extra_context.get(self, context)
+        budget = context.budget
+        recorder = context.recorder
+        if not self._charge(context, 1, "probe", node=self):
+            return
+        if recorder is not None:
+            recorder.record(
+                "enter",
+                node=self,
+                lookupname=context.lookupname,
+                depth=len(context.path),
+                remaining=budget.remaining if budget else None,
+            )
+
         if self._explicit_inference is not None:
             # explicit_inference is not bound, give it self explicitly
             try:
@@ -139,6 +165,8 @@ class NodeNG:
                     self,  # type: ignore[arg-type]
                     context,
                 ):
+                    if not self._charge(context, 1, "result", node=self):
+                        return
                     context.nodes_inferred += 1
                     yield result
                 return
@@ -146,28 +174,147 @@ class NodeNG:
                 pass
 
         key = (self, context.lookupname, context.callcontext, context.boundnode)
-        if key in context.inferred:
-            yield from context.inferred[key]
+        cached = context.inferred.get(key)
+        if cached is not None:
+            record = _INFERENCE_PROVENANCE.get(key)
+            if recorder is not None:
+                recorder.record(
+                    "cache-hit",
+                    node=self,
+                    lookupname=context.lookupname,
+                    depth=len(context.path),
+                    results=len(cached),
+                    cost=1 + len(cached),
+                    remaining=budget.remaining if budget else None,
+                    source="cache",
+                    detail=_describe_cache_record(record),
+                )
+            if budget is not None:
+                budget.cache_hits += 1
+            served_before = budget.results_yielded if budget else 0
+            for result in cached:
+                if not self._charge(context, 1, "result", node=self):
+                    return
+                yield result
+            if budget is not None:
+                budget.cached_results += budget.results_yielded - served_before
             return
 
-        results = []
-
-        # Limit inference amount to help with performance issues with
-        # exponentially exploding possible results.
+        results: list[InferenceResult] = []
         limit = AstroidManager().max_inferable_values
-        for i, result in enumerate(self._infer(context=context)):
-            if i >= limit or (context.nodes_inferred > context.max_inferred):
-                results.append(util.Uninferable)
-                yield util.Uninferable
-                break
-            results.append(result)
-            yield result
-            context.nodes_inferred += 1
-
+        iterator = self._infer(context=context)
+        try:
+            for i, result in enumerate(iterator):
+                if i >= limit or (context.nodes_inferred > context.max_inferred):
+                    results.append(util.Uninferable)
+                    self._charge(context, 0, "cap", node=self)
+                    yield util.Uninferable
+                    break
+                if not self._charge(context, 1, "result", node=self):
+                    # Stop without caching: a partial list must not become
+                    # evidence for a later, independent request.
+                    return
+                results.append(result)
+                yield result
+                context.nodes_inferred += 1
+        except InferenceError as exc:
+            if recorder is not None:
+                recorder.record(
+                    "inference-error",
+                    node=self,
+                    lookupname=context.lookupname,
+                    depth=len(context.path),
+                    results=len(results),
+                    source="computed",
+                    detail=type(exc).__name__,
+                )
+            raise
+        if recorder is not None:
+            recorder.record(
+                "cache-miss",
+                node=self,
+                lookupname=context.lookupname,
+                depth=len(context.path),
+                results=len(results),
+                cost=budget.work_units if budget else 0,
+                remaining=budget.remaining if budget else None,
+                source="computed",
+            )
         # Cache generated results for subsequent inferences of the
-        # same node using the same context
+        # same node using the same context.  This only happens when the
+        # generator ran to completion (or hit the legacy result cap), did not
+        # raise, and the request still had budget left.  A subtree cut short
+        # by the budget is not evidence: caching it would let a later request
+        # inherit a truncated answer.
+        if budget is not None and budget.exhausted:
+            return
         context.inferred[key] = tuple(results)
+        _INFERENCE_PROVENANCE[key] = InferenceCacheRecord(
+            results=tuple(results),
+            complete=True,
+            outcome=_result_outcome(results, exhausted=False),
+            work_units=budget.work_units if budget else 0,
+            request_id=budget.request_id if budget else None,
+        )
         return
+
+    @staticmethod
+    def _charge(
+        context: InferenceContext, units: int, kind: str, *, node: object | None
+    ) -> bool:
+        """Charge work to the request budget, returning False when exhausted."""
+        budget = context.budget
+        if budget is None:
+            return True
+        recorder = context.recorder
+        if kind == "cap":
+            budget.exhaust()
+            if recorder is not None:
+                recorder.record(
+                    "budget-exhausted",
+                    node=node,
+                    detail="max_inferred",
+                    remaining=0,
+                )
+            return True
+        if kind == "probe":
+            budget.cache_probes += 1
+        if budget.charge(units):
+            if kind == "probe":
+                budget.nodes_entered += 1
+            elif kind == "result":
+                budget.results_yielded += 1
+            return True
+        if recorder is not None:
+            recorder.record(
+                "budget-exhausted",
+                node=node,
+                cost=units,
+                detail=kind,
+                remaining=0,
+            )
+        return False
+
+    def infer_report(
+        self, context: InferenceContext | None = None
+    ) -> InferenceReport:
+        """Infer this node and return a report instead of raising.
+
+        A fresh context without a budget gets an unlimited one, so the report
+        still distinguishes proven results from genuinely uninferable ones.
+        """
+        if context is None:
+            context = InferenceContext(budget=InferenceBudget(None))
+        recorder = context.recorder
+        first_event = len(recorder.events) if recorder else 0
+        results: list[InferenceResult] = []
+        error: BaseException | None = None
+        try:
+            results.extend(self.infer(context=context))
+        except (InferenceError, RecursionError, StopIteration) as exc:
+            error = exc
+        events = recorder.events[first_event:] if recorder else ()
+        return context.make_report(self, results, error=error, events=events)
 
     def repr_name(self) -> str:
         """Get a name for nice representation.

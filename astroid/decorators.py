@@ -35,6 +35,14 @@ def path_wrapper(func):
         if context is None:
             context = InferenceContext()
         if context.push(node):
+            if context.recorder is not None:
+                context.recorder.record(
+                    "path-blocked",
+                    node=node,
+                    lookupname=context.lookupname,
+                    depth=len(context.path),
+                    detail="already on inference path",
+                )
             return
 
         yielded = set()

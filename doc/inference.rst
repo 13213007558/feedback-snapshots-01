@@ -109,3 +109,63 @@ with all the potential values that ``astroid`` can extract for a piece of code::
 
 From this example you can see that ``astroid`` is capable of *inferring* what ``c``
 might hold, which is a constant value with the number 3.
+
+
+Bounded inference requests
+--------------------------
+
+Some callers must not let a single attribute take unbounded time.  An
+:class:`~astroid.context.InferenceBudget` declares how much work the
+outermost request may do, and :class:`~astroid.context.InferenceContext`
+carries that budget through every clone created while serving it::
+
+    >>> from astroid.context import InferenceContext, InferenceBudget
+    >>> context = InferenceContext(budget=InferenceBudget(1000))
+    >>> report = node.infer_report(context)
+    >>> report.outcome
+    <InferenceOutcome.PROVEN: 'proven'>
+
+:meth:`~astroid.nodes.NodeNG.infer_report` returns an
+:class:`~astroid.context.InferenceReport` instead of raising.  Its ``outcome``
+distinguishes three cases:
+
+``InferenceOutcome.PROVEN``
+    At least one concrete result was produced and the request did not run out
+    of budget.
+
+``InferenceOutcome.BUDGET_EXHAUSTED``
+    The work allowance was spent.  Any concrete results seen before that point
+    are still available on the report, but they are not evidence of a complete
+    answer, and they are not cached.
+
+``InferenceOutcome.UNINFERABLE``
+    Inference finished without proving any concrete value: it either failed
+    or only reached unknown branches.
+
+Work is charged by a single rule that does not depend on the order in which
+branches are visited:
+
+* entering an inference call costs one unit for the cache probe;
+* every inferred result costs one unit, whether it was computed or read from
+  the global inference cache;
+* a completed cache hit therefore costs ``1 + number of cached results``.
+
+A fresh request gets a fresh budget, so a later, independent inference never
+inherits work already spent by an earlier one.  Reading a cached result is
+still charged: reuse saves the computation, not the accounting.
+
+Attach an :class:`~astroid.context.InferenceRecorder` to the context to see
+which nodes and branches were actually entered::
+
+    >>> from astroid.context import InferenceRecorder
+    >>> recorder = InferenceRecorder()
+    >>> report = node.infer_report(
+    ...     InferenceContext(budget=InferenceBudget(1000), recorder=recorder)
+    ... )
+    >>> {event.kind for event in recorder}
+    {'enter', 'cache-miss', 'cache-hit'}
+
+The recorder marks ``cache-miss`` and ``cache-hit`` for registered nodes,
+``path-blocked`` when the recursion guard stops a repeat, and
+``budget-exhausted`` when the allowance is spent.  It is passive: recording
+never changes which branch is taken.

@@ -11,3 +11,7 @@ that chain, so that inference terminates and does not repeat work.
 
    astroid.context.InferenceContext
    astroid.context.CallContext
+   astroid.context.InferenceBudget
+   astroid.context.InferenceRecorder
+   astroid.context.InferenceReport
+   astroid.context.InferenceOutcome
