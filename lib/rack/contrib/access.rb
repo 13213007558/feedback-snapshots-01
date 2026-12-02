@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "ipaddr"
+require "rack/request"
 
 module Rack
 
@@ -17,8 +18,17 @@ module Rack
   #  use Rack::Access, '/backend' => [ '127.0.0.1',  '192.168.1.0/24' ]
   #
   #
+  # Every authorization decision is appended to the env key
+  # Rack::Access::AUTHORIZATION_AUDIT as a Hash. Because each invocation is
+  # evaluated against the env's current PATH_INFO, an error handler reached
+  # through Rack::RouteExceptions can be guarded by a separate Rack::Access
+  # instance and its decision is recorded independently of the original
+  # request's decision.
+  #
 
   class Access
+
+    AUTHORIZATION_AUDIT = 'rack.access.authorization_audit'.freeze
 
     attr_reader :options
 
@@ -52,9 +62,21 @@ module Rack
     def call(env)
       request = Request.new(env)
       ipmasks = ipmasks_for_path(env)
-      return forbidden! unless ip_authorized?(request, ipmasks)
+      authorized = ip_authorized?(request, ipmasks)
+      record_authorization(env, request, ipmasks, authorized)
+      return forbidden! unless authorized
       status, headers, body = @app.call(env)
       [status, headers, body]
+    end
+
+    def record_authorization(env, request, ipmasks, authorized)
+      env[AUTHORIZATION_AUDIT] ||= []
+      env[AUTHORIZATION_AUDIT] << {
+        :path       => env['PATH_INFO'].to_s,
+        :remote_ip  => request.ip,
+        :mapped     => !ipmasks.nil?,
+        :authorized => authorized
+      }
     end
 
     def ipmasks_for_path(env)
