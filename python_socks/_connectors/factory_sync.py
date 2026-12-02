@@ -20,6 +20,7 @@ def create_connector(
             user_id=username,
             rdns=rdns,
             resolver=resolver,
+            proxy_type=proxy_type,
         )
 
     if proxy_type == ProxyType.SOCKS5:
@@ -28,6 +29,7 @@ def create_connector(
             password=password,
             rdns=rdns,
             resolver=resolver,
+            proxy_type=proxy_type,
         )
 
     if proxy_type == ProxyType.HTTP:
@@ -35,6 +37,7 @@ def create_connector(
             username=username,
             password=password,
             resolver=resolver,
+            proxy_type=proxy_type,
         )
 
     raise ValueError(f"Invalid proxy type: {proxy_type}")

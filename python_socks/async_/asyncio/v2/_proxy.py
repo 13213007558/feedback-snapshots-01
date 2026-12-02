@@ -4,6 +4,7 @@ import asyncio
 import ssl
 import sys
 import warnings
+from collections.abc import Callable
 from typing import Any
 
 from ...._connectors.factory_async import create_connector
@@ -15,6 +16,7 @@ from ...._errors import (
 )
 from ...._helpers import parse_proxy_url
 from ...._protocols.errors import ReplyError
+from ...._resolution import ResolutionPlan, plan_resolution
 from ...._types import ProxyType
 from .._resolver import Resolver
 from ._connect import connect_tcp
@@ -40,6 +42,8 @@ class AsyncioProxy:
         rdns: bool | None = None,  # noqa: FBT001
         proxy_ssl: ssl.SSLContext | None = None,
         forward: AsyncioProxy | None = None,
+        resolve_locally: bool | None = None,  # noqa: FBT001
+        on_resolution: Callable[[ResolutionPlan], None] | None = None,
         loop: asyncio.AbstractEventLoop | None = None,
     ) -> None:
         if loop is not None:  # pragma: no cover
@@ -64,6 +68,8 @@ class AsyncioProxy:
 
         self._proxy_ssl = proxy_ssl
         self._forward = forward
+        self._resolve_locally = resolve_locally
+        self._on_resolution = on_resolution
 
         self._resolver = Resolver(loop=loop)
 
@@ -73,6 +79,7 @@ class AsyncioProxy:
         dest_port: int,
         dest_ssl: ssl.SSLContext | None = None,
         timeout: float | None = None,
+        resolve_locally: bool | None = None,  # noqa: FBT001
         **kwargs: Any,
     ) -> AsyncioSocketStream:
         if timeout is None:
@@ -86,6 +93,7 @@ class AsyncioProxy:
                     dest_port=dest_port,
                     dest_ssl=dest_ssl,
                     local_addr=local_addr,
+                    resolve_locally=resolve_locally,
                 )
         except asyncio.TimeoutError as e:
             raise ProxyTimeoutError(f"Proxy connection timed out: {timeout}") from e
@@ -96,6 +104,7 @@ class AsyncioProxy:
         dest_port: int,
         dest_ssl: ssl.SSLContext | None = None,
         local_addr: tuple[str, int] | None = None,
+        resolve_locally: bool | None = None,  # noqa: FBT001
     ) -> AsyncioSocketStream:
         if self._forward is None:
             try:
@@ -132,10 +141,22 @@ class AsyncioProxy:
                 resolver=self._resolver,
             )
 
+            plan = plan_resolution(
+                proxy_type=self._proxy_type,
+                host=dest_host,
+                rdns=self._rdns,
+                resolve_locally=(
+                    self._resolve_locally if resolve_locally is None else resolve_locally
+                ),
+            )
+            if self._on_resolution is not None:
+                self._on_resolution(plan)
+
             await connector.connect(
                 stream=stream,
                 host=dest_host,
                 port=dest_port,
+                resolution=plan,
             )
 
             if dest_ssl is not None:
@@ -154,6 +175,20 @@ class AsyncioProxy:
             raise
 
         return stream
+
+    def resolution_plan(
+        self,
+        dest_host: str,
+        resolve_locally: bool | None = None,  # noqa: FBT001
+    ) -> ResolutionPlan:
+        return plan_resolution(
+            proxy_type=self._proxy_type,
+            host=dest_host,
+            rdns=self._rdns,
+            resolve_locally=(
+                self._resolve_locally if resolve_locally is None else resolve_locally
+            ),
+        )
 
     @classmethod
     def create(

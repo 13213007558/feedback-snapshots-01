@@ -1,10 +1,10 @@
 from __future__ import annotations
 
-import socket
-
 from .._abc import AsyncResolver, AsyncSocketStream
 from .._helpers import is_ip_address
 from .._protocols import socks5
+from .._resolution import ResolutionLocation, ResolutionPlan, plan_resolution
+from .._types import ProxyType
 from .abc import AsyncConnector
 
 
@@ -15,7 +15,12 @@ class Socks5AsyncConnector(AsyncConnector):
         password: str | None,
         rdns: bool | None,  # noqa: FBT001
         resolver: AsyncResolver,
+        proxy_type: ProxyType | None = None,
     ) -> None:
+        if proxy_type is None:
+            proxy_type = ProxyType.SOCKS5
+        super().__init__(proxy_type=proxy_type)
+
         if rdns is None:
             rdns = True
 
@@ -29,6 +34,7 @@ class Socks5AsyncConnector(AsyncConnector):
         stream: AsyncSocketStream,
         host: str,
         port: int,
+        resolution: ResolutionPlan | None = None,
     ) -> socks5.ConnectReply:
         conn = socks5.Connection()
 
@@ -59,10 +65,13 @@ class Socks5AsyncConnector(AsyncConnector):
             _: socks5.AuthReply = conn.receive(data)  # type:ignore[assignment]
 
         # Connect
-        if not is_ip_address(host) and not self._rdns:
+        if resolution is None:
+            resolution = plan_resolution(self._proxy_type, host, self._rdns)
+
+        if resolution.location == ResolutionLocation.LOCAL and not is_ip_address(host):
             _family, host = await self._resolver.resolve(
                 host,
-                family=socket.AF_UNSPEC,
+                family=resolution.family,
             )
 
         request = socks5.ConnectRequest(host=host, port=port)

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 import anyio
@@ -14,6 +15,7 @@ from ..._errors import (
 )
 from ..._helpers import parse_proxy_url
 from ..._protocols.errors import ReplyError
+from ..._resolution import ResolutionPlan, plan_resolution
 from ..._types import ProxyType
 from ._connect import connect_tcp
 from ._resolver import Resolver
@@ -23,7 +25,7 @@ DEFAULT_TIMEOUT = 60
 
 
 class AnyioProxy:
-    def __init__(
+    def __init__(  # noqa: PLR0913, PLR0917
         self,
         proxy_type: ProxyType,
         host: str,
@@ -32,6 +34,8 @@ class AnyioProxy:
         password: str | None = None,
         rdns: bool | None = None,  # noqa: FBT001
         forward: AnyioProxy | None = None,
+        resolve_locally: bool | None = None,  # noqa: FBT001
+        on_resolution: Callable[[ResolutionPlan], None] | None = None,
     ) -> None:
         self._proxy_type = proxy_type
         self._proxy_host = host
@@ -40,6 +44,8 @@ class AnyioProxy:
         self._username = username
         self._rdns = rdns
         self._forward = forward
+        self._resolve_locally = resolve_locally
+        self._on_resolution = on_resolution
 
         self._resolver = Resolver()
 
@@ -48,6 +54,7 @@ class AnyioProxy:
         dest_host: str,
         dest_port: int,
         timeout: float | None = None,
+        resolve_locally: bool | None = None,  # noqa: FBT001
         **kwargs: Any,
     ) -> anyio.abc.SocketStream:
         if timeout is None:
@@ -58,6 +65,7 @@ class AnyioProxy:
                 return await self._connect(
                     dest_host=dest_host,
                     dest_port=dest_port,
+                    resolve_locally=resolve_locally,
                     **kwargs,
                 )
         except TimeoutError as e:
@@ -67,6 +75,7 @@ class AnyioProxy:
         self,
         dest_host: str,
         dest_port: int,
+        resolve_locally: bool | None = None,  # noqa: FBT001
         **kwargs: Any,
     ) -> anyio.abc.SocketStream:
         if self._forward is not None:
@@ -100,10 +109,22 @@ class AnyioProxy:
                 rdns=self._rdns,
                 resolver=self._resolver,
             )
+            plan = plan_resolution(
+                proxy_type=self._proxy_type,
+                host=dest_host,
+                rdns=self._rdns,
+                resolve_locally=(
+                    self._resolve_locally if resolve_locally is None else resolve_locally
+                ),
+            )
+            if self._on_resolution is not None:
+                self._on_resolution(plan)
+
             await connector.connect(
                 stream=stream,
                 host=dest_host,
                 port=dest_port,
+                resolution=plan,
             )
 
             return _stream
@@ -118,6 +139,20 @@ class AnyioProxy:
             with anyio.CancelScope(shield=True):
                 await stream.close()
             raise
+
+    def resolution_plan(
+        self,
+        dest_host: str,
+        resolve_locally: bool | None = None,  # noqa: FBT001
+    ) -> ResolutionPlan:
+        return plan_resolution(
+            proxy_type=self._proxy_type,
+            host=dest_host,
+            rdns=self._rdns,
+            resolve_locally=(
+                self._resolve_locally if resolve_locally is None else resolve_locally
+            ),
+        )
 
     @classmethod
     def create(

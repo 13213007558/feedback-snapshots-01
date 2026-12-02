@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import socket
 import ssl
+from collections.abc import Callable
 from typing import Any
 
 from ..._connectors.factory_sync import create_connector
@@ -13,6 +14,7 @@ from ..._errors import (
 )
 from ..._helpers import parse_proxy_url
 from ..._protocols.errors import ReplyError
+from ..._resolution import ResolutionPlan, plan_resolution
 from ..._types import ProxyType
 from .._resolver import SyncResolver
 from ._connect import connect_tcp
@@ -22,7 +24,7 @@ DEFAULT_TIMEOUT = 60
 
 
 class SyncProxy:
-    def __init__(
+    def __init__(  # noqa: PLR0913, PLR0917
         self,
         proxy_type: ProxyType,
         host: str,
@@ -32,6 +34,8 @@ class SyncProxy:
         rdns: bool | None = None,  # noqa: FBT001
         proxy_ssl: ssl.SSLContext | None = None,
         forward: SyncProxy | None = None,
+        resolve_locally: bool | None = None,  # noqa: FBT001
+        on_resolution: Callable[[ResolutionPlan], None] | None = None,
     ) -> None:
         self._proxy_type = proxy_type
         self._proxy_host = host
@@ -41,15 +45,18 @@ class SyncProxy:
         self._rdns = rdns
         self._proxy_ssl = proxy_ssl
         self._forward = forward
+        self._resolve_locally = resolve_locally
+        self._on_resolution = on_resolution
 
         self._resolver = SyncResolver()
 
-    def connect(
+    def connect(  # noqa: C901
         self,
         dest_host: str,
         dest_port: int,
         dest_ssl: ssl.SSLContext | None = None,
         timeout: float | None = None,
+        resolve_locally: bool | None = None,  # noqa: FBT001
         **kwargs: Any,
     ) -> SyncSocketStream:
         if timeout is None:
@@ -91,10 +98,22 @@ class SyncProxy:
                 rdns=self._rdns,
                 resolver=self._resolver,
             )
+            plan = plan_resolution(
+                proxy_type=self._proxy_type,
+                host=dest_host,
+                rdns=self._rdns,
+                resolve_locally=(
+                    self._resolve_locally if resolve_locally is None else resolve_locally
+                ),
+            )
+            if self._on_resolution is not None:
+                self._on_resolution(plan)
+
             connector.connect(
                 stream=stream,
                 host=dest_host,
                 port=dest_port,
+                resolution=plan,
             )
 
             if dest_ssl is not None:
@@ -117,6 +136,20 @@ class SyncProxy:
         except Exception:
             stream.close()
             raise
+
+    def resolution_plan(
+        self,
+        dest_host: str,
+        resolve_locally: bool | None = None,  # noqa: FBT001
+    ) -> ResolutionPlan:
+        return plan_resolution(
+            proxy_type=self._proxy_type,
+            host=dest_host,
+            rdns=self._rdns,
+            resolve_locally=(
+                self._resolve_locally if resolve_locally is None else resolve_locally
+            ),
+        )
 
     @classmethod
     def create(

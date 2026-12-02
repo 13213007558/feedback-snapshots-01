@@ -307,3 +307,45 @@ def fetch():
 
 fetch()
 ```
+
+## Resolution location policy
+
+SOCKS4/SOCKS5/HTTP proxies already accept the legacy `rdns` option. In
+addition, `resolve_locally` makes the permitted DNS location explicit for a
+single connection:
+
+```python
+from python_socks.sync import Proxy
+
+proxy = Proxy.from_url("socks5://127.0.0.1:1080", resolve_locally=False)
+proxy.connect(dest_host="internal.example", dest_port=443)
+
+# Allow local DNS for one connection without changing the stored policy.
+proxy.connect(
+    dest_host="legacy.example",
+    dest_port=443,
+    resolve_locally=True,
+)
+```
+
+- `resolve_locally=None` (default) keeps the existing `rdns` behavior exactly
+  as before, including the per-protocol defaults (SOCKS5 = proxy-side by
+  default, SOCKS4 = local by default, HTTP CONNECT = proxy-side).
+- `resolve_locally=False` forbids local DNS. A destination name is delivered
+  to the proxy even if the caller also passed `rdns=False`.
+- `resolve_locally=True` permits local DNS but does not force it; `rdns`
+  still selects the location.
+
+The same option and per-connection override are available on the AnyIO entry
+point. A literal IP address is always delivered as-is. Use `on_resolution` or
+`Proxy.resolution_plan(...)` to observe the effective location for a
+connection attempt without opening a socket:
+
+```python
+plan = proxy.resolution_plan("internal.example")
+print(plan.location)  # ResolutionLocation.LOCAL / PROXY / IP
+```
+
+Resolution is decided per connection attempt. Retries and fallback to a
+backup proxy reuse the rule of the attempt being made; a forbidden attempt
+never calls the local resolver, even after an earlier attempt failed.

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 import trio
@@ -13,6 +14,7 @@ from ..._errors import (
 )
 from ..._helpers import parse_proxy_url
 from ..._protocols.errors import ReplyError
+from ..._resolution import ResolutionPlan, plan_resolution
 from ..._types import ProxyType
 from ._connect import connect_tcp
 from ._resolver import Resolver
@@ -22,7 +24,7 @@ DEFAULT_TIMEOUT = 60
 
 
 class TrioProxy:
-    def __init__(
+    def __init__(  # noqa: PLR0913, PLR0917
         self,
         proxy_type: ProxyType,
         host: str,
@@ -31,6 +33,8 @@ class TrioProxy:
         password: str | None = None,
         rdns: bool | None = None,  # noqa: FBT001
         forward: TrioProxy | None = None,
+        resolve_locally: bool | None = None,  # noqa: FBT001
+        on_resolution: Callable[[ResolutionPlan], None] | None = None,
     ) -> None:
         self._proxy_type = proxy_type
         self._proxy_host = host
@@ -39,6 +43,8 @@ class TrioProxy:
         self._username = username
         self._rdns = rdns
         self._forward = forward
+        self._resolve_locally = resolve_locally
+        self._on_resolution = on_resolution
 
         self._resolver = Resolver()
 
@@ -47,6 +53,7 @@ class TrioProxy:
         dest_host: str,
         dest_port: int,
         timeout: float | None = None,
+        resolve_locally: bool | None = None,  # noqa: FBT001
         **kwargs: Any,
     ) -> trio.socket.SocketType:
         if timeout is None:
@@ -59,6 +66,7 @@ class TrioProxy:
                     dest_host=dest_host,
                     dest_port=dest_port,
                     local_addr=local_addr,
+                    resolve_locally=resolve_locally,
                 )
         except trio.TooSlowError as e:
             raise ProxyTimeoutError(f"Proxy connection timed out: {timeout}") from e
@@ -68,6 +76,7 @@ class TrioProxy:
         dest_host: str,
         dest_port: int,
         local_addr: tuple[str, int] | None = None,
+        resolve_locally: bool | None = None,  # noqa: FBT001
     ) -> trio.socket.SocketType:
         if self._forward is not None:
             sock = await self._forward.connect(
@@ -99,10 +108,22 @@ class TrioProxy:
                 rdns=self._rdns,
                 resolver=self._resolver,
             )
+            plan = plan_resolution(
+                proxy_type=self._proxy_type,
+                host=dest_host,
+                rdns=self._rdns,
+                resolve_locally=(
+                    self._resolve_locally if resolve_locally is None else resolve_locally
+                ),
+            )
+            if self._on_resolution is not None:
+                self._on_resolution(plan)
+
             await connector.connect(
                 stream=stream,
                 host=dest_host,
                 port=dest_port,
+                resolution=plan,
             )
             return sock
 
@@ -116,6 +137,20 @@ class TrioProxy:
             with trio.CancelScope(shield=True):
                 await stream.close()
             raise
+
+    def resolution_plan(
+        self,
+        dest_host: str,
+        resolve_locally: bool | None = None,  # noqa: FBT001
+    ) -> ResolutionPlan:
+        return plan_resolution(
+            proxy_type=self._proxy_type,
+            host=dest_host,
+            rdns=self._rdns,
+            resolve_locally=(
+                self._resolve_locally if resolve_locally is None else resolve_locally
+            ),
+        )
 
     @classmethod
     def create(
