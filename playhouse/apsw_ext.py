@@ -118,16 +118,30 @@ class APSWDatabase(SqliteDatabase):
             conn.create_window_function(name, make_window, num_params)
 
     def _load_extensions(self, conn):
-        conn.enableloadextension(True)
+        approved = []
         for extension in self._extensions:
+            if self._extension_approved(extension):
+                approved.append(extension)
+            else:
+                self._record_extension(conn, extension, 'deny')
+        if not approved:
+            return
+        conn.enableloadextension(True)
+        for extension in approved:
             conn.loadextension(extension)
+            self._record_extension(conn, extension, 'load')
 
     def load_extension(self, extension):
         self._extensions.add(extension)
-        if not self.is_closed():
-            conn = self.connection()
-            conn.enableloadextension(True)
-            conn.loadextension(extension)
+        if self.is_closed():
+            return
+        conn = self.connection()
+        if not self._extension_approved(extension):
+            self._record_extension(conn, extension, 'deny')
+            return
+        conn.enableloadextension(True)
+        conn.loadextension(extension)
+        self._record_extension(conn, extension, 'load')
 
     def _last_insert_rowid(self, cursor):
         return cursor.connection.last_insert_rowid()

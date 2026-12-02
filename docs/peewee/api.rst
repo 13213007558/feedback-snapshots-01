@@ -1132,12 +1132,17 @@ Database
 
    .. method:: load_extension(extension)
 
-      Load the given extension shared library. Extension will be loaded for the
-      current connection as well as all subsequent connections.
+      Load the given extension shared library. The extension is only loaded
+      when it has been approved for the database connection's declared
+      ``purpose`` (see :meth:`approve_extension`). Unapproved extensions are
+      recorded as denied and do not affect normal querying. When approved, the
+      extension is loaded for the current connection as well as all subsequent
+      connections.
 
       .. code-block:: python
 
-         db = SqliteDatabase('my_app.db')
+         SqliteDatabase.approve_extension('reporting', 'closure')
+         db = SqliteDatabase('my_app.db', purpose='reporting')
 
          # Load extension in closure.so shared library.
          db.load_extension('closure')
@@ -1145,6 +1150,35 @@ Database
    .. method:: unload_extension(extension)
 
       Unregister extension from being automatically loaded on new connections.
+
+   .. method:: approve_extension(purpose, extension)
+
+      :param str purpose: Connection purpose the extension is approved for.
+      :param str extension: Name of the loadable extension.
+
+      Classmethod that adds an extension to the allowlist for a declared
+      connection purpose. The allowlist is shared by every database instance,
+      so newly created connections and connections handed out from a pool all
+      apply the same approval conditions.
+
+   .. method:: revoke_extension(purpose, extension)
+
+      Classmethod that removes an extension from the allowlist of the given
+      connection purpose.
+
+   .. method:: approved_extensions(purpose)
+
+      :return: a new ``set`` of extension names approved for the purpose.
+
+   .. method:: extension_operations(conn)
+
+      :param conn: A database connection previously opened by the database.
+      :return: a list of ``(action, extension)`` tuples, where action is
+               ``'load'`` or ``'deny'``, in the order they occurred.
+
+      Inspect the extension operations recorded for an individual connection.
+      This makes it possible to verify, per actual connection, which
+      extensions were loaded and which requests were refused.
 
    .. method:: attach(filename, name)
 

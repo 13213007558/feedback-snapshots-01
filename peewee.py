@@ -4166,8 +4166,35 @@ class SqliteDatabase(Database):
     truncate_table = False
     json_methods = SqliteJSONMethods
 
+    # Maps a declared connection purpose to the extensions approved for it.
+    # The registry is shared by all instances so that every connection entry
+    # point applies the same approval conditions.
+    _extension_allowlist = {}
+
+    @classmethod
+    def approve_extension(cls, purpose, extension):
+        # Approve an extension for the given connection purpose.
+        cls._extension_allowlist.setdefault(purpose, set()).add(extension)
+
+    @classmethod
+    def revoke_extension(cls, purpose, extension):
+        # Revoke a previously-approved extension for the given purpose.
+        extensions = cls._extension_allowlist.get(purpose)
+        if extensions is not None:
+            extensions.discard(extension)
+
+    @classmethod
+    def approved_extensions(cls, purpose):
+        # Return the approved extensions for the given purpose as a new set.
+        return set(cls._extension_allowlist.get(purpose, ()))
+
+    @classmethod
+    def clear_extension_allowlist(cls):
+        cls._extension_allowlist = {}
+
     def __init__(self, database, pragmas=None, regexp_function=False,
-                 rank_functions=False, lock_type=None, *args, **kwargs):
+                 rank_functions=False, lock_type=None, purpose=None,
+                 *args, **kwargs):
         isolation = kwargs.pop('isolation_level', None)
         if isolation is not None:
             raise ImproperlyConfigured('isolation_level must be None when '
@@ -4175,6 +4202,7 @@ class SqliteDatabase(Database):
 
         self._pragmas = pragmas or ()
         self._lock_type = lock_type
+        self.purpose = purpose
         super(SqliteDatabase, self).__init__(database, *args, **kwargs)
         self._aggregates = {}
         self._collations = {}
@@ -4182,6 +4210,11 @@ class SqliteDatabase(Database):
         self._window_functions = {}
         self._extensions = set()
         self._attached = {}
+        # Per-connection audit log of extension operations, keyed by conn id.
+        self._extension_log = {}
+        # Connections are hashable sqlite3 objects; pooled databases override
+        # this key helper with the raw object id.
+        self.conn_key = id
         self.nulls_ordering = self.server_version >= (3, 30, 0)
         self.register_function(_sqlite_date_part, 'date_part', 2)
         self.register_function(_sqlite_date_trunc, 'date_trunc', 2)
@@ -4193,7 +4226,7 @@ class SqliteDatabase(Database):
             register_udf_groups(self, RANK)
 
     def init(self, database, pragmas=None, timeout=5, returning_clause=None,
-             **kwargs):
+             purpose=SENTINEL, **kwargs):
         if pragmas is not None:
             self._pragmas = pragmas
         if isinstance(self._pragmas, dict):
@@ -4202,6 +4235,8 @@ class SqliteDatabase(Database):
             if __sqlite_version__ < (3, 35, 0):
                 warnings.warn('RETURNING clause requires Sqlite 3.35 or newer')
             self.returning_clause = returning_clause
+        if purpose is not SENTINEL:
+            self.purpose = purpose
         self._timeout = timeout
         super(SqliteDatabase, self).init(database, **kwargs)
 
@@ -4366,20 +4401,54 @@ class SqliteDatabase(Database):
     def unregister_window_function(self, name):
         del(self._window_functions[name])
 
+    def _extension_approved(self, extension):
+        # An extension may only be registered when the connection's declared
+        # purpose has an allowlist that includes it.
+        approved = self._extension_allowlist.get(self.purpose)
+        return approved is not None and extension in approved
+
+    def _extension_log_for(self, conn):
+        return self._extension_log.setdefault(self.conn_key(conn), [])
+
+    def _record_extension(self, conn, extension, action):
+        self._extension_log_for(conn).append((action, extension))
+
+    def extension_operations(self, conn):
+        # Return a copy of the extension operations recorded for a connection.
+        return list(self._extension_log.get(self.conn_key(conn), ()))
+
     def _load_extensions(self, conn):
-        conn.enable_load_extension(True)
+        approved = []
         for extension in self._extensions:
+            if self._extension_approved(extension):
+                approved.append(extension)
+            else:
+                self._record_extension(conn, extension, 'deny')
+        if not approved:
+            return
+        conn.enable_load_extension(True)
+        for extension in approved:
             conn.load_extension(extension)
+            self._record_extension(conn, extension, 'load')
 
     def load_extension(self, extension):
         self._extensions.add(extension)
-        if not self.is_closed():
-            conn = self.connection()
-            conn.enable_load_extension(True)
-            conn.load_extension(extension)
+        if self.is_closed():
+            return
+        conn = self.connection()
+        if not self._extension_approved(extension):
+            self._record_extension(conn, extension, 'deny')
+            return
+        conn.enable_load_extension(True)
+        conn.load_extension(extension)
+        self._record_extension(conn, extension, 'load')
 
     def unload_extension(self, extension):
         self._extensions.remove(extension)
+
+    def _close(self, conn):
+        self._extension_log.pop(self.conn_key(conn), None)
+        super(SqliteDatabase, self)._close(conn)
 
     def attach(self, filename, name):
         if name in self._attached:

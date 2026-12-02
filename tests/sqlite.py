@@ -685,6 +685,141 @@ class TestJSONBFieldFunctions(TestJSONFieldFunctions):
             ('e', [None, None])])
 
 
+class FakeExtensionConnection(object):
+    """Local stand-in that records extension names without loading files."""
+    def __init__(self):
+        self.load_enabled = False
+        self.loaded = []
+
+    def enable_load_extension(self, enabled):
+        self.load_enabled = enabled
+
+    def load_extension(self, extension):
+        self.loaded.append(extension)
+
+    def create_function(self, *args, **kwargs):
+        pass
+
+    def create_aggregate(self, *args, **kwargs):
+        pass
+
+    def create_collation(self, *args, **kwargs):
+        pass
+
+    def create_window_function(self, *args, **kwargs):
+        pass
+
+    def cursor(self):
+        raise NotImplementedError
+
+    def close(self):
+        pass
+
+
+class FakeExtensionDatabase(SqliteDatabase):
+    """Database whose connections never touch the real extension loader."""
+    def _connect(self):
+        conn = FakeExtensionConnection()
+        self._add_conn_hooks(conn)
+        return conn
+
+
+class TestSqliteExtensionAllowlist(BaseTestCase):
+    def setUp(self):
+        super(TestSqliteExtensionAllowlist, self).setUp()
+        SqliteDatabase.clear_extension_allowlist()
+
+    def tearDown(self):
+        SqliteDatabase.clear_extension_allowlist()
+        super(TestSqliteExtensionAllowlist, self).tearDown()
+
+    def test_allowlist_registry_is_per_purpose(self):
+        SqliteDatabase.approve_extension('maintenance', 'stats')
+        SqliteDatabase.approve_extension('maintenance', 'stats')
+        SqliteDatabase.approve_extension('reporting', 'crypto')
+
+        self.assertEqual(SqliteDatabase.approved_extensions('maintenance'),
+                         {'stats'})
+        self.assertEqual(SqliteDatabase.approved_extensions('reporting'),
+                         {'crypto'})
+        self.assertEqual(SqliteDatabase.approved_extensions('unknown'),
+                         set())
+
+        SqliteDatabase.revoke_extension('maintenance', 'stats')
+        self.assertEqual(SqliteDatabase.approved_extensions('maintenance'),
+                         set())
+
+    def test_approved_extension_loads_on_new_connection(self):
+        SqliteDatabase.approve_extension('maintenance', 'stats')
+        db = FakeExtensionDatabase(':memory:', purpose='maintenance')
+        db.load_extension('stats')
+        db.connect()
+
+        conn = db.connection()
+        self.assertTrue(conn.load_enabled)
+        self.assertEqual(conn.loaded, ['stats'])
+        self.assertEqual(db.extension_operations(conn),
+                         [('load', 'stats')])
+        db.close()
+
+    def test_unapproved_extension_is_denied_but_query_still_works(self):
+        db = SqliteDatabase(':memory:', purpose='maintenance')
+        db.load_extension('stats')
+        db.connect()
+
+        conn = db.connection()
+        self.assertEqual(db.extension_operations(conn),
+                         [('deny', 'stats')])
+
+        # The rejected extension must not break normal database usage.
+        db.execute_sql('CREATE TABLE "kv" ("key" TEXT, "value" TEXT)')
+        db.execute_sql('INSERT INTO "kv" VALUES (?, ?)', ('k', 'v'))
+        self.assertEqual(db.execute_sql('SELECT value FROM "kv"').fetchone(),
+                         ('v',))
+        db.close()
+
+    def test_approving_another_purpose_is_isolated(self):
+        SqliteDatabase.approve_extension('reporting', 'crypto')
+        maintenance = FakeExtensionDatabase(':memory:', purpose='maintenance')
+        reporting = FakeExtensionDatabase(':memory:', purpose='reporting')
+
+        maintenance.load_extension('crypto')
+        reporting.load_extension('crypto')
+        maintenance.connect()
+        reporting.connect()
+
+        self.assertEqual(maintenance.extension_operations(maintenance.connection()),
+                         [('deny', 'crypto')])
+        self.assertEqual(reporting.extension_operations(reporting.connection()),
+                         [('load', 'crypto')])
+        self.assertEqual(maintenance.connection().loaded, [])
+        self.assertEqual(reporting.connection().loaded, ['crypto'])
+        maintenance.close()
+        reporting.close()
+
+    def test_runtime_approval_applies_to_next_connection_only(self):
+        db = FakeExtensionDatabase(':memory:', purpose='maintenance')
+        db.load_extension('stats')
+        db.connect()
+        first = db.connection()
+        self.assertEqual(db.extension_operations(first), [('deny', 'stats')])
+
+        # Approving while the first connection is open does not touch it.
+        SqliteDatabase.approve_extension('maintenance', 'stats')
+        self.assertEqual(db.extension_operations(first), [('deny', 'stats')])
+        self.assertEqual(first.loaded, [])
+
+        # A freshly opened connection sees the updated allowlist.
+        db.close()
+        db.connect()
+        second = db.connection()
+        self.assertIsNot(second, first)
+        self.assertEqual(second.loaded, ['stats'])
+        self.assertEqual(db.extension_operations(second),
+                         [('load', 'stats')])
+        db.close()
+
+
 class TestSqliteExtensions(BaseTestCase):
     def test_virtual_model(self):
         class Test(VirtualModel):

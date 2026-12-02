@@ -897,9 +897,18 @@ class AsyncSqliteDatabase(AsyncDatabaseMixin, SqliteDatabase):
                 conn._conn.create_window_function, name, num_params, klass)
 
     async def _load_extensions(self, conn):
-        await conn.enable_load_extension(True)
+        approved = []
         for extension in self._extensions:
+            if self._extension_approved(extension):
+                approved.append(extension)
+            else:
+                self._record_extension(conn, extension, 'deny')
+        if not approved:
+            return
+        await conn.enable_load_extension(True)
+        for extension in approved:
             await conn.load_extension(extension)
+            self._record_extension(conn, extension, 'load')
 
     async def _pool_acquire(self, pool):
         return await pool.acquire(timeout=self._acquire_timeout)

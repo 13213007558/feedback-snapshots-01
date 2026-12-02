@@ -119,12 +119,15 @@ class PooledDatabase(object):
                 len(self._in_use) >= self._max_connections):
             raise MaxConnectionsExceeded('Exceeded maximum connections.')
 
-        conn = super(PooledDatabase, self)._connect()
+        conn = self._create_connection()
         ts = time.time()
         key = self.conn_key(conn)
         logger.debug('Created new connection %s.', key)
         self._in_use[key] = PoolConnection(ts, conn, time.time())
         return conn
+
+    def _create_connection(self):
+        return super(PooledDatabase, self)._connect()
 
     def _is_stale(self, timestamp):
         # Called on check-out and check-in to ensure the connection has

@@ -922,3 +922,122 @@ class TestPooledDatabaseIntegration(ModelTestCase):
         self.assertEqual(curs.fetchone()[0], 1)
         self.database.close()
         self.assertEqual(len(self.database._in_use), 0)
+
+
+class FakeExtensionConnection(object):
+    """Local stand-in recording extension names instead of loading files."""
+    def __init__(self):
+        self.load_enabled = False
+        self.loaded = []
+        self.total_changes = 0
+        self.in_transaction = False
+
+    def enable_load_extension(self, enabled):
+        self.load_enabled = enabled
+
+    def load_extension(self, extension):
+        self.loaded.append(extension)
+
+    def create_function(self, *args, **kwargs):
+        pass
+
+    def create_aggregate(self, *args, **kwargs):
+        pass
+
+    def create_collation(self, *args, **kwargs):
+        pass
+
+    def create_window_function(self, *args, **kwargs):
+        pass
+
+    def rollback(self):
+        pass
+
+    def close(self):
+        pass
+
+
+class FakeExtensionPooledDatabase(PooledSqliteDatabase):
+    def _create_connection(self):
+        # Only the leaf factory is replaced; pool bookkeeping is untouched.
+        conn = FakeExtensionConnection()
+        self._add_conn_hooks(conn)
+        return conn
+
+
+class TestPooledSqliteExtensionAllowlist(BaseTestCase):
+    def setUp(self):
+        super(TestPooledSqliteExtensionAllowlist, self).setUp()
+        SqliteDatabase.clear_extension_allowlist()
+
+    def tearDown(self):
+        SqliteDatabase.clear_extension_allowlist()
+        super(TestPooledSqliteExtensionAllowlist, self).tearDown()
+
+    def test_plain_connection_enters_pool_before_other_purpose_approved(self):
+        # First connection: no extensions approved anywhere, so it enters the
+        # pool with only a deny recorded.
+        db = FakeExtensionPooledDatabase(':memory:', purpose='maintenance')
+        db.load_extension('stats')
+        db.connect()
+        first = db.connection()
+        self.assertEqual(first.loaded, [])
+        self.assertEqual(db.extension_operations(first),
+                         [('deny', 'stats')])
+
+        # Return the plain connection to the pool, then approve a different
+        # purpose and open a second connection.
+        db.close()
+        self.assertEqual(len(db._connections), 1)
+
+        SqliteDatabase.approve_extension('reporting', 'crypto')
+        other = FakeExtensionPooledDatabase(':memory:', purpose='reporting')
+        other.load_extension('crypto')
+        other.connect()
+        second = other.connection()
+        self.assertEqual(second.loaded, ['crypto'])
+        self.assertEqual(other.extension_operations(second),
+                         [('load', 'crypto')])
+
+        # Re-checkout the original pooled connection: its audit trail is
+        # unchanged and it never saw the newly-approved extension.
+        db.connect()
+        reused = db.connection()
+        self.assertIs(reused, first)
+        self.assertEqual(reused.loaded, [])
+        self.assertEqual(db.extension_operations(reused),
+                         [('deny', 'stats')])
+        db.close()
+        other.close()
+
+    def test_each_pooled_connection_keeps_its_own_audit_trail(self):
+        SqliteDatabase.approve_extension('maintenance', 'stats')
+        db = FakeExtensionPooledDatabase(':memory:', purpose='maintenance')
+        db.load_extension('stats')
+        db.load_extension('crypto')  # Not approved for this purpose.
+
+        db.connect()
+        first = db.connection()
+        db.close()
+
+        db.connect()
+        second = db.connection()
+        db.close()
+
+        self.assertIs(second, first)  # Same physical connection reused.
+        self.assertEqual(first.loaded, ['stats'])
+        self.assertEqual(sorted(db.extension_operations(first)),
+                         sorted([('load', 'stats'), ('deny', 'crypto')]))
+        self.assertEqual(set(db._extension_log), {db.conn_key(first)})
+
+    def test_denied_extension_does_not_break_normal_queries(self):
+        db = PooledSqliteDatabase(':memory:')
+        db.load_extension('stats')
+        db.connect()
+        conn = db.connection()
+        self.assertEqual(db.extension_operations(conn),
+                         [('deny', 'stats')])
+        cursor = db.execute_sql('SELECT 1')
+        self.assertEqual(cursor.fetchone(), (1,))
+        db.close()
+        db.close_idle()
