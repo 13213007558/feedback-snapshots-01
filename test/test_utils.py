@@ -296,6 +296,36 @@ def test_read_external_sources_2():
     assert config.get('URL') == 'service1.com/api'
 
 
+def test_read_external_sources_with_source():
+    from ibm_cloud_sdk_core import read_external_sources_with_source
+
+    # Credentials file wins when present.
+    config_file = os.path.join(os.path.dirname(__file__), '../resources/ibm-credentials.env')
+    os.environ['IBM_CREDENTIALS_FILE'] = config_file
+    os.environ['SERVICE_1_URL'] = 'wrong-url'
+    try:
+        config, source = read_external_sources_with_source('service_1')
+        assert source == 'credentials-file'
+        assert config.get('URL') == 'service1.com/api'
+    finally:
+        del os.environ['IBM_CREDENTIALS_FILE']
+        del os.environ['SERVICE_1_URL']
+
+    # Environment is next, and only the source label is returned separately.
+    os.environ['SOURCE_ONLY_AUTH_TYPE'] = 'iam'
+    os.environ['SOURCE_ONLY_APIKEY'] = 'a-value-that-must-not-escape'
+    try:
+        config, source = read_external_sources_with_source('source-only')
+        assert source == 'environment'
+        assert set(config) >= {'AUTH_TYPE', 'APIKEY'}
+    finally:
+        del os.environ['SOURCE_ONLY_AUTH_TYPE']
+        del os.environ['SOURCE_ONLY_APIKEY']
+
+    _, source = read_external_sources_with_source('nothing-here')
+    assert source == 'none'
+
+
 def test_strip_extra_slashes():
     assert strip_extra_slashes('') == ''
     assert strip_extra_slashes('//') == '/'

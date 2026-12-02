@@ -30,6 +30,11 @@ from requests.exceptions import JSONDecodeError
 
 from ibm_cloud_sdk_core.authenticators import Authenticator
 from .api_exception import ApiException
+from .authenticator_selection import (
+    AuthenticatorSelection,
+    attach_selection,
+    describe_authenticator,
+)
 from .detailed_response import DetailedResponse
 from .http_adapter import SSLHTTPAdapter
 from .token_managers.token_manager import TokenManager
@@ -112,6 +117,16 @@ class BaseService:
         if not isinstance(self.authenticator, Authenticator):
             raise ValueError('authenticator should be of type Authenticator')
 
+        # Pin the identity selected for this client instance. Later environment
+        # changes cannot rewrite the authenticator or its source for this client.
+        self._selected_service_name = None
+        self._selection = describe_authenticator(self.authenticator)
+        self._attach_selection(self._selection)
+        # Per-request provenance for sends performed by this client instance.
+        self._request_selections = {}
+        self._send_attempts = []
+        self._last_selection_attempt = None
+
         self.http_client.mount('http://', self.http_adapter)
         self.http_client.mount('https://', self.http_adapter)
         # If debug logging is requested, then trigger HTTP message logging as well.
@@ -164,6 +179,11 @@ class BaseService:
         1. Credentials file(ibm-credentials.env)
         2. Environment variables
         3. VCAP Services(Cloud Foundry)
+
+        This method never replaces the authenticator. The identity selected when
+        the service was constructed remains bound to the client (and to requests
+        prepared before the call), so a later environment switch cannot change who
+        signs an already prepared request.
 
         Args:
             service_name: The service name
@@ -284,6 +304,134 @@ class BaseService:
         """
         return self.authenticator
 
+    def get_authenticator_selection(self) -> dict:
+        """Return the reportable identity selection for this client.
+
+        The report contains only the authentication mechanism type, a masked
+        project code, and the configuration source. It is captured when the client
+        was constructed (or when :meth:`select_authenticator_from_environment`
+        completed a new selection); reading it does not consult the process
+        environment, so it stays accurate after environment changes.
+
+        Returns:
+            A dictionary with ``authentication_type``, ``project_code`` and ``source``.
+        """
+        return dict(self._selection.report)
+
+    def get_request_selection(self, request: dict) -> Optional[dict]:
+        """Return the identity selection pinned to a prepared request.
+
+        Args:
+            request: A request produced by :meth:`prepare_request`.
+
+        Returns:
+            The report for the selection bound to the request, or None if the
+            request was not prepared by this client.
+        """
+        selection = self._request_selections.get(id(request))
+        return dict(selection.report) if selection is not None else None
+
+    def get_authentication_report(self) -> dict:
+        """Return the client selection and the identity used by each actual send.
+
+        The report is built from the selection pinned at construction and from
+        the send attempts recorded immediately before the request is handed to the
+        HTTP layer. It never reads the current environment, so historical sends
+        keep their own identity even after the environment is replaced.
+
+        Returns:
+            A dictionary with the ``selection`` report and a list of ``attempts``.
+            Both only expose the authentication mechanism type, the masked project
+            code, and the source; each attempt additionally carries a local
+            ``attempt`` sequence number for correlation. Credential and
+            configuration values are never included.
+        """
+        return {'selection': dict(self._selection.report), 'attempts': [dict(a) for a in self._send_attempts]}
+
+    def _attach_selection(self, selection: AuthenticatorSelection) -> None:
+        """Attach report metadata to the authenticator selected for this client."""
+        try:
+            attach_selection(self.authenticator, selection)
+        except Exception:  # pragma: no cover - defensive only
+            pass
+
+    def select_authenticator_from_environment(self, service_name: str) -> AuthenticatorSelection:
+        """Select an identity from external configuration and pin it to this client.
+
+        This is the explicit reselection entry point. A complete selection is
+        cached on the client and applies to requests prepared from now on; requests
+        prepared earlier keep the selection they captured. An incomplete (half)
+        configuration is recorded as the latest selection attempt and reported
+        with ``complete=False``, but it does not replace the working authenticator,
+        so subsequent sends still use the identity that actually signs them.
+
+        Args:
+            service_name: The service name used to look up external configuration.
+
+        Returns:
+            The :class:`AuthenticatorSelection` for the attempt. Its ``report``
+            contains only the mechanism type, masked project code, and source.
+
+        Raises:
+            ValueError: If service_name is not a string.
+        """
+        if not isinstance(service_name, str):
+            raise ValueError('Service_name must be of type string.')
+        from .get_authenticator import get_authenticator_selection
+
+        selection = get_authenticator_selection(service_name)
+        self._last_selection_attempt = selection
+        if selection.complete:
+            self._selected_service_name = service_name
+            self._selection = selection
+            self.authenticator = selection.authenticator
+            self._attach_selection(selection)
+        logger.debug(
+            'Identity selection attempt, project=%s, type=%s, source=%s, complete=%s',
+            selection.project_code,
+            selection.authentication_type,
+            selection.source,
+            selection.complete,
+        )
+        return selection
+
+    def get_last_selection_attempt(self) -> Optional[dict]:
+        """Return the last explicit selection attempt, including completeness.
+
+        The first three fields are the same reportable projection as
+        :meth:`get_authenticator_selection`; ``complete`` is local metadata that
+        tells the caller whether the attempt produced a usable identity.
+        """
+        if self._last_selection_attempt is None:
+            return None
+        attempt = dict(self._last_selection_attempt.report)
+        attempt['complete'] = self._last_selection_attempt.complete
+        return attempt
+
+    def __copy__(self):
+        """Copy the client while keeping the identity it was constructed with.
+
+        A shallow copy shares the selected authenticator (and therefore the same
+        selection provenance) with the original client, but gets independent
+        per-request and send-attempt records. Later environment changes or
+        reselection on either client cannot rewrite the identity of the other.
+        """
+        copied = self.__class__.__new__(self.__class__)
+        copied.__dict__.update(self.__dict__)
+        copied._request_selections = {}
+        copied._send_attempts = []
+        copied._last_selection_attempt = self._last_selection_attempt
+        if copied._selection.authenticator is not None:
+            copied._selection = AuthenticatorSelection(
+                copied._selection.authentication_type,
+                copied._selection.project_code,
+                copied._selection.source,
+                copied._selection.complete,
+                copied.authenticator,
+            )
+        copied._attach_selection(copied._selection)
+        return copied
+
     def set_default_headers(self, headers: Dict[str, str]) -> None:
         """Set http headers to be sent in every request.
 
@@ -326,6 +474,13 @@ class BaseService:
                 del kwargs[key]
                 if key not in silent_keys:
                     logger.warning('"%s" has been removed from the request', key)
+
+        # Authenticate with the identity pinned when this request was prepared.
+        # The selection is never re-read from the environment at send time.
+        selection = self._request_selections.get(id(request), self._selection)
+        self._authenticate(request, selection)
+        self._record_send_attempt(selection)
+
         try:
             logger.debug('Sending HTTP request message')
 
@@ -363,6 +518,22 @@ class BaseService:
         except requests.exceptions.SSLError:
             logger.exception(self.ERROR_MSG_DISABLE_SSL)
             raise
+
+    def _authenticate(self, request: dict, selection: AuthenticatorSelection) -> None:
+        """Apply the authenticator bound to the request's identity selection."""
+        authenticator = selection.authenticator if selection is not None else self.authenticator
+        if authenticator is None:
+            authenticator = self.authenticator
+        if authenticator is None:
+            raise ValueError('authenticator must be provided')
+        authenticator.authenticate(request)
+
+    def _record_send_attempt(self, selection: AuthenticatorSelection) -> None:
+        """Record the identity used by an actual send without exposing credentials."""
+        attempt = {'attempt': len(self._send_attempts)}
+        if selection is not None:
+            attempt.update(selection.report)
+        self._send_attempts.append(attempt)
 
     def set_enable_gzip_compression(self, should_enable_compression: bool = False) -> None:
         """Set value to enable gzip compression on request bodies"""
@@ -438,7 +609,10 @@ class BaseService:
             data = json_import.dumps(data).encode('utf-8')
         request['data'] = data
 
-        self.authenticator.authenticate(request)
+        # Pin the identity selected for this request. Authentication itself is
+        # performed when the request is actually sent, using this pinned
+        # selection rather than whatever the process environment says later.
+        self._request_selections[id(request)] = self._selection
 
         # Compress the request body if applicable
         if self.get_enable_gzip_compression() and 'content-encoding' not in headers and request['data'] is not None:

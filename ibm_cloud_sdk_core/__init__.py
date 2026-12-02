@@ -34,7 +34,9 @@ functions:
     convert_list: Convert a list of strings into comma-separated string.
     get_query_param: Return a query parameter value from a URL
     read_external_sources: Get config object from external sources.
+    read_external_sources_with_source: Get config object and its source label.
     get_authenticator_from_environment: Get authenticator from external sources.
+    get_authenticator_selection: Get reportable identity selection from external sources.
 """
 
 from .base_service import BaseService
@@ -48,9 +50,11 @@ from .token_managers.vpc_instance_token_manager import VPCInstanceTokenManager
 from .token_managers.mcsp_token_manager import MCSPTokenManager
 from .token_managers.mcspv2_token_manager import MCSPV2TokenManager
 from .api_exception import ApiException
+from .authenticator_selection import AuthenticatorSelection, mask_project_code, selection_of
 from .utils import datetime_to_string, string_to_datetime, read_external_sources
+from .utils import read_external_sources_with_source
 from .utils import datetime_to_string_list, string_to_datetime_list
 from .utils import date_to_string, string_to_date
 from .utils import convert_model, convert_list
 from .utils import get_query_param
-from .get_authenticator import get_authenticator_from_environment
+from .get_authenticator import get_authenticator_from_environment, get_authenticator_selection

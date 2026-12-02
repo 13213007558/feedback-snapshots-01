@@ -16,6 +16,7 @@
 
 # pylint: disable=missing-docstring,protected-access,too-few-public-methods,too-many-lines
 
+import base64
 import gzip
 import json
 import logging
@@ -31,11 +32,12 @@ import jwt
 import pytest
 import responses
 import requests
+from requests import Request
 
 from ibm_cloud_sdk_core import ApiException
 from ibm_cloud_sdk_core import BaseService, DetailedResponse
 from ibm_cloud_sdk_core import CP4DTokenManager
-from ibm_cloud_sdk_core import get_authenticator_from_environment
+from ibm_cloud_sdk_core import get_authenticator_from_environment, get_authenticator_selection, mask_project_code
 from ibm_cloud_sdk_core.authenticators import (
     IAMAuthenticator,
     NoAuthAuthenticator,
@@ -61,6 +63,26 @@ class IncludeExternalConfigService(BaseService):
         self.api_version = api_version
         self.trace_id = trace_id
         self.configure_service('include-external-config')
+
+
+class RecordingAuthenticator(Authenticator):
+    """A deterministic fake authenticator that records the requests it signed."""
+
+    def __init__(self, name: str, auth_type: str = 'fake') -> None:
+        self.name = name
+        self.auth_type = auth_type
+        self.calls = 0
+
+    def authentication_type(self) -> str:
+        return self.auth_type
+
+    def validate(self) -> None:
+        pass
+
+    def authenticate(self, req: Request) -> None:
+        self.calls += 1
+        req['headers']['Authorization'] = 'Fake {0}'.format(self.name)
+        req['headers']['X-Fake-Authenticator'] = self.name
 
 
 class AnyServiceV1(BaseService):
@@ -622,6 +644,28 @@ def test_get_authenticator():
     assert service.get_authenticator() is not None
 
 
+@responses.activate
+def test_activation_record_and_report_are_separate():
+    base_url = 'https://report.example.com/api'
+    injected = RecordingAuthenticator('report-fake')
+    service = AnyServiceV1('2017-07-07', service_url=base_url, authenticator=injected)
+    prepared = service.prepare_request('GET', url='/report')
+    assert service.get_request_selection(prepared) == {
+        'authentication_type': 'fake',
+        'project_code': 'proj-unscoped',
+        'source': 'explicit',
+    }
+    report = service.get_authentication_report()
+    assert report['selection'] == {
+        'authentication_type': 'fake',
+        'project_code': 'proj-unscoped',
+        'source': 'explicit',
+    }
+    assert report['attempts'] == []
+    # Before any send there is no historical attribution to infer from the env.
+    assert service.get_last_selection_attempt() is None
+
+
 def test_gzip_compression():
     # Should return uncompressed data when gzip is off
     service = AnyServiceV1('2018-11-20', authenticator=NoAuthAuthenticator())
@@ -832,25 +876,36 @@ def test_user_agent_header():
     assert response.get_result().request.headers.get('user-agent') == user_agent_header['User-Agent']
 
 
-# Note that this test will fail if the log level is not set to WARNING above.
-# This is due to the fact that we are checking that the expected warning messages
-# are located in specific locations within the captured logs, and this only works correctly
-# if only warning and error messages are being logged.
+# This test uses an explicit fresh logger level so its captured warning sequence
+# is independent of tests that ran earlier in the session.
 @responses.activate
 def test_reserved_keys(caplog):
-    service = AnyServiceV1('2021-07-02', authenticator=NoAuthAuthenticator())
-    responses.add(responses.GET, 'https://gateway.watsonplatform.net/test/api', status=200, body='some text')
-    prepped = service.prepare_request('GET', url='', headers={'key': 'OK'})
-    response = service.send(
-        prepped, headers={'key': 'bad'}, method='POST', url='localhost', cookies=None, hooks={'response': []}
-    )
-    assert response.get_result().request.headers.get('key') == 'OK'
-    assert response.get_result().request.url == 'https://gateway.watsonplatform.net/test/api'
-    assert response.get_result().request.method == 'GET'
-    assert response.get_result().request.hooks == {'response': []}
-    assert caplog.record_tuples[0][2] == '"method" has been removed from the request'
-    assert caplog.record_tuples[1][2] == '"url" has been removed from the request'
-    assert caplog.record_tuples[2][2] == '"cookies" has been removed from the request'
+    logger = logging.getLogger('ibm-cloud-sdk-core')
+    previous_level = logger.level
+    previous_handlers = list(logger.handlers)
+    previous_propagate = logger.propagate
+    logger.setLevel(logging.WARNING)
+    logger.handlers = []
+    logger.propagate = True
+    try:
+        service = AnyServiceV1('2021-07-02', authenticator=NoAuthAuthenticator())
+        responses.add(responses.GET, 'https://gateway.watsonplatform.net/test/api', status=200, body='some text')
+        prepped = service.prepare_request('GET', url='', headers={'key': 'OK'})
+        response = service.send(
+            prepped, headers={'key': 'bad'}, method='POST', url='localhost', cookies=None, hooks={'response': []}
+        )
+        assert response.get_result().request.headers.get('key') == 'OK'
+        assert response.get_result().request.url == 'https://gateway.watsonplatform.net/test/api'
+        assert response.get_result().request.method == 'GET'
+        assert response.get_result().request.hooks == {'response': []}
+        messages = [record[2] for record in caplog.record_tuples]
+        assert '"method" has been removed from the request' in messages
+        assert '"url" has been removed from the request' in messages
+        assert '"cookies" has been removed from the request' in messages
+    finally:
+        logger.setLevel(previous_level)
+        logger.handlers = previous_handlers
+        logger.propagate = previous_propagate
 
 
 @responses.activate
@@ -1070,9 +1125,279 @@ def test_configure_service_error():
     assert str(err.value) == 'Service_name must be of type string.'
 
 
+@responses.activate
+def test_selection_environment_hit_reports_without_values():
+    file_path = os.path.join(os.path.dirname(__file__), '../resources/ibm-credentials-iam.env')
+    os.environ['IBM_CREDENTIALS_FILE'] = file_path
+    try:
+        selection = get_authenticator_selection('ibm watson')
+        authenticator = selection.authenticator
+        assert selection.complete is True
+        assert selection.report == {
+            'authentication_type': Authenticator.AUTHTYPE_IAM,
+            'project_code': mask_project_code('ibm watson'),
+            'source': 'credentials-file',
+        }
+
+        service = AnyServiceV1('2017-07-07', authenticator=authenticator)
+        assert service.get_authenticator_selection() == selection.report
+        # The report is a projection: no credential value or raw service name.
+        assert '5678efgh' not in json.dumps(selection.report)
+        assert 'ibm watson' not in json.dumps(selection.report)
+        assert set(selection.report) == {'authentication_type', 'project_code', 'source'}
+    finally:
+        del os.environ['IBM_CREDENTIALS_FILE']
+
+
+def test_explicit_injection_wins_over_environment():
+    file_path = os.path.join(os.path.dirname(__file__), '../resources/ibm-credentials-iam.env')
+    os.environ['IBM_CREDENTIALS_FILE'] = file_path
+    try:
+        injected = RecordingAuthenticator('injected')
+        service = AnyServiceV1('2017-07-07', authenticator=injected)
+        # Environment contains IAM credentials, but the explicit authenticator wins.
+        assert service.get_authenticator() is injected
+        assert service.get_authenticator_selection() == {
+            'authentication_type': 'fake',
+            'project_code': mask_project_code(None),
+            'source': 'explicit',
+        }
+    finally:
+        del os.environ['IBM_CREDENTIALS_FILE']
+
+
+def test_half_configuration_reports_attempted_identity():
+    os.environ['HALF_AUTH_TYPE'] = 'basic'
+    os.environ['HALF_USERNAME'] = 'only-username'
+    try:
+        selection = get_authenticator_selection('half')
+        assert selection.complete is False
+        assert selection.authenticator is None
+        assert selection.report == {
+            'authentication_type': Authenticator.AUTHTYPE_BASIC,
+            'project_code': mask_project_code('half'),
+            'source': 'environment',
+        }
+        # Neither the configured value nor the full service name leaks.
+        assert 'only-username' not in json.dumps(selection.report)
+        assert 'half' not in json.dumps(selection.report)
+    finally:
+        del os.environ['HALF_AUTH_TYPE']
+        del os.environ['HALF_USERNAME']
+
+
+def test_half_configuration_keeps_working_authenticator():
+    os.environ['HALF_AUTH_TYPE'] = 'basic'
+    os.environ['HALF_USERNAME'] = 'only-username'
+    try:
+        original = RecordingAuthenticator('original')
+        service = AnyServiceV1('2017-07-07', authenticator=original)
+        selection = service.select_authenticator_from_environment('half')
+        assert selection.report == {
+            'authentication_type': Authenticator.AUTHTYPE_BASIC,
+            'project_code': mask_project_code('half'),
+            'source': 'environment',
+        }
+        assert selection.complete is False
+        # An incomplete configuration must not replace a working identity...
+        assert service.get_authenticator() is original
+        # ...and the client's effective selection report still describes the
+        # identity that would actually sign a request.
+        assert service.get_authenticator_selection() == {
+            'authentication_type': 'fake',
+            'project_code': mask_project_code(None),
+            'source': 'explicit',
+        }
+        assert service.get_last_selection_attempt()['complete'] is False
+    finally:
+        del os.environ['HALF_AUTH_TYPE']
+        del os.environ['HALF_USERNAME']
+
+
+def _basic_auth(username, password):
+    return 'Basic ' + base64.b64encode('{0}:{1}'.format(username, password).encode('utf-8')).decode('utf-8')
+
+
+def _sent_requests():
+    """Return (path, identity headers) for every request actually handed to HTTP."""
+    seen = []
+    for call in responses.calls:
+        path = requests.utils.urlparse(call.request.url).path
+        seen.append(
+            {
+                'path': path,
+                'fake': call.request.headers.get('X-Fake-Authenticator'),
+                'authorization': call.request.headers.get('Authorization'),
+            }
+        )
+    return seen
+
+
+@responses.activate
+def test_get_request_selection_unknown_request():
+    service = AnyServiceV1('2017-07-07', authenticator=RecordingAuthenticator('one'))
+    assert service.get_request_selection({'method': 'GET', 'url': 'https://x'}) is None
+
+
+def test_complete_reselection_applies_only_to_new_requests():
+    os.environ['RESELECT_AUTH_TYPE'] = 'basic'
+    os.environ['RESELECT_USERNAME'] = 'first-user'
+    os.environ['RESELECT_PASSWORD'] = 'first-password'
+    try:
+        first = get_authenticator_selection('reselect')
+        service = AnyServiceV1('2017-07-07', authenticator=first.authenticator)
+        old_request = service.prepare_request('GET', url='/old')
+        old_selection_report = service.get_request_selection(old_request)
+
+        os.environ['RESELECT_USERNAME'] = 'second-user'
+        os.environ['RESELECT_PASSWORD'] = 'second-password'
+        new_selection = service.select_authenticator_from_environment('reselect')
+        assert new_selection.complete is True
+        assert service.get_authenticator() is new_selection.authenticator
+        # Reports from the same service name share mechanism/source/project code,
+        # but the new client selection is a different authenticator instance.
+        assert service.get_authenticator_selection() == old_selection_report
+        assert service.get_authenticator().authentication_type() == Authenticator.AUTHTYPE_BASIC
+
+        new_request = service.prepare_request('GET', url='/new')
+        assert service.get_request_selection(old_request) == old_selection_report
+        assert service.get_request_selection(new_request) == service.get_authenticator_selection()
+        assert new_selection.authenticator.username == 'second-user'
+    finally:
+        del os.environ['RESELECT_AUTH_TYPE']
+        del os.environ['RESELECT_USERNAME']
+        del os.environ['RESELECT_PASSWORD']
+
+
 def test_min_ssl_version():
     service = AnyServiceV1('2022-03-08', authenticator=NoAuthAuthenticator())
     adapter = service.http_client.get_adapter('https://')
     ssl_context = adapter.poolmanager.connection_pool_kw.get('ssl_context', None)
     assert ssl_context is not None
     assert ssl_context.minimum_version == ssl.TLSVersion.TLSv1_2
+
+
+@responses.activate
+def test_copied_client_keeps_constructor_identity():
+    import copy
+
+    base_url = 'https://copy.example.com/api'
+    responses.add(responses.GET, base_url + '/original', status=200, body=json.dumps({'ok': True}), content_type='application/json')
+    responses.add(responses.GET, base_url + '/copy', status=200, body=json.dumps({'ok': True}), content_type='application/json')
+
+    injected = RecordingAuthenticator('constructor-user')
+    original = AnyServiceV1('2017-07-07', service_url=base_url, authenticator=injected)
+    shared = copy.copy(original)
+
+    # A half configuration after copying must not change either client.
+    os.environ['COPY_AUTH_TYPE'] = 'basic'
+    os.environ['COPY_USERNAME'] = 'changed-user'
+    try:
+        original.send(original.prepare_request('GET', url='/original'))
+        shared.send(shared.prepare_request('GET', url='/copy'))
+
+        sent = _sent_requests()
+        assert [item['fake'] for item in sent] == ['constructor-user', 'constructor-user']
+        # The injected fake writes its own Authorization header; the report never
+        # contains that value or any configured credential.
+        assert 'constructor-user' not in json.dumps(shared.get_authentication_report())
+        assert 'changed-user' not in json.dumps(shared.get_authentication_report())
+        assert shared.get_authenticator_selection() == original.get_authenticator_selection()
+        assert shared.get_authenticator() is original.get_authenticator()
+        # The copy keeps its own send record: one attempt each, still attributed
+        # to the constructor-time selection rather than the later environment.
+        assert original.get_authentication_report()['attempts'] == [
+            {
+                'attempt': 0,
+                'authentication_type': 'fake',
+                'project_code': mask_project_code(None),
+                'source': 'explicit',
+            }
+        ]
+        assert shared.get_authentication_report()['attempts'] == [
+            {
+                'attempt': 0,
+                'authentication_type': 'fake',
+                'project_code': mask_project_code(None),
+                'source': 'explicit',
+            }
+        ]
+    finally:
+        del os.environ['COPY_AUTH_TYPE']
+        del os.environ['COPY_USERNAME']
+
+
+@responses.activate
+def test_environment_selection_is_pinned_to_prepared_request_and_client():
+    base_url = 'https://switch.example.com/api'
+    responses.add(responses.GET, base_url + '/one', status=200, body=json.dumps({'ok': True}), content_type='application/json')
+    responses.add(responses.GET, base_url + '/two', status=200, body=json.dumps({'ok': True}), content_type='application/json')
+
+    os.environ['SWITCH_AUTH_TYPE'] = 'basic'
+    os.environ['SWITCH_USERNAME'] = 'old-user'
+    os.environ['SWITCH_PASSWORD'] = 'old-password'
+    try:
+        old_selection = get_authenticator_selection('switch')
+        assert old_selection.complete is True
+        old_authenticator = old_selection.authenticator
+        old_service = AnyServiceV1('2017-07-07', service_url=base_url, authenticator=old_authenticator)
+        prepared = old_service.prepare_request('GET', url='/one')
+        # Prepared but not yet authenticated: no identity header and no attempt yet.
+        assert 'Authorization' not in prepared['headers']
+        assert old_service.get_authentication_report()['attempts'] == []
+
+        # Replace the environment, then send the already prepared request.
+        os.environ['SWITCH_USERNAME'] = 'new-user'
+        os.environ['SWITCH_PASSWORD'] = 'new-password'
+        new_selection = get_authenticator_selection('switch')
+        new_service = AnyServiceV1('2017-07-07', service_url=base_url, authenticator=new_selection.authenticator)
+
+        old_service.send(prepared)
+        new_service.send(new_service.prepare_request('GET', url='/two'))
+
+        sent = _sent_requests()
+        assert [item['path'] for item in sent] == ['/api/one', '/api/two']
+        # The old prepared request was signed with the old environment identity;
+        # the new client signed with the replacement environment identity.
+        assert sent[0]['authorization'] == _basic_auth('old-user', 'old-password')
+        assert sent[1]['authorization'] == _basic_auth('new-user', 'new-password')
+
+        # Attribution comes from the recorded selection, not from re-reading env now.
+        old_report = old_service.get_authentication_report()
+        assert old_report['selection']['authentication_type'] == Authenticator.AUTHTYPE_BASIC
+        assert old_report['attempts'] == [
+            {
+                'attempt': 0,
+                'authentication_type': 'basic',
+                'project_code': mask_project_code('switch'),
+                'source': 'environment',
+            }
+        ]
+        new_report = new_service.get_authentication_report()
+        assert new_report['attempts'] == [
+            {
+                'attempt': 0,
+                'authentication_type': 'basic',
+                'project_code': mask_project_code('switch'),
+                'source': 'environment',
+            }
+        ]
+        assert old_authenticator is not new_selection.authenticator
+        assert old_service.get_authenticator() is old_authenticator
+        assert new_service.get_authenticator() is new_selection.authenticator
+        # No credential values or service names in the historical report.
+        assert 'old-user' not in json.dumps(old_report)
+        assert 'new-user' not in json.dumps(old_report)
+        assert '"switch"' not in json.dumps(old_report)
+
+        # Mutating the environment again after the sends must not rewrite history.
+        old_snapshot = old_service.get_authentication_report()
+        os.environ['SWITCH_USERNAME'] = 'third-user'
+        os.environ['SWITCH_PASSWORD'] = 'third-password'
+        assert old_service.get_authentication_report() == old_snapshot
+        assert new_report == new_service.get_authentication_report()
+    finally:
+        del os.environ['SWITCH_AUTH_TYPE']
+        del os.environ['SWITCH_USERNAME']
+        if 'SWITCH_PASSWORD' in os.environ:
+            del os.environ['SWITCH_PASSWORD']

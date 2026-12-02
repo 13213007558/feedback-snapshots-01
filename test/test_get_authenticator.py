@@ -19,7 +19,8 @@ import logging
 import os
 import pytest
 
-from ibm_cloud_sdk_core import get_authenticator_from_environment
+from ibm_cloud_sdk_core import get_authenticator_from_environment, get_authenticator_selection, mask_project_code
+from ibm_cloud_sdk_core.authenticator_selection import selection_of
 from ibm_cloud_sdk_core.authenticators import Authenticator, BasicAuthenticator, IAMAuthenticator
 from .utils.logger_utils import setup_test_logger
 
@@ -462,6 +463,109 @@ def test_vcap_credentials_2():
     authenticator = get_authenticator_from_environment('test')
     assert authenticator is None
     del os.environ['VCAP_SERVICES']
+
+
+def test_selection_report_for_environment_hit():
+    os.environ['REPORT_SERVICE_APIKEY'] = 'report-secret-value'
+    try:
+        selection = get_authenticator_selection('report-service')
+        assert selection.complete is True
+        assert selection.authenticator is not None
+        assert selection.authenticator.token_manager.apikey == 'report-secret-value'
+        report = selection.report
+        assert report['authentication_type'] == Authenticator.AUTHTYPE_IAM
+        assert report['source'] == 'environment'
+        assert report['project_code'] == mask_project_code('report-service')
+        assert set(report) == {'authentication_type', 'project_code', 'source'}
+        assert 'report-secret-value' not in str(report)
+        assert 'report-service' not in str(report)
+    finally:
+        del os.environ['REPORT_SERVICE_APIKEY']
+
+
+def test_selection_report_for_half_configuration():
+    os.environ['HALF_REPORT_AUTH_TYPE'] = 'mcsp'
+    try:
+        selection = get_authenticator_selection('half-report')
+        assert selection.complete is False
+        assert selection.authenticator is None
+        assert selection.report == {
+            'authentication_type': Authenticator.AUTHTYPE_MCSP,
+            'project_code': mask_project_code('half-report'),
+            'source': 'environment',
+        }
+        # A half configuration is distinguishable from "nothing configured".
+        empty = get_authenticator_selection('nothing-configured')
+        assert empty.complete is False
+        assert empty.report['source'] == 'none'
+        assert empty.report['authentication_type'] == 'none'
+        assert empty.report != selection.report
+    finally:
+        del os.environ['HALF_REPORT_AUTH_TYPE']
+
+
+def test_selection_report_for_each_half_mechanism():
+    cases = [
+        ({'HM_AUTH_TYPE': 'basic'}, Authenticator.AUTHTYPE_BASIC),
+        ({'HM_AUTH_TYPE': 'bearerToken'}, Authenticator.AUTHTYPE_BEARERTOKEN),
+        ({'HM_AUTH_TYPE': 'mcsp'}, Authenticator.AUTHTYPE_MCSP),
+        ({'HM_AUTH_TYPE': 'mcspv2'}, Authenticator.AUTHTYPE_MCSPV2),
+        ({'HM_AUTH_TYPE': 'container'}, Authenticator.AUTHTYPE_CONTAINER),
+        ({'HM_USERNAME': 'u', 'HM_PASSWORD': 'p'}, Authenticator.AUTHTYPE_CONTAINER),
+        ({'HM_AUTH_TYPE': 'vpc', 'HM_IAM_PROFILE_ID': 'id', 'HM_IAM_PROFILE_NAME': 'name'}, Authenticator.AUTHTYPE_VPC),
+    ]
+    old_environment = dict(os.environ)
+    try:
+        for env, expected_type in cases:
+            for key, value in env.items():
+                os.environ[key] = value
+            try:
+                selection = get_authenticator_selection('hm')
+                assert selection.complete is False
+                assert selection.authenticator is None
+                assert selection.report['authentication_type'] == expected_type
+                assert selection.report['source'] == 'environment'
+                assert set(selection.report) == {'authentication_type', 'project_code', 'source'}
+                # No configured value leaks. (The mechanism string itself is
+                # expected in authentication_type and is not a credential.)
+                for key, value in env.items():
+                    if key.endswith('AUTH_TYPE') or len(value) < 2:
+                        continue
+                    assert value not in str(selection.report)
+            finally:
+                for key in env:
+                    del os.environ[key]
+    finally:
+        os.environ.clear()
+        os.environ.update(old_environment)
+
+
+def test_selection_report_for_unknown_mechanism():
+    os.environ['UNKNOWN_REPORT_AUTH_TYPE'] = 'not-a-real-mechanism'
+    try:
+        selection = get_authenticator_selection('unknown-report')
+        assert selection.complete is False
+        assert selection.report['authentication_type'] == 'not-a-real-mechanism'
+        assert selection.report['source'] == 'environment'
+    finally:
+        del os.environ['UNKNOWN_REPORT_AUTH_TYPE']
+
+
+def test_selection_attached_to_environment_authenticator():
+    file_path = os.path.join(os.path.dirname(__file__), '../resources/ibm-credentials-basic.env')
+    os.environ['IBM_CREDENTIALS_FILE'] = file_path
+    try:
+        authenticator = get_authenticator_from_environment('watson')
+        selection = selection_of(authenticator)
+        assert selection is not None
+        assert selection.report == {
+            'authentication_type': Authenticator.AUTHTYPE_BASIC,
+            'project_code': mask_project_code('watson'),
+            'source': 'credentials-file',
+        }
+        assert selection.report is not None
+    finally:
+        del os.environ['IBM_CREDENTIALS_FILE']
 
 
 def test_multi_word_service_name():

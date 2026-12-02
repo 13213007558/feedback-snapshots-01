@@ -343,6 +343,63 @@ def convert_list(val: Union[str, List[str]]) -> str:
     return val
 
 
+def read_external_sources_with_source(service_name: str) -> 'tuple[dict, str]':
+    """Look for external configuration of a service and report where it was found.
+
+    Try to get config from external sources, with the following priority:
+    1. Credentials file(ibm-credentials.env)
+    2. Environment variables
+    3. VCAP Services(Cloud Foundry)
+
+    Args:
+        service_name: The service name
+
+    Returns:
+        A tuple ``(config, source)`` where ``config`` is a dictionary containing
+        relevant configuration for the service (empty when nothing was found) and
+        ``source`` identifies the first source that produced the configuration
+        (``credentials-file``, ``environment``, ``vcap`` or ``none``).  Only the
+        source label is returned; no configuration values or file paths leave this
+        function in the second element.
+    """
+    from .authenticator_selection import (  # local import avoids an import cycle
+        SOURCE_CREDENTIALS_FILE,
+        SOURCE_ENVIRONMENT,
+        SOURCE_NONE,
+        SOURCE_VCAP,
+    )
+
+    logger.debug('Retrieving config properties for service \'%s\'', service_name)
+    config = {}
+
+    config = __read_from_credential_file(service_name)
+    if config:
+        logger.debug('Retrieved %d properties from credentials file', len(config))
+        return config, SOURCE_CREDENTIALS_FILE
+
+    config = __read_from_env_variables(service_name)
+    if config:
+        logger.debug('Retrieved %d properties from environment variables', len(config))
+        return config, SOURCE_ENVIRONMENT
+
+    config = __read_from_vcap_services(service_name)
+    if config:
+        logger.debug('Retrieved %d properties from VCAP services', len(config))
+        return config, SOURCE_VCAP
+
+    logger.debug('Retrieved 0 properties')
+    return {}, SOURCE_NONE
+
+
+def get_configuration_source(service_name: str) -> str:
+    """Return only the source label for a service's external configuration.
+
+    The source is one of ``credentials-file``, ``environment``, ``vcap`` or
+    ``none``. No configuration values or file paths are returned.
+    """
+    return read_external_sources_with_source(service_name)[1]
+
+
 def read_external_sources(service_name: str) -> dict:
     """Look for external configuration of a service.
 
@@ -357,18 +414,7 @@ def read_external_sources(service_name: str) -> dict:
     Returns:
         A dictionary containing relevant configuration for the service if found.
     """
-    logger.debug('Retrieving config properties for service \'%s\'', service_name)
-    config = {}
-
-    config = __read_from_credential_file(service_name)
-
-    if not config:
-        config = __read_from_env_variables(service_name)
-
-    if not config:
-        config = __read_from_vcap_services(service_name)
-    logger.debug('Retrieved %d properties', len(config))
-    return config
+    return read_external_sources_with_source(service_name)[0]
 
 
 def __read_from_env_variables(service_name: str) -> dict:

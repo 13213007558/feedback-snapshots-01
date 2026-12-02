@@ -773,3 +773,74 @@ from <sdk-package-name>.example_service_v1 import *
 service = ExampleServiceV1.new_instance(service_name='example_service')
 
 # 'service' can now be used to invoke operations.
+
+
+## Identity Selection Provenance
+When a service client selects an authenticator, the SDK can return a small
+receipt describing that choice.  The receipt contains only three reportable
+facts and never includes credential values, configuration values, file paths,
+or the unmasked project name:
+
+- `authentication_type`: the selected authenticator mechanism (for example
+  `iam`, `basic`, `container`, `mcspv2`).
+- `project_code`: a stable, masked code derived from the service name.  The
+  same normalized service name always yields the same code, so receipts from
+  different clients can be correlated without disclosing the project name.
+- `source`: where the selection came from (`credentials-file`, `environment`,
+  `vcap`, `explicit`, or `none`).
+
+Selection precedence follows the existing configuration rules.  An
+authenticator passed explicitly to the service constructor wins; otherwise the
+first external source with configuration wins, in this order: credentials file,
+environment variables, then VCAP services.
+
+```python
+from ibm_cloud_sdk_core import get_authenticator_selection
+
+selection = get_authenticator_selection('example_service')
+print(selection.report)
+# {'authentication_type': 'iam', 'project_code': 'proj-...', 'source': 'credentials-file'}
+```
+
+`selection.complete` is local metadata (not part of the report).  It is
+`False` when the external configuration is half-configured -- for example an
+`AUTH_TYPE` without its required properties -- or when a full authenticator
+cannot be built.  The report then still identifies the attempted mechanism and
+the source that supplied the configuration, which lets a wrong or partial
+identity be checked without echoing any value.  A selection attempt that did
+not complete never replaces a working authenticator on an existing client.
+
+### Client, copy, and switch semantics
+The selection made for a client is pinned to that client instance:
+
+- Constructing a client with an explicit authenticator keeps that identity for
+  all later sends, regardless of environment changes.
+- `prepare_request()` captures the client's selection and defers authentication
+  until `send()`.  A request prepared before an environment switch is signed
+  with the identity that was current at preparation time.
+- `select_authenticator_from_environment(service_name)` explicitly selects a
+  new identity for subsequently prepared requests.  A complete selection
+  replaces the client's authenticator; an incomplete one is recorded as the
+  latest attempt but does not replace a working authenticator.
+- `copy.copy(service)` produces a client that shares the selected
+  authenticator and its provenance but keeps its own send history.
+- `get_authentication_report()` returns `{'selection': ..., 'attempts': [...]}`
+  where each attempt reports the mechanism, masked project code, and source of
+  the identity used for a request that was actually sent.  Reading the report
+  never re-reads the process environment, so historical attribution survives
+  environment replacement.
+
+```python
+prepared = service.prepare_request('GET', url='/v1/example')
+
+# Later, the environment changes and a new client is constructed.
+import os
+os.environ['EXAMPLE_SERVICE_APIKEY'] = '<new value>'
+new_service = ExampleServiceV1.new_instance(service_name='example_service')
+
+service.send(prepared)                      # signed by the original identity
+new_service.send(new_service.prepare_request('GET', url='/v1/example'))
+# Each client's report attributes only its own send.
+print(service.get_authentication_report())
+# {'selection': {...}, 'attempts': [{'attempt': 0, 'authentication_type': 'iam', ...}]}
+```
