@@ -1,0 +1,1 @@
+docs/guide.txt：目录 docs 下可被批准预览的指南成员。

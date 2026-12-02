@@ -1,0 +1,86 @@
+
+========================================================================
+  FB-20261203-WORK-57134 预览选择 + 可选批准 + WriterFactory 交接 验收场景
+========================================================================
+py7zr version: 0.1.dev2135
+python: 3.12.11
+demo dir: /Users/apple/Documents/用户反馈项目/run-control/launch-20261203-0000/jobs/57134/workspace/preview-approval-demo
+临时工作目录: /tmp/claude-501/py7zr-preview-approval-tq4nv_ky
+临时归档: /tmp/claude-501/py7zr-preview-approval-tq4nv_ky/preview-members.7z (549 bytes)
+证据副本: /Users/apple/Documents/用户反馈项目/run-control/launch-20261203-0000/jobs/57134/workspace/preview-approval-demo/evidence/archives/preview-members.7z
+  [PASS] archive-layout: 临时归档包含 3 个普通根成员和 1 个显式目录 docs（共 6 个成员条目）
+  [PASS] archive-single-directory: 归档中恰好有一个目录成员，名为 docs
+  [PASS] archive-root-content-README.md: 普通根成员 README.md 的内容指纹与夹具一致
+  [PASS] archive-root-content-overview.txt: 普通根成员 overview.txt 的内容指纹与夹具一致
+  [PASS] archive-root-content-numbers.csv: 普通根成员 numbers.csv 的内容指纹与夹具一致
+
+========================================================================
+  Phase 1 · 选择入口展开目录（expand_targets）
+========================================================================
+请求目标: ['docs'] (recursive=True)
+展开成员集(含目录条目): ['docs', 'docs/guide.txt', 'docs/private.txt']
+最终交给 WriterFactory 的写入集合: ['docs/guide.txt', 'docs/private.txt']
+  [PASS] selection-directory-expansion: 目录选择展开为 docs + 两个后代成员
+
+========================================================================
+  Case A · 目录展开集全部批准 → 工厂预览
+========================================================================
+批准门收到的最终集合: ['docs/guide.txt', 'docs/private.txt']
+批准决策: True
+实际开启的 writer: ['docs/guide.txt', 'docs/private.txt']
+  预览内容 docs/guide.txt: 'docs/guide.txt：目录 docs 下可被批准预览的指南成员。' sha256=d2242cccbfcadb23…
+  预览内容 docs/private.txt: 'docs/private.txt：目录展开后出现、但不在本次批准范围内的受限成员。' sha256=a61f2f0b83d2367d…
+  [PASS] A-gate-receives-final-set: Case A 批准门核对的是目录展开后的最终写入集合
+  [PASS] A-approval-before-writer: Case A 批准决策时刻尚未开启任何 writer（批准先于 WriterFactory 创建）
+  [PASS] A-writers-opened: Case A 实际开启的 writer 恰为两个目录成员（按归档顺序）
+  [PASS] A-writers-closed: Case A 每个 writer 完成后均被关闭，且关闭顺序与开启一致
+  [PASS] A-preview-content-docs/guide.txt: Case A 预览拿到 docs/guide.txt 的完整内容且指纹一致
+  [PASS] A-preview-content-docs/private.txt: Case A 预览拿到 docs/private.txt 的完整内容且指纹一致
+
+========================================================================
+  Case B · 批准目录但展开成员 docs/private.txt 未获准
+========================================================================
+批准门核对集合: ['docs/guide.txt', 'docs/private.txt']
+批准返回的授权子集: ['docs/guide.txt']
+实际开启的 writer: ['docs/guide.txt']
+docs/private.txt 的 worker 登记: None（None=无目标，writer 不会创建）
+  [PASS] B-gate-receives-expanded-set: Case B 批准门同样先看到完整展开集（含被拒成员）
+  [PASS] B-approved-subset-writers: Case B 计数证明只有获准的 docs/guide.txt 开启了 writer（数量=1）
+  [PASS] B-withheld-writer-never-opened: Case B 未获准的 docs/private.txt 没有工厂产物且 worker 登记为 None
+  [PASS] B-approved-content: Case B 获准成员 docs/guide.txt 的预览内容正确
+
+========================================================================
+  Case C · 审批拒绝（False）→ 剩余状态与单文件复用
+========================================================================
+抛出异常: ApprovalDenied
+异常携带展开集: ['docs/guide.txt', 'docs/private.txt']
+拒绝后实际开启 writer 数: 0 -> []
+请求的磁盘输出目录存在? False（批准先于建目录）
+拒绝观察目录内容: []
+归档目录不变: True
+同一归档句柄随后单文件 README.md: writers=['README.md'] sha256=a9245d4e2bd386ed…
+  [PASS] C-raises-approval-denied: 整组拒绝时抛出 ApprovalDenied 且携带最终展开/拒绝集合
+  [PASS] C-no-writer-opened: 审批拒绝后没有任何 writer 被开启
+  [PASS] C-no-factory-products: 拒绝后工厂没有任何产物
+  [PASS] C-no-output-directory: 审批在创建输出目录之前失败，请求的提取目录不存在
+  [PASS] C-catalog-unchanged: 拒绝前后归档成员目录保持不变
+  [PASS] C-followup-single-file-still-works: 拒绝后同一归档句柄的普通单文件选择仍成功且内容正确
+
+========================================================================
+  Case D · 无批准的普通单文件选择（向后兼容对照）
+========================================================================
+内存单文件预览 writers: ['overview.txt'] 内容='overview: 三个普通根成员之一，用于单文件预览对照。'
+磁盘单文件提取: evidence/disk-single/numbers.csv sha256=93b1868a5ebdfb84…
+  [PASS] D-memory-single-writer: 不带批准的普通单文件内存选择仍只开启该 writer
+  [PASS] D-memory-single-content: 普通单文件预览内容正确
+  [PASS] D-disk-single-content: 普通单文件磁盘提取字节正确
+
+========================================================================
+  结论
+========================================================================
+VERDICT: PASS (25/25 checks passed)
+三类交付证据：
+  实际开启过的 writer -> preview-approval-demo/evidence/preview-results.json#writers_opened
+  预览拿到的内容     -> preview-approval-demo/evidence/preview-results.json#preview_content
+  审批拒绝剩余状态   -> preview-approval-demo/evidence/preview-results.json#approval_rejection_state
+完整校验清单         -> preview-approval-demo/evidence/scenario-verdict.json

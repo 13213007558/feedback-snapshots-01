@@ -89,3 +89,38 @@ class DecompressionBombError(ArchiveError):
 class AbsolutePathError(Exception):
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
+
+
+class ApprovalDenied(ArchiveError):
+    """Raised when the optional approval gate refuses the expanded selection.
+
+    The gate is consulted after directory targets have been expanded to the
+    concrete member set that would be handed to a ``WriterFactory`` (or written
+    to disk), but before any writer is created or extraction starts.  A gate
+    that returns ``False`` rejects the whole selection; a gate that returns an
+    allow-list of member names rejects only the members outside that list and
+    extraction proceeds with the approved subset.  When the approved subset is
+    empty the whole call is refused and this exception is raised.
+
+    Attributes:
+        requested_targets: The targets originally passed to
+            :meth:`py7zr.SevenZipFile.extract`.
+        expanded: The final concrete writable member names, in archive order,
+            that the gate was asked to approve.
+        denied: The member names refused by the gate.
+        reason: Optional explanation supplied by the gate or the caller.
+    """
+
+    def __init__(
+        self,
+        *args: Any,
+        requested_targets: Any = None,
+        expanded: Any = None,
+        denied: Any = None,
+        reason: str | None = None,
+    ) -> None:
+        super().__init__(*args)
+        self.requested_targets: list[str] = list(requested_targets) if requested_targets is not None else []
+        self.expanded: list[str] = list(expanded) if expanded is not None else []
+        self.denied: list[str] = list(denied) if denied is not None else []
+        self.reason = reason

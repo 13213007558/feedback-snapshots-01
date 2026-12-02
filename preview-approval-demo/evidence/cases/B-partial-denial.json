@@ -1,0 +1,56 @@
+{
+  "case_id": "B-partial-denial-one-expanded-member",
+  "approver_calls": [
+    {
+      "approver": "reviewer-scope-guide-only",
+      "utc": "2026-12-02T18:23:27Z",
+      "final_expanded_write_set": [
+        "docs/guide.txt",
+        "docs/private.txt"
+      ],
+      "factory_writers_already_opened_at_decision": 0,
+      "verdict": [
+        "docs/guide.txt"
+      ]
+    }
+  ],
+  "factory_events": [
+    {
+      "event": "writer_opened",
+      "sequence": 1,
+      "member": "docs/guide.txt",
+      "factory": "case-B",
+      "utc": "2026-12-02T18:23:27Z"
+    },
+    {
+      "event": "writer_closed",
+      "member": "docs/guide.txt",
+      "factory": "case-B",
+      "size_bytes": 69,
+      "write_chunks": 1,
+      "utc": "2026-12-02T18:23:27Z"
+    }
+  ],
+  "writers_opened": [
+    "docs/guide.txt"
+  ],
+  "writers_never_opened": [
+    "docs/private.txt"
+  ],
+  "worker_registration": {
+    "docs/guide.txt": "MemIO",
+    "docs/private.txt": null
+  },
+  "preview_content": [
+    {
+      "case": "B",
+      "member": "docs/guide.txt",
+      "text_utf8": "docs/guide.txt：目录 docs 下可被批准预览的指南成员。\n",
+      "sha256": "d2242cccbfcadb2376b67a19a9264b2ffdb1414915d63ebd6f8d476539ed3e4b",
+      "size_bytes": 69,
+      "io_closed": true,
+      "write_chunks": 1,
+      "saved_bytes_path": "evidence/opened/B__docs__guide.txt"
+    }
+  ]
+}

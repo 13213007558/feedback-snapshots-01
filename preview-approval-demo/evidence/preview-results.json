@@ -1,0 +1,193 @@
+{
+  "schema": "pap.preview-results/1",
+  "question_id": "FB-20261203-WORK-57134",
+  "generated_at_utc": "2026-12-02T18:23:27Z",
+  "archive": {
+    "evidence_path": "evidence/archives/preview-members.7z",
+    "temp_path": "/tmp/claude-501/py7zr-preview-approval-tq4nv_ky/preview-members.7z",
+    "container_sha256": "3bab01711544bb49e1a191780253c22469a4ca90fe4cce694a1b2b1bf6ef0671",
+    "members": [
+      "README.md",
+      "overview.txt",
+      "numbers.csv",
+      "docs",
+      "docs/guide.txt",
+      "docs/private.txt"
+    ]
+  },
+  "writers_opened": [
+    {
+      "case": "A",
+      "event": "writer_opened",
+      "sequence": 1,
+      "member": "docs/guide.txt",
+      "factory": "case-A",
+      "utc": "2026-12-02T18:23:27Z"
+    },
+    {
+      "case": "A",
+      "event": "writer_opened",
+      "sequence": 2,
+      "member": "docs/private.txt",
+      "factory": "case-A",
+      "utc": "2026-12-02T18:23:27Z"
+    },
+    {
+      "case": "B",
+      "event": "writer_opened",
+      "sequence": 1,
+      "member": "docs/guide.txt",
+      "factory": "case-B",
+      "utc": "2026-12-02T18:23:27Z"
+    },
+    {
+      "case": "C-followup",
+      "event": "writer_opened",
+      "sequence": 1,
+      "member": "README.md",
+      "factory": "case-C-followup-single",
+      "utc": "2026-12-02T18:23:27Z"
+    },
+    {
+      "case": "D",
+      "event": "writer_opened",
+      "sequence": 1,
+      "member": "overview.txt",
+      "factory": "case-D-single",
+      "utc": "2026-12-02T18:23:27Z"
+    }
+  ],
+  "preview_content": [
+    {
+      "case": "A",
+      "member": "docs/guide.txt",
+      "text_utf8": "docs/guide.txt：目录 docs 下可被批准预览的指南成员。\n",
+      "sha256": "d2242cccbfcadb2376b67a19a9264b2ffdb1414915d63ebd6f8d476539ed3e4b",
+      "size_bytes": 69,
+      "io_closed": true,
+      "write_chunks": 1,
+      "saved_bytes_path": "evidence/opened/A__docs__guide.txt"
+    },
+    {
+      "case": "A",
+      "member": "docs/private.txt",
+      "text_utf8": "docs/private.txt：目录展开后出现、但不在本次批准范围内的受限成员。\n",
+      "sha256": "a61f2f0b83d2367d311d16011aff222a421d46f86b1bcbe4433c8391723da7a4",
+      "size_bytes": 92,
+      "io_closed": true,
+      "write_chunks": 1,
+      "saved_bytes_path": "evidence/opened/A__docs__private.txt"
+    },
+    {
+      "case": "B",
+      "member": "docs/guide.txt",
+      "text_utf8": "docs/guide.txt：目录 docs 下可被批准预览的指南成员。\n",
+      "sha256": "d2242cccbfcadb2376b67a19a9264b2ffdb1414915d63ebd6f8d476539ed3e4b",
+      "size_bytes": 69,
+      "io_closed": true,
+      "write_chunks": 1,
+      "saved_bytes_path": "evidence/opened/B__docs__guide.txt"
+    },
+    {
+      "case": "C-followup",
+      "member": "README.md",
+      "text_utf8": "本地预览审批演示归档\n本文件是根目录普通成员 README.md 的固定内容。\n",
+      "sha256": "a9245d4e2bd386ede634ac34526691ff90964d5dd9a77c7ca27274da371f9890",
+      "size_bytes": 94,
+      "io_closed": true,
+      "write_chunks": 1,
+      "saved_bytes_path": "evidence/opened/C-followup__README.md"
+    },
+    {
+      "case": "D",
+      "member": "overview.txt",
+      "text_utf8": "overview: 三个普通根成员之一，用于单文件预览对照。\n",
+      "sha256": "8ba69004af85fdbec478f8e8ec2a41cf70ef653f7ac54c18c04416b022adf45f",
+      "size_bytes": 71,
+      "io_closed": true,
+      "write_chunks": 1,
+      "saved_bytes_path": "evidence/opened/D__overview.txt"
+    }
+  ],
+  "approval_rejection_state": {
+    "case_id": "C-full-rejection-remaining-state",
+    "decision": "deny",
+    "rejection": {
+      "raised": true,
+      "exception_type": "ApprovalDenied",
+      "message": "Approval gate rejected the expanded member set",
+      "requested_targets": [
+        "docs"
+      ],
+      "final_expanded_set": [
+        "docs/guide.txt",
+        "docs/private.txt"
+      ],
+      "denied_members": [
+        "docs/guide.txt",
+        "docs/private.txt"
+      ],
+      "reason": "approval returned False",
+      "approver_calls": [
+        {
+          "approver": "reviewer-deny-unexpected-member",
+          "utc": "2026-12-02T18:23:27Z",
+          "final_expanded_write_set": [
+            "docs/guide.txt",
+            "docs/private.txt"
+          ],
+          "factory_writers_already_opened_at_decision": 0,
+          "verdict": false
+        }
+      ]
+    },
+    "writers_opened_after_rejection": [],
+    "writers_opened_count": 0,
+    "factory_products": [],
+    "factory_events": [],
+    "output_path_requested": "evidence/reject-state/extracted",
+    "output_path_exists_after_rejection": false,
+    "reject_state_dir_listing": [],
+    "archive_catalog_before": [
+      "README.md",
+      "overview.txt",
+      "numbers.csv",
+      "docs",
+      "docs/guide.txt",
+      "docs/private.txt"
+    ],
+    "archive_catalog_after": [
+      "README.md",
+      "overview.txt",
+      "numbers.csv",
+      "docs",
+      "docs/guide.txt",
+      "docs/private.txt"
+    ],
+    "catalog_unchanged": true,
+    "same_handle_followup_single_file": {
+      "target": "README.md",
+      "writers_opened": [
+        "README.md"
+      ],
+      "preview_content": [
+        {
+          "case": "C-followup",
+          "member": "README.md",
+          "text_utf8": "本地预览审批演示归档\n本文件是根目录普通成员 README.md 的固定内容。\n",
+          "sha256": "a9245d4e2bd386ede634ac34526691ff90964d5dd9a77c7ca27274da371f9890",
+          "size_bytes": 94,
+          "io_closed": true,
+          "write_chunks": 1,
+          "saved_bytes_path": "evidence/opened/C-followup__README.md"
+        }
+      ]
+    }
+  },
+  "cases_index": {
+    "A": "cases/A-full-approval.json",
+    "B": "cases/B-partial-denial.json",
+    "C": "cases/C-rejection-state.json",
+    "D": "cases/D-plain-single-file.json"
+  }
+}

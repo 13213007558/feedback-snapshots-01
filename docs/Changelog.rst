@@ -9,6 +9,20 @@ All notable changes to this project will be documented in this file.
 `Unreleased`_
 =============
 
+Added
+-----
+- Add an optional ``approval`` gate to ``SevenZipFile.extract()`` and
+  ``SevenZipFile.extractall()`` for preview/selection workflows. Directory
+  targets are expanded to their concrete descendant members before the gate
+  receives the final writer-bound set; the gate may approve all (``True``),
+  reject the whole selection (``False`` ->
+  ``py7zr.exceptions.ApprovalDenied``, raised before any writer is created or
+  output is touched), or return a collection of member names to authorize
+  only that subset, in which case unapproved members get no
+  ``WriterFactory`` writer. Add ``SevenZipFile.expand_targets()`` to inspect
+  the expanded member set ahead of the decision. Omitting ``approval`` keeps
+  the previous selection behavior unchanged.
+
 Changed
 -------
 - Switch the 7zAES crypto dependency from ``pycryptodomex`` (``Cryptodome``

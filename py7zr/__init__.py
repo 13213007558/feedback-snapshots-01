@@ -18,6 +18,7 @@
 #    Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 from py7zr.exceptions import (
+    ApprovalDenied,
     Bad7zFile,
     DecompressionBombError,
     DecompressionError,
@@ -66,6 +67,7 @@ __all__ = [
     "PasswordRequired",
     "UnsupportedCompressionMethodError",
     "Bad7zFile",
+    "ApprovalDenied",
     "DecompressionBombError",
     "DecompressionError",
     "Py7zIO",

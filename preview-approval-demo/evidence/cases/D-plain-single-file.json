@@ -1,0 +1,25 @@
+{
+  "case_id": "D-plain-single-file-compatibility",
+  "memory_preview": {
+    "writers_opened": [
+      "overview.txt"
+    ],
+    "content": [
+      {
+        "case": "D",
+        "member": "overview.txt",
+        "text_utf8": "overview: 三个普通根成员之一，用于单文件预览对照。\n",
+        "sha256": "8ba69004af85fdbec478f8e8ec2a41cf70ef653f7ac54c18c04416b022adf45f",
+        "size_bytes": 71,
+        "io_closed": true,
+        "write_chunks": 1,
+        "saved_bytes_path": "evidence/opened/D__overview.txt"
+      }
+    ]
+  },
+  "disk_single_file": {
+    "path": "evidence/disk-single/numbers.csv",
+    "sha256": "93b1868a5ebdfb84c33b733e4093c0a03423b589ca0a06f77cee444176cd7490",
+    "bytes": 31
+  }
+}

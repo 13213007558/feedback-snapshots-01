@@ -1,0 +1,274 @@
+{
+  "schema": "pap.scenario-verdict/1",
+  "question_id": "FB-20261203-WORK-57134",
+  "title": "校验通过的成员集与实际选择绑定",
+  "generated_at_utc": "2026-12-02T18:23:27Z",
+  "overall_pass": true,
+  "check_count": 25,
+  "passed_count": 25,
+  "failed_count": 0,
+  "checks": [
+    {
+      "id": "archive-layout",
+      "description": "临时归档包含 3 个普通根成员和 1 个显式目录 docs（共 6 个成员条目）",
+      "expected": [
+        "README.md",
+        "overview.txt",
+        "numbers.csv",
+        "docs",
+        "docs/guide.txt",
+        "docs/private.txt"
+      ],
+      "actual": [
+        "README.md",
+        "overview.txt",
+        "numbers.csv",
+        "docs",
+        "docs/guide.txt",
+        "docs/private.txt"
+      ],
+      "pass": true
+    },
+    {
+      "id": "archive-single-directory",
+      "description": "归档中恰好有一个目录成员，名为 docs",
+      "expected": [
+        "docs"
+      ],
+      "actual": [
+        "docs"
+      ],
+      "pass": true
+    },
+    {
+      "id": "archive-root-content-README.md",
+      "description": "普通根成员 README.md 的内容指纹与夹具一致",
+      "expected": "a9245d4e2bd386ede634ac34526691ff90964d5dd9a77c7ca27274da371f9890",
+      "actual": "a9245d4e2bd386ede634ac34526691ff90964d5dd9a77c7ca27274da371f9890",
+      "pass": true
+    },
+    {
+      "id": "archive-root-content-overview.txt",
+      "description": "普通根成员 overview.txt 的内容指纹与夹具一致",
+      "expected": "8ba69004af85fdbec478f8e8ec2a41cf70ef653f7ac54c18c04416b022adf45f",
+      "actual": "8ba69004af85fdbec478f8e8ec2a41cf70ef653f7ac54c18c04416b022adf45f",
+      "pass": true
+    },
+    {
+      "id": "archive-root-content-numbers.csv",
+      "description": "普通根成员 numbers.csv 的内容指纹与夹具一致",
+      "expected": "93b1868a5ebdfb84c33b733e4093c0a03423b589ca0a06f77cee444176cd7490",
+      "actual": "93b1868a5ebdfb84c33b733e4093c0a03423b589ca0a06f77cee444176cd7490",
+      "pass": true
+    },
+    {
+      "id": "selection-directory-expansion",
+      "description": "目录选择展开为 docs + 两个后代成员",
+      "expected": [
+        "docs",
+        "docs/guide.txt",
+        "docs/private.txt"
+      ],
+      "actual": [
+        "docs",
+        "docs/guide.txt",
+        "docs/private.txt"
+      ],
+      "pass": true
+    },
+    {
+      "id": "A-gate-receives-final-set",
+      "description": "Case A 批准门核对的是目录展开后的最终写入集合",
+      "expected": [
+        "docs/guide.txt",
+        "docs/private.txt"
+      ],
+      "actual": [
+        "docs/guide.txt",
+        "docs/private.txt"
+      ],
+      "pass": true
+    },
+    {
+      "id": "A-approval-before-writer",
+      "description": "Case A 批准决策时刻尚未开启任何 writer（批准先于 WriterFactory 创建）",
+      "expected": 0,
+      "actual": 0,
+      "pass": true
+    },
+    {
+      "id": "A-writers-opened",
+      "description": "Case A 实际开启的 writer 恰为两个目录成员（按归档顺序）",
+      "expected": [
+        "docs/guide.txt",
+        "docs/private.txt"
+      ],
+      "actual": [
+        "docs/guide.txt",
+        "docs/private.txt"
+      ],
+      "pass": true
+    },
+    {
+      "id": "A-writers-closed",
+      "description": "Case A 每个 writer 完成后均被关闭，且关闭顺序与开启一致",
+      "expected": [
+        "docs/guide.txt",
+        "docs/private.txt"
+      ],
+      "actual": [
+        "docs/guide.txt",
+        "docs/private.txt"
+      ],
+      "pass": true
+    },
+    {
+      "id": "A-preview-content-docs/guide.txt",
+      "description": "Case A 预览拿到 docs/guide.txt 的完整内容且指纹一致",
+      "expected": "d2242cccbfcadb2376b67a19a9264b2ffdb1414915d63ebd6f8d476539ed3e4b",
+      "actual": "d2242cccbfcadb2376b67a19a9264b2ffdb1414915d63ebd6f8d476539ed3e4b",
+      "pass": true
+    },
+    {
+      "id": "A-preview-content-docs/private.txt",
+      "description": "Case A 预览拿到 docs/private.txt 的完整内容且指纹一致",
+      "expected": "a61f2f0b83d2367d311d16011aff222a421d46f86b1bcbe4433c8391723da7a4",
+      "actual": "a61f2f0b83d2367d311d16011aff222a421d46f86b1bcbe4433c8391723da7a4",
+      "pass": true
+    },
+    {
+      "id": "B-gate-receives-expanded-set",
+      "description": "Case B 批准门同样先看到完整展开集（含被拒成员）",
+      "expected": [
+        "docs/guide.txt",
+        "docs/private.txt"
+      ],
+      "actual": [
+        "docs/guide.txt",
+        "docs/private.txt"
+      ],
+      "pass": true
+    },
+    {
+      "id": "B-approved-subset-writers",
+      "description": "Case B 计数证明只有获准的 docs/guide.txt 开启了 writer（数量=1）",
+      "expected": [
+        "docs/guide.txt"
+      ],
+      "actual": [
+        "docs/guide.txt"
+      ],
+      "pass": true
+    },
+    {
+      "id": "B-withheld-writer-never-opened",
+      "description": "Case B 未获准的 docs/private.txt 没有工厂产物且 worker 登记为 None",
+      "expected": {
+        "created": false,
+        "product": false,
+        "registration_none": true
+      },
+      "actual": {
+        "created": false,
+        "product": false,
+        "registration_none": true
+      },
+      "pass": true
+    },
+    {
+      "id": "B-approved-content",
+      "description": "Case B 获准成员 docs/guide.txt 的预览内容正确",
+      "expected": "d2242cccbfcadb2376b67a19a9264b2ffdb1414915d63ebd6f8d476539ed3e4b",
+      "actual": "d2242cccbfcadb2376b67a19a9264b2ffdb1414915d63ebd6f8d476539ed3e4b",
+      "pass": true
+    },
+    {
+      "id": "C-raises-approval-denied",
+      "description": "整组拒绝时抛出 ApprovalDenied 且携带最终展开/拒绝集合",
+      "expected": true,
+      "actual": true,
+      "pass": true
+    },
+    {
+      "id": "C-no-writer-opened",
+      "description": "审批拒绝后没有任何 writer 被开启",
+      "expected": [],
+      "actual": [],
+      "pass": true
+    },
+    {
+      "id": "C-no-factory-products",
+      "description": "拒绝后工厂没有任何产物",
+      "expected": [],
+      "actual": [],
+      "pass": true
+    },
+    {
+      "id": "C-no-output-directory",
+      "description": "审批在创建输出目录之前失败，请求的提取目录不存在",
+      "expected": false,
+      "actual": false,
+      "pass": true
+    },
+    {
+      "id": "C-catalog-unchanged",
+      "description": "拒绝前后归档成员目录保持不变",
+      "expected": true,
+      "actual": true,
+      "pass": true
+    },
+    {
+      "id": "C-followup-single-file-still-works",
+      "description": "拒绝后同一归档句柄的普通单文件选择仍成功且内容正确",
+      "expected": {
+        "writers": [
+          "README.md"
+        ],
+        "sha256": "a9245d4e2bd386ede634ac34526691ff90964d5dd9a77c7ca27274da371f9890"
+      },
+      "actual": {
+        "writers": [
+          "README.md"
+        ],
+        "sha256": "a9245d4e2bd386ede634ac34526691ff90964d5dd9a77c7ca27274da371f9890"
+      },
+      "pass": true
+    },
+    {
+      "id": "D-memory-single-writer",
+      "description": "不带批准的普通单文件内存选择仍只开启该 writer",
+      "expected": [
+        "overview.txt"
+      ],
+      "actual": [
+        "overview.txt"
+      ],
+      "pass": true
+    },
+    {
+      "id": "D-memory-single-content",
+      "description": "普通单文件预览内容正确",
+      "expected": "8ba69004af85fdbec478f8e8ec2a41cf70ef653f7ac54c18c04416b022adf45f",
+      "actual": "8ba69004af85fdbec478f8e8ec2a41cf70ef653f7ac54c18c04416b022adf45f",
+      "pass": true
+    },
+    {
+      "id": "D-disk-single-content",
+      "description": "普通单文件磁盘提取字节正确",
+      "expected": "93b1868a5ebdfb84c33b733e4093c0a03423b589ca0a06f77cee444176cd7490",
+      "actual": "93b1868a5ebdfb84c33b733e4093c0a03423b589ca0a06f77cee444176cd7490",
+      "pass": true
+    }
+  ],
+  "deliverables": {
+    "archive_catalog": "preview-approval-demo/evidence/archive-catalog.json",
+    "selection_plan": "preview-approval-demo/evidence/selection-plan.json",
+    "preview_results": "preview-approval-demo/evidence/preview-results.json",
+    "case_A": "preview-approval-demo/evidence/cases/A-full-approval.json",
+    "case_B": "preview-approval-demo/evidence/cases/B-partial-denial.json",
+    "case_C_rejection_state": "preview-approval-demo/evidence/cases/C-rejection-state.json",
+    "case_D": "preview-approval-demo/evidence/cases/D-plain-single-file.json",
+    "opened_bytes_dir": "preview-approval-demo/evidence/opened/",
+    "transcript": "preview-approval-demo/evidence/run-transcript.txt"
+  }
+}

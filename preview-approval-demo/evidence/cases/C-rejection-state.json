@@ -1,0 +1,75 @@
+{
+  "case_id": "C-full-rejection-remaining-state",
+  "decision": "deny",
+  "rejection": {
+    "raised": true,
+    "exception_type": "ApprovalDenied",
+    "message": "Approval gate rejected the expanded member set",
+    "requested_targets": [
+      "docs"
+    ],
+    "final_expanded_set": [
+      "docs/guide.txt",
+      "docs/private.txt"
+    ],
+    "denied_members": [
+      "docs/guide.txt",
+      "docs/private.txt"
+    ],
+    "reason": "approval returned False",
+    "approver_calls": [
+      {
+        "approver": "reviewer-deny-unexpected-member",
+        "utc": "2026-12-02T18:23:27Z",
+        "final_expanded_write_set": [
+          "docs/guide.txt",
+          "docs/private.txt"
+        ],
+        "factory_writers_already_opened_at_decision": 0,
+        "verdict": false
+      }
+    ]
+  },
+  "writers_opened_after_rejection": [],
+  "writers_opened_count": 0,
+  "factory_products": [],
+  "factory_events": [],
+  "output_path_requested": "evidence/reject-state/extracted",
+  "output_path_exists_after_rejection": false,
+  "reject_state_dir_listing": [],
+  "archive_catalog_before": [
+    "README.md",
+    "overview.txt",
+    "numbers.csv",
+    "docs",
+    "docs/guide.txt",
+    "docs/private.txt"
+  ],
+  "archive_catalog_after": [
+    "README.md",
+    "overview.txt",
+    "numbers.csv",
+    "docs",
+    "docs/guide.txt",
+    "docs/private.txt"
+  ],
+  "catalog_unchanged": true,
+  "same_handle_followup_single_file": {
+    "target": "README.md",
+    "writers_opened": [
+      "README.md"
+    ],
+    "preview_content": [
+      {
+        "case": "C-followup",
+        "member": "README.md",
+        "text_utf8": "本地预览审批演示归档\n本文件是根目录普通成员 README.md 的固定内容。\n",
+        "sha256": "a9245d4e2bd386ede634ac34526691ff90964d5dd9a77c7ca27274da371f9890",
+        "size_bytes": 94,
+        "io_closed": true,
+        "write_chunks": 1,
+        "saved_bytes_path": "evidence/opened/C-followup__README.md"
+      }
+    ]
+  }
+}

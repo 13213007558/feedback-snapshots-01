@@ -189,3 +189,68 @@ mandatory headers are omitted.
         factory = StreamIOFactory()
         with py7zr.SevenZipFile("target.7z") as archive:
             archive.extractall(factory=factory)
+
+
+.. _approval-gate:
+
+Approval gate for selected preview
+==================================
+
+When a local preview must be reviewed before archive members are handed to a
+``WriterFactory`` (or extracted to disk), pass an ``approval`` callable to
+:meth:`~py7zr.SevenZipFile.extract` or :meth:`~py7zr.SevenZipFile.extractall`.
+The selection is expanded first: a directory target selected with
+``recursive=True`` is resolved to its concrete descendant members using the
+archive's own catalog.  The gate then receives the **final writer-bound set**
+-- the regular files and symbolic links that the selection resolves to, in
+archive order (directory entries and sockets are excluded because factories
+never create writers for them).  Only after the gate returns is any
+``WriterFactory.create`` call made, so an unauthorized member never opens a
+writer.
+
+The gate's return value is the decision:
+
+* ``True`` approves the whole expanded set.
+* ``False`` rejects the whole selection;
+  :class:`py7zr.exceptions.ApprovalDenied` is raised before any writer is
+  created, any output directory is created or decompression starts.  The
+  exception carries ``requested_targets``, ``expanded`` and ``denied``.
+* A collection of member names approves only that subset; every other
+  expanded member is skipped and its writer is never opened.  An empty (or
+  non-overlapping) collection is treated as a full rejection.
+
+Use :meth:`~py7zr.SevenZipFile.expand_targets` to inspect the expanded member
+set before asking for a decision:
+
+.. code-block:: python
+
+    import py7zr
+    from py7zr import ApprovalDenied, WriterFactory
+
+    approved_scope = {"docs/guide.txt"}  # the reviewer's allow-list
+
+    def review_expanded(expanded_names):
+        # expanded_names is the final set the factory would receive.
+        return [name for name in expanded_names if name in approved_scope]
+
+    factory = SomeCountingFactory()  # a WriterFactory subclass recording create()
+    with py7zr.SevenZipFile("preview.7z") as archive:
+        plan = archive.expand_targets(targets=["docs"], recursive=True)
+        try:
+            archive.extract(
+                targets=["docs"],
+                recursive=True,
+                approval=review_expanded,
+                factory=factory,
+            )
+        except ApprovalDenied as denied:
+            print("rejected:", denied.expanded, denied.denied)
+            raise
+        # factory.opened names are exactly the approved subset.
+
+When ``approval`` is omitted the selection and extraction behavior is
+unchanged, so an existing single-file call such as
+``archive.extract(targets=["report.txt"], factory=factory)`` keeps working.
+A runnable end-to-end scenario with writer counts, preview bytes and
+rejection-state evidence lives under
+``preview-approval-demo/`` in the source repository.

@@ -1,0 +1,74 @@
+{
+  "case_id": "A-full-approval-directory-preview",
+  "started_at_utc": "2026-12-02T18:23:27Z",
+  "approver_calls": [
+    {
+      "approver": "reviewer-full-approve",
+      "utc": "2026-12-02T18:23:27Z",
+      "final_expanded_write_set": [
+        "docs/guide.txt",
+        "docs/private.txt"
+      ],
+      "factory_writers_already_opened_at_decision": 0,
+      "verdict": true
+    }
+  ],
+  "factory_events": [
+    {
+      "event": "writer_opened",
+      "sequence": 1,
+      "member": "docs/guide.txt",
+      "factory": "case-A",
+      "utc": "2026-12-02T18:23:27Z"
+    },
+    {
+      "event": "writer_closed",
+      "member": "docs/guide.txt",
+      "factory": "case-A",
+      "size_bytes": 69,
+      "write_chunks": 1,
+      "utc": "2026-12-02T18:23:27Z"
+    },
+    {
+      "event": "writer_opened",
+      "sequence": 2,
+      "member": "docs/private.txt",
+      "factory": "case-A",
+      "utc": "2026-12-02T18:23:27Z"
+    },
+    {
+      "event": "writer_closed",
+      "member": "docs/private.txt",
+      "factory": "case-A",
+      "size_bytes": 92,
+      "write_chunks": 1,
+      "utc": "2026-12-02T18:23:27Z"
+    }
+  ],
+  "writers_opened": [
+    "docs/guide.txt",
+    "docs/private.txt"
+  ],
+  "preview_content": [
+    {
+      "case": "A",
+      "member": "docs/guide.txt",
+      "text_utf8": "docs/guide.txt：目录 docs 下可被批准预览的指南成员。\n",
+      "sha256": "d2242cccbfcadb2376b67a19a9264b2ffdb1414915d63ebd6f8d476539ed3e4b",
+      "size_bytes": 69,
+      "io_closed": true,
+      "write_chunks": 1,
+      "saved_bytes_path": "evidence/opened/A__docs__guide.txt"
+    },
+    {
+      "case": "A",
+      "member": "docs/private.txt",
+      "text_utf8": "docs/private.txt：目录展开后出现、但不在本次批准范围内的受限成员。\n",
+      "sha256": "a61f2f0b83d2367d311d16011aff222a421d46f86b1bcbe4433c8391723da7a4",
+      "size_bytes": 92,
+      "io_closed": true,
+      "write_chunks": 1,
+      "saved_bytes_path": "evidence/opened/A__docs__private.txt"
+    }
+  ]
+}

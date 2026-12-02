@@ -1,0 +1,19 @@
+{
+  "schema": "pap.selection-plan/1",
+  "question_id": "FB-20261203-WORK-57134",
+  "generated_at_utc": "2026-12-02T18:23:27Z",
+  "requested_targets": [
+    "docs"
+  ],
+  "recursive": true,
+  "expanded_members_including_directory": [
+    "docs",
+    "docs/guide.txt",
+    "docs/private.txt"
+  ],
+  "final_writer_bound_set": [
+    "docs/guide.txt",
+    "docs/private.txt"
+  ],
+  "note": "目录目标 docs 经正常目录展开得到 docs 目录条目及其全部后代文件；WriterFactory 只为常规文件/链接创建 writer，故批准门收到的最终写入集合为 DOC_WRITABLE。"
+}

@@ -44,7 +44,7 @@ from dataclasses import dataclass
 from multiprocessing import Process
 from shutil import ReadError
 from threading import Thread
-from typing import IO, TYPE_CHECKING, Any, BinaryIO, Protocol, Tuple, TypedDict
+from typing import IO, TYPE_CHECKING, Any, BinaryIO, Callable, Protocol, Tuple, TypedDict
 
 import multivolumefile
 
@@ -53,6 +53,7 @@ from py7zr.callbacks import ExtractCallback
 from py7zr.compressor import SupportedMethods, get_methods_names
 from py7zr.exceptions import (
     AbsolutePathError,
+    ApprovalDenied,
     Bad7zFile,
     CrcError,
     DecompressionBombError,
@@ -85,6 +86,25 @@ if sys.platform.startswith("win"):
 class SupportsReadAndSeek(Protocol):
     def read(self, n: int = -1) -> bytes: ...
     def seek(self, offset: int, whence: int = 0) -> int: ...
+
+
+#: Optional approval gate for :meth:`SevenZipFile.extract`.
+#:
+#: The gate is called with the final concrete write set: the names of the
+#: regular files and symbolic links that the selection resolves to, after any
+#: directory target has been expanded to its descendant members and in archive
+#: order.  Directory entries and sockets are not part of the write set because
+#: :class:`~py7zr.io.WriterFactory` never creates writers for them.
+#:
+#: The return value controls the decision:
+#:
+#: * ``True`` approves the whole expanded set.
+#: * ``False`` rejects the whole selection; :class:`~py7zr.exceptions.ApprovalDenied`
+#:   is raised before any writer is created or any output is touched.
+#: * A collection (list, set, tuple, ...) of member names approves only the
+#:   names it contains; every other expanded member is skipped and its writer
+#:   is never opened.  An empty collection is treated as a full rejection.
+ApprovalGate = Callable[[list[str]], "bool | Collection[str]"]
 
 
 class FileInfoDict(TypedDict):
@@ -699,14 +719,27 @@ class SevenZipFile(contextlib.AbstractContextManager):
         callback: ExtractCallback | None = None,
         recursive: bool | None = False,
         writer_factory: WriterFactory | None = None,
+        approval: ApprovalGate | None = None,
     ) -> None:
-        if callback is None:
-            pass
-        elif isinstance(callback, ExtractCallback):
+        if callback is not None and not isinstance(callback, ExtractCallback):
+            raise ValueError("Callback specified is not an instance of subclass of py7zr.callbacks.ExtractCallback class")
+
+        # Expand the caller's selection (directory targets included) into the
+        # concrete archive members first.  The optional approval gate then
+        # checks the final write set and fixes the bound before any reporter
+        # thread, output directory, worker registration or writer is touched,
+        # so a rejected selection leaves the archive and its state untouched.
+        selected_members, expanded_writable = self._resolve_target_selection(targets, recursive)
+        approval_active = approval is not None
+        approved_names: set[str] = set()
+        if approval is not None:
+            approved_names = self._evaluate_approval(approval, targets, expanded_writable)
+        selected_ids = {member.id for member in selected_members}
+
+        if callback is not None:
             self.reporterd = Thread(target=self.reporter, args=(callback,), daemon=True)
             self.reporterd.start()
-        else:
-            raise ValueError("Callback specified is not an instance of subclass of py7zr.callbacks.ExtractCallback class")
+
         target_files: list[tuple[pathlib.Path, FileInfoDict]] = []
         target_dirs: list[pathlib.Path] = []
         if path is not None:
@@ -722,20 +755,23 @@ class SevenZipFile(contextlib.AbstractContextManager):
                     pass
                 else:
                     raise e
-        if targets is not None:
-            # faster lookups
-            targets = set(targets)
         fnames: dict[str, int] = {}  # check duplicated filename in one archive?
         self.q.put(("pre", None, None))
         for f in self.files:
-            if targets is not None and recursive is False:
-                if f.filename not in targets:
-                    self.worker.register_filelike(f.id, None)
-                    continue
-            elif targets is not None and recursive is True:
-                if f.filename not in targets and not any([f.filename.startswith(target) for target in targets]):
-                    self.worker.register_filelike(f.id, None)
-                    continue
+            if targets is not None and f.id not in selected_ids:
+                self.worker.register_filelike(f.id, None)
+                continue
+            if (
+                approval_active
+                and not f.is_directory
+                and not f.is_socket
+                and f.filename not in approved_names
+            ):
+                # The gate saw the fully expanded set and withheld this
+                # concrete member; register no destination so no writer is
+                # ever opened for it.
+                self.worker.register_filelike(f.id, None)
+                continue
 
             # When archive has a multiple files which have same name
             # To guarantee order of archive, multi-thread decompression becomes off.
@@ -1081,6 +1117,119 @@ class SevenZipFile(contextlib.AbstractContextManager):
             return True
         return False
 
+    def _resolve_target_selection(
+        self,
+        targets: Collection[str] | None,
+        recursive: bool | None,
+    ) -> tuple[list[ArchiveFile], list[str]]:
+        """Expand *targets* into the members the selection would act on.
+
+        This is the single expansion stage shared by the selection loop and
+        the optional approval gate.  The matching rules are identical to the
+        historical ``extract`` behavior:
+
+        * ``targets is None`` selects every member;
+        * ``recursive is False`` selects exact member-name matches;
+        * ``recursive is True`` selects exact matches plus every member whose
+          name starts with one of the targets (a directory target therefore
+          expands to its whole subtree);
+        * any other ``recursive`` value keeps the historical "select all"
+          behavior.
+
+        :return: A tuple of ``(selected_members, writable_names)`` where
+            *selected_members* are the matched :class:`ArchiveFile` objects in
+            archive order and *writable_names* are the names of the selected
+            regular files and symbolic links -- exactly the set a
+            :class:`~py7zr.io.WriterFactory` is asked to create writers for.
+            Directory and socket members are excluded from *writable_names*.
+        """
+        if targets is None:
+            selected_members = list(self.files)
+        else:
+            target_set = set(targets)
+            selected_members = []
+            for member in self.files:
+                if recursive is False:
+                    matched = member.filename in target_set
+                elif recursive is True:
+                    matched = member.filename in target_set or any(
+                        member.filename.startswith(target) for target in target_set
+                    )
+                else:
+                    matched = True
+                if matched:
+                    selected_members.append(member)
+        writable_names = [member.filename for member in selected_members if not member.is_directory and not member.is_socket]
+        return selected_members, writable_names
+
+    def expand_targets(
+        self,
+        targets: Collection[str] | None = None,
+        recursive: bool | None = False,
+    ) -> list[str]:
+        """Expand selection targets to the concrete archive member names.
+
+        Use this before calling :meth:`extract` when a preview/approval flow
+        needs to show or authorize the final member set: a directory target is
+        expanded to the members it selects (pass ``recursive=True`` to select a
+        directory subtree, as with :meth:`extract`).  Trailing slashes in
+        *targets* are ignored.
+
+        :param targets: Member names or directory names, or ``None`` for all.
+        :param recursive: When ``True``, a target also matches every member
+            whose name starts with it.
+        :return: The selected member names in archive order, including explicit
+            directory entries.  The writer-bound subset (regular files and
+            links, directories skipped) is what the ``approval`` gate receives.
+        """
+        if targets is not None:
+            targets = [remove_trailing_slash(target) for target in targets]
+        selected_members, _ = self._resolve_target_selection(targets, recursive)
+        return [member.filename for member in selected_members]
+
+    @staticmethod
+    def _evaluate_approval(
+        approval: ApprovalGate,
+        requested_targets: Collection[str] | None,
+        expanded_writable: list[str],
+    ) -> set[str]:
+        """Run the approval gate over the final expanded write set.
+
+        Returns the set of member names that are authorized.  Raises
+        :class:`~py7zr.exceptions.ApprovalDenied` for a ``False`` verdict, an
+        empty allow-list or an invalid verdict.
+        """
+        if not callable(approval):
+            raise TypeError("approval must be a callable that receives the expanded member names")
+        verdict = approval(list(expanded_writable))
+        if verdict is True:
+            return set(expanded_writable)
+        if verdict is False:
+            raise ApprovalDenied(
+                "Approval gate rejected the expanded member set",
+                requested_targets=requested_targets,
+                expanded=expanded_writable,
+                denied=list(expanded_writable),
+                reason="approval returned False",
+            )
+        if isinstance(verdict, Collection) and not isinstance(verdict, (str, bytes, bytearray)):
+            allowed = {str(name) for name in verdict}
+            approved = [name for name in expanded_writable if name in allowed]
+            denied = [name for name in expanded_writable if name not in allowed]
+            if not approved:
+                raise ApprovalDenied(
+                    "Approval allow-list covers none of the expanded members",
+                    requested_targets=requested_targets,
+                    expanded=expanded_writable,
+                    denied=denied or list(expanded_writable),
+                    reason="approval returned an empty or non-overlapping collection",
+                )
+            return set(approved)
+        raise TypeError(
+            "approval gate must return True, False, or a collection of approved member names; "
+            f"got {type(verdict).__name__}"
+        )
+
     # --------------------------------------------------------------------------
     # The public methods which SevenZipFile provides:
     def getnames(self) -> list[str]:
@@ -1181,6 +1330,7 @@ class SevenZipFile(contextlib.AbstractContextManager):
         *,
         callback: ExtractCallback | None = None,
         factory: WriterFactory | None = None,
+        approval: ApprovalGate | None = None,
     ) -> None:
         """Extract all members from the archive.
 
@@ -1198,12 +1348,18 @@ class SevenZipFile(contextlib.AbstractContextManager):
             member data is written to objects created by the factory instead
             of to files, and directories are skipped. See
             :ref:`advanced_usage`.
+        :param approval: An optional approval gate callable. It is called with
+            the final expanded write set (writer-bound member names, in archive
+            order) before any writer is created; return ``True`` to approve all,
+            ``False`` to refuse the whole extraction (raises
+            :class:`~py7zr.exceptions.ApprovalDenied`), or a collection of
+            member names to authorize only that subset.
         :raises PasswordRequired: If the archive is encrypted and no password
             was given.
         :raises DecompressionBombError: If the extracted size exceeds
             ``max_extract_size``.
         """
-        self._extract(path=path, callback=callback, writer_factory=factory)
+        self._extract(path=path, callback=callback, writer_factory=factory, approval=approval)
 
     def extract(
         self,
@@ -1213,6 +1369,7 @@ class SevenZipFile(contextlib.AbstractContextManager):
         *,
         callback: ExtractCallback | None = None,
         factory: WriterFactory | None = None,
+        approval: ApprovalGate | None = None,
     ) -> None:
         """Extract selected members from the archive.
 
@@ -1227,13 +1384,25 @@ class SevenZipFile(contextlib.AbstractContextManager):
             For a single member pass ``["name"]``, not a bare string.
         :param recursive: When ``True``, also extract every member whose name
             starts with one of the *targets*, so a directory name selects its
-            whole subtree.
+            whole subtree. The directory is expanded to its concrete descendant
+            members before the *approval* gate and before any
+            :class:`WriterFactory` writer is created.
         :param callback: An optional
             :class:`py7zr.callbacks.ExtractCallback` instance that receives
             progress reports.
         :param factory: An optional :class:`WriterFactory`; see
             :meth:`extractall`.
-        :raises TypeError: If *targets* is not a collection or ``None``.
+        :param approval: An optional approval gate. It receives the final
+            expanded writer-bound member set (directory targets already
+            expanded, in archive order) and returns ``True`` to approve all,
+            ``False`` to reject the whole selection (raising
+            :class:`~py7zr.exceptions.ApprovalDenied` with no writer opened
+            and no output created), or a collection of member names to approve
+            only that subset; unapproved members are skipped and their writers
+            are never opened.
+        :raises TypeError: If *targets* is not a collection or ``None``, or
+            *approval* is not callable or returns an unsupported verdict.
+        :raises ApprovalDenied: If the gate rejects the selection.
         """
         if not self._is_none_or_collection(targets):
             raise TypeError(
@@ -1244,7 +1413,14 @@ class SevenZipFile(contextlib.AbstractContextManager):
         # This also matches the behavior of TarFile
         if targets is not None:
             targets = [remove_trailing_slash(target) for target in targets]
-        self._extract(path, targets, recursive=recursive, callback=callback, writer_factory=factory)
+        self._extract(
+            path,
+            targets,
+            recursive=recursive,
+            callback=callback,
+            writer_factory=factory,
+            approval=approval,
+        )
 
     def reporter(self, callback: ExtractCallback) -> None:
         """Forward progress events from the worker to *callback* (internal).

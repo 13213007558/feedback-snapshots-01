@@ -1,0 +1,71 @@
+{
+  "schema": "pap.archive-catalog/1",
+  "question_id": "FB-20261203-WORK-57134",
+  "generated_at_utc": "2026-12-02T18:23:27Z",
+  "archive_evidence_path": "evidence/archives/preview-members.7z",
+  "archive_temp_path": "/tmp/claude-501/py7zr-preview-approval-tq4nv_ky/preview-members.7z",
+  "container_sha256": "3bab01711544bb49e1a191780253c22469a4ca90fe4cce694a1b2b1bf6ef0671",
+  "member_count": 6,
+  "members": [
+    {
+      "name": "README.md",
+      "is_directory": false,
+      "is_file": true,
+      "is_symlink": false,
+      "uncompressed_size": 94,
+      "content_sha256": "a9245d4e2bd386ede634ac34526691ff90964d5dd9a77c7ca27274da371f9890",
+      "content_bytes": 94
+    },
+    {
+      "name": "overview.txt",
+      "is_directory": false,
+      "is_file": true,
+      "is_symlink": false,
+      "uncompressed_size": 71,
+      "content_sha256": "8ba69004af85fdbec478f8e8ec2a41cf70ef653f7ac54c18c04416b022adf45f",
+      "content_bytes": 71
+    },
+    {
+      "name": "numbers.csv",
+      "is_directory": false,
+      "is_file": true,
+      "is_symlink": false,
+      "uncompressed_size": 31,
+      "content_sha256": "93b1868a5ebdfb84c33b733e4093c0a03423b589ca0a06f77cee444176cd7490",
+      "content_bytes": 31
+    },
+    {
+      "name": "docs",
+      "is_directory": true,
+      "is_file": false,
+      "is_symlink": false,
+      "uncompressed_size": 0
+    },
+    {
+      "name": "docs/guide.txt",
+      "is_directory": false,
+      "is_file": true,
+      "is_symlink": false,
+      "uncompressed_size": 69,
+      "content_sha256": "d2242cccbfcadb2376b67a19a9264b2ffdb1414915d63ebd6f8d476539ed3e4b",
+      "content_bytes": 69
+    },
+    {
+      "name": "docs/private.txt",
+      "is_directory": false,
+      "is_file": true,
+      "is_symlink": false,
+      "uncompressed_size": 92,
+      "content_sha256": "a61f2f0b83d2367d311d16011aff222a421d46f86b1bcbe4433c8391723da7a4",
+      "content_bytes": 92
+    }
+  ],
+  "names": [
+    "README.md",
+    "overview.txt",
+    "numbers.csv",
+    "docs",
+    "docs/guide.txt",
+    "docs/private.txt"
+  ]
+}
