@@ -12,6 +12,7 @@ interface:
 * `Rack::Deflect` - Helps protect against DoS attacks.
 * `Rack::Evil` - Lets the rack application return a response to the client from any place.
 * `Rack::HostMeta` - Configures `/host-meta` using a block
+* `Rack::HeaderPropagation` - Declares which final headers propagate with a business representation through cache hits and 304 revalidation, preserving duplicate header values
 * `Rack::JSONBodyParser` - Adds JSON request bodies to the Rack parameters hash.
 * `Rack::JSONP` - Adds JSON-P support by stripping out the callback param and padding the response with the appropriate callback format.
 * `Rack::LazyConditionalGet` - Caches a global `Last-Modified` date and updates it each time there is a request that is not `GET` or `HEAD`.
@@ -27,6 +28,7 @@ interface:
 * `Rack::RelativeRedirect` - Transforms relative paths in redirects to absolute URLs.
 * `Rack::ResponseCache` - Caches responses to requests without query strings to Disk or a user provided Ruby object. Similar to Rails' page caching.
 * `Rack::ResponseHeaders` - Manipulates response headers object at runtime
+* `Rack::RepresentationCache` - Read-through cache that stores a representation's final headers with its body and projects `Rack::HeaderPropagation::Policy`-declared headers onto revalidated 304 responses so they match the cached copy
 * `Rack::Signals` - Installs signal handlers that are safely processed after a request
 * `Rack::SimpleEndpoint` - Creates simple endpoints with routing rules, similar to Sinatra actions
 * `Rack::StaticCache` - Modifies the response headers to facilitiate client and proxy caching for static files that minimizes http requests and improves overall load times for second time visitors.
@@ -58,6 +60,43 @@ use Rack::MailExceptions
 
 run theapp
 ```
+
+#### Propagating representation headers through cache and 304
+
+A gateway can combine `Rack::RepresentationCache` (cache),
+`Rack::LazyConditionalGet` or `Rack::ConditionalGet` (conditional checks) and
+`Rack::ResponseHeaders` (business version headers). Because a cache hit may skip
+the application entirely and a short-circuited 304 is built from only a few
+headers, `Rack::HeaderPropagation::Policy` declares the final headers that
+belong to the business representation (validators, the business version header
+and any original duplicate headers). The cache stores the complete final
+headers with each snapshot and projects the declared subset onto every 304 it
+sees, so the 304 is consistent with the cached copy of the same
+representation. Duplicate headers are kept as Arrays of values. The rule is
+opt-in; routes that never configure a policy keep their existing behaviour.
+
+```ruby
+policy = Rack::HeaderPropagation::Policy.new(
+  %w[etag last-modified cache-control vary x-biz-version x-rep-dup]
+)
+
+use Rack::RepresentationCache, {}, policy: policy
+use Rack::ResponseHeaders do |headers|
+  headers['x-biz-version'] = current_business_version
+end
+use Rack::LazyConditionalGet
+
+run BusinessApp
+```
+
+A runnable, assertion-checked scenario with real `Rack::MockRequest` calls
+(normal 200, cache hit, conditional 304, application-participating 304,
+version-updated 200, original duplicate headers and a two-layer middleware
+order swap) is available at `examples/header_propagation_gateway_demo.rb`:
+
+    ruby examples/header_propagation_gateway_demo.rb
+
+The same contract is covered by `test/spec_rack_header_propagation.rb`.
 
 #### Versioning
 

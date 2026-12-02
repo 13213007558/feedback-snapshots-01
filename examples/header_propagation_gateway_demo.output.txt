@@ -1,0 +1,391 @@
+
+========================================================================================
+Rack 网关业务版本头传播与 304/缓存一致性验证（真实 Rack 调用）
+========================================================================================
+Ruby 3.3.12 / Rack 3.2.9
+声明的传播头: etag, last-modified, cache-control, vary, x-biz-version, x-rep-dup
+
+========================================================================================
+场景序列：顺序一：缓存 → 条件检查 → 响应头配置（响应头配置在条件检查内侧，短路 304 会跳过它）（中间件顺序 canonical）
+========================================================================================
+
+-- ① 正常 200：首次回源，应用生成表示
+  首次 GET => HTTP 200
+    content-type: application/json; charset=utf-8
+    etag: "/representations/42-v1"
+    cache-control: public, max-age=60
+    vary: Accept
+    vary: Accept-Encoding
+    x-rep-dup: dup-one
+    x-rep-dup: dup-two
+    rack-lazy-conditional-get: yes
+    x-biz-version: v1
+    last-modified: Wed, 02 Dec 2026 10:00:00 GMT
+    body: "{\"id\":42,\"version\":\"v1\",\"sha\":\"v1-payload\"}"
+  [PASS] ① 首次请求返回 200
+  [PASS] ① 完整响应带业务版本头 x-biz-version=v1
+  [PASS] ① ETag 与 v1 表示一致
+  [PASS] ① Last-Modified 取自条件层缓存戳
+  [PASS] ① 表示原有的重复头 x-rep-dup 两个值都保留
+  [PASS] ① 重复头 vary 的两个值都保留
+  [PASS] ① 应用恰好执行 1 次
+  [PASS] ① 进入缓存的是表示快照（含最终头）
+  [PASS] ① 缓存副本记录业务版本 v1
+  [PASS] ① 缓存副本保留重复头数组
+
+-- ② 缓存命中：直接回放缓存副本，应用不执行
+  第二次 GET（无条件头） => HTTP 200
+    content-type: application/json; charset=utf-8
+    etag: "/representations/42-v1"
+    cache-control: public, max-age=60
+    vary: Accept
+    vary: Accept-Encoding
+    x-rep-dup: dup-one
+    x-rep-dup: dup-two
+    rack-lazy-conditional-get: yes
+    x-biz-version: v1
+    last-modified: Wed, 02 Dec 2026 10:00:00 GMT
+    body: "{\"id\":42,\"version\":\"v1\",\"sha\":\"v1-payload\"}"
+  [PASS] ② 缓存命中返回 200
+  [PASS] ② 缓存层计数 hits=1
+  [PASS] ② 缓存命中后应用完全没有再执行
+  [PASS] ② 命中响应的业务版本仍是 v1
+  [PASS] ② 命中响应保留重复头两个值
+  [PASS] ② 命中响应的声明头与首次 200 一致
+
+-- ③ 终止于条件检查的 304：If-Modified-Since 命中 LazyConditionalGet 提前返回
+  第三次 GET（If-Modified-Since） => HTTP 304
+    etag: "/representations/42-v1"
+    cache-control: public, max-age=60
+    vary: Accept
+    vary: Accept-Encoding
+    x-rep-dup: dup-one
+    x-rep-dup: dup-two
+    x-biz-version: v1
+    last-modified: Wed, 02 Dec 2026 10:00:00 GMT
+    body: ""
+  [PASS] ③ 条件检查终止为 304
+  [PASS] ③ 短路 304 没有执行应用（仍为 1 次）
+  ③ 本次 304 经过响应头配置层的次数: 0
+  [PASS] ③ 304 的业务版本与缓存副本同为 v1
+  [PASS] ③ 304 带回同一表示的 ETag
+  [PASS] ③ 304 的 Last-Modified 与旧完整响应一致
+  [PASS] ③ 304 保留原有重复头的两个值
+  [PASS] ③ 304 保留 vary 重复值
+  [PASS] ③ 304 不含实体 framing 头
+  [PASS] ③ 304 的全部声明头与缓存副本严格一致
+  [PASS] ③ 缓存层用声明策略对 304 做了 1 次投影对账
+
+-- ③b 应用参与的 304：If-None-Match 经 ConditionalGet 把 200 转为 304
+  带 If-None-Match 的 GET => HTTP 304
+    rack-lazy-conditional-get: yes
+    etag: "/representations/42-v1"
+    cache-control: public, max-age=60
+    vary: Accept
+    vary: Accept-Encoding
+    x-rep-dup: dup-one
+    x-rep-dup: dup-two
+    x-biz-version: v1
+    last-modified: Wed, 02 Dec 2026 10:00:00 GMT
+    body: ""
+  [PASS] ③b ETag 条件匹配返回 304
+  [PASS] ③b 该路径应用参与执行（计数增至 2）
+  [PASS] ③b 应用参与的 304 同样标记 v1
+  [PASS] ③b 应用参与的 304 保留重复头
+  [PASS] ③b 应用参与的 304 与缓存副本声明头一致
+
+-- ④a 业务更新：POST 写入推进版本并触发缓存失效
+  POST /admin/.../bump => HTTP 200
+    content-type: application/json
+    x-bump-version: v2
+    x-biz-version: v2
+    body: "{\"bumped\":true,\"version\":\"v2\"}"
+  [PASS] ④a 更新写入返回 200
+  [PASS] ④a 业务版本已推进到 v2
+  [PASS] ④a 更新后旧 v1 缓存副本已失效
+
+-- ④b 更新版本后的正常 200：缓存未命中，回源得到 v2 表示
+  更新后首次 GET => HTTP 200
+    content-type: application/json; charset=utf-8
+    etag: "/representations/42-v2"
+    cache-control: public, max-age=60
+    vary: Accept
+    vary: Accept-Encoding
+    x-rep-dup: dup-one
+    x-rep-dup: dup-two
+    rack-lazy-conditional-get: yes
+    x-biz-version: v2
+    last-modified: Wed, 02 Dec 2026 16:31:22 GMT
+    body: "{\"id\":42,\"version\":\"v2\",\"sha\":\"v2-payload\"}"
+  [PASS] ④b 更新后请求返回 200
+  [PASS] ④b 新完整响应的业务版本头为 v2
+  [PASS] ④b x-biz-version 只有一个 v2 值
+  [PASS] ④b 更新后的 200 不带旧版本头 v1
+  [PASS] ④b 新 ETag 为 v2
+  [PASS] ④b 响应体是 v2 表示
+  [PASS] ④b 表示原有的重复头在新版本中仍保留原语义
+  [PASS] ④b 进入缓存的新副本标记 v2
+  [PASS] ④b 新 200 与新缓存副本一致
+
+-- ⑤ 更新后再验证：v2 表示的 304 与新缓存副本一致
+  更新后带 If-Modified-Since 的 GET => HTTP 304
+    etag: "/representations/42-v2"
+    cache-control: public, max-age=60
+    vary: Accept
+    vary: Accept-Encoding
+    x-rep-dup: dup-one
+    x-rep-dup: dup-two
+    x-biz-version: v2
+    last-modified: Wed, 02 Dec 2026 16:31:22 GMT
+    body: ""
+  [PASS] ⑤ v2 再验证返回 304
+  [PASS] ⑤ v2 的 304 标记同一新版本
+  [PASS] ⑤ v2 的 304 保留重复头
+  [PASS] ⑤ v2 的 304 与 v2 缓存副本严格一致
+
+========================================================================================
+场景序列：顺序二：缓存 → 响应头配置 → 条件检查（交换条件检查与响应头配置两层）（中间件顺序 swapped）
+========================================================================================
+
+-- ① 正常 200：首次回源，应用生成表示
+  首次 GET => HTTP 200
+    content-type: application/json; charset=utf-8
+    etag: "/representations/42-v1"
+    cache-control: public, max-age=60
+    vary: Accept
+    vary: Accept-Encoding
+    x-rep-dup: dup-one
+    x-rep-dup: dup-two
+    rack-lazy-conditional-get: yes
+    last-modified: Wed, 02 Dec 2026 10:00:00 GMT
+    x-biz-version: v1
+    body: "{\"id\":42,\"version\":\"v1\",\"sha\":\"v1-payload\"}"
+  [PASS] ① 首次请求返回 200
+  [PASS] ① 完整响应带业务版本头 x-biz-version=v1
+  [PASS] ① ETag 与 v1 表示一致
+  [PASS] ① Last-Modified 取自条件层缓存戳
+  [PASS] ① 表示原有的重复头 x-rep-dup 两个值都保留
+  [PASS] ① 重复头 vary 的两个值都保留
+  [PASS] ① 应用恰好执行 1 次
+  [PASS] ① 进入缓存的是表示快照（含最终头）
+  [PASS] ① 缓存副本记录业务版本 v1
+  [PASS] ① 缓存副本保留重复头数组
+
+-- ② 缓存命中：直接回放缓存副本，应用不执行
+  第二次 GET（无条件头） => HTTP 200
+    content-type: application/json; charset=utf-8
+    etag: "/representations/42-v1"
+    cache-control: public, max-age=60
+    vary: Accept
+    vary: Accept-Encoding
+    x-rep-dup: dup-one
+    x-rep-dup: dup-two
+    rack-lazy-conditional-get: yes
+    last-modified: Wed, 02 Dec 2026 10:00:00 GMT
+    x-biz-version: v1
+    body: "{\"id\":42,\"version\":\"v1\",\"sha\":\"v1-payload\"}"
+  [PASS] ② 缓存命中返回 200
+  [PASS] ② 缓存层计数 hits=1
+  [PASS] ② 缓存命中后应用完全没有再执行
+  [PASS] ② 命中响应的业务版本仍是 v1
+  [PASS] ② 命中响应保留重复头两个值
+  [PASS] ② 命中响应的声明头与首次 200 一致
+
+-- ③ 终止于条件检查的 304：If-Modified-Since 命中 LazyConditionalGet 提前返回
+  第三次 GET（If-Modified-Since） => HTTP 304
+    etag: "/representations/42-v1"
+    cache-control: public, max-age=60
+    vary: Accept
+    vary: Accept-Encoding
+    x-rep-dup: dup-one
+    x-rep-dup: dup-two
+    last-modified: Wed, 02 Dec 2026 10:00:00 GMT
+    x-biz-version: v1
+    body: ""
+  [PASS] ③ 条件检查终止为 304
+  [PASS] ③ 短路 304 没有执行应用（仍为 1 次）
+  ③ 本次 304 经过响应头配置层的次数: 1
+  [PASS] ③ 304 的业务版本与缓存副本同为 v1
+  [PASS] ③ 304 带回同一表示的 ETag
+  [PASS] ③ 304 的 Last-Modified 与旧完整响应一致
+  [PASS] ③ 304 保留原有重复头的两个值
+  [PASS] ③ 304 保留 vary 重复值
+  [PASS] ③ 304 不含实体 framing 头
+  [PASS] ③ 304 的全部声明头与缓存副本严格一致
+  [PASS] ③ 缓存层用声明策略对 304 做了 1 次投影对账
+
+-- ③b 应用参与的 304：If-None-Match 经 ConditionalGet 把 200 转为 304
+  带 If-None-Match 的 GET => HTTP 304
+    rack-lazy-conditional-get: yes
+    etag: "/representations/42-v1"
+    cache-control: public, max-age=60
+    vary: Accept
+    vary: Accept-Encoding
+    x-rep-dup: dup-one
+    x-rep-dup: dup-two
+    last-modified: Wed, 02 Dec 2026 10:00:00 GMT
+    x-biz-version: v1
+    body: ""
+  [PASS] ③b ETag 条件匹配返回 304
+  [PASS] ③b 该路径应用参与执行（计数增至 2）
+  [PASS] ③b 应用参与的 304 同样标记 v1
+  [PASS] ③b 应用参与的 304 保留重复头
+  [PASS] ③b 应用参与的 304 与缓存副本声明头一致
+
+-- ④a 业务更新：POST 写入推进版本并触发缓存失效
+  POST /admin/.../bump => HTTP 200
+    content-type: application/json
+    x-bump-version: v2
+    x-biz-version: v2
+    body: "{\"bumped\":true,\"version\":\"v2\"}"
+  [PASS] ④a 更新写入返回 200
+  [PASS] ④a 业务版本已推进到 v2
+  [PASS] ④a 更新后旧 v1 缓存副本已失效
+
+-- ④b 更新版本后的正常 200：缓存未命中，回源得到 v2 表示
+  更新后首次 GET => HTTP 200
+    content-type: application/json; charset=utf-8
+    etag: "/representations/42-v2"
+    cache-control: public, max-age=60
+    vary: Accept
+    vary: Accept-Encoding
+    x-rep-dup: dup-one
+    x-rep-dup: dup-two
+    rack-lazy-conditional-get: yes
+    last-modified: Wed, 02 Dec 2026 16:31:22 GMT
+    x-biz-version: v2
+    body: "{\"id\":42,\"version\":\"v2\",\"sha\":\"v2-payload\"}"
+  [PASS] ④b 更新后请求返回 200
+  [PASS] ④b 新完整响应的业务版本头为 v2
+  [PASS] ④b x-biz-version 只有一个 v2 值
+  [PASS] ④b 更新后的 200 不带旧版本头 v1
+  [PASS] ④b 新 ETag 为 v2
+  [PASS] ④b 响应体是 v2 表示
+  [PASS] ④b 表示原有的重复头在新版本中仍保留原语义
+  [PASS] ④b 进入缓存的新副本标记 v2
+  [PASS] ④b 新 200 与新缓存副本一致
+
+-- ⑤ 更新后再验证：v2 表示的 304 与新缓存副本一致
+  更新后带 If-Modified-Since 的 GET => HTTP 304
+    etag: "/representations/42-v2"
+    cache-control: public, max-age=60
+    vary: Accept
+    vary: Accept-Encoding
+    x-rep-dup: dup-one
+    x-rep-dup: dup-two
+    last-modified: Wed, 02 Dec 2026 16:31:22 GMT
+    x-biz-version: v2
+    body: ""
+  [PASS] ⑤ v2 再验证返回 304
+  [PASS] ⑤ v2 的 304 标记同一新版本
+  [PASS] ⑤ v2 的 304 保留重复头
+  [PASS] ⑤ v2 的 304 与 v2 缓存副本严格一致
+
+========================================================================================
+交换两层中间件后的横向核对：客户端看到的头
+========================================================================================
+  [PASS] 步骤 r1：两种顺序客户端声明头一致 {"etag"=>"\"/representations/42-v1\"", "cache-control"=>"public, max-age=60", "vary"=>["Accept", "Accept-Encoding"], "x-rep-dup"=>["dup-one", "dup-two"], "x-biz-version"=>"v1", "last-modified"=>"Wed, 02 Dec 2026 10:00:00 GMT"}
+  [PASS] 步骤 r2：两种顺序客户端声明头一致 {"etag"=>"\"/representations/42-v1\"", "cache-control"=>"public, max-age=60", "vary"=>["Accept", "Accept-Encoding"], "x-rep-dup"=>["dup-one", "dup-two"], "x-biz-version"=>"v1", "last-modified"=>"Wed, 02 Dec 2026 10:00:00 GMT"}
+  [PASS] 步骤 r3：两种顺序客户端声明头一致 {"etag"=>"\"/representations/42-v1\"", "cache-control"=>"public, max-age=60", "vary"=>["Accept", "Accept-Encoding"], "x-rep-dup"=>["dup-one", "dup-two"], "x-biz-version"=>"v1", "last-modified"=>"Wed, 02 Dec 2026 10:00:00 GMT"}
+  [PASS] 步骤 r3b：两种顺序客户端声明头一致 {"etag"=>"\"/representations/42-v1\"", "cache-control"=>"public, max-age=60", "vary"=>["Accept", "Accept-Encoding"], "x-rep-dup"=>["dup-one", "dup-two"], "x-biz-version"=>"v1", "last-modified"=>"Wed, 02 Dec 2026 10:00:00 GMT"}
+  [PASS] 步骤 r4：两种顺序客户端声明头一致 {"etag"=>"\"/representations/42-v2\"", "cache-control"=>"public, max-age=60", "vary"=>["Accept", "Accept-Encoding"], "x-rep-dup"=>["dup-one", "dup-two"], "x-biz-version"=>"v2", "last-modified"=>"Wed, 02 Dec 2026 16:31:22 GMT"}
+  [PASS] 步骤 r5：两种顺序客户端声明头一致 {"etag"=>"\"/representations/42-v2\"", "cache-control"=>"public, max-age=60", "vary"=>["Accept", "Accept-Encoding"], "x-rep-dup"=>["dup-one", "dup-two"], "x-biz-version"=>"v2", "last-modified"=>"Wed, 02 Dec 2026 16:31:22 GMT"}
+
+各步骤响应头配置层实际执行次数（每次请求的增量）:
+  r1: 顺序一 +1，顺序二 +1
+  r2: 顺序一 +0，顺序二 +0
+  r3: 顺序一 +0，顺序二 +1
+  r3b: 顺序一 +1，顺序二 +1
+  r4: 顺序一 +1，顺序二 +1
+  r5: 顺序一 +0，顺序二 +1
+  [PASS] 顺序一下短路 304 不经过响应头配置层（应用写头路径不运行）
+  [PASS] 顺序二下响应头配置层在短路 304 上仍执行一次
+  [PASS] 两种顺序的头配置执行次数差异符合层级嵌套语义
+
+========================================================================================
+交换两层中间件后的横向核对：进入缓存的副本
+========================================================================================
+顺序一首个缓存副本的传播头视图:
+  {"etag"=>"\"/representations/42-v1\"", "cache-control"=>"public, max-age=60", "vary"=>["Accept", "Accept-Encoding"], "x-rep-dup"=>["dup-one", "dup-two"], "x-biz-version"=>"v1", "last-modified"=>"Wed, 02 Dec 2026 10:00:00 GMT"}
+顺序二首个缓存副本的传播头视图:
+  {"etag"=>"\"/representations/42-v1\"", "cache-control"=>"public, max-age=60", "vary"=>["Accept", "Accept-Encoding"], "x-rep-dup"=>["dup-one", "dup-two"], "last-modified"=>"Wed, 02 Dec 2026 10:00:00 GMT", "x-biz-version"=>"v1"}
+  [PASS] 两种顺序写入缓存的副本声明头完全相同（含 x-biz-version 与重复头数组）
+  顺序一缓存计数 [hits, misses, reconciliations] = [1, 2, 3]
+  顺序二缓存计数 [hits, misses, reconciliations] = [1, 2, 3]
+  [PASS] 两种顺序缓存计数一致：1 次命中、2 次回源、3 次 304 投影对账
+
+========================================================================================
+边界顺序核对：交换缓存层与响应头配置层（ResponseHeaders 位于缓存外侧）
+========================================================================================
+
+-- 缓存/头边界交换后的首次 200 与缓存副本
+  首次 GET => HTTP 200
+    content-type: application/json; charset=utf-8
+    etag: "/representations/42-v1"
+    cache-control: public, max-age=60
+    vary: Accept
+    vary: Accept-Encoding
+    x-rep-dup: dup-one
+    x-rep-dup: dup-two
+    rack-lazy-conditional-get: yes
+    last-modified: Wed, 02 Dec 2026 10:00:00 GMT
+    x-biz-version: v1
+    body: "{\"id\":42,\"version\":\"v1\",\"sha\":\"v1-payload\"}"
+  进入缓存的完整副本头:
+    content-type: application/json; charset=utf-8
+    etag: "/representations/42-v1"
+    cache-control: public, max-age=60
+    vary: Accept
+    vary: Accept-Encoding
+    x-rep-dup: dup-one
+    x-rep-dup: dup-two
+    rack-lazy-conditional-get: yes
+    last-modified: Wed, 02 Dec 2026 10:00:00 GMT
+  [PASS] 外侧响应头配置仍给客户端 200 加上 v1 业务版本头
+  [PASS] 客户端 200 的重复头完整
+  [PASS] 当响应头配置在缓存外侧时，网关后加的版本头不进入缓存副本（顺序边界的真实差异，已显式观测）
+  [PASS] 缓存副本仍完整保存表示原有的重复头
+  [PASS] 边界顺序下缓存命中同样不执行应用
+  [PASS] 缓存命中经外侧头配置后客户端头仍正确
+  条件 304 => HTTP 304
+    etag: "/representations/42-v1"
+    cache-control: public, max-age=60
+    vary: Accept
+    vary: Accept-Encoding
+    x-rep-dup: dup-one
+    x-rep-dup: dup-two
+    last-modified: Wed, 02 Dec 2026 10:00:00 GMT
+    x-biz-version: v1
+    body: ""
+  [PASS] 边界顺序下条件检查仍返回 304
+  [PASS] 边界顺序下客户端 304 的业务版本仍与当前表示世代一致
+  [PASS] 缓存投影把副本中的 ETag 与重复头补齐到 304
+
+========================================================================================
+普通路由：从未配置传播规则时保持既有行为
+========================================================================================
+
+-- 未配置新规则的 stock Rack::LazyConditionalGet：完整 200
+  普通路由首次 GET => HTTP 200
+    content-type: text/plain
+    etag: "legacy-1"
+    x-rep-dup: legacy-a
+    x-rep-dup: legacy-b
+    rack-lazy-conditional-get: yes
+    last-modified: Wed, 02 Dec 2026 16:31:22 GMT
+    body: "legacy representation"
+  [PASS] 既有 LazyConditionalGet 行为不变（仍加盖全局 Last-Modified）
+  [PASS] 普通路由自身的重复头照常输出
+
+-- 同一普通路由的条件 304（历史行为：短路 304 只带 Last-Modified）
+  普通路由条件 GET => HTTP 304
+    last-modified: Wed, 02 Dec 2026 16:31:22 GMT
+    body: ""
+  [PASS] 普通路由条件命中仍返回 304
+  [PASS] 历史 304 仍回显 If-Modified-Since 时间戳
+  [PASS] 未配置传播规则时，短路 304 不会被注入声明头（新规则完全可选、不改变旧路由）
+  [PASS] 仅使用 Rack::ResponseHeaders 的普通路由行为不变（原头保留、配置头追加）
+
+----------------------------------------------------------------------------------------
+TOTAL: 120 checks, 0 failures
+ALL GATEWAY HEADER-PROPAGATION CHECKS PASSED
