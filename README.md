@@ -307,3 +307,62 @@ def fetch():
 
 fetch()
 ```
+## Chain diagnostics (v2 sync and asyncio)
+
+The v2 sync and asyncio proxies accept an optional, opt-in
+`ChainDiagnostics` recorder for nested (`forward=`) chains. Create one
+recorder per connect attempt (a fresh one for every retry), pass it as
+`diagnostics=`, and read `diag.receipt` after the call returns or raises:
+
+```python
+from python_socks.sync.v2 import ChainDiagnostics, Proxy
+
+first_hop = Proxy.from_url("socks5://127.0.0.1:1080")
+second_hop = Proxy.from_url("socks5://127.0.0.1:1081", forward=first_hop)
+
+diag = ChainDiagnostics()
+try:
+    stream = second_hop.connect("example.com", 443, diagnostics=diag)
+except Exception:
+    receipt = diag.receipt  # finalized even when connect raises
+    print(receipt.outcome)  # prior_hop_failed | rejected | cancelled | completed
+    raise
+else:
+    receipt = diag.receipt  # ChainOutcome.COMPLETED
+```
+
+For asyncio use `from python_socks.async_.asyncio.v2 import Proxy, ChainDiagnostics`
+and `await proxy.connect(..., diagnostics=diag)`.
+
+A two-hop chain labels the `forward` proxy as `hop-1` (the previous hop
+that establishes the tunnel and hands its stream over) and the invoked
+proxy as `hop-2` (which negotiates with the peer through that stream).
+The receipt records, for every allow-listed hop label and phase
+(`connect`, `proxy_tls`, `negotiate`, `dest_tls`):
+
+- phase start/completion/failure, including the protocol reply error code;
+- the `hop-1 -> hop-2` stream handoff and which hop owned and closed the
+  stream after a failure or timeout;
+- the terminal outcome: `completed`, `prior_hop_failed` (the first hop
+  failed before handing a stream over), `rejected` (the second hop's
+  negotiation received a normal peer rejection), `cancelled` (asyncio
+  cancellation after the handoff) or `failed`;
+- `receipt.error` and `receipt.cause`: the exception that escaped
+  `connect` and its `__cause__`, preserving the original exception chain.
+
+Attribution is derived from the recorded connection/phase/handoff state,
+not from the final exception type, so a first-hop rejection and a
+second-hop rejection that surface as the same `ProxyError` are reported
+with different hop records. `receipt.to_dict()` is a JSON-safe view that
+contains only the approved labels, phase/status names and exception type
+(plus error code when available); it never copies proxy addresses,
+credentials or destination configuration. When `diagnostics` is omitted
+the connect paths behave exactly as before, and a failed or timed-out
+stream is still closed by the hop that owned it at that point.
+
+The regression `tests/test_chain_diagnostics_v2.py` builds two layers of
+recording in-memory SOCKS5 proxies and streams (no sockets or ports),
+interleaves a second-hop rejection with a cancellation followed by a
+successful same-config retry, adds a first-hop-failure control, and
+verifies the real protocol entry points, per-handle close counts and the
+diagnostic produced by each call.
