@@ -1,0 +1,10 @@
+# 两个共用日期样式（2026-12-03）的短配置之二：
+# date_code 用显式 !!timestamp 标签声明为日期，与“必须是字符串”的合同
+# 冲突；合同入口拒绝并给出错误路径 release.date_code。
+# 不带合同的 yaml.safe_load 仍能正常解析（得到 datetime.date）。
+release:
+  date: 2026-12-03
+  date_code: !!timestamp 2026-12-03
+deployments:
+  - name: edge
+    date_code: "2026-12-03"

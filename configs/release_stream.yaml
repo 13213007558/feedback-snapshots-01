@@ -1,0 +1,41 @@
+---
+# 文档 0 —— 一个文档内两个路径引用同一标量，但路径合同要求不同类型：
+#   release.date       走普通日期规则 -> datetime.date（合法）
+#   release.date_code  字符串合同      -> 同一锚点对象，类型为 date（违例）
+release:
+  name: anchor-cross-path
+  date: &shared_day 2026-12-03
+  date_code: *shared_day
+deployments:
+  - name: api
+    date_code: "2026-12-03"
+---
+# 文档 1 —— 全部 date_code 都是用户显式指定的合法字符串（引号 / !!str），
+# 普通日期字段 release.date 仍解析为 datetime.date；整份合同通过。
+release:
+  name: explicit-string-ok
+  date: 2026-12-03
+  date_code: !!str 2026-12-03
+deployments:
+  - name: api
+    date_code: "2026-12-03"
+  - name: worker
+    date_code: "20261203-rc1"
+---
+# 文档 2 —— 除 release.date_code 的显式 !!timestamp 类型与字符串合同冲突外，
+# 其余字段都合规；该文档只因此冲突被拒绝，错误路径为 release.date_code。
+release:
+  name: explicit-date-conflict
+  date: 2026-12-03
+  date_code: !!timestamp 2026-12-03
+deployments:
+  - name: edge
+    date_code: "2026-12-03"
+---
+# 文档 3 —— 复用同名锚点 &shared_day 但标量值不同（2027-06-01），
+# 验证多文档之间锚点表与构造缓存相互独立、下一文档无污染。
+release:
+  name: anchor-reuse-isolation
+  date: &shared_day 2027-06-01
+  date_code: *shared_day
+deployments: []

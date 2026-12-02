@@ -1,0 +1,16 @@
+# 单文档入口对照配置：同一份短配置里同时出现
+#   - 锚点 + 普通日期（release.date 走 SafeLoader 现有日期规则）
+#   - 同一锚点在 release.date_code 被引用（路径合同要求 str -> 违例）
+#   - 显式字符串（引号 / !!str）与另一条裸日期部署记录
+release:
+  name: launch-20261203
+  date: &code_day 2026-12-03
+  date_code: *code_day
+  issued_at: 2026-12-03T09:30:00Z
+  version: "2026.12.03"
+  revision: !!str 20261203
+deployments:
+  - name: api
+    date_code: "2026-12-03"
+  - name: worker
+    date_code: 2026-12-03

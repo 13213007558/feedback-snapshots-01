@@ -1,0 +1,8 @@
+# 两个共用日期样式（2026-12-03）的短配置之一：
+# date_code 由用户显式声明为字符串（双引号），合同通过，返回值类型为 str。
+release:
+  date: 2026-12-03
+  date_code: "2026-12-03"
+deployments:
+  - name: api
+    date_code: "2026-12-03"
