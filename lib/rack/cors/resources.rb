@@ -7,6 +7,13 @@ module Rack
     class Resources
       attr_reader :resources
 
+      # Configured origin specs (strings, Regexps and/or Procs) as built by
+      # the origins DSL. The +origins+ method itself is the DSL writer, so
+      # introspection uses this reader.
+      def origin_specs
+        @origins
+      end
+
       def initialize
         @origins = []
         @resources = []
@@ -39,7 +46,14 @@ module Rack
       def allow_origin?(source, env = {})
         return true if public_resources?
 
-        !!@origins.detect do |origin|
+        !!matching_origin(source, env)
+      end
+
+      # Returns the configured origin spec that accepts +source+, using the same
+      # Proc / Regexp / equality evaluation as +allow_origin?+. Used by the
+      # read-only preview to explain which origin gate matched.
+      def matching_origin(source, env = {})
+        @origins.detect do |origin|
           if origin.is_a?(Proc)
             origin.call(source, env)
           elsif origin.is_a?(Regexp)

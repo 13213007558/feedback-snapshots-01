@@ -103,6 +103,83 @@ A Resource path can be specified as exact string match (`/path/to/file.txt`) or 
 * **vary** (string or array): A list of HTTP headers to add to the 'Vary' header.
 
 
+## Batch Release Preview and Confirmation
+
+When a release ships a whole new set of CORS rules, the release team can preview
+which business routes a candidate batch affects **before** it serves traffic.
+The preview reuses the exact group/resource order and matching predicates of
+the middleware (`Resources#allow_origin?`, `Resource#matches_path?`), and the
+verdict is computed by a throwaway `Rack::Cors` running the candidate groups
+through the real preflight/request path. Each preview report explains, step by
+step in matching order, which rule actually wins for a concrete request
+(including the first-match behavior where a preflight can end with
+`deny-method` before later groups are considered).
+
+A `Rack::Cors::Batch` is built with the same `allow` DSL as the middleware and
+carries a fingerprint over its ordered, canonical rule content. A
+`Rack::Cors::ReleaseManager` owns the installed `Configuration`:
+
+* `stage { ... }` builds a candidate batch. It is invisible to live requests.
+* `preview(requests)` returns read-only `Rack::Cors::Preview::Report` objects
+  (one per request descriptor). `report.to_text` renders the ordered
+  explanation; `report.to_h` is the structured form.
+* `approve!(fingerprint: ..., actor: ...)` is the explicit confirmation entry.
+  When a fingerprint/token is given it must match the previewed batch version;
+  the complete group set is then swapped into the `Configuration` in one
+  synchronized assignment, so the whole batch takes effect atomically.
+* `reject!(reason: ...)` discards the candidate; the installed configuration
+  keeps serving unchanged.
+
+```ruby
+installed = Rack::Cors::Batch.build(id: 'prod-v1') do
+  allow do
+    origins 'https://shop.example.com'
+    resource '/api/orders', methods: %i[get head]
+  end
+end
+
+configuration = Rack::Cors::Configuration.new(installed.groups, version: 1)
+cors = Rack::Cors.new(business_app, configuration: configuration)
+manager = Rack::Cors::ReleaseManager.new(configuration, active: installed)
+
+# Candidate batch: two normal groups covering the SAME resource with
+# DIFFERENT methods (reads for the storefront origin, writes for ops).
+candidate = manager.stage(id: 'orders-method-split') do
+  allow do
+    origins 'https://shop.example.com', 'https://mobile.shop.example.com'
+    resource '/api/orders', methods: %i[get head],
+             headers: %w[content-type x-order-token]
+  end
+  allow do
+    origins 'https://ops.example.com'
+    resource '/api/orders', methods: %i[post put patch delete],
+             headers: %w[content-type x-order-token x-request-id]
+  end
+end
+
+reports = manager.preview(
+  method: 'OPTIONS', path: '/api/orders', origin: 'https://ops.example.com',
+  preflight_method: 'POST', request_headers: 'content-type,x-request-id'
+)
+puts reports.first.to_text          # ordered matching explanation + predicted headers
+
+manager.approve!(fingerprint: candidate.fingerprint, actor: 'release-operator')
+# or: manager.reject!(actor: 'release-operator', reason: 'not approved')
+```
+
+A self-contained, zero-network walkthrough is included at
+`examples/release_preview/demo.rb`. It runs the full operator story against the
+real middleware with `Rack::MockRequest`: rejecting a risky draft while the
+installed config keeps serving, previewing the two-group method split with
+ordered traces, the explicit approval (add `--interactive` for a stdin
+confirmation prompt), real OPTIONS preflights, and the business GET/POST
+requests — asserting that every live result matches the preview prediction.
+
+```bash
+sh .feedback/ruby-env.sh ruby examples/release_preview/demo.rb
+```
+
+
 ## Common Gotchas
 
 ### Origin Matching

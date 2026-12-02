@@ -1,6 +1,13 @@
 # Change Log
 All notable changes to this project will be documented in this file.
 
+## Unreleased
+
+### Added
+- Batch release preview and confirmation workflow: `Rack::Cors::Batch` (ordered, fingerprinted rule sets built with the existing DSL), `Rack::Cors::Preview` (read-only ordered matching trace that shares the middleware's group/resource order and predicates and predicts the real preflight/request result), and `Rack::Cors::ReleaseManager` with `stage`, `preview`, fingerprint-bound `approve!` (atomic whole-batch swap via `Rack::Cors::Configuration#replace!`) and `reject!` (installed configuration keeps serving).
+- `examples/release_preview/demo.rb`: end-to-end operator walkthrough (reject path, ordered preview of two groups covering one resource's different methods, explicit approval, real preflight and business request verification with preview-vs-live assertions).
+- `test/unit/release_test.rb`: coverage for batch fingerprints/order, preview traces and predictions, atomic approval, rejection persistence, confirmation token binding, and legacy DSL compatibility.
+
 ## 3.0.0 - 2025-05-16
 ### Changed
 - Update Rack dependency to >= 3.0.14

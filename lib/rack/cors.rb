@@ -5,6 +5,10 @@ require_relative 'cors/resources'
 require_relative 'cors/resource'
 require_relative 'cors/result'
 require_relative 'cors/version'
+require_relative 'cors/configuration'
+require_relative 'cors/batch'
+require_relative 'cors/preview'
+require_relative 'cors/release_manager'
 
 module Rack
   class Cors
@@ -26,6 +30,8 @@ module Rack
 
     DEFAULT_VARY_HEADERS = ['Origin'].freeze
 
+    attr_reader :configuration
+
     def initialize(app, opts = {}, &block)
       @app = app
       @debug_mode = !!opts[:debug]
@@ -39,6 +45,8 @@ module Rack
           @logger = logger
         end
       end
+
+      @configuration = opts[:configuration] || Configuration.new
 
       return unless block_given?
 
@@ -54,12 +62,12 @@ module Rack
     end
 
     def allow(&block)
-      all_resources << (resources = Resources.new)
-
-      if block.arity == 1
-        block.call(resources)
-      else
-        resources.instance_eval(&block)
+      @configuration.add_group do |resources|
+        if block.arity == 1
+          block.call(resources)
+        else
+          resources.instance_eval(&block)
+        end
       end
     end
 
@@ -165,7 +173,7 @@ module Rack
     end
 
     def all_resources
-      @all_resources ||= []
+      @configuration.groups
     end
 
     def process_preflight(env, path)
