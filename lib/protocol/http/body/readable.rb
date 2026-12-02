@@ -6,6 +6,8 @@
 
 require_relative "stream"
 
+require "digest/sha2"
+
 module Protocol
 	module HTTP
 		module Body
@@ -72,6 +74,34 @@ module Protocol
 				# @returns [Buffered | Nil] The buffered body.
 				def buffered
 					nil
+				end
+				
+				# Compute a digest of the complete representation that would be sent, before any response headers are committed.
+				#
+				# Computing the digest requires reading the entire body from its agreed starting point. A body which can be rewound is rewound, read to completion and fed into the digest, and then rewound again so that the subsequent transfer starts from the same point and yields exactly the same bytes. This holds even when some chunks had already been read: the digest always covers the whole representation, not just the remaining bytes.
+				#
+				# A body which cannot guarantee replay is never read: this method returns `nil` without consuming any data, so a single-use source keeps its first chunk available for the real transfer.
+				#
+				# The digest is computed over the bytes produced by this body as presented, including any transformation applied by wrapping bodies.
+				#
+				# @parameter digest [Digest] The digest instance to update, defaulting to SHA-256.
+				# @returns [Digest | Nil] The completed digest, or `nil` if the body is not rewindable and the representation cannot be replayed.
+				# @raises [StandardError] If the body claims to be rewindable but a rewind needed to compute or restore the representation fails.
+				def digest(digest = Digest::SHA256.new)
+					return nil unless rewindable?
+					
+					# Start from the agreed beginning so the digest covers the complete representation, even if part of it was already read:
+					rewind or raise RuntimeError, "Could not rewind body before computing digest!"
+					
+					while chunk = self.read
+						digest.update(chunk)
+					end
+					
+					# Restore the agreed starting point so the representation is sent identically. A failure here means the
+					# digest cannot be trusted to match the bytes actually sent, so propagate it rather than claim success.
+					rewind or raise RuntimeError, "Could not rewind body after computing digest!"
+					
+					return digest
 				end
 				
 				# The total length of the body, if known.

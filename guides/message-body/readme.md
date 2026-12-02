@@ -330,6 +330,35 @@ rewindable.rewind
 same_chunk = rewindable.read  # Same as first_chunk
 ```
 
+### Pre-send Digest
+
+A download service sometimes needs a digest of the complete representation before it sends the response headers, for example to populate a `Digest` header. {ruby Protocol::HTTP::Body::Readable#digest} provides an optional convention for this.
+
+For a rewindable body, `#digest` rewinds to the agreed start, reads the whole representation, and rewinds again so the bytes sent afterwards are identical to the ones that were digested. The digest covers the bytes as presented, including any transformation applied by wrapping bodies, and it works even when some chunks had already been read:
+
+``` ruby
+require "digest"
+require "protocol/http/body/file"
+
+body = Protocol::HTTP::Body::File.open("data.txt")
+
+# Asking for the digest does not consume the body for the transfer:
+digest = body.digest
+digest.hexdigest
+
+# The representation is still sent from the beginning:
+body.join # => exact bytes covered by the digest
+```
+
+A single-use source that cannot guarantee replay returns `nil` without reading anything, so the first chunk is preserved for the real transfer. Bodies that do not enable the capability therefore keep working unchanged, while a body that claims to be rewindable but fails to rewind raises instead of returning a digest that would not match the bytes actually sent:
+
+``` ruby
+stream = single_use_streaming_body
+stream.rewindable? # => false
+stream.digest      # => nil, no data consumed
+stream.read        # => the first chunk is still available
+```
+
 ### Head Bodies (Response without content)
 
 For HEAD requests that need content-length but no body:

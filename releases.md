@@ -1,5 +1,9 @@
 # Releases
 
+## Unreleased
+
+  - Add an optional pre-send digest convention via `Protocol::HTTP::Body::Readable#digest`. Rewindable bodies are read to compute the digest and then rewound so the subsequent transfer sends exactly the same representation, while single-use sources that cannot guarantee replay return `nil` without consuming any data.
+
 ## v0.72.0
 
   - Clarified body stream lifecycle and ownership, including the directional semantics of `Protocol::HTTP::Body::Stream#close_read`, `#close_write`, and `#close`, how premature input closure affects the associated HTTP exchange, and ownership of streams passed to `Streamable#call`.
