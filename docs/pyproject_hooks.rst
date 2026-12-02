@@ -55,3 +55,47 @@ Each exception has public attributes with the same name as their constructors.
 .. autoexception:: pyproject_hooks.BackendUnavailable
 .. autoexception:: pyproject_hooks.HookMissing
 .. autoexception:: pyproject_hooks.UnsupportedOperation
+
+Optional probe commitments
+--------------------------
+
+Some frontends inspect (probe) a build backend before running the selected
+hook in the real hook subprocess. In an intranet build environment an update
+may keep the same module name or relative ``backend-path`` while mapping it to
+different content, which would silently invalidate an earlier probe.
+
+The :mod:`pyproject_hooks._probe` subpackage provides an *optional* way to turn
+a probe into a commitment. It is never imported by ``pyproject_hooks`` itself,
+so a frontend that does not use it takes on no extra behaviour or dependency.
+
+A commitment records the backend that was actually imported, the hooks it
+exposes (including the fallbacks missing hooks would trigger) and a fingerprint
+of the in-tree backend code. Before a hook runs, the backend is probed again in
+a separate subprocess and the result is compared to the commitment; any
+difference raises :class:`~pyproject_hooks._probe.ProbeCommitmentError` before
+the hook subprocess is started.
+
+.. code-block:: python
+
+   from pyproject_hooks import BuildBackendHookCaller
+   from pyproject_hooks._probe import ProbeCommitmentError, probe_backend
+
+   commitment = probe_backend(source_dir, "intree_backend", ["backend"])
+
+   # ... possibly after preparing metadata ...
+   commitment.record_prepare(metadata_directory)
+
+   try:
+       wheel = commitment.call_hook("build_wheel", wheel_directory, {})
+   except ProbeCommitmentError as error:
+       # The backend changed since the probe; re-probe before continuing.
+       for difference in error.differences:
+           print(difference)
+
+.. autofunction:: pyproject_hooks._probe.probe_backend
+
+.. autoclass:: pyproject_hooks._probe.ProbeCommitment
+   :members:
+
+.. autoexception:: pyproject_hooks._probe.ProbeCommitmentError
+

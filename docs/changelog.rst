@@ -1,6 +1,18 @@
 Changelog
 =========
 
+Unreleased
+----------
+
+- Add an optional :mod:`pyproject_hooks._probe` subpackage implementing probe
+  commitments. A commitment captures, in a separate subprocess, the backend
+  that is actually imported, its available hooks and predicted fallbacks, and a
+  fingerprint of the in-tree backend code. Re-verifying before a hook runs
+  reports any change (including an environment update that keeps the same module
+  name or relative ``backend-path`` but ships different content) before the hook
+  is executed. The subpackage is never imported by ``pyproject_hooks`` itself, so
+  frontends that do not opt in keep the same behaviour and dependencies.
+
 v1.3.3
 ------
 
