@@ -10,6 +10,7 @@ from django.utils.functional import SimpleLazyObject
 from django.utils.safestring import SafeString
 
 from .base import KeepContext
+from .diagnostics import DiagnosticScope, as_diagnostic_scope
 
 
 def get_template_pack():
@@ -149,13 +150,22 @@ def flatatt(attrs):
     return _flatatt({k.replace("_", "-"): v for k, v in attrs.items()})
 
 
-def render_crispy_form(form, helper=None, context=None):
+def render_crispy_form(form, helper=None, context=None, diagnostic_scope=DiagnosticScope.FULL):
     """
     Renders a form and returns its HTML output.
 
     This function wraps the template logic in a function easy to use in a Django view.
+
+    :param diagnostic_scope: `DiagnosticScope.FULL` renders validation errors
+        verbatim (e.g. an admin re-reviewing an invalid submission).
+        `DiagnosticScope.PUBLIC` renders only the error position and its
+        business category (e.g. a public confirmation page). The bound
+        form/formset is never mutated, so the same object can be rendered
+        in both scopes.
     """
     from crispy_forms.templatetags.crispy_forms_tags import CrispyFormNode
+
+    form = as_diagnostic_scope(form, diagnostic_scope)
 
     if helper is not None:
         node = CrispyFormNode("form", "helper")

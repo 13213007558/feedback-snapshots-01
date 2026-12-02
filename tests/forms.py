@@ -231,3 +231,8 @@ class SampleFormCustomWidgets(BaseForm):
         initial=(1,),
         widget=CustomCheckboxSelectMultiple,
     )
+
+
+class DiagnosticsForm(forms.Form):
+    full_name = forms.CharField()
+    email = forms.EmailField()

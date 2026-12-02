@@ -2,6 +2,10 @@
 
 ## Next Release (TBC)
 * Confirmed support for Python 3.15.
+* Added `diagnostic_scope` to `render_crispy_form`. `DiagnosticScope.FULL` renders validation
+  errors verbatim (e.g. admin re-review), while `DiagnosticScope.PUBLIC` renders only the error
+  position and its business category (e.g. public confirmation pages), without mutating the
+  bound form/formset, so the same object can be rendered in both scopes.
 
 ## 2.7 (2026-07-29)
 * Confirmed support for Django 6.1.

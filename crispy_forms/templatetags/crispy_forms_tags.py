@@ -105,7 +105,9 @@ class BasicNode(template.Node):
         self.actual_helper = helper
 
         # We get the response dictionary
-        is_formset = isinstance(actual_form, BaseFormSet)
+        # `crispy_is_formset` lets diagnostic views (see crispy_forms.diagnostics)
+        # wrap a formset without subclassing BaseFormSet.
+        is_formset = isinstance(actual_form, BaseFormSet) or getattr(actual_form, "crispy_is_formset", False)
         response_dict = self.get_response_dict(helper, context, is_formset)
         node_context = context.__copy__()
         node_context.update({"is_bound": actual_form.is_bound})
