@@ -1,0 +1,777 @@
+{
+  "manifest": {
+    "format": "dnspython.zone-mirror.commit-receipt/v1",
+    "generated_at": "2026-12-02T16:32:08.208169+00:00",
+    "dnspython_version": "2.10.0dev0",
+    "origin": "example.",
+    "scenarios": [
+      "A_interrupted_two_segment_ixfr",
+      "B_retry_completes_two_segment_ixfr",
+      "C_noop_ixfr_current",
+      "D_ixfr_request_answered_with_full_axfr"
+    ],
+    "note": "Each receipt's evidence_digest covers all receipt fields; verify with CommitReceipt.verify() or dns.zonemirror."
+  },
+  "receipts": {
+    "A_interrupted_two_segment_ixfr": {
+      "receipt_format": "dnspython.zone-mirror.commit-receipt/v1",
+      "receipt_id": "demo-A-interrupted-two-segment-ixfr",
+      "issued_at": "2026-12-02T16:32:08.204883+00:00",
+      "origin": "example.",
+      "rdclass": "IN",
+      "requested_rdtype": "IXFR",
+      "requested_serial": 1,
+      "outcome": "interrupted",
+      "answer_kind": "ixfr",
+      "committed": false,
+      "updated": false,
+      "increment_applied": false,
+      "seen_serials": [
+        3,
+        1,
+        2
+      ],
+      "distinct_seen_serials": [
+        3,
+        1,
+        2
+      ],
+      "observed_sequence": {
+        "structure": "partial",
+        "newest_serial": 3,
+        "segments": [
+          {
+            "base_serial": 1,
+            "target_serial": 2
+          }
+        ],
+        "complete": false,
+        "expected_base_serial": 1
+      },
+      "segments": [],
+      "published_serial": 1,
+      "change_counts": {
+        "add_rdatasets": 2,
+        "replace_rdatasets": 1,
+        "delete_exact_rdatasets": 1,
+        "rdata_records_touched": 4,
+        "writer_transactions": 1,
+        "commits": 0,
+        "rollbacks": 1
+      },
+      "transaction_actions": [
+        {
+          "seq": 1,
+          "op": "writer_open",
+          "txn_id": 1,
+          "replacement": false,
+          "manager": "Zone"
+        },
+        {
+          "seq": 2,
+          "op": "delete_exact",
+          "txn_id": 1,
+          "name": "www.example.",
+          "rdtype": "A",
+          "rdata_count": 1,
+          "serial": null
+        },
+        {
+          "seq": 3,
+          "op": "replace",
+          "txn_id": 1,
+          "name": "example.",
+          "rdtype": "SOA",
+          "rdata_count": 1,
+          "serial": 2
+        },
+        {
+          "seq": 4,
+          "op": "add",
+          "txn_id": 1,
+          "name": "www.example.",
+          "rdtype": "A",
+          "rdata_count": 1,
+          "serial": null
+        },
+        {
+          "seq": 5,
+          "op": "add",
+          "txn_id": 1,
+          "name": "api.example.",
+          "rdtype": "A",
+          "rdata_count": 1,
+          "serial": null
+        },
+        {
+          "seq": 6,
+          "op": "rollback",
+          "txn_id": 1,
+          "replacement": false
+        }
+      ],
+      "transaction_terminal": "rollback",
+      "error": {
+        "type": "TransferInterrupted",
+        "message": "simulated connection reset before the second incremental segment",
+        "transport": true
+      },
+      "zone_before": {
+        "origin": "example.",
+        "rdclass": "IN",
+        "serial": 1,
+        "rrset_count": 5,
+        "record_count": 5,
+        "fingerprint_sha256": "22aa9462f417833d6c5923ed295fc2dfcb58a4e962c0ab9a84ee01e7b152329f",
+        "records": {
+          "example.": {
+            "SOA": [
+              "ns1 hostmaster 1 7200 3600 1209600 300"
+            ],
+            "NS": [
+              "ns1"
+            ]
+          },
+          "ns1.example.": {
+            "A": [
+              "10.0.0.1"
+            ]
+          },
+          "www.example.": {
+            "A": [
+              "10.0.0.10"
+            ]
+          },
+          "db.example.": {
+            "A": [
+              "10.0.0.20"
+            ]
+          }
+        }
+      },
+      "zone_after": {
+        "origin": "example.",
+        "rdclass": "IN",
+        "serial": 1,
+        "rrset_count": 5,
+        "record_count": 5,
+        "fingerprint_sha256": "22aa9462f417833d6c5923ed295fc2dfcb58a4e962c0ab9a84ee01e7b152329f",
+        "records": {
+          "example.": {
+            "SOA": [
+              "ns1 hostmaster 1 7200 3600 1209600 300"
+            ],
+            "NS": [
+              "ns1"
+            ]
+          },
+          "ns1.example.": {
+            "A": [
+              "10.0.0.1"
+            ]
+          },
+          "www.example.": {
+            "A": [
+              "10.0.0.10"
+            ]
+          },
+          "db.example.": {
+            "A": [
+              "10.0.0.20"
+            ]
+          }
+        }
+      },
+      "evidence_digest": "ff5e9108296451b994ab705d93bd7e43dfbfcfb6d531b3a6dc2a25b354aad72b"
+    },
+    "B_retry_completes_two_segment_ixfr": {
+      "receipt_format": "dnspython.zone-mirror.commit-receipt/v1",
+      "receipt_id": "demo-B-retry-completes-two-segment-ixfr",
+      "issued_at": "2026-12-02T16:32:08.206174+00:00",
+      "origin": "example.",
+      "rdclass": "IN",
+      "requested_rdtype": "IXFR",
+      "requested_serial": 1,
+      "outcome": "committed",
+      "answer_kind": "ixfr",
+      "committed": true,
+      "updated": true,
+      "increment_applied": true,
+      "seen_serials": [
+        3,
+        1,
+        2,
+        2,
+        3,
+        3
+      ],
+      "distinct_seen_serials": [
+        3,
+        1,
+        2
+      ],
+      "observed_sequence": {
+        "structure": "ixfr_diff",
+        "newest_serial": 3,
+        "segments": [
+          {
+            "base_serial": 1,
+            "target_serial": 2
+          },
+          {
+            "base_serial": 2,
+            "target_serial": 3
+          }
+        ],
+        "complete": true,
+        "expected_base_serial": 1
+      },
+      "segments": [
+        {
+          "base_serial": 1,
+          "target_serial": 2
+        },
+        {
+          "base_serial": 2,
+          "target_serial": 3
+        }
+      ],
+      "published_serial": 3,
+      "change_counts": {
+        "add_rdatasets": 4,
+        "replace_rdatasets": 3,
+        "delete_exact_rdatasets": 2,
+        "rdata_records_touched": 9,
+        "writer_transactions": 1,
+        "commits": 1,
+        "rollbacks": 0
+      },
+      "transaction_actions": [
+        {
+          "seq": 1,
+          "op": "writer_open",
+          "txn_id": 1,
+          "replacement": false,
+          "manager": "Zone"
+        },
+        {
+          "seq": 2,
+          "op": "delete_exact",
+          "txn_id": 1,
+          "name": "www.example.",
+          "rdtype": "A",
+          "rdata_count": 1,
+          "serial": null
+        },
+        {
+          "seq": 3,
+          "op": "replace",
+          "txn_id": 1,
+          "name": "example.",
+          "rdtype": "SOA",
+          "rdata_count": 1,
+          "serial": 2
+        },
+        {
+          "seq": 4,
+          "op": "add",
+          "txn_id": 1,
+          "name": "www.example.",
+          "rdtype": "A",
+          "rdata_count": 1,
+          "serial": null
+        },
+        {
+          "seq": 5,
+          "op": "add",
+          "txn_id": 1,
+          "name": "api.example.",
+          "rdtype": "A",
+          "rdata_count": 1,
+          "serial": null
+        },
+        {
+          "seq": 6,
+          "op": "delete_exact",
+          "txn_id": 1,
+          "name": "db.example.",
+          "rdtype": "A",
+          "rdata_count": 1,
+          "serial": null
+        },
+        {
+          "seq": 7,
+          "op": "replace",
+          "txn_id": 1,
+          "name": "example.",
+          "rdtype": "SOA",
+          "rdata_count": 1,
+          "serial": 3
+        },
+        {
+          "seq": 8,
+          "op": "add",
+          "txn_id": 1,
+          "name": "db.example.",
+          "rdtype": "A",
+          "rdata_count": 1,
+          "serial": null
+        },
+        {
+          "seq": 9,
+          "op": "add",
+          "txn_id": 1,
+          "name": "web2.example.",
+          "rdtype": "A",
+          "rdata_count": 1,
+          "serial": null
+        },
+        {
+          "seq": 10,
+          "op": "replace",
+          "txn_id": 1,
+          "name": "example.",
+          "rdtype": "SOA",
+          "rdata_count": 1,
+          "serial": 3
+        },
+        {
+          "seq": 11,
+          "op": "commit",
+          "txn_id": 1,
+          "replacement": false
+        }
+      ],
+      "transaction_terminal": "commit",
+      "error": null,
+      "zone_before": {
+        "origin": "example.",
+        "rdclass": "IN",
+        "serial": 1,
+        "rrset_count": 5,
+        "record_count": 5,
+        "fingerprint_sha256": "22aa9462f417833d6c5923ed295fc2dfcb58a4e962c0ab9a84ee01e7b152329f",
+        "records": {
+          "example.": {
+            "SOA": [
+              "ns1 hostmaster 1 7200 3600 1209600 300"
+            ],
+            "NS": [
+              "ns1"
+            ]
+          },
+          "ns1.example.": {
+            "A": [
+              "10.0.0.1"
+            ]
+          },
+          "www.example.": {
+            "A": [
+              "10.0.0.10"
+            ]
+          },
+          "db.example.": {
+            "A": [
+              "10.0.0.20"
+            ]
+          }
+        }
+      },
+      "zone_after": {
+        "origin": "example.",
+        "rdclass": "IN",
+        "serial": 3,
+        "rrset_count": 7,
+        "record_count": 7,
+        "fingerprint_sha256": "d6ed3bcd018c5cc7a36470ef7bc913a0fc480c987cc6ffc1b60c4d21d78efd19",
+        "records": {
+          "example.": {
+            "NS": [
+              "ns1"
+            ],
+            "SOA": [
+              "ns1 hostmaster 3 7200 3600 1209600 300"
+            ]
+          },
+          "ns1.example.": {
+            "A": [
+              "10.0.0.1"
+            ]
+          },
+          "www.example.": {
+            "A": [
+              "10.0.0.11"
+            ]
+          },
+          "api.example.": {
+            "A": [
+              "10.0.0.30"
+            ]
+          },
+          "db.example.": {
+            "A": [
+              "10.0.0.21"
+            ]
+          },
+          "web2.example.": {
+            "A": [
+              "10.0.0.40"
+            ]
+          }
+        }
+      },
+      "evidence_digest": "3e88525100c797690c390c1fb2ea3c896a58da1ebab77efa5f55a490948fb650"
+    },
+    "C_noop_ixfr_current": {
+      "receipt_format": "dnspython.zone-mirror.commit-receipt/v1",
+      "receipt_id": "demo-C-noop-ixfr-current-serial",
+      "issued_at": "2026-12-02T16:32:08.206581+00:00",
+      "origin": "example.",
+      "rdclass": "IN",
+      "requested_rdtype": "IXFR",
+      "requested_serial": 3,
+      "outcome": "no_change",
+      "answer_kind": "ixfr",
+      "committed": false,
+      "updated": false,
+      "increment_applied": false,
+      "seen_serials": [
+        3
+      ],
+      "distinct_seen_serials": [
+        3
+      ],
+      "observed_sequence": {
+        "structure": "up_to_date",
+        "newest_serial": 3,
+        "segments": [],
+        "complete": true,
+        "expected_base_serial": 3
+      },
+      "segments": [],
+      "published_serial": 3,
+      "change_counts": {
+        "add_rdatasets": 0,
+        "replace_rdatasets": 0,
+        "delete_exact_rdatasets": 0,
+        "rdata_records_touched": 0,
+        "writer_transactions": 1,
+        "commits": 0,
+        "rollbacks": 1
+      },
+      "transaction_actions": [
+        {
+          "seq": 1,
+          "op": "writer_open",
+          "txn_id": 1,
+          "replacement": false,
+          "manager": "Zone"
+        },
+        {
+          "seq": 2,
+          "op": "rollback",
+          "txn_id": 1,
+          "replacement": false
+        }
+      ],
+      "transaction_terminal": "rollback",
+      "error": null,
+      "zone_before": {
+        "origin": "example.",
+        "rdclass": "IN",
+        "serial": 3,
+        "rrset_count": 7,
+        "record_count": 7,
+        "fingerprint_sha256": "d6ed3bcd018c5cc7a36470ef7bc913a0fc480c987cc6ffc1b60c4d21d78efd19",
+        "records": {
+          "example.": {
+            "NS": [
+              "ns1"
+            ],
+            "SOA": [
+              "ns1 hostmaster 3 7200 3600 1209600 300"
+            ]
+          },
+          "ns1.example.": {
+            "A": [
+              "10.0.0.1"
+            ]
+          },
+          "www.example.": {
+            "A": [
+              "10.0.0.11"
+            ]
+          },
+          "api.example.": {
+            "A": [
+              "10.0.0.30"
+            ]
+          },
+          "db.example.": {
+            "A": [
+              "10.0.0.21"
+            ]
+          },
+          "web2.example.": {
+            "A": [
+              "10.0.0.40"
+            ]
+          }
+        }
+      },
+      "zone_after": {
+        "origin": "example.",
+        "rdclass": "IN",
+        "serial": 3,
+        "rrset_count": 7,
+        "record_count": 7,
+        "fingerprint_sha256": "d6ed3bcd018c5cc7a36470ef7bc913a0fc480c987cc6ffc1b60c4d21d78efd19",
+        "records": {
+          "example.": {
+            "NS": [
+              "ns1"
+            ],
+            "SOA": [
+              "ns1 hostmaster 3 7200 3600 1209600 300"
+            ]
+          },
+          "ns1.example.": {
+            "A": [
+              "10.0.0.1"
+            ]
+          },
+          "www.example.": {
+            "A": [
+              "10.0.0.11"
+            ]
+          },
+          "api.example.": {
+            "A": [
+              "10.0.0.30"
+            ]
+          },
+          "db.example.": {
+            "A": [
+              "10.0.0.21"
+            ]
+          },
+          "web2.example.": {
+            "A": [
+              "10.0.0.40"
+            ]
+          }
+        }
+      },
+      "evidence_digest": "f2fe9e5335d907145f286c1a920423b79d12fda019364b63313dea56e428c9cd"
+    },
+    "D_ixfr_request_answered_with_full_axfr": {
+      "receipt_format": "dnspython.zone-mirror.commit-receipt/v1",
+      "receipt_id": "demo-D-ixfr-request-answered-with-axfr",
+      "issued_at": "2026-12-02T16:32:08.207455+00:00",
+      "origin": "example.",
+      "rdclass": "IN",
+      "requested_rdtype": "IXFR",
+      "requested_serial": 1,
+      "outcome": "committed",
+      "answer_kind": "axfr_fallback",
+      "committed": true,
+      "updated": true,
+      "increment_applied": false,
+      "seen_serials": [
+        5,
+        5
+      ],
+      "distinct_seen_serials": [
+        5
+      ],
+      "observed_sequence": {
+        "structure": "full_answer",
+        "newest_serial": 5,
+        "segments": [],
+        "complete": true,
+        "expected_base_serial": 1
+      },
+      "segments": [],
+      "published_serial": 5,
+      "change_counts": {
+        "add_rdatasets": 6,
+        "replace_rdatasets": 1,
+        "delete_exact_rdatasets": 0,
+        "rdata_records_touched": 7,
+        "writer_transactions": 2,
+        "commits": 1,
+        "rollbacks": 1
+      },
+      "transaction_actions": [
+        {
+          "seq": 1,
+          "op": "writer_open",
+          "txn_id": 1,
+          "replacement": false,
+          "manager": "Zone"
+        },
+        {
+          "seq": 2,
+          "op": "rollback",
+          "txn_id": 1,
+          "replacement": false
+        },
+        {
+          "seq": 3,
+          "op": "writer_open",
+          "txn_id": 2,
+          "replacement": true,
+          "manager": "Zone"
+        },
+        {
+          "seq": 4,
+          "op": "add",
+          "txn_id": 2,
+          "name": "example.",
+          "rdtype": "NS",
+          "rdata_count": 1,
+          "serial": null
+        },
+        {
+          "seq": 5,
+          "op": "add",
+          "txn_id": 2,
+          "name": "ns1.example.",
+          "rdtype": "A",
+          "rdata_count": 1,
+          "serial": null
+        },
+        {
+          "seq": 6,
+          "op": "add",
+          "txn_id": 2,
+          "name": "www.example.",
+          "rdtype": "A",
+          "rdata_count": 1,
+          "serial": null
+        },
+        {
+          "seq": 7,
+          "op": "add",
+          "txn_id": 2,
+          "name": "api.example.",
+          "rdtype": "A",
+          "rdata_count": 1,
+          "serial": null
+        },
+        {
+          "seq": 8,
+          "op": "add",
+          "txn_id": 2,
+          "name": "db.example.",
+          "rdtype": "A",
+          "rdata_count": 1,
+          "serial": null
+        },
+        {
+          "seq": 9,
+          "op": "add",
+          "txn_id": 2,
+          "name": "web2.example.",
+          "rdtype": "A",
+          "rdata_count": 1,
+          "serial": null
+        },
+        {
+          "seq": 10,
+          "op": "replace",
+          "txn_id": 2,
+          "name": "example.",
+          "rdtype": "SOA",
+          "rdata_count": 1,
+          "serial": 5
+        },
+        {
+          "seq": 11,
+          "op": "commit",
+          "txn_id": 2,
+          "replacement": true
+        }
+      ],
+      "transaction_terminal": "commit",
+      "error": null,
+      "zone_before": {
+        "origin": "example.",
+        "rdclass": "IN",
+        "serial": 1,
+        "rrset_count": 5,
+        "record_count": 5,
+        "fingerprint_sha256": "22aa9462f417833d6c5923ed295fc2dfcb58a4e962c0ab9a84ee01e7b152329f",
+        "records": {
+          "example.": {
+            "SOA": [
+              "ns1 hostmaster 1 7200 3600 1209600 300"
+            ],
+            "NS": [
+              "ns1"
+            ]
+          },
+          "ns1.example.": {
+            "A": [
+              "10.0.0.1"
+            ]
+          },
+          "www.example.": {
+            "A": [
+              "10.0.0.10"
+            ]
+          },
+          "db.example.": {
+            "A": [
+              "10.0.0.20"
+            ]
+          }
+        }
+      },
+      "zone_after": {
+        "origin": "example.",
+        "rdclass": "IN",
+        "serial": 5,
+        "rrset_count": 7,
+        "record_count": 7,
+        "fingerprint_sha256": "8215c2cdd1a80f058c4a288eaa8876544ad28c95499a87e2dec02f031fee1703",
+        "records": {
+          "example.": {
+            "NS": [
+              "ns1"
+            ],
+            "SOA": [
+              "ns1 hostmaster 5 7200 3600 1209600 300"
+            ]
+          },
+          "ns1.example.": {
+            "A": [
+              "10.0.0.1"
+            ]
+          },
+          "www.example.": {
+            "A": [
+              "10.0.0.11"
+            ]
+          },
+          "api.example.": {
+            "A": [
+              "10.0.0.30"
+            ]
+          },
+          "db.example.": {
+            "A": [
+              "10.0.0.21"
+            ]
+          },
+          "web2.example.": {
+            "A": [
+              "10.0.0.40"
+            ]
+          }
+        }
+      },
+      "evidence_digest": "9c5f38c9c1963d1ee89cc731620aff18f19ed0fd5e765213e5cae59683af9bac"
+    }
+  }
+}

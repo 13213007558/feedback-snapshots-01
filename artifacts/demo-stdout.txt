@@ -1,0 +1,86 @@
+Scenario A — two-segment IXFR interrupted before the last segment
+=================================================================
+outcome=interrupted answer=ixfr seen=[3, 1, 2] published=1 committed=False updated=False ixfr_applied=False txn_terminal=rollback
+request: IXFR base_serial=1 origin=example. class=IN
+seen serials (message order): [3, 1, 2]
+observed IXFR sequence: structure=partial complete=False segments=[{'base_serial': 1, 'target_serial': 2}]
+published serial (fresh zone re-read): 1 fingerprint=22aa9462f417833d...
+zone re-read: rrset_count=5 record_count=5
+change counts: {"add_rdatasets": 2, "commits": 0, "delete_exact_rdatasets": 1, "rdata_records_touched": 4, "replace_rdatasets": 1, "rollbacks": 1, "writer_transactions": 1}
+transaction action log (commit actions evidence):
+  # 1 writer_open     {"txn_id": 1, "replacement": false, "manager": "Zone"}
+  # 2 delete_exact    {"txn_id": 1, "name": "www.example.", "rdtype": "A", "rdata_count": 1}
+  # 3 replace         {"txn_id": 1, "name": "example.", "rdtype": "SOA", "rdata_count": 1, "serial": 2}
+  # 4 add             {"txn_id": 1, "name": "www.example.", "rdtype": "A", "rdata_count": 1}
+  # 5 add             {"txn_id": 1, "name": "api.example.", "rdtype": "A", "rdata_count": 1}
+  # 6 rollback        {"txn_id": 1, "replacement": false}
+error: {"type": "TransferInterrupted", "message": "simulated connection reset before the second incremental segment", "transport": true}
+receipt digest: ff5e9108296451b994ab705d93bd7e43dfbfcfb6d531b3a6dc2a25b354aad72b
+receipt verifies: True
+
+Scenario B — next transfer completes both segments on the same zone
+===================================================================
+outcome=committed answer=ixfr seen=[3, 1, 2, 2, 3, 3] published=3 committed=True updated=True ixfr_applied=True txn_terminal=commit
+request: IXFR base_serial=1 origin=example. class=IN
+seen serials (message order): [3, 1, 2, 2, 3, 3]
+observed IXFR sequence: structure=ixfr_diff complete=True segments=[{'base_serial': 1, 'target_serial': 2}, {'base_serial': 2, 'target_serial': 3}]
+published serial (fresh zone re-read): 3 fingerprint=d6ed3bcd018c5cc7...
+zone re-read: rrset_count=7 record_count=7
+change counts: {"add_rdatasets": 4, "commits": 1, "delete_exact_rdatasets": 2, "rdata_records_touched": 9, "replace_rdatasets": 3, "rollbacks": 0, "writer_transactions": 1}
+transaction action log (commit actions evidence):
+  # 1 writer_open     {"txn_id": 1, "replacement": false, "manager": "Zone"}
+  # 2 delete_exact    {"txn_id": 1, "name": "www.example.", "rdtype": "A", "rdata_count": 1}
+  # 3 replace         {"txn_id": 1, "name": "example.", "rdtype": "SOA", "rdata_count": 1, "serial": 2}
+  # 4 add             {"txn_id": 1, "name": "www.example.", "rdtype": "A", "rdata_count": 1}
+  # 5 add             {"txn_id": 1, "name": "api.example.", "rdtype": "A", "rdata_count": 1}
+  # 6 delete_exact    {"txn_id": 1, "name": "db.example.", "rdtype": "A", "rdata_count": 1}
+  # 7 replace         {"txn_id": 1, "name": "example.", "rdtype": "SOA", "rdata_count": 1, "serial": 3}
+  # 8 add             {"txn_id": 1, "name": "db.example.", "rdtype": "A", "rdata_count": 1}
+  # 9 add             {"txn_id": 1, "name": "web2.example.", "rdtype": "A", "rdata_count": 1}
+  #10 replace         {"txn_id": 1, "name": "example.", "rdtype": "SOA", "rdata_count": 1, "serial": 3}
+  #11 commit          {"txn_id": 1, "replacement": false}
+receipt digest: 3e88525100c797690c390c1fb2ea3c896a58da1ebab77efa5f55a490948fb650
+receipt verifies: True
+
+Scenario C — IXFR already at the current serial (nothing updated)
+=================================================================
+outcome=no_change answer=ixfr seen=[3] published=3 committed=False updated=False ixfr_applied=False txn_terminal=rollback
+request: IXFR base_serial=3 origin=example. class=IN
+seen serials (message order): [3]
+observed IXFR sequence: structure=up_to_date complete=True segments=[]
+published serial (fresh zone re-read): 3 fingerprint=d6ed3bcd018c5cc7...
+zone re-read: rrset_count=7 record_count=7
+change counts: {"add_rdatasets": 0, "commits": 0, "delete_exact_rdatasets": 0, "rdata_records_touched": 0, "replace_rdatasets": 0, "rollbacks": 1, "writer_transactions": 1}
+transaction action log (commit actions evidence):
+  # 1 writer_open     {"txn_id": 1, "replacement": false, "manager": "Zone"}
+  # 2 rollback        {"txn_id": 1, "replacement": false}
+receipt digest: f2fe9e5335d907145f286c1a920423b79d12fda019364b63313dea56e428c9cd
+receipt verifies: True
+
+Scenario D — IXFR request answered with a full AXFR-style zone
+==============================================================
+outcome=committed answer=axfr_fallback seen=[5, 5] published=5 committed=True updated=True ixfr_applied=False txn_terminal=commit
+request: IXFR base_serial=1 origin=example. class=IN
+seen serials (message order): [5, 5]
+observed IXFR sequence: structure=full_answer complete=True segments=[]
+published serial (fresh zone re-read): 5 fingerprint=8215c2cdd1a80f05...
+zone re-read: rrset_count=7 record_count=7
+change counts: {"add_rdatasets": 6, "commits": 1, "delete_exact_rdatasets": 0, "rdata_records_touched": 7, "replace_rdatasets": 1, "rollbacks": 1, "writer_transactions": 2}
+transaction action log (commit actions evidence):
+  # 1 writer_open     {"txn_id": 1, "replacement": false, "manager": "Zone"}
+  # 2 rollback        {"txn_id": 1, "replacement": false}
+  # 3 writer_open     {"txn_id": 2, "replacement": true, "manager": "Zone"}
+  # 4 add             {"txn_id": 2, "name": "example.", "rdtype": "NS", "rdata_count": 1}
+  # 5 add             {"txn_id": 2, "name": "ns1.example.", "rdtype": "A", "rdata_count": 1}
+  # 6 add             {"txn_id": 2, "name": "www.example.", "rdtype": "A", "rdata_count": 1}
+  # 7 add             {"txn_id": 2, "name": "api.example.", "rdtype": "A", "rdata_count": 1}
+  # 8 add             {"txn_id": 2, "name": "db.example.", "rdtype": "A", "rdata_count": 1}
+  # 9 add             {"txn_id": 2, "name": "web2.example.", "rdtype": "A", "rdata_count": 1}
+  #10 replace         {"txn_id": 2, "name": "example.", "rdtype": "SOA", "rdata_count": 1, "serial": 5}
+  #11 commit          {"txn_id": 2, "replacement": true}
+receipt digest: 9c5f38c9c1963d1ee89cc731620aff18f19ed0fd5e765213e5cae59683af9bac
+receipt verifies: True
+
+Saved credential bundle: /Users/apple/Documents/用户反馈项目/run-control/launch-20261203-0000/jobs/57093/workspace/artifacts/zone_mirror_receipts.json
+Saved evidence report:  /Users/apple/Documents/用户反馈项目/run-control/launch-20261203-0000/jobs/57093/workspace/artifacts/zone_mirror_report.txt
+ALL_SCENARIO_CHECKS_PASSED

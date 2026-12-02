@@ -1,0 +1,20 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.12.11, pytest-8.4.2, pluggy-1.7.0 -- /Users/apple/Documents/用户反馈项目/run-control/launch-20261203-0000/jobs/57093/workspace/.venv/bin/python
+cachedir: .pytest_cache
+rootdir: /Users/apple/Documents/用户反馈项目/run-control/launch-20261203-0000/jobs/57093/workspace
+configfile: pyproject.toml
+collecting ... collected 11 items
+
+tests/test_zone_mirror.py::test_parse_two_segment_ixfr_sequence PASSED   [  9%]
+tests/test_zone_mirror.py::test_parse_interrupted_sequence_is_partial_but_keeps_seen_pair PASSED [ 18%]
+tests/test_zone_mirror.py::test_parse_full_answer_and_up_to_date_and_three_segments PASSED [ 27%]
+tests/test_zone_mirror.py::test_interrupted_two_segment_transfer_does_not_publish_seen_serial PASSED [ 36%]
+tests/test_zone_mirror.py::test_next_transfer_completes_two_segments_on_same_zone PASSED [ 45%]
+tests/test_zone_mirror.py::test_noop_ixfr_when_zone_already_at_requested_serial PASSED [ 54%]
+tests/test_zone_mirror.py::test_ixfr_request_answered_by_full_axfr_is_fallback_not_increment PASSED [ 63%]
+tests/test_zone_mirror.py::test_plain_axfr_receipt_and_raw_inbound_remain_usable PASSED [ 72%]
+tests/test_zone_mirror.py::test_uncommitted_transaction_changes_are_invisible_to_readers PASSED [ 81%]
+tests/test_zone_mirror.py::test_interrupt_and_retry_work_with_versioned_zone PASSED [ 90%]
+tests/test_zone_mirror.py::test_example_demo_script_runs_and_writes_reviewable_evidence PASSED [100%]
+
+============================== 11 passed in 0.19s ==============================

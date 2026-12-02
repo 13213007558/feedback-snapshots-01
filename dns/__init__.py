@@ -68,6 +68,7 @@ __all__ = [
     "xfr",
     "zone",
     "zonefile",
+    "zonemirror",
     "zonetypes",
 ]
 
