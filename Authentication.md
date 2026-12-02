@@ -511,6 +511,77 @@ service = ExampleServiceV1.new_instance(service_name='example_service')
 ```
 
 
+## Managed Identity Refresh Diagnostics and Attribution
+The `ContainerAuthenticator` and `VPCInstanceAuthenticator` cache the IAM access
+token and refresh it from the local identity plane (the injected compute-resource
+token file for Container, or the VPC Instance Metadata Service for VPC). When several
+requests authenticate while a refresh is in flight, the diagnostic-aware entry
+point `authenticate_with_diagnostics(req)` coordinates a single-flight refresh
+epoch and returns a `RefreshDiagnostic` that attributes the outcome of that
+call. The original `authenticate(req)` method is unchanged and keeps its legacy
+refresh pacing.
+
+The attribution distinguishes the caller-visible results:
+
+- `RefreshOutcome.CACHED` (`'cached'`): the request used a cached credential
+  generation that was still valid. If the leader's proactive refresh failed while
+  the old token was still inside its validity window, the request still succeeds
+  with the old generation and the failed refresh is carried on the same record
+  (`epoch_outcome='failed'` plus `phase`/`error_category`).
+- `RefreshOutcome.REFRESH_FAILED` (`'refresh_failed'`): the caller owned a refresh
+  that entered a phase and failed with no usable credential left. A
+  `TokenRefreshError` (an `ApiException` subclass) is raised and its
+  `.diagnostic` carries the attribution.
+- `RefreshOutcome.NOT_ATTEMPTED` (`'not_attempted'`): the caller was coalesced
+  onto another caller's refresh epoch and never entered the token exchange. The
+  record reports the epoch result and the credential generation actually attached
+  to the request; if the epoch failed after the cached credential expired, a
+  `TokenRefreshError` with this attribution is raised.
+- `RefreshOutcome.REFRESHED` (`'refreshed'`): the refresh succeeded and the
+  request adopted the new credential generation.
+
+Each record carries `generation` (the monotonic credential generation actually
+used by the request), `epoch_id`, `role` (`leader`/`waiter`/`cache`),
+`entered_exchange`, `phase` (`RefreshPhase.METADATA` for obtaining the local
+identity material or `RefreshPhase.EXCHANGE` for the IAM token exchange),
+`error_category`, stable `error_code`, optional `status_code` and a short
+SDK-generated `error_message`. Records never contain tokens, compute-resource or
+instance-identity tokens, client secrets or `Authorization` headers; free text is
+redacted through the SDK logging filter and JWT/bearer shapes are masked.
+
+```python
+from ibm_cloud_sdk_core.authenticators import VPCInstanceAuthenticator
+from ibm_cloud_sdk_core import RefreshOutcome, TokenRefreshError
+
+authenticator = VPCInstanceAuthenticator(iam_profile_name='my-profile', url='http://169.254.169.254')
+
+request = {'headers': {}}
+try:
+    diagnostic = authenticator.authenticate_with_diagnostics(request)
+except TokenRefreshError as error:
+    diagnostic = error.diagnostic
+    # diagnostic.phase is 'metadata' (local identity unavailable) or
+    # 'exchange' (identity obtained but IAM exchange rejected/failed).
+    raise
+
+if diagnostic.outcome == RefreshOutcome.CACHED:
+    # request['headers']['Authorization'] carries generation diagnostic.generation.
+    ...
+elif diagnostic.outcome == RefreshOutcome.NOT_ATTEMPTED:
+    # This call reused the single-flight refresh owned by another thread.
+    ...
+```
+
+The token manager also keeps a bounded, thread-safe stream of secret-free epoch
+lifecycle events at `authenticator.refresh_diagnostics` (the same records are
+available from `authenticator.token_manager.refresh_events`) and accepts a
+listener via `authenticator.add_refresh_diagnostic_listener(callback)`. A failed
+metadata phase never triggers the token exchange, and concurrent callers share
+one exchange per refresh epoch; after the local identity plane recovers, the next
+call acquires the next credential generation and subsequent calls are served
+from the cache without additional exchanges.
+
+
 ## Cloud Pak for Data
 The `CloudPakForDataAuthenticator` will accept a user-supplied username value, along with either a
 password or apikey, and will perform the necessary interactions with the Cloud Pak for Data token

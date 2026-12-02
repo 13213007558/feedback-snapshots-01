@@ -18,6 +18,7 @@ import json
 from typing import Optional
 
 from ibm_cloud_sdk_core.logger import get_logger
+from ..refresh_diagnostics import RefreshPhase
 from ..private_helpers import _build_user_agent
 from .jwt_token_manager import JWTTokenManager
 
@@ -109,8 +110,10 @@ class VPCInstanceTokenManager(JWTTokenManager):
             A dictionary containing the bearer token to be subsequently used service requests.
         """
 
-        # Retrieve the Instance Identity Token first.
-        instance_identity_token = self.retrieve_instance_identity_token()
+        # Phase 1 (metadata): retrieve the local instance identity token from
+        # the VPC Instance Metadata Service. A failure here is a metadata-phase
+        # failure; the IAM exchange below must not be attempted in that case.
+        instance_identity_token = self._run_refresh_phase(RefreshPhase.METADATA, self.retrieve_instance_identity_token)
 
         if self.service_version == self.METADATA_SERVICE_VERSION_V2:
             url = self.url + self.VPC_AUTH_OPERATION_PATCH_CREATE_IAM_TOKEN_V2
@@ -134,13 +137,20 @@ class VPCInstanceTokenManager(JWTTokenManager):
         }
 
         logger.debug('Invoking VPC \'create_iam_token\' operation: %s', url)
-        response = self._request(
-            method='POST',
-            url=url,
-            headers=headers,
-            params={'version': self.service_version},
-            data=json.dumps(request_payload) if request_payload else None,
-        )
+
+        # Phase 2 (exchange): trade the local instance identity token for an IAM
+        # access token. The local identity may already have been obtained while
+        # this step fails; the diagnostic keeps this phase distinct.
+        def _create_iam_token():
+            return self._request(
+                method='POST',
+                url=url,
+                headers=headers,
+                params={'version': self.service_version},
+                data=json.dumps(request_payload) if request_payload else None,
+            )
+
+        response = self._run_refresh_phase(RefreshPhase.EXCHANGE, _create_iam_token)
         logger.debug('Returned from VPC \'create_iam_token\' operation.')
 
         return response

@@ -19,6 +19,7 @@ from typing import Dict
 from requests import Request
 
 from ibm_cloud_sdk_core.logger import get_logger
+from ..refresh_diagnostics import RefreshDiagnostic
 from .authenticator import Authenticator
 
 logger = get_logger()
@@ -64,6 +65,46 @@ class IAMRequestBasedAuthenticator(Authenticator):
         bearer_token = self.token_manager.get_token()
         headers['Authorization'] = 'Bearer {0}'.format(bearer_token)
         logger.debug('Authenticated outbound request (type=%s)', self.authentication_type())
+
+    def authenticate_with_diagnostics(self, req: Request) -> RefreshDiagnostic:
+        """Authenticates the request and returns the unified refresh attribution.
+
+        Behaves like :meth:`authenticate` but uses the token manager's
+        single-flight diagnostic path and returns a
+        :class:`~ibm_cloud_sdk_core.refresh_diagnostics.RefreshDiagnostic`
+        describing which credential generation the request used and whether the
+        call served a cached token, owned a failing refresh phase, or was
+        coalesced onto another caller's exchange.  When a refresh fails with
+        no usable cached credential, a
+        :class:`~ibm_cloud_sdk_core.refresh_diagnostics.TokenRefreshError` is
+        raised carrying the same diagnostic.
+
+        Args:
+            req: The request to add IAM authentication information to. Must
+                contain a key to a dictionary called headers.
+
+        Returns:
+            RefreshDiagnostic: the secret-free attribution for this call.
+        """
+        headers = req.get('headers')
+        acquisition = self.token_manager.get_token_with_diagnostics()
+        headers['Authorization'] = 'Bearer {0}'.format(acquisition.token)
+        logger.debug(
+            'Authenticated outbound request (type=%s, outcome=%s, generation=%d)',
+            self.authentication_type(),
+            acquisition.diagnostic.outcome,
+            acquisition.diagnostic.generation,
+        )
+        return acquisition.diagnostic
+
+    @property
+    def refresh_diagnostics(self):
+        """Snapshot of secret-free refresh lifecycle events from the token manager."""
+        return self.token_manager.refresh_events
+
+    def add_refresh_diagnostic_listener(self, listener) -> None:
+        """Registers a callback invoked with each refresh lifecycle event."""
+        self.token_manager.add_refresh_diagnostic_listener(listener)
 
     def set_client_id_and_secret(self, client_id: str, client_secret: str) -> None:
         """Set the client_id and client_secret pair the token manager will use for IAM token requests.

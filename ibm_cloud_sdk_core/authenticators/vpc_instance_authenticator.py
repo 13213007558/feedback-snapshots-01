@@ -19,6 +19,7 @@ from typing import Optional
 from requests import Request
 
 from ibm_cloud_sdk_core.logger import get_logger
+from ..refresh_diagnostics import RefreshDiagnostic
 from ..token_managers.vpc_instance_token_manager import VPCInstanceTokenManager
 from .authenticator import Authenticator
 
@@ -129,6 +130,45 @@ class VPCInstanceAuthenticator(Authenticator):
         bearer_token = self.token_manager.get_token()
         headers['Authorization'] = 'Bearer {0}'.format(bearer_token)
         logger.debug('Authenticated outbound request (type=%s)', self.authentication_type())
+
+    def authenticate_with_diagnostics(self, req: Request) -> RefreshDiagnostic:
+        """Authenticates the request and returns the unified refresh attribution.
+
+        Uses the token manager's single-flight diagnostic path and returns a
+        :class:`~ibm_cloud_sdk_core.refresh_diagnostics.RefreshDiagnostic`
+        distinguishing a request served by the still-valid cached generation,
+        a refresh that failed at the metadata or exchange phase, and a caller
+        coalesced onto another caller's exchange (which never entered the
+        exchange itself).  When no usable credential is available, a
+        :class:`~ibm_cloud_sdk_core.refresh_diagnostics.TokenRefreshError` is
+        raised carrying the diagnostic.
+
+        Args:
+            req: The request to add IAM authentication information to. Must
+                contain a key to a dictionary called headers.
+
+        Returns:
+            RefreshDiagnostic: the secret-free attribution for this call.
+        """
+        headers = req.get('headers')
+        acquisition = self.token_manager.get_token_with_diagnostics()
+        headers['Authorization'] = 'Bearer {0}'.format(acquisition.token)
+        logger.debug(
+            'Authenticated outbound request (type=%s, outcome=%s, generation=%d)',
+            self.authentication_type(),
+            acquisition.diagnostic.outcome,
+            acquisition.diagnostic.generation,
+        )
+        return acquisition.diagnostic
+
+    @property
+    def refresh_diagnostics(self):
+        """Snapshot of secret-free refresh lifecycle events from the token manager."""
+        return self.token_manager.refresh_events
+
+    def add_refresh_diagnostic_listener(self, listener) -> None:
+        """Registers a callback invoked with each refresh lifecycle event."""
+        self.token_manager.add_refresh_diagnostic_listener(listener)
 
     def set_iam_profile_crn(self, iam_profile_crn: str) -> None:
         """Sets CRN of the IAM profile.

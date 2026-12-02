@@ -17,6 +17,7 @@
 from typing import Dict, Optional
 
 from ibm_cloud_sdk_core.logger import get_logger
+from ..refresh_diagnostics import RefreshPhase
 from .iam_request_based_token_manager import IAMRequestBasedTokenManager
 from ..private_helpers import _build_user_agent
 
@@ -152,15 +153,21 @@ class ContainerTokenManager(IAMRequestBasedTokenManager):
              A dictionary containing the bearer token to be subsequently used service requests.
         """
 
+        # Phase 1 (metadata): read the injected compute-resource token from the
+        # local filesystem. A failure here is attributed to the metadata phase
+        # and must not be reported as an IAM token-exchange failure.
+        cr_token = self._run_refresh_phase(RefreshPhase.METADATA, self.retrieve_cr_token)
+
         # Set the request payload.
-        self.request_payload['cr_token'] = self.retrieve_cr_token()
+        self.request_payload['cr_token'] = cr_token
 
         if self.iam_profile_id:
             self.request_payload['profile_id'] = self.iam_profile_id
         if self.iam_profile_name:
             self.request_payload['profile_name'] = self.iam_profile_name
 
-        return super().request_token()
+        # Phase 2 (exchange): trade the CR token for an IAM access token.
+        return self._run_refresh_phase(RefreshPhase.EXCHANGE, super().request_token)
 
     def set_cr_token_filename(self, cr_token_filename: str) -> None:
         """Set the location of the compute resource token on the local filesystem.
