@@ -31,6 +31,8 @@ module Rack
   #   :block_duration     Duration in seconds that a remote address will be blocked. Defaults to 900 (15 minutes)
   #   :whitelist          Array of remote addresses which bypass Deflect. NOTE: this does not block others
   #   :blacklist          Array of remote addresses immediately considered malicious
+  #   :disposition        Optional callable (or collector responding to <<) that receives one Hash per request
+  #                       describing whether this layer stopped the request before the application ran
   #
   # === Examples:
   #
@@ -54,13 +56,20 @@ module Rack
         :interval => 5,
         :block_duration => 900,
         :whitelist => [],
-        :blacklist => []
+        :blacklist => [],
+        :disposition => nil
       }.merge(options)
     end
 
     def call env
-      return deflect! if deflect? env
+      if deflect? env
+        status, headers, body = deflect!
+        note :short_circuit, env, status, deflect_reason(env)
+        return [status, headers, body]
+      end
+
       status, headers, body = @app.call env
+      note :pass, env, status, pass_reason(env)
       [status, headers, body]
     end
 
@@ -133,6 +142,38 @@ module Rack
 
     def watch_expired?(remote_addr)
       map(remote_addr)[:expires] <= Time.now
+    end
+
+    private
+
+    def deflect_reason env
+      remote_addr = env['REMOTE_ADDR']
+      options[:blacklist].include?(remote_addr) ? :blacklist : :request_threshold
+    end
+
+    def pass_reason env
+      remote_addr = env['REMOTE_ADDR']
+      options[:whitelist].include?(remote_addr) ? :whitelisted : :allowed
+    end
+
+    def note decision, env, status, reason
+      return unless options[:disposition]
+
+      entry = {
+        :layer => :deflect,
+        :decision => decision,
+        :reason => reason,
+        :status => status.to_i,
+        :path => env['PATH_INFO'].to_s,
+        :remote_addr => env['REMOTE_ADDR'],
+        :downstream => decision == :pass ? :called : :skipped
+      }
+
+      if options[:disposition].respond_to?(:call)
+        options[:disposition].call(entry)
+      else
+        options[:disposition] << entry
+      end
     end
 
   end
