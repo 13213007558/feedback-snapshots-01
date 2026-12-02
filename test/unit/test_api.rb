@@ -226,6 +226,47 @@ class UnitTestApi < Loofah::TestCase
       assert_equal html, doc.serialize_root.to_html
     end
 
+    it "exposes export on a fragment and its nodes" do
+      doc = Loofah.html4_fragment("<div>a</div><!-- note --><script>x</script>")
+      note = doc.xpath(".//comment()").first
+      doc.scrub!(:prune)
+
+      assert_equal("<div>a</div>", doc.export)
+      assert_equal("", note.export)
+      assert_equal("", doc.export(note))
+      refute(doc.exportable?(note))
+    end
+
+    it "exposes export on a document" do
+      doc = Loofah.html4_document("<html><body><div>a</div><script>x</script></body></html>")
+      doc.scrub!(:prune)
+
+      assert_includes(doc.export, "<div>a</div>")
+      refute_includes(doc.export, "script")
+      assert(doc.exportable?)
+    end
+
+    it "exposes export on a nodeset" do
+      doc = Loofah.html4_fragment("<div>a</div><!-- note --><script>x</script>")
+      note = doc.xpath(".//comment()").first
+      doc.scrub!(:prune)
+      nodeset = doc.children
+
+      assert_equal("<div>a</div>", nodeset.export)
+      assert_equal("", nodeset.export(note))
+      refute(nodeset.exportable?(note))
+    end
+
+    it "exposes export on XML documents" do
+      doc = Loofah.xml_document("<root><safe>y</safe><bad>x</bad></root>")
+      bad = doc.at_css("bad")
+      doc.scrub!(Loofah::Scrubber.new { |node| node.remove if node.name == "bad" })
+
+      assert_includes(doc.export, "<safe>y</safe>")
+      refute_includes(doc.export, "<bad>")
+      assert_equal("", bad.export)
+    end
+
     it "exposes serialize_root on Loofah::HTML4::Document" do
       doc = Loofah.html4_document(html)
 

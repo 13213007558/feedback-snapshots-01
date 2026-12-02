@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+* Add `export` and `exportable?` to documents, fragments, nodes and node sets, for publishing scrubbed content. A node that was removed during scrubbing can still serialize its original content through Nokogiri, so publishing a retained reference via `to_s` could expose content that the scrubber removed. `export` only publishes nodes that are part of the current tree, whether the output is generated from the whole document or from a previously held node.
+
 ## 2.25.3 / 2026-11-01
 
 ### Security

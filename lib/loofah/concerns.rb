@@ -46,12 +46,73 @@ module Loofah
         end
         self
       end
+
+      #
+      #  Returns the markup that may be published for +node+, which defaults to this object.
+      #
+      #  Cleanup may drop nodes from the tree while the caller still holds a reference to them.
+      #  Serializing such a reference directly can therefore publish content that cleanup removed.
+      #  This method publishes a node only when it is part of this object's current tree.
+      #
+      #    fragment = Loofah.html5_fragment("<div>safe</div><!-- note --><script>bad()</script>")
+      #    note = fragment.xpath(".//comment()").first
+      #    fragment.scrub!(:prune)
+      #
+      #    fragment.export          # => "<div>safe</div>"
+      #    note.export              # => ""
+      #    fragment.export(note)    # => ""
+      #
+      #  Passing +node+ is optional: with no argument, the whole current tree is published.
+      #
+      def export(node = nil)
+        ScrubBehavior.export(self, node)
+      end
+
+      #
+      #  Returns true when +node+ may be published from this object's current tree.
+      #
+      #    fragment.exportable?(note) # => false once cleanup removed it
+      #
+      def exportable?(node = self)
+        ScrubBehavior.exportable?(self, node)
+      end
     end
 
     module NodeSet # :nodoc:
       def scrub!(scrubber)
         each { |node| node.scrub!(scrubber) }
         self
+      end
+
+      def export(node = nil)
+        if node
+          return "" unless member_root
+          return "" unless ScrubBehavior.export_root(node).equal?(member_root)
+
+          ScrubBehavior.export(node, nil)
+        else
+          map(&:export).join
+        end
+      end
+
+      def exportable?(node = nil)
+        if node
+          root = member_root
+          !root.nil? && ScrubBehavior.export_root(node).equal?(root)
+        else
+          any?(&:exportable?)
+        end
+      end
+
+      private
+
+      # The tree that this set's members belong to, ignoring members that have been removed.
+      def member_root
+        each do |member|
+          root = ScrubBehavior.export_root(member)
+          return root if root
+        end
+        nil
       end
     end
 
@@ -63,6 +124,49 @@ module Loofah
         end
 
         scrubber
+      end
+
+      # The node bounding what may be published for +node+: the nearest ancestor (including itself)
+      # that is a document or fragment. Returns nil for a node that is no longer connected to one.
+      def export_root(node) # :nodoc:
+        return nil unless node.is_a?(Nokogiri::XML::Node)
+
+        candidate = node
+        while candidate
+          if candidate.is_a?(Nokogiri::XML::Document) || candidate.is_a?(Nokogiri::XML::DocumentFragment)
+            return candidate
+          end
+
+          candidate = candidate.parent
+        end
+        nil
+      end
+
+      def exportable?(subject, node) # :nodoc:
+        root = export_root(subject)
+        !root.nil? && !node.nil? && export_root(node).equal?(root)
+      end
+
+      def export(subject, node) # :nodoc:
+        root = export_root(subject)
+        return "" if root.nil?
+
+        if node
+          return "" unless export_root(node).equal?(root)
+          return "" if node.is_a?(Nokogiri::XML::Document)
+
+          serialize_export_node(node)
+        else
+          serialize_export_node(subject)
+        end
+      end
+
+      def serialize_export_node(node) # :nodoc:
+        if node.is_a?(Nokogiri::XML::DocumentFragment)
+          node.children.map { |child| serialize_export_node(child) }.join
+        else
+          node.to_s
+        end
       end
     end
   end

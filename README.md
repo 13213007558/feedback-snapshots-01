@@ -243,6 +243,30 @@ doc.scrub!(:double_breakpoint) # where `<br><br>` appears in a `p` tag, close th
 See `Loofah::Scrubbers` for more details and example usage.
 
 
+### Publishing Scrubbed Content
+
+Cleanup may remove nodes while your application still holds references to them. A node that was
+removed during scrubbing still serializes its original content through Nokogiri, so calling
+`to_s` on such a reference can publish content that the scrubber removed.
+
+Use `export` instead of `to_s` when handing content to a publishing step. It only publishes
+nodes that are part of the current tree:
+
+``` ruby
+fragment = Loofah.html5_fragment("<div>safe</div><!-- note --><script>bad()</script>")
+note = fragment.xpath(".//comment()").first
+fragment.scrub!(:prune)
+
+fragment.export        # => "<div>safe</div>"
+note.export            # => ""  (the comment was removed by :prune)
+fragment.export(note)  # => ""  (same check, from the fragment's tree)
+fragment.exportable?(note) # => false
+```
+
+`export` is available on documents, fragments, nodes and node sets. With no argument it publishes
+the whole current tree; with a node argument it publishes that node only if the node still
+belongs to the same tree.
+
 ### Chaining Scrubbers
 
 You can chain scrubbers:

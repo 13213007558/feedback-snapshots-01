@@ -81,6 +81,116 @@ class IntegrationTestScrubbers < Loofah::TestCase
     ["leaves line breaks outside a paragraph alone", "<div>a<br><br>b</div>", "<div>a<br><br>b</div>"],
   ]
 
+  context "exporting scrubbed nodes" do
+    let(:content) { "ordinary" }
+    let(:comment_html) { "<!-- #{content} -->" }
+    let(:safe_html) { "<div>#{content}</div>#{comment_html}<p>end</p>" }
+    let(:unsafe_html) { "<div>#{content}</div><script>alert(1)</script>#{comment_html}<p>end</p>" }
+
+    # A node that is still in the tree may be exported, either from the whole tree or from the
+    # node itself.
+    context "with an allowed node that stays in the tree" do
+      let(:fragment) { Loofah.html5_fragment(safe_html) }
+      let(:div) { fragment.at_css("div") }
+
+      before { fragment.scrub!(:prune) }
+
+      it "exports it from the whole tree" do
+        assert_equal("<div>#{content}</div><p>end</p>", fragment.export)
+      end
+
+      it "exports it directly" do
+        assert_equal("<div>#{content}</div>", fragment.export(div))
+        assert_equal("<div>#{content}</div>", div.export)
+      end
+
+      it "reports it as publishable" do
+        assert(fragment.exportable?(div))
+        assert(fragment.exportable?)
+      end
+    end
+
+    # The test first captures an ordinary comment node, then runs the actual cleanup. Cleanup
+    # removes the comment from the fragment, but the captured reference still lets a caller
+    # reach it.
+    context "with an ordinary comment node held across scrub!" do
+      let(:fragment) { Loofah.html5_fragment(unsafe_html) }
+      let(:comment) do
+        fragment.xpath(".//comment()").first.tap do |node|
+          assert_equal(content, node.content.strip, "the held node should be an ordinary comment")
+        end
+      end
+
+      before do
+        comment
+        fragment = self.fragment
+        fragment.scrub!(:prune)
+        assert_equal("", fragment.xpath(".//script").to_s, "the document tree should be scrubbed")
+        assert_equal("<div>#{content}</div><p>end</p>", fragment.to_s, "cleanup should have removed the comment")
+        assert_nil(comment.parent, "the held comment should no longer be in the scrubbed tree")
+      end
+
+      it "exports only the allowed content from the whole tree" do
+        assert_equal("<div>#{content}</div><p>end</p>", fragment.export)
+      end
+
+      it "exports only the allowed content from the previously held node" do
+        assert_equal("", comment.export)
+        assert_equal("", fragment.export(comment))
+      end
+
+      it "reports the previously held node as not publishable" do
+        refute(fragment.exportable?(comment))
+        refute(comment.exportable?)
+      end
+
+      it "leaves the editable tree unchanged across exports" do
+        before = fragment.to_s
+        fragment.export
+        comment.export
+        fragment.export(comment)
+
+        assert_equal(before, fragment.to_s)
+      end
+
+      # The detached node still serializes its raw content through Nokogiri; this is why the
+      # publishing path above must not delegate to it.
+      it "still shows the raw comment if serialized directly" do
+        assert_equal("<!-- #{content} -->", comment.to_s)
+      end
+    end
+
+    context "with an element removed by cleanup" do
+      it "does not export it, even though its own tag is allowed" do
+        fragment = Loofah.html5_fragment("<div><discard><span>#{content}</span></discard></div>")
+        span = fragment.at_css("span")
+        fragment.scrub!(:prune)
+
+        assert_equal("", fragment.export(span))
+        assert_equal("", span.export)
+        assert_equal("<div></div>", fragment.export)
+      end
+    end
+
+    context "with a node from a different document" do
+      it "does not export it" do
+        fragment = Loofah.html5_fragment(safe_html)
+        foreign = Loofah.html5_fragment(safe_html).at_css("div")
+        fragment.scrub!(:prune)
+
+        assert_equal("", fragment.export(foreign))
+        refute(fragment.exportable?(foreign))
+      end
+    end
+
+    it "exports allowed content from a document" do
+      document = Loofah.html5_document(unsafe_html)
+      document.scrub!(:prune)
+
+      assert_equal("<html><head></head><body><div>#{content}</div><p>end</p></body></html>", document.export)
+    end
+  end
+
   context "scrubbing shortcuts" do
     context "#scrub_document" do
       it "is a shortcut for parse-and-scrub" do
