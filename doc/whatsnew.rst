@@ -6,6 +6,16 @@ What's New in dnspython
 2.10.0 (in development)
 -----------------------
 
+* The resolver can now optionally record what happened to each
+  search-list candidate.  ``resolve(..., trace=True)``, in both the
+  synchronous and asynchronous resolvers, returns a
+  ``dns.resolver.ResolutionResult`` whose ordered ``trace`` of
+  ``dns.resolver.CandidateResult`` entries distinguishes a negative-cache
+  skip from an actual query, a no-answer response, an alias-terminated
+  answer, and candidates left untried.  Without ``trace=True`` the return
+  value and exceptions are unchanged, and ``raise_for_status()`` recovers
+  them from a traced result.
+
 * Add private and public key serialization to and from JWK files and BIND
   private key files via the ``Key`` class methods.
 

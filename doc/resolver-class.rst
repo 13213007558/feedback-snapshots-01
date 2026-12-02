@@ -144,3 +144,33 @@ The dns.resolver.Resolver and dns.resolver.Answer Classes
       A :py:class:`dns.name.Name`, the canonical name of the query name,
       i.e. the owner name of the answer RRset after any CNAME and DNAME
       chaining.
+
+Candidate Resolution Tracing
+----------------------------
+
+When a relative name is resolved with the search list enabled, the
+resolver turns it into several *candidates* and tries them in order.  A
+candidate may be skipped because a negative cache entry says the name
+does not exist, may be queried and found not to exist, may exist but lack
+the requested type, or may produce the answer, possibly through a CNAME
+or DNAME chain.
+
+By default :py:meth:`dns.resolver.Resolver.resolve` returns the first
+answer and raises the usual exceptions when there is none.  Passing
+``trace=True`` instead returns a
+:py:class:`dns.resolver.ResolutionResult`, which keeps the ordinary
+answer or exception in ``answer`` and ``exception`` and adds an ordered
+``trace`` of :py:class:`dns.resolver.CandidateResult` entries.  The
+established return values and exception behavior are unchanged when
+``trace`` is not used, and ``ResolutionResult.raise_for_status()``
+reproduces them for a traced call.  The same ``trace`` keyword is
+available on :py:meth:`dns.asyncresolver.Resolver.resolve`.
+
+.. autoclass:: dns.resolver.ResolutionResult
+   :members:
+
+.. autoclass:: dns.resolver.CandidateResult
+   :members:
+
+.. autoclass:: dns.resolver.CandidateReason
+   :members:

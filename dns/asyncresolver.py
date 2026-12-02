@@ -56,12 +56,18 @@ class Resolver(dns.resolver.BaseResolver):
         lifetime: float | None = None,
         search: bool | None = None,
         backend: dns.asyncbackend.Backend | None = None,
-    ) -> dns.resolver.Answer:
+        trace: bool = False,
+    ) -> dns.resolver.Answer | dns.resolver.ResolutionResult:
         """Query nameservers asynchronously to find the answer to the question.
 
         :param backend: The async backend. If ``None`` (the default), dnspython
             will use the default backend.
         :type backend: :py:class:`dns.asyncbackend.Backend` or ``None``
+        :param trace: If ``True``, return a
+            :py:class:`dns.resolver.ResolutionResult` instead of raising the
+            ordinary resolution exceptions.  See
+            :py:meth:`dns.resolver.Resolver.resolve` for details.
+        :type trace: bool
 
         See :py:func:`dns.resolver.Resolver.resolve()` for the
         documentation of the other parameters, exceptions, and return
@@ -69,10 +75,30 @@ class Resolver(dns.resolver.BaseResolver):
         """
 
         resolution = dns.resolver._Resolution(
-            self, qname, rdtype, rdclass, tcp, raise_on_no_answer, search
+            self, qname, rdtype, rdclass, tcp, raise_on_no_answer, search, trace
         )
         if not backend:
             backend = dns.asyncbackend.get_default_backend()
+        try:
+            answer = await self._resolve(
+                resolution, source, source_port, lifetime, backend
+            )
+        except Exception as ex:
+            if trace:
+                return resolution.result(exception=ex)
+            raise
+        if trace:
+            return resolution.result(answer=answer)
+        return answer
+
+    async def _resolve(
+        self,
+        resolution: dns.resolver._Resolution,
+        source: str | None,
+        source_port: int,
+        lifetime: float | None,
+        backend: dns.asyncbackend.Backend,
+    ) -> dns.resolver.Answer:
         start = time.time()
         while True:
             request, answer = resolution.next_request()
@@ -92,6 +118,7 @@ class Resolver(dns.resolver.BaseResolver):
                 request.set_random_id()
                 timeout = self._compute_timeout(start, lifetime, resolution.errors)
                 try:
+                    resolution.mark_queried()
                     response = await nameserver.async_query(
                         request,
                         timeout=timeout,
@@ -295,7 +322,8 @@ async def resolve(
     lifetime: float | None = None,
     search: bool | None = None,
     backend: dns.asyncbackend.Backend | None = None,
-) -> dns.resolver.Answer:
+    trace: bool = False,
+) -> dns.resolver.Answer | dns.resolver.ResolutionResult:
     """Query nameservers asynchronously to find the answer to the question.
 
     This is a convenience function that uses the default resolver
@@ -316,6 +344,7 @@ async def resolve(
         lifetime,
         search,
         backend,
+        trace,
     )
 
 
@@ -482,10 +511,11 @@ async def resolve_at(
     lifetime: float | None = None,
     search: bool | None = None,
     backend: dns.asyncbackend.Backend | None = None,
+    trace: bool = False,
     port: int = 53,
     family: int = socket.AF_UNSPEC,
     resolver: Resolver | None = None,
-) -> dns.resolver.Answer:
+) -> dns.resolver.Answer | dns.resolver.ResolutionResult:
     """Query nameservers to find the answer to the question.
 
     This is a convenience function that calls ``dns.asyncresolver.make_resolver_at()``
@@ -511,4 +541,5 @@ async def resolve_at(
         lifetime,
         search,
         backend,
+        trace,
     )
