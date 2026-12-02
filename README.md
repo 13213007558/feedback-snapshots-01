@@ -55,6 +55,27 @@ You can also run these examples with the following:
 venv $> uv run -m examples.registration
 ```
 
+### Committing a registration
+
+`verify_registration_response()` only proves that the authenticator produced valid material.
+A credential becomes usable after three distinct states, exposed by
+**webauthn/registration/commit_registration.py**:
+
+1. `begin_registration()` issues and stores a challenge with its RP/origin/policy.
+2. `verify_registration()` verifies the response and moves the challenge to
+   `verified_pending_commit`. No credential is stored yet.
+3. `commit_registration()` atomically stores the credential and moves the challenge to
+   `committed`. Repeating the same response returns `already_committed` without adding a row.
+
+`submit_registration()` performs steps 2 and 3; it is safe to retry. `storage_unavailable`
+means the durable write did not happen. `commit_unconfirmed` means it may have happened but
+the acknowledgement was lost, so retry and reconcile against the store. Only credentials
+whose challenge reached `committed` pass `authenticate_registered_credential()`.
+
+`InMemoryRegistrationStore` is a reference implementation of the `RegistrationStore`
+protocol. A production store must make `commit_verified()` atomic and enforce a unique
+constraint on `credential_id`.
+
 ### Authentication
 
 See **examples/authentication.py** for practical examples of using `generate_authentication_options()` and `verify_authentication_response()`.
