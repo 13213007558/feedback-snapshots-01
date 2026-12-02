@@ -42,6 +42,24 @@ class ExtraData(UnpackValueError):
         return "unpack(b) received extra data."
 
 
+class MapKeyError(UnpackValueError, UnpackException):
+    """A map key was rejected by an optional map key policy.
+
+    ``key`` is the raw key that was rejected, ``canonical`` is the canonical
+    field name it resolved to, ``previous`` is the earlier raw key that
+    already occupied that canonical field in the same map, and ``position``
+    is the absolute byte offset at which the rejected key starts.
+    """
+
+    def __init__(self, message, *, key=None, canonical=None, previous=None, position=None):
+        super().__init__(message)
+        self.key = key
+        self.canonical = canonical
+        self.previous = previous
+        self.position = position
+
+
+
 # Deprecated.  Use Exception instead to catch all exception during packing.
 PackException = Exception
 PackValueError = ValueError

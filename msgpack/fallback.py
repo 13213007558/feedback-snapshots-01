@@ -48,7 +48,14 @@ else:
         pass
 
 
-from .exceptions import BufferFull, ExtraData, FormatError, OutOfData, StackError
+from .exceptions import (
+    BufferFull,
+    ExtraData,
+    FormatError,
+    MapKeyError,
+    OutOfData,
+    StackError,
+)
 from .ext import ExtType, Timestamp
 
 EX_SKIP = 0
@@ -64,6 +71,53 @@ TYPE_BIN = 4
 TYPE_EXT = 5
 
 DEFAULT_RECURSE_LIMIT = 1024
+
+
+def _default_map_key_canonical(key):
+    """Canonical form used when a map key policy does not supply its own.
+
+    Text and binary spellings of the same name resolve to the same canonical
+    field.  Binary keys are canonicalized to their UTF-8 text spelling so that
+    ``b"role"`` and ``"role"`` cannot both occupy the same field.  Other key
+    types are rejected by the policy instead of being used as field names.
+    """
+    if type(key) is str:
+        return key
+    if type(key) is bytes:
+        # UTF-8 is the same spelling the unpacker uses for text keys by
+        # default.  A binary key that uses a different encoding is rejected
+        # rather than merged with an unrelated text field.
+        return key.decode("utf-8")
+    raise MapKeyError("%s is not allowed for map key" % str(type(key)))
+
+
+def _compile_map_key_policy(map_key_policy):
+    """Return ``(allowed_predicate_or_None, canonical_callable)``."""
+    if map_key_policy is None:
+        return None, _default_map_key_canonical
+
+    allowed = None
+    canonical = None
+    if isinstance(map_key_policy, tuple) and len(map_key_policy) == 2:
+        allowed, canonical = map_key_policy
+    elif isinstance(map_key_policy, dict):
+        allowed = map_key_policy
+    else:
+        allowed = getattr(map_key_policy, "allowed_keys", None)
+        canonical = getattr(map_key_policy, "canonical", None)
+        if allowed is None and canonical is None and callable(map_key_policy):
+            allowed = map_key_policy
+
+    if isinstance(allowed, dict):
+        allowed_keys = allowed
+        allowed = lambda name: name in allowed_keys
+    elif allowed is not None and not callable(allowed):
+        raise TypeError("map_key_policy.allowed_keys must be callable or a mapping")
+    if canonical is None:
+        canonical = _default_map_key_canonical
+    elif not callable(canonical):
+        raise TypeError("map_key_policy.canonical must be callable")
+    return allowed, canonical
 
 
 def _check_type_strict(obj, t, type=type, tuple=tuple):
@@ -169,6 +223,21 @@ class Unpacker:
     :param bool strict_map_key:
         If true (default), only str or bytes are accepted for map (dict) keys.
 
+    :param map_key_policy:
+        An optional per-map key policy for control maps.  Pass a mapping of
+        allowed canonical field names, a callable receiving the raw key, an
+        object with ``allowed_keys`` and/or ``canonical`` attributes, or a
+        ``(allowed_keys, canonical)`` tuple.  The same policy is applied to
+        control maps read whole, read item by item after
+        :meth:`read_map_header`, and to unseen keys discarded by
+        :meth:`skip`.  Nested maps in a value get their own canonical-name
+        scope: equal field names in sibling sub-maps are allowed, while two
+        raw keys in the same map may not resolve to one canonical field.
+        The default canonical form is the UTF-8 text spelling, so ``b"role"``
+        and ``"role"`` collide.  A rejected key raises :class:`MapKeyError`;
+        its ``position`` is the stream offset where the key starts.  Raw key
+        types and ordered pairs are otherwise returned unchanged.
+
     :param object_hook:
         When specified, it should be callable.
         Unpacker calls it with a dict argument after unpacking msgpack map.
@@ -254,6 +323,7 @@ class Unpacker:
         max_array_len=-1,
         max_map_len=-1,
         max_ext_len=-1,
+        map_key_policy=None,
     ):
         if unicode_errors is None:
             unicode_errors = "strict"
@@ -314,6 +384,17 @@ class Unpacker:
         self._max_map_len = max_map_len
         self._max_ext_len = max_ext_len
         self._stream_offset = 0
+        (
+            self._map_key_allowed,
+            self._map_key_canonical,
+        ) = _compile_map_key_policy(map_key_policy)
+
+        # Per-map policy bookkeeping.  A frame is pushed when a map enters
+        # policy scope and popped when that map completes.  Frames survive a
+        # chunked OutOfData retry after read_map_header(), so a key read in an
+        # earlier chunk is not counted twice.
+        self._map_policies = []
+        self._map_policy_message_start = 0
 
         if list_hook is not None and not callable(list_hook):
             raise TypeError("`list_hook` is not callable")
@@ -500,6 +581,10 @@ class Unpacker:
         return typ, n, obj
 
     def _unpack(self, execute=EX_CONSTRUCT):
+        if (
+            execute == EX_CONSTRUCT or execute == EX_SKIP
+        ) and not self._map_policies:
+            self._map_policy_message_start = self._stream_offset + self._buff_i
         typ, n, obj = self._read_header()
 
         if execute == EX_READ_ARRAY_HEADER:
@@ -512,6 +597,18 @@ class Unpacker:
             if typ != TYPE_MAP:
                 self._buff_i = self._buf_checkpoint
                 raise ValueError("Expected map")
+            if self._map_key_allowed is not None:
+                # Start a persistent frame for a map the caller will read
+                # item by item.  Chunking between items keeps this frame, so
+                # fields already seen are never counted twice.  A header read
+                # during an active map is a nested control scope for that map.
+                frame = self._map_policy_new_frame(
+                    "header",
+                    map_start=self._map_policy_message_start,
+                    pairs_left=n,
+                )
+                frame["control"] = not self._map_policies
+                self._map_policies.append(frame)
             return n
         # TODO should we eliminate the recursion?
         if typ == TYPE_ARRAY:
@@ -528,13 +625,24 @@ class Unpacker:
             # TODO is the interaction between `list_hook` and `use_list` ok?
             return ret if self._use_list else tuple(ret)
         if typ == TYPE_MAP:
+            # The frame itself decides whether this map is a caller control
+            # map.  Nested maps get a separate canonical-name scope and only
+            # enforce the no-duplicate rule.
+            policy = self._map_key_allowed is not None
             if execute == EX_SKIP:
+                if policy:
+                    return self._skip_map_with_policy(n)
                 for i in range(n):
                     # TODO check whether we need to call hooks
                     self._unpack(EX_SKIP)
                     self._unpack(EX_SKIP)
                 return
-            if self._object_pairs_hook is not None:
+            if policy:
+                if self._object_pairs_hook is not None:
+                    ret = self._unpack_map_pairs_with_policy(n)
+                else:
+                    ret = self._unpack_map_with_policy(n)
+            elif self._object_pairs_hook is not None:
                 # Pass a list, as the C extension does, so the whole map is
                 # consumed even if the hook does not iterate it.
                 pairs = []
@@ -582,12 +690,278 @@ class Unpacker:
         assert typ == TYPE_IMMEDIATE
         return obj
 
+    def _map_policy_new_frame(self, kind, map_start=None, pairs_left=None):
+        return {
+            "kind": kind,
+            "map_start": map_start,
+            "pairs_left": pairs_left,
+            "state": "key",
+            "seen": {},
+            # Only a map the caller hands to the unpacker is a control map.
+            # Nested maps get their own canonical-name scope but enforce
+            # only the no-duplicate rule.
+            "control": False,
+        }
+
+    def _map_policy_begin_map(self, kind, map_start):
+        """Start a whole-map policy frame for a fresh public attempt."""
+        frame = self._map_policy_new_frame(kind, map_start)
+        # Frames still on the stack belong to enclosing maps.  Only the map
+        # opened by the caller is a control map; nested maps enforce the
+        # per-scope uniqueness rule but not the approved-field list.
+        frame["control"] = not self._map_policies
+        self._map_policies.append(frame)
+        return frame
+
+    def _map_policy_snapshot(self):
+        """Snapshot policy state before a streaming read.
+
+        fallback._reserve() rolls the whole stream back to the checkpoint when
+        it runs out of data.  The snapshot restores the policy stack to that
+        checkpoint, so an unfinished key is never counted twice.
+        """
+        if self._map_key_allowed is None:
+            return None
+        return (
+            len(self._map_policies),
+            [
+                (dict(frame["seen"]), frame["state"], frame["pairs_left"], frame["control"])
+                for frame in self._map_policies
+            ],
+            self._map_policy_message_start,
+        )
+
+    def _map_policy_restore(self, snapshot):
+        if snapshot is None:
+            return
+        size, frames, message_start = snapshot
+        del self._map_policies[size:]
+        for frame, (seen, state, pairs, control) in zip(self._map_policies, frames):
+            frame["seen"] = seen
+            frame["state"] = state
+            frame["pairs_left"] = pairs
+            frame["control"] = control
+        self._map_policy_message_start = message_start
+
+    def _map_policy_canonical(self, key, key_start):
+        try:
+            canonical = self._map_key_canonical(key)
+        except MapKeyError as exc:
+            if exc.position is None:
+                exc.position = key_start
+            if exc.key is None:
+                exc.key = key
+            raise
+        except (UnicodeDecodeError, AttributeError, TypeError) as exc:
+            raise MapKeyError(
+                "map key cannot be canonicalized: %s" % exc,
+                key=key,
+                position=key_start,
+            ) from exc
+        if not isinstance(canonical, (str, bytes)):
+            raise MapKeyError(
+                "canonical map key must be str or bytes, not %s" % type(canonical).__name__,
+                key=key,
+                canonical=canonical,
+                position=key_start,
+            )
+        return canonical
+
+    def _map_policy_check_key(self, key, key_start, frame=None):
+        """Validate one raw map key against the current control map.
+
+        The canonical field is computed before the allowed-field check, so a
+        rejected spelling is reported even when it maps onto an approved
+        field.  Only the current map's field set is consulted, so equal names
+        in adjacent nested maps do not collide.
+        """
+        if frame is None:
+            frame = self._map_policies[-1]
+        canonical = self._map_policy_canonical(key, key_start)
+        if frame["control"] and not self._map_key_allowed(canonical):
+            raise MapKeyError(
+                "%r is not an allowed control field" % (canonical,),
+                key=key,
+                canonical=canonical,
+                position=key_start,
+            )
+        previous = frame["seen"].get(canonical)
+        if previous is not None:
+            raise MapKeyError(
+                "raw map keys %r and %r occupy the same canonical field %r"
+                % (previous, key, canonical),
+                key=key,
+                canonical=canonical,
+                previous=previous,
+                position=key_start,
+            )
+        frame["seen"][canonical] = key
+
+    def _map_policy_check_strict_key(self, key):
+        if self._strict_map_key and type(key) not in (str, bytes):
+            raise ValueError("%s is not allowed for map key" % str(type(key)))
+
+    def _map_policy_complete_value(self):
+        """Complete a value in a header-driven map and any enclosing maps."""
+        while self._map_policies:
+            frame = self._map_policies[-1]
+            if frame["kind"] != "header" or frame["state"] != "value":
+                return
+            frame["pairs_left"] -= 1
+            if frame["pairs_left"] > 0:
+                frame["state"] = "key"
+                return
+            self._map_policies.pop()
+
+    def _map_policy_after_read(self, obj, key_start, state_before, result_top):
+        """Advance a partially read map after unpack()/iteration returns."""
+        if result_top is None or result_top["kind"] != "header":
+            return
+        frame = result_top
+        if state_before == "key":
+            # The object just returned is the map's key.  A completed nested
+            # header map would have popped its own frame already.
+            self._map_policy_check_strict_key(obj)
+            self._map_policy_check_key(obj, key_start, frame)
+            frame["state"] = "value"
+            frame["value_start"] = self._stream_offset + self._buff_i
+        else:
+            self._map_policy_complete_value()
+
+    def _map_policy_after_skip(self, skipped_key):
+        """Advance a partially read map after one skip() call."""
+        if self._map_key_allowed is None or not self._map_policies:
+            return
+        frame = self._map_policies[-1]
+        if frame["kind"] != "header":
+            return
+        if skipped_key:
+            frame["state"] = "value"
+            frame["value_start"] = self._stream_offset + self._buff_i
+        else:
+            self._map_policy_complete_value()
+
+    def _map_policy_top_state(self):
+        if self._map_key_allowed is None or not self._map_policies:
+            return None
+        frame = self._map_policies[-1]
+        return frame["state"] if frame["kind"] == "header" else None
+
+    def _map_policy_top_frame(self):
+        if self._map_key_allowed is None or not self._map_policies:
+            return None
+        return self._map_policies[-1]
+
+    def _map_policy_skip_one(self):
+        """Skip one element, preserving a partially read map's key boundary."""
+        key_start = self._stream_offset + self._buff_i
+        if self._map_policy_top_state() == "key":
+            # The receiver is skipping an unseen field.  Read its key through
+            # the policy before skipping the value, so a control-map denial
+            # cannot be bypassed just because the field is not displayed.
+            key = self._unpack(EX_CONSTRUCT)
+            self._map_policy_check_strict_key(key)
+            frame = self._map_policies[-1]
+            self._map_policy_check_key(key, key_start, frame)
+            # One skip() call consumes one element: the key.  The next call
+            # consumes the value.
+            self._map_policy_after_skip(True)
+            return
+        self._unpack(EX_SKIP)
+        self._map_policy_after_skip(False)
+
+    def _run_whole_map_policy(self, frame, body):
+        try:
+            result = body(frame)
+        except OutOfData:
+            # The base parser rolled the stream back to its checkpoint.  Drop
+            # the fields seen in this partial attempt so the retry rescans
+            # from the message start without double-counting them.
+            if self._map_policies and self._map_policies[-1] is frame:
+                self._map_policies.pop()
+            raise
+        except MapKeyError:
+            # Leave the rejected map unread at its start and rewind to the
+            # message checkpoint, as the C parser does.  The caller may skip
+            # the rejected record (skip() does not re-apply the policy) and
+            # continue with the following top-level value.  Re-scanning it
+            # would only repeat the same rejection.
+            if self._map_policies and self._map_policies[-1] is frame:
+                self._map_policies.pop()
+            self._buff_i = self._buf_checkpoint
+            raise
+        except BaseException:
+            if self._map_policies and self._map_policies[-1] is frame:
+                self._map_policies.pop()
+            raise
+        else:
+            if self._map_policies and self._map_policies[-1] is frame:
+                self._map_policies.pop()
+            return result
+
+    def _unpack_map_with_policy(self, n):
+        frame = self._map_policy_begin_map("whole", self._map_policy_message_start)
+
+        def body(frame):
+            ret = {}
+            for _ in range(n):
+                key_start = self._stream_offset + self._buff_i
+                key = self._unpack(EX_CONSTRUCT)
+                self._map_policy_check_strict_key(key)
+                self._map_policy_check_key(key, key_start, frame)
+                if isinstance(key, str):
+                    key = sys.intern(key)
+                ret[key] = self._unpack(EX_CONSTRUCT)
+            return ret
+
+        ret = self._run_whole_map_policy(frame, body)
+        if self._object_hook is not None:
+            ret = self._object_hook(ret)
+        return ret
+
+    def _unpack_map_pairs_with_policy(self, n):
+        frame = self._map_policy_begin_map("whole", self._map_policy_message_start)
+
+        def body(frame):
+            pairs = []
+            for _ in range(n):
+                key_start = self._stream_offset + self._buff_i
+                key = self._unpack(EX_CONSTRUCT)
+                self._map_policy_check_strict_key(key)
+                self._map_policy_check_key(key, key_start, frame)
+                pairs.append((key, self._unpack(EX_CONSTRUCT)))
+            return pairs
+
+        pairs = self._run_whole_map_policy(frame, body)
+        return self._object_pairs_hook(pairs)
+
+    def _skip_map_with_policy(self, n):
+        frame = self._map_policy_begin_map("skip", self._map_policy_message_start)
+
+        def body(frame):
+            for _ in range(n):
+                key_start = self._stream_offset + self._buff_i
+                key = self._unpack(EX_CONSTRUCT)
+                self._map_policy_check_key(key, key_start, frame)
+                self._unpack(EX_SKIP)
+
+        self._run_whole_map_policy(frame, body)
+
     def __iter__(self):
         return self
 
     def __next__(self):
         try:
-            ret = self._unpack(EX_CONSTRUCT)
+            key_start = self._stream_offset + self._buff_i
+            state_before = self._map_policy_top_state()
+            result_top = self._map_policy_top_frame()
+            snapshot = self._map_policy_snapshot()
+            try:
+                ret = self._unpack(EX_CONSTRUCT)
+            except OutOfData:
+                self._map_policy_restore(snapshot)
+                raise
+            self._map_policy_after_read(ret, key_start, state_before, result_top)
             self._consume()
             return ret
         except OutOfData:
@@ -600,14 +974,28 @@ class Unpacker:
 
     def skip(self):
         try:
-            self._unpack(EX_SKIP)
+            snapshot = self._map_policy_snapshot()
+            try:
+                self._map_policy_skip_one()
+            except OutOfData:
+                self._map_policy_restore(snapshot)
+                raise
         except RecursionError:
             raise StackError
         self._consume()
 
     def unpack(self):
         try:
-            ret = self._unpack(EX_CONSTRUCT)
+            key_start = self._stream_offset + self._buff_i
+            state_before = self._map_policy_top_state()
+            result_top = self._map_policy_top_frame()
+            snapshot = self._map_policy_snapshot()
+            try:
+                ret = self._unpack(EX_CONSTRUCT)
+            except OutOfData:
+                self._map_policy_restore(snapshot)
+                raise
+            self._map_policy_after_read(ret, key_start, state_before, result_top)
         except RecursionError:
             raise StackError
         self._consume()
