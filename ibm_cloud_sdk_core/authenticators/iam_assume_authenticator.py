@@ -17,6 +17,7 @@
 from typing import Any, Dict, Optional
 
 from ibm_cloud_sdk_core.authenticators.iam_authenticator import IAMAuthenticator
+from ibm_cloud_sdk_core.delegation_approval import DelegationApproval
 from ibm_cloud_sdk_core.token_managers.iam_assume_token_manager import IAMAssumeTokenManager
 
 from .authenticator import Authenticator
@@ -54,6 +55,11 @@ class IAMAssumeAuthenticator(IAMRequestBasedAuthenticator):
         proxies.https (optional): The proxy endpoint to use for HTTPS requests.
         scope: The "scope" to use when fetching the bearer token from the IAM token server.
             This can be used to obtain an access token with a specific scope.
+        subject_job_id: The registered background job this delegation belongs to.
+            Required when ``approval`` is provided.
+        approval: An optional :class:`~ibm_cloud_sdk_core.delegation_approval.DelegationApproval`
+            that must cover the delegated target and remain valid immediately before the
+            exchange request is sent. When omitted, the existing behavior is preserved.
 
     Attributes:
         token_manager (IAMTokenManager): Retrieves and manages IAM tokens from the endpoint specified by the url.
@@ -80,6 +86,8 @@ class IAMAssumeAuthenticator(IAMRequestBasedAuthenticator):
         headers: Optional[Dict[str, str]] = None,
         proxies: Optional[Dict[str, str]] = None,
         scope: Optional[str] = None,
+        subject_job_id: Optional[str] = None,
+        approval: Optional[DelegationApproval] = None,
     ) -> None:
         # Check the type of `disable_ssl_verification`. Must be a bool.
         if not isinstance(disable_ssl_verification, bool):
@@ -98,6 +106,8 @@ class IAMAssumeAuthenticator(IAMRequestBasedAuthenticator):
             headers=headers,
             proxies=proxies,
             scope=scope,
+            subject_job_id=subject_job_id,
+            approval=approval,
         )
 
         self.validate()
@@ -144,3 +154,18 @@ class IAMAssumeAuthenticator(IAMRequestBasedAuthenticator):
         # `iam_account_id` must be specified iff `iam_profile_name` is used.
         if self.token_manager.iam_profile_name and not self.token_manager.iam_account_id:
             raise ValueError('`iam_profile_name` and `iam_account_id` must be provided together, or not at all.')
+
+        # If an approval was supplied, it must cover the configured delegated target for
+        # this job. The token manager re-checks this at the exchange boundary, but failing
+        # early gives the caller a clear configuration error.
+        approval = self.token_manager.approval
+        if approval is not None:
+            if not self.token_manager.subject_job_id:
+                raise ValueError('`subject_job_id` must be provided when an approval is supplied.')
+            # Expiry is evaluated at the exchange boundary. Here we only verify that the
+            # approval covers this job and the configured delegated target.
+            reason = approval.coverage_reason(self.token_manager.subject_job_id, self.token_manager.delegation_target())
+            if reason is not None:
+                raise ValueError(
+                    'The supplied approval does not cover the configured delegated target ({0}).'.format(reason)
+                )

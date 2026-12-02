@@ -19,6 +19,8 @@ classes:
     DetailedResponse: The object returned from successful service operations.
     IAMTokenManager: Requests and refreshes IAM tokens using an apikey, and optionally a client_id and client_secret.
     IAMAssumeTokenManager: Requests and refreshes IAM tokens using an apikey and a trusted profile.
+    DelegationApproval: Optional target pre-approval for an IAM "assume" delegation.
+    DelegationApprovalError: Raised when a delegation is not covered by a valid approval.
     JWTTokenManager: Abstract class for common functionality between each JWT token manager.
     CP4DTokenManager: Requests and refreshes CP4D tokens given a username and password.
     ApiException: Custom exception class for errors returned from service operations.
@@ -41,6 +43,7 @@ from .base_service import BaseService
 from .detailed_response import DetailedResponse
 from .token_managers.iam_token_manager import IAMTokenManager
 from .token_managers.iam_assume_token_manager import IAMAssumeTokenManager
+from .delegation_approval import DelegationApproval, DelegationApprovalError
 from .token_managers.jwt_token_manager import JWTTokenManager
 from .token_managers.cp4d_token_manager import CP4DTokenManager
 from .token_managers.container_token_manager import ContainerTokenManager

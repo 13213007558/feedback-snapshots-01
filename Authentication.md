@@ -265,6 +265,16 @@ certificate should be disabled or not. The default value is `false`.
 - headers: (optional) A set of key/value pairs that will be sent as HTTP headers in requests
 made to the IAM token service.
 
+- subject_job_id: (optional) the registered background job this delegation belongs to.
+Required when `approval` is provided.
+
+- approval: (optional) a `DelegationApproval` that pre-approves the delegated target
+(trusted profile) and its validity window for a specific job. When provided, the
+authenticator verifies that the approval covers the job and target while preparing the
+exchange and again immediately before the `assume` request is sent. An approval that
+expired in between results in a `DelegationApprovalError` and no exchange request.
+When omitted, the existing behavior (no target pre-approval) is preserved.
+
 ### Usage Notes
 - The IAMAssumeAuthenticator is used to obtain an access token (a bearer token) from the IAM token service
 that allows an application to "assume" the identity of a trusted profile.
@@ -283,6 +293,12 @@ or iam_profile_name. If you specify iam_profile_crn or iam_profile_id, then the 
 associated with the input apikey. If you specify iam_profile_name, then you must also specify the iam_account_id property
 to indicate the IAM account in which the named trusted profile can be found.
 
+- A `DelegationApproval` is independent of the source (apikey) credential. Refreshing the
+source token does not extend an approval, and an approval granted to one job cannot be
+used by another job that shares the same apikey. The delegated token is cached only for
+the job, approval, and target that produced it, and is never treated as valid past the
+approval's expiry.
+
 ### Programming example
 ```python
 from ibm_cloud_sdk_core.authenticators import IAMAssumeAuthenticator
@@ -295,6 +311,28 @@ authenticator = IAMAssumeAuthenticator('myapikey', iam_profile_id='my_profile_id
 service = ExampleServiceV1(authenticator=authenticator)
 
 # 'service' can now be used to invoke operations.
+```
+
+Pre-approving a delegated target for a registered job:
+```python
+from ibm_cloud_sdk_core import DelegationApproval
+from ibm_cloud_sdk_core.authenticators import IAMAssumeAuthenticator
+from <sdk-package-name>.example_service_v1 import *
+
+# The approval is granted to a specific job and names the exact delegated target.
+approval = DelegationApproval(
+    subject_job_id='job-1234',
+    target_profile_id='my_profile_id',
+    expires_at=1700000000,
+)
+
+authenticator = IAMAssumeAuthenticator(
+    'myapikey',
+    iam_profile_id='my_profile_id',
+    subject_job_id='job-1234',
+    approval=approval,
+)
+service = ExampleServiceV1(authenticator=authenticator)
 ```
 
 ### Configuration example

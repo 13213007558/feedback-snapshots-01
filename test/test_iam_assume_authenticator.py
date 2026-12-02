@@ -8,6 +8,7 @@ import pytest
 import responses
 
 from ibm_cloud_sdk_core.authenticators import Authenticator, IAMAssumeAuthenticator
+from ibm_cloud_sdk_core.delegation_approval import DelegationApproval
 from .utils.logger_utils import setup_test_logger
 
 setup_test_logger(logging.WARNING)
@@ -164,6 +165,39 @@ def test_multiple_iam_assume_authenticators():
     authenticator_2 = IAMAssumeAuthenticator('my_other_apikey', iam_profile_id='my_profile_id_2')
     assert authenticator_2.token_manager.iam_delegate.request_payload['apikey'] == 'my_other_apikey'
     assert authenticator_1.token_manager.iam_delegate.request_payload['apikey'] == 'my_apikey'
+
+
+def test_iam_assume_authenticator_accepts_optional_approval():
+    approval = DelegationApproval(
+        subject_job_id='job-1',
+        target_profile_id='my_profile_id',
+        expires_at=int(time.time()) + 3600,
+    )
+    authenticator = IAMAssumeAuthenticator(
+        'my_apikey',
+        iam_profile_id='my_profile_id',
+        subject_job_id='job-1',
+        approval=approval,
+    )
+    assert authenticator.token_manager.subject_job_id == 'job-1'
+    assert authenticator.token_manager.approval is approval
+    assert authenticator.token_manager.source_generation == 0
+
+
+def test_iam_assume_authenticator_rejects_approval_for_other_job_or_target():
+    approval = DelegationApproval(
+        subject_job_id='job-2',
+        target_profile_id='other_profile_id',
+        expires_at=int(time.time()) + 3600,
+    )
+    with pytest.raises(ValueError) as err:
+        IAMAssumeAuthenticator(
+            'my_apikey',
+            iam_profile_id='my_profile_id',
+            subject_job_id='job-1',
+            approval=approval,
+        )
+    assert 'does not cover the configured delegated target' in str(err.value)
 
 
 def test_iam_assume_authenticator_unsupported_methods():
