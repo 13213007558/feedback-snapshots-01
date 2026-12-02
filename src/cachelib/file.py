@@ -16,6 +16,36 @@ from time import time
 from cachelib.base import BaseCache
 from cachelib.serializers import FileSystemSerializer
 
+try:
+    import fcntl
+except ImportError:  # pragma: no cover - Windows
+    fcntl = None  # type: ignore[assignment]
+
+
+class CacheVersion(_t.NamedTuple):
+    """Identity of one committed version of a cache file.
+
+    The fields come from ``os.fstat`` on the descriptor that was read, so
+    they describe the bytes actually returned by :meth:`FileSystemCache.get`
+    rather than whatever a later lookup through the path might find after an
+    atomic replacement. A new generation is created whenever the file is
+    replaced through :meth:`FileSystemCache.set` or expires and is rebuilt.
+
+    :param generation: inode number of the opened cache file. On POSIX
+        filesystems an atomic replace or a re-created entry gets a new inode,
+        so a new generation is distinguishable even when it starts from the
+        same value.
+    :param expires_at: expiration timestamp stored in the file header. A
+        value of ``0`` means the entry never expires.
+    :param size: size of the inspected file in bytes.
+    :param mtime_ns: modification time of the inspected file in nanoseconds.
+    """
+
+    generation: int
+    expires_at: int
+    size: int
+    mtime_ns: int
+
 
 class FileSystemCache(BaseCache):
     """A cache that stores the items on the file system.  This cache depends
@@ -42,6 +72,13 @@ class FileSystemCache(BaseCache):
         exist are considered successfully deleted and do not raise.
 
         .. versionadded:: 0.16.0
+    :param time_func: callable returning the current wall-clock time as
+        fractional seconds, mirroring :func:`time.time`. Every expiration
+        check, timeout normalization and versioned update uses it, so tests
+        can drive the cache with a controlled clock. When omitted, the module
+        clock is read at call time.
+
+        .. versionadded:: 0.18.0
     """
 
     #: used for temporary files by the FileSystemCache
@@ -59,6 +96,7 @@ class FileSystemCache(BaseCache):
         mode: int | None = None,
         hash_method: _t.Any = hashlib.sha256,
         ignore_delete_many_errors: bool = True,
+        time_func: _t.Callable[[], float] | None = None,
     ):
         BaseCache.__init__(
             self, default_timeout, ignore_delete_many_errors=ignore_delete_many_errors
@@ -66,6 +104,7 @@ class FileSystemCache(BaseCache):
         self._path = cache_dir
         self._threshold = threshold
         self._hash_method = hash_method
+        self._time_func = time_func
 
         # Mode set by user takes precedence. If no mode has
         # been given, we need to set the correct default based
@@ -108,8 +147,15 @@ class FileSystemCache(BaseCache):
     def _normalize_timeout(self, timeout: int | dt.timedelta | None) -> int:
         normalized_timeout = BaseCache._normalize_timeout(self, timeout)
         if normalized_timeout != 0:
-            normalized_timeout = int(time()) + normalized_timeout
+            normalized_timeout = int(self._now()) + normalized_timeout
         return int(normalized_timeout)
+
+    def _now(self) -> float:
+        """Current cache clock. All expiration decisions go through here so
+        tests can advance time without touching the system wall clock."""
+        if self._time_func is None:
+            return time()
+        return self._time_func()
 
     def _is_mgmt(self, name: str) -> bool:
         fshash = self._get_filename(self._fs_count_file).split(os.sep)[-1]
@@ -180,8 +226,7 @@ class FileSystemCache(BaseCache):
 
     def _prune(self) -> None:
         if self._over_threshold():
-            now = time()
-            self._remove_expired(now)
+            self._remove_expired(self._now())
         # if still over threshold
         if self._over_threshold():
             self._remove_older()
@@ -212,12 +257,33 @@ class FileSystemCache(BaseCache):
         return os.path.join(self._path, bkey_hash)
 
     def get(self, key: str) -> _t.Any:
+        return self._get_versioned(key)[0]
+
+    def get_versioned(self, key: str) -> tuple[_t.Any, CacheVersion | None]:
+        """Return ``(value, version)`` for a key, reading one file version.
+
+        The value has the same semantics as :meth:`get`. ``version``
+        identifies the exact file bytes that were inspected and can be
+        handed back to :meth:`update_versioned` to apply a read-modify-write
+        update only while that version is still current. It is ``None`` for
+        a missing, expired, unreadable or unserializable entry, and for a
+        value that cannot be tied to a committed file version.
+
+        A stored ``None`` is returned as ``(None, version)``, so it can still
+        be updated through its token; its value is indistinguishable from a
+        miss, exactly as with :meth:`get`.
+
+        .. versionadded:: 0.18.0
+        """
+        return self._get_versioned(key)
+
+    def _get_versioned(self, key: str) -> tuple[_t.Any, CacheVersion | None]:
         filename = self._get_filename(key)
         try:
             with self._safe_stream_open(filename, "rb") as f:
-                pickle_time = struct.unpack("I", f.read(4))[0]
-                if pickle_time == 0 or pickle_time >= time():
-                    return self.serializer.load(f)
+                version = self._file_version(f)
+                if version.expires_at == 0 or version.expires_at >= self._now():
+                    return self.serializer.load(f), version
         except FileNotFoundError:
             pass
         except (OSError, EOFError, struct.error):
@@ -226,7 +292,83 @@ class FileSystemCache(BaseCache):
                 filename,
                 exc_info=True,
             )
-        return None
+        return None, None
+
+    def _file_version(self, f: _t.IO[bytes]) -> CacheVersion:
+        """Describe the open file version without re-reading through the
+        path, so an atomic replacement cannot change what was inspected."""
+        stat_result = os.fstat(f.fileno())
+        expires_at = struct.unpack("I", f.read(4))[0]
+        return CacheVersion(
+            generation=stat_result.st_ino,
+            expires_at=expires_at,
+            size=stat_result.st_size,
+            mtime_ns=stat_result.st_mtime_ns,
+        )
+
+    def _version_is_current(self, filename: str, expected: CacheVersion) -> bool:
+        """Check whether ``filename`` still holds exactly ``expected``, and
+        that the entry is still readable and not expired."""
+        try:
+            with self._safe_stream_open(filename, "rb") as f:
+                stat_result = os.fstat(f.fileno())
+                pickle_time = struct.unpack("I", f.read(4))[0]
+        except (FileNotFoundError, OSError, EOFError, struct.error):
+            return False
+
+        actual = CacheVersion(
+            generation=stat_result.st_ino,
+            expires_at=pickle_time,
+            size=stat_result.st_size,
+            mtime_ns=stat_result.st_mtime_ns,
+        )
+        if actual != expected:
+            return False
+        return bool(pickle_time == 0 or pickle_time >= self._now())
+
+    def _discard(self, filename: str) -> None:
+        """Remove a temporary file that will not be committed."""
+        try:
+            os.remove(filename)
+        except FileNotFoundError:
+            pass
+        except OSError:
+            logging.warning(
+                "Exception raised while handling cache file '%s'",
+                filename,
+                exc_info=True,
+            )
+
+    @contextmanager
+    def _cache_lock(self) -> _t.Generator[None, None, None]:
+        """Serialize versioned writes in this cache directory.
+
+        The same lock also serializes the publish step of :meth:`set`, so a
+        versioned replacement cannot interleave between ``set`` publishing a
+        new file and the matching entry-count maintenance.
+
+        The lock is held on the directory descriptor itself, so it does not
+        add cache files, resolves to the same lock for every
+        :class:`FileSystemCache` instance sharing the directory, and keeps
+        working when individual cache files are removed or replaced. Threads
+        and separate processes observe the same lock; a thread must not
+        re-enter while the lock is held.
+        On platforms without ``fcntl`` (Windows) concurrent writers are not
+        serialized beyond each replace being atomic.
+        """
+        if fcntl is None:
+            yield
+            return
+
+        fd = os.open(self._path, os.O_RDONLY)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            try:
+                yield
+            finally:
+                fcntl.flock(fd, fcntl.LOCK_UN)
+        finally:
+            os.close(fd)
 
     def add(
         self, key: str, value: _t.Any, timeout: int | dt.timedelta | None = None
@@ -262,8 +404,9 @@ class FileSystemCache(BaseCache):
                 f.write(struct.pack("I", normalized_timeout))
                 self.serializer.dump(value, f)
 
-            self._run_safely(os.replace, tmp, filename)
-            self._run_safely(os.chmod, filename, self._mode)
+            with self._cache_lock():
+                self._run_safely(os.replace, tmp, filename)
+                self._run_safely(os.chmod, filename, self._mode)
 
             fsize = Path(filename).stat().st_size
         except OSError:
@@ -278,6 +421,122 @@ class FileSystemCache(BaseCache):
             if not overwrite and not mgmt_element:
                 self._update_count(delta=1)
             return fsize > 0  # function should fail if file is empty
+
+    def update_versioned(
+        self,
+        key: str,
+        expected: CacheVersion,
+        value: _t.Any,
+        timeout: int | dt.timedelta | None = None,
+    ) -> bool:
+        """Replace ``key`` with ``value`` only if ``expected`` is still
+        current.
+
+        ``expected`` is a :class:`CacheVersion` returned by
+        :meth:`get_versioned`. The replacement is conditional on the file
+        still being the exact version that was read: if the file was
+        overwritten, deleted, expired, or recreated as a new generation
+        since then, the update is refused and returns ``False`` without
+        writing anything.
+
+        With ``timeout=None`` a committed update keeps the expiration of
+        ``expected``, so a counter update cannot extend the window it belongs
+        to. An explicit timeout establishes the expiration for the new version
+        while the expected version is still current. A refused update never
+        creates a new entry or changes any existing one.
+
+        This is an optional, explicit entry point for lost-update
+        protection. Regular :meth:`get`/:meth:`set` keep their existing
+        behavior and serialization support.
+
+        The replacement is refused when the entry expired, because an expired
+        entry has ended its generation even if its bytes are still present and
+        a later :meth:`set` recreates the key as a new generation. An older
+        version token can therefore never revive a finished count.
+
+        .. versionadded:: 0.18.0
+
+        :param key: the key to update.
+        :param expected: the version returned with the value being updated.
+        :param value: the new value to store, using the same serializer as
+            :meth:`set`.
+        :param timeout: the timeout for the replacement. ``None`` keeps the
+            expiration of ``expected``, so a counter update cannot extend the
+            window it belongs to. An explicit timeout is normalized from the
+            current clock; ``0`` means the entry never expires.
+        :returns: ``True`` if the replacement was committed, ``False`` if
+            the expected version is no longer current or the write failed.
+            A refusal writes nothing: no new entry appears and the existing
+            entry keeps its value and expiration.
+        """
+        filename = self._get_filename(key)
+
+        # Prune before measuring the entry so maintenance writes cannot
+        # invalidate the version between the check and our own write.
+        self._prune()
+
+        if timeout is None:
+            # A versioned update modifies the counter of the current window;
+            # it must not extend the window just because it succeeds.
+            expires_at = expected.expires_at
+        else:
+            expires_at = self._normalize_timeout(timeout)
+
+        try:
+            fd, tmp = tempfile.mkstemp(
+                suffix=self._fs_transaction_suffix, dir=self._path
+            )
+        except OSError:
+            logging.warning(
+                "Exception raised while handling cache file '%s'",
+                filename,
+                exc_info=True,
+            )
+            return False
+
+        counted_before = os.path.isfile(filename)
+        committed = False
+        try:
+            try:
+                with os.fdopen(fd, "wb") as f:
+                    f.write(struct.pack("I", expires_at))
+                    self.serializer.dump(value, f)
+                    size = f.tell()
+            except BaseException:
+                self._discard(tmp)
+                raise
+
+            with self._cache_lock():
+                if not self._version_is_current(filename, expected):
+                    return False
+
+                # Set the mode on the unpublished temporary file so a
+                # successful replace is the only visible effect. If the
+                # replacement does not happen, the old file remains intact.
+                self._run_safely(os.chmod, tmp, self._mode)
+                self._run_safely(os.replace, tmp, filename)
+                if os.path.exists(tmp):
+                    # ``_run_safely`` may return None without performing the
+                    # replacement after exhausting its retries.
+                    return False
+                # Reflect a replacement in the file count, consistent with
+                # ``set``. An existing entry stays counted; a recreated
+                # generation after expiration becomes a new entry.
+                if not counted_before and self._threshold != 0:
+                    self._update_count(delta=1)
+                committed = True
+        except OSError:
+            logging.warning(
+                "Exception raised while handling cache file '%s'",
+                filename,
+                exc_info=True,
+            )
+            return False
+        finally:
+            if not committed:
+                self._discard(tmp)
+
+        return size > 0
 
     def delete(self, key: str, mgmt_element: bool = False) -> bool:
         try:
@@ -298,7 +557,7 @@ class FileSystemCache(BaseCache):
         try:
             with self._safe_stream_open(filename, "rb") as f:
                 pickle_time = struct.unpack("I", f.read(4))[0]
-                if pickle_time == 0 or pickle_time >= time():
+                if pickle_time == 0 or pickle_time >= self._now():
                     return True
                 else:
                     return False

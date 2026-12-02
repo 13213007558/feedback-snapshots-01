@@ -1,3 +1,22 @@
+Version 0.18.0
+--------------
+
+Released not yet
+
+- Add optional versioned updates to ``FileSystemCache``:
+  :meth:`~cachelib.FileSystemCache.get_versioned` returns the value together
+  with a :class:`~cachelib.CacheVersion` token taken from the exact file that
+  was read, and
+  :meth:`~cachelib.FileSystemCache.update_versioned` replaces the entry only
+  while that version is still current. A stale token cannot overwrite a
+  newer value, an expired generation cannot be revived after the key is
+  recreated with the same value, and failed or conflicting updates leave no
+  new entry and do not extend an existing expiration. All expiration checks
+  use an injectable ``time_func`` so tests can drive a controlled clock.
+  Regular ``get``, ``set`` and custom serializers keep their existing
+  behavior.
+
+
 Version 0.17.2
 --------------
 

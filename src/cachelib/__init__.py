@@ -1,6 +1,7 @@
 from cachelib.base import BaseCache
 from cachelib.base import NullCache
 from cachelib.dynamodb import DynamoDbCache
+from cachelib.file import CacheVersion
 from cachelib.file import FileSystemCache
 from cachelib.googlecloudstorage import GoogleCloudStorageCache
 from cachelib.memcached import MemcachedCache
@@ -19,6 +20,7 @@ __all__ = [
     "NullCache",
     "SimpleCache",
     "DynamoDbCache",
+    "CacheVersion",
     "FileSystemCache",
     "GoogleCloudStorageCache",
     "RedisCache",
