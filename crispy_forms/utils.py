@@ -64,6 +64,11 @@ def render_field(
         if hasattr(field, "render"):
             return field.render(form, context, template_pack=template_pack)
 
+        # If the helper restricts the fields allowed to be rendered, skip the rest
+        allowed_fields = getattr(form, "crispy_allowed_fields", None)
+        if allowed_fields is not None and field not in allowed_fields:
+            return SafeString("")
+
         try:
             # Injecting HTML attributes into field's widget, Django handles rendering these
             bound_field = form[field]

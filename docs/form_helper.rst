@@ -92,6 +92,9 @@ Helper attributes you can set
 **render_required_fields = False**
     By default django-crispy-forms renders the layout specified if it exists strictly. Sometimes you might be interested in rendering all form's required fields no matter if they are mentioned or not. It defaults to ``False``.
 
+**fields = None**
+    By default django-crispy-forms renders every field mentioned in the layout, plus any fields auto-rendered via ``render_unmentioned_fields``, ``render_hidden_fields`` or ``render_required_fields``. Set this to a list of field names to restrict rendering to those fields only: fields listed in the layout and fields auto-rendered by the helper are both checked against this permit. The form object itself is left untouched, so validation and business logic still see all fields. It defaults to ``None``, which means no restriction.
+
 **include_media = True**
     By default django-crispy-forms renders all form media for you within the form. If you want to render form media yourself manually outside the form, set this to ``False``. If you want to globally prevent rendering of form media, override the FormHelper class with this setting modified. It defaults to ``True``.
 

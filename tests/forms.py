@@ -231,3 +231,14 @@ class SampleFormCustomWidgets(BaseForm):
         initial=(1,),
         widget=CustomCheckboxSelectMultiple,
     )
+
+
+class ServerManagedForm(BaseForm):
+    """
+    Form shared by several pages, with hidden fields managed by the server.
+    """
+
+    name = forms.CharField(label="name", max_length=30, required=True, widget=forms.TextInput())
+    email = forms.EmailField(label="email", max_length=30, required=True, widget=forms.TextInput())
+    token = forms.CharField(label="token", max_length=40, required=False, widget=forms.HiddenInput())
+    tenant = forms.CharField(label="tenant", max_length=40, required=False, widget=forms.HiddenInput())

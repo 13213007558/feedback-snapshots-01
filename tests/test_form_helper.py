@@ -6,6 +6,7 @@ from django import forms
 from django.forms.models import formset_factory
 from django.middleware.csrf import _get_new_csrf_string
 from django.template import Context, Template, TemplateSyntaxError
+from django.template.loader import get_template
 from django.urls import reverse
 
 from crispy_forms.bootstrap import AppendedText, FieldWithButtons, PrependedAppendedText, PrependedText, StrictButton
@@ -14,7 +15,7 @@ from crispy_forms.layout import Button, Hidden, Layout, Reset, Submit
 from crispy_forms.templatetags.crispy_forms_tags import CrispyFormNode
 from crispy_forms.utils import render_crispy_form
 
-from .forms import SampleForm, SampleForm7, SampleForm8, SampleFormWithMedia
+from .forms import SampleForm, SampleForm7, SampleForm8, SampleFormWithMedia, ServerManagedForm
 from .test_utils import parse_expected, parse_form
 
 
@@ -378,6 +379,50 @@ def test_render_required_fields():
 
     html = render_crispy_form(test_form)
     assert html.count("<input") == 7
+
+
+def test_fields_permit_layout_listed_fields():
+    # Page A: the hidden `token` field reaches the renderer through the layout
+    form = ServerManagedForm()
+    form.helper.layout = Layout("name", "token", "tenant")
+    form.helper.fields = ["name", "token"]
+
+    html = get_template("field_permit/page_explicit.html").render({"form": form})
+
+    assert 'name="name"' in html
+    assert 'name="token"' in html
+    assert 'name="tenant"' not in html
+    assert 'name="email"' not in html
+
+
+def test_fields_permit_auto_completed_fields():
+    # Page B: the same hidden `token` field reaches the renderer through
+    # the helper's automatic rendering of hidden fields
+    form = ServerManagedForm()
+    form.helper.layout = Layout("name")
+    form.helper.render_hidden_fields = True
+    form.helper.fields = ["name", "token"]
+
+    html = get_template("field_permit/page_auto.html").render({"form": form})
+
+    assert 'name="name"' in html
+    assert 'name="token"' in html
+    assert 'name="tenant"' not in html
+
+
+def test_fields_permit_keeps_full_form_for_business_logic():
+    # The permit only restricts rendering, the form object stays complete
+    data = {"name": "Ada", "email": "ada@example.com", "token": "tok-123", "tenant": "acme"}
+    form = ServerManagedForm(data=data)
+    form.helper.layout = Layout("name", "email", "token")
+    form.helper.fields = ["name", "email", "token"]
+
+    html = get_template("field_permit/page_explicit.html").render({"form": form})
+
+    assert 'name="tenant"' not in html
+    assert form.is_valid()
+    assert form.cleaned_data["token"] == "tok-123"
+    assert form.cleaned_data["tenant"] == "acme"
 
 
 def test_helper_custom_template():

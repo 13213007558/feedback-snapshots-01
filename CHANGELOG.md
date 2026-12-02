@@ -2,6 +2,7 @@
 
 ## Next Release (TBC)
 * Confirmed support for Python 3.15.
+* Added `FormHelper.fields` to restrict rendering to an explicit list of permitted fields, applied both to fields listed in the layout and to fields auto-rendered by the helper.
 
 ## 2.7 (2026-07-29)
 * Confirmed support for Django 6.1.

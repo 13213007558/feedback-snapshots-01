@@ -146,6 +146,13 @@ class FormHelper(DynamicLayoutHandler):
         **include_media**: Whether to automatically include form media. Set to False if
             you want to manually include form media outside the form. Defaults to True.
 
+        **fields**: Optional list of field names allowed to be rendered. When set,
+            only these fields are rendered, whether they are listed in the layout or
+            auto-rendered via `render_unmentioned_fields`, `render_hidden_fields` or
+            `render_required_fields`. The form object itself is left untouched, so
+            validation and business logic still see all fields. Defaults to None,
+            which means no restriction.
+
     Public Methods:
 
         **add_input(input)**: You can add input buttons using this method. Inputs
@@ -194,6 +201,7 @@ class FormHelper(DynamicLayoutHandler):
     render_unmentioned_fields = False
     render_hidden_fields = False
     render_required_fields = False
+    fields = None
     _help_text_inline = False
     _error_text_inline = True
     form_show_labels = True
@@ -269,6 +277,7 @@ class FormHelper(DynamicLayoutHandler):
         """
         form.rendered_fields = set()
         form.crispy_field_template = self.field_template
+        form.crispy_allowed_fields = set(self.fields) if self.fields is not None else None
 
         # This renders the specified Layout strictly
         html = self.layout.render(form, context, template_pack=template_pack)

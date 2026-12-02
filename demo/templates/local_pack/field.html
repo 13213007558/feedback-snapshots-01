@@ -1,0 +1,7 @@
+{% if field.field.widget.is_hidden %}{{ field }}
+{% else %}
+<div id="div_{{ field.auto_id }}">
+    <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+    {{ field }}
+</div>
+{% endif %}
