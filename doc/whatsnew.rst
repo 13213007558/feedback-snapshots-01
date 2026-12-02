@@ -6,6 +6,23 @@ What's New in dnspython
 2.10.0 (in development)
 -----------------------
 
+* ``dns.dnssec`` now provides an optional rotation trust view for key
+  rotation workflows.  Pass a ``RotationTrust`` view or a pinned
+  ``TrustVersion`` as the new ``trust`` argument of ``validate()`` and
+  ``validate_rrsig()``, or use the new report-oriented ``scan_rrsigs()`` and
+  ``evaluate_rrsig()`` functions.  Approval is bound to the exact DNSKEY
+  public key that actually verified a signature (owner, key tag, algorithm
+  and a SHA-256 key fingerprint), while the existing algorithm policy and
+  RRSIG validity checks are unchanged.  A group scan evaluates every
+  signature with one trust version pinned for the whole call and selects the
+  first signature that both verifies and is approved, so an earlier
+  verifiable but retired-key signature can no longer short-circuit a later
+  signature usable for live publishing.  The returned
+  ``TrustValidationResult`` and ``SignatureVerdict`` objects report the used
+  key, allowance reason and policy/trust version for every scanned
+  signature.  When ``trust`` is omitted, the previous validation behavior is
+  unchanged.
+
 * Add private and public key serialization to and from JWK files and BIND
   private key files via the ``Key`` class methods.
 

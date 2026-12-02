@@ -26,7 +26,8 @@ import hashlib
 import math
 import struct
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Union, cast
 
@@ -122,8 +123,10 @@ def key_id(key: DNSKEY | CDNSKEY) -> int:
 
 
 class Policy:
-    def __init__(self):
-        pass
+    def __init__(self, version: str | None = None):
+        # The policy version is carried into trust verdicts so callers can
+        # audit which algorithm policy produced a validation conclusion.
+        self.version = version or self.__class__.__name__
 
     def ok_to_sign(self, key: DNSKEY) -> bool:  # pragma: no cover
         return False
@@ -139,8 +142,15 @@ class Policy:
 
 
 class SimpleDeny(Policy):
-    def __init__(self, deny_sign, deny_validate, deny_create_ds, deny_validate_ds):
-        super().__init__()
+    def __init__(
+        self,
+        deny_sign,
+        deny_validate,
+        deny_create_ds,
+        deny_validate_ds,
+        version: str | None = None,
+    ):
+        super().__init__(version=version)
         self._deny_sign = deny_sign
         self._deny_validate = deny_validate
         self._deny_create_ds = deny_create_ds
@@ -164,14 +174,428 @@ rfc_8624_policy = SimpleDeny(
     {Algorithm.RSAMD5, Algorithm.DSA, Algorithm.DSANSEC3SHA1},
     {DSDigest.NULL, DSDigest.SHA1, DSDigest.GOST},
     {DSDigest.NULL},
+    version="rfc-8624",
 )
 
 rfc_9904_policy = rfc_8624_policy
 
-allow_all_policy = SimpleDeny(set(), set(), set(), set())
+allow_all_policy = SimpleDeny(set(), set(), set(), set(), version="allow-all")
 
 
 default_policy = rfc_9904_policy
+
+
+# Rotation trust views
+# --------------------
+#
+# The optional rotation trust view is a governance layer that sits on top of
+# the ordinary cryptographic validation path.  A trust version is an
+# immutable snapshot of the public keys an operator currently approves (for
+# live publishing or for historical re-checks).  Approval is only recorded
+# for the exact DNSKEY public key that actually verified a signature, so a
+# cryptographically valid signature made by a retired or unapproved key can
+# never be relabeled as approved.
+#
+# Passing ``trust=None`` (the default) keeps the historic
+# ``validate``/``validate_rrsig`` behavior exactly: success returns ``None``
+# and the first signature that verifies short-circuits the group scan.
+
+
+# Signature evaluation statuses returned by :func:`evaluate_rrsig` and
+# :func:`scan_rrsigs` (and by the trust-enabled ``validate`` /
+# ``validate_rrsig`` entry points).
+TRUST_STATUS_VERIFIED = "verified"
+TRUST_STATUS_APPROVED = "approved"
+TRUST_STATUS_VERIFIED_NOT_APPROVED = "verified_not_approved"
+TRUST_STATUS_EXPIRED = "expired"
+TRUST_STATUS_NOT_YET_VALID = "not_yet_valid"
+TRUST_STATUS_INVALID_TIME = "invalid_validation_time"
+TRUST_STATUS_POLICY_DENIED = "policy_denied"
+TRUST_STATUS_UNKNOWN_KEY = "unknown_key"
+TRUST_STATUS_COVER_MISMATCH = "cover_mismatch"
+TRUST_STATUS_VERIFY_FAILED = "verify_failure"
+TRUST_STATUS_UNSUPPORTED_ALGORITHM = "unsupported_algorithm"
+TRUST_STATUS_ERROR = "error"
+
+# Tri-state approval outcome for a verdict.
+TRUST_APPROVAL_APPROVED = "approved"
+TRUST_APPROVAL_DENIED = "denied"
+TRUST_APPROVAL_NOT_CHECKED = "not_checked"
+
+
+def key_fingerprint(key: DNSKEY | CDNSKEY) -> str:
+    """Return a stable SHA-256 hex fingerprint of a DNSKEY/CDNSKEY record.
+
+    The fingerprint covers the full key RDATA wire encoding (flags,
+    protocol, algorithm and the public key blob), so it binds an approval
+    to the exact public key that participated in signature verification.
+
+    :param key: The key record to fingerprint.
+    :type key: :py:class:`dns.rdtypes.ANY.DNSKEY.DNSKEY` or
+        :py:class:`dns.rdtypes.ANY.CDNSKEY.CDNSKEY`
+    :rtype: str
+    """
+
+    wire = key.to_wire()
+    assert wire is not None  # for mypy
+    return hashlib.sha256(wire).hexdigest()
+
+
+@dataclass(frozen=True)
+class ApprovedKey:
+    """An approved public-key binding inside a :class:`TrustVersion`.
+
+    Matching uses the owner name, key tag, algorithm and the
+    :func:`key_fingerprint` of the exact public-key record.  A key that
+    shares a key tag but carries different public key material therefore
+    never matches an approval.
+
+    :param owner: The RRSIG signer name (the zone the key belongs to).
+    :param key_id: The DNSKEY key tag (RFC 4034 Section 2.2).
+    :param algorithm: The DNSSEC algorithm number.
+    :param fingerprint: SHA-256 hex fingerprint of the key RDATA wire form.
+    :param reason: The allowance reason recorded for this binding, e.g.
+        ``"current-live"`` or ``"historical-recheck"``.
+    """
+
+    owner: dns.name.Name
+    key_id: int
+    algorithm: int
+    fingerprint: str
+    reason: str = "approved"
+
+    @classmethod
+    def from_dnskey(
+        cls,
+        owner: dns.name.Name | str,
+        key: DNSKEY,
+        reason: str = "approved",
+    ) -> "ApprovedKey":
+        """Create a binding from the exact DNSKEY record to approve."""
+
+        if isinstance(owner, str):
+            owner = dns.name.from_text(owner)
+        return cls(
+            owner=owner,
+            key_id=key.key_id(),
+            algorithm=int(key.algorithm),
+            fingerprint=key_fingerprint(key),
+            reason=reason,
+        )
+
+    def matches(self, owner: dns.name.Name, key: DNSKEY) -> bool:
+        """Return whether this binding is the exact *key* for *owner*."""
+
+        return (
+            self.owner == owner
+            and self.key_id == key.key_id()
+            and self.algorithm == int(key.algorithm)
+            and self.fingerprint == key_fingerprint(key)
+        )
+
+    def matches_tag(self, owner: dns.name.Name, key_id: int, algorithm: int) -> bool:
+        """Return whether this binding shares the claimed tag/algorithm."""
+
+        return (
+            self.owner == owner
+            and self.key_id == key_id
+            and self.algorithm == int(algorithm)
+        )
+
+
+class TrustVersion:
+    """An immutable, versioned snapshot of approved key bindings.
+
+    A verification pins one ``TrustVersion`` for its whole scan.  Adding a
+    new generation of approved keys creates a new version; an already
+    pinned version is never mutated.
+
+    :param version: The trust/rotation policy version identifier (for
+        example ``"trust-2026-12-v2"``).
+    :param approvals: The approved key bindings in this version.
+    :param label: Optional human-readable description of the version.
+    """
+
+    def __init__(
+        self,
+        version: str,
+        approvals: Iterable[ApprovedKey] | None = None,
+        label: str | None = None,
+    ) -> None:
+        self._version = str(version)
+        self._approvals: tuple[ApprovedKey, ...] = tuple(approvals or ())
+        self._label = label
+
+    @property
+    def version(self) -> str:
+        """The trust version identifier."""
+
+        return self._version
+
+    @property
+    def label(self) -> str | None:
+        """The optional human-readable version label."""
+
+        return self._label
+
+    @property
+    def approvals(self) -> tuple[ApprovedKey, ...]:
+        """The immutable tuple of approved key bindings."""
+
+        return self._approvals
+
+    def approve(
+        self,
+        owner: dns.name.Name | str,
+        key: DNSKEY,
+        reason: str = "approved",
+    ) -> "TrustVersion":
+        """Return a copy of this version with *key* added to the approvals."""
+
+        binding = ApprovedKey.from_dnskey(owner, key, reason=reason)
+        return TrustVersion(
+            self._version, self._approvals + (binding,), label=self._label
+        )
+
+    def binding_for(self, owner: dns.name.Name, key: DNSKEY) -> ApprovedKey | None:
+        """Return the binding matching the exact verified *key*, if any."""
+
+        for binding in self._approvals:
+            if binding.matches(owner, key):
+                return binding
+        return None
+
+    def binding_for_claim(
+        self, owner: dns.name.Name, key_id: int, algorithm: int
+    ) -> ApprovedKey | None:
+        """Return a binding with the claimed key tag/algorithm, if any.
+
+        This is used to report the governance state of a key whose signature
+        failed a non-cryptographic check (for example an expired RRSIG).
+        """
+
+        for binding in self._approvals:
+            if binding.matches_tag(owner, key_id, algorithm):
+                return binding
+        return None
+
+    def __repr__(self) -> str:
+        return f"<TrustVersion {self._version!r} " f"approvals={len(self._approvals)}>"
+
+
+class RotationTrust:
+    """A rotatable view over :class:`TrustVersion` snapshots.
+
+    The view tracks the currently selected trust version.  Every verification
+    calls :meth:`select` exactly once and pins the returned immutable
+    :class:`TrustVersion` for the duration of that verification, so rotating
+    the view (or adding a new key generation) during or between scans only
+    affects later verifications.
+
+    :param versions: Trust versions to register, as an iterable of
+        :class:`TrustVersion` or a mapping of version id to version.
+    :param current: The version (id or object) to select initially.
+    """
+
+    def __init__(
+        self,
+        versions: Iterable[TrustVersion] | Mapping[str, TrustVersion] | None = None,
+        *,
+        current: str | TrustVersion | None = None,
+    ) -> None:
+        self._versions: dict[str, TrustVersion] = {}
+        if versions is not None:
+            if isinstance(versions, Mapping):
+                versions = tuple(versions.values())
+            for version in versions:
+                self.add_version(version)
+        self._current: str | None = None
+        if current is not None:
+            self.rotate(current)
+
+    def add_version(self, version: TrustVersion) -> TrustVersion:
+        """Register a trust version (replacing any version with the same id)."""
+
+        self._versions[version.version] = version
+        return version
+
+    def rotate(self, version: str | TrustVersion) -> TrustVersion:
+        """Advance the current trust version and return the pinned snapshot."""
+
+        if isinstance(version, TrustVersion):
+            self.add_version(version)
+            version_id = version.version
+        else:
+            version_id = str(version)
+            if version_id not in self._versions:
+                raise ValidationFailure(f"unknown trust version: {version_id}")
+        self._current = version_id
+        return self._versions[version_id]
+
+    @property
+    def current_version(self) -> str | None:
+        """The id of the currently selected trust version, if any."""
+
+        return self._current
+
+    @property
+    def current(self) -> TrustVersion:
+        """The currently selected :class:`TrustVersion` snapshot."""
+
+        if self._current is None:
+            raise ValidationFailure("rotation trust view has no selected version")
+        return self._versions[self._current]
+
+    def select(self, version: str | TrustVersion | None = None) -> TrustVersion:
+        """Pin and return the version to use for one verification.
+
+        With no argument the current version is selected.  A
+        :class:`TrustVersion` is returned as-is, and a string must name a
+        registered version.  The returned snapshot is immutable, so later
+        calls to :meth:`rotate` cannot change a verification in progress.
+        """
+
+        if version is None:
+            return self.current
+        if isinstance(version, TrustVersion):
+            return version
+        version_id = str(version)
+        if version_id not in self._versions:
+            raise ValidationFailure(f"unknown trust version: {version_id}")
+        return self._versions[version_id]
+
+    def versions(self) -> tuple[TrustVersion, ...]:
+        """Return all registered trust versions in registration order."""
+
+        return tuple(self._versions.values())
+
+    def __repr__(self) -> str:
+        return (
+            f"<RotationTrust current={self._current!r} "
+            f"versions={[v.version for v in self._versions.values()]}>"
+        )
+
+
+#: Alias for callers that prefer the "trust view" terminology.
+TrustView = RotationTrust
+
+
+def _policy_version(policy: Policy) -> str:
+    return str(getattr(policy, "version", None) or type(policy).__name__)
+
+
+def _pin_trust_version(
+    trust: RotationTrust | TrustVersion | None,
+) -> TrustVersion | None:
+    """Select the single trust version pinned for one verification call."""
+
+    if trust is None:
+        return None
+    if isinstance(trust, TrustVersion):
+        return trust
+    if isinstance(trust, RotationTrust):
+        return trust.select()
+    raise TypeError(
+        "trust must be a RotationTrust, a TrustVersion, or None; "
+        f"got {type(trust).__name__}"
+    )
+
+
+@dataclass(frozen=True)
+class SignatureVerdict:
+    """The outcome of evaluating one RRSIG against keys, policy and trust.
+
+    Returned by :func:`evaluate_rrsig` and by trust-enabled
+    :func:`validate_rrsig`.  The cryptographic checks are the same ones the
+    legacy validation path performs (type/class coverage, candidate key
+    selection, algorithm policy, signature time window and signature
+    verification).  When verification succeeds, :attr:`key` is the exact
+    DNSKEY that verified the signature and :attr:`binding` is the trust
+    binding matched against that exact public key.
+
+    :param rrsig: The signature that was evaluated.
+    :param status: One of the ``TRUST_STATUS_*`` constants.
+    :param policy_version: Version label of the algorithm policy used.
+    :param verified: Whether all cryptographic/time/policy checks passed.
+    :param approval: One of the ``TRUST_APPROVAL_*`` constants.
+    :param key: The DNSKEY that actually verified the signature, if any.
+    :param claimed_key: The tag/algorithm-matched candidate key when the
+        signature did not verify (e.g. an expired signature).
+    :param binding: The approved-key binding for the verified key.
+    :param claimed_binding: The approved-key binding for the claimed key.
+    :param trust_version: The pinned trust version id used, if any.
+    :param reason: Machine-readable allowance or failure reason code.
+    :param detail: Human-readable detail message.
+    """
+
+    rrsig: RRSIG
+    status: str
+    policy_version: str
+    verified: bool = False
+    approval: str = TRUST_APPROVAL_NOT_CHECKED
+    key: DNSKEY | None = None
+    claimed_key: DNSKEY | None = None
+    binding: ApprovedKey | None = None
+    claimed_binding: ApprovedKey | None = None
+    trust_version: str | None = None
+    reason: str | None = None
+    detail: str | None = None
+
+    @property
+    def accepted(self) -> bool:
+        """True when the signature verified and its key is trust-approved."""
+
+        return self.status == TRUST_STATUS_APPROVED
+
+
+@dataclass(frozen=True)
+class TrustValidationResult:
+    """The full scan result for an RRset against a set of RRSIGs.
+
+    Every signature in scan order has a :class:`SignatureVerdict`, so an
+    earlier verifiable but unapproved signature cannot hide a later
+    approved one.  :attr:`selected` is the first accepted verdict in scan
+    order; the pinned trust version is reported for the whole scan.
+
+    :param verdicts: Per-signature verdicts in the scanned order.
+    :param policy_version: Version label of the algorithm policy used.
+    :param trust_version: The trust version pinned for this scan.
+    :param selected_index: Index of the first accepted verdict, or ``None``.
+    """
+
+    verdicts: tuple[SignatureVerdict, ...]
+    policy_version: str
+    trust_version: str | None = None
+    selected_index: int | None = None
+
+    @property
+    def selected(self) -> SignatureVerdict | None:
+        """The first accepted verdict in scan order, or ``None``."""
+
+        if self.selected_index is None:
+            return None
+        return self.verdicts[self.selected_index]
+
+    @property
+    def ok(self) -> bool:
+        """True if at least one signature was verified and trust-approved."""
+
+        return self.selected is not None
+
+    def require_selected(self) -> SignatureVerdict:
+        """Return :attr:`selected` or raise :class:`ValidationFailure`."""
+
+        selected = self.selected
+        if selected is None:
+            outcomes = ", ".join(
+                f"key_tag={verdict.rrsig.key_tag}:{verdict.status}"
+                for verdict in self.verdicts
+            )
+            raise ValidationFailure(
+                "no RRSIG verified and was approved by trust version "
+                f"{self.trust_version!r} ({outcomes})"
+            )
+        return selected
 
 
 def make_ds(
@@ -324,6 +748,29 @@ def _validate_signature(sig: bytes, data: bytes, key: DNSKEY) -> None:
     public_key.verify(sig, data)
 
 
+def _rrsig_window_error(rrsig: RRSIG, now: float | None) -> str | None:
+    """Return the signature time-window failure message, or ``None``.
+
+    RFC 4034 section 3.1.5 compares RRSIG times as 32-bit serial numbers.
+    The exact expiration instant is inclusive even when *now* is fractional.
+    """
+
+    if now is None:
+        now = time.time()
+    try:
+        now_seconds = math.floor(now)
+    except (OverflowError, ValueError):
+        return "invalid validation time"
+
+    current = dns.serial.Serial(now_seconds)
+    expiration = dns.serial.Serial(rrsig.expiration)
+    if not (current <= expiration) or (current == expiration and now > now_seconds):
+        return "expired"
+    if not (dns.serial.Serial(rrsig.inception) <= current):
+        return "not yet valid"
+    return None
+
+
 def _validate_rrsig(
     rrset: dns.rrset.RRset | tuple[dns.name.Name, dns.rdataset.Rdataset],
     rrsig: RRSIG,
@@ -331,7 +778,8 @@ def _validate_rrsig(
     origin: dns.name.Name | None = None,
     now: float | None = None,
     policy: Policy | None = None,
-) -> None:
+    trust: RotationTrust | TrustVersion | None = None,
+) -> SignatureVerdict | None:
     """Validate an RRset against a single signature rdata, throwing an
     exception if validation is not successful.
 
@@ -351,11 +799,32 @@ def _validate_rrsig(
     :param policy: The policy to use. If ``None``, ``dns.dnssec.default_policy``
         is used (defaults to RFC 9904 policy).
     :type policy: :py:class:`dns.dnssec.Policy` or ``None``
+    :param trust: Optional rotation trust view (:class:`RotationTrust`) or a
+        pinned :class:`TrustVersion`.  When supplied, the signature is evaluated
+        through the same checks and a :class:`SignatureVerdict` is returned,
+        binding approval to the exact key that verified the signature.  The
+        selected trust version is pinned for this single verification call.
+    :type trust: :class:`RotationTrust`, :class:`TrustVersion`, or ``None``
     :raises ValidationFailure: If the signature is expired, not yet valid, the
         public key is invalid, the algorithm is unknown, verification fails, etc.
     :raises UnsupportedAlgorithm: If the algorithm is recognized but not
         implemented.
+    :rtype: ``None`` when *trust* is ``None`` and validation succeeds;
+        :class:`SignatureVerdict` when *trust* is supplied.
     """
+
+    if trust is not None:
+        if policy is None:
+            policy = default_policy
+        return _evaluate_rrsig(
+            rrset,
+            rrsig,
+            keys,
+            origin=origin,
+            now=now,
+            policy=policy,
+            trust=trust,
+        )
 
     if policy is None:
         policy = default_policy
@@ -369,21 +838,9 @@ def _validate_rrsig(
     if candidate_keys is None:
         raise ValidationFailure("unknown key")
 
-    if now is None:
-        now = time.time()
-    try:
-        now_seconds = math.floor(now)
-    except (OverflowError, ValueError) as exc:
-        raise ValidationFailure("invalid validation time") from exc
-
-    # RFC 4034 section 3.1.5: compare RRSIG times as 32-bit serial numbers.
-    current = dns.serial.Serial(now_seconds)
-    expiration = dns.serial.Serial(rrsig.expiration)
-    # The exact expiration instant is inclusive, even when now is fractional.
-    if not (current <= expiration) or (current == expiration and now > now_seconds):
-        raise ValidationFailure("expired")
-    if not (dns.serial.Serial(rrsig.inception) <= current):
-        raise ValidationFailure("not yet valid")
+    window_error = _rrsig_window_error(rrsig, now)
+    if window_error is not None:
+        raise ValidationFailure(window_error)
 
     data = _make_rrsig_signature_data(rrset, rrsig, origin)
 
@@ -393,7 +850,7 @@ def _validate_rrsig(
             continue
         try:
             _validate_signature(rrsig.signature, data, candidate_key)
-            return
+            return None
         except (InvalidSignature, ValidationFailure):
             # this happens on an individual validation failure
             continue
@@ -408,7 +865,8 @@ def _validate(
     origin: dns.name.Name | None = None,
     now: float | None = None,
     policy: Policy | None = None,
-) -> None:
+    trust: RotationTrust | TrustVersion | None = None,
+) -> TrustValidationResult | None:
     """Validate an RRset against a signature RRset, throwing an exception
     if none of the signatures validate.
 
@@ -426,9 +884,32 @@ def _validate(
     :param policy: The policy to use. If ``None``, ``dns.dnssec.default_policy``
         is used (defaults to RFC 9904 policy).
     :type policy: :py:class:`dns.dnssec.Policy` or ``None``
+    :param trust: Optional rotation trust view (:class:`RotationTrust`) or a
+        pinned :class:`TrustVersion`.  When supplied, every signature is
+        evaluated in scan order and a :class:`TrustValidationResult` is
+        returned.  The first signature that cryptographically verifies under
+        *policy* and whose exact key is approved by the pinned trust version
+        is selected; an earlier verifiable but unapproved (e.g. retired)
+        signature does not short-circuit the scan.  The trust version is
+        selected once at the start of the call and pinned for the whole scan.
+    :type trust: :class:`RotationTrust`, :class:`TrustVersion`, or ``None``
     :raises ValidationFailure: If the signature is expired, not yet valid, the
-        public key is invalid, the algorithm is unknown, verification fails, etc.
+        public key is invalid, the algorithm is unknown, verification fails,
+        owner names mismatch, etc.
+    :rtype: ``None`` when *trust* is ``None`` and at least one signature
+        validates; :class:`TrustValidationResult` when *trust* is supplied.
     """
+
+    if trust is not None:
+        return _scan_rrsigs(
+            rrset,
+            rrsigset,
+            keys,
+            origin=origin,
+            now=now,
+            policy=policy,
+            trust=trust,
+        )
 
     if policy is None:
         policy = default_policy
@@ -458,10 +939,270 @@ def _validate(
             raise ValidationFailure("expected an RRSIG")
         try:
             _validate_rrsig(rrset, rrsig, keys, origin, now, policy)
-            return
+            return None
         except (ValidationFailure, UnsupportedAlgorithm):
             pass
     raise ValidationFailure("no RRSIGs validated")
+
+
+def _evaluate_rrsig(
+    rrset: dns.rrset.RRset | tuple[dns.name.Name, dns.rdataset.Rdataset],
+    rrsig: RRSIG,
+    keys: dict[dns.name.Name, dns.node.Node | dns.rdataset.Rdataset],
+    origin: dns.name.Name | None = None,
+    now: float | None = None,
+    policy: Policy | None = None,
+    trust: RotationTrust | TrustVersion | None = None,
+) -> SignatureVerdict:
+    """Evaluate one RRSIG and bind trust approval to the verified key.
+
+    This is the report-oriented single-signature path shared by
+    :func:`evaluate_rrsig` and the trust-enabled :func:`validate_rrsig`.
+    It never raises for ordinary validation outcomes; every outcome is
+    returned as a :class:`SignatureVerdict`.  A :class:`RotationTrust` view
+    selects its current version once for this call; a pinned
+    :class:`TrustVersion` is used as-is (the group scan passes the same
+    pinned snapshot to every signature).
+    """
+
+    if policy is None:
+        policy = default_policy
+    policy_version = _policy_version(policy)
+    pinned_trust = _pin_trust_version(trust)
+    trust_version_id = pinned_trust.version if pinned_trust is not None else None
+
+    def make_verdict(
+        status: str,
+        *,
+        verified: bool = False,
+        approval: str = TRUST_APPROVAL_NOT_CHECKED,
+        key: DNSKEY | None = None,
+        claimed_key: DNSKEY | None = None,
+        binding: ApprovedKey | None = None,
+        claimed_binding: ApprovedKey | None = None,
+        reason: str | None = None,
+        detail: str | None = None,
+    ) -> SignatureVerdict:
+        return SignatureVerdict(
+            rrsig=rrsig,
+            status=status,
+            policy_version=policy_version,
+            verified=verified,
+            approval=approval,
+            key=key,
+            claimed_key=claimed_key,
+            binding=binding,
+            claimed_binding=claimed_binding,
+            trust_version=trust_version_id,
+            reason=reason,
+            detail=detail,
+        )
+
+    # RFC 4035 section 5.3.1: the RRSIG must cover the RRset's type/class.
+    _, rdataset = _get_rrname_rdataset(rrset)
+    if rrsig.type_covered != rdataset.rdtype or rrsig.rdclass != rdataset.rdclass:
+        return make_verdict(
+            TRUST_STATUS_COVER_MISMATCH,
+            reason="cover_mismatch",
+            detail="RRSIG does not cover the RRset",
+        )
+
+    candidate_keys = _find_candidate_keys(keys, rrsig)
+    if candidate_keys is None:
+        return make_verdict(
+            TRUST_STATUS_UNKNOWN_KEY,
+            reason="unknown_key",
+            detail="unknown key",
+        )
+
+    signer = rrsig.signer
+    claimed_key = candidate_keys[0] if candidate_keys else None
+    claimed_binding = None
+    if pinned_trust is not None and claimed_key is not None:
+        claimed_binding = pinned_trust.binding_for_claim(
+            signer, rrsig.key_tag, int(rrsig.algorithm)
+        )
+
+    window_error = _rrsig_window_error(rrsig, now)
+    if window_error is not None:
+        if window_error == "expired":
+            status = TRUST_STATUS_EXPIRED
+        elif window_error == "not yet valid":
+            status = TRUST_STATUS_NOT_YET_VALID
+        else:
+            status = TRUST_STATUS_INVALID_TIME
+        return make_verdict(
+            status,
+            claimed_key=claimed_key,
+            claimed_binding=claimed_binding,
+            reason=window_error.replace(" ", "_"),
+            detail=window_error,
+        )
+
+    try:
+        data = _make_rrsig_signature_data(rrset, rrsig, origin)
+    except ValidationFailure as exc:
+        return make_verdict(
+            TRUST_STATUS_ERROR,
+            claimed_key=claimed_key,
+            claimed_binding=claimed_binding,
+            reason="signature_data_error",
+            detail=str(exc),
+        )
+
+    # pylint: disable=possibly-used-before-assignment
+    policy_denied_count = 0
+    last_detail = "verify failure"
+    for candidate_key in candidate_keys:
+        if not policy.ok_to_validate(candidate_key):
+            policy_denied_count += 1
+            continue
+        try:
+            _validate_signature(rrsig.signature, data, candidate_key)
+        except UnsupportedAlgorithm as exc:
+            return make_verdict(
+                TRUST_STATUS_UNSUPPORTED_ALGORITHM,
+                claimed_key=candidate_key,
+                claimed_binding=(
+                    pinned_trust.binding_for_claim(
+                        signer, rrsig.key_tag, int(rrsig.algorithm)
+                    )
+                    if pinned_trust is not None
+                    else None
+                ),
+                reason="unsupported_algorithm",
+                detail=str(exc),
+            )
+        except (InvalidSignature, ValidationFailure) as exc:
+            # this happens on an individual candidate validation failure
+            last_detail = str(exc) or "verify failure"
+            continue
+
+        # Cryptographic verification succeeded with this exact public key;
+        # bind the trust decision to the key that actually verified.
+        if pinned_trust is None:
+            return make_verdict(
+                TRUST_STATUS_VERIFIED,
+                verified=True,
+                key=candidate_key,
+                reason="verified",
+                detail="signature verified",
+            )
+
+        binding = pinned_trust.binding_for(signer, candidate_key)
+        if binding is not None:
+            return make_verdict(
+                TRUST_STATUS_APPROVED,
+                verified=True,
+                approval=TRUST_APPROVAL_APPROVED,
+                key=candidate_key,
+                binding=binding,
+                reason=binding.reason,
+                detail=(
+                    f"verified by key tag {candidate_key.key_id()} and "
+                    f"approved by trust version {pinned_trust.version} "
+                    f"({binding.reason})"
+                ),
+            )
+
+        return make_verdict(
+            TRUST_STATUS_VERIFIED_NOT_APPROVED,
+            verified=True,
+            approval=TRUST_APPROVAL_DENIED,
+            key=candidate_key,
+            reason="key_not_approved",
+            detail=(
+                f"signature verified by key tag {candidate_key.key_id()} "
+                f"but the exact public key is not approved by trust version "
+                f"{pinned_trust.version}"
+            ),
+        )
+
+    if candidate_keys and policy_denied_count == len(candidate_keys):
+        return make_verdict(
+            TRUST_STATUS_POLICY_DENIED,
+            claimed_key=claimed_key,
+            claimed_binding=claimed_binding,
+            reason="policy_denied",
+            detail="candidate key rejected by the DNSSEC algorithm policy",
+        )
+
+    return make_verdict(
+        TRUST_STATUS_VERIFY_FAILED,
+        claimed_key=claimed_key if candidate_keys else None,
+        claimed_binding=claimed_binding,
+        reason="verify_failure",
+        detail=last_detail,
+    )
+
+
+def _scan_rrsigs(
+    rrset: dns.rrset.RRset | tuple[dns.name.Name, dns.rdataset.Rdataset],
+    rrsigset: dns.rrset.RRset | tuple[dns.name.Name, dns.rdataset.Rdataset],
+    keys: dict[dns.name.Name, dns.node.Node | dns.rdataset.Rdataset],
+    origin: dns.name.Name | None = None,
+    now: float | None = None,
+    policy: Policy | None = None,
+    trust: RotationTrust | TrustVersion | None = None,
+) -> TrustValidationResult:
+    """Scan every RRSIG in order with one pinned trust version.
+
+    The trust version is selected exactly once here (or supplied as an
+    immutable :class:`TrustVersion`) and reused for every signature, so a
+    rotation performed by another caller during the scan cannot change the
+    conclusion of this verification.  All per-signature verdicts are
+    returned; the first approved verdict in scan order is selected.
+    """
+
+    if policy is None:
+        policy = default_policy
+
+    pinned_trust = _pin_trust_version(trust)
+
+    if isinstance(origin, str):
+        origin = dns.name.from_text(origin, dns.name.root)
+
+    if isinstance(rrset, tuple):
+        rrname = rrset[0]
+    else:
+        rrname = rrset.name
+
+    if isinstance(rrsigset, tuple):
+        rrsigname = rrsigset[0]
+        rrsigrdataset = rrsigset[1]
+    else:
+        rrsigname = rrsigset.name
+        rrsigrdataset = rrsigset
+
+    rrname = rrname.choose_relativity(origin)
+    rrsigname = rrsigname.choose_relativity(origin)
+    if rrname != rrsigname:
+        raise ValidationFailure("owner names do not match")
+
+    verdicts: list[SignatureVerdict] = []
+    selected_index: int | None = None
+    for index, rrsig in enumerate(rrsigrdataset):
+        if not isinstance(rrsig, RRSIG):
+            raise ValidationFailure("expected an RRSIG")
+        verdict = _evaluate_rrsig(
+            rrset,
+            rrsig,
+            keys,
+            origin=origin,
+            now=now,
+            policy=policy,
+            trust=pinned_trust,
+        )
+        verdicts.append(verdict)
+        if selected_index is None and verdict.accepted:
+            selected_index = index
+
+    return TrustValidationResult(
+        verdicts=tuple(verdicts),
+        policy_version=_policy_version(policy),
+        trust_version=pinned_trust.version if pinned_trust is not None else None,
+        selected_index=selected_index,
+    )
 
 
 def _sign(
@@ -1165,6 +1906,8 @@ if dns._features.have("dnssec"):
 
     validate = _validate  # pyright: ignore
     validate_rrsig = _validate_rrsig  # pyright: ignore
+    evaluate_rrsig = _evaluate_rrsig  # pyright: ignore
+    scan_rrsigs = _scan_rrsigs  # pyright: ignore
     sign = _sign
     make_dnskey = _make_dnskey
     make_cdnskey = _make_cdnskey
@@ -1172,6 +1915,8 @@ if dns._features.have("dnssec"):
 else:  # pragma: no cover
     validate = _need_pyca
     validate_rrsig = _need_pyca
+    evaluate_rrsig = _need_pyca
+    scan_rrsigs = _need_pyca
     sign = _need_pyca
     make_dnskey = _need_pyca
     make_cdnskey = _need_pyca

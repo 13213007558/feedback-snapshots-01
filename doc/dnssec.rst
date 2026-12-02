@@ -20,6 +20,9 @@ DNSSEC Functions
 .. autofunction:: dns.dnssec.sign
 .. autofunction:: dns.dnssec.validate
 .. autofunction:: dns.dnssec.validate_rrsig
+.. autofunction:: dns.dnssec.evaluate_rrsig
+.. autofunction:: dns.dnssec.scan_rrsigs
+.. autofunction:: dns.dnssec.key_fingerprint
 .. autofunction:: dns.dnssec.nsec3_hash
 .. autofunction:: dns.dnssec.make_ds_rdataset()
 .. autofunction:: dns.dnssec.cds_rdataset_to_ds_rdataset()
@@ -32,6 +35,54 @@ DNSSEC Policy
 -------------
 
 .. autoclass:: dns.dnssec.Policy
+   :members:
+
+Rotation Trust Views
+--------------------
+
+When signing keys are rotated per zone, a validator may need to distinguish
+cryptographic verification from governance approval: a retired key can still
+verify old releases used for historical re-checks, while live publishing may
+only accept the currently approved key generation.  The optional rotation
+trust view adds this governance layer on top of the unchanged DNSSEC checks
+(algorithm policy and the RRSIG validity window are still enforced).
+
+Pass a :class:`~dns.dnssec.RotationTrust` view (or a pinned
+:class:`~dns.dnssec.TrustVersion`) as the ``trust`` argument of
+:func:`~dns.dnssec.validate` / :func:`~dns.dnssec.validate_rrsig`, or use the
+report-oriented :func:`~dns.dnssec.scan_rrsigs` /
+:func:`~dns.dnssec.evaluate_rrsig` entry points.  Approval is bound to the
+exact DNSKEY public key that actually verified a signature (owner, key tag,
+algorithm and a SHA-256 fingerprint of the key wire encoding); a key with the
+same tag but different key material never matches an approval.
+
+When scanning a set of RRSIGs, the trust-aware group scan evaluates every
+signature in order and selects the first one that both verifies and is
+approved by the pinned version, so an earlier verifiable but retired
+signature cannot hide a later signature usable for live publishing.  One
+verification pins a single trust version for its whole scan; rotating the
+view between calls lets subsequent verifications adopt the new version.
+
+The returned :class:`~dns.dnssec.TrustValidationResult` and
+:class:`~dns.dnssec.SignatureVerdict` objects expose the used key, the
+allowance reason and the policy/trust version, and keep the per-signature
+outcomes (approved, verified but not approved, expired, not yet valid,
+policy denied, ...) visible for auditing and for detecting conclusions
+missed by the legacy short-circuiting entry point.
+
+.. autoclass:: dns.dnssec.TrustVersion
+   :members:
+
+.. autoclass:: dns.dnssec.RotationTrust
+   :members:
+
+.. autoclass:: dns.dnssec.ApprovedKey
+   :members:
+
+.. autoclass:: dns.dnssec.SignatureVerdict
+   :members:
+
+.. autoclass:: dns.dnssec.TrustValidationResult
    :members:
 
 DNSSEC Algorithm Types
