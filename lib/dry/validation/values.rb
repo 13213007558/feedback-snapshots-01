@@ -22,9 +22,30 @@ module Dry
       # @api private
       attr_reader :data
 
+      # Per-rule read gate, when this Values view is scoped to one rule
+      #
+      # @return [Dry::Validation::ReadGate, nil]
+      #
       # @api private
-      def initialize(data)
+      attr_reader :read_gate
+
+      # @api private
+      def initialize(data, read_gate: nil)
         @data = data
+        @read_gate = read_gate
+      end
+
+      # Return a copy of this Values view scoped to the provided per-rule gate
+      #
+      # The underlying transformed data is shared; only read mediation differs.
+      #
+      # @param gate [Dry::Validation::ReadGate]
+      #
+      # @return [Values]
+      #
+      # @api private
+      def with_read_gate(gate)
+        self.class.new(data, read_gate: gate)
       end
 
       # Read from the provided key
@@ -43,6 +64,35 @@ module Dry
       #
       # @api public
       def [](*args)
+        gate = @read_gate
+        return perform_bracket(*args) unless gate
+
+        gate.observe(:[], args) { perform_bracket(*args) }
+      end
+
+      # @api public
+      # rubocop: disable Metrics/PerceivedComplexity
+      def key?(key, hash = data)
+        gate = @read_gate
+        return perform_key?(key, hash) unless gate && hash.equal?(data)
+
+        gate.observe(:key?, [key]) { perform_key?(key, hash) }
+      end
+      # rubocop: enable Metrics/PerceivedComplexity
+
+      # @api private
+      def respond_to_missing?(meth, include_private = false)
+        super || data.respond_to?(meth, include_private)
+      end
+
+      private
+
+      # Hash-like read forwarding methods that reach the data directly and must
+      # therefore be mediated by the read gate as well
+      READ_FORWARD_METHODS = %i[dig fetch fetch_values].freeze
+
+      # @api private
+      def perform_bracket(*args)
         return data.dig(*args) if args.size > 1
 
         case (key = args[0])
@@ -59,9 +109,9 @@ module Dry
         end
       end
 
-      # @api public
+      # @api private
       # rubocop: disable Metrics/PerceivedComplexity
-      def key?(key, hash = data)
+      def perform_key?(key, hash = data)
         return hash.key?(key) if key.is_a?(::Symbol)
 
         Schema::Path[key].reduce(hash) do |a, e|
@@ -80,16 +130,13 @@ module Dry
       # rubocop: enable Metrics/PerceivedComplexity
 
       # @api private
-      def respond_to_missing?(meth, include_private = false)
-        super || data.respond_to?(meth, include_private)
-      end
+      def method_missing(meth, *args, &block)
+        gate = @read_gate
 
-      private
-
-      # @api private
-      def method_missing(meth, ...)
-        if data.respond_to?(meth)
-          data.public_send(meth, ...)
+        if gate && READ_FORWARD_METHODS.include?(meth) && data.respond_to?(meth)
+          gate.observe(meth, args) { data.public_send(meth, *args, &block) }
+        elsif data.respond_to?(meth)
+          data.public_send(meth, *args, &block)
         else
           super
         end

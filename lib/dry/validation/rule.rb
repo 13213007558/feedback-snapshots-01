@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "dry/validation/constants"
+require "dry/validation/read_gate"
 
 module Dry
   module Validation
@@ -25,20 +26,39 @@ module Dry
       #   @api private
       option :macros, default: proc { EMPTY_ARRAY.dup }
 
+      # @!attribute [r] read_grants
+      #   @return [Array, nil] Per-rule field-read grant specs declared via
+      #     `rule(..., reads: [...])`. `nil` means the rule is audited but not
+      #     restricted (legacy behavior).
+      #   @api private
+      option :read_grants, optional: true
+
       # Evaluate the rule within the provided context
+      #
+      # A fresh {ReadGate} is created for every evaluation so that read
+      # permissions are scoped to this rule invocation and never leak to sibling
+      # rules or later contract calls.
       #
       # @param [Contract] contract
       # @param [Result] result
       #
       # @api private
       def call(contract, result)
+        ledger = result.read_ledger
+        gate = ReadGate.new(
+          rule_index: ledger&.current_rule_index || 0,
+          rule_keys: keys,
+          grants: read_grants,
+          ledger: ledger
+        )
+
         Evaluator.new(
           contract,
           keys: keys,
           macros: macros,
           block_options: block_options,
           result: result,
-          values: result.values,
+          values: result.values.with_read_gate(gate),
           _context: result.context,
           &block
         )

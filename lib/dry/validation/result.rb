@@ -30,6 +30,13 @@ module Dry
       # @api public
       attr_reader :context
 
+      # Per-call read receipt and rule lifecycle audit trail
+      #
+      # @return [ReadLedger]
+      #
+      # @api public
+      attr_reader :read_ledger
+
       # Result from contract's schema
       #
       # @return [Dry::Schema::Result]
@@ -52,6 +59,7 @@ module Dry
         @context = context
         @options = options
         @errors = initialize_errors
+        @read_ledger = options[:read_ledger]
       end
 
       # Return values wrapper with the input processed by schema

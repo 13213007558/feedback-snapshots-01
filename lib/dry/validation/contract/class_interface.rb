@@ -90,13 +90,32 @@ module Dry
         #     failure('please provide a valid street address') if valid_street?(values[:street])
         #   end
         #
+        # @example granting per-rule field read permissions
+        #   rule(:ticket_type, reads: [:ticket_type, [:billing, :contact]]) do
+        #     # only the paths listed in `reads` may be touched through `values`
+        #   end
+        #
+        # The positional keys declare the rule's dependencies: they still decide
+        # whether the rule runs when the schema reports errors on them. The
+        # separate +reads:+ list declares the concrete field paths the rule is
+        # allowed to read at evaluation time; it is not used as a record of the
+        # reads the block actually performs (those are captured in the result's
+        # read ledger).
+        #
         # @return [Rule]
         #
         # @api public
-        def rule(*keys, &block)
+        def rule(*keys, **options, &block)
+          read_grants = options.delete(:reads)
+
+          # Preserve the legacy Hash-key form, e.g. `rule(address: :city)` or
+          # `rule(audit: [:version, :reviewer])`: any remaining keyword hash is
+          # a path spec rather than a DSL option.
+          keys << options unless options.empty?
+
           ensure_valid_keys(*keys) if __schema__
 
-          Rule.new(keys: keys, block: block).tap do |rule|
+          Rule.new(keys: keys, block: block, read_grants: read_grants).tap do |rule|
             rules << rule
           end
         end

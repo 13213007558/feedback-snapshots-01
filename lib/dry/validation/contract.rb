@@ -5,6 +5,7 @@ require "concurrent/map"
 require "dry/initializer"
 require "dry/validation/constants"
 require "dry/validation/schema_ext"
+require "dry/validation/read_ledger"
 
 module Dry
   module Validation
@@ -97,9 +98,24 @@ module Dry
           context.each { |key, value| map[key] = value }
         end
 
-        Result.new(schema.(input), context_map) do |result|
-          rules.each do |rule|
-            next if rule.keys.any? { |key| error?(result, key) }
+        ledger = ReadLedger.new
+
+        Result.new(schema.(input), context_map, read_ledger: ledger) do |result|
+          ledger.record_schema_error_paths(result.schema_result.errors.map(&:path))
+
+          rules.each_with_index do |rule, index|
+            rule_index = index + 1
+
+            if rule.keys.any? { |key| error?(result, key) }
+              ledger.rule_skipped(
+                rule_index: rule_index,
+                rule_keys: rule.keys,
+                reason: :schema_error
+              )
+              next
+            end
+
+            ledger.rule_entered(rule_index: rule_index, rule_keys: rule.keys)
 
             rule_result = rule.(self, result)
 
