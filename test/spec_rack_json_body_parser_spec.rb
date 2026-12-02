@@ -130,4 +130,109 @@ describe Rack::JSONBodyParser do
       _(res[2].to_enum.to_a.join).must_equal '{"key"=>"value"}'
     end
   end
+  describe "request body sources" do
+    class ReadRecorder
+      attr_reader :reads, :bytes
+
+      def initialize(string)
+        @io = StringIO.new(string.b)
+        @reads = 0
+        @bytes = 0
+      end
+
+      def external_encoding
+        @io.external_encoding
+      end
+
+      def read(*args)
+        @reads += 1
+        content = @io.read(*args)
+        @bytes += content.bytesize if content
+        content
+      end
+
+      def rewind
+        @io.rewind
+      end
+
+      def gets(*args) @io.gets(*args) end
+      def each(&block) @io.each(&block) end
+      def close; end
+      def size; @io.size end
+
+      def method_missing(name, *args, &block)
+        @io.send(name, *args, &block)
+      end
+
+      def respond_to_missing?(name, private = false)
+        @io.respond_to?(name, private)
+      end
+    end
+
+    class BodyRecorder
+      attr_reader :calls, :params, :form_hash, :reads_before_downstream,
+                  :bytes_before_downstream
+
+      def initialize
+        @calls = 0
+      end
+
+      def call(env)
+        @calls += 1
+        input = env[Rack::RACK_INPUT]
+        @reads_before_downstream = input.reads if input.respond_to?(:reads)
+        @bytes_before_downstream = input.bytes if input.respond_to?(:bytes)
+        request = Rack::Request.new(env)
+        @params = request.params
+        @form_hash = env[Rack::RACK_REQUEST_FORM_HASH]
+        [200, {}, ['ok']]
+      end
+    end
+
+    def env_with_recorder(body, content_type)
+      input = ReadRecorder.new(body)
+      env = Rack::MockRequest.env_for('/', method: 'POST', 'CONTENT_TYPE' => content_type)
+      env[Rack::RACK_INPUT] = input
+      env['CONTENT_LENGTH'] = body.bytesize.to_s
+      [env, input]
+    end
+
+    specify "parses a fresh JSON request from rack.input exactly once" do
+      env, input = env_with_recorder('{"key":"value"}', 'application/json')
+      recorder = BodyRecorder.new
+      response = Rack::JSONBodyParser.new(recorder).call(env)
+
+      _(response[0]).must_equal 200
+      _(recorder.params).must_equal('key' => 'value')
+      _(recorder.form_hash).must_equal('key' => 'value')
+      _(recorder.reads_before_downstream).must_equal 1
+      _(recorder.bytes_before_downstream).must_equal '{"key":"value"}'.bytesize
+    end
+
+    specify "preserves the body when rack.input cannot be rewound" do
+      input = ReadRecorder.new('{"key":"value"}')
+      input.define_singleton_method(:rewind) { raise IOError, 'not rewindable' }
+      env = Rack::MockRequest.env_for('/', method: 'POST', 'CONTENT_TYPE' => 'application/json')
+      env[Rack::RACK_INPUT] = input
+      env['CONTENT_LENGTH'] = '{"key":"value"}'.bytesize.to_s
+      recorder = BodyRecorder.new
+      Rack::JSONBodyParser.new(recorder).call(env)
+
+      _(recorder.params).must_equal('key' => 'value')
+      _(env[Rack::RACK_REQUEST_FORM_INPUT]).must_respond_to :rewind
+      _(env[Rack::RACK_REQUEST_FORM_INPUT].read).must_equal '{"key":"value"}'
+    end
+
+    specify "rejects unparseable JSON without leaking parameters" do
+      env, input = env_with_recorder('{"key":', 'application/json')
+      recorder = BodyRecorder.new
+      response = Rack::JSONBodyParser.new(recorder).call(env)
+
+      _(response[0]).must_equal 400
+      _(recorder.calls).must_equal 0
+      _(recorder.params).must_be_nil
+      _(env[Rack::RACK_REQUEST_FORM_HASH]).must_be_nil
+      _(input.reads).must_equal 1
+    end
+  end
 end
