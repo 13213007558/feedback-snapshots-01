@@ -1,0 +1,27 @@
+{
+  "schema": "azv.open-result/1",
+  "case_id": "O2-stale-approval-old-path-after-rename",
+  "decided_at_utc": "2026-12-02T17:20:17Z",
+  "approval_id": "apv-43ce2ae11b8bb7ce",
+  "target": {
+    "zip_path": "approved-snapshot-demo/evidence/archives/archive.zip",
+    "role": "live-archive@v2-after-rename"
+  },
+  "requested_path": "docs/guide.txt",
+  "allowed": false,
+  "decision": "deny",
+  "reason_code": "STALE_APPROVAL_MEMBER_RENAMED_OR_REMOVED",
+  "reason_zh": "当前目录视图已换版：旧清册中的成员 `docs/guide.txt` 在新枚举里已不存在（改名或移除）。旧批准绑定的是当时那份视图，不能用于打开已被换掉的成员。",
+  "checks": {
+    "approver": "reviewer.lin@example.local (审阅批准人)",
+    "bound_view_digest": "sha256:43ce2ae11b8bb7ce1605a25012204791e73c60b3ce3dd372598683ddaaa31065",
+    "current_view_digest": "sha256:cb7043dcfadfa7c4ad026f04919b21851dc4fb70fa82e3016e84e73b3572e256",
+    "view_version_match": false,
+    "path_in_frozen_manifest": true,
+    "path_in_current_enumeration": false,
+    "approved_sha256": "50628393ed226237715f8c1c6ad456ee90d7ecd0bb38a9660eeb7781d42f5cde",
+    "current_sha256": null,
+    "read_time_fingerprint_match": false
+  },
+  "opened": null
+}

@@ -1,0 +1,215 @@
+{
+  "schema": "azv.scenario-verdict/1",
+  "generated_at_utc": "2026-12-02T17:20:18Z",
+  "question_id": "FB-20261203-WORK-57114",
+  "overall_pass": true,
+  "check_count": 19,
+  "passed_count": 19,
+  "failed_count": 0,
+  "checks": [
+    {
+      "id": "v1-small-archive",
+      "description": "归档只有少量真实成员（5 项）",
+      "expected": 5,
+      "actual": 5,
+      "pass": true
+    },
+    {
+      "id": "v1-synthesized-parents",
+      "description": "列表包含由后代路径合成的父目录 docs / docs/notes / assets，且无显式目录条目",
+      "expected": [
+        "assets",
+        "docs",
+        "docs/notes"
+      ],
+      "actual": [
+        "assets",
+        "docs",
+        "docs/notes"
+      ],
+      "pass": true
+    },
+    {
+      "id": "v1-rename-target-present",
+      "description": "待改名成员 docs/guide.txt 在旧清册中且有内容指纹",
+      "expected": true,
+      "actual": true,
+      "pass": true
+    },
+    {
+      "id": "approval-v1-bound-to-view",
+      "description": "批准记录的绑定摘要等于旧清册 view_digest",
+      "expected": "sha256:43ce2ae11b8bb7ce1605a25012204791e73c60b3ce3dd372598683ddaaa31065",
+      "actual": "sha256:43ce2ae11b8bb7ce1605a25012204791e73c60b3ce3dd372598683ddaaa31065",
+      "pass": true
+    },
+    {
+      "id": "O1-allowed-baseline",
+      "description": "批准后、更新前，旧批准打开已批准成员应放行",
+      "expected": true,
+      "actual": true,
+      "pass": true
+    },
+    {
+      "id": "O1-content-identity",
+      "description": "O1 实际打开内容的 sha256 与旧清册一致",
+      "expected": "50628393ed226237715f8c1c6ad456ee90d7ecd0bb38a9660eeb7781d42f5cde",
+      "actual": "50628393ed226237715f8c1c6ad456ee90d7ecd0bb38a9660eeb7781d42f5cde",
+      "pass": true
+    },
+    {
+      "id": "preserved-v1-bytes",
+      "description": "保留的 v1 副本与批准时 live 归档字节一致",
+      "expected": "8289077e1494f47c98b7948c9a794460943032a414d2c5e85c33927891af370a",
+      "actual": "8289077e1494f47c98b7948c9a794460943032a414d2c5e85c33927891af370a",
+      "pass": true
+    },
+    {
+      "id": "rename-result",
+      "description": "更新后旧路径消失、新路径出现，且为纯改名（内容指纹不变）",
+      "expected": {
+        "old_absent": true,
+        "new_present": true,
+        "content_same": true
+      },
+      "actual": {
+        "old_absent": true,
+        "new_present": true,
+        "content_same": true
+      },
+      "pass": true
+    },
+    {
+      "id": "v2-synthesized-parents-still-listed",
+      "description": "改名后合成父目录 docs 仍由新后代路径合成，旧清册中的目录视图仍可查",
+      "expected": [
+        "assets",
+        "docs",
+        "docs/notes"
+      ],
+      "actual": [
+        "assets",
+        "docs",
+        "docs/notes"
+      ],
+      "pass": true
+    },
+    {
+      "id": "view-digest-changed",
+      "description": "两次目录视图摘要不同（版本已变化）",
+      "expected": "different",
+      "actual": {
+        "v1": "sha256:43ce2ae11b8bb7ce1605a25012204791e73c60b3ce3dd372598683ddaaa31065",
+        "v2": "sha256:cb7043dcfadfa7c4ad026f04919b21851dc4fb70fa82e3016e84e73b3572e256"
+      },
+      "pass": true
+    },
+    {
+      "id": "approval-v2-bound-to-new-view",
+      "description": "新批准绑定新枚举摘要",
+      "expected": "sha256:cb7043dcfadfa7c4ad026f04919b21851dc4fb70fa82e3016e84e73b3572e256",
+      "actual": "sha256:cb7043dcfadfa7c4ad026f04919b21851dc4fb70fa82e3016e84e73b3572e256",
+      "pass": true
+    },
+    {
+      "id": "O2-stale-approval-old-path-after-rename",
+      "description": "★ 旧批准 + 当前(v2)归档 + 旧成员路径 docs/guide.txt（已改名）",
+      "expected": {
+        "allowed": false,
+        "reason_code": "STALE_APPROVAL_MEMBER_RENAMED_OR_REMOVED",
+        "exit": 2
+      },
+      "actual": {
+        "allowed": false,
+        "reason_code": "STALE_APPROVAL_MEMBER_RENAMED_OR_REMOVED"
+      },
+      "pass": true
+    },
+    {
+      "id": "O3-stale-approval-new-path",
+      "description": "旧批准 + 当前(v2)归档 + 改名后的新路径 docs/guide-renamed.txt",
+      "expected": {
+        "allowed": false,
+        "reason_code": "STALE_APPROVAL_PATH_NOT_IN_APPROVED_VIEW",
+        "exit": 2
+      },
+      "actual": {
+        "allowed": false,
+        "reason_code": "STALE_APPROVAL_PATH_NOT_IN_APPROVED_VIEW"
+      },
+      "pass": true
+    },
+    {
+      "id": "O4-old-approval-preserved-v1-archive",
+      "description": "旧批准 + 保留的 v1 旧版本归档 + 旧路径（版本一致的审计性打开）",
+      "expected": {
+        "allowed": true,
+        "reason_code": "APPROVED_VIEW_VERSION_MATCH",
+        "exit": 0
+      },
+      "actual": {
+        "allowed": true,
+        "reason_code": "APPROVED_VIEW_VERSION_MATCH"
+      },
+      "pass": true
+    },
+    {
+      "id": "O5-new-approval-v2-renamed-member",
+      "description": "新批准(v2) + 当前(v2)归档 + 改名后的成员",
+      "expected": {
+        "allowed": true,
+        "reason_code": "APPROVED_VIEW_VERSION_MATCH",
+        "exit": 0
+      },
+      "actual": {
+        "allowed": true,
+        "reason_code": "APPROVED_VIEW_VERSION_MATCH"
+      },
+      "pass": true
+    },
+    {
+      "id": "O6-new-approval-v2-old-path",
+      "description": "新批准(v2) + 当前(v2)归档 + 已不存在的旧路径（同一视图版本内路径不在清册）",
+      "expected": {
+        "allowed": false,
+        "reason_code": "PATH_NOT_COVERED_BY_APPROVAL",
+        "exit": 2
+      },
+      "actual": {
+        "allowed": false,
+        "reason_code": "PATH_NOT_COVERED_BY_APPROVAL"
+      },
+      "pass": true
+    },
+    {
+      "id": "headline-old-approval-cannot-open-replaced-member",
+      "description": "版本变化后，旧批准不得打开已换掉（改名）的成员 —— O2 必须拒绝且原因为改名/移除",
+      "expected": "deny / STALE_APPROVAL_MEMBER_RENAMED_OR_REMOVED",
+      "actual": "deny / STALE_APPROVAL_MEMBER_RENAMED_OR_REMOVED",
+      "pass": true
+    },
+    {
+      "id": "old-approval-still-queryable",
+      "description": "旧批准记录仍可从注册表读出且绑定旧摘要",
+      "expected": "apv-43ce2ae11b8bb7ce",
+      "actual": "apv-43ce2ae11b8bb7ce",
+      "pass": true
+    },
+    {
+      "id": "old-manifest-still-queryable",
+      "description": "旧清册快照仍可按摘要查询，且仍列出合成父目录",
+      "expected": "sha256:43ce2ae11b8bb7ce1605a25012204791e73c60b3ce3dd372598683ddaaa31065",
+      "actual": "sha256:43ce2ae11b8bb7ce1605a25012204791e73c60b3ce3dd372598683ddaaa31065",
+      "pass": true
+    }
+  ],
+  "deliverables": {
+    "old_manifest": "approved-snapshot-demo/evidence/old-manifest-v1.json",
+    "new_enumeration": "approved-snapshot-demo/evidence/new-enumeration-v2.json",
+    "open_results": "approved-snapshot-demo/evidence/open-results.json",
+    "approval_v1": "approved-snapshot-demo/evidence/approval-v1.json",
+    "approval_v2": "approved-snapshot-demo/evidence/approval-v2.json",
+    "registry_query": "approved-snapshot-demo/evidence/registry-query.json",
+    "transcript": "approved-snapshot-demo/evidence/run-transcript.txt"
+  }
+}

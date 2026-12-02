@@ -1,0 +1,6 @@
+审阅指南（v1，批准时的成员）
+Review guide at approval time (v1).
+
+member_path: docs/guide.txt
+content_marker: guide-v1-unchanged-on-rename
+本文件在随后的更新过程中被改名为 docs/guide-renamed.txt，内容保持不变。

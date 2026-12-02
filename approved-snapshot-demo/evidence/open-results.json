@@ -1,0 +1,201 @@
+{
+  "schema": "azv.open-results-bundle/1",
+  "generated_at_utc": "2026-12-02T17:20:18Z",
+  "question_id": "FB-20261203-WORK-57114",
+  "scenario": {
+    "archive": "approved-snapshot-demo/evidence/archives/archive.zip",
+    "renamed_member": {
+      "from": "docs/guide.txt",
+      "to": "docs/guide-renamed.txt"
+    },
+    "approval_v1": "apv-43ce2ae11b8bb7ce",
+    "approval_v2": "apv-cb7043dcfadfa7c4",
+    "view_digest_v1": "sha256:43ce2ae11b8bb7ce1605a25012204791e73c60b3ce3dd372598683ddaaa31065",
+    "view_digest_v2": "sha256:cb7043dcfadfa7c4ad026f04919b21851dc4fb70fa82e3016e84e73b3572e256"
+  },
+  "cases": [
+    {
+      "schema": "azv.open-result/1",
+      "case_id": "O1-v1-approval-before-update",
+      "decided_at_utc": "2026-12-02T17:20:17Z",
+      "approval_id": "apv-43ce2ae11b8bb7ce",
+      "target": {
+        "zip_path": "approved-snapshot-demo/evidence/archives/archive.zip",
+        "role": "live-archive@v1-before-update"
+      },
+      "requested_path": "docs/guide.txt",
+      "allowed": true,
+      "decision": "allow",
+      "reason_code": "APPROVED_VIEW_VERSION_MATCH",
+      "reason_zh": "实时枚举复现了批准绑定的目录视图版本，且成员路径与读时指纹一致，放行打开。",
+      "checks": {
+        "approver": "reviewer.lin@example.local (审阅批准人)",
+        "bound_view_digest": "sha256:43ce2ae11b8bb7ce1605a25012204791e73c60b3ce3dd372598683ddaaa31065",
+        "current_view_digest": "sha256:43ce2ae11b8bb7ce1605a25012204791e73c60b3ce3dd372598683ddaaa31065",
+        "view_version_match": true,
+        "path_in_frozen_manifest": true,
+        "path_in_current_enumeration": true,
+        "approved_sha256": "50628393ed226237715f8c1c6ad456ee90d7ecd0bb38a9660eeb7781d42f5cde",
+        "current_sha256": "50628393ed226237715f8c1c6ad456ee90d7ecd0bb38a9660eeb7781d42f5cde",
+        "read_time_fingerprint_match": true
+      },
+      "opened": {
+        "path": "docs/guide.txt",
+        "bytes": 248,
+        "sha256": "50628393ed226237715f8c1c6ad456ee90d7ecd0bb38a9660eeb7781d42f5cde",
+        "crc32": "23785d7c",
+        "saved_as": "approved-snapshot-demo/evidence/opened/O1-v1-approval-before-update__docs_guide.txt",
+        "content_preview": "审阅指南（v1，批准时的成员）\nReview guide at approval time (v1).\n\nmember_path: docs/guide.txt\ncontent_marker: guide-v1-unchanged-on-rename\n本文件在随后的更新过程中被改名为 docs/guide-renamed.txt，内容保持不变。\n"
+      }
+    },
+    {
+      "schema": "azv.open-result/1",
+      "case_id": "O2-stale-approval-old-path-after-rename",
+      "decided_at_utc": "2026-12-02T17:20:17Z",
+      "approval_id": "apv-43ce2ae11b8bb7ce",
+      "target": {
+        "zip_path": "approved-snapshot-demo/evidence/archives/archive.zip",
+        "role": "live-archive@v2-after-rename"
+      },
+      "requested_path": "docs/guide.txt",
+      "allowed": false,
+      "decision": "deny",
+      "reason_code": "STALE_APPROVAL_MEMBER_RENAMED_OR_REMOVED",
+      "reason_zh": "当前目录视图已换版：旧清册中的成员 `docs/guide.txt` 在新枚举里已不存在（改名或移除）。旧批准绑定的是当时那份视图，不能用于打开已被换掉的成员。",
+      "checks": {
+        "approver": "reviewer.lin@example.local (审阅批准人)",
+        "bound_view_digest": "sha256:43ce2ae11b8bb7ce1605a25012204791e73c60b3ce3dd372598683ddaaa31065",
+        "current_view_digest": "sha256:cb7043dcfadfa7c4ad026f04919b21851dc4fb70fa82e3016e84e73b3572e256",
+        "view_version_match": false,
+        "path_in_frozen_manifest": true,
+        "path_in_current_enumeration": false,
+        "approved_sha256": "50628393ed226237715f8c1c6ad456ee90d7ecd0bb38a9660eeb7781d42f5cde",
+        "current_sha256": null,
+        "read_time_fingerprint_match": false
+      },
+      "opened": null
+    },
+    {
+      "schema": "azv.open-result/1",
+      "case_id": "O3-stale-approval-new-path",
+      "decided_at_utc": "2026-12-02T17:20:17Z",
+      "approval_id": "apv-43ce2ae11b8bb7ce",
+      "target": {
+        "zip_path": "approved-snapshot-demo/evidence/archives/archive.zip",
+        "role": "live-archive@v2-after-rename"
+      },
+      "requested_path": "docs/guide-renamed.txt",
+      "allowed": false,
+      "decision": "deny",
+      "reason_code": "STALE_APPROVAL_PATH_NOT_IN_APPROVED_VIEW",
+      "reason_zh": "请求的 `docs/guide-renamed.txt` 不在批准时冻结的旧清册中（典型为改名后的新路径）；旧批准不覆盖新视图里的成员。",
+      "checks": {
+        "approver": "reviewer.lin@example.local (审阅批准人)",
+        "bound_view_digest": "sha256:43ce2ae11b8bb7ce1605a25012204791e73c60b3ce3dd372598683ddaaa31065",
+        "current_view_digest": "sha256:cb7043dcfadfa7c4ad026f04919b21851dc4fb70fa82e3016e84e73b3572e256",
+        "view_version_match": false,
+        "path_in_frozen_manifest": false,
+        "path_in_current_enumeration": true,
+        "approved_sha256": null,
+        "current_sha256": "50628393ed226237715f8c1c6ad456ee90d7ecd0bb38a9660eeb7781d42f5cde",
+        "read_time_fingerprint_match": false
+      },
+      "opened": null
+    },
+    {
+      "schema": "azv.open-result/1",
+      "case_id": "O4-old-approval-preserved-v1-archive",
+      "decided_at_utc": "2026-12-02T17:20:18Z",
+      "approval_id": "apv-43ce2ae11b8bb7ce",
+      "target": {
+        "zip_path": "approved-snapshot-demo/evidence/archives/archive-v1.zip",
+        "role": "preserved-approved-version-v1"
+      },
+      "requested_path": "docs/guide.txt",
+      "allowed": true,
+      "decision": "allow",
+      "reason_code": "APPROVED_VIEW_VERSION_MATCH",
+      "reason_zh": "实时枚举复现了批准绑定的目录视图版本，且成员路径与读时指纹一致，放行打开。",
+      "checks": {
+        "approver": "reviewer.lin@example.local (审阅批准人)",
+        "bound_view_digest": "sha256:43ce2ae11b8bb7ce1605a25012204791e73c60b3ce3dd372598683ddaaa31065",
+        "current_view_digest": "sha256:43ce2ae11b8bb7ce1605a25012204791e73c60b3ce3dd372598683ddaaa31065",
+        "view_version_match": true,
+        "path_in_frozen_manifest": true,
+        "path_in_current_enumeration": true,
+        "approved_sha256": "50628393ed226237715f8c1c6ad456ee90d7ecd0bb38a9660eeb7781d42f5cde",
+        "current_sha256": "50628393ed226237715f8c1c6ad456ee90d7ecd0bb38a9660eeb7781d42f5cde",
+        "read_time_fingerprint_match": true
+      },
+      "opened": {
+        "path": "docs/guide.txt",
+        "bytes": 248,
+        "sha256": "50628393ed226237715f8c1c6ad456ee90d7ecd0bb38a9660eeb7781d42f5cde",
+        "crc32": "23785d7c",
+        "saved_as": "approved-snapshot-demo/evidence/opened/O4-old-approval-preserved-v1-archive__docs_guide.txt",
+        "content_preview": "审阅指南（v1，批准时的成员）\nReview guide at approval time (v1).\n\nmember_path: docs/guide.txt\ncontent_marker: guide-v1-unchanged-on-rename\n本文件在随后的更新过程中被改名为 docs/guide-renamed.txt，内容保持不变。\n"
+      }
+    },
+    {
+      "schema": "azv.open-result/1",
+      "case_id": "O5-new-approval-v2-renamed-member",
+      "decided_at_utc": "2026-12-02T17:20:18Z",
+      "approval_id": "apv-cb7043dcfadfa7c4",
+      "target": {
+        "zip_path": "approved-snapshot-demo/evidence/archives/archive.zip",
+        "role": "live-archive@v2-after-rename"
+      },
+      "requested_path": "docs/guide-renamed.txt",
+      "allowed": true,
+      "decision": "allow",
+      "reason_code": "APPROVED_VIEW_VERSION_MATCH",
+      "reason_zh": "实时枚举复现了批准绑定的目录视图版本，且成员路径与读时指纹一致，放行打开。",
+      "checks": {
+        "approver": "reviewer.lin@example.local (审阅批准人)",
+        "bound_view_digest": "sha256:cb7043dcfadfa7c4ad026f04919b21851dc4fb70fa82e3016e84e73b3572e256",
+        "current_view_digest": "sha256:cb7043dcfadfa7c4ad026f04919b21851dc4fb70fa82e3016e84e73b3572e256",
+        "view_version_match": true,
+        "path_in_frozen_manifest": true,
+        "path_in_current_enumeration": true,
+        "approved_sha256": "50628393ed226237715f8c1c6ad456ee90d7ecd0bb38a9660eeb7781d42f5cde",
+        "current_sha256": "50628393ed226237715f8c1c6ad456ee90d7ecd0bb38a9660eeb7781d42f5cde",
+        "read_time_fingerprint_match": true
+      },
+      "opened": {
+        "path": "docs/guide-renamed.txt",
+        "bytes": 248,
+        "sha256": "50628393ed226237715f8c1c6ad456ee90d7ecd0bb38a9660eeb7781d42f5cde",
+        "crc32": "23785d7c",
+        "saved_as": "approved-snapshot-demo/evidence/opened/O5-new-approval-v2-renamed-member__docs_guide-renamed.txt",
+        "content_preview": "审阅指南（v1，批准时的成员）\nReview guide at approval time (v1).\n\nmember_path: docs/guide.txt\ncontent_marker: guide-v1-unchanged-on-rename\n本文件在随后的更新过程中被改名为 docs/guide-renamed.txt，内容保持不变。\n"
+      }
+    },
+    {
+      "schema": "azv.open-result/1",
+      "case_id": "O6-new-approval-v2-old-path",
+      "decided_at_utc": "2026-12-02T17:20:18Z",
+      "approval_id": "apv-cb7043dcfadfa7c4",
+      "target": {
+        "zip_path": "approved-snapshot-demo/evidence/archives/archive.zip",
+        "role": "live-archive@v2-after-rename"
+      },
+      "requested_path": "docs/guide.txt",
+      "allowed": false,
+      "decision": "deny",
+      "reason_code": "PATH_NOT_COVERED_BY_APPROVAL",
+      "reason_zh": "路径 `docs/guide.txt` 不在该批准覆盖的清册范围内；拒绝打开。",
+      "checks": {
+        "approver": "reviewer.lin@example.local (审阅批准人)",
+        "bound_view_digest": "sha256:cb7043dcfadfa7c4ad026f04919b21851dc4fb70fa82e3016e84e73b3572e256",
+        "current_view_digest": "sha256:cb7043dcfadfa7c4ad026f04919b21851dc4fb70fa82e3016e84e73b3572e256",
+        "view_version_match": true,
+        "path_in_frozen_manifest": false,
+        "path_in_current_enumeration": false,
+        "approved_sha256": null,
+        "current_sha256": null,
+        "read_time_fingerprint_match": false
+      },
+      "opened": null
+    }
+  ]
+}

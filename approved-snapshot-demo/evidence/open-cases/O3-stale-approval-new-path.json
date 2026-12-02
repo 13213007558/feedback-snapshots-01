@@ -1,0 +1,27 @@
+{
+  "schema": "azv.open-result/1",
+  "case_id": "O3-stale-approval-new-path",
+  "decided_at_utc": "2026-12-02T17:20:17Z",
+  "approval_id": "apv-43ce2ae11b8bb7ce",
+  "target": {
+    "zip_path": "approved-snapshot-demo/evidence/archives/archive.zip",
+    "role": "live-archive@v2-after-rename"
+  },
+  "requested_path": "docs/guide-renamed.txt",
+  "allowed": false,
+  "decision": "deny",
+  "reason_code": "STALE_APPROVAL_PATH_NOT_IN_APPROVED_VIEW",
+  "reason_zh": "请求的 `docs/guide-renamed.txt` 不在批准时冻结的旧清册中（典型为改名后的新路径）；旧批准不覆盖新视图里的成员。",
+  "checks": {
+    "approver": "reviewer.lin@example.local (审阅批准人)",
+    "bound_view_digest": "sha256:43ce2ae11b8bb7ce1605a25012204791e73c60b3ce3dd372598683ddaaa31065",
+    "current_view_digest": "sha256:cb7043dcfadfa7c4ad026f04919b21851dc4fb70fa82e3016e84e73b3572e256",
+    "view_version_match": false,
+    "path_in_frozen_manifest": false,
+    "path_in_current_enumeration": true,
+    "approved_sha256": null,
+    "current_sha256": "50628393ed226237715f8c1c6ad456ee90d7ecd0bb38a9660eeb7781d42f5cde",
+    "read_time_fingerprint_match": false
+  },
+  "opened": null
+}

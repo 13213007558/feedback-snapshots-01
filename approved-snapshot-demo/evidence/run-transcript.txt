@@ -1,0 +1,113 @@
+======================================================================
+ApprovedZipView scenario — 虚拟归档目录的已批准快照
+question_id: FB-20261203-WORK-57114 / uid 57114
+started_at_utc: 2026-12-02T17:20:16Z
+ruby: 3.3.12 (/opt/homebrew/Cellar/ruby@3.3/3.3.12/bin/ruby)
+workspace: /Users/apple/Documents/用户反馈项目/run-control/launch-20261203-0000/jobs/57114/workspace
+======================================================================
+prepared clean evidence directory: approved-snapshot-demo/evidence/
+
+----- Phase 1 · 构建只有几项的小归档 v1（无显式目录条目） -----
+$ /opt/homebrew/Cellar/ruby@3.3/3.3.12/bin/ruby approved-snapshot-demo/approved_zip_view.rb create-v1 --zip approved-snapshot-demo/evidence/archives/archive.zip
+[exit=0]
+{"ok":true,"command":"create-v1","zip_path":"/Users/apple/Documents/用户反馈项目/run-control/launch-20261203-0000/jobs/57114/workspace/approved-snapshot-demo/evidence/archives/archive.zip","container_sha256":"8289077e1494f47c98b7948c9a794460943032a414d2c5e85c33927891af370a","members":["README.md","VERSION","assets/logo.svg","docs/guide.txt","docs/notes/todo.txt"]}
+
+----- Phase 2 · 枚举 v1 目录视图，生成旧清册 -----
+$ /opt/homebrew/Cellar/ruby@3.3/3.3.12/bin/ruby approved-snapshot-demo/approved_zip_view.rb enumerate --zip approved-snapshot-demo/evidence/archives/archive.zip --out approved-snapshot-demo/evidence/old-manifest-v1.json
+[exit=0]
+{"ok":true,"command":"enumerate","out":"/Users/apple/Documents/用户反馈项目/run-control/launch-20261203-0000/jobs/57114/workspace/approved-snapshot-demo/evidence/old-manifest-v1.json","manifest_id":"sha256:43ce2ae11b8bb7ce1605a25012204791e73c60b3ce3dd372598683ddaaa31065","file_count":5,"directory_paths":["assets","docs","docs/notes"]}
+旧清册 view_digest=sha256:43ce2ae11b8bb7ce1605a25012204791e73c60b3ce3dd372598683ddaaa31065
+旧清册目录节点: ["assets", "docs", "docs/notes"]
+旧清册真实成员: ["README.md", "VERSION", "assets/logo.svg", "docs/guide.txt", "docs/notes/todo.txt"]
+  [PASS] v1-small-archive: 归档只有少量真实成员（5 项） (expected=5, actual=5)
+  [PASS] v1-synthesized-parents: 列表包含由后代路径合成的父目录 docs / docs/notes / assets，且无显式目录条目 (expected=["assets", "docs", "docs/notes"], actual=["assets", "docs", "docs/notes"])
+  [PASS] v1-rename-target-present: 待改名成员 docs/guide.txt 在旧清册中且有内容指纹 (expected=true, actual=true)
+
+----- Phase 3 · 审阅批准旧清册一次（批准绑定当时目录视图） -----
+$ /opt/homebrew/Cellar/ruby@3.3/3.3.12/bin/ruby approved-snapshot-demo/approved_zip_view.rb approve --manifest approved-snapshot-demo/evidence/old-manifest-v1.json --store approved-snapshot-demo/evidence/approval-store --approver "reviewer.lin@example.local (审阅批准人)" --note "批准 v1 虚拟目录视图（含合成父目录）；仅对该 view_digest 版本有效" --out approved-snapshot-demo/evidence/approval-v1.json
+[exit=0]
+{"ok":true,"command":"approve","approval_id":"apv-43ce2ae11b8bb7ce","bound_view_digest":"sha256:43ce2ae11b8bb7ce1605a25012204791e73c60b3ce3dd372598683ddaaa31065","approval_file":"/Users/apple/Documents/用户反馈项目/run-control/launch-20261203-0000/jobs/57114/workspace/approved-snapshot-demo/evidence/approval-store/approvals/apv-43ce2ae11b8bb7ce.json","manifest_file":"/Users/apple/Documents/用户反馈项目/run-control/launch-20261203-0000/jobs/57114/workspace/approved-snapshot-demo/evidence/approval-store/manifests/43ce2ae11b8bb7ce1605a25012204791e73c60b3ce3dd372598683ddaaa31065.json","record_out":"/Users/apple/Documents/用户反馈项目/run-control/launch-20261203-0000/jobs/57114/workspace/approved-snapshot-demo/evidence/approval-v1.json"}
+  [PASS] approval-v1-bound-to-view: 批准记录的绑定摘要等于旧清册 view_digest (expected="sha256:43ce2ae11b8bb7ce1605a25012204791e73c60b3ce3dd372598683ddaaa31065", actual="sha256:43ce2ae11b8bb7ce1605a25012204791e73c60b3ce3dd372598683ddaaa31065")
+
+----- Phase 4 · 用 v1 批准在更新前打开 docs/guide.txt（基线放行） -----
+$ /opt/homebrew/Cellar/ruby@3.3/3.3.12/bin/ruby approved-snapshot-demo/approved_zip_view.rb open --zip approved-snapshot-demo/evidence/archives/archive.zip --store approved-snapshot-demo/evidence/approval-store --approval apv-43ce2ae11b8bb7ce --path docs/guide.txt --case O1-v1-approval-before-update --target-role live-archive@v1-before-update --out approved-snapshot-demo/evidence/open-cases/O1.json --save-bytes approved-snapshot-demo/evidence/opened
+[exit=0]
+  [PASS] O1-allowed-baseline: 批准后、更新前，旧批准打开已批准成员应放行 (expected=true, actual=true)
+  [PASS] O1-content-identity: O1 实际打开内容的 sha256 与旧清册一致 (expected="50628393ed226237715f8c1c6ad456ee90d7ecd0bb38a9660eeb7781d42f5cde", actual="50628393ed226237715f8c1c6ad456ee90d7ecd0bb38a9660eeb7781d42f5cde")
+
+----- Phase 5 · 保留批准时的归档版本 archive-v1.zip（旧版本可追溯） -----
+$ cp approved-snapshot-demo/evidence/archives/archive.zip approved-snapshot-demo/evidence/archives/archive-v1.zip
+  [PASS] preserved-v1-bytes: 保留的 v1 副本与批准时 live 归档字节一致 (expected="8289077e1494f47c98b7948c9a794460943032a414d2c5e85c33927891af370a", actual="8289077e1494f47c98b7948c9a794460943032a414d2c5e85c33927891af370a")
+
+----- Phase 6 · 另一个更新过程：把 docs/guide.txt 改名为 docs/guide-renamed.txt -----
+$ /opt/homebrew/Cellar/ruby@3.3/3.3.12/bin/ruby approved-snapshot-demo/approved_zip_view.rb update-rename --zip approved-snapshot-demo/evidence/archives/archive.zip --from docs/guide.txt --to docs/guide-renamed.txt
+[exit=0]
+{"ok":true,"command":"update-rename","zip_path":"/Users/apple/Documents/用户反馈项目/run-control/launch-20261203-0000/jobs/57114/workspace/approved-snapshot-demo/evidence/archives/archive.zip","rename":{"from":"docs/guide.txt","to":"docs/guide-renamed.txt"},"entries_before":["README.md","VERSION","assets/logo.svg","docs/guide.txt","docs/notes/todo.txt"],"entries_after":["README.md","VERSION","assets/logo.svg","docs/guide-renamed.txt","docs/notes/todo.txt"],"old_member_present":false,"new_member_present":true,"container_sha256":"a99a6d6aea82ce445d53a3aa2da195d7165f92b385fa4bb3c4c7662303bf8f7b"}
+
+----- Phase 7 · 改名后重新枚举，生成新枚举 -----
+$ /opt/homebrew/Cellar/ruby@3.3/3.3.12/bin/ruby approved-snapshot-demo/approved_zip_view.rb enumerate --zip approved-snapshot-demo/evidence/archives/archive.zip --out approved-snapshot-demo/evidence/new-enumeration-v2.json
+[exit=0]
+{"ok":true,"command":"enumerate","out":"/Users/apple/Documents/用户反馈项目/run-control/launch-20261203-0000/jobs/57114/workspace/approved-snapshot-demo/evidence/new-enumeration-v2.json","manifest_id":"sha256:cb7043dcfadfa7c4ad026f04919b21851dc4fb70fa82e3016e84e73b3572e256","file_count":5,"directory_paths":["assets","docs","docs/notes"]}
+新枚举 view_digest=sha256:cb7043dcfadfa7c4ad026f04919b21851dc4fb70fa82e3016e84e73b3572e256
+新枚举目录节点: ["assets", "docs", "docs/notes"]
+新枚举真实成员: ["README.md", "VERSION", "assets/logo.svg", "docs/guide-renamed.txt", "docs/notes/todo.txt"]
+  [PASS] rename-result: 更新后旧路径消失、新路径出现，且为纯改名（内容指纹不变） (expected={:old_absent=>true, :new_present=>true, :content_same=>true}, actual={:old_absent=>true, :new_present=>true, :content_same=>true})
+  [PASS] v2-synthesized-parents-still-listed: 改名后合成父目录 docs 仍由新后代路径合成，旧清册中的目录视图仍可查 (expected=["assets", "docs", "docs/notes"], actual=["assets", "docs", "docs/notes"])
+  [PASS] view-digest-changed: 两次目录视图摘要不同（版本已变化） (expected="different", actual={:v1=>"sha256:43ce2ae11b8bb7ce1605a25012204791e73c60b3ce3dd372598683ddaaa31065", :v2=>"sha256:cb7043dcfadfa7c4ad026f04919b21851dc4fb70fa82e3016e84e73b3572e256"})
+
+----- Phase 8 · 对新枚举重新批准（新的批准绑定 v2 视图） -----
+$ /opt/homebrew/Cellar/ruby@3.3/3.3.12/bin/ruby approved-snapshot-demo/approved_zip_view.rb approve --manifest approved-snapshot-demo/evidence/new-enumeration-v2.json --store approved-snapshot-demo/evidence/approval-store --approver "reviewer.lin@example.local (审阅批准人)" --note "批准改名后的 v2 目录视图；旧 apv-v1 保持可查但对当前视图失效" --out approved-snapshot-demo/evidence/approval-v2.json
+[exit=0]
+{"ok":true,"command":"approve","approval_id":"apv-cb7043dcfadfa7c4","bound_view_digest":"sha256:cb7043dcfadfa7c4ad026f04919b21851dc4fb70fa82e3016e84e73b3572e256","approval_file":"/Users/apple/Documents/用户反馈项目/run-control/launch-20261203-0000/jobs/57114/workspace/approved-snapshot-demo/evidence/approval-store/approvals/apv-cb7043dcfadfa7c4.json","manifest_file":"/Users/apple/Documents/用户反馈项目/run-control/launch-20261203-0000/jobs/57114/workspace/approved-snapshot-demo/evidence/approval-store/manifests/cb7043dcfadfa7c4ad026f04919b21851dc4fb70fa82e3016e84e73b3572e256.json","record_out":"/Users/apple/Documents/用户反馈项目/run-control/launch-20261203-0000/jobs/57114/workspace/approved-snapshot-demo/evidence/approval-v2.json"}
+  [PASS] approval-v2-bound-to-new-view: 新批准绑定新枚举摘要 (expected="sha256:cb7043dcfadfa7c4ad026f04919b21851dc4fb70fa82e3016e84e73b3572e256", actual="sha256:cb7043dcfadfa7c4ad026f04919b21851dc4fb70fa82e3016e84e73b3572e256")
+
+----- ★ 旧批准 + 当前(v2)归档 + 旧成员路径 docs/guide.txt（已改名） -----
+$ /opt/homebrew/Cellar/ruby@3.3/3.3.12/bin/ruby approved-snapshot-demo/approved_zip_view.rb open --zip approved-snapshot-demo/evidence/archives/archive.zip --store approved-snapshot-demo/evidence/approval-store --approval apv-43ce2ae11b8bb7ce --path docs/guide.txt --case O2-stale-approval-old-path-after-rename --target-role live-archive@v2-after-rename --out approved-snapshot-demo/evidence/open-cases/O2-stale-approval-old-path-after-rename.json
+[exit=2]
+  [PASS] O2-stale-approval-old-path-after-rename: ★ 旧批准 + 当前(v2)归档 + 旧成员路径 docs/guide.txt（已改名） (expected={:allowed=>false, :reason_code=>"STALE_APPROVAL_MEMBER_RENAMED_OR_REMOVED", :exit=>2}, actual={:allowed=>false, :reason_code=>"STALE_APPROVAL_MEMBER_RENAMED_OR_REMOVED"})
+
+----- 旧批准 + 当前(v2)归档 + 改名后的新路径 docs/guide-renamed.txt -----
+$ /opt/homebrew/Cellar/ruby@3.3/3.3.12/bin/ruby approved-snapshot-demo/approved_zip_view.rb open --zip approved-snapshot-demo/evidence/archives/archive.zip --store approved-snapshot-demo/evidence/approval-store --approval apv-43ce2ae11b8bb7ce --path docs/guide-renamed.txt --case O3-stale-approval-new-path --target-role live-archive@v2-after-rename --out approved-snapshot-demo/evidence/open-cases/O3-stale-approval-new-path.json
+[exit=2]
+  [PASS] O3-stale-approval-new-path: 旧批准 + 当前(v2)归档 + 改名后的新路径 docs/guide-renamed.txt (expected={:allowed=>false, :reason_code=>"STALE_APPROVAL_PATH_NOT_IN_APPROVED_VIEW", :exit=>2}, actual={:allowed=>false, :reason_code=>"STALE_APPROVAL_PATH_NOT_IN_APPROVED_VIEW"})
+
+----- 旧批准 + 保留的 v1 旧版本归档 + 旧路径（版本一致的审计性打开） -----
+$ /opt/homebrew/Cellar/ruby@3.3/3.3.12/bin/ruby approved-snapshot-demo/approved_zip_view.rb open --zip approved-snapshot-demo/evidence/archives/archive-v1.zip --store approved-snapshot-demo/evidence/approval-store --approval apv-43ce2ae11b8bb7ce --path docs/guide.txt --case O4-old-approval-preserved-v1-archive --target-role preserved-approved-version-v1 --out approved-snapshot-demo/evidence/open-cases/O4-old-approval-preserved-v1-archive.json --save-bytes approved-snapshot-demo/evidence/opened
+[exit=0]
+  [PASS] O4-old-approval-preserved-v1-archive: 旧批准 + 保留的 v1 旧版本归档 + 旧路径（版本一致的审计性打开） (expected={:allowed=>true, :reason_code=>"APPROVED_VIEW_VERSION_MATCH", :exit=>0}, actual={:allowed=>true, :reason_code=>"APPROVED_VIEW_VERSION_MATCH"})
+
+----- 新批准(v2) + 当前(v2)归档 + 改名后的成员 -----
+$ /opt/homebrew/Cellar/ruby@3.3/3.3.12/bin/ruby approved-snapshot-demo/approved_zip_view.rb open --zip approved-snapshot-demo/evidence/archives/archive.zip --store approved-snapshot-demo/evidence/approval-store --approval apv-cb7043dcfadfa7c4 --path docs/guide-renamed.txt --case O5-new-approval-v2-renamed-member --target-role live-archive@v2-after-rename --out approved-snapshot-demo/evidence/open-cases/O5-new-approval-v2-renamed-member.json --save-bytes approved-snapshot-demo/evidence/opened
+[exit=0]
+  [PASS] O5-new-approval-v2-renamed-member: 新批准(v2) + 当前(v2)归档 + 改名后的成员 (expected={:allowed=>true, :reason_code=>"APPROVED_VIEW_VERSION_MATCH", :exit=>0}, actual={:allowed=>true, :reason_code=>"APPROVED_VIEW_VERSION_MATCH"})
+
+----- 新批准(v2) + 当前(v2)归档 + 已不存在的旧路径（同一视图版本内路径不在清册） -----
+$ /opt/homebrew/Cellar/ruby@3.3/3.3.12/bin/ruby approved-snapshot-demo/approved_zip_view.rb open --zip approved-snapshot-demo/evidence/archives/archive.zip --store approved-snapshot-demo/evidence/approval-store --approval apv-cb7043dcfadfa7c4 --path docs/guide.txt --case O6-new-approval-v2-old-path --target-role live-archive@v2-after-rename --out approved-snapshot-demo/evidence/open-cases/O6-new-approval-v2-old-path.json
+[exit=2]
+  [PASS] O6-new-approval-v2-old-path: 新批准(v2) + 当前(v2)归档 + 已不存在的旧路径（同一视图版本内路径不在清册） (expected={:allowed=>false, :reason_code=>"PATH_NOT_COVERED_BY_APPROVAL", :exit=>2}, actual={:allowed=>false, :reason_code=>"PATH_NOT_COVERED_BY_APPROVAL"})
+  [PASS] headline-old-approval-cannot-open-replaced-member: 版本变化后，旧批准不得打开已换掉（改名）的成员 —— O2 必须拒绝且原因为改名/移除 (expected="deny / STALE_APPROVAL_MEMBER_RENAMED_OR_REMOVED", actual="deny / STALE_APPROVAL_MEMBER_RENAMED_OR_REMOVED")
+
+----- Phase 10 · 旧清册与旧批准在变更后仍可查询（append-only 注册表） -----
+$ /opt/homebrew/Cellar/ruby@3.3/3.3.12/bin/ruby approved-snapshot-demo/approved_zip_view.rb query --store approved-snapshot-demo/evidence/approval-store
+[exit=0]
+{"store_root":"/Users/apple/Documents/用户反馈项目/run-control/launch-20261203-0000/jobs/57114/workspace/approved-snapshot-demo/evidence/approval-store","approval_count":2,"approvals":[{"approval_id":"apv-43ce2ae11b8bb7ce","approver":"reviewer.lin@example.local (审阅批准人)","approved_at_utc":"2026-12-02T17:20:17Z","decision":"approved","bound_view_digest":"sha256:43ce2ae11b8bb7ce1605a25012204791e73c60b3ce3dd372598683ddaaa31065","archive_logical_name":"archive.zip","manifest_ref":"manifests/43ce2ae11b8bb7ce1605a25012204791e73c60b3ce3dd372598683ddaaa31065.json"},{"approval_id":"apv-cb7043dcfadfa7c4","approver":"reviewer.lin@example.local (审阅批准人)","approved_at_utc":"2026-12-02T17:20:17Z","decision":"approved","bound_view_digest":"sha256:cb7043dcfadfa7c4ad026f04919b21851dc4fb70fa82e3016e84e73b3572e256","archive_logical_name":"archive.zip","manifest_ref":"manifests/cb7043dcfadfa7c4ad026f04919b21851dc4fb70fa82e3016e84e73b3572e256.json"}],"manifests":["43ce2ae11b8bb7ce1605a25012204791e73c60b3ce3dd372598683ddaaa31065.json","cb7043dcfadfa7c4ad026f04919b21851dc4fb70fa82e3016e84e73b3572e256.json"]}
+
+----- Phase 10b · 查询 apv-v1 批准记录 -----
+$ /opt/homebrew/Cellar/ruby@3.3/3.3.12/bin/ruby approved-snapshot-demo/approved_zip_view.rb query --store approved-snapshot-demo/evidence/approval-store --approval apv-43ce2ae11b8bb7ce
+[exit=0]
+{"schema":"azv.approval/1","record_type":"review_approval","approval_id":"apv-43ce2ae11b8bb7ce","decision":"approved","approver":"reviewer.lin@example.local (审阅批准人)","approved_at_utc":"2026-12-02T17:20:17Z","policy":{"name":"directory-view-snapshot/1","binding":"the complete enumerated directory view at approval time, including parent directories synthesized from descendant paths","bound_view_digest":"sha256:43ce2ae11b8bb7ce1605a25012204791e73c60b3ce3dd372598683ddaaa31065","read_authorization":["a fresh enumeration of the live archive must reproduce the bound view digest","the requested member path must exist in the frozen manifest file list","the read-time content sha256 must equal the frozen member sha256"],"on_view_drift":"deny and retain the stale approval for audit"},"archive_logical_name":"archive.zip","manifest_ref":"manifests/43ce2ae11b8bb7ce1605a25012204791e73c60b3ce3dd372598683ddaaa31065.json","note":"批准 v1 虚拟目录视图（含合成父目录）；仅对该 view_digest 版本有效","manifest":{"schema":"azv.manifest/1","manifest_id":"sha256:43ce2ae11b8bb7ce1605a25012204791e73c60b3ce3dd372598683ddaaa31065","view_digest":"sha256:43ce2ae11b8bb7ce1605a25012204791e73c60b3ce3dd372598683ddaaa31065","enumerated_at_utc":"2026-12-02T17:20:16Z","archive":{"logical_name":"archive.zip","zip_path_as_given":"approved-snapshot-demo/evidence/archives/archive.zip","absolute_path":"/Users/apple/Documents/用户反馈项目/run-control/launch-20261203-0000/jobs/57114/workspace/approved-snapshot-demo/evidence/archives/archive.zip","container_sha256":"8289077e1494f47c98b7948c9a794460943032a414d2c5e85c33927891af370a","container_size_bytes":1508},"directory_count":3,"file_count":5,"directories":[{"path":"assets","kind":"directory","synthesized_from_descendants":true,"explicit_zip_directory_entry":false,"immediate_children":["logo.svg"],"descendant_files":["assets/logo.svg"]},{"path":"docs","kind":"directory","synthesized_from_descendants":true,"explicit_zip_directory_entry":false,"immediate_children":["guide.txt","notes"],"descendant_files":["docs/guide.txt","docs/notes/todo.txt"]},{"path":"docs/notes","kind":"directory","synthesized_from_descendants":true,"explicit_zip_directory_entry":false,"immediate_children":["todo.txt"],"descendant_files":["docs/notes/todo.txt"]}],"files":[{"path":"README.md","kind":"file","size_bytes":286,"compressed_size_bytes":257,"crc32":"f39e369b","sha256":"d6001ddb061b74a5566210e299b1e5dda6f8e4c2cecd50edc4b079d4ae888dca","mtime_utc":"2026-12-02T17:20:16Z"},{"path":"VERSION","kind":"file","size_bytes":6,"compressed_size_bytes":8,"crc32":"fd7ea868","sha256":"59854984853104df5c353e2f681a15fc7924742f9a2e468c29af248dce45ce03","mtime_utc":"2026-12-02T17:20:16Z"},{"path":"assets/logo.svg","kind":"file","size_bytes":222,"compressed_size_bytes":152,"crc32":"1c45ceb5","sha256":"266cee9d42d55f01e0eb8fbd2a32aa4238d95a0386f53d0691f1cd5cf3d7cd5d","mtime_utc":"2026-12-02T17:20:16Z"},{"path":"docs/guide.txt","kind":"file","size_bytes":248,"compressed_size_bytes":234,"crc32":"23785d7c","sha256":"50628393ed226237715f8c1c6ad456ee90d7ecd0bb38a9660eeb7781d42f5cde","mtime_utc":"2026-12-02T17:20:16Z"},{"path":"docs/notes/todo.txt","kind":"file","size_bytes":128,"compressed_size_bytes":127,"crc32":"bebe1e13","sha256":"219f8d7d886973ae03efdba235bcc8f53912dddec0eb05a63d68ddd49d6b70f4","mtime_utc":"2026-12-02T17:20:16Z"}],"view_identity":{"directories":[{"path":"assets","synthesized_from_descendants":true},{"path":"docs","synthesized_from_descendants":true},{"path":"docs/notes","synthesized_from_descendants":true}],"files":[{"path":"README.md","size_bytes":286,"crc32":"f39e369b","sha256":"d6001ddb061b74a5566210e299b1e5dda6f8e4c2cecd50edc4b079d4ae888dca"},{"path":"VERSION","size_bytes":6,"crc32":"fd7ea868","sha256":"59854984853104df5c353e2f681a15fc7924742f9a2e468c29af248dce45ce03"},{"path":"assets/logo.svg","size_bytes":222,"crc32":"1c45ceb5","sha256":"266cee9d42d55f01e0eb8fbd2a32aa4238d95a0386f53d0691f1cd5cf3d7cd5d"},{"path":"docs/guide.txt","size_bytes":248,"crc32":"23785d7c","sha256":"50628393ed226237715f8c1c6ad456ee90d7ecd0bb38a9660eeb7781d42f5cde"},{"path":"docs/notes/todo.txt","size_bytes":128,"crc32":"bebe1e13","sha256":"219f8d7d886973ae03efdba235bcc8f53912dddec0eb05a63d68ddd49d6b70f4"}]}}}
+
+----- Phase 10c · 按旧摘要查询冻结清册 -----
+$ /opt/homebrew/Cellar/ruby@3.3/3.3.12/bin/ruby approved-snapshot-demo/approved_zip_view.rb query --store approved-snapshot-demo/evidence/approval-store --digest sha256:43ce2ae11b8bb7ce1605a25012204791e73c60b3ce3dd372598683ddaaa31065
+[exit=0]
+{"schema":"azv.manifest/1","manifest_id":"sha256:43ce2ae11b8bb7ce1605a25012204791e73c60b3ce3dd372598683ddaaa31065","view_digest":"sha256:43ce2ae11b8bb7ce1605a25012204791e73c60b3ce3dd372598683ddaaa31065","enumerated_at_utc":"2026-12-02T17:20:16Z","archive":{"logical_name":"archive.zip","zip_path_as_given":"approved-snapshot-demo/evidence/archives/archive.zip","absolute_path":"/Users/apple/Documents/用户反馈项目/run-control/launch-20261203-0000/jobs/57114/workspace/approved-snapshot-demo/evidence/archives/archive.zip","container_sha256":"8289077e1494f47c98b7948c9a794460943032a414d2c5e85c33927891af370a","container_size_bytes":1508},"directory_count":3,"file_count":5,"directories":[{"path":"assets","kind":"directory","synthesized_from_descendants":true,"explicit_zip_directory_entry":false,"immediate_children":["logo.svg"],"descendant_files":["assets/logo.svg"]},{"path":"docs","kind":"directory","synthesized_from_descendants":true,"explicit_zip_directory_entry":false,"immediate_children":["guide.txt","notes"],"descendant_files":["docs/guide.txt","docs/notes/todo.txt"]},{"path":"docs/notes","kind":"directory","synthesized_from_descendants":true,"explicit_zip_directory_entry":false,"immediate_children":["todo.txt"],"descendant_files":["docs/notes/todo.txt"]}],"files":[{"path":"README.md","kind":"file","size_bytes":286,"compressed_size_bytes":257,"crc32":"f39e369b","sha256":"d6001ddb061b74a5566210e299b1e5dda6f8e4c2cecd50edc4b079d4ae888dca","mtime_utc":"2026-12-02T17:20:16Z"},{"path":"VERSION","kind":"file","size_bytes":6,"compressed_size_bytes":8,"crc32":"fd7ea868","sha256":"59854984853104df5c353e2f681a15fc7924742f9a2e468c29af248dce45ce03","mtime_utc":"2026-12-02T17:20:16Z"},{"path":"assets/logo.svg","kind":"file","size_bytes":222,"compressed_size_bytes":152,"crc32":"1c45ceb5","sha256":"266cee9d42d55f01e0eb8fbd2a32aa4238d95a0386f53d0691f1cd5cf3d7cd5d","mtime_utc":"2026-12-02T17:20:16Z"},{"path":"docs/guide.txt","kind":"file","size_bytes":248,"compressed_size_bytes":234,"crc32":"23785d7c","sha256":"50628393ed226237715f8c1c6ad456ee90d7ecd0bb38a9660eeb7781d42f5cde","mtime_utc":"2026-12-02T17:20:16Z"},{"path":"docs/notes/todo.txt","kind":"file","size_bytes":128,"compressed_size_bytes":127,"crc32":"bebe1e13","sha256":"219f8d7d886973ae03efdba235bcc8f53912dddec0eb05a63d68ddd49d6b70f4","mtime_utc":"2026-12-02T17:20:16Z"}],"view_identity":{"directories":[{"path":"assets","synthesized_from_descendants":true},{"path":"docs","synthesized_from_descendants":true},{"path":"docs/notes","synthesized_from_descendants":true}],"files":[{"path":"README.md","size_bytes":286,"crc32":"f39e369b","sha256":"d6001ddb061b74a5566210e299b1e5dda6f8e4c2cecd50edc4b079d4ae888dca"},{"path":"VERSION","size_bytes":6,"crc32":"fd7ea868","sha256":"59854984853104df5c353e2f681a15fc7924742f9a2e468c29af248dce45ce03"},{"path":"assets/logo.svg","size_bytes":222,"crc32":"1c45ceb5","sha256":"266cee9d42d55f01e0eb8fbd2a32aa4238d95a0386f53d0691f1cd5cf3d7cd5d"},{"path":"docs/guide.txt","size_bytes":248,"crc32":"23785d7c","sha256":"50628393ed226237715f8c1c6ad456ee90d7ecd0bb38a9660eeb7781d42f5cde"},{"path":"docs/notes/todo.txt","size_bytes":128,"crc32":"bebe1e13","sha256":"219f8d7d886973ae03efdba235bcc8f53912dddec0eb05a63d68ddd49d6b70f4"}]}}
+  [PASS] old-approval-still-queryable: 旧批准记录仍可从注册表读出且绑定旧摘要 (expected="apv-43ce2ae11b8bb7ce", actual="apv-43ce2ae11b8bb7ce")
+  [PASS] old-manifest-still-queryable: 旧清册快照仍可按摘要查询，且仍列出合成父目录 (expected="sha256:43ce2ae11b8bb7ce1605a25012204791e73c60b3ce3dd372598683ddaaa31065", actual="sha256:43ce2ae11b8bb7ce1605a25012204791e73c60b3ce3dd372598683ddaaa31065")
+
+======================================================================
+VERDICT: PASS (19/19 checks passed)
+旧清册: approved-snapshot-demo/evidence/old-manifest-v1.json
+新枚举: approved-snapshot-demo/evidence/new-enumeration-v2.json
+实际打开结果: approved-snapshot-demo/evidence/open-results.json
+校验结论: approved-snapshot-demo/evidence/scenario-verdict.json
+======================================================================

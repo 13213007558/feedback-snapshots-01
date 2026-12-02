@@ -1,0 +1,27 @@
+{
+  "schema": "azv.open-result/1",
+  "case_id": "O6-new-approval-v2-old-path",
+  "decided_at_utc": "2026-12-02T17:20:18Z",
+  "approval_id": "apv-cb7043dcfadfa7c4",
+  "target": {
+    "zip_path": "approved-snapshot-demo/evidence/archives/archive.zip",
+    "role": "live-archive@v2-after-rename"
+  },
+  "requested_path": "docs/guide.txt",
+  "allowed": false,
+  "decision": "deny",
+  "reason_code": "PATH_NOT_COVERED_BY_APPROVAL",
+  "reason_zh": "路径 `docs/guide.txt` 不在该批准覆盖的清册范围内；拒绝打开。",
+  "checks": {
+    "approver": "reviewer.lin@example.local (审阅批准人)",
+    "bound_view_digest": "sha256:cb7043dcfadfa7c4ad026f04919b21851dc4fb70fa82e3016e84e73b3572e256",
+    "current_view_digest": "sha256:cb7043dcfadfa7c4ad026f04919b21851dc4fb70fa82e3016e84e73b3572e256",
+    "view_version_match": true,
+    "path_in_frozen_manifest": false,
+    "path_in_current_enumeration": false,
+    "approved_sha256": null,
+    "current_sha256": null,
+    "read_time_fingerprint_match": false
+  },
+  "opened": null
+}
