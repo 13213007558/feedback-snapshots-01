@@ -39,7 +39,7 @@ module REXML
           # is less than the specified width, then try to print everything on
           # one line
           @level += @indentation
-          node.children.each { |child|
+          selected_children( node.children ).each { |child|
             write( child, output )
           }
           @level -= @indentation

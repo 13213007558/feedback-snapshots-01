@@ -3,6 +3,12 @@
 module REXML
   module Formatters
     class Default
+      # Node-unit selection policy (a REXML::NodeSelection or any object
+      # responding to #keep?).  When +nil+, every node is written.  The
+      # same policy may be shared across formatter instances so that
+      # switching formatters does not change which nodes are selected.
+      attr_accessor :selection
+
       # Prints out the XML document with no formatting -- except if ie_hack is
       # set.
       #
@@ -11,6 +17,7 @@ module REXML
       #   tag, so that IE's bad XML parser doesn't choke.
       def initialize( ie_hack=false )
         @ie_hack = ie_hack
+        @selection = nil
       end
 
       # Writes the node to some output.
@@ -59,7 +66,9 @@ module REXML
 
       protected
       def write_document( node, output )
-        node.children.each { |child| write( child, output ) }
+        node.children.each { |child|
+          write( child, output ) if selection_keeps?( child )
+        }
       end
 
       # Descendants are walked with an explicit stack instead of recursion so
@@ -75,7 +84,7 @@ module REXML
           when Element
             output << "<#{current.expanded_name}"
             write_element_attributes( current, output )
-            children = current.children
+            children = selected_children( current.children )
             if children.empty?
               output << " " if @ie_hack
               output << "/>"
@@ -88,6 +97,19 @@ module REXML
             write( current, output )
           end
         end
+      end
+
+      # Returns +true+ when the active selection accepts +node+.
+      def selection_keeps?( node )
+        @selection.nil? || @selection.keep?( node )
+      end
+
+      # Filters an element's child list through the active selection,
+      # preserving node order.  Returns the original list when no
+      # selection is active so the historical traversal is unchanged.
+      def selected_children( children )
+        return children if @selection.nil?
+        children.select { |child| @selection.keep?( child ) }
       end
 
       def write_text( node, output )

@@ -6,6 +6,7 @@ require_relative "source"
 require_relative "comment"
 require_relative "doctype"
 require_relative "instruction"
+require_relative "selection"
 require_relative "rexml"
 require_relative "parseexception"
 require_relative "output"
@@ -310,7 +311,7 @@ module REXML
 
     # :call-seq:
     #    doc.write(output=$stdout, indent=-1, transitive=false, ie_hack=false, encoding=nil)
-    #    doc.write(options={:output => $stdout, :indent => -1, :transitive => false, :ie_hack => false, :encoding => nil})
+    #    doc.write(options={:output => $stdout, :indent => -1, :transitive => false, :ie_hack => false, :encoding => nil, :selection => nil})
     #
     # Write the XML tree out, optionally with indent.  This writes out the
     # entire XML document, including XML declarations, doctype declarations,
@@ -326,6 +327,16 @@ module REXML
     # The recommended style is options Hash style for one or more
     # arguments case.
     #
+    # The +selection+ option provides node-unit selection while writing:
+    # pass a REXML::NodeSelection (or a Proc predicate / an object
+    # responding to #keep?) to skip individual nodes without modifying
+    # the tree.  The XML declaration, the root element and the order of
+    # the remaining nodes are preserved by the built-in
+    # REXML::NodeSelection publication convention, which keeps only the
+    # registered processing-instruction targets.  The same selection is
+    # honored by every formatter, so the rule is unchanged when switching
+    # between the default and compact/pretty formatters.
+    #
     # _Examples_
     #   Document.new("<a><b/></a>").write
     #
@@ -334,6 +345,10 @@ module REXML
     #
     #   output = ""
     #   Document.new("<a><b/></a>").write(:output => output, :indent => 2)
+    #
+    #   output = ""
+    #   selection = REXML::NodeSelection.new(%w[publish])
+    #   Document.new(xml).write(:output => output, :selection => selection)
     #
     # See also the classes in the rexml/formatters package for the proper way
     # to change the default formatting of XML output.
@@ -364,7 +379,13 @@ module REXML
     #   Encoding name as String. Change output encoding to specified encoding
     #   instead of encoding in XML declaration.
     #   Defaults to nil. It means encoding in XML declaration is used.
-    def write(*arguments)
+    # selection::
+    #   A REXML::NodeSelection, a Proc node predicate, or any object
+    #   responding to #keep?.  Nodes rejected by the selection are not
+    #   written; +nil+ (the default) writes every node as before.  A
+    #   block passed to #write is used as the node predicate when no
+    #   +:selection+ option is given.
+    def write(*arguments, &write_block)
       if arguments.size == 1 and arguments[0].class == Hash
         options = arguments[0]
 
@@ -373,8 +394,10 @@ module REXML
         transitive = options[:transitive]
         ie_hack    = options[:ie_hack]
         encoding   = options[:encoding]
+        selection  = options[:selection]
       else
         output, indent, transitive, ie_hack, encoding, = *arguments
+        selection = nil
       end
 
       output   ||= $stdout
@@ -382,6 +405,8 @@ module REXML
       transitive = false if transitive.nil?
       ie_hack    = false if ie_hack.nil?
       encoding ||= xml_decl.encoding
+      selection ||= write_block
+      selection  = NodeSelection.coerce(selection)
 
       if encoding != 'UTF-8' && !output.kind_of?(Output)
         output = Output.new( output, encoding )
@@ -396,6 +421,7 @@ module REXML
         else
           REXML::Formatters::Default.new( ie_hack )
         end
+      formatter.selection = selection if selection
       formatter.write( self, output )
     end
 

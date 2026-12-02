@@ -56,12 +56,13 @@ module REXML
           # is less than the specified width, then try to print everything on
           # one line
           skip = false
+          kept_children = selected_children(node.children)
           if compact
-            if node.children.inject(true) {|s,c| s & c.kind_of?(Text)}
+            if kept_children.inject(true) {|s,c| s & c.kind_of?(Text)}
               string = +""
               old_level = @level
               @level = 0
-              node.children.each { |child| write( child, string ) }
+              kept_children.each { |child| write( child, string ) }
               @level = old_level
               if string.length < @width
                 output << string
@@ -72,7 +73,7 @@ module REXML
           unless skip
             output << "\n"
             @level += @indentation
-            node.children.each { |child|
+            kept_children.each { |child|
               next if child.kind_of?(Text) and child.to_s.strip.length == 0
               write( child, output )
               output << "\n"
@@ -111,6 +112,7 @@ module REXML
         # logic more complex.
         node.children.each { |child|
           next if child.instance_of?(Text)
+          next unless selection_keeps?( child )
           unless child == node.children[0] or child.instance_of?(Text) or
             (child == node.children[1] and !node.children[0].writethis)
             output << "\n"
