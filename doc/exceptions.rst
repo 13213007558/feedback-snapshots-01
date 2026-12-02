@@ -70,6 +70,7 @@ dns.resolver Exceptions
 -----------------------
 
 .. autoexception:: dns.resolver.LifetimeTimeout
+.. autoexception:: dns.resolver.ResolutionTimeout
 .. autoexception:: dns.resolver.NoAnswer
 .. autoexception:: dns.resolver.NoMetaqueries
 .. autoexception:: dns.resolver.NoNameservers

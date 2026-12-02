@@ -69,11 +69,11 @@ class Resolver(dns.resolver.BaseResolver):
         """
 
         resolution = dns.resolver._Resolution(
-            self, qname, rdtype, rdclass, tcp, raise_on_no_answer, search
+            self, qname, rdtype, rdclass, tcp, raise_on_no_answer, search, lifetime
         )
         if not backend:
             backend = dns.asyncbackend.get_default_backend()
-        start = time.time()
+        deadline = resolution.deadline
         while True:
             request, answer = resolution.next_request()
             # Note we need to say "if answer is not None" and not just
@@ -86,18 +86,43 @@ class Resolver(dns.resolver.BaseResolver):
             assert request is not None  # needed for type checking
             done = False
             while not done:
-                nameserver, tcp, backoff = resolution.next_nameserver()
+                # Gate the next transport phase on the independent total
+                # deadline of this lookup.  When the budget is exhausted,
+                # raise a phase-explained timeout before selecting or
+                # sending another request.
+                deadline.check(
+                    phase=resolution.current_phase,
+                    qname=resolution.qname,
+                    errors=resolution.errors,
+                    trace=resolution.phase_trace,
+                )
+                tcp_retry_pending = resolution.retry_with_tcp
+                nameserver, use_tcp, backoff = resolution.next_nameserver()
+                phase = resolution.phase_label(
+                    nameserver, use_tcp, tcp_retry=tcp_retry_pending
+                )
                 if backoff:
-                    await backend.sleep(backoff)
+                    # Never wait longer than the time left in the budget.
+                    wait = min(backoff, deadline.remaining())
+                    if wait > 0:
+                        await backend.sleep(wait)
+                    deadline.check(
+                        phase=f"{phase} after backoff",
+                        qname=resolution.qname,
+                        errors=resolution.errors,
+                        trace=resolution.phase_trace,
+                    )
                 request.set_random_id()
-                timeout = self._compute_timeout(start, lifetime, resolution.errors)
+                # Only the remaining budget is requested from this transport.
+                timeout = deadline.attempt_timeout()
+                resolution.record_attempt(phase, timeout)
                 try:
                     response = await nameserver.async_query(
                         request,
                         timeout=timeout,
                         source=source,
                         source_port=source_port,
-                        max_size=tcp,
+                        max_size=use_tcp,
                         backend=backend,
                     )
                 except Exception as ex:
@@ -179,12 +204,16 @@ class Resolver(dns.resolver.BaseResolver):
 
         raise_on_no_answer = modified_kwargs.pop("raise_on_no_answer", True)
         lifetime = modified_kwargs.pop("lifetime", None)
-        start = time.time()
+        # A single budget covers both the AAAA and A lookups; each nested
+        # resolve is told only the time that remains.
+        budget = dns.resolver.ResolutionDeadline(
+            self.lifetime if lifetime is None else lifetime, self.timeout
+        )
         v6 = await self.resolve(
             name,
             dns.rdatatype.AAAA,
             raise_on_no_answer=False,
-            lifetime=self._compute_timeout(start, lifetime),
+            lifetime=budget.remaining(),
             **modified_kwargs,
         )
         # Note that setting name ensures we query the same name
@@ -197,7 +226,7 @@ class Resolver(dns.resolver.BaseResolver):
             name,
             dns.rdatatype.A,
             raise_on_no_answer=False,
-            lifetime=self._compute_timeout(start, lifetime),
+            lifetime=budget.remaining(),
             **modified_kwargs,
         )
         answers = dns.resolver.HostAnswers.make(

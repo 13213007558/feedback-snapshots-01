@@ -24,7 +24,7 @@ import sys
 import threading
 import time
 import warnings
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from typing import Any, Self, TextIO, cast
 from urllib.parse import urlparse
 
@@ -183,6 +183,138 @@ class LifetimeTimeout(dns.exception.Timeout):
 # subclasses of dns.exception.Timeout for backwards compatibility.  We also
 # keep dns.resolver.Timeout defined for backwards compatibility.
 Timeout = LifetimeTimeout
+
+
+class ResolutionTimeout(LifetimeTimeout):
+    """The total deadline of one logical resolution expired.
+
+    Unlike :class:`LifetimeTimeout`, this exception records the phase the
+    lookup was in when the per-lookup budget ran out (for example a UDP
+    attempt, a TCP retry after truncation, or a CNAME continuation query),
+    the name being queried, and the configured total budget.  It is a
+    subclass of :class:`LifetimeTimeout` (and hence of
+    :class:`dns.exception.Timeout`), so existing ``except
+    dns.resolver.LifetimeTimeout`` handlers keep working.
+
+    The structured context is available in ``self.kwargs`` and as the
+    ``phase``, ``qname`` and ``budget`` attributes.  ``phase_trace`` holds
+    the ordered transport phases attempted by the resolution.
+    """
+
+    msg = "The resolution lifetime expired."
+    fmt = (
+        f"{msg[:-1]} after {{timeout:.3f}} seconds "
+        "(total budget {budget:.3f} seconds) while {phase} "
+        "for {qname}: {errors}"
+    )
+    supp_kwargs = {"timeout", "errors", "phase", "qname", "budget"}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.phase: str | None = self.kwargs.get("phase")
+        self.qname: dns.name.Name | str | None = self.kwargs.get("qname")
+        self.budget: float | None = self.kwargs.get("budget")
+        self.phase_trace: list[dict[str, Any]] = []
+
+    def _fmt_kwargs(self, **kwargs):
+        srv_msgs = _errors_to_text(kwargs["errors"])
+        errors_text = "; ".join(srv_msgs) if srv_msgs else "no transport attempt"
+        qname = kwargs["qname"]
+        return {
+            "timeout": kwargs["timeout"],
+            "errors": errors_text,
+            "phase": kwargs["phase"],
+            "qname": str(qname) if qname is not None else "<unknown>",
+            "budget": kwargs["budget"],
+        }
+
+
+class ResolutionDeadline:
+    """The independent total time budget of one logical resolution.
+
+    Every step of a single :meth:`Resolver.resolve` call draws time from
+    the same deadline: the initial query, retries across nameservers, the
+    UDP-to-TCP (or other transport) fallback triggered by truncation or
+    transport failure, and CNAME continuation queries.  Each
+    transport request receives only the time that remains, capped by the
+    resolver's per-attempt ``timeout``.
+
+    A deadline is created per resolution and is never stored on the
+    shared :class:`BaseResolver`, so two unrelated lookups running
+    concurrently (for example with :mod:`asyncio`) each keep their own
+    independent budget even when they use the same resolver.
+
+    The clock is read through :func:`time.time` on every check, which
+    allows tests to drive the mechanism with a virtual clock by patching
+    ``time.time`` (the repository's ``FakeTime`` helper does this).
+    """
+
+    __slots__ = ("lifetime", "per_attempt_timeout", "start", "_clock")
+
+    def __init__(
+        self,
+        lifetime: float,
+        per_attempt_timeout: float,
+        *,
+        clock: Callable[[], float] | None = None,
+        start: float | None = None,
+    ) -> None:
+        self.lifetime = float(lifetime)
+        self.per_attempt_timeout = float(per_attempt_timeout)
+        self._clock = clock
+        self.start = self._now() if start is None else float(start)
+
+    def _now(self) -> float:
+        if self._clock is not None:
+            return self._clock()
+        return time.time()
+
+    def elapsed(self) -> float:
+        """Seconds already consumed since the deadline started."""
+        return self._now() - self.start
+
+    def remaining(self) -> float:
+        """Seconds left in the total budget (may be non-positive)."""
+        return self.lifetime - self.elapsed()
+
+    def attempt_timeout(self) -> float:
+        """Timeout to pass to the next transport call.
+
+        Returns ``min(remaining, per_attempt_timeout)``.  Callers must
+        call :meth:`check` before scheduling a new transport so that an
+        expired lookup never issues a request with a non-positive
+        timeout.
+        """
+        remaining = self.remaining()
+        if remaining <= 0.0:
+            return 0.0
+        return min(remaining, self.per_attempt_timeout)
+
+    def check(
+        self,
+        *,
+        phase: str,
+        qname: dns.name.Name | None = None,
+        errors: list[ErrorTuple] | None = None,
+        trace: list[dict[str, Any]] | None = None,
+    ) -> None:
+        """Raise :class:`ResolutionTimeout` if the budget is exhausted.
+
+        The check is performed before selecting or sending the next
+        transport request, so a lookup that is already past its total
+        deadline is never scheduled onto another transport.
+        """
+        if self.remaining() > 0.0:
+            return
+        timeout_error = ResolutionTimeout(
+            timeout=self.elapsed(),
+            errors=list(errors or []),
+            phase=phase,
+            qname=qname,
+            budget=self.lifetime,
+        )
+        timeout_error.phase_trace = list(trace or [])
+        raise timeout_error
 
 
 class NoAnswer(dns.exception.DNSException):
@@ -655,6 +787,7 @@ class _Resolution:
         tcp: bool,
         raise_on_no_answer: bool,
         search: bool | None,
+        lifetime: float | None = None,
     ) -> None:
         if isinstance(qname, str):
             qname = dns.name.from_text(qname, None)
@@ -671,6 +804,18 @@ class _Resolution:
         self.rdclass = rdclass
         self.tcp = tcp
         self.raise_on_no_answer = raise_on_no_answer
+        # The single total budget for this logical lookup.  Every transport
+        # retry, transport switch and alias continuation draws from it.
+        self.deadline = ResolutionDeadline(
+            resolver.lifetime if lifetime is None else lifetime,
+            resolver.timeout,
+        )
+        # Alias (CNAME chain) continuation state.
+        self.alias_hops = 0
+        self.alias_chain: list[tuple[dns.name.Name, dns.name.Name]] = []
+        # Ordered, explainable record of the transport phases attempted.
+        self.phase_trace: list[dict[str, Any]] = []
+        self.current_phase = "request"
         self.nxdomain_responses: dict[dns.name.Name, dns.message.QueryMessage] = {}
         # Initialize other things to help analysis tools
         self.qname = dns.name.empty
@@ -682,6 +827,67 @@ class _Resolution:
         self.retry_with_tcp = False
         self.request: dns.message.QueryMessage | None = None
         self.backoff = 0.0
+
+    def phase_label(
+        self,
+        nameserver: dns.nameserver.Nameserver,
+        use_tcp: bool,
+        *,
+        tcp_retry: bool = False,
+    ) -> str:
+        """Build a human-readable label for the transport phase about to run."""
+        try:
+            kind = nameserver.kind()
+        except Exception:  # pragma: no cover - defensive for test doubles
+            kind = type(nameserver).__name__
+        transport = "TCP" if use_tcp else "UDP"
+        if tcp_retry:
+            return f"{kind} {transport} retry after truncation"
+        return f"{kind} {transport}"
+
+    def record_attempt(self, phase: str, timeout: float) -> None:
+        """Record a transport phase and make it the current phase."""
+        server_text: str | None
+        if self.nameserver is None:
+            server_text = None
+        else:
+            try:
+                server_text = str(self.nameserver)
+            except Exception:  # pragma: no cover - defensive for test doubles
+                server_text = type(self.nameserver).__name__
+        self.phase_trace.append(
+            {
+                "phase": phase,
+                "qname": self.qname,
+                "nameserver": server_text,
+                "timeout": timeout,
+            }
+        )
+        self.current_phase = phase
+
+    def _alias_continuation(self, answer: Answer) -> tuple[dns.name.Name, str] | None:
+        """Determine whether an incomplete CNAME chain needs another query.
+
+        A response can carry a CNAME chain whose terminal name has no
+        RRset of the requested type in the same message (for example a
+        local/authoritative answer).  In that case the logical lookup
+        continues at the chain's canonical target using the same
+        deadline.  Returns the target name and a phase label, or ``None``
+        when the normal answer/NoAnswer handling applies.
+        """
+        if answer.rrset is not None:
+            return None
+        chaining = answer.chaining_result
+        if not chaining.cnames:
+            return None
+        target = chaining.canonical_name
+        if target == self.qname:
+            return None
+        if not target.is_absolute():
+            target = target.concatenate(dns.name.root)
+        if self.alias_hops >= dns.message.MAX_CHAIN:
+            return None
+        return (target, f"CNAME alias continuation to {target}")
 
     def next_request(
         self,
@@ -840,6 +1046,28 @@ class _Resolution:
                 # The nameserver is no good, take it out of the mix.
                 self.nameservers.remove(self.nameserver)
                 return (None, False)
+            # Follow an incomplete CNAME chain within the same logical
+            # lookup.  This only applies when the caller wants an answer
+            # (the default); callers that pass raise_on_no_answer=False
+            # explicitly want the Answer built from this response, e.g.
+            # Resolver.canonical_name(), which reads the chain in-message.
+            # The deadline created for this _Resolution keeps applying to
+            # the continuation request, so only the remaining time will
+            # be requested from the next transport.
+            continuation = (
+                self._alias_continuation(answer) if self.raise_on_no_answer else None
+            )
+            if continuation is not None:
+                target, phase = continuation
+                # Follow the alias within the same logical lookup.  The
+                # deadline created for this _Resolution keeps applying to
+                # the continuation request, so only the remaining time
+                # will be requested from the next transport.
+                self.alias_hops += 1
+                self.alias_chain.append((self.qname, target))
+                self.qnames.insert(0, target)
+                self.current_phase = phase
+                return (None, True)
             if self.resolver.cache:
                 self.resolver.cache.put((self.qname, self.rdtype, self.rdclass), answer)
             if answer.rrset is None and self.raise_on_no_answer:
@@ -1278,11 +1506,23 @@ class Resolver(BaseResolver):
         :type raise_on_no_answer: bool
         :param source_port: The port from which to send the message.
         :type source_port: int
-        :param lifetime: How many seconds a query should run before timing out.
+        :param lifetime: How many seconds one logical resolution may run
+            before timing out.  The same total budget covers every phase
+            of the lookup: retries across nameservers, the UDP-to-TCP or
+            other-transport fallback, and CNAME alias continuation
+            queries.  Each transport request receives only the time that
+            remains (capped by :attr:`timeout`).  The budget is local to
+            this call, so a shared resolver can run unrelated lookups
+            concurrently with independent deadlines.  ``None`` uses
+            :attr:`lifetime`.
         :type lifetime: float or ``None``
         :param search: Whether to use the search list for relative names.
             ``None`` uses the resolver's ``use_search_by_default`` setting.
         :type search: bool or ``None``
+        :raises dns.resolver.ResolutionTimeout: If the total lifetime is
+            exhausted at a identifiable phase (for example a UDP attempt,
+            a TCP retry after truncation, or an alias continuation).  It
+            is a subclass of :py:exc:`dns.resolver.LifetimeTimeout`.
         :raises dns.resolver.LifetimeTimeout: If no answers could be found in
             the specified lifetime.
         :raises dns.resolver.NXDOMAIN: If the query name does not exist.
@@ -1296,9 +1536,9 @@ class Resolver(BaseResolver):
         """
 
         resolution = _Resolution(
-            self, qname, rdtype, rdclass, tcp, raise_on_no_answer, search
+            self, qname, rdtype, rdclass, tcp, raise_on_no_answer, search, lifetime
         )
-        start = time.time()
+        deadline = resolution.deadline
         while True:
             request, answer = resolution.next_request()
             # Note we need to say "if answer is not None" and not just
@@ -1311,18 +1551,43 @@ class Resolver(BaseResolver):
             assert request is not None  # needed for type checking
             done = False
             while not done:
-                nameserver, tcp, backoff = resolution.next_nameserver()
+                # Gate the next transport phase on the independent total
+                # deadline of this lookup.  When the budget is exhausted,
+                # raise a phase-explained timeout before selecting or
+                # sending another request.
+                deadline.check(
+                    phase=resolution.current_phase,
+                    qname=resolution.qname,
+                    errors=resolution.errors,
+                    trace=resolution.phase_trace,
+                )
+                tcp_retry_pending = resolution.retry_with_tcp
+                nameserver, use_tcp, backoff = resolution.next_nameserver()
+                phase = resolution.phase_label(
+                    nameserver, use_tcp, tcp_retry=tcp_retry_pending
+                )
                 if backoff:
-                    time.sleep(backoff)
+                    # Never wait longer than the time left in the budget.
+                    wait = min(backoff, deadline.remaining())
+                    if wait > 0:
+                        time.sleep(wait)
+                    deadline.check(
+                        phase=f"{phase} after backoff",
+                        qname=resolution.qname,
+                        errors=resolution.errors,
+                        trace=resolution.phase_trace,
+                    )
                 request.set_random_id()
-                timeout = self._compute_timeout(start, lifetime, resolution.errors)
+                # Only the remaining budget is requested from this transport.
+                timeout = deadline.attempt_timeout()
+                resolution.record_attempt(phase, timeout)
                 try:
                     response = nameserver.query(
                         request,
                         timeout=timeout,
                         source=source,
                         source_port=source_port,
-                        max_size=tcp,
+                        max_size=use_tcp,
                     )
                 except Exception as ex:
                     _, done = resolution.query_result(None, ex)
@@ -1428,12 +1693,16 @@ class Resolver(BaseResolver):
 
         raise_on_no_answer = modified_kwargs.pop("raise_on_no_answer", True)
         lifetime = modified_kwargs.pop("lifetime", None)
-        start = time.time()
+        # A single budget covers both the AAAA and A lookups; each nested
+        # resolve is told only the time that remains.
+        budget = ResolutionDeadline(
+            self.lifetime if lifetime is None else lifetime, self.timeout
+        )
         v6 = self.resolve(
             name,
             dns.rdatatype.AAAA,
             raise_on_no_answer=False,
-            lifetime=self._compute_timeout(start, lifetime),
+            lifetime=budget.remaining(),
             **modified_kwargs,
         )
         # Note that setting name ensures we query the same name
@@ -1446,7 +1715,7 @@ class Resolver(BaseResolver):
             name,
             dns.rdatatype.A,
             raise_on_no_answer=False,
-            lifetime=self._compute_timeout(start, lifetime),
+            lifetime=budget.remaining(),
             **modified_kwargs,
         )
         answers = HostAnswers.make(v6=v6, v4=v4, add_empty=not raise_on_no_answer)

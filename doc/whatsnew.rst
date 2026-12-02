@@ -6,6 +6,21 @@ What's New in dnspython
 2.10.0 (in development)
 -----------------------
 
+* ``dns.resolver.Resolver.resolve()`` and
+  ``dns.asyncresolver.Resolver.resolve()`` now enforce the ``lifetime``
+  budget as one independent total deadline for the whole logical lookup,
+  including retries across nameservers, the UDP-to-TCP/other-transport
+  fallback after truncation, and CNAME alias continuation queries.  Every
+  transport request receives only the remaining time, and a lookup past
+  its deadline is no longer scheduled onto another transport.  Deadline
+  exhaustion raises the new ``dns.resolver.ResolutionTimeout`` (a subclass
+  of ``dns.resolver.LifetimeTimeout``) with the failing phase, queried
+  name, budget and ordered phase trace; the per-lookup budget is not
+  stored on the shared resolver, so concurrent unrelated queries keep
+  their own deadlines.  A CNAME chain that stops before the requested
+  RRset in a response is now followed with another query under the same
+  deadline instead of being reported as ``NoAnswer``.
+
 * Add private and public key serialization to and from JWK files and BIND
   private key files via the ``Key`` class methods.
 
