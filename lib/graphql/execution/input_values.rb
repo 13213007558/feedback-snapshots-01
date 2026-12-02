@@ -38,11 +38,16 @@ module GraphQL
           if arg_node.nil? || (arg_node.value.is_a?(Language::Nodes::VariableIdentifier) && !variable_values.key?(arg_node.value.name))
             if argument_definition.default_value?
               arg_value = value_from_ast(argument_definition.default_value, argument_definition.type)
-              argument_value(argument_values, arg_ruby_key, argument_definition, arg_value, nil, field_resolve_step)
+              argument_definition.with_argument_default do
+                argument_value(argument_values, arg_ruby_key, argument_definition, arg_value, nil, field_resolve_step)
+              end
             elsif argument_definition.type.non_null?
               # Add an error
             end
           else
+            # An approve-or-reject decision for a client-supplied value must happen before
+            # any `prepare:` hook runs, including the recursive one below.
+            argument_definition.check_approved_purpose!(argument_definition.argument_purpose(@query.context), @query.context) if argument_definition.approved_for?
             arg_value = value_from_ast(arg_node.value, argument_definition.type)
             argument_value(argument_values, arg_ruby_key, argument_definition, arg_value, nil, field_resolve_step)
           end

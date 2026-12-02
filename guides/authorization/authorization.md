@@ -80,6 +80,37 @@ end
 
 For this to work, the base argument class must be [configured with other GraphQL types](/type_definitions/extensions.html#customizing-arguments).
 
+#### Argument Preparation Approval
+
+Some arguments use `prepare:` to do real work before the resolver runs (for example, reading a file or an internal directory). Use `approved_for:` to require an explicit purpose _before_ that hook runs:
+
+```ruby
+class Types::Company < Types::BaseObject
+  field :report, String, null: false do
+    argument :folder, String, approved_for: [:internal_audit], prepare: :read_folder
+  end
+
+  def report(folder:)
+    # ...
+  end
+
+  def read_folder(folder)
+    # This is only called when the purpose was approved:
+    Dir.children(folder)
+  end
+end
+```
+
+Pass the purpose with `context[:argument_purpose]` (or `context[:argument_purposes]` for a list):
+
+```ruby
+MySchema.execute(query_str, context: { argument_purpose: :internal_audit })
+```
+
+When the purpose isn't approved, the `prepare:` hook isn't called. Instead, the response includes an error with the field's path and `extensions["code"] == "UNAPPROVED_ARGUMENT_PURPOSE"`. Input object fields can require approval too, and the check applies recursively before nested `prepare:` hooks run. Arguments without `approved_for:` and schema default values behave as before.
+
+`approved_for:` also accepts `true` (any non-nil purpose) and a callable receiving `(purpose, context)` for custom logic.
+
 ## Mutation Authorization
 
 See [Mutation Authorization](/mutations/mutation_authorization.html#can-this-user-perform-this-action) in the Mutation Guides.

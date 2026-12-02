@@ -36,6 +36,7 @@ module GraphQL
         # - `kwargs.:loads` (`Class, Array<Class>`) — A GraphQL type to load for the given ID when one is present
         # - `kwargs.:as` (`Symbol`) — Override the keyword name when passed to a method
         # - `kwargs.:prepare` (`Symbol`) — A method to call to transform this argument's valuebefore sending it to field resolution
+        # - `kwargs.:approved_for` (`Array<Symbol>, true, Proc`) — Require an approved purpose (from `context[:argument_purpose]`) before the `prepare:` hook runs
         # - `kwargs.:camelize` (`Boolean`) — if true, the name will be camelized when building the schema
         # - `kwargs.:from_resolver` (`Boolean`) — if true, a Resolver class defined this argument
         # - `kwargs.:directives` (`Hash{Class => Hash}`)

@@ -124,6 +124,37 @@ module GraphQL
     # end
     # ```
     #
+    # ## Purpose approval
+    #
+    # Some arguments trigger a `prepare:` hook which may do real work, for example reading
+    # from a database or an internal directory. Use `approved_for:` to require an explicit
+    # purpose before any of that work happens:
+    #
+    # ```ruby
+    # field :report, String, null: false do
+    #   argument :folder, String, approved_for: [:internal_audit], prepare: :read_folder
+    # end
+    # ```
+    #
+    # The caller supplies the purpose with `context[:argument_purpose]`:
+    #
+    # ```ruby
+    # MySchema.execute(query_str, context: { argument_purpose: :internal_audit })
+    # ```
+    #
+    # When the purpose isn't approved, the argument's `prepare:` hook (and any input object
+    # `prepare` below it) isn't called. Instead, the field returns an
+    # [UnapprovedPurposeError](rdoc-ref:GraphQL::Schema::Argument::UnapprovedPurposeError),
+    # which is added to the response with the field's path. Normal argument coercion and
+    # arguments without `approved_for:` behave as before.
+    #
+    # `approved_for:` may also be `true` (any non-nil purpose), or a callable receiving
+    # `(purpose, context)`. For example:
+    #
+    # ```ruby
+    # argument :path, String, approved_for: ->(purpose, ctx) { purpose == :internal_audit && ctx[:admin] }
+    # ```
+    #
     # ## Automatic camelization
     #
     # Arguments that are snake_cased will be camelized in the GraphQL schema. Using the example of:
@@ -211,6 +242,116 @@ module GraphQL
         @prepare
       end
 
+      # **Parameters**
+      #
+      # - `new_value` (`Array<Symbol>, true, Proc`) — Purpose(s) allowed to run `prepare:`.
+      #
+      # **Returns**
+      #
+      # - `Array<Symbol>, true, Proc, nil` — The purposes approved by this argument, if any.
+      #   When `nil`, `prepare:` is applied without checking purposes.
+      #
+      # :call-seq:
+      #   approved_for(Array[Symbol] | true | Proc new_value) -> Array[Symbol] | true | Proc | nil
+      def approved_for(new_value = NOT_CONFIGURED)
+        if !NOT_CONFIGURED.equal?(new_value)
+          @approved_for = new_value
+        end
+        @approved_for
+      end
+
+      # True when this argument requires an explicit purpose before `prepare:` is run.
+      #
+      # :call-seq:
+      #   approved_for?() -> bool
+      def approved_for?
+        !@approved_for.nil?
+      end
+
+      # The purpose(s) supplied by the current query. Reads `context[:argument_purpose]`
+      # first, then `context[:argument_purposes]`.
+      #
+      # :call-seq:
+      #   argument_purpose(GraphQL::Query::Context context) -> Object
+      def argument_purpose(context) # :nodoc:
+        if context.nil? || !context.respond_to?(:[])
+          nil
+        else
+          purpose = context[:argument_purpose]
+          if purpose.nil?
+            purpose = context[:argument_purposes]
+          end
+          purpose
+        end
+      end
+
+      # Returns true if `purpose` is approved for this argument. Always true when
+      # `approved_for:` wasn't configured.
+      #
+      # :call-seq:
+      #   approved_for_purpose?(Object purpose, GraphQL::Query::Context context) -> bool
+      def approved_for_purpose?(purpose, context)
+        case @approved_for
+        when nil
+          true
+        when true
+          if purpose.is_a?(Array)
+            !purpose.empty?
+          else
+            !purpose.nil?
+          end
+        when Array
+          if purpose.is_a?(Array)
+            !(purpose & @approved_for).empty?
+          else
+            @approved_for.include?(purpose)
+          end
+        else
+          if @approved_for.respond_to?(:call)
+            @approved_for.call(purpose, context)
+          else
+            @approved_for == purpose
+          end
+        end
+      end
+
+      # Raises {UnapprovedPurposeError} when this argument requires a purpose and `purpose`
+      # isn't approved. Called before `prepare:` in each argument-preparation path.
+      #
+      # - When `context` is `nil`, this is schema-definition coercion (for example, building an
+      #   input object outside a query), so approval isn't enforced and the check passes.
+      # - While a schema default is being coerced (see {with_argument_default}), the check
+      #   passes: the client didn't supply the value, so there's no side effect to guard.
+      #
+      # :call-seq:
+      #   check_approved_purpose!(Object purpose, GraphQL::Query::Context context) -> void
+      def check_approved_purpose!(purpose, context) # :nodoc:
+        if approved_for? && !context.nil? && !argument_default_used? && !approved_for_purpose?(purpose, context)
+          raise UnapprovedPurposeError.new(self, purpose)
+        end
+      end
+
+      # True while a value from this argument's own `default_value:` (or a nested
+      # one) is being coerced, so `approved_for:` doesn't block schema-supplied defaults.
+      #
+      # :call-seq:
+      #   argument_default_used?() -> bool
+      def argument_default_used? # :nodoc:
+        !!Fiber[:__graphql_argument_default_used]
+      end
+
+      # Runs the block with defaults marked as "used" for `approved_for:` checks.
+      #
+      # :call-seq:
+      #   with_argument_default(&block) -> Object
+      def with_argument_default(&block) # :nodoc:
+        previously_used = Fiber[:__graphql_argument_default_used]
+        Fiber[:__graphql_argument_default_used] = true
+        block.call
+      ensure
+        Fiber[:__graphql_argument_default_used] = previously_used
+      end
+
       # **Returns**
       #
       # - `Symbol` — This argument's name in Ruby keyword arguments
@@ -246,6 +387,7 @@ module GraphQL
       # - `loads` (`Class, Array<Class>`) — A GraphQL type to load for the given ID when one is present
       # - `as` (`Symbol`) — Override the keyword name when passed to a method
       # - `prepare` (`Symbol`) — A method to call to transform this argument's valuebefore sending it to field resolution
+      # - `approved_for` (`Array<Symbol>, true, Proc`) — Purpose(s) allowed to run `prepare:`; checked before it runs
       # - `camelize` (`Boolean`) — if true, the name will be camelized when building the schema
       # - `from_resolver` (`Boolean`) — if true, a Resolver class defined this argument
       # - `directives` (`Hash{Class => Hash}`)
@@ -256,8 +398,8 @@ module GraphQL
       # - `ast_node` (`GraphQL::Language::Nodes::InputValueDefinition`) — Private, used by GraphQL-Ruby when parsing schema files
       #
       # :call-seq:
-      #   initialize(Symbol arg_name, type_expr, String desc, bool | :nullable required:, Class | Array[Class] type:, Symbol name:, Class | Array[Class] loads:, String description:, String comment:, GraphQL::Language::Nodes::InputValueDefinition ast_node:, Object default_value:, Symbol as:, bool from_resolver:, bool camelize:, Symbol prepare:, Class owner:, Hash | nil validates:, Hash[Class, Hash] directives:, String deprecation_reason:, bool replace_null_with_default:, Proc &definition_block)
-      def initialize(arg_name = nil, type_expr = nil, desc = nil, required: true, type: nil, name: nil, loads: nil, description: nil, comment: nil, ast_node: nil, default_value: NOT_CONFIGURED, as: nil, from_resolver: false, camelize: true, prepare: nil, owner:, validates: nil, directives: nil, deprecation_reason: nil, replace_null_with_default: false, &definition_block)
+      #   initialize(Symbol arg_name, type_expr, String desc, bool | :nullable required:, Class | Array[Class] type:, Symbol name:, Class | Array[Class] loads:, String description:, String comment:, GraphQL::Language::Nodes::InputValueDefinition ast_node:, Object default_value:, Symbol as:, bool from_resolver:, bool camelize:, Symbol prepare:, Array[Symbol] | true | Proc approved_for:, Class owner:, Hash | nil validates:, Hash[Class, Hash] directives:, String deprecation_reason:, bool replace_null_with_default:, Proc &definition_block)
+      def initialize(arg_name = nil, type_expr = nil, desc = nil, required: true, type: nil, name: nil, loads: nil, description: nil, comment: nil, ast_node: nil, default_value: NOT_CONFIGURED, as: nil, from_resolver: false, camelize: true, prepare: nil, approved_for: nil, owner:, validates: nil, directives: nil, deprecation_reason: nil, replace_null_with_default: false, &definition_block)
         arg_name ||= name
         @name = -(camelize ? Member::BuildType.camelize(arg_name.to_s) : arg_name.to_s)
         NameValidator.validate!(@name)
@@ -278,6 +420,7 @@ module GraphQL
         @loads = loads
         @keyword = as || (arg_name.is_a?(Symbol) ? arg_name : Schema::Member::BuildType.underscore(@name).to_sym)
         @prepare = prepare
+        @approved_for = approved_for
         @ast_node = ast_node
         @from_resolver = from_resolver
         self.deprecation_reason = deprecation_reason
@@ -458,7 +601,14 @@ module GraphQL
 
       # Apply the [prepare](rdoc-ref:prepare) configuration to `value`, using methods from `obj`.
       # Used by the runtime.
+      #
+      # `approved_for:` is checked here too, so nested input object fields (which reach
+      # `prepare_value` without the top-level early check) are protected before their preparers run.
       def prepare_value(obj, value, context: nil) # :nodoc:
+        if approved_for?
+          check_approved_purpose!(argument_purpose(context), context)
+        end
+
         if type.unwrap.kind.input_object?
           value = recursively_prepare_input_object(value, type, context)
         end
@@ -512,9 +662,25 @@ module GraphQL
           default_used = true
         end
 
+        # When the client supplied a value and this argument requires an approved purpose,
+        # reject before any coercion or `prepare:` hook runs. A configured default is exempt.
+        if approved_for? && !default_used
+          begin
+            check_approved_purpose!(argument_purpose(context), context)
+          rescue StandardError => err
+            handle_or_reraise_arg_error(context, err)
+          end
+        end
+
         loaded_value = nil #: untyped
         coerced_value = begin
-          type.coerce_input(value, context)
+          if default_used
+            with_argument_default do
+              type.coerce_input(value, context)
+            end
+          else
+            type.coerce_input(value, context)
+          end
         rescue StandardError => err
           handle_or_reraise_arg_error(context, err)
         end
@@ -524,7 +690,13 @@ module GraphQL
         argument_values[arg_key] = context.query.after_lazy(coerced_value) do |resolved_coerced_value|
           owner.validate_directive_argument(self, resolved_coerced_value)
           prepared_value = begin
-            prepare_value(parent_object, resolved_coerced_value, context: context)
+            if default_used
+              with_argument_default do
+                prepare_value(parent_object, resolved_coerced_value, context: context)
+              end
+            else
+              prepare_value(parent_object, resolved_coerced_value, context: context)
+            end
           rescue StandardError => err
             handle_or_reraise_arg_error(context, err)
           end
@@ -638,6 +810,28 @@ module GraphQL
         res = type.valid_isolated_input?(coerced_default_value)
         if !res
           raise InvalidDefaultValueError.new(self)
+        end
+      end
+
+      # Raised when an argument requires an approved purpose (via `approved_for:`) and the
+      # current call didn't supply one. This is raised _before_ the argument's `prepare:`
+      # hook runs, so unapproved calls don't trigger side effects in the hook.
+      class UnapprovedPurposeError < GraphQL::ExecutionError
+        # **Returns**
+        #
+        # - `GraphQL::Schema::Argument` — The argument that required approval
+        attr_reader :argument
+
+        # **Returns**
+        #
+        # - `Object` — The purpose provided by the caller (usually `context[:argument_purpose]`)
+        attr_reader :purpose
+
+        def initialize(argument, purpose)
+          @argument = argument
+          @purpose = purpose
+          message = "Argument `#{argument.path}` requires an approved purpose before preparation; #{purpose.nil? ? "no purpose was provided" : "the provided purpose #{purpose.inspect} isn't approved" }."
+          super(message, extensions: { "code" => "UNAPPROVED_ARGUMENT_PURPOSE", "argument" => argument.path })
         end
       end
 

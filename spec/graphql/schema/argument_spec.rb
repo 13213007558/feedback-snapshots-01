@@ -186,6 +186,228 @@ describe GraphQL::Schema::Argument do
     end
   end
 
+  describe "approved_for:" do
+    module ApprovedPurposeTest
+      # Counts real `prepare:` invocations. A zero count proves preparation didn't run.
+      class Counter
+        attr_reader :count
+
+        def initialize
+          @count = 0
+        end
+
+        def bump
+          @count += 1
+        end
+
+        def reset
+          @count = 0
+        end
+      end
+
+      SECRET_COUNTER = Counter.new
+      NOTE_COUNTER = Counter.new
+      DEFAULT_COUNTER = Counter.new
+      HOOK_COUNTER = Counter.new
+
+      class AuditInput < GraphQL::Schema::InputObject
+        argument :secret, String,
+          required: false,
+          approved_for: [:audit],
+          prepare: ->(value, _ctx) {
+            SECRET_COUNTER.bump
+            "prepared:#{value}"
+          }
+        # An ordinary defaulted field: existing defaults keep working.
+        argument :note, String,
+          required: false,
+          default_value: "default-note",
+          prepare: ->(value, _ctx) {
+            NOTE_COUNTER.bump
+            "prepared:#{value}"
+          }
+        # An ordinary conversion that must keep working without approval.
+        argument :plain, Integer,
+          required: false,
+          prepare: ->(value, _ctx) { value * 2 }
+      end
+
+      class Query < GraphQL::Schema::Object
+        field :inspect_input, String, resolve_static: :run_inspect do
+          argument :input, AuditInput, required: false
+        end
+
+        field :hook_arg, String, resolve_static: :run_hook do
+          argument :value, String,
+            required: false,
+            approved_for: ->(purpose, _ctx) { purpose == :audit },
+            prepare: ->(value, _ctx) {
+              HOOK_COUNTER.bump
+              value.upcase
+            }
+          argument :plain_arg, String, required: false
+        end
+
+        # An approval-required argument whose prepare has no observable count,
+        # so the error's public path can be checked on its own.
+        field :path_arg, String, resolve_static: :run_path do
+          argument :value, String, required: false, approved_for: [:audit]
+        end
+
+        # A top-level approval-required argument with a default. The default is exempt.
+        field :default_arg, String, resolve_static: :run_default do
+          argument :label, String,
+            required: false,
+            default_value: "top-default",
+            approved_for: [:audit],
+            prepare: ->(value, _ctx) {
+              DEFAULT_COUNTER.bump
+              value.upcase
+            }
+        end
+
+        def self.run_inspect(context, input: nil)
+          input.to_kwargs.inspect
+        end
+
+        def run_inspect(input: nil)
+          self.class.run_inspect(context, input: input)
+        end
+
+        def inspect_input(input: nil)
+          self.class.run_inspect(context, input: input)
+        end
+
+        def self.run_hook(context, value: nil, plain_arg: nil)
+          [value, plain_arg].inspect
+        end
+
+        def run_hook(value: nil, plain_arg: nil)
+          self.class.run_hook(context, value: value, plain_arg: plain_arg)
+        end
+
+        def hook_arg(value: nil, plain_arg: nil)
+          self.class.run_hook(context, value: value, plain_arg: plain_arg)
+        end
+
+        def self.run_path(context, value: nil)
+          value
+        end
+
+        def run_path(value: nil)
+          self.class.run_path(context, value: value)
+        end
+
+        def path_arg(value: nil)
+          self.class.run_path(context, value: value)
+        end
+
+        def self.run_default(context, label: nil)
+          label
+        end
+
+        def run_default(label: nil)
+          self.class.run_default(context, label: label)
+        end
+
+        def default_arg(label: nil)
+          self.class.run_default(context, label: label)
+        end
+      end
+
+      class Schema < GraphQL::Schema
+        query(Query)
+      end
+    end
+
+    def reset_approved_purpose_counters
+      ApprovedPurposeTest::SECRET_COUNTER.reset
+      ApprovedPurposeTest::NOTE_COUNTER.reset
+      ApprovedPurposeTest::DEFAULT_COUNTER.reset
+      ApprovedPurposeTest::HOOK_COUNTER.reset
+    end
+
+    it "runs prepare for an explicitly approved purpose and keeps ordinary conversion" do
+      reset_approved_purpose_counters
+      res = ApprovedPurposeTest::Schema.execute(
+        "{ inspectInput(input: { secret: \"s\", plain: 3 }) }",
+        context: { argument_purpose: :audit },
+      )
+      assert_equal "{secret: \"prepared:s\", note: \"prepared:default-note\", plain: 6}", res["data"]["inspectInput"]
+      # `secret` is prepared once; the ordinary defaulted `note` is still prepared.
+      assert_equal 1, ApprovedPurposeTest::SECRET_COUNTER.count
+      assert_equal 1, ApprovedPurposeTest::NOTE_COUNTER.count
+    end
+
+    it "doesn't run prepare when no purpose was provided, and reports the field's path" do
+      reset_approved_purpose_counters
+      res = ApprovedPurposeTest::Schema.execute("{ inspectInput(input: { secret: \"s\" }) }")
+      assert_nil res["data"]["inspectInput"]
+      assert_equal ["inspectInput"], res["errors"][0]["path"]
+      assert_equal "UNAPPROVED_ARGUMENT_PURPOSE", res["errors"][0]["extensions"]["code"]
+      assert_equal "AuditInput.secret", res["errors"][0]["extensions"]["argument"]
+      # `secret`'s prepare never ran.
+      assert_equal 0, ApprovedPurposeTest::SECRET_COUNTER.count
+    end
+
+    it "doesn't run prepare when the purpose isn't approved" do
+      reset_approved_purpose_counters
+      res = ApprovedPurposeTest::Schema.execute(
+        "{ inspectInput(input: { secret: \"s\" }) }",
+        context: { argument_purpose: :public },
+      )
+      assert_nil res["data"]["inspectInput"]
+      assert_equal 0, ApprovedPurposeTest::SECRET_COUNTER.count
+    end
+
+    it "accepts a list of purposes" do
+      reset_approved_purpose_counters
+      res = ApprovedPurposeTest::Schema.execute(
+        "{ inspectInput(input: { secret: \"s\" }) }",
+        context: { argument_purposes: [:public, :audit] },
+      )
+      assert_equal "{secret: \"prepared:s\", note: \"prepared:default-note\"}", res["data"]["inspectInput"]
+    end
+
+    it "still applies ordinary defaults inside an input object" do
+      reset_approved_purpose_counters
+      res = ApprovedPurposeTest::Schema.execute("{ inspectInput(input: { plain: 3 }) }")
+      assert_equal "{note: \"prepared:default-note\", plain: 6}", res["data"]["inspectInput"]
+      assert_equal 1, ApprovedPurposeTest::NOTE_COUNTER.count
+      assert_equal 0, ApprovedPurposeTest::SECRET_COUNTER.count
+    end
+
+    it "applies a top-level default for an approval-required argument" do
+      reset_approved_purpose_counters
+      res = ApprovedPurposeTest::Schema.execute("{ defaultArg }")
+      assert_equal "TOP-DEFAULT", res["data"]["defaultArg"]
+      assert_equal 1, ApprovedPurposeTest::DEFAULT_COUNTER.count
+    end
+
+    it "supports a callable approved_for:" do
+      reset_approved_purpose_counters
+      res = ApprovedPurposeTest::Schema.execute(
+        "{ hookArg(value: \"hi\") }",
+        context: { argument_purpose: :audit },
+      )
+      assert_equal "[\"HI\", nil]", res["data"]["hookArg"]
+      assert_equal 1, ApprovedPurposeTest::HOOK_COUNTER.count
+
+      reset_approved_purpose_counters
+      res = ApprovedPurposeTest::Schema.execute("{ hookArg(value: \"hi\") }")
+      assert_nil res["data"]["hookArg"]
+      assert_equal ["hookArg"], res["errors"][0]["path"]
+      assert_equal 0, ApprovedPurposeTest::HOOK_COUNTER.count
+    end
+
+    it "reports the prepared argument path for a top-level argument" do
+      res = ApprovedPurposeTest::Schema.execute("{ pathArg(value: \"x\") }")
+      assert_nil res["data"]["pathArg"]
+      assert_equal ["pathArg"], res["errors"][0]["path"]
+      assert_equal "Query.pathArg.value", res["errors"][0]["extensions"]["argument"]
+    end
+  end
+
   describe "prepare:" do
     it "calls the method on the field's owner" do
       exec_next_WONTFIX("Prepare methods aren't called with exec-next")

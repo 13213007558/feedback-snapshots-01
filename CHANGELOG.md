@@ -8,6 +8,8 @@
 
 ### New features
 
+- Arguments: add `approved_for:` to require an explicit purpose (from `context[:argument_purpose]` or `context[:argument_purposes]`) before an argument's `prepare:` hook runs. Unapproved calls return an `UNAPPROVED_ARGUMENT_PURPOSE` error before any preparation work; ordinary coercion and configured defaults are unchanged.
+
 ### Bug fixes
 
 # 2.6.16 (17 Nov 2026)

@@ -451,7 +451,9 @@ module GraphQL
             default_value = arg_defn.default_value
             # We don't have an underlying "object" here, so it can't call methods.
             # This is broken.
-            normalized_args[arg_defn.name] = arg_defn.prepare_value(nil, default_value, context: context)
+            normalized_args[arg_defn.name] = arg_defn.with_argument_default do
+              arg_defn.prepare_value(nil, default_value, context: context)
+            end
           end
         end
 
