@@ -48,14 +48,14 @@ def safe_repr(obj: Any) -> str:
         return "???"
 
 
-class AstroidManager:
-    """Responsible to build astroid from files or modules.
+def _new_brain() -> AstroidManagerBrain:
+    """Build a fresh, session-private manager state dictionary.
 
-    Use the Borg (singleton) pattern.
+    Every mutable container (module cache, spec cache, transform registry and
+    option sets) is new, so a manager built from this brain never shares
+    plugin selection or cached trees with the global Borg manager.
     """
-
-    name = "astroid loader"
-    brain: ClassVar[AstroidManagerBrain] = {
+    return {
         "astroid_cache": {},
         "_mod_file_cache": {},
         "_failed_import_hooks": [],
@@ -68,41 +68,114 @@ class AstroidManager:
         "prefer_stubs": False,
     }
 
-    def __init__(self) -> None:
+
+class AstroidManager:
+    """Responsible to build astroid from files or modules.
+
+    Use the Borg (singleton) pattern.
+
+    Instantiating ``AstroidManager()`` always shares the global
+    :attr:`brain` state (caches and the registered transforms), which keeps
+    the historical public registration entry working. Use
+    :meth:`new_session` to create an isolated analysis session with its own
+    caches and plugin selection.
+    """
+
+    name = "astroid loader"
+    brain: ClassVar[AstroidManagerBrain] = _new_brain()
+
+    def __init__(self, brain: AstroidManagerBrain | None = None) -> None:
+        # Without an explicit brain the Borg default shares the class-level
+        # brain. Sessions pass a private brain (see new_session).
+        self._brain: AstroidManagerBrain = (
+            brain if brain is not None else AstroidManager.brain
+        )
         # NOTE: cache entries are added by the [re]builder
-        self.astroid_cache = AstroidManager.brain["astroid_cache"]
-        self._mod_file_cache = AstroidManager.brain["_mod_file_cache"]
-        self._failed_import_hooks = AstroidManager.brain["_failed_import_hooks"]
-        self.extension_package_whitelist = AstroidManager.brain[
-            "extension_package_whitelist"
-        ]
-        self.module_denylist = AstroidManager.brain["module_denylist"]
-        self._transform = AstroidManager.brain["_transform"]
-        self.prefer_stubs = AstroidManager.brain["prefer_stubs"]
+        self.astroid_cache = self._brain["astroid_cache"]
+        self._mod_file_cache = self._brain["_mod_file_cache"]
+        self._failed_import_hooks = self._brain["_failed_import_hooks"]
+        self.extension_package_whitelist = self._brain["extension_package_whitelist"]
+        self.module_denylist = self._brain["module_denylist"]
+        self._transform = self._brain["_transform"]
+        self.prefer_stubs = self._brain["prefer_stubs"]
+
+    @classmethod
+    def new_session(
+        cls, *, register_brains: bool | Sequence[str] = False
+    ) -> AstroidManager:
+        """Create an isolated analysis session.
+
+        The returned manager owns private module and module-spec caches and
+        a private :class:`~astroid.transforms.TransformVisitor`. Trees built
+        through it resolve their imports and dependencies through the same
+        session (the root module keeps a reference to its constructing
+        manager), so plugin selection and cached modules propagate from
+        source construction to dependency resolution without reaching the
+        global manager or other sessions.
+
+        :param register_brains: Select the built-in astroid brain extensions
+            registered on the session's transform visitor:
+
+            * ``False`` (the default) registers no transforms, so trees stay
+              unextended apart from transforms added through
+              :meth:`register_transform`;
+            * ``True`` registers all built-in brains, matching the default
+              global manager;
+            * a sequence of ``astroid.brain`` module names (for example
+              ``("brain_re",)``) registers only those extensions; a single
+              module name string is accepted as well.
+        """
+        session = cls(_new_brain())
+        if register_brains is True:
+            # import here because of cyclic imports
+            # pylint: disable=import-outside-toplevel
+            from astroid.brain.helpers import register_all_brains
+
+            register_all_brains(session)
+        elif register_brains:
+            # pylint: disable=import-outside-toplevel
+            from astroid.brain.helpers import register_brain_modules
+
+            if isinstance(register_brains, str):
+                register_brains = (register_brains,)
+            register_brain_modules(session, register_brains)
+        return session
+
+    def replace_transform_visitor(self, visitor: TransformVisitor) -> None:
+        """Replace this session's transform registry with *visitor*.
+
+        This atomically switches the plugin selection of a single analysis
+        session. It can be called while an inference triggered by an earlier
+        transform is still on the call stack; the in-flight visit keeps using
+        the previous visitor while subsequent construction and inference use
+        *visitor*. Other sessions and the global manager are unaffected.
+        """
+        self._transform = visitor
+        self._brain["_transform"] = visitor
 
     @property
     def always_load_extensions(self) -> bool:
-        return AstroidManager.brain["always_load_extensions"]
+        return self._brain["always_load_extensions"]
 
     @always_load_extensions.setter
     def always_load_extensions(self, value: bool) -> None:
-        AstroidManager.brain["always_load_extensions"] = value
+        self._brain["always_load_extensions"] = value
 
     @property
     def optimize_ast(self) -> bool:
-        return AstroidManager.brain["optimize_ast"]
+        return self._brain["optimize_ast"]
 
     @optimize_ast.setter
     def optimize_ast(self, value: bool) -> None:
-        AstroidManager.brain["optimize_ast"] = value
+        self._brain["optimize_ast"] = value
 
     @property
     def max_inferable_values(self) -> int:
-        return AstroidManager.brain["max_inferable_values"]
+        return self._brain["max_inferable_values"]
 
     @max_inferable_values.setter
     def max_inferable_values(self, value: int) -> None:
-        AstroidManager.brain["max_inferable_values"] = value
+        self._brain["max_inferable_values"] = value
 
     @property
     def register_transform(self):
@@ -119,11 +192,11 @@ class AstroidManager:
 
     @property
     def prefer_stubs(self) -> bool:
-        return AstroidManager.brain["prefer_stubs"]
+        return self._brain["prefer_stubs"]
 
     @prefer_stubs.setter
     def prefer_stubs(self, value: bool) -> None:
-        AstroidManager.brain["prefer_stubs"] = value
+        self._brain["prefer_stubs"] = value
 
     def visit_transforms(self, node: nodes.NodeNG) -> InferenceResult:
         """Visit the transforms and apply them to the given *node*."""
@@ -189,7 +262,9 @@ class AstroidManager:
     def _build_namespace_module(
         self, modname: str, path: Sequence[str]
     ) -> nodes.Module:
-        return build_namespace_package_module(modname, path)
+        module = build_namespace_package_module(modname, path)
+        module._astroid_manager = self
+        return module
 
     def _can_load_extension(self, modname: str, location: str | None) -> bool:
         if self.always_load_extensions:
@@ -206,7 +281,10 @@ class AstroidManager:
         )
 
     def _ast_from_c_module(
-        self, modname: str, found_spec: spec.ModuleSpec
+        self,
+        modname: str,
+        found_spec: spec.ModuleSpec,
+        use_cache: bool = True,
     ) -> nodes.Module:
         if (
             found_spec.type == spec.ModuleType.C_EXTENSION
@@ -229,7 +307,7 @@ class AstroidManager:
                 modname=modname,
                 path=found_spec.location,
             ) from e
-        return self.ast_from_module(named_module, modname)
+        return self.ast_from_module(named_module, modname, use_cache=use_cache)
 
     def ast_from_module_name(  # noqa: C901
         self,
@@ -264,7 +342,7 @@ class AstroidManager:
                 spec.ModuleType.C_BUILTIN,
                 spec.ModuleType.C_EXTENSION,
             ):
-                return self._ast_from_c_module(modname, found_spec)
+                return self._ast_from_c_module(modname, found_spec, use_cache=use_cache)
 
             elif found_spec.type == spec.ModuleType.PY_COMPILED:
                 raise AstroidImportError(
@@ -352,11 +430,14 @@ class AstroidManager:
         return cached
 
     def ast_from_module(
-        self, module: types.ModuleType, modname: str | None = None
+        self,
+        module: types.ModuleType,
+        modname: str | None = None,
+        use_cache: bool = True,
     ) -> nodes.Module:
         """Given an imported module, return the astroid object."""
         modname = modname or module.__name__
-        if modname in self.astroid_cache:
+        if use_cache and modname in self.astroid_cache:
             return self.astroid_cache[modname]
         try:
             # some builtin modules don't have __file__ attribute
@@ -486,7 +567,7 @@ class AstroidManager:
         self._mod_file_cache.clear()
 
         # NB: not a new TransformVisitor()
-        AstroidManager.brain["_transform"].transforms = collections.defaultdict(list)
+        self._transform.transforms = collections.defaultdict(list)
 
         for lru_cache in (
             LookupMixIn.lookup,

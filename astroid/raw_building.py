@@ -475,6 +475,7 @@ class InspectBuilder:
             node.path = [os.path.abspath(path)]
             node.file = node.path[0]
         node.name = modname
+        node._astroid_manager = self._manager
         self._manager.cache_module(node)
         node.package = hasattr(module, "__path__")
         self._done = {}

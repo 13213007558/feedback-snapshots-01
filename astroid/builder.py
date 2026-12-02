@@ -168,6 +168,9 @@ class AstroidBuilder(raw_building.InspectBuilder):
     ) -> nodes.Module:
         """Handles encoding and delayed nodes after a module has been built."""
         module.file_encoding = encoding
+        # Let dependency resolution route imports through this builder's
+        # manager/session (private cache and transform selection).
+        module._astroid_manager = self._manager
         self._manager.cache_module(module)
         # post tree building steps after we stored the module in the cache:
         for from_node, global_names in builder._import_from_nodes:

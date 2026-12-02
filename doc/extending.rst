@@ -248,3 +248,50 @@ return an instance of :class:`~astroid.nodes.Module`, otherwise it must raise
         ''')
 
     MANAGER.register_failed_import_hook(failed_custom_import)
+
+
+Isolated analysis sessions
+^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+``AstroidManager`` is a Borg: every ``AstroidManager()`` instance (and the
+global :data:`astroid.MANAGER`) shares the same module cache and the same
+:class:`~astroid.transforms.TransformVisitor`, so transforms registered
+through the public entry point apply process-wide. That is the desired
+behavior for a single lint run, but a scanner that runs several analysis
+sessions in one process (for example two scans of different projects that
+contain modules with the same name, each with a different plugin selection)
+needs state that is private to each session.
+
+Use :meth:`astroid.manager.AstroidManager.new_session` to create such a
+session. It returns a manager with its own module and spec caches and its own
+transform registry. The manager that builds a module is attached to the
+resulting :class:`~astroid.nodes.Module`, and import resolution from that
+module routes back through the same manager, so the session's cache and
+plugin selection propagate from the root source file through every
+circular or transitive dependency::
+
+    from astroid.manager import AstroidManager
+
+    # No built-in brains: the tree stays unextended apart from the
+    # transforms registered on this session.
+    session = AstroidManager.new_session()
+
+    # Or opt into the built-in extensions, either all of them
+    # (register_brains=True) or a selected subset:
+    extended = AstroidManager.new_session(register_brains=("brain_re",))
+
+    def marker(node):
+        node.scan_marker = "session-1"
+
+    session.register_transform(nodes.Name, marker)
+    tree = session.ast_from_file("/path/to/project/circle_a.py", "circle_a")
+
+Unlike the global manager, registering a transform on ``session`` never
+affects :data:`astroid.MANAGER` or another session. A session can also swap
+its whole transform registry atomically with
+:meth:`~astroid.manager.AstroidManager.replace_transform_visitor`, for
+example to refresh its plugin selection while an inference triggered by a
+transform is still in flight; the in-flight visit keeps using the previous
+visitor and later construction uses the new one. The default
+``AstroidManager()`` / :data:`astroid.MANAGER` registration entry and its
+hot cache keep their historical shared behavior.

@@ -69,6 +69,7 @@ def brainless_manager():
     # avoid caching into the AstroidManager borg since we get problems
     # with other tests :
     m.__dict__ = {}
+    m._brain = manager.AstroidManager.brain
     m._failed_import_hooks = []
     m.astroid_cache = {}
     m._mod_file_cache = {}

@@ -4,7 +4,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+import importlib
+from collections.abc import Callable, Sequence
 from typing import TYPE_CHECKING
 
 from astroid.exceptions import InferenceError
@@ -27,6 +28,19 @@ def register_module_extender(
                     obj.parent = node
 
     manager.register_transform(Module, transform, lambda n: n.name == module_name)
+
+
+def register_brain_modules(manager: AstroidManager, names: Sequence[str]) -> None:
+    """Register the named built-in brain extensions on *manager*.
+
+    *names* are the ``astroid.brain`` module names (for example
+    ``("brain_re", "brain_collections")``); each module's ``register``
+    function is called with *manager*. This lets an analysis session opt into
+    a specific subset of the built-in extensions instead of all of them.
+    """
+    for name in names:
+        brain_module = importlib.import_module(f"astroid.brain.{name}")
+        brain_module.register(manager)
 
 
 # pylint: disable-next=too-many-locals

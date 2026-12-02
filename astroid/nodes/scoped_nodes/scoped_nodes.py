@@ -201,6 +201,15 @@ class Module(LocalsDictNodeNG):
     file_encoding: str | None = None
     """The encoding of the source file."""
 
+    _astroid_manager: AstroidManager | None = None
+    """The manager (analysis session) that built this module.
+
+    Dependency resolution from :meth:`import_module` is routed back through
+    this manager so that a session's private caches and transform selection
+    propagate to imported modules. Modules constructed directly (without a
+    builder) leave this as ``None`` and fall back to the global manager.
+    """
+
     special_attributes = ModuleModel()
     """The names of special attributes that this module has."""
 
@@ -448,10 +457,15 @@ class Module(LocalsDictNodeNG):
             level = 0
         absmodname = self.relative_to_absolute_name(modname, level)
 
+        # Route dependency resolution through the manager/session that built
+        # this module, so its cache and transform selection propagate to
+        # imported modules. Fall back to the global Borg manager for modules
+        # that were constructed without a builder. Module discovery itself
+        # keeps the historical sys.path / import-system semantics.
+        manager = self._astroid_manager or AstroidManager()
+
         try:
-            return AstroidManager().ast_from_module_name(
-                absmodname, use_cache=use_cache
-            )
+            return manager.ast_from_module_name(absmodname, use_cache=use_cache)
         except AstroidBuildingError:
             # we only want to import a sub module or package of this module,
             # skip here
@@ -461,7 +475,7 @@ class Module(LocalsDictNodeNG):
             # like "_winapi" or "nt" on POSIX systems.
             if modname == absmodname:
                 raise
-        return AstroidManager().ast_from_module_name(modname, use_cache=use_cache)
+        return manager.ast_from_module_name(modname, use_cache=use_cache)
 
     def relative_to_absolute_name(self, modname: str, level: int | None) -> str:
         """Get the absolute module name for a relative import.
