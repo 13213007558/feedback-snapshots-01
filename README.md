@@ -17,7 +17,7 @@ interface:
 * `Rack::LazyConditionalGet` - Caches a global `Last-Modified` date and updates it each time there is a request that is not `GET` or `HEAD`.
 * `Rack::LighttpdScriptNameFix` - Fixes how lighttpd sets the `SCRIPT_NAME` and `PATH_INFO` variables in certain configurations.
 * `Rack::Locale` - Detects the client locale using the Accept-Language request header and sets a `rack.locale` variable in the environment.
-* `Rack::MailExceptions` - Rescues exceptions raised from the app and sends a useful email with the exception, stacktrace, and contents of the environment.
+* `Rack::MailExceptions` - Rescues exceptions raised from the app and sends a useful email with the exception, stacktrace, and contents of the environment. Supports an on-call recipient list, a scoped data set, a custom formatter with a scope-safe fallback, and injectable senders.
 * `Rack::NestedParams` - parses form params with subscripts (e.g., * "`post[title]=Hello`") into a nested/recursive Hash structure (based on Rails' implementation).
 * `Rack::NotFound` - A default 404 application.
 * `Rack::PostBodyContentTypeParser` - [Deprecated]: Adds support for JSON request bodies. The Rack parameter hash is populated by deserializing the JSON data provided in the request body when the Content-Type is application/json
@@ -57,6 +57,35 @@ use Rack::ETag
 use Rack::MailExceptions
 
 run theapp
+```
+
+`Rack::MailExceptions` can notify an on-call rotation, limit the data put into
+the email, and use a custom formatter. If the formatter raises, the built-in
+renderer takes over using the same scoped data; the original exception is always
+re-raised so downstream Rack handlers still see it:
+
+```ruby
+use Rack::MailExceptions do |mail|
+  mail.to 'oncall@example.com', 'backup@example.com'
+
+  # Only this data is ever available to the emails.
+  mail.scope do |exception, env|
+    {
+      :request_id    => env['HTTP_X_REQUEST_ID'],
+      :error_class   => exception.class.name,
+      :error_message => exception.message
+    }
+  end
+
+  # Optional custom formatter; failures fall back automatically.
+  mail.formatter do |data, exception, env|
+    "#{data[:error_class]} (#{data[:request_id]}): #{data[:error_message]}"
+  end
+
+  # Inject a sender (responds to `deliver(message)`) to avoid SMTP,
+  # for example in tests.
+  mail.sender MySender.new
+end
 ```
 
 #### Versioning

@@ -4,6 +4,7 @@ require 'minitest/autorun'
 require 'rack/mock'
 
 begin
+  require 'mail'
   require './lib/rack/contrib/mailexceptions'
   require './test/mail_settings.rb'
 
