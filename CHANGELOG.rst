@@ -10,6 +10,20 @@ dev
 
 **API Changes (Backward Compatible)**
 
+- ``Decoder`` now accepts ``max_decode_work``, a separate budget for the
+  computational work of a single decode (wire-octet parsing plus Huffman
+  state-machine steps), independent of ``max_header_list_size`` which limits
+  the delivered header-field size. Exceeding either quota raises a distinct
+  ``HeaderDecodeLimitError`` subclass (``DecodeWorkLimitExceededError`` with
+  ``quota="decode_work"`` or ``OversizedHeaderListError`` with
+  ``quota="header_list_size"``) carrying ``limit``, ``used``,
+  ``bytes_consumed`` and ``partial_headers``. A quota rejection invalidates
+  the decoder context: ``Decoder.context_usable`` becomes ``False`` and later
+  ``decode`` calls raise ``DecoderContextClosedError``; ``Decoder.last_usage``
+  records the consumption ledger of the most recent decode.
+- ``decode_huffman`` accepts an optional ``work_meter`` hook used to charge
+  Huffman state-machine work while decoding.
+
 **Bugfixes**
 
 

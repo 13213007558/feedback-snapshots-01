@@ -4,9 +4,16 @@ Implements the HPACK header compression algorithm as detailed by RFC 7541.
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NamedTuple
 
-from .exceptions import HPACKDecodingError, InvalidTableSizeError, OversizedHeaderListError
+from .exceptions import (
+    DecoderContextClosedError,
+    DecodeWorkLimitExceededError,
+    HeaderDecodeLimitError,
+    HPACKDecodingError,
+    InvalidTableSizeError,
+    OversizedHeaderListError,
+)
 from .huffman import HuffmanEncoder
 from .huffman_constants import REQUEST_CODES, REQUEST_CODES_LENGTH
 from .huffman_table import decode_huffman
@@ -32,6 +39,65 @@ _PREFIX_BIT_MAX_NUMBERS = [(2 ** i) - 1 for i in range(9)]
 # We default the maximum header list we're willing to accept to 64kB. That's a
 # lot of headers, but if applications want to raise it they can do.
 DEFAULT_MAX_HEADER_LIST_SIZE = 2 ** 16
+
+
+class DecodeUsage(NamedTuple):
+    """
+    Consumption ledger for one :meth:`Decoder.decode` run.
+
+    ``bytes_consumed`` is the number of header-block octets parsed;
+    ``work_units`` is the computational-work counter accumulated by the
+    :class:`_DecodeWorkMeter`; ``header_count`` is the number of fields
+    delivered; ``header_list_size`` is the accumulated RFC 7541 section 4.1
+    entry size compared against ``max_header_list_size``.
+    """
+
+    bytes_consumed: int
+    work_units: int
+    header_count: int
+    header_list_size: int
+
+
+class _DecodeWorkMeter:
+    """
+    Counts the computational work of a single header-block decode against an
+    optional budget.
+
+    Work units are deliberately separated from the delivered header-field
+    size (the ``max_header_list_size`` quota):
+
+    * one unit per wire octet consumed while parsing the block (integer
+      prefixes, lengths and literal bytes);
+    * two units per Huffman-coded octet, one for each nibble transition of
+      the Huffman state machine.
+
+    Charging happens as decoding progresses, so an over-budget block is
+    rejected at the stage that actually exhausts the budget rather than only
+    after the whole block has been expanded.
+    """
+
+    __slots__ = ("limit", "used")
+
+    def __init__(self, limit: int | None) -> None:
+        self.limit = limit
+        self.used = 0
+
+    def charge(self, units: int = 1) -> None:
+        """
+        Add ``units`` of work and raise :class:`DecodeWorkLimitExceededError`
+        as soon as the configured budget is exceeded.
+        """
+        self.used += units
+        if self.limit is not None and self.used > self.limit:
+            msg = (
+                f"HPACK decode work limit of {self.limit} units exceeded: "
+                f"{self.used} work units consumed"
+            )
+            raise DecodeWorkLimitExceededError(
+                msg,
+                limit=self.limit,
+                used=self.used,
+            )
 
 
 def _unicode_if_needed(header: HeaderWeaklyTyped, raw: bool) -> HeaderTuple:
@@ -428,16 +494,34 @@ class Decoder:
         amount of data into a really large header list, allowing enormous
         amounts of memory to be allocated.
 
-        If this amount of data is exceeded, a `OversizedHeaderListError
-        <hpack.OversizedHeaderListError>` exception will be raised. At this
-        point the connection should be shut down, as the HPACK state will no
-        longer be usable.
+        The size is the accumulated RFC 7541 section 4.1 entry size
+        (``32 + len(name) + len(value)``) of the delivered fields. If this
+        amount of data is exceeded, a `OversizedHeaderListError
+        <hpack.OversizedHeaderListError>` (quota ``"header_list_size"``) is
+        raised. The rejection invalidates the decoder context:
+        :attr:`context_usable` becomes ``False`` and further :meth:`decode`
+        calls raise `DecoderContextClosedError
+        <hpack.DecoderContextClosedError>`; the connection context should be
+        torn down or the decoder replaced.
 
         Defaults to 64kB.
     :type max_header_list_size: ``int``
+    :param max_decode_work: Optional maximum computational-work budget for a
+        single header block. Work units count wire-octet parsing (one unit per
+        consumed octet) plus Huffman state-machine steps (two units per
+        Huffman-coded octet). This limits the *work* of decoding independently
+        of the final header-field size. Exceeding it raises
+        `DecodeWorkLimitExceededError <hpack.DecodeWorkLimitExceededError>`
+        (quota ``"decode_work"``) with ``limit`` and ``used`` attributes and
+        likewise invalidates the context. Defaults to ``None`` (unlimited).
+    :type max_decode_work: ``int`` or ``None``
     """
 
-    def __init__(self, max_header_list_size: int = DEFAULT_MAX_HEADER_LIST_SIZE) -> None:
+    def __init__(
+        self,
+        max_header_list_size: int = DEFAULT_MAX_HEADER_LIST_SIZE,
+        max_decode_work: int | None = None,
+    ) -> None:
         self.header_table = HeaderTable()
 
         #: The maximum decompressed size we will allow for any single header
@@ -446,15 +530,33 @@ class Decoder:
         #: into a really large header list, allowing enormous amounts of memory
         #: to be allocated.
         #:
-        #: If this amount of data is exceeded, a `OversizedHeaderListError
-        #: <hpack.OversizedHeaderListError>` exception will be raised. At this
-        #: point the connection should be shut down, as the HPACK state will no
-        #: longer be usable.
+        #: The size is the accumulated RFC 7541 section 4.1 entry size
+        #: (``32 + len(name) + len(value)``) of the delivered fields. If this
+        #: amount is exceeded, a `OversizedHeaderListError
+        #: <hpack.OversizedHeaderListError>` (quota ``"header_list_size"``) is
+        #: raised and the decoder context is invalidated: ``context_usable``
+        #: becomes ``False`` and later ``decode`` calls raise
+        #: `DecoderContextClosedError <hpack.DecoderContextClosedError>`.
         #:
         #: Defaults to 64kB.
         #:
         #: .. versionadded:: 2.3.0
         self.max_header_list_size = max_header_list_size
+
+        #: Optional computational-work budget for a single header block, in
+        #: `_DecodeWorkMeter` units (one unit per consumed wire octet plus two
+        #: units per Huffman-coded octet). ``None`` means unlimited. The value
+        #: may be changed between ``decode`` calls. Exceeding it raises
+        #: `DecodeWorkLimitExceededError <hpack.DecodeWorkLimitExceededError>`
+        #: (quota ``"decode_work"``) and invalidates the decoder context.
+        #:
+        #: .. versionadded:: 4.3.0
+        if max_decode_work is not None and (
+            not isinstance(max_decode_work, int) or max_decode_work < 0
+        ):
+            msg = "max_decode_work must be a non-negative integer or None"
+            raise ValueError(msg)
+        self.max_decode_work = max_decode_work
 
         #: Maximum allowed header table size.
         #:
@@ -464,6 +566,35 @@ class Decoder:
         #: checked at the end of each decoding run and whenever it is changed,
         #: to confirm that it fits in this size.
         self.max_allowed_table_size = self.header_table.maxsize
+
+        #: Whether this decoder's HPACK context may still decode further
+        #: consecutive blocks. It becomes ``False`` after a quota rejection,
+        #: because the rejected block may already have mutated the dynamic
+        #: table.
+        self._context_usable = True
+
+        #: The quota error that invalidated this context, if any.
+        self.last_quota_error: HeaderDecodeLimitError | None = None
+
+        #: Consumption ledger of the most recent ``decode`` run, including a
+        #: rejected run with the partial counts at the rejection point.
+        self.last_usage: DecodeUsage | None = None
+
+    @property
+    def context_usable(self) -> bool:
+        """
+        ``True`` if this decoder's HPACK context is still valid for decoding
+        further consecutive header blocks.
+
+        A quota rejection (``max_decode_work`` or ``max_header_list_size``)
+        invalidates the context; after that this property is ``False`` and
+        :meth:`decode` raises
+        :class:`DecoderContextClosedError <hpack.DecoderContextClosedError>`.
+        Construct a new :class:`Decoder` to continue with a fresh context.
+
+        .. versionadded:: 4.3.0
+        """
+        return self._context_usable
 
     @property
     def header_table_size(self) -> int:
@@ -493,71 +624,130 @@ class Decoder:
         """
         log.debug("Decoding %s", data)
 
+        if not self._context_usable:
+            msg = (
+                "This Decoder context was invalidated by a previous quota "
+                "rejection; its header table may be partially updated. "
+                "Inspect Decoder.last_quota_error for the quota that fired "
+                "and create a new Decoder before decoding another block."
+            )
+            raise DecoderContextClosedError(msg)
+
         data_mem = memoryview(data)
         headers: list[HeaderTuple] = []
         data_len = len(data)
         inflated_size = 0
         current_index = 0
-
-        while current_index < data_len:
-            # Work out what kind of header we're decoding.
-            # If the high bit is 1, it's an indexed field.
-            current = data[current_index]
-            indexed = bool(current & 0x80)
-
-            # Otherwise, if the second-highest bit is 1 it's a field that does
-            # alter the header table.
-            literal_index = bool(current & 0x40)
-
-            # Otherwise, if the third-highest bit is 1 it's an encoding context
-            # update.
-            encoding_update = bool(current & 0x20)
-
-            if indexed:
-                header, consumed = self._decode_indexed(
-                    data_mem[current_index:],
-                )
-            elif literal_index:
-                # It's a literal header that does affect the header table.
-                header, consumed = self._decode_literal_index(
-                    data_mem[current_index:],
-                )
-            elif encoding_update:
-                # It's an update to the encoding context. These are forbidden
-                # in a header block after any actual header.
-                if headers:
-                    msg = "Table size update not at the start of the block"
-                    raise HPACKDecodingError(msg)
-                consumed = self._update_encoding_context(
-                    data_mem[current_index:],
-                )
-                header = None
-            else:
-                # It's a literal header that does not affect the header table.
-                header, consumed = self._decode_literal_no_index(
-                    data_mem[current_index:],
-                )
-
-            if header:
-                headers.append(header)
-                inflated_size += table_entry_size(header[0], header[1])
-
-                if inflated_size > self.max_header_list_size:
-                    msg = f"A header list larger than {self.max_header_list_size} has been received"
-                    raise OversizedHeaderListError(msg)
-
-            current_index += consumed
-
-        # Confirm that the table size is lower than the maximum. We do this
-        # here to ensure that we catch when the max has been *shrunk* and the
-        # remote peer hasn't actually done that.
-        self._assert_valid_table_size()
+        meter = _DecodeWorkMeter(self.max_decode_work)
 
         try:
-            return [_unicode_if_needed(h, raw) for h in headers]
-        except UnicodeDecodeError as err:
-            msg = "Unable to decode headers as UTF-8"
-            raise HPACKDecodingError(msg) from err
+            while current_index < data_len:
+                current = data[current_index]
+
+                if self._is_table_size_update_byte(current):
+                    # A table-size update is an encoding-context change and is
+                    # forbidden anywhere after the first header field.
+                    if headers:
+                        msg = "Table size update not at the start of the block"
+                        raise HPACKDecodingError(msg)
+                    header = None
+                    consumed = self._update_encoding_context(
+                        data_mem[current_index:],
+                    )
+                else:
+                    header, consumed = self._decode_element(
+                        data_mem[current_index:],
+                        meter,
+                    )
+
+                # The representation's wire octets are settled once its decoder
+                # returns. Advance the offset before quota accounting so the
+                # rejection snapshot reports the exact consumed position.
+                current_index += consumed
+                meter.charge(consumed)
+
+                if header:
+                    headers.append(header)
+                    inflated_size += table_entry_size(header[0], header[1])
+
+                    if inflated_size > self.max_header_list_size:
+                        msg = (
+                            f"A header list larger than {self.max_header_list_size} "
+                            "has been received"
+                        )
+                        raise OversizedHeaderListError(
+                            msg,
+                            limit=self.max_header_list_size,
+                            used=inflated_size,
+                        )
+
+            # Confirm that the table size is lower than the maximum. We do this
+            # here to ensure that we catch when the max has been *shrunk* and the
+            # remote peer hasn't actually done that.
+            self._assert_valid_table_size()
+
+            self.last_usage = DecodeUsage(
+                bytes_consumed=current_index,
+                work_units=meter.used,
+                header_count=len(headers),
+                header_list_size=inflated_size,
+            )
+
+            try:
+                return [_unicode_if_needed(h, raw) for h in headers]
+            except UnicodeDecodeError as err:
+                msg = "Unable to decode headers as UTF-8"
+                raise HPACKDecodingError(msg) from err
+        except HeaderDecodeLimitError as quota_error:
+            # A quota rejection can happen after an incremental table update
+            # was applied, so the context is only safe to abandon, not to
+            # continue on this instance. Record the snapshot that the raising
+            # site could not know and make the terminal state explicit.
+            quota_error.bytes_consumed = current_index
+            quota_error.partial_headers = list(headers)
+            self._context_usable = False
+            self.last_quota_error = quota_error
+            self.last_usage = DecodeUsage(
+                bytes_consumed=current_index,
+                work_units=meter.used,
+                header_count=len(headers),
+                header_list_size=inflated_size,
+            )
+            log.warning(
+                "HPACK block rejected by %s quota after %d consumed bytes and %d work units",
+                quota_error.quota,
+                current_index,
+                meter.used,
+            )
+            raise
+
+    @staticmethod
+    def _is_table_size_update_byte(first_byte: int) -> bool:
+        """
+        Whether ``first_byte`` starts an encoding-context table-size update
+        (pattern ``001xxxxx``: the third-highest bit is set and the two
+        higher bits are clear).
+        """
+        return not (first_byte & 0x80) and not (first_byte & 0x40) and bool(first_byte & 0x20)
+
+    def _decode_element(
+        self,
+        data: bytes | memoryview,
+        meter: _DecodeWorkMeter | None,
+    ) -> tuple[HeaderTuple | None, int]:
+        """
+        Decode the single header representation at the start of ``data``.
+
+        Table-size updates are handled by :meth:`decode` because their position
+        inside the block must be validated; this covers the indexed,
+        incremental-literal and non-indexed-literal forms.
+        """
+        first_byte = data[0]
+        if first_byte & 0x80:
+            return self._decode_indexed(data)
+        if first_byte & 0x40:
+            return self._decode_literal_index(data, meter)
+        return self._decode_literal_no_index(data, meter)
 
     def _assert_valid_table_size(self) -> None:
         """
@@ -589,13 +779,26 @@ class Decoder:
         log.debug("Decoded %s, consumed %d", header, consumed)
         return header, consumed
 
-    def _decode_literal_no_index(self, data: bytes | memoryview) -> tuple[HeaderTuple, int]:
-        return self._decode_literal(data, should_index=False)
+    def _decode_literal_no_index(
+        self,
+        data: bytes | memoryview,
+        work_meter: _DecodeWorkMeter | None = None,
+    ) -> tuple[HeaderTuple, int]:
+        return self._decode_literal(data, should_index=False, work_meter=work_meter)
 
-    def _decode_literal_index(self, data: bytes | memoryview) -> tuple[HeaderTuple, int]:
-        return self._decode_literal(data, should_index=True)
+    def _decode_literal_index(
+        self,
+        data: bytes | memoryview,
+        work_meter: _DecodeWorkMeter | None = None,
+    ) -> tuple[HeaderTuple, int]:
+        return self._decode_literal(data, should_index=True, work_meter=work_meter)
 
-    def _decode_literal(self, data: bytes | memoryview, should_index: bool) -> tuple[HeaderTuple, int]:
+    def _decode_literal(
+        self,
+        data: bytes | memoryview,
+        should_index: bool,
+        work_meter: _DecodeWorkMeter | None = None,
+    ) -> tuple[HeaderTuple, int]:
         """
         Decodes a header represented with a literal.
         """
@@ -637,7 +840,7 @@ class Decoder:
                 raise HPACKDecodingError(msg)
 
             if data[0] & 0x80:
-                name = decode_huffman(name)
+                name = decode_huffman(name, work_meter)
             total_consumed = consumed + length + 1  # Since we moved forward 1.
 
         data = data[consumed + length:]
@@ -650,7 +853,7 @@ class Decoder:
             raise HPACKDecodingError(msg)
 
         if data[0] & 0x80:
-            value = decode_huffman(value)
+            value = decode_huffman(value, work_meter)
 
         # Updated the total consumed length.
         total_consumed += length + consumed

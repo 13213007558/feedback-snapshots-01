@@ -7,7 +7,7 @@ This document provides the HPACK API.
    :members: header_table_size, encode
 
 .. autoclass:: hpack.Decoder
-   :members: header_table_size, decode
+   :members: header_table_size, context_usable, decode
 
 .. autoclass:: hpack.HeaderTuple
    :members: indexable
@@ -23,6 +23,13 @@ This document provides the HPACK API.
 
 .. autoclass:: hpack.InvalidTableIndex
 
+.. autoclass:: hpack.HeaderDecodeLimitError
+   :members: quota, limit, used, bytes_consumed, partial_headers
+
+.. autoclass:: hpack.DecodeWorkLimitExceededError
+
 .. autoclass:: hpack.OversizedHeaderListError
+
+.. autoclass:: hpack.DecoderContextClosedError
 
 .. autoclass:: hpack.InvalidTableSizeError

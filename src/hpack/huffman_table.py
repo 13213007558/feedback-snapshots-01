@@ -69,16 +69,26 @@ iterations is 4x the number of bytes passed to the decoder.
 """
 from __future__ import annotations
 
+from typing import Any
+
 from .exceptions import HPACKDecodingError
 
 
 # This defines the state machine "class" at the top of the file. The reason we
 # do this is to keep the terrifing monster state table at the *bottom* of the
 # file so you don't have to actually *look* at the damn thing.
-def decode_huffman(huffman_string: bytes | bytearray | memoryview | None) -> bytes:
+def decode_huffman(
+    huffman_string: bytes | bytearray | memoryview | None,
+    work_meter: Any | None = None,
+) -> bytes:
     """
     Given a bytestring of Huffman-encoded data for HPACK, returns a bytestring
     of the decompressed data.
+
+    ``work_meter`` is an optional object with a ``charge(units: int)`` method
+    used by :class:`hpack.Decoder` to account for the two nibble state-machine
+    steps performed per input octet. When the meter's budget is exhausted its
+    ``charge`` call raises before the whole string has been processed.
     """
     if not huffman_string:
         return b""
@@ -116,6 +126,11 @@ def decode_huffman(huffman_string: bytes | bytearray | memoryview | None) -> byt
 
         if flags & HUFFMAN_EMIT_SYMBOL:
             decoded_bytes.append(output_byte)
+
+        # Each input octet drives two nibble transitions through the state
+        # machine; charge that computational work to the decode budget.
+        if work_meter is not None:
+            work_meter.charge(2)
 
     if not (flags & HUFFMAN_COMPLETE):
         msg = "Incomplete Huffman string"
