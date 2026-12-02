@@ -1,0 +1,6 @@
+<form method="post" data-template-pack="alpha" data-template-kind="formset" data-template-marker="ALPHA-FORMSET">
+    {{ formset.management_form }}
+    {% for form in formset %}
+        <div class="alpha-form">{{ form.form_html }}</div>
+    {% endfor %}
+</form>

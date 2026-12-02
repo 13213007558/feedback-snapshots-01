@@ -32,7 +32,7 @@ Helper attributes you can set
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 **template_pack**
-    Allows you to set what template pack you want to use at ``FormHelper`` level. This is useful for example when a website needs to render different styling forms for different use cases, like desktop website vs smartphone website.
+    Allows you to set what template pack you want to use at ``FormHelper`` level. This is useful for example when a website needs to render different styling forms for different use cases, like desktop website vs smartphone website. A template pack passed explicitly to the ``{% crispy %}`` tag takes precedence over this attribute. When a pack's shell or field template is missing, crispy-forms may use an equivalent template from another pack listed in ``CRISPY_ALLOWED_TEMPLATE_PACKS``; packs outside that list are never used as a fallback.
 
 **template**
     When set allows you to render a form/formset using a custom template. Default template is at ``{{ TEMPLATE_PACK }}/[whole_uni_form.html|whole_uni_formset.html]``.

@@ -1,15 +1,16 @@
 import logging
 import sys
-from functools import lru_cache
 
 from django.conf import settings
 from django.forms.utils import flatatt as _flatatt
-from django.template import Context
+from django.template import Context, TemplateDoesNotExist
 from django.template.loader import get_template
 from django.utils.functional import SimpleLazyObject
 from django.utils.safestring import SafeString
 
 from .base import KeepContext
+
+DEFAULT_ALLOWED_TEMPLATE_PACKS = ("uni_form", "bootstrap3", "bootstrap4")
 
 
 def get_template_pack():
@@ -19,11 +20,46 @@ def get_template_pack():
 TEMPLATE_PACK = SimpleLazyObject(get_template_pack)
 
 
-# By caching we avoid loading the template every time render_field
-# is called without a template
-@lru_cache
+def get_allowed_template_packs():
+    return getattr(settings, "CRISPY_ALLOWED_TEMPLATE_PACKS", DEFAULT_ALLOWED_TEMPLATE_PACKS)
+
+
+def get_template_for_pack(template_name, template_pack, using=None):
+    """
+    Load a template belonging to ``template_pack``, falling back to another
+    allowed pack for the same relative child template when it is missing.
+
+    The fallback is deliberately limited to ``CRISPY_ALLOWED_TEMPLATE_PACKS``:
+    a template served from a pack that was not approved for the site must not
+    be treated as if the requested pack rendered it.
+    """
+    candidates = [template_name]
+
+    prefix = "%s/" % template_pack
+    if template_name.startswith(prefix):
+        child_template = template_name[len(prefix) :]
+        for allowed_pack in get_allowed_template_packs():
+            if allowed_pack == template_pack:
+                continue
+            candidate = "%s/%s" % (allowed_pack, child_template)
+            if candidate not in candidates:
+                candidates.append(candidate)
+
+    chain = []
+    for candidate in candidates:
+        try:
+            return get_template(candidate, using=using)
+        except TemplateDoesNotExist as exc:
+            chain.append(exc)
+
+    raise TemplateDoesNotExist(template_name, chain=chain)
+
+
 def default_field_template(template_pack=TEMPLATE_PACK):
-    return get_template("%s/field.html" % template_pack)
+    # Do not cache the returned Template object. Template engines are
+    # replaced when a site's TEMPLATES setting changes, so a cached object
+    # from one site must never be reused for another site's approval.
+    return get_template_for_pack("%s/field.html" % template_pack, template_pack)
 
 
 def render_field(
@@ -115,7 +151,7 @@ def render_field(
                 else:  # FormHelper.field_template set
                     template = get_template(form.crispy_field_template)
             else:
-                template = get_template(template)
+                template = get_template_for_pack(template, template_pack)
 
             # We save the Layout object's bound fields in the layout object's `bound_fields` list
             if layout_object is not None:

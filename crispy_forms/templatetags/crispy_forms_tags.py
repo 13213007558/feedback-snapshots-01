@@ -1,13 +1,15 @@
-from functools import lru_cache
-
 from django import template
-from django.conf import settings
 from django.forms.formsets import BaseFormSet
 from django.template import VariableDoesNotExist
 from django.template.loader import get_template
 
 from crispy_forms.helper import FormHelper
-from crispy_forms.utils import TEMPLATE_PACK, get_template_pack
+from crispy_forms.utils import (
+    TEMPLATE_PACK,
+    get_allowed_template_packs,
+    get_template_for_pack,
+    get_template_pack,
+)
 
 register = template.Library()
 
@@ -65,6 +67,10 @@ class BasicNode(template.Node):
     def __init__(self, form, helper, template_pack=None):
         self.form = form
         self.helper = helper
+        # An explicit template pack supplied to the tag must win over the
+        # helper's template_pack; otherwise two sites sharing one helper
+        # would silently render the other site's pack.
+        self.explicit_template_pack = template_pack is not None
         self.template_pack = template_pack or get_template_pack()
 
     def get_render(self, context):
@@ -95,12 +101,16 @@ class BasicNode(template.Node):
             # This allows us to have simplified tag syntax: {% crispy form %}
             helper = FormHelper() if not hasattr(actual_form, "helper") else actual_form.helper
 
-        # use template_pack from helper, if defined
-        try:
-            if helper.template_pack:
-                self.template_pack = helper.template_pack
-        except AttributeError:
-            pass
+        # use template_pack from helper, if defined, unless the tag explicitly
+        # selected one. Resolve per render so a shared node does not leak the
+        # previous site's pack into the next site.
+        if not self.explicit_template_pack:
+            self.template_pack = get_template_pack()
+            try:
+                if helper.template_pack:
+                    self.template_pack = helper.template_pack
+            except AttributeError:
+                pass
 
         self.actual_helper = helper
 
@@ -185,14 +195,12 @@ class BasicNode(template.Node):
         return response_dict
 
 
-@lru_cache
 def whole_uni_formset_template(template_pack=TEMPLATE_PACK):
-    return get_template("%s/whole_uni_formset.html" % template_pack)
+    return get_template_for_pack("%s/whole_uni_formset.html" % template_pack, template_pack)
 
 
-@lru_cache
 def whole_uni_form_template(template_pack=TEMPLATE_PACK):
-    return get_template("%s/whole_uni_form.html" % template_pack)
+    return get_template_for_pack("%s/whole_uni_form.html" % template_pack, template_pack)
 
 
 class CrispyFormNode(BasicNode):
@@ -260,9 +268,7 @@ def do_uni_form(parser, token):
 
     if template_pack is not None:
         template_pack = template_pack[1:-1]
-        ALLOWED_TEMPLATE_PACKS = getattr(
-            settings, "CRISPY_ALLOWED_TEMPLATE_PACKS", ("uni_form", "bootstrap3", "bootstrap4")
-        )
+        ALLOWED_TEMPLATE_PACKS = get_allowed_template_packs()
         if template_pack not in ALLOWED_TEMPLATE_PACKS:
             raise template.TemplateSyntaxError(
                 "crispy tag's template_pack argument should be in %s" % str(ALLOWED_TEMPLATE_PACKS)

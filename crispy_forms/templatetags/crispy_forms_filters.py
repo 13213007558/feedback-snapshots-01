@@ -1,24 +1,19 @@
-from functools import lru_cache
-
 from django import template
 from django.conf import settings
 from django.forms import boundfield
 from django.forms.formsets import BaseFormSet
-from django.template.loader import get_template
 from django.utils.safestring import mark_safe
 
 from crispy_forms.exceptions import CrispyError
-from crispy_forms.utils import TEMPLATE_PACK, flatatt
+from crispy_forms.utils import TEMPLATE_PACK, flatatt, get_template_for_pack
 
 
-@lru_cache
 def uni_formset_template(template_pack=TEMPLATE_PACK):
-    return get_template("%s/uni_formset.html" % template_pack)
+    return get_template_for_pack("%s/uni_formset.html" % template_pack, template_pack)
 
 
-@lru_cache
 def uni_form_template(template_pack=TEMPLATE_PACK):
-    return get_template("%s/uni_form.html" % template_pack)
+    return get_template_for_pack("%s/uni_form.html" % template_pack, template_pack)
 
 
 register = template.Library()
@@ -74,10 +69,10 @@ def as_crispy_errors(form, template_pack=TEMPLATE_PACK):
         {{ form|as_crispy_errors:"bootstrap4" }}
     """
     if isinstance(form, BaseFormSet):
-        template = get_template("%s/errors_formset.html" % template_pack)
+        template = get_template_for_pack("%s/errors_formset.html" % template_pack, template_pack)
         c = {"formset": form}
     else:
-        template = get_template("%s/errors.html" % template_pack)
+        template = get_template_for_pack("%s/errors.html" % template_pack, template_pack)
         c = {"form": form}
 
     return template.render(c)
@@ -113,7 +108,7 @@ def as_crispy_field(field, template_pack=TEMPLATE_PACK, label_class="", field_cl
         template_path = helper.field_template
     if not template_path:
         template_path = "%s/field.html" % template_pack
-    template = get_template(template_path)
+    template = get_template_for_pack(template_path, template_pack)
 
     return template.render(attributes)
 

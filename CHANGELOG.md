@@ -2,6 +2,9 @@
 
 ## Next Release (TBC)
 * Confirmed support for Python 3.15.
+* An explicitly selected template pack on the ``{% crispy %}`` tag now takes precedence over ``FormHelper.template_pack``.
+* Template pack fallback for missing shell and field templates is limited to ``CRISPY_ALLOWED_TEMPLATE_PACKS``.
+* Stopped caching loaded template objects across template engines, so one site's render cannot supply another site's template pack.
 
 ## 2.7 (2026-07-29)
 * Confirmed support for Django 6.1.
