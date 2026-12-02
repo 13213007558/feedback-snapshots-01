@@ -66,6 +66,8 @@ tools.
 
    inference
 
+   same-name-modules
+
    extending
 
    api/index
