@@ -37,7 +37,10 @@ from huey.storage import PriorityRedisStorage
 from huey.storage import RedisExpireStorage
 from huey.storage import RedisStorage
 from huey.storage import SqliteStorage
+from huey.utils import check_result_ttl
 from huey.utils import ChordConfig
+from huey.utils import create_attempt_id
+from huey.utils import current_time
 from huey.utils import Error
 from huey.utils import SKIPPED
 from huey.utils import noop_context
@@ -169,7 +172,9 @@ class Huey(object):
         return Consumer(self, **options)
 
     def task(self, retries=0, retry_delay=0, retry_backoff=0, priority=None,
-             context=False, name=None, expires=None, timeout=None, **kwargs):
+             context=False, name=None, expires=None, timeout=None,
+             result_ttl=None, **kwargs):
+        result_ttl = check_result_ttl(result_ttl)
         TaskWrapper = self.task_wrapper_class
         def decorator(func):
             return TaskWrapper(
@@ -183,12 +188,14 @@ class Huey(object):
                 default_priority=priority,
                 default_expires=expires,
                 default_timeout=timeout,
+                default_result_ttl=result_ttl,
                 **kwargs)
         return decorator
 
     def periodic_task(self, validate_datetime, retries=0, retry_delay=0,
                       retry_backoff=0, priority=None, context=False, name=None,
-                      expires=None, timeout=None, **kwargs):
+                      expires=None, timeout=None, result_ttl=None, **kwargs):
+        result_ttl = check_result_ttl(result_ttl)
         TaskWrapper = self.task_wrapper_class
         def decorator(func):
             def method_validate(self, timestamp):
@@ -205,6 +212,7 @@ class Huey(object):
                 default_priority=priority,
                 default_expires=expires,
                 default_timeout=timeout,
+                default_result_ttl=result_ttl,
                 validate_datetime=method_validate,
                 task_base=PeriodicTask,
                 **kwargs)
@@ -378,9 +386,13 @@ class Huey(object):
     def put(self, key, data):
         return self.storage.put_data(key, self.serializer.serialize(data))
 
-    def put_result(self, key, data):
-        return self.storage.put_data(key, self.serializer.serialize(data),
-                                     is_result=True)
+    def put_result(self, key, data, result_ttl=None):
+        if result_ttl is not None:
+            result_ttl = check_result_ttl(result_ttl)
+        if not isinstance(data, _ResultEntry):
+            data = _ResultEntry(data, create_attempt_id(), result_ttl)
+        return self.storage.put_result_data(
+            key, self.serializer.serialize(data), result_ttl)
 
     def put_if_empty(self, key, data, ttl=None):
         return self.storage.put_if_empty(key, self.serializer.serialize(data),
@@ -395,7 +407,7 @@ class Huey(object):
     def get(self, key, peek=False):
         data = self.get_raw(key, peek)
         if data is not EmptyData:
-            return self.serializer.deserialize(data)
+            return _unwrap_result(self.serializer.deserialize(data))
 
     def delete(self, key):
         return self.storage.delete_data(key)
@@ -511,7 +523,8 @@ class Huey(object):
         store = self.results and not isinstance(task, PeriodicTask)
         if exception is None:
             if store and (task_value is not None or self.store_none):
-                self.put_result(task.id, task_value)
+                self.put_result(task.id, task_value,
+                                result_ttl=task.result_ttl)
             self._run_post_execute(task, task_value, exception)
             self._emit(S.SIGNAL_COMPLETE, task)
             if task.on_complete:
@@ -527,7 +540,8 @@ class Huey(object):
                 error = Error(self.build_error_result(task, exception))
                 next_task = task if store else None
                 while next_task is not None:
-                    self.put_result(next_task.id, error)
+                    self.put_result(next_task.id, error,
+                                    result_ttl=task.result_ttl)
                     next_task = next_task.on_complete if final else None
             self._run_post_execute(task, task_value, exception)
             if surface and task.on_error:
@@ -781,7 +795,8 @@ class Huey(object):
         return Result(self, task)
 
     def result(self, id, blocking=False, timeout=None, backoff=1.15,
-               max_delay=1.0, revoke_on_timeout=False, preserve=False):
+               max_delay=1.0, revoke_on_timeout=False, preserve=False,
+               result_ttl=None):
         task_result = Result(self, Task(id=id))
         return task_result.get(
             blocking=blocking,
@@ -789,7 +804,8 @@ class Huey(object):
             backoff=backoff,
             max_delay=max_delay,
             revoke_on_timeout=revoke_on_timeout,
-            preserve=preserve)
+            preserve=preserve,
+            result_ttl=result_ttl)
 
 
 class Task(object):
@@ -799,11 +815,13 @@ class Task(object):
     default_retry_delay = 0
     default_retry_backoff = 0
     default_timeout = None
+    default_result_ttl = None
 
     def __init__(self, args=None, kwargs=None, id=None, eta=None, retries=None,
                  retry_delay=None, priority=None, expires=None,
                  on_complete=None, on_error=None, expires_resolved=None,
-                 timeout=None, chord_config=None, retry_backoff=None):
+                 timeout=None, chord_config=None, retry_backoff=None,
+                 result_ttl=None):
         self.name = type(self).__name__
         self.args = () if args is None else args
         self.kwargs = {} if kwargs is None else kwargs
@@ -820,6 +838,8 @@ class Task(object):
         self.expires = expires if expires is not None else self.default_expires
         self.expires_resolved = expires_resolved
         self.timeout = timeout if timeout is not None else self.default_timeout
+        self.result_ttl = (check_result_ttl(result_ttl) if result_ttl is not None
+                           else self.default_result_ttl)
         self.chord_config = chord_config
         self._deadline = None
 
@@ -845,6 +865,8 @@ class Task(object):
             rep += ' %s retries' % self.retries
         if self.timeout:
             rep += ' timeout=%s' % self.timeout
+        if self.result_ttl is not None:
+            rep += ' result_ttl=%s' % self.result_ttl
         if self.on_complete:
             rep += ' -> %s' % self.on_complete
         if self.on_error:
@@ -998,7 +1020,8 @@ class TaskWrapper(object):
 
     def schedule(self, args=None, kwargs=None, eta=None, delay=None,
                  priority=None, retries=None, retry_delay=None,
-                 retry_backoff=None, expires=None, timeout=None, id=None):
+                 retry_backoff=None, expires=None, timeout=None, id=None,
+                 result_ttl=None):
         if eta is None and delay is None:
             if isinstance(args, (int, float)):
                 delay = args
@@ -1024,7 +1047,8 @@ class TaskWrapper(object):
             retry_backoff=retry_backoff,
             priority=priority,
             expires=expires,
-            timeout=timeout)
+            timeout=timeout,
+            result_ttl=result_ttl)
         return self.huey.enqueue(task)
 
     def _apply(self, it):
@@ -1057,7 +1081,8 @@ class TaskWrapper(object):
                                retry_backoff=kwargs.pop('retry_backoff', None),
                                priority=kwargs.pop('priority', None),
                                expires=kwargs.pop('expires', None),
-                               timeout=kwargs.pop('timeout', None))
+                               timeout=kwargs.pop('timeout', None),
+                               result_ttl=kwargs.pop('result_ttl', None))
 
 
 class TaskLock(object):
@@ -1182,6 +1207,40 @@ class chord(object):
         return self
 
 
+class _ResultEntry(object):
+    """One attempt's result plus the retention metadata written with it."""
+    __slots__ = ('value', 'attempt_id', 'result_ttl', 'written_at',
+                 'expires_at')
+
+    def __init__(self, value, attempt_id, result_ttl=None, expires_at=None,
+                 written_at=None):
+        self.value = value
+        self.attempt_id = attempt_id
+        self.result_ttl = result_ttl
+        if written_at is None:
+            written_at = current_time()
+        self.written_at = written_at
+        if expires_at is None and result_ttl is not None:
+            expires_at = written_at + result_ttl
+        self.expires_at = expires_at
+
+    def expired(self, timestamp=None):
+        if self.expires_at is None:
+            return False
+        if timestamp is None:
+            timestamp = current_time()
+        return timestamp >= self.expires_at
+
+
+def _unwrap_result(value):
+    """Return the user-facing value from a possibly-wrapped result."""
+    if not isinstance(value, _ResultEntry):
+        return value
+    if value.expired():
+        return None
+    return value.value
+
+
 class Result(object):
     """
     Wrapper around task result data. When a task is executed, an instance of
@@ -1210,6 +1269,9 @@ class Result(object):
         self.task = task
         self.revoke_id = task.revoke_id
         self._result = EmptyData
+        self._attempt_id = None
+        self._expires_at = None
+        self._cache_expires_at = None
 
     def __repr__(self):
         return '<Result: task %s>' % self.id
@@ -1218,27 +1280,102 @@ class Result(object):
     def id(self):
         return self.task.id
 
+    @property
+    def result_ttl(self):
+        return self.task.result_ttl
+
     def __call__(self, *args, **kwargs):
         return self.get(*args, **kwargs)
 
     def is_ready(self):
         return self._get() is not EmptyData
 
-    def _get(self, preserve=False):
-        task_id = self.id
-        if self._result is EmptyData:
-            res = self.huey.get_raw(task_id, peek=preserve)
+    def _result_expired(self):
+        deadline = self._expires_at
+        if self._cache_expires_at is not None and (
+                deadline is None or self._cache_expires_at < deadline):
+            deadline = self._cache_expires_at
+        return deadline is not None and time.time() >= deadline
 
-            if res is not EmptyData:
-                self._result = self.huey.serializer.deserialize(res)
-                return self._result
-            else:
+    def _clear_cached(self):
+        self._result = EmptyData
+        self._attempt_id = None
+        self._expires_at = None
+        self._cache_expires_at = None
+
+    def _cache(self, entry, cache_expires_at=None):
+        self._result = entry.value
+        self._attempt_id = entry.attempt_id
+        self._expires_at = entry.expires_at
+        self._cache_expires_at = cache_expires_at
+
+    def _get(self, preserve=False):
+        # A cached value belongs to one execution attempt. Once its retention
+        # period has elapsed the handle must not serve it again, even though
+        # the entry may still be found in a separate store handle.
+        if self._result is not EmptyData and self._result_expired():
+            self._clear_cached()
+
+        if self._result is EmptyData:
+            res = self.huey.get_raw(self.id, peek=preserve)
+            if res is EmptyData:
                 return res
+
+            value = self.huey.serializer.deserialize(res)
+            if isinstance(value, _ResultEntry):
+                if value.expired():
+                    # Do not expose an attempt whose retention elapsed. A
+                    # non-preserving read already removed the datastore entry.
+                    self._clear_cached()
+                    return EmptyData
+                self._cache(value)
+            else:
+                self._result = value
+                self._attempt_id = None
+                self._expires_at = None
+                self._cache_expires_at = None
+            return self._result
         else:
             return self._result
 
+    def _peek_value(self, max_age=None):
+        res = self.huey.storage.peek_result_data(self.id, max_age)
+        if res is EmptyData:
+            return None
+        value = self.huey.serializer.deserialize(res)
+        if isinstance(value, _ResultEntry):
+            if value.expired():
+                return None
+            if max_age is not None and \
+                    current_time() - value.written_at > max_age:
+                return None
+            return value
+        return _ResultEntry(value, None)
+
     def get_raw_result(self, blocking=False, timeout=None, backoff=1.15,
-                       max_delay=1.0, revoke_on_timeout=False, preserve=False):
+                       max_delay=1.0, revoke_on_timeout=False, preserve=False,
+                       result_ttl=None):
+        ttl = check_result_ttl(result_ttl, 'result_ttl')
+        if ttl is not None:
+            # A retention override reads the current attempt without consuming
+            # it, and declines values older than the requested window.
+            entry = self._peek_value(ttl)
+            if entry is not None:
+                self._cache(entry, current_time() + ttl)
+                return entry.value
+            elif not blocking:
+                return
+
+            if self.huey.storage.wait_result(self.id, timeout, backoff,
+                                             max_delay):
+                entry = self._peek_value(ttl)
+                if entry is not None:
+                    self._cache(entry, current_time() + ttl)
+                    return entry.value
+            if revoke_on_timeout:
+                self.revoke()
+            raise ResultTimeout('timed out waiting for result')
+
         res = self._get(preserve)
         if res is not EmptyData:
             return res
@@ -1255,9 +1392,9 @@ class Result(object):
         raise ResultTimeout('timed out waiting for result')
 
     def get(self, blocking=False, timeout=None, backoff=1.15, max_delay=1.0,
-            revoke_on_timeout=False, preserve=False):
+            revoke_on_timeout=False, preserve=False, result_ttl=None):
         result = self.get_raw_result(blocking, timeout, backoff, max_delay,
-                                     revoke_on_timeout, preserve)
+                                     revoke_on_timeout, preserve, result_ttl)
         if result is not None and isinstance(result, Error):
             raise TaskException(result.metadata)
         return result
@@ -1296,13 +1433,14 @@ class Result(object):
             priority=priority if priority is not None else self.task.priority,
             expires=expires if expires is not None else self.task.expires,
             timeout=self.task.timeout,
+            result_ttl=self.task.result_ttl,
             chord_config=self.task.chord_config,
             on_complete=on_complete,
             on_error=on_error)
         return self.huey.enqueue(task)
 
     def reset(self):
-        self._result = EmptyData
+        self._clear_cached()
 
 
 class ResultGroup(object):

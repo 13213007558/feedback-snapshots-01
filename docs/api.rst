@@ -363,7 +363,7 @@ Huey object
             # ... later ...
             consumer.stop(graceful=True)
 
-    .. py:method:: task(retries=0, retry_delay=0, retry_backoff=0, priority=None, context=False, name=None, expires=None, timeout=None, **kwargs)
+    .. py:method:: task(retries=0, retry_delay=0, retry_backoff=0, priority=None, context=False, name=None, expires=None, timeout=None, result_ttl=None, **kwargs)
 
         :param int retries: number of times to retry the function if an
             unhandled exception occurs when it is executed.
@@ -453,7 +453,7 @@ Huey object
         revocation, etc.), see :py:class:`TaskWrapper`, :py:class:`Task`,
         and :py:class:`Result`.
 
-    .. py:method:: periodic_task(validate_datetime, retries=0, retry_delay=0, retry_backoff=0, priority=None, context=False, name=None, expires=None, timeout=None, **kwargs)
+    .. py:method:: periodic_task(validate_datetime, retries=0, retry_delay=0, retry_backoff=0, priority=None, context=False, name=None, expires=None, timeout=None, result_ttl=None, **kwargs)
 
         :param function validate_datetime: function which accepts a
             ``datetime`` instance and returns whether the task should be
@@ -864,7 +864,7 @@ Huey object
 
             For task functions, use :py:meth:`TaskWrapper.is_revoked`.
 
-    .. py:method:: result(id, blocking=False, timeout=None, backoff=1.15, max_delay=1.0, revoke_on_timeout=False, preserve=False)
+    .. py:method:: result(id, blocking=False, timeout=None, backoff=1.15, max_delay=1.0, revoke_on_timeout=False, preserve=False, result_ttl=None)
 
         :param id: the task's unique identifier.
         :param bool blocking: whether to block while waiting for task result
@@ -878,6 +878,10 @@ Huey object
             the task result will be preserved after having been successfully
             retrieved. Ordinarily, Huey will discard results after they have
             been read, to prevent the result store from growing without bounds.
+        :param result_ttl: optional maximum age, in seconds, for the value
+            returned by this read. The value is peeked rather than consumed,
+            and a value older than this window is reported as missing. This
+            does not change the attempt's own retention configuration.
 
         Attempts to retrieve the return value of a task. By default, :py:meth:`~Huey.result`
         will check for the value, returning ``None`` if it is not ready
@@ -1187,7 +1191,7 @@ Huey object
         directly. The :py:meth:`Huey.task` and :py:meth:`Huey.periodic_task`
         decorators will create the appropriate TaskWrapper automatically.
 
-    .. py:method:: schedule(args=None, kwargs=None, eta=None, delay=None, priority=None, retries=None, retry_delay=None, retry_backoff=None, expires=None, timeout=None, id=None)
+    .. py:method:: schedule(args=None, kwargs=None, eta=None, delay=None, priority=None, retries=None, retry_delay=None, retry_backoff=None, expires=None, timeout=None, id=None, result_ttl=None)
 
         :param tuple args: arguments for decorated function.
         :param dict kwargs: keyword arguments for decorated function.
@@ -1212,6 +1216,8 @@ Huey object
             cooperative timeout checking. See :ref:`cooperative-timeout` for
             example.
         :param id: assign the given ``id`` to the Task being scheduled.
+        :param result_ttl: optional per-attempt result retention period. See
+            :py:meth:`~Huey.task`.
         :returns: a :py:class:`Result` handle for the task.
 
         Use the ``schedule`` method to schedule the execution of the queue task
@@ -1393,7 +1399,7 @@ Huey object
 
 
 
-.. py:class:: Task(args=None, kwargs=None, id=None, eta=None, retries=None, retry_delay=None, priority=None, expires=None, on_complete=None, on_error=None, expires_resolved=None, timeout=None, chord_config=None, retry_backoff=None)
+.. py:class:: Task(args=None, kwargs=None, id=None, eta=None, retries=None, retry_delay=None, priority=None, expires=None, on_complete=None, on_error=None, expires_resolved=None, timeout=None, chord_config=None, retry_backoff=None, result_ttl=None)
 
     :param tuple args: arguments for the function call.
     :param dict kwargs: keyword arguments for the function call.
@@ -1416,6 +1422,8 @@ Huey object
         ``gevent.Timeout``. When using with threads it is necessary to use
         cooperative timeout checking. See :ref:`cooperative-timeout` for
         example.
+    :param result_ttl: optional per-attempt result retention period, in
+        seconds or as a ``timedelta``. See :py:meth:`~Huey.task`.
     :param Task on_complete: Task to execute upon completion of this task.
     :param Task on_error: Task to execute upon failure / error.
     :param datetime expires_resolved: absolute expiration time, set by huey
@@ -2003,7 +2011,14 @@ Result
         ``get(preserve=True)``. The expire storages are the exception and keep
         results until their TTL.
 
-    .. py:method:: get(blocking=False, timeout=None, backoff=1.15, max_delay=1.0, revoke_on_timeout=False, preserve=False)
+        When the task specifies ``result_ttl``, the cached value belongs to
+        one execution attempt. Once that attempt's retention elapses the
+        handle stops serving the cached copy, even though the result store may
+        still contain it. Retries are written as new attempts with their own
+        retention windows, so after a retry succeeds a *reset* handle (or the
+        same handle, once the previous attempt expired) reads the new value.
+
+    .. py:method:: get(blocking=False, timeout=None, backoff=1.15, max_delay=1.0, revoke_on_timeout=False, preserve=False, result_ttl=None)
 
         :param bool blocking: whether to block while waiting for task result
         :param timeout: number of seconds to block (if ``blocking=True``)
@@ -2016,6 +2031,8 @@ Result
             the task result will be preserved after having been successfully
             retrieved. Ordinarily, Huey will discard results after they have
             been read, to prevent the result store from growing without bounds.
+        :param result_ttl: optional maximum age, in seconds, for the value
+            returned by this read. See :py:meth:`~Huey.result`.
         :raises: ResultTimeout if blocking and timeout specified without result
             becoming ready yet.
 

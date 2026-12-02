@@ -6,6 +6,7 @@ import os
 import sys
 import threading
 import time
+import uuid
 import warnings
 try:
     import fcntl
@@ -23,6 +24,43 @@ else:
 
 
 Error = namedtuple('Error', ('metadata',))
+
+
+def check_result_ttl(value, name='result_ttl'):
+    """Validate an optional per-attempt result retention period."""
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(
+            value, (int, float, datetime.timedelta)):
+        raise ValueError('%s must be a number of seconds or timedelta.' % name)
+    seconds = (value.total_seconds() if isinstance(value, datetime.timedelta)
+               else value)
+    if seconds < 0:
+        raise ValueError('%s cannot be negative.' % name)
+    return seconds
+
+
+def current_time():
+    """Return the current wall-clock time as a Unix timestamp.
+
+    Result retention uses this single hook so tests can patch ``time.time``
+    and drive expiry with a controlled clock.
+    """
+    return time.time()
+
+
+def result_ttl_deadline(ttl, timestamp=None):
+    """Return the Unix timestamp at which a result expires."""
+    if ttl is None:
+        return None
+    if timestamp is None:
+        timestamp = current_time()
+    return timestamp + ttl
+
+
+def create_attempt_id():
+    """Return an opaque identifier for one execution attempt of a task."""
+    return uuid.uuid4().hex
 
 
 class _Skipped(object):

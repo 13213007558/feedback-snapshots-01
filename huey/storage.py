@@ -34,6 +34,7 @@ except ImportError:
 
 from huey.constants import EmptyData
 from huey.exceptions import ConfigurationError
+from huey.utils import current_time
 from huey.utils import FileLock
 
 
@@ -171,6 +172,40 @@ class BaseStorage(object):
         :return: Associated value, if key exists, or ``EmptyData``.
         """
         raise NotImplementedError
+
+    def put_result_data(self, key, value, ttl=None):
+        """
+        Store result data together with an optional retention period.
+
+        The value is retained for at most ``ttl`` seconds and is treated as
+        gone once that time has elapsed, even if it has not yet been read.
+        Read paths should hide expired values. The default implementation
+        ignores the retention request and is otherwise equivalent to
+        :py:meth:`put_data`. :py:class:`MemoryStorage` implements it natively;
+        other backends store the attempt metadata in the value and enforce the
+        window in Huey's result access paths.
+
+        :param bytes key: lookup key
+        :param bytes value: value
+        :param int ttl: seconds the result may be retained, or ``None``.
+        :return: No return value.
+        """
+        self.put_data(key, value, is_result=True)
+
+    def peek_result_data(self, key, max_age=None):
+        """
+        Peek at a result without consuming it, optionally rejecting values
+        older than ``max_age`` seconds. Returns ``EmptyData`` when no readable
+        value is available.
+        """
+        return self.peek_data(key)
+
+    def clear_expired_results(self):
+        """
+        Remove any result entries whose retention period has elapsed. Storages
+        with native expiry may implement this as a no-op.
+        """
+        pass
 
     def peek_many(self, keys):
         """
@@ -324,6 +359,7 @@ class BlackHoleStorage(BaseStorage):
     def pop_data(self, key): return EmptyData
     def has_data_for_key(self, key): return False
     def put_if_empty(self, key, value, ttl=None): return True
+    def put_result_data(self, key, value, ttl=None): pass
     def incr(self, key, amount=1): return amount
     def delete_counter(self, key): pass
     def result_store_size(self): return 0
@@ -338,6 +374,7 @@ class MemoryStorage(BaseStorage):
         self._c = 0  # Counter to ensure FIFO behavior for queue.
         self._queue = []
         self._results = {}
+        self._result_expiry = {}
         self._schedule = []
         self._counters = {}
         self._lock = threading.RLock()
@@ -398,17 +435,53 @@ class MemoryStorage(BaseStorage):
     def flush_schedule(self):
         self._schedule = []
 
+    def _purge_expired(self, key):
+        # Caller holds the lock.
+        if key in self._result_expiry:
+            if current_time() >= self._result_expiry[key]:
+                del self._result_expiry[key]
+                self._results.pop(key, None)
+                return True
+        return False
+
+    def _purge_all_expired(self):
+        # Caller holds the lock.
+        for key in list(self._result_expiry):
+            self._purge_expired(key)
+
     def put_data(self, key, value, is_result=False):
-        self._results[key] = value
+        with self._lock:
+            self._results[key] = value
+            if not is_result:
+                self._result_expiry.pop(key, None)
+
+    def put_result_data(self, key, value, ttl=None):
+        with self._lock:
+            self._results[key] = value
+            if ttl is None:
+                self._result_expiry.pop(key, None)
+            else:
+                self._result_expiry[key] = current_time() + ttl
 
     def peek_data(self, key):
-        return self._results.get(key, EmptyData)
+        with self._lock:
+            self._purge_expired(key)
+            return self._results.get(key, EmptyData)
 
     def pop_data(self, key):
-        return self._results.pop(key, EmptyData)
+        with self._lock:
+            self._purge_expired(key)
+            self._result_expiry.pop(key, None)
+            return self._results.pop(key, EmptyData)
 
     def has_data_for_key(self, key):
-        return key in self._results
+        with self._lock:
+            self._purge_expired(key)
+            return key in self._results
+
+    def clear_expired_results(self):
+        with self._lock:
+            self._purge_all_expired()
 
     def put_if_empty(self, key, value, ttl=None):
         with self._lock:
@@ -427,13 +500,18 @@ class MemoryStorage(BaseStorage):
             self._counters.pop(key, None)
 
     def result_store_size(self):
-        return len(self._results)
+        with self._lock:
+            self._purge_all_expired()
+            return len(self._results)
 
     def result_items(self):
-        return dict(self._results)
+        with self._lock:
+            self._purge_all_expired()
+            return dict(self._results)
 
     def flush_results(self):
         self._results = {}
+        self._result_expiry = {}
 
     def flush_counters(self):
         self._counters = {}
