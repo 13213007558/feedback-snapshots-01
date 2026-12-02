@@ -2,6 +2,12 @@
 
 All notable changes to Sanitize are documented in this file. The format (since version 7.0.0) is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+### Added
+
+- Added a `:purposes` config setting for publishing the same content more than once with different allowlists. Each named purpose is a config Hash that is deeply merged on top of the base config and gets its own isolated settings, CSS sanitizer, and transformer chain. Pass a purpose name with the new `:purpose` keyword to `Sanitize.fragment`, `Sanitize.document`, `Sanitize.node!`, or the matching instance methods. Inline styles, stylesheet rules (including nested conditional rules), and declarations produced or modified by transformers are all filtered against the active purpose's rules, and transformers can read the active purpose from the new `:purpose` key of their env Hash. The setting defaults to empty, so output without a purpose is unchanged. An unknown purpose raises `Sanitize::Config::Error`.
+
 ## 7.0.2 (2026-11-02)
 
 ### Security

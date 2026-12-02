@@ -407,6 +407,39 @@ protocols: {
 }
 ```
 
+#### :purposes (Hash)
+
+Named publish purposes, each mapping a purpose name (a Symbol) to a config Hash of settings that apply only when sanitizing for that purpose. This is useful when the same document must be published more than once with different allowlists, such as a summary edition and a complete edition.
+
+A purpose config may override any top-level setting — including `:css`, `:transformers`, `:elements`, and `:attributes` — and is deeply merged on top of the base config. Each purpose therefore gets its own isolated settings, CSS sanitizer, and transformer chain; a value produced or modified by a transformer is still re-sanitized against that purpose's rules.
+
+To publish for a purpose, pass its name with the `:purpose` keyword to `Sanitize.fragment`, `Sanitize.document`, or `Sanitize.node!` (or the matching instance methods). When no purpose is given, the base config is used exactly as before, so leaving this setting empty preserves the default behavior.
+
+```ruby
+config = {
+  elements: %w[style p],
+  attributes: {'p' => ['style']},
+
+  css: {
+    at_rules_with_styles: %w[media],
+    properties: %w[color width]
+  },
+
+  purposes: {
+    # The summary keeps only color declarations.
+    summary: {css: {properties: %w[color]}},
+
+    # The complete edition keeps only width declarations.
+    full: {css: {properties: %w[width]}}
+  }
+}
+
+Sanitize.fragment(html, config, purpose: :summary)
+Sanitize.fragment(html, config, purpose: :full)
+```
+
+An unknown purpose raises a `Sanitize::Config::Error`. Transformers can read the active purpose (or `nil` when none was given) from the `:purpose` key of the env Hash they receive.
+
 #### :remove_contents (boolean or Array or Set)
 
 If this is `true`, Sanitize will remove the contents of any non-allowlisted elements in addition to the elements themselves. By default, Sanitize leaves the safe parts of an element's contents behind when the element is removed.
@@ -461,6 +494,8 @@ Each transformer's `call()` method will be called once for each node in the HTML
   * **:node_allowlist** - Set of `Nokogiri::XML::Node` objects in the current document that have been allowlisted by previous transformers, if any. It's generally bad form to remove a node that a previous transformer has allowlisted.
 
   * **:node_name** - The name of the current HTML node, always lowercase (e.g. "div" or "span"). For non-element nodes, the name will be something like "text", "comment", "#cdata-section", "#document-fragment", etc.
+
+  * **:purpose** - The name of the publish purpose currently being processed (as passed via the `:purpose` keyword), or `nil` when sanitizing with the base config.
 
 ### Output
 

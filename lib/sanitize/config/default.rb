@@ -52,6 +52,14 @@ class Sanitize
         protocols: []
       },
 
+      # Named publish purposes. Each key is a purpose name and each value is a
+      # config Hash of settings to apply when sanitizing for that purpose. A
+      # purpose config may override any top-level setting (including `:css`
+      # and `:transformers`) and is deeply merged on top of the base config so
+      # that each purpose gets its own isolated settings. By default this is
+      # empty and all output is produced using the base config unchanged.
+      purposes: {},
+
       # HTML elements to allow. By default, no elements are allowed (which means
       # that all HTML will be stripped).
       #

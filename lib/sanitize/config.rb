@@ -46,11 +46,45 @@ class Sanitize
       merged
     end
 
+    # Returns a new Hash containing the settings to use for the given named
+    # publish _purpose_.
+    #
+    # The returned Hash is built by deeply merging the purpose's config (if
+    # any) on top of _config_, so each purpose gets an isolated copy of every
+    # setting rather than sharing mutable state with the base config or with
+    # another purpose. When _purpose_ is `nil`, a copy of _config_ itself is
+    # returned.
+    #
+    # Raises `Sanitize::Config::Error` if no such purpose is defined.
+    def self.for_purpose(config, purpose = nil)
+      return merge(config, {}) if purpose.nil?
+
+      purposes = config[:purposes] || {}
+
+      unless purposes.is_a?(Hash) && purposes.key?(purpose)
+        raise Error, "Unknown Sanitize purpose: #{purpose.inspect}"
+      end
+
+      merge(config, purposes[purpose] || {}).tap do |merged|
+        # The purpose map belongs to the base config, not to the resolved
+        # config of an individual purpose.
+        merged.delete(:purposes)
+      end
+    end
+
+    # Returns `true` if _config_ defines a publish purpose with the given name.
+    def self.purpose?(config, purpose)
+      (config[:purposes] || {}).key?(purpose)
+    end
+
     # Returns `true` if `dup` may be safely called on _value_, `false`
     # otherwise.
     def self.can_dupe?(value)
       !(value == true || value == false || value.nil? || Method === value || Numeric === value || Symbol === value)
     end
     private_class_method :can_dupe?
+
+    # Raised when a config-related operation cannot be completed.
+    class Error < StandardError; end
   end
 end

@@ -55,21 +55,44 @@ class Sanitize
   #
   # When sanitizing a document, the `<html>` element must be allowlisted or an
   # error will be raised. If this is undesirable, you should probably use
-  # {#fragment} instead.
-  def self.document(html, config = {})
-    Sanitize.new(config).document(html)
+  # {.fragment} instead.
+  #
+  # If _purpose_ is given, the named publish purpose's config is used instead
+  # of the base config.
+  def self.document(html, config = {}, **opts)
+    purpose, config = extract_purpose(config, opts)
+    Sanitize.new(config).document(html, purpose: purpose)
   end
 
   # Returns a sanitized copy of the given _html_ fragment, using the settings in
   # _config_ if specified.
-  def self.fragment(html, config = {})
-    Sanitize.new(config).fragment(html)
+  #
+  # If _purpose_ is given, the named publish purpose's config is used instead
+  # of the base config.
+  def self.fragment(html, config = {}, **opts)
+    purpose, config = extract_purpose(config, opts)
+    Sanitize.new(config).fragment(html, purpose: purpose)
   end
 
   # Sanitizes the given `Nokogiri::XML::Node` instance and all its children.
-  def self.node!(node, config = {})
-    Sanitize.new(config).node!(node)
+  #
+  # If _purpose_ is given, the named publish purpose's config is used instead
+  # of the base config.
+  def self.node!(node, config = {}, **opts)
+    purpose, config = extract_purpose(config, opts)
+    Sanitize.new(config).node!(node, purpose: purpose)
   end
+
+  # Splits a `:purpose` keyword out of _opts_ and returns the remaining
+  # settings merged on top of _config_. This keeps the historical calling
+  # convention (config as either a positional Hash or keyword arguments)
+  # working while also accepting an optional `:purpose` keyword.
+  def self.extract_purpose(config, opts)
+    purpose = opts.delete(:purpose)
+    config = Config.merge(config, opts) unless opts.empty?
+    [purpose, config]
+  end
+  private_class_method :extract_purpose
 
   # Aliases for pre-3.0.0 backcompat.
   class << Sanitize
@@ -91,27 +114,11 @@ class Sanitize
   def initialize(config = {})
     @config = Config.merge(Config::DEFAULT, config)
 
-    @transformers = Array(@config[:transformers]).dup
-
-    # Default transformers always run at the end of the chain, after any custom
-    # transformers.
-    @transformers << Transformers::CleanElement.new(@config)
-    @transformers << Transformers::CleanComment
-
-    if @config[:elements].include?("style")
-      scss = Sanitize::CSS.new(config)
-      @transformers << Transformers::CSS::CleanElement.new(scss)
-    end
-
-    if @config[:attributes].values.any? { |attr| attr.include?("style") }
-      scss ||= Sanitize::CSS.new(config)
-      @transformers << Transformers::CSS::CleanAttribute.new(scss)
-    end
-
-    @transformers << Transformers::CleanDoctype
-    @transformers << Transformers::CleanCDATA
-
-    @transformer_config = {config: @config}
+    # Resolved config, transformer chain, and transformer env are cached per
+    # publish purpose so that no purpose ever shares a CSS sanitizer,
+    # transformer instance, or mutable env Hash with another purpose (or with
+    # a previous run of the same purpose on a different AST).
+    @purpose_chains = {}
   end
 
   # Returns a sanitized copy of the given _html_ document.
@@ -119,11 +126,14 @@ class Sanitize
   # When sanitizing a document, the `<html>` element must be allowlisted or an
   # error will be raised. If this is undesirable, you should probably use
   # {#fragment} instead.
-  def document(html)
+  #
+  # If _purpose_ is given, the named publish purpose's config is used instead
+  # of the base config.
+  def document(html, purpose: nil)
     return "" unless html
 
-    doc = Nokogiri::HTML5.parse(preprocess(html), **@config[:parser_options])
-    node!(doc)
+    doc = Nokogiri::HTML5.parse(preprocess(html), **config_for(purpose)[:parser_options])
+    node!(doc, purpose: purpose)
     to_html(doc)
   end
 
@@ -131,11 +141,14 @@ class Sanitize
   alias_method :clean_document, :document
 
   # Returns a sanitized copy of the given _html_ fragment.
-  def fragment(html)
+  #
+  # If _purpose_ is given, the named publish purpose's config is used instead
+  # of the base config.
+  def fragment(html, purpose: nil)
     return "" unless html
 
-    frag = Nokogiri::HTML5.fragment(preprocess(html), **@config[:parser_options])
-    node!(frag)
+    frag = Nokogiri::HTML5.fragment(preprocess(html), **config_for(purpose)[:parser_options])
+    node!(frag, purpose: purpose)
     to_html(frag)
   end
 
@@ -147,11 +160,16 @@ class Sanitize
   #
   # If _node_ is a `Nokogiri::XML::Document`, the `<html>` element must be
   # allowlisted or an error will be raised.
-  def node!(node)
+  #
+  # If _purpose_ is given, the named publish purpose's config is used instead
+  # of the base config.
+  def node!(node, purpose: nil)
     raise ArgumentError unless node.is_a?(Nokogiri::XML::Node)
 
+    config, transformers, transformer_config = chain_for(purpose)
+
     if node.is_a?(Nokogiri::XML::Document)
-      unless @config[:elements].include?("html")
+      unless config[:elements].include?("html")
         raise Error, 'When sanitizing a document, "<html>" must be allowlisted.'
       end
     end
@@ -159,7 +177,7 @@ class Sanitize
     node_allowlist = Set.new
 
     traverse(node) do |n|
-      transform_node!(n, node_allowlist)
+      transform_node!(n, node_allowlist, transformers, transformer_config)
     end
 
     node
@@ -169,6 +187,50 @@ class Sanitize
   alias_method :clean_node!, :node!
 
   private
+
+  # Returns the resolved config Hash for the given publish _purpose_. With no
+  # purpose, an isolated copy of the base config is returned.
+  def config_for(purpose)
+    chain_for(purpose).first
+  end
+
+  # Returns the resolved config, ordered transformer chain, and reusable env
+  # Hash for the given publish _purpose_, building and caching them on first
+  # use. Each purpose gets its own isolated instances.
+  def chain_for(purpose)
+    @purpose_chains[purpose] ||= build_chain(purpose)
+  end
+
+  # Builds an isolated config, transformer chain, and env Hash for _purpose_.
+  def build_chain(purpose)
+    config = Config.for_purpose(@config, purpose)
+
+    transformers = Array(config[:transformers]).dup
+
+    # Default transformers always run at the end of the chain, after any custom
+    # transformers.
+    transformers << Transformers::CleanElement.new(config)
+    transformers << Transformers::CleanComment
+
+    scss = nil
+
+    if config[:elements].include?("style")
+      scss = Sanitize::CSS.new(config)
+      transformers << Transformers::CSS::CleanElement.new(scss)
+    end
+
+    if config[:attributes].values.any? { |attr| attr.include?("style") }
+      scss ||= Sanitize::CSS.new(config)
+      transformers << Transformers::CSS::CleanAttribute.new(scss)
+    end
+
+    transformers << Transformers::CleanDoctype
+    transformers << Transformers::CleanCDATA
+
+    transformer_config = {config: config, purpose: purpose}
+
+    [config, transformers, transformer_config]
+  end
 
   # Preprocesses HTML before parsing to remove undesirable Unicode chars.
   def preprocess(html)
@@ -188,8 +250,8 @@ class Sanitize
     node.to_html(preserve_newline: true)
   end
 
-  def transform_node!(node, node_allowlist)
-    @transformers.each do |transformer|
+  def transform_node!(node, node_allowlist, transformers, transformer_config)
+    transformers.each do |transformer|
       # Since transform_node! may be called in a tight loop to process thousands
       # of items, we can optimize both memory and CPU performance by:
       #
@@ -197,7 +259,7 @@ class Sanitize
       # 2. Directly assigning values to hash instead of using merge!. Not only
       # does merge! create a new hash, it is also 2.6x slower:
       # https://github.com/JuanitoFatas/fast-ruby#hashmerge-vs-hashmerge-code
-      config = @transformer_config
+      config = transformer_config
       config[:is_allowlisted] = config[:is_whitelisted] = node_allowlist.include?(node)
       config[:node] = node
       config[:node_name] = node.name.downcase
