@@ -3,6 +3,8 @@ module WEBrick
     class CGIHandler < AbstractServlet
       @script_filename: String
 
+      @env_declaration: CGIEnvDeclaration?
+
       @tempdir: String?
 
       @cgicmd: Array[String] | String
@@ -13,7 +15,9 @@ module WEBrick
 
       CGIRunnerArray: [String, String]
 
-      def initialize: (HTTPServer server, String name) -> void
+      def initialize: (HTTPServer server, String name, ?CGIEnvDeclaration | Array[String] | Hash[Symbol, untyped]? env_declaration) -> void
+
+      def build_cgi_meta: (HTTPRequest req) -> Hash[String, untyped]
 
       def do_GET: (HTTPRequest req, HTTPResponse res) -> void
 

@@ -1,0 +1,40 @@
+module WEBrick
+  module HTTPServlet
+    module CGIEnv
+      def self.derive: (Hash[String, untyped] meta, Hash[Symbol, untyped] server_config, String script_filename) -> Hash[String, untyped]
+    end
+
+    class CGIEnvDeclaration
+      LAUNCH_KEYS: Array[String]
+
+      attr_reader purpose: String?
+
+      attr_reader allow: Array[String]?
+
+      def initialize: (?purpose: String?, ?allow: Array[String]?) -> void
+
+      def self.coerce: (CGIEnvDeclaration | Array[String] | Hash[untyped, untyped] | nil value) -> CGIEnvDeclaration?
+
+      def declared?: () -> bool
+
+      def allows?: (String name) -> bool
+
+      def filter: (Hash[String, untyped] env) -> Hash[String, untyped]
+
+      def reconcile: (Array[String] received_names) -> {
+        purpose: String?,
+        declared: Array[String],
+        received: Array[String],
+        allowed_but_missing: Array[String],
+        denied_but_received: Array[String],
+        converged: bool,
+      }
+
+      def to_h: () -> Hash[Symbol, untyped]
+
+      private
+
+      def normalize_allowlist: (Array[String]? allow) -> Array[String]?
+    end
+  end
+end

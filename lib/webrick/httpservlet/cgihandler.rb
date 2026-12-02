@@ -13,6 +13,7 @@ require 'rbconfig'
 require 'tempfile'
 require_relative '../config'
 require_relative 'abstract'
+require_relative 'cgi_env_declaration'
 
 module WEBrick
   module HTTPServlet
@@ -24,6 +25,20 @@ module WEBrick
     #
     #  server.mount('/cgi/my_script', WEBrick::HTTPServlet::CGIHandler,
     #               '/path/to/my_script')
+    #
+    # A route may carry an optional CGIEnvDeclaration (or an Array of
+    # allowed variable names) as its third mount argument.  The declaration
+    # converges the environment derived from the request and server
+    # configuration to the names that route's script is allowed to receive
+    # before the environment crosses into the launched subprocess:
+    #
+    #  declaration = WEBrick::HTTPServlet::CGIEnvDeclaration.new(
+    #    purpose: 'reporting', allow: %w[PATH LANG APP_ENV QUERY_STRING])
+    #  server.mount('/cgi/report', WEBrick::HTTPServlet::CGIHandler,
+    #               '/srv/scripts/echo_env.cgi', declaration)
+    #
+    # Without a declaration the handler keeps its traditional behaviour and
+    # passes the full derived CGI environment to the script.
 
     class CGIHandler < AbstractServlet
       Ruby = RbConfig.ruby # :nodoc:
@@ -31,11 +46,16 @@ module WEBrick
       CGIRunnerArray = [Ruby, "#{WEBrick::Config::LIBDIR}/httpservlet/cgi_runner.rb".freeze].freeze # :nodoc:
 
       ##
-      # Creates a new CGI script servlet for the script at +name+
+      # Creates a new CGI script servlet for the script at +name+.
+      #
+      # +env_declaration+ is an optional CGIEnvDeclaration (or an Array of
+      # variable names / a declaration Hash) restricting the environment the
+      # launched script receives for this route.
 
-      def initialize(server, name)
+      def initialize(server, name, env_declaration = nil)
         super(server, name)
         @script_filename = name
+        @env_declaration = CGIEnvDeclaration.coerce(env_declaration)
         @tempdir = server[:TempDir]
         interpreter = server[:CGIInterpreter]
         if interpreter.is_a?(Array)
@@ -47,6 +67,24 @@ module WEBrick
 
       # :stopdoc:
 
+      ##
+      # Builds the environment hash that is marshaled to cgi_runner and
+      # becomes the launched script's +ENV+.
+      #
+      # The candidate environment is derived from the request metavariables
+      # (HTTPRequest#meta_vars) and the server configuration via
+      # CGIEnv.derive.  When this route mounted an optional
+      # CGIEnvDeclaration, the hash is converged to the names approved
+      # for the route's purpose.  The request object itself is never
+      # modified, so the original request remains available to the access
+      # log and other callers.
+
+      def build_cgi_meta(req)
+        meta = CGIEnv.derive(req.meta_vars, @config, @script_filename)
+        meta = @env_declaration.filter(meta) if @env_declaration
+        meta
+      end
+
       def do_GET(req, res)
         cgi_in = IO::popen(@cgicmd, "wb")
         cgi_out = Tempfile.new("webrick.cgiout.", @tempdir, mode: IO::BINARY)
@@ -55,13 +93,7 @@ module WEBrick
         cgi_err.set_encoding("ASCII-8BIT")
         begin
           cgi_in.sync = true
-          meta = req.meta_vars
-          meta["SCRIPT_FILENAME"] = @script_filename
-          meta["PATH"] = @config[:CGIPathEnv]
-          meta.delete("HTTP_PROXY")
-          if /mswin|bccwin|mingw/ =~ RUBY_PLATFORM
-            meta["SystemRoot"] = ENV["SystemRoot"]
-          end
+          meta = build_cgi_meta(req)
           dump = Marshal.dump(meta)
 
           cgi_in.write("%8d" % cgi_out.path.bytesize)

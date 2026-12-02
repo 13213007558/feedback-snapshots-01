@@ -50,6 +50,32 @@ trap 'INT' do server.shutdown end
 server.start
 ```
 
+### Per-route CGI environment declarations
+
+`CGIHandler` accepts an optional `WEBrick::HTTPServlet::CGIEnvDeclaration`
+(or an Array of variable names) as its third mount argument. The declaration
+converges the environment derived from the request (`HTTPRequest#meta_vars`)
+and the server configuration (`:CGIPathEnv`, `:CGIEnv`) to the names that
+route's script is allowed to receive before the environment is marshaled to
+`cgi_runner` and handed to the launched subprocess. Without a declaration
+the traditional pass-through behavior is unchanged.
+
+```ruby
+declaration = WEBrick::HTTPServlet::CGIEnvDeclaration.new(
+  purpose: 'reporting',
+  allow: %w[PATH LANG APP_ENV REQUEST_METHOD QUERY_STRING HTTP_X_REQUEST_ID]
+)
+server.mount('/cgi/report', WEBrick::HTTPServlet::CGIHandler,
+             '/srv/scripts/echo_env.cgi', declaration)
+```
+
+A runnable two-route scenario with an echo CGI script and an end-to-end
+acceptance check lives in [`examples/cgi_env_convergence/`](examples/cgi_env_convergence/README.md):
+
+```sh
+ruby examples/cgi_env_convergence/acceptance.rb
+```
+
 ## Development
 
 After checking out the repo, run `bin/setup` to install dependencies. Then, run `rake test` to run the tests. You can also run `bin/console` for an interactive prompt that will allow you to experiment.
