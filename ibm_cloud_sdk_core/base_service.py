@@ -32,6 +32,14 @@ from ibm_cloud_sdk_core.authenticators import Authenticator
 from .api_exception import ApiException
 from .detailed_response import DetailedResponse
 from .http_adapter import SSLHTTPAdapter
+from .request_binding import (
+    EndpointRevokedError,
+    GenerationRetry,
+    GenerationSession,
+    RequestBinding,
+    _authenticator_label,
+    origin_of,
+)
 from .token_managers.token_manager import TokenManager
 from .utils import (
     has_bad_first_or_last_char,
@@ -65,6 +73,10 @@ class BaseService:
         disable_ssl_verification: A flag that indicates whether verification of the server's SSL
             certificate should be disabled or not. Defaults to False.
         enable_gzip_compression: A flag that indicates whether to enable gzip compression on request bodies
+        enable_request_binding: A flag that enables per-request binding to a configuration generation.
+            When enabled, each prepared request keeps the service url, authenticator, and retry policy of
+            the generation that was current at preparation time across later set_service_url switches, and
+            generations can be revoked. Defaults to False, which preserves the legacy behavior.
 
     Attributes:
         service_url (str): Url to the service endpoint.
@@ -95,9 +107,12 @@ class BaseService:
         authenticator: Optional[Authenticator] = None,
         disable_ssl_verification: bool = False,
         enable_gzip_compression: bool = False,
+        enable_request_binding: bool = False,
     ) -> None:
+        self.enable_request_binding = enable_request_binding
+        self.request_binding = None
         self.set_service_url(service_url)
-        self.http_client = requests.Session()
+        self.http_client = GenerationSession() if self.enable_request_binding else requests.Session()
         self.http_config = {}
         self.jar = CookieJar()
         self.authenticator = authenticator
@@ -121,6 +136,62 @@ class BaseService:
             # use the debug logger instead of the bare Python print.
             client.print = lambda *args: logger.debug(LoggingFilter.filter_message(" ".join(args)))
 
+        # Request binding is opt-in; a disabled client keeps the legacy behavior exactly.
+        if self.enable_request_binding:
+            self.request_binding = RequestBinding()
+            self._create_generation('initial')
+
+    def _build_retry_config(self, max_retries: int, retry_interval: float):
+        """Build the urllib3 Retry policy, generation-aware when binding is on."""
+        if not self.enable_request_binding:
+            return Retry(
+                total=max_retries,
+                backoff_factor=1.0,
+                backoff_max=retry_interval,
+                # List of HTTP status codes to retry on in addition to Timeout/Connection Errors
+                status_forcelist=[429, 500, 502, 503, 504],
+                # List of HTTP methods to retry on
+                # Omitting this will default to all methods except POST
+                allowed_methods=['HEAD', 'GET', 'PUT', 'DELETE', 'OPTIONS', 'TRACE', 'POST'],
+            )
+        return GenerationRetry(
+            total=max_retries,
+            backoff_factor=1.0,
+            backoff_max=retry_interval,
+            status_forcelist=[429, 500, 502, 503, 504],
+            allowed_methods=['HEAD', 'GET', 'PUT', 'DELETE', 'OPTIONS', 'TRACE', 'POST'],
+            binding=self.request_binding,
+        )
+
+    def _build_http_adapter(self, retry_config=None):
+        effective_retry = self.retry_config if retry_config is None else retry_config
+        return SSLHTTPAdapter(
+            # An explicit 0 (never retry) matches the legacy disable_retries behavior
+            # instead of falling back to the requests adapter's default Retry(3).
+            max_retries=effective_retry if effective_retry is not None else 0,
+            _disable_ssl_verification=self.disable_ssl_verification,
+        )
+
+    def _create_generation(self, reason: str) -> None:
+        """Snapshot the current url/authenticator/retry policy as a new generation."""
+        generation = self.request_binding.add_generation(
+            service_url=self.service_url,
+            authenticator=self.authenticator,
+            retry_config=self.retry_config,
+            reason=reason,
+        )
+        # Each generation owns an independent retry instance so later switches
+        # cannot rewrite the generation id seen by adapters of older generations.
+        retry_config = self.retry_config
+        if isinstance(retry_config, GenerationRetry):
+            retry_config = retry_config.new()
+            retry_config.binding = self.request_binding
+            retry_config.generation_id = generation.generation_id
+            generation.retry_config = retry_config
+        adapter = self._build_http_adapter(retry_config)
+        self.http_client.register_generation_adapter(generation.generation_id, adapter)
+        logger.debug('Created configuration generation %d (%s)', generation.generation_id, reason)
+
     def enable_retries(self, max_retries: int = 4, retry_interval: float = 30.0) -> None:
         """Enable automatic retries on the underlying http client used by the BaseService instance.
 
@@ -132,29 +203,22 @@ class BaseService:
             present, then the wait time is based on an exponential backoff policy with a maximum
             backoff time of "retry_interval".
         """
-        self.retry_config = Retry(
-            total=max_retries,
-            backoff_factor=1.0,
-            backoff_max=retry_interval,
-            # List of HTTP status codes to retry on in addition to Timeout/Connection Errors
-            status_forcelist=[429, 500, 502, 503, 504],
-            # List of HTTP methods to retry on
-            # Omitting this will default to all methods except POST
-            allowed_methods=['HEAD', 'GET', 'PUT', 'DELETE', 'OPTIONS', 'TRACE', 'POST'],
-        )
-        self.http_adapter = SSLHTTPAdapter(
-            max_retries=self.retry_config, _disable_ssl_verification=self.disable_ssl_verification
-        )
+        self.retry_config = self._build_retry_config(max_retries, retry_interval)
+        self.http_adapter = self._build_http_adapter()
         self.http_client.mount('http://', self.http_adapter)
         self.http_client.mount('https://', self.http_adapter)
+        if self.enable_request_binding:
+            self._create_generation('enable_retries')
         logger.debug('Enabled retries; max_retries=%d, max_retry_interval=%f', max_retries, retry_interval)
 
     def disable_retries(self):
         """Remove retry config from http_adapter"""
         self.retry_config = None
-        self.http_adapter = SSLHTTPAdapter(_disable_ssl_verification=self.disable_ssl_verification)
+        self.http_adapter = self._build_http_adapter()
         self.http_client.mount('http://', self.http_adapter)
         self.http_client.mount('https://', self.http_adapter)
+        if self.enable_request_binding:
+            self._create_generation('disable_retries')
         logger.debug('Disabled retries')
 
     def configure_service(self, service_name: str) -> None:
@@ -231,11 +295,11 @@ class BaseService:
 
         self.disable_ssl_verification = status
 
-        self.http_adapter = SSLHTTPAdapter(
-            max_retries=self.retry_config, _disable_ssl_verification=self.disable_ssl_verification
-        )
+        self.http_adapter = self._build_http_adapter()
         self.http_client.mount('http://', self.http_adapter)
         self.http_client.mount('https://', self.http_adapter)
+        if self.enable_request_binding:
+            self._create_generation('set_disable_ssl_verification')
         logger.debug('Disabled SSL verification in HTTP client')
 
     def set_service_url(self, service_url: str) -> None:
@@ -254,7 +318,10 @@ class BaseService:
             )
         if service_url is not None:
             service_url = service_url.rstrip('/')
+        unchanged = getattr(self, 'service_url', None) == service_url
         self.service_url = service_url
+        if self.enable_request_binding and self.request_binding is not None and not unchanged:
+            self._create_generation('set_service_url')
         logger.debug('Set service URL: %s', service_url)
 
     def get_http_client(self) -> requests.sessions.Session:
@@ -271,10 +338,11 @@ class BaseService:
         Arguments:
             http_client: A new requests session client
         """
-        if isinstance(http_client, requests.sessions.Session):
-            self.http_client = http_client
-        else:
+        if not isinstance(http_client, requests.sessions.Session):
             raise TypeError("http_client parameter must be a requests.sessions.Session")
+        if self.enable_request_binding and not isinstance(http_client, GenerationSession):
+            raise ValueError("http_client must be a GenerationSession when request binding is enabled")
+        self.http_client = http_client
 
     def get_authenticator(self) -> Authenticator:
         """Get the authenticator currently used by the service.
@@ -283,6 +351,72 @@ class BaseService:
             The authenticator currently used by the service.
         """
         return self.authenticator
+
+    def set_authenticator(self, authenticator: Authenticator) -> None:
+        """Set the authenticator used to sign requests.
+
+        When request binding is enabled, swapping the authenticator starts a new
+        configuration generation; requests already bound to earlier generations
+        keep their original authenticator.
+
+        Arguments:
+            authenticator: An Authenticator instance.
+
+        Raises:
+            ValueError: If authenticator is missing or not an Authenticator.
+        """
+        if not authenticator:
+            raise ValueError('authenticator must be provided')
+        if not isinstance(authenticator, Authenticator):
+            raise ValueError('authenticator should be of type Authenticator')
+        self.authenticator = authenticator
+        if self.enable_request_binding:
+            self._create_generation('set_authenticator')
+        logger.debug('Set authenticator: %s', authenticator.__class__.__name__)
+
+    def revoke_generation(self, generation_id: int) -> bool:
+        """Revoke a configuration generation, blocking further sends bound to it.
+
+        Arguments:
+            generation_id: The id returned in request binding metadata/diagnostics.
+
+        Returns:
+            True if the generation existed and is now revoked, False otherwise.
+
+        Raises:
+            RuntimeError: If request binding is not enabled.
+        """
+        if not self.enable_request_binding:
+            raise RuntimeError('Request binding is not enabled for this service instance')
+        return self.request_binding.revoke_generation(generation_id)
+
+    def revoke_service_url(self, service_url: str) -> List[int]:
+        """Revoke every generation whose endpoint origin matches service_url.
+
+        Use this to withdraw permission for any queued or retrying request still
+        bound to an old blue/green endpoint.
+
+        Returns:
+            The ids of the generations that were revoked.
+
+        Raises:
+            RuntimeError: If request binding is not enabled.
+        """
+        if not self.enable_request_binding:
+            raise RuntimeError('Request binding is not enabled for this service instance')
+        return self.request_binding.revoke_service_url(service_url)
+
+    def get_configuration_diagnostics(self) -> dict:
+        """Return the full generation history and per-attempt send diagnostics.
+
+        Unlike reading the current service_url/authenticator directly, this keeps
+        every generation (including revoked ones) and every send decision, so a
+        request that was stopped before transmission is still visible after later
+        configuration switches.
+        """
+        if not self.enable_request_binding:
+            return {'binding_enabled': False, 'current_generation_id': None, 'generations': [], 'attempts': []}
+        return self.request_binding.diagnostics()
 
     def set_default_headers(self, headers: Dict[str, str]) -> None:
         """Set http headers to be sent in every request.
@@ -326,10 +460,29 @@ class BaseService:
                 del kwargs[key]
                 if key not in silent_keys:
                     logger.warning('"%s" has been removed from the request', key)
+
+        # Binding metadata is internal; it must never be passed to requests itself.
+        # Read it without removing it so the same prepared request can be re-sent
+        # (e.g. a queued request attempted again after a configuration switch).
+        binding = request.get('_request_binding')
+        if binding is not None:
+            self._authorize_send(binding, request['url'])
+
         try:
             logger.debug('Sending HTTP request message')
 
-            response = self.http_client.request(**request, cookies=self.jar, **kwargs)
+            if binding is not None:
+                # Detach while requests owns the dict, then restore so re-sends
+                # still resolve to the request's own generation adapter.
+                request.pop('_request_binding', None)
+                # Route through the adapter captured by the request's own generation.
+                self.http_client._current_request_binding = binding
+            try:
+                response = self.http_client.request(**request, cookies=self.jar, **kwargs)
+            finally:
+                if binding is not None:
+                    request['_request_binding'] = binding
+                    self.http_client._current_request_binding = None
 
             logger.debug('Received HTTP response message, status code %d', response.status_code)
 
@@ -364,6 +517,41 @@ class BaseService:
             logger.exception(self.ERROR_MSG_DISABLE_SSL)
             raise
 
+    def _authorize_send(self, binding: dict, request_url: str) -> None:
+        """Enforce a prepared request's bound generation before any bytes are sent."""
+        binding_manager = self.request_binding
+        generation_id = binding['generation_id']
+        identity = binding.get('identity')
+        generation = binding_manager.generation(generation_id)
+
+        def record(blocked: bool, detail: str) -> None:
+            binding_manager.record_attempt(
+                generation_id=generation_id,
+                url=request_url,
+                phase='send',
+                identity=identity,
+                blocked=blocked,
+                detail=detail,
+            )
+
+        if generation is None:
+            record(True, 'unknown generation')
+            raise EndpointRevokedError(generation_id, None)
+        if generation.revoked:
+            record(True, 'generation revoked; request stopped before sending')
+            raise EndpointRevokedError(generation_id, generation.service_url)
+        if origin_of(request_url) != origin_of(generation.service_url):
+            record(True, 'request origin does not match the bound generation endpoint')
+            raise ValueError(
+                f'The request target {origin_of(request_url)} is not authorized for configuration generation '
+                f'{generation_id}, which is bound to {origin_of(generation.service_url)}'
+            )
+        # The request must carry the identity captured from its own generation's authenticator.
+        if identity != _authenticator_label(generation.authenticator):
+            record(True, 'request identity does not match the bound generation authenticator')
+            raise ValueError('The request authenticator does not match its bound configuration generation')
+        record(False, 'authorized for transmission')
+
     def set_enable_gzip_compression(self, should_enable_compression: bool = False) -> None:
         """Set value to enable gzip compression on request bodies"""
         self.enable_gzip_compression = should_enable_compression
@@ -381,6 +569,7 @@ class BaseService:
         params: Optional[dict] = None,
         data: Optional[Union[str, dict]] = None,
         files: Optional[Union[Dict[str, Tuple[str]], List[Tuple[str, Tuple[str, ...]]]]] = None,
+        one_shot_url: Optional[str] = None,
         **kwargs,
     ) -> dict:
         """Build a dict that represents an HTTP service request.
@@ -400,6 +589,9 @@ class BaseService:
             data: The request body. Converted to json if a dict.
             files: 'files' can be a dictionary (i.e { '<part-name>': (<tuple>)}),
                 or a list of tuples [ (<part-name>, (<tuple>))... ]
+            one_shot_url: An explicit full target url for this request only. Requires request
+                binding to be enabled; the target's origin is checked against this request's
+                own generation at send time instead of the current service_url.
 
         Returns:
             Prepared request dictionary.
@@ -411,10 +603,25 @@ class BaseService:
         if not self.service_url:
             raise ValueError('The service_url is required')
 
+        if one_shot_url is not None and not self.enable_request_binding:
+            raise ValueError('one_shot_url requires request binding to be enabled on this service')
+
         # Combine the service_url and operation path to form the request url.
         # Note: we have already stripped any trailing slashes from the service_url
         # and we know that the operation path ('url') will start with a slash.
-        request['url'] = strip_extra_slashes(self.service_url + url)
+        if one_shot_url is not None:
+            if has_bad_first_or_last_char(one_shot_url):
+                raise ValueError(
+                    'The one shot url shouldn\'t start or end with curly brackets or quotes. '
+                    'Be sure to remove any {} and \" characters surrounding your one shot url'
+                )
+            one_shot_origin = origin_of(one_shot_url)
+            if one_shot_origin is None:
+                raise ValueError('one_shot_url must be an absolute url including scheme and host')
+            request['url'] = one_shot_url.rstrip('/')
+        else:
+            one_shot_origin = None
+            request['url'] = strip_extra_slashes(self.service_url + url)
 
         headers = remove_null_values(headers) if headers else {}
         headers = cleanup_values(headers)
@@ -472,6 +679,31 @@ class BaseService:
                         file_tuple = (filename, file_tuple[1], file_tuple[2])
                 new_files.append((part_name, file_tuple))
         request['files'] = new_files
+
+        if self.enable_request_binding:
+            generation = self.request_binding.current()
+            # An explicit one-shot target must be authorized against this request's
+            # own generation, rather than silently following the current endpoint.
+            if one_shot_url is not None and one_shot_origin != origin_of(generation.service_url):
+                raise ValueError(
+                    f'The one-shot target {one_shot_origin} does not match the bound endpoint '
+                    f'{origin_of(generation.service_url)} of configuration generation '
+                    f'{generation.generation_id}'
+                )
+            request['_request_binding'] = {
+                'generation_id': generation.generation_id,
+                'identity': _authenticator_label(generation.authenticator),
+                'one_shot': one_shot_url is not None,
+            }
+            self.request_binding.record_attempt(
+                generation_id=generation.generation_id,
+                url=request['url'],
+                phase='prepare',
+                identity=_authenticator_label(generation.authenticator),
+                blocked=False,
+                detail='one-shot target' if one_shot_url is not None else 'generation endpoint',
+            )
+
         logger.debug('Prepared request [%s %s]', request['method'], request['url'])
         return request
 
