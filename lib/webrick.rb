@@ -227,6 +227,7 @@ require 'webrick/log.rb'
 require 'webrick/server.rb'
 require_relative 'webrick/utils.rb'
 require 'webrick/accesslog'
+require 'webrick/concurrencygroup'
 
 require 'webrick/htmlutils.rb'
 require 'webrick/httputils.rb'

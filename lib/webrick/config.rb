@@ -56,6 +56,11 @@ module WEBrick
       :DocumentRootOptions => { :FancyIndexing => true },
       :RequestCallback => nil,
       :ServerAlias    => nil,
+      # Maps a group name to its capacity.  Servlets mounted with a matching
+      # :concurrency_group share that many in-flight request slots; requests
+      # that find the group full get a 503 response.  See
+      # WEBrick::ConcurrencyGroup.
+      :ConcurrencyGroups => nil,
       :InputBufferSize  => 65536, # input buffer size in reading request body
       :OutputBufferSize => 65536, # output buffer size in sending File or IO
 

@@ -48,6 +48,7 @@ module WEBrick
       @http_version = HTTPVersion::convert(@config[:HTTPVersion])
 
       @mount_tab = MountTable.new
+      @concurrency_groups = build_concurrency_groups(@config[:ConcurrencyGroups])
       if @config[:DocumentRoot]
         mount("/", HTTPServlet::FileHandler, @config[:DocumentRoot],
               @config[:DocumentRootOptions])
@@ -140,9 +141,20 @@ module WEBrick
       raise HTTPStatus::NotFound, "'#{req.path}' not found." unless servlet
       req.script_name = script_name
       req.path_info = path_info
-      si = servlet.get_instance(self, *options)
-      @logger.debug(format("%s is invoked.", si.class.name))
-      si.service(req, res)
+      group = concurrency_group_for(script_name)
+      if group && !group.enter
+        @logger.warn("concurrency group #{group.name.inspect} is full; " \
+                     "rejecting '#{req.path}' with 503")
+        raise HTTPStatus::ServiceUnavailable,
+              "concurrency group #{group.name.inspect} is full."
+      end
+      begin
+        si = servlet.get_instance(self, *options)
+        @logger.debug(format("%s is invoked.", si.class.name))
+        si.service(req, res)
+      ensure
+        group.leave if group
+      end
     end
 
     ##
@@ -155,21 +167,29 @@ module WEBrick
 
     ##
     # Mounts +servlet+ on +dir+ passing +options+ to the servlet at creation
-    # time
+    # time.
+    #
+    # Pass +concurrency_group:+ (a WEBrick::ConcurrencyGroup, or a name
+    # registered through the <code>:ConcurrencyGroups</code> option) to share
+    # a server-side capacity with the other servlets in that group.  When the
+    # group is full, requests are rejected with 503 instead of reaching the
+    # servlet.  Mounts without a group, for example a lightweight health
+    # check, are never throttled.
 
-    def mount(dir, servlet, *options)
+    def mount(dir, servlet, *options, concurrency_group: nil)
       @logger.debug(sprintf("%s is mounted on %s.", servlet.inspect, dir))
-      @mount_tab[dir] = [ servlet, options ]
+      @mount_tab[dir] = [ servlet, options, resolve_concurrency_group(concurrency_group) ]
     end
 
     ##
     # Mounts +proc+ or +block+ on +dir+ and calls it with a
     # WEBrick::HTTPRequest and WEBrick::HTTPResponse
 
-    def mount_proc(dir, proc=nil, &block)
+    def mount_proc(dir, proc=nil, concurrency_group: nil, &block)
       proc ||= block
       raise HTTPServerError, "must pass a proc or block" unless proc
-      mount(dir, HTTPServlet::ProcHandler.new(proc))
+      mount(dir, HTTPServlet::ProcHandler.new(proc),
+            concurrency_group: concurrency_group)
     end
 
     ##
@@ -186,11 +206,74 @@ module WEBrick
 
     def search_servlet(path)
       script_name, path_info = @mount_tab.scan(path)
-      servlet, options = @mount_tab[script_name]
+      servlet, options, = @mount_tab[script_name]
       if servlet
         [ servlet, options, script_name, path_info ]
       end
     end
+
+    ##
+    # Registers a WEBrick::ConcurrencyGroup under +name+.  A group created
+    # from the <code>:ConcurrencyGroups</code> option is already registered,
+    # so this is only needed when building a group manually.
+
+    def register_concurrency_group(name, group)
+      unless group.is_a?(ConcurrencyGroup)
+        raise HTTPServerError,
+              "expected a WEBrick::ConcurrencyGroup but got #{group.class}"
+      end
+      @concurrency_groups[name.to_sym] = group
+    end
+
+    ##
+    # Returns the WEBrick::ConcurrencyGroup registered under +name+, or nil
+    # when no such group exists.
+
+    def concurrency_group(name)
+      @concurrency_groups[name.to_sym]
+    end
+
+    def build_concurrency_groups(spec)
+      groups = {}
+      case spec
+      when nil
+        # no groups configured
+      when Hash
+        spec.each do |name, capacity|
+          groups[name.to_sym] = ConcurrencyGroup.new(capacity, name.to_sym)
+        end
+      else
+        raise HTTPServerError,
+              ":ConcurrencyGroups must be a Hash of name => capacity"
+      end
+      groups
+    end
+    private :build_concurrency_groups
+
+    def resolve_concurrency_group(group)
+      case group
+      when nil
+        nil
+      when ConcurrencyGroup
+        group.name ? @concurrency_groups[group.name.to_sym] ||= group : group
+      when Symbol, String
+        @concurrency_groups.fetch(group.to_sym) do
+          raise HTTPServerError,
+                "unknown concurrency group #{group.inspect}"
+        end
+      else
+        raise HTTPServerError,
+              "concurrency group must be a name or a " \
+              "WEBrick::ConcurrencyGroup, got #{group.class}"
+      end
+    end
+    private :resolve_concurrency_group
+
+    def concurrency_group_for(script_name)
+      _, _, group = @mount_tab[script_name]
+      group
+    end
+    private :concurrency_group_for
 
     ##
     # Adds +server+ as a virtual host.

@@ -1,0 +1,21 @@
+module WEBrick
+  class ConcurrencyGroup
+    attr_reader capacity: Integer
+
+    attr_reader name: Symbol | String | nil
+
+    @active: Integer
+
+    @mutex: Mutex
+
+    def initialize: (Integer | String capacity, ?(Symbol | String | nil) name) -> void
+
+    def enter: () -> bool
+
+    def leave: () -> void
+
+    def active: () -> Integer
+
+    def available: () -> Integer
+  end
+end
