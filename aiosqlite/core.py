@@ -25,8 +25,64 @@ AuthorizerCallback = Callable[[int, str, str, str, str], int]
 
 LOG = logging.getLogger("aiosqlite")
 
-
 IsolationLevel = Optional[Literal["DEFERRED", "IMMEDIATE", "EXCLUSIVE"]]
+
+_SQL_OPERATIONS = {
+    "execute",
+    "executemany",
+    "executescript",
+    "_execute_insert",
+    "_execute_fetchall",
+}
+
+
+def _statement_category(sql: str) -> str:
+    """Return the leading keyword of a statement, without any parameters."""
+    text = sql.lstrip()
+    while text:
+        if text.startswith("--"):
+            newline = text.find("\n")
+            if newline < 0:
+                return "other"
+            text = text[newline + 1 :].lstrip()
+        elif text.startswith("/*"):
+            end = text.find("*/")
+            if end < 0:
+                return "other"
+            text = text[end + 2 :].lstrip()
+        else:
+            break
+
+    if not text:
+        return "other"
+
+    text = text.lstrip("(;")
+    end = 0
+    while end < len(text) and (text[end].isalpha() or text[end] == "_"):
+        end += 1
+
+    keyword = text[:end].lower()
+    return keyword or "other"
+
+
+def _describe_operation(function: Callable[[], Any]) -> str:
+    """Describe a queued operation with its action and statement category.
+
+    Statement text and parameters are deliberately omitted so debug logs never
+    expose the data being queried.
+    """
+    if isinstance(function, partial):
+        func = function.func
+        args = function.args
+    else:
+        func = function
+        args = ()
+
+    name = getattr(func, "__name__", type(func).__name__)
+    if name in _SQL_OPERATIONS and args and isinstance(args[0], str):
+        category = _statement_category(args[0])
+        return f"{name}:{category}"
+    return name
 
 
 def set_result(fut: asyncio.Future, result: Any) -> None:
@@ -57,20 +113,21 @@ def _connection_worker_thread(tx: _TxQueue):
         # futures)
 
         future, function = tx.get()
+        operation = _describe_operation(function)
 
         try:
-            LOG.debug("executing %s", function)
+            LOG.debug("executing %s", operation)
             result = function()
 
             if future:
                 future.get_loop().call_soon_threadsafe(set_result, future, result)
-            LOG.debug("operation %s completed", function)
+            LOG.debug("operation %s completed", operation)
 
             if result is _STOP_RUNNING_SENTINEL:
                 break
 
         except BaseException as e:  # noqa B036
-            LOG.debug("returning exception %s", e)
+            LOG.debug("operation %s failed (%s)", operation, type(e).__name__)
             if future:
                 future.get_loop().call_soon_threadsafe(set_exception, future, e)
 
