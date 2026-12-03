@@ -70,6 +70,8 @@ FileStorage
 
 .. autointerface:: ZODB.FileStorage.interfaces.IFileStoragePacker
 
+.. automethod:: ZODB.FileStorage.FileStorage.FileStorage.preview_pack
+
 FileStorage text configuration
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 

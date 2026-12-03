@@ -5,6 +5,12 @@
 6.5 (unreleased)
 ================
 
+- FileStorage: add ``preview_pack`` for a read-only preview of a pack.
+  The preview lists the object versions and external blob files that a
+  pack would keep and remove, and it can be applied to perform the
+  real pack.  A commit or blob written after the preview is reported
+  in the result instead of being silently packed with a stale plan.
+
 - Fix ``fsrecover`` skipping the intact transaction that follows a
   transaction whose data records could not be copied.
 

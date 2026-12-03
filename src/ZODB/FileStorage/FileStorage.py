@@ -155,6 +155,10 @@ class FileStorage(
     # Set True while a pack is in progress; undo is blocked for the duration.
     _pack_is_in_progress = False
 
+    # Set when the storage is closed so previews cannot be applied.
+    _preview_closed = False
+
+
     def __init__(self, file_name, create=False, read_only=False, stop=None,
                  quota=None, pack_gc=True, pack_keep_old=True, packer=None,
                  blob_dir=None):
@@ -512,6 +516,7 @@ class FileStorage(
         return index, pos, tid
 
     def close(self):
+        self._preview_closed = True
         self._file.close()
         self._files.close()
         if hasattr(self, '_lock_file'):
@@ -526,6 +531,35 @@ class FileStorage(
 
     def getSize(self):
         return self._pos
+
+    def preview_pack(self, t, referencesf=None, gc=None):
+        """Return a read-only preview of a pack at time ``t``.
+
+        The preview lists the object versions and external blob files
+        that the pack would keep (inside the approval window) and
+        remove.  It is computed by the same scanning code the real
+        packer uses, but it writes nothing and does not touch blobs.
+
+        The preview records the storage head it observed.  Passing it
+        to a real pack via :meth:`PackPreview.apply
+        <ZODB.FileStorage.preview.PackPreview.apply>` makes the pack
+        report any versions or blob files added in the meantime.
+
+        :param t: Pack time as UTC seconds since the epoch.
+        :param referencesf: Optional reference extractor; defaults to
+            :func:`ZODB.serialize.referencesf`.
+        :param gc: Whether the pack should garbage-collect unreachable
+            objects; defaults to the storage's ``pack_gc`` setting.
+        """
+        from ZODB.FileStorage.preview import pack_preview
+        if self._is_read_only:
+            raise ReadOnlyError()
+        if referencesf is None:
+            from ZODB.serialize import referencesf as _referencesf
+            referencesf = _referencesf
+        blob_helper = self.fshelper if self.blob_dir else None
+        return pack_preview(
+            self, t, referencesf, gc, blob_helper=blob_helper)
 
     def _lookup_pos(self, oid):
         try:
