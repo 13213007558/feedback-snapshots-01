@@ -126,6 +126,67 @@ the following methods:
 .. automethod:: dogpile.cache.region.CacheRegion.cache_on_arguments
     :noindex:
 
+Retaining History of Previous Values
+=====================================
+
+A plain :class:`.CacheRegion` keeps only the current value of each key; when a
+value is refreshed, the previous one is overwritten and can no longer be
+inspected.  When several report workers share a region it is sometimes useful
+to keep the displaced result around for a limited time, for example so an
+on-call engineer can look up what a previous report run produced.
+
+:class:`.HistoryCacheRegion` adds this optional *history retention window*.
+It is a drop-in subclass of :class:`.CacheRegion`; without a retention window
+it behaves exactly like the base class::
+
+    from dogpile.cache import make_history_region
+
+    region = make_history_region(
+        history_retention_window=3600,  # seconds, or a datetime.timedelta
+    ).configure("dogpile.cache.memory", expiration_time=300)
+
+Business reads (:meth:`.HistoryCacheRegion.get`,
+:meth:`.HistoryCacheRegion.get_or_create`) keep honoring the normal
+expiration and invalidation rules and only ever see the current generation.
+Every successful write advances a per-key, monotonically increasing
+*generation*.  The displaced value is archived and remains readable through
+:meth:`.HistoryCacheRegion.get_history` until the window elapses, independent
+of business invalidation::
+
+    region.refresh("report:42", lambda: build_report(42))
+    region.refresh("report:42", lambda: build_report(42))
+
+    region.get("report:42")        # current generation only
+    region.get_history("report:42")  # previous generations still in window
+
+Reclamation is decoupled from reads and is *generation scoped*.  A cleanup
+plan is a point-in-time snapshot of the generations whose window has elapsed;
+executing it later never removes a generation a concurrent worker wrote in
+the meantime, and execution is idempotent::
+
+    plan = region.plan_cleanup()      # capture expired generations
+    # ... another worker may refresh keys here ...
+    report = plan.execute()           # reclaims only the captured generations
+
+A refresh whose creator raises does not write anything.  The raised
+:class:`.HistoryRefreshError` reports the generation that last succeeded and
+the history still inside the window, so callers can tell exactly which state
+survived the failed attempt::
+
+    from dogpile.cache import HistoryRefreshError
+
+    try:
+        region.refresh("report:42", lambda: build_report(42))
+    except HistoryRefreshError as err:
+        err.last_generation  # the generation currently serving business reads
+        err.history          # generations still available for lookups
+
+Retention bookkeeping is driven by a pluggable :class:`.Clock`.  Production
+uses the wall clock by default; tests pass a :class:`.ManualClock` to advance
+time deterministically without real sleeps.  History entries are stored as
+Python objects and are supported by the in-process ``dogpile.cache.memory``
+and ``dogpile.cache.memory_pickle`` backends.
+
 .. _creating_backends:
 
 Creating Backends

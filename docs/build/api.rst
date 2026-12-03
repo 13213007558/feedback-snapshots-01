@@ -10,6 +10,13 @@ Region
     :members:
     :show-inheritance:
 
+History Retention
+=================
+
+.. automodule:: dogpile.cache.history
+    :members:
+    :show-inheritance:
+
 Backend API
 =============
 
