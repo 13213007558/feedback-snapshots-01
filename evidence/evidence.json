@@ -1,0 +1,216 @@
+{
+  "schema": "timeline-merge-evidence/v1",
+  "title": "两条调查时间线合并前 · 时间戳原型的冻结案例数据（合成演示）",
+  "description": "一条 Windows 调查时间线（FILETIME 原值）与一条 macOS 调查时间线（NSKeyedArchiver 中的 NSDate，经 UID 对象引用取得）。所有原始字面值均为人工选定、可由 dissect.util 入口与整数/分数算术独立复算的演示数据，不对应真实案件。",
+  "anchor_utc": "2026-11-20T12:00:00Z",
+  "plist_path": "evidence/nsdate_reference.plist",
+  "epochs": [
+    {
+      "key": "WINDOWS",
+      "label": "Windows FILETIME 纪元（dissect.util.ts.EPOCH_WINDOWS）",
+      "epoch_iso": "1601-01-01T00:00:00Z",
+      "unix_offset_seconds": 11644473600,
+      "raw_unit": "64 位无符号整数，单位为 100 纳秒 tick，自 1601-01-01 00:00:00 UTC 起算",
+      "entry": "dissect.util.ts.wintimestamp"
+    },
+    {
+      "key": "COCOA",
+      "label": "Apple NSDate / Cocoa 纪元（dissect.util.ts.EPOCH_COCOA）",
+      "epoch_iso": "2001-01-01T00:00:00Z",
+      "unix_offset_seconds": 978307200,
+      "raw_unit": "IEEE-754 double 秒数（可含小数），自 2001-01-01 00:00:00 UTC 起算",
+      "entry": "dissect.util.ts.cocoatimestamp"
+    }
+  ],
+  "sources": [
+    {
+      "id": "SRC-WIN-EVT",
+      "timeline": "timeline_win",
+      "label": "Windows 事件日志导出（合成）",
+      "precision": null,
+      "precision_basis": "来源资料 evidence/source_notes.md §1：只说明字段是 FILETIME 原值与 100ns 刻度；未提供采集精度或时钟同步误差声明。"
+    },
+    {
+      "id": "SRC-WIN-COLLECT",
+      "timeline": "timeline_win",
+      "label": "采集工具导出的 Windows 时间线片段（合成）",
+      "precision": {
+        "kind": "plus_minus",
+        "value_seconds": 0.002,
+        "basis": "evidence/source_notes.md §2：采集通道与域控时钟同步，来源声明时间戳误差 ±2 ms。"
+      },
+      "precision_basis": "来源说明给出的有界精度声明：±2 ms。"
+    },
+    {
+      "id": "SRC-WIN-RAW",
+      "timeline": "timeline_win",
+      "label": "未附说明的 Windows 原始导出（合成）",
+      "precision": null,
+      "precision_basis": "evidence/source_notes.md §3：来源资料只有 FILETIME 原值列，没有任何精度、时区或时钟说明。"
+    },
+    {
+      "id": "SRC-MAC-PLIST",
+      "timeline": "timeline_mac",
+      "label": "macOS 应用状态 NSKeyedArchiver plist（合成）",
+      "precision": {
+        "kind": "floor_cell",
+        "value_seconds": 0.010,
+        "basis": "evidence/source_notes.md §4：应用每 10 ms 合并一次状态，NSDate 按写入时刻向下取整到 10 ms 槽位。"
+      },
+      "precision_basis": "来源说明给出的量化粒度：10 ms 向下取整（真实时刻落在 [槽位, 槽位+10ms)）。"
+    }
+  ],
+  "records": [
+    {
+      "id": "FT-A1",
+      "timeline": "timeline_win",
+      "source_id": "SRC-WIN-EVT",
+      "format": "FILETIME",
+      "epoch_key": "WINDOWS",
+      "entry": "dissect.util.ts.wintimestamp",
+      "raw": 134396496425000002,
+      "raw_unit": "100ns ticks since 1601-01-01T00:00:00Z",
+      "description": "同微秒 FILETIME 对中较早一条：微秒槽 K=13439649642500000，残差 2 ticks（200 ns）。"
+    },
+    {
+      "id": "FT-A2",
+      "timeline": "timeline_win",
+      "source_id": "SRC-WIN-EVT",
+      "format": "FILETIME",
+      "epoch_key": "WINDOWS",
+      "entry": "dissect.util.ts.wintimestamp",
+      "raw": 134396496425000008,
+      "raw_unit": "100ns ticks since 1601-01-01T00:00:00Z",
+      "description": "同微秒 FILETIME 对中较晚一条：同一微秒槽 K，残差 8 ticks（800 ns）；与 FT-A1 的库 datetime 完全相同。"
+    },
+    {
+      "id": "FT-C",
+      "timeline": "timeline_win",
+      "source_id": "SRC-WIN-COLLECT",
+      "format": "FILETIME",
+      "epoch_key": "WINDOWS",
+      "entry": "dissect.util.ts.wintimestamp",
+      "raw": 134396496000990000,
+      "raw_unit": "100ns ticks since 1601-01-01T00:00:00Z",
+      "description": "跨源精度重叠对的 Windows 侧：原值精确对应锚点 T0+99.000 ms；来源精度 ±2 ms，区间 [T0+97ms, T0+101ms]。"
+    },
+    {
+      "id": "FT-FAR",
+      "timeline": "timeline_win",
+      "source_id": "SRC-WIN-COLLECT",
+      "format": "FILETIME",
+      "epoch_key": "WINDOWS",
+      "entry": "dissect.util.ts.wintimestamp",
+      "raw": 134396495400000000,
+      "raw_unit": "100ns ticks since 1601-01-01T00:00:00Z",
+      "description": "区间不相交对照：T0-60.000 s；±2 ms 区间与 NS-D 的 10ms 槽区间完全分离。"
+    },
+    {
+      "id": "FT-Z1",
+      "timeline": "timeline_win",
+      "source_id": "SRC-WIN-RAW",
+      "format": "FILETIME",
+      "epoch_key": "WINDOWS",
+      "entry": "dissect.util.ts.wintimestamp",
+      "raw": 134396496071234561,
+      "raw_unit": "100ns ticks since 1601-01-01T00:00:00Z",
+      "description": "无精度来源同源对之一：界面时间 12:00:07.123456，残差 1 tick（100 ns）。"
+    },
+    {
+      "id": "FT-Z2",
+      "timeline": "timeline_win",
+      "source_id": "SRC-WIN-RAW",
+      "format": "FILETIME",
+      "epoch_key": "WINDOWS",
+      "entry": "dissect.util.ts.wintimestamp",
+      "raw": 134396496071234569,
+      "raw_unit": "100ns ticks since 1601-01-01T00:00:00Z",
+      "description": "无精度来源同源对之二：与 FT-Z1 同一微秒 datetime，原值晚 8 ticks（800 ns）。"
+    },
+    {
+      "id": "NS-D",
+      "timeline": "timeline_mac",
+      "source_id": "SRC-MAC-PLIST",
+      "format": "NSDATE",
+      "epoch_key": "COCOA",
+      "entry": "dissect.util.ts.cocoatimestamp",
+      "raw": 816868800.1,
+      "raw_unit": "seconds (IEEE-754 double) since 2001-01-01T00:00:00Z",
+      "description": "由 NSKeyedArchiver plist 的 UID 对象引用链取到的 NSDate：最近 double 位形对应 T0+100.0000238 ms；来源按 10 ms 向下取整，区间 [原值点, 原值点+10ms)。",
+      "object_reference": {
+        "plist_path": "evidence/nsdate_reference.plist",
+        "top_key": "root",
+        "record_id_field": "recordId",
+        "record_id_value": "MAC-NSDATE-01",
+        "date_field": "EventDate",
+        "date_time_key": "NS.time",
+        "expected_classname": "NSDate",
+        "expected_record_id": "MAC-NSDATE-01",
+        "chain_description": "$top.root -> UID(1) TimelineEventRecord.EventDate -> UID(3) NSDate.NS.time"
+      }
+    }
+  ],
+  "checks": [
+    {
+      "id": "C1",
+      "title": "同微秒却有先后的 FILETIME：同源原值判序",
+      "kind": "same_source_raw_order",
+      "a": "FT-A1",
+      "b": "FT-A2",
+      "claim": "两条 FILETIME 经 wintimestamp 得到同一个微秒 datetime（2026-11-20T12:00:42.500000Z），界面无法区分；但原值相差 6 个 100ns tick（600 ns），同源记录先后可从原值判明：FT-A1 早于 FT-A2。",
+      "expect": {
+        "verdict": "raw_order_proven",
+        "order": "FT-A1_before_FT-A2",
+        "ui_equal": true,
+        "delta_ns": "600"
+      }
+    },
+    {
+      "id": "C2",
+      "title": "来源精度重叠的跨源时间：只能给出相交区间",
+      "kind": "cross_source_interval",
+      "a": "FT-C",
+      "b": "NS-D",
+      "claim": "FT-C 的 ±2ms 区间 [T0+97ms, T0+101ms] 与 NS-D 的 10ms 向下取整区间 [T0+100.000024ms, T0+110.000024ms] 相交；标称点序为 FT-C 早约 1.000024 ms（精确差 1,000,023.84 ns），但重叠带内两种先后都可能，结论只能是相交区间 [T0+100.000024ms, T0+101.000ms]（宽约 999.976 µs）。",
+      "expect": {
+        "verdict": "overlap_intersection_only",
+        "intersection_lo_iso_prefix": "2026-11-20T12:00:00.100000",
+        "intersection_hi_iso": "2026-11-20T12:00:00.101000Z"
+      }
+    },
+    {
+      "id": "C3",
+      "title": "跨源精度区间不相交：可定序对照",
+      "kind": "cross_source_interval",
+      "a": "FT-FAR",
+      "b": "NS-D",
+      "claim": "FT-FAR 的 ±2ms 区间为 [2026-11-20T11:58:59.998Z, 2026-11-20T11:59:00.002Z]，NS-D 区间从 2026-11-20T12:00:00.100000Z 开始，二者不相交；跨源先后可判：FT-FAR 早于 NS-D，区间间隔下界约 60.098 秒（60,098,000,023.84 ns）。",
+      "expect": {
+        "verdict": "ordered_a_before_b_disjoint"
+      }
+    },
+    {
+      "id": "C4",
+      "title": "由对象引用取到的 NSDate：引用链与原值可重放",
+      "kind": "nsdate_object_reference",
+      "record": "NS-D",
+      "claim": "evidence/nsdate_reference.plist 是 NSKeyedArchiver 二进制 plist：$top.root 为 UID(1)，对象 1（TimelineEventRecord）的 EventDate 为 UID(3)，对象 3（NSDate）的 NS.time=816868800.1。经 dissect.util.plist.NSKeyedArchiver 解析到的 datetime 与 cocoatimestamp 独立复算一致。",
+      "expect": {
+        "verified": true
+      }
+    },
+    {
+      "id": "C5",
+      "title": "来源资料未提供精度时仍可保留的判断",
+      "kind": "mixed_precision",
+      "same_source_pair": ["FT-Z1", "FT-Z2"],
+      "cross_pair": ["FT-Z1", "NS-D"],
+      "claim": "SRC-WIN-RAW 没有任何精度说明：FT-Z1/FT-Z2 仍可按 FILETIME 原值判同源先后（差 8 ticks = 800 ns，界面同微秒）；但 FT-Z1 与 NS-D 的跨源比较缺少 FT-Z1 的不确定区间，引擎只能给出标称点序（FT-Z1 标称晚约 7.023s），不能给相交区间，也不能把跨源先后写成定论。",
+      "expect": {
+        "same_verdict": "raw_order_proven",
+        "same_delta_ns": "800",
+        "cross_verdict": "undecidable_precision_missing"
+      }
+    }
+  ]
+}
