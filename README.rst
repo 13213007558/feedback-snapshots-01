@@ -81,6 +81,30 @@ connections.  Cursors are similarly proxies to the real cursors, and provide
 async iterators to query results.
 
 
+Shutdown
+--------
+
+``await db.close()`` keeps its usual behaviour: it completes the calls that
+were already queued and closes the connection.
+
+When a service is shutting down, ``await db.drain()`` gives a clearer
+boundary.  It stops accepting new work and lets calls that were already
+submitted finish, in submission order.  Awaiting ``drain()`` returns after
+those calls and the final close have completed.  Later calls fail immediately
+with :class:`ConnectionClosedError` (a ``ValueError`` and a
+``sqlite3.ProgrammingError``) rather than waiting:
+
+.. code-block:: python
+
+    db = await aiosqlite.connect(...)
+    ...
+    await db.drain()
+
+Use ``await db.drain(wait=False)`` to start draining without waiting for it
+to finish; ``await db.close()`` or ``await db.stop()`` can still be used to
+wait later.
+
+
 License
 -------
 

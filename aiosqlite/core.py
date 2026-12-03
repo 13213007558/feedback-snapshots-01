@@ -12,14 +12,14 @@ from collections.abc import AsyncIterator, Generator, Iterable
 from functools import partial
 from pathlib import Path
 from queue import Empty, Queue, SimpleQueue
-from threading import Thread
+from threading import RLock, Thread
 from typing import Any, Callable, Literal, Optional, Union
 from warnings import warn
 
 from .context import contextmanager
 from .cursor import Cursor
 
-__all__ = ["connect", "Connection", "Cursor"]
+__all__ = ["connect", "Connection", "ConnectionClosedError", "Cursor"]
 
 AuthorizerCallback = Callable[[int, str, str, str, str], int]
 
@@ -27,6 +27,19 @@ LOG = logging.getLogger("aiosqlite")
 
 
 IsolationLevel = Optional[Literal["DEFERRED", "IMMEDIATE", "EXCLUSIVE"]]
+
+
+class ConnectionClosedError(ValueError, sqlite3.ProgrammingError):
+    """
+    Raised when a request is submitted to a connection that is draining.
+
+    The connection refuses the request at its queue boundary. This is a
+    :class:`ValueError`, matching the existing error for operations on an
+    already closed connection, and also a :class:`sqlite3.ProgrammingError`,
+    so code that guards raw sqlite operations with that type keeps working.
+    If the request had been accepted before draining began, it would have
+    executed to completion instead.
+    """
 
 
 def set_result(fut: asyncio.Future, result: Any) -> None:
@@ -45,12 +58,46 @@ _STOP_RUNNING_SENTINEL = object()
 _TxQueue = SimpleQueue[tuple[Optional[asyncio.Future], Callable[[], Any]]]
 
 
-def _connection_worker_thread(tx: _TxQueue):
+class _WorkerState:
+    """
+    State shared with the worker thread.
+
+    Holding only a small state object (rather than the Connection itself)
+    keeps the worker from creating a reference cycle that would delay
+    ``Connection.__del__``.
+    """
+
+    __slots__ = ("draining", "queue")
+
+    def __init__(self, queue: _TxQueue) -> None:
+        self.queue = queue
+        self.draining = False
+
+
+def _reject_queued(tx: _TxQueue, draining: bool) -> None:
+    """Fail every queued caller with a definite result."""
+    while True:
+        try:
+            queued, _ = tx.get_nowait()
+        except Empty:
+            return
+        if queued:
+            queued.get_loop().call_soon_threadsafe(
+                set_exception, queued, _connection_closed(draining)
+            )
+
+
+def _connection_worker_thread(state: _WorkerState) -> None:
     """
     Execute function calls on a separate thread.
 
+    Calls are taken from the queue and executed in strict submission order.
+    Once the stop marker runs, any items left in the queue are rejected so
+    their callers receive a definite result.
+
     :meta private:
     """
+    tx = state.queue
     while True:
         # Continues running until all queue items are processed,
         # even after connection is closed (so we can finalize all
@@ -67,12 +114,21 @@ def _connection_worker_thread(tx: _TxQueue):
             LOG.debug("operation %s completed", function)
 
             if result is _STOP_RUNNING_SENTINEL:
+                _reject_queued(tx, state.draining)
                 break
 
         except BaseException as e:  # noqa B036
             LOG.debug("returning exception %s", e)
             if future:
                 future.get_loop().call_soon_threadsafe(set_exception, future, e)
+
+
+def _connection_closed(draining: bool) -> ConnectionClosedError:
+    if draining:
+        return ConnectionClosedError(
+            "Connection is draining; request was not accepted"
+        )
+    return ConnectionClosedError("Connection closed")
 
 
 class Connection:
@@ -86,8 +142,13 @@ class Connection:
         self._connection: Optional[sqlite3.Connection] = None
         self._connector = connector
         self._tx: _TxQueue = SimpleQueue()
+        self._state = _WorkerState(self._tx)
+        self._lifecycle_lock = RLock()
+        self._draining = False
+        self._stop_scheduled = False
+        self._stop_handoff: Optional[asyncio.Future] = None
         self._iter_chunk_size = iter_chunk_size
-        self._thread = Thread(target=_connection_worker_thread, args=(self._tx,))
+        self._thread = Thread(target=_connection_worker_thread, args=(self._state,))
 
         if loop is not None:
             warn(
@@ -113,23 +174,70 @@ class Connection:
         # be finalized by its own __del__.
         self.stop()
 
-    def stop(self) -> Optional[asyncio.Future]:
-        """Stop the background thread. Prefer `async with` or `await close()`"""
-        self._running = False
+    def _begin_stop(self) -> Optional[asyncio.Future]:
+        """
+        Begin shutdown and enqueue the stop marker, exactly once.
 
-        def close_and_stop():
-            if self._connection is not None:
-                self._connection.close()
-                self._connection = None
-            return _STOP_RUNNING_SENTINEL
-
+        Marker ordering and request acceptance change under the same lock,
+        so a request either lands before the marker (and is executed) or
+        sees shutdown and is rejected. The returned future is the handoff
+        from the first shutdown, resolved once the marker runs.
+        """
         try:
-            future = asyncio.get_event_loop().create_future()
+            future: Optional[asyncio.Future] = asyncio.get_event_loop().create_future()
         except Exception:
             future = None
 
-        self._tx.put_nowait((future, close_and_stop))
-        return future
+        with self._lifecycle_lock:
+            self._running = False
+            if self._stop_scheduled:
+                return self._stop_handoff
+            self._stop_scheduled = True
+            self._stop_handoff = future
+
+            def close_and_stop():
+                # The sqlite object may already have been closed by ``close()``;
+                # only touch it while the connection is still live.
+                if self._connection is not None:
+                    self._connection.close()
+                    self._connection = None
+                return _STOP_RUNNING_SENTINEL
+
+            # The marker carries the handoff future so its caller resolves as
+            # soon as the close has actually run, not when it was scheduled.
+            self._tx.put_nowait((future, close_and_stop))
+            return self._stop_handoff
+
+    def stop(self) -> Optional[asyncio.Future]:
+        """Stop the background thread. Prefer `async with` or `await close()`"""
+        return self._begin_stop()
+
+    async def drain(self, wait: bool = True) -> None:
+        """
+        Stop accepting new work and finish the work already accepted.
+
+        Requests submitted before draining starts keep running in submission
+        order. Awaiting ``drain()`` waits for those requests and for the final
+        close to complete. Requests submitted afterwards fail immediately with
+        :class:`ConnectionClosedError` instead of waiting; that error is both
+        a :class:`ValueError` (matching closed connections) and a
+        :class:`sqlite3.ProgrammingError`.
+
+        ``wait=False`` starts draining and returns without waiting. Cancelling
+        the coroutine only cancels the wait: shutdown still proceeds, and
+        ``close()`` or ``stop()`` can still be awaited. Calling ``drain()``
+        again is harmless.
+
+        Plain :meth:`close` keeps its existing contract and never enables
+        draining.
+        """
+        with self._lifecycle_lock:
+            self._draining = True
+            self._state.draining = True
+            handoff = self._begin_stop()
+
+        if wait and handoff:
+            await asyncio.shield(handoff)
 
     @property
     def _conn(self) -> sqlite3.Connection:
@@ -147,15 +255,33 @@ class Connection:
         cursor = self._conn.execute(sql, parameters)
         return cursor.fetchall()
 
+    def _enqueue(
+        self,
+        future: asyncio.Future,
+        function: Callable[[], Any],
+        *,
+        connecting: bool = False,
+    ) -> None:
+        """
+        Accept a request unless shutdown has already been scheduled.
+
+        Checking and enqueueing under the lifecycle lock makes the acceptance
+        boundary exact: requests accepted before shutdown are queued ahead of
+        the stop marker and will run; requests arriving after are refused.
+        """
+        with self._lifecycle_lock:
+            if self._stop_scheduled or not self._running:
+                raise _connection_closed(self._draining)
+            if not connecting and self._connection is None:
+                raise _connection_closed(self._draining)
+            self._tx.put_nowait((future, function))
+
     async def _execute(self, fn, *args, **kwargs):
         """Queue a function with the given arguments for execution."""
-        if not self._running or not self._connection:
-            raise ValueError("Connection closed")
-
         function = partial(fn, *args, **kwargs)
         future = asyncio.get_event_loop().create_future()
 
-        self._tx.put_nowait((future, function))
+        self._enqueue(future, function)
 
         return await future
 
@@ -164,7 +290,7 @@ class Connection:
         if self._connection is None:
             try:
                 future = asyncio.get_event_loop().create_future()
-                self._tx.put_nowait((future, self._connector))
+                self._enqueue(future, self._connector, connecting=True)
                 self._connection = await future
             except BaseException:
                 self.stop()
@@ -198,6 +324,27 @@ class Connection:
 
     async def close(self) -> None:
         """Complete queued queries/cursors and close the connection."""
+
+        with self._lifecycle_lock:
+            draining = self._draining
+            stopping = self._stop_scheduled
+
+        if draining:
+            # Requests are already refused. Shutdown owns closing the sqlite
+            # object and stopping the worker; share its handoff.
+            with self._lifecycle_lock:
+                future = self._stop_handoff
+            if future:
+                await future
+            return
+
+        if stopping:
+            # Shutdown began without draining (for example via ``stop()`` or
+            # a concurrent close). Close through the same serialized marker.
+            future = self._begin_stop()
+            if future:
+                await future
+            return
 
         if self._connection is None:
             return

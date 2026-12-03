@@ -12,6 +12,9 @@ Connection
 .. autoclass:: Connection
     :special-members: __aenter__, __aexit__, __await__
 
+.. autoexception:: ConnectionClosedError
+    :members:
+
 Cursors
 -------
 

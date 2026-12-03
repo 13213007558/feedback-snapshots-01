@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 from sqlite3 import OperationalError
 from tempfile import TemporaryDirectory
-from threading import Thread
+from threading import Event, Thread
 from unittest import IsolatedAsyncioTestCase, SkipTest
 from unittest.mock import patch
 
@@ -522,6 +522,166 @@ class SmokeTest(IsolatedAsyncioTestCase):
     async def test_stop_without_close(self):
         db = await aiosqlite.connect(":memory:")
         await db.stop()
+
+    async def _drain_fixture(self, db, entered, release, order):
+        """Install a blocking function and return the first query task."""
+
+        def blocker():
+            order.append("blocker-enter")
+            entered.set()
+            release.wait(5)
+            order.append("blocker-exit")
+            return "ok"
+
+        await db.create_function("blocker", 0, blocker)
+
+        async def first():
+            # execute_fetchall is one queue request, so once accepted it runs
+            # to completion even if draining starts while it is blocked.
+            rows = await db.execute_fetchall("select blocker()")
+            order.append("first-done")
+            return rows[0]
+
+        return asyncio.ensure_future(first())
+
+    async def test_drain_completes_accepted_calls_and_rejects_later(self):
+        db = await aiosqlite.connect(":memory:")
+        self.addAsyncCleanup(db.drain)
+        entered, release, order = Event(), Event(), []
+        first = await self._drain_fixture(db, entered, release, order)
+
+        self.assertTrue(await asyncio.to_thread(entered.wait, 5))
+
+        async def second():
+            rows = await db.execute_fetchall("select 2")
+            order.append("second-done")
+            return rows[0]
+
+        second_task = asyncio.ensure_future(second())
+        await asyncio.sleep(0.05)
+        self.assertFalse(first.done(), "first should still be blocked")
+
+        drain = asyncio.ensure_future(db.drain())
+        await self._wait_until(lambda: db._stop_scheduled)
+        self.assertTrue(db._thread.is_alive())
+
+        with self.assertRaises(aiosqlite.ConnectionClosedError) as caught:
+            await db.execute("select 3")
+        self.assertIn("draining", str(caught.exception))
+
+        release.set()
+        self.assertEqual(await first, ("ok",))
+        self.assertEqual(await second_task, (2,))
+        await drain
+
+        self.assertEqual(
+            order, ["blocker-enter", "blocker-exit", "first-done", "second-done"]
+        )
+        self.assertFalse(db._thread.is_alive())
+        self.assertTrue(db._tx.empty())
+
+        # A separate connection is unaffected.
+        async with aiosqlite.connect(":memory:") as other:
+            cursor = await other.execute("select 42")
+            self.assertEqual(await cursor.fetchone(), (42,))
+
+    async def test_drain_error_is_recognizable(self):
+        db = await aiosqlite.connect(":memory:")
+        self.addAsyncCleanup(db.drain)
+        entered, release, order = Event(), Event(), []
+        first = await self._drain_fixture(db, entered, release, order)
+        self.assertTrue(await asyncio.to_thread(entered.wait, 5))
+
+        drain = asyncio.ensure_future(db.drain())
+        await self._wait_until(lambda: db._stop_scheduled)
+
+        with self.assertRaises(aiosqlite.ConnectionClosedError) as caught:
+            await db.execute("select 1")
+        self.assertIsInstance(caught.exception, ValueError)
+        self.assertIsInstance(caught.exception, sqlite3.ProgrammingError)
+
+        release.set()
+        await first
+        await drain
+
+    async def test_drain_rejects_queued_requests_behind_marker(self):
+        """Requests submitted after drain but before the marker runs die fast."""
+        db = await aiosqlite.connect(":memory:")
+        self.addAsyncCleanup(db.drain)
+        entered, release, order = Event(), Event(), []
+        first = await self._drain_fixture(db, entered, release, order)
+        self.assertTrue(await asyncio.to_thread(entered.wait, 5))
+
+        drain = asyncio.ensure_future(db.drain())
+        await self._wait_until(lambda: db._stop_scheduled)
+
+        with self.assertRaises(aiosqlite.ConnectionClosedError):
+            await db.execute("select 4")
+
+        release.set()
+        await first
+        await drain
+        self.assertFalse(db._thread.is_alive())
+
+    async def test_drain_without_wait_returns_promptly(self):
+        db = await aiosqlite.connect(":memory:")
+        self.addAsyncCleanup(db.drain)
+        entered, release, order = Event(), Event(), []
+        first = await self._drain_fixture(db, entered, release, order)
+        self.assertTrue(await asyncio.to_thread(entered.wait, 5))
+
+        await db.drain(wait=False)
+        self.assertTrue(db._thread.is_alive(), "worker should still be blocked")
+
+        release.set()
+        await first
+        await db.close()
+        self.assertFalse(db._thread.is_alive())
+
+    async def test_drain_cancel_only_cancels_wait(self):
+        db = await aiosqlite.connect(":memory:")
+        self.addAsyncCleanup(db.drain)
+        entered, release, order = Event(), Event(), []
+        first = await self._drain_fixture(db, entered, release, order)
+        self.assertTrue(await asyncio.to_thread(entered.wait, 5))
+
+        drain = asyncio.ensure_future(db.drain())
+        await asyncio.sleep(0.05)
+        drain.cancel()
+        with self.assertRaises(asyncio.CancelledError):
+            await drain
+
+        release.set()
+        await first
+        await db.close()
+        self.assertFalse(db._thread.is_alive())
+
+    async def test_drain_idempotent_and_close_after_drain(self):
+        db = await aiosqlite.connect(":memory:")
+        await db.execute("select 1")
+        await db.drain()
+        await db.drain()
+        await db.close()
+        await db.close()
+        self.assertFalse(db._thread.is_alive())
+
+    async def test_plain_close_keeps_contract(self):
+        """close() without draining runs accepted work, including new calls."""
+        db = await aiosqlite.connect(":memory:")
+        await db.execute("create table t (i integer)")
+        await db.executemany("insert into t (i) values (?)", [(1,), (2,)])
+        await db.commit()
+        cursor = await db.execute("select count(*) from t")
+        self.assertEqual(await cursor.fetchone(), (2,))
+        await db.close()
+        self.assertFalse(db._thread.is_alive())
+
+    async def _wait_until(self, predicate, timeout: float = 5.0):
+        deadline = asyncio.get_event_loop().time() + timeout
+        while not predicate():
+            if asyncio.get_event_loop().time() > deadline:
+                self.fail("condition was not reached in time")
+            await asyncio.sleep(0)
 
     def test_stop_after_event_loop_closed(self):
         db = None
