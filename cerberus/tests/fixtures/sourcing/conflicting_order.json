@@ -1,0 +1,13 @@
+{
+  "source": "partner",
+  "order_id": "ORD-1002",
+  "customer": {
+    "name": "Grace Hopper",
+    "client_email": "grace@example.com",
+    "buyer_email": "grace.alias@example.com",
+    "address": {
+      "street": "1 Navy Way",
+      "routing_hint": "dock 9"
+    }
+  }
+}

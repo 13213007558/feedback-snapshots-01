@@ -12,6 +12,7 @@ from __future__ import absolute_import
 
 from cerberus.platform import importlib_metadata
 from cerberus.schema import rules_set_registry, schema_registry, SchemaError
+from cerberus.sourcing import SourcePolicy, SourcingErrorHandler, SourcingValidator
 from cerberus.utils import TypeDefinition
 from cerberus.validator import DocumentError, Validator
 
@@ -23,6 +24,9 @@ except importlib_metadata.PackageNotFoundError:
 __all__ = [
     DocumentError.__name__,
     SchemaError.__name__,
+    SourcePolicy.__name__,
+    SourcingErrorHandler.__name__,
+    SourcingValidator.__name__,
     TypeDefinition.__name__,
     Validator.__name__,
     "schema_registry",

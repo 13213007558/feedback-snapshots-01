@@ -1,0 +1,14 @@
+{
+  "source": "internal-tool",
+  "order_id": "ORD-1001",
+  "customer": {
+    "name": "Ada Lovelace",
+    "email": "ada@example.com",
+    "internal_note": "reviewed by ops",
+    "address": {
+      "street": "221B Baker Street",
+      "routing_hint": "leave at reception"
+    }
+  },
+  "ingestion_batch": "batch-2026-12-03"
+}
