@@ -787,7 +787,7 @@ or otherwise blocks the progress of other tasks. This includes
 CPU-intensive calculations and blocking operations carried out by
 foreign libraries.  Use the following functions to do that:
 
-.. asyncfunction:: run_in_process(callable, *args)
+.. asyncfunction:: run_in_process(callable, *args, result_scope=None)
 
    Run ``callable(*args)`` in a separate process and returns the
    result.  If cancelled, the underlying worker process is immediately
@@ -795,6 +795,52 @@ foreign libraries.  Use the following functions to do that:
    an entirely independent Python interpreter and there is no shared
    global state. The separate process is launched using the "spawn"
    method of the ``multiprocessing`` module.
+
+   Each submitted request is tagged with an invocation identity and
+   every reply frame carries it.  Replies are matched to the
+   invocation that submitted the work, not to whichever job happens
+   to be reading the channel when they arrive.  A reply that arrives
+   after its invocation has been abandoned is never handed to a later
+   job.
+
+   The optional *result_scope* selects how late results of an
+   abandoned invocation are received and who is responsible for them.
+   It is a :class:`curio.ProcessResultScope`.  When supplied, a
+   cancellation leaves the worker process alive so the late reply can
+   still be collected; the worker remains usable for the next job.
+
+   .. class:: ProcessResultScope(cleanup=None, *, terminate_on_cancel=False, on_cleanup_error=None)
+
+      *cleanup* is an optional callable that receives a
+      :class:`curio.LateResult` for any result or error frame that
+      arrives after its request was abandoned.  The callback is the
+      place to release any temporary object produced solely for that
+      request; it runs in an independent task so the caller's
+      cancellation cannot interrupt the release.  It may be a plain
+      function or a coroutine function.  If it raises,
+      *on_cleanup_error* (if given) is called with
+      ``(late_result, exception)``; otherwise the failure is logged.
+      If no *cleanup* is given, the late reply is explicitly discarded.
+
+      *terminate_on_cancel* restores the historical behavior of
+      terminating the worker process as soon as the invoking task is
+      cancelled.
+
+   A :class:`curio.LateResult` exposes ``request_id``, ``value`` for a
+   successful result, ``error`` for a remote exception, and
+   ``diagnostics`` for any internal frames that preceded the reply.
+   Late results are reported only to the cleanup owner selected by
+   the scope that requested them.  They are never returned as a call
+   result.
+
+   .. note::
+
+      If a reply whose identity matches nothing at all reaches the
+      worker, it is treated as a protocol error and fails the pending
+      calls with :class:`curio.ProcessWorkerError`; it is never
+      guessed into a live call.  Internal diagnostic frames arriving
+      for an abandoned invocation are withheld from later jobs as
+      well.
 
 .. asyncfunction:: run_in_thread(callable, *args)
 

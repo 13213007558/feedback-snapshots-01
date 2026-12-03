@@ -3,7 +3,7 @@
 # Functions for performing work outside of curio.  This includes
 # running functions in threads and processes.
 
-__all__ = ['run_in_thread', 'run_in_process']
+__all__ = ['run_in_thread', 'run_in_process', 'ProcessResultScope', 'LateResult']
 
 # -- Standard Library
 
@@ -12,13 +12,19 @@ import multiprocessing
 import threading
 import traceback
 import signal
+import logging
+from concurrent.futures import Future
 
 # -- Curio
 
-from .errors import CancelledError
+from .errors import (CancelledError, ProcessWorkerError,
+                     ResultCleanupError)
 from .traps import _future_wait, _get_kernel
 from . import sync
+from . import task
 from .channel import Connection
+
+log = logging.getLogger(__name__)
 
 # Code to embed a traceback in a remote exception.  This is borrowed
 # straight from multiprocessing.pool.  Copied here to avoid possible
@@ -80,11 +86,67 @@ async def run_in_thread(callable, *args, call_on_cancel=None):
 
 MAX_WORKER_PROCESSES = multiprocessing.cpu_count()
 
-async def run_in_process(callable, *args):
+class LateResult(object):
+    '''
+    Description of a process result that arrived after the invocation
+    which submitted the work had already been abandoned.  Instances are
+    handed to the cleanup callback of a ProcessResultScope.  The
+    request_id identifies the abandoned invocation, value is the late
+    result payload (for result frames), error is the remote exception
+    (for error frames), and diagnostics holds any internal frames that
+    arrived ahead of the result.  Late results are never returned to a
+    later job invocation.
+    '''
+    __slots__ = ('request_id', 'value', 'error', 'diagnostics')
+
+    def __init__(self, request_id, value=None, error=None, diagnostics=()):
+        self.request_id = request_id
+        self.value = value
+        self.error = error
+        self.diagnostics = tuple(diagnostics)
+
+    def __repr__(self):
+        return (f'<LateResult request_id={self.request_id!r} '
+                f'value={self.value!r} error={self.error!r} '
+                f'diagnostics={self.diagnostics!r}>')
+
+
+class ProcessResultScope(object):
+    '''
+    Selection of how results produced by a process worker are received
+    and who is responsible for disposing of results that arrive after
+    the submitting invocation has been abandoned.
+
+    cleanup is an optional callable (plain or coroutine function) that
+    receives a LateResult for every result frame belonging to an
+    abandoned request.  This is the place to release a temporary object
+    named by the result.  Without a cleanup callback, late results are
+    discarded--they are never delivered to another job.
+
+    terminate_on_cancel restores the historical cancellation
+    behavior.  With the default False, the worker process is retained
+    so that a late result can still arrive and be cleaned up.  With
+    True, the process is killed as soon as the request is cancelled,
+    in which case no late result can occur.
+    '''
+    __slots__ = ('cleanup', 'terminate_on_cancel', 'on_cleanup_error')
+
+    def __init__(self, cleanup=None, *, terminate_on_cancel=False,
+                 on_cleanup_error=None):
+        if cleanup is not None and not callable(cleanup):
+            raise TypeError('cleanup must be callable or None')
+        if on_cleanup_error is not None and not callable(on_cleanup_error):
+            raise TypeError('on_cleanup_error must be callable or None')
+        self.cleanup = cleanup
+        self.terminate_on_cancel = terminate_on_cancel
+        self.on_cleanup_error = on_cleanup_error
+
+
+async def run_in_process(callable, *args, result_scope=None):
     '''
     Run callable(*args) in a separate process and return the
     result.  In the event of cancellation, the worker process is
-    immediately terminated.
+    immediately terminated by default.
 
     The worker process is created using multiprocessing.Process().
     Communication with the process uses multiprocessing.Pipe() and an
@@ -94,11 +156,19 @@ async def run_in_process(callable, *args):
     worker process.  This results in a SIGTERM signal being sent to
     the process.
 
-    The handle_cancellation flag, if True, indicates that you intend
-    to manage the worker cancellation yourself.  This an advanced
-    option.  Any resulting CancelledError has 'task' and 'worker'
-    attributes.  task is a background task that's supervising the
-    still executing work.  worker is the associated process.
+    result_scope optionally supplies a ProcessResultScope.  Every
+    request is tagged with an invocation identity and responses are
+    matched to that identity.  Supplying a scope opts into retaining
+    the worker after cancellation so that a late reply can arrive.
+    With a cleanup callback, the late reply is handed to that
+    callback; without one, it is explicitly discarded.  Either way it
+    is never handed to a later invocation, and the worker remains
+    usable for the next job.  Set terminate_on_cancel=True to keep the
+    historical kill-the-process behavior instead.  Frames belonging to
+    an abandoned invocation, including internal diagnostic frames, are
+    never handed to a later invocation.  A frame whose identity
+    matches nothing is treated as a protocol failure and is reported
+    as a ProcessWorkerError rather than guessed at.
 
     The worker process is a separate isolated Python interpreter.
     Nothing should be assumed about its global state including shared
@@ -111,7 +181,7 @@ async def run_in_process(callable, *args):
     worker = None
     try:
         worker = await kernel.process_pool.reserve()
-        return await worker.apply(callable, args)
+        return await worker.apply(callable, args, result_scope=result_scope)
     finally:
         if worker:
             await worker.release()
@@ -223,26 +293,78 @@ class ThreadWorker(object):
         try:
             await _future_wait(future, self.start_evt)
             return future.result()
-        except CancelledError as e:
+        except CancelledError:
             cancelled = True
             self.shutdown()
             raise
         finally:
             done_evt.set()
 
+
+def _is_awaitable(obj):
+    return getattr(obj, '__await__', None) is not None
+
+
+def _unpack_frame(ingress):
+    '''
+    Validate the shape of a frame received from a process worker.
+    Frames are (request_id, kind, payload) triples where kind is
+    'result', 'error', or 'diag'.
+    '''
+    if not isinstance(ingress, tuple) or len(ingress) != 3:
+        raise ProcessWorkerError(
+            f'Malformed process worker frame {ingress!r}')
+    frame_id, kind, payload = ingress
+    if kind not in ('result', 'error', 'diag'):
+        raise ProcessWorkerError(
+            f'Unknown process worker frame kind {kind!r}')
+    if not isinstance(frame_id, int) or frame_id <= 0:
+        raise ProcessWorkerError(
+            f'Invalid process worker request id {frame_id!r}')
+    return frame_id, kind, payload
+
+
+class _PendingInvocation(object):
+    '''
+    Per-request bookkeeping.  The receiver task fills in the reply
+    for the invocation that submitted the work.  If the caller has
+    already abandoned the request (cancellation), the receiver hands
+    the late reply to that invocation's cleanup owner.
+    '''
+    __slots__ = ('request_id', 'scope', 'future', 'abandoned',
+                 'reply_kind', 'reply_value', 'diagnostics')
+
+    def __init__(self, request_id, scope):
+        self.request_id = request_id
+        self.scope = scope
+        self.future = Future()
+        self.abandoned = False
+        self.reply_kind = None
+        self.reply_value = None
+        self.diagnostics = []
+
+
 class ProcessWorker(object):
     '''
     Managed process worker for running CPU-intensive tasks.  The main
     purpose of this class is to run workers with reliable
-    cancellation/timeout semantics. Specifically, if a worker is
-    cancelled, the underlying process is also killed.   This, as
-    opposed to having it linger on running until work is complete.
+    cancellation/timeout semantics.
+
+    Each submission is tagged with a per-worker request id and every
+    reply frame carries that id.  A dedicated receiver task owns the
+    communication channel and matches frames to the invocation that
+    submitted them.  A cancelled invocation stops waiting immediately;
+    a reply that arrives later is processed under its own identity and
+    is never handed to a subsequent job.
     '''
     def __init__(self, pool):
         self.process = None
         self.client_ch = None
         self.terminated = False
         self.pool = pool
+        self.nrequests = 0
+        self._pending = {}
+        self._receiver = None
 
     def _launch(self):
         context = multiprocessing.get_context('spawn')
@@ -252,13 +374,45 @@ class ProcessWorker(object):
         self.process.start()
         server_ch.close()
         self.client_ch = Connection.from_Connection(client_ch)
+        self._pending = {}
+        self._receiver = None
 
     def shutdown(self):
+        '''Synchronous shutdown: kill the process, drop channel state.
+
+        Used by WorkerPool.shutdown() at kernel shutdown, where no
+        receiver coroutine can be awaited.  Any still-waiting
+        invocations are failed rather than left hanging.
+        '''
         self.terminated = True
         if self.process:
             self.process.terminate()
             self.process = None
-            self.nrequests = 0
+        self._receiver = None
+        for slot in self._pending.values():
+            if not slot.future.done():
+                slot.future.set_exception(
+                    ProcessWorkerError('Process worker has been shut down'))
+        self._pending.clear()
+        self.nrequests = 0
+
+    async def _shutdown(self):
+        '''Shutdown from within a task: also stop the receiver task.'''
+        receiver, self._receiver = self._receiver, None
+        self.shutdown()
+        if receiver is not None:
+            try:
+                await receiver.cancel()
+            except Exception:
+                pass
+
+    def _retire(self):
+        '''Mark the worker unusable after an unrecoverable channel fault.'''
+        self.terminated = True
+        self._receiver = None
+        if self.process:
+            self.process.terminate()
+            self.process = None
 
     async def release(self):
         if self.pool:
@@ -268,33 +422,230 @@ class ProcessWorker(object):
         signal.signal(signal.SIGTERM, signal.SIG_DFL)
         signal.signal(signal.SIGINT, signal.SIG_IGN)
         while True:
-            func, args = ch.recv()
+            request_id, func, args = ch.recv()
             try:
                 result = func(*args)
-                ch.send((True, result))
+                ch.send((request_id, 'result', result))
             except Exception as e:
                 e = ExceptionWithTraceback(e, e.__traceback__)
-                ch.send((False, e))
+                ch.send((request_id, 'error', e))
             del func, args
 
-    async def apply(self, func, args=()):
+    def _new_request_id(self):
+        self.nrequests += 1
+        return self.nrequests
+
+    # -- Cleanup delivery
+
+    async def _cleanup(self, fn, late, scope, background=False):
+        if background:
+            # The submitting job is in its cancellation path.  Run
+            # cleanup in an independent daemon task so the pending
+            # cancellation cannot prevent the temporary object from
+            # being released.
+            try:
+                await task.spawn(self._invoke_cleanup, fn, late, scope,
+                                 daemon=True)
+                return
+            except Exception:
+                pass
+        await self._invoke_cleanup(fn, late, scope)
+
+    async def _invoke_cleanup(self, fn, late, scope):
+        try:
+            returned = fn(late)
+            if _is_awaitable(returned):
+                await returned
+        except Exception as cleanup_err:
+            handler = scope.on_cleanup_error if scope else None
+            if handler:
+                try:
+                    handler(late, cleanup_err)
+                except Exception:
+                    log.exception('Process result cleanup error handler failed')
+            else:
+                log.exception('Process result cleanup failed for request %r',
+                              late.request_id)
+
+    # -- Receiver task
+
+    def _abandon(self, request_id):
+        '''
+        Mark a request as no longer owned by a waiting caller.  The
+        slot stays pending so a late reply can still be matched.
+        '''
+        slot = self._pending.get(request_id)
+        if slot is not None:
+            slot.abandoned = True
+        return slot
+
+    def _completed_late(self, slot):
+        '''Build a LateResult for a reply already delivered to a slot.'''
+        diagnostics = tuple(slot.diagnostics)
+        if slot.reply_kind == 'error':
+            return LateResult(slot.request_id, error=slot.reply_value,
+                              diagnostics=diagnostics)
+        return LateResult(slot.request_id, value=slot.reply_value,
+                          diagnostics=diagnostics)
+
+    async def _handle_frame(self, frame_id, kind, payload):
+        slot = self._pending.get(frame_id)
+        if slot is None:
+            if kind == 'diag':
+                # An internal diagnostic with no matching invocation.
+                # Drop it; it is never delivered anywhere.
+                return
+            raise ProcessWorkerError(
+                f'Process worker reply for unknown request {frame_id!r}')
+
+        if kind == 'diag':
+            slot.diagnostics.append(payload)
+            return
+
+        diagnostics = tuple(slot.diagnostics)
+        if kind == 'result':
+            late = LateResult(frame_id, value=payload,
+                              diagnostics=diagnostics)
+        elif kind == 'error':
+            late = LateResult(frame_id, error=payload,
+                              diagnostics=diagnostics)
+        else:
+            raise ProcessWorkerError(
+                f'Unknown process worker frame kind {kind!r}')
+
+        if slot.abandoned:
+            self._pending.pop(frame_id, None)
+            fn = slot.scope.cleanup if slot.scope else None
+            if fn is None:
+                return
+            try:
+                await self._cleanup(fn=fn, late=late, scope=slot.scope)
+            except Exception as exc:
+                raise ResultCleanupError(
+                    f'Unable to start cleanup for request {frame_id!r}') \
+                    from exc
+        else:
+            self._pending.pop(frame_id, None)
+            if kind == 'result':
+                slot.reply_kind = 'result'
+                slot.reply_value = payload
+                slot.future.set_result(payload)
+            else:
+                slot.reply_kind = 'error'
+                slot.reply_value = payload
+                slot.future.set_exception(payload)
+
+    async def _receiver_loop(self):
+        while True:
+            try:
+                ingress = await self.client_ch.recv()
+                frame_id, kind, payload = _unpack_frame(ingress)
+                await self._handle_frame(frame_id, kind, payload)
+            except (ProcessWorkerError, ResultCleanupError) as exc:
+                # A protocol violation is not deliverable to any
+                # particular job.  Fail everything still waiting and
+                # retire the worker: its channel can no longer be
+                # trusted to belong to any invocation.
+                self._retire()
+                for slot in list(self._pending.values()):
+                    if not slot.future.done():
+                        slot.future.set_exception(exc)
+                self._pending.clear()
+                return
+            except (EOFError, OSError) as exc:
+                # Channel went away underneath us.  Fail anything
+                # still waiting with a clear error.
+                self._retire()
+                failure = ProcessWorkerError(
+                    f'Process worker channel failed: {exc}')
+                for slot in list(self._pending.values()):
+                    if not slot.future.done():
+                        slot.future.set_exception(failure)
+                self._pending.clear()
+                return
+            except CancelledError:
+                raise
+            except Exception as exc:
+                self._receiver = None
+                failure = ProcessWorkerError(
+                    f'Process worker receive failed: {exc!r}')
+                for slot in list(self._pending.values()):
+                    if not slot.future.done():
+                        slot.future.set_exception(failure)
+                self._pending.clear()
+                return
+
+    # -- Application-facing call
+
+    async def apply(self, func, args=(), result_scope=None):
+        if result_scope is not None and not isinstance(result_scope,
+                                                       ProcessResultScope):
+            raise TypeError('result_scope must be a ProcessResultScope')
         if self.process is None or not self.process.is_alive():
             self._launch()
 
-        msg = (func, args)
+        requested_scope = result_scope is not None
+        scope = result_scope if requested_scope else ProcessResultScope()
+        request_id = self._new_request_id()
+        slot = _PendingInvocation(request_id, scope)
+        self._pending[request_id] = slot
+
+        receiver = self._receiver
+        if receiver is None or receiver.terminated:
+            self._receiver = await task.spawn(self._receiver_loop)
+
+        msg = (request_id, func, args)
         try:
             await self.client_ch.send(msg)
-            success, result = await self.client_ch.recv()
-            if success:
-                return result
-            else:
-                raise result
         except CancelledError:
-            self.shutdown()
+            self._pending.pop(request_id, None)
+            await self._shutdown()
             raise
 
-# Windows-compatible process worker.  It differs from ProcessWorker in
-# that client communication is handled synchronously by a thread.
+        keep = False
+        try:
+            fut = slot.future
+            await _future_wait(fut)
+            if fut.cancelled():
+                # Curio cancels the Future it waits on when the
+                # waiting task is cancelled.  That must not be
+                # mistaken for a completed reply.
+                raise CancelledError()
+            return fut.result()
+        except CancelledError:
+            if slot.reply_kind is not None:
+                # The reply had already been delivered when the
+                # cancellation landed.  Dispose of it as a late
+                # result if a cleanup owner was requested; the worker
+                # itself stays usable.
+                self._pending.pop(request_id, None)
+                if scope.cleanup is not None:
+                    late = self._completed_late(slot)
+                    await self._cleanup(fn=scope.cleanup, late=late,
+                                        scope=scope, background=True)
+            elif requested_scope and not scope.terminate_on_cancel:
+                # Retain the worker and let the receiver route any
+                # late reply to the cleanup owner.  With no cleanup
+                # callback the late reply is explicitly discarded.
+                # Either way a later job must not consume it.
+                self._abandon(request_id)
+                keep = True
+            else:
+                # Legacy behavior (no scope given, or an explicit
+                # request to terminate): kill the process so no
+                # stale reply can exist.
+                self._pending.pop(request_id, None)
+                await self._shutdown()
+            raise
+        finally:
+            if not keep:
+                self._pending.pop(request_id, None)
+
+
+# Windows-compatible process worker.  The underlying multiprocessing
+# connection is a synchronous object, so reads are performed in a
+# thread.  Framing and invocation ownership are otherwise identical to
+# ProcessWorker.
 class WinProcessWorker(ProcessWorker):
     def _launch(self):
         context = multiprocessing.get_context('spawn')
@@ -304,25 +655,31 @@ class WinProcessWorker(ProcessWorker):
         self.process.start()
         server_ch.close()
         self.client_ch = client_ch
+        self._pending = {}
+        self._receiver = None
 
-    def _client_communicate(self, msg):
-        self.client_ch.send(msg)
-        return self.client_ch.recv()
+    async def _receiver_loop(self):
+        while True:
+            try:
+                ingress = await run_in_thread(self.client_ch.recv)
+                frame_id, kind, payload = _unpack_frame(ingress)
+                await self._handle_frame(frame_id, kind, payload)
+            except (ProcessWorkerError, ResultCleanupError) as exc:
+                self._retire()
+                for slot in list(self._pending.values()):
+                    if not slot.future.done():
+                        slot.future.set_exception(exc)
+                self._pending.clear()
+                return
+            except (EOFError, OSError):
+                self._retire()
+                for slot in list(self._pending.values()):
+                    if not slot.future.done():
+                        slot.future.set_exception(
+                            ProcessWorkerError('Process worker channel closed'))
+                self._pending.clear()
+                return
 
-    async def apply(self, func, args=()):
-        if self.process is None or not self.process.is_alive():
-            self._launch()
-
-        msg = (func, args)
-        try:
-            success, result = await run_in_thread(self._client_communicate, msg)
-            if success:
-                return result
-            else:
-                raise result
-        except CancelledError:
-            self.shutdown()
-            raise
 
 if sys.platform.startswith('win'):
     ProcessWorker = WinProcessWorker
@@ -375,4 +732,3 @@ class WorkerPool(object):
         if not worker.terminated:
             self.workers.append(worker)
         await self.nworkers.release()
-

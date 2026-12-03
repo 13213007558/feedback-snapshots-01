@@ -10,6 +10,20 @@ may have moved code there.  Many features of Curio were simply
 higher-level modules implemented on top of an existing core and can be
 added back to your code without much effort. -- Dave
 
+12/03/2026 run_in_process() now tags every request with an invocation
+           identity and matches replies to the call that submitted
+           them.  An optional ProcessResultScope selects how late
+           results from a cancelled invocation are received and who
+           cleans them up.  When a scope is supplied (and
+           terminate_on_cancel is not set), the worker process is
+           retained after cancellation so a late reply can still be
+           collected; it is delivered only to the scope's cleanup
+           callback (or explicitly discarded) and never handed to the
+           next job.  Internal diagnostic frames belonging to an
+           abandoned invocation are likewise withheld from later jobs.
+           Without a scope, cancellation keeps the previous behavior
+           of terminating the worker process.
+
 04/11/2024 Removed undocumented ProcessPool and ThreadPool names.
 
 04/11/2024 Removed block_in_thread().  This functionality can be

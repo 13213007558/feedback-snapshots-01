@@ -8,6 +8,7 @@ __all__ = [
     'ReadResourceBusy', 'WriteResourceBusy',
     'TimeoutCancellationError', 'UncaughtTimeoutError',
     'TaskCancelled', 'AsyncOnlyError',
+    'ProcessWorkerError', 'ResultCleanupError',
 ]
 
 
@@ -88,3 +89,14 @@ class WriteResourceBusy(ResourceBusy):
     pass
 
 
+class ProcessWorkerError(CurioError):
+    '''
+    Base class for failures reported by a process worker.
+    '''
+
+
+class ResultCleanupError(ProcessWorkerError):
+    '''
+    Raised when a late result could not be handed to its cleanup
+    owner.
+    '''
