@@ -594,33 +594,71 @@ Queues
 
 To communicate between tasks, use a :class:`Queue`.  
 
-.. class:: Queue(maxsize=0)
+.. class:: Queue(maxsize=0, *, groups=None)
 
    Creates a queue with a maximum number of elements in *maxsize*.  If not
    specified, the queue can hold an unlimited number of items.
 
+   The optional *groups* argument enables optional capacity grouping.  It
+   is a mapping of group name to the number of buffer slots reserved for
+   that group, for example ``Queue(groups={'urgent': 2, 'normal': 1})``.
+   Each group has its own capacity and its own FIFO of blocked producers;
+   an urgent group reaching its capacity does not block producers of
+   other groups that still have free slots.  Producers select a group
+   with ``await q.put(item, group='urgent')``.  Consumers keep using the
+   ordinary ``await q.get()`` and receive items from the shared queue in
+   enqueue order, regardless of group.  When *groups* is omitted the
+   queue is the original single-group queue and all previous behaviour
+   is unchanged.  The :class:`GroupedQueue` subclass is a convenience
+   constructor for the grouped case: ``GroupedQueue({'urgent': 2})``.
+
+   Capacity is released in two separate stages.  Removing an item with
+   ``get()`` frees one slot in the item's group immediately, so that
+   group can accept a new producer before the consumer has finished
+   processing.  Calling ``task_done()`` settles the unfinished-work
+   ledger and is what allows ``join()`` to return once every item has
+   been acknowledged.  A producer task that ends or is cancelled after
+   its item was enqueued does not release either accounting: the item
+   belongs to the queue and its consumer until ``task_done()``.
+
 An instance ``q`` of :class:`Queue` supports the following methods:
 
-.. list-table:: 
+.. list-table::
    :widths: 40 60
    :header-rows: 0
 
    * - ``q.empty()``
      - Return ``True`` if the queue is empty.
    * - ``q.full()``
-     - Return ``True`` if the queue is full.
-   * - ``q.size()``
-     - Return number of items currently in the queue.
+     - Return ``True`` if the queue is at the optional overall *maxsize*.
+   * - ``q.qsize(group=None)``
+     - Return the number of items currently in the queue.  With a group
+       name, return the number of buffered items belonging to that group.
+   * - ``q.group_qsize(group)`` / ``q.group_full(group)``
+     - Inspect a capacity group's buffered count and whether it has
+       reached its reserved capacity.
+   * - ``q.group_unfinished(group)``
+     - Return the number of items of a group not yet acknowledged with
+       ``task_done()``.
    * - ``await q.get()``
-     - Return an item from the queue. Block if no items are available.
-   * - ``await q.put(item)``
-     - Put an item on the queue. Blocks if the queue is at capacity.
-   * - ``await q.join()``
-     - Wait for all elements to be processed.  Consumers must call 
+     - Return an item from the shared queue. Block if no items are
+       available.  The returned item is the original enqueued object;
+       group tags are internal.
+   * - ``await q.put(item, group=None)``
+     - Put an item on the queue. Blocks if the queue is at capacity, or
+       if the named group has reached its reserved capacity when groups
+       are configured.  The *group* argument is required for a grouped
+       queue and must name one of the configured groups.
+   * - ``await q.join(group=None)``
+     - Wait for all elements to be processed.  Consumers must call
        ``q.task_done()`` to indicate the completion of each element.
-   * - ``await q.task_done()``
-     - Indicate that the processing has finished for an item.  If all
-       items have been processed and there are tasks waiting on 
+       With a group name, wait only for that group's acknowledgements.
+   * - ``await q.task_done(group=None)``
+     - Indicate that the processing has finished for an item.  Without
+       an explicit group, the acknowledgement is matched to the group
+       of the item handed out by the most recent ``get()`` (ordered
+       consumers); pass *group* explicitly for out-of-order consumers.
+       If all items have been processed and there are tasks waiting on
        ``q.join()``, they will be awakened.
 
 Here is an example of using queues in a producer-consumer problem::
@@ -659,6 +697,14 @@ The following variants of the basic :class:`Queue` class are also provided:
 .. class:: LifoQueue(maxsize=0)
 
    A queue with "Last In First Out" retrieval policy. In other words, a stack.
+
+.. class:: GroupedQueue(groups=None, *, maxsize=0)
+
+   A :class:`Queue` subclass configured with per-group reserved capacities.
+   *groups* is a mapping of group name to capacity, for example
+   ``GroupedQueue({'urgent': 2, 'normal': 1})``.  Items are enqueued with
+   ``await q.put(item, group=name)`` and consumed through the unchanged
+   ``await q.get()`` / ``task_done()`` / ``join()`` API.
 
 
 Universal Synchronizaton

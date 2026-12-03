@@ -19,21 +19,103 @@ from .errors import CurioError, CancelledError
 from .meta import awaitable, asyncioable
 from . import workers
 
-__all__ = ['Queue', 'PriorityQueue', 'LifoQueue', 'UniversalQueue']
+__all__ = ['Queue', 'PriorityQueue', 'LifoQueue', 'UniversalQueue', 'GroupedQueue']
+
+
+class _GroupTag:
+    '''
+    Internal wrapper that records the capacity group an item was
+    admitted into.  Tags live inside the normal queue structure so
+    that all queue policies (FIFO, priority, LIFO) keep working;
+    QueueBase.get() unwraps the tag and hands the original item to
+    the consumer.
+    '''
+
+    __slots__ = ('group', 'item', 'order')
+
+    def __init__(self, group, item, order):
+        self.group = group
+        self.item = item
+        self.order = order
+
+    def __repr__(self):
+        return '<_GroupTag group=%r item=%r>' % (self.group, self.item)
+
+    def __lt__(self, other):
+        # Keep PriorityQueue usable when capacity groups are enabled.
+        if isinstance(other, _GroupTag):
+            comparison = self.item < other.item
+            if comparison is NotImplemented:
+                return self.order < other.order
+            return comparison
+        return NotImplemented
+
 
 class QueueBase:
     '''
     Base class for queues used to communicate between Curio tasks.
     Not safe for use with external threads or processes.
+
+    Capacity groups
+    ---------------
+    The optional ``groups`` argument is a mapping of group name to the
+    number of buffer slots reserved for that group (for example
+    ``Queue(groups={'urgent': 2, 'normal': 1})``).  Each group keeps
+    its own capacity and its own FIFO of blocked producers.  Producers
+    name their group with ``await q.put(item, group=name)``; consumers
+    keep using the unchanged ``await q.get()`` and receive items from
+    the shared queue in their actual enqueue order.
+
+    The three stages of work are accounted separately:
+
+    * ``put()`` admits an item into the buffer and increments the
+      group's buffered count and the unfinished-work ledger.  A
+      producer blocks only while its own group is at capacity.
+    * ``get()`` removes the item from the shared buffer.  The group's
+      reserved capacity becomes writable again at this point, before
+      the consumer has acknowledged completion.
+    * ``task_done()`` settles the unfinished-work ledger (and releases
+      ``join()``) once the consumer has finished processing the item.
+
+    When ``groups`` is omitted the queue is the original single-group
+    queue and all of the historical behaviour is preserved.
     '''
 
-    def __init__(self, maxsize=0):
+    def __init__(self, maxsize=0, *, groups=None):
         self.maxsize = maxsize
         self._get_waiting = SchedFIFO()
         self._put_waiting = SchedFIFO()
         self._join_waiting = SchedBarrier()
         self._task_count = 0
         self._queue = self._init_internal_queue()
+
+        if groups is None:
+            self._group_caps = None
+            return
+
+        caps = dict(groups)
+        if not caps:
+            raise ValueError('groups must define at least one capacity group')
+        for name, capacity in caps.items():
+            if isinstance(capacity, bool) or not isinstance(capacity, int) or capacity <= 0:
+                raise ValueError(
+                    'capacity for group %r must be a positive integer' % (name,))
+
+        self._group_caps = caps
+        # Items of each group currently held in the internal buffer
+        # (admitted by put(), not yet removed by get()).
+        self._group_buffered = {name: 0 for name in caps}
+        # Put counts of each group not yet matched by task_done().
+        self._group_unfinished = {name: 0 for name in caps}
+        # Blocked producers for each group's reserved capacity.
+        self._group_put_waiting = {name: SchedFIFO() for name in caps}
+        # Barriers used by group-scoped join(group=...).
+        self._group_join_waiting = {name: SchedBarrier() for name in caps}
+        # Groups of items handed out by get(), in handoff order.  This
+        # attributes a no-argument task_done() to the group of the item
+        # currently being acknowledged by an ordered consumer.
+        self._checked_out_groups = deque()
+        self._group_order = 0
 
     def __repr__(self):
         res = super().__repr__()
@@ -45,7 +127,43 @@ class QueueBase:
     def full(self):
         return self.maxsize and len(self._queue) == self.maxsize
 
+    def _check_group(self, group):
+        if self._group_caps is None:
+            raise ValueError('queue was not created with capacity groups')
+        if group not in self._group_caps:
+            raise ValueError((
+                'unknown capacity group %r; configured groups: %s'
+                % (group, ', '.join(repr(name) for name in self._group_caps))))
+
+    def group_qsize(self, group):
+        '''Return the number of buffered items belonging to ``group``.'''
+        self._check_group(group)
+        return self._group_buffered[group]
+
+    def group_unfinished(self, group):
+        '''Return the number of ``group`` items not yet acknowledged.'''
+        self._check_group(group)
+        return self._group_unfinished[group]
+
+    def group_full(self, group):
+        '''Return whether ``group`` has reached its reserved capacity.'''
+        self._check_group(group)
+        return self._group_buffered[group] >= self._group_caps[group]
+
+    def qsize(self, group=None):
+        if group is None:
+            return len(self._queue)
+        return self.group_qsize(group)
+
+    def _global_full(self):
+        return bool(self.maxsize) and len(self._queue) >= self.maxsize
+
     async def get(self):
+        if self._group_caps is None:
+            return await self._get_plain()
+        return await self._get_grouped()
+
+    async def _get_plain(self):
         must_wait = bool(self._get_waiting)
         while must_wait or self.empty():
             must_wait = False
@@ -57,11 +175,79 @@ class QueueBase:
             await self._put_waiting.wake()
         return result
 
-    async def join(self):
-        if self._task_count > 0:
-            await self._join_waiting.suspend('QUEUE_JOIN')
+    async def _get_grouped(self):
+        must_wait = bool(self._get_waiting)
+        while must_wait or self.empty():
+            must_wait = False
+            await self._get_waiting.suspend('QUEUE_GET')
 
-    async def put(self, item):
+        tag = self._get_item()
+        group = tag.group
+        result = tag.item
+
+        # Dequeue releases the group's buffer slot immediately; the
+        # consumer may still be processing the item when this happens.
+        self._group_buffered[group] -= 1
+        self._checked_out_groups.append(group)
+
+        if not self.maxsize:
+            # Precise affinity: only producers waiting for this group's
+            # reserved capacity can now make progress.
+            group_waiters = self._group_put_waiting[group]
+            if group_waiters:
+                await group_waiters.wake()
+        else:
+            # An additional overall maxsize may also bind producers of
+            # other groups.  Nudge every group's waiters so each retries
+            # against the queue's current ownership; the while-loop
+            # recheck and synchronous admission keep capacity exact.
+            for waiters in self._group_put_waiting.values():
+                if waiters:
+                    await waiters.wake()
+
+        return result
+
+    async def join(self, group=None):
+        if self._group_caps is None or group is None:
+            if self._task_count > 0:
+                await self._join_waiting.suspend('QUEUE_JOIN')
+            return
+
+        self._check_group(group)
+        if self._group_unfinished[group] > 0:
+            await self._group_join_waiting[group].suspend('QUEUE_JOIN')
+
+    async def put(self, item, group=None):
+        if self._group_caps is None:
+            if group is not None:
+                raise TypeError(
+                    'this queue has no capacity groups; create it with '
+                    'Queue(groups={...}) to put into a named group')
+            await self._put_plain(item)
+            return
+
+        if group is None:
+            raise ValueError(
+                'a group name is required for a queue created with groups')
+        self._check_group(group)
+
+        waiters = self._group_put_waiting[group]
+        capacity = self._group_caps[group]
+        while self._group_buffered[group] >= capacity or self._global_full():
+            # Retry against the queue's current per-group ownership on
+            # every wake; cancellation of an earlier waiter only leaves
+            # a stale entry that the FIFO wake discards.
+            await waiters.suspend('QUEUE_PUT')
+
+        self._group_order += 1
+        self._put_item(_GroupTag(group, item, self._group_order))
+        self._group_buffered[group] += 1
+        self._group_unfinished[group] += 1
+        self._task_count += 1
+        if self._get_waiting:
+            await self._get_waiting.wake()
+
+    async def _put_plain(self, item):
         while self.full():
             await self._put_waiting.suspend('QUEUE_PUT')
         self._put_item(item)
@@ -69,11 +255,24 @@ class QueueBase:
         if self._get_waiting:
             await self._get_waiting.wake()
 
-    def qsize(self):
-        return len(self._queue)
-
-    async def task_done(self):
+    async def task_done(self, group=None):
         self._task_count -= 1
+
+        if self._group_caps is not None:
+            if group is None:
+                # Match the acknowledgement to the group of the item most
+                # recently handed out by get() (FIFO checkout order).
+                if self._checked_out_groups:
+                    group = self._checked_out_groups.popleft()
+            else:
+                self._check_group(group)
+
+            if group is not None:
+                self._group_unfinished[group] -= 1
+                group_joiners = self._group_join_waiting[group]
+                if self._group_unfinished[group] == 0 and group_joiners:
+                    await group_joiners.wake()
+
         if self._task_count == 0 and self._join_waiting:
             await self._join_waiting.wake()
 
@@ -353,8 +552,33 @@ class Queue(QueueBase, FIFOImpl):
     A First-In First-Out queue for communicating between Curio tasks.
     not safe for communicating between Curio and external
     threads, processes, etc.
+
+    Pass ``groups`` as a mapping of group name to reserved capacity to
+    enable optional capacity grouping, e.g.::
+
+        q = Queue(groups={'urgent': 2, 'normal': 1})
+        await q.put('job', group='urgent')
+        item = await q.get()
+
+    Consumers use the ordinary ``get()`` and receive items from the
+    shared FIFO regardless of group.
     '''
     pass
+
+
+class GroupedQueue(Queue):
+    '''
+    A FIFO :class:`Queue` with per-group reserved capacities.
+
+    ``groups`` maps each group name to the number of buffer slots
+    reserved for producers of that group.  Producers select a group
+    with ``await q.put(item, group=name)``; the existing consumer API
+    (``get`` / ``task_done`` / ``join``) is unchanged.
+    '''
+
+    def __init__(self, groups=None, *, maxsize=0):
+        super().__init__(maxsize=maxsize, groups=groups)
+
 
 class PriorityQueue(QueueBase, PriorityImpl):
     '''
