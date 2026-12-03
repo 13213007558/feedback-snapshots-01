@@ -7,8 +7,6 @@ from functools import cached_property, lru_cache
 from io import BytesIO
 from typing import TYPE_CHECKING, BinaryIO, TypeAlias
 
-from dissect.util.ts import wintimestamp
-
 from dissect.regf.c_regf import (
     KEY,
     REG_BINARY,
@@ -26,9 +24,11 @@ from dissect.regf.c_regf import (
 )
 from dissect.regf.exceptions import (
     Error,
+    GrantRevokedError,
     RegistryKeyNotFoundError,
     RegistryValueNotFoundError,
 )
+from dissect.util.ts import wintimestamp
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -77,6 +77,7 @@ class RegistryHive:
         self._root = self.cell(self.header.RootCell)
 
         self.cell = lru_cache(4096)(self.cell)
+        self._grants: set[RegistryGrant] = set()
 
     def root(self) -> KeyNode:
         return self._root
@@ -119,6 +120,18 @@ class RegistryHive:
             node = subkey
 
         return node
+
+    def grant(self, path: str) -> RegistryGrant:
+        """Issue a revocable, read-only grant for the subtree rooted at ``path``."""
+        node = self.open(path)
+        grant = RegistryGrant(self, node)
+        self._grants.add(grant)
+        return grant
+
+    def revoke_all(self) -> None:
+        """Revoke every outstanding grant issued by this hive."""
+        for grant in list(self._grants):
+            grant.revoke()
 
     def walk(self) -> Iterator[tuple[int, bool, CellType | bytes]]:
         next_hbin = self._hbin_offset
@@ -329,6 +342,193 @@ class KeyValue(Cell):
     @cached_property
     def value(self) -> int | str | list[str] | bytes:
         return parse_value(self.type, self.data)
+
+
+class RegistryGrant:
+    """A revocable, read-only grant for the subtree rooted at one key.
+
+    A grant is issued by :meth:`RegistryHive.grant` and handed to a party that
+    may only inspect that branch. All cursors and value views derived from the
+    grant share its lifetime: :meth:`revoke` invalidates them at once while
+    grants for other branches keep working.
+
+    Grants never allow mutation of the hive; they only gate read access.
+    """
+
+    def __init__(self, hive: RegistryHive, root: KeyNode):
+        self.hive = hive
+        self._root = root
+        self.revoked = False
+        self._cursors: list[RegistryCursor] = []
+        self._views: list[RegistryValueView] = []
+
+    @property
+    def name(self) -> str:
+        """Name of the granted key."""
+        self.check()
+        return self._root.name
+
+    @property
+    def path(self) -> str:
+        """Path of the granted key relative to the hive root."""
+        self.check()
+        return self._root.path
+
+    def __repr__(self) -> str:
+        return f"<RegistryGrant {self._root.path!r} revoked={self.revoked}>"
+
+    def revoke(self) -> None:
+        """Revoke this grant, invalidating every cursor and view derived from it."""
+        self.revoked = True
+        self.hive._grants.discard(self)
+
+        for cursor in self._cursors:
+            cursor.revoked = True
+        for view in self._views:
+            view.revoked = True
+        self._cursors.clear()
+        self._views.clear()
+
+    def check(self) -> None:
+        """Raise :class:`GrantRevokedError` if this grant is no longer valid."""
+        if self.revoked:
+            raise GrantRevokedError(f"Grant for {self._root.path!r} has been revoked")
+
+    def open(self, path: str = "") -> RegistryCursor:
+        """Open ``path`` relative to the granted key and return a cursor for it."""
+        self.check()
+        path = path.strip("\\")
+        parts = path.split("\\") if path else []
+
+        node = self._root
+        for part in parts:
+            node = node.subkey(part)
+
+        return self._cursor(node)
+
+    def cursor(self) -> RegistryCursor:
+        """Return a cursor positioned on the granted key."""
+        return self.open()
+
+    def _cursor(self, node: KeyNode) -> RegistryCursor:
+        self.check()
+        cursor = RegistryCursor(self, node)
+        self._cursors.append(cursor)
+        return cursor
+
+    def _view(self, value: KeyValue) -> RegistryValueView:
+        view = RegistryValueView(self, value)
+        self._views.append(view)
+        return view
+
+    def __enter__(self) -> RegistryGrant:
+        self.check()
+        return self
+
+    def __exit__(self, *args: object) -> None:
+        self.revoke()
+
+
+class RegistryCursor:
+    """A read-only cursor over a granted key that follows derived subkeys and values.
+
+    Every operation re-checks the owning :class:`RegistryGrant`, so a cursor
+    obtained before revocation stops working immediately when its grant is revoked.
+    """
+
+    def __init__(self, grant: RegistryGrant, node: KeyNode):
+        self.grant = grant
+        self._node = node
+        self.revoked = False
+
+    def check(self) -> None:
+        if self.revoked or self.grant.revoked:
+            raise GrantRevokedError(f"Cursor for {self._node.path!r} has been revoked")
+
+    def _check(self) -> None:
+        self.grant.check()
+        self.check()
+
+    def __repr__(self) -> str:
+        return f"<RegistryCursor {self._node.path!r} revoked={self.revoked or self.grant.revoked}>"
+
+    @property
+    def name(self) -> str:
+        self._check()
+        return self._node.name
+
+    @property
+    def path(self) -> str:
+        self._check()
+        return self._node.path
+
+    def subkeys(self) -> Iterator[RegistryCursor]:
+        """Iterate the subkeys of this key as child cursors."""
+        self._check()
+
+        for subkey in self._node.subkeys():
+            self._check()
+            yield self.grant._cursor(subkey)
+
+    def subkey(self, name: str) -> RegistryCursor:
+        """Look up a subkey by name and return a cursor for it."""
+        self._check()
+        return self.grant._cursor(self._node.subkey(name))
+
+    def values(self) -> Iterator[RegistryValueView]:
+        """Iterate the values of this key as restricted views."""
+        self._check()
+
+        for value in self._node.values():
+            self._check()
+            yield self.grant._view(value)
+
+    def value(self, name: str) -> RegistryValueView:
+        """Look up a value by name and return a restricted view."""
+        self._check()
+        return self.grant._view(self._node.value(name))
+
+
+class RegistryValueView:
+    """A value delivered through a grant; reading it re-checks the grant."""
+
+    def __init__(self, grant: RegistryGrant, value: KeyValue):
+        self.grant = grant
+        self._value = value
+        self.revoked = False
+
+    def _check(self) -> None:
+        self.grant.check()
+        if self.revoked:
+            raise GrantRevokedError(f"Value {self._value.name!r} has been revoked")
+
+    def __repr__(self) -> str:
+        return f"<RegistryValueView {self._value.name!r} revoked={self.revoked or self.grant.revoked}>"
+
+    @property
+    def name(self) -> str:
+        self._check()
+        return self._value.name
+
+    @property
+    def type(self) -> int:
+        self._check()
+        return self._value.type
+
+    @property
+    def size(self) -> int:
+        self._check()
+        return self._value.size
+
+    @property
+    def data(self) -> bytes:
+        self._check()
+        return self._value.data
+
+    @property
+    def value(self) -> int | str | list[str] | bytes:
+        self._check()
+        return self._value.value
 
 
 class KeyIndex(Cell):

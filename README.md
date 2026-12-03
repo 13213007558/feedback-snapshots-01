@@ -41,6 +41,29 @@ tox
 For a more elaborate explanation on how to build and test the project, please see [the
 documentation](https://docs.dissect.tools/en/latest/contributing/tooling.html).
 
+## Revocable branch grants
+
+Registry branches can be handed out with a revocable, read-only grant. Cursors and
+values obtained from the grant keep working only while the grant is active, and
+revoking one grant does not affect grants for other branches:
+
+```python
+from dissect.regf import RegistryHive
+from dissect.regf.exceptions import GrantRevokedError
+
+hive = RegistryHive(fh)
+approved = hive.grant("ControlSet001\\Services\\Tcpip")
+partner = hive.grant("ControlSet001\\Services\\W32Time")
+
+cursor = approved.open("Parameters")
+for view in cursor.values():
+    print(view.name, view.value)
+
+approved.revoke()
+# every cursor and value view derived from `approved` now raises GrantRevokedError,
+# while `partner` keeps working
+```
+
 ## Contributing
 
 The Dissect project encourages any contribution to the codebase. To make your contribution fit into the project, please

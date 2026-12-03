@@ -11,3 +11,7 @@ class RegistryKeyNotFoundError(Error):
 
 class RegistryValueNotFoundError(Error):
     pass
+
+
+class GrantRevokedError(Error):
+    """Raised when a registry grant has been revoked but is still used."""
