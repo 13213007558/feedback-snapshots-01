@@ -1,0 +1,153 @@
+{
+  "scenario": "csv-restricted-outbound-acceptance",
+  "generated_at": "2026-12-03T19:11:11Z",
+  "ruby": "3.3.12",
+  "csv_version": "3.3.8",
+  "fixture": "examples/restricted_outbound/fixtures/support_notes.csv",
+  "approved_columns": [
+    "ticket_id",
+    "channel",
+    "customer_note",
+    "follow_up_at"
+  ],
+  "total_logical_records": 4,
+  "artifacts": {
+    "happy_export": {
+      "path": "examples/restricted_outbound/out/partner_export.csv",
+      "sha256": "d3ccfe0880b3fe442ff95dc848a3022d69869ac33d88fc4d551f7fa8b6d85a20"
+    },
+    "segmented_export": {
+      "path": "examples/restricted_outbound/out/partner_export_segmented.csv",
+      "sha256": "d3ccfe0880b3fe442ff95dc848a3022d69869ac33d88fc4d551f7fa8b6d85a20",
+      "segments": 88,
+      "segment_size": 9
+    },
+    "internal_full_export": {
+      "path": "examples/restricted_outbound/out/internal_full_export.csv",
+      "sha256": "3571aac578f2987d042bdf0e104abad5b92f100b419295f5f0f5fe2463eb1ed9"
+    },
+    "aborted_export": {
+      "path": "examples/restricted_outbound/out/partner_export_aborted.csv",
+      "sha256": "c4bbf76c28458a52528a4dd4764895213cb3d9df3584e6fd16c1d103762c852f",
+      "accepted_prefix_bytes": 102
+    }
+  },
+  "happy_report": {
+    "completed": true,
+    "published_indices": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "output_header": [
+      "ticket_id",
+      "channel",
+      "customer_note",
+      "follow_up_at"
+    ]
+  },
+  "segmented_report": {
+    "completed": true,
+    "published_indices": [
+      0,
+      1,
+      2,
+      3
+    ]
+  },
+  "abort_report": {
+    "approved_columns": [
+      "ticket_id",
+      "channel",
+      "customer_note",
+      "follow_up_at"
+    ],
+    "approved_indices": [
+      0,
+      1,
+      2,
+      5
+    ],
+    "output_header": [
+      "ticket_id",
+      "channel",
+      "customer_note",
+      "follow_up_at"
+    ],
+    "completed": false,
+    "stopped": true,
+    "next_index": 2,
+    "classification": {
+      "published": [
+        0
+      ],
+      "partial": [
+        1
+      ],
+      "pending": [
+        2,
+        3
+      ]
+    },
+    "entries": [
+      {
+        "index": 0,
+        "state": "published",
+        "projected_fields": [
+          "T-57205-001",
+          "web-chat",
+          "客户反馈：导出按钮无响应。\n客户原话：\"点了三次都没反应\"，请合作组优先核对。",
+          "2026-12-04 10:30"
+        ],
+        "bytes_written": 154,
+        "error_class": null,
+        "error_message": null
+      },
+      {
+        "index": 1,
+        "state": "partial",
+        "projected_fields": [
+          "T-57205-002",
+          "phone",
+          "电话备注第一行：\n第二行含逗号, 以及引号\"测试\"。\n第三行：多行备注保持原样。",
+          null
+        ],
+        "bytes_written": null,
+        "error_class": "FlakyPartnerTarget::DeliveryAborted",
+        "error_message": "partner target aborted while writing logical record T-57205-002 (write call #3)"
+      }
+    ],
+    "delivery_error": {
+      "class": "FlakyPartnerTarget::DeliveryAborted",
+      "message": "partner target aborted while writing logical record T-57205-002 (write call #3)"
+    },
+    "parse_error": null
+  },
+  "ledger": [
+    {
+      "index": 0,
+      "ticket_id": "T-57205-001",
+      "state": "published",
+      "label": "已发布 published"
+    },
+    {
+      "index": 1,
+      "ticket_id": "T-57205-002",
+      "state": "partial",
+      "label": "部分写出 partial"
+    },
+    {
+      "index": 2,
+      "ticket_id": "T-57205-003",
+      "state": "pending",
+      "label": "尚未消费 pending"
+    },
+    {
+      "index": 3,
+      "ticket_id": "T-57205-004",
+      "state": "pending",
+      "label": "尚未消费 pending"
+    }
+  ]
+}

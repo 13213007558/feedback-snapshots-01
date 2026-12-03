@@ -1,0 +1,119 @@
+CSV::RestrictedOutbound 端到端验收
+Ruby 3.3.12 (arm64-darwin25) | csv 3.3.8
+repository lib: /Users/apple/Documents/用户反馈项目/run-control/launch-20261204-0000/jobs/57205/workspace/lib
+fixture: /Users/apple/Documents/用户反馈项目/run-control/launch-20261204-0000/jobs/57205/workspace/examples/restricted_outbound/fixtures/support_notes.csv
+approved columns (disclosure scope): ticket_id, channel, customer_note, follow_up_at
+output directory: /Users/apple/Documents/用户反馈项目/run-control/launch-20261204-0000/jobs/57205/workspace/examples/restricted_outbound/out
+
+==============================================================================
+[1/5] 夹具解析：多行备注、引号、空字段
+==============================================================================
+  [PASS] fixture parses to 4 logical records (got 4)
+  [PASS] fixture header is the full 6-column schema: ["ticket_id", "channel", "customer_note", "internal_note", "agent", "follow_up_at"]
+  [PASS] record 1 approved note keeps an embedded newline and doubled-quote content: "客户反馈：导出按钮无响应。\n客户原话：\"点了三次都没反应\"，请合作组优先核对。"
+  [PASS] record 2 approved note spans three physical lines (two embedded newlines)
+  [PASS] record 2 empty unquoted field parses as nil (空值/null)
+  [PASS] record 3 empty quoted field parses as empty string (空字符串)
+  [PASS] record 3 empty restricted field parses as nil
+  [PASS] record 4 note contains literal empty-field markers and a newline
+
+==============================================================================
+[2/5] 正常逐条外发：真正写出文件并回读保真
+==============================================================================
+  [PASS] happy-path report is completed
+  [PASS] all 4 records published: [0, 1, 2, 3]
+  [PASS] output header contains exactly the approved columns in order
+  [PASS] a real output file was written: /Users/apple/Documents/用户反馈项目/run-control/launch-20261204-0000/jobs/57205/workspace/examples/restricted_outbound/out/partner_export.csv (491 bytes)
+  [PASS] read-back header is exactly ["ticket_id", "channel", "customer_note", "follow_up_at"]
+  [PASS] read-back yields 4 logical records (multi-line fields merged)
+  [PASS] every approved field round-trips exactly (newlines, quotes, nil, empty string)
+  [PASS] record 1 note read back with real line break and unescaped quotes
+  [PASS] record 2 three-line note with comma and quotes read back exactly
+  [PASS] record 2 null empty value stays nil after readback
+  [PASS] record 3 quoted empty value stays "" after readback
+  [PASS] no restricted content reaches the partner file (first leak: nil)
+  [PASS] restricted column names are absent from the output header/body
+
+  --- written partner file (/Users/apple/Documents/用户反馈项目/run-control/launch-20261204-0000/jobs/57205/workspace/examples/restricted_outbound/out/partner_export.csv) ---
+  | ticket_id,channel,customer_note,follow_up_at
+  | T-57205-001,web-chat,"客户反馈：导出按钮无响应。
+  | 客户原话：""点了三次都没反应""，请合作组优先核对。",2026-12-04 10:30
+  | T-57205-002,phone,"电话备注第一行：
+  | 第二行含逗号, 以及引号""测试""。
+  | 第三行：多行备注保持原样。",
+  | T-57205-003,email,普通单行备注：请补发发票,""
+  | T-57205-004,sms,"备注首行包含空值标记：,,
+  | 结尾行：已完成回访。",2026-12-05 09:00
+  --- read-back approved notes ---
+  | T-57205-001 web-chat follow_up_at="2026-12-04 10:30"
+  |     note> 客户反馈：导出按钮无响应。
+  |     note> 客户原话："点了三次都没反应"，请合作组优先核对。
+  | T-57205-002 phone follow_up_at=nil
+  |     note> 电话备注第一行：
+  |     note> 第二行含逗号, 以及引号"测试"。
+  |     note> 第三行：多行备注保持原样。
+  | T-57205-003 email follow_up_at=""
+  |     note> 普通单行备注：请补发发票
+  | T-57205-004 sms follow_up_at="2026-12-05 09:00"
+  |     note> 备注首行包含空值标记：,,
+  |     note> 结尾行：已完成回访。
+
+==============================================================================
+[3/5] 分段输入：9 字节片段喂入，跨块合并后再投影
+==============================================================================
+  [PASS] segmented pipeline completed across 88 fixed-size segments
+  [PASS] input was genuinely split into many segments (88)
+  [PASS] segmented read-back matches the parsed fixture field-for-field (cross-chunk quoted multi-line notes merged before projection)
+
+==============================================================================
+[4/5] 内部导出：普通 CSV 路径照常拿到全部原始字段
+==============================================================================
+  [PASS] internal export keeps all 6 original columns: ["ticket_id", "channel", "customer_note", "internal_note", "agent", "follow_up_at"]
+  [PASS] internal export round-trips every original field, including restricted notes
+  [PASS] internal export still carries the restricted VIP/phone note
+  [PASS] internal export keeps record 2's restricted multi-block note
+  internal export columns: ticket_id | channel | customer_note | internal_note | agent | follow_up_at
+  internal record 1 internal_note: 【内部受限】客户为 VIP，手机号 138-0000-1234，仅供内部处理，不得外发
+
+==============================================================================
+[5/5] 目标在第二条记录中止：已发布 / 部分写出 / 尚未消费
+==============================================================================
+  逻辑记录交付台账（按完整逻辑记录边界）：
+  #0 T-57205-001  -> 已发布 published
+       完整编码行已写入并 flush，回读可见
+  #1 T-57205-002  -> 部分写出 partial
+       目标写入途中中止：FlakyPartnerTarget::DeliveryAborted；仅接受前缀 102 字节；逻辑记录未完整交付
+  #2 T-57205-003  -> 尚未消费 pending
+       发布循环已停止，未从解析流取出该记录
+  #3 T-57205-004  -> 尚未消费 pending
+       发布循环已停止，未从解析流取出该记录
+  [PASS] abort run is stopped and not completed
+  [PASS] bucket 已发布/published = [0] (record T-57205-001)
+  [PASS] bucket 部分写出/partial = [1] (record T-57205-002)
+  [PASS] bucket 尚未消费/pending = [2, 3] (T-57205-003, T-57205-004)
+  [PASS] the ledger entry for record 2 is marked :partial
+  [PASS] report carries the destination abort error: FlakyPartnerTarget::DeliveryAborted
+  [PASS] target saw exactly 3 writes (approved header + record 1 + record 2); got 3
+  [PASS] aborted file contains the COMPLETE record 1 line (truly delivered)
+  [PASS] aborted file contains only the accepted prefix of record 2 (102 bytes)
+  [PASS] the complete record 2 encoded line is absent (partial is not a finished record)
+  [PASS] records 3 and 4 were never written to the abort file
+  [PASS] strict read-back of the aborted file fails as expected (CSV::MalformedCSVError: Unclosed quoted field in line 3.)
+  [PASS] records 3 and 4 remain intact in the source IO/fixture and were never consumed
+  delivery ledger written: /Users/apple/Documents/用户反馈项目/run-control/launch-20261204-0000/jobs/57205/workspace/examples/restricted_outbound/out/delivery-report.json
+
+==============================================================================
+结果汇总
+==============================================================================
+  checks run: 41
+  failures:    0
+  artifacts in /Users/apple/Documents/用户反馈项目/run-control/launch-20261204-0000/jobs/57205/workspace/examples/restricted_outbound/out
+    - delivery-report.json (3755 bytes)
+    - internal_full_export.csv (786 bytes)
+    - partner_export.csv (491 bytes)
+    - partner_export_aborted.csv (301 bytes)
+    - partner_export_segmented.csv (491 bytes)
+    - verification-chunked.log (8221 bytes)
+    - verification.log (8035 bytes)
+
+ALL ACCEPTANCE CHECKS PASSED: 已发布=record1, 部分写出=record2, 尚未消费=record3/4; 真实文件回读保真; 内部分发字段完整。

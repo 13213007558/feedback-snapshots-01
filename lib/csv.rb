@@ -100,6 +100,7 @@ require_relative "csv/parser"
 require_relative "csv/row"
 require_relative "csv/table"
 require_relative "csv/writer"
+require_relative "csv/restricted_outbound"
 
 # == \CSV
 #
@@ -1956,6 +1957,40 @@ class CSV
       }
       options = default_options.merge(options)
       read(path_or_io, **options)
+    end
+
+    # :call-seq:
+    #   CSV.restricted_outbound(source, columns:, **options) -> CSV::RestrictedOutbound
+    #
+    # Returns a {CSV::RestrictedOutbound} that streams complete parsed logical
+    # records from +source+ and projects only the approved +columns+. See
+    # CSV::RestrictedOutbound for the option list and delivery ledger semantics.
+    #
+    #   publisher = CSV.restricted_outbound(io, columns: ["id", "note"])
+    #   report    = publisher.publish("partner.csv")
+    def restricted_outbound(source, columns:, **options)
+      RestrictedOutbound.new(source, columns: columns, **options)
+    end
+
+    # :call-seq:
+    #   CSV.publish_restricted(source, destination, columns:, **options) -> CSV::DeliveryReport
+    #
+    # One-shot convenience wrapper around {CSV::RestrictedOutbound#publish}.
+    # Reads the CSV stream from +source+ (an IO or CSV String), resolves the
+    # approved disclosure scope from the completely parsed header record, writes
+    # only those columns to +destination+ (a path or IO-like target), and
+    # returns a {CSV::DeliveryReport} classifying every reached logical record
+    # as +:published+, +:partial+, or (via the report's pending range)
+    # unconsumed.
+    #
+    #   report = CSV.publish_restricted(
+    #     File.open("support_notes.csv"),
+    #     "partner_export.csv",
+    #     columns: %w[ticket_id customer_note],
+    #   )
+    #   report.published_indices # => [0, 1, 2]
+    def publish_restricted(source, destination, columns:, **options)
+      restricted_outbound(source, columns: columns, **options).publish(destination)
     end
 
     ON_WINDOWS = /mingw|mswin/.match?(RUBY_PLATFORM)

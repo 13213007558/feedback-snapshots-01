@@ -1,5 +1,27 @@
 # News
 
+## 3.3.8 - Unreleased
+
+### New features
+
+  * Added `CSV::RestrictedOutbound` with `CSV.restricted_outbound` and
+    `CSV.publish_restricted` for a record-by-record, column-allowlisted
+    outbound export from a streaming CSV IO.
+
+    The disclosure scope is resolved from the fully parsed header record;
+    projection runs at the complete logical-record boundary, so quoted notes
+    spanning multiple physical lines (including chunked/segmented input) are
+    merged before filtering. Approved fields are re-encoded with the standard
+    writer, preserving embedded newlines, doubled quotes and the nil/empty
+    distinction. A `CSV::DeliveryReport` ledger classifies each reached
+    logical record as `:published` or `:partial` when the destination fails
+    mid-write, and reports the first unconsumed index for the remaining
+    records. The existing read/table/generate paths are unchanged.
+
+    See `examples/restricted_outbound/` for a fixture-driven acceptance demo
+    with a real file read-back and a staged abort at the second record, and
+    `test/csv/test_restricted_outbound.rb` for coverage.
+
 ## 3.3.7 - 2026-10-28
 
 ### Improvements
