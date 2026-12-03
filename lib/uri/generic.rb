@@ -182,7 +182,12 @@ module URI
       @query = nil
       @opaque = nil
       @fragment = nil
-      @parser = parser == DEFAULT_PARSER ? nil : parser
+      # Retain the concrete parser that owns this URI instead of collapsing
+      # the default to +nil+.  A nil value would be resolved lazily through
+      # the mutable URI::DEFAULT_PARSER constant, so a later process-wide
+      # change of the default would silently change how an already-built URI
+      # parses relative references.  Keeping the object pins the contract.
+      @parser = parser
 
       if arg_check
         self.scheme = scheme
@@ -282,15 +287,19 @@ module URI
     #
     attr_reader :fragment
 
-    # Returns the parser to be used.
+    # Returns the parser retained by this URI.
     #
-    # Unless the +parser+ is defined, DEFAULT_PARSER is used.
+    # The parser is captured when the URI is built and never re-resolved from
+    # the process-wide default, so changing URI.parser= later cannot alter how
+    # this URI parses relative references.
     #
+    # Kept lenient for objects constructed (or deserialized) without a parser:
+    # such an object falls back to DEFAULT_PARSER.
     def parser
-      if !defined?(@parser) || !@parser
-        DEFAULT_PARSER
+      if defined?(@parser) && @parser
+        @parser
       else
-        @parser || DEFAULT_PARSER
+        DEFAULT_PARSER
       end
     end
 
