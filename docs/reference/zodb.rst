@@ -87,6 +87,22 @@ Connections
              onCloseCallback, root, setDebugInfo, sync,
              transaction_manager
 
+.. automethod:: ZODB.Connection.Connection.exportFile
+.. automethod:: ZODB.Connection.Connection.importFile
+
+Scoped export and import
+========================
+
+.. autoclass:: ZODB.ExportImport.ExportScope
+
+.. autoclass:: ZODB.ExportImport.ExportReport
+
+.. autoclass:: ZODB.ExportImport.ExcludedReference
+
+.. autoclass:: ZODB.ExportImport.ImportReport
+
+.. autoclass:: ZODB.ExportImport.UnresolvedReference
+
 TimeStamp (transaction ids)
 ===========================
 

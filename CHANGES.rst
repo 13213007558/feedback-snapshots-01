@@ -8,6 +8,19 @@
 - Fix ``fsrecover`` skipping the intact transaction that follows a
   transaction whose data records could not be copied.
 
+- Add scoped exports.  ``Connection.exportFile`` accepts an optional
+  ``ExportScope`` that declares the purpose of the export and which
+  objects may be written.  Shared subobjects that are included stay
+  shared, while references to excluded objects are reported as
+  restricted through an optional ``ExportReport``.  Plain exports keep
+  their historical behavior and format.
+
+- Add import reporting.  ``Connection.importFile`` accepts an optional
+  ``ImportReport`` which records the oids assigned on import and lists
+  references that could not be resolved, distinguishing references the
+  export deliberately left out from references that are missing in the
+  source.
+
 
 6.4 (2026-10-12)
 ================

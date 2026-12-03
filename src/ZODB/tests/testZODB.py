@@ -27,6 +27,12 @@ class P(Persistent):
     pass
 
 
+class N(Persistent):
+
+    def __init__(self, name):
+        self.name = name
+
+
 class ZODBTests(ZODB.tests.util.TestCase):
 
     def setUp(self):
@@ -119,6 +125,250 @@ class ZODBTests(ZODB.tests.util.TestCase):
 
     def testExportImportAborted(self):
         self.testExportImport(abort_it=True)
+
+    def _three_object_graph(self):
+        """Create a -> b -> c, with a and b sharing c.
+
+        Returns the oids of a, b and c.
+        """
+        transaction.begin()
+        conn = self._db.open()
+        root = conn.root()
+        a, b, c = N('a'), N('b'), N('c')
+        a.child = b
+        b.shared = c
+        a.shared = c
+        root['a'] = root_a = a
+        root['b'] = root_b = b
+        root['c'] = root_c = c
+        transaction.commit()
+        oids = dict(a=root_a._p_oid, b=root_b._p_oid, c=root_c._p_oid)
+        conn.close()
+        return oids
+
+    def testScopedExportKeepsSharedSubobjects(self):
+        from ZODB.ExportImport import ExportReport
+        from ZODB.ExportImport import ExportScope
+        from ZODB.ExportImport import ImportReport
+        oids = self._three_object_graph()
+        conn = self._db.open()
+        export_report = ExportReport(oids['a'])
+        scope = ExportScope('share a and b', exclude=[oids['c']])
+        f = conn.exportFile(oids['a'], scope=scope, report=export_report)
+        self.assertEqual(sorted(export_report.included_oids),
+                         sorted([oids['a'], oids['b']]))
+        self.assertEqual(export_report.purpose, 'share a and b')
+        conn.close()
+
+        other_db = ZODB.DB(ZODB.MappingStorage.MappingStorage())
+        try:
+            other_conn = other_db.open()
+            f.seek(0)
+            import_report = ImportReport()
+            imported_a = other_conn.importFile(f, report=import_report)
+            self.assertEqual(import_report.root_oid, imported_a._p_oid)
+            self.assertEqual(sorted(import_report.imported_oids),
+                             sorted([oids['a'], oids['b']]))
+            # The shared subobject stays shared after re-import: both
+            # references from a and b point at the same imported ghost,
+            # so they share one oid instead of being duplicated.
+            self.assertEqual(imported_a.child.shared._p_oid,
+                             imported_a.shared._p_oid)
+            # The restricted reference is reported, and it is
+            # classified as restricted (deliberately omitted) rather
+            # than as a reference simply missing from the source.
+            self.assertEqual(len(import_report.unresolved), 2)
+            for entry in import_report.unresolved:
+                self.assertEqual(entry.target_oid, oids['c'])
+                self.assertEqual(entry.reason, 'restricted')
+                self.assertEqual(entry.class_name, 'ZODB.tests.testZODB.N')
+            transaction.abort()
+            other_conn.close()
+        finally:
+            other_db.close()
+            f.close()
+
+    def testScopedExportReportsRestrictedReferences(self):
+        from ZODB.ExportImport import ExportReport
+        from ZODB.ExportImport import ExportScope
+        oids = self._three_object_graph()
+        conn = self._db.open()
+        report = ExportReport(oids['a'])
+        scope = ExportScope(exclude=[oids['c']])
+        f = conn.exportFile(oids['a'], scope=scope, report=report)
+        self.assertEqual(len(report.restricted), 2)
+        for entry in report.restricted:
+            self.assertEqual(entry.target_oid, oids['c'])
+            self.assertEqual(entry.reason, 'restricted')
+            self.assertIsNotNone(entry.class_name)
+        conn.close()
+        f.close()
+
+    def testScopedExportRejectsExcludedRoot(self):
+        from ZODB.ExportImport import ExportScope
+        from ZODB.POSException import ExportError
+        oids = self._three_object_graph()
+        conn = self._db.open()
+        scope = ExportScope(exclude=[oids['a']])
+        with self.assertRaises(ExportError):
+            conn.exportFile(oids['a'], scope=scope)
+        conn.close()
+
+    def testImportReportsMissingReferences(self):
+        from ZODB.ExportImport import ImportReport
+        oids = self._three_object_graph()
+        conn = self._db.open()
+        f = conn.exportFile(oids['a'])
+        conn.close()
+
+        other_db = ZODB.DB(ZODB.MappingStorage.MappingStorage())
+        try:
+            other_conn = other_db.open()
+            f.seek(0)
+            report = ImportReport()
+            other_conn.importFile(f, report=report)
+            self.assertEqual(report.unresolved, [])
+            transaction.abort()
+            other_conn.close()
+        finally:
+            other_db.close()
+            f.close()
+
+    def testImportReportsReferencesToAbsentOid(self):
+        # An export can reference an oid that was never written, for
+        # example when the source object pointed at a deleted object.
+        # Such references are reported as missing when imported.
+        import io
+        from ZODB._compat import PersistentPickler
+        from ZODB._compat import _protocol
+        from ZODB.ExportImport import ImportReport
+        from ZODB.utils import p64
+
+        class Ref:
+            pass
+
+        def persistent_id(obj):
+            if isinstance(obj, Ref):
+                return p64(0x63)
+            return None
+
+        classmeta = io.BytesIO()
+        pickler = PersistentPickler(persistent_id, classmeta, _protocol)
+        pickler.dump(N)
+        pickler.dump({'name': 'dangling', 'target': Ref()})
+        data = classmeta.getvalue()
+
+        oid = p64(0x50)
+        export = b''.join([b'ZEXP', oid, p64(len(data)), data, b'\xff' * 16])
+
+        other_db = ZODB.DB(ZODB.MappingStorage.MappingStorage())
+        try:
+            other_conn = other_db.open()
+            report = ImportReport()
+            other_conn.importFile(io.BytesIO(export), report=report)
+            self.assertEqual(len(report.unresolved), 1)
+            entry = report.unresolved[0]
+            self.assertEqual(entry.target_oid, p64(0x63))
+            self.assertEqual(entry.reason, 'missing')
+            transaction.abort()
+            other_conn.close()
+        finally:
+            other_db.close()
+
+    def testFullExportStillIncludesWholeGraph(self):
+        from ZODB.ExportImport import ExportReport
+        oids = self._three_object_graph()
+        conn = self._db.open()
+        report = ExportReport(oids['a'])
+        f = conn.exportFile(oids['a'], report=report)
+        self.assertEqual(sorted(report.included_oids),
+                         sorted([oids['a'], oids['b'], oids['c']]))
+        self.assertEqual(report.restricted, [])
+        # Without a scope the exported section must still end where it
+        # always did, so older importers keep working.
+        f.seek(0)
+        data = f.read()
+        self.assertIn(b'\xff' * 16, data)
+        conn.close()
+        f.close()
+
+    def testPlainExportIsUnchanged(self):
+        # A plain export (no scope, no report) must be byte-for-byte
+        # the historical ZEXP payload, with no trailing manifest.
+        oids = self._three_object_graph()
+        conn = self._db.open()
+        f = conn.exportFile(oids['a'])
+        f.seek(0)
+        data = f.read()
+        self.assertNotIn(b'\x00MANIFEST', data)
+        self.assertTrue(data.endswith(b'\xff' * 16))
+        conn.close()
+        f.close()
+
+    def testTwoBackupsReimportedKeepRelationships(self):
+        # Build a full backup and a scoped backup of the same graph,
+        # re-import both into separate fresh databases, and check that
+        # relationships survive the round trip.
+        from ZODB.ExportImport import ExportReport
+        from ZODB.ExportImport import ExportScope
+        from ZODB.ExportImport import ImportReport
+        oids = self._three_object_graph()
+        conn = self._db.open()
+
+        full_report = ExportReport(oids['a'])
+        full_backup = conn.exportFile(oids['a'], report=full_report)
+        full_backup.seek(0)
+        full_bytes = full_backup.read()
+        full_backup.close()
+
+        scoped_report = ExportReport(oids['a'])
+        scoped_scope = ExportScope('third party, no attachment',
+                                   exclude=[oids['c']])
+        scoped_backup = conn.exportFile(oids['a'], scope=scoped_scope,
+                                        report=scoped_report)
+        scoped_backup.seek(0)
+        scoped_bytes = scoped_backup.read()
+        scoped_backup.close()
+        conn.close()
+
+        # Re-import the full backup into one fresh database.
+        import io
+        full_db = ZODB.DB(ZODB.MappingStorage.MappingStorage())
+        try:
+            full_conn = full_db.open()
+            full_import = ImportReport()
+            full_root = full_conn.importFile(
+                io.BytesIO(full_bytes), report=full_import)
+            self.assertEqual(sorted(full_report.included_oids),
+                             sorted([oids['a'], oids['b'], oids['c']]))
+            self.assertEqual(full_import.unresolved, [])
+            self.assertEqual(full_root.child.name, 'b')
+            self.assertEqual(full_root.child.shared._p_oid,
+                             full_root.shared._p_oid)
+            transaction.abort()
+            full_conn.close()
+        finally:
+            full_db.close()
+
+        # Re-import the scoped backup into another fresh database.
+        scoped_db = ZODB.DB(ZODB.MappingStorage.MappingStorage())
+        try:
+            scoped_conn = scoped_db.open()
+            scoped_import = ImportReport()
+            scoped_root = scoped_conn.importFile(
+                io.BytesIO(scoped_bytes), report=scoped_import)
+            self.assertEqual(sorted(scoped_report.included_oids),
+                             sorted([oids['a'], oids['b']]))
+            self.assertEqual(scoped_root.child.shared._p_oid,
+                             scoped_root.shared._p_oid)
+            self.assertEqual(len(scoped_import.unresolved), 2)
+            for entry in scoped_import.unresolved:
+                self.assertEqual(entry.target_oid, oids['c'])
+                self.assertEqual(entry.reason, 'restricted')
+            transaction.abort()
+            scoped_conn.close()
+        finally:
+            scoped_db.close()
 
     def testResetCache(self):
         # The cache size after a reset should be 0.  Note that
