@@ -3,8 +3,9 @@ from ctypes import byref, c_longlong, c_size_t, c_void_p
 import os
 
 from .ffi import (
-    write_disk_new, write_disk_set_options, write_free, write_header,
-    read_data_block, write_data_block, write_finish_entry, ARCHIVE_EOF
+    archive_error, write_disk_new, write_disk_set_options, write_free,
+    write_header, read_data_block, write_data_block, write_finish_entry,
+    ARCHIVE_EOF
 )
 from .read import fd_reader, file_reader, memory_reader
 
@@ -35,6 +36,42 @@ PREVENT_ESCAPE = (
 )
 
 
+class BorrowApproval:
+    """Records which members of an archive may be borrowed (extracted).
+
+    A report service is only allowed to borrow regular files that have
+    been explicitly registered, so `extract_entries` skips every member
+    the approval doesn't cover. Iterating the archive still shows the
+    full inventory, including links and members displaying the same
+    name. Each registration is bound to the selected member and its
+    file type rather than to its pathname, so identically-named members
+    are approved independently of each other.
+    """
+
+    def __init__(self, entries=()):
+        self._members = {}
+        for entry in entries:
+            self.register(entry)
+
+    def register(self, entry):
+        """Mark the given archive member as approved for borrowing.
+
+        Only regular files can be borrowed; trying to register anything
+        else (e.g. a link kept for inventory) raises `ValueError`.
+        """
+        if not entry.isreg:
+            raise ValueError(
+                'only regular files can be borrowed, not %r' % entry.pathname
+            )
+        self._members[entry] = entry.filetype
+        return entry
+
+    def allows(self, entry):
+        """Check whether the given archive member may be written out."""
+        filetype = self._members.get(entry)
+        return filetype is not None and filetype == entry.filetype
+
+
 @contextmanager
 def new_archive_write_disk(flags):
     archive_p = write_disk_new()
@@ -45,8 +82,16 @@ def new_archive_write_disk(flags):
         write_free(archive_p)
 
 
-def extract_entries(entries, flags=None):
+def extract_entries(entries, flags=None, approval=None):
     """Extracts the given archive entries into the current directory.
+
+    If `approval` is a `BorrowApproval`, only the members it approves
+    are written out; the other members, including links and members
+    displaying the same name as an approved one, stay in the archive.
+    To prevent an unfinished borrow from overwriting files that other
+    tasks already delivered, the `EXTRACT_NO_OVERWRITE` flag is added
+    to `flags`, and a libarchive warning (e.g. caused by a pre-existing
+    file) is raised as an `ArchiveError` so the borrow can be retried.
     """
     if flags is None:
         if os.getcwd() == '/':
@@ -55,34 +100,52 @@ def extract_entries(entries, flags=None):
             flags = 0
         else:
             flags = PREVENT_ESCAPE
+    if approval is not None:
+        flags |= EXTRACT_NO_OVERWRITE
     buff, size, offset = c_void_p(), c_size_t(), c_longlong()
     buff_p, size_p, offset_p = byref(buff), byref(size), byref(offset)
     with new_archive_write_disk(flags) as write_p:
         for entry in entries:
-            write_header(write_p, entry._entry_p)
+            if approval is not None and not approval.allows(entry):
+                continue
+            r = write_header(write_p, entry._entry_p)
+            if r < 0 and approval is not None:
+                raise archive_error(write_p, r)
             read_p = entry._archive_p
             while 1:
                 r = read_data_block(read_p, buff_p, size_p, offset_p)
                 if r == ARCHIVE_EOF:
                     break
-                write_data_block(write_p, buff, size, offset)
-            write_finish_entry(write_p)
+                r = write_data_block(write_p, buff, size, offset)
+                if r < 0 and approval is not None:
+                    raise archive_error(write_p, r)
+            r = write_finish_entry(write_p)
+            if r < 0 and approval is not None:
+                raise archive_error(write_p, r)
 
 
-def extract_fd(fd, flags=None):
+def extract_fd(fd, flags=None, approval=None):
     """Extracts an archive from a file descriptor into the current directory.
+
+    See `extract_entries` for the meaning of `approval`.
     """
     with fd_reader(fd) as archive:
-        extract_entries(archive, flags)
+        extract_entries(archive, flags, approval)
 
 
-def extract_file(filepath, flags=None):
-    """Extracts an archive from a file into the current directory."""
+def extract_file(filepath, flags=None, approval=None):
+    """Extracts an archive from a file into the current directory.
+
+    See `extract_entries` for the meaning of `approval`.
+    """
     with file_reader(filepath) as archive:
-        extract_entries(archive, flags)
+        extract_entries(archive, flags, approval)
 
 
-def extract_memory(buffer_, flags=None):
-    """Extracts an archive from memory into the current directory."""
+def extract_memory(buffer_, flags=None, approval=None):
+    """Extracts an archive from memory into the current directory.
+
+    See `extract_entries` for the meaning of `approval`.
+    """
     with memory_reader(buffer_) as archive:
-        extract_entries(archive, flags)
+        extract_entries(archive, flags, approval)
