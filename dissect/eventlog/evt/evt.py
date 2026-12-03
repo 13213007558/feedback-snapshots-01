@@ -43,6 +43,20 @@ BLOCK_SIZE = 4096
 DIRTY_NEEDLE = b"\x28\x00\x00\x00" + (b"\x11" * 4) + (b"\x22" * 4) + (b"\x33" * 4) + (b"\x44" * 4)
 
 
+# Positioned EVT record: the parsed record plus the absolute file offsets of its
+# boundaries. ``end_offset`` is the seek position of the next record in ring order;
+# when a record ends exactly at the file end (or crosses it and is reassembled from the
+# post-header region) this is normalised to the low side of the ring interval.
+EvtRecordRef = namedtuple(  # noqa: PYI024
+    "EvtRecordRef",
+    [
+        "record",
+        "start_offset",
+        "end_offset",
+    ],
+)
+
+
 class Evt:
     """Windows Event files for WinOS up until Windows XP."""
 
@@ -92,8 +106,26 @@ class Evt:
         self.oldest_record_number = eof_record.OldestRecordNumber
 
     def __iter__(self) -> Iterator[Record]:
+        for ref in self.iter_refs():
+            yield ref.record
+
+    def iter_refs(self, start_offset: int | None = None) -> Iterator[EvtRecordRef]:
+        """Iterate records in ring order, optionally resuming at a record boundary.
+
+        When ``start_offset`` is ``None`` the walk starts at the header/EOF-resolved
+        ``start_offset`` exactly like :meth:`__iter__`. When an offset is given it must
+        be an absolute file offset pointing at the first byte of a record (typically the
+        ``end_offset`` of a previously confirmed page). The same ring wrap and truncated
+        record reassembly rules apply, so cursors on either side of the EVT ring interval
+        are accepted.
+        """
         fh = self.fh
-        fh.seek(self.start_offset)
+
+        resume = start_offset is not None
+        if resume:
+            fh.seek(start_offset)
+        else:
+            fh.seek(self.start_offset)
 
         # allow only 2 reads from start_offset: initial and
         # another one in the case of metadata update
@@ -110,17 +142,45 @@ class Evt:
                 # in 2 consecutive cycles
                 break
 
-            if pos == self.start_offset:
+            if not resume and pos == self.start_offset:
                 read_from_start_limit -= 1
 
-            if read_from_start_limit <= 0:
+            if not resume and read_from_start_limit <= 0:
                 break
 
             if (self.size - pos) < EVENTLOGRECORD_SIZE:
                 # if data available is less than Record header,
                 # jump back to after the header immediately
 
-                if self._post_header_offset == self.start_offset:
+                if resume:
+                    remaining = self.size - pos
+
+                    # The tail may hold the 40-byte EVENTLOGEOF record (its fixed
+                    # EVENTLOGRECORD view is 48 bytes). Recognise it directly so a
+                    # cursor parked on the EOF offset terminates instead of wrapping.
+                    if remaining >= len(c_evt.EVENTLOGEOF):
+                        fh.seek(pos)
+                        tail = fh.read(len(c_evt.EVENTLOGEOF))
+                        if len(tail) == len(c_evt.EVENTLOGEOF):
+                            tail_eof = c_evt.EVENTLOGEOF(io.BytesIO(tail))
+                            if (
+                                tail_eof.RecordSizeBeginning == len(c_evt.EVENTLOGEOF)
+                                and tail_eof.One == 0x11111111
+                                and tail_eof.Four == 0x44444444
+                            ):
+                                break
+
+                    # Otherwise this is a partial header at the high side of the ring;
+                    # continue at the low side (post-header). A position already at or
+                    # below the post-header offset has no record to read.
+                    if pos <= self._post_header_offset:
+                        break
+
+                    fh.seek(self._post_header_offset)
+                    pos = fh.tell()
+                    continue
+
+                elif self._post_header_offset == self.start_offset:
                     # no need to jump to post-header offset, since
                     # that's where we started
                     break
@@ -139,12 +199,17 @@ class Evt:
                     # EOF record metadata matches the file header
                     # or EOF record found initially, nothing more to do
                     break
-                else:
-                    # This EOF record does not match the known metadata
-                    # Update the metadata and start re-reading records start_offset
-                    self._update_meta_from_eof_record(eof_record)
-                    fh.seek(self.start_offset)
-                    continue
+
+                if resume:
+                    # A resume cursor belongs to the same (identity-checked) archive;
+                    # an EOF record marks the end of the reachable chain.
+                    break
+
+                # This EOF record does not match the known metadata
+                # Update the metadata and start re-reading records start_offset
+                self._update_meta_from_eof_record(eof_record)
+                fh.seek(self.start_offset)
+                continue
 
             next_pos = pos + record.Length
 
@@ -178,7 +243,7 @@ class Evt:
                 fh.seek(pos + record.Length)
                 continue
 
-            yield parse_record(record, buffer)
+            yield EvtRecordRef(parse_record(record, buffer), pos, next_pos)
 
             last_pos = pos
             fh.seek(next_pos)

@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import logging
 import os
+from collections import namedtuple
 from typing import TYPE_CHECKING, BinaryIO
 
 from dissect.eventlog.bxml import Bxml, BxmlSub, EvtxNameReader, parse_bxml
@@ -19,6 +20,32 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 log.setLevel(os.getenv("DISSECT_LOG_EVTX", "CRITICAL"))
+
+CHUNK_SIZE = 0x10000
+
+# Positioned EVTX record inside a single ElfChnk byte buffer.
+ElfRecordRef = namedtuple(  # noqa: PYI024
+    "ElfRecordRef",
+    [
+        "record",
+        "start",
+        "end",
+        "record_id",
+    ],
+)
+
+# Positioned EVTX record with absolute file offsets and its chunk ordinal.
+EvtxRecordRef = namedtuple(  # noqa: PYI024
+    "EvtxRecordRef",
+    [
+        "record",
+        "chunk_index",
+        "chunk_offset",
+        "start_offset",
+        "end_offset",
+        "record_id",
+    ],
+)
 
 
 class ElfChnk:
@@ -40,6 +67,11 @@ class ElfChnk:
         self.data_offset = 0
 
     def read(self, records: bool = True) -> Iterator[KeyValueCollection]:
+        for ref in self.read_refs():
+            yield ref.record
+
+    def read_refs(self) -> Iterator[ElfRecordRef]:
+        """Yield parsed records with their ``(start, end)`` byte range inside the chunk."""
         try:
             while True:
                 offset = self.stream.tell()
@@ -51,8 +83,11 @@ class ElfChnk:
                 if r.signature != 0x2A2A:
                     break
 
+                record_end = offset + r.size
+
                 # Truncated or partially written record
                 if r.size != r.size_copy:
+                    self.stream.seek(record_end)
                     continue
 
                 self.data_offset = offset + 24
@@ -77,7 +112,7 @@ class ElfChnk:
                     log.warning("Missing timestamp in record")
                     continue
 
-                yield rec
+                yield ElfRecordRef(rec, offset, record_end, r.record_id)
         except Exception:
             if not self.empty:
                 log.exception("Exception when processing chunk")
@@ -94,23 +129,60 @@ class Evtx:
         self.count = 0
 
     def __iter__(self) -> Iterator[KeyValueCollection]:
-        chunk_offset = self.header.header_block_size
+        for ref in self.iter_refs():
+            yield ref.record
+            self.count += 1
 
-        skip = self.header.header_block_size - len(c_evtx.EVTX_HEADER)
-        if skip > 0:
-            self.fh.read(skip)
+    def iter_refs(self, start_offset: int | None = None) -> Iterator[EvtxRecordRef]:
+        """Iterate chunks and records in file order, optionally resuming at an offset.
+
+        ``start_offset`` is an absolute file offset of a record boundary or of a chunk
+        boundary (``header_block_size + chunk_index * CHUNK_SIZE``). Resuming inside a
+        chunk replays that chunk from its start so per-chunk BXML templates are rebuilt;
+        records before the cursor are parsed but not yielded.
+        """
+        fh = self.fh
+
+        header_block_size = self.header.header_block_size
+
+        if start_offset is None:
+            chunk_index = 0
+            resume_before = -1
+            # __init__ already consumed the EVTX_HEADER (128 bytes); advance the rest
+            # of the header block so the first 0x10000 chunk starts at header_block_size.
+            skip = header_block_size - len(c_evtx.EVTX_HEADER)
+            if skip > 0:
+                self.fh.read(skip)
+        else:
+            relative = start_offset - header_block_size
+            chunk_index = max(0, relative // CHUNK_SIZE)
+            chunk_start = header_block_size + chunk_index * CHUNK_SIZE
+            fh.seek(chunk_start)
+            resume_before = start_offset
 
         while True:
-            chunk = self.fh.read(0x10000)
-            if len(chunk) != 0x10000:
+            chunk = fh.read(CHUNK_SIZE)
+            if len(chunk) != CHUNK_SIZE:
                 break
 
+            chunk_offset = fh.tell() - len(chunk)
+
             try:
-                c = ElfChnk(chunk, self.path)
-                for r in c.read():
-                    yield r
-                    self.count += 1
+                chunk_reader = ElfChnk(chunk, self.path)
+                for item in chunk_reader.read_refs():
+                    absolute_start = chunk_offset + item.start
+                    if absolute_start < resume_before:
+                        continue
+
+                    yield EvtxRecordRef(
+                        record=item.record,
+                        chunk_index=chunk_index,
+                        chunk_offset=chunk_offset,
+                        start_offset=absolute_start,
+                        end_offset=chunk_offset + item.end,
+                        record_id=item.record_id,
+                    )
             except MalformedElfChnkException:
                 continue
 
-            chunk_offset += 0x10000
+            chunk_index += 1
