@@ -42,6 +42,29 @@ Errors
 .. autoexception:: NotSupportedError
     :members:
 
+Atomic Backups
+--------------
+
+.. autofunction:: publish_backup
+
+.. autoclass:: BackupApproval
+    :members:
+
+.. autoclass:: BackupResult
+    :members:
+
+.. autoclass:: BackupState
+    :members:
+
+.. autoclass:: StagingKind
+    :members:
+
+.. autoexception:: BackupError
+    :members:
+
+.. autoexception:: BackupRevokedError
+    :members:
+
 Advanced
 --------
 
