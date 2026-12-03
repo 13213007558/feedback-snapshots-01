@@ -1484,6 +1484,102 @@ def test_structure_changing_endian(cs: cstruct, compiled: bool) -> None:
     assert cs.test.dumps(obj, endian=">") == buf
 
 
+DEVICE_DEF = """
+enum Kind : uint16 {
+    A = 1,
+    B = 2,
+};
+
+struct record {
+    uint16  id;
+    Kind    kind;
+    uint16  count;
+    uint16  values[count % 4];
+};
+"""
+
+# Two valid small records for the same description. The first field is 0x0101 in both, whose bytes are the
+# same when swapped. The enum and the count field (which bounds the array) differ between interpretations:
+# the little record has count 2 and two entries, the big record has count 2 and two entries, while reading
+# the big record with the little path gives count 0x0200 and no array entries.
+DEVICE_LITTLE = bytes.fromhex("01010200020034127856")
+DEVICE_BIG = bytes.fromhex("01010002000212345678")
+
+
+def _device_values(obj: object) -> tuple[int, int, int, list[int]]:
+    """Return all values that distinguish the two interpretations."""
+    return (obj.id, int(obj.kind), obj.count, [int(value) for value in obj.values])
+
+
+def _device_approval(type_: type, endian: Endianness, obj: object) -> tuple[int, Endianness, tuple]:
+    """Return the approval of this read, keyed on the read path that produced the values."""
+    return (id(type_), endian, _device_values(obj))
+
+
+@pytest.mark.parametrize("compiled", [True, False], ids=["compiled", "interpreted"])
+def test_reused_compiled_structure_approval_stays_on_original_path(compiled: bool) -> None:
+    """A same-named reused structure must not move an approval to the current device's read path.
+
+    Approve the little device's read first, then reuse that compiled structure for the big device under the
+    same name. The regression gathers evidence from three places: the current setting, the actual read values
+    and the approval result. The setting-only and first-field-only judgments accept the reused read, while the
+    path-aware approval rejects it.
+    """
+    little = cstruct(endian="<").load(DEVICE_DEF, compiled=compiled)
+    little_record = little.record(DEVICE_LITTLE)
+
+    assert little.endian == "<"
+    assert little.record.__compiled__ == compiled
+    assert _device_values(little_record) == (0x0101, 2, 2, [0x1234, 0x5678])
+    little_approval = _device_approval(little.record, little.endian, little_record)
+
+    # A same-named compiled structure of the big device is also left in the process, and reads its own record.
+    big = cstruct(endian=">").load(DEVICE_DEF, compiled=compiled)
+    big_own_record = big.record
+
+    assert big_own_record.__name__ == little.record.__name__ == "record"
+    assert big_own_record is not little.record
+    assert big_own_record.__compiled__ == compiled
+    assert _device_values(big_own_record(DEVICE_BIG)) == (0x0101, 2, 2, [0x1234, 0x5678])
+
+    # Reuse the little device's compiled structure for the big device under the same name.
+    big.add_type("record", little.record, replace=True)
+    assert big.record is little.record
+
+    # Evidence 1: the current setting is the big device's, but the reused structure stayed bound to the
+    # little instance, so the actual read path is still little.
+    assert big.endian == ">"
+    assert big.record.__cs__ is little
+    assert big.record.__cs__.endian == "<"
+
+    reused = big.record(DEVICE_BIG)
+    explicit_big = big.record.reads(DEVICE_BIG, endian=">")
+
+    # The first field is equal in both interpretations, because its two bytes are the same when swapped.
+    assert reused.id == explicit_big.id == little_record.id == 0x0101
+
+    # Evidence 2: the enum and the count field (which bounds the array) differ between the two paths.
+    # The reused read follows the little path, while an explicit endian read follows the big device's path.
+    assert _device_values(reused) == (0x0101, 0x0200, 0x0200, [])
+    assert _device_values(explicit_big) == (0x0101, 2, 2, [0x1234, 0x5678])
+    assert _device_values(reused) != _device_values(little_record)
+
+    # A judgment that only looks at the current setting, or only compares the first field, accepts the read.
+    setting_only_accepts = big.endian == ">"
+    first_field_only_accepts = reused.id == little_record.id
+    assert setting_only_accepts and first_field_only_accepts
+
+    # Evidence 3: the approval is bound to the path that produced the values, so the little approval does
+    # not cover the reused read on the big device.
+    assert _device_approval(big.record, big.record.__cs__.endian, reused) != little_approval
+
+    # The explicit big read has the same logical values as the little record, so a values-only approval would
+    # accept it, but the path-aware approval still rejects it because the approval was recorded on the little
+    # path and the values were read by the big path.
+    assert _device_values(explicit_big) == _device_values(little_record)
+    assert _device_approval(big.record, ">", explicit_big) != little_approval
+
+
 def test_structure_endian_name_conflict(cs: cstruct, compiled: bool) -> None:
     cdef = """
     struct test {
