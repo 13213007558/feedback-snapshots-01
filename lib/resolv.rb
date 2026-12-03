@@ -383,8 +383,8 @@ class Resolv
     # +name+ can be a Resolv::DNS::Name or a String.  Retrieved address will
     # be a Resolv::IPv4 or Resolv::IPv6
 
-    def getaddress(name)
-      each_address(name) {|address| return address}
+    def getaddress(name, admission: nil, audit: nil)
+      each_address(name, admission: admission, audit: audit) {|address| return address}
       raise ResolvError.new("DNS result has no information for #{name}")
     end
 
@@ -394,9 +394,9 @@ class Resolv
     # +name+ can be a Resolv::DNS::Name or a String.  Retrieved addresses will
     # be a Resolv::IPv4 or Resolv::IPv6
 
-    def getaddresses(name)
+    def getaddresses(name, admission: nil, audit: nil)
       ret = []
-      each_address(name) {|address| ret << address}
+      each_address(name, admission: admission, audit: audit) {|address| ret << address}
       return ret
     end
 
@@ -407,11 +407,12 @@ class Resolv
     # +name+ can be a Resolv::DNS::Name or a String.  Retrieved addresses will
     # be a Resolv::IPv4 or Resolv::IPv6
 
-    def each_address(name)
+    def each_address(name, admission: nil, audit: nil)
+      options = resolution_options(admission, audit)
       if use_ipv6?
-        each_resource(name, Resource::IN::AAAA) {|resource| yield resource.address}
+        each_resource(name, Resource::IN::AAAA, **options) {|resource| yield resource.address}
       end
-      each_resource(name, Resource::IN::A) {|resource| yield resource.address}
+      each_resource(name, Resource::IN::A, **options) {|resource| yield resource.address}
     end
 
     def use_ipv6? # :nodoc:
@@ -437,8 +438,8 @@ class Resolv
     # +address+ must be a Resolv::IPv4, Resolv::IPv6 or a String.  Retrieved
     # name will be a Resolv::DNS::Name.
 
-    def getname(address)
-      each_name(address) {|name| return name}
+    def getname(address, admission: nil, audit: nil)
+      each_name(address, admission: admission, audit: audit) {|name| return name}
       raise ResolvError.new("DNS result has no information for #{address}")
     end
 
@@ -448,9 +449,9 @@ class Resolv
     # +address+ must be a Resolv::IPv4, Resolv::IPv6 or a String.  Retrieved
     # names will be Resolv::DNS::Name instances.
 
-    def getnames(address)
+    def getnames(address, admission: nil, audit: nil)
       ret = []
-      each_name(address) {|name| ret << name}
+      each_name(address, admission: admission, audit: audit) {|name| ret << name}
       return ret
     end
 
@@ -461,7 +462,7 @@ class Resolv
     # +address+ must be a Resolv::IPv4, Resolv::IPv6 or a String.  Retrieved
     # names will be Resolv::DNS::Name instances.
 
-    def each_name(address)
+    def each_name(address, admission: nil, audit: nil)
       case address
       when Name
         ptr = address
@@ -474,7 +475,7 @@ class Resolv
       else
         raise ResolvError.new("cannot interpret as address: #{address}")
       end
-      each_resource(ptr, Resource::IN::PTR) {|resource| yield resource.name}
+      each_resource(ptr, Resource::IN::PTR, **resolution_options(admission, audit)) {|resource| yield resource.name}
     end
 
     ##
@@ -505,8 +506,8 @@ class Resolv
     # Returned resource is represented as a Resolv::DNS::Resource instance,
     # i.e. Resolv::DNS::Resource::IN::A.
 
-    def getresource(name, typeclass)
-      each_resource(name, typeclass) {|resource| return resource}
+    def getresource(name, typeclass, admission: nil, audit: nil)
+      each_resource(name, typeclass, **resolution_options(admission, audit)) {|resource| return resource}
       raise ResolvError.new("DNS result has no information for #{name}")
     end
 
@@ -514,25 +515,47 @@ class Resolv
     # Looks up all +typeclass+ DNS resources for +name+.  See #getresource for
     # argument details.
 
-    def getresources(name, typeclass)
+    def getresources(name, typeclass, admission: nil, audit: nil)
       ret = []
-      each_resource(name, typeclass) {|resource| ret << resource}
+      each_resource(name, typeclass, **resolution_options(admission, audit)) {|resource| ret << resource}
       return ret
     end
 
     ##
     # Iterates over all +typeclass+ DNS resources for +name+.  See
     # #getresource for argument details.
+    #
+    # +admission+ is an optional Resolv::DNS::Admission that restricts which
+    # nameservers each generated candidate may use.  +audit+ is an optional
+    # Resolv::DNS::Audit that records the candidates, queries, answers and
+    # results of this resolution.
 
-    def each_resource(name, typeclass, &proc)
-      fetch_resource(name, typeclass) {|reply, reply_name|
-        extract_resources(reply, reply_name, typeclass, &proc)
+    def each_resource(name, typeclass, admission: nil, audit: nil, &proc)
+      fetch_resource(name, typeclass, **resolution_options(admission, audit)) {|reply, reply_name, context|
+        extract_resources(reply, reply_name, typeclass) do |resource|
+          audit&.record(:result, candidate: reply_name.to_s,
+                        nameserver: context[:nameserver], port: context[:port],
+                        transport: context[:transport],
+                        type: resource.class::TypeValue)
+          yield resource
+        end
       }
     end
 
+    # Builds the per-resolution keyword options, omitting keys that were not
+    # supplied so overrides using the original keyword-less signatures keep
+    # working.
+    def resolution_options(admission, audit)
+      options = {}
+      options[:admission] = admission unless admission.nil?
+      options[:audit] = audit unless audit.nil?
+      options
+    end
+    private :resolution_options
+
     # :stopdoc:
 
-    def fetch_resource(name, typeclass)
+    def fetch_resource(name, typeclass, admission: nil, audit: nil)
       lazy_initialize
       truncated = {}
       requesters = {}
@@ -544,16 +567,18 @@ class Resolv
       senders = {}
 
       begin
-        @config.resolv(name) do |candidate, tout, nameserver, port|
+        @config.resolv(name, admission: admission, audit: audit) do |candidate, tout, nameserver, port|
           msg = Message.new
           msg.rd = 1
           msg.add_question(candidate, typeclass)
 
-          requester = requesters.fetch([nameserver, port]) do
-            if !truncated[candidate] && udp_requester
-              udp_requester
+          use_tcp = truncated[candidate] || udp_requester.nil?
+          requester_key = [nameserver, port, use_tcp ? :tcp : :udp]
+          requester = requesters.fetch(requester_key) do
+            if use_tcp
+              requesters[requester_key] = make_tcp_requester(nameserver, port)
             else
-              requesters[[nameserver, port]] = make_tcp_requester(nameserver, port)
+              udp_requester
             end
           end
 
@@ -562,19 +587,27 @@ class Resolv
             next if !sender
             senders[[candidate, requester, nameserver, port]] = sender
           end
+          transport = Requester::TCP === requester ? :tcp : :udp
+          audit&.record(:query, candidate: candidate.to_s, nameserver: nameserver,
+                        port: port, transport: transport, type: typeclass::TypeValue)
           begin
             reply, reply_name = requester.request(sender, tout)
           rescue ResolvTimeout
+            audit&.record(:answer, candidate: candidate.to_s, nameserver: nameserver,
+                          port: port, transport: transport, timeout: true)
             # Giving up part way through a frame loses stream sync, and a peer
             # seen going away leaves the socket dead.  Either way the requester
             # says so, and the next attempt has to open a fresh connection.  A
             # timeout with the stream still on a frame boundary keeps it.
             unless requester.reusable?
-              requesters.delete([nameserver, port])
+              requesters.delete(requester_key)
               requester.close
             end
             raise
           end
+          audit&.record(:answer, candidate: candidate.to_s, nameserver: nameserver,
+                        port: port, transport: transport, rcode: reply.rcode,
+                        truncated: reply.tc == 1, answer_count: reply.answer.length)
           case reply.rcode
           when RCode::NoError
             if reply.tc == 1 and not Requester::TCP === requester
@@ -582,7 +615,8 @@ class Resolv
               truncated[candidate] = true
               redo
             else
-              yield(reply, reply_name)
+              yield(reply, reply_name, nameserver: nameserver, port: port,
+                    transport: transport)
             end
             return
           when RCode::NXDomain
@@ -1092,6 +1126,125 @@ class Resolv
       end
     end
 
+    # An Admission is the per-resolution rule that decides which nameservers a
+    # query is allowed to use.  It is consulted once for every generated
+    # candidate, so a single resolution can apply different rules to each
+    # search suffix while reusing the same client.
+    #
+    # Each rule pairs a DNS suffix (+domain+) with the nameservers that are
+    # registered to answer it (+nameservers+).  A candidate is matched against
+    # the longest suffix first.  A candidate that matches no suffix falls back
+    # to +default_nameservers+, which also serves absolute (dotted) names.
+    #
+    # Nameservers may be given as address strings (<code>"127.0.0.1"</code>)
+    # or as <code>[address, port]</code> pairs; the port defaults to
+    # Resolv::DNS::Port.
+    class Admission
+      # A single suffix-to-nameservers rule.
+      Rule = Struct.new(:domain, :nameservers)
+
+      # Builds an admission policy.
+      #
+      # +rules+ maps a suffix to the nameservers allowed for it.  Keys may be
+      # Strings or Resolv::DNS::Name and values may be a single nameserver or
+      # an array of them.  +default_nameservers+ is used for candidates that
+      # match no suffix; when omitted every configured nameserver is allowed.
+      def initialize(rules = {}, default_nameservers: nil)
+        @rules = rules.map { |domain, nameservers|
+          Rule.new(Name.create(domain), normalize(nameservers))
+        }.sort_by { |rule| -rule.domain.length }
+        @default = default_nameservers.nil? ? nil : normalize(default_nameservers)
+      end
+
+      # The rules ordered from the most specific (longest) suffix down.
+      attr_reader :rules
+
+      # The nameservers used by candidates that match no suffix, or +nil+ to
+      # allow every configured nameserver.
+      attr_reader :default
+
+      # Returns the <code>[nameserver, port]</code> pairs permitted for
+      # +candidate+, or +nil+ when the candidate must not be queried at all.
+      def nameservers_for(candidate)
+        candidate = Name.create(candidate)
+        rule = @rules.find { |entry| suffix?(candidate, entry.domain) }
+        return rule.nameservers if rule
+        @default
+      end
+
+      # True when +candidate+ is allowed to query +nameserver+ on +port+.
+      def permit?(candidate, nameserver, port = Port)
+        allowed = nameservers_for(candidate)
+        return false if allowed.nil?
+        allowed.include?([nameserver, port || Port])
+      end
+
+      private
+
+      def normalize(nameservers)
+        Array(nameservers).map { |entry|
+          case entry
+          when Array
+            host, port = entry
+            [host, port || Port]
+          else
+            [entry, Port]
+          end
+        }
+      end
+
+      def suffix?(name, domain)
+        labels = name.to_a
+        suffix = domain.to_a
+        return false if labels.length < suffix.length
+        labels.last(suffix.length) == suffix
+      end
+    end
+
+    # An Audit records, in order, every step of one or more resolutions so the
+    # generated candidates, the queries actually sent, the answers received and
+    # the results handed back to the caller can be reconciled.
+    #
+    # Pass the same Audit instance to several queries on one client and read
+    # #events afterwards.  Each event is a Hash carrying a monotonic :seq and a
+    # :phase describing what happened:
+    #
+    # +:candidate+:: a generated candidate, before admission is applied.
+    # +:admission+:: whether a candidate/nameserver pair was allowed or denied.
+    # +:query+:: a request handed to a transport (UDP or TCP).
+    # +:answer+:: the response that transport returned.
+    # +:result+:: a resource yielded to the business caller.
+    class Audit
+      def initialize
+        @events = []
+        @mutex = Thread::Mutex.new
+      end
+
+      # The recorded events, oldest first.
+      attr_reader :events
+
+      # Only the events whose +:phase+ equals +phase+.
+      def events_for(phase)
+        @events.select { |event| event[:phase] == phase }
+      end
+
+      # Records +details+ as the next event and returns it.
+      def record(phase, **details)
+        event = nil
+        @mutex.synchronize {
+          event = details.merge(phase: phase, seq: @events.length)
+          @events << event
+        }
+        event
+      end
+
+      # Removes every recorded event.
+      def clear
+        @mutex.synchronize { @events.clear }
+        self
+      end
+    end
+
     class Config # :nodoc:
       def initialize(config_info=nil)
         @mutex = Thread::Mutex.new
@@ -1276,15 +1429,32 @@ class Resolv
         return ts
       end
 
-      def resolv(name)
+      def resolv(name, admission: nil, audit: nil)
         candidates = generate_candidates(name)
         timeouts = @timeouts || generate_timeouts
         timeout_error = false
         begin
           candidates.each {|candidate|
+            audit&.record(:candidate, candidate: candidate.to_s,
+                          absolute: candidate.absolute?)
+            allowed = admission.nil? ? @nameserver_port : admission.nameservers_for(candidate)
+            if allowed.nil?
+              audit&.record(:admission, candidate: candidate.to_s,
+                            decision: :denied, reason: :no_nameservers)
+              next
+            end
+            permitted = @nameserver_port & allowed
+            if permitted.empty?
+              audit&.record(:admission, candidate: candidate.to_s,
+                            decision: :denied, reason: :no_registered_nameserver,
+                            allowed: allowed)
+              next
+            end
+            audit&.record(:admission, candidate: candidate.to_s,
+                          decision: :allowed, nameservers: permitted)
             begin
               timeouts.each {|tout|
-                @nameserver_port.each {|nameserver, port|
+                permitted.each {|nameserver, port|
                   begin
                     yield candidate, tout, nameserver, port
                   rescue ResolvTimeout
