@@ -1,0 +1,138 @@
+packaging.mirror 离线 wheel 镜像候选次序演练
+packaging 版本: 26.4.dev0 | Python: 3.12.11
+
+制品目录 (调用方分别提供制品标识、文件名与各自 Core Metadata):
+  - [art-57153-pending-abi3-build-01] mirrordemo-1.7.0-cp313-abi3-manylinux_2_17_x86_64.whl
+      自有元数据: 元数据尚未取得 (None)
+  - [art-57153-pure-fallback-1.9.0] mirrordemo-1.9.0-py3-none-any.whl
+      自有元数据: 无 Requires-Python
+  - [art-57153-top-gil-narrow-rp312-build-02] mirrordemo-2.0.0-cp313-cp313-manylinux_2_17_x86_64.manylinux2014_x86_64.whl
+      自有元数据: Requires-Python===3.12.*
+  - [art-57153-top-gil-same-name-fixed-build-03] mirrordemo-2.0.0-cp313-cp313-manylinux_2_17_x86_64.manylinux2014_x86_64.whl
+      自有元数据: Requires-Python=>=3.13
+
+==============================================================================
+目标 [regular] CPython 3.13 普通 GIL 节点
+  目标解释器版本(用于 Requires-Python): 3.13 | 自由线程: False
+  节点有序标签清单共 103 条; 前 6 条偏好:
+    #0   cp313-cp313-manylinux_2_17_x86_64
+    #1   cp313-cp313-manylinux2014_x86_64
+    #2   cp313-cp313-linux_x86_64
+    #3   cp313-abi3-manylinux_2_17_x86_64
+    #4   cp313-abi3-manylinux2014_x86_64
+    #5   cp313-abi3-linux_x86_64
+  纯 Python 回退标签 py3-none-any 的偏好位次: 89
+
+  -- 合格候选次序 (按 CPython 3.13 普通 GIL 节点 的标签偏好) --
+    #0  art-57153-top-gil-same-name-fixed-build-03
+          文件: mirrordemo-2.0.0-cp313-cp313-manylinux_2_17_x86_64.manylinux2014_x86_64.whl
+          标签位次: 0 命中标签: cp313-cp313-manylinux_2_17_x86_64 | 元数据: constrained Requires-Python: >=3.13 -> 目标兼容: True
+    #1  art-57153-pure-fallback-1.9.0
+          文件: mirrordemo-1.9.0-py3-none-any.whl
+          标签位次: 89 命中标签: py3-none-any | 元数据: unconstrained Requires-Python: 未声明 -> 目标兼容: True
+  >> 实际首选: art-57153-top-gil-same-name-fixed-build-03
+     文件: mirrordemo-2.0.0-cp313-cp313-manylinux_2_17_x86_64.manylinux2014_x86_64.whl
+
+  -- 拒绝依据 (每件制品按自己的元数据独立判定) --
+    - art-57153-pending-abi3-build-01
+      文件: mirrordemo-1.7.0-cp313-abi3-manylinux_2_17_x86_64.whl
+      结果: pending | 标签位次: 3
+      拒绝码: metadata_pending
+      依据: Core Metadata has not been obtained yet
+    - art-57153-top-gil-narrow-rp312-build-02
+      文件: mirrordemo-2.0.0-cp313-cp313-manylinux_2_17_x86_64.manylinux2014_x86_64.whl
+      结果: constrained | 标签位次: 0
+      拒绝码: requires_python_incompatible
+      依据: Requires-Python '==3.12.*' excludes target 3.13
+
+  -- 顺序交换/重排复核 --
+    原始处理顺序: 首选=art-57153-top-gil-same-name-fixed-build-03, 指纹一致=True
+    交换处理顺序(反转): 首选=art-57153-top-gil-same-name-fixed-build-03, 指纹一致=True
+    按制品标识重排: 首选=art-57153-top-gil-same-name-fixed-build-03, 指纹一致=True
+  [OK] regular 目标在三种处理顺序下结论可复核
+
+==============================================================================
+目标 [free_threaded] CPython 3.13 自由线程节点 (cp313t ABI)
+  目标解释器版本(用于 Requires-Python): 3.13 | 自由线程: True
+  节点有序标签清单共 103 条; 前 6 条偏好:
+    #0   cp313-cp313t-manylinux_2_17_x86_64
+    #1   cp313-cp313t-manylinux2014_x86_64
+    #2   cp313-cp313t-linux_x86_64
+    #3   cp313-abi3t-manylinux_2_17_x86_64
+    #4   cp313-abi3t-manylinux2014_x86_64
+    #5   cp313-abi3t-linux_x86_64
+  纯 Python 回退标签 py3-none-any 的偏好位次: 89
+
+  -- 合格候选次序 (按 CPython 3.13 自由线程节点 (cp313t ABI) 的标签偏好) --
+    #0  art-57153-pure-fallback-1.9.0
+          文件: mirrordemo-1.9.0-py3-none-any.whl
+          标签位次: 89 命中标签: py3-none-any | 元数据: unconstrained Requires-Python: 未声明 -> 目标兼容: True
+  >> 实际首选: art-57153-pure-fallback-1.9.0
+     文件: mirrordemo-1.9.0-py3-none-any.whl
+
+  -- 拒绝依据 (每件制品按自己的元数据独立判定) --
+    - art-57153-pending-abi3-build-01
+      文件: mirrordemo-1.7.0-cp313-abi3-manylinux_2_17_x86_64.whl
+      结果: pending | 标签位次: 无匹配
+      拒绝码: tag_not_compatible, metadata_pending
+      依据: Core Metadata has not been obtained yet
+    - art-57153-top-gil-narrow-rp312-build-02
+      文件: mirrordemo-2.0.0-cp313-cp313-manylinux_2_17_x86_64.manylinux2014_x86_64.whl
+      结果: constrained | 标签位次: 无匹配
+      拒绝码: tag_not_compatible, requires_python_incompatible
+      依据: Requires-Python '==3.12.*' excludes target 3.13
+    - art-57153-top-gil-same-name-fixed-build-03
+      文件: mirrordemo-2.0.0-cp313-cp313-manylinux_2_17_x86_64.manylinux2014_x86_64.whl
+      结果: constrained | 标签位次: 无匹配
+      拒绝码: tag_not_compatible
+      依据: Requires-Python '>=3.13' accepts target 3.13
+
+  -- 顺序交换/重排复核 --
+    原始处理顺序: 首选=art-57153-pure-fallback-1.9.0, 指纹一致=True
+    交换处理顺序(反转): 首选=art-57153-pure-fallback-1.9.0, 指纹一致=True
+    按制品标识重排: 首选=art-57153-pure-fallback-1.9.0, 指纹一致=True
+  [OK] free_threaded 目标在三种处理顺序下结论可复核
+
+==============================================================================
+扩展回放: 目录中加入自由线程原生轮包 cp313-cp313t-2.1.0
+
+  -- 合格候选次序 (按 CPython 3.13 自由线程节点 (cp313t ABI) 的标签偏好) --
+    #0  art-57153-threaded-cp313t-2.1.0-build-04
+          文件: mirrordemo-2.1.0-cp313-cp313t-manylinux_2_17_x86_64.manylinux2014_x86_64.whl
+          标签位次: 0 命中标签: cp313-cp313t-manylinux_2_17_x86_64 | 元数据: constrained Requires-Python: >=3.13 -> 目标兼容: True
+    #1  art-57153-pure-fallback-1.9.0
+          文件: mirrordemo-1.9.0-py3-none-any.whl
+          标签位次: 89 命中标签: py3-none-any | 元数据: unconstrained Requires-Python: 未声明 -> 目标兼容: True
+  >> 实际首选: art-57153-threaded-cp313t-2.1.0-build-04
+     文件: mirrordemo-2.1.0-cp313-cp313t-manylinux_2_17_x86_64.manylinux2014_x86_64.whl
+
+  -- 拒绝依据 (每件制品按自己的元数据独立判定) --
+    - art-57153-pending-abi3-build-01
+      文件: mirrordemo-1.7.0-cp313-abi3-manylinux_2_17_x86_64.whl
+      结果: pending | 标签位次: 无匹配
+      拒绝码: tag_not_compatible, metadata_pending
+      依据: Core Metadata has not been obtained yet
+    - art-57153-top-gil-narrow-rp312-build-02
+      文件: mirrordemo-2.0.0-cp313-cp313-manylinux_2_17_x86_64.manylinux2014_x86_64.whl
+      结果: constrained | 标签位次: 无匹配
+      拒绝码: tag_not_compatible, requires_python_incompatible
+      依据: Requires-Python '==3.12.*' excludes target 3.13
+    - art-57153-top-gil-same-name-fixed-build-03
+      文件: mirrordemo-2.0.0-cp313-cp313-manylinux_2_17_x86_64.manylinux2014_x86_64.whl
+      结果: constrained | 标签位次: 无匹配
+      拒绝码: tag_not_compatible
+      依据: Requires-Python '>=3.13' accepts target 3.13
+  原始处理顺序: 首选=art-57153-threaded-cp313t-2.1.0-build-04, 指纹一致=True
+  交换处理顺序(反转): 首选=art-57153-threaded-cp313t-2.1.0-build-04, 指纹一致=True
+  按制品标识重排: 首选=art-57153-threaded-cp313t-2.1.0-build-04, 指纹一致=True
+
+  扩展目录下普通目标首选仍为: art-57153-top-gil-same-name-fixed-build-03
+  自由线程轮包在普通目标下被拒绝码: tag_not_compatible
+
+==============================================================================
+演练结论摘要
+  普通 CPython 3.13 实际首选: art-57153-top-gil-same-name-fixed-build-03
+  自由线程 CPython 3.13 实际首选(基础目录): art-57153-pure-fallback-1.9.0
+  自由线程目标加入 cp313t 原生轮包后首选: art-57153-threaded-cp313t-2.1.0-build-04
+  交换/重排处理顺序后结论可复核: True
+  三类元数据可识别结果: 无约束有效元数据=unconstrained(纯Python回退); 未取得=pending(abi3 制品); 确认不兼容=requires_python_incompatible(==3.12.* 顶标签轮包)

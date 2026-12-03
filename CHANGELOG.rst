@@ -4,6 +4,18 @@ Changelog
 *unreleased*
 ~~~~~~~~~~~~
 
+Features:
+
+* Add :mod:`packaging.mirror` with
+  :func:`~packaging.mirror.rank_mirror_candidates`, an entry point that builds
+  deterministic offline wheel mirror candidate orders from the real tags
+  parsed from wheel filenames, each artifact's own Core Metadata
+  ``Requires-Python`` constraint and the target interpreter version. It keeps
+  the worker node's ordered tag preference among metadata-qualified
+  artifacts, judges same-filename builds by their own metadata, and reports
+  unconstrained valid metadata, not-yet-obtained metadata and confirmed
+  incompatible metadata as distinct results.
+
 Removals:
 
 * Drop support for EOL Python 3.9. (:pull:`1263`)
