@@ -1,0 +1,36 @@
+====== Option +max_read_bytes+
+
+Specifies the maximum number of bytes a \CSV object may read from its source.
+
+Default value:
+  CSV::DEFAULT_OPTIONS.fetch(:max_read_bytes) # => nil
+
+A +nil+ value means no limit.
+
+Including look-ahead:
+  The limit counts every byte actually returned by the underlying source,
+  including bytes read while auto-detecting the row separator and while
+  sampling for quoted fields.  A separator probe that reads the next chunk
+  therefore consumes the same allowance as a record read.
+  Bytes replayed from a probed sample are not counted a second time.
+
+One read is never granted more than the remaining allowance:
+  str = "a,b\nc,d\n"
+  csv = CSV.new(str, max_read_bytes: 4)
+  csv.shift # => ["a", "b"]
+  csv.shift # Raises CSV::ReadLimitError (Read budget exhausted: 4 bytes read (limit 4) at line 1.)
+
+Only complete logical records are delivered:
+  A record whose closing quote has not been read yet is not returned,
+  even when several of its physical lines fit in the allowance.
+  Use CSV.preview to receive the already delivered records together with
+  the real read count when a budget stop raises.
+
+Each CSV instance has its own allowance:
+  A new CSV.new or CSV.preview call starts from the configured limit; it
+  does not inherit the previous instance's consumed bytes or parser state.
+
+This does not replace +max_field_size+:
+  +max_field_size+ is checked on a completed field and raises
+  CSV::MalformedCSVError.  +max_read_bytes+ can stop before a complete
+  record and raises CSV::ReadLimitError.

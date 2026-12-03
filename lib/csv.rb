@@ -97,6 +97,8 @@ require "stringio"
 require_relative "csv/fields_converter"
 require_relative "csv/input_record_separator"
 require_relative "csv/parser"
+require_relative "csv/read_limit"
+require_relative "csv/preview"
 require_relative "csv/row"
 require_relative "csv/table"
 require_relative "csv/writer"
@@ -350,6 +352,7 @@ require_relative "csv/writer"
 # - +field_size_limit+: Specifies the maximum field size + 1 allowed.
 #   Deprecated since 3.2.3. Use +max_field_size+ instead.
 # - +max_field_size+: Specifies the maximum field size allowed.
+# - +max_read_bytes+: Specifies the maximum bytes read from the source.
 # - +converters+: Specifies the field converters to be used.
 # - +unconverted_fields+: Specifies whether unconverted fields are to be available.
 # - +headers+: Specifies whether data contains headers,
@@ -375,6 +378,8 @@ require_relative "csv/writer"
 # :include: ../doc/csv/options/parsing/field_size_limit.rdoc
 #
 # :include: ../doc/csv/options/parsing/max_field_size.rdoc
+#
+# :include: ../doc/csv/options/parsing/max_read_bytes.rdoc
 #
 # :include: ../doc/csv/options/parsing/converters.rdoc
 #
@@ -961,6 +966,7 @@ class CSV
     # For parsing.
     field_size_limit:   nil,
     max_field_size:     nil,
+    max_read_bytes:     nil,
     converters:         nil,
     unconverted_fields: nil,
     headers:            false,
@@ -1958,6 +1964,50 @@ class CSV
       read(path_or_io, **options)
     end
 
+    # :call-seq:
+    #   CSV.preview(source, max_read_bytes: nil, max_field_size: nil, **options) -> CSV::PreviewResult
+    #   CSV.preview(source, **options) {|row| ... } -> CSV::PreviewResult
+    #
+    # Reads the beginning of +source+ under one shared byte allowance and a
+    # per-field size limit, with the same criterion for a \String, a \File
+    # and a chunked \IO.
+    #
+    # - +max_read_bytes+ limits bytes actually pulled from the source.
+    #   Separator probing (+row_sep: :auto+), quote sampling and record
+    #   chunk reads all draw from this allowance; probe reads are not
+    #   hidden.  A read is never granted more than the remaining bytes.
+    # - +max_field_size+ is the ordinary parsing option: a completed field
+    #   longer than the limit raises CSV::MalformedCSVError.  It is checked
+    #   after the whole logical record is read.
+    # - Other parsing options are forwarded to CSV.new.
+    #
+    # Only complete logical records are delivered.  If the allowance ends
+    # inside a record, that record is not emitted, and
+    # CSV::PreviewLimitError carries a result with the delivered rows and
+    # the real source read counts.
+    #
+    # Each call creates a fresh parser and budget, so a second preview in
+    # the same process starts with its own allowance.
+    #
+    #   result = CSV.preview("a,b\nc,d\n")
+    #   result.rows       # => [["a", "b"], ["c", "d"]]
+    #   result.read_bytes # => 8
+    #
+    #   begin
+    #     CSV.preview("a,b\nc,d\n", max_read_bytes: 4)
+    #   rescue CSV::PreviewLimitError => error
+    #     error.result.rows # => [["a", "b"]]
+    #   end
+    def preview(source, max_read_bytes: nil, max_field_size: nil,
+                **options, &block)
+      source = source.to_path if source.is_a?(Pathname)
+      Preview.new(source,
+                  max_read_bytes: max_read_bytes,
+                  max_field_size: max_field_size,
+                  options: options,
+                  &block).run
+    end
+
     ON_WINDOWS = /mingw|mswin/.match?(RUBY_PLATFORM)
     private_constant :ON_WINDOWS
 
@@ -2039,6 +2089,7 @@ class CSV
                  quote_char: '"',
                  field_size_limit: nil,
                  max_field_size: nil,
+                 max_read_bytes: nil,
                  converters: nil,
                  unconverted_fields: nil,
                  headers: false,
@@ -2094,6 +2145,11 @@ class CSV
 
     if max_field_size.nil? and field_size_limit
       max_field_size = field_size_limit - 1
+    end
+    @read_budget = max_read_bytes.nil? ? nil : ReadBudget.new(max_read_bytes)
+    if @read_budget
+      @read_limited_io = ReadLimitedInput.new(@io, @read_budget)
+      @io = @read_limited_io
     end
     @parser_options = {
       column_separator: col_sep,
@@ -2439,6 +2495,7 @@ class CSV
     @parser = nil
     @writer.rewind if @writer
     @io.rewind
+    @read_limited_io.budget.reset if @read_limited_io
   end
 
   ### End Delegation ###
@@ -2806,7 +2863,7 @@ class CSV
     if    @io == $stdout then str << "$stdout"
     elsif @io == $stdin  then str << "$stdin"
     elsif @io == $stderr then str << "$stderr"
-    else                      str << @io.class.to_s
+    else                      str << (@read_limited_io ? @read_limited_io.input.class.to_s : @io.class.to_s)
     end
     # show IO.path(), if available
     if @io.respond_to?(:path) and (p = @io.path)

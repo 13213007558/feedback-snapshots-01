@@ -1,5 +1,16 @@
 # News
 
+## 3.3.8 - 2026-12-04
+
+### Improvements
+
+  * Added `:max_read_bytes` option and `CSV.preview` for bounded previews.
+
+    The byte limit counts every read actually taken from the source,
+    including row separator probing and quote sampling. A preview delivers
+    only complete logical records and reports the real read count and the
+    delivered records when the allowance ends.
+
 ## 3.3.7 - 2026-10-28
 
 ### Improvements
