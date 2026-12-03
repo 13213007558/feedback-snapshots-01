@@ -182,13 +182,17 @@ class Updater:
         self._load_snapshot()
         self._load_targets(Targets.type, Root.type)
 
-    def _generate_target_file_path(self, targetinfo: TargetFile) -> str:
-        if self.target_dir is None:
+    def _generate_target_file_path(
+        self, targetinfo: TargetFile, target_dir: str | None = None
+    ) -> str:
+        if target_dir is None:
+            target_dir = self.target_dir
+        if target_dir is None:
             raise ValueError("target_dir must be set if filepath is not given")
 
         # Use URL encoded target path as filename
         filename = parse.quote(targetinfo.path, "")
-        return os.path.join(self.target_dir, filename)
+        return os.path.join(target_dir, filename)
 
     def get_targetinfo(self, target_path: str) -> TargetFile | None:
         """Return ``TargetFile`` instance with information for ``target_path``.
@@ -224,13 +228,21 @@ class Updater:
         self,
         targetinfo: TargetFile,
         filepath: str | None = None,
+        target_dir: str | None = None,
     ) -> str | None:
         """Check whether a local file is an up to date target.
 
         Args:
             targetinfo: ``TargetFile`` from ``get_targetinfo()``.
             filepath: Local path to file. If ``None``, a file path is
-                generated based on ``target_dir`` constructor argument.
+                generated based on ``target_dir``.
+            target_dir: Local directory used to generate the file path if
+                ``filepath`` is ``None``. This overrides the ``target_dir``
+                constructor argument for this call only, allowing e.g. a
+                read-only inspection of a designated cache directory
+                without giving the ``Updater`` a default download
+                directory. If both are ``None``, the ``target_dir``
+                constructor argument is used.
 
         Raises:
             ValueError: Incorrect arguments
@@ -241,7 +253,7 @@ class Updater:
         """
 
         if filepath is None:
-            filepath = self._generate_target_file_path(targetinfo)
+            filepath = self._generate_target_file_path(targetinfo, target_dir)
 
         try:
             with open(filepath, "rb") as target_file:
@@ -255,17 +267,23 @@ class Updater:
         targetinfo: TargetFile,
         filepath: str | None = None,
         target_base_url: str | None = None,
+        target_dir: str | None = None,
     ) -> str:
         """Download the target file specified by ``targetinfo``.
 
         Args:
             targetinfo: ``TargetFile`` from ``get_targetinfo()``.
             filepath: Local path to download into. If ``None``, the file is
-                downloaded into directory defined by ``target_dir`` constructor
-                argument using a generated filename. If file already exists,
-                it is overwritten.
+                downloaded into ``target_dir`` using a generated filename.
+                If file already exists, it is overwritten.
             target_base_url: Base URL used to form the final target
                 download URL. Default is the value provided in ``Updater()``
+            target_dir: Local directory to download into if ``filepath``
+                is ``None``. This overrides the ``target_dir`` constructor
+                argument for this call only, so a single download can be
+                directed to an explicitly approved directory without
+                changing the ``Updater`` default. If both are ``None``,
+                the ``target_dir`` constructor argument is used.
 
         Raises:
             ValueError: Invalid arguments
@@ -278,7 +296,7 @@ class Updater:
         """
 
         if filepath is None:
-            filepath = self._generate_target_file_path(targetinfo)
+            filepath = self._generate_target_file_path(targetinfo, target_dir)
         Path(filepath).parent.mkdir(exist_ok=True, parents=True)
 
         if target_base_url is None:

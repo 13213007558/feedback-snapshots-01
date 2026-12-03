@@ -220,6 +220,130 @@ class TestFetchTarget(unittest.TestCase):
         with self.assertRaises(RepositoryError):
             updater.get_targetinfo("")
 
+    @staticmethod
+    def _dir_state(directory: str) -> dict[str, bytes]:
+        """Map of relative path -> content for every file in directory."""
+        state = {}
+        for dirpath, _, filenames in os.walk(directory):
+            for name in filenames:
+                path = os.path.join(dirpath, name)
+                with open(path, "rb") as f:
+                    state[os.path.relpath(path, directory)] = f.read()
+        return state
+
+    def test_per_call_target_dir_review_and_refresh(self) -> None:
+        """Review and formal refresh of the same repository.
+
+        A release reviewer may read a designated cache and targets, but
+        the inspection must not update the running cache: the reviewer
+        uses an Updater without a default target_dir and passes an
+        explicit per-call target_dir instead. The formal refresh flow
+        keeps persistently writing to the approved directories. The
+        audit records, per target path, what was actually read and the
+        final file directory of every download.
+        """
+        target = TestTarget("targetpath", b"target content", "targetpath")
+        self.sim.targets.version += 1
+        self.sim.add_target("targets", target.content, target.path)
+        self.sim.update_snapshot()
+
+        # Approved locations: only the formal flow may persist here
+        approved_metadata = self.metadata_dir
+        approved_targets = self.targets_dir
+
+        # Per-run review locations: the reviewer's own scratch space
+        review_dir = os.path.join(self.temp_dir.name, "review")
+        review_metadata = os.path.join(review_dir, "metadata")
+        review_targets = os.path.join(review_dir, "targets")
+        os.makedirs(review_metadata)
+        os.makedirs(review_targets)
+
+        audit: list[dict[str, str]] = []
+
+        # Formal refresh: persistent writes to the approved directories
+        formal = self._init_updater()
+        formal.refresh()
+        info = formal.get_targetinfo(target.path)
+        assert info is not None
+        formal_path = formal.download_target(info)
+        audit.append(
+            {
+                "flow": "formal-refresh",
+                "target": target.path,
+                "read_from": "remote",
+                "final_dir": os.path.dirname(formal_path),
+            }
+        )
+        self.assertEqual(os.path.dirname(formal_path), approved_targets)
+        approved_targets_state = self._dir_state(approved_targets)
+        approved_metadata_state = self._dir_state(approved_metadata)
+
+        # Review: no default target_dir, explicit per-call capability only
+        reviewer = Updater(
+            review_metadata,
+            "https://example.com/metadata/",
+            None,
+            "https://example.com/targets/",
+            self.sim,
+            bootstrap=self.sim.signed_roots[0],
+        )
+        review_info = reviewer.get_targetinfo(target.path)
+        assert review_info is not None
+
+        # Without an explicit directory the reviewer has no write target
+        with self.assertRaises(ValueError):
+            reviewer.download_target(review_info)
+
+        # Read the designated cache: returns the approved cache path
+        cached = reviewer.find_cached_target(
+            review_info, target_dir=approved_targets
+        )
+        assert cached is not None
+        audit.append(
+            {
+                "flow": "review",
+                "target": target.path,
+                "read_from": cached,
+                "final_dir": "",
+            }
+        )
+        self.assertEqual(os.path.dirname(cached), approved_targets)
+
+        # Inspection download lands in the per-run review directory only
+        review_path = reviewer.download_target(
+            review_info, target_dir=review_targets
+        )
+        audit.append(
+            {
+                "flow": "review",
+                "target": target.path,
+                "read_from": "remote",
+                "final_dir": os.path.dirname(review_path),
+            }
+        )
+        self.assertEqual(os.path.dirname(review_path), review_targets)
+        self.assertEqual(
+            review_path,
+            reviewer.find_cached_target(review_info, target_dir=review_targets),
+        )
+
+        # Prove only authorized operations wrote to approved locations:
+        # the review left both approved directories untouched
+        self.assertEqual(
+            approved_targets_state, self._dir_state(approved_targets)
+        )
+        self.assertEqual(
+            approved_metadata_state, self._dir_state(approved_metadata)
+        )
+
+        # Every audited write landed in the directory authorized for it
+        for entry in audit:
+            if entry["flow"] == "formal-refresh":
+                self.assertEqual(entry["final_dir"], approved_targets)
+            else:
+                self.assertNotEqual(entry["final_dir"], approved_targets)
+                self.assertNotEqual(entry["final_dir"], approved_metadata)
+
 
 if __name__ == "__main__":
     if "--dump" in sys.argv:
