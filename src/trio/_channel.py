@@ -17,7 +17,14 @@ from outcome import Error, Value
 import trio
 
 from ._abc import ReceiveChannel, ReceiveType, SendChannel, SendType, T
-from ._core import Abort, BrokenResourceError, RaiseCancelT, Task, enable_ki_protection
+from ._core import (
+    Abort,
+    BrokenResourceError,
+    ParkingLot,
+    RaiseCancelT,
+    Task,
+    enable_ki_protection,
+)
 from ._util import (
     MultipleExceptionError,
     NoPublicConstructor,
@@ -173,6 +180,402 @@ class MemoryChannelState(Generic[T]):
             tasks_waiting_receive=len(self.receive_tasks),
             peak_buffer_used=self.peak_buffer_used,
         )
+
+
+@attrs.frozen
+class SendQuotaStatistics:
+    """Statistics describing the current state of a `SendQuota`.
+
+    Returned by `SendQuota.statistics`.
+    """
+
+    max_blocking_sends: int
+    """The number of senders that may be blocked on the underlying channel
+    at once, as passed to `SendQuota`."""
+
+    blocked_sends: int
+    """The number of senders currently holding a quota slot and blocked on
+    the underlying channel's ``send``."""
+
+    tasks_waiting_quota: int
+    """The number of senders currently blocked waiting for a quota slot to
+    become available, before they have even entered the channel."""
+
+    completed_sends: int
+    """The number of ``send`` calls that have handed their value off to the
+    channel (either into its buffer or directly to a receiver)."""
+
+    aborted_sends: int
+    """The number of blocking ``send`` calls that ended without handing
+    their value off, because they were cancelled while holding a slot or
+    their handle errored (e.g. closed). Each one freed its slot for the
+    next waiter."""
+
+
+@final
+class SendQuota:
+    """A per-group scheduling quota for senders sharing a memory channel.
+
+    A `SendQuota` caps how many senders from one producer *group* may be
+    truly blocked in ``send`` on their channel at the same time. Every
+    `QuotaMemorySendChannel` created from the same `SendQuota` belongs to
+    that group and draws from the same pool of slots; clones of one such
+    channel stay in the same group, while a second `SendQuota` defines an
+    independent group whose budget is accounted for separately.
+
+    A ``send`` that fits in the channel's buffer (or is handed straight to
+    a waiting receiver) does not take a slot, so fast-path sends are never
+    throttled. Only a ``send`` that would otherwise block first acquires a
+    slot; when the budget is exhausted the task parks here, in FIFO order,
+    until a slot is released. A slot is released once the blocked send
+    completes, or when that send is cancelled -- cancellation only ever
+    frees the slot belonging to the cancelled task, never anyone else's.
+
+    Args:
+      max_blocking_sends (int): The maximum number of senders from this
+        group that may be blocked on the channel simultaneously. Must be
+        ``>= 1``; use a larger value when you want several clones to be
+        able to queue at once.
+    """
+
+    def __init__(self, max_blocking_sends: int) -> None:
+        """Initialize a quota allowing ``max_blocking_sends`` blocked senders."""
+        if not isinstance(max_blocking_sends, int):
+            raise TypeError("max_blocking_sends must be an int")
+        if max_blocking_sends < 1:
+            raise ValueError("max_blocking_sends must be >= 1")
+        self._max_blocking_sends = max_blocking_sends
+        # Slots currently free; never goes below zero.
+        self._available = max_blocking_sends
+        # FIFO queue of clones whose senders are waiting for a slot. A clone
+        # parks at most one task here at a time.
+        self._waiters: deque[ParkingLot] = deque()
+        # Lots that release() has woken with a real slot grant, so their
+        # acquire() can tell a grant apart from an eviction-on-close.
+        self._granted: set[ParkingLot] = set()
+        self._blocked_sends = 0
+        self._completed_sends = 0
+        self._aborted_sends = 0
+
+    def __repr__(self) -> str:
+        return (
+            f"<SendQuota max_blocking_sends={self._max_blocking_sends}, "
+            f"blocked_sends={self._blocked_sends}, "
+            f"tasks_waiting_quota={self.statistics().tasks_waiting_quota} "
+            f"at {id(self):#x}>"
+        )
+
+    def statistics(self) -> SendQuotaStatistics:
+        """Return a `SendQuotaStatistics` snapshot of this quota."""
+        return SendQuotaStatistics(
+            max_blocking_sends=self._max_blocking_sends,
+            blocked_sends=self._blocked_sends,
+            tasks_waiting_quota=sum(len(lot) for lot in self._waiters),
+            completed_sends=self._completed_sends,
+            aborted_sends=self._aborted_sends,
+        )
+
+    @enable_ki_protection
+    def acquire_nowait(self) -> None:
+        """Take a quota slot immediately, or raise `~trio.WouldBlock`.
+
+        Raises:
+          trio.WouldBlock: if every slot is currently held by a sender
+            blocked on the channel.
+        """
+        if self._available > 0:
+            self._available -= 1
+            self._blocked_sends += 1
+        else:
+            raise trio.WouldBlock
+
+    @enable_ki_protection
+    async def acquire(self, lot: ParkingLot) -> bool:
+        """Take a quota slot, parking ``lot`` in FIFO order if none are free.
+
+        The caller owns ``lot`` and parks exactly one task on it.
+
+        Returns:
+          bool: ``True`` if a slot was granted and the caller now owns it,
+          or ``False`` if the task was woken by `evict` because its clone
+          was closed. On ``False`` no counters changed and the caller holds
+          nothing, so it should raise `~trio.ClosedResourceError`.
+        """
+        await trio.lowlevel.checkpoint_if_cancelled()
+        try:
+            self.acquire_nowait()
+        except trio.WouldBlock:
+            self._waiters.append(lot)
+            try:
+                await lot.park()
+            except trio.Cancelled:
+                self._discard_lot(lot)
+                raise
+            self._discard_lot(lot)
+            if lot not in self._granted:
+                # Woken by evict() on close, without a slot.
+                return False
+            self._granted.discard(lot)
+            # release() granted the slot directly instead of returning it to
+            # the free pool, so account for the now-blocked sender.
+            self._blocked_sends += 1
+            return True
+        else:
+            await trio.lowlevel.cancel_shielded_checkpoint()
+            return True
+
+    @enable_ki_protection
+    def evict(self, lot: ParkingLot) -> None:
+        """Wake a clone's parked task without granting it a slot.
+
+        Used when the clone is closed. The lot is not added to the grant set,
+        so its `acquire` reports failure and the clone raises
+        `~trio.ClosedResourceError`. Only this clone's lot is affected;
+        waiters on every other clone keep their place in line and slot
+        holders are completely untouched.
+        """
+        if lot in self._waiters:
+            lot.unpark()
+
+    def _discard_lot(self, lot: ParkingLot) -> bool:
+        try:
+            self._waiters.remove(lot)
+        except ValueError:
+            return False
+        return True
+
+    @enable_ki_protection
+    def release(self, *, completed: bool) -> None:
+        """Return a held slot, waking the next waiter if there is one.
+
+        Args:
+          completed (bool): ``True`` when the held slot's send handed its
+            value off to the channel, ``False`` when the send was aborted
+            without handing anything over (cancellation or a closed/broken
+            handle).
+        """
+        if completed:
+            self._completed_sends += 1
+        else:
+            self._aborted_sends += 1
+        self._blocked_sends -= 1
+        # Hand the slot to the head waiter while anyone is queued; only add
+        # it back to the free pool once the queue is fully drained.
+        if self._waiters:
+            lot = self._waiters.popleft()
+            self._granted.add(lot)
+            lot.unpark()
+        else:
+            self._available += 1
+
+
+@final
+@attrs.define(eq=False, repr=False, slots=False)
+class QuotaMemorySendChannel(SendChannel[SendType], metaclass=NoPublicConstructor):
+    """A `MemorySendChannel` wrapper that enforces a group `SendQuota`.
+
+    Instances are created by `open_quota_memory_channel` or
+    :meth:`QuotaMemorySendChannel.clone` and cannot be instantiated
+    directly. They forward every operation to an underlying
+    `MemorySendChannel`, so receivers see an ordinary memory channel with
+    its normal FIFO ordering and buffering -- the quota only restricts how
+    many senders from this group are allowed to block on it.
+
+    Cloning produces another handle to the *same* underlying channel that
+    shares the same `SendQuota`. Closing a clone only closes that handle;
+    other clones of the group keep working and the channel is not shut
+    down until every underlying send handle is closed. Already-buffered
+    data always stays readable.
+    """
+
+    _send_channel: MemorySendChannel[SendType]
+    _quota: SendQuota
+    _closed: bool = False
+    # The parking lot of every send() currently queued for a slot on *this*
+    # clone. Each blocked send gets its own lot, so closing this clone can
+    # evict exactly those waiters without touching other clones.
+    _quota_waiters: set[ParkingLot] = attrs.Factory(set)
+
+    def __repr__(self) -> str:
+        return (
+            f"<quota send channel at {id(self):#x}, wrapping "
+            f"{self._send_channel!r}, quota={self._quota!r}>"
+        )
+
+    def statistics(self) -> MemoryChannelStatistics:
+        """Return the underlying memory channel's `MemoryChannelStatistics`."""
+        return self._send_channel.statistics()
+
+    def quota_statistics(self) -> SendQuotaStatistics:
+        """Return this channel group's `SendQuotaStatistics`."""
+        return self._quota.statistics()
+
+    @enable_ki_protection
+    def send_nowait(self, value: SendType) -> None:
+        """Like `~trio.abc.SendChannel.send`, but never takes a quota slot.
+
+        Raises:
+          trio.WouldBlock: if the underlying channel's buffer is full and no
+            receiver is waiting -- the quota is untouched in that case.
+        """
+        if self._closed:
+            raise trio.ClosedResourceError
+        self._send_channel.send_nowait(value)
+
+    @enable_ki_protection
+    async def send(self, value: SendType) -> None:
+        """Send ``value``, taking a quota slot only if the send would block.
+
+        Fast-path sends (buffer space available or a receiver waiting) go
+        straight through without touching the quota. Blocking sends first
+        acquire a group slot; if the group's budget is full this parks in
+        FIFO order behind other waiters before entering the channel.
+
+        Cancellation while waiting for a slot leaves the quota untouched;
+        cancellation while blocked on the channel frees exactly this
+        sender's slot so the next waiter can proceed.
+        """
+        if self._closed:
+            raise trio.ClosedResourceError
+        await trio.lowlevel.checkpoint_if_cancelled()
+        try:
+            self._send_channel.send_nowait(value)
+        except trio.WouldBlock:
+            pass
+        else:
+            await trio.lowlevel.cancel_shielded_checkpoint()
+            return
+
+        # A Cancelled while queued means we were removed before ever holding
+        # a slot, so it propagates with the quota counters untouched.
+        lot = ParkingLot()
+        self._quota_waiters.add(lot)
+        try:
+            granted = await self._quota.acquire(lot)
+        finally:
+            self._quota_waiters.discard(lot)
+        if not granted:
+            # evict() woke us because this clone was closed; no slot is held.
+            raise trio.ClosedResourceError
+        try:
+            await self._send_channel.send(value)
+        except trio.Cancelled:
+            self._quota.release(completed=False)
+            raise
+        except BaseException:
+            # ClosedResourceError / BrokenResourceError: the send never
+            # handed anything over, so its slot is simply returned.
+            self._quota.release(completed=False)
+            raise
+        else:
+            self._quota.release(completed=True)
+
+    @enable_ki_protection
+    def clone(self) -> QuotaMemorySendChannel[SendType]:
+        """Clone this send channel, staying in the same quota group.
+
+        The clone wraps a fresh clone of the underlying
+        `MemorySendChannel` but shares this object's `SendQuota`, so the
+        group's blocking-send budget is still enforced across both.
+
+        Raises:
+          trio.ClosedResourceError: if this channel is already closed.
+        """
+        if self._closed:
+            raise trio.ClosedResourceError
+        return QuotaMemorySendChannel._create(
+            self._send_channel.clone(),
+            self._quota,
+        )
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_value: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None:
+        self.close()
+
+    @enable_ki_protection
+    def close(self) -> None:
+        """Close just this send handle.
+
+        Quota waiters on this clone are evicted with
+        `~trio.ClosedResourceError`, and the underlying handle specific to
+        this clone is closed. Because every clone owns its own underlying
+        `MemorySendChannel`, a sender blocked on a sibling clone -- and the
+        quota slot it holds -- is completely unaffected. The shared channel
+        only finishes shutting down (and receivers see
+        `~trio.EndOfChannel`) once the last clone's handle closes; buffered
+        data stays readable until then.
+        """
+        if self._closed:
+            return
+        self._closed = True
+        # Evict only this clone's quota waiters. They hold no slots, so the
+        # group budget and every other clone are unaffected.
+        for lot in tuple(self._quota_waiters):
+            self._quota.evict(lot)
+        self._quota_waiters.clear()
+        # Closes just this clone's underlying handle; its blocked senders are
+        # this clone's alone, so sibling clones keep their handles and slots.
+        self._send_channel.close()
+
+    @enable_ki_protection
+    async def aclose(self) -> None:
+        """Asynchronously close this send handle; see `close`."""
+        self.close()
+        await trio.lowlevel.checkpoint()
+
+
+# written as a class so you can say open_quota_memory_channel[int](2, quota)
+@final
+class open_quota_memory_channel(
+    tuple["QuotaMemorySendChannel[T]", "MemoryReceiveChannel[T]"],
+):
+    """Open a memory channel whose send side enforces a group `SendQuota`.
+
+    This is the quota-aware counterpart of `open_memory_channel`. It takes
+    the same ``max_buffer_size`` plus a `SendQuota` describing how many
+    senders of this producer group may block at once. The returned receive
+    channel is a plain `MemoryReceiveChannel`, so ordinary consumers keep
+    using `~trio.abc.ReceiveChannel.receive` exactly as before and take
+    items in the order they entered the channel.
+
+    Build independent groups by passing a separate `SendQuota` to each
+    call (or to clones made from each result); each group's budget is
+    accounted for on its own even though all of them feed one channel.
+
+    Args:
+      max_buffer_size (int or math.inf): As for `open_memory_channel`.
+      quota (SendQuota): The per-group budget for blocking sends.
+
+    Returns:
+      A pair ``(quota_send_channel, receive_channel)``.
+    """
+
+    def __new__(  # type: ignore[misc]
+        cls,
+        max_buffer_size: int | float,  # noqa: PYI041
+        quota: SendQuota,
+    ) -> tuple[QuotaMemorySendChannel[T], MemoryReceiveChannel[T]]:
+        if not isinstance(quota, SendQuota):
+            raise TypeError("quota must be a SendQuota")
+        send_channel, receive_channel = open_memory_channel[T](max_buffer_size)
+        return (
+            QuotaMemorySendChannel[T]._create(send_channel, quota),
+            receive_channel,
+        )
+
+    def __init__(
+        self,
+        max_buffer_size: int | float,  # noqa: PYI041
+        quota: SendQuota,
+    ) -> None:
+        ...
 
 
 @final

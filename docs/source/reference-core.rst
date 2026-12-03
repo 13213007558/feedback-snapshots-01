@@ -1244,6 +1244,24 @@ more features beyond the core channel interface:
 .. autoclass:: MemoryChannelStatistics
    :members:
 
+Sometimes you have several groups of producers feeding one channel, and
+you want to cap how many senders from a *single group* are allowed to be
+blocked in ``send`` at once -- without changing the order in which an
+ordinary receiver takes items that have already entered the channel.
+Wrap the send side in a quota-aware channel and give each producer group
+its own :class:`SendQuota`:
+
+.. autofunction:: open_quota_memory_channel(max_buffer_size, quota)
+
+.. autoclass:: SendQuota
+   :members:
+
+.. autoclass:: QuotaMemorySendChannel
+   :members:
+
+.. autoclass:: SendQuotaStatistics
+   :members:
+
 A simple channel example
 ++++++++++++++++++++++++
 

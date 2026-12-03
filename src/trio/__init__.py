@@ -27,8 +27,12 @@ from ._channel import (
     MemoryChannelStatistics as MemoryChannelStatistics,
     MemoryReceiveChannel as MemoryReceiveChannel,
     MemorySendChannel as MemorySendChannel,
+    QuotaMemorySendChannel as QuotaMemorySendChannel,
+    SendQuota as SendQuota,
+    SendQuotaStatistics as SendQuotaStatistics,
     as_safe_channel as as_safe_channel,
     open_memory_channel as open_memory_channel,
+    open_quota_memory_channel as open_quota_memory_channel,
 )
 from ._core import (
     BrokenResourceError as BrokenResourceError,

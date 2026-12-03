@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 import trio
-from trio import EndOfChannel, as_safe_channel, open_memory_channel
+from trio import EndOfChannel, as_safe_channel, open_memory_channel, open_quota_memory_channel
 
 from ..testing import assert_checkpoints, wait_all_tasks_blocked
 
@@ -755,3 +755,302 @@ async def test_as_safe_channel_close_during_iteration() -> None:
         # to. Otherwise, this test sometimes passes on a broken
         # version of trio.
         await trio.testing.wait_all_tasks_blocked()
+
+
+# ---------------------------------------------------------------------------
+# SendQuota / open_quota_memory_channel
+# ---------------------------------------------------------------------------
+
+
+async def test_send_quota_validation() -> None:
+    with pytest.raises(TypeError):
+        trio.SendQuota(1.0)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match=r"^max_blocking_sends must be >= 1$"):
+        trio.SendQuota(0)
+
+    with pytest.raises(TypeError):
+        trio.open_quota_memory_channel[int](1, "not a quota")  # type: ignore[arg-type]
+
+
+async def test_send_quota_fast_path_does_not_consume_slots() -> None:
+    quota = trio.SendQuota(1)
+    send, recv = open_quota_memory_channel[int](5, quota)
+    # Buffered sends go through without ever touching the quota.
+    for value in range(5):
+        send.send_nowait(value)
+    stats = quota.statistics()
+    assert stats.blocked_sends == 0
+    assert stats.tasks_waiting_quota == 0
+    assert stats.completed_sends == 0
+    assert [recv.receive_nowait() for _ in range(5)] == list(range(5))
+
+
+async def test_send_quota_caps_blocking_senders_and_is_fifo() -> None:
+    quota = trio.SendQuota(1)
+    send, recv = trio.open_quota_memory_channel[int](0, quota)
+    second = send.clone()
+    entered: list[str] = []
+
+    async def blocking_send(
+        name: str,
+        handle: trio.QuotaMemorySendChannel[int],
+        value: int,
+    ) -> None:
+        await handle.send(value)
+        entered.append(name)
+
+    async with trio.open_nursery() as nursery:
+        nursery.start_soon(blocking_send, "first", send, 1)
+        await wait_all_tasks_blocked()
+        assert quota.statistics().blocked_sends == 1
+
+        # The second sender must queue on the quota, never reaching the channel.
+        nursery.start_soon(blocking_send, "second", second, 2)
+        await wait_all_tasks_blocked()
+        q = quota.statistics()
+        assert q.blocked_sends == 1
+        assert q.tasks_waiting_quota == 1
+        assert send.statistics().tasks_waiting_send == 1
+
+        # Completing the first handoff frees the slot and promotes the waiter.
+        assert await recv.receive() == 1
+        await wait_all_tasks_blocked()
+        assert entered == ["first"]
+        assert quota.statistics().blocked_sends == 1
+        assert quota.statistics().tasks_waiting_quota == 0
+        assert quota.statistics().completed_sends == 1
+
+        assert await recv.receive() == 2
+        await wait_all_tasks_blocked()
+        assert entered == ["first", "second"]
+        assert quota.statistics().completed_sends == 2
+        assert quota.statistics().blocked_sends == 0
+
+
+async def test_send_quota_cancelling_holder_frees_only_its_slot() -> None:
+    quota = trio.SendQuota(1)
+    send, recv = trio.open_quota_memory_channel[int](0, quota)
+    holder = send.clone()
+    waiter = send.clone()
+
+    async def scoped_send(
+        scope: trio.CancelScope,
+        handle: trio.QuotaMemorySendChannel[int],
+        value: int,
+        outcome: dict[str, str],
+        name: str,
+    ) -> None:
+        with scope:
+            try:
+                await handle.send(value)
+            except trio.Cancelled:
+                outcome[name] = "cancelled"
+                raise
+            else:
+                outcome[name] = "sent"
+
+    holder_scope = trio.CancelScope()
+    waiter_scope = trio.CancelScope()
+    outcome: dict[str, str] = {}
+    async with trio.open_nursery() as nursery:
+        nursery.start_soon(scoped_send, holder_scope, holder, 1, outcome, "holder")
+        await wait_all_tasks_blocked()
+        nursery.start_soon(scoped_send, waiter_scope, waiter, 2, outcome, "waiter")
+        await wait_all_tasks_blocked()
+        assert quota.statistics().blocked_sends == 1
+        assert quota.statistics().tasks_waiting_quota == 1
+
+        holder_scope.cancel()
+        # The holder's slot is released and the waiter is promoted into it.
+        while quota.statistics().aborted_sends != 1:
+            await wait_all_tasks_blocked()
+        assert outcome["holder"] == "cancelled"
+        q = quota.statistics()
+        assert q.blocked_sends == 1
+        assert q.tasks_waiting_quota == 0
+        assert q.aborted_sends == 1
+
+        # The promoted waiter now completes normally and preserves FIFO data.
+        assert await recv.receive() == 2
+        await wait_all_tasks_blocked()
+        assert outcome["waiter"] == "sent"
+        assert quota.statistics().completed_sends == 1
+        nursery.cancel_scope.cancel()
+
+
+async def test_send_quota_cancelling_waiter_holds_no_slot() -> None:
+    quota = trio.SendQuota(1)
+    send, _recv = trio.open_quota_memory_channel[int](0, quota)
+    holder = send.clone()
+    waiter = send.clone()
+    holder_scope = trio.CancelScope()
+    waiter_scope = trio.CancelScope()
+
+    async def scoped_send(
+        scope: trio.CancelScope,
+        handle: trio.QuotaMemorySendChannel[int],
+    ) -> None:
+        with scope:
+            await handle.send(0)
+
+    async with trio.open_nursery() as nursery:
+        nursery.start_soon(scoped_send, holder_scope, holder)
+        await wait_all_tasks_blocked()
+        nursery.start_soon(scoped_send, waiter_scope, waiter)
+        await wait_all_tasks_blocked()
+        before = quota.statistics()
+        assert before.blocked_sends == 1 and before.tasks_waiting_quota == 1
+
+        waiter_scope.cancel()
+        await wait_all_tasks_blocked()
+        after = quota.statistics()
+        # A pure quota waiter never held a slot: nothing is released or counted.
+        assert after.blocked_sends == 1
+        assert after.tasks_waiting_quota == 0
+        assert after.aborted_sends == 0
+        assert after.completed_sends == 0
+        nursery.cancel_scope.cancel()
+
+
+async def test_send_quota_clone_close_evicts_only_its_waiters() -> None:
+    quota = trio.SendQuota(1)
+    send, recv = trio.open_quota_memory_channel[int](1, quota)
+    holder = send.clone()  # will own the single slot
+    victim = send.clone()  # will wait on the quota, then be closed
+    survivor = send.clone()  # another group clone that must keep working
+    send.send_nowait(99)  # fill the buffer; no slot used
+    result: dict[str, str] = {}
+
+    async def track(
+        handle: trio.QuotaMemorySendChannel[int],
+        name: str,
+        value: int,
+    ) -> None:
+        try:
+            await handle.send(value)
+        except trio.ClosedResourceError:
+            result[name] = "closed"
+        except trio.Cancelled:
+            result[name] = "cancelled"
+            raise
+        else:
+            result[name] = "sent"
+
+    async with trio.open_nursery() as nursery:
+        nursery.start_soon(track, holder, "holder", 1)
+        await wait_all_tasks_blocked()
+        nursery.start_soon(track, victim, "victim", 2)
+        await wait_all_tasks_blocked()
+        assert quota.statistics().tasks_waiting_quota == 1
+
+        victim.close()
+        while "victim" not in result:
+            await wait_all_tasks_blocked()
+        assert result["victim"] == "closed"
+        assert quota.statistics().tasks_waiting_quota == 0
+        # The holder on a different clone is untouched and still parked.
+        assert quota.statistics().blocked_sends == 1
+        assert "holder" not in result
+
+        # Buffered data survives; the survivor clone can still send afterwards.
+        assert recv.receive_nowait() == 99
+        nursery.start_soon(track, survivor, "survivor", 3)
+        await wait_all_tasks_blocked()
+        # Draining the holder first, then the survivor, in channel FIFO order.
+        assert await recv.receive() == 1
+        assert await recv.receive() == 3
+        await wait_all_tasks_blocked()
+        assert result == {
+            "victim": "closed",
+            "holder": "sent",
+            "survivor": "sent",
+        }
+
+
+async def test_send_quota_groups_are_independent() -> None:
+    quota_a = trio.SendQuota(1)
+    quota_b = trio.SendQuota(2)
+    send_a, recv = trio.open_quota_memory_channel[int](0, quota_a)
+    # Second independent group wraps another handle of the same channel.
+    send_b = trio.QuotaMemorySendChannel._create(
+        send_a._send_channel.clone(),
+        quota_b,
+    )
+
+    async def send_value(handle: trio.QuotaMemorySendChannel[int], value: int) -> None:
+        await handle.send(value)
+
+    async with trio.open_nursery() as nursery:
+        # Group A can block one sender; group B independently allows two.
+        nursery.start_soon(send_value, send_a, 1)
+        nursery.start_soon(send_value, send_b, 2)
+        nursery.start_soon(send_value, send_b.clone(), 3)
+        await wait_all_tasks_blocked()
+        assert quota_a.statistics().blocked_sends == 1
+        assert quota_b.statistics().blocked_sends == 2
+        assert recv.statistics().tasks_waiting_send == 3
+
+        # A fourth sender in B queues on B's quota, while A is unaffected.
+        extra_b = send_b.clone()
+        nursery.start_soon(send_value, extra_b, 4)
+        await wait_all_tasks_blocked()
+        assert quota_b.statistics().tasks_waiting_quota == 1
+        assert quota_a.statistics().tasks_waiting_quota == 0
+        nursery.cancel_scope.cancel()
+
+
+async def test_send_quota_clone_shares_budget_but_close_is_local() -> None:
+    quota = trio.SendQuota(1)
+    send, recv = trio.open_quota_memory_channel[int](0, quota)
+    clone = send.clone()
+    assert send.quota_statistics() is not clone.quota_statistics()  # snapshots
+    assert send.quota_statistics().max_blocking_sends == 1
+    assert send.statistics().open_send_channels == 2
+
+    # Closing one clone closes its own underlying handle, but the other
+    # clone keeps its own handle and stays fully functional.
+    clone.close()
+    with pytest.raises(trio.ClosedResourceError):
+        clone.send_nowait(1)
+    with pytest.raises(trio.ClosedResourceError):
+        clone.clone()
+    assert send.statistics().open_send_channels == 1
+
+    async with trio.open_nursery() as nursery:
+        nursery.start_soon(send.send, 7)
+        await wait_all_tasks_blocked()
+        assert quota.statistics().blocked_sends == 1
+        assert await recv.receive() == 7
+    assert quota.statistics().blocked_sends == 0
+    assert quota.statistics().completed_sends == 1
+
+    # Closing the last clone closes the final handle, shutting the channel.
+    send.close()
+    assert send.statistics().open_send_channels == 0
+    with pytest.raises(EndOfChannel):
+        await recv.receive()
+
+
+async def test_send_quota_concurrent_senders_on_one_clone() -> None:
+    quota = trio.SendQuota(2)
+    send, recv = trio.open_quota_memory_channel[int](0, quota)
+    total = 5
+
+    async def producer(value: int) -> None:
+        await send.send(value)
+
+    async with trio.open_nursery() as nursery:
+        for value in range(total):
+            nursery.start_soon(producer, value)
+        await wait_all_tasks_blocked()
+        # Only the quota's budget may be blocked on the channel at once.
+        assert quota.statistics().blocked_sends == 2
+        assert quota.statistics().tasks_waiting_quota == total - 2
+        got = [await recv.receive() for _ in range(total)]
+        await wait_all_tasks_blocked()
+
+    assert sorted(got) == list(range(total))
+    final = quota.statistics()
+    assert final.blocked_sends == 0
+    assert final.tasks_waiting_quota == 0
+    assert final.completed_sends == total
