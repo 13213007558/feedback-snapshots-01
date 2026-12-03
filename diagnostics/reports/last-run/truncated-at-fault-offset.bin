@@ -1,0 +1,7 @@
+# csv-position-diagnostic uid=57206
+# comment lines are physical lines, never business records
+id,slot,memo
+B-0001,1,"record-one-open
+record-one-continued"
+# comment between records
+B-0002,2,"record-two-open

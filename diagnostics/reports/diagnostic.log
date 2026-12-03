@@ -1,0 +1,56 @@
+2026-12-03T19:18:19Z FIXTURE wrote /Users/apple/Documents/用户反馈项目/run-control/launch-20261204-0000/jobs/57206/workspace/diagnostics/fixtures/incoming-57206.csv bytes=252
+2026-12-03T19:18:19Z DIAG start uid=57206 version=1.0.0 ruby=3.3.12 csv=3.3.8
+2026-12-03T19:18:19Z DIAG csv_library_path=/Users/apple/Documents/用户反馈项目/run-control/launch-20261204-0000/jobs/57206/workspace/lib/csv.rb
+2026-12-03T19:18:19Z PAYLOAD sha256=01956a707a5f235b6f60f3e2afb7a5fbdcf2f8cbd0da2e24cd43028051b12537 bytes=252 physical_lines=9 data_records=3
+2026-12-03T19:18:19Z MAP fault_offset=208 (physical line L8, role=cross_line_continuation) boundary_after_record_1=156 window=24
+2026-12-03T19:18:19Z CASE START locatable_file-normal
+2026-12-03T19:18:19Z   DELIVER business_record=#1 csv_lineno=2 field_count=3 read_offset=180 read_calls=9
+2026-12-03T19:18:19Z   DELIVER business_record=#2 csv_lineno=4 field_count=3 read_offset=252 read_calls=14
+2026-12-03T19:18:19Z   DELIVER business_record=#3 csv_lineno=5 field_count=3 read_offset=252 read_calls=14
+2026-12-03T19:18:19Z   PARSE COMPLETED csv_lineno=5 detected_row_sep="\n"
+2026-12-03T19:18:19Z CASE END locatable_file-normal delivered=3 calls=14 recovery=complete
+2026-12-03T19:18:19Z CASE START sequential_stream-normal
+2026-12-03T19:18:19Z   DELIVER business_record=#1 csv_lineno=2 field_count=3 read_offset=180 read_calls=9
+2026-12-03T19:18:19Z   DELIVER business_record=#2 csv_lineno=4 field_count=3 read_offset=252 read_calls=14
+2026-12-03T19:18:19Z   DELIVER business_record=#3 csv_lineno=5 field_count=3 read_offset=252 read_calls=14
+2026-12-03T19:18:19Z   PARSE COMPLETED csv_lineno=5 detected_row_sep="\n"
+2026-12-03T19:18:19Z CASE END sequential_stream-normal delivered=3 calls=14 recovery=complete
+2026-12-03T19:18:19Z CASE START locatable_file-interrupted
+2026-12-03T19:18:19Z   DELIVER business_record=#1 csv_lineno=2 field_count=3 read_offset=180 read_calls=9
+2026-12-03T19:18:19Z   STOP ReadInterrupted code=read_interrupted csv_error_line=nil csv_lineno_at_catch=3 fault_offset=208
+2026-12-03T19:18:19Z CASE END locatable_file-interrupted delivered=1 calls=13 recovery=recoverable_from_file
+2026-12-03T19:18:19Z CASE START sequential_stream-interrupted
+2026-12-03T19:18:19Z   DELIVER business_record=#1 csv_lineno=2 field_count=3 read_offset=180 read_calls=9
+2026-12-03T19:18:19Z   STOP ReadInterrupted code=read_interrupted csv_error_line=nil csv_lineno_at_catch=3 fault_offset=208
+2026-12-03T19:18:19Z CASE END sequential_stream-interrupted delivered=1 calls=13 recovery=not_recoverable_from_sequential_stream_alone
+2026-12-03T19:18:19Z CONTROL eof-truncation code=unclosed_quoted_field csv_line_number=4 physical_stop_line=L8
+2026-12-03T19:18:19Z SELF-CHECK PASS canonical payload has 9 physical lines — actual=9
+2026-12-03T19:18:19Z SELF-CHECK PASS canonical payload has 3 business records — actual=3
+2026-12-03T19:18:19Z SELF-CHECK PASS normal file delivers all records — delivered=3
+2026-12-03T19:18:19Z SELF-CHECK PASS normal stream delivers all records — delivered=3
+2026-12-03T19:18:19Z SELF-CHECK PASS normal transports agree on record field counts
+2026-12-03T19:18:19Z SELF-CHECK PASS normal csv.lineno matches pinned counter — file=5 stream=5
+2026-12-03T19:18:19Z SELF-CHECK PASS file failure is a read interruption — {:status=>"stopped_by_error", :error=>{:class=>"ReadInterrupted", :line_number=>nil, :code=>"read_interrupted", :message=>"ordinary read interruption at source byte offset 208 (read call #13); no field content is logged"}}
+2026-12-03T19:18:19Z SELF-CHECK PASS stream failure is a read interruption — {:status=>"stopped_by_error", :error=>{:class=>"ReadInterrupted", :line_number=>nil, :code=>"read_interrupted", :message=>"ordinary read interruption at source byte offset 208 (read call #13); no field content is logged"}}
+2026-12-03T19:18:19Z SELF-CHECK PASS fault offset maps to physical L8 continuation
+2026-12-03T19:18:19Z SELF-CHECK PASS only record #1 was handed to caller in file failure
+2026-12-03T19:18:19Z SELF-CHECK PASS only record #1 was handed to caller in stream failure
+2026-12-03T19:18:19Z SELF-CHECK PASS fault-time csv.lineno is the synthetic counter (3) — file=3 stream=3
+2026-12-03T19:18:19Z SELF-CHECK PASS file seek-to-boundary resume recovers records #2 and #3 — {:seek_offset=>156, :parser_headers=>false, :records_recovered=>2, :field_counts=>[3, 3], :read_calls=>5, :ok=>true}
+2026-12-03T19:18:19Z SELF-CHECK PASS stream cannot resume inside the same pipe — {:remaining_bytes=>44, :byte_range=>[208, 252], :standalone_parse=>{:status=>"csv_error", :error=>{:class=>"MalformedCSVError", :line_number=>1, :code=>"illegal_quoting"}}}
+2026-12-03T19:18:19Z SELF-CHECK PASS EOF control reproduces misleading CSV line number 4 — {:status=>"csv_error", :truncated_bytes=>208, :delivered_records_before_error=>1, :error=>{:class=>"MalformedCSVError", :line_number=>4, :code=>"unclosed_quoted_field"}, :note=>"CSV reports its synthetic parser line counter; compare with physical stop L8"}
+2026-12-03T19:18:19Z SELF-CHECK PASS natural file probe reads the whole short artifact in one call — calls=1 bytes=252
+2026-12-03T19:18:19Z SELF-CHECK PASS credential gate reports an explicit status — missing_credentials
+2026-12-03T19:18:19Z SELF-CHECK PASS report and log contain no fixture field content tokens
+2026-12-03T19:18:19Z REPORT json=/Users/apple/Documents/用户反馈项目/run-control/launch-20261204-0000/jobs/57206/workspace/diagnostics/reports/report.json
+2026-12-03T19:18:19Z LOG    /Users/apple/Documents/用户反馈项目/run-control/launch-20261204-0000/jobs/57206/workspace/diagnostics/reports/diagnostic.log
+2026-12-03T19:18:19Z FINDING 同一份短来件共 9 个真实物理行、3 条业务记录；注释物理行（L1,L2,L6）不计入业务记录；两条跨行引号值各跨 2 个物理行。
+2026-12-03T19:18:19Z FINDING 正常路径：可定位文件与顺序流都完整交付 3 条记录，最终 csv.lineno=5；该计数器按“表头/每条记录/被跳过的行内注释”累加，不等于真实物理行号 9。
+2026-12-03T19:18:19Z FINDING 失败路径：第二条业务记录的续行（物理 L8，偏移 208）读取时注入普通读取中断；两种传输下调用方都只拿到第 1 条业务记录（1 条），中断捕获时 csv.lineno=3。该停点是跨行值内部，既不是注释行，也不是记录边界。
+2026-12-03T19:18:19Z FINDING 工单上的单个 CSV 行号具有歧义：干净 EOF 对照中库抛出 MalformedCSVError line_number=4（unclosed_quoted_field），而真实物理停点在 L8 附近；现有 lineno/错误行号不能直接给出安全恢复字节。
+2026-12-03T19:18:19Z FINDING 最后可确认位置 = 第 1 条已交付记录结束边界 offset 156（L5 之后）。
+2026-12-03T19:18:19Z FINDING 可定位文件可在该偏移 seek 后用全新 CSV 解析器恢复后续记录：实测恢复 2 条，字段数序列 [3, 3]；文件侧恢复判定=recoverable_from_file。
+2026-12-03T19:18:19Z FINDING 顺序流（IO.pipe）不可 seek/rewind（探测结果 Errno::ESPIPE: Illegal seek）；故障后管道残留 44 字节（偏移 208..252）为跨行记录残片，独立解析结果=illegal_quoting line=1，不能作为重启点；同一顺序流内恢复判定=not_recoverable_from_sequential_stream_alone，必须回到可定位原始来件从 offset 156 重放。
+2026-12-03T19:18:19Z FINDING 输入分隔符处理实证：row_sep=:auto 准备阶段的采样读取在自然窗口下分别用 1 次（文件，252B）和 1 次（顺序流，252B）读完全部短来件并由 @samples 重放；因此业务记录序号、csv.lineno、物理行号、读取偏移是四个不同坐标，诊断以实际读取追踪+交付结果交叉定位。
+2026-12-03T19:18:19Z FINDING 凭据：本地文件/顺序流四场景全部离线完成，不需要凭据；可选的受保护来件分支状态=missing_credentials（缺少 CSV_DIAG_SOURCE_URL / CSV_DIAG_BEARER_TOKEN / CSV_DIAG_API_TOKEN / CSV_DIAG_CREDENTIAL_FILE），未发起任何网络请求；配置 CSV_DIAG_BEARER_TOKEN 与 CSV_DIAG_SOURCE_URL 后可对同一矩阵复跑。
+2026-12-03T19:18:19Z DIAG OK all self-checks passed

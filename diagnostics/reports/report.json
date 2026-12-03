@@ -1,0 +1,1294 @@
+{
+  "meta": {
+    "question_id": "FB-20261204-WORK-57206",
+    "uid": "57206",
+    "diagnostic_version": "1.0.0",
+    "generated_at_utc": "2026-12-03T19:18:19Z",
+    "ruby_version": "3.3.12",
+    "csv_version": "3.3.8",
+    "csv_library_path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261204-0000/jobs/57206/workspace/lib/csv.rb",
+    "cwd": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261204-0000/jobs/57206/workspace",
+    "canonical_payload": true
+  },
+  "payload": {
+    "sha256": "01956a707a5f235b6f60f3e2afb7a5fbdcf2f8cbd0da2e24cd43028051b12537",
+    "bytes": 252,
+    "physical_line_count": 9,
+    "source_file": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261204-0000/jobs/57206/workspace/diagnostics/fixtures/incoming-57206.csv",
+    "skip_lines": "/\\A#/ (comments are physical lines skipped by the existing skip_lines mechanism)",
+    "csv_options": {
+      "headers": true,
+      "row_sep": "auto",
+      "skip_lines": "/\\A#/"
+    }
+  },
+  "physical_map": {
+    "lines": [
+      {
+        "no": 1,
+        "start_offset": 0,
+        "end_offset_exclusive": 36,
+        "bytesize": 36,
+        "quote_state_before": false,
+        "quote_state_after": false,
+        "role": "comment"
+      },
+      {
+        "no": 2,
+        "start_offset": 36,
+        "end_offset_exclusive": 95,
+        "bytesize": 59,
+        "quote_state_before": false,
+        "quote_state_after": false,
+        "role": "comment"
+      },
+      {
+        "no": 3,
+        "start_offset": 95,
+        "end_offset_exclusive": 108,
+        "bytesize": 13,
+        "quote_state_before": false,
+        "quote_state_after": false,
+        "role": "header"
+      },
+      {
+        "no": 4,
+        "start_offset": 108,
+        "end_offset_exclusive": 134,
+        "bytesize": 26,
+        "quote_state_before": false,
+        "quote_state_after": true,
+        "role": "cross_line_open"
+      },
+      {
+        "no": 5,
+        "start_offset": 134,
+        "end_offset_exclusive": 156,
+        "bytesize": 22,
+        "quote_state_before": true,
+        "quote_state_after": false,
+        "role": "cross_line_continuation"
+      },
+      {
+        "no": 6,
+        "start_offset": 156,
+        "end_offset_exclusive": 182,
+        "bytesize": 26,
+        "quote_state_before": false,
+        "quote_state_after": false,
+        "role": "comment"
+      },
+      {
+        "no": 7,
+        "start_offset": 182,
+        "end_offset_exclusive": 208,
+        "bytesize": 26,
+        "quote_state_before": false,
+        "quote_state_after": true,
+        "role": "cross_line_open"
+      },
+      {
+        "no": 8,
+        "start_offset": 208,
+        "end_offset_exclusive": 230,
+        "bytesize": 22,
+        "quote_state_before": true,
+        "quote_state_after": false,
+        "role": "cross_line_continuation"
+      },
+      {
+        "no": 9,
+        "start_offset": 230,
+        "end_offset_exclusive": 252,
+        "bytesize": 22,
+        "quote_state_before": false,
+        "quote_state_after": false,
+        "role": "single_line_record"
+      }
+    ],
+    "groups": [
+      {
+        "kind": "comment",
+        "ordinal": null,
+        "line_nos": [
+          1
+        ],
+        "start_offset": 0,
+        "end_offset_exclusive": 36
+      },
+      {
+        "kind": "comment",
+        "ordinal": null,
+        "line_nos": [
+          2
+        ],
+        "start_offset": 36,
+        "end_offset_exclusive": 95
+      },
+      {
+        "kind": "header",
+        "ordinal": null,
+        "line_nos": [
+          3
+        ],
+        "start_offset": 95,
+        "end_offset_exclusive": 108
+      },
+      {
+        "kind": "data_record",
+        "ordinal": 1,
+        "line_nos": [
+          4,
+          5
+        ],
+        "start_offset": 108,
+        "end_offset_exclusive": 156
+      },
+      {
+        "kind": "comment",
+        "ordinal": null,
+        "line_nos": [
+          6
+        ],
+        "start_offset": 156,
+        "end_offset_exclusive": 182
+      },
+      {
+        "kind": "data_record",
+        "ordinal": 2,
+        "line_nos": [
+          7,
+          8
+        ],
+        "start_offset": 182,
+        "end_offset_exclusive": 230
+      },
+      {
+        "kind": "data_record",
+        "ordinal": 3,
+        "line_nos": [
+          9
+        ],
+        "start_offset": 230,
+        "end_offset_exclusive": 252
+      }
+    ]
+  },
+  "matrix": {
+    "file-normal": {
+      "transport": "locatable_file",
+      "mode": "normal",
+      "delivered_records": [
+        {
+          "ordinal": 1,
+          "csv_lineno": 2,
+          "field_count": 3,
+          "tracer_delivered_offset": 180,
+          "read_calls_so_far": 9
+        },
+        {
+          "ordinal": 2,
+          "csv_lineno": 4,
+          "field_count": 3,
+          "tracer_delivered_offset": 252,
+          "read_calls_so_far": 14
+        },
+        {
+          "ordinal": 3,
+          "csv_lineno": 5,
+          "field_count": 3,
+          "tracer_delivered_offset": 252,
+          "read_calls_so_far": 14
+        }
+      ],
+      "delivered_record_count": 3,
+      "csv_lineno_final": 5,
+      "detected_row_separator": "\n",
+      "read_window_bytes": 24,
+      "read_call_count": 14,
+      "read_trace": [
+        {
+          "seq": 1,
+          "op": "gets",
+          "sep": null,
+          "limit_requested": 1024,
+          "cap_applied": 24,
+          "returned_bytes": 24,
+          "raised": null,
+          "trimmed_to_fault_boundary": false,
+          "delivered_offset_after": 24,
+          "underlying_pos": 24
+        },
+        {
+          "seq": 2,
+          "op": "gets",
+          "sep": null,
+          "limit_requested": 1024,
+          "cap_applied": 24,
+          "returned_bytes": 24,
+          "raised": null,
+          "trimmed_to_fault_boundary": false,
+          "delivered_offset_after": 48,
+          "underlying_pos": 48
+        },
+        {
+          "seq": 3,
+          "op": "gets",
+          "sep": "LF",
+          "limit_requested": 8192,
+          "cap_applied": 24,
+          "returned_bytes": 24,
+          "raised": null,
+          "trimmed_to_fault_boundary": false,
+          "delivered_offset_after": 72,
+          "underlying_pos": 72
+        },
+        {
+          "seq": 4,
+          "op": "gets",
+          "sep": "LF",
+          "limit_requested": 8192,
+          "cap_applied": 24,
+          "returned_bytes": 23,
+          "raised": null,
+          "trimmed_to_fault_boundary": false,
+          "delivered_offset_after": 95,
+          "underlying_pos": 95
+        },
+        {
+          "seq": 5,
+          "op": "gets",
+          "sep": "LF",
+          "limit_requested": 8192,
+          "cap_applied": 24,
+          "returned_bytes": 13,
+          "raised": null,
+          "trimmed_to_fault_boundary": false,
+          "delivered_offset_after": 108,
+          "underlying_pos": 108
+        },
+        {
+          "seq": 6,
+          "op": "gets",
+          "sep": "LF",
+          "limit_requested": 8192,
+          "cap_applied": 24,
+          "returned_bytes": 24,
+          "raised": null,
+          "trimmed_to_fault_boundary": false,
+          "delivered_offset_after": 132,
+          "underlying_pos": 132
+        },
+        {
+          "seq": 7,
+          "op": "gets",
+          "sep": "LF",
+          "limit_requested": 8192,
+          "cap_applied": 24,
+          "returned_bytes": 2,
+          "raised": null,
+          "trimmed_to_fault_boundary": false,
+          "delivered_offset_after": 134,
+          "underlying_pos": 134
+        },
+        {
+          "seq": 8,
+          "op": "gets",
+          "sep": "LF",
+          "limit_requested": 8192,
+          "cap_applied": 24,
+          "returned_bytes": 22,
+          "raised": null,
+          "trimmed_to_fault_boundary": false,
+          "delivered_offset_after": 156,
+          "underlying_pos": 156
+        },
+        {
+          "seq": 9,
+          "op": "gets",
+          "sep": "LF",
+          "limit_requested": 8192,
+          "cap_applied": 24,
+          "returned_bytes": 24,
+          "raised": null,
+          "trimmed_to_fault_boundary": false,
+          "delivered_offset_after": 180,
+          "underlying_pos": 180
+        },
+        {
+          "seq": 10,
+          "op": "gets",
+          "sep": "LF",
+          "limit_requested": 8192,
+          "cap_applied": 24,
+          "returned_bytes": 2,
+          "raised": null,
+          "trimmed_to_fault_boundary": false,
+          "delivered_offset_after": 182,
+          "underlying_pos": 182
+        },
+        {
+          "seq": 11,
+          "op": "gets",
+          "sep": "LF",
+          "limit_requested": 8192,
+          "cap_applied": 24,
+          "returned_bytes": 24,
+          "raised": null,
+          "trimmed_to_fault_boundary": false,
+          "delivered_offset_after": 206,
+          "underlying_pos": 206
+        },
+        {
+          "seq": 12,
+          "op": "gets",
+          "sep": "LF",
+          "limit_requested": 8192,
+          "cap_applied": 24,
+          "returned_bytes": 2,
+          "raised": null,
+          "trimmed_to_fault_boundary": false,
+          "delivered_offset_after": 208,
+          "underlying_pos": 208
+        },
+        {
+          "seq": 13,
+          "op": "gets",
+          "sep": "LF",
+          "limit_requested": 8192,
+          "cap_applied": 24,
+          "returned_bytes": 22,
+          "raised": null,
+          "trimmed_to_fault_boundary": false,
+          "delivered_offset_after": 230,
+          "underlying_pos": 230
+        },
+        {
+          "seq": 14,
+          "op": "gets",
+          "sep": "LF",
+          "limit_requested": 8192,
+          "cap_applied": 24,
+          "returned_bytes": 22,
+          "raised": null,
+          "trimmed_to_fault_boundary": false,
+          "delivered_offset_after": 252,
+          "underlying_pos": 252
+        }
+      ],
+      "delivered_offset_total": 252,
+      "transport_facts": {
+        "kind": "locatable_file",
+        "seekable": true,
+        "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261204-0000/jobs/57206/workspace/diagnostics/fixtures/incoming-57206.csv"
+      },
+      "outcome": {
+        "status": "completed"
+      },
+      "recovery": {
+        "last_delivered_business_record": 3,
+        "last_confirmed_boundary_offset": 252,
+        "boundary_meaning": "byte offset immediately after the row separator of the last record handed to the caller",
+        "verdict": "complete",
+        "recoverable_from_this_transport": true,
+        "note": "all business records were delivered; no recovery action needed"
+      }
+    },
+    "stream-normal": {
+      "transport": "sequential_stream",
+      "mode": "normal",
+      "delivered_records": [
+        {
+          "ordinal": 1,
+          "csv_lineno": 2,
+          "field_count": 3,
+          "tracer_delivered_offset": 180,
+          "read_calls_so_far": 9
+        },
+        {
+          "ordinal": 2,
+          "csv_lineno": 4,
+          "field_count": 3,
+          "tracer_delivered_offset": 252,
+          "read_calls_so_far": 14
+        },
+        {
+          "ordinal": 3,
+          "csv_lineno": 5,
+          "field_count": 3,
+          "tracer_delivered_offset": 252,
+          "read_calls_so_far": 14
+        }
+      ],
+      "delivered_record_count": 3,
+      "csv_lineno_final": 5,
+      "detected_row_separator": "\n",
+      "read_window_bytes": 24,
+      "read_call_count": 14,
+      "read_trace": [
+        {
+          "seq": 1,
+          "op": "gets",
+          "sep": null,
+          "limit_requested": 1024,
+          "cap_applied": 24,
+          "returned_bytes": 24,
+          "raised": null,
+          "trimmed_to_fault_boundary": false,
+          "delivered_offset_after": 24,
+          "underlying_pos": null
+        },
+        {
+          "seq": 2,
+          "op": "gets",
+          "sep": null,
+          "limit_requested": 1024,
+          "cap_applied": 24,
+          "returned_bytes": 24,
+          "raised": null,
+          "trimmed_to_fault_boundary": false,
+          "delivered_offset_after": 48,
+          "underlying_pos": null
+        },
+        {
+          "seq": 3,
+          "op": "gets",
+          "sep": "LF",
+          "limit_requested": 8192,
+          "cap_applied": 24,
+          "returned_bytes": 24,
+          "raised": null,
+          "trimmed_to_fault_boundary": false,
+          "delivered_offset_after": 72,
+          "underlying_pos": null
+        },
+        {
+          "seq": 4,
+          "op": "gets",
+          "sep": "LF",
+          "limit_requested": 8192,
+          "cap_applied": 24,
+          "returned_bytes": 23,
+          "raised": null,
+          "trimmed_to_fault_boundary": false,
+          "delivered_offset_after": 95,
+          "underlying_pos": null
+        },
+        {
+          "seq": 5,
+          "op": "gets",
+          "sep": "LF",
+          "limit_requested": 8192,
+          "cap_applied": 24,
+          "returned_bytes": 13,
+          "raised": null,
+          "trimmed_to_fault_boundary": false,
+          "delivered_offset_after": 108,
+          "underlying_pos": null
+        },
+        {
+          "seq": 6,
+          "op": "gets",
+          "sep": "LF",
+          "limit_requested": 8192,
+          "cap_applied": 24,
+          "returned_bytes": 24,
+          "raised": null,
+          "trimmed_to_fault_boundary": false,
+          "delivered_offset_after": 132,
+          "underlying_pos": null
+        },
+        {
+          "seq": 7,
+          "op": "gets",
+          "sep": "LF",
+          "limit_requested": 8192,
+          "cap_applied": 24,
+          "returned_bytes": 2,
+          "raised": null,
+          "trimmed_to_fault_boundary": false,
+          "delivered_offset_after": 134,
+          "underlying_pos": null
+        },
+        {
+          "seq": 8,
+          "op": "gets",
+          "sep": "LF",
+          "limit_requested": 8192,
+          "cap_applied": 24,
+          "returned_bytes": 22,
+          "raised": null,
+          "trimmed_to_fault_boundary": false,
+          "delivered_offset_after": 156,
+          "underlying_pos": null
+        },
+        {
+          "seq": 9,
+          "op": "gets",
+          "sep": "LF",
+          "limit_requested": 8192,
+          "cap_applied": 24,
+          "returned_bytes": 24,
+          "raised": null,
+          "trimmed_to_fault_boundary": false,
+          "delivered_offset_after": 180,
+          "underlying_pos": null
+        },
+        {
+          "seq": 10,
+          "op": "gets",
+          "sep": "LF",
+          "limit_requested": 8192,
+          "cap_applied": 24,
+          "returned_bytes": 2,
+          "raised": null,
+          "trimmed_to_fault_boundary": false,
+          "delivered_offset_after": 182,
+          "underlying_pos": null
+        },
+        {
+          "seq": 11,
+          "op": "gets",
+          "sep": "LF",
+          "limit_requested": 8192,
+          "cap_applied": 24,
+          "returned_bytes": 24,
+          "raised": null,
+          "trimmed_to_fault_boundary": false,
+          "delivered_offset_after": 206,
+          "underlying_pos": null
+        },
+        {
+          "seq": 12,
+          "op": "gets",
+          "sep": "LF",
+          "limit_requested": 8192,
+          "cap_applied": 24,
+          "returned_bytes": 2,
+          "raised": null,
+          "trimmed_to_fault_boundary": false,
+          "delivered_offset_after": 208,
+          "underlying_pos": null
+        },
+        {
+          "seq": 13,
+          "op": "gets",
+          "sep": "LF",
+          "limit_requested": 8192,
+          "cap_applied": 24,
+          "returned_bytes": 22,
+          "raised": null,
+          "trimmed_to_fault_boundary": false,
+          "delivered_offset_after": 230,
+          "underlying_pos": null
+        },
+        {
+          "seq": 14,
+          "op": "gets",
+          "sep": "LF",
+          "limit_requested": 8192,
+          "cap_applied": 24,
+          "returned_bytes": 22,
+          "raised": null,
+          "trimmed_to_fault_boundary": false,
+          "delivered_offset_after": 252,
+          "underlying_pos": null
+        }
+      ],
+      "delivered_offset_total": 252,
+      "transport_facts": {
+        "kind": "sequential_stream",
+        "seekable": false,
+        "path": null
+      },
+      "outcome": {
+        "status": "completed"
+      },
+      "recovery": {
+        "last_delivered_business_record": 3,
+        "last_confirmed_boundary_offset": 252,
+        "boundary_meaning": "byte offset immediately after the row separator of the last record handed to the caller",
+        "verdict": "complete",
+        "recoverable_from_this_transport": true,
+        "note": "all business records were delivered; no recovery action needed"
+      }
+    },
+    "file-interrupted": {
+      "transport": "locatable_file",
+      "mode": "interrupted",
+      "delivered_records": [
+        {
+          "ordinal": 1,
+          "csv_lineno": 2,
+          "field_count": 3,
+          "tracer_delivered_offset": 180,
+          "read_calls_so_far": 9
+        }
+      ],
+      "delivered_record_count": 1,
+      "csv_lineno_final": 3,
+      "detected_row_separator": "\n",
+      "read_window_bytes": 24,
+      "read_call_count": 13,
+      "read_trace": [
+        {
+          "seq": 1,
+          "op": "gets",
+          "sep": null,
+          "limit_requested": 1024,
+          "cap_applied": 24,
+          "returned_bytes": 24,
+          "raised": null,
+          "trimmed_to_fault_boundary": false,
+          "delivered_offset_after": 24,
+          "underlying_pos": 24
+        },
+        {
+          "seq": 2,
+          "op": "gets",
+          "sep": null,
+          "limit_requested": 1024,
+          "cap_applied": 24,
+          "returned_bytes": 24,
+          "raised": null,
+          "trimmed_to_fault_boundary": false,
+          "delivered_offset_after": 48,
+          "underlying_pos": 48
+        },
+        {
+          "seq": 3,
+          "op": "gets",
+          "sep": "LF",
+          "limit_requested": 8192,
+          "cap_applied": 24,
+          "returned_bytes": 24,
+          "raised": null,
+          "trimmed_to_fault_boundary": false,
+          "delivered_offset_after": 72,
+          "underlying_pos": 72
+        },
+        {
+          "seq": 4,
+          "op": "gets",
+          "sep": "LF",
+          "limit_requested": 8192,
+          "cap_applied": 24,
+          "returned_bytes": 23,
+          "raised": null,
+          "trimmed_to_fault_boundary": false,
+          "delivered_offset_after": 95,
+          "underlying_pos": 95
+        },
+        {
+          "seq": 5,
+          "op": "gets",
+          "sep": "LF",
+          "limit_requested": 8192,
+          "cap_applied": 24,
+          "returned_bytes": 13,
+          "raised": null,
+          "trimmed_to_fault_boundary": false,
+          "delivered_offset_after": 108,
+          "underlying_pos": 108
+        },
+        {
+          "seq": 6,
+          "op": "gets",
+          "sep": "LF",
+          "limit_requested": 8192,
+          "cap_applied": 24,
+          "returned_bytes": 24,
+          "raised": null,
+          "trimmed_to_fault_boundary": false,
+          "delivered_offset_after": 132,
+          "underlying_pos": 132
+        },
+        {
+          "seq": 7,
+          "op": "gets",
+          "sep": "LF",
+          "limit_requested": 8192,
+          "cap_applied": 24,
+          "returned_bytes": 2,
+          "raised": null,
+          "trimmed_to_fault_boundary": false,
+          "delivered_offset_after": 134,
+          "underlying_pos": 134
+        },
+        {
+          "seq": 8,
+          "op": "gets",
+          "sep": "LF",
+          "limit_requested": 8192,
+          "cap_applied": 24,
+          "returned_bytes": 22,
+          "raised": null,
+          "trimmed_to_fault_boundary": false,
+          "delivered_offset_after": 156,
+          "underlying_pos": 156
+        },
+        {
+          "seq": 9,
+          "op": "gets",
+          "sep": "LF",
+          "limit_requested": 8192,
+          "cap_applied": 24,
+          "returned_bytes": 24,
+          "raised": null,
+          "trimmed_to_fault_boundary": false,
+          "delivered_offset_after": 180,
+          "underlying_pos": 180
+        },
+        {
+          "seq": 10,
+          "op": "gets",
+          "sep": "LF",
+          "limit_requested": 8192,
+          "cap_applied": 24,
+          "returned_bytes": 2,
+          "raised": null,
+          "trimmed_to_fault_boundary": false,
+          "delivered_offset_after": 182,
+          "underlying_pos": 182
+        },
+        {
+          "seq": 11,
+          "op": "gets",
+          "sep": "LF",
+          "limit_requested": 8192,
+          "cap_applied": 24,
+          "returned_bytes": 24,
+          "raised": null,
+          "trimmed_to_fault_boundary": false,
+          "delivered_offset_after": 206,
+          "underlying_pos": 206
+        },
+        {
+          "seq": 12,
+          "op": "gets",
+          "sep": "LF",
+          "limit_requested": 8192,
+          "cap_applied": 2,
+          "returned_bytes": 2,
+          "raised": null,
+          "trimmed_to_fault_boundary": false,
+          "delivered_offset_after": 208,
+          "underlying_pos": 208
+        },
+        {
+          "seq": 13,
+          "op": "gets",
+          "sep": "LF",
+          "limit_requested": 8192,
+          "returned_bytes": 0,
+          "raised": "ReadInterrupted",
+          "delivered_offset_after": 208,
+          "underlying_pos": 208
+        }
+      ],
+      "delivered_offset_total": 208,
+      "transport_facts": {
+        "kind": "locatable_file",
+        "seekable": true,
+        "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261204-0000/jobs/57206/workspace/diagnostics/fixtures/incoming-57206.csv"
+      },
+      "outcome": {
+        "status": "stopped_by_error",
+        "error": {
+          "class": "ReadInterrupted",
+          "line_number": null,
+          "code": "read_interrupted",
+          "message": "ordinary read interruption at source byte offset 208 (read call #13); no field content is logged"
+        }
+      },
+      "recovery": {
+        "last_delivered_business_record": 1,
+        "last_confirmed_boundary_offset": 156,
+        "boundary_meaning": "byte offset immediately after the row separator of the last record handed to the caller",
+        "verdict": "recoverable_from_file",
+        "recoverable_from_this_transport": true,
+        "stop_evidence": {
+          "interruption_offset": 208,
+          "physical_line_no": 8,
+          "physical_line_role": "cross_line_continuation",
+          "physical_line_range": [
+            208,
+            230
+          ],
+          "belongs_to_business_record": 2,
+          "explanation": "the interruption is raised on the read that fetches this physical line; it is inside the quoted cross-line value of business record #2, not a comment and not a record boundary"
+        },
+        "recovery_strategy": "open the same locatable file, seek to the last confirmed boundary offset, and parse with a fresh CSV parser",
+        "resume_verification": {
+          "seek_offset": 156,
+          "parser_headers": false,
+          "records_recovered": 2,
+          "field_counts": [
+            3,
+            3
+          ],
+          "read_calls": 5,
+          "ok": true
+        },
+        "restart_offset": 156
+      }
+    },
+    "stream-interrupted": {
+      "transport": "sequential_stream",
+      "mode": "interrupted",
+      "delivered_records": [
+        {
+          "ordinal": 1,
+          "csv_lineno": 2,
+          "field_count": 3,
+          "tracer_delivered_offset": 180,
+          "read_calls_so_far": 9
+        }
+      ],
+      "delivered_record_count": 1,
+      "csv_lineno_final": 3,
+      "detected_row_separator": "\n",
+      "read_window_bytes": 24,
+      "read_call_count": 13,
+      "read_trace": [
+        {
+          "seq": 1,
+          "op": "gets",
+          "sep": null,
+          "limit_requested": 1024,
+          "cap_applied": 24,
+          "returned_bytes": 24,
+          "raised": null,
+          "trimmed_to_fault_boundary": false,
+          "delivered_offset_after": 24,
+          "underlying_pos": null
+        },
+        {
+          "seq": 2,
+          "op": "gets",
+          "sep": null,
+          "limit_requested": 1024,
+          "cap_applied": 24,
+          "returned_bytes": 24,
+          "raised": null,
+          "trimmed_to_fault_boundary": false,
+          "delivered_offset_after": 48,
+          "underlying_pos": null
+        },
+        {
+          "seq": 3,
+          "op": "gets",
+          "sep": "LF",
+          "limit_requested": 8192,
+          "cap_applied": 24,
+          "returned_bytes": 24,
+          "raised": null,
+          "trimmed_to_fault_boundary": false,
+          "delivered_offset_after": 72,
+          "underlying_pos": null
+        },
+        {
+          "seq": 4,
+          "op": "gets",
+          "sep": "LF",
+          "limit_requested": 8192,
+          "cap_applied": 24,
+          "returned_bytes": 23,
+          "raised": null,
+          "trimmed_to_fault_boundary": false,
+          "delivered_offset_after": 95,
+          "underlying_pos": null
+        },
+        {
+          "seq": 5,
+          "op": "gets",
+          "sep": "LF",
+          "limit_requested": 8192,
+          "cap_applied": 24,
+          "returned_bytes": 13,
+          "raised": null,
+          "trimmed_to_fault_boundary": false,
+          "delivered_offset_after": 108,
+          "underlying_pos": null
+        },
+        {
+          "seq": 6,
+          "op": "gets",
+          "sep": "LF",
+          "limit_requested": 8192,
+          "cap_applied": 24,
+          "returned_bytes": 24,
+          "raised": null,
+          "trimmed_to_fault_boundary": false,
+          "delivered_offset_after": 132,
+          "underlying_pos": null
+        },
+        {
+          "seq": 7,
+          "op": "gets",
+          "sep": "LF",
+          "limit_requested": 8192,
+          "cap_applied": 24,
+          "returned_bytes": 2,
+          "raised": null,
+          "trimmed_to_fault_boundary": false,
+          "delivered_offset_after": 134,
+          "underlying_pos": null
+        },
+        {
+          "seq": 8,
+          "op": "gets",
+          "sep": "LF",
+          "limit_requested": 8192,
+          "cap_applied": 24,
+          "returned_bytes": 22,
+          "raised": null,
+          "trimmed_to_fault_boundary": false,
+          "delivered_offset_after": 156,
+          "underlying_pos": null
+        },
+        {
+          "seq": 9,
+          "op": "gets",
+          "sep": "LF",
+          "limit_requested": 8192,
+          "cap_applied": 24,
+          "returned_bytes": 24,
+          "raised": null,
+          "trimmed_to_fault_boundary": false,
+          "delivered_offset_after": 180,
+          "underlying_pos": null
+        },
+        {
+          "seq": 10,
+          "op": "gets",
+          "sep": "LF",
+          "limit_requested": 8192,
+          "cap_applied": 24,
+          "returned_bytes": 2,
+          "raised": null,
+          "trimmed_to_fault_boundary": false,
+          "delivered_offset_after": 182,
+          "underlying_pos": null
+        },
+        {
+          "seq": 11,
+          "op": "gets",
+          "sep": "LF",
+          "limit_requested": 8192,
+          "cap_applied": 24,
+          "returned_bytes": 24,
+          "raised": null,
+          "trimmed_to_fault_boundary": false,
+          "delivered_offset_after": 206,
+          "underlying_pos": null
+        },
+        {
+          "seq": 12,
+          "op": "gets",
+          "sep": "LF",
+          "limit_requested": 8192,
+          "cap_applied": 2,
+          "returned_bytes": 2,
+          "raised": null,
+          "trimmed_to_fault_boundary": false,
+          "delivered_offset_after": 208,
+          "underlying_pos": null
+        },
+        {
+          "seq": 13,
+          "op": "gets",
+          "sep": "LF",
+          "limit_requested": 8192,
+          "returned_bytes": 0,
+          "raised": "ReadInterrupted",
+          "delivered_offset_after": 208,
+          "underlying_pos": null
+        }
+      ],
+      "delivered_offset_total": 208,
+      "transport_facts": {
+        "kind": "sequential_stream",
+        "seekable": false,
+        "path": null
+      },
+      "outcome": {
+        "status": "stopped_by_error",
+        "error": {
+          "class": "ReadInterrupted",
+          "line_number": null,
+          "code": "read_interrupted",
+          "message": "ordinary read interruption at source byte offset 208 (read call #13); no field content is logged"
+        }
+      },
+      "recovery": {
+        "last_delivered_business_record": 1,
+        "last_confirmed_boundary_offset": 156,
+        "boundary_meaning": "byte offset immediately after the row separator of the last record handed to the caller",
+        "verdict": "not_recoverable_from_sequential_stream_alone",
+        "recoverable_from_this_transport": false,
+        "stop_evidence": {
+          "interruption_offset": 208,
+          "physical_line_no": 8,
+          "physical_line_role": "cross_line_continuation",
+          "physical_line_range": [
+            208,
+            230
+          ],
+          "belongs_to_business_record": 2,
+          "explanation": "the interruption is raised on the read that fetches this physical line; it is inside the quoted cross-line value of business record #2, not a comment and not a record boundary"
+        },
+        "stream_seek_probe": "Errno::ESPIPE: Illegal seek",
+        "salvage_fragment": {
+          "remaining_bytes": 44,
+          "byte_range": [
+            208,
+            252
+          ],
+          "standalone_parse": {
+            "status": "csv_error",
+            "error": {
+              "class": "MalformedCSVError",
+              "line_number": 1,
+              "code": "illegal_quoting"
+            }
+          }
+        },
+        "recovery_strategy": "the pipe has no re-read position; bytes already pulled into the failed parser are not exposed as a restart point and the unread tail is a mid-record fragment. Re-acquire the locatable original artifact (file or ticket attachment) and restart a fresh parser at offset 156",
+        "restart_offset_from_original_artifact": 156
+      }
+    }
+  },
+  "record_correlation": [
+    {
+      "business_record_ordinal": 1,
+      "csv_lineno_at_yield": 2,
+      "field_count": 3,
+      "physical_lines": [
+        4,
+        5
+      ],
+      "byte_range": [
+        108,
+        156
+      ],
+      "reader_offset_at_yield": 180,
+      "read_calls_at_yield": 9,
+      "note": "reader offset at yield may include separator/scanner read-ahead beyond the record boundary"
+    },
+    {
+      "business_record_ordinal": 2,
+      "csv_lineno_at_yield": 4,
+      "field_count": 3,
+      "physical_lines": [
+        7,
+        8
+      ],
+      "byte_range": [
+        182,
+        230
+      ],
+      "reader_offset_at_yield": 252,
+      "read_calls_at_yield": 14,
+      "note": "reader offset at yield may include separator/scanner read-ahead beyond the record boundary"
+    },
+    {
+      "business_record_ordinal": 3,
+      "csv_lineno_at_yield": 5,
+      "field_count": 3,
+      "physical_lines": [
+        9
+      ],
+      "byte_range": [
+        230,
+        252
+      ],
+      "reader_offset_at_yield": 252,
+      "read_calls_at_yield": 14,
+      "note": "reader offset at yield may include separator/scanner read-ahead beyond the record boundary"
+    }
+  ],
+  "controls": {
+    "eof_truncation_ticket_number": {
+      "status": "csv_error",
+      "truncated_bytes": 208,
+      "delivered_records_before_error": 1,
+      "error": {
+        "class": "MalformedCSVError",
+        "line_number": 4,
+        "code": "unclosed_quoted_field"
+      },
+      "note": "CSV reports its synthetic parser line counter; compare with physical stop L8"
+    },
+    "natural_preread_file": {
+      "transport": "locatable_file",
+      "read_call_count": 1,
+      "bytes_returned_total": 252,
+      "first_call": {
+        "seq": 1,
+        "op": "gets",
+        "sep": null,
+        "limit_requested": 1024,
+        "cap_applied": 1024,
+        "returned_bytes": 252,
+        "raised": null,
+        "trimmed_to_fault_boundary": false,
+        "delivered_offset_after": 252,
+        "underlying_pos": 252
+      },
+      "records_delivered": 3,
+      "parse_status": "completed",
+      "note": "with row_sep: :auto the separator probe issues gets(nil, chunk); a short artifact is typically read whole and replayed from @samples, so the IO position is not the parse position"
+    },
+    "natural_preread_stream": {
+      "transport": "sequential_stream",
+      "read_call_count": 1,
+      "bytes_returned_total": 252,
+      "first_call": {
+        "seq": 1,
+        "op": "gets",
+        "sep": null,
+        "limit_requested": 1024,
+        "cap_applied": 1024,
+        "returned_bytes": 252,
+        "raised": null,
+        "trimmed_to_fault_boundary": false,
+        "delivered_offset_after": 252,
+        "underlying_pos": null
+      },
+      "records_delivered": 3,
+      "parse_status": "completed",
+      "note": "with row_sep: :auto the separator probe issues gets(nil, chunk); a short artifact is typically read whole and replayed from @samples, so the IO position is not the parse position"
+    },
+    "credential_gate": {
+      "branch": "credentialed_source",
+      "status": "missing_credentials",
+      "checked_env": [
+        "CSV_DIAG_SOURCE_URL",
+        "CSV_DIAG_BEARER_TOKEN",
+        "CSV_DIAG_API_TOKEN",
+        "CSV_DIAG_CREDENTIAL_FILE"
+      ],
+      "source_url_configured": false,
+      "required": "Set CSV_DIAG_BEARER_TOKEN (and CSV_DIAG_SOURCE_URL) or CSV_DIAG_CREDENTIAL_FILE to exercise the credential-protected incoming-artifact branch.",
+      "effect": "The required locatable-file and sequential-stream matrix runs fully offline with the synthetic fixture and does not use any credentials; no network request was attempted."
+    }
+  },
+  "credential_gate": {
+    "branch": "credentialed_source",
+    "status": "missing_credentials",
+    "checked_env": [
+      "CSV_DIAG_SOURCE_URL",
+      "CSV_DIAG_BEARER_TOKEN",
+      "CSV_DIAG_API_TOKEN",
+      "CSV_DIAG_CREDENTIAL_FILE"
+    ],
+    "source_url_configured": false,
+    "required": "Set CSV_DIAG_BEARER_TOKEN (and CSV_DIAG_SOURCE_URL) or CSV_DIAG_CREDENTIAL_FILE to exercise the credential-protected incoming-artifact branch.",
+    "effect": "The required locatable-file and sequential-stream matrix runs fully offline with the synthetic fixture and does not use any credentials; no network request was attempted."
+  },
+  "findings": [
+    "同一份短来件共 9 个真实物理行、3 条业务记录；注释物理行（L1,L2,L6）不计入业务记录；两条跨行引号值各跨 2 个物理行。",
+    "正常路径：可定位文件与顺序流都完整交付 3 条记录，最终 csv.lineno=5；该计数器按“表头/每条记录/被跳过的行内注释”累加，不等于真实物理行号 9。",
+    "失败路径：第二条业务记录的续行（物理 L8，偏移 208）读取时注入普通读取中断；两种传输下调用方都只拿到第 1 条业务记录（1 条），中断捕获时 csv.lineno=3。该停点是跨行值内部，既不是注释行，也不是记录边界。",
+    "工单上的单个 CSV 行号具有歧义：干净 EOF 对照中库抛出 MalformedCSVError line_number=4（unclosed_quoted_field），而真实物理停点在 L8 附近；现有 lineno/错误行号不能直接给出安全恢复字节。",
+    "最后可确认位置 = 第 1 条已交付记录结束边界 offset 156（L5 之后）。",
+    "可定位文件可在该偏移 seek 后用全新 CSV 解析器恢复后续记录：实测恢复 2 条，字段数序列 [3, 3]；文件侧恢复判定=recoverable_from_file。",
+    "顺序流（IO.pipe）不可 seek/rewind（探测结果 Errno::ESPIPE: Illegal seek）；故障后管道残留 44 字节（偏移 208..252）为跨行记录残片，独立解析结果=illegal_quoting line=1，不能作为重启点；同一顺序流内恢复判定=not_recoverable_from_sequential_stream_alone，必须回到可定位原始来件从 offset 156 重放。",
+    "输入分隔符处理实证：row_sep=:auto 准备阶段的采样读取在自然窗口下分别用 1 次（文件，252B）和 1 次（顺序流，252B）读完全部短来件并由 @samples 重放；因此业务记录序号、csv.lineno、物理行号、读取偏移是四个不同坐标，诊断以实际读取追踪+交付结果交叉定位。",
+    "凭据：本地文件/顺序流四场景全部离线完成，不需要凭据；可选的受保护来件分支状态=missing_credentials（缺少 CSV_DIAG_SOURCE_URL / CSV_DIAG_BEARER_TOKEN / CSV_DIAG_API_TOKEN / CSV_DIAG_CREDENTIAL_FILE），未发起任何网络请求；配置 CSV_DIAG_BEARER_TOKEN 与 CSV_DIAG_SOURCE_URL 后可对同一矩阵复跑。"
+  ],
+  "self_checks": [
+    {
+      "name": "canonical payload has 9 physical lines",
+      "ok": true,
+      "detail": "actual=9"
+    },
+    {
+      "name": "canonical payload has 3 business records",
+      "ok": true,
+      "detail": "actual=3"
+    },
+    {
+      "name": "normal file delivers all records",
+      "ok": true,
+      "detail": "delivered=3"
+    },
+    {
+      "name": "normal stream delivers all records",
+      "ok": true,
+      "detail": "delivered=3"
+    },
+    {
+      "name": "normal transports agree on record field counts",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "normal csv.lineno matches pinned counter",
+      "ok": true,
+      "detail": "file=5 stream=5"
+    },
+    {
+      "name": "file failure is a read interruption",
+      "ok": true,
+      "detail": "{:status=>\"stopped_by_error\", :error=>{:class=>\"ReadInterrupted\", :line_number=>nil, :code=>\"read_interrupted\", :message=>\"ordinary read interruption at source byte offset 208 (read call #13); no field content is logged\"}}"
+    },
+    {
+      "name": "stream failure is a read interruption",
+      "ok": true,
+      "detail": "{:status=>\"stopped_by_error\", :error=>{:class=>\"ReadInterrupted\", :line_number=>nil, :code=>\"read_interrupted\", :message=>\"ordinary read interruption at source byte offset 208 (read call #13); no field content is logged\"}}"
+    },
+    {
+      "name": "fault offset maps to physical L8 continuation",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "only record #1 was handed to caller in file failure",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "only record #1 was handed to caller in stream failure",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "fault-time csv.lineno is the synthetic counter (3)",
+      "ok": true,
+      "detail": "file=3 stream=3"
+    },
+    {
+      "name": "file seek-to-boundary resume recovers records #2 and #3",
+      "ok": true,
+      "detail": "{:seek_offset=>156, :parser_headers=>false, :records_recovered=>2, :field_counts=>[3, 3], :read_calls=>5, :ok=>true}"
+    },
+    {
+      "name": "stream cannot resume inside the same pipe",
+      "ok": true,
+      "detail": "{:remaining_bytes=>44, :byte_range=>[208, 252], :standalone_parse=>{:status=>\"csv_error\", :error=>{:class=>\"MalformedCSVError\", :line_number=>1, :code=>\"illegal_quoting\"}}}"
+    },
+    {
+      "name": "EOF control reproduces misleading CSV line number 4",
+      "ok": true,
+      "detail": "{:status=>\"csv_error\", :truncated_bytes=>208, :delivered_records_before_error=>1, :error=>{:class=>\"MalformedCSVError\", :line_number=>4, :code=>\"unclosed_quoted_field\"}, :note=>\"CSV reports its synthetic parser line counter; compare with physical stop L8\"}"
+    },
+    {
+      "name": "natural file probe reads the whole short artifact in one call",
+      "ok": true,
+      "detail": "calls=1 bytes=252"
+    },
+    {
+      "name": "credential gate reports an explicit status",
+      "ok": true,
+      "detail": "missing_credentials"
+    },
+    {
+      "name": "report and log contain no fixture field content tokens",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "self_check_passed": true
+}
