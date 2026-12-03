@@ -211,8 +211,8 @@ module URI
       typecode
     end
 
-    def merge(oth) # :nodoc:
-      tmp = super(oth)
+    def merge(oth, trace: nil) # :nodoc:
+      tmp = super(oth, trace: trace)
       if self != tmp
         tmp.set_typecode(oth.typecode)
       end

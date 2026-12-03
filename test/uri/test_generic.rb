@@ -195,6 +195,137 @@ class URI::TestGeneric < Test::Unit::TestCase
     assert_equal 'coaps+ws', URI.parse('coaps+ws:localhost').scheme
   end
 
+  def test_merge_trace_is_opt_in
+    base = URI.parse('http://example.test/v1')
+    assert_equal('http://example.test/v2?x=1',
+                 base.merge('//example.test/v2?x=1').to_s)
+    assert_equal('http://example.test/v2?x=1',
+                 base.merge('v2?x=1').to_s)
+  end
+
+  def test_merge_trace_inherited_and_resupplied_chains
+    base = 'http://example.test/v1'
+    inherited = URI::MergeTrace.trace(
+      base, ['//api.test/v2/items', '?id=7', '#top'])
+    resupplied = URI::MergeTrace.trace(
+      base, ['//api.test/v2/items', '?id=7', '?id=7#top'])
+    changed = URI::MergeTrace.trace(
+      base, ['//api.test/v2/items', '?id=7', '//cdn.test/v2/items?id=7#top'])
+
+    assert_equal('http://api.test/v2/items?id=7#top', inherited.result.to_s)
+    assert_equal('http://api.test/v2/items?id=7#top', resupplied.result.to_s)
+    assert_equal('http://cdn.test/v2/items?id=7#top', changed.result.to_s)
+    assert_equal(inherited.result.to_s, resupplied.result.to_s)
+
+    assert(inherited.consistent?, 'inherited trace should be self-consistent')
+    assert(resupplied.consistent?, 'resupplied trace should be self-consistent')
+    assert(changed.consistent?, 'host-change trace should be self-consistent')
+
+    # The third step (index 2) of the inherited chain is a bare "#top":
+    # the query is not touched, so its decision still points at step 1.
+    inherited_final = inherited.steps[2]
+    assert_equal(:empty_reference, inherited_final.branch)
+    assert_equal(:base, inherited_final.decision(:query).source)
+    assert_equal(1, inherited.provenance[:query].step)
+
+    # The third step (index 2) of the resupplied chain writes "?id=7#top".
+    # The value is identical, but it is the operator supplying the query
+    # again, so the decision (and provenance step) must move to step 2.
+    resupplied_final = resupplied.steps[2]
+    assert_equal(:empty_relative_path, resupplied_final.branch)
+    assert_equal(:relative, resupplied_final.decision(:query).source)
+    assert_equal(2, resupplied.provenance[:query].step)
+
+    # The control chain really changes the host at the same step.
+    assert_equal(:authority, changed.steps[2].branch)
+    assert_equal('cdn.test', changed.provenance[:host].value)
+    assert_equal(2, changed.provenance[:host].step)
+    assert_equal(2, changed.provenance[:path].step)
+    assert_equal(:relative, changed.provenance[:query].source)
+  end
+
+  def test_merge_trace_resupplied_host_with_same_value
+    base = 'http://example.test/v1'
+    inherited = URI::MergeTrace.trace(base, ['//api.test/v2', '#top'])
+    resupplied = URI::MergeTrace.trace(base, ['//api.test/v2', '//api.test/v2#top'])
+
+    assert_equal(inherited.result.to_s, resupplied.result.to_s)
+    assert_equal(0, inherited.provenance[:host].step)
+    assert_equal(:base, inherited.steps[1].decision(:host).source)
+
+    # Rewriting the same authority is still an explicit supply at step 1.
+    assert_equal(:authority, resupplied.steps[1].branch)
+    assert_equal(:relative, resupplied.steps[1].decision(:host).source)
+    assert_equal(1, resupplied.provenance[:host].step)
+    assert_equal('api.test', resupplied.provenance[:host].value)
+  end
+
+  def test_merge_trace_merge_bang
+    base = URI.parse('http://example.test/v1')
+    trace = URI::MergeTrace.new
+    assert_same(base, base.merge!('#top', trace: trace))
+    assert_equal('http://example.test/v1#top', base.to_s)
+    assert_equal(1, trace.steps.size)
+    assert_equal(:relative, trace.provenance[:fragment].source)
+    assert(trace.consistent?)
+  end
+
+  def test_merge_trace_components_come_from_recorded_steps
+    base = 'http://example.test/v1'
+    trace = URI::MergeTrace.trace(
+      base, ['//api.test/v2/items', '?id=7', '#top'])
+
+    # Every reported provenance decision is backed by the recorded
+    # step output, recomputed here from the independent snapshots.
+    trace.steps.each do |step|
+      URI::MergeTrace::COMPONENTS.each do |component|
+        decision = step.decision(component)
+        assert_equal(step.output[component], decision.value,
+                     "#{component} at step #{step.index}")
+      end
+    end
+
+    assert_equal(trace.provenance.keys.sort, trace.recomputed_provenance.keys.sort)
+    trace.provenance.each do |component, decision|
+      assert_equal(trace.recomputed_provenance[component].to_h, decision.to_h,
+                   "provenance for #{component} should be reproducible")
+    end
+
+    assert_equal(:input, trace.provenance[:scheme].source)
+    assert_equal(:relative, trace.provenance[:host].source)
+    assert_equal(0, trace.provenance[:host].step)
+    assert_equal(:default, trace.provenance[:port].source)
+    assert(trace.provenance[:port].default?)
+  end
+
+  def test_merge_trace_default_port_and_explicit_default_port
+    implicit = URI::MergeTrace.trace('http://example.test/v1', ['//api.test'])
+    assert_equal(:default, implicit.origin_decisions[:port].source)
+    assert(implicit.origin_decisions[:port].default?)
+
+    explicit = URI::MergeTrace.trace('http://example.test:80/v1', ['//api.test'])
+    assert_equal(:input, explicit.origin_decisions[:port].source)
+    assert_equal(:explicit_default_port, explicit.origin_decisions[:port].reason)
+  end
+
+  def test_merge_trace_absolute_uri
+    trace = URI::MergeTrace.new
+    result = URI.parse('http://a/b').merge('http://h/p?z', trace: trace)
+    assert_equal('http://h/p?z', result.to_s)
+    assert_equal(1, trace.steps.size)
+    assert_equal(:absolute_uri, trace.steps[0].branch)
+    assert(trace.consistent?)
+  end
+
+  def test_merge_trace_does_not_change_uri_identity
+    base = URI.parse('http://example.test/v1')
+    trace = URI::MergeTrace.new
+    merged = base.merge('?id=7', trace: trace)
+    assert_instance_of(URI::HTTP, merged)
+    assert_equal(URI.parse('http://example.test/v1?id=7'), merged)
+    assert_equal(base.class, merged.class)
+  end
+
   def test_merge
     u1 = URI.parse('http://foo')
     u2 = URI.parse('http://foo/')

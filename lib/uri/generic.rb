@@ -9,6 +9,7 @@
 #
 
 require_relative 'common'
+require_relative 'merge_trace'
 autoload :IPSocket, 'socket'
 autoload :IPAddr, 'ipaddr'
 
@@ -1093,6 +1094,9 @@ module URI
     # +oth+::
     #    URI or String
     #
+    # +trace+::
+    #    Optional URI::MergeTrace, forwarded to #merge.
+    #
     # == Description
     #
     # Destructive form of #merge.
@@ -1105,8 +1109,8 @@ module URI
     #   uri.merge!("/main.rbx?page=1")
     #   uri.to_s  # => "http://my.example.com/main.rbx?page=1"
     #
-    def merge!(oth)
-      t = merge(oth)
+    def merge!(oth, trace: nil)
+      t = merge(oth, trace: trace)
       if self == t
         nil
       else
@@ -1121,6 +1125,11 @@ module URI
     # +oth+::
     #    URI or String
     #
+    # +trace+::
+    #    Optional URI::MergeTrace.  When given, the merge records the
+    #    base, the relative URI, the result, and the provenance of each
+    #    component for this step.  The return value is unchanged.
+    #
     # == Description
     #
     # Merges two URIs.
@@ -1133,12 +1142,19 @@ module URI
     #   uri.merge("/main.rbx?page=1")
     #   # => "http://my.example.com/main.rbx?page=1"
     #
-    def merge(oth)
+    # To record how the result was assembled:
+    #
+    #   trace = URI::MergeTrace.new
+    #   uri.merge("/main.rbx?page=1", trace: trace)
+    #   trace.steps.last.decision(:query).source # => :relative
+    #
+    def merge(oth, trace: nil)
       rel = parser.__send__(:convert_to_uri, oth)
 
       if rel.absolute?
         #raise BadURIError, "both URI are absolute" if absolute?
         # hmm... should return oth for usability?
+        trace.record(self, rel, rel, :absolute_uri, relative_input: oth) if trace
         return rel
       end
 
@@ -1153,6 +1169,7 @@ module URI
       # RFC2396, Section 5.2, 2)
       if (rel.path.nil? || rel.path.empty?) && !authority && !rel.query
         base.fragment=(rel.fragment) if rel.fragment
+        trace.record(self, rel, base, :empty_reference, relative_input: oth) if trace
         return base
       end
 
@@ -1163,14 +1180,25 @@ module URI
       if authority
         base.set_authority(*authority)
         base.set_path(rel.path)
+        branch = :authority
       elsif base.path && rel.path
         base.set_path(merge_path(base.path, rel.path))
+        branch = if rel.path.empty?
+                   :empty_relative_path
+                 elsif rel.path.start_with?("/")
+                   :absolute_path
+                 else
+                   :relative_path
+                 end
+      else
+        branch = :path_unchanged
       end
 
       # RFC2396, Section 5.2, 7)
       base.query = rel.query       if rel.query
       base.fragment=(rel.fragment) if rel.fragment
 
+      trace.record(self, rel, base, branch, relative_input: oth) if trace
       return base
     end # merge
     alias + merge
