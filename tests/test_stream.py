@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import io
+import json
 import zlib
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 from unittest.mock import patch
 
@@ -385,3 +387,392 @@ def test_aligned_stream_read_none_size_benchmark(benchmark: BenchmarkFixture) ->
         fh.read(1234)
 
     assert run is None
+
+
+# ---------------------------------------------------------------------------
+# Forensic read provenance (optional read_forensic API)
+# ---------------------------------------------------------------------------
+
+BLOCK = 8
+ORIGINAL_A = b"0123456789ABCDEF"
+ORIGINAL_B = b"abcdefghijklmnop"
+HOLE_OFFSET = 16
+HOLE_LENGTH = 8
+SECOND_ORIGIN_OFFSET = 24
+LAYER2_OFFSET = 8
+LAYER2_SIZE = 32
+
+
+class CountingFile:
+    """File-like wrapper that records every actual ``read`` call with the position it read at."""
+
+    def __init__(self, data: bytes) -> None:
+        self._file = io.BytesIO(data)
+        self.reads: list[tuple[int, int]] = []
+
+    def seek(self, offset: int, whence: int = io.SEEK_SET) -> int:
+        return self._file.seek(offset, whence)
+
+    def tell(self) -> int:
+        return self._file.tell()
+
+    def read(self, length: int = -1) -> bytes:
+        self.reads.append((self._file.tell(), length))
+        return self._file.read(length)
+
+
+@dataclass
+class ForensicCase:
+    original_a: bytes
+    original_b: bytes
+    source_a: CountingFile
+    source_b: CountingFile
+    mapping: stream.MappingStream
+    layer1: stream.RangeStream
+    layer2: stream.RangeStream
+
+
+def build_case(*, align: int = BLOCK) -> ForensicCase:
+    """Build two short in-memory originals stitched into a sparse mapping with a hole.
+
+    Layout of the sparse mapping (``align`` bytes per alignment block)::
+
+        mapping logical:  [0,16)   original-a (16 bytes)
+                          [16,24)  hole (8 zero bytes)
+                          [24,40)  original-b (16 bytes)
+
+    The first range layer wraps the whole mapping and the second layer slices mapping
+    ``[8,40)`` into its local ``[0,32)``, so the second-layer layout is::
+
+        layer2 local:     [0,8)    original-a[8:16]
+                          [8,16)   hole
+                          [16,32)  original-b[0:16]
+    """
+    source_a = CountingFile(ORIGINAL_A)
+    source_b = CountingFile(ORIGINAL_B)
+
+    mapping = stream.MappingStream(align=align)
+    mapping.forensic_label = "sparse-mapping"
+    mapping.add(0, len(ORIGINAL_A), source_a, name="original-a")
+    mapping.add(SECOND_ORIGIN_OFFSET, len(ORIGINAL_B), source_b, name="original-b")
+
+    layer1 = stream.RangeStream(mapping, 0, SECOND_ORIGIN_OFFSET + len(ORIGINAL_B), align=align)
+    layer1.forensic_label = "range-layer-1"
+
+    layer2 = stream.RangeStream(layer1, LAYER2_OFFSET, LAYER2_SIZE, align=align)
+    layer2.forensic_label = "range-layer-2"
+
+    return ForensicCase(
+        original_a=ORIGINAL_A,
+        original_b=ORIGINAL_B,
+        source_a=source_a,
+        source_b=source_b,
+        mapping=mapping,
+        layer1=layer1,
+        layer2=layer2,
+    )
+
+
+def independently_verify_report(report: dict, originals: dict[str, bytes]) -> list[str]:
+    """Reviewer-side checker that uses only a serialized report and the original bytes.
+
+    It does not touch any stream or mapping code: every returned byte range is re-derived by
+    indexing the supplied originals with the anchors from the report.
+    """
+    problems: list[str] = []
+
+    for result in report["results"]:
+        data = bytes.fromhex(result["data_hex"])
+        covered = 0
+
+        for segment in result["segments"]:
+            start = segment["start"]
+            end = segment["end"]
+            length = segment["length"]
+
+            if end - start != length:
+                problems.append(f"segment length mismatch at {start}")
+
+            chunk = data[start:end]
+            covered += length
+
+            if segment["kind"] == stream.FORENSIC_SEGMENT_HOLE:
+                if chunk != b"\x00" * length:
+                    problems.append(f"hole segment at data[{start}:{end}] is not zero-filled")
+                continue
+
+            anchor = segment["anchor"]
+            original = originals[anchor["source"]]
+            expected = original[anchor["offset"] : anchor["offset"] + anchor["length"]]
+            if chunk != expected:
+                problems.append(f"segment data[{start}:{end}] does not match anchor {anchor}")
+
+        if covered != len(data):
+            problems.append(f"segments cover {covered} of {len(data)} returned bytes")
+
+    return problems
+
+
+def test_forensic_acceptance_scenario_with_hole_and_reread() -> None:
+    """Exact acceptance sequence from the task: small read, seek-back re-read, cross the hole
+    from the second-layer view, with independent verification from output plus originals.
+    """
+    case = build_case()
+    inner = case.layer2
+    originals = {"original-a": case.original_a, "original-b": case.original_b}
+    log = stream.ForensicLog()
+
+    # Step 1: read a few bytes at the start of the second-layer view (inside original A).
+    first = log.add(inner.read_forensic(3))
+    assert first.data == case.original_a[LAYER2_OFFSET : LAYER2_OFFSET + 3] == b"89A"
+    assert first.verify(originals) == []
+
+    # A 3-byte request at an aligned start still fills a full alignment block: the top-layer
+    # operation is an aligned fetch of BLOCK bytes, i.e. alignment over-read of 5 bytes.
+    top_layer_ops = [op for op in first.operations if op.layer == "range-layer-2"]
+    assert any(
+        op.kind == stream.FORENSIC_OP_ALIGNED_READ and op.length == BLOCK and op.detail["purpose"] == "aligned_buffer"
+        for op in top_layer_ops
+    )
+    assert first.operations_of(stream.FORENSIC_OP_CACHE_DELIVERY) == []
+
+    # Step 2: seek back and re-read; the retained alignment buffer delivers the bytes.
+    assert inner.seek(0) == 0
+    reread = log.add(inner.read_forensic(4))
+    assert reread.data == case.original_a[8:12] == b"89AB"
+    assert reread.verify(originals) == []
+
+    cache_ops = reread.operations_of(stream.FORENSIC_OP_CACHE_DELIVERY)
+    assert len(cache_ops) == 1
+    assert cache_ops[0].layer == "range-layer-2"
+    assert cache_ops[0].offset == 0
+    assert cache_ops[0].length == 4
+    # A pure cache delivery issues no backing aligned read at any layer.
+    assert reread.operations_of(stream.FORENSIC_OP_ALIGNED_READ) == []
+
+    # Step 3: seek to 6 and read 14 bytes across the layer-2 hole: A-tail + zeros + B-head.
+    assert inner.seek(6) == 6
+    cross = log.add(inner.read_forensic(14))
+    expected_cross = case.original_a[14:16] + b"\x00" * HOLE_LENGTH + case.original_b[:4]
+    assert cross.data == expected_cross == b"EF" + b"\x00" * 8 + b"abcd"
+    assert cross.verify(originals) == []
+
+    assert [(segment.kind, segment.start, segment.length) for segment in cross.segments] == [
+        (stream.FORENSIC_SEGMENT_SOURCE, 0, 2),
+        (stream.FORENSIC_SEGMENT_HOLE, 2, 8),
+        (stream.FORENSIC_SEGMENT_SOURCE, 10, 4),
+    ]
+
+    a_anchor = cross.segments[0].anchor
+    assert a_anchor is not None
+    assert a_anchor.source == "original-a"
+    assert a_anchor.offset == 14
+    assert a_anchor.length == 2
+
+    b_anchor = cross.segments[2].anchor
+    assert b_anchor is not None
+    assert b_anchor.source == "original-b"
+    assert b_anchor.offset == 0
+    assert b_anchor.length == 4
+
+    hole_ops = cross.operations_of(stream.FORENSIC_OP_HOLE_FILL)
+    assert len(hole_ops) == 1
+    assert hole_ops[0].layer == "sparse-mapping"
+    assert hole_ops[0].offset == HOLE_OFFSET
+    assert hole_ops[0].length == HOLE_LENGTH
+
+    # The two leading A bytes of the cross-hole read are served from the layer-2 cache that was
+    # filled by the first small read (buffer offset 6 in the retained block).
+    assert any(
+        op.kind == stream.FORENSIC_OP_CACHE_DELIVERY
+        and op.layer == "range-layer-2"
+        and op.offset == 6
+        and op.length == 2
+        for op in cross.operations
+    )
+
+    # Independent physical I/O accounting agrees with the forensic record: original A is read
+    # exactly once (one full aligned block at offset 8); the re-read and the A-tail of the
+    # cross read are cache deliveries. Original B is read once for the B-head block.
+    assert case.source_a.reads == [(8, BLOCK)]
+    assert case.source_b.reads == [(0, BLOCK)]
+
+    # The reviewer receives only the serialized output and the two originals and can reproduce
+    # every returned byte without the stream objects or their mapping code.
+    report = json.loads(json.dumps(log.to_dict()))
+    assert independently_verify_report(report, originals) == []
+
+    recorded_kinds = {op.kind for op in log.operations}
+    assert {
+        stream.FORENSIC_OP_ALIGNED_READ,
+        stream.FORENSIC_OP_CACHE_DELIVERY,
+        stream.FORENSIC_OP_HOLE_FILL,
+    } <= recorded_kinds
+
+
+def test_forensic_bytes_always_match_plain_read_sequence() -> None:
+    forensic_case = build_case()
+    plain_case = build_case()
+    forensic_view = forensic_case.layer2
+    plain_view = plain_case.layer2
+
+    assert forensic_view.read_forensic(3).data == plain_view.read(3)
+
+    forensic_view.seek(0)
+    plain_view.seek(0)
+    assert forensic_view.read_forensic(4).data == plain_view.read(4)
+
+    forensic_view.seek(6)
+    plain_view.seek(6)
+    assert forensic_view.read_forensic(14).data == plain_view.read(14)
+
+
+def test_readinto_keeps_its_return_convention() -> None:
+    case = build_case()
+    inner = case.layer2
+
+    inner.seek(0)
+    small_buffer = bytearray(4)
+    read_count = inner.readinto(small_buffer)
+    assert read_count == 4
+    assert bytes(small_buffer[:read_count]) == b"89AB"
+    assert inner.tell() == 4
+
+    inner.seek(0)
+    full_block_buffer = bytearray(BLOCK)
+    read_count = inner.readinto(full_block_buffer)
+    assert read_count == BLOCK
+    assert bytes(full_block_buffer) == b"89ABCDEF"
+    assert inner.tell() == BLOCK
+
+
+def test_forensic_verify_detects_mismatched_originals() -> None:
+    case = build_case()
+    result = case.layer2.read_forensic(3)
+
+    assert result.verify({"original-a": b"\x00" * len(ORIGINAL_A), "original-b": ORIGINAL_B})
+    assert result.verify({"original-a": ORIGINAL_A, "original-b": ORIGINAL_B}) == []
+
+
+def test_read_forensic_default_read_to_end() -> None:
+    case = build_case()
+    result = case.layer2.read_forensic()
+
+    assert result.requested == -1
+    assert len(result.data) == LAYER2_SIZE
+    assert result.data == b"89ABCDEF" + b"\x00" * HOLE_LENGTH + ORIGINAL_B
+    assert result.verify({"original-a": ORIGINAL_A, "original-b": ORIGINAL_B}) == []
+    assert sum(segment.length for segment in result.segments) == LAYER2_SIZE
+
+
+def test_read_forensic_unknown_size_default_read() -> None:
+    view = stream.RangeStream(io.BytesIO(b"abcdefghij"), 2, None, align=4)
+    result = view.read_forensic()
+
+    assert result.data == b"cdefghij"
+    assert result.verify({result.segments[0].anchor.source: view._fh}) == []
+    assert result.segments[0].anchor is not None
+    assert result.segments[0].anchor.offset == 2
+
+
+def test_runlist_stream_sparse_hole_forensics() -> None:
+    source = io.BytesIO(ORIGINAL_A + ORIGINAL_B)
+    view = stream.RunlistStream(
+        source,
+        [(0, 1), (None, 1), (1, 1)],
+        size=24,
+        block_size=BLOCK,
+        align=BLOCK,
+        name="combined-original",
+    )
+
+    result = view.read_forensic(24)
+    assert result.data == ORIGINAL_A[:8] + b"\x00" * BLOCK + ORIGINAL_A[8:16]
+    assert result.verify({"combined-original": source}) == []
+
+    holes = result.segments_of(stream.FORENSIC_SEGMENT_HOLE)
+    assert len(holes) == 1
+    assert holes[0].length == BLOCK
+
+    assert result.operations_of(stream.FORENSIC_OP_HOLE_FILL)
+    source_segments = result.segments_of(stream.FORENSIC_SEGMENT_SOURCE)
+    assert source_segments[-1].anchor is not None
+    assert source_segments[-1].anchor.source == "combined-original"
+    assert source_segments[-1].anchor.offset == BLOCK
+
+
+def test_direct_range_stream_anchor() -> None:
+    source = io.BytesIO(ORIGINAL_A)
+    view = stream.RangeStream(source, 5, 11, align=4)
+
+    result = view.read_forensic(3)
+    assert result.data == ORIGINAL_A[5:8] == b"567"
+    assert result.segments[0].anchor is not None
+    assert result.segments[0].anchor.offset == 5
+    assert result.verify({result.segments[0].anchor.source: source}) == []
+
+
+def test_mapping_stream_gap_is_zero_filled_for_plain_read() -> None:
+    mapping = stream.MappingStream(align=BLOCK)
+    mapping.add(0, len(ORIGINAL_A), io.BytesIO(ORIGINAL_A), name="a")
+    mapping.add(SECOND_ORIGIN_OFFSET, len(ORIGINAL_B), io.BytesIO(ORIGINAL_B), name="b")
+
+    assert mapping.read() == ORIGINAL_A + b"\x00" * HOLE_LENGTH + ORIGINAL_B
+
+    mapping.seek(HOLE_OFFSET - 2)
+    assert mapping.read(HOLE_LENGTH + 4) == b"EF" + b"\x00" * HOLE_LENGTH + ORIGINAL_B[:2]
+
+
+@pytest.mark.parametrize("align", [4, 8])
+def test_forensic_cross_hole_works_at_multiple_alignments(align: int) -> None:
+    original_a = bytes(65 + (index % 26) for index in range(16))
+    original_b = bytes(97 + (index % 26) for index in range(16))
+
+    mapping = stream.MappingStream(align=align)
+    mapping.add(0, 16, io.BytesIO(original_a), name="a")
+    mapping.add(16 + align, 16, io.BytesIO(original_b), name="b")
+
+    layer1 = stream.RangeStream(mapping, 0, 32 + align, align=align)
+    layer2 = stream.RangeStream(layer1, align, 32, align=align)
+
+    first = layer2.read_forensic(2)
+    assert first.data == original_a[align : align + 2]
+    layer2.seek(0)
+    assert layer2.read_forensic(3).data == original_a[align : align + 3]
+
+    cross_position = 16 - align - 2
+    layer2.seek(cross_position)
+    cross = layer2.read_forensic(align + 5)
+    expected = original_a[14:16] + b"\x00" * align + original_b[:3]
+    assert cross.data == expected
+
+    report = json.loads(json.dumps({"results": [cross.to_dict()]}))
+    assert independently_verify_report(report, {"a": original_a, "b": original_b}) == []
+    assert cross.operations_of(stream.FORENSIC_OP_HOLE_FILL)
+
+
+def test_read_forensic_rejects_invalid_length() -> None:
+    case = build_case()
+    with pytest.raises(ValueError, match="invalid number of bytes"):
+        case.layer2.read_forensic(-2)
+
+
+def test_forensic_log_serialization_round_trip() -> None:
+    case = build_case()
+    log = stream.ForensicLog()
+    log.add(case.layer2.read_forensic(3))
+    case.layer2.seek(0)
+    log.add(case.layer2.read_forensic(4))
+
+    serialized = json.dumps(log.to_dict())
+    restored = json.loads(serialized)
+    assert len(restored["results"]) == 2
+    assert restored["results"][0]["segments"][0]["anchor"]["source"] == "original-a"
+    assert restored["operations"][0]["kind"] == stream.FORENSIC_OP_ALIGNED_READ
+    assert restored["operations"][-1]["kind"] == stream.FORENSIC_OP_CACHE_DELIVERY
+
+
+def test_stream_module_exports_forensic_api() -> None:
+    assert stream.ForensicReadResult is not None
+    assert stream.ForensicLog is not None
+    assert callable(stream.AlignedStream.read_forensic)

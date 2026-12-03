@@ -5,10 +5,366 @@ import os
 import sys
 import zlib
 from bisect import bisect_left, bisect_right
+from contextvars import ContextVar
+from dataclasses import dataclass, field
 from threading import Lock
-from typing import BinaryIO
+from typing import TYPE_CHECKING, Any, BinaryIO
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
 
 STREAM_BUFFER_SIZE = int(os.getenv("DISSECT_STREAM_BUFFER_SIZE", io.DEFAULT_BUFFER_SIZE))
+
+
+# ---------------------------------------------------------------------------
+# Optional forensic read evidence
+# ---------------------------------------------------------------------------
+#
+# The forensic read API is opt-in: ``AlignedStream.read_forensic`` runs the exact same
+# read machinery as ``AlignedStream.read`` and returns a :class:`ForensicReadResult` that
+# anchors every returned byte range to either a concrete backing original (and the interval
+# inside it) or a synthesized hole. While a forensic read is in progress, the read path also
+# records the actual I/O actions that happened, classified as aligned fetches (which may read
+# more than requested because of alignment), deliveries from the alignment cache and
+# zero-fills for sparse holes.
+
+FORENSIC_SEGMENT_SOURCE: str = "source"
+"""A segment backed by bytes read from a concrete original file-like object."""
+
+FORENSIC_SEGMENT_HOLE: str = "hole"
+"""A segment synthesized as zero bytes because the view maps an uncovered gap."""
+
+FORENSIC_SEGMENT_DERIVED: str = "derived"
+"""A segment whose ultimate origin can not be resolved to a physical original."""
+
+FORENSIC_OP_ALIGNED_READ: str = "aligned_read"
+"""An actual aligned backing read; alignment can make it fetch more than requested."""
+
+FORENSIC_OP_CACHE_DELIVERY: str = "cache_delivery"
+"""Bytes delivered from the stream's alignment buffer without a new backing read."""
+
+FORENSIC_OP_HOLE_FILL: str = "hole_zero_fill"
+"""Zero bytes synthesized for a sparse run or an unmapped gap."""
+
+
+@dataclass(frozen=True)
+class SourceAnchor:
+    """Physical anchor of a provenance segment inside one of the original sources."""
+
+    source: str
+    """Stable label of the original source (the ``name`` given to a mapping run)."""
+
+    offset: int
+    """Offset of the segment inside the original source."""
+
+    length: int
+    """Length of the segment in bytes."""
+
+    def to_dict(self) -> dict[str, Any]:
+        """Return a JSON-safe dictionary representation."""
+        return {"source": self.source, "offset": self.offset, "length": self.length}
+
+
+@dataclass
+class ProvenanceSegment:
+    """One contiguous part of a forensic read result and where its bytes come from."""
+
+    start: int
+    """Start offset of this segment within :attr:`ForensicReadResult.data`."""
+
+    length: int
+    """Length of this segment in bytes."""
+
+    kind: str
+    """One of the ``FORENSIC_SEGMENT_*`` constants."""
+
+    logical_offset: int
+    """Absolute offset in the forensic stream where this segment starts."""
+
+    anchor: SourceAnchor | None = None
+    """Physical anchor for ``source`` segments; ``None`` for holes and derived segments."""
+
+    @property
+    def end(self) -> int:
+        """Exclusive end offset within the result data."""
+        return self.start + self.length
+
+    def to_dict(self) -> dict[str, Any]:
+        """Return a JSON-safe dictionary representation."""
+        return {
+            "start": self.start,
+            "length": self.length,
+            "end": self.end,
+            "kind": self.kind,
+            "logical_offset": self.logical_offset,
+            "anchor": self.anchor.to_dict() if self.anchor is not None else None,
+        }
+
+
+@dataclass
+class ForensicOperation:
+    """A single I/O action observed while satisfying a forensic read."""
+
+    seq: int
+    """Sequence number of the operation within one :class:`ForensicReadResult`."""
+
+    kind: str
+    """One of the ``FORENSIC_OP_*`` constants."""
+
+    layer: str
+    """Name (or :attr:`AlignedStream.forensic_label`) of the stream layer where it occurred."""
+
+    offset: int
+    """Layer-local logical offset the action is associated with."""
+
+    length: int
+    """Primary byte count: fetched length for aligned reads, delivered length otherwise."""
+
+    source: str | None = None
+    """Label of the terminal original touched by this action, when resolvable."""
+
+    source_offset: int | None = None
+    """Offset in the terminal original for a single-source action."""
+
+    detail: dict[str, Any] = field(default_factory=dict)
+    """Additional structured evidence (purpose, resolved anchors, buffer position, ...)."""
+
+    def to_dict(self) -> dict[str, Any]:
+        """Return a JSON-safe dictionary representation."""
+        return {
+            "seq": self.seq,
+            "kind": self.kind,
+            "layer": self.layer,
+            "offset": self.offset,
+            "length": self.length,
+            "source": self.source,
+            "source_offset": self.source_offset,
+            "detail": self.detail,
+        }
+
+
+@dataclass
+class ForensicReadResult:
+    """Bytes returned by :meth:`AlignedStream.read_forensic` plus their provenance.
+
+    The ``data`` attribute is exactly what a plain ``read(n)`` call would return for the same
+    stream position and arguments. ``segments`` partition ``data`` in order and each source
+    segment can be checked against the original sources with :meth:`verify` or with the
+    :meth:`to_dict` serialization together with the original bytes.
+    """
+
+    data: bytes
+    """The returned bytes, identical to a regular ``read`` result."""
+
+    offset: int
+    """Stream position at which the read started."""
+
+    requested: int
+    """The ``n`` argument passed to the read (``-1`` means read to EOF)."""
+
+    segments: list[ProvenanceSegment]
+    """Ordered provenance segments covering :attr:`data`."""
+
+    operations: list[ForensicOperation]
+    """Actual I/O actions observed while producing this result, across all nested layers."""
+
+    sources: dict[str, dict[str, Any]] = field(default_factory=dict)
+    """Metadata about the original sources referenced by the segments."""
+
+    def segments_of(self, kind: str) -> list[ProvenanceSegment]:
+        """Return only the segments of the given kind."""
+        return [segment for segment in self.segments if segment.kind == kind]
+
+    def operations_of(self, kind: str) -> list[ForensicOperation]:
+        """Return only the recorded operations of the given kind."""
+        return [operation for operation in self.operations if operation.kind == kind]
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize to a JSON-safe dictionary (bytes are represented as hex)."""
+        return {
+            "data_hex": self.data.hex(),
+            "offset": self.offset,
+            "requested": self.requested,
+            "length": len(self.data),
+            "segments": [segment.to_dict() for segment in self.segments],
+            "operations": [operation.to_dict() for operation in self.operations],
+            "sources": self.sources,
+        }
+
+    def verify(self, originals: Mapping[str, bytes | BinaryIO]) -> list[str]:
+        """Independently verify every segment against the supplied original sources.
+
+        Args:
+            originals: Mapping from source labels (the ``name`` values used with
+                :meth:`MappingStream.add`) to the original ``bytes`` or seekable binary file.
+
+        Returns:
+            A list of human-readable discrepancies. An empty list means every returned byte is
+            reproduced by the anchors and every hole segment is zero-filled.
+        """
+        problems: list[str] = []
+
+        if sum(segment.length for segment in self.segments) != len(self.data):
+            problems.append("provenance segments do not cover the full returned data")
+
+        for segment in self.segments:
+            actual = self.data[segment.start : segment.end]
+
+            if segment.kind == FORENSIC_SEGMENT_HOLE:
+                if actual != b"\x00" * segment.length:
+                    problems.append(f"hole segment at data[{segment.start}:{segment.end}] is not zero-filled")
+                continue
+
+            anchor = segment.anchor
+            if anchor is None:
+                problems.append(f"segment at data[{segment.start}:{segment.end}] has no physical anchor")
+                continue
+
+            if anchor.source not in originals:
+                problems.append(f"anchor source {anchor.source!r} is not among the supplied originals")
+                continue
+
+            original = originals[anchor.source]
+            if isinstance(original, bytes):
+                expected = original[anchor.offset : anchor.offset + anchor.length]
+            else:
+                current_position = original.tell()
+                try:
+                    original.seek(anchor.offset)
+                    expected = original.read(anchor.length)
+                finally:
+                    original.seek(current_position)
+
+            if expected != actual:
+                problems.append(
+                    f"data[{segment.start}:{segment.end}] does not match {anchor.source!r} at offset {anchor.offset}"
+                )
+
+        return problems
+
+
+@dataclass
+class ForensicLog:
+    """Accumulator for forensic results of a multi-step read sequence."""
+
+    results: list[ForensicReadResult] = field(default_factory=list)
+
+    @property
+    def operations(self) -> list[ForensicOperation]:
+        """All operations from every recorded result, in read order."""
+        return [operation for result in self.results for operation in result.operations]
+
+    def add(self, result: ForensicReadResult) -> ForensicReadResult:
+        """Record a :class:`ForensicReadResult` and return it for convenient chaining."""
+        self.results.append(result)
+        return result
+
+    def operations_of(self, kind: str) -> list[ForensicOperation]:
+        """Return all accumulated operations of the given kind."""
+        return [operation for operation in self.operations if operation.kind == kind]
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize the whole sequence to a JSON-safe dictionary."""
+        return {
+            "results": [result.to_dict() for result in self.results],
+            "operations": [operation.to_dict() for operation in self.operations],
+        }
+
+
+@dataclass(frozen=True)
+class _OriginSpan:
+    """A pure provenance interval in terminal-source coordinates (internal)."""
+
+    length: int
+    kind: str
+    source: str | None = None
+    source_offset: int | None = None
+    info: dict[str, Any] | None = None
+
+    def anchor_dict(self) -> dict[str, Any]:
+        """Return the anchor information embedded in a forensic operation."""
+        return {
+            "kind": self.kind,
+            "length": self.length,
+            "source": self.source,
+            "source_offset": self.source_offset,
+        }
+
+
+_forensic_session: ContextVar[_ForensicSession | None] = ContextVar("dissect_util_forensic_session", default=None)
+
+
+class _ForensicSession:
+    """Collects operations and source metadata for one top-level forensic read tree."""
+
+    def __init__(self, target: AlignedStream):
+        self.target = target
+        self.operations: list[ForensicOperation] = []
+        self.sources: dict[str, dict[str, Any]] = {}
+        self._seq = 0
+
+    def next_seq(self) -> int:
+        self._seq += 1
+        return self._seq
+
+    def record(self, kind: str, layer: str, offset: int, length: int, **detail: Any) -> ForensicOperation:
+        """Append an operation and return it."""
+        operation = ForensicOperation(
+            seq=self.next_seq(),
+            kind=kind,
+            layer=layer,
+            offset=offset,
+            length=length,
+            detail=detail,
+        )
+
+        anchors = detail.get("anchors")
+        if isinstance(anchors, list) and len(anchors) == 1:
+            anchor = anchors[0]
+            if isinstance(anchor, dict) and anchor.get("kind") == FORENSIC_SEGMENT_SOURCE:
+                operation.source = anchor.get("source")
+                operation.source_offset = anchor.get("source_offset")
+
+        self.operations.append(operation)
+        return operation
+
+    def register_source(self, label: str, info: dict[str, Any]) -> None:
+        """Register metadata for a terminal source label."""
+        self.sources.setdefault(label, info)
+
+    def record_backing(self, stream: AlignedStream, offset: int, length: int, data: bytes, purpose: str) -> None:
+        """Record an aligned backing ``_read`` call together with its resolved origin spans."""
+        if length == -1:
+            resolve_length = len(data)
+        elif data:
+            resolve_length = min(length, len(data))
+        else:
+            resolve_length = 0
+
+        anchors = (
+            [span.anchor_dict() for span in stream._resolve_provenance(offset, resolve_length)]
+            if resolve_length > 0
+            else []
+        )
+
+        self.record(
+            FORENSIC_OP_ALIGNED_READ,
+            stream._forensic_layer_name(),
+            offset,
+            length,
+            purpose=purpose,
+            requested_length=length,
+            actual_length=len(data),
+            anchors=anchors,
+        )
+
+
+def _source_label(fh: BinaryIO) -> str:
+    """Return a stable label for a plain file-like source without an explicit name."""
+    name = getattr(fh, "name", None)
+    if isinstance(name, str) and name:
+        return name
+    return f"{type(fh).__name__}-{id(fh):x}"
 
 
 class AlignedStream(io.RawIOBase):
@@ -45,6 +401,9 @@ class AlignedStream(io.RawIOBase):
 
         self._buf = None
         self._lock = Lock()
+
+        # Optional human-readable layer name used in :class:`ForensicOperation` records.
+        self.forensic_label: str | None = None
 
     def readable(self) -> bool:
         """Indicate that the stream is readable."""
@@ -96,15 +455,129 @@ class AlignedStream(io.RawIOBase):
         """Return current stream position."""
         return self._pos
 
-    def _fill_buf(self) -> None:
-        """Fill the alignment buffer if we can."""
+    def _fill_buf(self) -> bool:
+        """Fill the alignment buffer if we can.
+
+        Returns:
+            ``True`` if a backing read was issued to fill the buffer, ``False`` when the
+            buffer was already present or filling was skipped because the stream is at EOF.
+        """
         if self._buf or (self.size is not None and (self.size <= self._pos or self.size <= self._pos_align)):
             # Don't fill the buffer if:
             # - We already have a buffer
             # - The stream position is at the end (or beyond) the stream size
+            return False
+
+        self._buf = self._forensic_read(self._pos_align, self.align, purpose="aligned_buffer")
+        return True
+
+    def _forensic_layer_name(self) -> str:
+        """Return the label used for this layer in forensic operation records."""
+        return self.forensic_label or type(self).__name__
+
+    def _forensic_record(self, kind: str, offset: int, length: int, **detail: Any) -> None:
+        """Record a forensic operation if a forensic read session is active."""
+        session = _forensic_session.get()
+        if session is not None:
+            session.record(kind, self._forensic_layer_name(), offset, length, **detail)
+
+    def _forensic_read(self, offset: int, length: int, *, purpose: str) -> bytes:
+        """Call :meth:`_read` and log the aligned backing fetch during a forensic read."""
+        data = self._read(offset, length)
+        session = _forensic_session.get()
+        if session is not None:
+            session.record_backing(self, offset, length, data, purpose)
+        return data
+
+    def _forensic_cache_slice(
+        self, logical_offset: int, length: int, buffer_offset: int, *, freshly_filled: bool
+    ) -> None:
+        """Record a cache delivery for bytes sliced from the alignment buffer.
+
+        A slice taken from a buffer that was just filled by the same read is accounted for as
+        the corresponding aligned backing read (including its alignment over-read), so it is
+        not duplicated as a cache delivery.
+        """
+        if freshly_filled or length <= 0:
             return
 
-        self._buf = self._read(self._pos_align, self.align)
+        self._forensic_record(
+            FORENSIC_OP_CACHE_DELIVERY,
+            logical_offset,
+            length,
+            buffer_offset=buffer_offset,
+            buffer_start=self._pos_align,
+        )
+
+    def _resolve_provenance(self, offset: int, length: int) -> list[_OriginSpan]:
+        """Map a local logical interval to ordered terminal-origin spans.
+
+        This is a pure coordinate mapping with no I/O. Subclasses that wrap sources or mappings
+        override it to translate the interval through their layers. The default reports the whole
+        interval as derived from this stream without a resolvable physical original.
+        """
+        if length <= 0:
+            return []
+        return [_OriginSpan(length=length, kind=FORENSIC_SEGMENT_DERIVED)]
+
+    def read_forensic(self, n: int = -1) -> ForensicReadResult:
+        """Read and return up to ``n`` bytes together with optional forensic provenance.
+
+        This runs the exact same read path as :meth:`read`, so ``result.data`` is always the
+        bytes a regular ``read(n)`` would return. The result additionally provides:
+
+        - :attr:`ForensicReadResult.segments`, an ordered partition of the returned bytes where
+          each segment either anchors to a concrete original source and interval or marks a
+          synthesized hole;
+        - :attr:`ForensicReadResult.operations`, the actual I/O actions observed across all
+          nested stream layers, classified as ``aligned_read`` (alignment over-read included),
+          ``cache_delivery`` or ``hole_zero_fill``;
+        - :meth:`ForensicReadResult.verify`, which checks every segment against the original
+          sources using only the result and those originals.
+
+        Args:
+            n: Number of bytes to read, or ``-1`` to read to the end of the stream.
+        """
+        if n is not None and n < -1:
+            raise ValueError("invalid number of bytes to read")
+
+        start = self._pos
+        session = _ForensicSession(self)
+        token = _forensic_session.set(session)
+        try:
+            data = self.read(n)
+            spans = self._resolve_provenance(start, len(data))
+        finally:
+            _forensic_session.reset(token)
+
+        segments: list[ProvenanceSegment] = []
+        cursor = 0
+        for span in spans:
+            anchor = None
+            if span.kind == FORENSIC_SEGMENT_SOURCE and span.source is not None and span.source_offset is not None:
+                anchor = SourceAnchor(span.source, span.source_offset, span.length)
+                if span.info:
+                    session.register_source(span.source, span.info)
+
+            segments.append(
+                ProvenanceSegment(
+                    start=cursor,
+                    length=span.length,
+                    kind=span.kind,
+                    logical_offset=start + cursor,
+                    anchor=anchor,
+                )
+            )
+            cursor += span.length
+
+        return ForensicReadResult(
+            data=data,
+            offset=start,
+            requested=n,
+            segments=segments,
+            operations=session.operations,
+            sources=dict(session.sources),
+        )
 
     def read(self, n: int = -1) -> bytes:
         """Read and return up to ``n`` bytes, or read to the end of the stream if ``n`` is ``-1``.
@@ -123,10 +596,12 @@ class AlignedStream(io.RawIOBase):
                 r = []
                 if self._buf:
                     buffer_pos = self._pos - self._pos_align
-                    r.append(self._buf[buffer_pos:])
+                    buffer_piece = self._buf[buffer_pos:]
+                    r.append(buffer_piece)
+                    self._forensic_cache_slice(self._pos, len(buffer_piece), buffer_pos, freshly_filled=False)
                     self._set_pos(self._pos_align + align)
 
-                r.append(self._read(self._pos_align, -1))
+                r.append(self._forensic_read(self._pos_align, -1, purpose="read_to_eof"))
 
                 buf = b"".join(r)
                 self._set_pos(self._pos + len(buf))
@@ -143,13 +618,14 @@ class AlignedStream(io.RawIOBase):
 
             # Read misaligned start from buffer
             if self._pos != self._pos_align:
-                self._fill_buf()
+                buffer_filled = self._fill_buf()
 
                 buffer_pos = self._pos - self._pos_align
                 remaining = align - buffer_pos
                 buffer_len = min(n, remaining)
 
                 r.append(self._buf[buffer_pos : buffer_pos + buffer_len])
+                self._forensic_cache_slice(self._pos, buffer_len, buffer_pos, freshly_filled=buffer_filled)
 
                 n -= buffer_len
                 self._set_pos(self._pos + buffer_len)
@@ -159,14 +635,15 @@ class AlignedStream(io.RawIOBase):
                 count, n = divmod(n, align)
 
                 read_len = count * align
-                r.append(self._read(self._pos, read_len))
+                r.append(self._forensic_read(self._pos, read_len, purpose="aligned_blocks"))
 
                 self._set_pos(self._pos + read_len)
 
             # Misaligned remaining bytes
             if n > 0:
-                self._fill_buf()
+                buffer_filled = self._fill_buf()
                 r.append(self._buf[:n])
+                self._forensic_cache_slice(self._pos, n, 0, freshly_filled=buffer_filled)
                 self._set_pos(self._pos + n)
 
             return b"".join(r)
@@ -248,6 +725,27 @@ class RangeStream(AlignedStream):
         self._fh.seek(self.offset + offset)
         return self._fh.read(read_length)
 
+    def _resolve_provenance(self, offset: int, length: int) -> list[_OriginSpan]:
+        # A local offset maps to ``self.offset + offset`` in the wrapped source's coordinates.
+        child_offset = self.offset + offset
+        child = self._fh
+
+        resolver = getattr(child, "_resolve_provenance", None)
+        if callable(resolver):
+            return resolver(child_offset, length)
+
+        # The wrapped source is a plain file-like object: the interval anchors directly to it.
+        label = _source_label(child)
+        return [
+            _OriginSpan(
+                length=length,
+                kind=FORENSIC_SEGMENT_SOURCE,
+                source=label,
+                source_offset=child_offset,
+                info={"type": type(child).__name__, "name": getattr(child, "name", None)},
+            )
+        ]
+
 
 class RelativeStream(RangeStream):
     """Create a relative stream from another file-like object.
@@ -289,6 +787,10 @@ class BufferedStream(RelativeStream):
 class MappingStream(AlignedStream):
     """Create a stream from multiple mapped file-like objects.
 
+    Runs may leave gaps between their mapped offsets. Such gaps are sparse holes and are
+    delivered as zero bytes (and recorded as ``hole_zero_fill`` forensic operations), so a
+    mapping of several short originals can present one contiguous logical view with holes.
+
     Args:
         size: The size the stream should be.
         align: The alignment size.
@@ -296,9 +798,16 @@ class MappingStream(AlignedStream):
 
     def __init__(self, size: int | None = None, align: int = STREAM_BUFFER_SIZE):
         super().__init__(size, align)
-        self._runs: list[tuple[int, int, BinaryIO, int]] = []
+        self._runs: list[tuple[int, int, BinaryIO, int, str]] = []
 
-    def add(self, offset: int, size: int, fh: BinaryIO, file_offset: int = 0) -> None:
+    def add(
+        self,
+        offset: int,
+        size: int,
+        fh: BinaryIO,
+        file_offset: int = 0,
+        name: str | None = None,
+    ) -> None:
         """Add a file-like object to the stream.
 
         Args:
@@ -306,25 +815,34 @@ class MappingStream(AlignedStream):
             size: The size that this mapped fh spans in the stream.
             fh: The file-like object to map.
             file_offset: The offset in the fh to start from.
+            name: Optional stable label for this original source used by forensic provenance.
+                Defaults to the fh's ``name`` attribute or a generated label.
 
         Note that there is no check on overlapping offsets and/or sizes.
         """
-        self._runs.append((offset, size, fh, file_offset))
+        if isinstance(name, str) and name:
+            label = name
+        elif isinstance(getattr(fh, "name", None), str) and fh.name:
+            label = fh.name
+        else:
+            label = f"mapping-source-{len(self._runs)}"
+
+        self._runs.append((offset, size, fh, file_offset, label))
         self._runs = sorted(self._runs, key=lambda run: run[0])
         self._buf = None
         self.size = self._runs[-1][0] + self._runs[-1][1]
 
-    def _get_run_idx(self, offset: int) -> tuple[int, int, BinaryIO, int]:
+    def _get_run_idx(self, offset: int) -> int:
         """Find a mapping run for a given offset.
 
         Args:
             offset: The offset to find a mapping for.
 
         Returns:
-            The run tuple if found.
+            The index of the run tuple if found.
 
         Raises:
-            IOError: If no mapping is found for the given offset.
+            EOFError: If no mapping covers the given offset.
         """
         for idx, run in enumerate(self._runs):
             if run[0] <= offset < run[0] + run[1]:
@@ -332,40 +850,129 @@ class MappingStream(AlignedStream):
 
         raise EOFError(f"No mapping for offset {offset}")
 
-    def _read(self, offset: int, length: int) -> bytes:
-        result = []
+    def _locate_run_idx(self, offset: int) -> int:
+        """Return the index of the first run whose coverage extends past ``offset``.
 
-        run_idx = self._get_run_idx(offset)
+        Unlike :meth:`_get_run_idx`, this tolerates offsets that land in a gap so the gap can
+        be handled as a sparse hole instead of raising.
+        """
+        for idx, run in enumerate(self._runs):
+            if run[0] + run[1] > offset:
+                return idx
+        return len(self._runs)
+
+    def _read(self, offset: int, length: int) -> bytes:
+        result: list[bytes] = []
+
+        pos = offset
+        remaining = length
+        run_idx = self._locate_run_idx(pos)
         runlist_len = len(self._runs)
         size = self.size
 
-        while length > 0:
+        while remaining > 0:
             if run_idx >= runlist_len:
-                # We somehow requested more data than we have runs for
-                break
+                # Unmapped tail: present the uncovered range as a sparse zero hole.
+                fill = remaining if size is None else min(remaining, max(0, size - pos))
+                if fill <= 0:
+                    # We somehow requested more data than we have runs for
+                    break
 
-            run_offset, run_size, run_fh, run_file_offset = self._runs[run_idx]
+                self._forensic_record(FORENSIC_OP_HOLE_FILL, pos, fill, reason="unmapped_tail")
+                result.append(b"\x00" * fill)
+                pos += fill
+                remaining -= fill
+                continue
 
-            if run_offset > offset:
-                # We landed in a gap, stop reading
-                break
+            run_offset, run_size, run_fh, run_file_offset, _label = self._runs[run_idx]
 
-            run_pos = offset - run_offset
+            if pos < run_offset:
+                # We landed in a gap between mapped runs: synthesize a zero-filled hole.
+                gap = min(remaining, run_offset - pos)
+                if size is not None:
+                    gap = min(gap, max(0, size - pos))
+
+                if gap <= 0:
+                    break
+
+                self._forensic_record(
+                    FORENSIC_OP_HOLE_FILL, pos, gap, reason="gap_between_runs", next_run_offset=run_offset
+                )
+                result.append(b"\x00" * gap)
+
+                pos += gap
+                remaining -= gap
+                continue
+
+            run_pos = pos - run_offset
             run_remaining = run_size - run_pos
 
             if run_remaining < 0:
                 break
 
-            read_count = min(size - offset, min(run_remaining, length))
+            read_count = min(remaining, run_remaining)
+            if size is not None:
+                read_count = min(read_count, size - pos)
+
+            if read_count <= 0:
+                break
 
             run_fh.seek(run_file_offset + run_pos)
-            result.append(run_fh.read(read_count))
+            chunk = run_fh.read(read_count)
+            result.append(chunk)
 
-            offset += read_count
-            length -= read_count
+            pos += read_count
+            remaining -= read_count
             run_idx += 1
 
+            if len(chunk) < read_count:
+                # Short read from the backing source; avoid spinning on the same run.
+                break
+
         return b"".join(result)
+
+    def _resolve_provenance(self, offset: int, length: int) -> list[_OriginSpan]:
+        spans: list[_OriginSpan] = []
+        if length <= 0:
+            return spans
+
+        end = offset + length
+        pos = offset
+        run_idx = self._locate_run_idx(pos)
+
+        while pos < end:
+            if run_idx >= len(self._runs):
+                spans.append(_OriginSpan(length=end - pos, kind=FORENSIC_SEGMENT_HOLE))
+                break
+
+            run_offset, run_size, run_fh, run_file_offset, label = self._runs[run_idx]
+            run_end = run_offset + run_size
+
+            if pos < run_offset:
+                gap_end = min(end, run_offset)
+                spans.append(_OriginSpan(length=gap_end - pos, kind=FORENSIC_SEGMENT_HOLE))
+                pos = gap_end
+                continue
+
+            overlap_start = max(pos, run_offset)
+            overlap_end = min(end, run_end)
+
+            if overlap_end > overlap_start:
+                source_offset = run_file_offset + (overlap_start - run_offset)
+                spans.append(
+                    _OriginSpan(
+                        length=overlap_end - overlap_start,
+                        kind=FORENSIC_SEGMENT_SOURCE,
+                        source=label,
+                        source_offset=source_offset,
+                        info={"type": type(run_fh).__name__, "name": getattr(run_fh, "name", None)},
+                    )
+                )
+                pos = overlap_end
+
+            run_idx += 1
+
+        return spans
 
 
 class RunlistStream(AlignedStream):
@@ -382,10 +989,17 @@ class RunlistStream(AlignedStream):
         size: The size of the stream. This can be smaller than the total sum of blocks (to account for slack space).
         block_size: The block size in bytes.
         align: Optional alignment that differs from the block size, otherwise ``block_size`` is used as alignment.
+        name: Optional stable label for the backing original used by forensic provenance.
     """
 
     def __init__(
-        self, fh: BinaryIO, runlist: list[tuple[int, int]], size: int, block_size: int, align: int | None = None
+        self,
+        fh: BinaryIO,
+        runlist: list[tuple[int, int]],
+        size: int,
+        block_size: int,
+        align: int | None = None,
+        name: str | None = None,
     ):
         super().__init__(size, align or block_size)
 
@@ -396,6 +1010,7 @@ class RunlistStream(AlignedStream):
 
         self._runlist = []
         self._runlist_offsets = []
+        self._source_name = name
 
         self.runlist = runlist
         self.block_size = block_size
@@ -449,6 +1064,7 @@ class RunlistStream(AlignedStream):
 
             # Sparse run
             if run_block_offset is None:
+                self._forensic_record(FORENSIC_OP_HOLE_FILL, offset, read_count, reason="sparse_run", run_index=run_idx)
                 r.append(b"\x00" * read_count)
             else:
                 self._fh.seek(run_block_offset * self.block_size + run_pos)
@@ -459,6 +1075,57 @@ class RunlistStream(AlignedStream):
             run_idx += 1
 
         return b"".join(r)
+
+    def _resolve_provenance(self, offset: int, length: int) -> list[_OriginSpan]:
+        spans: list[_OriginSpan] = []
+        if length <= 0:
+            return spans
+
+        end = offset + length
+        pos = offset
+        block_size = self.block_size
+        run_idx = bisect_right(self._runlist_offsets, pos // block_size)
+        source_label = self._source_name or _source_label(self._fh)
+
+        while pos < end:
+            if run_idx >= len(self.runlist):
+                spans.append(_OriginSpan(length=end - pos, kind=FORENSIC_SEGMENT_HOLE))
+                break
+
+            run_block_pos = 0 if run_idx == 0 else self._runlist_offsets[run_idx - 1]
+            run_block_offset, run_block_count = self.runlist[run_idx]
+            run_start = run_block_pos * block_size
+            run_end = run_start + run_block_count * block_size
+
+            if pos < run_start:
+                gap_end = min(end, run_start)
+                spans.append(_OriginSpan(length=gap_end - pos, kind=FORENSIC_SEGMENT_HOLE))
+                pos = gap_end
+                continue
+
+            overlap_start = max(pos, run_start)
+            overlap_end = min(end, run_end)
+
+            if overlap_end > overlap_start:
+                span_length = overlap_end - overlap_start
+                if run_block_offset is None:
+                    spans.append(_OriginSpan(length=span_length, kind=FORENSIC_SEGMENT_HOLE))
+                else:
+                    source_offset = run_block_offset * block_size + (overlap_start - run_start)
+                    spans.append(
+                        _OriginSpan(
+                            length=span_length,
+                            kind=FORENSIC_SEGMENT_SOURCE,
+                            source=source_label,
+                            source_offset=source_offset,
+                            info={"type": type(self._fh).__name__},
+                        )
+                    )
+                pos = overlap_end
+
+            run_idx += 1
+
+        return spans
 
 
 class OverlayStream(AlignedStream):
