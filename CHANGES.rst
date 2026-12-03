@@ -5,6 +5,12 @@
 6.5 (unreleased)
 ================
 
+- Add ``ZODB.review``: an opt-in, read-only session that reads the same
+  object id from a current connection and a historical (read-only)
+  connection.  Optional evidence distinguishes the caller's requested
+  boundary from the transaction id of the record actually returned, and
+  reports whether the historical reader was reused from the pool.
+
 - Fix ``fsrecover`` skipping the intact transaction that follows a
   transaction whose data records could not be copied.
 

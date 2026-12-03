@@ -1000,6 +1000,18 @@ class DB:
         """
         return ContextManager(self, note)
 
+    def review(self, at=None, before=None):
+        """Open a read-only review of the current and historical views.
+
+        Returns a :class:`ZODB.review.ReviewSession`.  Exactly one of
+        ``at`` or ``before`` is required.  The session reads the same
+        object id from a current connection and a historical
+        connection; evidence for the version actually returned is
+        optional.
+        """
+        from ZODB.review import ReviewSession
+        return ReviewSession(self, at=at, before=before)
+
     def new_oid(self):
         """
         Return a new oid from the storage.

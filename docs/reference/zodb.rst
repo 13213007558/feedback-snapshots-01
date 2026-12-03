@@ -27,7 +27,7 @@ Databases
              setCacheSize, setCacheSizeBytes,
              setHistoricalCacheSize, setHistoricalCacheSizeBytes,
              setPoolSize, setHistoricalPoolSize, setHistoricalTimeout,
-             history,
+             history, review,
              supportsUndo, undoLog, undoInfo, undoMultiple, undo,
              transaction, storage
 
@@ -77,6 +77,27 @@ give the sections names::
 When the configuration is loaded, a single database will be returned,
 but all of the databases will be available through the returned
 database's ``databases`` attribute.
+
+Review (current versus historical)
+===================================
+
+.. automodule:: ZODB.review
+
+.. autofunction:: ZODB.review.review
+
+.. autoclass:: ZODB.review.ReviewSession
+   :members: boundary, current_connection, historical_connection,
+             reader_reused, read, reuse_reader, close
+
+.. autoclass:: ZODB.review.ReviewEvidence
+   :members: is_boundary_only, proves_origin, explains_boundary,
+             as_dict
+
+.. autoclass:: ZODB.review.Review
+   :members: current_value, historical_value, entries
+
+.. autoclass:: ZODB.review.ReviewedObject
+   :members: view, value, evidence
 
 Connections
 ===========
