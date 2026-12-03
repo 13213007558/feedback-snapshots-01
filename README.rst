@@ -114,6 +114,35 @@ and the optional third argument is the compression format (called “filter” i
 libarchive). The acceptable values are listed in ``libarchive.ffi.WRITE_FORMATS``
 and ``libarchive.ffi.WRITE_FILTERS``.
 
+Byte budgets
+~~~~~~~~~~~~
+
+When the archive must not exceed a total size, give a writer a ``ByteBudget``.
+The limit is checked against the real output, so file contents, format overhead
+and the bytes emitted only when the writer is closed all count against it. The
+same budget is shared whether entries are added from a whole ``bytes`` object or
+chunk by chunk.
+
+``custom_writer`` accepts a ``budget`` argument. Two dedicated writers cover the
+two kinds of destination: ``budgeted_file_writer`` writes to a seekable,
+reopenable file, while ``budgeted_sequential_writer`` writes to a forward-only,
+non-reopenable target. Exceeding the budget raises ``BudgetExceeded``, which
+reports the ``bytes_written``, the ``phase`` (``'body'`` or ``'closing'``),
+whether the target was closed and whether it can be reopened::
+
+    from libarchive import ByteBudget, BudgetExceeded
+
+    budget = ByteBudget(4096)
+    try:
+        with libarchive.budgeted_file_writer('out.tar', 'ustar', budget) as archive:
+            archive.add_file_from_memory('one.txt', 5, b'hello')
+            archive.add_file_from_memory('two.txt', 6, [b'wor', b'ld!'])
+    except BudgetExceeded as error:
+        print(error.bytes_written, error.phase, error.reopenable)
+
+Calling the same writers without a budget keeps the original, unlimited
+behaviour and archive format.
+
 Symbolic links
 ~~~~~~~~~~~~~~
 

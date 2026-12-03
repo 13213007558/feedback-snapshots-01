@@ -4,7 +4,9 @@ from posixpath import join
 import warnings
 
 from . import ffi
+from .budget import ByteBudget
 from .entry import ArchiveEntry, FileType
+from .exception import ArchiveError, BudgetExceeded
 from .ffi import (
     OPEN_CALLBACK, WRITE_CALLBACK, CLOSE_CALLBACK, NO_OPEN_CB, NO_CLOSE_CB,
     ARCHIVE_EOF,
@@ -30,9 +32,19 @@ def new_archive_read_disk(path, flags=0, lookup=False):
 
 class ArchiveWrite:
 
-    def __init__(self, archive_p, header_codec='utf-8'):
+    def __init__(self, archive_p, header_codec='utf-8', budget=None):
         self._pointer = archive_p
         self.header_codec = header_codec
+        self.budget = budget
+
+    @property
+    def bytes_written(self):
+        """Number of bytes really emitted by the archive so far.
+
+        Counts everything libarchive sends downstream: entry contents, format
+        overhead and any final packet already flushed.
+        """
+        return ffi.filter_bytes(self._pointer, -1)
 
     def add_entries(self, entries):
         """Add the given entries to the archive.
@@ -207,38 +219,67 @@ def new_archive_write(format_name, filter_name=None, options='', passphrase=None
         ffi.write_free(archive_p)
         raise
 
-    @property
-    def bytes_written(self):
-        return ffi.filter_bytes(self._pointer, -1)
-
 
 @contextmanager
 def custom_writer(
     write_func, format_name, filter_name=None,
     open_func=None, close_func=None, block_size=page_size,
     archive_write_class=ArchiveWrite, options='', passphrase=None,
-    header_codec='utf-8',
+    header_codec='utf-8', budget=None,
 ):
     """Create an archive and send it in chunks to the `write_func` function.
 
     For formats and filters, see `WRITE_FORMATS` and `WRITE_FILTERS` in the
     `libarchive.ffi` module.
+
+    Args:
+        budget (ByteBudget | int | None): when set, the real archive output is
+            charged against this shared budget. The same budget is enforced no
+            matter whether entries are added from whole `bytes` or chunk by
+            chunk. Exceeding it raises `BudgetExceeded` describing how far the
+            target got. Pass `None` for the original, unlimited behaviour.
     """
+
+    if budget is not None and not isinstance(budget, ByteBudget):
+        budget = ByteBudget(budget)
 
     def write_cb_internal(archive_p, context, buffer_, length):
         data = cast(buffer_, POINTER(c_char * length))[0]
+        if budget is not None:
+            try:
+                budget.charge(length)
+            except BudgetExceeded:
+                # A Python exception cannot escape a ctypes callback: signal a
+                # fatal write error instead and surface the real exception from
+                # the context manager below.
+                return -1
         return write_func(data)
 
     open_cb = OPEN_CALLBACK(open_func) if open_func else NO_OPEN_CB
     write_cb = WRITE_CALLBACK(write_cb_internal)
     close_cb = CLOSE_CALLBACK(close_func) if close_func else NO_CLOSE_CB
 
-    with new_archive_write(format_name, filter_name, options,
-                           passphrase) as archive_p:
-        ffi.write_set_bytes_in_last_block(archive_p, 1)
-        ffi.write_set_bytes_per_block(archive_p, block_size)
-        ffi.write_open(archive_p, None, open_cb, write_cb, close_cb)
-        yield archive_write_class(archive_p, header_codec)
+    try:
+        with new_archive_write(format_name, filter_name, options,
+                               passphrase) as archive_p:
+            ffi.write_set_bytes_in_last_block(archive_p, 1)
+            ffi.write_set_bytes_per_block(archive_p, block_size)
+            ffi.write_open(archive_p, None, open_cb, write_cb, close_cb)
+            yield archive_write_class(
+                archive_p, header_codec, budget=budget
+            )
+            if budget is not None:
+                budget.begin_closing()
+    except ArchiveError as error:
+        if budget is not None and budget.exceeded:
+            exceeded = BudgetExceeded(
+                budget=budget.limit,
+                bytes_written=budget.written,
+                phase=budget.phase,
+                archive_p=getattr(error, 'archive_p', None),
+            )
+            raise exceeded from error
+        raise
 
 
 @contextmanager
@@ -292,3 +333,117 @@ def memory_writer(
         buf_p = cast(buf, c_void_p)
         ffi.write_open_memory(archive_p, buf_p, len(buf), used)
         yield archive_write_class(archive_p, header_codec)
+
+
+@contextmanager
+def budgeted_file_writer(
+    filepath, format_name, budget, filter_name=None,
+    block_size=page_size, archive_write_class=ArchiveWrite, options='',
+    passphrase=None, header_codec='utf-8',
+):
+    """Write a budgeted archive into a seekable, reopenable file.
+
+    The output is funnelled through the same shared-budget callbacks as
+    :func:`custom_writer`, so file contents, format overhead and the closing
+    packet all count against `budget`. On failure the partial file is closed
+    and left on disk for inspection, and the raised :class:`BudgetExceeded`
+    reports the bytes written and that the target can be reopened.
+    """
+    if not isinstance(budget, ByteBudget):
+        budget = ByteBudget(budget)
+    target = open(filepath, 'wb', closefd=True)
+
+    def close_target(archive_p, context):
+        target.close()
+        return 0
+
+    try:
+        with custom_writer(
+            target.write, format_name, filter_name,
+            close_func=close_target,
+            block_size=block_size, archive_write_class=archive_write_class,
+            options=options, passphrase=passphrase,
+            header_codec=header_codec, budget=budget,
+        ) as archive:
+            yield archive
+    except BudgetExceeded as exceeded:
+        if not target.closed:
+            target.close()
+        exceeded.target_closed = True
+        exceeded.reopenable = True
+        raise
+    except BaseException:
+        if not target.closed:
+            target.close()
+        raise
+    else:
+        if not target.closed:
+            target.close()
+
+
+class SequentialTarget:
+    """A forward-only sink that forbids seeking and reopening.
+
+    It models a destination that can only be appended to, such as a pipe or a
+    write-only stream. Writing past the shared budget leaves it in a definite
+    stopped state: no further writes succeed and, being non-seekable, the
+    bytes already emitted cannot be rewinded or read back.
+    """
+
+    def __init__(self):
+        self.bytes_received = 0
+        self.closed = False
+        self.stopped = False
+
+    def write(self, data):
+        if self.closed or self.stopped:
+            raise ValueError('target is in a stopped state')
+        length = len(data)
+        self.bytes_received += length
+        return length
+
+    def close(self):
+        self.closed = True
+
+
+@contextmanager
+def budgeted_sequential_writer(
+    format_name, budget, filter_name=None,
+    block_size=page_size, archive_write_class=ArchiveWrite, options='',
+    passphrase=None, header_codec='utf-8',
+):
+    """Write a budgeted archive into a non-seekable, write-only target.
+
+    Yields an `(archive, target)` tuple. The target only supports sequential
+    writes, so a :class:`BudgetExceeded` always reports it as non-reopenable
+    and records the exact amount that had been delivered.
+    """
+    if not isinstance(budget, ByteBudget):
+        budget = ByteBudget(budget)
+    target = SequentialTarget()
+
+    def close_target(archive_p, context):
+        target.close()
+        return 0
+
+    try:
+        with custom_writer(
+            target.write, format_name, filter_name,
+            close_func=close_target,
+            block_size=block_size, archive_write_class=archive_write_class,
+            options=options, passphrase=passphrase,
+            header_codec=header_codec, budget=budget,
+        ) as archive:
+            yield archive, target
+    except BudgetExceeded as exceeded:
+        target.stopped = True
+        exceeded.target_closed = target.closed
+        exceeded.reopenable = False
+        exceeded.bytes_written = target.bytes_received
+        raise
+    except BaseException:
+        target.stopped = True
+        raise
+    else:
+        if not target.closed:
+            target.close()
