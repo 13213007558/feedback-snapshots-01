@@ -3,7 +3,9 @@ from __future__ import annotations
 import logging
 import os
 import struct
-from functools import cached_property, lru_cache
+from collections import OrderedDict
+from contextlib import contextmanager
+from functools import cached_property
 from io import BytesIO
 from typing import TYPE_CHECKING, BinaryIO, TypeAlias
 
@@ -24,6 +26,13 @@ from dissect.regf.c_regf import (
     VALUE,
     c_regf,
 )
+from dissect.regf.evidence import (
+    LOOKUP_FOUND,
+    LOOKUP_NOT_FOUND,
+    CellRef,
+    EvidenceTracer,
+    new_hive_id,
+)
 from dissect.regf.exceptions import (
     Error,
     RegistryKeyNotFoundError,
@@ -33,6 +42,8 @@ from dissect.regf.exceptions import (
 if TYPE_CHECKING:
     from collections.abc import Iterator
     from datetime import datetime
+
+    from dissect.regf.evidence import EvidenceSession
 
 log = logging.getLogger(__name__)
 log.setLevel(os.getenv("DISSECT_LOG_REGF", "CRITICAL"))
@@ -44,9 +55,44 @@ STABLE = 0
 VOLATILE = 1
 
 
+def _default_hive_source(fh: BinaryIO) -> str:
+    name = getattr(fh, "name", None)
+    if isinstance(name, str) and name:
+        return name
+    if isinstance(name, os.PathLike):
+        return os.fspath(name)
+    return f"{type(fh).__name__}#0x{id(fh):x}"
+
+
 class RegistryHive:
-    def __init__(self, fh: BinaryIO):
+    def __init__(
+        self,
+        fh: BinaryIO,
+        *,
+        source: str | None = None,
+        evidence: bool | EvidenceTracer = False,
+    ):
         self.fh = fh
+
+        # Source identity used by the optional evidence trail.  Two hives with
+        # identical key names and cell offsets are still attributable to their
+        # own backing file through ``source`` / ``hive_id``.
+        self.source = source or _default_hive_source(fh)
+        self.hive_id = new_hive_id()
+
+        if isinstance(evidence, EvidenceTracer):
+            self._evidence_tracer: EvidenceTracer | None = evidence
+            # A caller-constructed tracer with its own source/hive identity
+            # takes precedence when the hive was not given an explicit source.
+            if source is None and evidence.source:
+                self.source = evidence.source
+            self.hive_id = evidence.hive_id
+            self._evidence_tracer.bind(source=self.source, hive_id=self.hive_id)
+        elif evidence:
+            self._evidence_tracer = EvidenceTracer(source=self.source, hive_id=self.hive_id)
+            self._evidence_tracer.start("default")
+        else:
+            self._evidence_tracer = None
 
         self.fh.seek(0)
         data = self.fh.read(len(c_regf._HBASE_BLOCK))
@@ -74,25 +120,102 @@ class RegistryHive:
             log.debug("Hive %r is not undergoing any transactions", self.filename)
 
         self._hbin_offset = len(c_regf._HBASE_BLOCK)
+
+        # Parsed-cell LRU cache.  This replaces the previous
+        # ``lru_cache(4096)`` wrapper so cache hits can be reported by the
+        # optional evidence tracer while keeping the same eviction behaviour.
+        self._cell_cache: OrderedDict[int, CellType] = OrderedDict()
+        self._cell_cache_maxsize = 4096
+
         self._root = self.cell(self.header.RootCell)
 
-        self.cell = lru_cache(4096)(self.cell)
+    @property
+    def evidence(self) -> EvidenceTracer | None:
+        """Evidence tracer attached to this hive, or ``None`` when disabled."""
+        return self._evidence_tracer
+
+    def start_evidence(self, name: str | None = None) -> EvidenceSession:
+        """Start a new isolated evidence review session."""
+        if self._evidence_tracer is None:
+            self._evidence_tracer = EvidenceTracer(source=self.source, hive_id=self.hive_id)
+        return self._evidence_tracer.start(name)
+
+    @contextmanager
+    def evidence_session(self, name: str | None = None) -> Iterator[EvidenceSession]:
+        """Context manager that records one isolated evidence session."""
+        if self._evidence_tracer is None:
+            self._evidence_tracer = EvidenceTracer(source=self.source, hive_id=self.hive_id)
+        with self._evidence_tracer.session(name) as session:
+            yield session
+
+    def _cell_ref(self, cell: CellType) -> CellRef:
+        offset = cell.offset if isinstance(cell, Cell) else None
+        return CellRef.from_cell(offset, cell, self.source, self.hive_id, self._hbin_offset)
+
+    def _record_index_scan(
+        self,
+        index: KeyIndex,
+        name: str,
+        entry_offsets: list[int],
+        matched_offset: int | None,
+        entries: list[dict] | None = None,
+    ) -> None:
+        if self._evidence_tracer is not None:
+            self._evidence_tracer.record_scan(
+                index=index,
+                name=name,
+                entry_offsets=entry_offsets,
+                matched_offset=matched_offset,
+                entries=entries,
+            )
 
     def root(self) -> KeyNode:
         return self._root
 
     def cell(self, offset: int) -> CellType:
-        return self.parse_cell_data(self.cell_data(offset))
+        cached = self._cell_cache.get(offset)
+        if cached is not None:
+            self._cell_cache.move_to_end(offset)
+            if self._evidence_tracer is not None:
+                self._evidence_tracer.record_cache_hit(
+                    offset=offset,
+                    cell=cached,
+                    hbin_offset=self._hbin_offset,
+                )
+            return cached
 
-    def _cell_data(self, offset: int) -> tuple[bool, bytes]:
+        _, data = self._cell_data(offset, via="cell")
+        cell = self.parse_cell_data(data)
+        cell.offset = offset
+
+        self._cell_cache[offset] = cell
+        if len(self._cell_cache) > self._cell_cache_maxsize:
+            self._cell_cache.popitem(last=False)
+
+        return cell
+
+    def _cell_data(self, offset: int, *, via: str = "cell_data") -> tuple[bool, bytes]:
         self.fh.seek(self._hbin_offset + offset)
 
         allocated = False
-        if (size := struct.unpack("<i", self.fh.read(4))[0]) < 0:
+        size = struct.unpack("<i", self.fh.read(4))[0]
+        if size < 0:
             size = -size
             allocated = True
 
-        return allocated, self.fh.read(size - 4)
+        data = self.fh.read(size - 4)
+
+        if self._evidence_tracer is not None:
+            self._evidence_tracer.record_physical_read(
+                offset=offset,
+                hbin_offset=self._hbin_offset,
+                size=size,
+                allocated=allocated,
+                data=data,
+                via=via,
+            )
+
+        return allocated, data
 
     def cell_data(self, offset: int) -> bytes:
         _, data = self._cell_data(offset)
@@ -134,8 +257,11 @@ class RegistryHive:
 
             offset = self.fh.tell()
             while offset < next_hbin:
-                allocated, data = self._cell_data(offset - self._hbin_offset)
+                cell_offset = offset - self._hbin_offset
+                allocated, data = self._cell_data(cell_offset, via="walk")
                 cell = _CELL_CLASSES.get(data[:2], lambda hive, buf: buf)(self, data)
+                if isinstance(cell, Cell):
+                    cell.offset = cell_offset
 
                 yield offset, allocated, cell
                 offset += 4 + len(data)
@@ -147,6 +273,9 @@ class Cell:
 
     def __init__(self, hive: RegistryHive, data: bytes, strict: bool = True):
         self.hive = hive
+        # HCELL_INDEX offset of this cell relative to the HBIN area start;
+        # set by RegistryHive.cell / walk / ValueList for evidence identity.
+        self.offset: int | None = None
 
         if data[:2] != self.__signature__:
             raise Error(f"Invalid {self.__class__.__name__} signature {data[:2]!r}, expected {self.__signature__!r}")
@@ -226,13 +355,34 @@ class KeyNode(Cell):
         lname = name.lower()
 
         try:
-            return self._cache[lname]
+            cached = self._cache[lname]
         except KeyError:
             pass
+        else:
+            if self.hive._evidence_tracer is not None:
+                self.hive._evidence_tracer.record_name_cache_hit(name=name, cached_key=cached)
+            return cached
+
+        tracer = self.hive._evidence_tracer
+        lookup = tracer.begin_lookup("subkey", name) if tracer is not None else None
 
         if self._subkey_list and (sk := self._subkey_list.subkey(name)):
             self._cache[lname] = sk
+            if tracer is not None and lookup is not None:
+                tracer.finish_lookup(
+                    lookup,
+                    status=LOOKUP_FOUND,
+                    target=self.hive._cell_ref(sk),
+                    served_from="index_scan",
+                )
             return sk
+
+        if tracer is not None and lookup is not None:
+            tracer.finish_lookup(
+                lookup,
+                status=LOOKUP_NOT_FOUND,
+                error=f"{RegistryKeyNotFoundError.__name__}: {name!r}",
+            )
 
         raise RegistryKeyNotFoundError(name)
 
@@ -257,9 +407,33 @@ class KeyNode(Cell):
             yield from ValueList(self.hive, data, num_values)
 
     def value(self, name: str) -> KeyValue:
+        tracer = self.hive._evidence_tracer
+        lookup = tracer.begin_lookup("value", name) if tracer is not None else None
+
+        matched: KeyValue | None = None
         for value in self.values():
+            if tracer is not None and lookup is not None:
+                tracer.record_examined(lookup, self.hive._cell_ref(value))
             if value.name.lower() == name.lower():
-                return value
+                matched = value
+                break
+
+        if matched is not None:
+            if tracer is not None and lookup is not None:
+                tracer.finish_lookup(
+                    lookup,
+                    status=LOOKUP_FOUND,
+                    target=self.hive._cell_ref(matched),
+                    served_from="value_scan",
+                )
+            return matched
+
+        if tracer is not None and lookup is not None:
+            tracer.finish_lookup(
+                lookup,
+                status=LOOKUP_NOT_FOUND,
+                error=f"{RegistryValueNotFoundError.__name__}: {name!r}",
+            )
 
         raise RegistryValueNotFoundError(name)
 
@@ -279,7 +453,9 @@ class ValueList:
                 log.warning("Invalid cell signature %r at offset 0x%x", data[:2], entry)
                 continue
 
-            yield KeyValue(self.hive, data)
+            value = KeyValue(self.hive, data)
+            value.offset = entry
+            yield value
 
 
 class KeyValue(Cell):
@@ -362,9 +538,14 @@ class IndexRoot(KeyIndex):
         return self.cell.Count
 
     def subkey(self, name: str) -> KeyNode | None:
+        entry_offsets = list(self.cell.List)
         for entry in self.cell.List:
-            if sk := self.hive.cell(entry).subkey(name):
+            child_index = self.hive.cell(entry)
+            if sk := child_index.subkey(name):
+                self.hive._record_index_scan(self, name, entry_offsets, entry)
                 return sk
+
+        self.hive._record_index_scan(self, name, entry_offsets, None)
         return None
 
 
@@ -384,9 +565,14 @@ class IndexLeaf(KeyIndex):
         return self.cell.Count
 
     def subkey(self, name: str) -> KeyNode | None:
+        entry_offsets = list(self.cell.List)
         for entry in self.cell.List:
-            if (sk := self.hive.cell(entry)).name == name:
+            sk = self.hive.cell(entry)
+            if sk.name == name:
+                self.hive._record_index_scan(self, name, entry_offsets, entry)
                 return sk
+
+        self.hive._record_index_scan(self, name, entry_offsets, None)
         return None
 
 
@@ -406,13 +592,22 @@ class HashLeaf(KeyIndex):
         return self.cell.Count
 
     def subkey(self, name: str) -> KeyNode | None:
+        requested = name
         name_hash = hashname(name)
         name = name.lower()
 
+        entry_offsets = [entry.Cell for entry in self.cell.List]
+        entries = [
+            {"offset": entry.Cell, "hash_key": entry.HashKey, "hash_hex": hex(entry.HashKey)}
+            for entry in self.cell.List
+        ]
+
         for entry in self.cell.List:
             if name_hash == entry.HashKey and (sk := self.hive.cell(entry.Cell)).name.lower() == name:
+                self.hive._record_index_scan(self, requested, entry_offsets, entry.Cell, entries)
                 return sk
 
+        self.hive._record_index_scan(self, requested, entry_offsets, None, entries)
         return None
 
 
@@ -432,8 +627,12 @@ class FastLeaf(KeyIndex):
         return self.cell.Count
 
     def subkey(self, name: str) -> KeyNode | None:
+        requested = name
         name = name.lower()
         name_hint = name[:4]
+
+        entry_offsets = [entry.Cell for entry in self.cell.List]
+        entries = [{"offset": entry.Cell, "name_hint": entry.NameHint.hex()} for entry in self.cell.List]
 
         for entry in self.cell.List:
             # If names are < 4 characters, the name hint is padded with
@@ -449,8 +648,10 @@ class FastLeaf(KeyIndex):
             if not hint or name_hint == hint:
                 sk = self.hive.cell(entry.Cell)
                 if sk.name.lower() == name:
+                    self.hive._record_index_scan(self, requested, entry_offsets, entry.Cell, entries)
                     return sk
 
+        self.hive._record_index_scan(self, requested, entry_offsets, None, entries)
         return None
 
 

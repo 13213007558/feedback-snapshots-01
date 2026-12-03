@@ -1,5 +1,26 @@
 from __future__ import annotations
 
+from dissect.regf.evidence import (
+    CATEGORY_BIG_DATA,
+    CATEGORY_INDEX,
+    CATEGORY_KEY,
+    CATEGORY_SECURITY,
+    CATEGORY_UNKNOWN,
+    CATEGORY_VALUE,
+    EVENT_CACHE_HIT,
+    EVENT_PHYSICAL_READ,
+    LOOKUP_ERROR,
+    LOOKUP_FOUND,
+    LOOKUP_NOT_FOUND,
+    CellEvent,
+    CellRef,
+    CountingFile,
+    EvidenceReport,
+    EvidenceSession,
+    EvidenceTracer,
+    IndexScan,
+    LookupRecord,
+)
 from dissect.regf.exceptions import (
     Error,
     RegistryKeyNotFoundError,
@@ -8,7 +29,26 @@ from dissect.regf.exceptions import (
 from dissect.regf.regf import RegistryHive
 
 __all__ = [
+    "CATEGORY_BIG_DATA",
+    "CATEGORY_INDEX",
+    "CATEGORY_KEY",
+    "CATEGORY_SECURITY",
+    "CATEGORY_UNKNOWN",
+    "CATEGORY_VALUE",
+    "EVENT_CACHE_HIT",
+    "EVENT_PHYSICAL_READ",
+    "LOOKUP_ERROR",
+    "LOOKUP_FOUND",
+    "LOOKUP_NOT_FOUND",
+    "CellEvent",
+    "CellRef",
+    "CountingFile",
     "Error",
+    "EvidenceReport",
+    "EvidenceSession",
+    "EvidenceTracer",
+    "IndexScan",
+    "LookupRecord",
     "RegistryHive",
     "RegistryKeyNotFoundError",
     "RegistryValueNotFoundError",
