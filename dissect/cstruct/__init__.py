@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dissect.cstruct.bitbuffer import BitBuffer
 from dissect.cstruct.cstruct import cstruct, ctypes, ctypes_type
-from dissect.cstruct.dump import dumpstruct, hexdump
+from dissect.cstruct.dump import Reader, dumpstruct, hexdump
 from dissect.cstruct.exception import (
     DefinitionError,
     Error,
@@ -82,6 +82,7 @@ __all__ = [
     "ParserError",
     "Pointer",
     "ReadError",
+    "Reader",
     "ResolveError",
     "Structure",
     "Union",

@@ -4,6 +4,7 @@ import json
 import os
 import pprint
 import string
+from dataclasses import dataclass
 from enum import Enum
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -13,7 +14,7 @@ from dissect.cstruct.types.pointer import Pointer
 from dissect.cstruct.types.structure import Structure, Union, UnionProxy
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Iterator, Sequence
 
     from dissect.cstruct.types.base import BaseType
 
@@ -370,6 +371,80 @@ def _array_dimensions(type_: type[BaseType]) -> tuple[type[BaseType], str]:
     return type_, dimensions
 
 
+# Display string shown instead of a value the reader is not authorized to see.
+REDACTED = "[redacted]"
+
+
+@dataclass
+class Reader:
+    """A reader view that decides which union members are visible in a :func:`dumpstruct` dump.
+
+    A reader represents one investigating team's authorization. Fields outside of unions are visible to every reader.
+    Union members are only visible when their :ref:`field path <dumpstruct-paths>` is allowed; a rejected member keeps
+    its name, type, offset and size as location hints, but its value (and any nested fields) are removed so that a
+    public view can never carry the bytes of an unapproved interpretation.
+
+    Paths may be given as tuples of path components, or as dotted strings (``"data.as_int"``).
+    """
+
+    name: str
+    allowed: Sequence[str | Sequence[str]] = ()
+
+    def __post_init__(self) -> None:
+        self.allowed = tuple(tuple(path.split(".")) if isinstance(path, str) else tuple(path) for path in self.allowed)
+
+    def allows(self, path: Sequence[str]) -> bool:
+        """Return whether the union member at ``path`` is authorized for this reader."""
+        return tuple(path) in self.allowed
+
+
+def _is_redacted(node: dict[str, Any]) -> bool:
+    return node.get("redacted") is True
+
+
+def _redacted_node(node: dict[str, Any]) -> dict[str, Any]:
+    """Keep only the location hints of a rejected member and never its value or nested fields."""
+    kept = {"name": node["name"], "type": node["type"], "offset": node["offset"], "size": node["size"]}
+    if "bits" in node:
+        kept["bits"] = node["bits"]
+    kept["redacted"] = True
+    kept["display"] = REDACTED
+    return kept
+
+
+def _apply_reader(
+    nodes: list[dict[str, Any]], reader: Reader, path: tuple[str, ...], in_union: bool, approved: bool = False
+) -> list[dict[str, Any]]:
+    """Filter a list of described nodes for ``reader``.
+
+    ``path`` is the full field path accumulated from the root (it does not depend on the union flag). Nodes below a
+    union are gated on the reader's allowed paths; nodes outside a union are visible to every reader, but the rule is
+    applied again inside any nested union. The subtree of an approved union member is shown in full (``approved``),
+    while a rejected node is replaced by a redaction placeholder that retains only its location hints.
+    """
+    filtered: list[dict[str, Any]] = []
+    for node in nodes:
+        node_path = path if node["name"] is None else (*path, node["name"])
+
+        if in_union and not approved:
+            member_approved = reader.allows(node_path)
+            if not member_approved:
+                filtered.append(_redacted_node(node))
+                continue
+        else:
+            member_approved = approved
+
+        if "fields" in node:
+            is_union = node.get("kind") == "union"
+            # Entering a (possibly nested) union restarts the gate; being inside an approved member doesn't
+            # authorize a different interpretation of an inner union.
+            child_approved = False if is_union else member_approved
+            node["fields"] = _apply_reader(node["fields"], reader, node_path, in_union or is_union, child_approved)
+        filtered.append(node)
+
+    return filtered
+
+
 DUMP_COLORS = [
     (COLOR_RED_BOLD, COLOR_BG_RED),
     (COLOR_GREEN_BOLD, COLOR_BG_GREEN),
@@ -398,7 +473,13 @@ def _render_fields(
     """
     for node in nodes:
         offset, size = node["offset"], node["size"]
-        if ("display" in node or node["kind"] == "union") and offset is not None and size and offset >= colored_end:
+        if (
+            not _is_redacted(node)
+            and ("display" in node or node["kind"] == "union")
+            and offset is not None
+            and size
+            and offset >= colored_end
+        ):
             if offset > colored_end:
                 # Leave padding uncolored
                 palette.append((offset - colored_end, ""))
@@ -406,11 +487,11 @@ def _render_fields(
             colored_end = offset + size
 
         if "fields" not in node:
-            lines.append((indent, node["name"], node["display"]))
+            lines.append((indent, node["name"], node["display"], _is_redacted(node)))
         elif node["name"] is None:
             colored_end = _render_fields(node["fields"], indent, lines, palette, colored_end)
         else:
-            lines.append((indent, node["name"], None))
+            lines.append((indent, node["name"], None, False))
             colored_end = _render_fields(node["fields"], indent + 1, lines, palette, colored_end)
 
     return colored_end
@@ -423,6 +504,7 @@ def dumpstruct(
     color: bool = True,
     autoskip: bool = False,
     output: Literal["print", "string", "dict", "json"] = "print",
+    reader: Reader | None = None,
 ) -> str | dict[str, Any] | None:
     """Dump a structure or parsed structure instance.
 
@@ -436,6 +518,7 @@ def dumpstruct(
         - type: type name of the structure
         - kind: ``struct`` or ``union``
         - fields: list of field nodes
+        - reader: name of the :class:`Reader` a view was built for, if any
 
     A field node has a ``name``, ``type``, ``offset`` and ``size``, where ``offset`` is the position in ``bytes``.
     Values have a human-readable ``display``. Bit fields also have ``bits``, and share the ``offset`` and ``size`` of
@@ -448,6 +531,22 @@ def dumpstruct(
     For an array, ``name`` includes the dimensions as written in the definition and ``type`` is the element type,
     e.g. ``uint8 matrix[2][3];`` has ``name`` ``matrix[2][3]`` and ``type`` ``uint8``.
 
+    .. _dumpstruct-paths:
+
+    Field paths and reader views:
+        Passing a :class:`Reader` builds a reader-specific view instead of the full internal dump. Fields outside of
+        unions are visible to every reader. A union member is visible only when its field path is in the reader's
+        ``allowed`` list; a rejected member is replaced by a node with ``redacted: true`` that keeps only the location
+        hints (``name``, ``type``, ``offset``, ``size`` and, for bit fields, ``bits``) and a ``display`` of
+        ``[redacted]``. Its value and any nested fields are removed, and its bytes are not claimed in the hexdump
+        palette, so expanding the view cannot bring the unapproved value back.
+
+        A field path joins the names of the named nodes above a member with dots, starting at the dumped structure.
+        Anonymous struct/union members add no component, and array elements add their index, e.g. ``grid[0].b``.
+        Because two interpretations of the same union share one offset, the offset and size are the cross-view anchor:
+        an approved field in either public view, and a ``[redacted]`` marker in the other, point at the same bytes of
+        ``bytes``. Two fields that merely share a name are disambiguated by their full path and by their offset.
+
     Args:
         obj: :class:`~dissect.cstruct.types.structure.Structure` to dump.
         data: Bytes to parse the :class:`~dissect.cstruct.types.structure.Structure` on,
@@ -456,6 +555,7 @@ def dumpstruct(
         color: Colorize the hexdump and structure output.
         autoskip: A single '*' replaces NUL-lines in the output.
         output: Output format, can be ``print``, ``string``, ``dict`` or ``json``.
+        reader: Optional :class:`Reader` whose allowed field paths select the visible union members.
 
     Returns:
         Formatted string when ``output="string"``, a dict when ``output="dict"``,
@@ -471,33 +571,45 @@ def dumpstruct(
     else:
         raise ValueError("Invalid arguments: expected a Structure instance, or a Structure class with data.")
 
+    fields = _describe_fields(obj, 0)
+    if reader is not None:
+        fields = _apply_reader(fields, reader, (), isinstance(obj, Union))
+
     result = {
         "bytes": data.hex(),
         "type": obj.__class__.__name__,
         "kind": "union" if isinstance(obj, Union) else "struct",
-        "fields": _describe_fields(obj, 0),
+        "fields": fields,
     }
+    if reader is not None:
+        result["reader"] = reader.name
 
     if output in ("dict", "json"):
         return result if output == "dict" else json.dumps(result, indent=4)
 
-    lines: list[tuple[int, str, str | None]] = []
+    lines: list[tuple[int, str, str | None, bool]] = []
     palette: Palette = []
     _render_fields(result["fields"], 0, lines, palette, 0)
 
-    out = [f"{result['kind']} {result['type']}:"]
-    for ci, (indent, name, value) in enumerate(lines):
+    title = f"{result['kind']} {result['type']}:"
+    if reader is not None:
+        title += f" view for {reader.name}"
+    out = [title]
+    for ci, (indent, name, value, redacted) in enumerate(lines):
         pad = "  " * indent
         value = "" if value is None else f" {value}"
         if "\n" in value:
             # Align continuation lines of multi-line values with the value start
             value = value.replace("\n", f"\n{pad}{' ' * (len(name) + 4)}")
 
-        if color:
+        if not color:
+            out.append(f"{pad}- {name}:{value}")
+        elif redacted:
+            # Redacted members are shown in plain grey and never take a foreground/palette color
+            out.append(f"{pad}- {COLOR_GREY}{name}:{value}{COLOR_CLEAR}")
+        else:
             foreground, _ = DUMP_COLORS[ci % len(DUMP_COLORS)]
             out.append(f"{pad}- {foreground}{name}{COLOR_CLEAR}:{value}")
-        else:
-            out.append(f"{pad}- {name}:{value}")
 
     out = "\n".join(out)
     palette = palette if color else None

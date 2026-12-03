@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from dissect.cstruct import dump
-from dissect.cstruct.dump import dumpstruct, hexdump
+from dissect.cstruct.dump import Reader, dumpstruct, hexdump
 from tests.util import verify_compiled
 
 if TYPE_CHECKING:
@@ -1063,3 +1063,265 @@ def _palette_regions(colored_output: str) -> list[list[str]]:
         r"(?:" + "|".join(re.escape(bg) for bg in backgrounds) + r")((?:[0-9a-f]{2}\s*)+)" + re.escape(dump.COLOR_CLEAR)
     )
     return [hexbytes.split() for hexbytes in pattern.findall(colored_output.split("\n")[1])]
+
+
+def test_reader_accepts_dotted_and_tuple_paths() -> None:
+    """Readers accept both dotted strings and path tuples."""
+    assert Reader("r", ["a.b", ("c", "d")]).allows(("a", "b"))
+    assert Reader("r", [("c", "d")]).allows(("c", "d"))
+    assert not Reader("r", ["a.b"]).allows(("a", "c"))
+    assert not Reader("r").allows(("a",))
+
+
+def test_dumpstruct_reader_union_views(cs: cstruct, compiled: bool) -> None:
+    """Two readers each approve one interpretation of a union; rejected members keep only location hints."""
+    cdef = """
+    struct evidence {
+        uint32 header;
+        union {
+            uint32 value;
+            struct { uint16 lo; uint16 hi; } parts;
+        } shared;
+        uint16 value;
+    };
+    """
+    cs.load(cdef, compiled=compiled)
+    assert verify_compiled(cs.evidence, compiled)
+
+    buf = b"\xef\xbe\x00\x00" + b"\x78\x56\x34\x12" + b"\xab\xcd"
+
+    team_a = Reader("team-a", ["shared.value"])
+    view_a = dumpstruct(cs.evidence, buf, output="dict", reader=team_a)
+
+    assert view_a["reader"] == "team-a"
+    # The raw evidence bytes are shared with every view, only the interpretation is gated
+    assert view_a["bytes"] == buf.hex()
+    assert view_a["fields"] == [
+        {"name": "header", "type": "uint32", "offset": 0, "size": 4, "display": "0xbeef"},
+        {
+            "name": "shared",
+            "type": None,
+            "offset": 4,
+            "size": 4,
+            "kind": "union",
+            "fields": [
+                {"name": "value", "type": "uint32", "offset": 4, "size": 4, "display": "0x12345678"},
+                {
+                    "name": "parts",
+                    "type": None,
+                    "offset": 4,
+                    "size": 4,
+                    "redacted": True,
+                    "display": dump.REDACTED,
+                },
+            ],
+        },
+        # The outer same-name field stays visible: path and offset disambiguate it from shared.value
+        {"name": "value", "type": "uint16", "offset": 8, "size": 2, "display": "0xcdab"},
+    ]
+
+    team_b = Reader("team-b", ["shared.parts"])
+    view_b = dumpstruct(cs.evidence, buf, output="dict", reader=team_b)
+    union_b = view_b["fields"][1]
+    assert union_b["fields"] == [
+        {"name": "value", "type": "uint32", "offset": 4, "size": 4, "redacted": True, "display": dump.REDACTED},
+        {
+            "name": "parts",
+            "type": None,
+            "offset": 4,
+            "size": 4,
+            "kind": "struct",
+            "fields": [
+                {"name": "lo", "type": "uint16", "offset": 4, "size": 2, "display": "0x5678"},
+                {"name": "hi", "type": "uint16", "offset": 6, "size": 2, "display": "0x1234"},
+            ],
+        },
+    ]
+
+    # A redacted member can never be expanded back into its values
+    assert "fields" not in next(field for field in union_b["fields"] if field["name"] == "value")
+    assert json.loads(dumpstruct(cs.evidence, buf, output="json", reader=team_b)) == view_b
+
+
+def test_dumpstruct_reader_string_and_palette(cs: cstruct, compiled: bool) -> None:
+    """The string view marks rejected members, keeps the shared hexdump, and never colors their bytes."""
+    cdef = """
+    struct evidence {
+        uint32 header;
+        union {
+            uint32 value;
+            uint8  raw[4];
+        } shared;
+        uint16 tail;
+    };
+    """
+    cs.load(cdef, compiled=compiled)
+    assert verify_compiled(cs.evidence, compiled)
+
+    buf = b"\xef\xbe\x00\x00" + b"\x78\x56\x34\x12" + b"\xab\xcd"
+    team_a = Reader("team-a", ["shared.value"])
+
+    out = dumpstruct(cs.evidence, buf, color=False, output="string", reader=team_a)
+    assert out == (
+        "\n"
+        "00000000  ef be 00 00 78 56 34 12  ab cd                     ....xV4...\n"
+        "\n"
+        "struct evidence: view for team-a\n"
+        "- header: 0xbeef\n"
+        "- shared:\n"
+        "  - value: 0x12345678\n"
+        "  - raw[4]: [redacted]\n"
+        "- tail: 0xcdab"
+    )
+
+    # The rejected member's text never carries its value, while the raw byte preview stays intact
+    listing = out.split("struct evidence", 1)[1]
+    assert "[56, 52, 18, 18]" not in listing and "0x12345678" in listing
+
+    colored = dumpstruct(cs.evidence, buf, color=True, output="string", reader=team_a)
+    # Redacted line is plain grey, not one of the rotating field colors
+    assert f"{dump.COLOR_GREY}raw[4]: [redacted]{dump.COLOR_CLEAR}" in colored
+    # Palette claims header, the approved union region (4 bytes) and tail, but nothing for the redacted member
+    assert _palette_regions(colored) == [
+        ["ef", "be", "00", "00"],
+        ["78", "56", "34", "12"],
+        ["ab", "cd"],
+    ]
+
+
+def test_dumpstruct_reader_root_union(cs: cstruct, compiled: bool) -> None:
+    """Members of a union dumped directly are gated just like members nested in a structure."""
+    cdef = """
+    union rootu {
+        uint32 a;
+        uint16 b;
+    };
+    """
+    cs.load(cdef, compiled=compiled)
+    assert verify_compiled(cs.rootu, compiled)
+
+    buf = b"\x01\x02\x03\x04"
+    result = dumpstruct(cs.rootu, buf, output="dict", reader=Reader("r", ["a"]))
+    assert result == {
+        "bytes": "01020304",
+        "type": "rootu",
+        "kind": "union",
+        "reader": "r",
+        "fields": [
+            {"name": "a", "type": "uint32", "offset": 0, "size": 4, "display": "0x4030201"},
+            {"name": "b", "type": "uint16", "offset": 0, "size": 2, "redacted": True, "display": dump.REDACTED},
+        ],
+    }
+
+
+def test_dumpstruct_no_reader_unchanged(cs: cstruct, compiled: bool) -> None:
+    """Without a reader the dump is the full internal view and carries no reader key."""
+    cdef = """
+    struct test {
+        uint32 a;
+        union {
+            uint32 as_int;
+            uint8  as_bytes[4];
+        };
+    };
+    """
+    cs.load(cdef, compiled=compiled)
+    assert verify_compiled(cs.test, compiled)
+
+    result = dumpstruct(cs.test, b"\x01\x02\x03\x04\x05\x06\x07\x08", output="dict")
+    assert "reader" not in result
+    assert all("redacted" not in field for field in result["fields"])
+
+
+def test_dumpstruct_reader_nested_union_paths(cs: cstruct, compiled: bool) -> None:
+    """Union members inside an approved struct member are gated on their full path."""
+    cdef = """
+    struct outer {
+        struct {
+            union {
+                uint32 a;
+                uint16 b;
+            } pick;
+        } box;
+    };
+    """
+    cs.load(cdef, compiled=compiled)
+    assert verify_compiled(cs.outer, compiled)
+
+    buf = b"\x01\x02\x03\x04"
+    result = dumpstruct(cs.outer, buf, output="dict", reader=Reader("r", ["box.pick.a"]))
+    pick = result["fields"][0]["fields"][0]
+    assert pick["name"] == "pick"
+    assert pick["fields"][0] == {"name": "a", "type": "uint32", "offset": 0, "size": 4, "display": "0x4030201"}
+    assert pick["fields"][1] == {
+        "name": "b",
+        "type": "uint16",
+        "offset": 0,
+        "size": 2,
+        "redacted": True,
+        "display": dump.REDACTED,
+    }
+
+
+def test_dumpstruct_reader_union_inside_approved_member(cs: cstruct, compiled: bool) -> None:
+    """An approved struct member shows in full, but a union nested inside it is still gated on its own path."""
+    cdef = """
+    struct inner {
+        uint16 fixed;
+        union {
+            uint32 a;
+            uint16 b;
+        } pick;
+    };
+
+    struct outer {
+        union {
+            inner  box;
+            uint32 flat;
+        } shared;
+    };
+    """
+    cs.load(cdef, compiled=compiled)
+    assert verify_compiled(cs.outer, compiled)
+
+    buf = b"\x01\x00\x02\x00\x03\x00\x00\x00"
+    result = dumpstruct(cs.outer, buf, output="dict", reader=Reader("r", ["shared.box", "shared.box.pick.a"]))
+    shared = result["fields"][0]
+
+    box, flat = shared["fields"]
+    assert flat["redacted"] is True
+    assert box["name"] == "box"
+    # The non-union field of the approved member is visible without an explicit allow entry
+    fixed, pick = box["fields"]
+    assert fixed == {"name": "fixed", "type": "uint16", "offset": 0, "size": 2, "display": "0x1"}
+    # The nested union is independently gated: pick.a allowed, pick.b redacted
+    assert pick["fields"][0] == {"name": "a", "type": "uint32", "offset": 2, "size": 4, "display": "0x30002"}
+    assert pick["fields"][1] == {
+        "name": "b",
+        "type": "uint16",
+        "offset": 2,
+        "size": 2,
+        "redacted": True,
+        "display": dump.REDACTED,
+    }
+
+
+def test_redacted_node_keeps_only_location_hints(cs: cstruct, compiled: bool) -> None:
+    """A redacted member exposes only name/type/offset/size and never a value or expandable children."""
+    cdef = """
+    struct test {
+        union {
+            uint32 a;
+            struct { uint16 lo; uint16 hi; } b;
+        } shared;
+    };
+    """
+    cs.load(cdef, compiled=compiled)
+    assert verify_compiled(cs.test, compiled)
+
+    result = dumpstruct(cs.test, b"\x01\x02\x03\x04", output="dict", reader=Reader("r", ["shared.a"]))
+    redacted = result["fields"][0]["fields"][1]
+    assert set(redacted) == {"name", "type", "offset", "size", "redacted", "display"}
+    assert redacted["display"] == dump.REDACTED
+    assert "fields" not in redacted
+
