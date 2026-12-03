@@ -192,3 +192,15 @@ Python API
    :members:
    :undoc-members:
    :exclude-members: _Migration, _AppliedMigration
+
+Rehearsal and sign-off workflow
+===============================
+
+For maintenance drills where a migration is rehearsed first and a signed
+approval record is handed to the executor, see :ref:`migration_signoff`.
+That workflow binds the sign-off to the schema fingerprint at approval time
+and the ordered, content-hashed script manifest, blocks stale approvals when
+another source changes the schema (recording an explicit disposition), and
+resumes only the steps that have not been committed after a partial failure.
+A runnable two-migration drill and its preserved reconciliation evidence live
+in ``demo_signoff/``.

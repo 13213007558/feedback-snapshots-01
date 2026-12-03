@@ -1,0 +1,354 @@
+{
+  "record_type": "demo_verification",
+  "generated_at": "2026-12-03T18:32:40.213955+00:00",
+  "python_version": "3.12.11",
+  "sqlite_version": "3.50.4",
+  "repo_root": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261204-0000/jobs/57191/workspace",
+  "scripts_dir": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261204-0000/jobs/57191/workspace/demo_signoff/migrations",
+  "all_ok": true,
+  "total_checks": 51,
+  "passed_checks": 51,
+  "scenarios": [
+    {
+      "key": "scenario-drift",
+      "title": "场景一：预演签收后被其他来源正常改表 → 原签收明确处置 → 复核重签后执行",
+      "data": {
+        "plan_v1_id": "plan-20261203T183239-67950555-2b1437",
+        "plan_v1_sha256": "212359b908b0aea4e759307f7cfda49530b1596a8364f3264f7dd7d3eaa64457",
+        "baseline_fingerprint": "0d7422311fb664604a4a5896af021f0d2f9a832c1f0c8cd8a9dcbff1c25cebf9",
+        "rehearsed_expected_fingerprint": "109551ea76ff248aaf90285e1b1abd64bc14060214f4d3627bba6dcddf752158",
+        "signoff_v1_id": "signoff-20261203T183239-5f1f5c",
+        "signoff_v1_sha256": "999edb520b6ca71dca1032e6250d8ba69545a6f37006090b58846d07b20263dd",
+        "external_change_record": "work/external-change-record.json",
+        "external_fingerprint": "64f0c5ec225d8c82ae6f9cbb6e9d122b36a18918bd81e28badab63a7234a87a9",
+        "disposition_v1_file": "scenario-drift/records/dispositions/signoff-20261203T183239-5f1f5c--disp-20261203T183239-6321e7.json",
+        "disposition_v1_id": "disp-20261203T183239-6321e7",
+        "plan_v2_id": "plan-20261203T183239-67950555-134e76",
+        "plan_v2_sha256": "0b59eacd8d61d3308323b663f0194d7eb8435a554068b1e7f2201006d26b794f",
+        "signoff_v2_id": "signoff-20261203T183239-418dfc",
+        "reconciliation_overall_ok": true
+      },
+      "checks": [
+        {
+          "id": "scenario-drift:two-short-migrations",
+          "description": "签收绑定的脚本恰好是两项短迁移且顺序固定",
+          "ok": true,
+          "evidence": "001_add_priority, 002_add_assignee"
+        },
+        {
+          "id": "scenario-drift:rehearse-rc0",
+          "description": "预演 CLI 成功",
+          "ok": true,
+          "evidence": "{\n  \"ok\": true,\n  \"plan_id\": \"plan-20261203T183239-67950555-2b1437\",\n  \"plan_file\": \"plan.json\",\n  \"baseline_fingerprint\": \"0d7422311fb664604a4a5896af021f0d2f9a832c1f0c8cd8a9dcbff1c25cebf9\",\n  \"expect"
+        },
+        {
+          "id": "scenario-drift:original-plan-preserved",
+          "description": "最初的计划 plan.json 含脚本顺序/哈希、基线与预期模式指纹",
+          "ok": true,
+          "evidence": "plan-20261203T183239-67950555-2b1437"
+        },
+        {
+          "id": "scenario-drift:approve-v1-rc0",
+          "description": "v1 签收 CLI 成功",
+          "ok": true,
+          "evidence": "{\n  \"ok\": true,\n  \"signoff_id\": \"signoff-20261203T183239-5f1f5c\",\n  \"signoff_file\": \"signoff-v1.json\",\n  \"schema_fingerprint\": \"0d7422311fb664604a4a5896af021f0d2f9a832c1f0c8cd8a9dcbff1c25cebf9\",\n  \"sc"
+        },
+        {
+          "id": "scenario-drift:signoff-binds-schema-and-order",
+          "description": "v1 签收绑定审批时模式指纹、脚本顺序与每个脚本 sha256",
+          "ok": true,
+          "evidence": "signoff-20261203T183239-5f1f5c"
+        },
+        {
+          "id": "scenario-drift:external-change-applied",
+          "description": "外部来源用 sqlite3 CLI 正常执行改表脚本",
+          "ok": true,
+          "evidence": "ALTER TABLE + CREATE INDEX applied"
+        },
+        {
+          "id": "scenario-drift:external-drift-visible",
+          "description": "外部调整后实际模式指纹变化且包含 source 列/索引",
+          "ok": true,
+          "evidence": "64f0c5ec225d"
+        },
+        {
+          "id": "scenario-drift:stale-signoff-blocked-exit2",
+          "description": "旧批准执行被阻断，CLI 退出码 2 且报 SCHEMA_DRIFT_REQUIRES_REVIEW",
+          "ok": true,
+          "evidence": "exit=2"
+        },
+        {
+          "id": "scenario-drift:disposition-record-written",
+          "description": "已为原签收写出 disposition 处置记录",
+          "ok": true,
+          "evidence": "signoff-20261203T183239-5f1f5c--disp-20261203T183239-6321e7.json"
+        },
+        {
+          "id": "scenario-drift:old-signoff-explicit-disposition",
+          "description": "原签收处置明确为 DRIFTED_REQUIRES_REVIEW / 旧签收失效并阻断执行，且附 schema diff",
+          "ok": true,
+          "evidence": "disp-20261203T183239-6321e7"
+        },
+        {
+          "id": "scenario-drift:blocked-run-left-db-untouched",
+          "description": "阻断发生在任何迁移之前：目标库无迁移台账行、两项迁移列均未生效",
+          "ok": true,
+          "evidence": "ledger_rows=0"
+        },
+        {
+          "id": "scenario-drift:rerehearse-rc0",
+          "description": "复核后重新预演成功",
+          "ok": true,
+          "evidence": "{\n  \"ok\": true,\n  \"plan_id\": \"plan-20261203T183239-67950555-134e76\",\n  \"plan_file\": \"plan-rereview.json\",\n  \"baseline_fingerprint\": \"64f0c5ec225d8c82ae6f9cbb6e9d122b36a18918bd81e28badab63a7234a87a9\",\n"
+        },
+        {
+          "id": "scenario-drift:rereview-baseline-includes-external-change",
+          "description": "新计划基线承认外部正常调整，且预演预期模式同时包含外部列与两项迁移结果",
+          "ok": true,
+          "evidence": "plan-20261203T183239-67950555-134e76"
+        },
+        {
+          "id": "scenario-drift:approve-v2-rc0",
+          "description": "v2 复核签收成功",
+          "ok": true,
+          "evidence": "{\n  \"ok\": true,\n  \"signoff_id\": \"signoff-20261203T183239-418dfc\",\n  \"signoff_file\": \"signoff-v2.json\",\n  \"schema_fingerprint\": \"64f0c5ec225d8c82ae6f9cbb6e9d122b36a18918bd81e28badab63a7234a87a9\",\n  \"sc"
+        },
+        {
+          "id": "scenario-drift:v2-replaces-v1-link",
+          "description": "signoff-v2 显式链接并取代旧签收 v1",
+          "ok": true,
+          "evidence": "signoff-20261203T183239-418dfc"
+        },
+        {
+          "id": "scenario-drift:disposition-closed-by-v2",
+          "description": "原签收处置记录被 v2 闭环（resolution 指向新签收）",
+          "ok": true,
+          "evidence": ""
+        },
+        {
+          "id": "scenario-drift:execute-v2-rc0",
+          "description": "v2 执行退出码 0",
+          "ok": true,
+          "evidence": ""
+        },
+        {
+          "id": "scenario-drift:v2-both-steps-applied",
+          "description": "两项迁移按脚本顺序全部生效",
+          "ok": true,
+          "evidence": "['001_add_priority', '002_add_assignee']"
+        },
+        {
+          "id": "scenario-drift:drift-final-reconciles-to-rerehearsal",
+          "description": "最终实际模式指纹与重新预演的预期一致，且无漂移",
+          "ok": true,
+          "evidence": "b39153221c44"
+        },
+        {
+          "id": "scenario-drift:drift-final-schema-contains-all-changes",
+          "description": "最终表结构同时保留外部调整与两项迁移的成果",
+          "ok": true,
+          "evidence": ""
+        },
+        {
+          "id": "scenario-drift:reconcile-active_plan_integrity",
+          "description": "对账 active_plan_integrity",
+          "ok": true,
+          "evidence": "plan-20261203T183239-67950555-134e76 digest valid"
+        },
+        {
+          "id": "scenario-drift:reconcile-preserved_plan:plan.json",
+          "description": "对账 preserved_plan:plan.json",
+          "ok": true,
+          "evidence": "original plan record plan-20261203T183239-67950555-2b1437 intact"
+        },
+        {
+          "id": "scenario-drift:reconcile-active_signoff_integrity",
+          "description": "对账 active_signoff_integrity",
+          "ok": true,
+          "evidence": "signoff-20261203T183239-418dfc digest valid (approver=维护负责人 林岚（复核签收 v2）)"
+        },
+        {
+          "id": "scenario-drift:reconcile-preserved_signoff:signoff-v1.json",
+          "description": "对账 preserved_signoff:signoff-v1.json",
+          "ok": true,
+          "evidence": "original sign-off signoff-20261203T183239-5f1f5c retained intact"
+        },
+        {
+          "id": "scenario-drift:reconcile-signoff_binds_plan",
+          "description": "对账 signoff_binds_plan",
+          "ok": true,
+          "evidence": "sign-off references the active plan id and plan digest"
+        },
+        {
+          "id": "scenario-drift:reconcile-scripts_match_signed_manifest",
+          "description": "对账 scripts_match_signed_manifest",
+          "ok": true,
+          "evidence": "on-disk script order and sha256 match the approval binding"
+        },
+        {
+          "id": "scenario-drift:reconcile-ledger_matches_script_order",
+          "description": "对账 ledger_matches_script_order",
+          "ok": true,
+          "evidence": "_sqlite_migrations committed order: ['001_add_priority', '002_add_assignee']"
+        },
+        {
+          "id": "scenario-drift:reconcile-live_schema_matches_rehearsal_expected",
+          "description": "对账 live_schema_matches_rehearsal_expected",
+          "ok": true,
+          "evidence": "live business schema fingerprint equals the rehearsed expected fingerprint"
+        },
+        {
+          "id": "scenario-drift:reconcile-migration_log_records_every_committed_step",
+          "description": "对账 migration_log_records_every_committed_step",
+          "ok": true,
+          "evidence": "step_committed events: ['001_add_priority', '002_add_assignee']"
+        },
+        {
+          "id": "scenario-drift:reconcile-old_signoff_disposition_resolved",
+          "description": "对账 old_signoff_disposition_resolved",
+          "ok": true,
+          "evidence": "disposition disp-20261203T183239-6321e7 closed by a new sign-off"
+        },
+        {
+          "id": "scenario-drift:reconcile-old_signoff_has_explicit_disposition",
+          "description": "对账 old_signoff_has_explicit_disposition",
+          "ok": true,
+          "evidence": "1 disposition record(s) for old sign-off signoff-20261203T183239-5f1f5c"
+        }
+      ]
+    },
+    {
+      "key": "scenario-recovery",
+      "title": "场景二：第二项迁移中途失败 → 读回已生效步骤 → 用原计划/原签收续跑完成",
+      "data": {
+        "plan_id": "plan-20261203T183239-67950555-f95e25",
+        "plan_file_sha256_before_resume": "3435e86b9a8d665174cc63b3d725e9925991c0a58bc0a7b7c20c793a78f88937",
+        "signoff_id": "signoff-20261203T183239-029ab7",
+        "migration_log_events": 11,
+        "reconciliation_overall_ok": true
+      },
+      "checks": [
+        {
+          "id": "scenario-recovery:rehearse-rc0",
+          "description": "预演 CLI 成功",
+          "ok": true,
+          "evidence": "{\n  \"ok\": true,\n  \"plan_id\": \"plan-20261203T183239-67950555-f95e25\",\n  \"plan_file\": \"plan.json\",\n  \"baseline_fingerprint\": \"0d7422311fb664604a4a5896af021f0d2f9a832c1f0c8cd8a9dcbff1c25cebf9\",\n  \"expect"
+        },
+        {
+          "id": "scenario-recovery:approve-rc0",
+          "description": "签收 CLI 成功",
+          "ok": true,
+          "evidence": "{\n  \"ok\": true,\n  \"signoff_id\": \"signoff-20261203T183239-029ab7\",\n  \"signoff_file\": \"signoff-v1.json\",\n  \"schema_fingerprint\": \"0d7422311fb664604a4a5896af021f0d2f9a832c1f0c8cd8a9dcbff1c25cebf9\",\n  \"sc"
+        },
+        {
+          "id": "scenario-recovery:attempt1-exit1",
+          "description": "失败执行退出码 1（步骤失败而非漂移）",
+          "ok": true,
+          "evidence": "exit=1"
+        },
+        {
+          "id": "scenario-recovery:attempt1-step1-committed-step2-failed",
+          "description": "部分成功状态可确认：001 已生效入台账，002 失败并随事务回滚",
+          "ok": true,
+          "evidence": "committed=['001_add_priority'] failed=002_add_assignee"
+        },
+        {
+          "id": "scenario-recovery:partial-status-readback",
+          "description": "状态读回区分已提交与待审：applied=[001] pending=[002] 且无外部漂移",
+          "ok": true,
+          "evidence": "applied=['001_add_priority'] pending=['002_add_assignee']"
+        },
+        {
+          "id": "scenario-recovery:partial-schema-evidence",
+          "description": "实际表结构证明 001 的 priority 列已存在、002 的 assignee/索引不存在（回滚干净）",
+          "ok": true,
+          "evidence": "schema/98-after-attempt-1-partial.sql"
+        },
+        {
+          "id": "scenario-recovery:resume-rc0",
+          "description": "续跑 CLI 成功",
+          "ok": true,
+          "evidence": ""
+        },
+        {
+          "id": "scenario-recovery:resume-only-pending-step",
+          "description": "续跑只执行实际未完成的 002；001 不重复执行",
+          "ok": true,
+          "evidence": "this_run=['002_add_assignee']"
+        },
+        {
+          "id": "scenario-recovery:recovery-final-complete",
+          "description": "最终两项全部生效，实际模式指纹等于最初预演预期",
+          "ok": true,
+          "evidence": "109551ea76ff"
+        },
+        {
+          "id": "scenario-recovery:recovery-final-schema-and-ledger",
+          "description": "最终表结构含 priority/assignee/状态索引，台账按顺序保留两行",
+          "ok": true,
+          "evidence": "[\"001_add_priority\", \"002_add_assignee\"]"
+        },
+        {
+          "id": "scenario-recovery:original-plan-unchanged-across-failure-and-resume",
+          "description": "中途失败与续跑全程未改写最初的 plan.json（字节哈希不变）",
+          "ok": true,
+          "evidence": "3435e86b9a8d"
+        },
+        {
+          "id": "scenario-recovery:migration-log-shows-failure-and-resume",
+          "description": "迁移日志记录 002 失败一次，并在后续 run 中提交；001 仅提交一次",
+          "ok": true,
+          "evidence": "commits={'001_add_priority': 1, '002_add_assignee': 1} failures=1"
+        },
+        {
+          "id": "scenario-recovery:reconcile-active_plan_integrity",
+          "description": "对账 active_plan_integrity",
+          "ok": true,
+          "evidence": "plan-20261203T183239-67950555-f95e25 digest valid"
+        },
+        {
+          "id": "scenario-recovery:reconcile-active_signoff_integrity",
+          "description": "对账 active_signoff_integrity",
+          "ok": true,
+          "evidence": "signoff-20261203T183239-029ab7 digest valid (approver=维护负责人 林岚（签收 v1）)"
+        },
+        {
+          "id": "scenario-recovery:reconcile-signoff_binds_plan",
+          "description": "对账 signoff_binds_plan",
+          "ok": true,
+          "evidence": "sign-off references the active plan id and plan digest"
+        },
+        {
+          "id": "scenario-recovery:reconcile-scripts_match_signed_manifest",
+          "description": "对账 scripts_match_signed_manifest",
+          "ok": true,
+          "evidence": "on-disk script order and sha256 match the approval binding"
+        },
+        {
+          "id": "scenario-recovery:reconcile-ledger_matches_script_order",
+          "description": "对账 ledger_matches_script_order",
+          "ok": true,
+          "evidence": "_sqlite_migrations committed order: ['001_add_priority', '002_add_assignee']"
+        },
+        {
+          "id": "scenario-recovery:reconcile-live_schema_matches_rehearsal_expected",
+          "description": "对账 live_schema_matches_rehearsal_expected",
+          "ok": true,
+          "evidence": "live business schema fingerprint equals the rehearsed expected fingerprint"
+        },
+        {
+          "id": "scenario-recovery:reconcile-migration_log_records_every_committed_step",
+          "description": "对账 migration_log_records_every_committed_step",
+          "ok": true,
+          "evidence": "step_committed events: ['001_add_priority', '002_add_assignee']"
+        },
+        {
+          "id": "scenario-recovery:reconcile-partial_failure_then_resume_logged",
+          "description": "对账 partial_failure_then_resume_logged",
+          "ok": true,
+          "evidence": "step 002 failed in an earlier run and was committed in a later resume run; step 001 stayed committed"
+        }
+      ]
+    }
+  ]
+}

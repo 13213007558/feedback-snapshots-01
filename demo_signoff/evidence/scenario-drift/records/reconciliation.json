@@ -1,0 +1,65 @@
+{
+  "record_type": "reconciliation_report",
+  "generated_at": "2026-12-03T18:32:39.733641+00:00",
+  "records_dir": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261204-0000/jobs/57191/workspace/demo_signoff/evidence/scenario-drift/records",
+  "plan_id": "plan-20261203T183239-67950555-134e76",
+  "signoff_id": "signoff-20261203T183239-418dfc",
+  "overall_ok": true,
+  "checks": [
+    {
+      "id": "active_plan_integrity",
+      "ok": true,
+      "detail": "plan-20261203T183239-67950555-134e76 digest valid"
+    },
+    {
+      "id": "preserved_plan:plan.json",
+      "ok": true,
+      "detail": "original plan record plan-20261203T183239-67950555-2b1437 intact"
+    },
+    {
+      "id": "active_signoff_integrity",
+      "ok": true,
+      "detail": "signoff-20261203T183239-418dfc digest valid (approver=维护负责人 林岚（复核签收 v2）)"
+    },
+    {
+      "id": "preserved_signoff:signoff-v1.json",
+      "ok": true,
+      "detail": "original sign-off signoff-20261203T183239-5f1f5c retained intact"
+    },
+    {
+      "id": "signoff_binds_plan",
+      "ok": true,
+      "detail": "sign-off references the active plan id and plan digest"
+    },
+    {
+      "id": "scripts_match_signed_manifest",
+      "ok": true,
+      "detail": "on-disk script order and sha256 match the approval binding"
+    },
+    {
+      "id": "ledger_matches_script_order",
+      "ok": true,
+      "detail": "_sqlite_migrations committed order: ['001_add_priority', '002_add_assignee']"
+    },
+    {
+      "id": "live_schema_matches_rehearsal_expected",
+      "ok": true,
+      "detail": "live business schema fingerprint equals the rehearsed expected fingerprint"
+    },
+    {
+      "id": "migration_log_records_every_committed_step",
+      "ok": true,
+      "detail": "step_committed events: ['001_add_priority', '002_add_assignee']"
+    },
+    {
+      "id": "old_signoff_disposition_resolved",
+      "ok": true,
+      "detail": "disposition disp-20261203T183239-6321e7 closed by a new sign-off"
+    },
+    {
+      "id": "old_signoff_has_explicit_disposition",
+      "ok": true,
+      "detail": "1 disposition record(s) for old sign-off signoff-20261203T183239-5f1f5c"
+    }
+  ]
+}

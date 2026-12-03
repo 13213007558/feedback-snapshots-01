@@ -1,0 +1,24 @@
+{
+  "signoff_id": "signoff-20261203T183239-029ab7",
+  "plan_id": "plan-20261203T183239-67950555-f95e25",
+  "approver": "维护负责人 林岚（签收 v1）",
+  "applied": [
+    {
+      "name": "001_add_priority",
+      "applied_at": "2026-12-03 18:32:39.966855+00:00"
+    }
+  ],
+  "applied_names": [
+    "001_add_priority"
+  ],
+  "pending": [
+    "002_add_assignee"
+  ],
+  "all_applied": false,
+  "current_schema_fingerprint": "2b149419a30cd15dbd3f5c08b4b5f81482462659a9ef1cd7b0689bc17257f89d",
+  "approved_baseline_fingerprint": "0d7422311fb664604a4a5896af021f0d2f9a832c1f0c8cd8a9dcbff1c25cebf9",
+  "rehearsed_expected_fingerprint": "109551ea76ff248aaf90285e1b1abd64bc14060214f4d3627bba6dcddf752158",
+  "drift": false,
+  "drift_phase": null,
+  "drift_reason": null
+}

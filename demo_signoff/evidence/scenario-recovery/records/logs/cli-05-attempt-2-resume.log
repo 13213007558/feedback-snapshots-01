@@ -1,0 +1,24 @@
+$ /Users/apple/Documents/用户反馈项目/run-control/launch-20261204-0000/jobs/57191/workspace/.venv/bin/python -m sqlite_utils.migration_signoff execute --db /Users/apple/Documents/用户反馈项目/run-control/launch-20261204-0000/jobs/57191/workspace/demo_signoff/evidence/scenario-recovery/work/app.db --signoff /Users/apple/Documents/用户反馈项目/run-control/launch-20261204-0000/jobs/57191/workspace/demo_signoff/evidence/scenario-recovery/records/signoff-v1.json --plan /Users/apple/Documents/用户反馈项目/run-control/launch-20261204-0000/jobs/57191/workspace/demo_signoff/evidence/scenario-recovery/records/plan.json --records /Users/apple/Documents/用户反馈项目/run-control/launch-20261204-0000/jobs/57191/workspace/demo_signoff/evidence/scenario-recovery/records --scripts /Users/apple/Documents/用户反馈项目/run-control/launch-20261204-0000/jobs/57191/workspace/demo_signoff/migrations --executor 执行者 陈默（续跑）
+[exit code] 0
+
+--- stdout ---
+{
+  "ok": true,
+  "status": "completed",
+  "run_id": "run-20261203T183240-dc23f6",
+  "signoff_id": "signoff-20261203T183239-029ab7",
+  "committed": [
+    "001_add_priority",
+    "002_add_assignee"
+  ],
+  "applied_this_run": [
+    "002_add_assignee"
+  ],
+  "failed_step": null,
+  "error_type": null,
+  "error": null,
+  "final_fingerprint": "109551ea76ff248aaf90285e1b1abd64bc14060214f4d3627bba6dcddf752158"
+}
+
+--- stderr ---
+

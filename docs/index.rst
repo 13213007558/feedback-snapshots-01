@@ -37,6 +37,7 @@ Contents
    cli
    python-api
    migrations
+   migration-signoff
    plugins
    reference
    cli-reference

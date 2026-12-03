@@ -1,0 +1,17 @@
+$ /Users/apple/Documents/用户反馈项目/run-control/launch-20261204-0000/jobs/57191/workspace/.venv/bin/python -m sqlite_utils.migration_signoff approve --plan /Users/apple/Documents/用户反馈项目/run-control/launch-20261204-0000/jobs/57191/workspace/demo_signoff/evidence/scenario-drift/records/plan-rereview.json --db /Users/apple/Documents/用户反馈项目/run-control/launch-20261204-0000/jobs/57191/workspace/demo_signoff/evidence/scenario-drift/work/app.db --scripts /Users/apple/Documents/用户反馈项目/run-control/launch-20261204-0000/jobs/57191/workspace/demo_signoff/migrations --signoff /Users/apple/Documents/用户反馈项目/run-control/launch-20261204-0000/jobs/57191/workspace/demo_signoff/evidence/scenario-drift/records/signoff-v2.json --approver 维护负责人 林岚（复核签收 v2） --replaces /Users/apple/Documents/用户反馈项目/run-control/launch-20261204-0000/jobs/57191/workspace/demo_signoff/evidence/scenario-drift/records/signoff-v1.json
+[exit code] 0
+
+--- stdout ---
+{
+  "ok": true,
+  "signoff_id": "signoff-20261203T183239-418dfc",
+  "signoff_file": "signoff-v2.json",
+  "schema_fingerprint": "64f0c5ec225d8c82ae6f9cbb6e9d122b36a18918bd81e28badab63a7234a87a9",
+  "script_order": [
+    "001_add_priority",
+    "002_add_assignee"
+  ]
+}
+
+--- stderr ---
+

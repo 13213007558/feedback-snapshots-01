@@ -1,0 +1,19 @@
+{
+  "table": "_sqlite_migrations",
+  "migration_set": "signed_migration_plan",
+  "dumped_at": "2026-12-03T18:32:39.239630+00:00",
+  "rows": [
+    {
+      "id": 1,
+      "migration_set": "signed_migration_plan",
+      "name": "001_add_priority",
+      "applied_at": "2026-12-03 18:32:39.237955+00:00"
+    },
+    {
+      "id": 2,
+      "migration_set": "signed_migration_plan",
+      "name": "002_add_assignee",
+      "applied_at": "2026-12-03 18:32:39.238929+00:00"
+    }
+  ]
+}

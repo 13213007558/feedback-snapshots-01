@@ -1,0 +1,49 @@
+{
+  "record_type": "migration_rehearsal_plan",
+  "schema_version": 1,
+  "plan_id": "plan-20261203T183239-67950555-f95e25",
+  "created_at": "2026-12-03T18:32:39.810437+00:00",
+  "created_by": "值班维护员 周衡",
+  "target_database": "work-orders/app.db",
+  "target_path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261204-0000/jobs/57191/workspace/demo_signoff/evidence/scenario-recovery/work/app.db",
+  "scripts_dir": "migrations",
+  "scripts": [
+    {
+      "order": 0,
+      "name": "001_add_priority",
+      "filename": "001_add_priority.sql",
+      "sha256": "187702e00351592384dff610f84de7f99e00c66bac6476edc633f244556aa727",
+      "bytes": 171
+    },
+    {
+      "order": 1,
+      "name": "002_add_assignee",
+      "filename": "002_add_assignee.sql",
+      "sha256": "39c2a86ee7ec7783f6d5b5853884bcbea3578d0068010d27d58cc6f51cae4f20",
+      "bytes": 184
+    }
+  ],
+  "scripts_manifest_sha256": "6795055571e26e7b98d8784adb167687e9b1df3e99f812272ef876caa0e5ec79",
+  "baseline_schema": {
+    "fingerprint": "0d7422311fb664604a4a5896af021f0d2f9a832c1f0c8cd8a9dcbff1c25cebf9",
+    "algorithm": "sha256:canonical-sqlite-master-v1",
+    "object_count": 1,
+    "ddl_file": "schema/plan/00-target-baseline.sql"
+  },
+  "rehearsal": {
+    "status": "passed",
+    "rehearsed_database": "rehearsal/plan/rehearsed.db",
+    "applied_steps": [
+      "001_add_priority",
+      "002_add_assignee"
+    ],
+    "sqlite_version": "3.50.4",
+    "expected_schema": {
+      "fingerprint": "109551ea76ff248aaf90285e1b1abd64bc14060214f4d3627bba6dcddf752158",
+      "algorithm": "sha256:canonical-sqlite-master-v1",
+      "object_count": 2,
+      "ddl_file": "schema/plan/01-rehearsal-expected.sql"
+    }
+  },
+  "plan_sha256": "d460724f50018d527cea3d21ea9bd151b9b8df7f7abaeab6727c8960a0fdbde8"
+}

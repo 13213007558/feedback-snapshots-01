@@ -1,0 +1,34 @@
+$ /Users/apple/Documents/用户反馈项目/run-control/launch-20261204-0000/jobs/57191/workspace/.venv/bin/python -m sqlite_utils.migration_signoff status --db /Users/apple/Documents/用户反馈项目/run-control/launch-20261204-0000/jobs/57191/workspace/demo_signoff/evidence/scenario-drift/work/app.db --signoff /Users/apple/Documents/用户反馈项目/run-control/launch-20261204-0000/jobs/57191/workspace/demo_signoff/evidence/scenario-drift/records/signoff-v2.json --plan /Users/apple/Documents/用户反馈项目/run-control/launch-20261204-0000/jobs/57191/workspace/demo_signoff/evidence/scenario-drift/records/plan-rereview.json --records /Users/apple/Documents/用户反馈项目/run-control/launch-20261204-0000/jobs/57191/workspace/demo_signoff/evidence/scenario-drift/records --scripts /Users/apple/Documents/用户反馈项目/run-control/launch-20261204-0000/jobs/57191/workspace/demo_signoff/migrations
+[exit code] 0
+
+--- stdout ---
+{
+  "signoff_id": "signoff-20261203T183239-418dfc",
+  "plan_id": "plan-20261203T183239-67950555-134e76",
+  "approver": "维护负责人 林岚（复核签收 v2）",
+  "applied": [
+    {
+      "name": "001_add_priority",
+      "applied_at": "2026-12-03 18:32:39.640563+00:00"
+    },
+    {
+      "name": "002_add_assignee",
+      "applied_at": "2026-12-03 18:32:39.641748+00:00"
+    }
+  ],
+  "applied_names": [
+    "001_add_priority",
+    "002_add_assignee"
+  ],
+  "pending": [],
+  "all_applied": true,
+  "current_schema_fingerprint": "b39153221c444efc771eb5c08534677ba932c8a35453f807b63b8fa55eb1ab48",
+  "approved_baseline_fingerprint": "64f0c5ec225d8c82ae6f9cbb6e9d122b36a18918bd81e28badab63a7234a87a9",
+  "rehearsed_expected_fingerprint": "b39153221c444efc771eb5c08534677ba932c8a35453f807b63b8fa55eb1ab48",
+  "drift": false,
+  "drift_phase": null,
+  "drift_reason": null
+}
+
+--- stderr ---
+

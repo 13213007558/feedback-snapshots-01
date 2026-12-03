@@ -1,0 +1,23 @@
+{
+  "record_type": "signoff_disposition",
+  "schema_version": 1,
+  "disposition_id": "disp-20261203T183239-6321e7",
+  "created_at": "2026-12-03T18:32:39.404826+00:00",
+  "signoff_id": "signoff-20261203T183239-5f1f5c",
+  "signoff_sha256": "999edb520b6ca71dca1032e6250d8ba69545a6f37006090b58846d07b20263dd",
+  "plan_id": "plan-20261203T183239-67950555-2b1437",
+  "verdict": "DRIFTED_REQUIRES_REVIEW",
+  "disposition": "OLD_SIGNOFF_INVALIDATED_EXECUTION_BLOCKED",
+  "required_action": "Rehearse the current schema again, obtain a new sign-off binding the new baseline and script order, and execute the new sign-off; the original sign-off and plan are retained for reconciliation.",
+  "phase": "pre_execution_baseline",
+  "reason": "the live business schema no longer matches the schema bound to the sign-off at approval time; another source likely altered the tables after rehearsal/approval",
+  "expected_schema_fingerprint": "0d7422311fb664604a4a5896af021f0d2f9a832c1f0c8cd8a9dcbff1c25cebf9",
+  "actual_schema_fingerprint": "64f0c5ec225d8c82ae6f9cbb6e9d122b36a18918bd81e28badab63a7234a87a9",
+  "schema_diff_file": "schema/disposition-disp-20261203T183239-6321e7.diff",
+  "committed_steps": [],
+  "resolution": {
+    "resolved_at": "2026-12-03T18:32:39.571051+00:00",
+    "resolved_by_signoff_id": "signoff-20261203T183239-418dfc",
+    "note": "外部正常改表已纳入复核基线；重新预演并签发 signoff-v2 后执行成功，原 v1 签收处置闭环为被取代。"
+  }
+}

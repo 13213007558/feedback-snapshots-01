@@ -1,0 +1,16 @@
+[
+  {
+    "order": 0,
+    "name": "001_add_priority",
+    "filename": "001_add_priority.sql",
+    "sha256": "187702e00351592384dff610f84de7f99e00c66bac6476edc633f244556aa727",
+    "bytes": 171
+  },
+  {
+    "order": 1,
+    "name": "002_add_assignee",
+    "filename": "002_add_assignee.sql",
+    "sha256": "39c2a86ee7ec7783f6d5b5853884bcbea3578d0068010d27d58cc6f51cae4f20",
+    "bytes": 184
+  }
+]

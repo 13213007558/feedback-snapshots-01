@@ -1,0 +1,50 @@
+{
+  "record_type": "reconciliation_report",
+  "generated_at": "2026-12-03T18:32:40.213737+00:00",
+  "records_dir": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261204-0000/jobs/57191/workspace/demo_signoff/evidence/scenario-recovery/records",
+  "plan_id": "plan-20261203T183239-67950555-f95e25",
+  "signoff_id": "signoff-20261203T183239-029ab7",
+  "overall_ok": true,
+  "checks": [
+    {
+      "id": "active_plan_integrity",
+      "ok": true,
+      "detail": "plan-20261203T183239-67950555-f95e25 digest valid"
+    },
+    {
+      "id": "active_signoff_integrity",
+      "ok": true,
+      "detail": "signoff-20261203T183239-029ab7 digest valid (approver=维护负责人 林岚（签收 v1）)"
+    },
+    {
+      "id": "signoff_binds_plan",
+      "ok": true,
+      "detail": "sign-off references the active plan id and plan digest"
+    },
+    {
+      "id": "scripts_match_signed_manifest",
+      "ok": true,
+      "detail": "on-disk script order and sha256 match the approval binding"
+    },
+    {
+      "id": "ledger_matches_script_order",
+      "ok": true,
+      "detail": "_sqlite_migrations committed order: ['001_add_priority', '002_add_assignee']"
+    },
+    {
+      "id": "live_schema_matches_rehearsal_expected",
+      "ok": true,
+      "detail": "live business schema fingerprint equals the rehearsed expected fingerprint"
+    },
+    {
+      "id": "migration_log_records_every_committed_step",
+      "ok": true,
+      "detail": "step_committed events: ['001_add_priority', '002_add_assignee']"
+    },
+    {
+      "id": "partial_failure_then_resume_logged",
+      "ok": true,
+      "detail": "step 002 failed in an earlier run and was committed in a later resume run; step 001 stayed committed"
+    }
+  ]
+}

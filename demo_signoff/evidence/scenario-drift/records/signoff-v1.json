@@ -1,0 +1,39 @@
+{
+  "record_type": "migration_signoff",
+  "schema_version": 1,
+  "signoff_id": "signoff-20261203T183239-5f1f5c",
+  "status": "approved",
+  "approved_at": "2026-12-03T18:32:39.314828+00:00",
+  "approver": "维护负责人 林岚（签收 v1）",
+  "plan_id": "plan-20261203T183239-67950555-2b1437",
+  "plan_sha256": "212359b908b0aea4e759307f7cfda49530b1596a8364f3264f7dd7d3eaa64457",
+  "replaces_signoff_id": null,
+  "approval_binding": {
+    "schema_fingerprint": "0d7422311fb664604a4a5896af021f0d2f9a832c1f0c8cd8a9dcbff1c25cebf9",
+    "schema_algorithm": "sha256:canonical-sqlite-master-v1",
+    "schema_object_count": 1,
+    "scripts_manifest_sha256": "6795055571e26e7b98d8784adb167687e9b1df3e99f812272ef876caa0e5ec79",
+    "script_order": [
+      "001_add_priority",
+      "002_add_assignee"
+    ],
+    "scripts": [
+      {
+        "order": 0,
+        "name": "001_add_priority",
+        "filename": "001_add_priority.sql",
+        "sha256": "187702e00351592384dff610f84de7f99e00c66bac6476edc633f244556aa727",
+        "bytes": 171
+      },
+      {
+        "order": 1,
+        "name": "002_add_assignee",
+        "filename": "002_add_assignee.sql",
+        "sha256": "39c2a86ee7ec7783f6d5b5853884bcbea3578d0068010d27d58cc6f51cae4f20",
+        "bytes": 184
+      }
+    ]
+  },
+  "disposition": null,
+  "signoff_sha256": "999edb520b6ca71dca1032e6250d8ba69545a6f37006090b58846d07b20263dd"
+}

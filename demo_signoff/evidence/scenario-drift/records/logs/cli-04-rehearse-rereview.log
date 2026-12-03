@@ -1,0 +1,14 @@
+$ /Users/apple/Documents/用户反馈项目/run-control/launch-20261204-0000/jobs/57191/workspace/.venv/bin/python -m sqlite_utils.migration_signoff rehearse --db /Users/apple/Documents/用户反馈项目/run-control/launch-20261204-0000/jobs/57191/workspace/demo_signoff/evidence/scenario-drift/work/app.db --scripts /Users/apple/Documents/用户反馈项目/run-control/launch-20261204-0000/jobs/57191/workspace/demo_signoff/migrations --records /Users/apple/Documents/用户反馈项目/run-control/launch-20261204-0000/jobs/57191/workspace/demo_signoff/evidence/scenario-drift/records --by 值班维护员 周衡（漂移复核后重新预演） --plan-name plan-rereview.json --label work-orders/app.db
+[exit code] 0
+
+--- stdout ---
+{
+  "ok": true,
+  "plan_id": "plan-20261203T183239-67950555-134e76",
+  "plan_file": "plan-rereview.json",
+  "baseline_fingerprint": "64f0c5ec225d8c82ae6f9cbb6e9d122b36a18918bd81e28badab63a7234a87a9",
+  "expected_fingerprint": "b39153221c444efc771eb5c08534677ba932c8a35453f807b63b8fa55eb1ab48"
+}
+
+--- stderr ---
+

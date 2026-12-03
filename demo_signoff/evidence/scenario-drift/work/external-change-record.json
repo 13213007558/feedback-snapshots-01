@@ -1,0 +1,12 @@
+{
+  "record_type": "external_schema_change",
+  "applied_at": "2026-12-03T18:32:39.339897+00:00",
+  "source": "team-ingest-sync（接入团队工单同步服务，另一来源）",
+  "actor": "ingest-bot@other-team",
+  "tool": "sqlite3 CLI (/usr/bin/sqlite3)",
+  "script_file": "work/external-adjustment.sql",
+  "sql": "-- 外部来源（接入团队的工单同步服务，非本次签收的迁移脚本）对同一张表的正常调整：\n-- 新增数据来源列并建索引。由 sqlite3 CLI 以另一来源身份直接执行。\nALTER TABLE work_orders ADD COLUMN source TEXT NOT NULL DEFAULT 'ingest';\nCREATE INDEX idx_work_orders_source ON work_orders(source);\n",
+  "returncode": 0,
+  "stderr": "",
+  "note": "这是预演/签收之后由其他来源做出的正常表结构调整，不属于本次签收的两项迁移脚本。"
+}
