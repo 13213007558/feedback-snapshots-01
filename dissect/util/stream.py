@@ -30,12 +30,21 @@ class AlignedStream(io.RawIOBase):
     Args:
         size: The size of the stream. This is used in read and seek operations. ``None`` if unknown.
         align: The alignment size. Read operations are aligned on this boundary. Also determines buffer size.
+        range: Optional delivery range as a ``(start, end)`` tuple of logical stream offsets (half-open). When set,
+            the stream only ever delivers bytes inside this window, even though aligned reads still fetch and cache
+            full blocks that may contain data outside the window. Use :meth:`intersect_range` to derive a further
+            restricted view that always stays within this range.
 
     .. automethod:: _read
     .. automethod:: _seek
     """
 
-    def __init__(self, size: int | None = None, align: int = STREAM_BUFFER_SIZE):
+    def __init__(
+        self,
+        size: int | None = None,
+        align: int = STREAM_BUFFER_SIZE,
+        range: tuple[int, int] | None = None,
+    ):
         super().__init__()
         self.size = size
         self.align = align
@@ -45,6 +54,68 @@ class AlignedStream(io.RawIOBase):
 
         self._buf = None
         self._lock = Lock()
+
+        # The optional delivery window in local logical coordinates. ``None`` means no restriction.
+        # ``_range_end`` is the absolute end (or ``None`` for an open-ended range). The internal aligned cache is
+        # left untouched; only the bytes that are actually delivered are clipped to this window.
+        self._range: tuple[int, int] | None = None
+        self._range_end: int | None = None
+        if range is not None:
+            self.range = range
+
+    @property
+    def range(self) -> tuple[int, int] | None:
+        """The delivery range ``(start, end)`` in local logical coordinates, or ``None`` when unrestricted."""
+        return self._range
+
+    @range.setter
+    def range(self, range: tuple[int, int] | None) -> None:
+        if range is None:
+            self._range = None
+            self._range_end = None
+            return
+
+        start, end = range
+        if start < 0 or end < start:
+            raise ValueError(f"invalid range {range}")
+
+        # Clamp the window to the known stream size so a view can never extend past the data.
+        if self.size is not None:
+            start = min(start, self.size)
+            end = min(end, self.size)
+
+        self._range = (start, end)
+        self._range_end = end
+        # A cached block may contain bytes outside the newly configured window.
+        self._buf = None
+
+    def intersect_range(self, range: tuple[int, int] | None) -> tuple[int, int] | None:
+        """Intersect a requested ``(start, end)`` window with this stream's delivery range.
+
+        Use this when building a derived view over the same source: it guarantees the child's window can never
+        expose bytes outside of what this stream is allowed to deliver. Returns ``None`` only when this stream is
+        unrestricted and no range is requested.
+
+        Args:
+            range: The requested ``(start, end)`` window in local logical coordinates, or ``None`` to copy the
+                current delivery range.
+        """
+        if range is None:
+            return self._range
+
+        start, end = range
+        if start < 0 or end < start:
+            raise ValueError(f"invalid range {range}")
+
+        if self._range is None:
+            return (start, end)
+
+        limit_start, limit_end = self._range
+        start = max(start, limit_start)
+        end = min(end, limit_end)
+        if end < start:
+            start = end
+        return (start, end)
 
     def readable(self) -> bool:
         """Indicate that the stream is readable."""
@@ -109,6 +180,9 @@ class AlignedStream(io.RawIOBase):
     def read(self, n: int = -1) -> bytes:
         """Read and return up to ``n`` bytes, or read to the end of the stream if ``n`` is ``-1``.
 
+        When a delivery :attr:`range` is configured, reads are clipped to that window: aligned blocks are still
+        fetched and cached in full, but bytes outside the window are never returned.
+
         Returns an empty bytes object on EOF.
         """
         if n is not None and n < -1:
@@ -117,8 +191,18 @@ class AlignedStream(io.RawIOBase):
         r = []
         size = self.size
         align = self.align
+        range_end = self._range_end
 
         with self._lock:
+            # Hard gate on the start of the delivery window: a position before the window never yields bytes from
+            # outside of it. We jump to the window start instead of returning data the caller is not allowed to see.
+            if self._range is not None and self._pos < self._range[0]:
+                self._set_pos(self._range[0])
+
+            # Nothing to deliver when the current position is outside (past the end of) the delivery window.
+            if range_end is not None and self._pos >= range_end:
+                return b""
+
             if size is None and n == -1:
                 r = []
                 if self._buf:
@@ -129,16 +213,24 @@ class AlignedStream(io.RawIOBase):
                 r.append(self._read(self._pos_align, -1))
 
                 buf = b"".join(r)
+                if range_end is not None:
+                    # An unknown-size stream has no other boundary, so the range end caps the read.
+                    buf = buf[: max(0, range_end - self._pos)]
                 self._set_pos(self._pos + len(buf))
                 return buf
 
-            # If we know the stream size, adjust n
-            if size is not None:
-                remaining = size - self._pos
+            # Determine the effective end of the data: the known stream size and the delivery range both bound it.
+            effective_end = size
+            if range_end is not None and (effective_end is None or range_end < effective_end):
+                effective_end = range_end
+
+            # If we know the effective end, adjust n
+            if effective_end is not None:
+                remaining = effective_end - self._pos
                 n = remaining if n == -1 else min(n, remaining)
 
             # Short path for when it turns out we don't need to read anything
-            if n == 0 or (size is not None and size <= self._pos):
+            if n == 0 or (effective_end is not None and effective_end <= self._pos):
                 return b""
 
             # Read misaligned start from buffer
@@ -229,10 +321,19 @@ class RangeStream(AlignedStream):
         offset: The offset the stream should start from on the source file-like object.
         size: The size the stream should be.
         align: The alignment size.
+        range: Optional delivery range as a ``(start, end)`` tuple of logical offsets. Bytes outside this window are
+            never delivered, even though aligned reads still buffer full underlying blocks.
     """
 
-    def __init__(self, fh: BinaryIO, offset: int, size: int | None, align: int = STREAM_BUFFER_SIZE):
-        super().__init__(size, align)
+    def __init__(
+        self,
+        fh: BinaryIO,
+        offset: int,
+        size: int | None,
+        align: int = STREAM_BUFFER_SIZE,
+        range: tuple[int, int] | None = None,
+    ):
+        super().__init__(size, align, range=range)
         self._fh = fh
         self.offset = offset
 
@@ -264,10 +365,18 @@ class RelativeStream(RangeStream):
         offset: The offset the stream should start from on the source file-like object.
         size: Optional size the stream should be.
         align: The alignment size.
+        range: Optional delivery range as a ``(start, end)`` tuple of logical offsets.
     """
 
-    def __init__(self, fh: BinaryIO, offset: int, size: int | None = None, align: int = STREAM_BUFFER_SIZE):
-        super().__init__(fh, offset, size, align)
+    def __init__(
+        self,
+        fh: BinaryIO,
+        offset: int,
+        size: int | None = None,
+        align: int = STREAM_BUFFER_SIZE,
+        range: tuple[int, int] | None = None,
+    ):
+        super().__init__(fh, offset, size, align, range=range)
 
 
 class BufferedStream(RelativeStream):
@@ -280,10 +389,18 @@ class BufferedStream(RelativeStream):
         offset: The offset the stream should start from.
         size: The size the stream should be.
         align: The alignment size.
+        range: Optional delivery range as a ``(start, end)`` tuple of logical offsets.
     """
 
-    def __init__(self, fh: BinaryIO, offset: int = 0, size: int | None = None, align: int = STREAM_BUFFER_SIZE):
-        super().__init__(fh, offset, size, align)
+    def __init__(
+        self,
+        fh: BinaryIO,
+        offset: int = 0,
+        size: int | None = None,
+        align: int = STREAM_BUFFER_SIZE,
+        range: tuple[int, int] | None = None,
+    ):
+        super().__init__(fh, offset, size, align, range=range)
 
 
 class MappingStream(AlignedStream):

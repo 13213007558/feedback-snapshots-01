@@ -363,6 +363,140 @@ class NullStream(stream.AlignedStream):
         return b"\x00" * length
 
 
+class RecordingBackend(stream.AlignedStream):
+    """Backend that serves fixed aligned blocks from a local buffer and logs every physical read."""
+
+    def __init__(self, data: bytes, align: int):
+        super().__init__(size=len(data), align=align)
+        self._file = io.BytesIO(data)
+        self.physical_reads: list[tuple[int, int]] = []
+
+    def _read(self, offset: int, length: int) -> bytes:
+        self.physical_reads.append((offset, length))
+        self._file.seek(offset)
+        return self._file.read(length)
+
+
+# Four distinct 16-byte materials, each occupying its own physical block.
+RANGE_DATA = b"AaBbCcDdEeFfGgHh" + b"0123456789abcdef" + b"PqRsTuVwXyZ!?@#$" + bytes(range(16))
+RANGE_ALIGN = 16
+
+
+def test_aligned_stream_range_clips_delivery_but_keeps_full_block_cache() -> None:
+    backend = RecordingBackend(RANGE_DATA, RANGE_ALIGN)
+    # An unknown-size wrapper would otherwise expose everything; the delivery range bounds it.
+    reader = stream.RelativeStream(backend, 0, size=None, align=RANGE_ALIGN, range=(2, 10))
+
+    # Seeking before the window never returns bytes outside of it; the read jumps to the window start.
+    reader.seek(0)
+    assert reader.read(100) == RANGE_DATA[2:10]
+    assert reader.tell() == 10
+
+    # The backend still read a full aligned block, and that whole block remains cached internally.
+    assert backend.physical_reads == [(0, RANGE_ALIGN)]
+    assert reader._buf == RANGE_DATA[:RANGE_ALIGN]
+
+    # Reading past the window end returns nothing instead of leaking the neighbouring material.
+    assert reader.read(20) == b""
+
+    # A fresh read from inside the window is still clipped to the end boundary.
+    reader.seek(8)
+    assert reader.read(50) == RANGE_DATA[8:10]
+
+
+def test_aligned_stream_range_start_gate() -> None:
+    backend = RecordingBackend(RANGE_DATA, RANGE_ALIGN)
+    reader = stream.RelativeStream(backend, 0, size=None, align=RANGE_ALIGN, range=(10, 16))
+
+    reader.seek(0)
+    assert reader.read(100) == RANGE_DATA[10:16]
+    assert reader.tell() == 16
+    assert reader.read(10) == b""
+
+
+def test_two_readers_share_physical_block_with_separate_ranges() -> None:
+    backend = RecordingBackend(RANGE_DATA, RANGE_ALIGN)
+    reader_a = stream.RelativeStream(backend, 0, size=None, align=RANGE_ALIGN, range=(2, 10))
+    reader_b = stream.RelativeStream(backend, 0, size=None, align=RANGE_ALIGN, range=(10, 16))
+
+    # The readers read different ranges of the same physical block.
+    assert reader_a.read(100) == RANGE_DATA[2:10]
+    assert reader_b.read(100) == RANGE_DATA[10:16]
+
+    # Both deliveries came from block 0; the neighbouring block (material starting with b"0") never leaked.
+    assert all(offset == 0 for offset, _ in backend.physical_reads)
+    assert RANGE_DATA[16:17] == b"0"
+    delivered_a = reader_a.readoffset(0, 100)
+    delivered_b = reader_b.readoffset(0, 100)
+    assert delivered_a == RANGE_DATA[2:10]
+    assert delivered_b == RANGE_DATA[10:16]
+    assert b"0" not in delivered_a + delivered_b
+    assert reader_a.read(10) == b""
+    assert reader_b.read(10) == b""
+
+
+def test_aligned_stream_range_known_size() -> None:
+    backend = RecordingBackend(RANGE_DATA, RANGE_ALIGN)
+    reader = stream.RelativeStream(backend, 0, size=len(RANGE_DATA), align=RANGE_ALIGN, range=(4, 20))
+
+    assert reader.range == (4, 20)
+    reader.seek(0)
+    assert reader.read() == RANGE_DATA[4:20]
+    assert reader.tell() == 20
+    assert reader.read(1) == b""
+
+
+def test_aligned_stream_range_clamped_to_size() -> None:
+    backend = RecordingBackend(RANGE_DATA, RANGE_ALIGN)
+    reader = stream.RelativeStream(backend, 0, size=12, align=RANGE_ALIGN, range=(8, 100))
+    assert reader.range == (8, 12)
+
+
+def test_aligned_stream_intersect_range_for_subviews() -> None:
+    backend = RecordingBackend(RANGE_DATA, RANGE_ALIGN)
+    parent = stream.RelativeStream(backend, 0, size=None, align=RANGE_ALIGN, range=(10, 16))
+
+    # A wider requested window is intersected down to the parent's limit.
+    assert parent.intersect_range((4, 20)) == (10, 16)
+    # A narrower window is preserved.
+    assert parent.intersect_range((12, 15)) == (12, 15)
+    # Copying without an argument reproduces the current delivery range.
+    assert parent.intersect_range(None) == (10, 16)
+
+    # Build a subview from the intersected window and confirm it keeps obeying the parent's limit.
+    sub_window = parent.intersect_range((0, 16))
+    sub = stream.RelativeStream(backend, 0, size=None, align=RANGE_ALIGN, range=sub_window)
+    sub.seek(0)
+    assert sub.read(100) == RANGE_DATA[10:16]
+    sub.seek(13)
+    assert sub.read(50) == RANGE_DATA[13:16]
+
+    # A nested view cannot widen the permission.
+    nested_window = sub.intersect_range((0, 16))
+    nested = stream.RelativeStream(backend, 0, size=None, align=RANGE_ALIGN, range=nested_window)
+    nested.seek(0)
+    assert nested.read(100) == RANGE_DATA[10:16]
+
+
+def test_aligned_stream_unrestricted_by_default() -> None:
+    backend = RecordingBackend(RANGE_DATA, RANGE_ALIGN)
+    reader = stream.RelativeStream(backend, 0, size=None, align=RANGE_ALIGN)
+    assert reader.range is None
+    assert reader.intersect_range((2, 6)) == (2, 6)
+    assert reader.intersect_range(None) is None
+
+
+def test_aligned_stream_invalid_range() -> None:
+    with pytest.raises(ValueError, match="invalid range"):
+        stream.AlignedStream(size=16, align=RANGE_ALIGN, range=(-1, 8))
+    with pytest.raises(ValueError, match="invalid range"):
+        stream.AlignedStream(size=16, align=RANGE_ALIGN, range=(8, 4))
+
+    reader = stream.AlignedStream(size=16, align=RANGE_ALIGN)
+    with pytest.raises(ValueError, match="invalid range"):
+        reader.intersect_range((8, 4))
+
+
 @pytest.mark.benchmark
 def test_aligned_stream_read_fixed_size_benchmark(benchmark: BenchmarkFixture) -> None:
     fh = NullStream(1024 * 1024)
