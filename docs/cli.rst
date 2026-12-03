@@ -373,6 +373,32 @@ You can pass named parameters to the query using ``-p name value``:
 
 These will be correctly quoted and escaped in the SQL query, providing a safe way to combine other values with SQL.
 
+.. _cli_query_approved_columns:
+
+Restricting exports to approved columns
+---------------------------------------
+
+When sharing query results with collaborators who may only receive certain fields, use ``--approve-column`` to declare which source columns are approved for export. Values from any other column are then replaced by a recognizable redaction marker in CSV, TSV and JSON output - all formats apply the same per-column decisions:
+
+.. code-block:: bash
+
+    sqlite-utils query reports.db \
+        "select name as shared, internal_notes as shared, views * 2 as doubled from reports" \
+        --approve-column name --approve-column views --csv
+
+.. code-block:: output
+
+    shared,shared,doubled
+    public-report,[redacted: column not approved for export],20
+
+The decision is based on verifiable column provenance - the real source column, not the output alias:
+
+- A plain column reference is exported only if that source column is approved, no matter what alias the query gives it. Renaming an internal column to the same alias as an approved one does not let it through.
+- An expression such as ``views * 2`` is exported only if every column it references is approved, so derived values cannot leak unapproved data.
+- Anything whose source cannot be verified - subqueries, ``WITH`` or ``UNION`` queries, ``count(*)`` - is replaced by ``[redacted: column source could not be verified]`` before the data is delivered.
+
+Redacted values are replaced in place: columns are never dropped, so values cannot shift into a neighbouring or same-named column. The option can be used multiple times and is also available on ``sqlite-utils memory``.
+
 .. _cli_query_update_insert_delete:
 
 UPDATE, INSERT and DELETE

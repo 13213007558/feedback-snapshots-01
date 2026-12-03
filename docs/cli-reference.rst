@@ -139,6 +139,9 @@ See :ref:`cli_query`.
       -r, --raw                   Raw output, first column of first row
       --raw-lines                 Raw output, first column of each row
       -p, --param <TEXT TEXT>...  Named :parameters for SQL query
+      --approve-column TEXT       Source column approved for export - values from
+                                  any other column are redacted in CSV/JSON output;
+                                  can be used multiple times
       --functions TEXT            Python code or a file path defining custom SQL
                                   functions; can be used multiple times
       --load-extension TEXT       Path to SQLite extension, with optional
@@ -210,6 +213,9 @@ See :ref:`cli_memory`.
       -r, --raw                   Raw output, first column of first row
       --raw-lines                 Raw output, first column of each row
       -p, --param <TEXT TEXT>...  Named :parameters for SQL query
+      --approve-column TEXT       Source column approved for export - values from
+                                  any other column are redacted in CSV/JSON output;
+                                  can be used multiple times
       --encoding TEXT             Character encoding for CSV input, defaults to
                                   utf-8
       -n, --no-detect-types       Treat all CSV/TSV columns as TEXT

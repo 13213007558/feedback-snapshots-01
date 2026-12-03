@@ -32,6 +32,7 @@ from sqlite_utils.db import (
     PrimaryKeyRequired,
     quote_identifier,
 )
+from sqlite_utils.export_guard import apply_export_decisions, plan_export_decisions
 from sqlite_utils.plugins import ensure_plugins_loaded, get_plugins, pm
 from sqlite_utils.utils import maximize_csv_field_size_limit
 
@@ -167,6 +168,18 @@ def functions_option(fn):
             "can be used multiple times"
         ),
         multiple=True,
+    )(fn)
+
+
+def approve_column_option(fn):
+    return click.option(
+        "--approve-column",
+        "approve_columns",
+        multiple=True,
+        help=(
+            "Source column approved for export - values from any other "
+            "column are redacted in CSV/JSON output; can be used multiple times"
+        ),
     )(fn)
 
 
@@ -1987,6 +2000,7 @@ def drop_view(path, view, ignore, load_extension):
     type=(str, str),
     help="Named :parameters for SQL query",
 )
+@approve_column_option
 @functions_option
 @load_extension_option
 def query(
@@ -2005,6 +2019,7 @@ def query(
     raw,
     raw_lines,
     param,
+    approve_columns,
     load_extension,
     functions,
 ):
@@ -2049,6 +2064,7 @@ def query(
         arrays,
         json_cols,
         ascii_,
+        approve_columns=approve_columns,
     )
 
 
@@ -2082,6 +2098,7 @@ def query(
     type=(str, str),
     help="Named :parameters for SQL query",
 )
+@approve_column_option
 @click.option(
     "--encoding",
     help="Character encoding for CSV input, defaults to utf-8",
@@ -2123,6 +2140,7 @@ def memory(
     raw,
     raw_lines,
     param,
+    approve_columns,
     encoding,
     no_detect_types,
     schema,
@@ -2260,6 +2278,7 @@ def memory(
         arrays,
         json_cols,
         ascii_,
+        approve_columns=approve_columns,
     )
 
 
@@ -2278,6 +2297,7 @@ def _execute_query(
     arrays,
     json_cols,
     ascii_,
+    approve_columns=(),
 ):
     with db.conn:
         try:
@@ -2290,6 +2310,11 @@ def _execute_query(
             cursor = [[cursor.rowcount]]
         else:
             headers = [c[0] for c in cursor.description]
+        # Decide once which output columns may leave the database, based on
+        # verifiable column provenance - CSV and JSON use the same decisions
+        decisions = None
+        if approve_columns:
+            decisions = plan_export_decisions(sql, headers, approve_columns)
         cursor_or_rows: Any = cursor
         if raw:
             row = cursor_or_rows.fetchone()
@@ -2318,9 +2343,14 @@ def _execute_query(
             if not no_headers:
                 writer.writerow(headers)
             for row in cursor:
+                if decisions is not None:
+                    row = apply_export_decisions(row, decisions)
                 writer.writerow(row)
         else:
-            for line in output_rows(cursor, headers, nl, arrays, json_cols, ascii_):
+            rows_iter = cursor
+            if decisions is not None:
+                rows_iter = (apply_export_decisions(row, decisions) for row in cursor)
+            for line in output_rows(rows_iter, headers, nl, arrays, json_cols, ascii_):
                 click.echo(line)
 
 
