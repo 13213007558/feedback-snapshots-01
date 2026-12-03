@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dissect.cstruct.bitbuffer import BitBuffer
+from dissect.cstruct.budget import BUDGET_CONTEXT_KEY, BudgetExceeded, ReadBudget
 from dissect.cstruct.cstruct import cstruct, ctypes, ctypes_type
 from dissect.cstruct.dump import dumpstruct, hexdump
 from dissect.cstruct.exception import (
@@ -64,6 +65,8 @@ __all__ = [
     "Array",
     "BaseType",
     "BitBuffer",
+    "BUDGET_CONTEXT_KEY",
+    "BudgetExceeded",
     "Char",
     "CharArray",
     "DefinitionError",
@@ -81,6 +84,7 @@ __all__ = [
     "Packed",
     "ParserError",
     "Pointer",
+    "ReadBudget",
     "ReadError",
     "ResolveError",
     "Structure",

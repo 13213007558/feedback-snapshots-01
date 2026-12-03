@@ -349,6 +349,42 @@ assert asjson(entry) == '{"type": 1, "name": "dGVzdA==", "sizes": [1, 2]}'
 assert json.dumps({"entries": [entry]}, cls=JSONEncoder) == f'{{"entries": [{asjson(entry)}]}}'
 ```
 
+### Bounded reads with a budget
+A read can be given an explainable work budget, which limits the number of structure fields it reads. The same
+budget is shared with nested structures, so a deeply nested field counts against the read that started it. This is
+useful when records are viewed in batches and a single nested field must not consume all of the analysis time.
+
+Pass a `ReadBudget` (or a plain integer) through the `budget` argument of any read entry point. When the next field
+doesn't fit in the remaining budget, a `BudgetExceeded` error is raised. It carries the field that wasn't read, the
+stream offset, and a partial structure: fields read so far keep their values and unread fields hold their type's
+default, marked with `__partial__`. The stream is left at the stopped field, so `resume_read` finishes the record
+with a fresh budget on the same parser. Reads without a budget are unchanged.
+
+```python
+import io
+
+from dissect.cstruct import BudgetExceeded, ReadBudget, cstruct
+
+cs = cstruct().load("""
+struct inner { uint16 a; uint16 b; };
+struct outer { uint8 x; inner n; uint32 y; };
+""")
+data = b"\x2a\x01\x00\x02\x00\x03\x00\x00\x00"
+
+stream = io.BytesIO(data)
+try:
+    cs.outer.read(stream, budget=ReadBudget(2))
+except BudgetExceeded as e:
+    print(e)  # Read budget of 2 field(s) exhausted at field 'n' ...
+    partial = e.partial  # x is read, the nested n and y are identifiable (default) values
+    result = cs.outer.resume_read(partial, stream)  # Continue on the same parser
+```
+
+The interpreted reader charges one unit per field and can stop inside a nested structure. The compiled reader reads
+consecutive packed fields as one block, so it charges that block atomically and stops at the block boundary. Both keep
+the stream positioned at the next unread field and resume to the same complete structure. See
+`examples/read_budget.py` for a side-by-side observation of the two engines.
+
 ### Custom definition parsers
 Don't like the C-like definition syntax? Write your own syntax parser!
 

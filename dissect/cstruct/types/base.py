@@ -18,7 +18,15 @@ if TYPE_CHECKING:
 
     from typing_extensions import Self
 
+    from dissect.cstruct.budget import ReadBudget
     from dissect.cstruct.cstruct import AllowedEndianness, Endianness, cstruct
+
+
+def _budget_context(budget: "ReadBudget | int | None") -> dict | None:
+    # Imported lazily to avoid a circular import between the base types and the structure types
+    from dissect.cstruct.types.structure import _budget_context as make_context
+
+    return make_context(budget)
 
 
 EOF = -0xE0F  # Negative counts are illegal anyway, so abuse that for our EOF sentinel
@@ -45,25 +53,27 @@ class MetaType(type):
     __ArrayType__: type[BaseArray] = "Array"
     """The array type for this type class."""
 
-    def __call__(cls, /, *args, **kwargs) -> Self:  # type: ignore
+    def __call__(cls, /, *args, budget: "ReadBudget | int | None" = None, **kwargs) -> Self:  # type: ignore
         """Create a value of this type like its Python base type does, or parse it from data.
 
         A bytes-like or file-like object is parsed, e.g. ``uint16(b"\\x01\\x00")`` is 1. Other values are given to the
         Python base type, e.g. ``uint16("1")`` is 1 like ``int("1")``. Some types have exceptions, e.g. ``char(0x41)``
         is ``b"A"``.
+
+        A ``budget`` limits the amount of work of a structure read, see :class:`~dissect.cstruct.budget.ReadBudget`.
         """
         if len(args) == 1 and not kwargs:
             # Fast path for the most common case without keyword arguments
             obj = args[0]
             if type(obj) in _BUFFER_TYPES:
-                return cls._read(BytesIO(obj), endian=cls.__cs__.endian)
+                return cls._read(BytesIO(obj), context=_budget_context(budget), endian=cls.__cs__.endian)
 
             if isinstance(obj, int):
                 # E.g. uint32(1)
                 return type.__call__(cls, obj)
 
             if hasattr(obj, "read") and not isinstance(obj, cls):
-                return cls._read(obj, endian=cls.__cs__.endian)
+                return cls._read(obj, context=_budget_context(budget), endian=cls.__cs__.endian)
 
             if not _is_buffer_type(obj):
                 # E.g. initializing with a value
@@ -74,10 +84,10 @@ class MetaType(type):
                 endian = (
                     normalize_endianness(endian) if (endian := kwargs.get("endian")) is not None else cls.__cs__.endian
                 )
-                return cls._read(obj, endian=endian)
+                return cls._read(obj, context=_budget_context(budget), endian=endian)
 
             if _is_buffer_type(obj):
-                return cls.reads(obj, endian=kwargs.get("endian"))
+                return cls.reads(obj, endian=kwargs.get("endian"), budget=budget)
 
         return type.__call__(cls, *args, **kwargs)
 
@@ -122,39 +132,53 @@ class MetaType(type):
             return result
         return cls(value)
 
-    def reads(cls, data: bytes | memoryview | bytearray, *, endian: AllowedEndianness | None = None) -> Self:  # type: ignore
+    def reads(
+        cls,
+        data: bytes | memoryview | bytearray,
+        *,
+        endian: AllowedEndianness | None = None,
+        budget: "ReadBudget | int | None" = None,
+    ) -> Self:  # type: ignore
         """Parse the given data from a bytes-like object.
 
         Args:
             data: Bytes-like object to parse.
             endian: The endianness to use when parsing (little, big, network, <, >, !, @ or =).
                     When omitted, the cstruct instance's current endianness is used.
+            budget: An optional work budget for structure reads, see :class:`~dissect.cstruct.budget.ReadBudget`.
 
         Returns:
             The parsed value of this type.
         """
         endian = normalize_endianness(endian) if endian is not None else cls.__cs__.endian
-        return cls._read(BytesIO(data), endian=endian)
+        return cls._read(BytesIO(data), context=_budget_context(budget), endian=endian)
 
-    def read(cls, obj: BinaryIO | bytes | memoryview | bytearray, *, endian: AllowedEndianness | None = None) -> Self:  # type: ignore
+    def read(
+        cls,
+        obj: BinaryIO | bytes | memoryview | bytearray,
+        *,
+        endian: AllowedEndianness | None = None,
+        budget: "ReadBudget | int | None" = None,
+    ) -> Self:  # type: ignore
         """Parse the given data.
 
         Args:
             obj: Data to parse. Can be a bytes-like object or a file-like object.
             endian: The endianness to use when parsing (little, big, network, <, >, !, @ or =).
                     When omitted, the cstruct instance's current endianness is used.
+            budget: An optional work budget for structure reads, see :class:`~dissect.cstruct.budget.ReadBudget`.
 
         Returns:
             The parsed value of this type.
         """
         if _is_buffer_type(obj):
-            return cls.reads(obj, endian=endian)
+            return cls.reads(obj, endian=endian, budget=budget)
 
         if not hasattr(obj, "read"):
             raise TypeError("Invalid object type")
 
         endian = normalize_endianness(endian) if endian is not None else cls.__cs__.endian
-        return cls._read(obj, endian=endian)
+        return cls._read(obj, context=_budget_context(budget), endian=endian)
 
     def write(cls, stream: BinaryIO, value: Any, *, endian: AllowedEndianness | None = None) -> int:
         """Write a value to a writable file-like object.
@@ -512,17 +536,17 @@ class BaseArray(BaseType):
 class ArrayMetaType(MetaType):
     """Metaclass for array types."""
 
-    def __call__(cls, *args, **kwargs) -> Array:
+    def __call__(cls, *args, budget: "ReadBudget | int | None" = None, **kwargs) -> Array:
         if len(args) == 1 and not kwargs:
             # Handle a few fast path cases
             obj = args[0]
             if hasattr(obj, "read") and not isinstance(obj, cls):
                 # E.g. uint8[4](fh)
-                return cls._read(obj, endian=cls.__cs__.endian)
+                return cls._read(obj, context=_budget_context(budget), endian=cls.__cs__.endian)
 
             if type(obj) in _BUFFER_TYPES:
                 # E.g. uint8[4](b"\x01\x02\x03\x04")
-                return cls._read(BytesIO(obj), endian=cls.__cs__.endian)
+                return cls._read(BytesIO(obj), context=_budget_context(budget), endian=cls.__cs__.endian)
 
             if not isinstance(obj, (list, tuple)):
                 # E.g. uint8[4](x for x in range(4))

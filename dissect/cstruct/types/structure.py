@@ -16,7 +16,8 @@ from types import FunctionType
 from typing import TYPE_CHECKING, Any, BinaryIO
 
 from dissect.cstruct.bitbuffer import BitBuffer
-from dissect.cstruct.exception import DefinitionError
+from dissect.cstruct.budget import BUDGET_CONTEXT_KEY, BudgetExceeded, ReadBudget, budget_of, coerce_budget
+from dissect.cstruct.exception import DefinitionError, ReadError
 from dissect.cstruct.expression import Expression
 from dissect.cstruct.lexer import IDENTIFIER_TYPES
 from dissect.cstruct.types.base import (
@@ -85,17 +86,17 @@ class StructureMetaType(MetaType):
 
         return super().__new__(metacls, name, bases, classdict, **kwargs)
 
-    def __call__(cls, /, *args, **kwargs) -> Self:  # type: ignore
+    def __call__(cls, /, *args, budget: ReadBudget | int | None = None, **kwargs) -> Self:  # type: ignore
         if len(args) == 1 and not kwargs:
             # Fast paths for the most common cases
             obj = args[0]
             if type(obj) in _BUFFER_TYPES:
-                return cls._read(io.BytesIO(obj), endian=cls.__cs__.endian)
+                return cls._read(io.BytesIO(obj), context=_budget_context(budget), endian=cls.__cs__.endian)
 
             if hasattr(obj, "read") and not isinstance(obj, cls):
-                return cls._read(obj, endian=cls.__cs__.endian)
+                return cls._read(obj, context=_budget_context(budget), endian=cls.__cs__.endian)
 
-        if not args and not kwargs:
+        if not args and not kwargs and budget is None:
             obj = type.__call__(cls)
             object.__setattr__(obj, "__dynamic_sizes__", {})
             return obj
@@ -260,13 +261,38 @@ class StructureMetaType(MetaType):
         # The structure size is whatever the currently calculated offset is
         return offset, alignment
 
-    def _read(cls, stream: BinaryIO, *, context: dict[str, Any] | None = None, endian: Endianness) -> Self:  # type: ignore
-        bit_buffer = None
-        struct_start = stream.tell()
+    def _read_fields(
+        cls,
+        stream: BinaryIO,
+        *,
+        context: dict[str, Any] | None,
+        endian: Endianness,
+        result: dict[str, Any],
+        sizes: dict[str, int],
+        start_index: int = 0,
+        struct_start: int | None = None,
+    ) -> tuple[Field, int] | None:
+        """Read the fields of this structure into ``result``, starting at ``start_index``.
 
-        result = {}
-        sizes = {}
-        for field in cls.__fields__:
+        Returns ``None`` when all fields were read, or the ``(field, stream offset)`` of the first field that
+        didn't fit in the read budget. The budget travels through ``context`` and is also passed on to nested
+        reads. ``struct_start`` is the stream offset of the structure itself, which differs from the current
+        position when resuming a partial read.
+        """
+        budget = budget_of(context)
+        bit_buffer = None
+        if struct_start is None:
+            struct_start = stream.tell()
+
+        if budget is not None:
+            # Nested reads receive the local result dict as their context, so carry the budget in it
+            result[BUDGET_CONTEXT_KEY] = budget
+            nested_context = result
+        else:
+            # Keep the original behavior: nested reads see the fields read so far
+            nested_context = result
+
+        for index, field in enumerate(cls.__fields__[start_index:], start=start_index):
             offset = stream.tell()
 
             if field.offset is not None and offset != struct_start + field.offset:
@@ -280,6 +306,13 @@ class StructureMetaType(MetaType):
                 stream.seek(offset)
 
             if field.bits:
+                if start_index > 0 and bit_buffer is None:
+                    # Resuming starts at a bit field whose storage unit was partially read already
+                    raise ReadError("Cannot resume a structure in the middle of a bit field group")
+
+                if budget is not None and not budget.charge():
+                    return field, offset
+
                 if bit_buffer is None:
                     bit_buffer = BitBuffer(stream, endian=endian)
 
@@ -294,25 +327,115 @@ class StructureMetaType(MetaType):
             if bit_buffer is not None:
                 bit_buffer.reset()
 
-            value = field.type._read(stream, context=result, endian=endian)
+            if budget is not None and not budget.charge():
+                return field, offset
+
+            try:
+                value = field.type._read(stream, context=nested_context, endian=endian)
+            except BudgetExceeded as e:
+                # A nested structure ran out of budget: keep its partial value and stop at this field
+                result[field._name] = e.partial
+                return field, offset
 
             result[field._name] = value
             if field.type.__dynamic__:
                 sizes[field._name] = stream.tell() - offset
 
+        if bit_buffer is not None:
+            bit_buffer.reset()
+
         if cls.__align__:
             # Align the stream
             stream.seek(-stream.tell() & (cls.__alignment__ - 1), io.SEEK_CUR)
 
-        if (construct := cls.__construct__) is not None:
-            # This bypasses the __init__ method
-            obj = construct(cls, *result.values())
-        else:
-            # Using type.__call__ directly calls the __init__ method of the class
-            # This is faster than calling cls() and bypasses the metaclass __call__ method
-            obj = type.__call__(cls, **result)
-        obj.__dynamic_sizes__ = sizes
-        return obj
+        return None
+
+    def _read(cls, stream: BinaryIO, *, context: dict[str, Any] | None = None, endian: Endianness) -> Self:  # type: ignore
+        result: dict[str, Any] = {}
+        sizes: dict[str, int] = {}
+
+        stopped = cls._read_fields(stream, context=context, endian=endian, result=result, sizes=sizes)
+        if stopped is not None:
+            field, offset = stopped
+            raise BudgetExceeded(
+                budget_of(context), field._name, offset, _partial_structure(cls, dict(result), sizes, field)
+            )
+
+        return _structure_from_values(cls, result, sizes)
+
+    def resume_read(
+        cls,
+        partial: Structure,
+        stream: BinaryIO,
+        *,
+        budget: ReadBudget | int | None = None,
+        endian: Endianness | None = None,
+    ) -> Self:
+        """Resume a read that stopped on a :class:`~dissect.cstruct.budget.BudgetExceeded` error.
+
+        The stream must be positioned at the field that wasn't read, which is the position the error left it
+        at. The fields already present on ``partial`` are kept and not read again.
+
+        Args:
+            partial: The partial structure carried by the ``BudgetExceeded`` error.
+            stream: The stream the structure was read from, still positioned at the stopped field.
+            budget: A new budget for the remaining fields. ``None`` reads all remaining fields.
+            endian: The endianness to use. Defaults to the cstruct instance's endianness.
+
+        Returns:
+            The completed structure. Raises :class:`BudgetExceeded` again if the new budget runs out first.
+        """
+        if partial.__class__ is not cls:
+            raise TypeError(f"Expected a partial {cls.__name__}, got {type(partial).__name__}")
+
+        stopped_field = getattr(partial, "__stopped_field__", None)
+        if stopped_field is None:
+            raise ValueError("The given structure is not a partial read")
+
+        try:
+            start_index = next(i for i, field in enumerate(cls.__fields__) if field._name == stopped_field)
+        except StopIteration:
+            raise ValueError(f"The stopped field {stopped_field!r} no longer exists on {cls.__name__}") from None
+
+        result = {name: value for name, value in partial.__dict__.items() if name in cls.__lookup__}
+        sizes = dict(getattr(partial, "__dynamic_sizes__", {}))
+        context = _budget_context(coerce_budget(budget))
+
+        stopped_field_obj = cls.__fields__[start_index]
+        # Field offsets are relative to the start of the structure, which the stream has moved past on resume
+        resume_field = stopped_field_obj
+        nested = result.get(stopped_field_obj._name)
+        if isinstance(nested, Structure) and getattr(nested, "__partial__", False):
+            # The stopped field is a nested structure that itself stopped earlier: resume it in place.
+            nested_type = stopped_field_obj.type
+            try:
+                result[stopped_field_obj._name] = nested_type.resume_read(
+                    nested, stream, budget=budget_of(context), endian=endian or cls.__cs__.endian
+                )
+            except BudgetExceeded as e:
+                # The nested structure still didn't fit: keep its partial and stop at this parent field
+                result[stopped_field_obj._name] = e.partial
+                raise BudgetExceeded(
+                    budget_of(context),
+                    stopped_field_obj._name,
+                    e.stream_offset,
+                    _partial_structure(cls, result, sizes, stopped_field_obj),
+                ) from e
+            start_index += 1
+            if start_index >= len(cls.__fields__):
+                return _structure_from_values(cls, result, sizes)
+            resume_field = cls.__fields__[start_index]
+
+        struct_start = stream.tell() - (resume_field.offset or 0)
+        stopped = cls._read_fields(
+            stream, context=context, endian=endian or cls.__cs__.endian, result=result, sizes=sizes,
+            start_index=start_index, struct_start=struct_start,
+        )
+        if stopped is not None:
+            field, offset = stopped
+            raise BudgetExceeded(budget_of(context), field._name, offset, _partial_structure(cls, result, sizes, field))
+
+        return _structure_from_values(cls, result, sizes)
 
     def _read_0(cls, stream: BinaryIO, *, context: dict[str, Any] | None = None, endian: Endianness) -> list[Self]:  # type: ignore
         result = []
@@ -605,8 +728,8 @@ class StructureValuesProxy(MutableMapping):
 class UnionMetaType(StructureMetaType):
     """Base metaclass for cstruct union type classes."""
 
-    def __call__(cls, /, *args, **kwargs) -> Self:  # type: ignore
-        obj: Union = super().__call__(*args, **kwargs)
+    def __call__(cls, /, *args, budget: ReadBudget | int | None = None, **kwargs) -> Self:  # type: ignore
+        obj: Union = super().__call__(*args, budget=budget, **kwargs)
 
         if not hasattr(obj, "_buf"):
             # If we don't have a _buf attribute, we haven't read from a stream and are initializing with values
@@ -662,6 +785,10 @@ class UnionMetaType(StructureMetaType):
         result = {}
         sizes = {}
 
+        budget = budget_of(context)
+        if budget is not None:
+            result[BUDGET_CONTEXT_KEY] = budget
+
         if cls.__size__ is None:
             offset = stream.tell()
             buf = stream
@@ -671,6 +798,11 @@ class UnionMetaType(StructureMetaType):
 
         for field in cls.__fields__:
             field_type = field.type
+
+            if budget is not None and not budget.charge():
+                raise BudgetExceeded(
+                    budget, field._name, stream.tell(), _partial_structure(cls, dict(result), sizes, field)
+                )
 
             start = 0
             if field.offset is not None:
@@ -695,26 +827,25 @@ class UnionMetaType(StructureMetaType):
         elif _uses_generated_init(cls):
             # Fast path for static unions
             buf = stream.read(cls.__size__)
-            result, sizes = cls._read_fields(io.BytesIO(buf), endian=endian)
+            result, sizes = cls._read_fields(io.BytesIO(buf), context=context, endian=endian)
 
             obj: Union = object.__new__(cls)
-            obj.__dict__.update(result)
+            obj.__dict__.update(_clean_values(result))
             object.__setattr__(obj, "__dynamic_sizes__", sizes)
             object.__setattr__(obj, "_buf", buf)
             object.__setattr__(obj, "_endian", endian)
             obj._proxify()
             return obj
         else:
-            result = {}
-            sizes = {}
             buf = stream.read(cls.__size__)
+            result, sizes = cls._read_fields(io.BytesIO(buf), context=context, endian=endian)
 
         # Create the object and set the values
         # Using type.__call__ directly calls the __init__ method of the class
         # This is faster than calling cls() and bypasses the metaclass __call__ method
         # It also makes it easier to differentiate between user-initialization of the class
         # and initialization from a stream read
-        obj: Union = type.__call__(cls, **result)
+        obj: Union = type.__call__(cls, **_clean_values(result))
         object.__setattr__(obj, "__dynamic_sizes__", sizes)
         object.__setattr__(obj, "_buf", buf)
         object.__setattr__(obj, "_endian", endian)
@@ -942,6 +1073,51 @@ def _uses_generated_init(type_: type[Structure]) -> bool:
     doesn't count.
     """
     return "__fields__" in type_.__dict__ and type_.__new__ is object.__new__
+
+
+def _budget_context(budget: ReadBudget | int | None) -> dict[str, Any] | None:
+    """Build the read context for a budget argument, or ``None`` for an unlimited (default) read."""
+    budget = coerce_budget(budget)
+    return {BUDGET_CONTEXT_KEY: budget} if budget is not None else None
+
+
+def _clean_values(result: dict[str, Any]) -> dict[str, Any]:
+    """Return the field values of a read, without internal context entries such as the read budget."""
+    return {name: value for name, value in result.items() if name != BUDGET_CONTEXT_KEY}
+
+
+def _structure_from_values(cls: type[Structure], result: dict[str, Any], sizes: dict[str, int]) -> Structure:
+    """Construct a structure from the field values read so far."""
+    values = _clean_values(result)
+
+    if (construct := cls.__construct__) is not None:
+        # This bypasses the __init__ method
+        obj = construct(cls, *values.values())
+    else:
+        # Using type.__call__ directly calls the __init__ method of the class
+        # This is faster than calling cls() and bypasses the metaclass __call__ method
+        obj = type.__call__(cls, **values)
+    obj.__dynamic_sizes__ = sizes
+    return obj
+
+
+def _partial_structure(
+    cls: type[Structure], result: dict[str, Any], sizes: dict[str, int], stopped_field: Field
+) -> Structure:
+    """Build a structure for a read that stopped at ``stopped_field``.
+
+    Fields read so far keep their values (including partial nested structures); unread fields are set to their
+    type's default value. The object is marked as a partial read and remembers where it stopped, so it can be
+    resumed.
+    """
+    values = _clean_values(result)
+    obj = object.__new__(cls)
+    for field in cls.__fields__:
+        object.__setattr__(obj, field._name, values.get(field._name, field.type.__default__()))
+    object.__setattr__(obj, "__dynamic_sizes__", sizes)
+    object.__setattr__(obj, "__partial__", True)
+    object.__setattr__(obj, "__stopped_field__", stopped_field._name)
+    return obj
 
 
 def _codegen(func: FunctionType) -> FunctionType:

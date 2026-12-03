@@ -718,6 +718,9 @@ def test_compiled_union_source(cs: cstruct) -> None:
     expected = """
     def _read(cls, stream, *, context=None, endian):
         if cls is not _cls0 or _type1.__init__ is not _init0: return _union_read(cls, stream, context=context, endian=endian)
+        _budget = context.get(_budget_key) if context else None
+        if _budget is not None and not _budget.charge(2):
+            raise _budget_exceeded(_budget, cls, 'a', stream, {}, {})
         buf = stream.read(4)
         if len(buf) != 4: raise _EOFError(f"Read {len(buf)} bytes, but expected 4")
         obj = _object_new(cls)
@@ -809,9 +812,10 @@ def test_compiled_union_member_offset() -> None:
         cs.load(cdef_outer)
 
     assert not compiled.test.__compiled__
-    # The union isn't inlined in the outer structure, but read by its type
-    read = "_value0 = values['t'] = _type0._read(stream, context=values, endian=endian)"
-    assert read in source_lines(compiled.outer)
+    # The union isn't inlined in the outer structure, but read by its type. A budget-aware read wraps the call
+    # in a branch so a nested budget error can be surfaced as the parent field.
+    read = "_type0._read(stream, context=values, endian=endian)"
+    assert any(read in line and "_nested0 =" in line for line in source_lines(compiled.outer))
 
     for name in ("test", "outer"):
         messages = []

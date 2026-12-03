@@ -37,6 +37,7 @@ if TYPE_CHECKING:
     from collections.abc import Generator, Iterable
     from typing import TypeAlias
 
+    from dissect.cstruct.budget import ReadBudget
     from dissect.cstruct.types import Array
 
 
@@ -477,17 +478,18 @@ class cstruct:
 
         return "\n\n".join(blocks)
 
-    def read(self, name: str, stream: BinaryIO) -> Any:
+    def read(self, name: str, stream: BinaryIO, *, budget: "ReadBudget | int | None" = None) -> Any:
         """Parse data using a given type.
 
         Args:
             name: Type name to read.
             stream: File-like object or byte string to parse.
+            budget: An optional work budget for structure reads, see :class:`~dissect.cstruct.budget.ReadBudget`.
 
         Returns:
             The parsed data.
         """
-        return self.resolve(name).read(stream)
+        return self.resolve(name).read(stream, budget=budget)
 
     def resolve(self, name: type[BaseType] | str) -> type[BaseType]:
         """Resolve a type name to get the actual type object.

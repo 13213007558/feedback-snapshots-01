@@ -12,6 +12,8 @@ from operator import itemgetter
 from textwrap import indent
 from typing import TYPE_CHECKING, Any
 
+from dissect.cstruct.budget import BUDGET_CONTEXT_KEY
+from dissect.cstruct.budget import BudgetExceeded as _BudgetExceeded
 from dissect.cstruct.exception import (
     DefinitionError,
     EOFError,
@@ -238,6 +240,42 @@ def _or_default(value: Any, type_: type[BaseType]) -> Any:
     return type_.__default__() if value is None else value
 
 
+def _budget_exceeded(
+    budget: Any, cls: type[Structure], field_name: str, stream: BinaryIO, values: dict, sizes: dict
+) -> Any:
+    """Build the error for a compiled read that can't fit the next field in the remaining budget."""
+    from dissect.cstruct.budget import BudgetExceeded
+    from dissect.cstruct.types.structure import _partial_structure
+
+    field = next(field for field in cls.__fields__ if field._name == field_name)
+    # A packed block is charged before reading, so values may only hold the fields of earlier blocks.
+    # Fill in defaults for every other field so the partial always has a recognizable state.
+    for struct_field in cls.__fields__:
+        values.setdefault(struct_field._name, struct_field.type.__default__())
+    return BudgetExceeded(budget, field_name, stream.tell(), _partial_structure(cls, values, sizes, field))
+
+
+def _nested_budget_exceeded(
+    error: Any, cls: type[Structure], field_name: str, values: dict, sizes: dict
+) -> Any:
+    """Re-raise a nested structure's budget error as one for the field that contains it."""
+    from dissect.cstruct.budget import BudgetExceeded
+    from dissect.cstruct.types.structure import _partial_structure
+
+    field = next(field for field in cls.__fields__ if field._name == field_name)
+    partial = error.partial
+
+    if issubclass(field.type, BaseArray):
+        # The failed read was an element of an array: keep the partial element in a default array value
+        array_value = field.type.__default__()
+        if array_value:
+            array_value[0] = partial
+        partial = array_value
+
+    values[field_name] = partial
+    return BudgetExceeded(error.budget, field_name, error.stream_offset, _partial_structure(cls, values, sizes, field))
+
+
 # Globals that are available to all generated functions
 _GLOBALS = {
     "_type_call": type.__call__,
@@ -250,6 +288,10 @@ _GLOBALS = {
     "_byteorder": ENDIANNESS_TO_BYTEORDER_MAP,
     "_object_setattr": object.__setattr__,
     "_getattr": getattr,
+    "_budget_key": BUDGET_CONTEXT_KEY,
+    "_budget_exceeded": _budget_exceeded,
+    "_nested_budget_exceeded": _nested_budget_exceeded,
+    "_BudgetExceeded": _BudgetExceeded,
     "_UnionProxy": UnionProxy,
     "_union_read": UnionMetaType._read,
     "_struct_write": StructureMetaType._write,
@@ -365,15 +407,29 @@ class _ReadSourceGenerator(_SourceGenerator):
         self._has_context = False
         self._uses_start = False
         self._uses_sizes = False
+        self._uses_budget = False
 
     def _context(self, lines: list[str]) -> str:
         """Return the name of the context dictionary, creating it from the fields read so far if needed."""
         if not self._has_context:
             self._has_context = True
             items = ", ".join(f"{name!r}: {var}" for name, var in self._assigned)
-            lines.append(f"values = {{{items}}}")
+            if self._uses_budget:
+                content = f"{items}, " if items else ""
+                lines.append(f"values = {{{content}_budget_key: _budget}}")
+            else:
+                lines.append(f"values = {{{items}}}")
 
         return "values"
+
+    def _charge(self, amount: int, field: Field) -> list[str]:
+        """Return the code that charges ``amount`` units before reading ``field``, raising if the budget is empty."""
+        self._uses_budget = True
+        sizes = "sizes" if (self._uses_sizes or self._uses_budget) else "{}"
+        return [
+            f"if _budget is not None and not _budget.charge({amount}):",
+            f"    raise _budget_exceeded(_budget, cls, {field._name!r}, stream, values, {sizes})",
+        ]
 
     def _assign(self, field: Field, value: str) -> str:
         """Assign a value to a new local variable for the given field, and the context dictionary if it exists."""
@@ -398,15 +454,20 @@ class _ReadSourceGenerator(_SourceGenerator):
         read_code = "\n".join(self._generate_fields_source())
 
         preamble = []
+        if self._uses_budget:
+            preamble.append("_budget = context.get(_budget_key) if context else None")
+            # The values dict also carries the budget into nested reads, and backs partial reads on exhaustion
+            preamble.append("values = {_budget_key: _budget}")
+            self._has_context = True
         if checks := self._modified_checks():
             # Fall back to the non-inlined version if any of the inlined types was modified after compilation
             preamble.append(f"if {' or '.join(checks)}: return {self._fallback()}(cls, stream, context, endian)")
-        if self._uses_sizes:
+        if self._uses_sizes or self._uses_budget:
             preamble.append("sizes = {}")
         if self._uses_start:
             preamble.append("start = stream.tell()")
 
-        sizes = "sizes" if self._uses_sizes else "{}"
+        sizes = "sizes" if (self._uses_sizes or self._uses_budget) else "{}"
         kwargs = ", ".join(f"{name!r}: {var}" for name, var in self._assigned)
         outro = []
 
@@ -455,8 +516,12 @@ class _ReadSourceGenerator(_SourceGenerator):
         # Fall back to the generic method if any of the inlined types was modified after compilation
         checks = [f"cls is not {self._add_symbol(self.cls, 'cls')}", *self._modified_checks()]
 
+        # A static union is read as one block, so it's charged atomically for all of its fields
         preamble = [
             f"if {' or '.join(checks)}: return _union_read(cls, stream, context=context, endian=endian)",
+            "_budget = context.get(_budget_key) if context else None",
+            f"if _budget is not None and not _budget.charge({len(self.fields)}):",
+            f"    raise _budget_exceeded(_budget, cls, {self.fields[0]._name!r}, stream, {{}}, {{}})",
             f"buf = stream.read({size})",
             _check_eof(size),
         ]
@@ -515,6 +580,7 @@ class _ReadSourceGenerator(_SourceGenerator):
             ):
                 yield from flush()
                 yield from align_to_field(field)
+                yield from self._charge(1, field)
                 yield from self._generate_field_source(field)
 
             # Bit fields
@@ -525,6 +591,7 @@ class _ReadSourceGenerator(_SourceGenerator):
 
                 yield from flush()
                 yield from align_to_field(field)
+                yield from self._charge(1, field)
                 yield from self._generate_bits_source(field)
 
             # Everything else - basic and composite types (and arrays of them), and inlined structures
@@ -559,10 +626,23 @@ class _ReadSourceGenerator(_SourceGenerator):
         if field.type.__dynamic__:
             self._uses_sizes = True
             lines.append("_offset = stream.tell()")
-            lines.append(self._assign(field, read))
+
+        if self._uses_budget and issubclass(field.type, (Structure, BaseArray)):
+            # A nested structure or array may stop on its own budget; surface it as this parent field.
+            # The branch only runs when a budget is active, so unlimited reads keep their original code path.
+            nested_var = self._var("nested")
+            lines.append("if _budget is not None:")
+            lines.append("    try:")
+            lines.append(f"        {nested_var} = {read}")
+            lines.append("    except _BudgetExceeded as _e:")
+            lines.append(f"        raise _nested_budget_exceeded(_e, cls, {field._name!r}, values, sizes) from _e")
+            lines.append("else:")
+            lines.append(f"    {nested_var} = {read}")
+            read = nested_var
+
+        lines.append(self._assign(field, read))
+        if field.type.__dynamic__:
             lines.append(f"sizes[{field._name!r}] = stream.tell() - _offset")
-        else:
-            lines.append(self._assign(field, read))
 
         yield _block(lines)
 
@@ -636,7 +716,12 @@ class _ReadSourceGenerator(_SourceGenerator):
         reads = []
         size = self._pack_fields(fields, 0, unpack, reads, self._assign_local)
 
-        lines = [f"buf = stream.read({size})", _check_eof(size)]
+        # A packed block is read in one go, so it's charged atomically for all of its leaf fields
+        leaf_fields = _generate_struct_info(fields, inline=_inline_kind if self.inline else None)
+        leaf_count = sum(1 for _ in leaf_fields)
+        charge_lines = self._charge(leaf_count, fields[0]) if leaf_count else []
+
+        lines = [*charge_lines, f"buf = stream.read({size})", _check_eof(size)]
         if unpack.has_values():
             lines.append(f"data = {self._add_symbol(unpack.functions('unpack'), 'unpack')}[endian](buf)")
 

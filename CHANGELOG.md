@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `ReadBudget` and a `budget` argument on the read entry points (`type(data, budget=...)`, `Type.read`/`Type.reads` and `cstruct.read`). A budget limits the number of structure field reads of a single parse and is shared with nested structures. When the next field doesn't fit, a `BudgetExceeded` is raised carrying a partial structure that keeps the fields read so far and marks the unread ones, with the stream left at the stopped field. `StructureMetaType.resume_read` continues a partial read with a fresh budget, so the same parser can finish the record in steps. Reads without a budget keep their original behavior.
 - Declarative syntax for structures and unions in `dissect.cstruct.declarative`, using classes with type annotations.
 - `asdict()` returns the field values of a structure or union as a dict, with nested structures as dicts and arrays as lists. `asjson()` returns them as a JSON string, with bytes as base64 and enum members as numbers. `JSONEncoder` encodes structures as part of other data with `json.dumps()`.
 - `sizeof` and `offsetof` in expressions accept a type name like the type of a field, e.g. `sizeof(struct header *[4])`. An argument that isn't a type name raises an `ExpressionParserError` when the expression is created.

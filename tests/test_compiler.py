@@ -124,6 +124,8 @@ def test_generate_packed_read(cs: cstruct) -> None:
     code = next(read_generator(cs, fields)._generate_packed_source(fields))
 
     expected = """
+    if _budget is not None and not _budget.charge(4):
+        raise _budget_exceeded(_budget, cls, 'a', stream, values, sizes)
     buf = stream.read(15)
     if len(buf) != 15: raise _EOFError(f"Read {len(buf)} bytes, but expected 15")
     data = _unpack0[endian](buf)
@@ -146,6 +148,8 @@ def test_generate_packed_read_array(cs: cstruct) -> None:
     code = next(read_generator(cs, fields)._generate_packed_source(fields))
 
     expected = """
+    if _budget is not None and not _budget.charge(4):
+        raise _budget_exceeded(_budget, cls, 'a', stream, values, sizes)
     buf = stream.read(64)
     if len(buf) != 64: raise _EOFError(f"Read {len(buf)} bytes, but expected 64")
     data = _unpack0[endian](buf)
@@ -170,6 +174,8 @@ def test_generate_packed_read_byte_types(cs: cstruct) -> None:
     code = next(read_generator(cs, fields)._generate_packed_source(fields))
 
     expected = """
+    if _budget is not None and not _budget.charge(6):
+        raise _budget_exceeded(_budget, cls, 'a', stream, values, sizes)
     buf = stream.read(18)
     if len(buf) != 18: raise _EOFError(f"Read {len(buf)} bytes, but expected 18")
     _value0 = _bytes_new(_type0, buf[0:1])
@@ -200,6 +206,8 @@ def test_generate_packed_read_composite_types(cs: cstruct, TestEnum: type[Enum])
     code = next(read_generator(cs, fields)._generate_packed_source(fields))
 
     expected = """
+    if _budget is not None and not _budget.charge(3):
+        raise _budget_exceeded(_budget, cls, 'a', stream, values, sizes)
     buf = stream.read(11)
     if len(buf) != 11: raise _EOFError(f"Read {len(buf)} bytes, but expected 11")
     data = _unpack0[endian](buf)
@@ -222,6 +230,8 @@ def test_generate_packed_read_offsets(cs: cstruct) -> None:
     code = next(read_generator(cs, fields)._generate_packed_source(fields))
 
     expected = """
+    if _budget is not None and not _budget.charge(3):
+        raise _budget_exceeded(_budget, cls, 'a', stream, values, sizes)
     buf = stream.read(9)
     if len(buf) != 9: raise _EOFError(f"Read {len(buf)} bytes, but expected 9")
     data = _unpack0[endian](buf)
@@ -316,11 +326,15 @@ def test_generate_fields_dynamic_after_bitfield(cs: cstruct, TestEnum: Enum, oth
 
     shift = _type.__size__ * 8 - 4
     expected = f"""
+    if _budget is not None and not _budget.charge(1):
+        raise _budget_exceeded(_budget, cls, 'size', stream, values, sizes)
     buf = stream.read(2)
     if len(buf) != 2: raise _EOFError(f"Read {{len(buf)}} bytes, but expected 2")
     data = _unpack0[endian](buf)
     _value0 = _type_call(_type0, data[0])
 
+    if _budget is not None and not _budget.charge(1):
+        raise _budget_exceeded(_budget, cls, 'a', stream, values, sizes)
 
     _bit_buffer = _type1._read(stream, endian=endian)
     if endian == "<": _bit_value = _bit_buffer & 15; _bit_buffer >>= 4
@@ -328,6 +342,8 @@ def test_generate_fields_dynamic_after_bitfield(cs: cstruct, TestEnum: Enum, oth
     if (_member := _type2._value2member_map_.get(_bit_value)) is None: _member = _type_call(_type2, _bit_value)
     _value1 = _member
 
+    if _budget is not None and not _budget.charge(1):
+        raise _budget_exceeded(_budget, cls, 'b', stream, values, sizes)
 
     _bit_buffer = _type3._read(stream, endian=endian)
     if endian == "<": _bit_value = _bit_buffer & 15; _bit_buffer >>= 4
@@ -335,13 +351,22 @@ def test_generate_fields_dynamic_after_bitfield(cs: cstruct, TestEnum: Enum, oth
     _value2 = _type_call(_type3, _bit_value)
 
     stream.seek(start + 3)
+    if _budget is not None and not _budget.charge(1):
+        raise _budget_exceeded(_budget, cls, 'c', stream, values, sizes)
 
-    values = {{'size': _value0, 'a': _value1, 'b': _value2}}
+    values = {{'size': _value0, 'a': _value1, 'b': _value2, _budget_key: _budget}}
     try: _count = max(0, int(_value0))
     except _Error: raise
     except (ArithmeticError, ValueError) as e: raise _ReadError("Invalid array size 'size': " + str(e)) from e
     _offset = stream.tell()
-    _value3 = values['c'] = _bytes_new(_type4, _type5._read_array(stream, _count, context=values, endian=endian))
+    if _budget is not None:
+        try:
+            _nested0 = _bytes_new(_type4, _type5._read_array(stream, _count, context=values, endian=endian))
+        except _BudgetExceeded as _e:
+            raise _nested_budget_exceeded(_e, cls, 'c', values, sizes) from _e
+    else:
+        _nested0 = _bytes_new(_type4, _type5._read_array(stream, _count, context=values, endian=endian))
+    _value3 = values['c'] = _nested0
     sizes['c'] = stream.tell() - _offset
     """
 
@@ -363,17 +388,23 @@ def test_generate_fields_dynamic_before_bitfield(cs: cstruct, TestEnum: Enum, ot
 
     shift = _type.__size__ * 8 - 4
     expected = f"""
+    if _budget is not None and not _budget.charge(1):
+        raise _budget_exceeded(_budget, cls, 'size', stream, values, sizes)
     buf = stream.read(2)
     if len(buf) != 2: raise _EOFError(f"Read {{len(buf)}} bytes, but expected 2")
     data = _unpack0[endian](buf)
     _value0 = _type_call(_type0, data[0])
 
+    if _budget is not None and not _budget.charge(1):
+        raise _budget_exceeded(_budget, cls, 'a', stream, values, sizes)
 
     _bit_buffer = _type1._read(stream, endian=endian)
     if endian == "<": _bit_value = _bit_buffer & 15; _bit_buffer >>= 4
     else: _bit_value = (_bit_buffer >> {shift}) & 15
     _value1 = _type_call(_type1, _bit_value)
 
+    if _budget is not None and not _budget.charge(1):
+        raise _budget_exceeded(_budget, cls, 'b', stream, values, sizes)
 
     _bit_buffer = _type2._read(stream, endian=endian)
     if endian == "<": _bit_value = _bit_buffer & 15; _bit_buffer >>= 4
@@ -382,13 +413,22 @@ def test_generate_fields_dynamic_before_bitfield(cs: cstruct, TestEnum: Enum, ot
     _value2 = _member
 
     stream.seek(start + 3)
+    if _budget is not None and not _budget.charge(1):
+        raise _budget_exceeded(_budget, cls, 'c', stream, values, sizes)
 
-    values = {{'size': _value0, 'a': _value1, 'b': _value2}}
+    values = {{'size': _value0, 'a': _value1, 'b': _value2, _budget_key: _budget}}
     try: _count = max(0, int(_value0))
     except _Error: raise
     except (ArithmeticError, ValueError) as e: raise _ReadError("Invalid array size 'size': " + str(e)) from e
     _offset = stream.tell()
-    _value3 = values['c'] = _bytes_new(_type4, _type5._read_array(stream, _count, context=values, endian=endian))
+    if _budget is not None:
+        try:
+            _nested0 = _bytes_new(_type4, _type5._read_array(stream, _count, context=values, endian=endian))
+        except _BudgetExceeded as _e:
+            raise _nested_budget_exceeded(_e, cls, 'c', values, sizes) from _e
+    else:
+        _nested0 = _bytes_new(_type4, _type5._read_array(stream, _count, context=values, endian=endian))
+    _value3 = values['c'] = _nested0
     sizes['c'] = stream.tell() - _offset
     """
 
@@ -423,19 +463,21 @@ def test_compiled_dynamic_array_sizes() -> None:
     # Integer fields read before are used directly, everything else is resolved like the interpreted version
     # The array with the size EOF is read by its type
     lines = source_lines(compiled.test)
-    assert [line for line in lines if line.startswith("try: _count = ") or "._read" in line] == [
+    # Budget-aware reads wrap each call in an if/else branch, so de-duplicate the read lines
+    read_lines = [line for line in lines if line.startswith("try: _count = ") or "._read" in line]
+    read_lines = list(dict.fromkeys(read_lines))
+    assert read_lines == [
         "try: _count = max(0, int(_value0))",
-        "_value3 = values['a'] = _bytes_new(_type3, _type4._read_array(stream, _count, context=values, endian=endian))",
+        "_nested0 = _bytes_new(_type3, _type4._read_array(stream, _count, context=values, endian=endian))",
         "try: _count = max(0, (int(_value0) - _identifier(cs, values, 'HDR')))",
-        "_value4 = values['b'] = _str_new(_type5, _type6._read_array(stream, _count, context=values, endian=endian))",
+        "_nested1 = _str_new(_type5, _type6._read_array(stream, _count, context=values, endian=endian))",
         "try: _count = max(0, (int(_value1) * 2))",
-        "_value5 = values['c'] = _type_call(_type7, _type8._read_array(stream, _count, context=values, endian=endian))",
+        "_nested2 = _type_call(_type7, _type8._read_array(stream, _count, context=values, endian=endian))",
         "try: _count = max(0, _identifier(cs, values, 'hdr.size'))",
-        "_value6 = values['d'] = _type_call(_type9, _type0._read_array(stream, _count, context=values, endian=endian))",
+        "_nested3 = _type_call(_type9, _type0._read_array(stream, _count, context=values, endian=endian))",
         "try: _count = max(0, (int(_value0) + _sizeof(cs.resolve('inner'))))",
-        "_value7 = values['e'] = _type_call(_type10, _type2._read_array("
-        "stream, _count, context=values, endian=endian))",
-        "_value8 = values['f'] = _type11._read(stream, context=values, endian=endian)",
+        "_nested4 = _type_call(_type10, _type2._read_array(stream, _count, context=values, endian=endian))",
+        "_nested5 = _type11._read(stream, context=values, endian=endian)",
     ]
 
     buf = bytes([4, 1, 2]) + bytes(range(65, 120))
@@ -519,11 +561,13 @@ def test_inline_nested(inline_cs: tuple[cstruct, cstruct]) -> None:
     # The static part of the header is read at once, including the nested structures and unions
     # Only the fields from the dynamic array onwards are read by their types
     lines = source_lines(inlined.header)
-    assert [line for line in lines if "stream.read(" in line or "._read" in line] == [
+    # Budget-aware reads wrap the dynamic nested calls in an if/else branch, so de-duplicate the read lines
+    read_lines = [line for line in lines if "stream.read(" in line or "._read" in line]
+    read_lines = list(dict.fromkeys(read_lines))
+    assert read_lines == [
         "buf = stream.read(32)",
-        "_value5 = values['data'] = _type_call(_type14, _type0._read_array("
-        "stream, _count, context=values, endian=endian))",
-        "_value6 = values['after'] = _type2._read(stream, context=values, endian=endian)",
+        "_nested3 = _type_call(_type14, _type0._read_array(stream, _count, context=values, endian=endian))",
+        "_nested4 = _type2._read(stream, context=values, endian=endian)",
     ]
     # The structures in the unions (resident, nonresident and the anonymous one) are proxied
     assert sum("_UnionProxy(" in line for line in lines) == 3
@@ -674,7 +718,12 @@ def test_lazy_compile(cs: cstruct) -> None:
 
     expected = """
     def _read(cls, stream, *, context=None, endian):
+        _budget = context.get(_budget_key) if context else None
+        values = {_budget_key: _budget}
+        sizes = {}
 
+        if _budget is not None and not _budget.charge(1):
+            raise _budget_exceeded(_budget, cls, 'a', stream, values, sizes)
         buf = stream.read(4)
         if len(buf) != 4: raise _EOFError(f"Read {len(buf)} bytes, but expected 4")
         data = _unpack0[endian](buf)
@@ -683,14 +732,14 @@ def test_lazy_compile(cs: cstruct) -> None:
         if cls is _cls0:
             obj = _object_new(cls)
             obj.a = _value0
-            obj.__dynamic_sizes__ = {}
+            obj.__dynamic_sizes__ = sizes
             return obj
         if cls.__construct__ is _construct0:
             obj = _construct0(cls, _value0)
-            obj.__dynamic_sizes__ = {}
+            obj.__dynamic_sizes__ = sizes
             return obj
         obj = _type_call(cls, **{'a': _value0})
-        obj.__dynamic_sizes__ = {}
+        obj.__dynamic_sizes__ = sizes
         return obj
     """
     assert cs.test._read.__source__ == dedent(expected).strip()
