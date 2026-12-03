@@ -1,0 +1,35 @@
+[
+  {
+    "addr_bytes_hex": "fe800000000000000000000000000001",
+    "evidence_sha256": "d4b35f8806c6004335d59bcef411f75cf0f10f079aaa3f28f1af85504e1512e5",
+    "link_local": true,
+    "prefix_len": 64,
+    "record_id": "EV-2026-0001",
+    "schema": "ipv6-evidence/1",
+    "source_format": "legacy-text-v2",
+    "source_raw": "fe80::1%eth0/64",
+    "zone_id": "eth0"
+  },
+  {
+    "addr_bytes_hex": "fe800000000000000000000000000001",
+    "evidence_sha256": "9fd0d1a4107398b3bd8ddc227ae71f6cdb3e9466775efd7e1c437aa2c6509bec",
+    "link_local": true,
+    "prefix_len": 64,
+    "record_id": "EV-2026-0002",
+    "schema": "ipv6-evidence/1",
+    "source_format": "legacy-text-v2",
+    "source_raw": "fe80::1%en1/64",
+    "zone_id": "en1"
+  },
+  {
+    "addr_bytes_hex": "fe800000000000000000000000000001",
+    "evidence_sha256": "d44ecd831d98f47641153d0fb113a021cd6bbcec196ea58732e7904c1d928609",
+    "link_local": true,
+    "prefix_len": null,
+    "record_id": "EV-2026-0003",
+    "schema": "ipv6-evidence/1",
+    "source_format": "legacy-bytes-v1",
+    "source_raw": "fe800000000000000000000000000001",
+    "zone_id": null
+  }
+]

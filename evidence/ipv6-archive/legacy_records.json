@@ -1,0 +1,23 @@
+{
+  "description": "三条虚构档案（仅用于重放演示，非真实采集数据）",
+  "records": [
+    {
+      "record_id": "EV-2026-0001",
+      "source_format": "legacy-text-v2",
+      "source_raw": "fe80::1%eth0/64",
+      "capture_note": "采集日志注明: 接口 eth0, 链路本地范围"
+    },
+    {
+      "record_id": "EV-2026-0002",
+      "source_format": "legacy-text-v2",
+      "source_raw": "fe80::1%en1/64",
+      "capture_note": "采集日志注明: 接口 en1, 链路本地范围"
+    },
+    {
+      "record_id": "EV-2026-0003",
+      "source_format": "legacy-bytes-v1",
+      "source_raw": "fe800000000000000000000000000001",
+      "capture_note": "仅存 IPAddr 网络字节, 无区域无前缀"
+    }
+  ]
+}
