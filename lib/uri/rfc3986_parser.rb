@@ -131,8 +131,13 @@ module URI
       end
     end
 
-    def parse(uri) # :nodoc:
-      URI.for(*self.split(uri), self)
+    def parse(uri, scope: nil) # :nodoc:
+      if scope
+        scheme, *components = split(uri)
+        scope.build_from_components(scheme, components, self)
+      else
+        URI.for(*self.split(uri), self)
+      end
     end
 
     def join(*uris) # :nodoc:
@@ -191,11 +196,11 @@ module URI
       }
     end
 
-    def convert_to_uri(uri)
+    def convert_to_uri(uri, scope = nil)
       if uri.is_a?(URI::Generic)
         uri
       elsif uri = String.try_convert(uri)
-        parse(uri)
+        scope ? parse(uri, scope: scope) : parse(uri)
       else
         raise ArgumentError,
           "bad argument (expected URI object or URI string)"

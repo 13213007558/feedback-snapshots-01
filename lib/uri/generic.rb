@@ -75,9 +75,9 @@ module URI
     # URI::Generic::build. But, if exception URI::InvalidComponentError is raised,
     # then it does URI::RFC2396_PARSER.escape all URI components and tries again.
     #
-    def self.build2(args)
+    def self.build2(args, scope = nil)
       begin
-        return self.build(args)
+        return self.build(args, scope)
       rescue InvalidComponentError
         if args.kind_of?(Array)
           return self.build(args.collect{|x|
@@ -86,7 +86,7 @@ module URI
             else
               x
             end
-          })
+          }, scope)
         elsif args.kind_of?(Hash)
           tmp = {}
           args.each do |key, value|
@@ -96,7 +96,7 @@ module URI
                 value
               end
           end
-          return self.build(tmp)
+          return self.build(tmp, scope)
         end
       end
     end
@@ -113,7 +113,7 @@ module URI
     # opaque, query, and fragment. You can provide arguments either by an Array or a Hash.
     # See ::new for hash keys to use or for order of array items.
     #
-    def self.build(args)
+    def self.build(args, scope = nil)
       if args.kind_of?(Array) &&
           args.size == ::URI::Generic::COMPONENT.size
         tmp = args.dup
@@ -133,6 +133,7 @@ module URI
 
       tmp << nil
       tmp << true
+      tmp << scope if scope
       return self.new(*tmp)
     end
 
@@ -172,7 +173,8 @@ module URI
                    query,
                    fragment,
                    parser = DEFAULT_PARSER,
-                   arg_check = false)
+                   arg_check = false,
+                   scope = nil)
       @scheme = nil
       @user = nil
       @password = nil
@@ -183,6 +185,7 @@ module URI
       @opaque = nil
       @fragment = nil
       @parser = parser == DEFAULT_PARSER ? nil : parser
+      @scope = scope
 
       if arg_check
         self.scheme = scheme
@@ -288,10 +291,27 @@ module URI
     #
     def parser
       if !defined?(@parser) || !@parser
-        DEFAULT_PARSER
+        @scope ? @scope.parser : DEFAULT_PARSER
       else
-        @parser || DEFAULT_PARSER
+        @parser || (@scope ? @scope.parser : DEFAULT_PARSER)
       end
+    end
+
+    # Returns the scheme registration scope this URI belongs to, or nil for
+    # URIs created through the global entry points.
+    #
+    # Operations that build another URI from this one (duplication, merging
+    # and relative derivation) use the scope, so they keep the construction
+    # rules this URI was created with.
+    def scheme_scope
+      @scope
+    end
+
+    # Sets the scheme registration scope for this URI.
+    #
+    # Related: URI.scheme_scope.
+    def scheme_scope=(scope)
+      @scope = scope
     end
 
     # Replaces self by other URI object.
@@ -1087,6 +1107,13 @@ module URI
     end
     private :merge_path
 
+    # Converts +oth+ to a URI, parsing strings with this URI's parser and
+    # scheme scope.
+    def convert_to_uri(oth)
+      parser.__send__(:convert_to_uri, oth, @scope)
+    end
+    private :convert_to_uri
+
     #
     # == Args
     #
@@ -1134,7 +1161,7 @@ module URI
     #   # => "http://my.example.com/main.rbx?page=1"
     #
     def merge(oth)
-      rel = parser.__send__(:convert_to_uri, oth)
+      rel = convert_to_uri(oth)
 
       if rel.absolute?
         #raise BadURIError, "both URI are absolute" if absolute?
@@ -1216,7 +1243,7 @@ module URI
 
     # :stopdoc:
     def route_from0(oth)
-      oth = parser.__send__(:convert_to_uri, oth)
+      oth = convert_to_uri(oth)
       if self.relative?
         raise BadURIError,
           "relative URI: #{self}"
@@ -1229,10 +1256,11 @@ module URI
       if self.scheme != oth.scheme
         return self, self.dup
       end
-      rel = URI::Generic.new(nil, # it is relative URI
-                             self.userinfo, self.host, self.port,
-                             nil, self.path, self.opaque,
-                             self.query, self.fragment, parser)
+      rel_class = @scope ? self.class : URI::Generic
+      rel = rel_class.new(nil, # it is relative URI
+                          self.userinfo, self.host, self.port,
+                          nil, self.path, self.opaque,
+                          self.query, self.fragment, parser, false, @scope)
 
       if rel.userinfo != oth.userinfo ||
           rel.host.to_s.downcase != oth.host.to_s.downcase ||
@@ -1324,7 +1352,7 @@ module URI
     #   #=> #<URI::Generic /main.rbx?page=1>
     #
     def route_to(oth)
-      parser.__send__(:convert_to_uri, oth).route_from(self)
+      convert_to_uri(oth).route_from(self)
     end
 
     #
@@ -1490,7 +1518,7 @@ module URI
     def coerce(oth)
       case oth
       when String
-        oth = parser.parse(oth)
+        oth = convert_to_uri(oth)
       else
         super
       end

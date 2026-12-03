@@ -53,9 +53,9 @@ module URI
     # Currently, if passed userinfo components this method generates
     # invalid WS URIs as per RFC 1738.
     #
-    def self.build(args)
+    def self.build(args, scope = nil)
       tmp = Util.make_components_hash(self, args)
-      super(tmp)
+      super(tmp, scope)
     end
 
     #

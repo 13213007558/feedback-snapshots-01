@@ -82,7 +82,7 @@ module URI
     #    m3 = URI::MailTo.build({:to => 'listman@example.com', :headers => [['subject', 'subscribe']]})
     #    m3.to_s  # => "mailto:listman@example.com?subject=subscribe"
     #
-    def self.build(args)
+    def self.build(args, scope = nil)
       tmp = Util.make_components_hash(self, args)
 
       case tmp[:to]
@@ -117,7 +117,7 @@ module URI
         end
       end
 
-      super(tmp)
+      super(tmp, scope)
     end
 
     #

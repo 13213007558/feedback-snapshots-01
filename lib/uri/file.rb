@@ -50,9 +50,9 @@ module URI
     #     uri3 = URI::File.build({:path => URI::RFC2396_PARSER.escape('/path/my file.txt')})
     #     uri3.to_s  # => "file:///path/my%20file.txt"
     #
-    def self.build(args)
+    def self.build(args, scope = nil)
       tmp = Util::make_components_hash(self, args)
-      super(tmp)
+      super(tmp, scope)
     end
 
     # Protected setter for the host component +v+.

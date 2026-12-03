@@ -93,7 +93,7 @@ module URI
     #       :path => 'ruby/src'})
     #     uri2.to_s  # => "ftp://ftp.example.com/ruby/src"
     #
-    def self.build(args)
+    def self.build(args, scope = nil)
 
       # Fix the incoming path to be generic URL syntax
       # FTP path  ->  URL path
@@ -115,7 +115,7 @@ module URI
         tmp[:path] << tmp[:typecode]
       end
 
-      return super(tmp)
+      return super(tmp, scope)
     end
 
     #
@@ -136,12 +136,13 @@ module URI
                    query,
                    fragment,
                    parser = nil,
-                   arg_check = false)
+                   arg_check = false,
+                   scope = nil)
       raise InvalidURIError unless path
       path = path.sub(/^\//,'')
       path.sub!(/^%2F/,'/')
       super(scheme, userinfo, host, port, registry, path, opaque,
-            query, fragment, parser, arg_check)
+            query, fragment, parser, arg_check, scope)
       @typecode = nil
       if tmp = @path.index(TYPECODE_PREFIX)
         typecode = @path[tmp + TYPECODE_PREFIX.size..-1]

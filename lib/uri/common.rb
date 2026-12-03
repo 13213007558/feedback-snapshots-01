@@ -132,6 +132,244 @@ module URI
   end
   private_constant :Schemes
 
+  #
+  # A registry that keeps its own scheme-to-class map instead of writing
+  # constants under URI::Schemes.
+  #
+  # Registries are returned by URI::SchemeScope and are attached to URI
+  # objects built through them, so that later duplication, merging and
+  # relative derivation keep using the same construction rules.
+  #
+  class SchemeRegistry # :nodoc:
+    def initialize
+      @schemes = {}
+    end
+
+    def register(scheme, klass)
+      unless name = Schemes.escape(scheme)
+        raise ArgumentError, "invalid character as scheme - #{scheme}"
+      end
+      @schemes[name] = klass
+      klass
+    end
+
+    def find(scheme)
+      if name = Schemes.escape(scheme)
+        @schemes[name]
+      end
+    end
+
+    def list
+      @schemes.map { |name, klass| [Schemes.unescape(name), klass] }.to_h
+    end
+
+    def include?(scheme)
+      !find(scheme).nil?
+    end
+
+    def delete(scheme)
+      if name = Schemes.escape(scheme)
+        @schemes.delete(name)
+      end
+    end
+
+    def clear
+      @schemes.clear
+    end
+
+    def initialize_copy(other) # :nodoc:
+      super
+      @schemes = @schemes.dup
+    end
+  end
+  private_constant :SchemeRegistry
+
+  #
+  # A local scheme registration scope.
+  #
+  # A scope has its own scheme registry and parser.  URIs parsed, built or
+  # derived inside the scope carry the scope, so that operations performed
+  # on those objects after the scope has been exited still use the same
+  # construction rules.  Global entry points are unaffected.
+  #
+  # == Example
+  #
+  #   scope = URI.scheme_scope
+  #   scope.register_scheme('FOO', MyFoo)
+  #   scope.parse('foo://host/path')
+  #   # => #<MyFoo foo://host/path>
+  #
+  # Related: URI.register_scheme, URI.scheme_list.
+  #
+  class SchemeScope
+    # Returns a new scope.  +parser+ is the parser used for URIs created
+    # through this scope (RFC3986_PARSER by default).
+    def initialize(parser = RFC3986_PARSER)
+      @registry = SchemeRegistry.new
+      @parser = parser
+    end
+
+    attr_reader :parser
+
+    def initialize_copy(other) # :nodoc:
+      super
+      @registry = other.registry.dup
+    end
+
+    # Registers +klass+ for +scheme+ in this scope only.
+    #
+    # Returns +klass+.
+    def register_scheme(scheme, klass)
+      @registry.register(scheme, klass)
+    end
+
+    # Returns the class registered for +scheme+ in this scope, or nil.
+    def scheme_for(scheme)
+      @registry.find(scheme)
+    end
+
+    # Returns a hash of the schemes registered in this scope.
+    def scheme_list
+      @registry.list
+    end
+
+    # Returns true if +scheme+ is registered in this scope.
+    def include?(scheme)
+      @registry.include?(scheme)
+    end
+
+    # Removes the registration for +scheme+ from this scope.
+    def unregister_scheme(scheme)
+      @registry.delete(scheme)
+    end
+
+    # Removes all registrations from this scope.
+    def clear
+      @registry.clear
+      self
+    end
+
+    # Returns a new object for +scheme+ using this scope's registry.
+    def for(scheme, *arguments, default: Generic)
+      uri = resolve_class(scheme, default).new(scheme, *arguments)
+      attach(uri)
+    end
+
+    # Parses +uri+ using this scope's parser and registry.
+    def parse(uri)
+      parser.parse(uri, scope: self)
+    end
+
+    # Joins +uris+ using this scope's parser and registry.
+    def join(*uris)
+      uris[0] = parser.__send__(:convert_to_uri, uris[0], self) if uris[0].is_a?(String)
+      uris.inject { |base, oth| base.merge(oth) }
+    end
+
+    # Returns true if this scope is the same as +other+.
+    def ==(other)
+      other.is_a?(SchemeScope) && @registry.equal?(other.registry)
+    end
+
+    alias eql? ==
+
+    def hash
+      @registry.hash
+    end
+
+    # Makes this scope the default for URI.parse, URI.join, and URI.for
+    # calls made in the current fiber while the block runs.  Nesting
+    # scopes restores the previous scope when the block returns or raises.
+    #
+    #   scope.use do
+    #     URI.parse('foo://host/path') # => uses scope's registry
+    #   end
+    #
+    def use
+      previous = Thread.current[:uri_scheme_scope]
+      Thread.current[:uri_scheme_scope] = self
+      begin
+        yield self
+      ensure
+        Thread.current[:uri_scheme_scope] = previous
+      end
+    end
+
+    alias enter use
+    alias scoped use
+
+    # Returns a new object for +scheme+ using this scope's registry.
+    def build(klass, args)
+      if klass.is_a?(String) || klass.is_a?(Symbol)
+        klass = resolve_class(klass)
+      end
+      unless klass.respond_to?(:build)
+        raise ArgumentError, "expected a URI class - #{klass.inspect}"
+      end
+      klass.build(args, self)
+    end
+
+    def inspect # :nodoc:
+      "#<#{self.class} #{@registry.list.keys.sort.join(', ')}>"
+    end
+
+    # :stopdoc:
+    protected attr_reader :registry
+    # :startdoc:
+
+    # Builds a URI from the components returned by a parser and attaches
+    # this scope to it.  Used by the parser implementations.
+    def build_from_components(scheme, components, parser, default: Generic) # :nodoc:
+      uri = resolve_class(scheme, default).new(scheme, *components, parser, false)
+      attach(uri)
+    end
+
+    # Attaches this scope to +uri+ if the object supports it.  Used by
+    # the parser and by URI.for when a scope is active.
+    def attach(uri) # :nodoc:
+      uri.scheme_scope = self if uri.respond_to?(:scheme_scope=)
+      uri
+    end
+
+    private
+
+    def resolve_class(scheme, default = Generic)
+      scheme_for(scheme) ||
+        INITIAL_SCHEMES[Schemes.escape(scheme)] ||
+        Schemes.find(Schemes.escape(scheme)) ||
+        default
+    end
+  end
+
+  # Returns a new local scheme registration scope:
+  #
+  #   scope = URI.scheme_scope
+  #   scope.register_scheme('FOO', MyFoo)
+  #
+  # Parsing, building and deriving URIs inside +scope+ use its registry,
+  # while URI.parse, URI.for and URI.register_scheme keep using the global
+  # scheme list.
+  #
+  # If a block is given, the scope is used as the default for calls made
+  # in the block and the block's value is returned:
+  #
+  #   URI.scheme_scope do |scope|
+  #     scope.register_scheme('FOO', MyFoo)
+  #     URI.parse('foo://host/path')
+  #   end
+  #
+  # Related: URI.register_scheme.
+  def self.scheme_scope(parser = RFC3986_PARSER, &block)
+    scope = SchemeScope.new(parser)
+    block ? scope.use(&block) : scope
+  end
+
+  # Returns the scope activated by SchemeScope#use in the current fiber,
+  # or nil if no scope is active.
+  def self.current_scheme_scope # :nodoc:
+    Thread.current[:uri_scheme_scope]
+  end
+
   # Registers the given +klass+ as the class to be instantiated
   # when parsing a \URI with the given +scheme+:
   #
@@ -140,6 +378,8 @@ module URI
   #
   # Note that after calling String#upcase on +scheme+, it must be a valid
   # constant name.
+  #
+  # Related: URI.scheme_scope for a registration limited to a scope.
   def self.register_scheme(scheme, klass)
     Schemes.register(scheme, klass)
   end
@@ -187,11 +427,14 @@ module URI
   def self.for(scheme, *arguments, default: Generic)
     const_name = Schemes.escape(scheme)
 
-    uri_class = INITIAL_SCHEMES[const_name]
+    scope = Thread.current[:uri_scheme_scope]
+    uri_class = scope&.scheme_for(scheme)
+    uri_class ||= INITIAL_SCHEMES[const_name]
     uri_class ||= Schemes.find(const_name)
     uri_class ||= default
 
-    return uri_class.new(scheme, *arguments)
+    uri = uri_class.new(scheme, *arguments)
+    scope ? scope.attach(uri) : uri
   end
 
   #
@@ -244,7 +487,8 @@ module URI
   # if it may contain invalid URI characters.
   #
   def self.parse(uri)
-    PARSER.parse(uri)
+    scope = Thread.current[:uri_scheme_scope]
+    scope ? scope.parse(uri) : PARSER.parse(uri)
   end
 
   # Merges the given URI strings +str+
@@ -271,7 +515,8 @@ module URI
   #   # => #<URI::HTTP http://example.com/foo/bar>
   #
   def self.join(*str)
-    PARSER.join(*str)
+    scope = Thread.current[:uri_scheme_scope]
+    scope ? scope.join(*str) : PARSER.join(*str)
   end
 
   #

@@ -71,7 +71,7 @@ module URI
     #     uri = URI::LDAP.build(["ldap.example.com", nil,
     #       "/dc=example;dc=com", "query", nil, nil, nil])
     #
-    def self.build(args)
+    def self.build(args, scope = nil)
       tmp = Util::make_components_hash(self, args)
 
       if tmp[:dn]
@@ -86,7 +86,7 @@ module URI
 
       tmp[:query] = query.join('?')
 
-      return super(tmp)
+      return super(tmp, scope)
     end
 
     #
