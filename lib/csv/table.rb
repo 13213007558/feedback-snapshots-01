@@ -366,6 +366,41 @@ class CSV
     end
 
     # :call-seq:
+    #   table.column_identities -> array_of_column_identities
+    #
+    # Returns the \ColumnIdentity of each table column, taken from the first
+    # row.  Parsed tables whose headers were normalized carry the original
+    # header and source position for every column, including columns whose
+    # display names became identical.
+    def column_identities
+      @table.empty? ? [] : @table.first.column_identities
+    end
+
+    # :call-seq:
+    #   table.select_columns(*specifiers) -> new_csv_table
+    #
+    # Returns a new \CSV::Table whose rows are identity-preserving
+    # projections of the selected columns, in the order given by
+    # +specifiers+.  See \CSV::Row#select_columns for the accepted
+    # specifiers (indexes, ranges, display headers, or \ColumnIdentity
+    # objects).
+    #
+    # This is the table-level counterpart of \CSV::Row#select_columns and is
+    # the intended entry point for a public export bound to the
+    # audit-approved original column:
+    #   approved = table.column_identities.fetch(1)
+    #   export = table.select_columns(approved)
+    #   export.to_csv # writes the public display header and approved values
+    #
+    # Or write to a file with an explicit public header:
+    #   CSV.open(path, "w", headers: [public_display_name], write_headers: true) do |csv|
+    #     export.each { |row| csv << row }
+    #   end
+    def select_columns(*specifiers)
+      self.class.new(@table.map { |row| row.select_columns(*specifiers) })
+    end
+
+    # :call-seq:
     #   table[n] -> row or column_data
     #   table[range] -> array_of_rows or array_of_column_data
     #   table[header] -> array_of_column_data

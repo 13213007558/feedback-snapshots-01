@@ -2,6 +2,7 @@
 
 require "strscan"
 
+require_relative "column_identity"
 require_relative "input_record_separator"
 require_relative "row"
 require_relative "table"
@@ -413,7 +414,8 @@ class CSV
       return to_enum(__method__) unless block_given?
 
       if @return_headers and @headers and @raw_headers
-        headers = Row.new(@headers, @raw_headers, true)
+        headers = Row.new(@headers, @raw_headers, true,
+                          identities: @column_identities)
         if @unconverted_fields
           headers = add_unconverted_fields(headers, [])
         end
@@ -788,9 +790,32 @@ class CSV
         @use_headers = true
       end
       if @raw_headers
+        @column_identities = build_column_identities(@raw_headers)
         @headers = adjust_headers(@raw_headers, quoted_fields)
+        @headers = bind_column_identities(@headers, @column_identities)
       else
+        @column_identities = nil
         @headers = nil
+      end
+    end
+
+    # Builds the original column identities for +headers+, which are the
+    # headers as supplied or parsed *before* header conversion.  The identity
+    # keeps both the original header text and the original source position so
+    # that normalized (possibly duplicated) display headers can still be
+    # mapped back to their approved source column.
+    def build_column_identities(headers)
+      headers.each_with_index.map do |header, index|
+        ColumnIdentity.new(header, index)
+      end
+    end
+
+    # Wraps each converted display +header+ in a \CSV::ColumnHeader bound to
+    # the aligned original +identity+.  The wrapped array is shared by every
+    # row, just like the frozen converted headers were before.
+    def bind_column_identities(headers, identities)
+      headers.each_with_index.map do |header, index|
+        ColumnHeader.wrap(header, identities&.[](index))
       end
     end
 
@@ -1277,12 +1302,19 @@ class CSV
       raw_row = row
       if @use_headers
         if @headers.nil?
+          # The first record is the header row.  Capture its original
+          # (pre-conversion) headers and positions before normalization so
+          # every data row can carry the original column identity.
+          @column_identities = build_column_identities(row)
           @headers = adjust_headers(row, quoted_fields)
+          @headers = bind_column_identities(@headers, @column_identities)
           return unless @return_headers
-          row = Row.new(@headers, row, true)
+          row = Row.new(@headers, row, true,
+                        identities: @column_identities)
         else
           row = Row.new(@headers,
-                        @fields_converter.convert(raw_row, @headers, @lineno, quoted_fields))
+                        @fields_converter.convert(raw_row, @headers, @lineno, quoted_fields),
+                        identities: @column_identities)
         end
       else
         # convert fields, if needed...

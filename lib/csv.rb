@@ -94,6 +94,7 @@ require "date"
 require "time"
 require "stringio"
 
+require_relative "csv/column_identity"
 require_relative "csv/fields_converter"
 require_relative "csv/input_record_separator"
 require_relative "csv/parser"

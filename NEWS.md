@@ -1,5 +1,19 @@
 # News
 
+## Unreleased
+
+### Improvements
+
+  * Added `CSV::ColumnIdentity` and identity-bearing `CSV::ColumnHeader`
+    so columns whose headers are normalized to the same display name can
+    still be bound to their original source column (original header and
+    position).  Parsed `CSV::Row` objects expose `#column_identities` and
+    `#original_headers`; `CSV::Row#[]` accepts a `CSV::ColumnIdentity`,
+    and `CSV::Row#select_columns` / `CSV::Table#select_columns` project
+    and reorder columns while preserving the identity binding through
+    slicing and export.  Name-based lookup keeps its historical
+    first-match behavior.
+
 ## 3.3.7 - 2026-10-28
 
 ### Improvements

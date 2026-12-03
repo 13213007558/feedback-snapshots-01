@@ -2,6 +2,8 @@
 
 require "forwardable"
 
+require_relative "column_identity"
+
 class CSV
   # = \CSV::Row
   # A \CSV::Row instance represents a \CSV table row.
@@ -102,7 +104,16 @@ class CSV
     #   row # => #<CSV::Row "Name":"foo" "Value":0>
     #   row.field_row? # => false
     #   row.header_row? # => true
-    def initialize(headers, fields, header_row = false)
+    #
+    # The optional keyword argument +identities+ is an Array of
+    # \CSV::ColumnIdentity objects aligned with +headers+.  The identities
+    # are kept in a parallel array aligned with the header-value pairs and,
+    # for String headers, each plain header is additionally wrapped as a
+    # \CSV::ColumnHeader carrying the same identity so the binding survives
+    # header slicing and Row reconstruction.  Rows produced by parsing
+    # supply the identities of the original (pre-conversion) source
+    # headers automatically.
+    def initialize(headers, fields, header_row = false, identities: nil)
       @header_row = header_row
       headers.each { |h| h.freeze if h.is_a? String }
 
@@ -111,6 +122,47 @@ class CSV
         headers.zip(fields)
       else
         fields.zip(headers).each(&:reverse!)
+      end
+
+      @identities = build_identities(identities)
+      wrap_identity_headers!
+    end
+
+    # Builds the identity array aligned with @row.  Explicit +identities+
+    # win; otherwise identities already carried by ColumnHeader pairs are
+    # picked up (this is how projected rows keep their binding).
+    private def build_identities(identities)
+      Array.new(@row.size) do |index|
+        if identities && index < identities.size
+          identities[index]
+        else
+          header = @row[index].first
+          header.is_a?(ColumnHeader) ? header.column_identity : nil
+        end
+      end
+    end
+
+    # Wraps String pair headers with their aligned identity so the identity
+    # travels with the header object through slicing and reconstruction.
+    private def wrap_identity_headers!
+      @identities.each_with_index do |identity, index|
+        next if identity.nil? || index >= @row.size
+
+        pair = @row[index]
+        header = pair.first
+        next if header.is_a?(ColumnHeader) || !header.is_a?(String)
+
+        pair[0] = ColumnHeader.new(header, identity)
+      end
+    end
+
+    # Keeps @identities aligned with @row after a structural mutation.
+    private def align_identities!(size = @row.size)
+      @identities ||= []
+      if @identities.size < size
+        @identities.concat(Array.new(size - @identities.size))
+      elsif @identities.size > size
+        @identities.pop(@identities.size - size)
       end
     end
 
@@ -130,6 +182,7 @@ class CSV
     def initialize_copy(other)
       super_return_value = super
       @row = @row.collect(&:dup)
+      @identities = @identities.dup if @identities
       super_return_value
     end
 
@@ -200,7 +253,24 @@ class CSV
     #   row.field('Name', 2) # => "Baz"
     #
     # Returns +nil+ if the header does not exist.
+    #
+    # Fetch a field by its original column identity:
+    #   source = "Name,Name\nFoo,Bar\n"
+    #   table = CSV.parse(source, headers: true,
+    #                              header_converters: ->(h) { h.downcase })
+    #   row = table[0]
+    #   identity = row.column_identities[1] # original second column
+    #   row.field(identity) # => "Bar" (unambiguous despite the duplicate name)
     def field(header_or_index, minimum_index = 0)
+      if header_or_index.is_a?(ColumnIdentity)
+        index = column_identities.index do |identity|
+          identity && identity == header_or_index
+        end
+        return nil if index.nil?
+
+        return @row[index].last
+      end
+
       # locate the pair
       finder = (header_or_index.is_a?(Integer) || header_or_index.is_a?(Range)) ? :[] : :assoc
       pair   = @row[minimum_index..-1].public_send(finder, header_or_index)
@@ -213,6 +283,151 @@ class CSV
       end
     end
     alias_method :[], :field
+
+    # :call-seq:
+    #   row.column_identities -> array_of_column_identities
+    #
+    # Returns the \ColumnIdentity of each column in +self+, aligned with the
+    # header-value pairs (and with the order returned by #headers and
+    # #fields).  An entry is +nil+ when the column was built without an
+    # original identity (for example a row constructed from plain headers).
+    #
+    # Parsed rows whose headers were normalized by a header converter carry
+    # the identity of the original pre-conversion header and source position,
+    # even when several display headers are identical:
+    #   source = "ApprovedAmount,Approved Amount\n100,1000\n"
+    #   row = CSV.parse(source, headers: true,
+    #                    header_converters: ->(h) { h.downcase.gsub(/\s+/, "") }).first
+    #   row.headers # => ["approvedamount", "approvedamount"]
+    #   row.column_identities.map(&:name)
+    #     # => ["ApprovedAmount", "Approved Amount"]
+    def column_identities
+      (@identities || @row.map do |header, _value|
+        header.is_a?(ColumnHeader) ? header.column_identity : nil
+      end).dup
+    end
+
+    # :call-seq:
+    #   row.original_headers -> array_of_original_headers
+    #
+    # Returns the original (pre-conversion) header text for each column,
+    # aligned with #headers; entries are +nil+ for columns without a known
+    # original identity.  This is the name half of the #column_identities
+    # binding and lets callers refer to an audit-approved column by its
+    # proper original name even when normalized display headers collide.
+    def original_headers
+      column_identities.map { |identity| identity&.name }
+    end
+
+    # :call-seq:
+    #   row.column_identity(index) -> column_identity or nil
+    #   row.column_identity(header) -> column_identity or nil
+    #   row.column_identity(column_identity) -> column_identity or nil
+    #
+    # Returns the \ColumnIdentity of the column selected by +specifier+.
+    #
+    # With an \Integer index, returns the identity at that position
+    # (negative indexes count from the end).  With a header, returns the
+    # identity of the first column carrying that display header (the same
+    # first-match rule as #[]); the optional +minimum_index+ ignores leading
+    # columns, as in #field.  With a \ColumnIdentity, returns the carried
+    # identity of the column bound to that same original column (matching by
+    # original position and name), which keeps working after the row has
+    # been reordered or projected.
+    def column_identity(specifier, minimum_index = 0)
+      case specifier
+      when ColumnIdentity
+        index = column_identities.index do |identity|
+          identity && identity == specifier
+        end
+        index.nil? ? nil : @identities[index]
+      when Integer
+        index = specifier < 0 ? @row.size + specifier : specifier
+        @identities[index]
+      when Range
+        specifier.to_a.map { |index| column_identity(index) }
+      else
+        index = index(specifier, minimum_index)
+        return nil if index.nil?
+
+        @identities[index]
+      end
+    end
+
+    # :call-seq:
+    #   row.select_columns(*specifiers) -> new_csv_row
+    #
+    # Returns a new \CSV::Row containing the selected columns in the order
+    # given by +specifiers+.  Unlike #fields or #values_at (which return
+    # bare values), the projected row keeps each selected column's display
+    # header object and therefore its \ColumnIdentity, so a column selected
+    # by original identity can be written to a public export and still be
+    # mapped back to the original source column after slicing or reordering.
+    #
+    # Each +specifier+ may be:
+    # - an \Integer column index (negative indexes count from the end);
+    # - an \Integer \Range of indexes;
+    # - a display header (first match, like #[]);
+    # - a 2-element \Array <tt>[header, minimum_index]</tt>;
+    # - a \Range of display headers;
+    # - a \ColumnIdentity, selecting the column bound to that original
+    #   column regardless of its current position.
+    #
+    # Specifiers may be repeated; the returned row is a fresh projection and
+    # modifying it does not affect +self+.
+    #
+    #   row = CSV::Row.new(["a", "b"], [1, 2])
+    #   row.select_columns(1, 0).headers # => ["b", "a"] (reordered)
+    #   approved = row.column_identities[1]
+    #   row.select_columns(approved).fields # => [2] (identity-bound selection)
+    def select_columns(*specifiers)
+      indices = []
+      specifiers.each do |specifier|
+        indices.concat(resolve_column_indices(specifier))
+      end
+
+      selected_headers   = indices.map { |index| @row[index].first }
+      selected_fields    = indices.map { |index| @row[index].last }
+      selected_identities = indices.map { |index| @identities[index] }
+      self.class.new(selected_headers,
+                      selected_fields,
+                      identities: selected_identities)
+    end
+
+    # Resolves a #select_columns specifier to zero or more current pair
+    # indexes into @row.
+    private def resolve_column_indices(specifier)
+      case specifier
+      when ColumnIdentity
+        index = column_identities.index do |identity|
+          identity && identity == specifier
+        end
+        index.nil? ? [] : [index]
+      when Integer
+        index = specifier < 0 ? @row.size + specifier : specifier
+        index.between?(0, @row.size - 1) ? [index] : []
+      when Range
+        if specifier.begin.is_a?(Integer) && specifier.end.is_a?(Integer)
+          range = specifier.exclude_end? ? (specifier.begin...specifier.end) : specifier
+          range.to_a.map { |index| index < 0 ? @row.size + index : index }
+                .select { |index| index.between?(0, @row.size - 1) }
+        else
+          begin_index = index(specifier.begin)
+          end_index   = index(specifier.end)
+          return [] if begin_index.nil? || end_index.nil?
+
+          new_range = specifier.exclude_end? ? (begin_index...end_index) : (begin_index..end_index)
+          resolve_column_indices(new_range)
+        end
+      when Array
+        header, minimum_index = specifier
+        found = index(header, minimum_index || 0)
+        found.nil? ? [] : [found]
+      else
+        found = index(specifier)
+        found.nil? ? [] : [found]
+      end
+    end
 
     #
     # :call-seq:
@@ -343,6 +558,7 @@ class CSV
         if @row[args.first].nil?  # extending past the end with index
           @row[args.first] = [nil, value]
           @row.map! { |pair| pair.nil? ? [nil, nil] : pair }
+          align_identities!
         else                      # normal index assignment
           @row[args.first][1] = value
         end
@@ -394,6 +610,7 @@ class CSV
       else                                   # append field value
         @row << [nil, arg]
       end
+      align_identities!
 
       self  # for chaining
     end
@@ -450,9 +667,13 @@ class CSV
     #   row.delete('NAME', 1) # => []
     def delete(header_or_index, minimum_index = 0)
       if header_or_index.is_a? Integer                 # by index
-        @row.delete_at(header_or_index)
+        deleted = @row.delete_at(header_or_index)
+        @identities.delete_at(header_or_index) if @identities
+        deleted
       elsif i = index(header_or_index, minimum_index)  # by header
-        @row.delete_at(i)
+        deleted = @row.delete_at(i)
+        @identities.delete_at(i) if @identities
+        deleted
       else
         [ ]
       end
@@ -476,7 +697,16 @@ class CSV
     def delete_if(&block)
       return enum_for(__method__) { size } unless block_given?
 
-      @row.delete_if(&block)
+      kept_row = []
+      kept_identities = []
+      @row.each_with_index do |pair, index|
+        next if block.call(pair)
+
+        kept_row << pair
+        kept_identities << (@identities[index] if @identities)
+      end
+      @row = kept_row
+      @identities = kept_identities if @identities
 
       self  # for chaining
     end
