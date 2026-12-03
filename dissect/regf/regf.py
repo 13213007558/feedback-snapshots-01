@@ -82,7 +82,7 @@ class RegistryHive:
         return self._root
 
     def cell(self, offset: int) -> CellType:
-        return self.parse_cell_data(self.cell_data(offset))
+        return self.parse_cell_data(self.cell_data(offset), offset)
 
     def _cell_data(self, offset: int) -> tuple[bool, bytes]:
         self.fh.seek(self._hbin_offset + offset)
@@ -98,11 +98,14 @@ class RegistryHive:
         _, data = self._cell_data(offset)
         return data
 
-    def parse_cell_data(self, data: bytes) -> CellType:
+    def parse_cell_data(self, data: bytes, offset: int | None = None) -> CellType:
         sig = data[:2]
 
         if cls := _CELL_CLASSES.get(sig):
-            return cls(self, data)
+            cell = cls(self, data)
+            if offset is not None:
+                cell.cell_offset = offset
+            return cell
 
         raise NotImplementedError(repr(sig))
 
@@ -147,6 +150,9 @@ class Cell:
 
     def __init__(self, hive: RegistryHive, data: bytes, strict: bool = True):
         self.hive = hive
+        # HCELL_INDEX (offset relative to the first HBIN) of this cell when
+        # the cell was resolved through RegistryHive.cell or a value list.
+        self.cell_offset: int | None = None
 
         if data[:2] != self.__signature__:
             raise Error(f"Invalid {self.__class__.__name__} signature {data[:2]!r}, expected {self.__signature__!r}")
@@ -254,7 +260,12 @@ class KeyNode(Cell):
                         num_values,
                     )
 
-            yield from ValueList(self.hive, data, num_values)
+            yield from self._with_parent(ValueList(self.hive, data, num_values))
+
+    def _with_parent(self, values: ValueList) -> Iterator[KeyValue]:
+        for value in values:
+            value.parent_key = self
+            yield value
 
     def value(self, name: str) -> KeyValue:
         for value in self.values():
@@ -279,12 +290,17 @@ class ValueList:
                 log.warning("Invalid cell signature %r at offset 0x%x", data[:2], entry)
                 continue
 
-            yield KeyValue(self.hive, data)
+            value = KeyValue(self.hive, data)
+            value.cell_offset = entry
+            yield value
 
 
 class KeyValue(Cell):
     __signature__ = b"vk"
     __struct__ = c_regf._CM_KEY_VALUE
+
+    # The KeyNode that enumerated this value, attached by KeyNode.values().
+    parent_key: KeyNode | None = None
 
     def __init__(self, hive: RegistryHive, data: bytes):
         super().__init__(hive, data)
