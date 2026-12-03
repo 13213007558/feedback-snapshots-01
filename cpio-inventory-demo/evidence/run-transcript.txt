@@ -1,0 +1,111 @@
+CPIO 清点服务 · 取证场景运行记录
+====================================================================
+清单 schema: cpio-inventory-manifest/v1
+总体结论: pass
+
+步骤 0 · 夹具 (同一组 CPIO 字节的未压缩原件与 gzip 副本)
+--------------------------------------------------------------------
+  - empty              角色=empty_member           正文=     0B 名称长度=5
+  - odd-name-01        角色=odd_length_name        正文=    21B 名称长度=11
+  - case-evidence.txt  角色=normal_body            正文= 12344B 名称长度=17
+  原件: inventory.cpio size=13312 sha256=cfb1db032d294718a06e4126...
+  副本: inventory.cpio.gz size=539 compression=gzip sha256=0d5035e44b286f9a37bbd876...
+
+步骤 1 · 归档流区间 (成员头 / 文件名 / 填充 / 正文, 半开区间)
+--------------------------------------------------------------------
+  empty
+    成员头 header        : [0, 110) (110B) (newc 固定 110B)
+    文件名 name(含NUL)   : [110, 116) (6B) namesize=6 NUL@115
+    文件名填充 name_pad  : [116, 116) (0B)
+    正文 data           : [116, 116) (0B)
+    正文填充 data_pad    : [116, 116) (0B) 下一成员头@116
+  odd-name-01
+    成员头 header        : [116, 226) (110B) (newc 固定 110B)
+    文件名 name(含NUL)   : [226, 238) (12B) namesize=12 NUL@237
+    文件名填充 name_pad  : [238, 240) (2B)
+    正文 data           : [240, 261) (21B)
+    正文填充 data_pad    : [261, 264) (3B) 下一成员头@264
+  case-evidence.txt
+    成员头 header        : [264, 374) (110B) (newc 固定 110B)
+    文件名 name(含NUL)   : [374, 392) (18B) namesize=18 NUL@391
+    文件名填充 name_pad  : [392, 392) (0B)
+    正文 data           : [392, 12736) (12344B)
+    正文填充 data_pad    : [12736, 12736) (0B) 下一成员头@12736
+  TRAILER!!! [TRAILER]
+    成员头 header        : [12736, 12846) (110B) (newc 固定 110B)
+    文件名 name(含NUL)   : [12846, 12857) (11B) namesize=11 NUL@12856
+    文件名填充 name_pad  : [12857, 12860) (3B)
+    正文 data           : [12860, 12860) (0B)
+    正文填充 data_pad    : [12860, 12860) (0B) 下一成员头@12860
+  归档尾部扇区填充       : [12860, 13312) (452B) all_zero=True
+
+步骤 2 · 两个入口分别列目录
+--------------------------------------------------------------------
+  [original] 入口 cpio.open
+      说明: cpio.open(path) path entry with format autodetection
+      目录(3): ['empty', 'odd-name-01', 'case-evidence.txt']
+        - empty              size=     0 mode=644 type=0 header@0 data@116
+        - odd-name-01        size=    21 mode=644 type=0 header@116 data@240
+        - case-evidence.txt  size= 12344 mode=644 type=0 header@264 data@392
+  [original] 入口 cpio.CpioFile+CountingStream
+      说明: cpio.CpioFile(fileobj=CountingStream(open(inventory.cpio, 'rb', buffering=0)))
+      目录(3): ['empty', 'odd-name-01', 'case-evidence.txt']
+        - empty              size=     0 mode=644 type=0 header@0 data@116
+        - odd-name-01        size=    21 mode=644 type=0 header@116 data@240
+        - case-evidence.txt  size= 12344 mode=644 type=0 header@264 data@392
+  [compressed] 入口 cpio.open
+      说明: cpio.open(inventory.cpio.gz) path entry; tarfile/gzip autodetection
+      目录(3): ['empty', 'odd-name-01', 'case-evidence.txt']
+        - empty              size=     0 mode=644 type=0 header@0 data@116
+        - odd-name-01        size=    21 mode=644 type=0 header@116 data@240
+        - case-evidence.txt  size= 12344 mode=644 type=0 header@264 data@392
+  [compressed] 入口 cpio.CpioFile+CountingStream
+      说明: cpio.CpioFile(fileobj=CountingStream(GzipFile(fileobj=CountingStream(open(.gz, 'rb', buffering=0)))))
+      目录(3): ['empty', 'odd-name-01', 'case-evidence.txt']
+        - empty              size=     0 mode=644 type=0 header@0 data@116
+        - odd-name-01        size=    21 mode=644 type=0 header@116 data@240
+        - case-evidence.txt  size= 12344 mode=644 type=0 header@264 data@392
+  跨入口/跨副本目录一致性: all_match=True
+
+步骤 3 · 打开其中一项并记录复核员实际选读的正文: case-evidence.txt
+--------------------------------------------------------------------
+  正文区间: [392, 12736)
+  复核员 read() 分块交付记录 (4 次):
+    #0 请求=4096 实交=4096 正文相对区间=[0, 4096] 归档绝对区间=[392, 4488] sha256=7486da8f1e13943f...
+    #1 请求=4096 实交=4096 正文相对区间=[4096, 8192] 归档绝对区间=[4488, 8584] sha256=7486da8f1e13943f...
+    #2 请求=4096 实交=4096 正文相对区间=[8192, 12288] 归档绝对区间=[8584, 12680] sha256=7486da8f1e13943f...
+    #3 请求=4096 实交=56 正文相对区间=[12288, 12344] 归档绝对区间=[12680, 12736] sha256=4324d65f3c103567...
+  交付总字节=12344 sha256=3f806064b4d7d6af7470d4a8cb18194e7f3b5753b48f3896a6f4e85666990009
+  与夹具正文一致: True
+  压缩副本同项打开: 交付=12344B 一致=True sha256=3f806064b4d7d6af7470d4a8...
+
+步骤 4 · 计数流核查与预读交付判定
+--------------------------------------------------------------------
+  原件计数流 phase=catalog  read_calls=12 read_bytes=492 seek_calls=4
+  原件计数流 phase=review   read_calls=2 read_bytes=12344 seek_calls=2
+  列目录阶段碰到正文的事件数: 1
+    seq=14 member=case-evidence.txt 触碰区间={'start': 12735, 'end': 12736, 'length': 1} 字节预览=84 交给复核员=False
+  列目录阶段计数到的正文字节: 1
+  列目录阶段交给复核员的正文字节: 0
+  复核阶段计数流正文字节: 12344
+  复核员实际收到正文字节: 12344
+  判定: 计数流证明列目录阶段发生了正文读取: tarfile 下一个成员探针读到正文末字节; 这些字节只被解析器消费, 没有经 extractfile 交给复核员。复核员实际选读并收到的正文以 reviewer_selection 为准。
+  压缩副本逻辑流同样的列目录预读事件: 1 条 (handed_to_reviewer 均为 False)
+
+步骤 5 · 压缩副本偏移与原件位置的对应关系
+--------------------------------------------------------------------
+  gzip 解压后 sha256=cfb1db032d294718a06e4126... 与原件一致=True
+  逻辑(解压流)偏移作为原件位置: confirmed_equal
+  .gz 物理偏移逐段反查原件: not_available
+  说明: gzip is a sequential DEFLATE stream with no per-segment index. A physical offset in the .gz depends on the compressed bytes preceding it and cannot be converted to an original CPIO offset segment-by-segment without decompressing the whole stream. Only the decompressed (logical) offsets are confirmed to equal the original offsets here, and only because full decompression was verified byte-identical to the original. Physical compressed offsets are therefore recorded as unverifiable.
+  物理探针: 在 .gz 偏移 392 读 16B -> ffa8ff47fd3feaff51ff8ffa7fd4ffa3...
+  原件同偏移字节: 030a11181f262d343b424950575e656c... 一致=False
+  探针结论: Seeking the .gz to the logical body offset lands inside compressed DEFLATE payload (or gzip framing), not at the CPIO body; this directly shows physical compressed offsets are not original archive positions.
+
+步骤 6 · 重新读到的字节核查
+--------------------------------------------------------------------
+  分段重读检查: 通过 23 / 失败 0
+  尾部填充全零: True
+
+最终判定: 全部核查通过 (PASS)
+证据文件: cpio-inventory-manifest.json, reviewer-selected-body.bin, run-transcript.txt

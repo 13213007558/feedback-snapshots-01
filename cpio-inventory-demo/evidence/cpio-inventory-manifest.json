@@ -1,0 +1,2815 @@
+{
+  "schema_version": "cpio-inventory-manifest/v1",
+  "service": "dissect.util.cpio_inventory",
+  "verdict": "pass",
+  "fixture": {
+    "format": "newc",
+    "magic": "070701",
+    "header_size": 110,
+    "alignment": 4,
+    "sector_padding": 512,
+    "members": [
+      {
+        "name": "empty",
+        "role": "empty_member",
+        "size": 0,
+        "mode": 33188,
+        "name_length": 5
+      },
+      {
+        "name": "odd-name-01",
+        "role": "odd_length_name",
+        "size": 21,
+        "mode": 33188,
+        "name_length": 11
+      },
+      {
+        "name": "case-evidence.txt",
+        "role": "normal_body",
+        "size": 12344,
+        "mode": 33188,
+        "name_length": 17
+      }
+    ],
+    "files": {
+      "original": {
+        "path": "inventory.cpio",
+        "size": 13312,
+        "sha256": "cfb1db032d294718a06e4126ed4f81f0c937a1fb9c2d59c9d7be6d3a4aa1becb"
+      },
+      "compressed": {
+        "path": "inventory.cpio.gz",
+        "size": 539,
+        "compression": "gzip",
+        "sha256": "0d5035e44b286f9a37bbd87687134e5d038f92538d27092961982dca02bae9cd"
+      }
+    }
+  },
+  "stream_layout": {
+    "coordinate": "half-open byte offsets in the uncompressed newc CPIO stream",
+    "members": [
+      {
+        "index": 0,
+        "name": "empty",
+        "role": "empty_member",
+        "is_trailer": false,
+        "mode": 33188,
+        "mode_octal": "100644",
+        "ino": 4096,
+        "magic": "0070701",
+        "namesize": 6,
+        "name_length": 5,
+        "body_size": 0,
+        "header": {
+          "start": 0,
+          "end": 110,
+          "length": 110
+        },
+        "name_field": {
+          "start": 110,
+          "end": 116,
+          "length": 6
+        },
+        "name_nul_offset": 115,
+        "name_padding": {
+          "start": 116,
+          "end": 116,
+          "length": 0
+        },
+        "data": {
+          "start": 116,
+          "end": 116,
+          "length": 0
+        },
+        "data_padding": {
+          "start": 116,
+          "end": 116,
+          "length": 0
+        },
+        "next_header": 116,
+        "segments": [
+          {
+            "kind": "header",
+            "range": {
+              "start": 0,
+              "end": 110,
+              "length": 110
+            }
+          },
+          {
+            "kind": "name",
+            "range": {
+              "start": 110,
+              "end": 116,
+              "length": 6
+            }
+          },
+          {
+            "kind": "name_padding",
+            "range": {
+              "start": 116,
+              "end": 116,
+              "length": 0
+            }
+          },
+          {
+            "kind": "data",
+            "range": {
+              "start": 116,
+              "end": 116,
+              "length": 0
+            }
+          },
+          {
+            "kind": "data_padding",
+            "range": {
+              "start": 116,
+              "end": 116,
+              "length": 0
+            }
+          }
+        ]
+      },
+      {
+        "index": 1,
+        "name": "odd-name-01",
+        "role": "odd_length_name",
+        "is_trailer": false,
+        "mode": 33188,
+        "mode_octal": "100644",
+        "ino": 4097,
+        "magic": "0070701",
+        "namesize": 12,
+        "name_length": 11,
+        "body_size": 21,
+        "header": {
+          "start": 116,
+          "end": 226,
+          "length": 110
+        },
+        "name_field": {
+          "start": 226,
+          "end": 238,
+          "length": 12
+        },
+        "name_nul_offset": 237,
+        "name_padding": {
+          "start": 238,
+          "end": 240,
+          "length": 2
+        },
+        "data": {
+          "start": 240,
+          "end": 261,
+          "length": 21
+        },
+        "data_padding": {
+          "start": 261,
+          "end": 264,
+          "length": 3
+        },
+        "next_header": 264,
+        "segments": [
+          {
+            "kind": "header",
+            "range": {
+              "start": 116,
+              "end": 226,
+              "length": 110
+            }
+          },
+          {
+            "kind": "name",
+            "range": {
+              "start": 226,
+              "end": 238,
+              "length": 12
+            }
+          },
+          {
+            "kind": "name_padding",
+            "range": {
+              "start": 238,
+              "end": 240,
+              "length": 2
+            }
+          },
+          {
+            "kind": "data",
+            "range": {
+              "start": 240,
+              "end": 261,
+              "length": 21
+            }
+          },
+          {
+            "kind": "data_padding",
+            "range": {
+              "start": 261,
+              "end": 264,
+              "length": 3
+            }
+          }
+        ]
+      },
+      {
+        "index": 2,
+        "name": "case-evidence.txt",
+        "role": "normal_body",
+        "is_trailer": false,
+        "mode": 33188,
+        "mode_octal": "100644",
+        "ino": 4098,
+        "magic": "0070701",
+        "namesize": 18,
+        "name_length": 17,
+        "body_size": 12344,
+        "header": {
+          "start": 264,
+          "end": 374,
+          "length": 110
+        },
+        "name_field": {
+          "start": 374,
+          "end": 392,
+          "length": 18
+        },
+        "name_nul_offset": 391,
+        "name_padding": {
+          "start": 392,
+          "end": 392,
+          "length": 0
+        },
+        "data": {
+          "start": 392,
+          "end": 12736,
+          "length": 12344
+        },
+        "data_padding": {
+          "start": 12736,
+          "end": 12736,
+          "length": 0
+        },
+        "next_header": 12736,
+        "segments": [
+          {
+            "kind": "header",
+            "range": {
+              "start": 264,
+              "end": 374,
+              "length": 110
+            }
+          },
+          {
+            "kind": "name",
+            "range": {
+              "start": 374,
+              "end": 392,
+              "length": 18
+            }
+          },
+          {
+            "kind": "name_padding",
+            "range": {
+              "start": 392,
+              "end": 392,
+              "length": 0
+            }
+          },
+          {
+            "kind": "data",
+            "range": {
+              "start": 392,
+              "end": 12736,
+              "length": 12344
+            }
+          },
+          {
+            "kind": "data_padding",
+            "range": {
+              "start": 12736,
+              "end": 12736,
+              "length": 0
+            }
+          }
+        ]
+      },
+      {
+        "index": 3,
+        "name": "TRAILER!!!",
+        "role": null,
+        "is_trailer": true,
+        "mode": 0,
+        "mode_octal": "000000",
+        "ino": 0,
+        "magic": "0070701",
+        "namesize": 11,
+        "name_length": 10,
+        "body_size": 0,
+        "header": {
+          "start": 12736,
+          "end": 12846,
+          "length": 110
+        },
+        "name_field": {
+          "start": 12846,
+          "end": 12857,
+          "length": 11
+        },
+        "name_nul_offset": 12856,
+        "name_padding": {
+          "start": 12857,
+          "end": 12860,
+          "length": 3
+        },
+        "data": {
+          "start": 12860,
+          "end": 12860,
+          "length": 0
+        },
+        "data_padding": {
+          "start": 12860,
+          "end": 12860,
+          "length": 0
+        },
+        "next_header": 12860,
+        "segments": [
+          {
+            "kind": "header",
+            "range": {
+              "start": 12736,
+              "end": 12846,
+              "length": 110
+            }
+          },
+          {
+            "kind": "name",
+            "range": {
+              "start": 12846,
+              "end": 12857,
+              "length": 11
+            }
+          },
+          {
+            "kind": "name_padding",
+            "range": {
+              "start": 12857,
+              "end": 12860,
+              "length": 3
+            }
+          },
+          {
+            "kind": "data",
+            "range": {
+              "start": 12860,
+              "end": 12860,
+              "length": 0
+            }
+          },
+          {
+            "kind": "data_padding",
+            "range": {
+              "start": 12860,
+              "end": 12860,
+              "length": 0
+            }
+          }
+        ]
+      }
+    ],
+    "archive_tail": {
+      "range": {
+        "start": 12860,
+        "end": 13312,
+        "length": 452
+      },
+      "all_zero": true
+    }
+  },
+  "catalog_listings": {
+    "original": {
+      "cpio.open": {
+        "description": "cpio.open(path) path entry with format autodetection",
+        "catalog": [
+          {
+            "name": "empty",
+            "size": 0,
+            "mode": 420,
+            "type": "0",
+            "header_offset": 0,
+            "data_offset": 116
+          },
+          {
+            "name": "odd-name-01",
+            "size": 21,
+            "mode": 420,
+            "type": "0",
+            "header_offset": 116,
+            "data_offset": 240
+          },
+          {
+            "name": "case-evidence.txt",
+            "size": 12344,
+            "mode": 420,
+            "type": "0",
+            "header_offset": 264,
+            "data_offset": 392
+          }
+        ]
+      },
+      "cpio.CpioFile+CountingStream": {
+        "description": "cpio.CpioFile(fileobj=CountingStream(open(inventory.cpio, 'rb', buffering=0)))",
+        "catalog": [
+          {
+            "name": "empty",
+            "size": 0,
+            "mode": 420,
+            "type": "0",
+            "header_offset": 0,
+            "data_offset": 116
+          },
+          {
+            "name": "odd-name-01",
+            "size": 21,
+            "mode": 420,
+            "type": "0",
+            "header_offset": 116,
+            "data_offset": 240
+          },
+          {
+            "name": "case-evidence.txt",
+            "size": 12344,
+            "mode": 420,
+            "type": "0",
+            "header_offset": 264,
+            "data_offset": 392
+          }
+        ],
+        "counter_label": "original-catalog-review"
+      }
+    },
+    "compressed": {
+      "cpio.open": {
+        "description": "cpio.open(inventory.cpio.gz) path entry; tarfile/gzip autodetection",
+        "catalog": [
+          {
+            "name": "empty",
+            "size": 0,
+            "mode": 420,
+            "type": "0",
+            "header_offset": 0,
+            "data_offset": 116
+          },
+          {
+            "name": "odd-name-01",
+            "size": 21,
+            "mode": 420,
+            "type": "0",
+            "header_offset": 116,
+            "data_offset": 240
+          },
+          {
+            "name": "case-evidence.txt",
+            "size": 12344,
+            "mode": 420,
+            "type": "0",
+            "header_offset": 264,
+            "data_offset": 392
+          }
+        ]
+      },
+      "cpio.CpioFile+CountingStream": {
+        "description": "cpio.CpioFile(fileobj=CountingStream(GzipFile(fileobj=CountingStream(open(.gz, 'rb', buffering=0)))))",
+        "catalog": [
+          {
+            "name": "empty",
+            "size": 0,
+            "mode": 420,
+            "type": "0",
+            "header_offset": 0,
+            "data_offset": 116
+          },
+          {
+            "name": "odd-name-01",
+            "size": 21,
+            "mode": 420,
+            "type": "0",
+            "header_offset": 116,
+            "data_offset": 240
+          },
+          {
+            "name": "case-evidence.txt",
+            "size": 12344,
+            "mode": 420,
+            "type": "0",
+            "header_offset": 264,
+            "data_offset": 392
+          }
+        ],
+        "counter_label": "compressed-decompressed-cpio"
+      }
+    }
+  },
+  "catalog_consistency": {
+    "expected": [
+      {
+        "name": "empty",
+        "size": 0,
+        "mode": 420
+      },
+      {
+        "name": "odd-name-01",
+        "size": 21,
+        "mode": 420
+      },
+      {
+        "name": "case-evidence.txt",
+        "size": 12344,
+        "mode": 420
+      }
+    ],
+    "listings": {
+      "original/cpio.open": {
+        "names_match": true,
+        "metadata_match": true,
+        "entry_count": 3
+      },
+      "original/cpio.CpioFile+CountingStream": {
+        "names_match": true,
+        "metadata_match": true,
+        "entry_count": 3
+      },
+      "compressed/cpio.open": {
+        "names_match": true,
+        "metadata_match": true,
+        "entry_count": 3
+      },
+      "compressed/cpio.CpioFile+CountingStream": {
+        "names_match": true,
+        "metadata_match": true,
+        "entry_count": 3
+      }
+    },
+    "all_match": true
+  },
+  "reviewer_selection": {
+    "copy": "inventory.cpio",
+    "entry_point": "cpio.CpioFile(fileobj=CountingStream(...)) -> extractfile()",
+    "member": "case-evidence.txt",
+    "body_start": 392,
+    "body_size_header": 12344,
+    "chunk_size": 4096,
+    "deliveries": [
+      {
+        "index": 0,
+        "requested_chunk_size": 4096,
+        "delivered": 4096,
+        "body_range": [
+          0,
+          4096
+        ],
+        "archive_range": [
+          392,
+          4488
+        ],
+        "sha256": "7486da8f1e13943fae21a0b043f1e99640d7d8ebafb25266478b5cddae1272b5"
+      },
+      {
+        "index": 1,
+        "requested_chunk_size": 4096,
+        "delivered": 4096,
+        "body_range": [
+          4096,
+          8192
+        ],
+        "archive_range": [
+          4488,
+          8584
+        ],
+        "sha256": "7486da8f1e13943fae21a0b043f1e99640d7d8ebafb25266478b5cddae1272b5"
+      },
+      {
+        "index": 2,
+        "requested_chunk_size": 4096,
+        "delivered": 4096,
+        "body_range": [
+          8192,
+          12288
+        ],
+        "archive_range": [
+          8584,
+          12680
+        ],
+        "sha256": "7486da8f1e13943fae21a0b043f1e99640d7d8ebafb25266478b5cddae1272b5"
+      },
+      {
+        "index": 3,
+        "requested_chunk_size": 4096,
+        "delivered": 56,
+        "body_range": [
+          12288,
+          12344
+        ],
+        "archive_range": [
+          12680,
+          12736
+        ],
+        "sha256": "4324d65f3c103567f5589c710bc08f8523f929a9272e3af36fc968e52abc6c27"
+      }
+    ],
+    "delivered_bytes": 12344,
+    "sha256": "3f806064b4d7d6af7470d4a8cb18194e7f3b5753b48f3896a6f4e85666990009",
+    "matches_fixture": true,
+    "delivered_sha256_matches_payload": true,
+    "delivery_channel": "tarfile.ExFileObject read() calls performed by the reviewer after opening the member",
+    "ledger_note": "This section is the separate record of body bytes the reviewer actually selected and received; catalog-time pre-reads are recorded under preread and are not part of this delivery ledger."
+  },
+  "compressed_reviewer_selection": {
+    "copy": "inventory.cpio.gz",
+    "entry_point": "cpio.CpioFile(fileobj=CountingStream(...)) -> extractfile()",
+    "member": "case-evidence.txt",
+    "body_start": 392,
+    "body_size_header": 12344,
+    "chunk_size": 4096,
+    "deliveries": [
+      {
+        "index": 0,
+        "requested_chunk_size": 4096,
+        "delivered": 4096,
+        "body_range": [
+          0,
+          4096
+        ],
+        "archive_range": [
+          392,
+          4488
+        ],
+        "sha256": "7486da8f1e13943fae21a0b043f1e99640d7d8ebafb25266478b5cddae1272b5"
+      },
+      {
+        "index": 1,
+        "requested_chunk_size": 4096,
+        "delivered": 4096,
+        "body_range": [
+          4096,
+          8192
+        ],
+        "archive_range": [
+          4488,
+          8584
+        ],
+        "sha256": "7486da8f1e13943fae21a0b043f1e99640d7d8ebafb25266478b5cddae1272b5"
+      },
+      {
+        "index": 2,
+        "requested_chunk_size": 4096,
+        "delivered": 4096,
+        "body_range": [
+          8192,
+          12288
+        ],
+        "archive_range": [
+          8584,
+          12680
+        ],
+        "sha256": "7486da8f1e13943fae21a0b043f1e99640d7d8ebafb25266478b5cddae1272b5"
+      },
+      {
+        "index": 3,
+        "requested_chunk_size": 4096,
+        "delivered": 56,
+        "body_range": [
+          12288,
+          12344
+        ],
+        "archive_range": [
+          12680,
+          12736
+        ],
+        "sha256": "4324d65f3c103567f5589c710bc08f8523f929a9272e3af36fc968e52abc6c27"
+      }
+    ],
+    "delivered_bytes": 12344,
+    "sha256": "3f806064b4d7d6af7470d4a8cb18194e7f3b5753b48f3896a6f4e85666990009",
+    "matches_fixture": true,
+    "delivered_sha256_matches_payload": true
+  },
+  "io_ledger": {
+    "layout_parse_walk": {
+      "label": "original-layout-walk",
+      "total_read_bytes": 487,
+      "event_count": 11,
+      "phases": {
+        "layout": {
+          "read_calls": 8,
+          "read_bytes": 487,
+          "seek_calls": 3,
+          "events": [
+            {
+              "seq": 1,
+              "phase": "layout",
+              "op": "read",
+              "requested": 110,
+              "returned": 110,
+              "position_before": 0,
+              "position_after": 110,
+              "whence": null,
+              "preview_hex": "30373037303130303030313030303030"
+            },
+            {
+              "seq": 2,
+              "phase": "layout",
+              "op": "read",
+              "requested": 6,
+              "returned": 6,
+              "position_before": 110,
+              "position_after": 116,
+              "whence": null,
+              "preview_hex": "656d70747900"
+            },
+            {
+              "seq": 3,
+              "phase": "layout",
+              "op": "seek",
+              "requested": 116,
+              "returned": 116,
+              "position_before": null,
+              "position_after": 116,
+              "whence": 0,
+              "preview_hex": null
+            },
+            {
+              "seq": 4,
+              "phase": "layout",
+              "op": "read",
+              "requested": 110,
+              "returned": 110,
+              "position_before": 116,
+              "position_after": 226,
+              "whence": null,
+              "preview_hex": "30373037303130303030313030313030"
+            },
+            {
+              "seq": 5,
+              "phase": "layout",
+              "op": "read",
+              "requested": 12,
+              "returned": 12,
+              "position_before": 226,
+              "position_after": 238,
+              "whence": null,
+              "preview_hex": "6f64642d6e616d652d303100"
+            },
+            {
+              "seq": 6,
+              "phase": "layout",
+              "op": "seek",
+              "requested": 264,
+              "returned": 264,
+              "position_before": null,
+              "position_after": 264,
+              "whence": 0,
+              "preview_hex": null
+            },
+            {
+              "seq": 7,
+              "phase": "layout",
+              "op": "read",
+              "requested": 110,
+              "returned": 110,
+              "position_before": 264,
+              "position_after": 374,
+              "whence": null,
+              "preview_hex": "30373037303130303030313030323030"
+            },
+            {
+              "seq": 8,
+              "phase": "layout",
+              "op": "read",
+              "requested": 18,
+              "returned": 18,
+              "position_before": 374,
+              "position_after": 392,
+              "whence": null,
+              "preview_hex": "636173652d65766964656e63652e7478"
+            },
+            {
+              "seq": 9,
+              "phase": "layout",
+              "op": "seek",
+              "requested": 12736,
+              "returned": 12736,
+              "position_before": null,
+              "position_after": 12736,
+              "whence": 0,
+              "preview_hex": null
+            },
+            {
+              "seq": 10,
+              "phase": "layout",
+              "op": "read",
+              "requested": 110,
+              "returned": 110,
+              "position_before": 12736,
+              "position_after": 12846,
+              "whence": null,
+              "preview_hex": "30373037303130303030303030303030"
+            },
+            {
+              "seq": 11,
+              "phase": "layout",
+              "op": "read",
+              "requested": 11,
+              "returned": 11,
+              "position_before": 12846,
+              "position_after": 12857,
+              "whence": null,
+              "preview_hex": "545241494c455221212100"
+            }
+          ]
+        }
+      }
+    },
+    "segment_reread_verification": {
+      "label": "original-segment-reread",
+      "total_read_bytes": 12860,
+      "event_count": 33,
+      "phases": {
+        "reread": {
+          "read_calls": 13,
+          "read_bytes": 12860,
+          "seek_calls": 20,
+          "events": [
+            {
+              "seq": 1,
+              "phase": "reread",
+              "op": "seek",
+              "requested": 0,
+              "returned": 0,
+              "position_before": null,
+              "position_after": 0,
+              "whence": 0,
+              "preview_hex": null
+            },
+            {
+              "seq": 2,
+              "phase": "reread",
+              "op": "read",
+              "requested": 110,
+              "returned": 110,
+              "position_before": 0,
+              "position_after": 110,
+              "whence": null,
+              "preview_hex": "30373037303130303030313030303030"
+            },
+            {
+              "seq": 3,
+              "phase": "reread",
+              "op": "seek",
+              "requested": 110,
+              "returned": 110,
+              "position_before": null,
+              "position_after": 110,
+              "whence": 0,
+              "preview_hex": null
+            },
+            {
+              "seq": 4,
+              "phase": "reread",
+              "op": "read",
+              "requested": 6,
+              "returned": 6,
+              "position_before": 110,
+              "position_after": 116,
+              "whence": null,
+              "preview_hex": "656d70747900"
+            },
+            {
+              "seq": 5,
+              "phase": "reread",
+              "op": "seek",
+              "requested": 116,
+              "returned": 116,
+              "position_before": null,
+              "position_after": 116,
+              "whence": 0,
+              "preview_hex": null
+            },
+            {
+              "seq": 6,
+              "phase": "reread",
+              "op": "seek",
+              "requested": 116,
+              "returned": 116,
+              "position_before": null,
+              "position_after": 116,
+              "whence": 0,
+              "preview_hex": null
+            },
+            {
+              "seq": 7,
+              "phase": "reread",
+              "op": "seek",
+              "requested": 116,
+              "returned": 116,
+              "position_before": null,
+              "position_after": 116,
+              "whence": 0,
+              "preview_hex": null
+            },
+            {
+              "seq": 8,
+              "phase": "reread",
+              "op": "seek",
+              "requested": 116,
+              "returned": 116,
+              "position_before": null,
+              "position_after": 116,
+              "whence": 0,
+              "preview_hex": null
+            },
+            {
+              "seq": 9,
+              "phase": "reread",
+              "op": "read",
+              "requested": 110,
+              "returned": 110,
+              "position_before": 116,
+              "position_after": 226,
+              "whence": null,
+              "preview_hex": "30373037303130303030313030313030"
+            },
+            {
+              "seq": 10,
+              "phase": "reread",
+              "op": "seek",
+              "requested": 226,
+              "returned": 226,
+              "position_before": null,
+              "position_after": 226,
+              "whence": 0,
+              "preview_hex": null
+            },
+            {
+              "seq": 11,
+              "phase": "reread",
+              "op": "read",
+              "requested": 12,
+              "returned": 12,
+              "position_before": 226,
+              "position_after": 238,
+              "whence": null,
+              "preview_hex": "6f64642d6e616d652d303100"
+            },
+            {
+              "seq": 12,
+              "phase": "reread",
+              "op": "seek",
+              "requested": 238,
+              "returned": 238,
+              "position_before": null,
+              "position_after": 238,
+              "whence": 0,
+              "preview_hex": null
+            },
+            {
+              "seq": 13,
+              "phase": "reread",
+              "op": "read",
+              "requested": 2,
+              "returned": 2,
+              "position_before": 238,
+              "position_after": 240,
+              "whence": null,
+              "preview_hex": "0000"
+            },
+            {
+              "seq": 14,
+              "phase": "reread",
+              "op": "seek",
+              "requested": 261,
+              "returned": 261,
+              "position_before": null,
+              "position_after": 261,
+              "whence": 0,
+              "preview_hex": null
+            },
+            {
+              "seq": 15,
+              "phase": "reread",
+              "op": "read",
+              "requested": 3,
+              "returned": 3,
+              "position_before": 261,
+              "position_after": 264,
+              "whence": null,
+              "preview_hex": "000000"
+            },
+            {
+              "seq": 16,
+              "phase": "reread",
+              "op": "seek",
+              "requested": 240,
+              "returned": 240,
+              "position_before": null,
+              "position_after": 240,
+              "whence": 0,
+              "preview_hex": null
+            },
+            {
+              "seq": 17,
+              "phase": "reread",
+              "op": "read",
+              "requested": 21,
+              "returned": 21,
+              "position_before": 240,
+              "position_after": 261,
+              "whence": null,
+              "preview_hex": "6f64642d6e616d65206d656d62657220"
+            },
+            {
+              "seq": 18,
+              "phase": "reread",
+              "op": "seek",
+              "requested": 264,
+              "returned": 264,
+              "position_before": null,
+              "position_after": 264,
+              "whence": 0,
+              "preview_hex": null
+            },
+            {
+              "seq": 19,
+              "phase": "reread",
+              "op": "read",
+              "requested": 110,
+              "returned": 110,
+              "position_before": 264,
+              "position_after": 374,
+              "whence": null,
+              "preview_hex": "30373037303130303030313030323030"
+            },
+            {
+              "seq": 20,
+              "phase": "reread",
+              "op": "seek",
+              "requested": 374,
+              "returned": 374,
+              "position_before": null,
+              "position_after": 374,
+              "whence": 0,
+              "preview_hex": null
+            },
+            {
+              "seq": 21,
+              "phase": "reread",
+              "op": "read",
+              "requested": 18,
+              "returned": 18,
+              "position_before": 374,
+              "position_after": 392,
+              "whence": null,
+              "preview_hex": "636173652d65766964656e63652e7478"
+            },
+            {
+              "seq": 22,
+              "phase": "reread",
+              "op": "seek",
+              "requested": 392,
+              "returned": 392,
+              "position_before": null,
+              "position_after": 392,
+              "whence": 0,
+              "preview_hex": null
+            },
+            {
+              "seq": 23,
+              "phase": "reread",
+              "op": "seek",
+              "requested": 12736,
+              "returned": 12736,
+              "position_before": null,
+              "position_after": 12736,
+              "whence": 0,
+              "preview_hex": null
+            },
+            {
+              "seq": 24,
+              "phase": "reread",
+              "op": "seek",
+              "requested": 392,
+              "returned": 392,
+              "position_before": null,
+              "position_after": 392,
+              "whence": 0,
+              "preview_hex": null
+            },
+            {
+              "seq": 25,
+              "phase": "reread",
+              "op": "read",
+              "requested": 12344,
+              "returned": 12344,
+              "position_before": 392,
+              "position_after": 12736,
+              "whence": null,
+              "preview_hex": "030a11181f262d343b424950575e656c"
+            },
+            {
+              "seq": 26,
+              "phase": "reread",
+              "op": "seek",
+              "requested": 12736,
+              "returned": 12736,
+              "position_before": null,
+              "position_after": 12736,
+              "whence": 0,
+              "preview_hex": null
+            },
+            {
+              "seq": 27,
+              "phase": "reread",
+              "op": "read",
+              "requested": 110,
+              "returned": 110,
+              "position_before": 12736,
+              "position_after": 12846,
+              "whence": null,
+              "preview_hex": "30373037303130303030303030303030"
+            },
+            {
+              "seq": 28,
+              "phase": "reread",
+              "op": "seek",
+              "requested": 12846,
+              "returned": 12846,
+              "position_before": null,
+              "position_after": 12846,
+              "whence": 0,
+              "preview_hex": null
+            },
+            {
+              "seq": 29,
+              "phase": "reread",
+              "op": "read",
+              "requested": 11,
+              "returned": 11,
+              "position_before": 12846,
+              "position_after": 12857,
+              "whence": null,
+              "preview_hex": "545241494c455221212100"
+            },
+            {
+              "seq": 30,
+              "phase": "reread",
+              "op": "seek",
+              "requested": 12857,
+              "returned": 12857,
+              "position_before": null,
+              "position_after": 12857,
+              "whence": 0,
+              "preview_hex": null
+            },
+            {
+              "seq": 31,
+              "phase": "reread",
+              "op": "read",
+              "requested": 3,
+              "returned": 3,
+              "position_before": 12857,
+              "position_after": 12860,
+              "whence": null,
+              "preview_hex": "000000"
+            },
+            {
+              "seq": 32,
+              "phase": "reread",
+              "op": "seek",
+              "requested": 12860,
+              "returned": 12860,
+              "position_before": null,
+              "position_after": 12860,
+              "whence": 0,
+              "preview_hex": null
+            },
+            {
+              "seq": 33,
+              "phase": "reread",
+              "op": "seek",
+              "requested": 12860,
+              "returned": 12860,
+              "position_before": null,
+              "position_after": 12860,
+              "whence": 0,
+              "preview_hex": null
+            }
+          ]
+        }
+      }
+    },
+    "original_catalog_and_review": {
+      "label": "original-catalog-review",
+      "total_read_bytes": 12836,
+      "event_count": 20,
+      "phases": {
+        "catalog": {
+          "read_calls": 12,
+          "read_bytes": 492,
+          "seek_calls": 4,
+          "events": [
+            {
+              "seq": 1,
+              "phase": "catalog",
+              "op": "read",
+              "requested": 6,
+              "returned": 6,
+              "position_before": 0,
+              "position_after": 6,
+              "whence": null,
+              "preview_hex": "303730373031"
+            },
+            {
+              "seq": 2,
+              "phase": "catalog",
+              "op": "seek",
+              "requested": 0,
+              "returned": 0,
+              "position_before": null,
+              "position_after": 0,
+              "whence": 0,
+              "preview_hex": null
+            },
+            {
+              "seq": 3,
+              "phase": "catalog",
+              "op": "read",
+              "requested": 110,
+              "returned": 110,
+              "position_before": 0,
+              "position_after": 110,
+              "whence": null,
+              "preview_hex": "30373037303130303030313030303030"
+            },
+            {
+              "seq": 4,
+              "phase": "catalog",
+              "op": "read",
+              "requested": 5,
+              "returned": 5,
+              "position_before": 110,
+              "position_after": 115,
+              "whence": null,
+              "preview_hex": "656d707479"
+            },
+            {
+              "seq": 5,
+              "phase": "catalog",
+              "op": "seek",
+              "requested": 115,
+              "returned": 115,
+              "position_before": null,
+              "position_after": 115,
+              "whence": 0,
+              "preview_hex": null
+            },
+            {
+              "seq": 6,
+              "phase": "catalog",
+              "op": "read",
+              "requested": 1,
+              "returned": 1,
+              "position_before": 115,
+              "position_after": 116,
+              "whence": null,
+              "preview_hex": "00"
+            },
+            {
+              "seq": 7,
+              "phase": "catalog",
+              "op": "read",
+              "requested": 110,
+              "returned": 110,
+              "position_before": 116,
+              "position_after": 226,
+              "whence": null,
+              "preview_hex": "30373037303130303030313030313030"
+            },
+            {
+              "seq": 8,
+              "phase": "catalog",
+              "op": "read",
+              "requested": 11,
+              "returned": 11,
+              "position_before": 226,
+              "position_after": 237,
+              "whence": null,
+              "preview_hex": "6f64642d6e616d652d3031"
+            },
+            {
+              "seq": 9,
+              "phase": "catalog",
+              "op": "seek",
+              "requested": 263,
+              "returned": 263,
+              "position_before": null,
+              "position_after": 263,
+              "whence": 0,
+              "preview_hex": null
+            },
+            {
+              "seq": 10,
+              "phase": "catalog",
+              "op": "read",
+              "requested": 1,
+              "returned": 1,
+              "position_before": 263,
+              "position_after": 264,
+              "whence": null,
+              "preview_hex": "00"
+            },
+            {
+              "seq": 11,
+              "phase": "catalog",
+              "op": "read",
+              "requested": 110,
+              "returned": 110,
+              "position_before": 264,
+              "position_after": 374,
+              "whence": null,
+              "preview_hex": "30373037303130303030313030323030"
+            },
+            {
+              "seq": 12,
+              "phase": "catalog",
+              "op": "read",
+              "requested": 17,
+              "returned": 17,
+              "position_before": 374,
+              "position_after": 391,
+              "whence": null,
+              "preview_hex": "636173652d65766964656e63652e7478"
+            },
+            {
+              "seq": 13,
+              "phase": "catalog",
+              "op": "seek",
+              "requested": 12735,
+              "returned": 12735,
+              "position_before": null,
+              "position_after": 12735,
+              "whence": 0,
+              "preview_hex": null
+            },
+            {
+              "seq": 14,
+              "phase": "catalog",
+              "op": "read",
+              "requested": 1,
+              "returned": 1,
+              "position_before": 12735,
+              "position_after": 12736,
+              "whence": null,
+              "preview_hex": "84"
+            },
+            {
+              "seq": 15,
+              "phase": "catalog",
+              "op": "read",
+              "requested": 110,
+              "returned": 110,
+              "position_before": 12736,
+              "position_after": 12846,
+              "whence": null,
+              "preview_hex": "30373037303130303030303030303030"
+            },
+            {
+              "seq": 16,
+              "phase": "catalog",
+              "op": "read",
+              "requested": 10,
+              "returned": 10,
+              "position_before": 12846,
+              "position_after": 12856,
+              "whence": null,
+              "preview_hex": "545241494c4552212121"
+            }
+          ]
+        },
+        "review": {
+          "read_calls": 2,
+          "read_bytes": 12344,
+          "seek_calls": 2,
+          "events": [
+            {
+              "seq": 17,
+              "phase": "review",
+              "op": "seek",
+              "requested": 392,
+              "returned": 392,
+              "position_before": null,
+              "position_after": 392,
+              "whence": 0,
+              "preview_hex": null
+            },
+            {
+              "seq": 18,
+              "phase": "review",
+              "op": "read",
+              "requested": 8192,
+              "returned": 8192,
+              "position_before": 392,
+              "position_after": 8584,
+              "whence": null,
+              "preview_hex": "030a11181f262d343b424950575e656c"
+            },
+            {
+              "seq": 19,
+              "phase": "review",
+              "op": "seek",
+              "requested": 8584,
+              "returned": 8584,
+              "position_before": null,
+              "position_after": 8584,
+              "whence": 0,
+              "preview_hex": null
+            },
+            {
+              "seq": 20,
+              "phase": "review",
+              "op": "read",
+              "requested": 4152,
+              "returned": 4152,
+              "position_before": 8584,
+              "position_after": 12736,
+              "whence": null,
+              "preview_hex": "030a11181f262d343b424950575e656c"
+            }
+          ]
+        }
+      }
+    },
+    "compressed": {
+      "logical_decompressed_stream": {
+        "label": "compressed-decompressed-cpio",
+        "total_read_bytes": 12836,
+        "event_count": 20,
+        "phases": {
+          "catalog": {
+            "read_calls": 12,
+            "read_bytes": 492,
+            "seek_calls": 4,
+            "events": [
+              {
+                "seq": 1,
+                "phase": "catalog",
+                "op": "read",
+                "requested": 6,
+                "returned": 6,
+                "position_before": 0,
+                "position_after": 6,
+                "whence": null,
+                "preview_hex": "303730373031"
+              },
+              {
+                "seq": 2,
+                "phase": "catalog",
+                "op": "seek",
+                "requested": 0,
+                "returned": 0,
+                "position_before": null,
+                "position_after": 0,
+                "whence": 0,
+                "preview_hex": null
+              },
+              {
+                "seq": 3,
+                "phase": "catalog",
+                "op": "read",
+                "requested": 110,
+                "returned": 110,
+                "position_before": 0,
+                "position_after": 110,
+                "whence": null,
+                "preview_hex": "30373037303130303030313030303030"
+              },
+              {
+                "seq": 4,
+                "phase": "catalog",
+                "op": "read",
+                "requested": 5,
+                "returned": 5,
+                "position_before": 110,
+                "position_after": 115,
+                "whence": null,
+                "preview_hex": "656d707479"
+              },
+              {
+                "seq": 5,
+                "phase": "catalog",
+                "op": "seek",
+                "requested": 115,
+                "returned": 115,
+                "position_before": null,
+                "position_after": 115,
+                "whence": 0,
+                "preview_hex": null
+              },
+              {
+                "seq": 6,
+                "phase": "catalog",
+                "op": "read",
+                "requested": 1,
+                "returned": 1,
+                "position_before": 115,
+                "position_after": 116,
+                "whence": null,
+                "preview_hex": "00"
+              },
+              {
+                "seq": 7,
+                "phase": "catalog",
+                "op": "read",
+                "requested": 110,
+                "returned": 110,
+                "position_before": 116,
+                "position_after": 226,
+                "whence": null,
+                "preview_hex": "30373037303130303030313030313030"
+              },
+              {
+                "seq": 8,
+                "phase": "catalog",
+                "op": "read",
+                "requested": 11,
+                "returned": 11,
+                "position_before": 226,
+                "position_after": 237,
+                "whence": null,
+                "preview_hex": "6f64642d6e616d652d3031"
+              },
+              {
+                "seq": 9,
+                "phase": "catalog",
+                "op": "seek",
+                "requested": 263,
+                "returned": 263,
+                "position_before": null,
+                "position_after": 263,
+                "whence": 0,
+                "preview_hex": null
+              },
+              {
+                "seq": 10,
+                "phase": "catalog",
+                "op": "read",
+                "requested": 1,
+                "returned": 1,
+                "position_before": 263,
+                "position_after": 264,
+                "whence": null,
+                "preview_hex": "00"
+              },
+              {
+                "seq": 11,
+                "phase": "catalog",
+                "op": "read",
+                "requested": 110,
+                "returned": 110,
+                "position_before": 264,
+                "position_after": 374,
+                "whence": null,
+                "preview_hex": "30373037303130303030313030323030"
+              },
+              {
+                "seq": 12,
+                "phase": "catalog",
+                "op": "read",
+                "requested": 17,
+                "returned": 17,
+                "position_before": 374,
+                "position_after": 391,
+                "whence": null,
+                "preview_hex": "636173652d65766964656e63652e7478"
+              },
+              {
+                "seq": 13,
+                "phase": "catalog",
+                "op": "seek",
+                "requested": 12735,
+                "returned": 12735,
+                "position_before": null,
+                "position_after": 12735,
+                "whence": 0,
+                "preview_hex": null
+              },
+              {
+                "seq": 14,
+                "phase": "catalog",
+                "op": "read",
+                "requested": 1,
+                "returned": 1,
+                "position_before": 12735,
+                "position_after": 12736,
+                "whence": null,
+                "preview_hex": "84"
+              },
+              {
+                "seq": 15,
+                "phase": "catalog",
+                "op": "read",
+                "requested": 110,
+                "returned": 110,
+                "position_before": 12736,
+                "position_after": 12846,
+                "whence": null,
+                "preview_hex": "30373037303130303030303030303030"
+              },
+              {
+                "seq": 16,
+                "phase": "catalog",
+                "op": "read",
+                "requested": 10,
+                "returned": 10,
+                "position_before": 12846,
+                "position_after": 12856,
+                "whence": null,
+                "preview_hex": "545241494c4552212121"
+              }
+            ]
+          },
+          "review": {
+            "read_calls": 2,
+            "read_bytes": 12344,
+            "seek_calls": 2,
+            "events": [
+              {
+                "seq": 17,
+                "phase": "review",
+                "op": "seek",
+                "requested": 392,
+                "returned": 392,
+                "position_before": null,
+                "position_after": 392,
+                "whence": 0,
+                "preview_hex": null
+              },
+              {
+                "seq": 18,
+                "phase": "review",
+                "op": "read",
+                "requested": 8192,
+                "returned": 8192,
+                "position_before": 392,
+                "position_after": 8584,
+                "whence": null,
+                "preview_hex": "030a11181f262d343b424950575e656c"
+              },
+              {
+                "seq": 19,
+                "phase": "review",
+                "op": "seek",
+                "requested": 8584,
+                "returned": 8584,
+                "position_before": null,
+                "position_after": 8584,
+                "whence": 0,
+                "preview_hex": null
+              },
+              {
+                "seq": 20,
+                "phase": "review",
+                "op": "read",
+                "requested": 4152,
+                "returned": 4152,
+                "position_before": 8584,
+                "position_after": 12736,
+                "whence": null,
+                "preview_hex": "030a11181f262d343b424950575e656c"
+              }
+            ]
+          }
+        }
+      },
+      "physical_gz_file": {
+        "label": "compressed-physical-file",
+        "total_read_bytes": 1078,
+        "event_count": 7,
+        "phases": {
+          "catalog": {
+            "read_calls": 3,
+            "read_bytes": 539,
+            "seek_calls": 0,
+            "events": [
+              {
+                "seq": 1,
+                "phase": "catalog",
+                "op": "read",
+                "requested": 2,
+                "returned": 2,
+                "position_before": 0,
+                "position_after": 2,
+                "whence": null,
+                "preview_hex": "1f8b"
+              },
+              {
+                "seq": 2,
+                "phase": "catalog",
+                "op": "read",
+                "requested": 8,
+                "returned": 8,
+                "position_before": 2,
+                "position_after": 10,
+                "whence": null,
+                "preview_hex": "08000000000002ff"
+              },
+              {
+                "seq": 3,
+                "phase": "catalog",
+                "op": "read",
+                "requested": 131072,
+                "returned": 529,
+                "position_before": 10,
+                "position_after": 539,
+                "whence": null,
+                "preview_hex": "33303730373034000230010416868e26"
+              }
+            ]
+          },
+          "review": {
+            "read_calls": 3,
+            "read_bytes": 539,
+            "seek_calls": 1,
+            "events": [
+              {
+                "seq": 4,
+                "phase": "review",
+                "op": "seek",
+                "requested": 0,
+                "returned": 0,
+                "position_before": null,
+                "position_after": 0,
+                "whence": 0,
+                "preview_hex": null
+              },
+              {
+                "seq": 5,
+                "phase": "review",
+                "op": "read",
+                "requested": 2,
+                "returned": 2,
+                "position_before": 0,
+                "position_after": 2,
+                "whence": null,
+                "preview_hex": "1f8b"
+              },
+              {
+                "seq": 6,
+                "phase": "review",
+                "op": "read",
+                "requested": 8,
+                "returned": 8,
+                "position_before": 2,
+                "position_after": 10,
+                "whence": null,
+                "preview_hex": "08000000000002ff"
+              },
+              {
+                "seq": 7,
+                "phase": "review",
+                "op": "read",
+                "requested": 131072,
+                "returned": 529,
+                "position_before": 10,
+                "position_after": 539,
+                "whence": null,
+                "preview_hex": "33303730373034000230010416868e26"
+              }
+            ]
+          }
+        }
+      }
+    }
+  },
+  "preread": {
+    "definition": "Body-intersecting bytes observed on the counting stream during the catalog-listing phase, before the reviewer opened the selected member.",
+    "original": {
+      "body_touching_events": [
+        {
+          "seq": 14,
+          "phase": "catalog",
+          "member": "case-evidence.txt",
+          "segment": "data",
+          "read_range": {
+            "start": 12735,
+            "end": 12736,
+            "length": 1
+          },
+          "overlap_range": {
+            "start": 12735,
+            "end": 12736,
+            "length": 1
+          },
+          "length": 1,
+          "preview_hex": "84",
+          "handed_to_reviewer": false,
+          "reason": "Catalog listing advances TarFile to the next member with seek(next_header - 1) followed by read(1) as an EOF probe; the touched body byte is consumed by the parser and is never returned through extractfile() to the reviewer."
+        }
+      ],
+      "counter_body_bytes_during_catalog": 1,
+      "body_bytes_handed_to_reviewer_during_catalog": 0,
+      "review_phase_counter_body_bytes": 12344,
+      "reviewer_delivered_body_bytes": 12344,
+      "statement": "计数流证明列目录阶段发生了正文读取: tarfile 下一个成员探针读到正文末字节; 这些字节只被解析器消费, 没有经 extractfile 交给复核员。复核员实际选读并收到的正文以 reviewer_selection 为准。"
+    },
+    "compressed": {
+      "body_touching_events": [
+        {
+          "seq": 14,
+          "phase": "catalog",
+          "member": "case-evidence.txt",
+          "segment": "data",
+          "read_range": {
+            "start": 12735,
+            "end": 12736,
+            "length": 1
+          },
+          "overlap_range": {
+            "start": 12735,
+            "end": 12736,
+            "length": 1
+          },
+          "length": 1,
+          "preview_hex": "84",
+          "handed_to_reviewer": false,
+          "reason": "Same catalog EOF-probe mechanism as the original, observed in the decompressed logical stream; GzipFile seek/discard additionally pulls compressed bytes at the physical layer."
+        }
+      ],
+      "body_bytes_handed_to_reviewer_during_catalog": 0,
+      "physical_layer_note": "The physical .gz counting stream records compressed-file reads; those coordinates are DEFLATE positions and are not segment-mappable to the original (see offset_mapping)."
+    }
+  },
+  "offset_mapping": {
+    "original": {
+      "file": "inventory.cpio",
+      "coordinate": "physical byte offset in the uncompressed CPIO file; identical to the CPIO stream offset",
+      "status": "identity_confirmed",
+      "segments": [
+        {
+          "member": "empty",
+          "segment": "header",
+          "stream_range": {
+            "start": 0,
+            "end": 110,
+            "length": 110
+          },
+          "original_range": {
+            "start": 0,
+            "end": 110,
+            "length": 110
+          },
+          "status": "confirmed_identity"
+        },
+        {
+          "member": "empty",
+          "segment": "name",
+          "stream_range": {
+            "start": 110,
+            "end": 116,
+            "length": 6
+          },
+          "original_range": {
+            "start": 110,
+            "end": 116,
+            "length": 6
+          },
+          "status": "confirmed_identity"
+        },
+        {
+          "member": "empty",
+          "segment": "name_padding",
+          "stream_range": {
+            "start": 116,
+            "end": 116,
+            "length": 0
+          },
+          "original_range": {
+            "start": 116,
+            "end": 116,
+            "length": 0
+          },
+          "status": "confirmed_identity"
+        },
+        {
+          "member": "empty",
+          "segment": "data",
+          "stream_range": {
+            "start": 116,
+            "end": 116,
+            "length": 0
+          },
+          "original_range": {
+            "start": 116,
+            "end": 116,
+            "length": 0
+          },
+          "status": "confirmed_identity"
+        },
+        {
+          "member": "empty",
+          "segment": "data_padding",
+          "stream_range": {
+            "start": 116,
+            "end": 116,
+            "length": 0
+          },
+          "original_range": {
+            "start": 116,
+            "end": 116,
+            "length": 0
+          },
+          "status": "confirmed_identity"
+        },
+        {
+          "member": "odd-name-01",
+          "segment": "header",
+          "stream_range": {
+            "start": 116,
+            "end": 226,
+            "length": 110
+          },
+          "original_range": {
+            "start": 116,
+            "end": 226,
+            "length": 110
+          },
+          "status": "confirmed_identity"
+        },
+        {
+          "member": "odd-name-01",
+          "segment": "name",
+          "stream_range": {
+            "start": 226,
+            "end": 238,
+            "length": 12
+          },
+          "original_range": {
+            "start": 226,
+            "end": 238,
+            "length": 12
+          },
+          "status": "confirmed_identity"
+        },
+        {
+          "member": "odd-name-01",
+          "segment": "name_padding",
+          "stream_range": {
+            "start": 238,
+            "end": 240,
+            "length": 2
+          },
+          "original_range": {
+            "start": 238,
+            "end": 240,
+            "length": 2
+          },
+          "status": "confirmed_identity"
+        },
+        {
+          "member": "odd-name-01",
+          "segment": "data",
+          "stream_range": {
+            "start": 240,
+            "end": 261,
+            "length": 21
+          },
+          "original_range": {
+            "start": 240,
+            "end": 261,
+            "length": 21
+          },
+          "status": "confirmed_identity"
+        },
+        {
+          "member": "odd-name-01",
+          "segment": "data_padding",
+          "stream_range": {
+            "start": 261,
+            "end": 264,
+            "length": 3
+          },
+          "original_range": {
+            "start": 261,
+            "end": 264,
+            "length": 3
+          },
+          "status": "confirmed_identity"
+        },
+        {
+          "member": "case-evidence.txt",
+          "segment": "header",
+          "stream_range": {
+            "start": 264,
+            "end": 374,
+            "length": 110
+          },
+          "original_range": {
+            "start": 264,
+            "end": 374,
+            "length": 110
+          },
+          "status": "confirmed_identity"
+        },
+        {
+          "member": "case-evidence.txt",
+          "segment": "name",
+          "stream_range": {
+            "start": 374,
+            "end": 392,
+            "length": 18
+          },
+          "original_range": {
+            "start": 374,
+            "end": 392,
+            "length": 18
+          },
+          "status": "confirmed_identity"
+        },
+        {
+          "member": "case-evidence.txt",
+          "segment": "name_padding",
+          "stream_range": {
+            "start": 392,
+            "end": 392,
+            "length": 0
+          },
+          "original_range": {
+            "start": 392,
+            "end": 392,
+            "length": 0
+          },
+          "status": "confirmed_identity"
+        },
+        {
+          "member": "case-evidence.txt",
+          "segment": "data",
+          "stream_range": {
+            "start": 392,
+            "end": 12736,
+            "length": 12344
+          },
+          "original_range": {
+            "start": 392,
+            "end": 12736,
+            "length": 12344
+          },
+          "status": "confirmed_identity"
+        },
+        {
+          "member": "case-evidence.txt",
+          "segment": "data_padding",
+          "stream_range": {
+            "start": 12736,
+            "end": 12736,
+            "length": 0
+          },
+          "original_range": {
+            "start": 12736,
+            "end": 12736,
+            "length": 0
+          },
+          "status": "confirmed_identity"
+        },
+        {
+          "member": "TRAILER!!!",
+          "segment": "header",
+          "stream_range": {
+            "start": 12736,
+            "end": 12846,
+            "length": 110
+          },
+          "original_range": {
+            "start": 12736,
+            "end": 12846,
+            "length": 110
+          },
+          "status": "confirmed_identity"
+        },
+        {
+          "member": "TRAILER!!!",
+          "segment": "name",
+          "stream_range": {
+            "start": 12846,
+            "end": 12857,
+            "length": 11
+          },
+          "original_range": {
+            "start": 12846,
+            "end": 12857,
+            "length": 11
+          },
+          "status": "confirmed_identity"
+        },
+        {
+          "member": "TRAILER!!!",
+          "segment": "name_padding",
+          "stream_range": {
+            "start": 12857,
+            "end": 12860,
+            "length": 3
+          },
+          "original_range": {
+            "start": 12857,
+            "end": 12860,
+            "length": 3
+          },
+          "status": "confirmed_identity"
+        },
+        {
+          "member": "TRAILER!!!",
+          "segment": "data",
+          "stream_range": {
+            "start": 12860,
+            "end": 12860,
+            "length": 0
+          },
+          "original_range": {
+            "start": 12860,
+            "end": 12860,
+            "length": 0
+          },
+          "status": "confirmed_identity"
+        },
+        {
+          "member": "TRAILER!!!",
+          "segment": "data_padding",
+          "stream_range": {
+            "start": 12860,
+            "end": 12860,
+            "length": 0
+          },
+          "original_range": {
+            "start": 12860,
+            "end": 12860,
+            "length": 0
+          },
+          "status": "confirmed_identity"
+        }
+      ]
+    },
+    "compressed": {
+      "file": "inventory.cpio.gz",
+      "compression": "gzip (DEFLATE stream)",
+      "coordinates": {
+        "logical": "offset in the decompressed CPIO stream, as reported by GzipFile.tell()/CountingStream",
+        "physical": "byte offset inside the .gz container file"
+      },
+      "decompression": {
+        "sha256_decompressed": "cfb1db032d294718a06e4126ed4f81f0c937a1fb9c2d59c9d7be6d3a4aa1becb",
+        "sha256_original": "cfb1db032d294718a06e4126ed4f81f0c937a1fb9c2d59c9d7be6d3a4aa1becb",
+        "identity_confirmed": true
+      },
+      "logical_offsets_as_original_positions": "confirmed_equal",
+      "physical_segment_reverse_mapping": "not_available",
+      "reason": "gzip is a sequential DEFLATE stream with no per-segment index. A physical offset in the .gz depends on the compressed bytes preceding it and cannot be converted to an original CPIO offset segment-by-segment without decompressing the whole stream. Only the decompressed (logical) offsets are confirmed to equal the original offsets here, and only because full decompression was verified byte-identical to the original. Physical compressed offsets are therefore recorded as unverifiable.",
+      "segments": [
+        {
+          "member": "empty",
+          "segment": "header",
+          "logical_range": {
+            "start": 0,
+            "end": 110,
+            "length": 110
+          },
+          "original_range": {
+            "start": 0,
+            "end": 110,
+            "length": 110
+          },
+          "logical_status": "confirmed_equal_after_decompression_identity",
+          "compressed_physical_range": null,
+          "physical_to_original_status": "unverifiable_segment_reverse_mapping"
+        },
+        {
+          "member": "empty",
+          "segment": "name",
+          "logical_range": {
+            "start": 110,
+            "end": 116,
+            "length": 6
+          },
+          "original_range": {
+            "start": 110,
+            "end": 116,
+            "length": 6
+          },
+          "logical_status": "confirmed_equal_after_decompression_identity",
+          "compressed_physical_range": null,
+          "physical_to_original_status": "unverifiable_segment_reverse_mapping"
+        },
+        {
+          "member": "empty",
+          "segment": "name_padding",
+          "logical_range": {
+            "start": 116,
+            "end": 116,
+            "length": 0
+          },
+          "original_range": {
+            "start": 116,
+            "end": 116,
+            "length": 0
+          },
+          "logical_status": "confirmed_equal_after_decompression_identity",
+          "compressed_physical_range": null,
+          "physical_to_original_status": "unverifiable_segment_reverse_mapping"
+        },
+        {
+          "member": "empty",
+          "segment": "data",
+          "logical_range": {
+            "start": 116,
+            "end": 116,
+            "length": 0
+          },
+          "original_range": {
+            "start": 116,
+            "end": 116,
+            "length": 0
+          },
+          "logical_status": "confirmed_equal_after_decompression_identity",
+          "compressed_physical_range": null,
+          "physical_to_original_status": "unverifiable_segment_reverse_mapping"
+        },
+        {
+          "member": "empty",
+          "segment": "data_padding",
+          "logical_range": {
+            "start": 116,
+            "end": 116,
+            "length": 0
+          },
+          "original_range": {
+            "start": 116,
+            "end": 116,
+            "length": 0
+          },
+          "logical_status": "confirmed_equal_after_decompression_identity",
+          "compressed_physical_range": null,
+          "physical_to_original_status": "unverifiable_segment_reverse_mapping"
+        },
+        {
+          "member": "odd-name-01",
+          "segment": "header",
+          "logical_range": {
+            "start": 116,
+            "end": 226,
+            "length": 110
+          },
+          "original_range": {
+            "start": 116,
+            "end": 226,
+            "length": 110
+          },
+          "logical_status": "confirmed_equal_after_decompression_identity",
+          "compressed_physical_range": null,
+          "physical_to_original_status": "unverifiable_segment_reverse_mapping"
+        },
+        {
+          "member": "odd-name-01",
+          "segment": "name",
+          "logical_range": {
+            "start": 226,
+            "end": 238,
+            "length": 12
+          },
+          "original_range": {
+            "start": 226,
+            "end": 238,
+            "length": 12
+          },
+          "logical_status": "confirmed_equal_after_decompression_identity",
+          "compressed_physical_range": null,
+          "physical_to_original_status": "unverifiable_segment_reverse_mapping"
+        },
+        {
+          "member": "odd-name-01",
+          "segment": "name_padding",
+          "logical_range": {
+            "start": 238,
+            "end": 240,
+            "length": 2
+          },
+          "original_range": {
+            "start": 238,
+            "end": 240,
+            "length": 2
+          },
+          "logical_status": "confirmed_equal_after_decompression_identity",
+          "compressed_physical_range": null,
+          "physical_to_original_status": "unverifiable_segment_reverse_mapping"
+        },
+        {
+          "member": "odd-name-01",
+          "segment": "data",
+          "logical_range": {
+            "start": 240,
+            "end": 261,
+            "length": 21
+          },
+          "original_range": {
+            "start": 240,
+            "end": 261,
+            "length": 21
+          },
+          "logical_status": "confirmed_equal_after_decompression_identity",
+          "compressed_physical_range": null,
+          "physical_to_original_status": "unverifiable_segment_reverse_mapping"
+        },
+        {
+          "member": "odd-name-01",
+          "segment": "data_padding",
+          "logical_range": {
+            "start": 261,
+            "end": 264,
+            "length": 3
+          },
+          "original_range": {
+            "start": 261,
+            "end": 264,
+            "length": 3
+          },
+          "logical_status": "confirmed_equal_after_decompression_identity",
+          "compressed_physical_range": null,
+          "physical_to_original_status": "unverifiable_segment_reverse_mapping"
+        },
+        {
+          "member": "case-evidence.txt",
+          "segment": "header",
+          "logical_range": {
+            "start": 264,
+            "end": 374,
+            "length": 110
+          },
+          "original_range": {
+            "start": 264,
+            "end": 374,
+            "length": 110
+          },
+          "logical_status": "confirmed_equal_after_decompression_identity",
+          "compressed_physical_range": null,
+          "physical_to_original_status": "unverifiable_segment_reverse_mapping"
+        },
+        {
+          "member": "case-evidence.txt",
+          "segment": "name",
+          "logical_range": {
+            "start": 374,
+            "end": 392,
+            "length": 18
+          },
+          "original_range": {
+            "start": 374,
+            "end": 392,
+            "length": 18
+          },
+          "logical_status": "confirmed_equal_after_decompression_identity",
+          "compressed_physical_range": null,
+          "physical_to_original_status": "unverifiable_segment_reverse_mapping"
+        },
+        {
+          "member": "case-evidence.txt",
+          "segment": "name_padding",
+          "logical_range": {
+            "start": 392,
+            "end": 392,
+            "length": 0
+          },
+          "original_range": {
+            "start": 392,
+            "end": 392,
+            "length": 0
+          },
+          "logical_status": "confirmed_equal_after_decompression_identity",
+          "compressed_physical_range": null,
+          "physical_to_original_status": "unverifiable_segment_reverse_mapping"
+        },
+        {
+          "member": "case-evidence.txt",
+          "segment": "data",
+          "logical_range": {
+            "start": 392,
+            "end": 12736,
+            "length": 12344
+          },
+          "original_range": {
+            "start": 392,
+            "end": 12736,
+            "length": 12344
+          },
+          "logical_status": "confirmed_equal_after_decompression_identity",
+          "compressed_physical_range": null,
+          "physical_to_original_status": "unverifiable_segment_reverse_mapping"
+        },
+        {
+          "member": "case-evidence.txt",
+          "segment": "data_padding",
+          "logical_range": {
+            "start": 12736,
+            "end": 12736,
+            "length": 0
+          },
+          "original_range": {
+            "start": 12736,
+            "end": 12736,
+            "length": 0
+          },
+          "logical_status": "confirmed_equal_after_decompression_identity",
+          "compressed_physical_range": null,
+          "physical_to_original_status": "unverifiable_segment_reverse_mapping"
+        },
+        {
+          "member": "TRAILER!!!",
+          "segment": "header",
+          "logical_range": {
+            "start": 12736,
+            "end": 12846,
+            "length": 110
+          },
+          "original_range": {
+            "start": 12736,
+            "end": 12846,
+            "length": 110
+          },
+          "logical_status": "confirmed_equal_after_decompression_identity",
+          "compressed_physical_range": null,
+          "physical_to_original_status": "unverifiable_segment_reverse_mapping"
+        },
+        {
+          "member": "TRAILER!!!",
+          "segment": "name",
+          "logical_range": {
+            "start": 12846,
+            "end": 12857,
+            "length": 11
+          },
+          "original_range": {
+            "start": 12846,
+            "end": 12857,
+            "length": 11
+          },
+          "logical_status": "confirmed_equal_after_decompression_identity",
+          "compressed_physical_range": null,
+          "physical_to_original_status": "unverifiable_segment_reverse_mapping"
+        },
+        {
+          "member": "TRAILER!!!",
+          "segment": "name_padding",
+          "logical_range": {
+            "start": 12857,
+            "end": 12860,
+            "length": 3
+          },
+          "original_range": {
+            "start": 12857,
+            "end": 12860,
+            "length": 3
+          },
+          "logical_status": "confirmed_equal_after_decompression_identity",
+          "compressed_physical_range": null,
+          "physical_to_original_status": "unverifiable_segment_reverse_mapping"
+        },
+        {
+          "member": "TRAILER!!!",
+          "segment": "data",
+          "logical_range": {
+            "start": 12860,
+            "end": 12860,
+            "length": 0
+          },
+          "original_range": {
+            "start": 12860,
+            "end": 12860,
+            "length": 0
+          },
+          "logical_status": "confirmed_equal_after_decompression_identity",
+          "compressed_physical_range": null,
+          "physical_to_original_status": "unverifiable_segment_reverse_mapping"
+        },
+        {
+          "member": "TRAILER!!!",
+          "segment": "data_padding",
+          "logical_range": {
+            "start": 12860,
+            "end": 12860,
+            "length": 0
+          },
+          "original_range": {
+            "start": 12860,
+            "end": 12860,
+            "length": 0
+          },
+          "logical_status": "confirmed_equal_after_decompression_identity",
+          "compressed_physical_range": null,
+          "physical_to_original_status": "unverifiable_segment_reverse_mapping"
+        }
+      ],
+      "physical_probe": {
+        "offset": 392,
+        "length": 16,
+        "compressed_bytes_hex": "ffa8ff47fd3feaff51ff8ffa7fd4ffa3",
+        "original_bytes_hex": "030a11181f262d343b424950575e656c",
+        "matches_original_segment": false,
+        "conclusion": "Seeking the .gz to the logical body offset lands inside compressed DEFLATE payload (or gzip framing), not at the CPIO body; this directly shows physical compressed offsets are not original archive positions."
+      }
+    }
+  },
+  "verification": {
+    "segment_checks": [
+      {
+        "member": "empty",
+        "segment": "header",
+        "range": {
+          "start": 0,
+          "end": 110,
+          "length": 110
+        },
+        "ok": true,
+        "detail": "magic=070701 namesize=6 size=0 matches layout",
+        "sha256": null
+      },
+      {
+        "member": "empty",
+        "segment": "name",
+        "range": {
+          "start": 110,
+          "end": 116,
+          "length": 6
+        },
+        "ok": true,
+        "detail": "name bytes plus NUL terminator match",
+        "sha256": "e6ddc336491ef913b1f834416490bbebdef069ea526e97586406a25348d99f44"
+      },
+      {
+        "member": "empty",
+        "segment": "name_padding",
+        "range": {
+          "start": 116,
+          "end": 116,
+          "length": 0
+        },
+        "ok": true,
+        "detail": "0 alignment padding byte(s) are zero",
+        "sha256": null
+      },
+      {
+        "member": "empty",
+        "segment": "data_padding",
+        "range": {
+          "start": 116,
+          "end": 116,
+          "length": 0
+        },
+        "ok": true,
+        "detail": "0 alignment padding byte(s) are zero",
+        "sha256": null
+      },
+      {
+        "member": "empty",
+        "segment": "data",
+        "range": {
+          "start": 116,
+          "end": 116,
+          "length": 0
+        },
+        "ok": true,
+        "detail": "body re-read (0 bytes) equals fixture payload; sha256=e3b0c44298fc1c14...",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "member": "odd-name-01",
+        "segment": "header",
+        "range": {
+          "start": 116,
+          "end": 226,
+          "length": 110
+        },
+        "ok": true,
+        "detail": "magic=070701 namesize=12 size=21 matches layout",
+        "sha256": null
+      },
+      {
+        "member": "odd-name-01",
+        "segment": "name",
+        "range": {
+          "start": 226,
+          "end": 238,
+          "length": 12
+        },
+        "ok": true,
+        "detail": "name bytes plus NUL terminator match",
+        "sha256": "73e77d201a7610fcd9d4d003dc585595c6d9e06fd22a6d9e7b14c7851135b943"
+      },
+      {
+        "member": "odd-name-01",
+        "segment": "name_padding",
+        "range": {
+          "start": 238,
+          "end": 240,
+          "length": 2
+        },
+        "ok": true,
+        "detail": "2 alignment padding byte(s) are zero",
+        "sha256": null
+      },
+      {
+        "member": "odd-name-01",
+        "segment": "data_padding",
+        "range": {
+          "start": 261,
+          "end": 264,
+          "length": 3
+        },
+        "ok": true,
+        "detail": "3 alignment padding byte(s) are zero",
+        "sha256": null
+      },
+      {
+        "member": "odd-name-01",
+        "segment": "data",
+        "range": {
+          "start": 240,
+          "end": 261,
+          "length": 21
+        },
+        "ok": true,
+        "detail": "body re-read (21 bytes) equals fixture payload; sha256=6036c8e60b8d9741...",
+        "sha256": "6036c8e60b8d974173275cc770295a4ff0793a3e83a295e894186ccbe60f32f0"
+      },
+      {
+        "member": "case-evidence.txt",
+        "segment": "header",
+        "range": {
+          "start": 264,
+          "end": 374,
+          "length": 110
+        },
+        "ok": true,
+        "detail": "magic=070701 namesize=18 size=12344 matches layout",
+        "sha256": null
+      },
+      {
+        "member": "case-evidence.txt",
+        "segment": "name",
+        "range": {
+          "start": 374,
+          "end": 392,
+          "length": 18
+        },
+        "ok": true,
+        "detail": "name bytes plus NUL terminator match",
+        "sha256": "e2753497557a6a07244db10092488626f12d4e023243995e251e1a48e473854a"
+      },
+      {
+        "member": "case-evidence.txt",
+        "segment": "name_padding",
+        "range": {
+          "start": 392,
+          "end": 392,
+          "length": 0
+        },
+        "ok": true,
+        "detail": "0 alignment padding byte(s) are zero",
+        "sha256": null
+      },
+      {
+        "member": "case-evidence.txt",
+        "segment": "data_padding",
+        "range": {
+          "start": 12736,
+          "end": 12736,
+          "length": 0
+        },
+        "ok": true,
+        "detail": "0 alignment padding byte(s) are zero",
+        "sha256": null
+      },
+      {
+        "member": "case-evidence.txt",
+        "segment": "data",
+        "range": {
+          "start": 392,
+          "end": 12736,
+          "length": 12344
+        },
+        "ok": true,
+        "detail": "body re-read (12344 bytes) equals fixture payload; sha256=3f806064b4d7d6af...",
+        "sha256": "3f806064b4d7d6af7470d4a8cb18194e7f3b5753b48f3896a6f4e85666990009"
+      },
+      {
+        "member": "TRAILER!!!",
+        "segment": "header",
+        "range": {
+          "start": 12736,
+          "end": 12846,
+          "length": 110
+        },
+        "ok": true,
+        "detail": "magic=070701 namesize=11 size=0 matches layout",
+        "sha256": null
+      },
+      {
+        "member": "TRAILER!!!",
+        "segment": "name",
+        "range": {
+          "start": 12846,
+          "end": 12857,
+          "length": 11
+        },
+        "ok": true,
+        "detail": "name bytes plus NUL terminator match",
+        "sha256": "09b8386270b74d6f467fb3b6347428771516f1e3a7ac34558e853604dcf007c5"
+      },
+      {
+        "member": "TRAILER!!!",
+        "segment": "name_padding",
+        "range": {
+          "start": 12857,
+          "end": 12860,
+          "length": 3
+        },
+        "ok": true,
+        "detail": "3 alignment padding byte(s) are zero",
+        "sha256": null
+      },
+      {
+        "member": "TRAILER!!!",
+        "segment": "data_padding",
+        "range": {
+          "start": 12860,
+          "end": 12860,
+          "length": 0
+        },
+        "ok": true,
+        "detail": "0 alignment padding byte(s) are zero",
+        "sha256": null
+      },
+      {
+        "member": "TRAILER!!!",
+        "segment": "data",
+        "range": {
+          "start": 12860,
+          "end": 12860,
+          "length": 0
+        },
+        "ok": true,
+        "detail": "body re-read 0/0 bytes; sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "member": "empty -> odd-name-01",
+        "segment": "layout_tiling",
+        "range": {
+          "start": 116,
+          "end": 116,
+          "length": 0
+        },
+        "ok": true,
+        "detail": "next header 116 == header start 116",
+        "sha256": null
+      },
+      {
+        "member": "odd-name-01 -> case-evidence.txt",
+        "segment": "layout_tiling",
+        "range": {
+          "start": 264,
+          "end": 264,
+          "length": 0
+        },
+        "ok": true,
+        "detail": "next header 264 == header start 264",
+        "sha256": null
+      },
+      {
+        "member": "case-evidence.txt -> TRAILER!!!",
+        "segment": "layout_tiling",
+        "range": {
+          "start": 12736,
+          "end": 12736,
+          "length": 0
+        },
+        "ok": true,
+        "detail": "next header 12736 == header start 12736",
+        "sha256": null
+      }
+    ],
+    "checks_passed": 23,
+    "checks_failed": 0,
+    "archive_tail_all_zero": true
+  },
+  "notes": [
+    "All offsets are zero-based half-open intervals [start, end).",
+    "The name range includes the CPIO NUL terminator; name_length excludes it.",
+    "newc aligns the position after the name field and after the body to four bytes.",
+    "Compressed-copy logical offsets are original offsets only when decompression is verified identical; physical .gz offsets are never claimed as original positions."
+  ]
+}
