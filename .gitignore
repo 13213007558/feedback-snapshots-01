@@ -6,3 +6,6 @@
 .coverage
 *.pyc
 .tox/
+
+# local DLP scenario run artifacts (regenerable via: python -m libarchive.dlp demo)
+/dlp-demo/

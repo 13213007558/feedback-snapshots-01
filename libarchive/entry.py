@@ -1,5 +1,8 @@
 from contextlib import contextmanager
-from ctypes import create_string_buffer, string_at
+from ctypes import (
+    byref, cast, c_char_p, c_size_t, c_void_p, create_string_buffer,
+    string_at,
+)
 from enum import IntEnum
 import math
 
@@ -88,6 +91,8 @@ class ArchiveEntry:
             rdevmajor (int): major part of the device number
             rdevminor (int): minor part of the device number
             stored_digests (dict[str, bytes]): hashes of the file's contents
+            xattrs (dict[str, bytes]): extended attributes attached to the
+                entry; setting it replaces all existing xattrs
         """
         if header_codec:
             self.header_codec = header_codec
@@ -492,6 +497,97 @@ class ArchiveEntry:
                 f"the libarchive being used (version {ffi.version_number()}, path "
                 f"{ffi.libarchive_path}) doesn't support {algorithm_name} digests"
             ) from None
+
+    @property
+    def xattrs(self):
+        """The extended attributes (xattrs) attached to this entry.
+
+        Returns a dict mapping attribute names (``str``) to their raw
+        values (``bytes``). Whether xattrs survive in an archive depends on
+        the format: 'pax' stores them in extended headers while 'ustar'
+        cannot represent them.
+        """
+        if not ffi.entry_xattr_supported:
+            raise NotImplementedError(
+                f"the libarchive being used (version {ffi.version_number()}, "
+                f"path {ffi.libarchive_path}) doesn't support entry xattrs"
+            )
+        xattrs = {}
+        name_p = c_char_p()
+        value_p = c_void_p()
+        value_size = c_size_t()
+        if ffi.entry_xattr_reset_supported:
+            # Some libarchive builds (notably the one shipped with macOS)
+            # require the iteration cursor to be rewound before `next`.
+            ffi.entry_xattr_reset(self._entry_p)
+        while True:
+            retcode = ffi.entry_xattr_next(
+                self._entry_p, byref(name_p), byref(value_p),
+                byref(value_size)
+            )
+            # Upstream signals the end with ARCHIVE_EOF (1); the Apple
+            # build in this environment returns ARCHIVE_WARN (-20) with
+            # null outputs. Any non-success code without data means end.
+            if retcode != ffi.ARCHIVE_OK:
+                break
+            name_bytes = name_p.value or b''
+            try:
+                name = name_bytes.decode(self.header_codec)
+            except UnicodeDecodeError:
+                name = name_bytes.decode('utf-8', 'surrogateescape')
+            if value_p.value and value_size.value:
+                value = string_at(value_p.value, value_size.value)
+            else:
+                value = b''
+            xattrs[name] = value
+        return xattrs
+
+    @xattrs.setter
+    def xattrs(self, values):
+        self.clear_xattrs()
+        for name, value in values.items():
+            self.set_xattr(name, value)
+
+    def clear_xattrs(self):
+        """Remove every extended attribute from this entry."""
+        if not ffi.entry_xattr_supported:
+            raise NotImplementedError(
+                f"the libarchive being used (version {ffi.version_number()}, "
+                f"path {ffi.libarchive_path}) doesn't support entry xattrs"
+            )
+        ffi.entry_xattr_clear(self._entry_p)
+
+    def set_xattr(self, name, value):
+        """Set one extended attribute, replacing any previous value."""
+        if not ffi.entry_xattr_supported:
+            raise NotImplementedError(
+                f"the libarchive being used (version {ffi.version_number()}, "
+                f"path {ffi.libarchive_path}) doesn't support entry xattrs"
+            )
+        if isinstance(name, str):
+            name = name.encode(self.header_codec)
+        if isinstance(value, str):
+            value = value.encode('utf-8')
+        if not isinstance(value, (bytes, bytearray)):
+            raise TypeError("xattr value must be bytes or str")
+        value = bytes(value)
+        buffer = create_string_buffer(value)
+        ffi.entry_xattr_add_entry(
+            self._entry_p, name, cast(buffer, c_void_p), len(value)
+        )
+
+    def remove_xattr(self, name):
+        """Remove one extended attribute by name.
+
+        Some libarchive builds lack ``archive_entry_xattr_delete``; the
+        attribute list is therefore snapshotted and re-added without the
+        named attribute.
+        """
+        current = self.xattrs
+        if name in current:
+            self.xattrs = {
+                key: value for key, value in current.items() if key != name
+            }
 
 
 class ConsumedArchiveEntry(ArchiveEntry):

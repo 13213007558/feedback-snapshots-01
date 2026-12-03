@@ -46,7 +46,7 @@ class ArchiveWrite:
 
     def add_files(
         self, *paths, flags=0, lookup=False, pathname=None, recursive=True,
-        symlink_mode=None, **attributes
+        symlink_mode=None, xattr_filter=None, **attributes
     ):
         """Read files through the OS and add them to the archive.
 
@@ -66,6 +66,11 @@ class ArchiveWrite:
             symlink_mode (Literal['hybrid', 'logical', 'physical'] | None):
                 how symbolic links should be handled; see `man archive_read_disk`
                 for meanings
+            xattr_filter (Callable[[str], bool] | None):
+                when given, every extended attribute read from disk is passed
+                through this predicate before the header is written; only the
+                names for which it returns true are kept. This is the hook used
+                by DLP allowlist enforcement on the disk-creation entry point.
             attributes (dict): passed to `ArchiveEntry.modify()`
 
         Raises:
@@ -112,6 +117,11 @@ class ArchiveWrite:
                     entry.pathname = entry_path.lstrip('/')
                     if attributes:
                         entry.modify(**attributes)
+                    if xattr_filter is not None:
+                        entry.xattrs = {
+                            name: value for name, value in entry.xattrs.items()
+                            if xattr_filter(name)
+                        }
                     read_disk_descend(read_p)
                     write_header(write_p, entry_p)
                     if entry.isreg:

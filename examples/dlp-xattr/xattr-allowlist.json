@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "description": "对外归档许可清单（登记过、允许随包交付的扩展属性）。未在此登记的 xattr 一律不得带出边界。",
+  "attributes": [
+    {
+      "name": "dlp.public",
+      "classification": "public",
+      "purpose": "已登记的公开标签，允许随对外归档交付"
+    }
+  ]
+}

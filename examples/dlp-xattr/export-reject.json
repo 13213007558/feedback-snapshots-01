@@ -1,0 +1,14 @@
+{
+  "format": "pax",
+  "mode": "reject",
+  "allowlist": "xattr-allowlist.json",
+  "input_package": "samples/input-package.pax.tar",
+  "internal_files": [
+    {
+      "path": "samples/internal-note.txt",
+      "arcname": "disk-source/internal-note.txt"
+    }
+  ],
+  "output": "out/rejected-pax.tar",
+  "report": "out/rejected-pax.report.json"
+}

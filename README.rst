@@ -137,6 +137,86 @@ A different codec can be specified through the ``header_codec`` arguments of the
 In addition to file paths (``pathname`` and ``linkpath``), the specified codec is
 used to encode and decode user and group names (``uname`` and ``gname``).
 
+Extended attributes
+-------------------
+
+``ArchiveEntry`` exposes the extended attributes of a member as a
+``name -> bytes`` mapping::
+
+    with libarchive.file_reader('input.pax.tar') as archive:
+        for entry in archive:
+            print(entry.pathname, entry.xattrs)
+
+    entry.xattrs = {'user.public-label': b'approved'}  # replaces all xattrs
+    entry.set_xattr('user.public-label', b'approved')
+    entry.clear_xattrs()
+    entry.remove_xattr('user.private')
+
+Whether xattrs survive in the output depends on the archive format: ``pax``
+and ``pax_restricted`` store them in extended headers (libarchive emits both
+``SCHILY.xattr.*`` and ``LIBARCHIVE.xattr.*`` records), while ``ustar``,
+``v7tar``, ``gnutar``, ``zip`` and ``cpio`` silently drop them in the
+libarchive builds this project is tested with. Use
+``libarchive.dlp.probe_format_xattr_capability(format)`` to confirm the
+actual round-trip capability of the loaded libarchive before choosing a
+route.
+
+DLP-safe external archiving and reconciliation
+----------------------------------------------
+
+The ``libarchive.dlp`` module implements the rule that an external archive may
+only carry *registered* extended attributes. The permit list is a JSON file
+(see ``examples/dlp-xattr/xattr-allowlist.json``) listing the attribute names
+that are allowed to leave. Both member-creation entry points are enforced:
+
+* copying members out of an input package: the unregistered xattrs are removed
+  from the live ``archive_entry`` C struct before ``write_header`` (a
+  Python-side list alone is insufficient because ``add_entries`` writes the
+  raw entry);
+* creating new members from internal files on disk: the OS xattrs are read,
+  filtered through the permit list and attached to a freshly built entry.
+
+The originals (the input package and the internal files) are never modified,
+so readers of the originals still see the complete attribute set.
+
+The business-facing verification entry is the ``libarchive.dlp`` command
+module (also installed as ``libarchive-dlp``)::
+
+    # Build and run the canonical acceptance scenario in a work directory:
+    # two sources (one copied package entry, one disk file), each with one
+    # registered public and one unregistered internal xattr; a pax route that
+    # preserves xattrs, a ustar local config that cannot represent them, a
+    # fail-closed reject run and an unfiltered-copy leak contrast.
+    python -m libarchive.dlp demo --workdir ./dlp-demo
+
+    # Confirm which output formats can actually save xattrs in this environment
+    python -m libarchive.dlp capabilities pax ustar zip
+
+    # Run one export from a JSON local configuration (the demo writes runnable
+    # configs and a permit list into its work directory; reusable templates
+    # live in examples/dlp-xattr/)
+    python -m libarchive.dlp export dlp-demo/export-pax.json
+
+    # Reopen a delivered package and reconcile it with the permit list and
+    # the originals (exit codes: 0 compliant, 2 policy rejection,
+    # 3 format-induced xattr loss, 4 forbidden-xattr leak, 5 error)
+    python -m libarchive.dlp verify dlp-demo/deliver/external-pax.tar \
+        --allowlist dlp-demo/xattr-allowlist.json \
+        --original-package dlp-demo/sources/input-package.pax.tar \
+        --internal-file dlp-demo/sources/internal-note.txt=disk-source/internal-note.txt
+
+The reconciliation report keeps the two required failure modes distinct:
+``policy_rejected`` means the export was refused before any package was
+written (``mode: "reject"``; the ``export-reject.json`` run exits with code
+2 and leaves no archive), whereas ``format_xattr_unsupported`` means a
+package exists and its members are intact but the format could not store even
+the registered attributes (the ustar run exits with code 3). A package that
+actually carries an unregistered attribute is reported as
+``forbidden_xattr_leak`` and the verify command exits with code 4 (the demo
+includes an unfiltered-copy contrast that the gate catches). The scenario is
+covered by ``tests/test_xattr_dlp.py``; a machine-readable summary is written
+to ``dlp-demo/demo-report.json``.
+
 License
 =======
 

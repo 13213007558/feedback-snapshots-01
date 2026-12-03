@@ -22,4 +22,9 @@ setup(
     long_description=README,
     long_description_content_type='text/x-rst',
     keywords='archive libarchive 7z tar bz2 zip gz',
+    entry_points={
+        'console_scripts': [
+            'libarchive-dlp=libarchive.dlp:main',
+        ],
+    },
 )

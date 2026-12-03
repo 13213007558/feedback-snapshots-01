@@ -1,0 +1,16 @@
+{
+  "format": "ustar",
+  "filter": null,
+  "options": "",
+  "mode": "strip",
+  "allowlist": "xattr-allowlist.json",
+  "input_package": "samples/input-package.pax.tar",
+  "internal_files": [
+    {
+      "path": "samples/internal-note.txt",
+      "arcname": "disk-source/internal-note.txt"
+    }
+  ],
+  "output": "out/external-ustar.tar",
+  "report": "out/external-ustar.report.json"
+}

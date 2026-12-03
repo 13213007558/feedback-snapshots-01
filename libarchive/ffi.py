@@ -233,6 +233,47 @@ ffi('entry_update_uname_utf8', [c_archive_entry_p, c_char_p], c_int, check_int)
 ffi('entry_copy_gname', [c_archive_entry_p, c_char_p], None)
 ffi('entry_update_gname_utf8', [c_archive_entry_p, c_char_p], c_int, check_int)
 
+# archive entry extended attributes (xattrs)
+#
+# These functions are available in every libarchive release that supports
+# xattrs; `archive_entry_xattr_delete` is missing from some builds (notably
+# the libarchive 3.7.4 shipped with macOS), so it is bound optionally and the
+# higher-level API filters by clearing and re-adding the kept attributes.
+try:
+    # The return value is ignored: some libarchive builds (the one shipped
+    # with macOS) leave a pointer-like value in the return register instead
+    # of an ARCHIVE_* status, while the xattr is still added correctly.
+    ffi('entry_xattr_add_entry',
+        [c_archive_entry_p, c_char_p, c_void_p, c_size_t], None)
+    ffi('entry_xattr_clear', [c_archive_entry_p], None)
+    ffi('entry_xattr_count', [c_archive_entry_p], c_int)
+    ffi('entry_xattr_next',
+        [c_archive_entry_p, POINTER(c_char_p), POINTER(c_void_p),
+         POINTER(c_size_t)],
+        c_int)
+    # `archive_entry_xattr_reset` is exported by the libarchive shipped with
+    # macOS (and by newer upstream releases); it rewinds the xattr cursor
+    # that `entry_xattr_next` iterates.
+    try:
+        ffi('entry_xattr_reset', [c_archive_entry_p], None)
+        entry_xattr_reset_supported = True
+    except AttributeError:  # pragma: no cover
+        entry_xattr_reset_supported = False
+    entry_xattr_supported = True
+except AttributeError:  # pragma: no cover
+    entry_xattr_supported = False
+    entry_xattr_reset_supported = False
+    logger.info(
+        f"the libarchive being used (version {version_number()}, "
+        f"path {libarchive_path}) doesn't support entry xattrs"
+    )
+
+try:
+    ffi('entry_xattr_delete', [c_archive_entry_p, c_char_p], c_int)
+    entry_xattr_delete_supported = True
+except AttributeError:  # pragma: no cover
+    entry_xattr_delete_supported = False
+
 ffi('entry_clear', [c_archive_entry_p], c_archive_entry_p)
 ffi('entry_free', [c_archive_entry_p], None)
 
