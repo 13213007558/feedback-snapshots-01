@@ -52,6 +52,7 @@ CLOSE_CALLBACK = CFUNCTYPE(c_int, c_void_p, c_void_p)
 
 NO_OPEN_CB = ctypes.cast(None, OPEN_CALLBACK)
 NO_CLOSE_CB = ctypes.cast(None, CLOSE_CALLBACK)
+NO_SEEK_CB = ctypes.cast(None, SEEK_CALLBACK)
 
 
 # Type aliases, for readability

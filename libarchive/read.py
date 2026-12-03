@@ -5,7 +5,7 @@ from os import fstat, stat
 from . import ffi
 from .ffi import (
     ARCHIVE_EOF, OPEN_CALLBACK, READ_CALLBACK, CLOSE_CALLBACK, SEEK_CALLBACK,
-    NO_OPEN_CB, NO_CLOSE_CB, page_size,
+    NO_OPEN_CB, NO_CLOSE_CB, NO_SEEK_CB, page_size,
 )
 from .entry import ArchiveEntry, PassedArchiveEntry
 
@@ -81,7 +81,7 @@ def custom_reader(
     open_cb = OPEN_CALLBACK(open_func) if open_func else NO_OPEN_CB
     read_cb = READ_CALLBACK(read_func)
     close_cb = CLOSE_CALLBACK(close_func) if close_func else NO_CLOSE_CB
-    seek_cb = SEEK_CALLBACK(seek_func)
+    seek_cb = SEEK_CALLBACK(seek_func) if seek_func else NO_SEEK_CB
     with new_archive_read(format_name, filter_name, passphrase) as archive_p:
         if seek_func:
             ffi.read_set_seek_callback(archive_p, seek_cb)
