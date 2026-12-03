@@ -1,10 +1,12 @@
 from contextlib import contextmanager
-from ctypes import create_string_buffer, string_at
+from ctypes import (
+    byref, create_string_buffer, c_longlong, c_size_t, c_void_p, string_at,
+)
 from enum import IntEnum
 import math
 
 from . import ffi
-from .exception import ArchiveError
+from .exception import ArchiveError, SparseBudgetError, SparseOffsetError
 
 
 class FileType(IntEnum):
@@ -179,6 +181,179 @@ class ArchiveEntry:
                 break
             yield buf.raw[0:r]
         self.__class__ = ConsumedArchiveEntry
+
+    def get_blocks_with_offsets(
+        self, materialize_holes=False, hole_budget=None,
+        hole_block_size=ffi.page_size,
+    ):
+        """Yield the entry's data as ``(offset, data)`` chunks, exposing holes.
+
+        Unlike :meth:`get_blocks`, which only returns the stored bytes in order,
+        this generator keeps the logical offset of every block returned by
+        libarchive. A gap between two consecutive offsets is a hole: the bytes
+        in that range are not stored in the archive. A block of real zero bytes
+        that *is* stored still shows up as a regular, contiguous block, so holes
+        and genuine all-zero data stay distinguishable.
+
+        Only one chunk is held in memory at a time and the entry's full logical
+        size is never allocated up front. When holes are materialized they are
+        generated lazily and streamed as bounded zero blocks rather than one
+        large byte string.
+
+        Args:
+            materialize_holes (bool):
+                when False (the default), holes are skipped and only the stored
+                blocks are yielded; a target able to seek or punch holes can use
+                the offsets to recreate them without touching the bytes. When
+                True, every hole is emitted as zero bytes at its logical offset,
+                which lets targets without sparse support write a byte-for-byte
+                copy of the file.
+            hole_budget (int | None):
+                maximum number of hole bytes that may be materialized when
+                ``materialize_holes`` is True. It is checked lazily, the moment
+                a hole would be emitted. ``None`` means no limit. Ignored when
+                ``materialize_holes`` is False.
+            hole_block_size (int):
+                maximum size, in bytes, of each zero block used to materialize a
+                hole; keeps the memory footprint bounded for very large holes.
+
+        Yields:
+            tuple[int, bytes]: the logical offset of the chunk within the entry
+                and its bytes.
+
+        Raises:
+            SparseOffsetError: the offsets reported by libarchive are not a
+                monotonic, non-overlapping sequence within the entry's size.
+            SparseBudgetError: materializing the next hole would exceed
+                ``hole_budget``.
+        """
+        archive_p = self._archive_p
+        if not archive_p:
+            raise TypeError("this entry isn't linked to any content")
+        if materialize_holes and hole_budget is not None and hole_budget < 0:
+            raise ValueError("hole_budget must be non-negative or None")
+        if hole_block_size <= 0:
+            raise ValueError("hole_block_size must be a positive integer")
+
+        logical_size = self.size
+        buff, size, offset = c_void_p(), c_size_t(), c_longlong()
+        buff_p, size_p, offset_p = byref(buff), byref(size), byref(offset)
+        read_block = ffi.read_data_block
+
+        def emit_hole(hole_start, hole_length):
+            # Stream the hole in bounded zero blocks without ever building a
+            # byte string for the whole hole.
+            remaining = hole_length
+            cursor = hole_start
+            zero_block = b'\x00' * min(hole_block_size, hole_length)
+            while remaining:
+                step = min(remaining, len(zero_block))
+                yield cursor, zero_block[:step]
+                cursor += step
+                remaining -= step
+
+        expected = 0
+        budget_used = 0
+
+        def check_budget(hole_start, hole_length):
+            if hole_budget is None:
+                return
+            if budget_used + hole_length > hole_budget:
+                raise SparseBudgetError(
+                    "materializing the %d-byte hole at offset %d would exceed "
+                    "the hole budget of %d bytes (%d already used)" % (
+                        hole_length, hole_start, hole_budget, budget_used),
+                    requested=hole_length, budget=hole_budget,
+                    remaining=hole_budget - budget_used,
+                    offset=hole_start,
+                )
+
+        try:
+            while True:
+                r = read_block(archive_p, buff_p, size_p, offset_p)
+                if r == ffi.ARCHIVE_EOF:
+                    break
+                block_offset = offset.value
+                block_size = size.value
+                if block_offset < expected:
+                    raise SparseOffsetError(
+                        "data block at offset %d overlaps the previous block "
+                        "(expected %d)" % (block_offset, expected),
+                        expected=expected, offset=block_offset, size=block_size,
+                    )
+                if logical_size is not None and (
+                    block_offset > logical_size
+                    or block_offset + block_size > logical_size
+                ):
+                    raise SparseOffsetError(
+                        "data block at offset %d of size %d exceeds the entry's "
+                        "logical size %d" % (
+                            block_offset, block_size, logical_size),
+                        expected=expected, offset=block_offset, size=block_size,
+                    )
+                gap = block_offset - expected
+                if gap and materialize_holes:
+                    check_budget(expected, gap)
+                    for hole_offset, hole_data in emit_hole(expected, gap):
+                        yield hole_offset, hole_data
+                    budget_used += gap
+                # A non-materializing target recreates the hole by seeking.
+                yield block_offset, string_at(buff, block_size)
+                expected = block_offset + block_size
+
+            if logical_size is not None and expected < logical_size:
+                trailing_gap = logical_size - expected
+                if materialize_holes:
+                    check_budget(expected, trailing_gap)
+                    for hole_offset, hole_data in emit_hole(
+                        expected, trailing_gap
+                    ):
+                        yield hole_offset, hole_data
+        finally:
+            self.__class__ = ConsumedArchiveEntry
+
+    @property
+    def sparse_map(self):
+        """The entry's sparse map as a list of ``(offset, size)`` data ranges.
+
+        Each pair describes a range of the logical file that actually holds
+        data; ranges that are absent from the map are holes. Returns an empty
+        list for entries that carry no sparse information (or when the
+        libarchive in use lacks sparse support).
+        """
+        try:
+            count = ffi.entry_sparse_count(self._entry_p)
+            entry_sparse_reset = ffi.entry_sparse_reset
+            entry_sparse_next = ffi.entry_sparse_next
+        except AttributeError:
+            return []
+        if not count:
+            return []
+        entry_sparse_reset(self._entry_p)
+        ranges = []
+        offset, size = c_longlong(), c_longlong()
+        for _ in range(count):
+            entry_sparse_next(self._entry_p, byref(offset), byref(size))
+            ranges.append((offset.value, size.value))
+        return ranges
+
+    @sparse_map.setter
+    def sparse_map(self, ranges):
+        try:
+            entry_sparse_clear = ffi.entry_sparse_clear
+            entry_sparse_add_entry = ffi.entry_sparse_add_entry
+        except AttributeError:
+            raise NotImplementedError(
+                f"the libarchive being used (version {ffi.version_number()}, "
+                f"path {ffi.libarchive_path}) doesn't support sparse entries"
+            ) from None
+        entry_sparse_clear(self._entry_p)
+        for offset, size in ranges:
+            if offset < 0 or size < 0:
+                raise ValueError(
+                    "sparse ranges must use non-negative offsets and sizes"
+                )
+            entry_sparse_add_entry(self._entry_p, offset, size)
 
     @property
     def isblk(self):
@@ -501,10 +676,16 @@ class ConsumedArchiveEntry(ArchiveEntry):
     def get_blocks(self, **kw):
         raise TypeError("the content of this entry has already been read")
 
+    def get_blocks_with_offsets(self, **kw):
+        raise TypeError("the content of this entry has already been read")
+
 
 class PassedArchiveEntry(ArchiveEntry):
 
     __slots__ = ()
 
     def get_blocks(self, **kw):
+        raise TypeError("this entry is passed, it's too late to read its content")
+
+    def get_blocks_with_offsets(self, **kw):
         raise TypeError("this entry is passed, it's too late to read its content")

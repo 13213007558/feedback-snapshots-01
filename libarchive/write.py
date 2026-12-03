@@ -130,12 +130,90 @@ class ArchiveWrite:
         "Single-path alias of `add_files()`"
         return self.add_files(path, **kw)
 
+    def add_sparse_file_from_memory(
+        self, entry_path, entry_size, segments, sparse_map,
+        filetype=FileType.REGULAR_FILE, permission=0o664,
+        zero_block_size=ffi.page_size, **other_attributes
+    ):
+        """Add a sparse regular file, declaring its holes explicitly.
+
+        ``segments`` carries the data that actually exists, as an iterable of
+        ``(offset, data)`` pairs (the same shape yielded by
+        :meth:`ArchiveEntry.get_blocks_with_offsets` with holes left out). The
+        ranges declared in ``sparse_map`` define which logical offsets hold
+        data; everything else is a hole. Hole bytes are streamed to libarchive
+        as bounded zero blocks, so the full logical file is never allocated at
+        once.
+
+        Formats that honor the sparse map (e.g. ``pax`` and ``pax_restricted``)
+        keep the holes, while formats without sparse support (e.g. ``gnutar``)
+        fall back to a regular, fully materialized file with identical content.
+
+        Args:
+            entry_path (str | bytes): the file's path
+            entry_size (int): the file's logical size, holes included, in bytes
+            segments (Iterable[tuple[int, bytes]]):
+                the stored data blocks as ``(logical_offset, data)``; they must
+                be ordered and non-overlapping and stay within ``entry_size``
+            sparse_map (Iterable[tuple[int, int]]):
+                the ``(offset, size)`` data ranges that make up the file
+            filetype (int): see `ArchiveEntry.modify()`
+            permission (int): see `ArchiveEntry.modify()`
+            zero_block_size (int):
+                maximum size, in bytes, of the zero blocks used to stream holes
+            other_attributes: see `ArchiveEntry.modify()`
+        """
+        archive_pointer = self._pointer
+        sparse_map = sorted(
+            (int(offset), int(size)) for offset, size in sparse_map
+        )
+
+        entry = ArchiveEntry(
+            pathname=entry_path, size=entry_size, filetype=filetype,
+            perm=permission, header_codec=self.header_codec,
+            **other_attributes
+        )
+        entry.sparse_map = sparse_map
+        write_header(archive_pointer, entry._entry_p)
+
+        cursor = 0
+        zeros = b'\x00' * zero_block_size
+        for offset, data in segments:
+            if offset < cursor:
+                raise ValueError(
+                    "sparse segments must be ordered and non-overlapping "
+                    "(offset %d follows %d)" % (offset, cursor)
+                )
+            if offset + len(data) > entry_size:
+                raise ValueError(
+                    "a sparse segment reaches offset %d, beyond the entry's "
+                    "logical size %d" % (offset + len(data), entry_size)
+                )
+            # Stream the hole preceding this segment as bounded zero blocks.
+            hole = offset - cursor
+            while hole:
+                step = min(hole, zero_block_size)
+                write_data(archive_pointer, zeros, step)
+                hole -= step
+            if data:
+                write_data(archive_pointer, data, len(data))
+            cursor = offset + len(data)
+
+        # Stream a trailing hole, if the last data range ends before the size.
+        remaining = entry_size - cursor
+        while remaining:
+            step = min(remaining, zero_block_size)
+            write_data(archive_pointer, zeros, step)
+            remaining -= step
+
+        write_finish_entry(archive_pointer)
+
     def add_file_from_memory(
         self, entry_path, entry_size, entry_data,
         filetype=FileType.REGULAR_FILE, permission=0o664,
         **other_attributes
     ):
-        """"Add file from memory to archive.
+        """Add file from memory to archive.
 
         Args:
             entry_path (str | bytes): the file's path

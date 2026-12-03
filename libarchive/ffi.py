@@ -236,6 +236,26 @@ ffi('entry_update_gname_utf8', [c_archive_entry_p, c_char_p], c_int, check_int)
 ffi('entry_clear', [c_archive_entry_p], c_archive_entry_p)
 ffi('entry_free', [c_archive_entry_p], None)
 
+# archive_entry sparse map (used to describe holes when writing sparse files)
+for _name, _argtypes in (
+    ('entry_sparse_add_entry',
+     [c_archive_entry_p, c_longlong, c_longlong]),
+    ('entry_sparse_clear', [c_archive_entry_p]),
+    ('entry_sparse_count', [c_archive_entry_p]),
+    ('entry_sparse_reset', [c_archive_entry_p]),
+    ('entry_sparse_next',
+     [c_archive_entry_p, POINTER(c_longlong), POINTER(c_longlong)]),
+):
+    try:
+        ffi(_name, _argtypes,
+            c_int if _name in ('entry_sparse_count', 'entry_sparse_next')
+            else None)
+    except AttributeError:  # pragma: no cover - very old libarchive
+        logger.info(
+            f"the libarchive being used (version {version_number()}, "
+            f"path {libarchive_path}) doesn't support {_name}"
+        )
+
 # archive_read
 
 ffi('read_new', [], c_archive_p, check_null)

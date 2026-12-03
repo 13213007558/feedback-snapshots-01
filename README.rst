@@ -71,6 +71,36 @@ from anywhere using callbacks.
 To learn about the attributes of the ``entry`` object, see the ``libarchive/entry.py``
 source code or run ``help(libarchive.entry.ArchiveEntry)`` in a Python shell.
 
+Reading sparse files faithfully
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+``entry.get_blocks()`` returns the stored bytes in order but hides where each
+chunk lives in the file, so a hole cannot be told apart from a block of real
+zero bytes. Use ``entry.get_blocks_with_offsets()`` when that distinction
+matters. It yields ``(offset, data)`` pairs: a gap between two offsets is a
+hole, while a contiguous all-zero block is genuinely stored data::
+
+    with libarchive.file_reader('sparse.tar') as archive:
+        for entry in archive:
+            # Targets that support holes can seek to each offset.
+            for offset, data in entry.get_blocks_with_offsets():
+                seek_and_write(offset, data)
+
+Holes are skipped by default. A target that cannot represent holes can ask for
+them to be materialized as zero bytes, optionally capped by a byte budget that
+is checked lazily::
+
+    for offset, data in entry.get_blocks_with_offsets(
+        materialize_holes=True, hole_budget=max_zero_bytes,
+    ):
+        write(data)
+
+Hole bytes are streamed in bounded blocks, so the entry's full logical size is
+never allocated at once. Exceeding the budget raises
+``libarchive.SparseBudgetError``; offsets that are not monotonic raise
+``libarchive.SparseOffsetError``.
+
+
 Displaying progress
 ~~~~~~~~~~~~~~~~~~~
 
