@@ -20,7 +20,7 @@ log = logging.getLogger(__name__)
 # -- Curio
 
 from . import socket
-from .errors import CurioError, TaskTimeout
+from .errors import CurioError, TaskTimeout, CancelledError
 from .io import StreamBase, FileStream
 from . import thread
 from .time import timeout_after, sleep
@@ -255,18 +255,33 @@ class Channel(object):
                 async with timeout_after(1):
                     if authkey:
                         await c.authenticate_server(authkey)
-                break
             except (TaskTimeout, AuthenticationError, EOFError):
                 log.warning('Channel connection from %s failed', addr, exc_info=True)
                 await c.close()
                 del c
                 del client_stream
                 del client
-        return c
+                continue
+            except (Exception, CancelledError):
+                # The connection was never handed off (e.g. accept()
+                # was cancelled during authentication).  Reclaim the
+                # undelivered endpoint before propagating.
+                await c.close()
+                del c
+                del client_stream
+                del client
+                raise
+            return c
 
     async def connect(self, *, authkey=None):
         sock = socket.socket(self.family, socket.SOCK_STREAM)
-        await sock.connect(self.address)
+        try:
+            await sock.connect(self.address)
+        except (Exception, CancelledError):
+            # Connection never established.  Reclaim the endpoint.
+            await sock.close()
+            raise
+
         sock_stream = sock.as_stream()
         c = Connection(sock_stream, sock_stream)
         try:
@@ -281,6 +296,14 @@ class Channel(object):
             del sock_stream
             # Note: Raising an OSError.
             raise TimeoutError("Connection timed out")
+        except (Exception, CancelledError):
+            # The connection was never handed off (e.g. authentication
+            # failure or cancellation).  Reclaim the undelivered
+            # endpoint before propagating.
+            await c.close()
+            del c
+            del sock_stream
+            raise
 
     async def close(self):
         if self.sock:
