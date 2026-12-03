@@ -461,6 +461,28 @@ This example attaches the ``books.db`` database under the alias ``books`` and th
 .. note::
     In Python: :ref:`db.attach() <python_api_attach>`
 
+.. _cli_attachment_review:
+
+Limiting attached databases to approved files
+---------------------------------------------
+
+When a review attaches temporary database files under aliases that may be reused for other files, pass ``--allow-file`` one or more times to declare the files approved for that query. The check is based on the file *actually bound* to each ``--attach`` alias when the query runs (resolved via ``PRAGMA database_list``), not on the alias name:
+
+.. code-block:: bash
+
+    sqlite-utils review.db \
+        'select * from doc.items' \
+        --attach doc approved.db \
+        --allow-file approved.db
+
+If the same alias is attached to a different, unapproved file - for example ``--attach doc restricted.db`` while only ``approved.db`` is allowed - the command fails with a permission error and does not print rows from the unapproved file:
+
+.. code-block:: output
+
+    Error: Attachment review denied read access to table 'items' ... via alias 'doc' is bound to '/.../restricted.db': the bound file is not in the approved files for this review scope.
+
+Omitting ``--allow-file`` leaves the existing, unrestricted attach behavior unchanged. The option is available on both ``sqlite-utils query`` (the default command) and ``sqlite-utils memory``. In the Python API the same temporary scope is :ref:`Database.review_attachments() <python_api_attachment_review>`.
+
 .. _cli_memory:
 
 Querying data directly using an in-memory database

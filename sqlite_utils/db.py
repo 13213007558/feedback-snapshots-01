@@ -44,8 +44,10 @@ from .create_table_parser import (
 from .utils import (
     ANY,
     OperationalError,
+    canonical_database_file,
     chunks,
     column_affinity,
+    database_binding_map,
     dedupe_keys,
     find_spatialite,
     hash_record,
@@ -480,6 +482,51 @@ class BadMultiValues(Exception):
         self.values = values
 
 
+class AttachmentPermissionError(PermissionError):
+    """A query inside an attachment review scope touched an unapproved file.
+
+    The permission decision follows the database file *actually bound* to an
+    alias at execution time (resolved through ``PRAGMA database_list``), not
+    the reusable alias name. Re-binding an alias to another file therefore
+    re-evaluates the approval against that new file's identity.
+    """
+
+
+@dataclass
+class AttachmentReviewScope:
+    """An active :meth:`Database.review_attachments` permission scope.
+
+    ``allowed_files`` holds canonical resolved file identities. ``last_denial``
+    records the most recent authorizer denial as
+    ``(alias, bound_file, action, table, column)`` so the executing
+    ``Database`` call can raise :class:`AttachmentPermissionError`.
+    """
+
+    db: "Database"
+    allowed_files: frozenset[str]
+    last_denial: tuple[Any, ...] | None = None
+
+
+# Data-access authorizer actions that are constrained by the review scope.
+# ATTACH/DETACH/PRAGMA/SELECT are managed by the connection owner and stay
+# allowed; the file-identity decision is enforced when data is read/written.
+_ATTACHMENT_REVIEW_DATA_ACTIONS = frozenset(
+    {
+        sqlite3.SQLITE_READ,
+        sqlite3.SQLITE_INSERT,
+        sqlite3.SQLITE_UPDATE,
+        sqlite3.SQLITE_DELETE,
+    }
+)
+
+_ATTACHMENT_REVIEW_ACTION_NAMES = {
+    sqlite3.SQLITE_READ: "read",
+    sqlite3.SQLITE_INSERT: "write",
+    sqlite3.SQLITE_UPDATE: "update",
+    sqlite3.SQLITE_DELETE: "delete",
+}
+
+
 _COUNTS_TABLE_CREATE_SQL = """
 CREATE TABLE IF NOT EXISTS "{}"(
    "table" TEXT PRIMARY KEY,
@@ -583,6 +630,12 @@ class Database:
         self.memory_name = None
         self.memory = False
         self.use_old_upsert = use_old_upsert
+        # Stack of active attachment review scopes (usually zero or one) and
+        # the live alias -> resolved-file binding map used by their authorizer.
+        # Initialized before the PRAGMA execute() below so every execution path
+        # can consult the guard state.
+        self._attachment_review_stack: list[AttachmentReviewScope] = []
+        self._attachment_bindings: dict[str, str] = {}
         if not (
             (filename_or_conn is not None and (not memory and not memory_name))
             or (filename_or_conn is None and (memory or memory_name))
@@ -865,6 +918,162 @@ class Database:
         """.strip()
         self.execute(attach_sql)
 
+    def attachment_files(self) -> dict[str, str]:
+        """Return the live mapping of schema alias to the file bound to it.
+
+        This reads ``PRAGMA database_list`` on every call, so it reflects
+        detach/re-attach rebinding of a reused alias instead of the paths
+        originally passed to :meth:`attach`. File paths are canonicalized to
+        resolved absolute paths; ``main``/``temp`` map to ``""``.
+        """
+        return database_binding_map(self.conn)
+
+    @contextlib.contextmanager
+    def review_attachments(
+        self,
+        allowed_files: str | pathlib.Path | Iterable[str | pathlib.Path],
+    ) -> Generator[AttachmentReviewScope, None, None]:
+        """
+        Temporarily enforce file-identity permissions on attached databases.
+
+        The duty officer's approved files are canonicalized to resolved
+        absolute paths. While the context manager is active, every data
+        access executed through this connection is authorized by SQLite's
+        authorizer against the file *currently bound* to the referenced
+        alias. The binding map is refreshed from ``PRAGMA database_list``
+        before each statement, so re-binding an alias to another file (for
+        example detaching ``src`` and attaching a different temporary
+        database under the same ``src`` alias) is judged by the new file's
+        identity: an alias whose new backing file is not in
+        ``allowed_files`` is denied with :class:`AttachmentPermissionError`.
+
+        ``main`` and ``temp`` are the connection's own databases and are not
+        constrained by the attached-file allowlist. When the block exits the
+        authorizer is removed and the connection returns to its ordinary,
+        unrestricted behavior - aliases bound during the review stay usable.
+
+        :param allowed_files: One approved file path or an iterable of them.
+        """
+        if isinstance(allowed_files, (str, pathlib.Path)):
+            files: list[str | pathlib.Path] = [allowed_files]
+        else:
+            files = list(allowed_files)
+        scope = AttachmentReviewScope(
+            db=self,
+            allowed_files=frozenset(canonical_database_file(path) for path in files),
+        )
+        self._push_attachment_review(scope)
+        try:
+            yield scope
+        finally:
+            self._pop_attachment_review(scope)
+
+    def _push_attachment_review(self, scope: AttachmentReviewScope) -> None:
+        self._attachment_review_stack.append(scope)
+        self._refresh_attachment_bindings()
+        self.conn.set_authorizer(self._attachment_review_authorizer)
+
+    def _pop_attachment_review(self, scope: AttachmentReviewScope) -> None:
+        try:
+            self._attachment_review_stack.remove(scope)
+        except ValueError:
+            pass
+        scope.last_denial = None
+        if self._attachment_review_stack:
+            # An outer scope remains active: keep the shared authorizer and
+            # refresh the binding map for its allowlist.
+            self._refresh_attachment_bindings()
+        else:
+            # Restore the pre-review behavior: no authorizer at all.
+            self.conn.set_authorizer(None)
+            self._attachment_bindings = {}
+
+    def _refresh_attachment_bindings(self) -> None:
+        self._attachment_bindings = database_binding_map(self.conn)
+
+    def _before_sql_statement(self) -> None:
+        # Refresh the live alias -> file map so a rebind performed since the
+        # previous statement (via attach/detach or raw SQL) is observed before
+        # the authorizer consults it.
+        if not self._attachment_review_stack:
+            return
+        self._refresh_attachment_bindings()
+        # The sqlite3 driver reuses a prepared statement for identical SQL
+        # text, and the authorizer only runs while a statement is prepared.
+        # Re-installing the authorizer before each guarded statement forces a
+        # fresh preparation, so the decision is made against the current
+        # scope allowlist and the files bound right now - a cached statement
+        # prepared under an earlier (or nested) scope cannot bypass the check
+        # after an alias rebind or scope change.
+        self.conn.set_authorizer(self._attachment_review_authorizer)
+
+    def _attachment_review_authorizer(
+        self,
+        action: int,
+        arg1: str | None,
+        arg2: str | None,
+        db_name: str | None,
+        trigger_name: str | None,
+    ) -> int:
+        if not self._attachment_review_stack:
+            return sqlite3.SQLITE_OK
+        scope = self._attachment_review_stack[-1]
+        if (
+            action in _ATTACHMENT_REVIEW_DATA_ACTIONS
+            and db_name
+            and db_name not in ("main", "temp")
+        ):
+            bound_file = self._attachment_bindings.get(db_name)
+            if bound_file is None or bound_file not in scope.allowed_files:
+                scope.last_denial = (db_name, bound_file, action, arg1, arg2)
+                return sqlite3.SQLITE_DENY
+        return sqlite3.SQLITE_OK
+
+    def _consume_attachment_denial(self) -> tuple[Any, ...] | None:
+        if not self._attachment_review_stack:
+            return None
+        scope = self._attachment_review_stack[-1]
+        denial = scope.last_denial
+        scope.last_denial = None
+        return denial
+
+    def _attachment_permission_error(
+        self, denial: tuple[Any, ...]
+    ) -> AttachmentPermissionError:
+        db_name, bound_file, action, table, column = denial
+        verb = _ATTACHMENT_REVIEW_ACTION_NAMES.get(action, "access")
+        if bound_file:
+            binding = f"alias {db_name!r} is bound to {bound_file!r}"
+        else:
+            binding = f"alias {db_name!r} is not bound to an approved file"
+        target = f"table {table!r}" if table else "database"
+        if column:
+            target = f"{target} column {column!r}"
+        message = (
+            f"Attachment review denied {verb} access to {target} via {binding}: "
+            "the bound file is not in the approved files for this review scope."
+        )
+        return AttachmentPermissionError(message)
+
+    def _conn_execute(
+        self, sql: str, parameters: Sequence | dict[str, Any] | None = None
+    ) -> sqlite3.Cursor:
+        """Execute on the raw connection, translating review authorizer denials.
+
+        The SQLite authorizer turns a denial into a ``sqlite3.Error``; the
+        recorded denial carries the resolved file identity, which is reported
+        as :class:`AttachmentPermissionError`.
+        """
+        try:
+            if parameters is not None:
+                return self.conn.execute(sql, parameters)
+            return self.conn.execute(sql)
+        except sqlite3.Error as exc:
+            denial = self._consume_attachment_denial()
+            if denial is not None:
+                raise self._attachment_permission_error(denial) from exc
+            raise
+
     def query(
         self, sql: str, params: Sequence | dict[str, Any] | None = None
     ) -> Generator[dict, None, None]:
@@ -896,17 +1105,17 @@ class Database:
             raise ValueError(message)
         if self._tracer:
             self._tracer(sql, params)
-        args: tuple = (params,) if params is not None else ()
+        self._before_sql_statement()
         if keyword == "PRAGMA":
             # Some PRAGMA statements refuse to run inside a transaction, so
             # execute these without the savepoint guard used below. Some
             # adapters open an implicit transaction before comment-prefixed
             # PRAGMAs, so temporarily use driver autocommit when it is safe.
             if self.conn.in_transaction:
-                cursor = self.conn.execute(sql, *args)
+                cursor = self._conn_execute(sql, params)
             else:
                 with self.ensure_autocommit_on():
-                    cursor = self.conn.execute(sql, *args)
+                    cursor = self._conn_execute(sql, params)
             if cursor.description is None:
                 raise ValueError(message)
             keys = dedupe_keys(d[0] for d in cursor.description)
@@ -916,7 +1125,7 @@ class Database:
         self.conn.execute('SAVEPOINT "sqlite_utils_query"')
         released = False
         try:
-            cursor = self.conn.execute(sql, *args)
+            cursor = self._conn_execute(sql, params)
             if cursor.description is None:
                 raise ValueError(message)
             keys = dedupe_keys(d[0] for d in cursor.description)
@@ -960,12 +1169,10 @@ class Database:
         """
         if self._tracer:
             self._tracer(sql, parameters)
+        self._before_sql_statement()
         was_in_transaction = self.conn.in_transaction
         try:
-            if parameters is not None:
-                cursor = self.conn.execute(sql, parameters)
-            else:
-                cursor = self.conn.execute(sql)
+            cursor = self._conn_execute(sql, parameters)
         except Exception:
             if not was_in_transaction and self.conn.in_transaction:
                 # The failed statement opened an implicit transaction that
@@ -993,6 +1200,7 @@ class Database:
         """
         if self._tracer:
             self._tracer(sql, None)
+        self._before_sql_statement()
         return self._executescript(sql)
 
     def _executescript(self, sql: str) -> sqlite3.Cursor:
@@ -1000,9 +1208,21 @@ class Database:
             cursor = self.conn.cursor()
             # avoid sqlite3.executescript()'s implicit commit:
             for statement in _iter_complete_sql_statements(sql):
-                cursor.execute(statement)
+                try:
+                    cursor.execute(statement)
+                except sqlite3.Error as exc:
+                    denial = self._consume_attachment_denial()
+                    if denial is not None:
+                        raise self._attachment_permission_error(denial) from exc
+                    raise
             return cursor
-        return self.conn.executescript(sql)
+        try:
+            return self.conn.executescript(sql)
+        except sqlite3.Error as exc:
+            denial = self._consume_attachment_denial()
+            if denial is not None:
+                raise self._attachment_permission_error(denial) from exc
+            raise
 
     def table(self, table_name: str, **kwargs: Any) -> "Table":
         """

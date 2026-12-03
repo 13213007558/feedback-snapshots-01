@@ -187,6 +187,40 @@ You can reference tables in the attached database using the alias value you pass
 .. note::
     In the CLI: :ref:`sqlite-utils --attach <cli_query_attach>`
 
+.. _python_api_attachment_review:
+
+Scoping attached databases to approved files
+---------------------------------------------
+
+When a lookup tool temporarily attaches several SQLite files to one connection, the same alias can be reused later for a different file. A permission check keyed on the alias name would then approve whatever file is currently bound to that alias.
+
+Use ``Database.review_attachments(allowed_files)`` to open a temporary review scope. ``allowed_files`` is one path or an iterable of paths the duty officer approved for this review; paths are compared by their resolved absolute file identity.
+
+.. code-block:: python
+
+    from sqlite_utils import Database, AttachmentPermissionError
+
+    db = Database("review.db")
+    with db.review_attachments([approved_path]):
+        db.attach("doc", approved_path)
+        db.execute("select * from doc.items")  # reads the approved file
+
+        # The same alias is re-bound to a different temporary database.
+        db.execute("DETACH DATABASE doc")
+        db.attach("doc", restricted_path)
+        try:
+            db.execute("select * from doc.items")
+        except AttachmentPermissionError as ex:
+            # The message names the alias and the file actually bound to it.
+            print(ex)
+
+The scope checks every data access through SQLite's authorizer against the file *currently bound* to the referenced alias. The live mapping is refreshed from ``PRAGMA database_list`` before each statement (and prepared statements are re-authorized), so detaching and re-attaching an alias to another file changes the decision immediately. ``main`` and ``temp`` - the connection's own databases - are not constrained by the attached-file allowlist.
+
+When the ``with`` block exits, the authorizer is removed and the connection returns to its ordinary, unrestricted behavior: aliases attached during the review remain bound and readable. Use ``Database.attachment_files()`` to inspect the live alias-to-file mapping at any time. Nested scopes restore the outer scope's allowlist when the inner block exits.
+
+.. note::
+    In the CLI the same scope is available as the ``--allow-file`` option on ``sqlite-utils query`` and ``sqlite-utils memory``; see :ref:`cli_attachment_review`.
+
 .. _python_api_tracing:
 
 Tracing queries

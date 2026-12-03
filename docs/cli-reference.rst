@@ -117,6 +117,14 @@ See :ref:`cli_query`.
     Options:
       --attach <TEXT FILE>...     Additional databases to attach - specify alias and
                                   filepath
+      --allow-file FILE           Approve a database file for this query review.
+                                  Permission is checked against the file actually
+                                  bound to each --attach alias at query time (via
+                                  PRAGMA database_list), so an alias re-bound to
+                                  another file is judged by that file's identity.
+                                  Queries touching an attached alias bound to a file
+                                  not listed here fail with a permission error. May
+                                  be repeated.
       --nl                        Output newline-delimited JSON
       --arrays                    Output rows as arrays instead of objects
       --csv                       Output CSV
@@ -186,6 +194,11 @@ See :ref:`cli_memory`.
                                   functions; can be used multiple times
       --attach <TEXT FILE>...     Additional databases to attach - specify alias and
                                   filepath
+      --allow-file FILE           Approve a database file for this query review,
+                                  checked against the file actually bound to each
+                                  --attach alias at query time. Queries touching an
+                                  attached alias bound to an unlisted file fail with
+                                  a permission error. May be repeated.
       --flatten                   Flatten nested JSON objects, so {"foo": {"bar":
                                   1}} becomes {"foo_bar": 1}
       --nl                        Output newline-delimited JSON

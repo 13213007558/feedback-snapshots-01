@@ -1,4 +1,5 @@
 import base64
+import contextlib
 import csv as csv_std
 import difflib
 import hashlib
@@ -24,6 +25,7 @@ from sqlite_utils import recipes
 from sqlite_utils.db import (
     DEFAULT,
     AlterError,
+    AttachmentPermissionError,
     BadMultiValues,
     DescIndex,
     InvalidColumns,
@@ -1977,6 +1979,20 @@ def drop_view(path, view, ignore, load_extension):
     multiple=True,
     help="Additional databases to attach - specify alias and filepath",
 )
+@click.option(
+    "--allow-file",
+    "allow_files",
+    type=click.Path(file_okay=True, dir_okay=False, allow_dash=False),
+    multiple=True,
+    help=(
+        "Approve a database file for this query review. Permission is checked "
+        "against the file actually bound to each --attach alias at query time "
+        "(via PRAGMA database_list), so an alias re-bound to another file is "
+        "judged by that file's identity. Queries touching an attached alias "
+        "bound to a file not listed here fail with a permission error. May be "
+        "repeated."
+    ),
+)
 @output_options
 @click.option("-r", "--raw", is_flag=True, help="Raw output, first column of first row")
 @click.option("--raw-lines", is_flag=True, help="Raw output, first column of each row")
@@ -1993,6 +2009,7 @@ def query(
     path,
     sql,
     attach,
+    allow_files,
     nl,
     arrays,
     csv,
@@ -2027,29 +2044,35 @@ def query(
         sql = sys.stdin.read()
     db = sqlite_utils.Database(path)
     _register_db_for_cleanup(db)
-    for alias, attach_path in attach:
-        db.attach(alias, attach_path)
-    _load_extensions(db, load_extension)
-    db.register_fts4_bm25()
-
-    _maybe_register_functions(db, functions)
-
-    _execute_query(
-        db,
-        sql,
-        param,
-        raw,
-        raw_lines,
-        table,
-        csv,
-        tsv,
-        no_headers,
-        fmt,
-        nl,
-        arrays,
-        json_cols,
-        ascii_,
+    review_scope = (
+        db.review_attachments(allow_files)
+        if allow_files
+        else contextlib.nullcontext()
     )
+    with review_scope:
+        for alias, attach_path in attach:
+            db.attach(alias, attach_path)
+        _load_extensions(db, load_extension)
+        db.register_fts4_bm25()
+
+        _maybe_register_functions(db, functions)
+
+        _execute_query(
+            db,
+            sql,
+            param,
+            raw,
+            raw_lines,
+            table,
+            csv,
+            tsv,
+            no_headers,
+            fmt,
+            nl,
+            arrays,
+            json_cols,
+            ascii_,
+        )
 
 
 @cli.command()
@@ -2066,6 +2089,18 @@ def query(
     type=(str, click.Path(file_okay=True, dir_okay=False, allow_dash=False)),
     multiple=True,
     help="Additional databases to attach - specify alias and filepath",
+)
+@click.option(
+    "--allow-file",
+    "allow_files",
+    type=click.Path(file_okay=True, dir_okay=False, allow_dash=False),
+    multiple=True,
+    help=(
+        "Approve a database file for this query review, checked against the "
+        "file actually bound to each --attach alias at query time. Queries "
+        "touching an attached alias bound to an unlisted file fail with a "
+        "permission error. May be repeated."
+    ),
 )
 @click.option(
     "--flatten",
@@ -2110,6 +2145,7 @@ def memory(
     sql,
     functions,
     attach,
+    allow_files,
     flatten,
     nl,
     arrays,
@@ -2235,32 +2271,38 @@ def memory(
             db2.execute(line)
         return
 
-    for alias, attach_path in attach:
-        db.attach(alias, attach_path)
-    _load_extensions(db, load_extension)
-    db.register_fts4_bm25()
-
-    _maybe_register_functions(db, functions)
-
-    if return_db:
-        return db
-
-    _execute_query(
-        db,
-        sql,
-        param,
-        raw,
-        raw_lines,
-        table,
-        csv,
-        tsv,
-        no_headers,
-        fmt,
-        nl,
-        arrays,
-        json_cols,
-        ascii_,
+    review_scope = (
+        db.review_attachments(allow_files)
+        if allow_files
+        else contextlib.nullcontext()
     )
+    with review_scope:
+        for alias, attach_path in attach:
+            db.attach(alias, attach_path)
+        _load_extensions(db, load_extension)
+        db.register_fts4_bm25()
+
+        _maybe_register_functions(db, functions)
+
+        if return_db:
+            return db
+
+        _execute_query(
+            db,
+            sql,
+            param,
+            raw,
+            raw_lines,
+            table,
+            csv,
+            tsv,
+            no_headers,
+            fmt,
+            nl,
+            arrays,
+            json_cols,
+            ascii_,
+        )
 
 
 def _execute_query(
@@ -2282,6 +2324,8 @@ def _execute_query(
     with db.conn:
         try:
             cursor = db.execute(sql, dict(param))
+        except AttachmentPermissionError as e:
+            raise click.ClickException(str(e))
         except OperationalError as e:
             raise click.ClickException(str(e))
         if cursor.description is None:

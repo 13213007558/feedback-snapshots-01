@@ -8,6 +8,7 @@ import io
 import itertools
 import json
 import os
+import pathlib
 import sys
 from collections.abc import Callable, Generator, Iterable, Iterator
 from typing import (
@@ -57,6 +58,35 @@ RowValue = None | int | float | str | bytes | bool | list[str]
 Row = dict[str, RowValue]
 
 T = TypeVar("T")
+
+
+def canonical_database_file(path: str | os.PathLike[str]) -> str:
+    """Return the canonical identity of a SQLite database file path.
+
+    The path is made absolute and symlinks are resolved, so the same file
+    reached through a relative path, a symlink or a different working
+    directory compares equal. This is the identity permission checks use
+    instead of the reusable alias name.
+    """
+    return str(pathlib.Path(os.fspath(path)).resolve())
+
+
+def database_binding_map(conn: "sqlite3.Connection") -> dict[str, str]:
+    """Map every schema alias on ``conn`` to the file currently bound to it.
+
+    Reads the live ``PRAGMA database_list`` result rather than a cached copy
+    of the paths passed to ``attach()``. When an alias is detached and
+    re-attached to another database file (the same alias reused for a
+    different temporary database), the returned mapping reflects the new
+    file identity immediately.
+
+    File-backed schemas map to their resolved absolute path; ``main`` and
+    ``temp`` (and in-memory databases) map to an empty string.
+    """
+    bindings: dict[str, str] = {}
+    for _seq, name, filename in conn.execute("PRAGMA database_list"):
+        bindings[name] = canonical_database_file(filename) if filename else ""
+    return bindings
 
 
 class ANY:
