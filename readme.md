@@ -22,6 +22,8 @@ Please see the [project documentation](https://socketry.github.io/protocol-http/
 
   - [Middleware](https://socketry.github.io/protocol-http/guides/middleware/index) - This guide explains how to build and use HTTP middleware with `Protocol::HTTP::Middleware`.
 
+  - [HTTP Cache](https://socketry.github.io/protocol-http/guides/http-cache/index) - This guide explains the shared HTTP cache provided by `protocol-http`.
+
   - [Streaming](https://socketry.github.io/protocol-http/guides/streaming/index) - This guide gives an overview of how to implement streaming requests and responses.
 
   - [Design Overview](https://socketry.github.io/protocol-http/guides/design-overview/index) - This guide explains the high level design of `protocol-http` in the context of wider design patterns that can be used to implement HTTP clients and servers.

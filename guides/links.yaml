@@ -6,6 +6,8 @@ headers:
   order: 3
 middleware:
   order: 4
+http-cache:
+  order: 5
 streaming:
   order: 7
 design-overview:
