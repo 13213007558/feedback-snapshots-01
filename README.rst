@@ -137,6 +137,30 @@ A different codec can be specified through the ``header_codec`` arguments of the
 In addition to file paths (``pathname`` and ``linkpath``), the specified codec is
 used to encode and decode user and group names (``uname`` and ``gname``).
 
+Probing format capabilities
+---------------------------
+
+The sets of formats and filters advertised by ``libarchive.ffi.WRITE_FORMATS``
+and ``libarchive.ffi.WRITE_FILTERS`` only reflect the symbols present in the
+loaded library.  Some builds export a symbol but the actual write support fails
+when the format is set up, opened or fed data.  To pick a release format that
+really works, use ``probe_format()``, which writes a small archive in memory
+and reads it back::
+
+    import libarchive
+
+    result = libarchive.probe_format('ustar', 'gzip')
+    if result.ok:
+        ...  # the combination really works
+
+``probe_formats()`` does the same for a list of ``(format_name, filter_name)``
+candidates.  Each ``ProbeResult`` records the attempted underlying calls
+(``calls``), the bytes actually generated (``data``) and the members read back
+(``members``); on failure, ``failed_at`` names the call that failed and
+``error`` describes it.  A combination is only reported as working when the
+written bytes round-trip, and all archive structs are released even when a
+probe fails, so probing never affects subsequent reads or writes.
+
 License
 =======
 

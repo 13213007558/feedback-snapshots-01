@@ -1,6 +1,7 @@
 from .entry import ArchiveEntry
 from .exception import ArchiveError
 from .extract import extract_fd, extract_file, extract_memory
+from .probe import ProbeResult, probe_format, probe_formats
 from .read import (
     custom_reader, fd_reader, file_reader, memory_reader, stream_reader,
     seekable_stream_reader
@@ -11,6 +12,7 @@ __all__ = [x.__name__ for x in (
     ArchiveEntry,
     ArchiveError,
     extract_fd, extract_file, extract_memory,
+    ProbeResult, probe_format, probe_formats,
     custom_reader, fd_reader, file_reader, memory_reader, stream_reader,
     seekable_stream_reader,
     custom_writer, fd_writer, file_writer, memory_writer
