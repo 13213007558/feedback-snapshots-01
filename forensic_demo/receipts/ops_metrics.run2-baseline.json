@@ -1,0 +1,80 @@
+{
+  "run_id": "run2-baseline",
+  "kind": "baseline",
+  "table": "ops_metrics",
+  "schema_fingerprint": "84ddd1899314",
+  "committed": true,
+  "supersedes": null,
+  "note": "旧表基线结论;后续任何未提交的重建都不得替换本收据。",
+  "rows": [
+    {
+      "key": {
+        "id": 1
+      },
+      "values": {
+        "note": {
+          "value": "alpha",
+          "origin": "retained:ops_metrics@baseline.note"
+        },
+        "score": {
+          "value": 10,
+          "origin": "retained:ops_metrics@baseline.score"
+        },
+        "tmp_flag": {
+          "value": "x",
+          "origin": "retained:ops_metrics@baseline.tmp_flag"
+        },
+        "legacy_code": {
+          "value": "A-1",
+          "origin": "retained:ops_metrics@baseline.legacy_code"
+        }
+      }
+    },
+    {
+      "key": {
+        "id": 2
+      },
+      "values": {
+        "note": {
+          "value": "beta",
+          "origin": "retained:ops_metrics@baseline.note"
+        },
+        "score": {
+          "value": 20,
+          "origin": "retained:ops_metrics@baseline.score"
+        },
+        "tmp_flag": {
+          "value": "y",
+          "origin": "retained:ops_metrics@baseline.tmp_flag"
+        },
+        "legacy_code": {
+          "value": "B-2",
+          "origin": "retained:ops_metrics@baseline.legacy_code"
+        }
+      }
+    },
+    {
+      "key": {
+        "id": 3
+      },
+      "values": {
+        "note": {
+          "value": "gamma",
+          "origin": "retained:ops_metrics@baseline.note"
+        },
+        "score": {
+          "value": 30,
+          "origin": "retained:ops_metrics@baseline.score"
+        },
+        "tmp_flag": {
+          "value": "z",
+          "origin": "retained:ops_metrics@baseline.tmp_flag"
+        },
+        "legacy_code": {
+          "value": "C-3",
+          "origin": "retained:ops_metrics@baseline.legacy_code"
+        }
+      }
+    }
+  ]
+}

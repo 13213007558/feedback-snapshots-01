@@ -1,0 +1,93 @@
+{
+  "run_id": "run2-abort",
+  "kind": "migration",
+  "table": "ops_metrics",
+  "time": "2026-12-03T17:54:33.855497+00:00",
+  "old_schema_fingerprint": "84ddd1899314",
+  "column_map": {
+    "id": {
+      "origin": "retained",
+      "from": "id"
+    },
+    "note": {
+      "origin": "retained",
+      "from": "note"
+    },
+    "score": {
+      "origin": "renamed",
+      "from": "legacy_code"
+    },
+    "review_state": {
+      "origin": "default",
+      "default": "pending"
+    }
+  },
+  "phases": [
+    "shadow table ops_metrics_new created",
+    "copied 3 rows",
+    "ROLLBACK: shadow table discarded, old table untouched"
+  ],
+  "committed": false,
+  "supersedes": null,
+  "abort_reason": "pre-set condition: stop after copy, before drop/rename",
+  "staged_but_uncommitted": [
+    {
+      "key": {
+        "id": 1
+      },
+      "values": {
+        "note": {
+          "value": "alpha",
+          "origin": "retained:ops_metrics@84ddd1899314.note"
+        },
+        "score": {
+          "value": "A-1",
+          "origin": "renamed:ops_metrics@84ddd1899314.legacy_code -> score"
+        },
+        "review_state": {
+          "value": "pending",
+          "origin": "default:'pending' (new column)"
+        }
+      }
+    },
+    {
+      "key": {
+        "id": 2
+      },
+      "values": {
+        "note": {
+          "value": "beta",
+          "origin": "retained:ops_metrics@84ddd1899314.note"
+        },
+        "score": {
+          "value": "B-2",
+          "origin": "renamed:ops_metrics@84ddd1899314.legacy_code -> score"
+        },
+        "review_state": {
+          "value": "pending",
+          "origin": "default:'pending' (new column)"
+        }
+      }
+    },
+    {
+      "key": {
+        "id": 3
+      },
+      "values": {
+        "note": {
+          "value": "gamma",
+          "origin": "retained:ops_metrics@84ddd1899314.note"
+        },
+        "score": {
+          "value": "C-3",
+          "origin": "renamed:ops_metrics@84ddd1899314.legacy_code -> score"
+        },
+        "review_state": {
+          "value": "pending",
+          "origin": "default:'pending' (new column)"
+        }
+      }
+    }
+  ],
+  "note": "本次重建未提交:以上 staged 值不构成成品,对 ops_metrics@84ddd1899314 的结论仍以基线收据为准。"
+}
