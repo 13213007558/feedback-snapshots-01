@@ -21,6 +21,8 @@
 from transaction._transaction import Transaction  # noqa: F401 unused import
 #: Default implementation of `~ISavepoint`
 from transaction._transaction import Savepoint  # noqa: F401 unused import
+#: Readable record of a two-phase commit attempt
+from transaction._transaction import CompletionVoucher  # noqa: F401
 #: A single-threaded `~ITransactionManager`
 from transaction._manager import TransactionManager  # noqa: F401 unused import
 #: A thread-safe `~ITransactionManager`

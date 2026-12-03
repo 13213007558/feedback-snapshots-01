@@ -5,7 +5,12 @@
 5.2 (unreleased)
 ================
 
-- Nothing changed yet.
+- Add ``Transaction.completion_voucher``: a readable record of the
+  two-phase commit phases each data manager actually went through, with
+  a verifiable outcome (``committed``, ``aborted`` or
+  ``indeterminate``).  It remains available after ``commit()`` returns
+  or raises, so an outside auditor can inspect it when the commit
+  exception is all that propagates.
 
 
 5.1 (2026-03-17)

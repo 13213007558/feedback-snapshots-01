@@ -207,6 +207,17 @@ class ITransaction(Interface):
     extension = Attribute(
         "A dictionary containing application-defined metadata.")
 
+    completion_voucher = Attribute(
+        """A record of the two-phase commit, for outside auditors.
+
+        This is ``None`` until ``commit()`` starts committing resources.
+        Afterwards it records which phases each joined data manager
+        actually went through, and the `outcome` those records support:
+        ``committed``, ``aborted`` or ``indeterminate``.  It remains
+        available after ``commit()`` returns or raises, so it can be
+        inspected when the commit exception is all that propagates.
+        """)
+
     def commit():
         """Finalize the transaction.
 

@@ -11,6 +11,7 @@
 # FOR A PARTICULAR PURPOSE.
 #
 ############################################################################
+import hashlib
 import logging
 import sys
 import threading
@@ -65,6 +66,117 @@ class _NoSynchronizers:
     @staticmethod
     def map(_f):
         """Do nothing."""
+
+
+class _ResourceCommitRecord:
+    """Per-resource portion of a `CompletionVoucher`.
+
+    Records the two-phase commit phases a single data manager actually
+    went through, in order, plus any phase that raised.
+    """
+
+    def __init__(self, resource):
+        self.resource = repr(resource)
+        # Names of phases that completed, in the order they completed.
+        self.phases = []
+        # (phase, "ExceptionType: message") pairs for phases that raised.
+        self.failures = []
+
+    def record_success(self, phase):
+        self.phases.append(phase)
+
+    def record_failure(self, phase, exc):
+        self.failures.append(
+            (phase, f"{type(exc).__name__}: {exc}"))
+
+    def succeeded(self, phase):
+        return phase in self.phases
+
+    def failed(self, phase):
+        return any(p == phase for p, _ in self.failures)
+
+    def reached(self, phase):
+        return self.succeeded(phase) or self.failed(phase)
+
+
+class CompletionVoucher:
+    """A readable record of a two-phase commit attempt.
+
+    A voucher is created on `Transaction.completion_voucher` when
+    ``commit()`` starts committing resources.  For each joined data
+    manager it records the phases actually walked through
+    (``tpc_begin``, ``commit``, ``tpc_vote``, ``tpc_finish`` and, on
+    error, the ``abort``/``tpc_abort`` cleanup), so an outside auditor
+    can see more than the bare commit exception.
+
+    The `outcome` is derived from those records, not asserted:
+
+    - ``committed``: every data manager completed ``tpc_finish``.
+    - ``aborted``: the commit failed before the second phase and every
+      data manager was reverted via ``tpc_abort``.  Only in this case
+      may one claim that nothing was committed.
+    - ``indeterminate``: ``tpc_finish`` was attempted on at least one
+      data manager without succeeding everywhere, or cleanup itself
+      failed.  Some managers may be committed while others are not;
+      no global claim is possible.
+
+    `fingerprint` is a digest of the summary, so a recorded outcome can
+    be checked against a later reading of the same voucher.
+    """
+
+    COMMITTED = "committed"
+    ABORTED = "aborted"
+    INDETERMINATE = "indeterminate"
+
+    def __init__(self, resources):
+        self._records = {id(rm): _ResourceCommitRecord(rm)
+                         for rm in resources}
+
+    @property
+    def records(self):
+        """The per-resource records, in commit (sortKey) order."""
+        return tuple(self._records.values())
+
+    def record_success(self, rm, phase):
+        self._records[id(rm)].record_success(phase)
+
+    def record_failure(self, rm, phase, exc):
+        self._records[id(rm)].record_failure(phase, exc)
+
+    @property
+    def outcome(self):
+        """The verdict the records support, or None while in progress."""
+        records = list(self._records.values())
+        if all(r.succeeded('tpc_finish') for r in records):
+            return self.COMMITTED
+        if any(r.reached('tpc_finish') for r in records):
+            return self.INDETERMINATE
+        if any(r.failed('abort') or r.failed('tpc_abort') for r in records):
+            return self.INDETERMINATE
+        if (any(r.failures for r in records)
+                and all(r.succeeded('tpc_abort') for r in records)):
+            return self.ABORTED
+        return None
+
+    def summary(self):
+        """A human-readable rendering of the records and the outcome."""
+        lines = ['transaction outcome: %s' % (self.outcome or 'in progress')]
+        for record in self.records:
+            line = '%s: %s' % (record.resource,
+                               ', '.join(record.phases) or 'no phases')
+            for phase, error in record.failures:
+                line += ' [%s failed: %s]' % (phase, error)
+            lines.append(line)
+        return '\n'.join(lines)
+
+    @property
+    def fingerprint(self):
+        """A SHA-256 digest of `summary`, for later cross-checking."""
+        return hashlib.sha256(self.summary().encode('utf-8')).hexdigest()
+
+    def __repr__(self):
+        return '<CompletionVoucher outcome=%s>' % (self.outcome
+                                                   or 'in progress')
 
 
 @implementer(interfaces.ITransaction)
@@ -127,6 +239,14 @@ class Transaction:
 
         # List of (hook, args, kws) tuples added by addAfterAbortHook().
         self._after_abort = []
+
+        # Readable record of the phases each resource manager went
+        # through during the last commit attempt, and the outcome that
+        # can be verified from those records.  None until commit()
+        # starts committing resources.  Deliberately not cleared by
+        # _free(), so it can be inspected after commit() returns or
+        # raises.
+        self.completion_voucher = None
 
     @property
     def _extension(self):
@@ -418,24 +538,35 @@ class Transaction:
     def _callAfterAbortHooks(self):
         self._call_hooks(self._after_abort, clean=True)
 
+    def _record_phase(self, voucher, rm, phase):
+        # Run one two-phase commit phase on *rm*, recording the outcome
+        # on the completion voucher.
+        try:
+            getattr(rm, phase)(self)
+        except:  # noqa: E722 do not use bare 'except'
+            voucher.record_failure(rm, phase, sys.exc_info()[1])
+            raise
+        voucher.record_success(rm, phase)
+
     def _commitResources(self):
         # Execute the two-phase commit protocol.
 
         L = list(self._resources)
         L.sort(key=rm_key)
+        voucher = self.completion_voucher = CompletionVoucher(L)
         try:
             for rm in L:
-                rm.tpc_begin(self)
+                self._record_phase(voucher, rm, 'tpc_begin')
             for rm in L:
-                rm.commit(self)
+                self._record_phase(voucher, rm, 'commit')
                 self.log.debug("commit %r", rm)
             for rm in L:
-                rm.tpc_vote(self)
+                self._record_phase(voucher, rm, 'tpc_vote')
                 self._voted[id(rm)] = True
 
             try:
                 for rm in L:
-                    rm.tpc_finish(self)
+                    self._record_phase(voucher, rm, 'tpc_finish')
             except:  # noqa: E722 do not use bare 'except'
                 # TODO: do we need to make this warning stronger?
                 # TODO: It would be nice if the system could be configured
@@ -459,19 +590,31 @@ class Transaction:
 
     def _cleanup(self, L):
         # Called when an exception occurs during tpc_vote or tpc_finish.
+        voucher = self.completion_voucher
         for rm in L:
             if id(rm) not in self._voted:
                 try:
                     rm.abort(self)
                 except Exception:
+                    if voucher is not None:
+                        voucher.record_failure(
+                            rm, 'abort', sys.exc_info()[1])
                     self.log.error("Error in abort() on manager %s",
                                    rm, exc_info=sys.exc_info())
+                else:
+                    if voucher is not None:
+                        voucher.record_success(rm, 'abort')
         for rm in L:
             try:
                 rm.tpc_abort(self)
             except Exception:
+                if voucher is not None:
+                    voucher.record_failure(rm, 'tpc_abort', sys.exc_info()[1])
                 self.log.error("Error in tpc_abort() on manager %s",
                                rm, exc_info=sys.exc_info())
+            else:
+                if voucher is not None:
+                    voucher.record_success(rm, 'tpc_abort')
 
     def _free_manager(self):
         try:
