@@ -1,0 +1,395 @@
+{
+  "scenario": {
+    "inner_window": 0.2,
+    "inner_work": 0.45,
+    "outer_window": 0.6,
+    "outer_work": 0.6,
+    "control_window": 2.0,
+    "control_work": 0.1
+  },
+  "events": [
+    {
+      "seq": 1,
+      "clock": 711080.846873666,
+      "job": "nested",
+      "task_id": 3,
+      "kind": "timer-armed",
+      "detail": {
+        "sleep_type": "timeout",
+        "deadline": 711081.446871083
+      }
+    },
+    {
+      "seq": 2,
+      "clock": 711080.846877458,
+      "job": "nested",
+      "task_id": 3,
+      "kind": "scope-enter",
+      "detail": {
+        "deadline": 711081.446871083,
+        "ignore": false,
+        "depth": 1
+      }
+    },
+    {
+      "seq": 3,
+      "clock": 711080.846882208,
+      "job": "nested",
+      "task_id": 3,
+      "kind": "timer-armed",
+      "detail": {
+        "sleep_type": "timeout",
+        "deadline": 711081.0468805829
+      }
+    },
+    {
+      "seq": 4,
+      "clock": 711080.846884791,
+      "job": "nested",
+      "task_id": 3,
+      "kind": "scope-enter",
+      "detail": {
+        "deadline": 711081.0468805829,
+        "ignore": false,
+        "depth": 2
+      }
+    },
+    {
+      "seq": 5,
+      "clock": 711080.846886625,
+      "job": "nested",
+      "task_id": 3,
+      "kind": "timer-armed",
+      "detail": {
+        "sleep_type": "sleep",
+        "deadline": 711081.296886083
+      }
+    },
+    {
+      "seq": 6,
+      "clock": 711080.846891333,
+      "job": "control",
+      "task_id": 4,
+      "kind": "timer-armed",
+      "detail": {
+        "sleep_type": "timeout",
+        "deadline": 711082.84689025
+      }
+    },
+    {
+      "seq": 7,
+      "clock": 711080.846892375,
+      "job": "control",
+      "task_id": 4,
+      "kind": "scope-enter",
+      "detail": {
+        "deadline": 711082.84689025,
+        "ignore": false,
+        "depth": 1
+      }
+    },
+    {
+      "seq": 8,
+      "clock": 711080.846893708,
+      "job": "control",
+      "task_id": 4,
+      "kind": "timer-armed",
+      "detail": {
+        "sleep_type": "sleep",
+        "deadline": 711080.946893333
+      }
+    },
+    {
+      "seq": 9,
+      "clock": 711080.846896291,
+      "job": "nested",
+      "task_id": 3,
+      "kind": "timer-armed",
+      "detail": {
+        "sleep_type": "timeout",
+        "deadline": 711081.0468805829
+      }
+    },
+    {
+      "seq": 10,
+      "clock": 711080.846897833,
+      "job": "nested",
+      "task_id": 3,
+      "kind": "timer-armed",
+      "detail": {
+        "sleep_type": "sleep",
+        "deadline": 711081.296886083
+      }
+    },
+    {
+      "seq": 11,
+      "clock": 711080.846898875,
+      "job": "control",
+      "task_id": 4,
+      "kind": "timer-armed",
+      "detail": {
+        "sleep_type": "sleep",
+        "deadline": 711080.946893333
+      }
+    },
+    {
+      "seq": 12,
+      "clock": 711080.948917333,
+      "job": "control",
+      "task_id": 4,
+      "kind": "kernel-wakeup",
+      "detail": {
+        "sleep_type": "sleep",
+        "deadline": 711080.946893333,
+        "lateness": 0.002014750032685697
+      }
+    },
+    {
+      "seq": 13,
+      "clock": 711080.948934708,
+      "job": "control",
+      "task_id": 4,
+      "kind": "timer-disarmed",
+      "detail": {
+        "sleep_type": "timeout",
+        "deadline": 711082.84689025
+      }
+    },
+    {
+      "seq": 14,
+      "clock": 711080.948938083,
+      "job": "control",
+      "task_id": 4,
+      "kind": "timer-disarmed",
+      "detail": {
+        "sleep_type": "timeout",
+        "deadline": null
+      }
+    },
+    {
+      "seq": 15,
+      "clock": 711080.948941208,
+      "job": "control",
+      "task_id": 4,
+      "kind": "scope-exit",
+      "detail": {
+        "deadline": 711082.84689025,
+        "incoming": null,
+        "decision": "propagates"
+      }
+    },
+    {
+      "seq": 16,
+      "clock": 711081.048902125,
+      "job": "nested",
+      "task_id": 3,
+      "kind": "kernel-wakeup",
+      "detail": {
+        "sleep_type": "timeout",
+        "deadline": 711081.0468805829,
+        "lateness": 0.00201412511523813
+      }
+    },
+    {
+      "seq": 17,
+      "clock": 711081.048908625,
+      "job": "nested",
+      "task_id": 3,
+      "kind": "timer-disarmed",
+      "detail": {
+        "sleep_type": "sleep",
+        "deadline": 711081.296886083
+      }
+    },
+    {
+      "seq": 18,
+      "clock": 711081.048929708,
+      "job": "nested",
+      "task_id": 3,
+      "kind": "timer-disarmed",
+      "detail": {
+        "sleep_type": "timeout",
+        "deadline": null
+      }
+    },
+    {
+      "seq": 19,
+      "clock": 711081.048931583,
+      "job": "nested",
+      "task_id": 3,
+      "kind": "timer-armed",
+      "detail": {
+        "sleep_type": "timeout",
+        "deadline": 711081.446871083
+      }
+    },
+    {
+      "seq": 20,
+      "clock": 711081.048937208,
+      "job": "nested",
+      "task_id": 3,
+      "kind": "scope-exit",
+      "detail": {
+        "deadline": 711081.0468805829,
+        "incoming": "TaskTimeout(711081.048894708,)",
+        "decision": "propagates"
+      }
+    },
+    {
+      "seq": 21,
+      "clock": 711081.0489395,
+      "job": "nested",
+      "task_id": 3,
+      "kind": "inner-handled-by-app",
+      "detail": {
+        "exception": "TaskTimeout(711081.048894708,)"
+      }
+    },
+    {
+      "seq": 22,
+      "clock": 711081.048940083,
+      "job": "nested",
+      "task_id": 3,
+      "kind": "resumed-after-inner",
+      "detail": {}
+    },
+    {
+      "seq": 23,
+      "clock": 711081.048942166,
+      "job": "nested",
+      "task_id": 3,
+      "kind": "timer-armed",
+      "detail": {
+        "sleep_type": "sleep",
+        "deadline": 711081.648941875
+      }
+    },
+    {
+      "seq": 24,
+      "clock": 711081.298908708,
+      "job": "nested",
+      "task_id": 3,
+      "kind": "kernel-wakeup",
+      "detail": {
+        "sleep_type": "sleep",
+        "deadline": 711081.296886083,
+        "lateness": 0.0020136249950155616
+      }
+    },
+    {
+      "seq": 25,
+      "clock": 711081.448458,
+      "job": "nested",
+      "task_id": 3,
+      "kind": "kernel-wakeup",
+      "detail": {
+        "sleep_type": "timeout",
+        "deadline": 711081.446871083,
+        "lateness": 0.0015777499647811055
+      }
+    },
+    {
+      "seq": 26,
+      "clock": 711081.448465041,
+      "job": "nested",
+      "task_id": 3,
+      "kind": "timer-disarmed",
+      "detail": {
+        "sleep_type": "sleep",
+        "deadline": 711081.648941875
+      }
+    },
+    {
+      "seq": 27,
+      "clock": 711081.448491875,
+      "job": "nested",
+      "task_id": 3,
+      "kind": "timer-disarmed",
+      "detail": {
+        "sleep_type": "timeout",
+        "deadline": null
+      }
+    },
+    {
+      "seq": 28,
+      "clock": 711081.448493083,
+      "job": "nested",
+      "task_id": 3,
+      "kind": "timer-disarmed",
+      "detail": {
+        "sleep_type": "timeout",
+        "deadline": null
+      }
+    },
+    {
+      "seq": 29,
+      "clock": 711081.448499083,
+      "job": "nested",
+      "task_id": 3,
+      "kind": "scope-exit",
+      "detail": {
+        "deadline": 711081.446871083,
+        "incoming": "TaskTimeout(711081.448448833,)",
+        "decision": "propagates"
+      }
+    },
+    {
+      "seq": 30,
+      "clock": 711081.448501708,
+      "job": "nested",
+      "task_id": 3,
+      "kind": "outer-timeout-ends-job",
+      "detail": {
+        "exception": "TaskTimeout(711081.448448833,)"
+      }
+    },
+    {
+      "seq": 31,
+      "clock": 711081.448554541,
+      "job": "nested",
+      "task_id": 3,
+      "kind": "job-exit",
+      "detail": {
+        "state": "crashed",
+        "final_exception": "TaskTimeout(711081.448448833,)"
+      }
+    },
+    {
+      "seq": 32,
+      "clock": 711081.448559291,
+      "job": "control",
+      "task_id": 4,
+      "kind": "job-exit",
+      "detail": {
+        "state": "completed",
+        "result": "control-completed"
+      }
+    }
+  ],
+  "verdicts": [
+    {
+      "text": "V1 inner window expired first, before the outer one",
+      "passed": true
+    },
+    {
+      "text": "V2 job recovered by itself after the inner window expired (app caught TaskTimeout and the same task kept running)",
+      "passed": true
+    },
+    {
+      "text": "V3 outer request was ended by the OUTER window expiring (kernel timer -> TaskTimeout at the outer scope -> task exit), not by a peer cancel and not by normal completion",
+      "passed": true
+    },
+    {
+      "text": "V4 control job completed normally inside its window",
+      "passed": true
+    }
+  ],
+  "unconfirmable_from_final_exception_only": [
+    "whether the inner window ever expired at all -- the final TaskTimeout looks identical whether one window or both windows fired;",
+    "whether the application observed/handled the inner timeout, or it propagated past inner scopes untouched;",
+    "whether the job recovered and made progress after the inner expiry, or was already stuck (no resume marker exists in the final exception);",
+    "which layer's deadline actually fired -- TaskTimeout carries only the delivery clock (args[0]), not the identity of the expired deadline;",
+    "whether termination was timer-driven or an external cancel racing the timer -- both surface as CancelledError subclasses;",
+    "when the kernel actually woke to deliver the timeout, and how late the delivery was (kernel-wakeup lateness is only in the time-queue records)."
+  ]
+}
