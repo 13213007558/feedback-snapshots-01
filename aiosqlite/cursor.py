@@ -6,14 +6,31 @@ from collections.abc import AsyncIterator, Iterable
 from typing import Any, Callable, Optional, TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from .access import Scope
     from .core import Connection
 
 
 class Cursor:
-    def __init__(self, conn: "Connection", cursor: sqlite3.Cursor) -> None:
+    def __init__(
+        self,
+        conn: "Connection",
+        cursor: sqlite3.Cursor,
+        scope: "Optional[Scope]" = None,
+    ) -> None:
         self.iter_chunk_size = conn._iter_chunk_size
         self._conn = conn
         self._cursor = cursor
+        # Tables a streaming read is authorized to fetch. Empty means no
+        # table-level grant is tracked, so every row is allowed.
+        self._read_tables = tuple(scope.tables) if scope is not None else ()
+
+    def _authorize_fetch(self, rows: Iterable[sqlite3.Row]) -> None:
+        """Re-check the read grant for every table behind the fetched rows."""
+        if not rows:
+            return
+        authorizer = self._conn.request_authorizer
+        for table in self._read_tables:
+            authorizer.fetch(table)
 
     def __aiter__(self) -> AsyncIterator[sqlite3.Row]:
         """The cursor proxy is also an async iterator."""
@@ -32,12 +49,23 @@ class Cursor:
         return await self._conn._execute(fn, *args, **kwargs)
 
     async def execute(
-        self, sql: str, parameters: Optional[Iterable[Any]] = None
+        self,
+        sql: str,
+        parameters: Optional[Iterable[Any]] = None,
+        scope: "Optional[Scope]" = None,
     ) -> "Cursor":
         """Execute the given query."""
         if parameters is None:
             parameters = []
-        await self._execute(self._cursor.execute, sql, parameters)
+        request_scope = self._conn._scope_for(sql, scope)
+        await self._execute(
+            self._cursor.execute,
+            sql,
+            parameters,
+            scope=request_scope,
+            sql=sql,
+        )
+        self._read_tables = tuple(request_scope.tables)
         return self
 
     async def executemany(
@@ -54,18 +82,24 @@ class Cursor:
 
     async def fetchone(self) -> Optional[sqlite3.Row]:
         """Fetch a single row."""
-        return await self._execute(self._cursor.fetchone)
+        row = await self._execute(self._cursor.fetchone)
+        self._authorize_fetch((row,) if row is not None else ())
+        return row
 
     async def fetchmany(self, size: Optional[int] = None) -> Iterable[sqlite3.Row]:
         """Fetch up to `cursor.arraysize` number of rows."""
         args: tuple[int, ...] = ()
         if size is not None:
             args = (size,)
-        return await self._execute(self._cursor.fetchmany, *args)
+        rows = await self._execute(self._cursor.fetchmany, *args)
+        self._authorize_fetch(rows)
+        return rows
 
     async def fetchall(self) -> Iterable[sqlite3.Row]:
         """Fetch all remaining rows."""
-        return await self._execute(self._cursor.fetchall)
+        rows = await self._execute(self._cursor.fetchall)
+        self._authorize_fetch(rows)
+        return rows
 
     async def close(self) -> None:
         """Close the cursor."""

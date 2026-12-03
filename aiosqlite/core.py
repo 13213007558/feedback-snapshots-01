@@ -9,13 +9,22 @@ import asyncio
 import logging
 import sqlite3
 from collections.abc import AsyncIterator, Generator, Iterable
+from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
 from queue import Empty, Queue, SimpleQueue
-from threading import Thread
+from threading import Event, Thread
 from typing import Any, Callable, Literal, Optional, Union
 from warnings import warn
+import weakref
 
+from .access import (
+    Capability,
+    Request,
+    RequestAuthorizer,
+    Scope,
+    table_scope,
+)
 from .context import contextmanager
 from .cursor import Cursor
 
@@ -42,25 +51,98 @@ def set_exception(fut: asyncio.Future, e: BaseException) -> None:
 
 
 _STOP_RUNNING_SENTINEL = object()
-_TxQueue = SimpleQueue[tuple[Optional[asyncio.Future], Callable[[], Any]]]
 
 
-def _connection_worker_thread(tx: _TxQueue):
+def _allow_all(request: Request) -> bool:
+    return True
+
+
+_ALLOW_ALL = RequestAuthorizer(_allow_all)
+
+
+@dataclass
+class QueueItem:
+    """A unit of work waiting for the worker thread.
+
+    ``gate`` lets a test pause the worker so items stay queued, which makes the
+    pre/post-takeover distinction observable. ``started`` flips on the worker
+    thread the moment it picks the item up; an item cancelled before that never
+    runs, while one cancelled afterwards may already have side effects.
+    """
+
+    future: Optional[asyncio.Future]
+    function: Callable[[], Any]
+    scope: Optional[Scope] = None
+    sql: Optional[str] = None
+    origin: str = "execute"
+    gate: Optional[Event] = None
+    started: Event = None  # type: ignore[assignment]
+
+    def __post_init__(self) -> None:
+        if self.started is None:
+            self.started = Event()
+
+
+_TxQueue = SimpleQueue[QueueItem]
+
+
+def _connection_worker_thread(
+    tx: _TxQueue,
+    connection_ref: "weakref.ReferenceType[Connection]",
+):
     """
     Execute function calls on a separate thread.
 
+    A weak reference to the connection avoids a worker->connection cycle that
+    would otherwise prevent an unclosed connection from being garbage
+    collected. The active authorizer is read through that reference on every
+    item so a policy swapped at runtime takes effect immediately.
+
     :meta private:
     """
+    item: Optional[QueueItem] = None
+    future: Optional[asyncio.Future] = None
+    function: Optional[Callable[[], Any]] = None
+
     while True:
         # Continues running until all queue items are processed,
         # even after connection is closed (so we can finalize all
         # futures)
 
-        future, function = tx.get()
+        item = tx.get()
 
+        if item.gate is not None:
+            # Hold the item in the queue until the regression test releases
+            # the gate, so it is demonstrably queued rather than running.
+            item.gate.wait()
+
+        item.started.set()
+        future, function = item.future, item.function
+
+        if future is not None and future.cancelled():
+            # Cancelled on the event loop before the worker took over: never
+            # touch SQLite for this request and leave its future cancelled.
+            LOG.debug("skipping cancelled queued operation %s", function)
+            item = future = function = None
+            continue
+
+        connection = connection_ref()
+        authorizer = connection._authorizer if connection is not None else _ALLOW_ALL
         try:
             LOG.debug("executing %s", function)
-            result = function()
+            # Resolve the scope (expanding it through triggers) and bind it
+            # *before* the function runs: SQLite invokes the authorizer while
+            # it prepares the statement, which happens inside function().
+            scope = (
+                connection._resolve_scope(item.scope)
+                if connection is not None
+                else item.scope
+            )
+            authorizer.begin(scope, item.sql, item.origin)
+            try:
+                result = function()
+            finally:
+                authorizer.end()
 
             if future:
                 future.get_loop().call_soon_threadsafe(set_result, future, result)
@@ -73,6 +155,10 @@ def _connection_worker_thread(tx: _TxQueue):
             LOG.debug("returning exception %s", e)
             if future:
                 future.get_loop().call_soon_threadsafe(set_exception, future, e)
+        finally:
+            # Drop references so a completed item cannot keep the connection
+            # (or its bound sqlite objects) alive after the caller lets go.
+            item = future = function = connection = None
 
 
 class Connection:
@@ -81,13 +167,21 @@ class Connection:
         connector: Callable[[], sqlite3.Connection],
         iter_chunk_size: int,
         loop: Optional[asyncio.AbstractEventLoop] = None,
+        request_authorizer: Optional[RequestAuthorizer] = None,
     ) -> None:
         self._running = True
         self._connection: Optional[sqlite3.Connection] = None
         self._connector = connector
         self._tx: _TxQueue = SimpleQueue()
         self._iter_chunk_size = iter_chunk_size
-        self._thread = Thread(target=_connection_worker_thread, args=(self._tx,))
+        self._authorizer = request_authorizer or _ALLOW_ALL
+        # When set, the worker blocks on this event before running the next
+        # gated item. Used by the regression test to freeze the queue.
+        self._gate: Optional[Event] = None
+        self._thread = Thread(
+            target=_connection_worker_thread,
+            args=(self._tx, weakref.ref(self)),
+        )
 
         if loop is not None:
             warn(
@@ -128,7 +222,7 @@ class Connection:
         except Exception:
             future = None
 
-        self._tx.put_nowait((future, close_and_stop))
+        self._tx.put_nowait(QueueItem(future, close_and_stop))
         return future
 
     @property
@@ -147,24 +241,59 @@ class Connection:
         cursor = self._conn.execute(sql, parameters)
         return cursor.fetchall()
 
-    async def _execute(self, fn, *args, **kwargs):
-        """Queue a function with the given arguments for execution."""
+    def _submit(
+        self,
+        fn: Callable[..., Any],
+        *args: Any,
+        scope: Optional[Scope] = None,
+        sql: Optional[str] = None,
+        origin: str = "execute",
+        **kwargs: Any,
+    ) -> QueueItem:
+        """Queue a function and return the tracked :class:`QueueItem`."""
         if not self._running or not self._connection:
             raise ValueError("Connection closed")
 
         function = partial(fn, *args, **kwargs)
         future = asyncio.get_event_loop().create_future()
+        item = QueueItem(
+            future,
+            function,
+            scope=scope,
+            sql=sql,
+            origin=origin,
+            gate=self._gate,
+        )
+        self._tx.put_nowait(item)
+        return item
 
-        self._tx.put_nowait((future, function))
-
-        return await future
+    async def _execute(
+        self,
+        fn,
+        *args,
+        scope: Optional[Scope] = None,
+        sql: Optional[str] = None,
+        **kwargs,
+    ):
+        """Queue a function with the given arguments for execution."""
+        item = self._submit(fn, *args, scope=scope, sql=sql, **kwargs)
+        assert item.future is not None
+        return await item.future
 
     async def _connect(self) -> "Connection":
         """Connect to the actual sqlite database."""
         if self._connection is None:
             try:
                 future = asyncio.get_event_loop().create_future()
-                self._tx.put_nowait((future, self._connector))
+
+                def connector() -> sqlite3.Connection:
+                    connection = self._connector()
+                    # SQLite authorizers must be installed from the thread that
+                    # owns the connection, i.e. the worker thread.
+                    connection.set_authorizer(self._authorizer.sqlite_hook)
+                    return connection
+
+                self._tx.put_nowait(QueueItem(future, connector))
                 self._connection = await future
             except BaseException:
                 self.stop()
@@ -172,6 +301,66 @@ class Connection:
                 raise
 
         return self
+
+    @staticmethod
+    def _infer_scope(sql: str) -> Scope:
+        """Build a :class:`Scope` for a statement based on its leading verb."""
+        verb = sql.lstrip().split(None, 1)[0].upper() if sql.strip() else ""
+        tables = table_scope(sql)
+        capability = (
+            Capability.READ
+            if verb in {"SELECT", "WITH", "PRAGMA", "EXPLAIN"}
+            else Capability.WRITE
+        )
+        return Scope(capability, frozenset(tables))
+
+    def _expand_write_scope(self, scope: Scope) -> Scope:
+        """Add every table a trigger on a scoped table may write to.
+
+        Runs on the worker thread so it can read ``sqlite_master``. A write to
+        a table fires its triggers, whose own writes must be covered by the
+        same grant or SQLite rejects the whole statement.
+        """
+        if scope.capability is not Capability.WRITE or not scope.tables:
+            return scope
+
+        expanded = set(scope.tables)
+        rows = self._conn.execute(
+            "SELECT tbl_name, sql FROM sqlite_master "
+            "WHERE type = 'trigger' AND sql IS NOT NULL"
+        ).fetchall()
+        for table_name, trigger_sql in rows:
+            if table_name in expanded:
+                expanded.update(table_scope(trigger_sql))
+        return Scope(Capability.WRITE, frozenset(expanded))
+
+    def _resolve_scope(self, scope: Optional[Scope]) -> Optional[Scope]:
+        if scope is None or scope.capability is not Capability.WRITE:
+            return scope
+        return self._expand_write_scope(scope)
+
+    def _scope_for(self, sql: str, scope: Optional[Scope]) -> Scope:
+        return scope if scope is not None else self._infer_scope(sql)
+
+    def arm_gate(self) -> Event:
+        """Block the worker on subsequent items until :meth:`release_gate`.
+
+        Returns the :class:`~threading.Event` the worker waits on. Intended for
+        regression tests that need statements to remain queued.
+        """
+        self._gate = Event()
+        return self._gate
+
+    def release_gate(self) -> None:
+        """Release a gate installed by :meth:`arm_gate`."""
+        if self._gate is not None:
+            self._gate.set()
+            self._gate = None
+
+    @property
+    def pending(self) -> int:
+        """Number of items currently sitting in the worker's queue."""
+        return self._tx.qsize()
 
     def __await__(self) -> Generator[Any, None, "Connection"]:
         self._thread.start()
@@ -215,39 +404,71 @@ class Connection:
 
     @contextmanager
     async def execute(
-        self, sql: str, parameters: Optional[Iterable[Any]] = None
+        self,
+        sql: str,
+        parameters: Optional[Iterable[Any]] = None,
+        scope: Optional[Scope] = None,
     ) -> Cursor:
         """Helper to create a cursor and execute the given query."""
         if parameters is None:
             parameters = []
-        cursor = await self._execute(self._conn.execute, sql, parameters)
-        return Cursor(self, cursor)
+        request_scope = self._scope_for(sql, scope)
+        item = self._submit(
+            self._conn.execute, sql, parameters, scope=request_scope, sql=sql
+        )
+        assert item.future is not None
+        cursor = await item.future
+        return Cursor(self, cursor, scope=request_scope)
 
     @contextmanager
     async def execute_insert(
-        self, sql: str, parameters: Optional[Iterable[Any]] = None
+        self,
+        sql: str,
+        parameters: Optional[Iterable[Any]] = None,
+        scope: Optional[Scope] = None,
     ) -> Optional[sqlite3.Row]:
         """Helper to insert and get the last_insert_rowid."""
         if parameters is None:
             parameters = []
-        return await self._execute(self._execute_insert, sql, parameters)
+        request_scope = self._scope_for(sql, scope)
+        item = self._submit(
+            self._execute_insert, sql, parameters, scope=request_scope, sql=sql
+        )
+        assert item.future is not None
+        return await item.future
 
     @contextmanager
     async def execute_fetchall(
-        self, sql: str, parameters: Optional[Iterable[Any]] = None
+        self,
+        sql: str,
+        parameters: Optional[Iterable[Any]] = None,
+        scope: Optional[Scope] = None,
     ) -> Iterable[sqlite3.Row]:
         """Helper to execute a query and return all the data."""
         if parameters is None:
             parameters = []
-        return await self._execute(self._execute_fetchall, sql, parameters)
+        request_scope = self._scope_for(sql, scope)
+        item = self._submit(
+            self._execute_fetchall, sql, parameters, scope=request_scope, sql=sql
+        )
+        assert item.future is not None
+        return await item.future
 
     @contextmanager
     async def executemany(
-        self, sql: str, parameters: Iterable[Iterable[Any]]
+        self,
+        sql: str,
+        parameters: Iterable[Iterable[Any]],
+        scope: Optional[Scope] = None,
     ) -> Cursor:
         """Helper to create a cursor and execute the given multiquery."""
-        cursor = await self._execute(self._conn.executemany, sql, parameters)
-        return Cursor(self, cursor)
+        request_scope = self._scope_for(sql, scope)
+        item = self._submit(
+            self._conn.executemany, sql, parameters, scope=request_scope, sql=sql
+        )
+        assert item.future is not None
+        cursor = await item.future
+        return Cursor(self, cursor, scope=request_scope)
 
     @contextmanager
     async def executescript(self, sql_script: str) -> Cursor:
@@ -371,6 +592,25 @@ class Connection:
         """
         await self._execute(self._conn.set_authorizer, authorizer_callback)
 
+    async def set_request_authorizer(
+        self, request_authorizer: Optional[RequestAuthorizer]
+    ) -> None:
+        """
+        Install or remove the optional request-level :class:`RequestAuthorizer`.
+
+        The policy is enforced at three points: when a statement reaches the
+        front of the queue, when SQLite performs a write (including from a
+        trigger), and each time a cursor fetches another row. Pass ``None`` to
+        fall back to an always-allow policy.
+        """
+        self._authorizer = request_authorizer or _ALLOW_ALL
+        await self._execute(self._conn.set_authorizer, self._authorizer.sqlite_hook)
+
+    @property
+    def request_authorizer(self) -> RequestAuthorizer:
+        """The request-level policy currently attached to the connection."""
+        return self._authorizer
+
     async def iterdump(self) -> AsyncIterator[str]:
         """
         Return an async iterator to dump the database in SQL text format.
@@ -445,6 +685,7 @@ def connect(
     *,
     iter_chunk_size=64,
     loop: Optional[asyncio.AbstractEventLoop] = None,
+    request_authorizer: Optional[RequestAuthorizer] = None,
     **kwargs: Any,
 ) -> Connection:
     """Create and return a connection proxy to the sqlite database."""
@@ -465,4 +706,4 @@ def connect(
 
         return sqlite3.connect(loc, **kwargs)
 
-    return Connection(connector, iter_chunk_size)
+    return Connection(connector, iter_chunk_size, request_authorizer=request_authorizer)

@@ -21,6 +21,14 @@ from sqlite3 import (  # pylint: disable=redefined-builtin
 
 __author__ = "Amethyst Reese"
 from .__version__ import __version__
+from .access import (
+    AuthorizationError,
+    Capability,
+    Request,
+    RequestAuthorizer,
+    Scope,
+    TablePolicy,
+)
 from .core import connect, Connection, Cursor
 
 __all__ = [
@@ -41,4 +49,10 @@ __all__ = [
     "ProgrammingError",
     "OperationalError",
     "NotSupportedError",
+    "AuthorizationError",
+    "Capability",
+    "Request",
+    "RequestAuthorizer",
+    "Scope",
+    "TablePolicy",
 ]
