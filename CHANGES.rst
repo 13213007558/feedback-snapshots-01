@@ -5,7 +5,10 @@
 5.2 (unreleased)
 ================
 
-- Nothing changed yet.
+- Add regression tests proving that a retried cleanup task reuses the
+  already-approved operation set on both retry entry points (``run`` and
+  ``attempts``), stops for fresh review when the operations change, and
+  keeps each attempt's resource and synchronizer state isolated.
 
 
 5.1 (2026-03-17)
