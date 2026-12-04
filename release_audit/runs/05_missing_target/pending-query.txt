@@ -1,0 +1,46 @@
+  [pending] ReleaseAudit  inline_link  ReleaseAudit::ChargeTarget#call
+      出处 extension_registration.rb:8 (namespace_comment)
+      proxy=ReleaseAudit::ChargeTarget#call resolved=false
+      缺失[target_identity]: reference names instance_method ReleaseAudit::ChargeTarget#call; owner constant ReleaseAudit::ChargeTarget and member call must be declared by a parsed source file
+      缺失[yard_registry_at]: YARD::Registry.at("ReleaseAudit::ChargeTarget#call") returned nil after parsing order extension_registration.rb
+      缺失[yard_proxy_resolution]: YARD::CodeObjects::Proxy.new(:root, "ReleaseAudit::ChargeTarget#call")#to_obj returned nil (proxy path ReleaseAudit::ChargeTarget#call); the lazy proxy has no registered target to resolve to
+      缺失[source_definition_site]: input files extension_registration.rb contain no owner declaration for ChargeTarget and no matching member/definition site for call; the file that carries the reference target is missing from this index input
+      缺失[release_verification_gap]: the reference stays queryable as pending and cannot be marked provenance-confirmed until the target file is added to the parse order and the Proxy resolves to a registered object
+
+  [pending] ReleaseAudit::InvoiceClient#charge  inline_link  ReleaseAudit::ChargeTarget#call
+      出处 extension_registration.rb:22 (directive_doc_body)
+      proxy=ReleaseAudit::ChargeTarget#call resolved=false
+      缺失[target_identity]: reference names instance_method ReleaseAudit::ChargeTarget#call; owner constant ReleaseAudit::ChargeTarget and member call must be declared by a parsed source file
+      缺失[yard_registry_at]: YARD::Registry.at("ReleaseAudit::ChargeTarget#call") returned nil after parsing order extension_registration.rb
+      缺失[yard_proxy_resolution]: YARD::CodeObjects::Proxy.new(ReleaseAudit::InvoiceClient, "ReleaseAudit::ChargeTarget#call")#to_obj returned nil (proxy path ReleaseAudit::ChargeTarget#call); the lazy proxy has no registered target to resolve to
+      缺失[source_definition_site]: input files extension_registration.rb contain no owner declaration for ChargeTarget and no matching member/definition site for call; the file that carries the reference target is missing from this index input
+      缺失[release_verification_gap]: the reference stays queryable as pending and cannot be marked provenance-confirmed until the target file is added to the parse order and the Proxy resolves to a registered object
+
+  [pending] ReleaseAudit::InvoiceClient#charge  see_tag  ReleaseAudit::ChargeTarget#call
+      出处 extension_registration.rb:24 (directive_doc_body)
+      proxy=ReleaseAudit::ChargeTarget#call resolved=false
+      缺失[target_identity]: reference names instance_method ReleaseAudit::ChargeTarget#call; owner constant ReleaseAudit::ChargeTarget and member call must be declared by a parsed source file
+      缺失[yard_registry_at]: YARD::Registry.at("ReleaseAudit::ChargeTarget#call") returned nil after parsing order extension_registration.rb
+      缺失[yard_proxy_resolution]: YARD::CodeObjects::Proxy.new(ReleaseAudit::InvoiceClient, "ReleaseAudit::ChargeTarget#call")#to_obj returned nil (proxy path ReleaseAudit::ChargeTarget#call); the lazy proxy has no registered target to resolve to
+      缺失[source_definition_site]: input files extension_registration.rb contain no owner declaration for ChargeTarget and no matching member/definition site for call; the file that carries the reference target is missing from this index input
+      缺失[release_verification_gap]: the reference stays queryable as pending and cannot be marked provenance-confirmed until the target file is added to the parse order and the Proxy resolves to a registered object
+
+  [pending] ReleaseAudit::InvoiceClient#charge  type_reference  ReleaseAudit::ChargeRequest
+      出处 extension_registration.rb:25 (directive_doc_body)
+      proxy=ReleaseAudit::ChargeRequest resolved=false
+      缺失[target_identity]: reference names constant ReleaseAudit::ChargeRequest; owner constant ReleaseAudit and member ChargeRequest must be declared by a parsed source file
+      缺失[yard_registry_at]: YARD::Registry.at("ReleaseAudit::ChargeRequest") returned nil after parsing order extension_registration.rb
+      缺失[yard_proxy_resolution]: YARD::CodeObjects::Proxy.new(ReleaseAudit::InvoiceClient, "ReleaseAudit::ChargeRequest")#to_obj returned nil (proxy path ReleaseAudit::ChargeRequest); the lazy proxy has no registered target to resolve to
+      缺失[source_definition_site]: input files extension_registration.rb contain the owner constant for ReleaseAudit and no matching member/definition site for ChargeRequest; the file that carries the reference target is missing from this index input
+      缺失[release_verification_gap]: the reference stays queryable as pending and cannot be marked provenance-confirmed until the target file is added to the parse order and the Proxy resolves to a registered object
+
+  [pending] ReleaseAudit::InvoiceClient#charge  type_reference  ReleaseAudit::ChargeReceipt
+      出处 extension_registration.rb:26 (directive_doc_body)
+      proxy=ReleaseAudit::ChargeReceipt resolved=false
+      缺失[target_identity]: reference names constant ReleaseAudit::ChargeReceipt; owner constant ReleaseAudit and member ChargeReceipt must be declared by a parsed source file
+      缺失[yard_registry_at]: YARD::Registry.at("ReleaseAudit::ChargeReceipt") returned nil after parsing order extension_registration.rb
+      缺失[yard_proxy_resolution]: YARD::CodeObjects::Proxy.new(ReleaseAudit::InvoiceClient, "ReleaseAudit::ChargeReceipt")#to_obj returned nil (proxy path ReleaseAudit::ChargeReceipt); the lazy proxy has no registered target to resolve to
+      缺失[source_definition_site]: input files extension_registration.rb contain the owner constant for ReleaseAudit and no matching member/definition site for ChargeReceipt; the file that carries the reference target is missing from this index input
+      缺失[release_verification_gap]: the reference stays queryable as pending and cannot be marked provenance-confirmed until the target file is added to the parse order and the Proxy resolves to a registered object
+
+5 reference(s) matched.

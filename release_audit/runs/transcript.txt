@@ -1,0 +1,1925 @@
+yard-provenance acceptance run at 2026-12-04T18:08:25Z
+ruby=/opt/homebrew/Cellar/ruby@3.3/3.3.12/bin/ruby 3.3.12
+workspace=/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002
+audit_dir=/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit
+
+$ yard-provenance build --project /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/00_registration_only/project --order extension_registration.rb --out /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/00_registration_only/index.json --yardoc /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/00_registration_only/index.yardoc --label 00-registration-only   [00 build extension-only]
+$ /opt/homebrew/Cellar/ruby@3.3/3.3.12/bin/ruby /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/bin/yard-provenance build --project /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/00_registration_only/project --order extension_registration.rb --out /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/00_registration_only/index.json --yardoc /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/00_registration_only/index.yardoc --label 00-registration-only
+{"ok":true,"command":"build","out":"/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/00_registration_only/index.json","yardoc":"/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/00_registration_only/index.yardoc","objects":3,"references":6,"status_counts":{"resolved":1,"pending":5},"change_report":null}
+PASS  00 build exits 0
+PASS  00 charge object registered from extension file
+PASS  00 charge definition is the @!method registration site
+PASS  00 charge has no explicit ruby_def site yet
+PASS  00 extension references are pending before file 2 exists
+PASS  00 every pending reference carries structured missing evidence
+
+$ yard-provenance query --index /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/00_registration_only/index.json --refs --status pending --json   [00 query pending JSON]
+$ /opt/homebrew/Cellar/ruby@3.3/3.3.12/bin/ruby /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/bin/yard-provenance query --index /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/00_registration_only/index.json --refs --status pending --json
+[
+  {
+    "ref_id": "10f87ff061bf7506",
+    "from_object": "ReleaseAudit",
+    "from_id": "ypi:module:ReleaseAudit",
+    "kind": "inline_link",
+    "raw": "ReleaseAudit::ChargeTarget#call",
+    "source": {
+      "file": "extension_registration.rb",
+      "line": 8,
+      "segment": "namespace_comment"
+    },
+    "target": {
+      "status": "pending",
+      "requested": "ReleaseAudit::ChargeTarget#call",
+      "resolved_path": null,
+      "via": "yard-registry-and-proxy",
+      "proxy_path": "ReleaseAudit::ChargeTarget#call",
+      "proxy_resolved": false,
+      "proxy_error": null,
+      "missing_evidence": [
+        {
+          "check": "target_identity",
+          "expected_path": "ReleaseAudit::ChargeTarget#call",
+          "expected_kind": "instance_method",
+          "expected_owner": "ReleaseAudit::ChargeTarget",
+          "expected_member": "call",
+          "detail": "reference names instance_method ReleaseAudit::ChargeTarget#call; owner constant ReleaseAudit::ChargeTarget and member call must be declared by a parsed source file"
+        },
+        {
+          "check": "yard_registry_at",
+          "detail": "YARD::Registry.at(\"ReleaseAudit::ChargeTarget#call\") returned nil after parsing order extension_registration.rb"
+        },
+        {
+          "check": "yard_proxy_resolution",
+          "detail": "YARD::CodeObjects::Proxy.new(:root, \"ReleaseAudit::ChargeTarget#call\")#to_obj returned nil (proxy path ReleaseAudit::ChargeTarget#call); the lazy proxy has no registered target to resolve to"
+        },
+        {
+          "check": "source_definition_site",
+          "detail": "input files extension_registration.rb contain no owner declaration for ChargeTarget and no matching member/definition site for call; the file that carries the reference target is missing from this index input",
+          "owner_site_observed": false,
+          "member_site_observed": false,
+          "input_files": [
+            "extension_registration.rb"
+          ]
+        },
+        {
+          "check": "release_verification_gap",
+          "detail": "the reference stays queryable as pending and cannot be marked provenance-confirmed until the target file is added to the parse order and the Proxy resolves to a registered object"
+        }
+      ]
+    }
+  },
+  {
+    "ref_id": "12344b98b0037335",
+    "from_object": "ReleaseAudit::InvoiceClient#charge",
+    "from_id": "ypi:method:ReleaseAudit::InvoiceClient#charge",
+    "kind": "inline_link",
+    "raw": "ReleaseAudit::ChargeTarget#call",
+    "source": {
+      "file": "extension_registration.rb",
+      "line": 22,
+      "segment": "directive_doc_body"
+    },
+    "target": {
+      "status": "pending",
+      "requested": "ReleaseAudit::ChargeTarget#call",
+      "resolved_path": null,
+      "via": "yard-registry-and-proxy",
+      "proxy_path": "ReleaseAudit::ChargeTarget#call",
+      "proxy_resolved": false,
+      "proxy_error": null,
+      "missing_evidence": [
+        {
+          "check": "target_identity",
+          "expected_path": "ReleaseAudit::ChargeTarget#call",
+          "expected_kind": "instance_method",
+          "expected_owner": "ReleaseAudit::ChargeTarget",
+          "expected_member": "call",
+          "detail": "reference names instance_method ReleaseAudit::ChargeTarget#call; owner constant ReleaseAudit::ChargeTarget and member call must be declared by a parsed source file"
+        },
+        {
+          "check": "yard_registry_at",
+          "detail": "YARD::Registry.at(\"ReleaseAudit::ChargeTarget#call\") returned nil after parsing order extension_registration.rb"
+        },
+        {
+          "check": "yard_proxy_resolution",
+          "detail": "YARD::CodeObjects::Proxy.new(ReleaseAudit::InvoiceClient, \"ReleaseAudit::ChargeTarget#call\")#to_obj returned nil (proxy path ReleaseAudit::ChargeTarget#call); the lazy proxy has no registered target to resolve to"
+        },
+        {
+          "check": "source_definition_site",
+          "detail": "input files extension_registration.rb contain no owner declaration for ChargeTarget and no matching member/definition site for call; the file that carries the reference target is missing from this index input",
+          "owner_site_observed": false,
+          "member_site_observed": false,
+          "input_files": [
+            "extension_registration.rb"
+          ]
+        },
+        {
+          "check": "release_verification_gap",
+          "detail": "the reference stays queryable as pending and cannot be marked provenance-confirmed until the target file is added to the parse order and the Proxy resolves to a registered object"
+        }
+      ]
+    }
+  },
+  {
+    "ref_id": "e47d28ea7286468d",
+    "from_object": "ReleaseAudit::InvoiceClient#charge",
+    "from_id": "ypi:method:ReleaseAudit::InvoiceClient#charge",
+    "kind": "see_tag",
+    "raw": "ReleaseAudit::ChargeTarget#call",
+    "source": {
+      "file": "extension_registration.rb",
+      "line": 24,
+      "segment": "directive_doc_body"
+    },
+    "target": {
+      "status": "pending",
+      "requested": "ReleaseAudit::ChargeTarget#call",
+      "resolved_path": null,
+      "via": "yard-registry-and-proxy",
+      "proxy_path": "ReleaseAudit::ChargeTarget#call",
+      "proxy_resolved": false,
+      "proxy_error": null,
+      "missing_evidence": [
+        {
+          "check": "target_identity",
+          "expected_path": "ReleaseAudit::ChargeTarget#call",
+          "expected_kind": "instance_method",
+          "expected_owner": "ReleaseAudit::ChargeTarget",
+          "expected_member": "call",
+          "detail": "reference names instance_method ReleaseAudit::ChargeTarget#call; owner constant ReleaseAudit::ChargeTarget and member call must be declared by a parsed source file"
+        },
+        {
+          "check": "yard_registry_at",
+          "detail": "YARD::Registry.at(\"ReleaseAudit::ChargeTarget#call\") returned nil after parsing order extension_registration.rb"
+        },
+        {
+          "check": "yard_proxy_resolution",
+          "detail": "YARD::CodeObjects::Proxy.new(ReleaseAudit::InvoiceClient, \"ReleaseAudit::ChargeTarget#call\")#to_obj returned nil (proxy path ReleaseAudit::ChargeTarget#call); the lazy proxy has no registered target to resolve to"
+        },
+        {
+          "check": "source_definition_site",
+          "detail": "input files extension_registration.rb contain no owner declaration for ChargeTarget and no matching member/definition site for call; the file that carries the reference target is missing from this index input",
+          "owner_site_observed": false,
+          "member_site_observed": false,
+          "input_files": [
+            "extension_registration.rb"
+          ]
+        },
+        {
+          "check": "release_verification_gap",
+          "detail": "the reference stays queryable as pending and cannot be marked provenance-confirmed until the target file is added to the parse order and the Proxy resolves to a registered object"
+        }
+      ]
+    }
+  },
+  {
+    "ref_id": "c32fc66fe990f002",
+    "from_object": "ReleaseAudit::InvoiceClient#charge",
+    "from_id": "ypi:method:ReleaseAudit::InvoiceClient#charge",
+    "kind": "type_reference",
+    "raw": "ReleaseAudit::ChargeRequest",
+    "source": {
+      "file": "extension_registration.rb",
+      "line": 25,
+      "segment": "directive_doc_body"
+    },
+    "target": {
+      "status": "pending",
+      "requested": "ReleaseAudit::ChargeRequest",
+      "resolved_path": null,
+      "via": "yard-registry-and-proxy",
+      "proxy_path": "ReleaseAudit::ChargeRequest",
+      "proxy_resolved": false,
+      "proxy_error": null,
+      "missing_evidence": [
+        {
+          "check": "target_identity",
+          "expected_path": "ReleaseAudit::ChargeRequest",
+          "expected_kind": "constant",
+          "expected_owner": "ReleaseAudit",
+          "expected_member": "ChargeRequest",
+          "detail": "reference names constant ReleaseAudit::ChargeRequest; owner constant ReleaseAudit and member ChargeRequest must be declared by a parsed source file"
+        },
+        {
+          "check": "yard_registry_at",
+          "detail": "YARD::Registry.at(\"ReleaseAudit::ChargeRequest\") returned nil after parsing order extension_registration.rb"
+        },
+        {
+          "check": "yard_proxy_resolution",
+          "detail": "YARD::CodeObjects::Proxy.new(ReleaseAudit::InvoiceClient, \"ReleaseAudit::ChargeRequest\")#to_obj returned nil (proxy path ReleaseAudit::ChargeRequest); the lazy proxy has no registered target to resolve to"
+        },
+        {
+          "check": "source_definition_site",
+          "detail": "input files extension_registration.rb contain the owner constant for ReleaseAudit and no matching member/definition site for ChargeRequest; the file that carries the reference target is missing from this index input",
+          "owner_site_observed": true,
+          "member_site_observed": false,
+          "input_files": [
+            "extension_registration.rb"
+          ]
+        },
+        {
+          "check": "release_verification_gap",
+          "detail": "the reference stays queryable as pending and cannot be marked provenance-confirmed until the target file is added to the parse order and the Proxy resolves to a registered object"
+        }
+      ]
+    }
+  },
+  {
+    "ref_id": "e738e99c6762937e",
+    "from_object": "ReleaseAudit::InvoiceClient#charge",
+    "from_id": "ypi:method:ReleaseAudit::InvoiceClient#charge",
+    "kind": "type_reference",
+    "raw": "ReleaseAudit::ChargeReceipt",
+    "source": {
+      "file": "extension_registration.rb",
+      "line": 26,
+      "segment": "directive_doc_body"
+    },
+    "target": {
+      "status": "pending",
+      "requested": "ReleaseAudit::ChargeReceipt",
+      "resolved_path": null,
+      "via": "yard-registry-and-proxy",
+      "proxy_path": "ReleaseAudit::ChargeReceipt",
+      "proxy_resolved": false,
+      "proxy_error": null,
+      "missing_evidence": [
+        {
+          "check": "target_identity",
+          "expected_path": "ReleaseAudit::ChargeReceipt",
+          "expected_kind": "constant",
+          "expected_owner": "ReleaseAudit",
+          "expected_member": "ChargeReceipt",
+          "detail": "reference names constant ReleaseAudit::ChargeReceipt; owner constant ReleaseAudit and member ChargeReceipt must be declared by a parsed source file"
+        },
+        {
+          "check": "yard_registry_at",
+          "detail": "YARD::Registry.at(\"ReleaseAudit::ChargeReceipt\") returned nil after parsing order extension_registration.rb"
+        },
+        {
+          "check": "yard_proxy_resolution",
+          "detail": "YARD::CodeObjects::Proxy.new(ReleaseAudit::InvoiceClient, \"ReleaseAudit::ChargeReceipt\")#to_obj returned nil (proxy path ReleaseAudit::ChargeReceipt); the lazy proxy has no registered target to resolve to"
+        },
+        {
+          "check": "source_definition_site",
+          "detail": "input files extension_registration.rb contain the owner constant for ReleaseAudit and no matching member/definition site for ChargeReceipt; the file that carries the reference target is missing from this index input",
+          "owner_site_observed": true,
+          "member_site_observed": false,
+          "input_files": [
+            "extension_registration.rb"
+          ]
+        },
+        {
+          "check": "release_verification_gap",
+          "detail": "the reference stays queryable as pending and cannot be marked provenance-confirmed until the target file is added to the parse order and the Proxy resolves to a registered object"
+        }
+      ]
+    }
+  }
+]
+PASS  00 pending references are queryable via CLI (JSON)
+
+$ yard-provenance query --index /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/00_registration_only/index.json --refs --status pending   [00 query pending text]
+$ /opt/homebrew/Cellar/ruby@3.3/3.3.12/bin/ruby /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/bin/yard-provenance query --index /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/00_registration_only/index.json --refs --status pending
+  [pending] ReleaseAudit  inline_link  ReleaseAudit::ChargeTarget#call
+      出处 extension_registration.rb:8 (namespace_comment)
+      proxy=ReleaseAudit::ChargeTarget#call resolved=false
+      缺失[target_identity]: reference names instance_method ReleaseAudit::ChargeTarget#call; owner constant ReleaseAudit::ChargeTarget and member call must be declared by a parsed source file
+      缺失[yard_registry_at]: YARD::Registry.at("ReleaseAudit::ChargeTarget#call") returned nil after parsing order extension_registration.rb
+      缺失[yard_proxy_resolution]: YARD::CodeObjects::Proxy.new(:root, "ReleaseAudit::ChargeTarget#call")#to_obj returned nil (proxy path ReleaseAudit::ChargeTarget#call); the lazy proxy has no registered target to resolve to
+      缺失[source_definition_site]: input files extension_registration.rb contain no owner declaration for ChargeTarget and no matching member/definition site for call; the file that carries the reference target is missing from this index input
+      缺失[release_verification_gap]: the reference stays queryable as pending and cannot be marked provenance-confirmed until the target file is added to the parse order and the Proxy resolves to a registered object
+
+  [pending] ReleaseAudit::InvoiceClient#charge  inline_link  ReleaseAudit::ChargeTarget#call
+      出处 extension_registration.rb:22 (directive_doc_body)
+      proxy=ReleaseAudit::ChargeTarget#call resolved=false
+      缺失[target_identity]: reference names instance_method ReleaseAudit::ChargeTarget#call; owner constant ReleaseAudit::ChargeTarget and member call must be declared by a parsed source file
+      缺失[yard_registry_at]: YARD::Registry.at("ReleaseAudit::ChargeTarget#call") returned nil after parsing order extension_registration.rb
+      缺失[yard_proxy_resolution]: YARD::CodeObjects::Proxy.new(ReleaseAudit::InvoiceClient, "ReleaseAudit::ChargeTarget#call")#to_obj returned nil (proxy path ReleaseAudit::ChargeTarget#call); the lazy proxy has no registered target to resolve to
+      缺失[source_definition_site]: input files extension_registration.rb contain no owner declaration for ChargeTarget and no matching member/definition site for call; the file that carries the reference target is missing from this index input
+      缺失[release_verification_gap]: the reference stays queryable as pending and cannot be marked provenance-confirmed until the target file is added to the parse order and the Proxy resolves to a registered object
+
+  [pending] ReleaseAudit::InvoiceClient#charge  see_tag  ReleaseAudit::ChargeTarget#call
+      出处 extension_registration.rb:24 (directive_doc_body)
+      proxy=ReleaseAudit::ChargeTarget#call resolved=false
+      缺失[target_identity]: reference names instance_method ReleaseAudit::ChargeTarget#call; owner constant ReleaseAudit::ChargeTarget and member call must be declared by a parsed source file
+      缺失[yard_registry_at]: YARD::Registry.at("ReleaseAudit::ChargeTarget#call") returned nil after parsing order extension_registration.rb
+      缺失[yard_proxy_resolution]: YARD::CodeObjects::Proxy.new(ReleaseAudit::InvoiceClient, "ReleaseAudit::ChargeTarget#call")#to_obj returned nil (proxy path ReleaseAudit::ChargeTarget#call); the lazy proxy has no registered target to resolve to
+      缺失[source_definition_site]: input files extension_registration.rb contain no owner declaration for ChargeTarget and no matching member/definition site for call; the file that carries the reference target is missing from this index input
+      缺失[release_verification_gap]: the reference stays queryable as pending and cannot be marked provenance-confirmed until the target file is added to the parse order and the Proxy resolves to a registered object
+
+  [pending] ReleaseAudit::InvoiceClient#charge  type_reference  ReleaseAudit::ChargeRequest
+      出处 extension_registration.rb:25 (directive_doc_body)
+      proxy=ReleaseAudit::ChargeRequest resolved=false
+      缺失[target_identity]: reference names constant ReleaseAudit::ChargeRequest; owner constant ReleaseAudit and member ChargeRequest must be declared by a parsed source file
+      缺失[yard_registry_at]: YARD::Registry.at("ReleaseAudit::ChargeRequest") returned nil after parsing order extension_registration.rb
+      缺失[yard_proxy_resolution]: YARD::CodeObjects::Proxy.new(ReleaseAudit::InvoiceClient, "ReleaseAudit::ChargeRequest")#to_obj returned nil (proxy path ReleaseAudit::ChargeRequest); the lazy proxy has no registered target to resolve to
+      缺失[source_definition_site]: input files extension_registration.rb contain the owner constant for ReleaseAudit and no matching member/definition site for ChargeRequest; the file that carries the reference target is missing from this index input
+      缺失[release_verification_gap]: the reference stays queryable as pending and cannot be marked provenance-confirmed until the target file is added to the parse order and the Proxy resolves to a registered object
+
+  [pending] ReleaseAudit::InvoiceClient#charge  type_reference  ReleaseAudit::ChargeReceipt
+      出处 extension_registration.rb:26 (directive_doc_body)
+      proxy=ReleaseAudit::ChargeReceipt resolved=false
+      缺失[target_identity]: reference names constant ReleaseAudit::ChargeReceipt; owner constant ReleaseAudit and member ChargeReceipt must be declared by a parsed source file
+      缺失[yard_registry_at]: YARD::Registry.at("ReleaseAudit::ChargeReceipt") returned nil after parsing order extension_registration.rb
+      缺失[yard_proxy_resolution]: YARD::CodeObjects::Proxy.new(ReleaseAudit::InvoiceClient, "ReleaseAudit::ChargeReceipt")#to_obj returned nil (proxy path ReleaseAudit::ChargeReceipt); the lazy proxy has no registered target to resolve to
+      缺失[source_definition_site]: input files extension_registration.rb contain the owner constant for ReleaseAudit and no matching member/definition site for ChargeReceipt; the file that carries the reference target is missing from this index input
+      缺失[release_verification_gap]: the reference stays queryable as pending and cannot be marked provenance-confirmed until the target file is added to the parse order and the Proxy resolves to a registered object
+
+5 reference(s) matched.
+PASS  00 pending text query names the missing target and evidence
+
+$ yard-provenance yardoc-reopen --yardoc-dir /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/00_registration_only/index.yardoc --path ReleaseAudit::InvoiceClient#charge   [00 yardoc reopen]
+$ /opt/homebrew/Cellar/ruby@3.3/3.3.12/bin/ruby /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/bin/yard-provenance yardoc-reopen --yardoc-dir /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/00_registration_only/index.yardoc --path ReleaseAudit::InvoiceClient#charge
+{
+  "ok": "YARD::Registry",
+  "yardoc_dir": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/00_registration_only/index.yardoc",
+  "registry_path_count": 4,
+  "registry_paths": [
+    "ReleaseAudit",
+    "ReleaseAudit::InvoiceClient",
+    "ReleaseAudit::InvoiceClient#charge",
+    "root"
+  ],
+  "objects": [
+    {
+      "path": "ReleaseAudit::InvoiceClient#charge",
+      "class": "YARD::CodeObjects::MethodObject",
+      "file": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/00_registration_only/project/extension_registration.rb",
+      "line": 14,
+      "files": [
+        [
+          "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/00_registration_only/project/extension_registration.rb",
+          14
+        ]
+      ],
+      "summary": "Preliminary registration description carried by the extension file."
+    }
+  ]
+}
+PASS  00 native YARD .yardoc reopens the registered charge with directive summary
+
+$ yard-provenance build --project /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/01_order_a/project --order extension_registration.rb,target_definitions.rb --out /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/01_order_a/index.json --yardoc /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/01_order_a/index.yardoc --label 01-order-a-extension-first   [01 build order A]
+$ /opt/homebrew/Cellar/ruby@3.3/3.3.12/bin/ruby /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/bin/yard-provenance build --project /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/01_order_a/project --order extension_registration.rb,target_definitions.rb --out /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/01_order_a/index.json --yardoc /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/01_order_a/index.yardoc --label 01-order-a-extension-first
+{"ok":true,"command":"build","out":"/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/01_order_a/index.json","yardoc":"/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/01_order_a/index.yardoc","objects":7,"references":13,"status_counts":{"resolved":13},"change_report":null}
+PASS  01 order A build exits 0
+PASS  01 complete input indexes all seven objects
+PASS  01 displayed definition is the real def in file 2
+PASS  01 displayed description comes from the file 2 def comment
+PASS  01 extension registration evidence is retained alongside the canonical def
+PASS  01 all 13 references resolve for the complete input
+PASS  01 extension @see absolute reference resolves to the file 2 target at its def site
+PASS  01 YARD native order-A view anchors the first-registered directive location
+
+$ yard-provenance yardoc-reopen --yardoc-dir /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/01_order_a/index.yardoc --path ReleaseAudit::InvoiceClient#charge   [01 yardoc reopen A]
+$ /opt/homebrew/Cellar/ruby@3.3/3.3.12/bin/ruby /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/bin/yard-provenance yardoc-reopen --yardoc-dir /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/01_order_a/index.yardoc --path ReleaseAudit::InvoiceClient#charge
+{
+  "ok": "YARD::Registry",
+  "yardoc_dir": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/01_order_a/index.yardoc",
+  "registry_path_count": 8,
+  "registry_paths": [
+    "ReleaseAudit",
+    "ReleaseAudit::ChargeReceipt",
+    "ReleaseAudit::ChargeRequest",
+    "ReleaseAudit::ChargeTarget",
+    "ReleaseAudit::ChargeTarget#call",
+    "ReleaseAudit::InvoiceClient",
+    "ReleaseAudit::InvoiceClient#charge",
+    "root"
+  ],
+  "objects": [
+    {
+      "path": "ReleaseAudit::InvoiceClient#charge",
+      "class": "YARD::CodeObjects::MethodObject",
+      "file": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/01_order_a/project/extension_registration.rb",
+      "line": 14,
+      "files": [
+        [
+          "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/01_order_a/project/extension_registration.rb",
+          14
+        ],
+        [
+          "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/01_order_a/project/target_definitions.rb",
+          38
+        ]
+      ],
+      "summary": "Charges an invoice through the target pipeline."
+    }
+  ]
+}
+PASS  01 persisted YARD .yardoc reopens with the merged order-A state
+
+$ yard-provenance build --project /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/02_order_b/project --order target_definitions.rb,extension_registration.rb --out /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/02_order_b/index.json --yardoc /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/02_order_b/index.yardoc --label 02-order-b-targets-first   [02 build order B]
+$ /opt/homebrew/Cellar/ruby@3.3/3.3.12/bin/ruby /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/bin/yard-provenance build --project /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/02_order_b/project --order target_definitions.rb,extension_registration.rb --out /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/02_order_b/index.json --yardoc /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/02_order_b/index.yardoc --label 02-order-b-targets-first
+{"ok":true,"command":"build","out":"/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/02_order_b/index.json","yardoc":"/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/02_order_b/index.yardoc","objects":7,"references":13,"status_counts":{"resolved":13},"change_report":null}
+PASS  02 order B build exits 0
+
+$ yard-provenance parity --a /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/01_order_a/index.json --b /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/02_order_b/index.json --out-report /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/03_parity/parity.json   [03 parity A vs B]
+$ /opt/homebrew/Cellar/ruby@3.3/3.3.12/bin/ruby /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/bin/yard-provenance parity --a /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/01_order_a/index.json --b /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/02_order_b/index.json --out-report /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/03_parity/parity.json
+canonical_equal=true objects=7/7 refs=13/13 object_mismatches=0 ref_mismatches=0 native_divergence_objects=3
+parity report written to /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/03_parity/parity.json
+PASS  03 parity command exits 0
+PASS  03 same complete input yields identical canonical object identity and sources
+PASS  03 both orders index the same object/reference counts
+PASS  03 raw YARD native view is order-sensitive for the split method (documented, not hidden)
+PASS  02 order B native charge anchors the real def but keeps the directive wording
+PASS  02 canonical charge provenance is unchanged under order B
+
+$ yard-provenance yardoc-reopen --yardoc-dir /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/02_order_b/index.yardoc --path ReleaseAudit::InvoiceClient#charge   [02 yardoc reopen B]
+$ /opt/homebrew/Cellar/ruby@3.3/3.3.12/bin/ruby /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/bin/yard-provenance yardoc-reopen --yardoc-dir /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/02_order_b/index.yardoc --path ReleaseAudit::InvoiceClient#charge
+{
+  "ok": "YARD::Registry",
+  "yardoc_dir": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/02_order_b/index.yardoc",
+  "registry_path_count": 8,
+  "registry_paths": [
+    "ReleaseAudit",
+    "ReleaseAudit::ChargeReceipt",
+    "ReleaseAudit::ChargeRequest",
+    "ReleaseAudit::ChargeTarget",
+    "ReleaseAudit::ChargeTarget#call",
+    "ReleaseAudit::InvoiceClient",
+    "ReleaseAudit::InvoiceClient#charge",
+    "root"
+  ],
+  "objects": [
+    {
+      "path": "ReleaseAudit::InvoiceClient#charge",
+      "class": "YARD::CodeObjects::MethodObject",
+      "file": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/02_order_b/project/target_definitions.rb",
+      "line": 38,
+      "files": [
+        [
+          "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/02_order_b/project/target_definitions.rb",
+          38
+        ],
+        [
+          "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/02_order_b/project/extension_registration.rb",
+          14
+        ]
+      ],
+      "summary": "Preliminary registration description carried by the extension file."
+    }
+  ]
+}
+PASS  02 order B .yardoc reopens with the order-B merged native wording
+
+$ yard-provenance build --project /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/04_incremental/project --order extension_registration.rb,target_definitions.rb --out /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/04_incremental/index-v1.json --yardoc /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/04_incremental/yardoc-v1.yardoc --label 04-incremental-v1   [04 build v1]
+$ /opt/homebrew/Cellar/ruby@3.3/3.3.12/bin/ruby /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/bin/yard-provenance build --project /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/04_incremental/project --order extension_registration.rb,target_definitions.rb --out /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/04_incremental/index-v1.json --yardoc /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/04_incremental/yardoc-v1.yardoc --label 04-incremental-v1
+{"ok":true,"command":"build","out":"/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/04_incremental/index-v1.json","yardoc":"/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/04_incremental/yardoc-v1.yardoc","objects":7,"references":13,"status_counts":{"resolved":13},"change_report":null}
+PASS  04 v1 baseline charge summary is the original wording
+PASS  04 exactly one comment line changed in one file
+
+$ yard-provenance build --project /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/04_incremental/project --order extension_registration.rb,target_definitions.rb --out /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/04_incremental/index-v2.json --yardoc /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/04_incremental/yardoc-v2.yardoc --reuse /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/04_incremental/index-v1.json --reuse-yardoc /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/04_incremental/yardoc-v1.yardoc --label 04-incremental-v2-reused   [04 incremental build v2 reusing v1 index]
+$ /opt/homebrew/Cellar/ruby@3.3/3.3.12/bin/ruby /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/bin/yard-provenance build --project /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/04_incremental/project --order extension_registration.rb,target_definitions.rb --out /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/04_incremental/index-v2.json --yardoc /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/04_incremental/yardoc-v2.yardoc --reuse /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/04_incremental/index-v1.json --reuse-yardoc /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/04_incremental/yardoc-v1.yardoc --label 04-incremental-v2-reused
+{"ok":true,"command":"build","out":"/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/04_incremental/index-v2.json","yardoc":"/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/04_incremental/yardoc-v2.yardoc","objects":7,"references":13,"status_counts":{"resolved":13},"change_report":{"updated_objects":["ReleaseAudit::InvoiceClient#charge"],"reused_objects":6,"removed_objects":[],"reference_transitions":0}}
+PASS  04 incremental build exits 0
+PASS  04 YARD native .yardoc was reused and only the changed file reparsed
+PASS  04 change report marks exactly the charge description as updated
+PASS  04 reopened index records the exact old -> new description and source line
+PASS  04 charge record carries updated reuse state and verification lineage
+PASS  04 six unchanged objects reuse their verified sources and fingerprints
+PASS  04 reused target definition keeps the same fingerprint/source
+PASS  04 all 13 references remain resolved and reused
+
+$ yard-provenance reopen --index /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/04_incremental/index-v2.json   [04 reopen text report]
+$ /opt/homebrew/Cellar/ruby@3.3/3.3.12/bin/ruby /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/bin/yard-provenance reopen --index /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/04_incremental/index-v2.json
+==============================================================================
+YARD 落盘索引 · 发布核对重开报告 (yard-provenance)
+==============================================================================
+索引 schema        : yard-provenance-index/1
+阶段标签           : 04-incremental-v2-reused
+索引生成时间       : 2026-12-04T18:08:26Z
+工具 / YARD / Ruby : yard-provenance 1.0.0 / YARD 0.9.46 / 3.3.12
+项目目录           : /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/04_incremental/project
+文件加载顺序       : extension_registration.rb  ->  target_definitions.rb
+索引对象数         : 7
+引用记录数         : 13
+引用状态分布       : resolved=13  pending=0  external=0
+
+------------------------------------------------------------------------------
+增量复用：上一份索引 [04-incremental-v1] (2026-12-04T18:08:26Z)
+------------------------------------------------------------------------------
+本次确实更新的说明 (1 个对象):
+  ● ReleaseAudit::InvoiceClient#charge  [ypi:method:ReleaseAudit::InvoiceClient#charge]
+      - 字段 display.summary
+          旧值: "Charges an invoice through the target pipeline."
+          新值: "Charges an invoice through the target pipeline with release-audit wording."
+          出处: target_definitions.rb:29 (definition_comment)
+      - 字段 display.description
+          旧: Charges an invoice through the target pipeline. Canonical definition that completes the slot registered by the extension file's @!method registration directive.
+          新: Charges an invoice through the target pipeline with release-audit wording. Canonical definition that completes the slot registered by the extension file's @!met
+          出处: target_definitions.rb:29 (definition_comment)
+      - 字段 displayed_doc_source.sha256
+          旧值: "target_definitions.rb:29#eff1cefa5dc1"
+          新值: "target_definitions.rb:29#028ac31e5015"
+      定义证据[directive_registration] extension_registration.rb:20 def charge(request)
+      定义证据[ruby_def] target_definitions.rb:38 def charge(request)
+      说明来源[沿用已验证] registration_lead @ extension_registration.rb:14-19 sha=50213252585d
+      说明来源[沿用已验证] directive_doc_body @ extension_registration.rb:21-26 sha=4ff919d8b0a6
+      说明来源[本次更新] definition_comment @ target_definitions.rb:29-37 sha=252c4a375b9c
+
+沿用已验证来源的对象 (6 个，指纹不变、来源沿用):
+  ○ ReleaseAudit  指纹52ea4e91dbeb  最终定义=namespace_def extension_registration.rb:10 module ReleaseAudit
+      说明来源 namespace_comment @ extension_registration.rb:3-9 sha=3b0948bd7148
+      说明来源 namespace_comment @ target_definitions.rb:3-8 sha=cb6c44bb52f4
+  ○ ReleaseAudit::ChargeReceipt  指纹7f0ed5c5652d  最终定义=namespace_def target_definitions.rb:24 class ChargeReceipt; end
+      说明来源 namespace_comment @ target_definitions.rb:23-23 sha=5f5695edb100
+  ○ ReleaseAudit::ChargeRequest  指纹1773a69dd86d  最终定义=namespace_def target_definitions.rb:21 class ChargeRequest; end
+      说明来源 namespace_comment @ target_definitions.rb:20-20 sha=f8e12ee51ec6
+  ○ ReleaseAudit::ChargeTarget  指纹50b516e3dcdf  最终定义=namespace_def target_definitions.rb:11 class ChargeTarget
+      说明来源 namespace_comment @ target_definitions.rb:10-10 sha=2a1a4fb92b8d
+  ○ ReleaseAudit::ChargeTarget#call  指纹056b34e695a8  最终定义=ruby_def target_definitions.rb:15 def call(request)
+      说明来源 definition_comment @ target_definitions.rb:12-14 sha=45b5158f2a0f
+  ○ ReleaseAudit::InvoiceClient  指纹63245a933486  最终定义=namespace_def extension_registration.rb:13 class InvoiceClient
+      说明来源 namespace_comment @ extension_registration.rb:11-12 sha=921787f6d738
+      说明来源 namespace_comment @ target_definitions.rb:26-27 sha=803b42904981
+沿用且仍已解析的引用: 13 条
+
+==============================================================================
+提示: 使用 `yard-provenance query --index <index.json> --refs --status pending` 复查。
+==============================================================================
+PASS  04 reopen report visibly states the updated wording and reused sources
+
+$ yard-provenance reopen --index /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/04_incremental/index-v2.json --json --out-report /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/04_incremental/reopen-report.json   [04 reopen JSON report]
+$ /opt/homebrew/Cellar/ruby@3.3/3.3.12/bin/ruby /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/bin/yard-provenance reopen --index /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/04_incremental/index-v2.json --json --out-report /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/04_incremental/reopen-report.json
+{
+  "label": "04-incremental-v2-reused",
+  "generated_at": "2026-12-04T18:08:26Z",
+  "object_count": 7,
+  "reference_count": 13,
+  "status_counts": {
+    "resolved": 13
+  },
+  "updated_objects": [
+    {
+      "id": "ypi:method:ReleaseAudit::InvoiceClient#charge",
+      "path": "ReleaseAudit::InvoiceClient#charge",
+      "kind": "method",
+      "fingerprint": "e3e6166d90e7",
+      "summary": "Charges an invoice through the target pipeline with release-audit wording.",
+      "definition_source": {
+        "role": "ruby_def",
+        "file": "target_definitions.rb",
+        "line": 38,
+        "signature": "def charge(request)"
+      },
+      "definition_sites": [
+        {
+          "kind": "directive",
+          "role": "directive_registration",
+          "file": "extension_registration.rb",
+          "line": 20,
+          "end_line": 26,
+          "signature": "def charge(request)"
+        },
+        {
+          "kind": "def",
+          "role": "ruby_def",
+          "file": "target_definitions.rb",
+          "line": 38,
+          "end_line": 40,
+          "signature": "def charge(request)"
+        }
+      ],
+      "doc_sources": [
+        {
+          "role": "registration_lead",
+          "file": "extension_registration.rb",
+          "start_line": 14,
+          "end_line": 19,
+          "sha256": "50213252585dcfe7cd38f29c095bca79ea087c135ab6b69ae58fe28ae136b701"
+        },
+        {
+          "role": "directive_doc_body",
+          "file": "extension_registration.rb",
+          "start_line": 21,
+          "end_line": 26,
+          "sha256": "4ff919d8b0a636787cad0d9b946921849e213c307c37b32ddc8572cea576b89c"
+        },
+        {
+          "role": "definition_comment",
+          "file": "target_definitions.rb",
+          "start_line": 29,
+          "end_line": 37,
+          "sha256": "252c4a375b9cc6779d44ea4142d90238bdd507fbab3de5a346242b17f46fbe95"
+        }
+      ],
+      "changes": [
+        {
+          "field": "display.summary",
+          "before": "Charges an invoice through the target pipeline.",
+          "after": "Charges an invoice through the target pipeline with release-audit wording.",
+          "source": {
+            "role": "definition_comment",
+            "file": "target_definitions.rb",
+            "start_line": 29,
+            "end_line": 37
+          }
+        },
+        {
+          "field": "display.description",
+          "before_sha256": "a845306a3171a228bca9daa7921a04d4357dad3e07554af5aed3a86127d7aedd",
+          "after_sha256": "2bae823d498114d10543785a7d9f43cbff7b747aba63fa24a49cf7b8ea2ee4e7",
+          "before_excerpt": "Charges an invoice through the target pipeline. Canonical definition that completes the slot registered by the extension file's @!method registration directive.",
+          "after_excerpt": "Charges an invoice through the target pipeline with release-audit wording. Canonical definition that completes the slot registered by the extension file's @!met",
+          "source": {
+            "role": "definition_comment",
+            "file": "target_definitions.rb",
+            "start_line": 29,
+            "end_line": 37
+          }
+        },
+        {
+          "field": "displayed_doc_source.sha256",
+          "before": "target_definitions.rb:29#eff1cefa5dc1",
+          "after": "target_definitions.rb:29#028ac31e5015"
+        }
+      ]
+    }
+  ],
+  "reused_object_ids": [
+    "ypi:module:ReleaseAudit",
+    "ypi:class:ReleaseAudit::ChargeReceipt",
+    "ypi:class:ReleaseAudit::ChargeRequest",
+    "ypi:class:ReleaseAudit::ChargeTarget",
+    "ypi:method:ReleaseAudit::ChargeTarget#call",
+    "ypi:class:ReleaseAudit::InvoiceClient"
+  ],
+  "new_object_ids": [
+
+  ],
+  "removed_objects": [
+
+  ],
+  "reference_transitions": [
+
+  ],
+  "reused_reference_count": 13,
+  "pending_refs": [
+
+  ],
+  "resolved_refs": [
+    {
+      "ref_id": "ee34106a4b64567d",
+      "from_object": "ReleaseAudit",
+      "from_id": "ypi:module:ReleaseAudit",
+      "kind": "inline_link",
+      "raw": "ReleaseAudit::InvoiceClient#charge",
+      "source": {
+        "file": "extension_registration.rb",
+        "line": 5,
+        "segment": "namespace_comment"
+      },
+      "target": {
+        "status": "resolved",
+        "requested": "ReleaseAudit::InvoiceClient#charge",
+        "resolved_path": "ReleaseAudit::InvoiceClient#charge",
+        "target_kind": "method",
+        "via": "yard-registry-and-proxy",
+        "proxy_path": "ReleaseAudit::InvoiceClient#charge",
+        "proxy_resolved": true,
+        "declared_at": {
+          "file": "target_definitions.rb",
+          "line": 38,
+          "kind": "def",
+          "signature": "def charge(request)",
+          "files": [
+            [
+              "extension_registration.rb",
+              14
+            ],
+            [
+              "target_definitions.rb",
+              38
+            ]
+          ]
+        },
+        "status_history": [
+          {
+            "status": "resolved",
+            "resolved_path": "ReleaseAudit::InvoiceClient#charge",
+            "built_at": "2026-12-04T18:08:26Z"
+          }
+        ]
+      },
+      "reuse": {
+        "state": "reused",
+        "verified": true
+      }
+    },
+    {
+      "ref_id": "10f87ff061bf7506",
+      "from_object": "ReleaseAudit",
+      "from_id": "ypi:module:ReleaseAudit",
+      "kind": "inline_link",
+      "raw": "ReleaseAudit::ChargeTarget#call",
+      "source": {
+        "file": "extension_registration.rb",
+        "line": 8,
+        "segment": "namespace_comment"
+      },
+      "target": {
+        "status": "resolved",
+        "requested": "ReleaseAudit::ChargeTarget#call",
+        "resolved_path": "ReleaseAudit::ChargeTarget#call",
+        "target_kind": "method",
+        "via": "yard-registry-and-proxy",
+        "proxy_path": "ReleaseAudit::ChargeTarget#call",
+        "proxy_resolved": true,
+        "declared_at": {
+          "file": "target_definitions.rb",
+          "line": 15,
+          "kind": "def",
+          "signature": "def call(request)",
+          "files": [
+            [
+              "target_definitions.rb",
+              15
+            ]
+          ]
+        },
+        "status_history": [
+          {
+            "status": "resolved",
+            "resolved_path": "ReleaseAudit::ChargeTarget#call",
+            "built_at": "2026-12-04T18:08:26Z"
+          }
+        ]
+      },
+      "reuse": {
+        "state": "reused",
+        "verified": true
+      }
+    },
+    {
+      "ref_id": "6490507e117965a2",
+      "from_object": "ReleaseAudit",
+      "from_id": "ypi:module:ReleaseAudit",
+      "kind": "inline_link",
+      "raw": "ReleaseAudit::ChargeTarget#call",
+      "source": {
+        "file": "target_definitions.rb",
+        "line": 5,
+        "segment": "namespace_comment"
+      },
+      "target": {
+        "status": "resolved",
+        "requested": "ReleaseAudit::ChargeTarget#call",
+        "resolved_path": "ReleaseAudit::ChargeTarget#call",
+        "target_kind": "method",
+        "via": "yard-registry-and-proxy",
+        "proxy_path": "ReleaseAudit::ChargeTarget#call",
+        "proxy_resolved": true,
+        "declared_at": {
+          "file": "target_definitions.rb",
+          "line": 15,
+          "kind": "def",
+          "signature": "def call(request)",
+          "files": [
+            [
+              "target_definitions.rb",
+              15
+            ]
+          ]
+        },
+        "status_history": [
+          {
+            "status": "resolved",
+            "resolved_path": "ReleaseAudit::ChargeTarget#call",
+            "built_at": "2026-12-04T18:08:26Z"
+          }
+        ]
+      },
+      "reuse": {
+        "state": "reused",
+        "verified": true
+      }
+    },
+    {
+      "ref_id": "07e51b86211f63f2",
+      "from_object": "ReleaseAudit",
+      "from_id": "ypi:module:ReleaseAudit",
+      "kind": "inline_link",
+      "raw": "ReleaseAudit::InvoiceClient#charge",
+      "source": {
+        "file": "target_definitions.rb",
+        "line": 8,
+        "segment": "namespace_comment"
+      },
+      "target": {
+        "status": "resolved",
+        "requested": "ReleaseAudit::InvoiceClient#charge",
+        "resolved_path": "ReleaseAudit::InvoiceClient#charge",
+        "target_kind": "method",
+        "via": "yard-registry-and-proxy",
+        "proxy_path": "ReleaseAudit::InvoiceClient#charge",
+        "proxy_resolved": true,
+        "declared_at": {
+          "file": "target_definitions.rb",
+          "line": 38,
+          "kind": "def",
+          "signature": "def charge(request)",
+          "files": [
+            [
+              "extension_registration.rb",
+              14
+            ],
+            [
+              "target_definitions.rb",
+              38
+            ]
+          ]
+        },
+        "status_history": [
+          {
+            "status": "resolved",
+            "resolved_path": "ReleaseAudit::InvoiceClient#charge",
+            "built_at": "2026-12-04T18:08:26Z"
+          }
+        ]
+      },
+      "reuse": {
+        "state": "reused",
+        "verified": true
+      }
+    },
+    {
+      "ref_id": "d1dc5f4ffc47b419",
+      "from_object": "ReleaseAudit::ChargeTarget#call",
+      "from_id": "ypi:method:ReleaseAudit::ChargeTarget#call",
+      "kind": "type_reference",
+      "raw": "ChargeRequest",
+      "source": {
+        "file": "target_definitions.rb",
+        "line": 13,
+        "segment": "definition_comment"
+      },
+      "target": {
+        "status": "resolved",
+        "requested": "ChargeRequest",
+        "resolved_path": "ReleaseAudit::ChargeRequest",
+        "target_kind": "class",
+        "via": "yard-registry-and-proxy",
+        "proxy_path": "ReleaseAudit::ChargeRequest",
+        "proxy_resolved": true,
+        "declared_at": {
+          "file": "target_definitions.rb",
+          "line": 21,
+          "kind": "class",
+          "signature": "class ChargeRequest; end",
+          "files": [
+            [
+              "target_definitions.rb",
+              21
+            ]
+          ]
+        },
+        "status_history": [
+          {
+            "status": "resolved",
+            "resolved_path": "ReleaseAudit::ChargeRequest",
+            "built_at": "2026-12-04T18:08:26Z"
+          }
+        ]
+      },
+      "reuse": {
+        "state": "reused",
+        "verified": true
+      }
+    },
+    {
+      "ref_id": "f3de5d1f2fbef8a7",
+      "from_object": "ReleaseAudit::ChargeTarget#call",
+      "from_id": "ypi:method:ReleaseAudit::ChargeTarget#call",
+      "kind": "type_reference",
+      "raw": "ChargeReceipt",
+      "source": {
+        "file": "target_definitions.rb",
+        "line": 14,
+        "segment": "definition_comment"
+      },
+      "target": {
+        "status": "resolved",
+        "requested": "ChargeReceipt",
+        "resolved_path": "ReleaseAudit::ChargeReceipt",
+        "target_kind": "class",
+        "via": "yard-registry-and-proxy",
+        "proxy_path": "ReleaseAudit::ChargeReceipt",
+        "proxy_resolved": true,
+        "declared_at": {
+          "file": "target_definitions.rb",
+          "line": 24,
+          "kind": "class",
+          "signature": "class ChargeReceipt; end",
+          "files": [
+            [
+              "target_definitions.rb",
+              24
+            ]
+          ]
+        },
+        "status_history": [
+          {
+            "status": "resolved",
+            "resolved_path": "ReleaseAudit::ChargeReceipt",
+            "built_at": "2026-12-04T18:08:26Z"
+          }
+        ]
+      },
+      "reuse": {
+        "state": "reused",
+        "verified": true
+      }
+    },
+    {
+      "ref_id": "12344b98b0037335",
+      "from_object": "ReleaseAudit::InvoiceClient#charge",
+      "from_id": "ypi:method:ReleaseAudit::InvoiceClient#charge",
+      "kind": "inline_link",
+      "raw": "ReleaseAudit::ChargeTarget#call",
+      "source": {
+        "file": "extension_registration.rb",
+        "line": 22,
+        "segment": "directive_doc_body"
+      },
+      "target": {
+        "status": "resolved",
+        "requested": "ReleaseAudit::ChargeTarget#call",
+        "resolved_path": "ReleaseAudit::ChargeTarget#call",
+        "target_kind": "method",
+        "via": "yard-registry-and-proxy",
+        "proxy_path": "ReleaseAudit::ChargeTarget#call",
+        "proxy_resolved": true,
+        "declared_at": {
+          "file": "target_definitions.rb",
+          "line": 15,
+          "kind": "def",
+          "signature": "def call(request)",
+          "files": [
+            [
+              "target_definitions.rb",
+              15
+            ]
+          ]
+        },
+        "status_history": [
+          {
+            "status": "resolved",
+            "resolved_path": "ReleaseAudit::ChargeTarget#call",
+            "built_at": "2026-12-04T18:08:26Z"
+          }
+        ]
+      },
+      "reuse": {
+        "state": "reused",
+        "verified": true
+      }
+    },
+    {
+      "ref_id": "e47d28ea7286468d",
+      "from_object": "ReleaseAudit::InvoiceClient#charge",
+      "from_id": "ypi:method:ReleaseAudit::InvoiceClient#charge",
+      "kind": "see_tag",
+      "raw": "ReleaseAudit::ChargeTarget#call",
+      "source": {
+        "file": "extension_registration.rb",
+        "line": 24,
+        "segment": "directive_doc_body"
+      },
+      "target": {
+        "status": "resolved",
+        "requested": "ReleaseAudit::ChargeTarget#call",
+        "resolved_path": "ReleaseAudit::ChargeTarget#call",
+        "target_kind": "method",
+        "via": "yard-registry-and-proxy",
+        "proxy_path": "ReleaseAudit::ChargeTarget#call",
+        "proxy_resolved": true,
+        "declared_at": {
+          "file": "target_definitions.rb",
+          "line": 15,
+          "kind": "def",
+          "signature": "def call(request)",
+          "files": [
+            [
+              "target_definitions.rb",
+              15
+            ]
+          ]
+        },
+        "status_history": [
+          {
+            "status": "resolved",
+            "resolved_path": "ReleaseAudit::ChargeTarget#call",
+            "built_at": "2026-12-04T18:08:26Z"
+          }
+        ]
+      },
+      "reuse": {
+        "state": "reused",
+        "verified": true
+      }
+    },
+    {
+      "ref_id": "c32fc66fe990f002",
+      "from_object": "ReleaseAudit::InvoiceClient#charge",
+      "from_id": "ypi:method:ReleaseAudit::InvoiceClient#charge",
+      "kind": "type_reference",
+      "raw": "ReleaseAudit::ChargeRequest",
+      "source": {
+        "file": "extension_registration.rb",
+        "line": 25,
+        "segment": "directive_doc_body"
+      },
+      "target": {
+        "status": "resolved",
+        "requested": "ReleaseAudit::ChargeRequest",
+        "resolved_path": "ReleaseAudit::ChargeRequest",
+        "target_kind": "class",
+        "via": "yard-registry-and-proxy",
+        "proxy_path": "ReleaseAudit::ChargeRequest",
+        "proxy_resolved": true,
+        "declared_at": {
+          "file": "target_definitions.rb",
+          "line": 21,
+          "kind": "class",
+          "signature": "class ChargeRequest; end",
+          "files": [
+            [
+              "target_definitions.rb",
+              21
+            ]
+          ]
+        },
+        "status_history": [
+          {
+            "status": "resolved",
+            "resolved_path": "ReleaseAudit::ChargeRequest",
+            "built_at": "2026-12-04T18:08:26Z"
+          }
+        ]
+      },
+      "reuse": {
+        "state": "reused",
+        "verified": true
+      }
+    },
+    {
+      "ref_id": "e738e99c6762937e",
+      "from_object": "ReleaseAudit::InvoiceClient#charge",
+      "from_id": "ypi:method:ReleaseAudit::InvoiceClient#charge",
+      "kind": "type_reference",
+      "raw": "ReleaseAudit::ChargeReceipt",
+      "source": {
+        "file": "extension_registration.rb",
+        "line": 26,
+        "segment": "directive_doc_body"
+      },
+      "target": {
+        "status": "resolved",
+        "requested": "ReleaseAudit::ChargeReceipt",
+        "resolved_path": "ReleaseAudit::ChargeReceipt",
+        "target_kind": "class",
+        "via": "yard-registry-and-proxy",
+        "proxy_path": "ReleaseAudit::ChargeReceipt",
+        "proxy_resolved": true,
+        "declared_at": {
+          "file": "target_definitions.rb",
+          "line": 24,
+          "kind": "class",
+          "signature": "class ChargeReceipt; end",
+          "files": [
+            [
+              "target_definitions.rb",
+              24
+            ]
+          ]
+        },
+        "status_history": [
+          {
+            "status": "resolved",
+            "resolved_path": "ReleaseAudit::ChargeReceipt",
+            "built_at": "2026-12-04T18:08:26Z"
+          }
+        ]
+      },
+      "reuse": {
+        "state": "reused",
+        "verified": true
+      }
+    },
+    {
+      "ref_id": "21a013f19e48fae2",
+      "from_object": "ReleaseAudit::InvoiceClient#charge",
+      "from_id": "ypi:method:ReleaseAudit::InvoiceClient#charge",
+      "kind": "type_reference",
+      "raw": "ChargeRequest",
+      "source": {
+        "file": "target_definitions.rb",
+        "line": 35,
+        "segment": "definition_comment"
+      },
+      "target": {
+        "status": "resolved",
+        "requested": "ChargeRequest",
+        "resolved_path": "ReleaseAudit::ChargeRequest",
+        "target_kind": "class",
+        "via": "yard-registry-and-proxy",
+        "proxy_path": "ReleaseAudit::ChargeRequest",
+        "proxy_resolved": true,
+        "declared_at": {
+          "file": "target_definitions.rb",
+          "line": 21,
+          "kind": "class",
+          "signature": "class ChargeRequest; end",
+          "files": [
+            [
+              "target_definitions.rb",
+              21
+            ]
+          ]
+        },
+        "status_history": [
+          {
+            "status": "resolved",
+            "resolved_path": "ReleaseAudit::ChargeRequest",
+            "built_at": "2026-12-04T18:08:26Z"
+          }
+        ]
+      },
+      "reuse": {
+        "state": "reused",
+        "verified": true
+      }
+    },
+    {
+      "ref_id": "a4b5583679a6db39",
+      "from_object": "ReleaseAudit::InvoiceClient#charge",
+      "from_id": "ypi:method:ReleaseAudit::InvoiceClient#charge",
+      "kind": "type_reference",
+      "raw": "ChargeReceipt",
+      "source": {
+        "file": "target_definitions.rb",
+        "line": 36,
+        "segment": "definition_comment"
+      },
+      "target": {
+        "status": "resolved",
+        "requested": "ChargeReceipt",
+        "resolved_path": "ReleaseAudit::ChargeReceipt",
+        "target_kind": "class",
+        "via": "yard-registry-and-proxy",
+        "proxy_path": "ReleaseAudit::ChargeReceipt",
+        "proxy_resolved": true,
+        "declared_at": {
+          "file": "target_definitions.rb",
+          "line": 24,
+          "kind": "class",
+          "signature": "class ChargeReceipt; end",
+          "files": [
+            [
+              "target_definitions.rb",
+              24
+            ]
+          ]
+        },
+        "status_history": [
+          {
+            "status": "resolved",
+            "resolved_path": "ReleaseAudit::ChargeReceipt",
+            "built_at": "2026-12-04T18:08:26Z"
+          }
+        ]
+      },
+      "reuse": {
+        "state": "reused",
+        "verified": true
+      }
+    },
+    {
+      "ref_id": "f52fe257a364e6f2",
+      "from_object": "ReleaseAudit::InvoiceClient#charge",
+      "from_id": "ypi:method:ReleaseAudit::InvoiceClient#charge",
+      "kind": "see_tag",
+      "raw": "ChargeTarget#call",
+      "source": {
+        "file": "target_definitions.rb",
+        "line": 37,
+        "segment": "definition_comment"
+      },
+      "target": {
+        "status": "resolved",
+        "requested": "ChargeTarget#call",
+        "resolved_path": "ReleaseAudit::ChargeTarget#call",
+        "target_kind": "method",
+        "via": "yard-registry-and-proxy",
+        "proxy_path": "ReleaseAudit::ChargeTarget#call",
+        "proxy_resolved": true,
+        "declared_at": {
+          "file": "target_definitions.rb",
+          "line": 15,
+          "kind": "def",
+          "signature": "def call(request)",
+          "files": [
+            [
+              "target_definitions.rb",
+              15
+            ]
+          ]
+        },
+        "status_history": [
+          {
+            "status": "resolved",
+            "resolved_path": "ReleaseAudit::ChargeTarget#call",
+            "built_at": "2026-12-04T18:08:26Z"
+          }
+        ]
+      },
+      "reuse": {
+        "state": "reused",
+        "verified": true
+      }
+    }
+  ]
+}
+PASS  04 reopen JSON report exposes updated and reused sections
+
+$ yard-provenance query --index /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/04_incremental/index-v2.json --object InvoiceClient#charge --json   [04 query charge]
+$ /opt/homebrew/Cellar/ruby@3.3/3.3.12/bin/ruby /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/bin/yard-provenance query --index /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/04_incremental/index-v2.json --object InvoiceClient#charge --json
+[
+  {
+    "identity": {
+      "id": "ypi:method:ReleaseAudit::InvoiceClient#charge",
+      "kind": "method",
+      "path": "ReleaseAudit::InvoiceClient#charge",
+      "name": "charge",
+      "namespace": "ReleaseAudit::InvoiceClient",
+      "scope": "instance",
+      "stable_key": "method@ReleaseAudit::InvoiceClient#charge"
+    },
+    "display": {
+      "path": "ReleaseAudit::InvoiceClient#charge",
+      "summary": "Charges an invoice through the target pipeline with release-audit wording.",
+      "description": "Charges an invoice through the target pipeline with release-audit wording.\n\nCanonical definition that completes the slot registered by the\nextension file's @!method registration directive. This comment is the\nfinal displayed description; the tags below are the completed set.\n\n@param [ChargeRequest] request the charge payload\n@return [ChargeReceipt] receipt carrying the settlement id\n@see ChargeTarget#call",
+      "tags": [
+        {
+          "name": "param",
+          "text": "the charge payload",
+          "types": [
+            "ChargeRequest"
+          ],
+          "ref_name": "request"
+        },
+        {
+          "name": "return",
+          "text": "receipt carrying the settlement id",
+          "types": [
+            "ChargeReceipt"
+          ],
+          "ref_name": null
+        },
+        {
+          "name": "see",
+          "text": null,
+          "types": null,
+          "ref_name": "ChargeTarget#call"
+        }
+      ],
+      "definition_source": {
+        "kind": "def",
+        "role": "ruby_def",
+        "file": "target_definitions.rb",
+        "line": 38,
+        "end_line": 40,
+        "signature": "def charge(request)",
+        "source_sha256": "a1803ae9cf0361f14e48943a99453161ccf539dd00513f19781f4a4ad4052529"
+      },
+      "displayed_doc_source": {
+        "role": "definition_comment",
+        "file": "target_definitions.rb",
+        "start_line": 29,
+        "end_line": 37,
+        "sha256": "252c4a375b9cc6779d44ea4142d90238bdd507fbab3de5a346242b17f46fbe95",
+        "summary": "Charges an invoice through the target pipeline with release-audit wording."
+      }
+    },
+    "definition_sites": [
+      {
+        "kind": "directive",
+        "role": "directive_registration",
+        "name": "charge",
+        "file": "extension_registration.rb",
+        "line": 20,
+        "end_line": 26,
+        "signature": "def charge(request)",
+        "source_text": "    # Extension registration block for the charge operation.\n    #\n    # This slot is registered here first. The canonical +def+ and the final\n    # tag set are supplied later in target_definitions.rb; the references\n    # below point at targets that do not exist until file 2 is parsed.\n    #\n    # @!method charge(request)\n    #   Preliminary registration description carried by the extension file.\n    #   The lazy link {ReleaseAudit::ChargeTarget#call} and the @see tag\n    #   both name the target declared in the second file.\n    #   @see ReleaseAudit::ChargeTarget#call\n    #   @param [ReleaseAudit::ChargeRequest] request preliminary payload type\n    #   @return [ReleaseAudit::ChargeReceipt] preliminary receipt type",
+        "source_sha256": "fbbf10aaa505a3724ec1675073a02735507840e88efb7d48fd0cceee9877d5ea"
+      },
+      {
+        "kind": "def",
+        "role": "ruby_def",
+        "name": "charge",
+        "file": "target_definitions.rb",
+        "line": 38,
+        "end_line": 40,
+        "signature": "def charge(request)",
+        "source_text": "    def charge(request)\n      ChargeTarget.new.call(request)\n    end",
+        "source_sha256": "a1803ae9cf0361f14e48943a99453161ccf539dd00513f19781f4a4ad4052529"
+      }
+    ]
+  }
+]
+PASS  04 query finds the reopened charge with the new summary
+
+$ yard-provenance yardoc-reopen --yardoc-dir /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/04_incremental/yardoc-v2.yardoc --path ReleaseAudit::InvoiceClient#charge   [04 yardoc v2 reopen]
+$ /opt/homebrew/Cellar/ruby@3.3/3.3.12/bin/ruby /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/bin/yard-provenance yardoc-reopen --yardoc-dir /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/04_incremental/yardoc-v2.yardoc --path ReleaseAudit::InvoiceClient#charge
+{
+  "ok": "YARD::Registry",
+  "yardoc_dir": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/04_incremental/yardoc-v2.yardoc",
+  "registry_path_count": 8,
+  "registry_paths": [
+    "ReleaseAudit",
+    "ReleaseAudit::ChargeReceipt",
+    "ReleaseAudit::ChargeRequest",
+    "ReleaseAudit::ChargeTarget",
+    "ReleaseAudit::ChargeTarget#call",
+    "ReleaseAudit::InvoiceClient",
+    "ReleaseAudit::InvoiceClient#charge",
+    "root"
+  ],
+  "objects": [
+    {
+      "path": "ReleaseAudit::InvoiceClient#charge",
+      "class": "YARD::CodeObjects::MethodObject",
+      "file": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/04_incremental/project/extension_registration.rb",
+      "line": 14,
+      "files": [
+        [
+          "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/04_incremental/project/extension_registration.rb",
+          14
+        ],
+        [
+          "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/04_incremental/project/target_definitions.rb",
+          38
+        ]
+      ],
+      "summary": "Charges an invoice through the target pipeline with release-audit wording."
+    }
+  ]
+}
+PASS  04 incrementally reused YARD .yardoc reopens with the revised comment
+
+$ yard-provenance build --project /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/05_missing_target/project --order extension_registration.rb --out /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/05_missing_target/index-missing.json --yardoc /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/05_missing_target/index-missing.yardoc --reuse /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/01_order_a/index.json --label 05-missing-target-pending   [05 build without target file]
+$ /opt/homebrew/Cellar/ruby@3.3/3.3.12/bin/ruby /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/bin/yard-provenance build --project /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/05_missing_target/project --order extension_registration.rb --out /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/05_missing_target/index-missing.json --yardoc /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/05_missing_target/index-missing.yardoc --reuse /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/01_order_a/index.json --label 05-missing-target-pending
+{"ok":true,"command":"build","out":"/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/05_missing_target/index-missing.json","yardoc":"/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/05_missing_target/index-missing.yardoc","objects":3,"references":6,"status_counts":{"resolved":1,"pending":5},"change_report":{"updated_objects":["ReleaseAudit","ReleaseAudit::InvoiceClient","ReleaseAudit::InvoiceClient#charge"],"reused_objects":0,"removed_objects":["ReleaseAudit::ChargeReceipt","ReleaseAudit::ChargeRequest","ReleaseAudit::ChargeTarget","ReleaseAudit::ChargeTarget#call"],"reference_transitions":5}}
+PASS  05 missing-target build exits 0
+PASS  05 only extension-side objects remain after removing target file
+PASS  05 related references survive as queryable pending state (5 pending, 1 self-resolved)
+PASS  05 every cross-file reference from the extension file is pending at its exact source line
+PASS  05 pending references record which evidence is missing
+PASS  05 reuse lineage records resolved -> pending transition for the @see reference
+PASS  05 change report lists the four removed target objects
+
+$ yard-provenance query --index /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/05_missing_target/index-missing.json --refs --status pending   [05 pending query text]
+$ /opt/homebrew/Cellar/ruby@3.3/3.3.12/bin/ruby /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/bin/yard-provenance query --index /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/05_missing_target/index-missing.json --refs --status pending
+  [pending] ReleaseAudit  inline_link  ReleaseAudit::ChargeTarget#call
+      出处 extension_registration.rb:8 (namespace_comment)
+      proxy=ReleaseAudit::ChargeTarget#call resolved=false
+      缺失[target_identity]: reference names instance_method ReleaseAudit::ChargeTarget#call; owner constant ReleaseAudit::ChargeTarget and member call must be declared by a parsed source file
+      缺失[yard_registry_at]: YARD::Registry.at("ReleaseAudit::ChargeTarget#call") returned nil after parsing order extension_registration.rb
+      缺失[yard_proxy_resolution]: YARD::CodeObjects::Proxy.new(:root, "ReleaseAudit::ChargeTarget#call")#to_obj returned nil (proxy path ReleaseAudit::ChargeTarget#call); the lazy proxy has no registered target to resolve to
+      缺失[source_definition_site]: input files extension_registration.rb contain no owner declaration for ChargeTarget and no matching member/definition site for call; the file that carries the reference target is missing from this index input
+      缺失[release_verification_gap]: the reference stays queryable as pending and cannot be marked provenance-confirmed until the target file is added to the parse order and the Proxy resolves to a registered object
+
+  [pending] ReleaseAudit::InvoiceClient#charge  inline_link  ReleaseAudit::ChargeTarget#call
+      出处 extension_registration.rb:22 (directive_doc_body)
+      proxy=ReleaseAudit::ChargeTarget#call resolved=false
+      缺失[target_identity]: reference names instance_method ReleaseAudit::ChargeTarget#call; owner constant ReleaseAudit::ChargeTarget and member call must be declared by a parsed source file
+      缺失[yard_registry_at]: YARD::Registry.at("ReleaseAudit::ChargeTarget#call") returned nil after parsing order extension_registration.rb
+      缺失[yard_proxy_resolution]: YARD::CodeObjects::Proxy.new(ReleaseAudit::InvoiceClient, "ReleaseAudit::ChargeTarget#call")#to_obj returned nil (proxy path ReleaseAudit::ChargeTarget#call); the lazy proxy has no registered target to resolve to
+      缺失[source_definition_site]: input files extension_registration.rb contain no owner declaration for ChargeTarget and no matching member/definition site for call; the file that carries the reference target is missing from this index input
+      缺失[release_verification_gap]: the reference stays queryable as pending and cannot be marked provenance-confirmed until the target file is added to the parse order and the Proxy resolves to a registered object
+
+  [pending] ReleaseAudit::InvoiceClient#charge  see_tag  ReleaseAudit::ChargeTarget#call
+      出处 extension_registration.rb:24 (directive_doc_body)
+      proxy=ReleaseAudit::ChargeTarget#call resolved=false
+      缺失[target_identity]: reference names instance_method ReleaseAudit::ChargeTarget#call; owner constant ReleaseAudit::ChargeTarget and member call must be declared by a parsed source file
+      缺失[yard_registry_at]: YARD::Registry.at("ReleaseAudit::ChargeTarget#call") returned nil after parsing order extension_registration.rb
+      缺失[yard_proxy_resolution]: YARD::CodeObjects::Proxy.new(ReleaseAudit::InvoiceClient, "ReleaseAudit::ChargeTarget#call")#to_obj returned nil (proxy path ReleaseAudit::ChargeTarget#call); the lazy proxy has no registered target to resolve to
+      缺失[source_definition_site]: input files extension_registration.rb contain no owner declaration for ChargeTarget and no matching member/definition site for call; the file that carries the reference target is missing from this index input
+      缺失[release_verification_gap]: the reference stays queryable as pending and cannot be marked provenance-confirmed until the target file is added to the parse order and the Proxy resolves to a registered object
+
+  [pending] ReleaseAudit::InvoiceClient#charge  type_reference  ReleaseAudit::ChargeRequest
+      出处 extension_registration.rb:25 (directive_doc_body)
+      proxy=ReleaseAudit::ChargeRequest resolved=false
+      缺失[target_identity]: reference names constant ReleaseAudit::ChargeRequest; owner constant ReleaseAudit and member ChargeRequest must be declared by a parsed source file
+      缺失[yard_registry_at]: YARD::Registry.at("ReleaseAudit::ChargeRequest") returned nil after parsing order extension_registration.rb
+      缺失[yard_proxy_resolution]: YARD::CodeObjects::Proxy.new(ReleaseAudit::InvoiceClient, "ReleaseAudit::ChargeRequest")#to_obj returned nil (proxy path ReleaseAudit::ChargeRequest); the lazy proxy has no registered target to resolve to
+      缺失[source_definition_site]: input files extension_registration.rb contain the owner constant for ReleaseAudit and no matching member/definition site for ChargeRequest; the file that carries the reference target is missing from this index input
+      缺失[release_verification_gap]: the reference stays queryable as pending and cannot be marked provenance-confirmed until the target file is added to the parse order and the Proxy resolves to a registered object
+
+  [pending] ReleaseAudit::InvoiceClient#charge  type_reference  ReleaseAudit::ChargeReceipt
+      出处 extension_registration.rb:26 (directive_doc_body)
+      proxy=ReleaseAudit::ChargeReceipt resolved=false
+      缺失[target_identity]: reference names constant ReleaseAudit::ChargeReceipt; owner constant ReleaseAudit and member ChargeReceipt must be declared by a parsed source file
+      缺失[yard_registry_at]: YARD::Registry.at("ReleaseAudit::ChargeReceipt") returned nil after parsing order extension_registration.rb
+      缺失[yard_proxy_resolution]: YARD::CodeObjects::Proxy.new(ReleaseAudit::InvoiceClient, "ReleaseAudit::ChargeReceipt")#to_obj returned nil (proxy path ReleaseAudit::ChargeReceipt); the lazy proxy has no registered target to resolve to
+      缺失[source_definition_site]: input files extension_registration.rb contain the owner constant for ReleaseAudit and no matching member/definition site for ChargeReceipt; the file that carries the reference target is missing from this index input
+      缺失[release_verification_gap]: the reference stays queryable as pending and cannot be marked provenance-confirmed until the target file is added to the parse order and the Proxy resolves to a registered object
+
+5 reference(s) matched.
+PASS  05 CLI pending query lists all five references with missing-evidence detail
+
+$ yard-provenance query --index /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/05_missing_target/index-missing.json --refs --status pending --json   [05 pending query JSON]
+$ /opt/homebrew/Cellar/ruby@3.3/3.3.12/bin/ruby /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/bin/yard-provenance query --index /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/05_missing_target/index-missing.json --refs --status pending --json
+[
+  {
+    "ref_id": "10f87ff061bf7506",
+    "from_object": "ReleaseAudit",
+    "from_id": "ypi:module:ReleaseAudit",
+    "kind": "inline_link",
+    "raw": "ReleaseAudit::ChargeTarget#call",
+    "source": {
+      "file": "extension_registration.rb",
+      "line": 8,
+      "segment": "namespace_comment"
+    },
+    "target": {
+      "status": "pending",
+      "requested": "ReleaseAudit::ChargeTarget#call",
+      "resolved_path": null,
+      "via": "yard-registry-and-proxy",
+      "proxy_path": "ReleaseAudit::ChargeTarget#call",
+      "proxy_resolved": false,
+      "proxy_error": null,
+      "missing_evidence": [
+        {
+          "check": "target_identity",
+          "expected_path": "ReleaseAudit::ChargeTarget#call",
+          "expected_kind": "instance_method",
+          "expected_owner": "ReleaseAudit::ChargeTarget",
+          "expected_member": "call",
+          "detail": "reference names instance_method ReleaseAudit::ChargeTarget#call; owner constant ReleaseAudit::ChargeTarget and member call must be declared by a parsed source file"
+        },
+        {
+          "check": "yard_registry_at",
+          "detail": "YARD::Registry.at(\"ReleaseAudit::ChargeTarget#call\") returned nil after parsing order extension_registration.rb"
+        },
+        {
+          "check": "yard_proxy_resolution",
+          "detail": "YARD::CodeObjects::Proxy.new(:root, \"ReleaseAudit::ChargeTarget#call\")#to_obj returned nil (proxy path ReleaseAudit::ChargeTarget#call); the lazy proxy has no registered target to resolve to"
+        },
+        {
+          "check": "source_definition_site",
+          "detail": "input files extension_registration.rb contain no owner declaration for ChargeTarget and no matching member/definition site for call; the file that carries the reference target is missing from this index input",
+          "owner_site_observed": false,
+          "member_site_observed": false,
+          "input_files": [
+            "extension_registration.rb"
+          ]
+        },
+        {
+          "check": "release_verification_gap",
+          "detail": "the reference stays queryable as pending and cannot be marked provenance-confirmed until the target file is added to the parse order and the Proxy resolves to a registered object"
+        }
+      ],
+      "status_history": [
+        {
+          "status": "pending",
+          "resolved_path": null,
+          "built_at": "2026-12-04T18:08:26Z"
+        }
+      ]
+    },
+    "reuse": {
+      "state": "status_changed"
+    }
+  },
+  {
+    "ref_id": "12344b98b0037335",
+    "from_object": "ReleaseAudit::InvoiceClient#charge",
+    "from_id": "ypi:method:ReleaseAudit::InvoiceClient#charge",
+    "kind": "inline_link",
+    "raw": "ReleaseAudit::ChargeTarget#call",
+    "source": {
+      "file": "extension_registration.rb",
+      "line": 22,
+      "segment": "directive_doc_body"
+    },
+    "target": {
+      "status": "pending",
+      "requested": "ReleaseAudit::ChargeTarget#call",
+      "resolved_path": null,
+      "via": "yard-registry-and-proxy",
+      "proxy_path": "ReleaseAudit::ChargeTarget#call",
+      "proxy_resolved": false,
+      "proxy_error": null,
+      "missing_evidence": [
+        {
+          "check": "target_identity",
+          "expected_path": "ReleaseAudit::ChargeTarget#call",
+          "expected_kind": "instance_method",
+          "expected_owner": "ReleaseAudit::ChargeTarget",
+          "expected_member": "call",
+          "detail": "reference names instance_method ReleaseAudit::ChargeTarget#call; owner constant ReleaseAudit::ChargeTarget and member call must be declared by a parsed source file"
+        },
+        {
+          "check": "yard_registry_at",
+          "detail": "YARD::Registry.at(\"ReleaseAudit::ChargeTarget#call\") returned nil after parsing order extension_registration.rb"
+        },
+        {
+          "check": "yard_proxy_resolution",
+          "detail": "YARD::CodeObjects::Proxy.new(ReleaseAudit::InvoiceClient, \"ReleaseAudit::ChargeTarget#call\")#to_obj returned nil (proxy path ReleaseAudit::ChargeTarget#call); the lazy proxy has no registered target to resolve to"
+        },
+        {
+          "check": "source_definition_site",
+          "detail": "input files extension_registration.rb contain no owner declaration for ChargeTarget and no matching member/definition site for call; the file that carries the reference target is missing from this index input",
+          "owner_site_observed": false,
+          "member_site_observed": false,
+          "input_files": [
+            "extension_registration.rb"
+          ]
+        },
+        {
+          "check": "release_verification_gap",
+          "detail": "the reference stays queryable as pending and cannot be marked provenance-confirmed until the target file is added to the parse order and the Proxy resolves to a registered object"
+        }
+      ],
+      "status_history": [
+        {
+          "status": "pending",
+          "resolved_path": null,
+          "built_at": "2026-12-04T18:08:26Z"
+        }
+      ]
+    },
+    "reuse": {
+      "state": "status_changed"
+    }
+  },
+  {
+    "ref_id": "e47d28ea7286468d",
+    "from_object": "ReleaseAudit::InvoiceClient#charge",
+    "from_id": "ypi:method:ReleaseAudit::InvoiceClient#charge",
+    "kind": "see_tag",
+    "raw": "ReleaseAudit::ChargeTarget#call",
+    "source": {
+      "file": "extension_registration.rb",
+      "line": 24,
+      "segment": "directive_doc_body"
+    },
+    "target": {
+      "status": "pending",
+      "requested": "ReleaseAudit::ChargeTarget#call",
+      "resolved_path": null,
+      "via": "yard-registry-and-proxy",
+      "proxy_path": "ReleaseAudit::ChargeTarget#call",
+      "proxy_resolved": false,
+      "proxy_error": null,
+      "missing_evidence": [
+        {
+          "check": "target_identity",
+          "expected_path": "ReleaseAudit::ChargeTarget#call",
+          "expected_kind": "instance_method",
+          "expected_owner": "ReleaseAudit::ChargeTarget",
+          "expected_member": "call",
+          "detail": "reference names instance_method ReleaseAudit::ChargeTarget#call; owner constant ReleaseAudit::ChargeTarget and member call must be declared by a parsed source file"
+        },
+        {
+          "check": "yard_registry_at",
+          "detail": "YARD::Registry.at(\"ReleaseAudit::ChargeTarget#call\") returned nil after parsing order extension_registration.rb"
+        },
+        {
+          "check": "yard_proxy_resolution",
+          "detail": "YARD::CodeObjects::Proxy.new(ReleaseAudit::InvoiceClient, \"ReleaseAudit::ChargeTarget#call\")#to_obj returned nil (proxy path ReleaseAudit::ChargeTarget#call); the lazy proxy has no registered target to resolve to"
+        },
+        {
+          "check": "source_definition_site",
+          "detail": "input files extension_registration.rb contain no owner declaration for ChargeTarget and no matching member/definition site for call; the file that carries the reference target is missing from this index input",
+          "owner_site_observed": false,
+          "member_site_observed": false,
+          "input_files": [
+            "extension_registration.rb"
+          ]
+        },
+        {
+          "check": "release_verification_gap",
+          "detail": "the reference stays queryable as pending and cannot be marked provenance-confirmed until the target file is added to the parse order and the Proxy resolves to a registered object"
+        }
+      ],
+      "status_history": [
+        {
+          "status": "pending",
+          "resolved_path": null,
+          "built_at": "2026-12-04T18:08:26Z"
+        }
+      ]
+    },
+    "reuse": {
+      "state": "status_changed"
+    }
+  },
+  {
+    "ref_id": "c32fc66fe990f002",
+    "from_object": "ReleaseAudit::InvoiceClient#charge",
+    "from_id": "ypi:method:ReleaseAudit::InvoiceClient#charge",
+    "kind": "type_reference",
+    "raw": "ReleaseAudit::ChargeRequest",
+    "source": {
+      "file": "extension_registration.rb",
+      "line": 25,
+      "segment": "directive_doc_body"
+    },
+    "target": {
+      "status": "pending",
+      "requested": "ReleaseAudit::ChargeRequest",
+      "resolved_path": null,
+      "via": "yard-registry-and-proxy",
+      "proxy_path": "ReleaseAudit::ChargeRequest",
+      "proxy_resolved": false,
+      "proxy_error": null,
+      "missing_evidence": [
+        {
+          "check": "target_identity",
+          "expected_path": "ReleaseAudit::ChargeRequest",
+          "expected_kind": "constant",
+          "expected_owner": "ReleaseAudit",
+          "expected_member": "ChargeRequest",
+          "detail": "reference names constant ReleaseAudit::ChargeRequest; owner constant ReleaseAudit and member ChargeRequest must be declared by a parsed source file"
+        },
+        {
+          "check": "yard_registry_at",
+          "detail": "YARD::Registry.at(\"ReleaseAudit::ChargeRequest\") returned nil after parsing order extension_registration.rb"
+        },
+        {
+          "check": "yard_proxy_resolution",
+          "detail": "YARD::CodeObjects::Proxy.new(ReleaseAudit::InvoiceClient, \"ReleaseAudit::ChargeRequest\")#to_obj returned nil (proxy path ReleaseAudit::ChargeRequest); the lazy proxy has no registered target to resolve to"
+        },
+        {
+          "check": "source_definition_site",
+          "detail": "input files extension_registration.rb contain the owner constant for ReleaseAudit and no matching member/definition site for ChargeRequest; the file that carries the reference target is missing from this index input",
+          "owner_site_observed": true,
+          "member_site_observed": false,
+          "input_files": [
+            "extension_registration.rb"
+          ]
+        },
+        {
+          "check": "release_verification_gap",
+          "detail": "the reference stays queryable as pending and cannot be marked provenance-confirmed until the target file is added to the parse order and the Proxy resolves to a registered object"
+        }
+      ],
+      "status_history": [
+        {
+          "status": "pending",
+          "resolved_path": null,
+          "built_at": "2026-12-04T18:08:26Z"
+        }
+      ]
+    },
+    "reuse": {
+      "state": "status_changed"
+    }
+  },
+  {
+    "ref_id": "e738e99c6762937e",
+    "from_object": "ReleaseAudit::InvoiceClient#charge",
+    "from_id": "ypi:method:ReleaseAudit::InvoiceClient#charge",
+    "kind": "type_reference",
+    "raw": "ReleaseAudit::ChargeReceipt",
+    "source": {
+      "file": "extension_registration.rb",
+      "line": 26,
+      "segment": "directive_doc_body"
+    },
+    "target": {
+      "status": "pending",
+      "requested": "ReleaseAudit::ChargeReceipt",
+      "resolved_path": null,
+      "via": "yard-registry-and-proxy",
+      "proxy_path": "ReleaseAudit::ChargeReceipt",
+      "proxy_resolved": false,
+      "proxy_error": null,
+      "missing_evidence": [
+        {
+          "check": "target_identity",
+          "expected_path": "ReleaseAudit::ChargeReceipt",
+          "expected_kind": "constant",
+          "expected_owner": "ReleaseAudit",
+          "expected_member": "ChargeReceipt",
+          "detail": "reference names constant ReleaseAudit::ChargeReceipt; owner constant ReleaseAudit and member ChargeReceipt must be declared by a parsed source file"
+        },
+        {
+          "check": "yard_registry_at",
+          "detail": "YARD::Registry.at(\"ReleaseAudit::ChargeReceipt\") returned nil after parsing order extension_registration.rb"
+        },
+        {
+          "check": "yard_proxy_resolution",
+          "detail": "YARD::CodeObjects::Proxy.new(ReleaseAudit::InvoiceClient, \"ReleaseAudit::ChargeReceipt\")#to_obj returned nil (proxy path ReleaseAudit::ChargeReceipt); the lazy proxy has no registered target to resolve to"
+        },
+        {
+          "check": "source_definition_site",
+          "detail": "input files extension_registration.rb contain the owner constant for ReleaseAudit and no matching member/definition site for ChargeReceipt; the file that carries the reference target is missing from this index input",
+          "owner_site_observed": true,
+          "member_site_observed": false,
+          "input_files": [
+            "extension_registration.rb"
+          ]
+        },
+        {
+          "check": "release_verification_gap",
+          "detail": "the reference stays queryable as pending and cannot be marked provenance-confirmed until the target file is added to the parse order and the Proxy resolves to a registered object"
+        }
+      ],
+      "status_history": [
+        {
+          "status": "pending",
+          "resolved_path": null,
+          "built_at": "2026-12-04T18:08:26Z"
+        }
+      ]
+    },
+    "reuse": {
+      "state": "status_changed"
+    }
+  }
+]
+PASS  05 pending references are available as structured JSON
+
+$ yard-provenance reopen --index /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/05_missing_target/index-missing.json   [05 reopen missing report]
+$ /opt/homebrew/Cellar/ruby@3.3/3.3.12/bin/ruby /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/bin/yard-provenance reopen --index /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/05_missing_target/index-missing.json
+==============================================================================
+YARD 落盘索引 · 发布核对重开报告 (yard-provenance)
+==============================================================================
+索引 schema        : yard-provenance-index/1
+阶段标签           : 05-missing-target-pending
+索引生成时间       : 2026-12-04T18:08:26Z
+工具 / YARD / Ruby : yard-provenance 1.0.0 / YARD 0.9.46 / 3.3.12
+项目目录           : /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/05_missing_target/project
+文件加载顺序       : extension_registration.rb
+索引对象数         : 3
+引用记录数         : 6
+引用状态分布       : resolved=1  pending=5  external=0
+
+------------------------------------------------------------------------------
+增量复用：上一份索引 [01-order-a-extension-first] (2026-12-04T18:08:25Z)
+------------------------------------------------------------------------------
+本次确实更新的说明 (3 个对象):
+  ● ReleaseAudit  [ypi:module:ReleaseAudit]
+      定义证据[namespace_def] extension_registration.rb:10 module ReleaseAudit
+      说明来源[沿用已验证] namespace_comment @ extension_registration.rb:3-9 sha=3b0948bd7148
+  ● ReleaseAudit::InvoiceClient  [ypi:class:ReleaseAudit::InvoiceClient]
+      定义证据[namespace_def] extension_registration.rb:13 class InvoiceClient
+      说明来源[沿用已验证] namespace_comment @ extension_registration.rb:11-12 sha=921787f6d738
+  ● ReleaseAudit::InvoiceClient#charge  [ypi:method:ReleaseAudit::InvoiceClient#charge]
+      - 字段 display.summary
+          旧值: "Charges an invoice through the target pipeline."
+          新值: "Preliminary registration description carried by the extension file. The lazy link {ReleaseAudit::ChargeTarget#call} and the @see tag both name the target declared in the second file."
+          出处: extension_registration.rb:21 (directive_doc_body)
+      - 字段 display.description
+          旧: Charges an invoice through the target pipeline. Canonical definition that completes the slot registered by the extension file's @!method registration directive.
+          新: Preliminary registration description carried by the extension file. The lazy link {ReleaseAudit::ChargeTarget#call} and the @see tag both name the target declar
+          出处: extension_registration.rb:21 (directive_doc_body)
+      - 字段 displayed_doc_source.sha256
+          旧值: "target_definitions.rb:29#eff1cefa5dc1"
+          新值: "extension_registration.rb:21#2a4e6d5b77f9"
+      - 字段 definition_source.source_sha256
+          旧值: "98127f0c8ada"
+          新值: "015d2bda54f3"
+      定义证据[directive_registration] extension_registration.rb:20 def charge(request)
+      说明来源[沿用已验证] registration_lead @ extension_registration.rb:14-19 sha=50213252585d
+      说明来源[本次更新] directive_doc_body @ extension_registration.rb:21-26 sha=4ff919d8b0a6
+
+沿用已验证来源的对象 (0 个，指纹不变、来源沿用):
+
+本次输入中消失的对象 (4):
+  ✗ ReleaseAudit::ChargeReceipt [class]
+  ✗ ReleaseAudit::ChargeRequest [class]
+  ✗ ReleaseAudit::ChargeTarget [class]
+  ✗ ReleaseAudit::ChargeTarget#call [method]
+
+引用解析状态变迁 (5):
+  ⚠ ReleaseAudit -> ReleaseAudit::ChargeTarget#call
+      resolved (ReleaseAudit::ChargeTarget#call) => pending ()
+      证据位置: extension_registration.rb:8 (namespace_comment)
+  ⚠ ReleaseAudit::InvoiceClient#charge -> ReleaseAudit::ChargeTarget#call
+      resolved (ReleaseAudit::ChargeTarget#call) => pending ()
+      证据位置: extension_registration.rb:22 (directive_doc_body)
+  ⚠ ReleaseAudit::InvoiceClient#charge -> ReleaseAudit::ChargeTarget#call
+      resolved (ReleaseAudit::ChargeTarget#call) => pending ()
+      证据位置: extension_registration.rb:24 (directive_doc_body)
+  ⚠ ReleaseAudit::InvoiceClient#charge -> ReleaseAudit::ChargeRequest
+      resolved (ReleaseAudit::ChargeRequest) => pending ()
+      证据位置: extension_registration.rb:25 (directive_doc_body)
+  ⚠ ReleaseAudit::InvoiceClient#charge -> ReleaseAudit::ChargeReceipt
+      resolved (ReleaseAudit::ChargeReceipt) => pending ()
+      证据位置: extension_registration.rb:26 (directive_doc_body)
+沿用且仍已解析的引用: 1 条
+
+------------------------------------------------------------------------------
+待确认引用（保留在索引中，可经 `query --refs --status pending` 查询）: 5 条
+------------------------------------------------------------------------------
+  ? [pending] ReleaseAudit  inline_link  ReleaseAudit::ChargeTarget#call
+      引用出处: extension_registration.rb:8 (namespace_comment)
+      Proxy 路径: ReleaseAudit::ChargeTarget#call 解析成功=false
+      缺失证据[target_identity]: reference names instance_method ReleaseAudit::ChargeTarget#call; owner constant ReleaseAudit::ChargeTarget and member call must be declared by a parsed source file
+      缺失证据[yard_registry_at]: YARD::Registry.at("ReleaseAudit::ChargeTarget#call") returned nil after parsing order extension_registration.rb
+      缺失证据[yard_proxy_resolution]: YARD::CodeObjects::Proxy.new(:root, "ReleaseAudit::ChargeTarget#call")#to_obj returned nil (proxy path ReleaseAudit::ChargeTarget#call); the lazy proxy has no registered target to resolve to
+      缺失证据[source_definition_site]: input files extension_registration.rb contain no owner declaration for ChargeTarget and no matching member/definition site for call; the file that carries the reference target is missing from this index input
+      缺失证据[release_verification_gap]: the reference stays queryable as pending and cannot be marked provenance-confirmed until the target file is added to the parse order and the Proxy resolves to a registered object
+  ? [pending] ReleaseAudit::InvoiceClient#charge  inline_link  ReleaseAudit::ChargeTarget#call
+      引用出处: extension_registration.rb:22 (directive_doc_body)
+      Proxy 路径: ReleaseAudit::ChargeTarget#call 解析成功=false
+      缺失证据[target_identity]: reference names instance_method ReleaseAudit::ChargeTarget#call; owner constant ReleaseAudit::ChargeTarget and member call must be declared by a parsed source file
+      缺失证据[yard_registry_at]: YARD::Registry.at("ReleaseAudit::ChargeTarget#call") returned nil after parsing order extension_registration.rb
+      缺失证据[yard_proxy_resolution]: YARD::CodeObjects::Proxy.new(ReleaseAudit::InvoiceClient, "ReleaseAudit::ChargeTarget#call")#to_obj returned nil (proxy path ReleaseAudit::ChargeTarget#call); the lazy proxy has no registered target to resolve to
+      缺失证据[source_definition_site]: input files extension_registration.rb contain no owner declaration for ChargeTarget and no matching member/definition site for call; the file that carries the reference target is missing from this index input
+      缺失证据[release_verification_gap]: the reference stays queryable as pending and cannot be marked provenance-confirmed until the target file is added to the parse order and the Proxy resolves to a registered object
+  ? [pending] ReleaseAudit::InvoiceClient#charge  see_tag  ReleaseAudit::ChargeTarget#call
+      引用出处: extension_registration.rb:24 (directive_doc_body)
+      Proxy 路径: ReleaseAudit::ChargeTarget#call 解析成功=false
+      缺失证据[target_identity]: reference names instance_method ReleaseAudit::ChargeTarget#call; owner constant ReleaseAudit::ChargeTarget and member call must be declared by a parsed source file
+      缺失证据[yard_registry_at]: YARD::Registry.at("ReleaseAudit::ChargeTarget#call") returned nil after parsing order extension_registration.rb
+      缺失证据[yard_proxy_resolution]: YARD::CodeObjects::Proxy.new(ReleaseAudit::InvoiceClient, "ReleaseAudit::ChargeTarget#call")#to_obj returned nil (proxy path ReleaseAudit::ChargeTarget#call); the lazy proxy has no registered target to resolve to
+      缺失证据[source_definition_site]: input files extension_registration.rb contain no owner declaration for ChargeTarget and no matching member/definition site for call; the file that carries the reference target is missing from this index input
+      缺失证据[release_verification_gap]: the reference stays queryable as pending and cannot be marked provenance-confirmed until the target file is added to the parse order and the Proxy resolves to a registered object
+  ? [pending] ReleaseAudit::InvoiceClient#charge  type_reference  ReleaseAudit::ChargeRequest
+      引用出处: extension_registration.rb:25 (directive_doc_body)
+      Proxy 路径: ReleaseAudit::ChargeRequest 解析成功=false
+      缺失证据[target_identity]: reference names constant ReleaseAudit::ChargeRequest; owner constant ReleaseAudit and member ChargeRequest must be declared by a parsed source file
+      缺失证据[yard_registry_at]: YARD::Registry.at("ReleaseAudit::ChargeRequest") returned nil after parsing order extension_registration.rb
+      缺失证据[yard_proxy_resolution]: YARD::CodeObjects::Proxy.new(ReleaseAudit::InvoiceClient, "ReleaseAudit::ChargeRequest")#to_obj returned nil (proxy path ReleaseAudit::ChargeRequest); the lazy proxy has no registered target to resolve to
+      缺失证据[source_definition_site]: input files extension_registration.rb contain the owner constant for ReleaseAudit and no matching member/definition site for ChargeRequest; the file that carries the reference target is missing from this index input
+      缺失证据[release_verification_gap]: the reference stays queryable as pending and cannot be marked provenance-confirmed until the target file is added to the parse order and the Proxy resolves to a registered object
+  ? [pending] ReleaseAudit::InvoiceClient#charge  type_reference  ReleaseAudit::ChargeReceipt
+      引用出处: extension_registration.rb:26 (directive_doc_body)
+      Proxy 路径: ReleaseAudit::ChargeReceipt 解析成功=false
+      缺失证据[target_identity]: reference names constant ReleaseAudit::ChargeReceipt; owner constant ReleaseAudit and member ChargeReceipt must be declared by a parsed source file
+      缺失证据[yard_registry_at]: YARD::Registry.at("ReleaseAudit::ChargeReceipt") returned nil after parsing order extension_registration.rb
+      缺失证据[yard_proxy_resolution]: YARD::CodeObjects::Proxy.new(ReleaseAudit::InvoiceClient, "ReleaseAudit::ChargeReceipt")#to_obj returned nil (proxy path ReleaseAudit::ChargeReceipt); the lazy proxy has no registered target to resolve to
+      缺失证据[source_definition_site]: input files extension_registration.rb contain the owner constant for ReleaseAudit and no matching member/definition site for ChargeReceipt; the file that carries the reference target is missing from this index input
+      缺失证据[release_verification_gap]: the reference stays queryable as pending and cannot be marked provenance-confirmed until the target file is added to the parse order and the Proxy resolves to a registered object
+
+==============================================================================
+提示: 使用 `yard-provenance query --index <index.json> --refs --status pending` 复查。
+==============================================================================
+PASS  05 reopened index report has a pending section
+
+$ yard-provenance yardoc-reopen --yardoc-dir /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/05_missing_target/index-missing.yardoc   [05 yardoc reopen all]
+$ /opt/homebrew/Cellar/ruby@3.3/3.3.12/bin/ruby /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/bin/yard-provenance yardoc-reopen --yardoc-dir /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/05_missing_target/index-missing.yardoc
+{
+  "ok": "YARD::Registry",
+  "yardoc_dir": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/05_missing_target/index-missing.yardoc",
+  "registry_path_count": 4,
+  "registry_paths": [
+    "ReleaseAudit",
+    "ReleaseAudit::InvoiceClient",
+    "ReleaseAudit::InvoiceClient#charge",
+    "root"
+  ],
+  "objects": [
+    {
+      "path": "ReleaseAudit",
+      "class": "YARD::CodeObjects::ModuleObject",
+      "file": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/05_missing_target/project/extension_registration.rb",
+      "line": 10,
+      "files": [
+        [
+          "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/05_missing_target/project/extension_registration.rb",
+          10
+        ]
+      ],
+      "summary": "Release audit fixture - file 1 of 2 (extension / registration side)."
+    },
+    {
+      "path": "ReleaseAudit::InvoiceClient",
+      "class": "YARD::CodeObjects::ClassObject",
+      "file": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/05_missing_target/project/extension_registration.rb",
+      "line": 13,
+      "files": [
+        [
+          "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/05_missing_target/project/extension_registration.rb",
+          13
+        ]
+      ],
+      "summary": "Invoice client surface reserved by the extension before the core definition file is loaded."
+    },
+    {
+      "path": "ReleaseAudit::InvoiceClient#charge",
+      "class": "YARD::CodeObjects::MethodObject",
+      "file": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/05_missing_target/project/extension_registration.rb",
+      "line": 14,
+      "files": [
+        [
+          "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/05_missing_target/project/extension_registration.rb",
+          14
+        ]
+      ],
+      "summary": "Preliminary registration description carried by the extension file."
+    }
+  ]
+}
+PASS  05 native yardoc for the reduced project reopens with the extension-only objects
+
+==============================================================================
+ACCEPTANCE SUMMARY: 51 passed, 0 failed, 20 CLI calls
+Artifacts under: /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs

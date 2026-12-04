@@ -1,0 +1,312 @@
+[
+  {
+    "ref_id": "10f87ff061bf7506",
+    "from_object": "ReleaseAudit",
+    "from_id": "ypi:module:ReleaseAudit",
+    "kind": "inline_link",
+    "raw": "ReleaseAudit::ChargeTarget#call",
+    "source": {
+      "file": "extension_registration.rb",
+      "line": 8,
+      "segment": "namespace_comment"
+    },
+    "target": {
+      "status": "pending",
+      "requested": "ReleaseAudit::ChargeTarget#call",
+      "resolved_path": null,
+      "via": "yard-registry-and-proxy",
+      "proxy_path": "ReleaseAudit::ChargeTarget#call",
+      "proxy_resolved": false,
+      "proxy_error": null,
+      "missing_evidence": [
+        {
+          "check": "target_identity",
+          "expected_path": "ReleaseAudit::ChargeTarget#call",
+          "expected_kind": "instance_method",
+          "expected_owner": "ReleaseAudit::ChargeTarget",
+          "expected_member": "call",
+          "detail": "reference names instance_method ReleaseAudit::ChargeTarget#call; owner constant ReleaseAudit::ChargeTarget and member call must be declared by a parsed source file"
+        },
+        {
+          "check": "yard_registry_at",
+          "detail": "YARD::Registry.at(\"ReleaseAudit::ChargeTarget#call\") returned nil after parsing order extension_registration.rb"
+        },
+        {
+          "check": "yard_proxy_resolution",
+          "detail": "YARD::CodeObjects::Proxy.new(:root, \"ReleaseAudit::ChargeTarget#call\")#to_obj returned nil (proxy path ReleaseAudit::ChargeTarget#call); the lazy proxy has no registered target to resolve to"
+        },
+        {
+          "check": "source_definition_site",
+          "detail": "input files extension_registration.rb contain no owner declaration for ChargeTarget and no matching member/definition site for call; the file that carries the reference target is missing from this index input",
+          "owner_site_observed": false,
+          "member_site_observed": false,
+          "input_files": [
+            "extension_registration.rb"
+          ]
+        },
+        {
+          "check": "release_verification_gap",
+          "detail": "the reference stays queryable as pending and cannot be marked provenance-confirmed until the target file is added to the parse order and the Proxy resolves to a registered object"
+        }
+      ],
+      "status_history": [
+        {
+          "status": "pending",
+          "resolved_path": null,
+          "built_at": "2026-12-04T18:08:26Z"
+        }
+      ]
+    },
+    "reuse": {
+      "state": "status_changed"
+    }
+  },
+  {
+    "ref_id": "12344b98b0037335",
+    "from_object": "ReleaseAudit::InvoiceClient#charge",
+    "from_id": "ypi:method:ReleaseAudit::InvoiceClient#charge",
+    "kind": "inline_link",
+    "raw": "ReleaseAudit::ChargeTarget#call",
+    "source": {
+      "file": "extension_registration.rb",
+      "line": 22,
+      "segment": "directive_doc_body"
+    },
+    "target": {
+      "status": "pending",
+      "requested": "ReleaseAudit::ChargeTarget#call",
+      "resolved_path": null,
+      "via": "yard-registry-and-proxy",
+      "proxy_path": "ReleaseAudit::ChargeTarget#call",
+      "proxy_resolved": false,
+      "proxy_error": null,
+      "missing_evidence": [
+        {
+          "check": "target_identity",
+          "expected_path": "ReleaseAudit::ChargeTarget#call",
+          "expected_kind": "instance_method",
+          "expected_owner": "ReleaseAudit::ChargeTarget",
+          "expected_member": "call",
+          "detail": "reference names instance_method ReleaseAudit::ChargeTarget#call; owner constant ReleaseAudit::ChargeTarget and member call must be declared by a parsed source file"
+        },
+        {
+          "check": "yard_registry_at",
+          "detail": "YARD::Registry.at(\"ReleaseAudit::ChargeTarget#call\") returned nil after parsing order extension_registration.rb"
+        },
+        {
+          "check": "yard_proxy_resolution",
+          "detail": "YARD::CodeObjects::Proxy.new(ReleaseAudit::InvoiceClient, \"ReleaseAudit::ChargeTarget#call\")#to_obj returned nil (proxy path ReleaseAudit::ChargeTarget#call); the lazy proxy has no registered target to resolve to"
+        },
+        {
+          "check": "source_definition_site",
+          "detail": "input files extension_registration.rb contain no owner declaration for ChargeTarget and no matching member/definition site for call; the file that carries the reference target is missing from this index input",
+          "owner_site_observed": false,
+          "member_site_observed": false,
+          "input_files": [
+            "extension_registration.rb"
+          ]
+        },
+        {
+          "check": "release_verification_gap",
+          "detail": "the reference stays queryable as pending and cannot be marked provenance-confirmed until the target file is added to the parse order and the Proxy resolves to a registered object"
+        }
+      ],
+      "status_history": [
+        {
+          "status": "pending",
+          "resolved_path": null,
+          "built_at": "2026-12-04T18:08:26Z"
+        }
+      ]
+    },
+    "reuse": {
+      "state": "status_changed"
+    }
+  },
+  {
+    "ref_id": "e47d28ea7286468d",
+    "from_object": "ReleaseAudit::InvoiceClient#charge",
+    "from_id": "ypi:method:ReleaseAudit::InvoiceClient#charge",
+    "kind": "see_tag",
+    "raw": "ReleaseAudit::ChargeTarget#call",
+    "source": {
+      "file": "extension_registration.rb",
+      "line": 24,
+      "segment": "directive_doc_body"
+    },
+    "target": {
+      "status": "pending",
+      "requested": "ReleaseAudit::ChargeTarget#call",
+      "resolved_path": null,
+      "via": "yard-registry-and-proxy",
+      "proxy_path": "ReleaseAudit::ChargeTarget#call",
+      "proxy_resolved": false,
+      "proxy_error": null,
+      "missing_evidence": [
+        {
+          "check": "target_identity",
+          "expected_path": "ReleaseAudit::ChargeTarget#call",
+          "expected_kind": "instance_method",
+          "expected_owner": "ReleaseAudit::ChargeTarget",
+          "expected_member": "call",
+          "detail": "reference names instance_method ReleaseAudit::ChargeTarget#call; owner constant ReleaseAudit::ChargeTarget and member call must be declared by a parsed source file"
+        },
+        {
+          "check": "yard_registry_at",
+          "detail": "YARD::Registry.at(\"ReleaseAudit::ChargeTarget#call\") returned nil after parsing order extension_registration.rb"
+        },
+        {
+          "check": "yard_proxy_resolution",
+          "detail": "YARD::CodeObjects::Proxy.new(ReleaseAudit::InvoiceClient, \"ReleaseAudit::ChargeTarget#call\")#to_obj returned nil (proxy path ReleaseAudit::ChargeTarget#call); the lazy proxy has no registered target to resolve to"
+        },
+        {
+          "check": "source_definition_site",
+          "detail": "input files extension_registration.rb contain no owner declaration for ChargeTarget and no matching member/definition site for call; the file that carries the reference target is missing from this index input",
+          "owner_site_observed": false,
+          "member_site_observed": false,
+          "input_files": [
+            "extension_registration.rb"
+          ]
+        },
+        {
+          "check": "release_verification_gap",
+          "detail": "the reference stays queryable as pending and cannot be marked provenance-confirmed until the target file is added to the parse order and the Proxy resolves to a registered object"
+        }
+      ],
+      "status_history": [
+        {
+          "status": "pending",
+          "resolved_path": null,
+          "built_at": "2026-12-04T18:08:26Z"
+        }
+      ]
+    },
+    "reuse": {
+      "state": "status_changed"
+    }
+  },
+  {
+    "ref_id": "c32fc66fe990f002",
+    "from_object": "ReleaseAudit::InvoiceClient#charge",
+    "from_id": "ypi:method:ReleaseAudit::InvoiceClient#charge",
+    "kind": "type_reference",
+    "raw": "ReleaseAudit::ChargeRequest",
+    "source": {
+      "file": "extension_registration.rb",
+      "line": 25,
+      "segment": "directive_doc_body"
+    },
+    "target": {
+      "status": "pending",
+      "requested": "ReleaseAudit::ChargeRequest",
+      "resolved_path": null,
+      "via": "yard-registry-and-proxy",
+      "proxy_path": "ReleaseAudit::ChargeRequest",
+      "proxy_resolved": false,
+      "proxy_error": null,
+      "missing_evidence": [
+        {
+          "check": "target_identity",
+          "expected_path": "ReleaseAudit::ChargeRequest",
+          "expected_kind": "constant",
+          "expected_owner": "ReleaseAudit",
+          "expected_member": "ChargeRequest",
+          "detail": "reference names constant ReleaseAudit::ChargeRequest; owner constant ReleaseAudit and member ChargeRequest must be declared by a parsed source file"
+        },
+        {
+          "check": "yard_registry_at",
+          "detail": "YARD::Registry.at(\"ReleaseAudit::ChargeRequest\") returned nil after parsing order extension_registration.rb"
+        },
+        {
+          "check": "yard_proxy_resolution",
+          "detail": "YARD::CodeObjects::Proxy.new(ReleaseAudit::InvoiceClient, \"ReleaseAudit::ChargeRequest\")#to_obj returned nil (proxy path ReleaseAudit::ChargeRequest); the lazy proxy has no registered target to resolve to"
+        },
+        {
+          "check": "source_definition_site",
+          "detail": "input files extension_registration.rb contain the owner constant for ReleaseAudit and no matching member/definition site for ChargeRequest; the file that carries the reference target is missing from this index input",
+          "owner_site_observed": true,
+          "member_site_observed": false,
+          "input_files": [
+            "extension_registration.rb"
+          ]
+        },
+        {
+          "check": "release_verification_gap",
+          "detail": "the reference stays queryable as pending and cannot be marked provenance-confirmed until the target file is added to the parse order and the Proxy resolves to a registered object"
+        }
+      ],
+      "status_history": [
+        {
+          "status": "pending",
+          "resolved_path": null,
+          "built_at": "2026-12-04T18:08:26Z"
+        }
+      ]
+    },
+    "reuse": {
+      "state": "status_changed"
+    }
+  },
+  {
+    "ref_id": "e738e99c6762937e",
+    "from_object": "ReleaseAudit::InvoiceClient#charge",
+    "from_id": "ypi:method:ReleaseAudit::InvoiceClient#charge",
+    "kind": "type_reference",
+    "raw": "ReleaseAudit::ChargeReceipt",
+    "source": {
+      "file": "extension_registration.rb",
+      "line": 26,
+      "segment": "directive_doc_body"
+    },
+    "target": {
+      "status": "pending",
+      "requested": "ReleaseAudit::ChargeReceipt",
+      "resolved_path": null,
+      "via": "yard-registry-and-proxy",
+      "proxy_path": "ReleaseAudit::ChargeReceipt",
+      "proxy_resolved": false,
+      "proxy_error": null,
+      "missing_evidence": [
+        {
+          "check": "target_identity",
+          "expected_path": "ReleaseAudit::ChargeReceipt",
+          "expected_kind": "constant",
+          "expected_owner": "ReleaseAudit",
+          "expected_member": "ChargeReceipt",
+          "detail": "reference names constant ReleaseAudit::ChargeReceipt; owner constant ReleaseAudit and member ChargeReceipt must be declared by a parsed source file"
+        },
+        {
+          "check": "yard_registry_at",
+          "detail": "YARD::Registry.at(\"ReleaseAudit::ChargeReceipt\") returned nil after parsing order extension_registration.rb"
+        },
+        {
+          "check": "yard_proxy_resolution",
+          "detail": "YARD::CodeObjects::Proxy.new(ReleaseAudit::InvoiceClient, \"ReleaseAudit::ChargeReceipt\")#to_obj returned nil (proxy path ReleaseAudit::ChargeReceipt); the lazy proxy has no registered target to resolve to"
+        },
+        {
+          "check": "source_definition_site",
+          "detail": "input files extension_registration.rb contain the owner constant for ReleaseAudit and no matching member/definition site for ChargeReceipt; the file that carries the reference target is missing from this index input",
+          "owner_site_observed": true,
+          "member_site_observed": false,
+          "input_files": [
+            "extension_registration.rb"
+          ]
+        },
+        {
+          "check": "release_verification_gap",
+          "detail": "the reference stays queryable as pending and cannot be marked provenance-confirmed until the target file is added to the parse order and the Proxy resolves to a registered object"
+        }
+      ],
+      "status_history": [
+        {
+          "status": "pending",
+          "resolved_path": null,
+          "built_at": "2026-12-04T18:08:26Z"
+        }
+      ]
+    },
+    "reuse": {
+      "state": "status_changed"
+    }
+  }
+]

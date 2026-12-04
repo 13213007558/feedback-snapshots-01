@@ -1,0 +1,11 @@
+--- /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/fixture/target_definitions.rb	2026-12-04 18:05:21
++++ /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/04_incremental/project/target_definitions.rb	2026-12-04 18:08:26
+@@ -26,7 +26,7 @@
+   # Core invoice client, reopening the class first registered in
+   # extension_registration.rb.
+   class InvoiceClient
+-    # Charges an invoice through the target pipeline.
++    # Charges an invoice through the target pipeline with release-audit wording.
+     #
+     # Canonical definition that completes the slot registered by the
+     # extension file's @!method registration directive. This comment is the

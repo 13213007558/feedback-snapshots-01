@@ -1,0 +1,115 @@
+==============================================================================
+YARD 落盘索引 · 发布核对重开报告 (yard-provenance)
+==============================================================================
+索引 schema        : yard-provenance-index/1
+阶段标签           : 05-missing-target-pending
+索引生成时间       : 2026-12-04T18:08:26Z
+工具 / YARD / Ruby : yard-provenance 1.0.0 / YARD 0.9.46 / 3.3.12
+项目目录           : /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/05_missing_target/project
+文件加载顺序       : extension_registration.rb
+索引对象数         : 3
+引用记录数         : 6
+引用状态分布       : resolved=1  pending=5  external=0
+
+------------------------------------------------------------------------------
+增量复用：上一份索引 [01-order-a-extension-first] (2026-12-04T18:08:25Z)
+------------------------------------------------------------------------------
+本次确实更新的说明 (3 个对象):
+  ● ReleaseAudit  [ypi:module:ReleaseAudit]
+      定义证据[namespace_def] extension_registration.rb:10 module ReleaseAudit
+      说明来源[沿用已验证] namespace_comment @ extension_registration.rb:3-9 sha=3b0948bd7148
+  ● ReleaseAudit::InvoiceClient  [ypi:class:ReleaseAudit::InvoiceClient]
+      定义证据[namespace_def] extension_registration.rb:13 class InvoiceClient
+      说明来源[沿用已验证] namespace_comment @ extension_registration.rb:11-12 sha=921787f6d738
+  ● ReleaseAudit::InvoiceClient#charge  [ypi:method:ReleaseAudit::InvoiceClient#charge]
+      - 字段 display.summary
+          旧值: "Charges an invoice through the target pipeline."
+          新值: "Preliminary registration description carried by the extension file. The lazy link {ReleaseAudit::ChargeTarget#call} and the @see tag both name the target declared in the second file."
+          出处: extension_registration.rb:21 (directive_doc_body)
+      - 字段 display.description
+          旧: Charges an invoice through the target pipeline. Canonical definition that completes the slot registered by the extension file's @!method registration directive.
+          新: Preliminary registration description carried by the extension file. The lazy link {ReleaseAudit::ChargeTarget#call} and the @see tag both name the target declar
+          出处: extension_registration.rb:21 (directive_doc_body)
+      - 字段 displayed_doc_source.sha256
+          旧值: "target_definitions.rb:29#eff1cefa5dc1"
+          新值: "extension_registration.rb:21#2a4e6d5b77f9"
+      - 字段 definition_source.source_sha256
+          旧值: "98127f0c8ada"
+          新值: "015d2bda54f3"
+      定义证据[directive_registration] extension_registration.rb:20 def charge(request)
+      说明来源[沿用已验证] registration_lead @ extension_registration.rb:14-19 sha=50213252585d
+      说明来源[本次更新] directive_doc_body @ extension_registration.rb:21-26 sha=4ff919d8b0a6
+
+沿用已验证来源的对象 (0 个，指纹不变、来源沿用):
+
+本次输入中消失的对象 (4):
+  ✗ ReleaseAudit::ChargeReceipt [class]
+  ✗ ReleaseAudit::ChargeRequest [class]
+  ✗ ReleaseAudit::ChargeTarget [class]
+  ✗ ReleaseAudit::ChargeTarget#call [method]
+
+引用解析状态变迁 (5):
+  ⚠ ReleaseAudit -> ReleaseAudit::ChargeTarget#call
+      resolved (ReleaseAudit::ChargeTarget#call) => pending ()
+      证据位置: extension_registration.rb:8 (namespace_comment)
+  ⚠ ReleaseAudit::InvoiceClient#charge -> ReleaseAudit::ChargeTarget#call
+      resolved (ReleaseAudit::ChargeTarget#call) => pending ()
+      证据位置: extension_registration.rb:22 (directive_doc_body)
+  ⚠ ReleaseAudit::InvoiceClient#charge -> ReleaseAudit::ChargeTarget#call
+      resolved (ReleaseAudit::ChargeTarget#call) => pending ()
+      证据位置: extension_registration.rb:24 (directive_doc_body)
+  ⚠ ReleaseAudit::InvoiceClient#charge -> ReleaseAudit::ChargeRequest
+      resolved (ReleaseAudit::ChargeRequest) => pending ()
+      证据位置: extension_registration.rb:25 (directive_doc_body)
+  ⚠ ReleaseAudit::InvoiceClient#charge -> ReleaseAudit::ChargeReceipt
+      resolved (ReleaseAudit::ChargeReceipt) => pending ()
+      证据位置: extension_registration.rb:26 (directive_doc_body)
+沿用且仍已解析的引用: 1 条
+
+------------------------------------------------------------------------------
+待确认引用（保留在索引中，可经 `query --refs --status pending` 查询）: 5 条
+------------------------------------------------------------------------------
+  ? [pending] ReleaseAudit  inline_link  ReleaseAudit::ChargeTarget#call
+      引用出处: extension_registration.rb:8 (namespace_comment)
+      Proxy 路径: ReleaseAudit::ChargeTarget#call 解析成功=false
+      缺失证据[target_identity]: reference names instance_method ReleaseAudit::ChargeTarget#call; owner constant ReleaseAudit::ChargeTarget and member call must be declared by a parsed source file
+      缺失证据[yard_registry_at]: YARD::Registry.at("ReleaseAudit::ChargeTarget#call") returned nil after parsing order extension_registration.rb
+      缺失证据[yard_proxy_resolution]: YARD::CodeObjects::Proxy.new(:root, "ReleaseAudit::ChargeTarget#call")#to_obj returned nil (proxy path ReleaseAudit::ChargeTarget#call); the lazy proxy has no registered target to resolve to
+      缺失证据[source_definition_site]: input files extension_registration.rb contain no owner declaration for ChargeTarget and no matching member/definition site for call; the file that carries the reference target is missing from this index input
+      缺失证据[release_verification_gap]: the reference stays queryable as pending and cannot be marked provenance-confirmed until the target file is added to the parse order and the Proxy resolves to a registered object
+  ? [pending] ReleaseAudit::InvoiceClient#charge  inline_link  ReleaseAudit::ChargeTarget#call
+      引用出处: extension_registration.rb:22 (directive_doc_body)
+      Proxy 路径: ReleaseAudit::ChargeTarget#call 解析成功=false
+      缺失证据[target_identity]: reference names instance_method ReleaseAudit::ChargeTarget#call; owner constant ReleaseAudit::ChargeTarget and member call must be declared by a parsed source file
+      缺失证据[yard_registry_at]: YARD::Registry.at("ReleaseAudit::ChargeTarget#call") returned nil after parsing order extension_registration.rb
+      缺失证据[yard_proxy_resolution]: YARD::CodeObjects::Proxy.new(ReleaseAudit::InvoiceClient, "ReleaseAudit::ChargeTarget#call")#to_obj returned nil (proxy path ReleaseAudit::ChargeTarget#call); the lazy proxy has no registered target to resolve to
+      缺失证据[source_definition_site]: input files extension_registration.rb contain no owner declaration for ChargeTarget and no matching member/definition site for call; the file that carries the reference target is missing from this index input
+      缺失证据[release_verification_gap]: the reference stays queryable as pending and cannot be marked provenance-confirmed until the target file is added to the parse order and the Proxy resolves to a registered object
+  ? [pending] ReleaseAudit::InvoiceClient#charge  see_tag  ReleaseAudit::ChargeTarget#call
+      引用出处: extension_registration.rb:24 (directive_doc_body)
+      Proxy 路径: ReleaseAudit::ChargeTarget#call 解析成功=false
+      缺失证据[target_identity]: reference names instance_method ReleaseAudit::ChargeTarget#call; owner constant ReleaseAudit::ChargeTarget and member call must be declared by a parsed source file
+      缺失证据[yard_registry_at]: YARD::Registry.at("ReleaseAudit::ChargeTarget#call") returned nil after parsing order extension_registration.rb
+      缺失证据[yard_proxy_resolution]: YARD::CodeObjects::Proxy.new(ReleaseAudit::InvoiceClient, "ReleaseAudit::ChargeTarget#call")#to_obj returned nil (proxy path ReleaseAudit::ChargeTarget#call); the lazy proxy has no registered target to resolve to
+      缺失证据[source_definition_site]: input files extension_registration.rb contain no owner declaration for ChargeTarget and no matching member/definition site for call; the file that carries the reference target is missing from this index input
+      缺失证据[release_verification_gap]: the reference stays queryable as pending and cannot be marked provenance-confirmed until the target file is added to the parse order and the Proxy resolves to a registered object
+  ? [pending] ReleaseAudit::InvoiceClient#charge  type_reference  ReleaseAudit::ChargeRequest
+      引用出处: extension_registration.rb:25 (directive_doc_body)
+      Proxy 路径: ReleaseAudit::ChargeRequest 解析成功=false
+      缺失证据[target_identity]: reference names constant ReleaseAudit::ChargeRequest; owner constant ReleaseAudit and member ChargeRequest must be declared by a parsed source file
+      缺失证据[yard_registry_at]: YARD::Registry.at("ReleaseAudit::ChargeRequest") returned nil after parsing order extension_registration.rb
+      缺失证据[yard_proxy_resolution]: YARD::CodeObjects::Proxy.new(ReleaseAudit::InvoiceClient, "ReleaseAudit::ChargeRequest")#to_obj returned nil (proxy path ReleaseAudit::ChargeRequest); the lazy proxy has no registered target to resolve to
+      缺失证据[source_definition_site]: input files extension_registration.rb contain the owner constant for ReleaseAudit and no matching member/definition site for ChargeRequest; the file that carries the reference target is missing from this index input
+      缺失证据[release_verification_gap]: the reference stays queryable as pending and cannot be marked provenance-confirmed until the target file is added to the parse order and the Proxy resolves to a registered object
+  ? [pending] ReleaseAudit::InvoiceClient#charge  type_reference  ReleaseAudit::ChargeReceipt
+      引用出处: extension_registration.rb:26 (directive_doc_body)
+      Proxy 路径: ReleaseAudit::ChargeReceipt 解析成功=false
+      缺失证据[target_identity]: reference names constant ReleaseAudit::ChargeReceipt; owner constant ReleaseAudit and member ChargeReceipt must be declared by a parsed source file
+      缺失证据[yard_registry_at]: YARD::Registry.at("ReleaseAudit::ChargeReceipt") returned nil after parsing order extension_registration.rb
+      缺失证据[yard_proxy_resolution]: YARD::CodeObjects::Proxy.new(ReleaseAudit::InvoiceClient, "ReleaseAudit::ChargeReceipt")#to_obj returned nil (proxy path ReleaseAudit::ChargeReceipt); the lazy proxy has no registered target to resolve to
+      缺失证据[source_definition_site]: input files extension_registration.rb contain the owner constant for ReleaseAudit and no matching member/definition site for ChargeReceipt; the file that carries the reference target is missing from this index input
+      缺失证据[release_verification_gap]: the reference stays queryable as pending and cannot be marked provenance-confirmed until the target file is added to the parse order and the Proxy resolves to a registered object
+
+==============================================================================
+提示: 使用 `yard-provenance query --index <index.json> --refs --status pending` 复查。
+==============================================================================

@@ -1,0 +1,181 @@
+{
+  "schema": "yard-provenance-parity/1",
+  "label_a": "01-order-a-extension-first",
+  "label_b": "02-order-b-targets-first",
+  "load_order_a": [
+    "extension_registration.rb",
+    "target_definitions.rb"
+  ],
+  "load_order_b": [
+    "target_definitions.rb",
+    "extension_registration.rb"
+  ],
+  "canonical_equal": true,
+  "object_count_a": 7,
+  "object_count_b": 7,
+  "reference_count_a": 13,
+  "reference_count_b": 13,
+  "object_mismatches": [
+
+  ],
+  "reference_mismatches": [
+
+  ],
+  "native_yard_view_divergence": [
+    {
+      "path": "ReleaseAudit",
+      "fields_differ": [
+        "primary_file",
+        "primary_line",
+        "doc_summary",
+        "doc_raw_sha256",
+        "files_order"
+      ],
+      "differences": {
+        "primary_file": {
+          "a": "extension_registration.rb",
+          "b": "target_definitions.rb"
+        },
+        "primary_line": {
+          "a": 10,
+          "b": 9
+        },
+        "doc_summary": {
+          "a": "Release audit fixture - file 2 of 2 (targets + canonical definition).",
+          "b": "Release audit fixture - file 1 of 2 (extension / registration side)."
+        },
+        "doc_raw_sha256": {
+          "a": "0d3f30a4ebf74821b4885395fbe0a1cfa925ef9b35963bc8602ff0dadb286261",
+          "b": "bffec4079f132b630774130f891f0000630bdc3c626c1d0bd7c3e26572768f4c"
+        },
+        "files_order": {
+          "a": [
+            [
+              "extension_registration.rb",
+              10
+            ],
+            [
+              "target_definitions.rb",
+              9
+            ]
+          ],
+          "b": [
+            [
+              "target_definitions.rb",
+              9
+            ],
+            [
+              "extension_registration.rb",
+              10
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "path": "ReleaseAudit::InvoiceClient",
+      "fields_differ": [
+        "primary_file",
+        "primary_line",
+        "doc_summary",
+        "doc_raw_sha256",
+        "files_order"
+      ],
+      "differences": {
+        "primary_file": {
+          "a": "extension_registration.rb",
+          "b": "target_definitions.rb"
+        },
+        "primary_line": {
+          "a": 13,
+          "b": 28
+        },
+        "doc_summary": {
+          "a": "Core invoice client, reopening the class first registered in extension_registration.rb.",
+          "b": "Invoice client surface reserved by the extension before the core definition file is loaded."
+        },
+        "doc_raw_sha256": {
+          "a": "2f3cc96251571a9c0e532467366846c2307244460fd017ca96fe33c4fc5c0430",
+          "b": "ce700936f723c961f3b3a3183df0fb9e75743715995ba9fc11bd547690adea83"
+        },
+        "files_order": {
+          "a": [
+            [
+              "extension_registration.rb",
+              13
+            ],
+            [
+              "target_definitions.rb",
+              28
+            ]
+          ],
+          "b": [
+            [
+              "target_definitions.rb",
+              28
+            ],
+            [
+              "extension_registration.rb",
+              13
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "path": "ReleaseAudit::InvoiceClient#charge",
+      "fields_differ": [
+        "primary_file",
+        "primary_line",
+        "doc_summary",
+        "doc_raw_sha256",
+        "source_sha256",
+        "files_order"
+      ],
+      "differences": {
+        "primary_file": {
+          "a": "extension_registration.rb",
+          "b": "target_definitions.rb"
+        },
+        "primary_line": {
+          "a": 14,
+          "b": 38
+        },
+        "doc_summary": {
+          "a": "Charges an invoice through the target pipeline.",
+          "b": "Preliminary registration description carried by the extension file."
+        },
+        "doc_raw_sha256": {
+          "a": "fbdc0b5d4f2d1538bd15c83fe9a32ec46b14f7cfb8bdbf70b869bbb63e77569c",
+          "b": "9d10ecc97a8a058c2e62be1cbf0275409901fdf36441256906cc7e653014645b"
+        },
+        "source_sha256": {
+          "a": null,
+          "b": "d7e8a980cbe197571f952b44c10613b43300d4a546e1c30a1f7e468d965ee6a6"
+        },
+        "files_order": {
+          "a": [
+            [
+              "extension_registration.rb",
+              14
+            ],
+            [
+              "target_definitions.rb",
+              38
+            ]
+          ],
+          "b": [
+            [
+              "target_definitions.rb",
+              38
+            ],
+            [
+              "extension_registration.rb",
+              14
+            ]
+          ]
+        }
+      }
+    }
+  ]
+}

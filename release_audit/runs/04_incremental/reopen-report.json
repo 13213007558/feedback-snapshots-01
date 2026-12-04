@@ -1,0 +1,699 @@
+{
+  "label": "04-incremental-v2-reused",
+  "generated_at": "2026-12-04T18:08:26Z",
+  "object_count": 7,
+  "reference_count": 13,
+  "status_counts": {
+    "resolved": 13
+  },
+  "updated_objects": [
+    {
+      "id": "ypi:method:ReleaseAudit::InvoiceClient#charge",
+      "path": "ReleaseAudit::InvoiceClient#charge",
+      "kind": "method",
+      "fingerprint": "e3e6166d90e7",
+      "summary": "Charges an invoice through the target pipeline with release-audit wording.",
+      "definition_source": {
+        "role": "ruby_def",
+        "file": "target_definitions.rb",
+        "line": 38,
+        "signature": "def charge(request)"
+      },
+      "definition_sites": [
+        {
+          "kind": "directive",
+          "role": "directive_registration",
+          "file": "extension_registration.rb",
+          "line": 20,
+          "end_line": 26,
+          "signature": "def charge(request)"
+        },
+        {
+          "kind": "def",
+          "role": "ruby_def",
+          "file": "target_definitions.rb",
+          "line": 38,
+          "end_line": 40,
+          "signature": "def charge(request)"
+        }
+      ],
+      "doc_sources": [
+        {
+          "role": "registration_lead",
+          "file": "extension_registration.rb",
+          "start_line": 14,
+          "end_line": 19,
+          "sha256": "50213252585dcfe7cd38f29c095bca79ea087c135ab6b69ae58fe28ae136b701"
+        },
+        {
+          "role": "directive_doc_body",
+          "file": "extension_registration.rb",
+          "start_line": 21,
+          "end_line": 26,
+          "sha256": "4ff919d8b0a636787cad0d9b946921849e213c307c37b32ddc8572cea576b89c"
+        },
+        {
+          "role": "definition_comment",
+          "file": "target_definitions.rb",
+          "start_line": 29,
+          "end_line": 37,
+          "sha256": "252c4a375b9cc6779d44ea4142d90238bdd507fbab3de5a346242b17f46fbe95"
+        }
+      ],
+      "changes": [
+        {
+          "field": "display.summary",
+          "before": "Charges an invoice through the target pipeline.",
+          "after": "Charges an invoice through the target pipeline with release-audit wording.",
+          "source": {
+            "role": "definition_comment",
+            "file": "target_definitions.rb",
+            "start_line": 29,
+            "end_line": 37
+          }
+        },
+        {
+          "field": "display.description",
+          "before_sha256": "a845306a3171a228bca9daa7921a04d4357dad3e07554af5aed3a86127d7aedd",
+          "after_sha256": "2bae823d498114d10543785a7d9f43cbff7b747aba63fa24a49cf7b8ea2ee4e7",
+          "before_excerpt": "Charges an invoice through the target pipeline. Canonical definition that completes the slot registered by the extension file's @!method registration directive.",
+          "after_excerpt": "Charges an invoice through the target pipeline with release-audit wording. Canonical definition that completes the slot registered by the extension file's @!met",
+          "source": {
+            "role": "definition_comment",
+            "file": "target_definitions.rb",
+            "start_line": 29,
+            "end_line": 37
+          }
+        },
+        {
+          "field": "displayed_doc_source.sha256",
+          "before": "target_definitions.rb:29#eff1cefa5dc1",
+          "after": "target_definitions.rb:29#028ac31e5015"
+        }
+      ]
+    }
+  ],
+  "reused_object_ids": [
+    "ypi:module:ReleaseAudit",
+    "ypi:class:ReleaseAudit::ChargeReceipt",
+    "ypi:class:ReleaseAudit::ChargeRequest",
+    "ypi:class:ReleaseAudit::ChargeTarget",
+    "ypi:method:ReleaseAudit::ChargeTarget#call",
+    "ypi:class:ReleaseAudit::InvoiceClient"
+  ],
+  "new_object_ids": [
+
+  ],
+  "removed_objects": [
+
+  ],
+  "reference_transitions": [
+
+  ],
+  "reused_reference_count": 13,
+  "pending_refs": [
+
+  ],
+  "resolved_refs": [
+    {
+      "ref_id": "ee34106a4b64567d",
+      "from_object": "ReleaseAudit",
+      "from_id": "ypi:module:ReleaseAudit",
+      "kind": "inline_link",
+      "raw": "ReleaseAudit::InvoiceClient#charge",
+      "source": {
+        "file": "extension_registration.rb",
+        "line": 5,
+        "segment": "namespace_comment"
+      },
+      "target": {
+        "status": "resolved",
+        "requested": "ReleaseAudit::InvoiceClient#charge",
+        "resolved_path": "ReleaseAudit::InvoiceClient#charge",
+        "target_kind": "method",
+        "via": "yard-registry-and-proxy",
+        "proxy_path": "ReleaseAudit::InvoiceClient#charge",
+        "proxy_resolved": true,
+        "declared_at": {
+          "file": "target_definitions.rb",
+          "line": 38,
+          "kind": "def",
+          "signature": "def charge(request)",
+          "files": [
+            [
+              "extension_registration.rb",
+              14
+            ],
+            [
+              "target_definitions.rb",
+              38
+            ]
+          ]
+        },
+        "status_history": [
+          {
+            "status": "resolved",
+            "resolved_path": "ReleaseAudit::InvoiceClient#charge",
+            "built_at": "2026-12-04T18:08:26Z"
+          }
+        ]
+      },
+      "reuse": {
+        "state": "reused",
+        "verified": true
+      }
+    },
+    {
+      "ref_id": "10f87ff061bf7506",
+      "from_object": "ReleaseAudit",
+      "from_id": "ypi:module:ReleaseAudit",
+      "kind": "inline_link",
+      "raw": "ReleaseAudit::ChargeTarget#call",
+      "source": {
+        "file": "extension_registration.rb",
+        "line": 8,
+        "segment": "namespace_comment"
+      },
+      "target": {
+        "status": "resolved",
+        "requested": "ReleaseAudit::ChargeTarget#call",
+        "resolved_path": "ReleaseAudit::ChargeTarget#call",
+        "target_kind": "method",
+        "via": "yard-registry-and-proxy",
+        "proxy_path": "ReleaseAudit::ChargeTarget#call",
+        "proxy_resolved": true,
+        "declared_at": {
+          "file": "target_definitions.rb",
+          "line": 15,
+          "kind": "def",
+          "signature": "def call(request)",
+          "files": [
+            [
+              "target_definitions.rb",
+              15
+            ]
+          ]
+        },
+        "status_history": [
+          {
+            "status": "resolved",
+            "resolved_path": "ReleaseAudit::ChargeTarget#call",
+            "built_at": "2026-12-04T18:08:26Z"
+          }
+        ]
+      },
+      "reuse": {
+        "state": "reused",
+        "verified": true
+      }
+    },
+    {
+      "ref_id": "6490507e117965a2",
+      "from_object": "ReleaseAudit",
+      "from_id": "ypi:module:ReleaseAudit",
+      "kind": "inline_link",
+      "raw": "ReleaseAudit::ChargeTarget#call",
+      "source": {
+        "file": "target_definitions.rb",
+        "line": 5,
+        "segment": "namespace_comment"
+      },
+      "target": {
+        "status": "resolved",
+        "requested": "ReleaseAudit::ChargeTarget#call",
+        "resolved_path": "ReleaseAudit::ChargeTarget#call",
+        "target_kind": "method",
+        "via": "yard-registry-and-proxy",
+        "proxy_path": "ReleaseAudit::ChargeTarget#call",
+        "proxy_resolved": true,
+        "declared_at": {
+          "file": "target_definitions.rb",
+          "line": 15,
+          "kind": "def",
+          "signature": "def call(request)",
+          "files": [
+            [
+              "target_definitions.rb",
+              15
+            ]
+          ]
+        },
+        "status_history": [
+          {
+            "status": "resolved",
+            "resolved_path": "ReleaseAudit::ChargeTarget#call",
+            "built_at": "2026-12-04T18:08:26Z"
+          }
+        ]
+      },
+      "reuse": {
+        "state": "reused",
+        "verified": true
+      }
+    },
+    {
+      "ref_id": "07e51b86211f63f2",
+      "from_object": "ReleaseAudit",
+      "from_id": "ypi:module:ReleaseAudit",
+      "kind": "inline_link",
+      "raw": "ReleaseAudit::InvoiceClient#charge",
+      "source": {
+        "file": "target_definitions.rb",
+        "line": 8,
+        "segment": "namespace_comment"
+      },
+      "target": {
+        "status": "resolved",
+        "requested": "ReleaseAudit::InvoiceClient#charge",
+        "resolved_path": "ReleaseAudit::InvoiceClient#charge",
+        "target_kind": "method",
+        "via": "yard-registry-and-proxy",
+        "proxy_path": "ReleaseAudit::InvoiceClient#charge",
+        "proxy_resolved": true,
+        "declared_at": {
+          "file": "target_definitions.rb",
+          "line": 38,
+          "kind": "def",
+          "signature": "def charge(request)",
+          "files": [
+            [
+              "extension_registration.rb",
+              14
+            ],
+            [
+              "target_definitions.rb",
+              38
+            ]
+          ]
+        },
+        "status_history": [
+          {
+            "status": "resolved",
+            "resolved_path": "ReleaseAudit::InvoiceClient#charge",
+            "built_at": "2026-12-04T18:08:26Z"
+          }
+        ]
+      },
+      "reuse": {
+        "state": "reused",
+        "verified": true
+      }
+    },
+    {
+      "ref_id": "d1dc5f4ffc47b419",
+      "from_object": "ReleaseAudit::ChargeTarget#call",
+      "from_id": "ypi:method:ReleaseAudit::ChargeTarget#call",
+      "kind": "type_reference",
+      "raw": "ChargeRequest",
+      "source": {
+        "file": "target_definitions.rb",
+        "line": 13,
+        "segment": "definition_comment"
+      },
+      "target": {
+        "status": "resolved",
+        "requested": "ChargeRequest",
+        "resolved_path": "ReleaseAudit::ChargeRequest",
+        "target_kind": "class",
+        "via": "yard-registry-and-proxy",
+        "proxy_path": "ReleaseAudit::ChargeRequest",
+        "proxy_resolved": true,
+        "declared_at": {
+          "file": "target_definitions.rb",
+          "line": 21,
+          "kind": "class",
+          "signature": "class ChargeRequest; end",
+          "files": [
+            [
+              "target_definitions.rb",
+              21
+            ]
+          ]
+        },
+        "status_history": [
+          {
+            "status": "resolved",
+            "resolved_path": "ReleaseAudit::ChargeRequest",
+            "built_at": "2026-12-04T18:08:26Z"
+          }
+        ]
+      },
+      "reuse": {
+        "state": "reused",
+        "verified": true
+      }
+    },
+    {
+      "ref_id": "f3de5d1f2fbef8a7",
+      "from_object": "ReleaseAudit::ChargeTarget#call",
+      "from_id": "ypi:method:ReleaseAudit::ChargeTarget#call",
+      "kind": "type_reference",
+      "raw": "ChargeReceipt",
+      "source": {
+        "file": "target_definitions.rb",
+        "line": 14,
+        "segment": "definition_comment"
+      },
+      "target": {
+        "status": "resolved",
+        "requested": "ChargeReceipt",
+        "resolved_path": "ReleaseAudit::ChargeReceipt",
+        "target_kind": "class",
+        "via": "yard-registry-and-proxy",
+        "proxy_path": "ReleaseAudit::ChargeReceipt",
+        "proxy_resolved": true,
+        "declared_at": {
+          "file": "target_definitions.rb",
+          "line": 24,
+          "kind": "class",
+          "signature": "class ChargeReceipt; end",
+          "files": [
+            [
+              "target_definitions.rb",
+              24
+            ]
+          ]
+        },
+        "status_history": [
+          {
+            "status": "resolved",
+            "resolved_path": "ReleaseAudit::ChargeReceipt",
+            "built_at": "2026-12-04T18:08:26Z"
+          }
+        ]
+      },
+      "reuse": {
+        "state": "reused",
+        "verified": true
+      }
+    },
+    {
+      "ref_id": "12344b98b0037335",
+      "from_object": "ReleaseAudit::InvoiceClient#charge",
+      "from_id": "ypi:method:ReleaseAudit::InvoiceClient#charge",
+      "kind": "inline_link",
+      "raw": "ReleaseAudit::ChargeTarget#call",
+      "source": {
+        "file": "extension_registration.rb",
+        "line": 22,
+        "segment": "directive_doc_body"
+      },
+      "target": {
+        "status": "resolved",
+        "requested": "ReleaseAudit::ChargeTarget#call",
+        "resolved_path": "ReleaseAudit::ChargeTarget#call",
+        "target_kind": "method",
+        "via": "yard-registry-and-proxy",
+        "proxy_path": "ReleaseAudit::ChargeTarget#call",
+        "proxy_resolved": true,
+        "declared_at": {
+          "file": "target_definitions.rb",
+          "line": 15,
+          "kind": "def",
+          "signature": "def call(request)",
+          "files": [
+            [
+              "target_definitions.rb",
+              15
+            ]
+          ]
+        },
+        "status_history": [
+          {
+            "status": "resolved",
+            "resolved_path": "ReleaseAudit::ChargeTarget#call",
+            "built_at": "2026-12-04T18:08:26Z"
+          }
+        ]
+      },
+      "reuse": {
+        "state": "reused",
+        "verified": true
+      }
+    },
+    {
+      "ref_id": "e47d28ea7286468d",
+      "from_object": "ReleaseAudit::InvoiceClient#charge",
+      "from_id": "ypi:method:ReleaseAudit::InvoiceClient#charge",
+      "kind": "see_tag",
+      "raw": "ReleaseAudit::ChargeTarget#call",
+      "source": {
+        "file": "extension_registration.rb",
+        "line": 24,
+        "segment": "directive_doc_body"
+      },
+      "target": {
+        "status": "resolved",
+        "requested": "ReleaseAudit::ChargeTarget#call",
+        "resolved_path": "ReleaseAudit::ChargeTarget#call",
+        "target_kind": "method",
+        "via": "yard-registry-and-proxy",
+        "proxy_path": "ReleaseAudit::ChargeTarget#call",
+        "proxy_resolved": true,
+        "declared_at": {
+          "file": "target_definitions.rb",
+          "line": 15,
+          "kind": "def",
+          "signature": "def call(request)",
+          "files": [
+            [
+              "target_definitions.rb",
+              15
+            ]
+          ]
+        },
+        "status_history": [
+          {
+            "status": "resolved",
+            "resolved_path": "ReleaseAudit::ChargeTarget#call",
+            "built_at": "2026-12-04T18:08:26Z"
+          }
+        ]
+      },
+      "reuse": {
+        "state": "reused",
+        "verified": true
+      }
+    },
+    {
+      "ref_id": "c32fc66fe990f002",
+      "from_object": "ReleaseAudit::InvoiceClient#charge",
+      "from_id": "ypi:method:ReleaseAudit::InvoiceClient#charge",
+      "kind": "type_reference",
+      "raw": "ReleaseAudit::ChargeRequest",
+      "source": {
+        "file": "extension_registration.rb",
+        "line": 25,
+        "segment": "directive_doc_body"
+      },
+      "target": {
+        "status": "resolved",
+        "requested": "ReleaseAudit::ChargeRequest",
+        "resolved_path": "ReleaseAudit::ChargeRequest",
+        "target_kind": "class",
+        "via": "yard-registry-and-proxy",
+        "proxy_path": "ReleaseAudit::ChargeRequest",
+        "proxy_resolved": true,
+        "declared_at": {
+          "file": "target_definitions.rb",
+          "line": 21,
+          "kind": "class",
+          "signature": "class ChargeRequest; end",
+          "files": [
+            [
+              "target_definitions.rb",
+              21
+            ]
+          ]
+        },
+        "status_history": [
+          {
+            "status": "resolved",
+            "resolved_path": "ReleaseAudit::ChargeRequest",
+            "built_at": "2026-12-04T18:08:26Z"
+          }
+        ]
+      },
+      "reuse": {
+        "state": "reused",
+        "verified": true
+      }
+    },
+    {
+      "ref_id": "e738e99c6762937e",
+      "from_object": "ReleaseAudit::InvoiceClient#charge",
+      "from_id": "ypi:method:ReleaseAudit::InvoiceClient#charge",
+      "kind": "type_reference",
+      "raw": "ReleaseAudit::ChargeReceipt",
+      "source": {
+        "file": "extension_registration.rb",
+        "line": 26,
+        "segment": "directive_doc_body"
+      },
+      "target": {
+        "status": "resolved",
+        "requested": "ReleaseAudit::ChargeReceipt",
+        "resolved_path": "ReleaseAudit::ChargeReceipt",
+        "target_kind": "class",
+        "via": "yard-registry-and-proxy",
+        "proxy_path": "ReleaseAudit::ChargeReceipt",
+        "proxy_resolved": true,
+        "declared_at": {
+          "file": "target_definitions.rb",
+          "line": 24,
+          "kind": "class",
+          "signature": "class ChargeReceipt; end",
+          "files": [
+            [
+              "target_definitions.rb",
+              24
+            ]
+          ]
+        },
+        "status_history": [
+          {
+            "status": "resolved",
+            "resolved_path": "ReleaseAudit::ChargeReceipt",
+            "built_at": "2026-12-04T18:08:26Z"
+          }
+        ]
+      },
+      "reuse": {
+        "state": "reused",
+        "verified": true
+      }
+    },
+    {
+      "ref_id": "21a013f19e48fae2",
+      "from_object": "ReleaseAudit::InvoiceClient#charge",
+      "from_id": "ypi:method:ReleaseAudit::InvoiceClient#charge",
+      "kind": "type_reference",
+      "raw": "ChargeRequest",
+      "source": {
+        "file": "target_definitions.rb",
+        "line": 35,
+        "segment": "definition_comment"
+      },
+      "target": {
+        "status": "resolved",
+        "requested": "ChargeRequest",
+        "resolved_path": "ReleaseAudit::ChargeRequest",
+        "target_kind": "class",
+        "via": "yard-registry-and-proxy",
+        "proxy_path": "ReleaseAudit::ChargeRequest",
+        "proxy_resolved": true,
+        "declared_at": {
+          "file": "target_definitions.rb",
+          "line": 21,
+          "kind": "class",
+          "signature": "class ChargeRequest; end",
+          "files": [
+            [
+              "target_definitions.rb",
+              21
+            ]
+          ]
+        },
+        "status_history": [
+          {
+            "status": "resolved",
+            "resolved_path": "ReleaseAudit::ChargeRequest",
+            "built_at": "2026-12-04T18:08:26Z"
+          }
+        ]
+      },
+      "reuse": {
+        "state": "reused",
+        "verified": true
+      }
+    },
+    {
+      "ref_id": "a4b5583679a6db39",
+      "from_object": "ReleaseAudit::InvoiceClient#charge",
+      "from_id": "ypi:method:ReleaseAudit::InvoiceClient#charge",
+      "kind": "type_reference",
+      "raw": "ChargeReceipt",
+      "source": {
+        "file": "target_definitions.rb",
+        "line": 36,
+        "segment": "definition_comment"
+      },
+      "target": {
+        "status": "resolved",
+        "requested": "ChargeReceipt",
+        "resolved_path": "ReleaseAudit::ChargeReceipt",
+        "target_kind": "class",
+        "via": "yard-registry-and-proxy",
+        "proxy_path": "ReleaseAudit::ChargeReceipt",
+        "proxy_resolved": true,
+        "declared_at": {
+          "file": "target_definitions.rb",
+          "line": 24,
+          "kind": "class",
+          "signature": "class ChargeReceipt; end",
+          "files": [
+            [
+              "target_definitions.rb",
+              24
+            ]
+          ]
+        },
+        "status_history": [
+          {
+            "status": "resolved",
+            "resolved_path": "ReleaseAudit::ChargeReceipt",
+            "built_at": "2026-12-04T18:08:26Z"
+          }
+        ]
+      },
+      "reuse": {
+        "state": "reused",
+        "verified": true
+      }
+    },
+    {
+      "ref_id": "f52fe257a364e6f2",
+      "from_object": "ReleaseAudit::InvoiceClient#charge",
+      "from_id": "ypi:method:ReleaseAudit::InvoiceClient#charge",
+      "kind": "see_tag",
+      "raw": "ChargeTarget#call",
+      "source": {
+        "file": "target_definitions.rb",
+        "line": 37,
+        "segment": "definition_comment"
+      },
+      "target": {
+        "status": "resolved",
+        "requested": "ChargeTarget#call",
+        "resolved_path": "ReleaseAudit::ChargeTarget#call",
+        "target_kind": "method",
+        "via": "yard-registry-and-proxy",
+        "proxy_path": "ReleaseAudit::ChargeTarget#call",
+        "proxy_resolved": true,
+        "declared_at": {
+          "file": "target_definitions.rb",
+          "line": 15,
+          "kind": "def",
+          "signature": "def call(request)",
+          "files": [
+            [
+              "target_definitions.rb",
+              15
+            ]
+          ]
+        },
+        "status_history": [
+          {
+            "status": "resolved",
+            "resolved_path": "ReleaseAudit::ChargeTarget#call",
+            "built_at": "2026-12-04T18:08:26Z"
+          }
+        ]
+      },
+      "reuse": {
+        "state": "reused",
+        "verified": true
+      }
+    }
+  ]
+}

@@ -1,0 +1,1859 @@
+{
+  "schema": "yard-provenance-index/1",
+  "index_version": 1,
+  "label": "04-incremental-v1",
+  "generated_at": "2026-12-04T18:08:26Z",
+  "tool": {
+    "name": "yard-provenance",
+    "version": "1.0.0",
+    "yard_version": "0.9.46",
+    "ruby_version": "3.3.12",
+    "yard_lib": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/lib"
+  },
+  "input": {
+    "project_root": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/04_incremental/project",
+    "load_order": [
+      "extension_registration.rb",
+      "target_definitions.rb"
+    ],
+    "files": [
+      {
+        "path": "extension_registration.rb",
+        "sha256": "2f3a950c12952eea2eb12b06a80a1a82e8149496e8b03b2efb2aa79eb88ab7ec",
+        "line_count": 28
+      },
+      {
+        "path": "target_definitions.rb",
+        "sha256": "ed6ff7be8fe8d4a3bd86f93876423d3bf63b023400370a6131fe981164594a62",
+        "line_count": 42
+      }
+    ]
+  },
+  "yard": {
+    "native_registry_paths": [
+      "ReleaseAudit",
+      "ReleaseAudit::ChargeReceipt",
+      "ReleaseAudit::ChargeRequest",
+      "ReleaseAudit::ChargeTarget",
+      "ReleaseAudit::ChargeTarget#call",
+      "ReleaseAudit::InvoiceClient",
+      "ReleaseAudit::InvoiceClient#charge",
+      "root"
+    ],
+    "parse_log_tail": "",
+    "index_reuse": {
+      "mode": "full-parse",
+      "files": [
+        "extension_registration.rb",
+        "target_definitions.rb"
+      ]
+    },
+    "see_tag_count": 1
+  },
+  "objects": [
+    {
+      "identity": {
+        "id": "ypi:module:ReleaseAudit",
+        "kind": "module",
+        "path": "ReleaseAudit",
+        "name": "ReleaseAudit",
+        "namespace": "",
+        "scope": null,
+        "stable_key": "module@ReleaseAudit"
+      },
+      "display": {
+        "path": "ReleaseAudit",
+        "summary": "Release audit fixture - file 1 of 2 (extension / registration side).",
+        "description": "Release audit fixture - file 1 of 2 (extension / registration side).\n\nThe {ReleaseAudit::InvoiceClient#charge} operation is first reserved by\nthis extension file through a YARD @!method directive. The real method\ndefinition, the completed tags and the reference target\n{ReleaseAudit::ChargeTarget#call} are only declared in\ntarget_definitions.rb (file 2 of the fixture).",
+        "tags": [
+
+        ],
+        "definition_source": {
+          "kind": "module",
+          "role": "namespace_def",
+          "file": "extension_registration.rb",
+          "line": 10,
+          "end_line": 10,
+          "signature": "module ReleaseAudit",
+          "source_sha256": null
+        },
+        "displayed_doc_source": {
+          "role": "namespace_comment",
+          "file": "extension_registration.rb",
+          "start_line": 3,
+          "end_line": 9,
+          "sha256": "3b0948bd7148eb2d564784264fcb87e03dfee68cc90c7eee52a19fb435a1aa52",
+          "summary": "Release audit fixture - file 1 of 2 (extension / registration side)."
+        }
+      },
+      "evidence": {
+        "definition_sites": [
+          {
+            "kind": "module",
+            "role": "namespace_def",
+            "name": "ReleaseAudit",
+            "file": "extension_registration.rb",
+            "line": 10,
+            "end_line": 10,
+            "signature": "module ReleaseAudit",
+            "source_text": null,
+            "source_sha256": null
+          },
+          {
+            "kind": "module",
+            "role": "namespace_def",
+            "name": "ReleaseAudit",
+            "file": "target_definitions.rb",
+            "line": 9,
+            "end_line": 9,
+            "signature": "module ReleaseAudit",
+            "source_text": null,
+            "source_sha256": null
+          }
+        ],
+        "doc_contributions": [
+          {
+            "role": "namespace_comment",
+            "file": "extension_registration.rb",
+            "start_line": 3,
+            "end_line": 9,
+            "sha256": "3b0948bd7148eb2d564784264fcb87e03dfee68cc90c7eee52a19fb435a1aa52",
+            "summary": "Release audit fixture - file 1 of 2 (extension / registration side).",
+            "raw_comment": "# Release audit fixture - file 1 of 2 (extension / registration side).\n#\n# The {ReleaseAudit::InvoiceClient#charge} operation is first reserved by\n# this extension file through a YARD @!method directive. The real method\n# definition, the completed tags and the reference target\n# {ReleaseAudit::ChargeTarget#call} are only declared in\n# target_definitions.rb (file 2 of the fixture).",
+            "tags": [
+
+            ],
+            "ref_lines": [
+              {
+                "kind": "inline_link",
+                "raw": "ReleaseAudit::InvoiceClient#charge",
+                "line": 5
+              },
+              {
+                "kind": "inline_link",
+                "raw": "ReleaseAudit::ChargeTarget#call",
+                "line": 8
+              }
+            ]
+          },
+          {
+            "role": "namespace_comment",
+            "file": "target_definitions.rb",
+            "start_line": 3,
+            "end_line": 8,
+            "sha256": "cb6c44bb52f42d47c40edb1998ca64e9408cc58737444f1872e8f8fa53d3f0de",
+            "summary": "Release audit fixture - file 2 of 2 (targets + canonical definition).",
+            "raw_comment": "# Release audit fixture - file 2 of 2 (targets + canonical definition).\n#\n# This file declares the reference target {ReleaseAudit::ChargeTarget#call}\n# together with ChargeRequest and ChargeReceipt, and reopens\n# ReleaseAudit::InvoiceClient to supply the canonical\n# {ReleaseAudit::InvoiceClient#charge} definition with its completed docs.",
+            "tags": [
+
+            ],
+            "ref_lines": [
+              {
+                "kind": "inline_link",
+                "raw": "ReleaseAudit::ChargeTarget#call",
+                "line": 5
+              },
+              {
+                "kind": "inline_link",
+                "raw": "ReleaseAudit::InvoiceClient#charge",
+                "line": 8
+              }
+            ]
+          }
+        ],
+        "yard_native_view": {
+          "native_class": "YARD::CodeObjects::ModuleObject",
+          "primary_file": "extension_registration.rb",
+          "primary_line": 10,
+          "files": [
+            [
+              "extension_registration.rb",
+              10
+            ],
+            [
+              "target_definitions.rb",
+              9
+            ]
+          ],
+          "signature": null,
+          "source_is_string": false,
+          "source_sha256": null,
+          "explicit": null,
+          "doc_summary": "Release audit fixture - file 2 of 2 (targets + canonical definition).",
+          "doc_raw": "Release audit fixture - file 2 of 2 (targets + canonical definition).\n\nThis file declares the reference target {ReleaseAudit::ChargeTarget#call}\ntogether with ChargeRequest and ChargeReceipt, and reopens\nReleaseAudit::InvoiceClient to supply the canonical\n{ReleaseAudit::InvoiceClient#charge} definition with its completed docs.",
+          "doc_raw_sha256": "0d3f30a4ebf74821b4885395fbe0a1cfa925ef9b35963bc8602ff0dadb286261",
+          "tags": [
+
+          ]
+        },
+        "selection_rule": "first-available-comment-source"
+      },
+      "references": [
+        {
+          "ref_id": "ee34106a4b64567d",
+          "from_object": "ReleaseAudit",
+          "from_id": "ypi:module:ReleaseAudit",
+          "kind": "inline_link",
+          "raw": "ReleaseAudit::InvoiceClient#charge",
+          "source": {
+            "file": "extension_registration.rb",
+            "line": 5,
+            "segment": "namespace_comment"
+          },
+          "target": {
+            "status": "resolved",
+            "requested": "ReleaseAudit::InvoiceClient#charge",
+            "resolved_path": "ReleaseAudit::InvoiceClient#charge",
+            "target_kind": "method",
+            "via": "yard-registry-and-proxy",
+            "proxy_path": "ReleaseAudit::InvoiceClient#charge",
+            "proxy_resolved": true,
+            "declared_at": {
+              "file": "target_definitions.rb",
+              "line": 38,
+              "kind": "def",
+              "signature": "def charge(request)",
+              "files": [
+                [
+                  "extension_registration.rb",
+                  14
+                ],
+                [
+                  "target_definitions.rb",
+                  38
+                ]
+              ]
+            }
+          }
+        },
+        {
+          "ref_id": "10f87ff061bf7506",
+          "from_object": "ReleaseAudit",
+          "from_id": "ypi:module:ReleaseAudit",
+          "kind": "inline_link",
+          "raw": "ReleaseAudit::ChargeTarget#call",
+          "source": {
+            "file": "extension_registration.rb",
+            "line": 8,
+            "segment": "namespace_comment"
+          },
+          "target": {
+            "status": "resolved",
+            "requested": "ReleaseAudit::ChargeTarget#call",
+            "resolved_path": "ReleaseAudit::ChargeTarget#call",
+            "target_kind": "method",
+            "via": "yard-registry-and-proxy",
+            "proxy_path": "ReleaseAudit::ChargeTarget#call",
+            "proxy_resolved": true,
+            "declared_at": {
+              "file": "target_definitions.rb",
+              "line": 15,
+              "kind": "def",
+              "signature": "def call(request)",
+              "files": [
+                [
+                  "target_definitions.rb",
+                  15
+                ]
+              ]
+            }
+          }
+        },
+        {
+          "ref_id": "6490507e117965a2",
+          "from_object": "ReleaseAudit",
+          "from_id": "ypi:module:ReleaseAudit",
+          "kind": "inline_link",
+          "raw": "ReleaseAudit::ChargeTarget#call",
+          "source": {
+            "file": "target_definitions.rb",
+            "line": 5,
+            "segment": "namespace_comment"
+          },
+          "target": {
+            "status": "resolved",
+            "requested": "ReleaseAudit::ChargeTarget#call",
+            "resolved_path": "ReleaseAudit::ChargeTarget#call",
+            "target_kind": "method",
+            "via": "yard-registry-and-proxy",
+            "proxy_path": "ReleaseAudit::ChargeTarget#call",
+            "proxy_resolved": true,
+            "declared_at": {
+              "file": "target_definitions.rb",
+              "line": 15,
+              "kind": "def",
+              "signature": "def call(request)",
+              "files": [
+                [
+                  "target_definitions.rb",
+                  15
+                ]
+              ]
+            }
+          }
+        },
+        {
+          "ref_id": "07e51b86211f63f2",
+          "from_object": "ReleaseAudit",
+          "from_id": "ypi:module:ReleaseAudit",
+          "kind": "inline_link",
+          "raw": "ReleaseAudit::InvoiceClient#charge",
+          "source": {
+            "file": "target_definitions.rb",
+            "line": 8,
+            "segment": "namespace_comment"
+          },
+          "target": {
+            "status": "resolved",
+            "requested": "ReleaseAudit::InvoiceClient#charge",
+            "resolved_path": "ReleaseAudit::InvoiceClient#charge",
+            "target_kind": "method",
+            "via": "yard-registry-and-proxy",
+            "proxy_path": "ReleaseAudit::InvoiceClient#charge",
+            "proxy_resolved": true,
+            "declared_at": {
+              "file": "target_definitions.rb",
+              "line": 38,
+              "kind": "def",
+              "signature": "def charge(request)",
+              "files": [
+                [
+                  "extension_registration.rb",
+                  14
+                ],
+                [
+                  "target_definitions.rb",
+                  38
+                ]
+              ]
+            }
+          }
+        }
+      ],
+      "fingerprint": "52ea4e91dbeb93736b77cc503fb93ba243abf3b0e226571d6ed1b80f323a194d"
+    },
+    {
+      "identity": {
+        "id": "ypi:class:ReleaseAudit::ChargeReceipt",
+        "kind": "class",
+        "path": "ReleaseAudit::ChargeReceipt",
+        "name": "ChargeReceipt",
+        "namespace": "ReleaseAudit",
+        "scope": null,
+        "stable_key": "class@ReleaseAudit::ChargeReceipt"
+      },
+      "display": {
+        "path": "ReleaseAudit::ChargeReceipt",
+        "summary": "Receipt returned by the charge pipeline.",
+        "description": "Receipt returned by the charge pipeline.",
+        "tags": [
+
+        ],
+        "definition_source": {
+          "kind": "class",
+          "role": "namespace_def",
+          "file": "target_definitions.rb",
+          "line": 24,
+          "end_line": 24,
+          "signature": "class ChargeReceipt; end",
+          "source_sha256": null
+        },
+        "displayed_doc_source": {
+          "role": "namespace_comment",
+          "file": "target_definitions.rb",
+          "start_line": 23,
+          "end_line": 23,
+          "sha256": "5f5695edb100b595de0c6089a9d0d41b425248cc180dd8ffd2b2a87f9c9ae216",
+          "summary": "Receipt returned by the charge pipeline."
+        }
+      },
+      "evidence": {
+        "definition_sites": [
+          {
+            "kind": "class",
+            "role": "namespace_def",
+            "name": "ChargeReceipt",
+            "file": "target_definitions.rb",
+            "line": 24,
+            "end_line": 24,
+            "signature": "class ChargeReceipt; end",
+            "source_text": null,
+            "source_sha256": null
+          }
+        ],
+        "doc_contributions": [
+          {
+            "role": "namespace_comment",
+            "file": "target_definitions.rb",
+            "start_line": 23,
+            "end_line": 23,
+            "sha256": "5f5695edb100b595de0c6089a9d0d41b425248cc180dd8ffd2b2a87f9c9ae216",
+            "summary": "Receipt returned by the charge pipeline.",
+            "raw_comment": "  # Receipt returned by the charge pipeline.",
+            "tags": [
+
+            ],
+            "ref_lines": [
+
+            ]
+          }
+        ],
+        "yard_native_view": {
+          "native_class": "YARD::CodeObjects::ClassObject",
+          "primary_file": "target_definitions.rb",
+          "primary_line": 24,
+          "files": [
+            [
+              "target_definitions.rb",
+              24
+            ]
+          ],
+          "signature": null,
+          "source_is_string": false,
+          "source_sha256": null,
+          "explicit": null,
+          "doc_summary": "Receipt returned by the charge pipeline.",
+          "doc_raw": "Receipt returned by the charge pipeline.",
+          "doc_raw_sha256": "361c41a6629e978aac21f857b94dada3413b049e2b328c9da31f4fbe00031d5e",
+          "tags": [
+
+          ]
+        },
+        "selection_rule": "first-available-comment-source"
+      },
+      "references": [
+
+      ],
+      "fingerprint": "7f0ed5c5652d2d8dd2449b6e6cea82850ead41231cf703859e62c26e44ca7744"
+    },
+    {
+      "identity": {
+        "id": "ypi:class:ReleaseAudit::ChargeRequest",
+        "kind": "class",
+        "path": "ReleaseAudit::ChargeRequest",
+        "name": "ChargeRequest",
+        "namespace": "ReleaseAudit",
+        "scope": null,
+        "stable_key": "class@ReleaseAudit::ChargeRequest"
+      },
+      "display": {
+        "path": "ReleaseAudit::ChargeRequest",
+        "summary": "Payload accepted by the charge pipeline.",
+        "description": "Payload accepted by the charge pipeline.",
+        "tags": [
+
+        ],
+        "definition_source": {
+          "kind": "class",
+          "role": "namespace_def",
+          "file": "target_definitions.rb",
+          "line": 21,
+          "end_line": 21,
+          "signature": "class ChargeRequest; end",
+          "source_sha256": null
+        },
+        "displayed_doc_source": {
+          "role": "namespace_comment",
+          "file": "target_definitions.rb",
+          "start_line": 20,
+          "end_line": 20,
+          "sha256": "f8e12ee51ec64be40efc6934786f11892df025ce39c08febcd662f8444546562",
+          "summary": "Payload accepted by the charge pipeline."
+        }
+      },
+      "evidence": {
+        "definition_sites": [
+          {
+            "kind": "class",
+            "role": "namespace_def",
+            "name": "ChargeRequest",
+            "file": "target_definitions.rb",
+            "line": 21,
+            "end_line": 21,
+            "signature": "class ChargeRequest; end",
+            "source_text": null,
+            "source_sha256": null
+          }
+        ],
+        "doc_contributions": [
+          {
+            "role": "namespace_comment",
+            "file": "target_definitions.rb",
+            "start_line": 20,
+            "end_line": 20,
+            "sha256": "f8e12ee51ec64be40efc6934786f11892df025ce39c08febcd662f8444546562",
+            "summary": "Payload accepted by the charge pipeline.",
+            "raw_comment": "  # Payload accepted by the charge pipeline.",
+            "tags": [
+
+            ],
+            "ref_lines": [
+
+            ]
+          }
+        ],
+        "yard_native_view": {
+          "native_class": "YARD::CodeObjects::ClassObject",
+          "primary_file": "target_definitions.rb",
+          "primary_line": 21,
+          "files": [
+            [
+              "target_definitions.rb",
+              21
+            ]
+          ],
+          "signature": null,
+          "source_is_string": false,
+          "source_sha256": null,
+          "explicit": null,
+          "doc_summary": "Payload accepted by the charge pipeline.",
+          "doc_raw": "Payload accepted by the charge pipeline.",
+          "doc_raw_sha256": "86eb4f24de718bd4b63c530ac4a61231ac05474ed783a5996740280d05799b2f",
+          "tags": [
+
+          ]
+        },
+        "selection_rule": "first-available-comment-source"
+      },
+      "references": [
+
+      ],
+      "fingerprint": "1773a69dd86dceb0ef3a6f3a13732669989b776782da5f5f29811279174b2a5d"
+    },
+    {
+      "identity": {
+        "id": "ypi:class:ReleaseAudit::ChargeTarget",
+        "kind": "class",
+        "path": "ReleaseAudit::ChargeTarget",
+        "name": "ChargeTarget",
+        "namespace": "ReleaseAudit",
+        "scope": null,
+        "stable_key": "class@ReleaseAudit::ChargeTarget"
+      },
+      "display": {
+        "path": "ReleaseAudit::ChargeTarget",
+        "summary": "Target pipeline referenced by the extension registration.",
+        "description": "Target pipeline referenced by the extension registration.",
+        "tags": [
+
+        ],
+        "definition_source": {
+          "kind": "class",
+          "role": "namespace_def",
+          "file": "target_definitions.rb",
+          "line": 11,
+          "end_line": 11,
+          "signature": "class ChargeTarget",
+          "source_sha256": null
+        },
+        "displayed_doc_source": {
+          "role": "namespace_comment",
+          "file": "target_definitions.rb",
+          "start_line": 10,
+          "end_line": 10,
+          "sha256": "2a1a4fb92b8df53eb3d614e2b95270168b87cb2a04e049f09a06244e4393f630",
+          "summary": "Target pipeline referenced by the extension registration."
+        }
+      },
+      "evidence": {
+        "definition_sites": [
+          {
+            "kind": "class",
+            "role": "namespace_def",
+            "name": "ChargeTarget",
+            "file": "target_definitions.rb",
+            "line": 11,
+            "end_line": 11,
+            "signature": "class ChargeTarget",
+            "source_text": null,
+            "source_sha256": null
+          }
+        ],
+        "doc_contributions": [
+          {
+            "role": "namespace_comment",
+            "file": "target_definitions.rb",
+            "start_line": 10,
+            "end_line": 10,
+            "sha256": "2a1a4fb92b8df53eb3d614e2b95270168b87cb2a04e049f09a06244e4393f630",
+            "summary": "Target pipeline referenced by the extension registration.",
+            "raw_comment": "  # Target pipeline referenced by the extension registration.",
+            "tags": [
+
+            ],
+            "ref_lines": [
+
+            ]
+          }
+        ],
+        "yard_native_view": {
+          "native_class": "YARD::CodeObjects::ClassObject",
+          "primary_file": "target_definitions.rb",
+          "primary_line": 11,
+          "files": [
+            [
+              "target_definitions.rb",
+              11
+            ]
+          ],
+          "signature": null,
+          "source_is_string": false,
+          "source_sha256": null,
+          "explicit": null,
+          "doc_summary": "Target pipeline referenced by the extension registration.",
+          "doc_raw": "Target pipeline referenced by the extension registration.",
+          "doc_raw_sha256": "dfa71d1228c7218e63d95b0d1795b631d22dc90399822eaa919cf58730368c8e",
+          "tags": [
+
+          ]
+        },
+        "selection_rule": "first-available-comment-source"
+      },
+      "references": [
+
+      ],
+      "fingerprint": "50b516e3dcdfca48e3a1ef7a803b54f92607a30237f1e441eb52c9fdb0625455"
+    },
+    {
+      "identity": {
+        "id": "ypi:method:ReleaseAudit::ChargeTarget#call",
+        "kind": "method",
+        "path": "ReleaseAudit::ChargeTarget#call",
+        "name": "call",
+        "namespace": "ReleaseAudit::ChargeTarget",
+        "scope": "instance",
+        "stable_key": "method@ReleaseAudit::ChargeTarget#call"
+      },
+      "display": {
+        "path": "ReleaseAudit::ChargeTarget#call",
+        "summary": "Runs the charge pipeline for a prepared request.",
+        "description": "Runs the charge pipeline for a prepared request.\n@param [ChargeRequest] request prepared charge payload\n@return [ChargeReceipt] settlement receipt",
+        "tags": [
+          {
+            "name": "param",
+            "text": "prepared charge payload",
+            "types": [
+              "ChargeRequest"
+            ],
+            "ref_name": "request"
+          },
+          {
+            "name": "return",
+            "text": "settlement receipt",
+            "types": [
+              "ChargeReceipt"
+            ],
+            "ref_name": null
+          }
+        ],
+        "definition_source": {
+          "kind": "def",
+          "role": "ruby_def",
+          "file": "target_definitions.rb",
+          "line": 15,
+          "end_line": 17,
+          "signature": "def call(request)",
+          "source_sha256": "e19daebe42469743fbd970b7d1906d423099c8c61ed6bcc06a0916fa7490474b"
+        },
+        "displayed_doc_source": {
+          "role": "definition_comment",
+          "file": "target_definitions.rb",
+          "start_line": 12,
+          "end_line": 14,
+          "sha256": "45b5158f2a0fcade7a23afd27aafcfc6c73d3637a86cd75d4c543cf5a9672abc",
+          "summary": "Runs the charge pipeline for a prepared request."
+        }
+      },
+      "evidence": {
+        "definition_sites": [
+          {
+            "kind": "def",
+            "role": "ruby_def",
+            "name": "call",
+            "file": "target_definitions.rb",
+            "line": 15,
+            "end_line": 17,
+            "signature": "def call(request)",
+            "source_text": "    def call(request)\n      request\n    end",
+            "source_sha256": "e19daebe42469743fbd970b7d1906d423099c8c61ed6bcc06a0916fa7490474b"
+          }
+        ],
+        "doc_contributions": [
+          {
+            "role": "definition_comment",
+            "file": "target_definitions.rb",
+            "start_line": 12,
+            "end_line": 14,
+            "sha256": "45b5158f2a0fcade7a23afd27aafcfc6c73d3637a86cd75d4c543cf5a9672abc",
+            "summary": "Runs the charge pipeline for a prepared request.",
+            "raw_comment": "    # Runs the charge pipeline for a prepared request.\n    # @param [ChargeRequest] request prepared charge payload\n    # @return [ChargeReceipt] settlement receipt",
+            "tags": [
+              {
+                "name": "param",
+                "text": "prepared charge payload",
+                "types": [
+                  "ChargeRequest"
+                ],
+                "ref_name": "request"
+              },
+              {
+                "name": "return",
+                "text": "settlement receipt",
+                "types": [
+                  "ChargeReceipt"
+                ],
+                "ref_name": null
+              }
+            ],
+            "ref_lines": [
+              {
+                "kind": "type_reference",
+                "raw": "ChargeRequest",
+                "line": 13
+              },
+              {
+                "kind": "type_reference",
+                "raw": "ChargeReceipt",
+                "line": 14
+              }
+            ]
+          }
+        ],
+        "yard_native_view": {
+          "native_class": "YARD::CodeObjects::MethodObject",
+          "primary_file": "target_definitions.rb",
+          "primary_line": 15,
+          "files": [
+            [
+              "target_definitions.rb",
+              15
+            ]
+          ],
+          "signature": "def call(request)",
+          "source_is_string": true,
+          "source_sha256": "fb7e87371094f373c13ee052d5933f3ec735d4ec82b209ba02018eff72d73c7d",
+          "explicit": true,
+          "doc_summary": "Runs the charge pipeline for a prepared request.",
+          "doc_raw": "Runs the charge pipeline for a prepared request.\n@param [ChargeRequest] request\n  prepared charge payload\n@return [ChargeReceipt] settlement receipt",
+          "doc_raw_sha256": "a2bc0f871fb1ba1e6b22eb6c6de2570c5bffcc2e75936516f04363e05ea5102e",
+          "tags": [
+            {
+              "name": "param",
+              "text": "prepared charge payload",
+              "types": [
+                "ChargeRequest"
+              ],
+              "ref_name": "request"
+            },
+            {
+              "name": "return",
+              "text": "settlement receipt",
+              "types": [
+                "ChargeReceipt"
+              ],
+              "ref_name": null
+            }
+          ]
+        },
+        "selection_rule": "prefer-explicit-ruby-def-and-its-attached-comment"
+      },
+      "references": [
+        {
+          "ref_id": "d1dc5f4ffc47b419",
+          "from_object": "ReleaseAudit::ChargeTarget#call",
+          "from_id": "ypi:method:ReleaseAudit::ChargeTarget#call",
+          "kind": "type_reference",
+          "raw": "ChargeRequest",
+          "source": {
+            "file": "target_definitions.rb",
+            "line": 13,
+            "segment": "definition_comment"
+          },
+          "target": {
+            "status": "resolved",
+            "requested": "ChargeRequest",
+            "resolved_path": "ReleaseAudit::ChargeRequest",
+            "target_kind": "class",
+            "via": "yard-registry-and-proxy",
+            "proxy_path": "ReleaseAudit::ChargeRequest",
+            "proxy_resolved": true,
+            "declared_at": {
+              "file": "target_definitions.rb",
+              "line": 21,
+              "kind": "class",
+              "signature": "class ChargeRequest; end",
+              "files": [
+                [
+                  "target_definitions.rb",
+                  21
+                ]
+              ]
+            }
+          }
+        },
+        {
+          "ref_id": "f3de5d1f2fbef8a7",
+          "from_object": "ReleaseAudit::ChargeTarget#call",
+          "from_id": "ypi:method:ReleaseAudit::ChargeTarget#call",
+          "kind": "type_reference",
+          "raw": "ChargeReceipt",
+          "source": {
+            "file": "target_definitions.rb",
+            "line": 14,
+            "segment": "definition_comment"
+          },
+          "target": {
+            "status": "resolved",
+            "requested": "ChargeReceipt",
+            "resolved_path": "ReleaseAudit::ChargeReceipt",
+            "target_kind": "class",
+            "via": "yard-registry-and-proxy",
+            "proxy_path": "ReleaseAudit::ChargeReceipt",
+            "proxy_resolved": true,
+            "declared_at": {
+              "file": "target_definitions.rb",
+              "line": 24,
+              "kind": "class",
+              "signature": "class ChargeReceipt; end",
+              "files": [
+                [
+                  "target_definitions.rb",
+                  24
+                ]
+              ]
+            }
+          }
+        }
+      ],
+      "fingerprint": "056b34e695a88ccd8641d10fa95356f6f5f7a1e0c40f61373681b9431deb6c0a"
+    },
+    {
+      "identity": {
+        "id": "ypi:class:ReleaseAudit::InvoiceClient",
+        "kind": "class",
+        "path": "ReleaseAudit::InvoiceClient",
+        "name": "InvoiceClient",
+        "namespace": "ReleaseAudit",
+        "scope": null,
+        "stable_key": "class@ReleaseAudit::InvoiceClient"
+      },
+      "display": {
+        "path": "ReleaseAudit::InvoiceClient",
+        "summary": "Invoice client surface reserved by the extension before the core definition file is loaded.",
+        "description": "Invoice client surface reserved by the extension before the core\ndefinition file is loaded.",
+        "tags": [
+
+        ],
+        "definition_source": {
+          "kind": "class",
+          "role": "namespace_def",
+          "file": "extension_registration.rb",
+          "line": 13,
+          "end_line": 13,
+          "signature": "class InvoiceClient",
+          "source_sha256": null
+        },
+        "displayed_doc_source": {
+          "role": "namespace_comment",
+          "file": "extension_registration.rb",
+          "start_line": 11,
+          "end_line": 12,
+          "sha256": "921787f6d7381f6683735363d1e40dbbb5cb306c638f3b3b856294b86151e511",
+          "summary": "Invoice client surface reserved by the extension before the core definition file is loaded."
+        }
+      },
+      "evidence": {
+        "definition_sites": [
+          {
+            "kind": "class",
+            "role": "namespace_def",
+            "name": "InvoiceClient",
+            "file": "extension_registration.rb",
+            "line": 13,
+            "end_line": 13,
+            "signature": "class InvoiceClient",
+            "source_text": null,
+            "source_sha256": null
+          },
+          {
+            "kind": "class",
+            "role": "namespace_def",
+            "name": "InvoiceClient",
+            "file": "target_definitions.rb",
+            "line": 28,
+            "end_line": 28,
+            "signature": "class InvoiceClient",
+            "source_text": null,
+            "source_sha256": null
+          }
+        ],
+        "doc_contributions": [
+          {
+            "role": "namespace_comment",
+            "file": "extension_registration.rb",
+            "start_line": 11,
+            "end_line": 12,
+            "sha256": "921787f6d7381f6683735363d1e40dbbb5cb306c638f3b3b856294b86151e511",
+            "summary": "Invoice client surface reserved by the extension before the core definition file is loaded.",
+            "raw_comment": "  # Invoice client surface reserved by the extension before the core\n  # definition file is loaded.",
+            "tags": [
+
+            ],
+            "ref_lines": [
+
+            ]
+          },
+          {
+            "role": "namespace_comment",
+            "file": "target_definitions.rb",
+            "start_line": 26,
+            "end_line": 27,
+            "sha256": "803b42904981937ec37ecefd84e7da403f76a0f9d82e3a206dfc234efa196903",
+            "summary": "Core invoice client, reopening the class first registered in extension_registration.rb.",
+            "raw_comment": "  # Core invoice client, reopening the class first registered in\n  # extension_registration.rb.",
+            "tags": [
+
+            ],
+            "ref_lines": [
+
+            ]
+          }
+        ],
+        "yard_native_view": {
+          "native_class": "YARD::CodeObjects::ClassObject",
+          "primary_file": "extension_registration.rb",
+          "primary_line": 13,
+          "files": [
+            [
+              "extension_registration.rb",
+              13
+            ],
+            [
+              "target_definitions.rb",
+              28
+            ]
+          ],
+          "signature": null,
+          "source_is_string": false,
+          "source_sha256": null,
+          "explicit": null,
+          "doc_summary": "Core invoice client, reopening the class first registered in extension_registration.rb.",
+          "doc_raw": "Core invoice client, reopening the class first registered in\nextension_registration.rb.",
+          "doc_raw_sha256": "2f3cc96251571a9c0e532467366846c2307244460fd017ca96fe33c4fc5c0430",
+          "tags": [
+
+          ]
+        },
+        "selection_rule": "first-available-comment-source"
+      },
+      "references": [
+
+      ],
+      "fingerprint": "63245a933486c19417eac27275df81343fd410117db982953151d7cb31a6c37b"
+    },
+    {
+      "identity": {
+        "id": "ypi:method:ReleaseAudit::InvoiceClient#charge",
+        "kind": "method",
+        "path": "ReleaseAudit::InvoiceClient#charge",
+        "name": "charge",
+        "namespace": "ReleaseAudit::InvoiceClient",
+        "scope": "instance",
+        "stable_key": "method@ReleaseAudit::InvoiceClient#charge"
+      },
+      "display": {
+        "path": "ReleaseAudit::InvoiceClient#charge",
+        "summary": "Charges an invoice through the target pipeline.",
+        "description": "Charges an invoice through the target pipeline.\n\nCanonical definition that completes the slot registered by the\nextension file's @!method registration directive. This comment is the\nfinal displayed description; the tags below are the completed set.\n\n@param [ChargeRequest] request the charge payload\n@return [ChargeReceipt] receipt carrying the settlement id\n@see ChargeTarget#call",
+        "tags": [
+          {
+            "name": "param",
+            "text": "the charge payload",
+            "types": [
+              "ChargeRequest"
+            ],
+            "ref_name": "request"
+          },
+          {
+            "name": "return",
+            "text": "receipt carrying the settlement id",
+            "types": [
+              "ChargeReceipt"
+            ],
+            "ref_name": null
+          },
+          {
+            "name": "see",
+            "text": null,
+            "types": null,
+            "ref_name": "ChargeTarget#call"
+          }
+        ],
+        "definition_source": {
+          "kind": "def",
+          "role": "ruby_def",
+          "file": "target_definitions.rb",
+          "line": 38,
+          "end_line": 40,
+          "signature": "def charge(request)",
+          "source_sha256": "a1803ae9cf0361f14e48943a99453161ccf539dd00513f19781f4a4ad4052529"
+        },
+        "displayed_doc_source": {
+          "role": "definition_comment",
+          "file": "target_definitions.rb",
+          "start_line": 29,
+          "end_line": 37,
+          "sha256": "a19e3d6c110172d32191b4d96e65b6259ee947f0bef5438a6cffc66e9dee2fc9",
+          "summary": "Charges an invoice through the target pipeline."
+        }
+      },
+      "evidence": {
+        "definition_sites": [
+          {
+            "kind": "directive",
+            "role": "directive_registration",
+            "name": "charge",
+            "file": "extension_registration.rb",
+            "line": 20,
+            "end_line": 26,
+            "signature": "def charge(request)",
+            "source_text": "    # Extension registration block for the charge operation.\n    #\n    # This slot is registered here first. The canonical +def+ and the final\n    # tag set are supplied later in target_definitions.rb; the references\n    # below point at targets that do not exist until file 2 is parsed.\n    #\n    # @!method charge(request)\n    #   Preliminary registration description carried by the extension file.\n    #   The lazy link {ReleaseAudit::ChargeTarget#call} and the @see tag\n    #   both name the target declared in the second file.\n    #   @see ReleaseAudit::ChargeTarget#call\n    #   @param [ReleaseAudit::ChargeRequest] request preliminary payload type\n    #   @return [ReleaseAudit::ChargeReceipt] preliminary receipt type",
+            "source_sha256": "fbbf10aaa505a3724ec1675073a02735507840e88efb7d48fd0cceee9877d5ea"
+          },
+          {
+            "kind": "def",
+            "role": "ruby_def",
+            "name": "charge",
+            "file": "target_definitions.rb",
+            "line": 38,
+            "end_line": 40,
+            "signature": "def charge(request)",
+            "source_text": "    def charge(request)\n      ChargeTarget.new.call(request)\n    end",
+            "source_sha256": "a1803ae9cf0361f14e48943a99453161ccf539dd00513f19781f4a4ad4052529"
+          }
+        ],
+        "doc_contributions": [
+          {
+            "role": "registration_lead",
+            "file": "extension_registration.rb",
+            "start_line": 14,
+            "end_line": 19,
+            "sha256": "50213252585dcfe7cd38f29c095bca79ea087c135ab6b69ae58fe28ae136b701",
+            "summary": "Extension registration block for the charge operation.",
+            "raw_comment": "    # Extension registration block for the charge operation.\n    #\n    # This slot is registered here first. The canonical +def+ and the final\n    # tag set are supplied later in target_definitions.rb; the references\n    # below point at targets that do not exist until file 2 is parsed.\n    #\n",
+            "tags": [
+
+            ],
+            "ref_lines": [
+
+            ]
+          },
+          {
+            "role": "directive_doc_body",
+            "file": "extension_registration.rb",
+            "start_line": 21,
+            "end_line": 26,
+            "sha256": "4ff919d8b0a636787cad0d9b946921849e213c307c37b32ddc8572cea576b89c",
+            "summary": "Preliminary registration description carried by the extension file. The lazy link {ReleaseAudit::ChargeTarget#call} and the @see tag both name the target declared in the second file.",
+            "raw_comment": "    #   Preliminary registration description carried by the extension file.\n    #   The lazy link {ReleaseAudit::ChargeTarget#call} and the @see tag\n    #   both name the target declared in the second file.\n    #   @see ReleaseAudit::ChargeTarget#call\n    #   @param [ReleaseAudit::ChargeRequest] request preliminary payload type\n    #   @return [ReleaseAudit::ChargeReceipt] preliminary receipt type",
+            "tags": [
+
+            ],
+            "ref_lines": [
+              {
+                "kind": "inline_link",
+                "raw": "ReleaseAudit::ChargeTarget#call",
+                "line": 22
+              },
+              {
+                "kind": "see_tag",
+                "raw": "ReleaseAudit::ChargeTarget#call",
+                "line": 24
+              },
+              {
+                "kind": "type_reference",
+                "raw": "ReleaseAudit::ChargeRequest",
+                "line": 25
+              },
+              {
+                "kind": "type_reference",
+                "raw": "ReleaseAudit::ChargeReceipt",
+                "line": 26
+              }
+            ]
+          },
+          {
+            "role": "definition_comment",
+            "file": "target_definitions.rb",
+            "start_line": 29,
+            "end_line": 37,
+            "sha256": "a19e3d6c110172d32191b4d96e65b6259ee947f0bef5438a6cffc66e9dee2fc9",
+            "summary": "Charges an invoice through the target pipeline.",
+            "raw_comment": "    # Charges an invoice through the target pipeline.\n    #\n    # Canonical definition that completes the slot registered by the\n    # extension file's @!method registration directive. This comment is the\n    # final displayed description; the tags below are the completed set.\n    #\n    # @param [ChargeRequest] request the charge payload\n    # @return [ChargeReceipt] receipt carrying the settlement id\n    # @see ChargeTarget#call",
+            "tags": [
+              {
+                "name": "param",
+                "text": "the charge payload",
+                "types": [
+                  "ChargeRequest"
+                ],
+                "ref_name": "request"
+              },
+              {
+                "name": "return",
+                "text": "receipt carrying the settlement id",
+                "types": [
+                  "ChargeReceipt"
+                ],
+                "ref_name": null
+              },
+              {
+                "name": "see",
+                "text": null,
+                "types": null,
+                "ref_name": "ChargeTarget#call"
+              }
+            ],
+            "ref_lines": [
+              {
+                "kind": "type_reference",
+                "raw": "ChargeRequest",
+                "line": 35
+              },
+              {
+                "kind": "type_reference",
+                "raw": "ChargeReceipt",
+                "line": 36
+              },
+              {
+                "kind": "see_tag",
+                "raw": "ChargeTarget#call",
+                "line": 37
+              }
+            ]
+          }
+        ],
+        "yard_native_view": {
+          "native_class": "YARD::CodeObjects::MethodObject",
+          "primary_file": "extension_registration.rb",
+          "primary_line": 14,
+          "files": [
+            [
+              "extension_registration.rb",
+              14
+            ],
+            [
+              "target_definitions.rb",
+              38
+            ]
+          ],
+          "signature": "def charge(request)",
+          "source_is_string": true,
+          "source_sha256": null,
+          "explicit": true,
+          "doc_summary": "Charges an invoice through the target pipeline.",
+          "doc_raw": "Charges an invoice through the target pipeline.\n\nCanonical definition that completes the slot registered by the\nextension file's @!method registration directive. This comment is the\nfinal displayed description; the tags below are the completed set.\n@param [ChargeRequest] request\n  the charge payload\n@return [ChargeReceipt] receipt carrying the settlement id\n@see ChargeTarget#call",
+          "doc_raw_sha256": "fbdc0b5d4f2d1538bd15c83fe9a32ec46b14f7cfb8bdbf70b869bbb63e77569c",
+          "tags": [
+            {
+              "name": "param",
+              "text": "the charge payload",
+              "types": [
+                "ChargeRequest"
+              ],
+              "ref_name": "request"
+            },
+            {
+              "name": "return",
+              "text": "receipt carrying the settlement id",
+              "types": [
+                "ChargeReceipt"
+              ],
+              "ref_name": null
+            },
+            {
+              "name": "see",
+              "text": null,
+              "types": null,
+              "ref_name": "ChargeTarget#call"
+            }
+          ]
+        },
+        "selection_rule": "prefer-explicit-ruby-def-and-its-attached-comment"
+      },
+      "references": [
+        {
+          "ref_id": "12344b98b0037335",
+          "from_object": "ReleaseAudit::InvoiceClient#charge",
+          "from_id": "ypi:method:ReleaseAudit::InvoiceClient#charge",
+          "kind": "inline_link",
+          "raw": "ReleaseAudit::ChargeTarget#call",
+          "source": {
+            "file": "extension_registration.rb",
+            "line": 22,
+            "segment": "directive_doc_body"
+          },
+          "target": {
+            "status": "resolved",
+            "requested": "ReleaseAudit::ChargeTarget#call",
+            "resolved_path": "ReleaseAudit::ChargeTarget#call",
+            "target_kind": "method",
+            "via": "yard-registry-and-proxy",
+            "proxy_path": "ReleaseAudit::ChargeTarget#call",
+            "proxy_resolved": true,
+            "declared_at": {
+              "file": "target_definitions.rb",
+              "line": 15,
+              "kind": "def",
+              "signature": "def call(request)",
+              "files": [
+                [
+                  "target_definitions.rb",
+                  15
+                ]
+              ]
+            }
+          }
+        },
+        {
+          "ref_id": "e47d28ea7286468d",
+          "from_object": "ReleaseAudit::InvoiceClient#charge",
+          "from_id": "ypi:method:ReleaseAudit::InvoiceClient#charge",
+          "kind": "see_tag",
+          "raw": "ReleaseAudit::ChargeTarget#call",
+          "source": {
+            "file": "extension_registration.rb",
+            "line": 24,
+            "segment": "directive_doc_body"
+          },
+          "target": {
+            "status": "resolved",
+            "requested": "ReleaseAudit::ChargeTarget#call",
+            "resolved_path": "ReleaseAudit::ChargeTarget#call",
+            "target_kind": "method",
+            "via": "yard-registry-and-proxy",
+            "proxy_path": "ReleaseAudit::ChargeTarget#call",
+            "proxy_resolved": true,
+            "declared_at": {
+              "file": "target_definitions.rb",
+              "line": 15,
+              "kind": "def",
+              "signature": "def call(request)",
+              "files": [
+                [
+                  "target_definitions.rb",
+                  15
+                ]
+              ]
+            }
+          }
+        },
+        {
+          "ref_id": "c32fc66fe990f002",
+          "from_object": "ReleaseAudit::InvoiceClient#charge",
+          "from_id": "ypi:method:ReleaseAudit::InvoiceClient#charge",
+          "kind": "type_reference",
+          "raw": "ReleaseAudit::ChargeRequest",
+          "source": {
+            "file": "extension_registration.rb",
+            "line": 25,
+            "segment": "directive_doc_body"
+          },
+          "target": {
+            "status": "resolved",
+            "requested": "ReleaseAudit::ChargeRequest",
+            "resolved_path": "ReleaseAudit::ChargeRequest",
+            "target_kind": "class",
+            "via": "yard-registry-and-proxy",
+            "proxy_path": "ReleaseAudit::ChargeRequest",
+            "proxy_resolved": true,
+            "declared_at": {
+              "file": "target_definitions.rb",
+              "line": 21,
+              "kind": "class",
+              "signature": "class ChargeRequest; end",
+              "files": [
+                [
+                  "target_definitions.rb",
+                  21
+                ]
+              ]
+            }
+          }
+        },
+        {
+          "ref_id": "e738e99c6762937e",
+          "from_object": "ReleaseAudit::InvoiceClient#charge",
+          "from_id": "ypi:method:ReleaseAudit::InvoiceClient#charge",
+          "kind": "type_reference",
+          "raw": "ReleaseAudit::ChargeReceipt",
+          "source": {
+            "file": "extension_registration.rb",
+            "line": 26,
+            "segment": "directive_doc_body"
+          },
+          "target": {
+            "status": "resolved",
+            "requested": "ReleaseAudit::ChargeReceipt",
+            "resolved_path": "ReleaseAudit::ChargeReceipt",
+            "target_kind": "class",
+            "via": "yard-registry-and-proxy",
+            "proxy_path": "ReleaseAudit::ChargeReceipt",
+            "proxy_resolved": true,
+            "declared_at": {
+              "file": "target_definitions.rb",
+              "line": 24,
+              "kind": "class",
+              "signature": "class ChargeReceipt; end",
+              "files": [
+                [
+                  "target_definitions.rb",
+                  24
+                ]
+              ]
+            }
+          }
+        },
+        {
+          "ref_id": "21a013f19e48fae2",
+          "from_object": "ReleaseAudit::InvoiceClient#charge",
+          "from_id": "ypi:method:ReleaseAudit::InvoiceClient#charge",
+          "kind": "type_reference",
+          "raw": "ChargeRequest",
+          "source": {
+            "file": "target_definitions.rb",
+            "line": 35,
+            "segment": "definition_comment"
+          },
+          "target": {
+            "status": "resolved",
+            "requested": "ChargeRequest",
+            "resolved_path": "ReleaseAudit::ChargeRequest",
+            "target_kind": "class",
+            "via": "yard-registry-and-proxy",
+            "proxy_path": "ReleaseAudit::ChargeRequest",
+            "proxy_resolved": true,
+            "declared_at": {
+              "file": "target_definitions.rb",
+              "line": 21,
+              "kind": "class",
+              "signature": "class ChargeRequest; end",
+              "files": [
+                [
+                  "target_definitions.rb",
+                  21
+                ]
+              ]
+            }
+          }
+        },
+        {
+          "ref_id": "a4b5583679a6db39",
+          "from_object": "ReleaseAudit::InvoiceClient#charge",
+          "from_id": "ypi:method:ReleaseAudit::InvoiceClient#charge",
+          "kind": "type_reference",
+          "raw": "ChargeReceipt",
+          "source": {
+            "file": "target_definitions.rb",
+            "line": 36,
+            "segment": "definition_comment"
+          },
+          "target": {
+            "status": "resolved",
+            "requested": "ChargeReceipt",
+            "resolved_path": "ReleaseAudit::ChargeReceipt",
+            "target_kind": "class",
+            "via": "yard-registry-and-proxy",
+            "proxy_path": "ReleaseAudit::ChargeReceipt",
+            "proxy_resolved": true,
+            "declared_at": {
+              "file": "target_definitions.rb",
+              "line": 24,
+              "kind": "class",
+              "signature": "class ChargeReceipt; end",
+              "files": [
+                [
+                  "target_definitions.rb",
+                  24
+                ]
+              ]
+            }
+          }
+        },
+        {
+          "ref_id": "f52fe257a364e6f2",
+          "from_object": "ReleaseAudit::InvoiceClient#charge",
+          "from_id": "ypi:method:ReleaseAudit::InvoiceClient#charge",
+          "kind": "see_tag",
+          "raw": "ChargeTarget#call",
+          "source": {
+            "file": "target_definitions.rb",
+            "line": 37,
+            "segment": "definition_comment"
+          },
+          "target": {
+            "status": "resolved",
+            "requested": "ChargeTarget#call",
+            "resolved_path": "ReleaseAudit::ChargeTarget#call",
+            "target_kind": "method",
+            "via": "yard-registry-and-proxy",
+            "proxy_path": "ReleaseAudit::ChargeTarget#call",
+            "proxy_resolved": true,
+            "declared_at": {
+              "file": "target_definitions.rb",
+              "line": 15,
+              "kind": "def",
+              "signature": "def call(request)",
+              "files": [
+                [
+                  "target_definitions.rb",
+                  15
+                ]
+              ]
+            }
+          }
+        }
+      ],
+      "fingerprint": "eedc6194a36091b6195016d2165659ccb3098df7285ad8cc3e49e32f4212db05"
+    }
+  ],
+  "references": [
+    {
+      "ref_id": "ee34106a4b64567d",
+      "from_object": "ReleaseAudit",
+      "from_id": "ypi:module:ReleaseAudit",
+      "kind": "inline_link",
+      "raw": "ReleaseAudit::InvoiceClient#charge",
+      "source": {
+        "file": "extension_registration.rb",
+        "line": 5,
+        "segment": "namespace_comment"
+      },
+      "target": {
+        "status": "resolved",
+        "requested": "ReleaseAudit::InvoiceClient#charge",
+        "resolved_path": "ReleaseAudit::InvoiceClient#charge",
+        "target_kind": "method",
+        "via": "yard-registry-and-proxy",
+        "proxy_path": "ReleaseAudit::InvoiceClient#charge",
+        "proxy_resolved": true,
+        "declared_at": {
+          "file": "target_definitions.rb",
+          "line": 38,
+          "kind": "def",
+          "signature": "def charge(request)",
+          "files": [
+            [
+              "extension_registration.rb",
+              14
+            ],
+            [
+              "target_definitions.rb",
+              38
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "ref_id": "10f87ff061bf7506",
+      "from_object": "ReleaseAudit",
+      "from_id": "ypi:module:ReleaseAudit",
+      "kind": "inline_link",
+      "raw": "ReleaseAudit::ChargeTarget#call",
+      "source": {
+        "file": "extension_registration.rb",
+        "line": 8,
+        "segment": "namespace_comment"
+      },
+      "target": {
+        "status": "resolved",
+        "requested": "ReleaseAudit::ChargeTarget#call",
+        "resolved_path": "ReleaseAudit::ChargeTarget#call",
+        "target_kind": "method",
+        "via": "yard-registry-and-proxy",
+        "proxy_path": "ReleaseAudit::ChargeTarget#call",
+        "proxy_resolved": true,
+        "declared_at": {
+          "file": "target_definitions.rb",
+          "line": 15,
+          "kind": "def",
+          "signature": "def call(request)",
+          "files": [
+            [
+              "target_definitions.rb",
+              15
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "ref_id": "6490507e117965a2",
+      "from_object": "ReleaseAudit",
+      "from_id": "ypi:module:ReleaseAudit",
+      "kind": "inline_link",
+      "raw": "ReleaseAudit::ChargeTarget#call",
+      "source": {
+        "file": "target_definitions.rb",
+        "line": 5,
+        "segment": "namespace_comment"
+      },
+      "target": {
+        "status": "resolved",
+        "requested": "ReleaseAudit::ChargeTarget#call",
+        "resolved_path": "ReleaseAudit::ChargeTarget#call",
+        "target_kind": "method",
+        "via": "yard-registry-and-proxy",
+        "proxy_path": "ReleaseAudit::ChargeTarget#call",
+        "proxy_resolved": true,
+        "declared_at": {
+          "file": "target_definitions.rb",
+          "line": 15,
+          "kind": "def",
+          "signature": "def call(request)",
+          "files": [
+            [
+              "target_definitions.rb",
+              15
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "ref_id": "07e51b86211f63f2",
+      "from_object": "ReleaseAudit",
+      "from_id": "ypi:module:ReleaseAudit",
+      "kind": "inline_link",
+      "raw": "ReleaseAudit::InvoiceClient#charge",
+      "source": {
+        "file": "target_definitions.rb",
+        "line": 8,
+        "segment": "namespace_comment"
+      },
+      "target": {
+        "status": "resolved",
+        "requested": "ReleaseAudit::InvoiceClient#charge",
+        "resolved_path": "ReleaseAudit::InvoiceClient#charge",
+        "target_kind": "method",
+        "via": "yard-registry-and-proxy",
+        "proxy_path": "ReleaseAudit::InvoiceClient#charge",
+        "proxy_resolved": true,
+        "declared_at": {
+          "file": "target_definitions.rb",
+          "line": 38,
+          "kind": "def",
+          "signature": "def charge(request)",
+          "files": [
+            [
+              "extension_registration.rb",
+              14
+            ],
+            [
+              "target_definitions.rb",
+              38
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "ref_id": "d1dc5f4ffc47b419",
+      "from_object": "ReleaseAudit::ChargeTarget#call",
+      "from_id": "ypi:method:ReleaseAudit::ChargeTarget#call",
+      "kind": "type_reference",
+      "raw": "ChargeRequest",
+      "source": {
+        "file": "target_definitions.rb",
+        "line": 13,
+        "segment": "definition_comment"
+      },
+      "target": {
+        "status": "resolved",
+        "requested": "ChargeRequest",
+        "resolved_path": "ReleaseAudit::ChargeRequest",
+        "target_kind": "class",
+        "via": "yard-registry-and-proxy",
+        "proxy_path": "ReleaseAudit::ChargeRequest",
+        "proxy_resolved": true,
+        "declared_at": {
+          "file": "target_definitions.rb",
+          "line": 21,
+          "kind": "class",
+          "signature": "class ChargeRequest; end",
+          "files": [
+            [
+              "target_definitions.rb",
+              21
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "ref_id": "f3de5d1f2fbef8a7",
+      "from_object": "ReleaseAudit::ChargeTarget#call",
+      "from_id": "ypi:method:ReleaseAudit::ChargeTarget#call",
+      "kind": "type_reference",
+      "raw": "ChargeReceipt",
+      "source": {
+        "file": "target_definitions.rb",
+        "line": 14,
+        "segment": "definition_comment"
+      },
+      "target": {
+        "status": "resolved",
+        "requested": "ChargeReceipt",
+        "resolved_path": "ReleaseAudit::ChargeReceipt",
+        "target_kind": "class",
+        "via": "yard-registry-and-proxy",
+        "proxy_path": "ReleaseAudit::ChargeReceipt",
+        "proxy_resolved": true,
+        "declared_at": {
+          "file": "target_definitions.rb",
+          "line": 24,
+          "kind": "class",
+          "signature": "class ChargeReceipt; end",
+          "files": [
+            [
+              "target_definitions.rb",
+              24
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "ref_id": "12344b98b0037335",
+      "from_object": "ReleaseAudit::InvoiceClient#charge",
+      "from_id": "ypi:method:ReleaseAudit::InvoiceClient#charge",
+      "kind": "inline_link",
+      "raw": "ReleaseAudit::ChargeTarget#call",
+      "source": {
+        "file": "extension_registration.rb",
+        "line": 22,
+        "segment": "directive_doc_body"
+      },
+      "target": {
+        "status": "resolved",
+        "requested": "ReleaseAudit::ChargeTarget#call",
+        "resolved_path": "ReleaseAudit::ChargeTarget#call",
+        "target_kind": "method",
+        "via": "yard-registry-and-proxy",
+        "proxy_path": "ReleaseAudit::ChargeTarget#call",
+        "proxy_resolved": true,
+        "declared_at": {
+          "file": "target_definitions.rb",
+          "line": 15,
+          "kind": "def",
+          "signature": "def call(request)",
+          "files": [
+            [
+              "target_definitions.rb",
+              15
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "ref_id": "e47d28ea7286468d",
+      "from_object": "ReleaseAudit::InvoiceClient#charge",
+      "from_id": "ypi:method:ReleaseAudit::InvoiceClient#charge",
+      "kind": "see_tag",
+      "raw": "ReleaseAudit::ChargeTarget#call",
+      "source": {
+        "file": "extension_registration.rb",
+        "line": 24,
+        "segment": "directive_doc_body"
+      },
+      "target": {
+        "status": "resolved",
+        "requested": "ReleaseAudit::ChargeTarget#call",
+        "resolved_path": "ReleaseAudit::ChargeTarget#call",
+        "target_kind": "method",
+        "via": "yard-registry-and-proxy",
+        "proxy_path": "ReleaseAudit::ChargeTarget#call",
+        "proxy_resolved": true,
+        "declared_at": {
+          "file": "target_definitions.rb",
+          "line": 15,
+          "kind": "def",
+          "signature": "def call(request)",
+          "files": [
+            [
+              "target_definitions.rb",
+              15
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "ref_id": "c32fc66fe990f002",
+      "from_object": "ReleaseAudit::InvoiceClient#charge",
+      "from_id": "ypi:method:ReleaseAudit::InvoiceClient#charge",
+      "kind": "type_reference",
+      "raw": "ReleaseAudit::ChargeRequest",
+      "source": {
+        "file": "extension_registration.rb",
+        "line": 25,
+        "segment": "directive_doc_body"
+      },
+      "target": {
+        "status": "resolved",
+        "requested": "ReleaseAudit::ChargeRequest",
+        "resolved_path": "ReleaseAudit::ChargeRequest",
+        "target_kind": "class",
+        "via": "yard-registry-and-proxy",
+        "proxy_path": "ReleaseAudit::ChargeRequest",
+        "proxy_resolved": true,
+        "declared_at": {
+          "file": "target_definitions.rb",
+          "line": 21,
+          "kind": "class",
+          "signature": "class ChargeRequest; end",
+          "files": [
+            [
+              "target_definitions.rb",
+              21
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "ref_id": "e738e99c6762937e",
+      "from_object": "ReleaseAudit::InvoiceClient#charge",
+      "from_id": "ypi:method:ReleaseAudit::InvoiceClient#charge",
+      "kind": "type_reference",
+      "raw": "ReleaseAudit::ChargeReceipt",
+      "source": {
+        "file": "extension_registration.rb",
+        "line": 26,
+        "segment": "directive_doc_body"
+      },
+      "target": {
+        "status": "resolved",
+        "requested": "ReleaseAudit::ChargeReceipt",
+        "resolved_path": "ReleaseAudit::ChargeReceipt",
+        "target_kind": "class",
+        "via": "yard-registry-and-proxy",
+        "proxy_path": "ReleaseAudit::ChargeReceipt",
+        "proxy_resolved": true,
+        "declared_at": {
+          "file": "target_definitions.rb",
+          "line": 24,
+          "kind": "class",
+          "signature": "class ChargeReceipt; end",
+          "files": [
+            [
+              "target_definitions.rb",
+              24
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "ref_id": "21a013f19e48fae2",
+      "from_object": "ReleaseAudit::InvoiceClient#charge",
+      "from_id": "ypi:method:ReleaseAudit::InvoiceClient#charge",
+      "kind": "type_reference",
+      "raw": "ChargeRequest",
+      "source": {
+        "file": "target_definitions.rb",
+        "line": 35,
+        "segment": "definition_comment"
+      },
+      "target": {
+        "status": "resolved",
+        "requested": "ChargeRequest",
+        "resolved_path": "ReleaseAudit::ChargeRequest",
+        "target_kind": "class",
+        "via": "yard-registry-and-proxy",
+        "proxy_path": "ReleaseAudit::ChargeRequest",
+        "proxy_resolved": true,
+        "declared_at": {
+          "file": "target_definitions.rb",
+          "line": 21,
+          "kind": "class",
+          "signature": "class ChargeRequest; end",
+          "files": [
+            [
+              "target_definitions.rb",
+              21
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "ref_id": "a4b5583679a6db39",
+      "from_object": "ReleaseAudit::InvoiceClient#charge",
+      "from_id": "ypi:method:ReleaseAudit::InvoiceClient#charge",
+      "kind": "type_reference",
+      "raw": "ChargeReceipt",
+      "source": {
+        "file": "target_definitions.rb",
+        "line": 36,
+        "segment": "definition_comment"
+      },
+      "target": {
+        "status": "resolved",
+        "requested": "ChargeReceipt",
+        "resolved_path": "ReleaseAudit::ChargeReceipt",
+        "target_kind": "class",
+        "via": "yard-registry-and-proxy",
+        "proxy_path": "ReleaseAudit::ChargeReceipt",
+        "proxy_resolved": true,
+        "declared_at": {
+          "file": "target_definitions.rb",
+          "line": 24,
+          "kind": "class",
+          "signature": "class ChargeReceipt; end",
+          "files": [
+            [
+              "target_definitions.rb",
+              24
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "ref_id": "f52fe257a364e6f2",
+      "from_object": "ReleaseAudit::InvoiceClient#charge",
+      "from_id": "ypi:method:ReleaseAudit::InvoiceClient#charge",
+      "kind": "see_tag",
+      "raw": "ChargeTarget#call",
+      "source": {
+        "file": "target_definitions.rb",
+        "line": 37,
+        "segment": "definition_comment"
+      },
+      "target": {
+        "status": "resolved",
+        "requested": "ChargeTarget#call",
+        "resolved_path": "ReleaseAudit::ChargeTarget#call",
+        "target_kind": "method",
+        "via": "yard-registry-and-proxy",
+        "proxy_path": "ReleaseAudit::ChargeTarget#call",
+        "proxy_resolved": true,
+        "declared_at": {
+          "file": "target_definitions.rb",
+          "line": 15,
+          "kind": "def",
+          "signature": "def call(request)",
+          "files": [
+            [
+              "target_definitions.rb",
+              15
+            ]
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,934 @@
+{
+  "question_id": "FB-20261205-WORK-57211",
+  "generated_at": "2026-12-04T18:08:27Z",
+  "ruby": "3.3.12",
+  "ruby_executable": "/opt/homebrew/Cellar/ruby@3.3/3.3.12/bin/ruby",
+  "yard_version": "0.9.46",
+  "total_checks": 51,
+  "passed": 51,
+  "failed": 0,
+  "all_cli_calls_succeeded": true,
+  "checks": [
+    {
+      "name": "00 build exits 0",
+      "pass": true,
+      "detail": {
+        "stderr": null
+      }
+    },
+    {
+      "name": "00 charge object registered from extension file",
+      "pass": true,
+      "detail": {
+        "paths": [
+          "ReleaseAudit",
+          "ReleaseAudit::InvoiceClient",
+          "ReleaseAudit::InvoiceClient#charge",
+          "root"
+        ]
+      }
+    },
+    {
+      "name": "00 charge definition is the @!method registration site",
+      "pass": true,
+      "detail": {
+        "definition_source": {
+          "kind": "directive",
+          "role": "directive_registration",
+          "file": "extension_registration.rb",
+          "line": 20,
+          "end_line": 26,
+          "signature": "def charge(request)",
+          "source_sha256": "fbbf10aaa505a3724ec1675073a02735507840e88efb7d48fd0cceee9877d5ea"
+        }
+      }
+    },
+    {
+      "name": "00 charge has no explicit ruby_def site yet",
+      "pass": true,
+      "detail": {
+        "sites": [
+          [
+            "directive_registration",
+            "extension_registration.rb",
+            20
+          ]
+        ]
+      }
+    },
+    {
+      "name": "00 extension references are pending before file 2 exists",
+      "pass": true,
+      "detail": {
+        "pending_raws": [
+          "ReleaseAudit::ChargeTarget#call",
+          "ReleaseAudit::ChargeTarget#call",
+          "ReleaseAudit::ChargeRequest",
+          "ReleaseAudit::ChargeReceipt"
+        ]
+      }
+    },
+    {
+      "name": "00 every pending reference carries structured missing evidence",
+      "pass": true,
+      "detail": {
+        "pending_count": 5
+      }
+    },
+    {
+      "name": "00 pending references are queryable via CLI (JSON)",
+      "pass": true,
+      "detail": {
+        "query_size": 5
+      }
+    },
+    {
+      "name": "00 pending text query names the missing target and evidence",
+      "pass": true,
+      "detail": {
+        "stdout_tail": "rries the reference target is missing from this index input\n      缺失[release_verification_gap]: the reference stays queryable as pending and cannot be marked provenance-confirmed until the target file is added to the parse order and the Proxy resolves to a registered object\n\n5 reference(s) matched.\n"
+      }
+    },
+    {
+      "name": "00 native YARD .yardoc reopens the registered charge with directive summary",
+      "pass": true,
+      "detail": {
+        "reopened": {
+          "path": "ReleaseAudit::InvoiceClient#charge",
+          "summary": "Preliminary registration description carried by the extension file.",
+          "files": [
+            [
+              "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/00_registration_only/project/extension_registration.rb",
+              14
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "name": "01 order A build exits 0",
+      "pass": true,
+      "detail": {
+        "stderr": null
+      }
+    },
+    {
+      "name": "01 complete input indexes all seven objects",
+      "pass": true,
+      "detail": {
+        "paths": [
+          "ReleaseAudit",
+          "ReleaseAudit::ChargeReceipt",
+          "ReleaseAudit::ChargeRequest",
+          "ReleaseAudit::ChargeTarget",
+          "ReleaseAudit::ChargeTarget#call",
+          "ReleaseAudit::InvoiceClient",
+          "ReleaseAudit::InvoiceClient#charge"
+        ]
+      }
+    },
+    {
+      "name": "01 displayed definition is the real def in file 2",
+      "pass": true,
+      "detail": {
+        "definition_source": {
+          "kind": "def",
+          "role": "ruby_def",
+          "file": "target_definitions.rb",
+          "line": 38,
+          "end_line": 40,
+          "signature": "def charge(request)",
+          "source_sha256": "a1803ae9cf0361f14e48943a99453161ccf539dd00513f19781f4a4ad4052529"
+        }
+      }
+    },
+    {
+      "name": "01 displayed description comes from the file 2 def comment",
+      "pass": true,
+      "detail": {
+        "displayed_doc_source": {
+          "role": "definition_comment",
+          "file": "target_definitions.rb",
+          "start_line": 29,
+          "end_line": 37,
+          "sha256": "a19e3d6c110172d32191b4d96e65b6259ee947f0bef5438a6cffc66e9dee2fc9",
+          "summary": "Charges an invoice through the target pipeline."
+        },
+        "summary": "Charges an invoice through the target pipeline."
+      }
+    },
+    {
+      "name": "01 extension registration evidence is retained alongside the canonical def",
+      "pass": true,
+      "detail": {
+        "sites": [
+          [
+            "directive_registration",
+            "extension_registration.rb",
+            20
+          ],
+          [
+            "ruby_def",
+            "target_definitions.rb",
+            38
+          ]
+        ],
+        "contribs": [
+          [
+            "registration_lead",
+            "extension_registration.rb",
+            14
+          ],
+          [
+            "directive_doc_body",
+            "extension_registration.rb",
+            21
+          ],
+          [
+            "definition_comment",
+            "target_definitions.rb",
+            29
+          ]
+        ]
+      }
+    },
+    {
+      "name": "01 all 13 references resolve for the complete input",
+      "pass": true,
+      "detail": {
+        "counts": {
+          "resolved": 13
+        }
+      }
+    },
+    {
+      "name": "01 extension @see absolute reference resolves to the file 2 target at its def site",
+      "pass": true,
+      "detail": {
+        "ref": {
+          "status": "resolved",
+          "requested": "ReleaseAudit::ChargeTarget#call",
+          "resolved_path": "ReleaseAudit::ChargeTarget#call",
+          "target_kind": "method",
+          "via": "yard-registry-and-proxy",
+          "proxy_path": "ReleaseAudit::ChargeTarget#call",
+          "proxy_resolved": true,
+          "declared_at": {
+            "file": "target_definitions.rb",
+            "line": 15,
+            "kind": "def",
+            "signature": "def call(request)",
+            "files": [
+              [
+                "target_definitions.rb",
+                15
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "01 YARD native order-A view anchors the first-registered directive location",
+      "pass": true,
+      "detail": {
+        "native": {
+          "primary_file": "extension_registration.rb",
+          "primary_line": 14,
+          "doc_summary": "Charges an invoice through the target pipeline."
+        }
+      }
+    },
+    {
+      "name": "01 persisted YARD .yardoc reopens with the merged order-A state",
+      "pass": true,
+      "detail": {
+        "reopened": {
+          "path": "ReleaseAudit::InvoiceClient#charge",
+          "summary": "Charges an invoice through the target pipeline.",
+          "files": [
+            [
+              "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/01_order_a/project/extension_registration.rb",
+              14
+            ],
+            [
+              "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/01_order_a/project/target_definitions.rb",
+              38
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "name": "02 order B build exits 0",
+      "pass": true,
+      "detail": {
+        "stderr": null
+      }
+    },
+    {
+      "name": "03 parity command exits 0",
+      "pass": true,
+      "detail": {
+        "stderr": null
+      }
+    },
+    {
+      "name": "03 same complete input yields identical canonical object identity and sources",
+      "pass": true,
+      "detail": {
+        "object_mismatches": [
+
+        ],
+        "reference_mismatches": [
+
+        ]
+      }
+    },
+    {
+      "name": "03 both orders index the same object/reference counts",
+      "pass": true,
+      "detail": {
+        "counts": {
+          "object_count_a": 7,
+          "object_count_b": 7,
+          "reference_count_a": 13,
+          "reference_count_b": 13
+        }
+      }
+    },
+    {
+      "name": "03 raw YARD native view is order-sensitive for the split method (documented, not hidden)",
+      "pass": true,
+      "detail": {
+        "charge_divergence": {
+          "path": "ReleaseAudit::InvoiceClient#charge",
+          "fields_differ": [
+            "primary_file",
+            "primary_line",
+            "doc_summary",
+            "doc_raw_sha256",
+            "source_sha256",
+            "files_order"
+          ]
+        }
+      }
+    },
+    {
+      "name": "02 order B native charge anchors the real def but keeps the directive wording",
+      "pass": true,
+      "detail": {
+        "native_b": {
+          "primary_file": "target_definitions.rb",
+          "primary_line": 38,
+          "doc_summary": "Preliminary registration description carried by the extension file."
+        }
+      }
+    },
+    {
+      "name": "02 canonical charge provenance is unchanged under order B",
+      "pass": true,
+      "detail": {
+        "summary": "Charges an invoice through the target pipeline."
+      }
+    },
+    {
+      "name": "02 order B .yardoc reopens with the order-B merged native wording",
+      "pass": true,
+      "detail": {
+        "reopened_summary": "Preliminary registration description carried by the extension file."
+      }
+    },
+    {
+      "name": "04 v1 baseline charge summary is the original wording",
+      "pass": true,
+      "detail": {
+      }
+    },
+    {
+      "name": "04 exactly one comment line changed in one file",
+      "pass": true,
+      "detail": {
+        "diff": "--- /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/fixture/target_definitions.rb\t2026-12-04 18:05:21\n+++ /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/04_incremental/project/target_definitions.rb\t2026-12-04 18:08:26\n@@ -26,7 +26,7 @@\n   # Core invoice client, reopening the class first registered in\n   # extension_registration.rb.\n   class InvoiceClient\n-    # Charges an invoice through the target pipeline.\n+    # Charges an invoice through the target pipeline with release-audit wording.\n     #\n     # Canonical definition that completes the slot registered by the\n     # extension file's @!method registration directive. This comment is the",
+        "sha_before": "ed6ff7be8fe8",
+        "sha_after": "3d33627cf8a1"
+      }
+    },
+    {
+      "name": "04 incremental build exits 0",
+      "pass": true,
+      "detail": {
+        "stderr": null
+      }
+    },
+    {
+      "name": "04 YARD native .yardoc was reused and only the changed file reparsed",
+      "pass": true,
+      "detail": {
+        "reuse": {
+          "mode": "reused-yardoc-and-reparsed-changed-files",
+          "yardoc": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/04_incremental/yardoc-v1.yardoc",
+          "reparsed_files": [
+            "target_definitions.rb"
+          ]
+        }
+      }
+    },
+    {
+      "name": "04 change report marks exactly the charge description as updated",
+      "pass": true,
+      "detail": {
+        "updated_paths": [
+          "ReleaseAudit::InvoiceClient#charge"
+        ]
+      }
+    },
+    {
+      "name": "04 reopened index records the exact old -> new description and source line",
+      "pass": true,
+      "detail": {
+        "change": {
+          "field": "display.summary",
+          "before": "Charges an invoice through the target pipeline.",
+          "after": "Charges an invoice through the target pipeline with release-audit wording.",
+          "source": {
+            "role": "definition_comment",
+            "file": "target_definitions.rb",
+            "start_line": 29,
+            "end_line": 37
+          }
+        }
+      }
+    },
+    {
+      "name": "04 charge record carries updated reuse state and verification lineage",
+      "pass": true,
+      "detail": {
+        "reuse": {
+          "state": "updated"
+        },
+        "verification": {
+          "source_verified": true,
+          "verified_at": "2026-12-04T18:08:26Z",
+          "first_verified_at": "2026-12-04T18:08:26Z",
+          "fingerprint": "e3e6166d90e75db3f6172c07a5780ab9fb5307732f0141286f18dea408f36a9e"
+        }
+      }
+    },
+    {
+      "name": "04 six unchanged objects reuse their verified sources and fingerprints",
+      "pass": true,
+      "detail": {
+        "reused_ids": [
+          "ypi:module:ReleaseAudit",
+          "ypi:class:ReleaseAudit::ChargeReceipt",
+          "ypi:class:ReleaseAudit::ChargeRequest",
+          "ypi:class:ReleaseAudit::ChargeTarget",
+          "ypi:method:ReleaseAudit::ChargeTarget#call",
+          "ypi:class:ReleaseAudit::InvoiceClient"
+        ]
+      }
+    },
+    {
+      "name": "04 reused target definition keeps the same fingerprint/source",
+      "pass": true,
+      "detail": {
+        "reuse": {
+          "state": "reused",
+          "previous_index": "04-incremental-v1",
+          "fingerprint_unchanged": true,
+          "verified_at": "2026-12-04T18:08:26Z"
+        }
+      }
+    },
+    {
+      "name": "04 all 13 references remain resolved and reused",
+      "pass": true,
+      "detail": {
+        "reused_refs": 13
+      }
+    },
+    {
+      "name": "04 reopen report visibly states the updated wording and reused sources",
+      "pass": true,
+      "detail": {
+        "report_excerpt": "  ● ReleaseAudit::InvoiceClient#charge  [ypi:method:ReleaseAudit::InvoiceClient#charge]\n      定义证据[directive_registration] extension_registration.rb:20 def charge(request)\n      定义证据[ruby_def] target_definitions.rb:38 def charge(request)\n      说明来源[沿用已验证] registration_lead @ extension_registration.rb:14-19 sha=50213252585d\n      说明来源[沿用已验证] directive_doc_body @ extension_registration.rb:21-26 sha=4ff919d8b0a6\n      说明来源[本次更新] definition_comment @ target_definitions.rb:29-37 sha=252c4a375b9c\n沿用已验证来源的对象 (6 个，指纹不变、来源沿用):\n"
+      }
+    },
+    {
+      "name": "04 reopen JSON report exposes updated and reused sections",
+      "pass": true,
+      "detail": {
+        "keys": [
+          "label",
+          "generated_at",
+          "object_count",
+          "reference_count",
+          "status_counts",
+          "updated_objects",
+          "reused_object_ids",
+          "new_object_ids",
+          "removed_objects",
+          "reference_transitions",
+          "reused_reference_count",
+          "pending_refs",
+          "resolved_refs"
+        ]
+      }
+    },
+    {
+      "name": "04 query finds the reopened charge with the new summary",
+      "pass": true,
+      "detail": {
+        "query_size": 1
+      }
+    },
+    {
+      "name": "04 incrementally reused YARD .yardoc reopens with the revised comment",
+      "pass": true,
+      "detail": {
+        "reopened_summary": "Charges an invoice through the target pipeline with release-audit wording."
+      }
+    },
+    {
+      "name": "05 missing-target build exits 0",
+      "pass": true,
+      "detail": {
+        "stderr": null
+      }
+    },
+    {
+      "name": "05 only extension-side objects remain after removing target file",
+      "pass": true,
+      "detail": {
+        "paths": [
+          "ReleaseAudit",
+          "ReleaseAudit::InvoiceClient",
+          "ReleaseAudit::InvoiceClient#charge"
+        ]
+      }
+    },
+    {
+      "name": "05 related references survive as queryable pending state (5 pending, 1 self-resolved)",
+      "pass": true,
+      "detail": {
+        "counts": {
+          "resolved": 1,
+          "pending": 5
+        }
+      }
+    },
+    {
+      "name": "05 every cross-file reference from the extension file is pending at its exact source line",
+      "pass": true,
+      "detail": {
+        "pending_raws": [
+          [
+            "ReleaseAudit::ChargeTarget#call",
+            "extension_registration.rb",
+            8
+          ],
+          [
+            "ReleaseAudit::ChargeTarget#call",
+            "extension_registration.rb",
+            22
+          ],
+          [
+            "ReleaseAudit::ChargeTarget#call",
+            "extension_registration.rb",
+            24
+          ],
+          [
+            "ReleaseAudit::ChargeRequest",
+            "extension_registration.rb",
+            25
+          ],
+          [
+            "ReleaseAudit::ChargeReceipt",
+            "extension_registration.rb",
+            26
+          ]
+        ]
+      }
+    },
+    {
+      "name": "05 pending references record which evidence is missing",
+      "pass": true,
+      "detail": {
+        "see_site": {
+          "check": "source_definition_site",
+          "detail": "input files extension_registration.rb contain no owner declaration for ChargeTarget and no matching member/definition site for call; the file that carries the reference target is missing from this index input",
+          "owner_site_observed": false,
+          "member_site_observed": false,
+          "input_files": [
+            "extension_registration.rb"
+          ]
+        },
+        "param_site": {
+          "check": "source_definition_site",
+          "detail": "input files extension_registration.rb contain the owner constant for ReleaseAudit and no matching member/definition site for ChargeRequest; the file that carries the reference target is missing from this index input",
+          "owner_site_observed": true,
+          "member_site_observed": false,
+          "input_files": [
+            "extension_registration.rb"
+          ]
+        }
+      }
+    },
+    {
+      "name": "05 reuse lineage records resolved -> pending transition for the @see reference",
+      "pass": true,
+      "detail": {
+        "transitions": [
+          [
+            "ReleaseAudit::ChargeTarget#call",
+            8,
+            "resolved",
+            "pending"
+          ],
+          [
+            "ReleaseAudit::ChargeTarget#call",
+            22,
+            "resolved",
+            "pending"
+          ],
+          [
+            "ReleaseAudit::ChargeTarget#call",
+            24,
+            "resolved",
+            "pending"
+          ],
+          [
+            "ReleaseAudit::ChargeRequest",
+            25,
+            "resolved",
+            "pending"
+          ],
+          [
+            "ReleaseAudit::ChargeReceipt",
+            26,
+            "resolved",
+            "pending"
+          ]
+        ]
+      }
+    },
+    {
+      "name": "05 change report lists the four removed target objects",
+      "pass": true,
+      "detail": {
+        "removed": [
+          "ReleaseAudit::ChargeReceipt",
+          "ReleaseAudit::ChargeRequest",
+          "ReleaseAudit::ChargeTarget",
+          "ReleaseAudit::ChargeTarget#call"
+        ]
+      }
+    },
+    {
+      "name": "05 CLI pending query lists all five references with missing-evidence detail",
+      "pass": true,
+      "detail": {
+        "tail": "constant for ReleaseAudit and no matching member/definition site for ChargeReceipt; the file that carries the reference target is missing from this index input\n      缺失[release_verification_gap]: the reference stays queryable as pending and cannot be marked provenance-confirmed until the target file is added to the parse order and the Proxy resolves to a registered object\n\n5 reference(s) matched.\n"
+      }
+    },
+    {
+      "name": "05 pending references are available as structured JSON",
+      "pass": true,
+      "detail": {
+      }
+    },
+    {
+      "name": "05 reopened index report has a pending section",
+      "pass": true,
+      "detail": {
+      }
+    },
+    {
+      "name": "05 native yardoc for the reduced project reopens with the extension-only objects",
+      "pass": true,
+      "detail": {
+        "path_count": 4
+      }
+    }
+  ],
+  "cli_calls": [
+    {
+      "label": "00 build extension-only",
+      "exit": 0,
+      "args": [
+        "build",
+        "--project",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/00_registration_only/project",
+        "--order",
+        "extension_registration.rb",
+        "--out",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/00_registration_only/index.json",
+        "--yardoc",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/00_registration_only/index.yardoc",
+        "--label",
+        "00-registration-only"
+      ]
+    },
+    {
+      "label": "00 query pending JSON",
+      "exit": 0,
+      "args": [
+        "query",
+        "--index",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/00_registration_only/index.json",
+        "--refs",
+        "--status",
+        "pending",
+        "--json"
+      ]
+    },
+    {
+      "label": "00 query pending text",
+      "exit": 0,
+      "args": [
+        "query",
+        "--index",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/00_registration_only/index.json",
+        "--refs",
+        "--status",
+        "pending"
+      ]
+    },
+    {
+      "label": "00 yardoc reopen",
+      "exit": 0,
+      "args": [
+        "yardoc-reopen",
+        "--yardoc-dir",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/00_registration_only/index.yardoc",
+        "--path",
+        "ReleaseAudit::InvoiceClient#charge"
+      ]
+    },
+    {
+      "label": "01 build order A",
+      "exit": 0,
+      "args": [
+        "build",
+        "--project",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/01_order_a/project",
+        "--order",
+        "extension_registration.rb,target_definitions.rb",
+        "--out",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/01_order_a/index.json",
+        "--yardoc",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/01_order_a/index.yardoc",
+        "--label",
+        "01-order-a-extension-first"
+      ]
+    },
+    {
+      "label": "01 yardoc reopen A",
+      "exit": 0,
+      "args": [
+        "yardoc-reopen",
+        "--yardoc-dir",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/01_order_a/index.yardoc",
+        "--path",
+        "ReleaseAudit::InvoiceClient#charge"
+      ]
+    },
+    {
+      "label": "02 build order B",
+      "exit": 0,
+      "args": [
+        "build",
+        "--project",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/02_order_b/project",
+        "--order",
+        "target_definitions.rb,extension_registration.rb",
+        "--out",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/02_order_b/index.json",
+        "--yardoc",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/02_order_b/index.yardoc",
+        "--label",
+        "02-order-b-targets-first"
+      ]
+    },
+    {
+      "label": "03 parity A vs B",
+      "exit": 0,
+      "args": [
+        "parity",
+        "--a",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/01_order_a/index.json",
+        "--b",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/02_order_b/index.json",
+        "--out-report",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/03_parity/parity.json"
+      ]
+    },
+    {
+      "label": "02 yardoc reopen B",
+      "exit": 0,
+      "args": [
+        "yardoc-reopen",
+        "--yardoc-dir",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/02_order_b/index.yardoc",
+        "--path",
+        "ReleaseAudit::InvoiceClient#charge"
+      ]
+    },
+    {
+      "label": "04 build v1",
+      "exit": 0,
+      "args": [
+        "build",
+        "--project",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/04_incremental/project",
+        "--order",
+        "extension_registration.rb,target_definitions.rb",
+        "--out",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/04_incremental/index-v1.json",
+        "--yardoc",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/04_incremental/yardoc-v1.yardoc",
+        "--label",
+        "04-incremental-v1"
+      ]
+    },
+    {
+      "label": "04 incremental build v2 reusing v1 index",
+      "exit": 0,
+      "args": [
+        "build",
+        "--project",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/04_incremental/project",
+        "--order",
+        "extension_registration.rb,target_definitions.rb",
+        "--out",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/04_incremental/index-v2.json",
+        "--yardoc",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/04_incremental/yardoc-v2.yardoc",
+        "--reuse",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/04_incremental/index-v1.json",
+        "--reuse-yardoc",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/04_incremental/yardoc-v1.yardoc",
+        "--label",
+        "04-incremental-v2-reused"
+      ]
+    },
+    {
+      "label": "04 reopen text report",
+      "exit": 0,
+      "args": [
+        "reopen",
+        "--index",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/04_incremental/index-v2.json"
+      ]
+    },
+    {
+      "label": "04 reopen JSON report",
+      "exit": 0,
+      "args": [
+        "reopen",
+        "--index",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/04_incremental/index-v2.json",
+        "--json",
+        "--out-report",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/04_incremental/reopen-report.json"
+      ]
+    },
+    {
+      "label": "04 query charge",
+      "exit": 0,
+      "args": [
+        "query",
+        "--index",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/04_incremental/index-v2.json",
+        "--object",
+        "InvoiceClient#charge",
+        "--json"
+      ]
+    },
+    {
+      "label": "04 yardoc v2 reopen",
+      "exit": 0,
+      "args": [
+        "yardoc-reopen",
+        "--yardoc-dir",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/04_incremental/yardoc-v2.yardoc",
+        "--path",
+        "ReleaseAudit::InvoiceClient#charge"
+      ]
+    },
+    {
+      "label": "05 build without target file",
+      "exit": 0,
+      "args": [
+        "build",
+        "--project",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/05_missing_target/project",
+        "--order",
+        "extension_registration.rb",
+        "--out",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/05_missing_target/index-missing.json",
+        "--yardoc",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/05_missing_target/index-missing.yardoc",
+        "--reuse",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/01_order_a/index.json",
+        "--label",
+        "05-missing-target-pending"
+      ]
+    },
+    {
+      "label": "05 pending query text",
+      "exit": 0,
+      "args": [
+        "query",
+        "--index",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/05_missing_target/index-missing.json",
+        "--refs",
+        "--status",
+        "pending"
+      ]
+    },
+    {
+      "label": "05 pending query JSON",
+      "exit": 0,
+      "args": [
+        "query",
+        "--index",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/05_missing_target/index-missing.json",
+        "--refs",
+        "--status",
+        "pending",
+        "--json"
+      ]
+    },
+    {
+      "label": "05 reopen missing report",
+      "exit": 0,
+      "args": [
+        "reopen",
+        "--index",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/05_missing_target/index-missing.json"
+      ]
+    },
+    {
+      "label": "05 yardoc reopen all",
+      "exit": 0,
+      "args": [
+        "yardoc-reopen",
+        "--yardoc-dir",
+        "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/05_missing_target/index-missing.yardoc"
+      ]
+    }
+  ],
+  "artifacts": {
+    "transcript": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/transcript.txt",
+    "stage_00": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/00_registration_only",
+    "stage_01": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/01_order_a/index.json",
+    "stage_02": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/02_order_b/index.json",
+    "parity": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/03_parity/parity.json",
+    "incremental_v2": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/04_incremental/index-v2.json",
+    "incremental_report": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/04_incremental/reopen-report.txt",
+    "missing_index": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/05_missing_target/index-missing.json",
+    "missing_pending_query": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/05_missing_target/pending-query.txt"
+  }
+}

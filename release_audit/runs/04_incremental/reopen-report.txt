@@ -1,0 +1,55 @@
+==============================================================================
+YARD 落盘索引 · 发布核对重开报告 (yard-provenance)
+==============================================================================
+索引 schema        : yard-provenance-index/1
+阶段标签           : 04-incremental-v2-reused
+索引生成时间       : 2026-12-04T18:08:26Z
+工具 / YARD / Ruby : yard-provenance 1.0.0 / YARD 0.9.46 / 3.3.12
+项目目录           : /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57211/workspace-002/release_audit/runs/04_incremental/project
+文件加载顺序       : extension_registration.rb  ->  target_definitions.rb
+索引对象数         : 7
+引用记录数         : 13
+引用状态分布       : resolved=13  pending=0  external=0
+
+------------------------------------------------------------------------------
+增量复用：上一份索引 [04-incremental-v1] (2026-12-04T18:08:26Z)
+------------------------------------------------------------------------------
+本次确实更新的说明 (1 个对象):
+  ● ReleaseAudit::InvoiceClient#charge  [ypi:method:ReleaseAudit::InvoiceClient#charge]
+      - 字段 display.summary
+          旧值: "Charges an invoice through the target pipeline."
+          新值: "Charges an invoice through the target pipeline with release-audit wording."
+          出处: target_definitions.rb:29 (definition_comment)
+      - 字段 display.description
+          旧: Charges an invoice through the target pipeline. Canonical definition that completes the slot registered by the extension file's @!method registration directive.
+          新: Charges an invoice through the target pipeline with release-audit wording. Canonical definition that completes the slot registered by the extension file's @!met
+          出处: target_definitions.rb:29 (definition_comment)
+      - 字段 displayed_doc_source.sha256
+          旧值: "target_definitions.rb:29#eff1cefa5dc1"
+          新值: "target_definitions.rb:29#028ac31e5015"
+      定义证据[directive_registration] extension_registration.rb:20 def charge(request)
+      定义证据[ruby_def] target_definitions.rb:38 def charge(request)
+      说明来源[沿用已验证] registration_lead @ extension_registration.rb:14-19 sha=50213252585d
+      说明来源[沿用已验证] directive_doc_body @ extension_registration.rb:21-26 sha=4ff919d8b0a6
+      说明来源[本次更新] definition_comment @ target_definitions.rb:29-37 sha=252c4a375b9c
+
+沿用已验证来源的对象 (6 个，指纹不变、来源沿用):
+  ○ ReleaseAudit  指纹52ea4e91dbeb  最终定义=namespace_def extension_registration.rb:10 module ReleaseAudit
+      说明来源 namespace_comment @ extension_registration.rb:3-9 sha=3b0948bd7148
+      说明来源 namespace_comment @ target_definitions.rb:3-8 sha=cb6c44bb52f4
+  ○ ReleaseAudit::ChargeReceipt  指纹7f0ed5c5652d  最终定义=namespace_def target_definitions.rb:24 class ChargeReceipt; end
+      说明来源 namespace_comment @ target_definitions.rb:23-23 sha=5f5695edb100
+  ○ ReleaseAudit::ChargeRequest  指纹1773a69dd86d  最终定义=namespace_def target_definitions.rb:21 class ChargeRequest; end
+      说明来源 namespace_comment @ target_definitions.rb:20-20 sha=f8e12ee51ec6
+  ○ ReleaseAudit::ChargeTarget  指纹50b516e3dcdf  最终定义=namespace_def target_definitions.rb:11 class ChargeTarget
+      说明来源 namespace_comment @ target_definitions.rb:10-10 sha=2a1a4fb92b8d
+  ○ ReleaseAudit::ChargeTarget#call  指纹056b34e695a8  最终定义=ruby_def target_definitions.rb:15 def call(request)
+      说明来源 definition_comment @ target_definitions.rb:12-14 sha=45b5158f2a0f
+  ○ ReleaseAudit::InvoiceClient  指纹63245a933486  最终定义=namespace_def extension_registration.rb:13 class InvoiceClient
+      说明来源 namespace_comment @ extension_registration.rb:11-12 sha=921787f6d738
+      说明来源 namespace_comment @ target_definitions.rb:26-27 sha=803b42904981
+沿用且仍已解析的引用: 13 条
+
+==============================================================================
+提示: 使用 `yard-provenance query --index <index.json> --refs --status pending` 复查。
+==============================================================================
