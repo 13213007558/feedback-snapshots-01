@@ -1,0 +1,64 @@
+{
+  "baseline": "examples/release-security-review/inputs/openapi.yaml",
+  "overlay": "examples/release-security-review/inputs/overlay-removed-undetermined.yaml",
+  "spec_validation_passed": true,
+  "spec_validation_error": null,
+  "gate_verdict": "blocked",
+  "operations": [
+    {
+      "operation_id": "getHealth",
+      "path": "/health",
+      "method": "get",
+      "decision": "undetermined",
+      "effective_security": [],
+      "basis_input": "examples/release-security-review/inputs/overlay-removed-undetermined.yaml",
+      "basis_pointer": "/security (removed); no remaining security claim",
+      "basis_signed_off": false,
+      "verdict": "blocked",
+      "reason": "No operation-level security remains and no root-level requirement exists, so the effective requirement cannot be reliably decided."
+    },
+    {
+      "operation_id": "listAccounts",
+      "path": "/accounts",
+      "method": "get",
+      "decision": "explicit-schemes",
+      "effective_security": [
+        {
+          "apiKey": []
+        }
+      ],
+      "basis_input": "examples/release-security-review/inputs/openapi.yaml",
+      "basis_pointer": "/paths/~1accounts/get/security",
+      "basis_signed_off": true,
+      "verdict": "approved",
+      "reason": "Final operation carries its own security requirement."
+    },
+    {
+      "operation_id": "createAccountReport",
+      "path": "/accounts/report",
+      "method": "post",
+      "decision": "undetermined",
+      "effective_security": [],
+      "basis_input": "examples/release-security-review/inputs/overlay-removed-undetermined.yaml",
+      "basis_pointer": "/paths/~1accounts~1report/post/security (removed)",
+      "basis_signed_off": false,
+      "verdict": "blocked",
+      "reason": "No operation-level security remains and no root-level requirement exists, so the effective requirement cannot be reliably decided."
+    }
+  ],
+  "overlay_actions": [
+    {
+      "action": "remove",
+      "target": "$.paths./accounts/report.post.security",
+      "pointer": "/paths/~1accounts~1report/post/security"
+    },
+    {
+      "action": "remove",
+      "target": "$.security",
+      "pointer": "/security"
+    }
+  ],
+  "unsigned_inputs": [
+    "examples/release-security-review/inputs/overlay-removed-undetermined.yaml"
+  ]
+}

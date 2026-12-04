@@ -1,0 +1,44 @@
+openapi: 3.1.0
+info:
+  title: Release Security Review Demo
+  version: 1.0.0
+  description: Baseline definition that is signed off before any overlay is applied.
+    Root-level security applies to every operation that does not declare its own security
+    requirement.
+security:
+- bearerAuth: []
+paths:
+  /health:
+    get:
+      operationId: getHealth
+      summary: Liveness probe (release wording)
+      responses:
+        '200':
+          description: Service is healthy
+  /accounts:
+    get:
+      operationId: listAccounts
+      security:
+      - apiKey: []
+      summary: List accounts
+      responses:
+        '200':
+          description: Accounts returned
+  /accounts/report:
+    post:
+      operationId: createAccountReport
+      security:
+      - bearerAuth: []
+      summary: Create an account report
+      responses:
+        '201':
+          description: Report created
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+    apiKey:
+      type: apiKey
+      in: header
+      name: X-API-Key

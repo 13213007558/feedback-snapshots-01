@@ -1,0 +1,67 @@
+{
+  "baseline": "examples/release-security-review/inputs/openapi.yaml",
+  "overlay": "examples/release-security-review/inputs/overlay-inherited.yaml",
+  "spec_validation_passed": true,
+  "spec_validation_error": null,
+  "gate_verdict": "approved",
+  "operations": [
+    {
+      "operation_id": "getHealth",
+      "path": "/health",
+      "method": "get",
+      "decision": "inherited",
+      "effective_security": [
+        {
+          "bearerAuth": []
+        }
+      ],
+      "basis_input": "examples/release-security-review/inputs/openapi.yaml",
+      "basis_pointer": "/security",
+      "basis_signed_off": true,
+      "verdict": "approved",
+      "reason": "Operation has no own security; the root-level requirement is inherited."
+    },
+    {
+      "operation_id": "listAccounts",
+      "path": "/accounts",
+      "method": "get",
+      "decision": "explicit-schemes",
+      "effective_security": [
+        {
+          "apiKey": []
+        }
+      ],
+      "basis_input": "examples/release-security-review/inputs/openapi.yaml",
+      "basis_pointer": "/paths/~1accounts/get/security",
+      "basis_signed_off": true,
+      "verdict": "approved",
+      "reason": "Final operation carries its own security requirement."
+    },
+    {
+      "operation_id": "createAccountReport",
+      "path": "/accounts/report",
+      "method": "post",
+      "decision": "explicit-schemes",
+      "effective_security": [
+        {
+          "bearerAuth": []
+        }
+      ],
+      "basis_input": "examples/release-security-review/inputs/openapi.yaml",
+      "basis_pointer": "/paths/~1accounts~1report/post/security",
+      "basis_signed_off": true,
+      "verdict": "approved",
+      "reason": "Final operation carries its own security requirement."
+    }
+  ],
+  "overlay_actions": [
+    {
+      "action": "update",
+      "target": "$.paths./health.get.summary",
+      "pointer": "/paths/~1health/get/summary"
+    }
+  ],
+  "unsigned_inputs": [
+    "examples/release-security-review/inputs/overlay-inherited.yaml"
+  ]
+}

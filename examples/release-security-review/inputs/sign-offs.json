@@ -1,0 +1,10 @@
+{
+  "inputs": {
+    "examples/release-security-review/inputs/openapi.yaml": {
+      "decision": "approved",
+      "signed_off_by": "api-owner@example.com",
+      "signed_off_at": "2026-12-01T09:00:00Z",
+      "note": "Baseline definition reviewed and signed off before release overlays."
+    }
+  }
+}

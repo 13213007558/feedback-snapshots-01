@@ -1,0 +1,11 @@
+overlay: 1.0.0
+info:
+  title: Security-removing overlay
+  version: 1.0.0
+actions:
+  - target: $.paths./accounts/report.post.security
+    description: Remove the operation-level requirement without declaring public access.
+    remove: true
+  - target: $.security
+    description: Also remove the root-level requirement, leaving nothing to inherit.
+    remove: true

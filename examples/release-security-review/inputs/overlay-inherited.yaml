@@ -1,0 +1,8 @@
+overlay: 1.0.0
+info:
+  title: Inheritance-preserving overlay
+  version: 1.0.0
+actions:
+  - target: $.paths./health.get.summary
+    description: Touch a non-security field; the operation keeps inheriting root-level security.
+    update: Liveness probe (release wording)
