@@ -22,11 +22,20 @@ from ._functional import (
     read_binary,
     read_text,
 )
+from ._provenance import (
+    Receipt,
+    ReceiptState,
+    ResourceProvenance,
+    trace_resources,
+)
 from .abc import ResourceReader
 
 __all__ = [
     'Anchor',
     'Package',
+    'Receipt',
+    'ReceiptState',
+    'ResourceProvenance',
     'ResourceReader',
     'as_file',
     'contents',
@@ -37,4 +46,5 @@ __all__ = [
     'path',
     'read_binary',
     'read_text',
+    'trace_resources',
 ]

@@ -20,6 +20,11 @@ API Reference
    :undoc-members:
    :show-inheritance:
 
+.. automodule:: importlib_resources._provenance
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
 .. automodule:: importlib_resources.simple
    :members:
    :undoc-members:

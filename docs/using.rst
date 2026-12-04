@@ -168,6 +168,51 @@ returned is a context manager for use in a ``with``-statement::
 Use all the standard :py:mod:`contextlib` APIs to manage this context manager.
 
 
+Provenance of Namespace Resources
+=================================
+
+A namespace package can be *multihomed*: several distribution fragments on
+``sys.path`` contribute entries under the same package name. ``files()``
+merges those fragments into one tree, so on its own it cannot say which
+fragment actually supplies a given entry -- and a name may even be a file in
+one fragment and a directory in another.
+
+For auditing, wrap the traversable in a :class:`importlib_resources.ResourceProvenance`
+using :func:`importlib_resources.trace_resources`. The wrapper behaves like
+any ``Traversable`` but records a :class:`importlib_resources.Receipt` for
+every entry encountered::
+
+    from importlib_resources import files, trace_resources
+
+    provenance = trace_resources(files('some_namespace'))
+    for entry in provenance.root.iterdir():
+        receipt = entry.receipt
+        print(receipt.name, receipt.state, receipt.source, receipt.origins)
+
+Each receipt exposes:
+
+- ``name`` and ``path`` -- the entry's base name and its POSIX path relative
+  to the anchor.
+- ``origins`` -- every fragment that contributes that name, in merge order.
+- ``source`` -- the single fragment that wins the merge and therefore backs
+  reads. The first fragment wins; when the name is a file in one fragment and
+  a directory in another, the first fragment's kind determines the result.
+- ``state`` -- :data:`importlib_resources.ReceiptState.listed` for an entry
+  that was merely encountered while listing, transitioning to
+  :data:`importlib_resources.ReceiptState.opened` once its ``source`` is
+  actually opened for reading.
+
+Opening through the wrapper (``entry.open()``, ``read_text()``,
+``read_bytes()``, or ``provenance.open(...)``) flips the matching receipt to
+the opened state; a failed open, such as reading a directory, leaves it
+listed. The receipts of everything seen so far are available from
+``provenance.receipts()`` (deduplicated by path) or ``provenance.receipt(...)``.
+
+This layer is opt-in and never imported by the default loading path, so the
+ordinary ordering and behavior of ``files()`` and the functional API are
+unchanged.
+
+
 Migrating from Legacy
 =====================
 
