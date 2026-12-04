@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import shlex
 from unittest import mock
 
@@ -9,6 +10,8 @@ import pre_commit.constants as C
 from pre_commit import envcontext
 from pre_commit import git
 from pre_commit import yaml
+from pre_commit.approval import APPROVAL_FILE
+from pre_commit.approval import manifest_sha256
 from pre_commit.commands.autoupdate import _check_hooks_still_exist_at_rev
 from pre_commit.commands.autoupdate import autoupdate
 from pre_commit.commands.autoupdate import RepositoryCannotBeUpdatedError
@@ -532,3 +535,85 @@ def test_maintains_rev_quoting_style(tmpdir, out_of_date):
     assert autoupdate(str(cfg), freeze=False, tags_only=False) == 0
     expected = fmt.format(path=out_of_date.path, rev=out_of_date.head_rev)
     assert cfg.read() == expected
+
+
+def _one_repo_cfg(repo, rev):
+    return (
+        'repos:\n'
+        f'-   repo: {repo}\n'
+        f'    rev: {rev}\n'
+        '    hooks:\n'
+        '    -   id: foo\n'
+    )
+
+
+@pytest.fixture
+def scope_changing_repo(tempdir_factory):
+    path = make_repo(tempdir_factory, 'python_hooks_repo')
+    original_rev = git.head_rev(path)
+    with modify_manifest(path) as manifest:
+        manifest[0]['files'] = '\\.(py|sh)$'
+    head_rev = git.head_rev(path)
+    yield auto_namedtuple(
+        path=path, original_rev=original_rev, head_rev=head_rev,
+    )
+
+
+def test_autoupdate_dry_run_shows_changes_without_writing(
+        scope_changing_repo, tmpdir, capsys,
+):
+    cfg = tmpdir.join(C.CONFIG_FILE)
+    before = _one_repo_cfg(
+        scope_changing_repo.path, scope_changing_repo.original_rev,
+    )
+    cfg.write(before)
+
+    assert autoupdate(
+        str(cfg), freeze=False, tags_only=False, dry_run=True,
+    ) == 0
+
+    # config and approvals are left untouched
+    assert cfg.read() == before
+    assert not tmpdir.join(APPROVAL_FILE).exists()
+
+    out, _ = capsys.readouterr()
+    assert (
+        f'updating {scope_changing_repo.original_rev} -> '
+        f'{scope_changing_repo.head_rev}'
+    ) in out
+    assert r"foo: files changed '\\.py$' -> '\\.(py|sh)$'" in out
+    assert 'dry-run: config and approvals left unchanged' in out
+
+
+def test_autoupdate_records_approval_for_updated_repo(out_of_date, tmpdir):
+    cfg = tmpdir.join(C.CONFIG_FILE)
+    cfg.write(_one_repo_cfg(out_of_date.path, out_of_date.original_rev))
+
+    assert autoupdate(str(cfg), freeze=False, tags_only=False) == 0
+
+    approvals = json.loads(tmpdir.join(APPROVAL_FILE).read())
+    record = approvals['repos'][out_of_date.path]
+    assert record['rev'] == out_of_date.head_rev
+    assert record['manifest_sha256'] == manifest_sha256(
+        out_of_date.path, out_of_date.head_rev,
+    )
+
+
+def test_autoupdate_records_approvals_only_for_selected_repos(
+        up_to_date, out_of_date, tmpdir,
+):
+    cfg = tmpdir.join(C.CONFIG_FILE)
+    cfg.write(
+        _one_repo_cfg(up_to_date, git.head_rev(up_to_date)) +
+        _one_repo_cfg(out_of_date.path, out_of_date.original_rev).replace(
+            'repos:\n', '',
+        ),
+    )
+
+    assert autoupdate(
+        str(cfg), freeze=False, tags_only=False, repos=[out_of_date.path],
+    ) == 0
+
+    approvals = json.loads(tmpdir.join(APPROVAL_FILE).read())
+    assert out_of_date.path in approvals['repos']
+    assert up_to_date not in approvals['repos']

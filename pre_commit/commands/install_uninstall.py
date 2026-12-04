@@ -8,6 +8,7 @@ import sys
 
 from pre_commit import git
 from pre_commit import output
+from pre_commit.approval import verify_approvals
 from pre_commit.clientlib import InvalidConfigError
 from pre_commit.clientlib import load_config
 from pre_commit.repository import all_hooks
@@ -126,6 +127,13 @@ def install(
             'hint: `git config --unset-all core.hooksPath`',
         )
         return 1
+
+    if os.path.exists(config_file):
+        approval_errors = verify_approvals(config_file)
+        for error in approval_errors:
+            output.write_line(error)
+        if approval_errors:
+            return 1
 
     for hook_type in _hook_types(config_file, hook_types):
         _install_hook_script(

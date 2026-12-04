@@ -238,6 +238,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         help='Only update this repository -- may be specified multiple times.',
     )
     autoupdate_parser.add_argument(
+        '--dry-run', action='store_true',
+        help=(
+            'Show the pending updates (including hook changes) without '
+            'modifying the config or recording approvals.'
+        ),
+    )
+    autoupdate_parser.add_argument(
         '-j', '--jobs', type=int, default=1,
         help='Number of threads to use.  (default %(default)s).',
     )
@@ -390,6 +397,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 freeze=args.freeze,
                 repos=args.repos,
                 jobs=args.jobs,
+                dry_run=args.dry_run,
             )
         elif args.command == 'clean':
             return clean(store)

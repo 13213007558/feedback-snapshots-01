@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import concurrent.futures
+import hashlib
 import os.path
 import re
 import tempfile
@@ -12,6 +13,7 @@ import pre_commit.constants as C
 from pre_commit import git
 from pre_commit import output
 from pre_commit import xargs
+from pre_commit.approval import record_approval
 from pre_commit.clientlib import InvalidManifestError
 from pre_commit.clientlib import load_config
 from pre_commit.clientlib import load_manifest
@@ -30,6 +32,9 @@ class RevInfo(NamedTuple):
     rev: str
     frozen: str | None = None
     hook_ids: frozenset[str] = frozenset()
+    hooks: tuple[dict[str, Any], ...] = ()
+    prior_hooks: tuple[dict[str, Any], ...] | None = None
+    manifest_sha256: str | None = None
 
     @classmethod
     def from_config(cls, config: dict[str, Any]) -> RevInfo:
@@ -66,9 +71,12 @@ class RevInfo(NamedTuple):
                 if exact != rev:
                     rev, frozen = exact, rev
 
+            manifest_bytes = b''
             try:
                 # workaround for windows -- see #2865
-                cmd_output_b(*_git, 'show', f'{rev}:{C.MANIFEST_FILE}')
+                manifest_bytes = cmd_output_b(
+                    *_git, 'show', f'{rev}:{C.MANIFEST_FILE}',
+                )[1]
                 cmd_output(*_git, 'checkout', rev, '--', C.MANIFEST_FILE)
             except CalledProcessError:
                 pass  # this will be caught by manifest validating code
@@ -79,7 +87,39 @@ class RevInfo(NamedTuple):
             else:
                 hook_ids = frozenset(hook['id'] for hook in manifest)
 
-        return self._replace(rev=rev, frozen=frozen, hook_ids=hook_ids)
+            if self.rev != rev:
+                prior_hooks = self._load_prior_hooks(_git, tmp)
+            else:
+                prior_hooks = None
+
+        return self._replace(
+            rev=rev, frozen=frozen, hook_ids=hook_ids,
+            hooks=tuple(manifest), prior_hooks=prior_hooks,
+            manifest_sha256=(
+                hashlib.sha256(manifest_bytes).hexdigest()
+                if manifest_bytes else None
+            ),
+        )
+
+    def _load_prior_hooks(
+            self,
+            _git: tuple[str, ...],
+            tmp: str,
+    ) -> tuple[dict[str, Any], ...] | None:
+        """Best-effort load of the manifest at the configured rev."""
+        try:
+            prior_bytes = cmd_output_b(
+                *_git, 'show', f'{self.rev}:{C.MANIFEST_FILE}',
+            )[1]
+        except CalledProcessError:
+            return None
+        prior_path = os.path.join(tmp, f'prior-{C.MANIFEST_FILE}')
+        with open(prior_path, 'wb') as f:
+            f.write(prior_bytes)
+        try:
+            return tuple(load_manifest(prior_path))
+        except InvalidManifestError:
+            return None
 
 
 class RepositoryCannotBeUpdatedError(RuntimeError):
@@ -98,6 +138,28 @@ def _check_hooks_still_exist_at_rev(
             f'[{info.repo}] Cannot update because the update target is '
             f'missing these hooks: {", ".join(sorted(hooks_missing))}',
         )
+
+
+def _hook_changes(info: RevInfo) -> list[str]:
+    """Describe the hook-level changes between the configured and new rev."""
+    if info.prior_hooks is None:
+        return []
+    prior = {hook['id']: hook for hook in info.prior_hooks}
+    new = {hook['id']: hook for hook in info.hooks}
+    changes = []
+    for hook_id in sorted(prior.keys() - new.keys()):
+        changes.append(f'{hook_id}: removed')
+    for hook_id in sorted(new.keys() - prior.keys()):
+        changes.append(f'{hook_id}: added')
+    for hook_id in sorted(prior.keys() & new.keys()):
+        before, after = prior[hook_id], new[hook_id]
+        for key in sorted(before.keys() | after.keys()):
+            if before.get(key) != after.get(key):
+                changes.append(
+                    f'{hook_id}: {key} changed '
+                    f'{before.get(key)!r} -> {after.get(key)!r}',
+                )
+    return changes
 
 
 def _update_one(
@@ -159,12 +221,26 @@ def _write_new_config(path: str, rev_infos: list[RevInfo | None]) -> None:
         f.write(''.join(lines))
 
 
+def _record_approvals(
+        config_file: str,
+        rev_infos: list[RevInfo | None],
+) -> None:
+    for rev_info in rev_infos:
+        if rev_info is None or rev_info.manifest_sha256 is None:
+            continue
+        record_approval(
+            config_file, rev_info.repo, rev_info.rev,
+            rev_info.manifest_sha256,
+        )
+
+
 def autoupdate(
         config_file: str,
         tags_only: bool,
         freeze: bool,
         repos: Sequence[str] = (),
         jobs: int = 1,
+        dry_run: bool = False,
 ) -> int:
     """Auto-update the pre-commit config to the latest versions of repos."""
     migrate_config(config_file, quiet=True)
@@ -211,12 +287,16 @@ def autoupdate(
                         new_s = new.rev
                     msg = f'updating {old.rev} -> {new_s}'
                     rev_infos[i] = new
+                    output.write_line(f'[{old.repo}] {msg}')
+                    for change in _hook_changes(new):
+                        output.write_line(f'    {change}')
                 else:
-                    msg = 'already up to date!'
+                    output.write_line(f'[{old.repo}] already up to date!')
 
-                output.write_line(f'[{old.repo}] {msg}')
-
-    if changed:
+    if changed and not dry_run:
         _write_new_config(config_file, rev_infos)
+        _record_approvals(config_file, rev_infos)
+    elif changed:
+        output.write_line('dry-run: config and approvals left unchanged')
 
     return retv
