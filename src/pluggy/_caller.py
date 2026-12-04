@@ -60,6 +60,7 @@ class HookCaller:
         "_call_history",
         "_hookexec",
         "_hookimpls",
+        "_version",
         "name",
         "spec",
     )
@@ -83,6 +84,10 @@ class HookCaller:
         # 5. wrappers
         # 6. tryfirst wrappers
         self._hookimpls: Final[list[HookImpl]] = []
+        # Registration version, bumped on every hookimpl addition/removal.
+        # Cached subset callers compare it against the version they
+        # snapshotted to detect that the registrations changed since.
+        self._version = 0
         self._call_history: _CallHistory | None = None
         # TODO: Document, or make private.
         self.spec: HookSpec | None = None
@@ -119,6 +124,7 @@ class HookCaller:
         if len(remaining) == len(self._hookimpls):
             raise ValueError(f"plugin {plugin!r} not found")
         self._hookimpls[:] = remaining
+        self._version += 1
 
     def get_hookimpls(self) -> list[HookImpl]:
         """Get all registered hook implementations for this hook."""
@@ -126,6 +132,7 @@ class HookCaller:
 
     def _add_hookimpl(self, hookimpl: HookImpl) -> None:
         """Add an implementation to the callback chain."""
+        self._version += 1
         for i, method in enumerate(self._hookimpls):
             if method.hookwrapper or method.wrapper:
                 splitpoint = i
@@ -318,5 +325,74 @@ class _SubsetHookCaller(HookCaller):
     def _call_history(self) -> _CallHistory | None:  # type: ignore[override]
         return self._orig._call_history
 
+    @property
+    def _version(self) -> int:  # type: ignore[override]
+        return self._orig._version
+
     def __repr__(self) -> str:
         return f"<_SubsetHookCaller {self.name!r}>"
+
+
+class _CachedSubsetHookCaller(HookCaller):
+    """A caller which snapshots a filtered view of another HookCaller.
+
+    Unlike :class:`_SubsetHookCaller`, which reflects the originating
+    caller live, this caller caches the selected hook implementations at
+    build time: later registrations and unregistrations do not affect its
+    calls until :meth:`refresh` is called explicitly. :meth:`is_stale`
+    reports whether the originating caller's registrations changed since
+    the snapshot was taken, meaning the permission under which the
+    snapshot was obtained may no longer be in force.
+    """
+
+    __slots__ = (
+        "_orig",
+        "_remove_plugins",
+        "_snapshot_version",
+    )
+
+    def __init__(self, orig: HookCaller, remove_plugins: AbstractSet[_Plugin]) -> None:
+        self._orig = orig
+        self._remove_plugins = remove_plugins
+        self.name = orig.name  # type: ignore[misc]
+        self._hookexec = orig._hookexec  # type: ignore[misc]
+        self._hookimpls = []  # type: ignore[misc]
+        # Versions start at 0 and only increase, so -1 is always stale.
+        self._snapshot_version = -1
+        self.refresh()
+
+    @property
+    def spec(self) -> HookSpec | None:  # type: ignore[override]
+        return self._orig.spec
+
+    @property
+    def _call_history(self) -> _CallHistory | None:  # type: ignore[override]
+        return self._orig._call_history
+
+    @property
+    def _version(self) -> int:  # type: ignore[override]
+        return self._orig._version
+
+    def is_stale(self) -> bool:
+        """Whether the originating caller's registrations changed since the
+        last snapshot, i.e. the permission this caller was built under may
+        no longer be in force."""
+        return self._snapshot_version != self._orig._version
+
+    def refresh(self) -> bool:
+        """Re-snapshot the executable scope from the originating caller.
+
+        Returns whether the registrations changed since the previous
+        snapshot.
+        """
+        stale = self.is_stale()
+        self._hookimpls[:] = [
+            impl
+            for impl in self._orig._hookimpls
+            if impl.plugin not in self._remove_plugins
+        ]
+        self._snapshot_version = self._orig._version
+        return stale
+
+    def __repr__(self) -> str:
+        return f"<_CachedSubsetHookCaller {self.name!r}>"

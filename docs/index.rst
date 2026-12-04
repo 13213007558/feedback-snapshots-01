@@ -1027,6 +1027,17 @@ You then can use that :py:class:`~pluggy.HookCaller`
 to make normal, :py:meth:`~pluggy.HookCaller.call_historic`, or
 :py:meth:`~pluggy.HookCaller.call_extra` calls as necessary.
 
+By default the returned caller reflects the registry live. If you pass
+``cached=True``, the caller instead snapshots the selected hook
+implementations: later registrations and unregistrations (for example a
+plugin which is revoked and re-registered with new settings) do not
+affect its calls until you explicitly refresh the executable scope::
+
+    caller = pm.subset_hook_caller("myhook", remove_plugins=[], cached=True)
+    # ... a plugin is unregistered or re-registered ...
+    if caller.is_stale():  # the permission the snapshot was taken under changed
+        caller.refresh()   # re-snapshot the executable scope
+
 
 .. _tracing:
 

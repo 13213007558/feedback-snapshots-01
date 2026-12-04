@@ -9,6 +9,8 @@ import types
 from typing import Any
 from typing import cast
 from typing import Final
+from typing import Literal
+from typing import overload
 from typing import TYPE_CHECKING
 from typing import TypeAlias
 import warnings
@@ -16,6 +18,7 @@ import warnings
 from . import _tracing
 from ._callers import _multicall
 from ._compat import DistFacade
+from ._hooks import _CachedSubsetHookCaller
 from ._hooks import _HookImplFunction
 from ._hooks import _Namespace
 from ._hooks import _Plugin
@@ -649,11 +652,29 @@ class PluginManager:
 
         return self.add_hookcall_monitoring(before, after)
 
+    @overload
     def subset_hook_caller(
-        self, name: str, remove_plugins: Iterable[_Plugin]
+        self, name: str, remove_plugins: Iterable[_Plugin], *, cached: Literal[True]
+    ) -> _CachedSubsetHookCaller: ...
+    @overload
+    def subset_hook_caller(
+        self, name: str, remove_plugins: Iterable[_Plugin], *, cached: bool = ...
+    ) -> HookCaller: ...
+    def subset_hook_caller(
+        self, name: str, remove_plugins: Iterable[_Plugin], *, cached: bool = False
     ) -> HookCaller:
         """Return a proxy :class:`~pluggy.HookCaller` for the named hook which
-        calls all registered plugins except the ones from remove_plugins."""
+        calls all registered plugins except the ones from remove_plugins.
+
+        :param cached:
+            If True, the returned caller snapshots the selected hook
+            implementations: later registrations and unregistrations do not
+            affect its calls until its ``refresh()`` method is called
+            explicitly, and its ``is_stale()`` method reports whether the
+            registrations changed since the snapshot was taken.
+            If False (the default), the returned caller reflects the
+            registry live.
+        """
         orig: HookCaller = getattr(self.hook, name)
         plugins_to_remove = set(remove_plugins)
         # Optimization: discard plugins to remove which don't actually implement
@@ -661,6 +682,8 @@ class PluginManager:
         plugins_to_remove.intersection_update(
             hookimpl.plugin for hookimpl in orig._hookimpls
         )
+        if cached:
+            return _CachedSubsetHookCaller(orig, plugins_to_remove)
         # Optimization: if none of the plugins to remove actually implement the
         # hook, avoid the subset hook caller overhead.
         if not plugins_to_remove:

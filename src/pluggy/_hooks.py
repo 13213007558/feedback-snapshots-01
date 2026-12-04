@@ -7,6 +7,7 @@ backward compatibility.
 
 from __future__ import annotations
 
+from ._caller import _CachedSubsetHookCaller
 from ._caller import _HookCaller
 from ._caller import _HookExec
 from ._caller import _HookRelay
@@ -35,6 +36,7 @@ __all__ = [
     "HookimplOpts",
     "HookspecMarker",
     "HookspecOpts",
+    "_CachedSubsetHookCaller",
     "_HookCaller",
     "_HookExec",
     "_HookImplFunction",

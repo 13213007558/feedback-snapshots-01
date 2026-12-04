@@ -1,0 +1,5 @@
+Add a ``cached`` option to :meth:`pluggy.PluginManager.subset_hook_caller`:
+the returned caller snapshots the selected hook implementations, so later
+registrations and unregistrations do not affect its calls until its
+``refresh()`` method is called explicitly, while its ``is_stale()`` method
+reports whether the registrations changed since the snapshot was taken.

@@ -850,6 +850,122 @@ def test_subset_hook_caller_with_specname(pm: PluginManager) -> None:
     assert hc() == [2]
 
 
+def test_cached_subset_hook_caller(pm: PluginManager) -> None:
+    """A cached subset caller snapshots its executable scope: a plugin which
+    is revoked and re-registered with new settings does not affect it until
+    it is refreshed explicitly."""
+
+    class Hooks:
+        @hookspec
+        def he_method1(self, arg):
+            pass
+
+    pm.add_hookspecs(Hooks)
+
+    class Plugin1:
+        @hookimpl
+        def he_method1(self, arg):
+            return ("plugin1", arg)
+
+    class Plugin2:
+        def __init__(self, settings: str) -> None:
+            self.settings = settings
+
+        @hookimpl
+        def he_method1(self, arg):
+            return ("plugin2", self.settings, arg)
+
+    plugin1 = Plugin1()
+    plugin2_old = Plugin2("old-settings")
+    pm.register(plugin1)
+    pm.register(plugin2_old)
+
+    # The backend caches a subset caller for a kind of job.
+    old_caller = pm.subset_hook_caller("he_method1", [], cached=True)
+    to_refresh = pm.subset_hook_caller("he_method1", [], cached=True)
+    assert not old_caller.is_stale()
+    assert old_caller(arg=1) == [("plugin2", "old-settings", 1), ("plugin1", 1)]
+
+    # The admin revokes plugin2 and re-registers it with new settings.
+    pm.unregister(plugin2_old)
+    plugin2_new = Plugin2("new-settings")
+    pm.register(plugin2_new)
+
+    # The default caller reflects the revocation immediately, but the
+    # cached subset is not affected by the partial revocation.
+    assert pm.hook.he_method1(arg=2) == [("plugin2", "new-settings", 2), ("plugin1", 2)]
+    assert old_caller.is_stale()
+    assert old_caller(arg=2) == [("plugin2", "old-settings", 2), ("plugin1", 2)]
+
+    # A cached caller can refresh its executable scope explicitly.
+    assert to_refresh.is_stale()
+    assert to_refresh.refresh()
+    assert not to_refresh.is_stale()
+    assert not to_refresh.refresh()
+    assert to_refresh(arg=3) == [("plugin2", "new-settings", 3), ("plugin1", 3)]
+
+    # The old caller is kept as a control; a newly built subset snapshots
+    # the current registrations.
+    new_caller = pm.subset_hook_caller("he_method1", [], cached=True)
+    assert not new_caller.is_stale()
+
+    # Listing the plugins each caller actually goes through shows that
+    # plugin2's old permission has ended: only the old caller still runs it.
+    old_trace = old_caller(arg=4)
+    new_trace = new_caller(arg=4)
+    assert old_trace == [("plugin2", "old-settings", 4), ("plugin1", 4)]
+    assert new_trace == [("plugin2", "new-settings", 4), ("plugin1", 4)]
+    old_plugins = [impl.plugin for impl in old_caller.get_hookimpls()]
+    new_plugins = [impl.plugin for impl in new_caller.get_hookimpls()]
+    assert plugin2_old in old_plugins
+    assert plugin2_old not in new_plugins
+    assert plugin2_new in new_plugins
+    assert plugin1 in old_plugins and plugin1 in new_plugins
+
+    assert repr(old_caller) == "<_CachedSubsetHookCaller 'he_method1'>"
+
+
+def test_cached_subset_hook_caller_remove_plugins(pm: PluginManager) -> None:
+    """A cached subset caller keeps excluding the removed plugins across
+    refreshes."""
+
+    class Hooks:
+        @hookspec
+        def he_method1(self, arg):
+            pass
+
+    pm.add_hookspecs(Hooks)
+
+    class Plugin1:
+        @hookimpl
+        def he_method1(self, arg):
+            return "plugin1"
+
+    class Plugin2:
+        @hookimpl
+        def he_method1(self, arg):
+            return "plugin2"
+
+    plugin1, plugin2 = Plugin1(), Plugin2()
+    pm.register(plugin1)
+    pm.register(plugin2)
+
+    hc = pm.subset_hook_caller("he_method1", [plugin1], cached=True)
+    assert hc(arg=1) == ["plugin2"]
+
+    pm.unregister(plugin2)
+    assert hc.is_stale()
+    assert hc(arg=1) == ["plugin2"]
+    assert hc.refresh()
+    assert hc(arg=1) == []
+
+    plugin2_new = Plugin2()
+    pm.register(plugin2_new)
+    assert hc.is_stale()
+    assert hc.refresh()
+    assert hc(arg=1) == ["plugin2"]
+
+
 def test_get_hookimpls(pm: PluginManager) -> None:
     class Hooks:
         @hookspec
