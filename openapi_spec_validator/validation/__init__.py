@@ -1,3 +1,7 @@
+from openapi_spec_validator.validation.batch import BatchResult
+from openapi_spec_validator.validation.batch import BatchValidator
+from openapi_spec_validator.validation.batch import MeteredFileStore
+from openapi_spec_validator.validation.batch import SpecResult
 from openapi_spec_validator.validation.proxies import DetectValidatorProxy
 from openapi_spec_validator.validation.proxies import SpecValidatorProxy
 from openapi_spec_validator.validation.validators import OpenAPIV2SpecValidator
@@ -25,6 +29,10 @@ __all__ = [
     "OpenAPIV31SpecValidator",
     "OpenAPIV32SpecValidator",
     "SpecValidator",
+    "BatchValidator",
+    "BatchResult",
+    "SpecResult",
+    "MeteredFileStore",
 ]
 
 # v2.0 spec
