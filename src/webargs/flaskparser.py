@@ -66,6 +66,33 @@ class FlaskParser(core.Parser[flask.Request]):
         **core.Parser.__location_map__,
     )
 
+    def _body_cache_key(self, req: flask.Request) -> typing.Any:
+        # ``flask.request`` is a werkzeug ``LocalProxy`` which cannot be used
+        # as a weak-key dictionary key; resolve the concrete request so the
+        # cached body outcome belongs to the actual request.
+        get_current_object = getattr(req, "_get_current_object", None)
+        if callable(get_current_object):
+            try:
+                return get_current_object()
+            except Exception:
+                return req
+        return req
+
+    def _get_request_body_stream(self, req: flask.Request) -> typing.Any:
+        """Expose the request's one-shot input stream for the cached pipeline.
+
+        Only JSON requests participate; non-JSON requests return ``None`` so
+        the legacy mimetype-gated ``_raw_load_json`` behavior is preserved.
+        The base ``Parser.load_json`` drives the chunked cached read and the
+        validation-error handoff.
+        """
+        if not is_json_request(req):
+            return None
+        try:
+            return req.stream
+        except Exception:
+            return None
+
     def _raw_load_json(self, req: flask.Request) -> typing.Any:
         """Return a json payload from the request for the core parser's load_json
 

@@ -5,6 +5,6 @@ from marshmallow import validate
 from marshmallow.utils import missing
 
 from webargs import fields
-from webargs.core import ValidationError
+from webargs.core import BodyReadError, ValidationError
 
-__all__ = ("ValidationError", "fields", "missing", "validate")
+__all__ = ("ValidationError", "BodyReadError", "fields", "missing", "validate")

@@ -97,9 +97,26 @@ class AIOHTTPParser(core.Parser[web.Request]):
         return await self.load_form(req, schema)
 
     async def load_json(self, req, schema: Schema):
-        """Return a parsed json payload from the request."""
+        """Return a parsed json payload from the request.
+
+        The body is consumed through the shared cached single-consumption
+        pipeline: chunked reads are counted, an interrupted read is reported
+        through the error handler with a bounded digest, and repeated calls
+        reuse the cached outcome instead of reading the stream again.
+        """
         if not (req.body_exists and is_json_request(req)):
             return core.missing
+        stream = await self._get_async_request_body_stream(req)
+        if stream is None:
+            return await self._load_json_via_framework(req)
+        try:
+            state = await self._consume_body_async(req, stream)
+        except core._UnsupportedBodyStream:
+            return await self._load_json_via_framework(req)
+        return self._json_from_body_state(state, req)
+
+    async def _load_json_via_framework(self, req):
+        """Legacy ``Request.json`` path used when no binary stream is exposed."""
         try:
             return await req.json(loads=json.loads)
         except json.JSONDecodeError as exc:
@@ -108,6 +125,11 @@ class AIOHTTPParser(core.Parser[web.Request]):
             return self._handle_invalid_json_error(exc, req)
         except UnicodeDecodeError as exc:
             return self._handle_invalid_json_error(exc, req)
+
+    async def _get_async_request_body_stream(self, req):
+        # aiohttp's `Request.content` is a StreamReader with an async
+        # `read(n)` that yields bytes and b"" at EOF.
+        return getattr(req, "content", None)
 
     def load_headers(self, req, schema: Schema) -> MultiDictProxy:
         """Return headers from the request as a MultiDictProxy."""

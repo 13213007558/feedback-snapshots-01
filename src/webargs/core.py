@@ -2,10 +2,12 @@ from __future__ import annotations
 
 import collections.abc
 import functools
+import hashlib
 import inspect
 import json
 import logging
 import typing
+import weakref
 
 import marshmallow as ma
 from marshmallow import ValidationError
@@ -31,6 +33,9 @@ __all__ = [
     "Parser",
     "missing",
     "parse_json",
+    "BodyDigest",
+    "BodyReadError",
+    "BodyReadState",
 ]
 
 
@@ -116,6 +121,196 @@ def parse_json(s: typing.AnyStr, *, encoding: str = "utf-8") -> typing.Any:
     return json.loads(decoded)
 
 
+#: Number of leading bytes of a recovered partial body retained in a digest
+#: preview for diagnostics. The full partial bytes stay attached to the
+#: :class:`BodyReadError`; the digest itself is bounded metadata.
+BODY_DIGEST_PREVIEW_SIZE: int = 64
+
+
+class BodyDigest:
+    """A bounded, approvable summary of one body-read outcome.
+
+    A request body has only one consumption opportunity. Once the underlying
+    stream has been read, every later consumer is handed either the cached
+    complete body or this digest of the interrupted read -- never a second
+    stream read. The digest records enough facts to tell a partial body from a
+    complete one (completion flag, byte length, content hash and read counts)
+    without exposing an unbounded transcript.
+    """
+
+    __slots__ = (
+        "algorithm",
+        "complete",
+        "length",
+        "sha256",
+        "read_calls",
+        "data_chunks",
+        "chunk_size",
+        "preview",
+    )
+
+    def __init__(
+        self,
+        *,
+        body: bytes,
+        complete: bool,
+        read_calls: int,
+        data_chunks: int,
+        chunk_size: int,
+        preview_size: int = BODY_DIGEST_PREVIEW_SIZE,
+    ) -> None:
+        self.algorithm = "sha256"
+        self.complete = complete
+        self.length = len(body)
+        self.sha256 = hashlib.sha256(body).hexdigest()
+        self.read_calls = read_calls
+        self.data_chunks = data_chunks
+        self.chunk_size = chunk_size
+        self.preview = body[:preview_size]
+
+    def to_dict(self) -> dict[str, typing.Any]:
+        """Return a JSON-serializable copy of the digest."""
+        return {
+            "algorithm": self.algorithm,
+            "complete": self.complete,
+            "length": self.length,
+            "sha256": self.sha256,
+            "read_calls": self.read_calls,
+            "data_chunks": self.data_chunks,
+            "chunk_size": self.chunk_size,
+            "preview": self.preview.decode("utf-8", errors="replace"),
+        }
+
+    def __repr__(self) -> str:
+        return (
+            "BodyDigest("
+            f"complete={self.complete!r}, length={self.length}, "
+            f"read_calls={self.read_calls}, data_chunks={self.data_chunks}, "
+            f"sha256={self.sha256[:12]}...)"
+        )
+
+
+class BodyReadError(Exception):
+    """Raised when a request body stream cannot be consumed to completion.
+
+    The bytes recovered before the interruption are kept as
+    :attr:`partial_body` so that diagnostic handlers can distinguish a
+    truncated, unusable body from a complete one. The stream itself has already
+    been consumed up to the failure point and must not be read again.
+    """
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        partial_body: bytes = b"",
+        read_calls: int = 0,
+        data_chunks: int = 0,
+        chunk_size: int = 0,
+        cause: BaseException | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.partial_body = bytes(partial_body)
+        #: total number of ``read`` calls made on the underlying stream,
+        #: including the call that raised (and the terminating EOF call for
+        #: successful reads is not part of a failed read)
+        self.read_calls = read_calls
+        #: number of non-empty chunks successfully collected
+        self.data_chunks = data_chunks
+        self.chunk_size = chunk_size
+        self.complete = False
+        self.cause = cause
+        self.digest = BodyDigest(
+            body=self.partial_body,
+            complete=False,
+            read_calls=read_calls,
+            data_chunks=data_chunks,
+            chunk_size=chunk_size,
+        )
+
+    def diagnostic_message(self) -> str:
+        """A stable, human-readable summary suitable for error messages."""
+        return (
+            "Request body could not be read to completion: "
+            f"{self.data_chunks} chunk(s) / {len(self.partial_body)} byte(s) "
+            f"recovered across {self.read_calls} underlying read call(s); "
+            "the partial body is not a usable request payload."
+        )
+
+
+class BodyReadState:
+    """The cached outcome of consuming one request's body stream.
+
+    Exactly one :class:`BodyReadState` exists per request. A complete state
+    holds the full :attr:`body`; an incomplete state holds the
+    :attr:`error` (and its digest/partial bytes). Subsequent parsing calls
+    reuse the state and never touch the underlying stream again.
+    """
+
+    __slots__ = ("complete", "body", "error", "read_calls", "data_chunks", "digest")
+
+    def __init__(
+        self,
+        *,
+        complete: bool,
+        body: bytes | None,
+        error: BodyReadError | None,
+        read_calls: int,
+        data_chunks: int,
+        digest: BodyDigest,
+    ) -> None:
+        self.complete = complete
+        self.body = body
+        self.error = error
+        self.read_calls = read_calls
+        self.data_chunks = data_chunks
+        self.digest = digest
+
+    @classmethod
+    def completed(
+        cls,
+        body: bytes,
+        *,
+        read_calls: int,
+        data_chunks: int,
+        chunk_size: int,
+    ) -> BodyReadState:
+        return cls(
+            complete=True,
+            body=body,
+            error=None,
+            read_calls=read_calls,
+            data_chunks=data_chunks,
+            digest=BodyDigest(
+                body=body,
+                complete=True,
+                read_calls=read_calls,
+                data_chunks=data_chunks,
+                chunk_size=chunk_size,
+            ),
+        )
+
+    @classmethod
+    def interrupted(cls, error: BodyReadError) -> BodyReadState:
+        return cls(
+            complete=False,
+            body=None,
+            error=error,
+            read_calls=error.read_calls,
+            data_chunks=error.data_chunks,
+            digest=error.digest,
+        )
+
+
+class _UnsupportedBodyStream(Exception):
+    """Internal signal that a stream does not yield binary chunks.
+
+    The cached chunked reader only understands binary streams. When a request
+    exposes a non-stream placeholder (e.g. a ``mock.Mock``) the adapter falls
+    back to its legacy raw-JSON loader instead of looping forever.
+    """
+
+
 def _ensure_list_of_callables(obj: typing.Any) -> CallableList:
     if obj:
         if isinstance(obj, (list, tuple)):
@@ -171,6 +366,11 @@ class Parser(typing.Generic[Request]):
     #  defaults to True, but will become False in a future major version
     USE_ARGS_POSITIONAL: bool = True
 
+    #: Number of bytes pulled from a request body stream per underlying read
+    #: call when using the cached single-consumption body pipeline. Smaller
+    #: values spread a body over more, observable read calls.
+    BODY_CHUNK_SIZE: int = 8192
+
     #: Maps location => method name
     __location_map__: dict[str, str | typing.Callable] = {
         "json": "load_json",
@@ -195,6 +395,14 @@ class Parser(typing.Generic[Request]):
         self.error_callback: ErrorHandler | None = _callable_or_raise(error_handler)
         self.schema_class = schema_class or self.DEFAULT_SCHEMA_CLASS
         self.unknown = unknown
+        # One cached body-read outcome per request. The weak mapping lets the
+        # cache disappear with the request; the id mapping is a fallback for
+        # request objects which cannot be weakly referenced (or proxies whose
+        # concrete object the key hook resolves to).
+        self._body_states: weakref.WeakKeyDictionary[typing.Any, BodyReadState] = (
+            weakref.WeakKeyDictionary()
+        )
+        self._body_states_by_id: dict[tuple[int, int], BodyReadState] = {}
 
     def _makeproxy(
         self,
@@ -791,9 +999,236 @@ class Parser(typing.Generic[Request]):
         """
         raise error
 
-    def load_json(self, req: Request, schema: ma.Schema) -> typing.Any:
-        """Load JSON from a request object or return `missing` if no value can
-        be found.
+    # ------------------------------------------------------------------
+    # Single-consumption request body handoff
+    #
+    # A request body stream can be consumed only once. Adapters that expose a
+    # raw binary stream opt into this pipeline via `_get_request_body_stream`
+    # (sync) or `_get_async_request_body_stream` (async). The stream is read
+    # in fixed chunks exactly once per request; the outcome -- complete cached
+    # bytes or an interrupted-read digest -- is stored on the parser and
+    # replayed by every later call. Read failures are converted into a normal
+    # `ValidationError` carrying the structured digest so the registered error
+    # handler (or the framework's default one) receives the diagnostics.
+    # ------------------------------------------------------------------
+
+    def _body_cache_key(self, req: Request) -> typing.Any:
+        """Return the object used to key the per-request body state cache.
+
+        Defaults to the request itself. Framework parsers whose request is a
+        weak-reference-hostile proxy (e.g. Flask's ``request`` LocalProxy)
+        override this to resolve the concrete request object.
+        """
+        return req
+
+    @staticmethod
+    def _identity_body_key(key: typing.Any) -> tuple[int, int]:
+        # Pair `id` with the type id so a recycled object id cannot collide
+        # between two different request classes.
+        return (id(key), id(type(key)))
+
+    def get_body_state(self, req: Request) -> BodyReadState | None:
+        """Return the cached :class:`BodyReadState` for ``req``, if any.
+
+        This is the observability side of the handoff: callers (error handlers,
+        tests, diagnostics) can distinguish a fully available body
+        (``state.complete is True`` and ``state.body`` is not None) from an
+        interrupted read (``state.complete is False`` and ``state.error``
+        carries the digest).
+        """
+        key = self._body_cache_key(req)
+        try:
+            state = self._body_states.get(key)
+        except TypeError:
+            state = None
+        if state is not None:
+            return state
+        return self._body_states_by_id.get(self._identity_body_key(key))
+
+    def _store_body_state(self, req: Request, state: BodyReadState) -> None:
+        key = self._body_cache_key(req)
+        try:
+            self._body_states[key] = state
+        except TypeError:
+            self._body_states_by_id[self._identity_body_key(key)] = state
+
+    def _get_request_body_stream(self, req: Request) -> typing.Any:
+        """Return the request's one-shot binary body stream, or ``None``.
+
+        Parsers whose JSON loader should use the cached chunked body pipeline
+        override this to return the framework's raw stream (sync ``read(size)``
+        returning ``bytes``). Returning ``None`` keeps the legacy
+        :meth:`_raw_load_json` path.
+        """
+        return None
+
+    async def _get_async_request_body_stream(self, req: Request) -> typing.Any:
+        """Async counterpart of :meth:`_get_request_body_stream`.
+
+        The returned stream must provide an awaitable ``read(size)`` returning
+        ``bytes`` (e.g. an aiohttp ``StreamReader``).
+        """
+        return self._get_request_body_stream(req)
+
+    @staticmethod
+    def _coerce_chunk(chunk: typing.Any) -> bytes:
+        if isinstance(chunk, bytes):
+            return chunk
+        if isinstance(chunk, bytearray):
+            return bytes(chunk)
+        if isinstance(chunk, memoryview):
+            return chunk.tobytes()
+        raise _UnsupportedBodyStream(
+            "request body stream yielded a non-binary chunk: "
+            f"{type(chunk).__name__!r}"
+        )
+
+    def _read_body_stream_sync(self, stream: typing.Any) -> BodyReadState:
+        """Consume a binary stream in chunks, counting every underlying read.
+
+        A failure while reading produces an interrupted :class:`BodyReadState`
+        carrying the recovered prefix and a digest; the exception from the
+        stream is retained as ``error.cause``.
+        """
+        chunks: list[bytes] = []
+        read_calls = 0
+        data_chunks = 0
+        chunk_size = self.BODY_CHUNK_SIZE
+        while True:
+            read_calls += 1
+            try:
+                chunk = stream.read(chunk_size)
+            except _UnsupportedBodyStream:
+                raise
+            except Exception as exc:  # stream interrupted (reset, cancel, ...)
+                error = BodyReadError(
+                    f"Request body stream read failed: {exc}",
+                    partial_body=b"".join(chunks),
+                    read_calls=read_calls,
+                    data_chunks=data_chunks,
+                    chunk_size=chunk_size,
+                    cause=exc,
+                )
+                logger.warning("webargs request body read interrupted: %s", error)
+                return BodyReadState.interrupted(error)
+            if not chunk:
+                break
+            data = self._coerce_chunk(chunk)
+            if not data:
+                # Some streams signal EOF with an empty chunk even when the
+                # call returned a non-bytes falsey value; ``b""`` above is the
+                # canonical termination and is handled before coercion.
+                break
+            chunks.append(data)
+            data_chunks += 1
+        return BodyReadState.completed(
+            b"".join(chunks),
+            read_calls=read_calls,
+            data_chunks=data_chunks,
+            chunk_size=chunk_size,
+        )
+
+    async def _read_body_stream_async(self, stream: typing.Any) -> BodyReadState:
+        """Async counterpart of :meth:`_read_body_stream_sync`."""
+        chunks: list[bytes] = []
+        read_calls = 0
+        data_chunks = 0
+        chunk_size = self.BODY_CHUNK_SIZE
+        while True:
+            read_calls += 1
+            try:
+                chunk = await stream.read(chunk_size)
+            except _UnsupportedBodyStream:
+                raise
+            except Exception as exc:  # stream interrupted (reset, cancel, ...)
+                error = BodyReadError(
+                    f"Request body stream read failed: {exc}",
+                    partial_body=b"".join(chunks),
+                    read_calls=read_calls,
+                    data_chunks=data_chunks,
+                    chunk_size=chunk_size,
+                    cause=exc,
+                )
+                logger.warning("webargs request body read interrupted: %s", error)
+                return BodyReadState.interrupted(error)
+            if not chunk:
+                break
+            data = self._coerce_chunk(chunk)
+            chunks.append(data)
+            data_chunks += 1
+        return BodyReadState.completed(
+            b"".join(chunks),
+            read_calls=read_calls,
+            data_chunks=data_chunks,
+            chunk_size=chunk_size,
+        )
+
+    def _consume_body_sync(
+        self, req: Request, stream: typing.Any | None = None
+    ) -> BodyReadState:
+        """Return the cached body state, reading the stream only on first use."""
+        cached = self.get_body_state(req)
+        if cached is not None:
+            return cached
+        if stream is None:
+            stream = self._get_request_body_stream(req)
+        state = self._read_body_stream_sync(stream)
+        self._store_body_state(req, state)
+        return state
+
+    async def _consume_body_async(
+        self, req: Request, stream: typing.Any | None = None
+    ) -> BodyReadState:
+        """Async counterpart of :meth:`_consume_body_sync`."""
+        cached = self.get_body_state(req)
+        if cached is not None:
+            return cached
+        if stream is None:
+            stream = await self._get_async_request_body_stream(req)
+        state = await self._read_body_stream_async(stream)
+        self._store_body_state(req, state)
+        return state
+
+    def _body_read_validation_error(self, error: BodyReadError) -> ValidationError:
+        """Build the webargs validation error handed to the error handler.
+
+        The structured :class:`BodyReadError` (with the partial bytes and
+        digest) is attached so custom diagnostics can use it; the message list
+        itself carries the bounded summary and is namespaced under the parsed
+        location by `_on_validation_error`.
+        """
+        validation_error = ValidationError([error.diagnostic_message()])
+        validation_error.body_read_error = error  # type: ignore[attr-defined]
+        validation_error.body_digest = error.digest  # type: ignore[attr-defined]
+        validation_error.partial_body = error.partial_body  # type: ignore[attr-defined]
+        validation_error.read_calls = error.read_calls  # type: ignore[attr-defined]
+        if error.cause is not None:
+            validation_error.__cause__ = error.cause
+        return validation_error
+
+    def _json_from_body_state(self, state: BodyReadState, req: Request) -> typing.Any:
+        """Parse the single cached body snapshot as JSON.
+
+        An interrupted state is routed through the normal validation-error
+        handoff instead of being parsed as (partial) JSON. A complete state is
+        parsed exactly once per parse call from the cached bytes.
+        """
+        if state.error is not None:
+            raise self._body_read_validation_error(state.error)
+        body = state.body if state.body is not None else b""
+        try:
+            return parse_json(body)
+        except json.JSONDecodeError as exc:
+            if exc.doc == "":
+                return missing
+            return self._handle_invalid_json_error(exc, req)
+
+    def _load_json_legacy(self, req: Request) -> typing.Any:
+        """The historical JSON loading handoff via :meth:`_raw_load_json`.
+
+        Kept as the fallback for parsers which do not expose a binary stream
+        through :meth:`_get_request_body_stream` (and for stream placeholders
+        which do not yield binary chunks).
         """
         # NOTE: although this implementation is real/concrete and used by
         # several of the parsers in webargs, it relies on the internal hooks
@@ -808,6 +1243,48 @@ class Parser(typing.Generic[Request]):
             return self._handle_invalid_json_error(exc, req)
         except UnicodeDecodeError as exc:
             return self._handle_invalid_json_error(exc, req)
+
+    def load_json(self, req: Request, schema: ma.Schema) -> typing.Any:
+        """Load JSON from a request object or return `missing` if no value can
+        be found.
+
+        When the parser exposes a one-shot binary body stream via
+        :meth:`_get_request_body_stream`, the body is consumed through the
+        cached single-consumption pipeline (chunked reads, per-request cache
+        and a diagnostic digest on interruption). Otherwise the legacy
+        :meth:`_raw_load_json` hook is used unchanged.
+        """
+        stream = self._get_request_body_stream(req)
+        if stream is None:
+            return self._load_json_legacy(req)
+        try:
+            state = self._consume_body_sync(req, stream)
+        except _UnsupportedBodyStream:
+            return self._load_json_legacy(req)
+        return self._json_from_body_state(state, req)
+
+    async def _load_json_async(self, req: Request, schema: ma.Schema) -> typing.Any:
+        """Async variant of the cached JSON handoff.
+
+        Async parsers (or parsers with an async stream hook) call this from
+        their ``load_json`` coroutine. When no async stream is available it
+        falls back to the synchronous :meth:`load_json` (which may itself be a
+        coroutine override on the parser).
+        """
+        stream = await self._get_async_request_body_stream(req)
+        if stream is None:
+            result = self.load_json(req, schema)
+            if inspect.isawaitable(result):
+                return await result
+            return result
+        try:
+            state = await self._consume_body_async(req, stream)
+        except _UnsupportedBodyStream:
+            result = self.load_json(req, schema)
+            if inspect.isawaitable(result):
+                return await result
+            return result
+        return self._json_from_body_state(state, req)
 
     def load_json_or_form(self, req: Request, schema: ma.Schema) -> typing.Any:
         """Load data from a request, accepting either JSON or form-encoded
