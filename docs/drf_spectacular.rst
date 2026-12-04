@@ -43,6 +43,13 @@ drf\_spectacular\.openapi
     :undoc-members:
     :show-inheritance:
 
+drf\_spectacular\.operation_identity
+------------------------------------
+.. automodule:: drf_spectacular.operation_identity
+    :members:
+    :undoc-members:
+    :show-inheritance:
+
 drf\_spectacular\.contrib\.django_filters
 -----------------------------------------
 .. automodule:: drf_spectacular.contrib.django_filters

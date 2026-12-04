@@ -85,3 +85,32 @@ Relevant settings:
     # code generator targets are sensitive to this. None disables generic 'additionalProperties'.
     # allowed values are 'dict', 'bool', None
     'GENERIC_ADDITIONAL_PROPERTIES': 'dict',
+
+Operation identity and compatibility
+------------------------------------
+
+Client generators derive stable method names from the effective ``operationId`` of each
+operation, while the human-readable ``summary``/title is not part of that contract.
+:py:mod:`drf_spectacular.operation_identity` extracts a comparable inventory of operation
+identities - real ``operationId``, API version, and callback location - from a generated
+schema and checks two inventories for changes that would break existing clients. Callback
+operations declared via ``callbacks`` are covered as first-class citizens, as they live
+outside the request path and may be rewritten by postprocessing hooks.
+
+.. code:: python
+
+    from drf_spectacular.operation_identity import (
+        build_operation_inventory, check_inventory_compatibility,
+    )
+
+    before = build_operation_inventory(schema_v1, version='v1')
+    after = build_operation_inventory(schema_v2, version='v2')
+
+    diff = check_inventory_compatibility(before, after)
+    if not diff.is_compatible:
+        print(diff)  # removed operations and operationId renames
+
+``version`` may also be a callable ``(path, method, operation) -> str`` to derive
+per-operation versions (e.g. from a path prefix). Title-only changes never affect the
+result, while removed operations and ``operationId`` renames are always reported, even
+when the final titles happen to be identical.
