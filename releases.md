@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+  - `Protocol::HTTP1::Connection#write_body` accepts a `delivery` keyword argument. When given a `Protocol::HTTP1::Delivery`, the response form selected for the body (empty, fixed, chunked or close-delimited) is approved before any body framing headers are written. A fixed length delivery which has become an unknown length stream (or vice versa) is rejected with `Protocol::HTTP1::DeliveryError`, and the already established body is closed exactly once even though the delivery was rejected. Passing no delivery preserves the previous behaviour.
   - `Protocol::HTTP1::Connection#write_body` accepts a trailing `request` argument. When true, an HTTP/1.0 body of unknown length raises `ProtocolError` instead of being written close-delimited, which the server would read as the next request. Clients should pass it when writing request bodies.
 
 ## v0.41.0

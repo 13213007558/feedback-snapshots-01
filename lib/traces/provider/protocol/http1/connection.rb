@@ -45,13 +45,14 @@ Traces::Provider(Protocol::HTTP1::Connection) do
 		end
 	end
 	
-	def write_body(version, body, head = false, trailer = nil, request = false)
+	def write_body(version, body, head = false, trailer = nil, request = false, delivery: nil)
 		attributes = {
 			version: version,
 			head: head,
 			trailer: trailer,
 			request: request,
 			body: body&.as_json,
+			delivery: delivery&.to_s,
 		}
 		
 		Traces.trace("protocol.http1.connection.write_body", attributes: attributes) do |span|

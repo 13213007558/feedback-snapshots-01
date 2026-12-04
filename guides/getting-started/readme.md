@@ -115,3 +115,19 @@ The {ruby Protocol::HTTP1::Connection} handles:
 - **Persistent Connections**: Supports HTTP/1.1 keep-alive for multiple requests over one connection.
 - **Body Handling**: Integrates with `Protocol::HTTP::Body` classes for streaming and buffered content.
 - **Header Management**: Properly handles HTTP headers as arrays of key-value pairs.
+
+### Delivery Approval
+
+HTTP/1 selects the final response form while the body is written: fixed length (`content-length`), chunked (`transfer-encoding: chunked`), or delimited by closing the connection. Some responses know their length in advance, while others are generated while they are sent.
+
+Pass an approved {ruby Protocol::HTTP1::Delivery} to {ruby Protocol::HTTP1::Connection#write_body} to check the selected form before any body framing headers are written:
+
+```ruby
+# A report whose length is known in advance:
+connection.write_body(version, body, delivery: Protocol::HTTP1::Delivery.fixed(length))
+
+# A report which is generated while it is streamed:
+connection.write_body(version, body, delivery: Protocol::HTTP1::Delivery.stream)
+```
+
+If the body no longer matches the approved delivery — for example, a body registered as fixed length whose length became unknown and would be written as a chunked stream — {ruby Protocol::HTTP1::Connection#write_body} closes the established body and raises {ruby Protocol::HTTP1::DeliveryError} before writing the body framing headers. Calls which omit the `delivery` keyword keep the previous behaviour.

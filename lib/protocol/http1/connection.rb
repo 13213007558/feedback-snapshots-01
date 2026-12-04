@@ -11,6 +11,7 @@ require "protocol/http/headers"
 require "protocol/http/status"
 
 require_relative "error"
+require_relative "delivery"
 require_relative "body"
 
 require "protocol/http/body/head"
@@ -787,48 +788,84 @@ module Protocol
 			#
 			# The behavior of this method is determined by the HTTP version, the body, and the request method. We try to choose the best approach possible, given the constraints, connection persistence, whether the length is known, etc.
 			#
+			# If a delivery is given, the form selected for the body is approved against it before any body framing headers are written. This means a body which was registered as fixed length but whose length has become unknown (and would be written using chunked encoding) is rejected before the final response headers are emitted.
+			#
+			# If the delivery is rejected, the established body is closed exactly once, under the ownership of this method, before {DeliveryError} is raised.
+			#
 			# @parameter version [String] the HTTP version.
 			# @parameter body [Object] the body to write.
 			# @parameter head [Boolean] whether the request was a `HEAD` request.
 			# @parameter trailer [Hash | Nil] the trailers to write.
 			# @parameter request [Boolean] whether the body belongs to a request, which cannot be delimited by closing the connection.
+			# @parameter delivery [Delivery | Nil] the approved delivery, or `nil` to write without any approval.
 			# @raises [ProtocolError] if a request body has unknown length and the version does not support chunked encoding.
-			def write_body(version, body, head = false, trailer = nil, request = false)
+			# @raises [DeliveryError] if the selected form is not approved by the delivery.
+			def write_body(version, body, head = false, trailer = nil, request = false, delivery: nil)
 				# HTTP/1.0 cannot in any case handle trailers.
 				if version == HTTP10 # or te: trailers was not present (strictly speaking not required.)
 					trailer = nil
 				end
-				
+			
 				# While writing the body, we don't know if trailers will be added. We must choose a different body format depending on whether there is the chance of trailers, even if trailer.any? is currently false.
 				#
 				# Below you notice `and trailer.nil?`. I tried this but content-length is more important than trailers.
-				
+			
 				if body.nil?
-					write_connection_header(version)
-					write_empty_body(body)
+					write_delivery(delivery, body, Delivery::EMPTY, nil) do
+						write_connection_header(version)
+						write_empty_body(body)
+					end
 				elsif length = body.length # and trailer.nil?
-					write_connection_header(version)
-					write_fixed_length_body(body, length, head)
+					write_delivery(delivery, body, Delivery::FIXED, length) do
+						write_connection_header(version)
+						write_fixed_length_body(body, length, head)
+					end
 				elsif body.empty?
 					# Even thought this code is the same as the first clause `body.nil?`, HEAD responses have an empty body but still carry a content length. `write_fixed_length_body` takes care of this appropriately.
-					write_connection_header(version)
-					write_empty_body(body)
+					write_delivery(delivery, body, Delivery::EMPTY, nil) do
+						write_connection_header(version)
+						write_empty_body(body)
+					end
 				elsif version == HTTP11
-					write_connection_header(version)
-					# We specifically ensure that non-persistent connections do not use chunked response, so that hijacking works as expected.
-					write_chunked_body(body, head, trailer)
+					write_delivery(delivery, body, Delivery::CHUNKED, nil) do
+						write_connection_header(version)
+						# We specifically ensure that non-persistent connections do not use chunked response, so that hijacking works as expected.
+						write_chunked_body(body, head, trailer)
+					end
 				elsif request
 					# A request body cannot be delimited by closing the connection, as the server would read it as the next request:
 					error = ProtocolError.new("Cannot write #{version} request body of unknown length!")
 					body.close(error)
 					raise error
 				else
-					# Only a response body may be delimited by closing the connection:
-					@persistent = false
-					write_connection_header(version)
-					write_body_and_close(body, head)
+					write_delivery(delivery, body, Delivery::CLOSE, nil) do
+						# Only a response body may be delimited by closing the connection:
+						@persistent = false
+						write_connection_header(version)
+						write_body_and_close(body, head)
+					end
 				end
 			end
+			
+			# Approve the selected response form before writing any body framing headers.
+			#
+			# If the delivery rejects the form, the body is closed under the ownership of {write_body} before raising {DeliveryError}. Otherwise, the block writes the selected form.
+			#
+			# @parameter delivery [Delivery | Nil] the approved delivery, or `nil` for an unprotected call.
+			# @parameter body [Object | Nil] the body which was selected for writing, and which is closed on rejection.
+			# @parameter form [Symbol] the form selected by the connection.
+			# @parameter length [Integer | Nil] the length of the body, if known.
+			def write_delivery(delivery, body, form, length, &block)
+				if delivery and !delivery.approve?(form, length)
+					error = DeliveryError.new(form, delivery)
+					body&.close(error)
+					raise error
+				end
+			
+				yield
+			end
+			
+			private :write_delivery
 			
 			# Indicate that the end of the stream (body) has been received.
 			#
