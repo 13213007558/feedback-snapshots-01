@@ -1,0 +1,132 @@
+################################################################
+# 握手可选政策验收：两个内存入口的同源意图握手
+# Ruby 3.3.12
+################################################################
+
+== 0. 政策对象本身：可信来源与应用字段严格分离 ==
+  PASS  入口 attest 了必需来源时政策批准
+  PASS  批准工单记录实际可信来源
+  PASS  缺少必需来源时政策拒绝
+  PASS  工单指出缺失来源 "server"
+  PASS  只有应用字段（即使字段名就叫 server）时没有任何可信来源
+  PASS  形似来源的业务字段被归类为应用数据
+  PASS  拒绝原因文字说明了缺失的来源
+  PASS  工单可序列化为 JSON
+  PASS  政策可由来源列表可选构造（可选政策）
+  PASS  不传政策时为 nil，保持默认入口行为
+
+== 1. 核心验收：两个内存入口发送意图相同的握手 ==
+  PASS  入口 A（HTTP 直连 + 获批服务器来源）真实完成 101 升级
+  PASS  入口 A 升级后 WebSocket 帧真实回显（got "ping"）
+  PASS  入口 B（Rack，仅普通应用字段）未完成升级
+  PASS  入口 B 以 HTTP 403 拒绝握手（got 403）
+  ---- 工单（拒绝响应体 JSON）----
+  | {
+  |   "entry": "rack",
+  |   "approved": false,
+  |   "required_sources": [
+  |     "server"
+  |   ],
+  |   "missing_sources": [
+  |     "server"
+  |   ],
+  |   "trusted_sources": {},
+  |   "application_fields": [
+  |     "x-business-field",
+  |     "x-source",
+  |     "x-intent"
+  |   ],
+  |   "reason": "missing required trusted source(s) [\"server\"] for the rack entry; the rack entry attested no trusted sources; request field(s) [\"x-business-field\", \"x-source\", \"x-intent\"] are application data and cannot attest a source; upgrade refused with HTTP 403"
+  | }
+  ---------------------------------
+  PASS  工单明确记录 approved=false
+  PASS  工单说明裁决入口为 rack（got "rack"）
+  PASS  工单说明缺少可信来源 "server"（got ["server"]）
+  PASS  工单记录入口未 attest 任何可信来源
+  PASS  工单回显政策要求的来源
+  PASS  工单把 x-business-field 列为应用数据
+  PASS  工单把同名显示来源 x-source 列为应用数据
+  PASS  工单原因可读出缺失来源
+  PASS  工单原因说明业务字段不能证明来源
+
+== 2. HTTP 入口的可信通道：配置的 attestation 头才算服务器来源 ==
+  PASS  HTTP 入口经配置的可信来源通道完成真实升级
+  PASS  可信来源握手的回显帧正确（got "ping"）
+  PASS  HTTP 入口缺少可信通道值时拒绝升级
+  PASS  HTTP 缺源拒绝状态为 403（got 403）
+  ---- 工单（拒绝响应体 JSON）----
+  | {
+  |   "entry": "http",
+  |   "approved": false,
+  |   "required_sources": [
+  |     "server"
+  |   ],
+  |   "missing_sources": [
+  |     "server"
+  |   ],
+  |   "trusted_sources": {},
+  |   "application_fields": [
+  |     "x-business-field",
+  |     "x-source",
+  |     "x-intent"
+  |   ],
+  |   "reason": "missing required trusted source(s) [\"server\"] for the http entry; the http entry attested no trusted sources; request field(s) [\"x-business-field\", \"x-source\", \"x-intent\"] are application data and cannot attest a source; upgrade refused with HTTP 403"
+  | }
+  ---------------------------------
+  PASS  HTTP 工单命名 http 入口
+  PASS  HTTP 工单点名缺失来源 server
+  PASS  HTTP 工单无可信来源记录
+  PASS  HTTP 工单仍把 x-source 视为应用数据
+  PASS  HTTP 工单仍把业务字段视为应用数据
+  PASS  同名普通头 server 不能冒充可信来源
+  PASS  伪造头未进入 trusted_sources
+  PASS  伪造的 server 头被记录为应用数据
+
+== 3. Rack 入口能提供的来源：只信 Rack 环境，不信 HTTP 头 ==
+  PASS  Rack 入口不信任对端带来的 x-server-source 头
+  PASS  Rack 头伪造被拒为 403（got 403）
+  ---- 工单（拒绝响应体 JSON）----
+  | {
+  |   "entry": "rack",
+  |   "approved": false,
+  |   "required_sources": [
+  |     "server"
+  |   ],
+  |   "missing_sources": [
+  |     "server"
+  |   ],
+  |   "trusted_sources": {},
+  |   "application_fields": [
+  |     "x-business-field",
+  |     "x-source",
+  |     "x-intent",
+  |     "x-server-source"
+  |   ],
+  |   "reason": "missing required trusted source(s) [\"server\"] for the rack entry; the rack entry attested no trusted sources; request field(s) [\"x-business-field\", \"x-source\", \"x-intent\", \"x-server-source\"] are application data and cannot attest a source; upgrade refused with HTTP 403"
+  | }
+  ---------------------------------
+  PASS  Rack 工单命名 rack 入口
+  PASS  Rack 工单仍报告缺失 server 来源
+  PASS  HTTP 头没有形成任何可信来源
+  PASS  x-server-source 被记录为应用数据而非可信来源
+  PASS  不能通过 HTTP 头走私 Rack 可信环境键
+  PASS  走私的环境键名出现在应用字段清单中
+  PASS  Rack 入口经代理环境 attest 后真实完成升级
+  PASS  Rack 升级后的回显帧正确（got "ping"）
+
+== 4. 兼容性：无政策的默认入口与协议协商保持可用 ==
+  PASS  HTTP 入口不配置政策时照常升级（默认行为不变）
+  PASS  默认 HTTP 服务回显正常
+  PASS  已登记子协议 ws 协商成功（got "ws"）
+  PASS  协议协商后的连接仍正常回显
+  PASS  Rack 入口不配置政策时照常升级（默认行为不变）
+  PASS  默认 Rack 服务回显正常
+  PASS  Async::WebSocket::Server 中间件携带政策时获批升级
+  PASS  Server 中间件路径子协议协商仍为 ws（got "ws"）
+  PASS  Server 中间件路径回显正常
+
+------------------------------------------------------------
+检查项 54 条；失败 0 条。
+全部通过：两个内存入口的同源意图握手，可信来源获批者真实升级，
+仅带应用字段者被 403 工单拒绝且工单可说明缺失来源；
+协议协商与无政策默认入口均保持可用。
