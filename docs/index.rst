@@ -27,8 +27,9 @@ Guide
     :maxdepth: 1
 
     quickstart
-    arguments 
+    arguments
     response
+    contract
     pagination
     etag
     openapi

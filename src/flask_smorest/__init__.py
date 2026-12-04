@@ -4,13 +4,14 @@ from webargs.flaskparser import abort  # noqa
 
 from .spec import APISpecMixin
 from .blueprint import Blueprint  # noqa
+from .contract import ContractMixin
 from .pagination import Page  # noqa
 from .error_handler import ErrorHandlerMixin
 from .globals import current_api  # noqa
 from .utils import PrefixedMappingProxy, normalize_config_prefix
 
 
-class Api(APISpecMixin, ErrorHandlerMixin):
+class Api(APISpecMixin, ErrorHandlerMixin, ContractMixin):
     """Main class
 
     Provides helpers to build a REST API using Flask.
@@ -77,6 +78,9 @@ class Api(APISpecMixin, ErrorHandlerMixin):
         # Initialize spec
         self._init_spec(**{**self._spec_kwargs, **(spec_kwargs or {})})
 
+        # Initialize response contract checking (opt-in)
+        self._init_contract_check()
+
         # Initialize blueprint serving spec
         self._register_doc_blueprint()
 
@@ -101,6 +105,9 @@ class Api(APISpecMixin, ErrorHandlerMixin):
         self._app.extensions["flask-smorest"]["blp_name_to_api"][blp_name] = self
 
         self._app.register_blueprint(blp, **options)
+
+        # Build response contract entries used by contract checking
+        self._register_contracts_for_blueprint(blp, blp_name)
 
         # Register views in API documentation for this resource
         blp.register_views_in_doc(

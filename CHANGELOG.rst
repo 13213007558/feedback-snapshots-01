@@ -4,6 +4,14 @@ Changelog
 0.48.0 (unreleased)
 *******************
 
+Features:
+
+- Add opt-in response contract checking. When ``CONTRACT_CHECK_ENABLED`` is
+  set, the Api checks the responses actually sent against the documented
+  status code, media type and schema, observes streamed responses without
+  interfering with their iteration, and exposes a JSON report (optionally
+  persisted to ``CONTRACT_CHECK_REPORT_PATH``).
+
 Other changes:
 
 - Officially support Python 3.14 (:pr:`857`).
