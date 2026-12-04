@@ -1,4 +1,6 @@
+import email.message
 import importlib
+import json
 import re
 import textwrap
 import unittest
@@ -14,6 +16,7 @@ from importlib_metadata import (
     requires,
     version,
 )
+from importlib_metadata._adapters import Message, SharedMessage
 
 from . import fixtures
 
@@ -378,3 +381,137 @@ class PreparedTests(unittest.TestCase):
     )
     def test_normalize(self, input, expected):
         self.assertEqual(Prepared.normalize(input), expected)
+
+
+class SharedMessageTests(unittest.TestCase):
+    """
+    The optional shared view keeps approved fields, repeated values, and
+    order, while keeping internal-only fields unreachable from every
+    entry point.
+    """
+
+    #: a short sample exercising repeated fields, a folded multi-line
+    #: value, and a dependency carrying a fictional internal address.
+    sample = textwrap.dedent("""
+        Metadata-Version: 2.4
+        Name: ticket-pkg
+        Version: 2.3.1
+        Requires-Dist: wheel >= 1.0
+        Requires-Dist: private-lib @ https://intranet.example.local/private_lib-1.0.whl
+        Classifier: Topic :: First
+        Classifier: Topic :: Second
+        Project-URL: Internal, https://internal.example.local/ticket/42
+        Author-Email: Maint Team <maint@internal.example.local>
+        License: line one
+                line two
+        """).strip()
+
+    ticket_fields = ('Name', 'Version', 'Requires-Dist')
+
+    def make_message(self):
+        return Message(email.message_from_string(self.sample))
+
+    def make_shared(self):
+        return self.make_message().shared(self.ticket_fields)
+
+    def test_is_package_metadata(self):
+        from importlib_metadata import PackageMetadata
+
+        assert isinstance(self.make_shared(), PackageMetadata)
+
+    def test_retains_repeated_values_and_order(self):
+        shared = self.make_shared()
+        assert shared.get_all('Requires-Dist') == [
+            'wheel >= 1.0',
+            'private-lib @ https://intranet.example.local/private_lib-1.0.whl',
+        ]
+
+    def test_folded_value_stays_one_item(self):
+        shared = self.make_message().shared(('License',))
+        assert shared['License'] == 'line one\nline two'
+        assert len(list(shared)) == 1
+
+    def test_approved_fields_keep_original_order(self):
+        shared = self.make_shared()
+        assert list(shared) == [
+            'Name',
+            'Version',
+            'Requires-Dist',
+            'Requires-Dist',
+        ]
+        assert shared['Name'] == 'ticket-pkg'
+        assert shared['Version'] == '2.3.1'
+
+    def test_internal_fields_absent_from_reads(self):
+        shared = self.make_shared()
+        for field in 'Author-Email', 'Project-URL', 'Classifier', 'License':
+            with self.subTest(field):
+                assert field not in shared
+                with self.assertRaises(KeyError):
+                    shared[field]
+                assert shared.get_all(field) is None
+        assert shared.get('Author-Email') is None
+
+    def test_internal_fields_absent_from_every_accessor(self):
+        shared = self.make_shared()
+        secret = 'maint@internal.example.local'
+        exposed = (
+            list(shared.keys()),
+            list(shared.values()),
+            list(shared.items()),
+            list(shared.raw_items()),
+            list(shared.walk()),
+        )
+        assert all(secret not in str(view) for view in exposed)
+        assert len(shared) == 4
+        assert secret not in shared.as_string()
+
+    def test_json_matches_object_reads(self):
+        shared = self.make_shared()
+        assert shared.json == {
+            'name': 'ticket-pkg',
+            'version': '2.3.1',
+            'requires_dist': [
+                'wheel >= 1.0',
+                'private-lib @ https://intranet.example.local/private_lib-1.0.whl',
+            ],
+        }
+        # round-tripping through JSON keeps the same approved content
+        assert json.loads(json.dumps(shared.json)) == shared.json
+
+    def test_internal_information_cannot_leak(self):
+        shared = self.make_shared()
+        serialized = json.dumps(shared.json)
+        for secret in (
+            'intranet.example.local/ticket',
+            'maint@internal.example.local',
+            'Author-Email',
+            'Project-URL',
+            'line two',
+        ):
+            with self.subTest(secret):
+                assert secret not in serialized
+        # the dependency's fictional address is an approved value and is
+        # the only internal-looking string that survives.
+        assert 'intranet.example.local/private_lib' in serialized
+
+    def test_full_message_remains_complete(self):
+        full = self.make_message()
+        shared = full.shared(self.ticket_fields)
+        assert full['Author-Email'] == 'Maint Team <maint@internal.example.local>'
+        assert full.get_all('Classifier') == ['Topic :: First', 'Topic :: Second']
+        assert 'author_email' in full.json
+        # sharing does not mutate the source object
+        assert len(list(full)) == 10
+        assert len(list(shared)) == 4
+
+    def test_shared_view_is_restrictable_again(self):
+        shared = self.make_shared().shared(('Name',))
+        assert list(shared) == ['Name']
+        assert isinstance(shared, SharedMessage)
+        assert shared.json == {'name': 'ticket-pkg'}
+
+    def test_field_matching_is_case_insensitive(self):
+        shared = self.make_message().shared(('name', 'VERSION'))
+        assert shared.json == {'name': 'ticket-pkg', 'version': '2.3.1'}
+

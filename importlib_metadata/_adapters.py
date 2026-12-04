@@ -1,7 +1,10 @@
+from __future__ import annotations
+
 import email.message
 import email.policy
 import re
 import textwrap
+from collections.abc import Iterable
 
 from ._text import FoldedCase
 
@@ -122,6 +125,17 @@ class Message(email.message.Message):
     def as_string(self):
         return super().as_string(policy=RawPolicy())
 
+    def shared(self, fields: Iterable[str]) -> SharedMessage:
+        """
+        Return a shareable view of this metadata limited to ``fields``.
+
+        Only the named fields are retained, in their original order and
+        with all of their values; fields not named (including anything
+        meant for maintainers only) are unreachable through the returned
+        view. Calling ``shared`` again on a view narrows it further.
+        """
+        return SharedMessage(self, fields)
+
     @property
     def json(self):
         """
@@ -137,3 +151,55 @@ class Message(email.message.Message):
             return tk, value
 
         return dict(map(transform, map(FoldedCase, self)))
+
+
+class SharedMessage(Message):
+    r"""
+    A shareable view of a :class:`Message` limited to approved fields.
+
+    The view presents only the headers named in ``fields``; every other
+    header, including anything meant for maintainers only, is absent from
+    every accessor, so it cannot leak through one entry point when another
+    was approved. Repeated headers keep every value and their original
+    order, and a value folded across continuation lines stays one item.
+
+    >>> full = Message(email.message_from_string(textwrap.dedent('''
+    ...     Name: ticket-pkg
+    ...     Version: 2.3.1
+    ...     Requires-Dist: wheel >= 1.0
+    ...     Requires-Dist: private @ https://intranet.example/x-1.whl
+    ...     Author-Email: Maint <maint@internal.example>
+    ...     License: line one
+    ...             line two
+    ...     ''').lstrip()))
+    >>> shared = full.shared(('Name', 'Version', 'Requires-Dist'))
+    >>> list(shared)
+    ['Name', 'Version', 'Requires-Dist', 'Requires-Dist']
+    >>> shared.get_all('Requires-Dist')
+    ['wheel >= 1.0', 'private @ https://intranet.example/x-1.whl']
+    >>> shared['License']
+    Traceback (most recent call last):
+    ...
+    KeyError: 'License'
+    >>> shared.json['requires_dist']
+    ['wheel >= 1.0', 'private @ https://intranet.example/x-1.whl']
+    >>> 'author_email' in shared.json
+    False
+    """
+
+    def __new__(cls, orig: Message, fields: Iterable[str]):
+        res = super().__new__(cls, orig)
+        allowed = frozenset(map(FoldedCase, fields))
+        res._allowed = allowed
+        return res
+
+    def __init__(self, orig: Message, fields: Iterable[str]):
+        # Repair the headers as a plain Message would, then retain only
+        # the approved fields so every accessor sees the same restriction.
+        super().__init__()
+        self._headers = [
+            (key, value)
+            for key, value in self._headers
+            if FoldedCase(key) in self._allowed
+        ]
+        del self._allowed
