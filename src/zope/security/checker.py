@@ -85,7 +85,9 @@ from zope.security.interfaces import INameBasedChecker
 from zope.security.interfaces import ISecurityProxyFactory
 from zope.security.interfaces import Unauthorized
 from zope.security.proxy import Proxy
+from zope.security.proxy import ProxyPy
 from zope.security.proxy import getChecker
+from zope.security.proxy import removeSecurityProxy
 
 
 try:
@@ -586,6 +588,91 @@ class CombinedChecker(Checker):
                 self._checker2.check_setattr(object, name)
             except ForbiddenAttribute:
                 raise unauthorized_exception
+
+
+class _ScopedCallableChecker(CheckerPy):
+    """Checker for callables reached through a :class:`ScopeChecker`.
+
+    The permission map starts from the callable's own selected checker,
+    so method and type introspection names keep working; the call
+    machinery is always public.  The value returned by a call is wrapped
+    back into the owning scope, which keeps the permission set of the
+    adaptation that produced the callable in effect for the secondary
+    objects the call returns.
+    """
+
+    def __init__(self, scope, base_checker=None):
+        permissions = dict(getattr(base_checker, 'get_permissions', {}) or {})
+        permissions.setdefault('__call__', CheckerPublic)
+        permissions.setdefault('__name__', CheckerPublic)
+        permissions.setdefault('__str__', CheckerPublic)
+        super().__init__(permissions)
+        self._scope = scope
+
+    def proxy(self, value):
+        return self._scope.proxy(value)
+
+
+class ScopeChecker(CheckerPy):
+    """A checker that carries one permission scope through proxy results.
+
+    The regular :class:`Checker.proxy` resolves a fresh checker for every
+    object returned through a security proxy, so a restricted adapter that
+    only approves a small set of method names loses its authority over the
+    secondary objects its approved methods return: those objects are wrapped
+    with their own globally selected checker instead.
+
+    ``ScopeChecker`` keeps the calling scope alive.  Every non-primitive
+    value reached through a proxy governed by this checker is wrapped with
+    the same checker, so the approved name/permission mapping of one
+    adaptation call continues to decide access on derived objects.
+    Callables are wrapped with :class:`_ScopedCallableChecker`, which keeps
+    the callable's usual introspection permissions, allows the call
+    machinery and routes call results back into this scope.  Classes keep
+    their dedicated type checker so interface introspection through proxies
+    keeps working.
+
+    This checker is opt-in.  Checkers created with :func:`NamesChecker`,
+    :func:`InterfaceChecker` or :func:`MultiChecker` keep the historical
+    per-value checker resolution.
+    """
+
+    def __init__(self, get_permissions, set_permissions=None):
+        super().__init__(get_permissions, set_permissions)
+
+    def _callable_checker_for(self, value):
+        base_checker = selectChecker(value)
+        return _ScopedCallableChecker(self, base_checker)
+
+    def proxy(self, value):
+        # A security proxy returned by an approved call is re-bound to this
+        # scope; otherwise a broader checker attached to that proxy could
+        # expand the permission surface of the restricted adaptation.
+        if isinstance(value, (Proxy, ProxyPy)):
+            value = removeSecurityProxy(value)
+        if isinstance(value, type):
+            # Classes need the dedicated type checker so that
+            # ``__implemented__``/``__mro__`` and adaptation introspection
+            # keep working through the proxy.
+            type_checker = selectChecker(value)
+            if type_checker is None:
+                return value
+            return Proxy(value, type_checker)
+        if callable(value):
+            return Proxy(value, self._callable_checker_for(value))
+        if selectChecker(value) is None:
+            # Immutable/rock types (str, int, None, ...) need no proxy.
+            return value
+        return Proxy(value, self)
+
+    # The accelerated proxy consults the checker's mapping slots for checks
+    # and result wrapping when they exist.  These aliases route those slot
+    # calls to the Python reference behaviour, so scoped propagation works
+    # with both the C and the pure-Python proxy implementations.
+    __getitem__ = proxy
+
+    def __setitem__(self, object, name):
+        return self.check(object, name)
 
 
 class CheckerLoggingMixin:

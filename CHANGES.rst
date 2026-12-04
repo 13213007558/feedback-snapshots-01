@@ -4,7 +4,13 @@ Change log
 8.6 (unreleased)
 ----------------
 
-- Nothing changed yet.
+- Add ``ScopeChecker``, a checker that keeps one approved permission scope
+  on objects returned through security proxies, and an optional ``checker``
+  argument to ``LocatingTrustedAdapterFactory`` and
+  ``TrustedAdapterFactory``.  A restricted adapter registration can now
+  approve a small set of methods and have the same permission set govern
+  the secondary objects its approved calls return; registrations without
+  ``checker`` keep the historical checker resolution.
 
 
 8.5 (2026-10-27)

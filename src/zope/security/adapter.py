@@ -17,8 +17,46 @@
 from zope.location import ILocation
 from zope.location import LocationProxy
 
+from zope.security.checker import CheckerPublic
 from zope.security.checker import ProxyFactory
+from zope.security.checker import ScopeChecker
 from zope.security.proxy import removeSecurityProxy
+
+
+def asScopeChecker(checker):
+    """Normalize a registered adapter's permission scope into a
+    :class:`~zope.security.checker.ScopeChecker`.
+
+    Accepts ``None`` (meaning "use the historical checker lookup"), an
+    existing :class:`~zope.security.checker.ScopeChecker`, any checker-like
+    object exposing ``get_permissions``/``set_permissions`` (such as a
+    :func:`~zope.security.checker.NamesChecker`), a mapping of names to
+    permission IDs, or an iterable of method names that are all granted
+    public access.
+    """
+    if checker is None or isinstance(checker, ScopeChecker):
+        return checker
+    if isinstance(checker, dict):
+        return ScopeChecker(checker)
+    get_permissions = getattr(checker, 'get_permissions', None)
+    if isinstance(get_permissions, dict):
+        set_permissions = getattr(checker, 'set_permissions', None)
+        if not isinstance(set_permissions, dict):
+            set_permissions = {}
+        return ScopeChecker(dict(get_permissions), dict(set_permissions))
+    if isinstance(checker, (str, bytes)):
+        raise TypeError(
+            'checker must be a checker, a mapping or an iterable of '
+            'method names, not a single string')
+    try:
+        names = list(checker)
+    except TypeError:
+        raise TypeError(
+            'checker must be a checker, a mapping or an iterable of '
+            'method names')
+    if not all(isinstance(name, str) for name in names):
+        raise TypeError('checker name iterable must contain only strings')
+    return ScopeChecker({name: CheckerPublic for name in names})
 
 
 def assertLocation(adapter, parent):
@@ -61,12 +99,22 @@ class LocatingTrustedAdapterFactory:
     :class:`zope.location.interfaces.ILocation` and its
     ``__parent__`` is None, we set the ``__parent__`` to the adapter's
     context.
+
+    An optional *checker* declares the permission scope approved for this
+    adapter registration (a checker, a name/permission mapping or an
+    iterable of approved method names).  When the adapted context was
+    reached through a security proxy, the resulting adapter is security
+    proxied with a :class:`~zope.security.checker.ScopeChecker` built from
+    *checker*; the same scope then keeps governing objects returned by the
+    adapter's approved calls.  When *checker* is omitted, checker lookup and
+    result wrapping keep the historical behaviour.
     """
 
-    def __init__(self, factory):
+    def __init__(self, factory, checker=None):
         self.factory = factory
         self.__name__ = factory.__name__
         self.__module__ = factory.__module__
+        self.checker = asScopeChecker(checker)
 
     # protected methods
     def _customizeProtected(self, adapter, context):
@@ -83,7 +131,7 @@ class LocatingTrustedAdapterFactory:
                 args = [removeSecurityProxy(x) for x in args]
                 adapter = self.factory(*args)
                 adapter = self._customizeProtected(adapter, args[0])
-                return ProxyFactory(adapter)
+                return ProxyFactory(adapter, self.checker)
 
         adapter = self.factory(*args)
         adapter = self._customizeUnprotected(adapter, args[0])
