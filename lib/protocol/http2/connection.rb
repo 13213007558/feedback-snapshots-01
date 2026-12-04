@@ -22,14 +22,24 @@ module Protocol
 			# Initialize a new HTTP/2 connection.
 			# @parameter framer [Framer] The frame handler for reading/writing HTTP/2 frames.
 			# @parameter local_stream_id [Integer] The starting stream ID for locally-initiated streams.
-			def initialize(framer, local_stream_id)
+			# @parameter push_limit [Integer | Nil] The maximum number of pushed streams that may be
+			#   reserved at once. This bounds the memory committed to pushes before the application
+			#   accepts them, independently of the normal concurrent stream capacity. `nil` (the
+			#   default) leaves pushes unbounded, preserving the previous behaviour.
+			def initialize(framer, local_stream_id, push_limit: nil)
 				super()
-				
+
 				@state = :new
-				
+
 				# Hash(Integer, Stream)
 				@streams = {}
-				
+
+				# The bounded pool of push reservations. Each entry maps the id of a stream created
+				# from a PUSH_PROMISE to the reservation it holds, so that cancelling that stream
+				# returns exactly the reservation it used. `nil` means pushes are unbounded.
+				@push_limit = push_limit
+				@push_reservations = {}
+
 				@framer = framer
 				
 				# The next stream id to use:
@@ -79,6 +89,54 @@ module Protocol
 			def maximum_concurrent_streams
 				@remote_settings.maximum_concurrent_streams
 			end
+
+			# The maximum number of pushed streams that may be reserved at once on this connection,
+			# or `nil` if pushes are unbounded. This is a local resource budget which is deliberately
+			# separate from the normal concurrent stream capacity in {Settings}.
+			attr :push_limit
+
+			# The stream ids which currently hold a push reservation. Only present when
+			# {#push_limit} is set.
+			attr :push_reservations
+
+			# The number of push reservations currently in use.
+			def reserved_push_count
+				@push_reservations.size
+			end
+
+			# Whether there is push capacity available to reserve another pushed stream.
+			#
+			# Without a {#push_limit} pushes are always reservable.
+			def can_reserve_push?
+				@push_limit.nil? || @push_reservations.size < @push_limit
+			end
+
+			# Reserve capacity for a pushed stream before it is created.
+			#
+			# The reservation is held against the stream's id and is returned by {#release_push}
+			# when that stream is cancelled or otherwise torn down, so the pool can never grow
+			# beyond {#push_limit}. Raises {PushLimitExceeded} when the bounded pool is full.
+			#
+			# @parameter stream_id [Integer] The id of the stream the push will create.
+			# @raises [PushLimitExceeded] If the push limit has been reached.
+			def reserve_push(stream_id)
+				if @push_limit && @push_reservations.size >= @push_limit
+					raise PushLimitExceeded, "Push limit of #{@push_limit} reached for stream #{stream_id}!"
+				end
+
+				@push_reservations[stream_id] = true
+			end
+
+			# Return the push reservation held by the given stream.
+			#
+			# Releasing a stream which never held a reservation (or releasing it twice) is a
+			# no-op, so it is safe to call from the single stream removal path for every stream.
+			#
+			# @parameter stream_id [Integer] The id of the stream whose reservation is returned.
+			# @returns [Boolean] Whether a reservation was actually returned.
+			def release_push(stream_id)
+				return @push_reservations.delete(stream_id) ? true : false
+			end
 			
 			attr :framer
 			
@@ -124,30 +182,39 @@ module Protocol
 			
 			# Remove a stream from the active streams collection.
 			#
+			# If the stream was created from a PUSH_PROMISE, removing it returns the push
+			# reservation it held, regardless of whether it finished normally, was reset, or was
+			# cancelled, so its capacity becomes available to a later push.
+			#
 			# If the remote peer has sent a graceful GOAWAY frame, the connection is only kept open in order to drain the streams it accepted, so when the last one completes there is nothing left to read.
 			#
 			# @parameter id [Integer] The stream ID to remove.
 			# @returns [Stream | Nil] The removed stream, or nil if not found.
 			def delete(id)
 				stream = @streams.delete(id)
-				
+
+				release_push(id)
+
 				self.close_if_drained!
-				
+
 				return stream
 			end
-			
+
 			# Close the underlying framer and all streams.
 			def close(error = nil)
 				# The underlying socket may already be closed by this point.
-				
+
 				# If there are active streams when the connection closes, it's an error for those streams, even if the connection itself closed cleanly:
 				if @streams.any? and error.nil?
 					error = EOFError.new("Connection closed with #{@streams.size} active stream(s)!")
 				end
-				
+
 				@streams.each_value{|stream| stream.close(error)}
 				@streams.clear
-				
+
+				# The whole connection is going away, so any push reservations it held are freed
+				# rather than leaked:
+				@push_reservations.clear
 			ensure
 				if @framer
 					@framer.close
@@ -277,7 +344,10 @@ module Protocol
 				
 				# Locally-initiated streams above the last stream ID were not processed by the remote peer and are safe to retry (RFC 9113 §6.8). They are removed from the connection before being closed, both so that what remains is exactly the set of streams we are waiting on, and so that closing them cannot mutate the collection while we are traversing it.
 				refused_streams = @streams.select{|id, stream| local_stream_id?(id) && id > @goaway_stream_id}
-				refused_streams.each_key{|id| @streams.delete(id)}
+				refused_streams.each_key do |id|
+					@streams.delete(id)
+					release_push(id)
+				end
 				
 				# The state of the connection is decided before any stream is closed, so that it cannot be left undecided by a `closed` hook which raises, and cannot be influenced by one which creates a stream.
 				if error_code != 0
@@ -469,8 +539,21 @@ module Protocol
 			# Accept an incoming push promise from the other side of the connection.
 			# On the client side, we accept push promise streams.
 			# On the server side, existing streams create push promise streams.
+			#
+			# A pushed stream consumes one of the connection's bounded push reservations before the
+			# stream is created, which bounds the memory committed to pushes the application has not
+			# yet acknowledged. Normal request streams are limited separately and never draw from
+			# this pool.
 			def accept_push_promise_stream(stream_id, &block)
-				accept_stream(stream_id, &block)
+				reserve_push(stream_id)
+
+				begin
+					accept_stream(stream_id, &block)
+				rescue
+					# The stream was never created, so the reservation acquired above must not leak:
+					release_push(stream_id)
+					raise
+				end
 			end
 			
 			# Create a stream, defaults to an outgoing stream.

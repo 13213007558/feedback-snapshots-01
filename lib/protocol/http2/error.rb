@@ -120,6 +120,18 @@ module Protocol
 				super message, STREAM_CLOSED
 			end
 		end
+
+		# Raised when a pushed stream cannot be accepted because the connection's
+		# bounded push reservation pool is exhausted. It is a stream-level
+		# condition rather than a connection error: the offending push is refused
+		# while the connection itself remains usable.
+		class PushLimitExceeded < StreamError
+			# Initialize a push limit exceeded error.
+			# @parameter message [String] The error message.
+			def initialize(message)
+				super message, REFUSED_STREAM
+			end
+		end
 		
 		# Represents a GOAWAY-related protocol error.
 		class GoawayError < ProtocolError
