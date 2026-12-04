@@ -5,6 +5,7 @@
 # Copyright, 2021, by Aurora Nockert.
 
 require_relative "../connection"
+require_relative "../handoff"
 require_relative "../response"
 
 require "protocol/websocket/extensions"

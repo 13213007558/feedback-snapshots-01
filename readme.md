@@ -12,6 +12,40 @@ Please see the [project documentation](https://socketry.github.io/async-websocke
 
   - [Rails Integration](https://socketry.github.io/async-websocket/guides/rails-integration/index) - This guide explains how to use `async-websocket` with Rails.
 
+### Deferred handler takeover (`Handoff`)
+
+A gateway can complete the HTTP upgrade (`101`) or HTTP/2 `CONNECT` (`200`) and hand the WebSocket stream to the application before the upper handler is ready — for example while loading project configuration. During that pause the connection may already receive pings, business messages, or a close frame.
+
+`Async::WebSocket::Handoff` is an opt-in `handler:` that makes the handoff boundary explicit and works identically for both delivery transports:
+
+- Control frames (`ping`/`pong`/`close`) are processed by the protocol immediately, including automatic pong replies and the close handshake.
+- Complete business messages are buffered in arrival order and delivered exactly once, only after `#accept`.
+- `#reject` (or a configuration-load failure) discards the buffered early data and closes with the requested code/reason; no unaccepted handler ever sees it.
+
+``` ruby
+Async::WebSocket::Adapters::HTTP.open(request, handler: Async::WebSocket::Handoff) do |handoff|
+	handoff.on_close = ->(code, reason) { logger.info("peer closed", code: code, reason: reason) }
+
+	begin
+		configuration = Project::Configuration.load(request)
+	rescue => error
+		handoff.reject(Async::WebSocket::Error::INTERNAL_ERROR, "configuration load failed")
+	else
+		handoff.accept do |connection|
+			while message = connection.read
+				connection.write(message)
+			end
+		end
+	end
+end
+```
+
+The same option is forwarded by `Async::WebSocket::Server` and the Rack adapter. A transport-level acceptance driver that interleaves early ping/message/close for both HTTP/1 upgrade and HTTP/2 CONNECT, plus successful takeover, rejection and cross-connection isolation, runs without the `sus` dependency:
+
+``` shell
+sh .feedback/ruby-env.sh ruby -Ilib test/handoff_acceptance.rb
+```
+
 ## Releases
 
 Please see the [project releases](https://socketry.github.io/async-websocket/releases/index) for all releases.
