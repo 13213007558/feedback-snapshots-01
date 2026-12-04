@@ -20,15 +20,16 @@ module Async
 				
 				# Wrap a response body with caching functionality, including ETag generation and completion handling.
 				# @parameter response [Protocol::HTTP::Response] The HTTP response to wrap.
-				# @yields {|response, body| ...} The block to execute when caching is complete.
+				# @yields {|response, body, error| ...} The block to execute when the response body completes, whether it was fully consumed or the reader exited early.
 				#   @parameter response [Protocol::HTTP::Response] The wrapped response.
-				#   @parameter body [Protocol::HTTP::Body::Buffered, nil] The buffered response body.
+				#   @parameter body [Protocol::HTTP::Body::Buffered, nil] The buffered response body, which may be incomplete if the reader exited early.
+				#   @parameter error [Exception, nil] The error that caused the body to be closed early, or nil if the body was fully consumed.
 				# @returns [Protocol::HTTP::Response] The original response, potentially with modified headers.
 				def self.wrap(response, &block)
 					if body = response.body
 						if body.empty?
 							# A body that is empty? at the outset, is immutable. This generally only applies to HEAD requests.
-							yield response, body
+							yield response, body, nil
 						else
 							# Insert a rewindable body so that we can cache the response body:
 							rewindable = ::Protocol::HTTP::Body::Rewindable.wrap(response)
@@ -47,13 +48,13 @@ module Async
 							::Protocol::HTTP::Body::Completable.wrap(response) do |error|
 								if error
 									Console::Event::Failure.for(error).emit(self)
-								else
-									yield response, rewindable.buffered
 								end
+
+								yield response, rewindable.buffered, error
 							end
 						end
 					else
-						yield response, nil
+						yield response, nil, nil
 					end
 					
 					return response

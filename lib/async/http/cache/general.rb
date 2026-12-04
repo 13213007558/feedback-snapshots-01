@@ -40,16 +40,19 @@ module Async
 				# Initialize a new cache middleware instance.
 				# @parameter app [Object] The downstream application or middleware.
 				# @parameter store [Store] The cache store to use for persistence.
-				def initialize(app, store: Store.default)
+				# @parameter completion [Callable, nil] An optional completion record, invoked with `(key, response, body, error)` when a cacheable response body completes. `error` is nil if the body was fully consumed and saved to the store, otherwise it is the error that caused the reader to exit early, and `body` contains only the partially buffered content.
+				def initialize(app, store: Store.default, completion: nil)
 					super(app)
-					
+
 					@count = 0
-					
+
 					@store = store
+					@completion = completion
 				end
-				
+
 				attr :count
 				attr :store
+				attr :completion
 				
 				# Close the cache and clean up resources.
 				def close
@@ -168,12 +171,18 @@ module Async
 						return response
 					end
 					
-					return Body.wrap(response) do |response, body|
-						if proceed_with_response_cache?(response)
+					return Body.wrap(response) do |response, body, error|
+						if error.nil? and proceed_with_response_cache?(response)
 							key ||= self.key(request)
-							
+
 							Console.logger.debug(self, key: key) {"Updating miss!"}
 							@store.insert(key, request, Response.new(response, body))
+						end
+
+						if @completion
+							key ||= self.key(request)
+
+							@completion.call(key, response, body, error)
 						end
 					end
 				end

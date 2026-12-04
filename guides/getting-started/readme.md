@@ -78,3 +78,16 @@ cache = Async::HTTP::Cache::General.new(client, store: MyCustomStore.new)
 ```
 
 The store must implement the interface defined by {Async::HTTP::Cache::Store}.
+
+## Completion Records
+
+A response is only saved to the store once its body has been fully consumed. If the reader exits early, nothing is cached. To observe these outcomes, you can provide an optional completion record:
+
+```ruby
+cache = Async::HTTP::Cache::General.new(client, completion: proc{|key, response, body, error| ...})
+```
+
+The completion record is invoked with the cache key, the response, the buffered body, and an error:
+
+- If `error` is `nil`, the body was fully consumed and saved to the store.
+- Otherwise, the reader exited early with the given error, the body contains only the partially buffered content, and nothing was cached.

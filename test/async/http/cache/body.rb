@@ -39,21 +39,23 @@ describe Async::HTTP::Cache::Body do
 			expect(invoked).to be == true
 		end
 		
-		it "ignores failed responses" do
-			invoked = false
-			
-			subject.wrap(response) do
-				invoked = true
+		it "reports failed responses to the block" do
+			results = []
+
+			subject.wrap(response) do |response, body, error|
+				results << [body.read, error]
 			end
-			
+
 			body = response.body
-			
+
 			expect(body.read).to be == "Hello"
-			
+
 			body.close(IOError.new("expected failure"))
-			
-			expect(invoked).to be == false
-			
+
+			expect(results.size).to be == 1
+			expect(results.first[0]).to be == "Hello"
+			expect(results.first[1]).to be_a(IOError)
+
 			expect_console.to have_logged(
 				severity: be == :error,
 				event: have_keys(message: be =~ /expected failure/)
