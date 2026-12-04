@@ -1,0 +1,822 @@
+{
+  "title": "SSH 公钥轮换中的双材料核对演示报告",
+  "question_id": "FB-20261205-WORK-57214",
+  "generated_at": "2026-12-04T16:31:52Z",
+  "framework": "Ruby 3.3.12 + sshkey 4.0.0 + SSHKey::Rotation 1.0.0",
+  "scenario": {
+    "principal": "deploy-bot@platform",
+    "fixed_clock_start": "2026-12-04T09:00:00Z",
+    "clock_end": "2026-12-04T11:05:00Z",
+    "parallel_window_seconds": 3600,
+    "key_generation": "K1=SSHKey.generate(ed25519); K2=SSHKey.generate(rsa, bits:2048); 均为运行时临时测试钥",
+    "narrative": "同一公钥两种合法材料登记；备注更新与精确重提交不增代数；批量一次局部失败隔离；批准 gen2 后临时撤回、再以另一材料正确批准同一 gen2；固定时钟核对并行期与过期后集合。"
+  },
+  "identities": [
+    {
+      "role": "旧钥 / 第一代（两种材料登记同一身份）",
+      "generation": 1,
+      "key_id": "SHA256:9g6CvgjsG9y63VycINk2lpfrDc47qwIIcNp6GVozwPs",
+      "ssh_type": "ssh-ed25519",
+      "bits": 256,
+      "public_file": "reports/public-materials/deploy-bot-gen1.pub",
+      "canonical_public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIK0G6AiEHJqusZyaf+h9Yz0WLmWcAsgw/3q6KNKvUSZS",
+      "note": "deploy-bot@prod-primary"
+    },
+    {
+      "role": "新钥 / 第二代（真正轮换）",
+      "generation": 2,
+      "key_id": "SHA256:jZpbd0lmX2IqKBpiTW8SidCu2yfnJoJxx4Qbma8lJoQ",
+      "ssh_type": "ssh-rsa",
+      "bits": 2048,
+      "public_file": "reports/public-materials/deploy-bot-gen2.pub",
+      "canonical_public_key": "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQCL5ZypikOeJpXZIJqE+7+Sr/iDpvriMLrFXfTyhloVbAqvaV2lmlUoOnlJiNHixPg+pLxorrzCiZxgHbLgD/I/Ox2VIo5oxQd9L74k51otHuCayxQDYCkRP70jLrovufCE21UVSwsAaLJmMpPtkNMlCk65T+Fbkbfl1k51wQF3kox4ubpv0i7mkSyXp33k4UhmrDFkKujKtpxIy/EuzaZhpNRetdLSTQ9MmOkzm7lLp77AeXEVKF5DUXTDr/U833k4aEFIe/OfvYXCSnzn2GMll80p7QZYlloI3ZQTGYs0qPTccgf/TzI/WYEJeTeK328+rPs7xy9RRHd7dprnnfJP",
+      "note": "deploy-bot@new-2026"
+    }
+  ],
+  "clock_checks": [
+    {
+      "label": "首代批准后",
+      "at": "2026-12-04T09:00:00Z",
+      "accepted_generations": [
+        1
+      ],
+      "expected_generations": [
+        1
+      ],
+      "accepted_key_ids": [
+        "SHA256:9g6CvgjsG9y63VycINk2lpfrDc47qwIIcNp6GVozwPs"
+      ],
+      "accepted_public_keys": [
+        "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIK0G6AiEHJqusZyaf+h9Yz0WLmWcAsgw/3q6KNKvUSZS"
+      ],
+      "ok": true
+    },
+    {
+      "label": "批量失败后、K2 批准前",
+      "at": "2026-12-04T09:20:00Z",
+      "accepted_generations": [
+        1
+      ],
+      "expected_generations": [
+        1
+      ],
+      "accepted_key_ids": [
+        "SHA256:9g6CvgjsG9y63VycINk2lpfrDc47qwIIcNp6GVozwPs"
+      ],
+      "accepted_public_keys": [
+        "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIK0G6AiEHJqusZyaf+h9Yz0WLmWcAsgw/3q6KNKvUSZS"
+      ],
+      "ok": true
+    },
+    {
+      "label": "首次并行窗口内（09:45）",
+      "at": "2026-12-04T09:45:00Z",
+      "accepted_generations": [
+        1,
+        2
+      ],
+      "expected_generations": [
+        1,
+        2
+      ],
+      "accepted_key_ids": [
+        "SHA256:9g6CvgjsG9y63VycINk2lpfrDc47qwIIcNp6GVozwPs",
+        "SHA256:jZpbd0lmX2IqKBpiTW8SidCu2yfnJoJxx4Qbma8lJoQ"
+      ],
+      "accepted_public_keys": [
+        "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIK0G6AiEHJqusZyaf+h9Yz0WLmWcAsgw/3q6KNKvUSZS",
+        "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQCL5ZypikOeJpXZIJqE+7+Sr/iDpvriMLrFXfTyhloVbAqvaV2lmlUoOnlJiNHixPg+pLxorrzCiZxgHbLgD/I/Ox2VIo5oxQd9L74k51otHuCayxQDYCkRP70jLrovufCE21UVSwsAaLJmMpPtkNMlCk65T+Fbkbfl1k51wQF3kox4ubpv0i7mkSyXp33k4UhmrDFkKujKtpxIy/EuzaZhpNRetdLSTQ9MmOkzm7lLp77AeXEVKF5DUXTDr/U833k4aEFIe/OfvYXCSnzn2GMll80p7QZYlloI3ZQTGYs0qPTccgf/TzI/WYEJeTeK328+rPs7xy9RRHd7dprnnfJP"
+      ],
+      "ok": true
+    },
+    {
+      "label": "撤回更换后（09:55）旧钥仍生效",
+      "at": "2026-12-04T09:55:00Z",
+      "accepted_generations": [
+        1
+      ],
+      "expected_generations": [
+        1
+      ],
+      "accepted_key_ids": [
+        "SHA256:9g6CvgjsG9y63VycINk2lpfrDc47qwIIcNp6GVozwPs"
+      ],
+      "accepted_public_keys": [
+        "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIK0G6AiEHJqusZyaf+h9Yz0WLmWcAsgw/3q6KNKvUSZS"
+      ],
+      "ok": true
+    },
+    {
+      "label": "重新批准后的并行窗口内（10:30）",
+      "at": "2026-12-04T10:30:00Z",
+      "accepted_generations": [
+        1,
+        2
+      ],
+      "expected_generations": [
+        1,
+        2
+      ],
+      "accepted_key_ids": [
+        "SHA256:9g6CvgjsG9y63VycINk2lpfrDc47qwIIcNp6GVozwPs",
+        "SHA256:jZpbd0lmX2IqKBpiTW8SidCu2yfnJoJxx4Qbma8lJoQ"
+      ],
+      "accepted_public_keys": [
+        "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIK0G6AiEHJqusZyaf+h9Yz0WLmWcAsgw/3q6KNKvUSZS",
+        "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQCL5ZypikOeJpXZIJqE+7+Sr/iDpvriMLrFXfTyhloVbAqvaV2lmlUoOnlJiNHixPg+pLxorrzCiZxgHbLgD/I/Ox2VIo5oxQd9L74k51otHuCayxQDYCkRP70jLrovufCE21UVSwsAaLJmMpPtkNMlCk65T+Fbkbfl1k51wQF3kox4ubpv0i7mkSyXp33k4UhmrDFkKujKtpxIy/EuzaZhpNRetdLSTQ9MmOkzm7lLp77AeXEVKF5DUXTDr/U833k4aEFIe/OfvYXCSnzn2GMll80p7QZYlloI3ZQTGYs0qPTccgf/TzI/WYEJeTeK328+rPs7xy9RRHd7dprnnfJP"
+      ],
+      "ok": true
+    },
+    {
+      "label": "并行窗口整点到期（11:00，半开区间）",
+      "at": "2026-12-04T11:00:00Z",
+      "accepted_generations": [
+        2
+      ],
+      "expected_generations": [
+        2
+      ],
+      "accepted_key_ids": [
+        "SHA256:jZpbd0lmX2IqKBpiTW8SidCu2yfnJoJxx4Qbma8lJoQ"
+      ],
+      "accepted_public_keys": [
+        "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQCL5ZypikOeJpXZIJqE+7+Sr/iDpvriMLrFXfTyhloVbAqvaV2lmlUoOnlJiNHixPg+pLxorrzCiZxgHbLgD/I/Ox2VIo5oxQd9L74k51otHuCayxQDYCkRP70jLrovufCE21UVSwsAaLJmMpPtkNMlCk65T+Fbkbfl1k51wQF3kox4ubpv0i7mkSyXp33k4UhmrDFkKujKtpxIy/EuzaZhpNRetdLSTQ9MmOkzm7lLp77AeXEVKF5DUXTDr/U833k4aEFIe/OfvYXCSnzn2GMll80p7QZYlloI3ZQTGYs0qPTccgf/TzI/WYEJeTeK328+rPs7xy9RRHd7dprnnfJP"
+      ],
+      "ok": true
+    },
+    {
+      "label": "并行期过期后（11:05）",
+      "at": "2026-12-04T11:05:00Z",
+      "accepted_generations": [
+        2
+      ],
+      "expected_generations": [
+        2
+      ],
+      "accepted_key_ids": [
+        "SHA256:jZpbd0lmX2IqKBpiTW8SidCu2yfnJoJxx4Qbma8lJoQ"
+      ],
+      "accepted_public_keys": [
+        "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQCL5ZypikOeJpXZIJqE+7+Sr/iDpvriMLrFXfTyhloVbAqvaV2lmlUoOnlJiNHixPg+pLxorrzCiZxgHbLgD/I/Ox2VIo5oxQd9L74k51otHuCayxQDYCkRP70jLrovufCE21UVSwsAaLJmMpPtkNMlCk65T+Fbkbfl1k51wQF3kox4ubpv0i7mkSyXp33k4UhmrDFkKujKtpxIy/EuzaZhpNRetdLSTQ9MmOkzm7lLp77AeXEVKF5DUXTDr/U833k4aEFIe/OfvYXCSnzn2GMll80p7QZYlloI3ZQTGYs0qPTccgf/TzI/WYEJeTeK328+rPs7xy9RRHd7dprnnfJP"
+      ],
+      "ok": true
+    }
+  ],
+  "batch": {
+    "counts": {
+      "total": 3,
+      "parsed": 2,
+      "parse_failed": 1
+    },
+    "items": [
+      {
+        "label": "corrupted-openssh-line",
+        "submission": {
+          "id": "SUB-005",
+          "principal": "deploy-bot@platform",
+          "source": "batch-0920/corrupted-openssh-line",
+          "received_at": "2026-12-04T09:20:00Z",
+          "status": "parse_failed",
+          "classification": null,
+          "note": null,
+          "linked_submission_id": null,
+          "format": null,
+          "key_id": null,
+          "ssh_type": null,
+          "comment": null,
+          "error": "invalid SSH public key: validation error",
+          "error_format": "openssh_line",
+          "error_reason": "validation error"
+        }
+      },
+      {
+        "label": "new-key-k2-openssh",
+        "submission": {
+          "id": "SUB-006",
+          "principal": "deploy-bot@platform",
+          "source": "batch-0920/new-key-k2-openssh",
+          "received_at": "2026-12-04T09:20:00Z",
+          "status": "approved",
+          "classification": "new_rotation",
+          "note": null,
+          "linked_submission_id": null,
+          "format": "openssh_line",
+          "key_id": "SHA256:jZpbd0lmX2IqKBpiTW8SidCu2yfnJoJxx4Qbma8lJoQ",
+          "ssh_type": "ssh-rsa",
+          "comment": "deploy-bot@new-2026",
+          "error": null,
+          "error_format": null,
+          "error_reason": null
+        }
+      },
+      {
+        "label": "old-k1-private-material-export",
+        "submission": {
+          "id": "SUB-007",
+          "principal": "deploy-bot@platform",
+          "source": "batch-0920/old-k1-private-material-export",
+          "received_at": "2026-12-04T09:20:00Z",
+          "status": "approved",
+          "classification": "material_resubmission",
+          "note": null,
+          "linked_submission_id": null,
+          "format": "private_key",
+          "key_id": "SHA256:9g6CvgjsG9y63VycINk2lpfrDc47qwIIcNp6GVozwPs",
+          "ssh_type": "ssh-ed25519",
+          "comment": "deploy-bot@old-2026",
+          "error": null,
+          "error_format": null,
+          "error_reason": null
+        }
+      }
+    ]
+  },
+  "records": [
+    {
+      "principal": "deploy-bot@platform",
+      "generation": 1,
+      "key_id": "SHA256:9g6CvgjsG9y63VycINk2lpfrDc47qwIIcNp6GVozwPs",
+      "ssh_type": "ssh-ed25519",
+      "bits": 256,
+      "canonical_public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIK0G6AiEHJqusZyaf+h9Yz0WLmWcAsgw/3q6KNKvUSZS",
+      "note": "deploy-bot@prod-primary",
+      "state": "overlapping",
+      "rotation_from_key_id": null,
+      "approved_at": "2026-12-04T09:00:00Z",
+      "updated_at": "2026-12-04T09:20:00Z",
+      "overlap_expires_at": "2026-12-04T11:00:00Z",
+      "material_sources": [
+        {
+          "format": "openssh_line",
+          "source": "registration/openssh-line-a",
+          "comment": "deploy-bot@old-2026",
+          "received_at": "2026-12-04T09:00:00Z"
+        },
+        {
+          "format": "rfc4716_public",
+          "source": "registration/rfc4716-b",
+          "comment": "deploy-bot@rfc4716-material-b",
+          "received_at": "2026-12-04T09:05:00Z"
+        },
+        {
+          "format": "openssh_line",
+          "source": "registration/note-update-c",
+          "comment": "deploy-bot@prod-primary",
+          "received_at": "2026-12-04T09:10:00Z"
+        },
+        {
+          "format": "private_key",
+          "source": "batch-0920/old-k1-private-material-export",
+          "comment": "deploy-bot@old-2026",
+          "received_at": "2026-12-04T09:20:00Z"
+        }
+      ]
+    },
+    {
+      "principal": "deploy-bot@platform",
+      "generation": 2,
+      "key_id": "SHA256:jZpbd0lmX2IqKBpiTW8SidCu2yfnJoJxx4Qbma8lJoQ",
+      "ssh_type": "ssh-rsa",
+      "bits": 2048,
+      "canonical_public_key": "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQCL5ZypikOeJpXZIJqE+7+Sr/iDpvriMLrFXfTyhloVbAqvaV2lmlUoOnlJiNHixPg+pLxorrzCiZxgHbLgD/I/Ox2VIo5oxQd9L74k51otHuCayxQDYCkRP70jLrovufCE21UVSwsAaLJmMpPtkNMlCk65T+Fbkbfl1k51wQF3kox4ubpv0i7mkSyXp33k4UhmrDFkKujKtpxIy/EuzaZhpNRetdLSTQ9MmOkzm7lLp77AeXEVKF5DUXTDr/U833k4aEFIe/OfvYXCSnzn2GMll80p7QZYlloI3ZQTGYs0qPTccgf/TzI/WYEJeTeK328+rPs7xy9RRHd7dprnnfJP",
+      "note": "deploy-bot@new-2026",
+      "state": "current",
+      "rotation_from_key_id": "SHA256:9g6CvgjsG9y63VycINk2lpfrDc47qwIIcNp6GVozwPs",
+      "approved_at": "2026-12-04T09:30:00Z",
+      "updated_at": "2026-12-04T10:00:00Z",
+      "overlap_expires_at": null,
+      "material_sources": [
+        {
+          "format": "openssh_line",
+          "source": "batch-0920/new-key-k2-openssh",
+          "comment": "deploy-bot@new-2026",
+          "received_at": "2026-12-04T09:30:00Z"
+        },
+        {
+          "format": "rfc4716_public",
+          "source": "registration/k2-rfc4716-reapprove",
+          "comment": "deploy-bot@new-2026-rfc4716-reapproval",
+          "received_at": "2026-12-04T10:00:00Z"
+        }
+      ]
+    }
+  ],
+  "submissions": [
+    {
+      "id": "SUB-001",
+      "principal": "deploy-bot@platform",
+      "source": "registration/openssh-line-a",
+      "received_at": "2026-12-04T09:00:00Z",
+      "status": "approved",
+      "classification": "first_registration",
+      "note": null,
+      "linked_submission_id": null,
+      "format": "openssh_line",
+      "key_id": "SHA256:9g6CvgjsG9y63VycINk2lpfrDc47qwIIcNp6GVozwPs",
+      "ssh_type": "ssh-ed25519",
+      "comment": "deploy-bot@old-2026",
+      "error": null,
+      "error_format": null,
+      "error_reason": null
+    },
+    {
+      "id": "SUB-002",
+      "principal": "deploy-bot@platform",
+      "source": "registration/rfc4716-b",
+      "received_at": "2026-12-04T09:05:00Z",
+      "status": "approved",
+      "classification": "material_resubmission",
+      "note": null,
+      "linked_submission_id": null,
+      "format": "rfc4716_public",
+      "key_id": "SHA256:9g6CvgjsG9y63VycINk2lpfrDc47qwIIcNp6GVozwPs",
+      "ssh_type": "ssh-ed25519",
+      "comment": "deploy-bot@rfc4716-material-b",
+      "error": null,
+      "error_format": null,
+      "error_reason": null
+    },
+    {
+      "id": "SUB-003",
+      "principal": "deploy-bot@platform",
+      "source": "registration/note-update-c",
+      "received_at": "2026-12-04T09:10:00Z",
+      "status": "approved",
+      "classification": "note_update",
+      "note": null,
+      "linked_submission_id": null,
+      "format": "openssh_line",
+      "key_id": "SHA256:9g6CvgjsG9y63VycINk2lpfrDc47qwIIcNp6GVozwPs",
+      "ssh_type": "ssh-ed25519",
+      "comment": "deploy-bot@prod-primary",
+      "error": null,
+      "error_format": null,
+      "error_reason": null
+    },
+    {
+      "id": "SUB-004",
+      "principal": "deploy-bot@platform",
+      "source": "registration/exact-resubmit-d",
+      "received_at": "2026-12-04T09:10:00Z",
+      "status": "approved",
+      "classification": "duplicate_submission",
+      "note": null,
+      "linked_submission_id": null,
+      "format": "openssh_line",
+      "key_id": "SHA256:9g6CvgjsG9y63VycINk2lpfrDc47qwIIcNp6GVozwPs",
+      "ssh_type": "ssh-ed25519",
+      "comment": "deploy-bot@old-2026",
+      "error": null,
+      "error_format": null,
+      "error_reason": null
+    },
+    {
+      "id": "SUB-005",
+      "principal": "deploy-bot@platform",
+      "source": "batch-0920/corrupted-openssh-line",
+      "received_at": "2026-12-04T09:20:00Z",
+      "status": "parse_failed",
+      "classification": null,
+      "note": null,
+      "linked_submission_id": null,
+      "format": null,
+      "key_id": null,
+      "ssh_type": null,
+      "comment": null,
+      "error": "invalid SSH public key: validation error",
+      "error_format": "openssh_line",
+      "error_reason": "validation error"
+    },
+    {
+      "id": "SUB-006",
+      "principal": "deploy-bot@platform",
+      "source": "batch-0920/new-key-k2-openssh",
+      "received_at": "2026-12-04T09:20:00Z",
+      "status": "approved",
+      "classification": "new_rotation",
+      "note": null,
+      "linked_submission_id": null,
+      "format": "openssh_line",
+      "key_id": "SHA256:jZpbd0lmX2IqKBpiTW8SidCu2yfnJoJxx4Qbma8lJoQ",
+      "ssh_type": "ssh-rsa",
+      "comment": "deploy-bot@new-2026",
+      "error": null,
+      "error_format": null,
+      "error_reason": null
+    },
+    {
+      "id": "SUB-007",
+      "principal": "deploy-bot@platform",
+      "source": "batch-0920/old-k1-private-material-export",
+      "received_at": "2026-12-04T09:20:00Z",
+      "status": "approved",
+      "classification": "material_resubmission",
+      "note": null,
+      "linked_submission_id": null,
+      "format": "private_key",
+      "key_id": "SHA256:9g6CvgjsG9y63VycINk2lpfrDc47qwIIcNp6GVozwPs",
+      "ssh_type": "ssh-ed25519",
+      "comment": "deploy-bot@old-2026",
+      "error": null,
+      "error_format": null,
+      "error_reason": null
+    },
+    {
+      "id": "SUB-008",
+      "principal": "deploy-bot@platform",
+      "source": "registration/k2-rfc4716-reapprove",
+      "received_at": "2026-12-04T10:00:00Z",
+      "status": "approved",
+      "classification": "reactivation",
+      "note": null,
+      "linked_submission_id": null,
+      "format": "rfc4716_public",
+      "key_id": "SHA256:jZpbd0lmX2IqKBpiTW8SidCu2yfnJoJxx4Qbma8lJoQ",
+      "ssh_type": "ssh-rsa",
+      "comment": "deploy-bot@new-2026-rfc4716-reapproval",
+      "error": null,
+      "error_format": null,
+      "error_reason": null
+    }
+  ],
+  "timeline": [
+    {
+      "seq": 1,
+      "type": "material_received",
+      "at": "2026-12-04T09:00:00Z",
+      "principal": "deploy-bot@platform",
+      "key_id": "SHA256:9g6CvgjsG9y63VycINk2lpfrDc47qwIIcNp6GVozwPs",
+      "generation": null,
+      "detail": {
+        "submission_id": "SUB-001",
+        "format": "openssh_line",
+        "classification": "first_registration"
+      }
+    },
+    {
+      "seq": 2,
+      "type": "first_key_approved",
+      "at": "2026-12-04T09:00:00Z",
+      "principal": "deploy-bot@platform",
+      "key_id": "SHA256:9g6CvgjsG9y63VycINk2lpfrDc47qwIIcNp6GVozwPs",
+      "generation": 1,
+      "detail": {
+        "submission_id": "SUB-001"
+      }
+    },
+    {
+      "seq": 3,
+      "type": "material_received",
+      "at": "2026-12-04T09:05:00Z",
+      "principal": "deploy-bot@platform",
+      "key_id": "SHA256:9g6CvgjsG9y63VycINk2lpfrDc47qwIIcNp6GVozwPs",
+      "generation": 1,
+      "detail": {
+        "submission_id": "SUB-002",
+        "format": "rfc4716_public",
+        "classification": "material_resubmission"
+      }
+    },
+    {
+      "seq": 4,
+      "type": "resubmission_linked",
+      "at": "2026-12-04T09:05:00Z",
+      "principal": "deploy-bot@platform",
+      "key_id": "SHA256:9g6CvgjsG9y63VycINk2lpfrDc47qwIIcNp6GVozwPs",
+      "generation": 1,
+      "detail": {
+        "submission_id": "SUB-002",
+        "format": "rfc4716_public",
+        "source": "registration/rfc4716-b"
+      }
+    },
+    {
+      "seq": 5,
+      "type": "material_received",
+      "at": "2026-12-04T09:10:00Z",
+      "principal": "deploy-bot@platform",
+      "key_id": "SHA256:9g6CvgjsG9y63VycINk2lpfrDc47qwIIcNp6GVozwPs",
+      "generation": 1,
+      "detail": {
+        "submission_id": "SUB-003",
+        "format": "openssh_line",
+        "classification": "note_update"
+      }
+    },
+    {
+      "seq": 6,
+      "type": "note_updated",
+      "at": "2026-12-04T09:10:00Z",
+      "principal": "deploy-bot@platform",
+      "key_id": "SHA256:9g6CvgjsG9y63VycINk2lpfrDc47qwIIcNp6GVozwPs",
+      "generation": 1,
+      "detail": {
+        "submission_id": "SUB-003",
+        "from": "deploy-bot@old-2026",
+        "to": "deploy-bot@prod-primary"
+      }
+    },
+    {
+      "seq": 7,
+      "type": "material_received",
+      "at": "2026-12-04T09:10:00Z",
+      "principal": "deploy-bot@platform",
+      "key_id": "SHA256:9g6CvgjsG9y63VycINk2lpfrDc47qwIIcNp6GVozwPs",
+      "generation": 1,
+      "detail": {
+        "submission_id": "SUB-004",
+        "format": "openssh_line",
+        "classification": "duplicate_submission"
+      }
+    },
+    {
+      "seq": 8,
+      "type": "duplicate_ignored",
+      "at": "2026-12-04T09:10:00Z",
+      "principal": "deploy-bot@platform",
+      "key_id": "SHA256:9g6CvgjsG9y63VycINk2lpfrDc47qwIIcNp6GVozwPs",
+      "generation": 1,
+      "detail": {
+        "submission_id": "SUB-004"
+      }
+    },
+    {
+      "seq": 9,
+      "type": "material_parse_failed",
+      "at": "2026-12-04T09:20:00Z",
+      "principal": "deploy-bot@platform",
+      "key_id": null,
+      "generation": null,
+      "detail": {
+        "submission_id": "SUB-005",
+        "format": "openssh_line",
+        "reason": "validation error"
+      }
+    },
+    {
+      "seq": 10,
+      "type": "material_received",
+      "at": "2026-12-04T09:20:00Z",
+      "principal": "deploy-bot@platform",
+      "key_id": "SHA256:jZpbd0lmX2IqKBpiTW8SidCu2yfnJoJxx4Qbma8lJoQ",
+      "generation": null,
+      "detail": {
+        "submission_id": "SUB-006",
+        "format": "openssh_line",
+        "classification": "new_rotation"
+      }
+    },
+    {
+      "seq": 11,
+      "type": "material_received",
+      "at": "2026-12-04T09:20:00Z",
+      "principal": "deploy-bot@platform",
+      "key_id": "SHA256:9g6CvgjsG9y63VycINk2lpfrDc47qwIIcNp6GVozwPs",
+      "generation": 1,
+      "detail": {
+        "submission_id": "SUB-007",
+        "format": "private_key",
+        "classification": "material_resubmission"
+      }
+    },
+    {
+      "seq": 12,
+      "type": "resubmission_linked",
+      "at": "2026-12-04T09:20:00Z",
+      "principal": "deploy-bot@platform",
+      "key_id": "SHA256:9g6CvgjsG9y63VycINk2lpfrDc47qwIIcNp6GVozwPs",
+      "generation": 1,
+      "detail": {
+        "submission_id": "SUB-007",
+        "format": "private_key",
+        "source": "batch-0920/old-k1-private-material-export"
+      }
+    },
+    {
+      "seq": 13,
+      "type": "rotation_approved",
+      "at": "2026-12-04T09:30:00Z",
+      "principal": "deploy-bot@platform",
+      "key_id": "SHA256:jZpbd0lmX2IqKBpiTW8SidCu2yfnJoJxx4Qbma8lJoQ",
+      "generation": 2,
+      "detail": {
+        "submission_id": "SUB-006",
+        "from_generation": 1,
+        "from_key_id": "SHA256:9g6CvgjsG9y63VycINk2lpfrDc47qwIIcNp6GVozwPs",
+        "parallel_window_seconds": 3600,
+        "overlap_expires_at": "2026-12-04T10:30:00Z"
+      }
+    },
+    {
+      "seq": 14,
+      "type": "rotation_withdrawn",
+      "at": "2026-12-04T09:50:00Z",
+      "principal": "deploy-bot@platform",
+      "key_id": "SHA256:jZpbd0lmX2IqKBpiTW8SidCu2yfnJoJxx4Qbma8lJoQ",
+      "generation": 2,
+      "detail": {
+        "reason": "临时撤回更换：变更冻结，等待复核",
+        "restored_current_generation": 1
+      }
+    },
+    {
+      "seq": 15,
+      "type": "material_received",
+      "at": "2026-12-04T10:00:00Z",
+      "principal": "deploy-bot@platform",
+      "key_id": "SHA256:jZpbd0lmX2IqKBpiTW8SidCu2yfnJoJxx4Qbma8lJoQ",
+      "generation": 2,
+      "detail": {
+        "submission_id": "SUB-008",
+        "format": "rfc4716_public",
+        "classification": "reactivation"
+      }
+    },
+    {
+      "seq": 16,
+      "type": "rotation_reapproved",
+      "at": "2026-12-04T10:00:00Z",
+      "principal": "deploy-bot@platform",
+      "key_id": "SHA256:jZpbd0lmX2IqKBpiTW8SidCu2yfnJoJxx4Qbma8lJoQ",
+      "generation": 2,
+      "detail": {
+        "submission_id": "SUB-008",
+        "restored_previous_generation": 1,
+        "parallel_window_seconds": 3600,
+        "overlap_expires_at": "2026-12-04T11:00:00Z"
+      }
+    }
+  ],
+  "acceptance": {
+    "passed": true,
+    "summary": "全部时钟核对与身份/代数比对通过。",
+    "checks": [
+      {
+        "name": "同一公钥的两种合法登记（OpenSSH 行 + RFC4716）绑定同一身份",
+        "expected": [
+          "SHA256:9g6CvgjsG9y63VycINk2lpfrDc47qwIIcNp6GVozwPs",
+          "SHA256:9g6CvgjsG9y63VycINk2lpfrDc47qwIIcNp6GVozwPs"
+        ],
+        "actual": [
+          "SHA256:9g6CvgjsG9y63VycINk2lpfrDc47qwIIcNp6GVozwPs",
+          "SHA256:9g6CvgjsG9y63VycINk2lpfrDc47qwIIcNp6GVozwPs"
+        ],
+        "ok": true
+      },
+      {
+        "name": "更新备注只改 note、不新增记录/代数",
+        "expected": {
+          "note": "deploy-bot@prod-primary",
+          "records": 1,
+          "generation": 1
+        },
+        "actual": {
+          "note": "deploy-bot@prod-primary",
+          "records": 1,
+          "generation": 1
+        },
+        "ok": true
+      },
+      {
+        "name": "批量导入计数：1 失败 / 2 成功，失败不影响已批准旧钥",
+        "expected": {
+          "total": 3,
+          "parsed": 2,
+          "parse_failed": 1
+        },
+        "actual": {
+          "total": 3,
+          "parsed": 2,
+          "parse_failed": 1
+        },
+        "ok": true
+      },
+      {
+        "name": "真正的新公钥推进代数到 gen2 并绑定 K1→K2 身份",
+        "expected": {
+          "generation": 2,
+          "from": "SHA256:9g6CvgjsG9y63VycINk2lpfrDc47qwIIcNp6GVozwPs",
+          "to": "SHA256:jZpbd0lmX2IqKBpiTW8SidCu2yfnJoJxx4Qbma8lJoQ"
+        },
+        "actual": {
+          "generation": 2,
+          "from": "SHA256:9g6CvgjsG9y63VycINk2lpfrDc47qwIIcNp6GVozwPs",
+          "to": "SHA256:jZpbd0lmX2IqKBpiTW8SidCu2yfnJoJxx4Qbma8lJoQ"
+        },
+        "ok": true
+      },
+      {
+        "name": "撤回更换不破坏仍在生效的旧钥 K1",
+        "expected": [
+          "SHA256:9g6CvgjsG9y63VycINk2lpfrDc47qwIIcNp6GVozwPs"
+        ],
+        "actual": [
+          "SHA256:9g6CvgjsG9y63VycINk2lpfrDc47qwIIcNp6GVozwPs"
+        ],
+        "ok": true
+      },
+      {
+        "name": "撤回后正确批准：同一 gen2 记录重新激活，无副本、无 gen3",
+        "expected": {
+          "records": 2,
+          "generations": [
+            1,
+            2
+          ],
+          "current": 2,
+          "state": "current"
+        },
+        "actual": {
+          "records": 2,
+          "generations": [
+            1,
+            2
+          ],
+          "current": 2,
+          "state": "current"
+        },
+        "ok": true
+      },
+      {
+        "name": "gen1 记录身份 == 从 .pub 材料经 SSHKey 重新导出的身份",
+        "expected": "SHA256:9g6CvgjsG9y63VycINk2lpfrDc47qwIIcNp6GVozwPs",
+        "actual": "SHA256:9g6CvgjsG9y63VycINk2lpfrDc47qwIIcNp6GVozwPs",
+        "ok": true
+      },
+      {
+        "name": "gen1 SSHKey 指纹复算一致",
+        "expected": "SHA256:9g6CvgjsG9y63VycINk2lpfrDc47qwIIcNp6GVozwPs",
+        "actual": "SHA256:9g6CvgjsG9y63VycINk2lpfrDc47qwIIcNp6GVozwPs",
+        "ok": true
+      },
+      {
+        "name": "gen1 独立 oracle `ssh-keygen -lf` 指纹一致",
+        "expected": "SHA256:9g6CvgjsG9y63VycINk2lpfrDc47qwIIcNp6GVozwPs",
+        "actual": "SHA256:9g6CvgjsG9y63VycINk2lpfrDc47qwIIcNp6GVozwPs",
+        "ok": true
+      },
+      {
+        "name": "gen2 记录身份 == 从 .pub 材料经 SSHKey 重新导出的身份",
+        "expected": "SHA256:jZpbd0lmX2IqKBpiTW8SidCu2yfnJoJxx4Qbma8lJoQ",
+        "actual": "SHA256:jZpbd0lmX2IqKBpiTW8SidCu2yfnJoJxx4Qbma8lJoQ",
+        "ok": true
+      },
+      {
+        "name": "gen2 SSHKey 指纹复算一致",
+        "expected": "SHA256:jZpbd0lmX2IqKBpiTW8SidCu2yfnJoJxx4Qbma8lJoQ",
+        "actual": "SHA256:jZpbd0lmX2IqKBpiTW8SidCu2yfnJoJxx4Qbma8lJoQ",
+        "ok": true
+      },
+      {
+        "name": "gen2 独立 oracle `ssh-keygen -lf` 指纹一致",
+        "expected": "SHA256:jZpbd0lmX2IqKBpiTW8SidCu2yfnJoJxx4Qbma8lJoQ",
+        "actual": "SHA256:jZpbd0lmX2IqKBpiTW8SidCu2yfnJoJxx4Qbma8lJoQ",
+        "ok": true
+      },
+      {
+        "name": "三类区分与审批交错事件齐全（重提交/备注/下一代/失败/批准/撤回/再批准）",
+        "expected": [
+          "duplicate_ignored",
+          "first_key_approved",
+          "material_parse_failed",
+          "material_received",
+          "note_updated",
+          "resubmission_linked",
+          "rotation_approved",
+          "rotation_reapproved",
+          "rotation_withdrawn"
+        ],
+        "actual": [
+          "duplicate_ignored",
+          "first_key_approved",
+          "material_parse_failed",
+          "material_received",
+          "note_updated",
+          "resubmission_linked",
+          "rotation_approved",
+          "rotation_reapproved",
+          "rotation_withdrawn"
+        ],
+        "ok": true
+      },
+      {
+        "name": "固定时钟矩阵 7 个核对点全部符合期望集合",
+        "expected": "7/7 matched",
+        "actual": "7/7 matched",
+        "ok": true
+      },
+      {
+        "name": "报告只留公开材料（无私钥 PEM 标记与 OpenSSH 私钥魔数）",
+        "expected": "clean",
+        "actual": "clean",
+        "ok": true
+      }
+    ]
+  },
+  "privacy": {
+    "public_material_only": true,
+    "private_material_persisted": false,
+    "temp_key_location": "临时测试私钥仅在演示进程内存中短暂持有，未写入仓库、报告或磁盘，进程退出即消失",
+    "private_marker_scan": "clean（JSON 与 Markdown 均未检出私钥材料）"
+  }
+}

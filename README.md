@@ -254,6 +254,42 @@ All errors raised by SSHKey inherit from `SSHKey::Error`:
 
 Invalid arguments, such as an unknown key type or bit length, raise `ArgumentError`.
 
+## SSH Key Rotation Workflow (`SSHKey::Rotation`)
+
+The gem also ships a small rotation platform layer built on its parser/exporter:
+`require "sshkey/rotation"`. It exports the real public-key identity (the SSH wire
+blob SHA-256 fingerprint) from several registration materials — OpenSSH one-line
+`.pub`/`authorized_keys` material, RFC 4716 SSH2 blocks and SSH private key
+material used only to derive the public key — and binds each rotation generation
+to that identity rather than to the submitted text or comment.
+
+```ruby
+clock = SSHKey::Rotation::FixedClock.new(Time.utc(2026, 12, 4, 9, 0, 0))
+tool  = SSHKey::Rotation::ApprovalTool.new(clock: clock, parallel_window_seconds: 3600)
+
+# Same blob via another material format / comment => same identity, no new record
+tool.approve(tool.submit("deploy-bot", key.ssh_public_key, source: "line"))   # generation 1
+tool.approve(tool.submit("deploy-bot", ssh2_block,          source: "ssh2"))  # resubmission
+
+# A genuinely different key => generation 2 with a parallel acceptance window
+tool.approve(tool.submit("deploy-bot", new_key.ssh_public_key))              # generation 2
+tool.accepted_key_ids("deploy-bot", at: clock.now)   # both generations inside the window
+
+tool.withdraw("deploy-bot", generation: 2, reason: "temporary hold")
+tool.approve(tool.submit("deploy-bot", new_key_ssh2)) # reactivates the same gen-2 record
+```
+
+Key guarantees: one approved record per `(principal, key identity)` (resubmission
+and note updates never create copies or advance generations); parse failures are
+captured per submission and never touch approved records; withdrawing a
+replacement restores the previous generation; and the injectable `FixedClock`
+makes parallel-window and post-expiry accepted sets reproducible.
+
+The end-to-end scenario with temporary test keys, a partial batch import,
+approve → withdraw → re-approve and fixed-clock set checks is
+`demo/rotation_demo.rb` (run `ruby demo/rotation_demo.rb`); its public-only
+report lands in `reports/`. Coverage lives in `test/rotation_registry_test.rb`.
+
 ## Copyright
 
 Copyright (c) 2011-2026 James Miller

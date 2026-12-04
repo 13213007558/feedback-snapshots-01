@@ -1,0 +1,62 @@
+SSH 公钥轮换双材料核对演示
+固定时钟起点 2026-12-04T09:00:00Z，并行窗口 3600s，主体 deploy-bot@platform
+
+== 生成临时测试钥：K1 = ed25519（第一代），K2 = RSA-2048（真正的下一代）
+   K1 ssh-ed25519 SHA256:9g6CvgjsG9y63VycINk2lpfrDc47qwIIcNp6GVozwPs (256 bits)
+   K2 ssh-rsa SHA256:jZpbd0lmX2IqKBpiTW8SidCu2yfnJoJxx4Qbma8lJoQ (2048 bits)
+
+== 步骤 1（T0 09:00）：K1 以 OpenSSH 单行公钥材料登记并批准 → 轮换代数 gen1
+   [clock] 首代批准后                                      2026-12-04T09:00:00Z accepted_gens=[1]
+
+== 步骤 2（09:05）：同一 K1 以 RFC 4716 SSH2 材料（不同注释）再次合法登记
+   两种材料导出身份一致：SHA256:9g6CvgjsG9y63VycINk2lpfrDc47qwIIcNp6GVozwPs == SHA256:9g6CvgjsG9y63VycINk2lpfrDc47qwIIcNp6GVozwPs
+   分类=material_resubmission；批准记录数=2 个材料来源但仅 1 条批准记录，代数仍为 gen1
+   [PASS] 同一公钥的两种合法登记（OpenSSH 行 + RFC4716）绑定同一身份 | expected=SHA256:9g6CvgjsG9y63VycINk2lpfrDc47qwIIcNp6GVozwPs, SHA256:9g6CvgjsG9y63VycINk2lpfrDc47qwIIcNp6GVozwPs actual=SHA256:9g6CvgjsG9y63VycINk2lpfrDc47qwIIcNp6GVozwPs, SHA256:9g6CvgjsG9y63VycINk2lpfrDc47qwIIcNp6GVozwPs
+
+== 步骤 3（09:10）：仅更新备注（同钥新注释）与精确重提交
+   备注更新后 note="deploy-bot@prod-primary"；记录总数仍为 1，代数 gen1
+   [PASS] 更新备注只改 note、不新增记录/代数 | expected=note: deploy-bot@prod-primary, records: 1, generation: 1 actual=note: deploy-bot@prod-primary, records: 1, generation: 1
+
+== 步骤 4（09:20）：批量导入 3 份材料，其中 1 份损坏 → 局部导入失败被隔离
+   失败项 corrupted-openssh-line [openssh_line]：validation error
+   成功项 new-key-k2-openssh -> SHA256:jZpbd0lmX2IqKBpiTW8SidCu2yfnJoJxx4Qbma8lJoQ (openssh_line)
+   成功项 old-k1-private-material-export -> SHA256:9g6CvgjsG9y63VycINk2lpfrDc47qwIIcNp6GVozwPs (private_key)
+   [PASS] 批量导入计数：1 失败 / 2 成功，失败不影响已批准旧钥 | expected=total: 3, parsed: 2, parse_failed: 1 actual=total: 3, parsed: 2, parse_failed: 1
+   [clock] 批量失败后、K2 批准前                               2026-12-04T09:20:00Z accepted_gens=[1]
+
+== 步骤 5（09:30）：批准不同的新公钥 K2 → 真正的下一代 gen2，并行窗口至 10:30
+   创建记录 gen2 SHA256:jZpbd0lmX2IqKBpiTW8SidCu2yfnJoJxx4Qbma8lJoQ；轮换绑定 SHA256:9g6CvgjsG9y63VycINk2lpfrDc47qwIIcNp6GVozwPs
+   [PASS] 真正的新公钥推进代数到 gen2 并绑定 K1→K2 身份 | expected=generation: 2, from: SHA256:9g6CvgjsG9y63VycINk2lpfrDc47qwIIcNp6GVozwPs, to: SHA256:jZpbd0lmX2IqKBpiTW8SidCu2yfnJoJxx4Qbma8lJoQ actual=generation: 2, from: SHA256:9g6CvgjsG9y63VycINk2lpfrDc47qwIIcNp6GVozwPs, to: SHA256:jZpbd0lmX2IqKBpiTW8SidCu2yfnJoJxx4Qbma8lJoQ
+   [clock] 首次并行窗口内（09:45）                             2026-12-04T09:45:00Z accepted_gens=[1, 2]
+
+== 步骤 6（09:50）：交错操作——临时撤回 gen2 更换（变更冻结）
+   gen2 状态=withdrawn；当前代数恢复为 gen1
+   [clock] 撤回更换后（09:55）旧钥仍生效                          2026-12-04T09:55:00Z accepted_gens=[1]
+   [PASS] 撤回更换不破坏仍在生效的旧钥 K1 | expected=SHA256:9g6CvgjsG9y63VycINk2lpfrDc47qwIIcNp6GVozwPs actual=SHA256:9g6CvgjsG9y63VycINk2lpfrDc47qwIIcNp6GVozwPs
+
+== 步骤 7（10:00）：用 K2 的 RFC4716 材料正确重新批准 → 复用 gen2 记录，开启新并行窗口至 11:00
+   重新提交分类=reactivation（已存在的撤回记录）
+   重新批准后记录数=2（未创建副本）；gen2 状态=current，当前代数=2
+   [PASS] 撤回后正确批准：同一 gen2 记录重新激活，无副本、无 gen3 | expected=records: 2, generations: 1, 2, current: 2, state: current actual=records: 2, generations: 1, 2, current: 2, state: current
+   [clock] 重新批准后的并行窗口内（10:30）                         2026-12-04T10:30:00Z accepted_gens=[1, 2]
+   [clock] 并行窗口整点到期（11:00，半开区间）                       2026-12-04T11:00:00Z accepted_gens=[2]
+   [clock] 并行期过期后（11:05）                              2026-12-04T11:05:00Z accepted_gens=[2]
+
+== 验收：从落盘的公开 .pub 材料重新导出公钥身份，与记录代数比对
+   [PASS] gen1 记录身份 == 从 .pub 材料经 SSHKey 重新导出的身份 | expected=SHA256:9g6CvgjsG9y63VycINk2lpfrDc47qwIIcNp6GVozwPs actual=SHA256:9g6CvgjsG9y63VycINk2lpfrDc47qwIIcNp6GVozwPs
+   [PASS] gen1 SSHKey 指纹复算一致 | expected=SHA256:9g6CvgjsG9y63VycINk2lpfrDc47qwIIcNp6GVozwPs actual=SHA256:9g6CvgjsG9y63VycINk2lpfrDc47qwIIcNp6GVozwPs
+   [PASS] gen1 独立 oracle `ssh-keygen -lf` 指纹一致 | expected=SHA256:9g6CvgjsG9y63VycINk2lpfrDc47qwIIcNp6GVozwPs actual=SHA256:9g6CvgjsG9y63VycINk2lpfrDc47qwIIcNp6GVozwPs
+   [PASS] gen2 记录身份 == 从 .pub 材料经 SSHKey 重新导出的身份 | expected=SHA256:jZpbd0lmX2IqKBpiTW8SidCu2yfnJoJxx4Qbma8lJoQ actual=SHA256:jZpbd0lmX2IqKBpiTW8SidCu2yfnJoJxx4Qbma8lJoQ
+   [PASS] gen2 SSHKey 指纹复算一致 | expected=SHA256:jZpbd0lmX2IqKBpiTW8SidCu2yfnJoJxx4Qbma8lJoQ actual=SHA256:jZpbd0lmX2IqKBpiTW8SidCu2yfnJoJxx4Qbma8lJoQ
+   [PASS] gen2 独立 oracle `ssh-keygen -lf` 指纹一致 | expected=SHA256:jZpbd0lmX2IqKBpiTW8SidCu2yfnJoJxx4Qbma8lJoQ actual=SHA256:jZpbd0lmX2IqKBpiTW8SidCu2yfnJoJxx4Qbma8lJoQ
+   [PASS] 三类区分与审批交错事件齐全（重提交/备注/下一代/失败/批准/撤回/再批准） | expected=duplicate_ignored, first_key_approved, material_parse_failed, material_received, note_updated, resubmission_linked, rotation_approved, rotation_reapproved, rotation_withdrawn actual=duplicate_ignored, first_key_approved, material_parse_failed, material_received, note_updated, resubmission_linked, rotation_approved, rotation_reapproved, rotation_withdrawn
+   [PASS] 固定时钟矩阵 7 个核对点全部符合期望集合 | expected=7/7 matched actual=7/7 matched
+
+报告已写出（仅公开材料）：
+   reports/rotation-demo-report.json
+   reports/rotation-demo-report.md
+   reports/public-materials/deploy-bot-gen1.pub
+   reports/public-materials/deploy-bot-gen2.pub
+   报告目录私钥扫描：clean
+
+ACCEPTANCE PASSED：真实导出公钥身份与记录轮换代数一致，时钟集合全部符合预期。
