@@ -13,6 +13,7 @@ from . import (
     core,
     credentials,
     delete_password,
+    diagnose,
     get_credential,
     get_password,
     set_keyring,
@@ -111,6 +112,8 @@ class CommandLineTool:
             return
 
         if args.operation == 'diagnose':
+            if self.service is not None:
+                self._load_spec_backend()
             self.diagnose()
             return
 
@@ -163,6 +166,25 @@ class CommandLineTool:
         else:
             print("config path:", config_root, "(absent)")
         print("data root:", platform_.data_root())
+        if self.service is None:
+            return
+        self._diagnose_lookup()
+
+    def _diagnose_lookup(self):
+        """
+        Run the lookup once and print a redacted trace.
+
+        Credentials and exceptions are never rendered: only backend names and
+        their outcomes appear.  A failing backend still ends the lookup, but
+        the detail is reported as an outcome rather than a traceback.
+        """
+        with diagnose() as report:
+            try:
+                get_credential(self.service, self.username)
+            except Exception:  # noqa: BLE001 - redacted on purpose
+                pass
+        print("credential lookup:")
+        print(report)
 
     def invalid_op(self):
         self.parser.error(f"Specify operation ({', '.join(self.parser._operations)}).")

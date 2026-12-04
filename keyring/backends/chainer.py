@@ -3,7 +3,7 @@ Keyring Chainer - iterates over other viable backends to
 discover passwords in each.
 """
 
-from .. import backend
+from .. import backend, diagnostics
 from ..compat import properties
 from . import fail
 
@@ -45,10 +45,7 @@ class ChainerBackend(backend.KeyringBackend):
         return sorted(allowed, key=backend.by_priority, reverse=True)
 
     def get_password(self, service, username):
-        for keyring in self.backends:
-            password = keyring.get_password(service, username)
-            if password is not None:
-                return password
+        return self._lookup('get_password', service, username)
 
     def set_password(self, service, username, password):
         for keyring in self.backends:
@@ -65,7 +62,27 @@ class ChainerBackend(backend.KeyringBackend):
                 pass
 
     def get_credential(self, service, username):
+        return self._lookup('get_credential', service, username)
+
+    def _lookup(self, method_name, service, username):
+        """
+        Query each backend in priority order.
+
+        Backends without an entry are skipped as a normal fallback.  A backend
+        that raises aborts the lookup and its original exception is re-raised.
+        Each attempt is redacted into the active diagnostic report (if any)
+        without retaining the credential or the exception.
+        """
         for keyring in self.backends:
-            credential = keyring.get_credential(service, username)
-            if credential is not None:
-                return credential
+            method = getattr(keyring, method_name)
+            try:
+                result = method(service, username)
+            except Exception:
+                diagnostics.record(keyring, diagnostics.Outcome.failed)
+                raise
+            if result is None:
+                diagnostics.record(keyring, diagnostics.Outcome.missing)
+                continue
+            diagnostics.record(keyring, diagnostics.Outcome.found)
+            return result
+        return None

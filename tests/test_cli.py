@@ -6,6 +6,10 @@ from unittest import mock
 import pytest
 
 from keyring import cli, credentials
+from keyring.backends import chainer
+from keyring.diagnostics import Outcome
+
+from . import test_diagnostics as diag
 
 flatten = itertools.chain.from_iterable
 
@@ -94,3 +98,55 @@ def test_get(monkeypatch, mocked_get_credential, format, capsys):
     tool.output_format = format
     tool.do_get()
     assert 's3cret' in capsys.readouterr().out
+
+
+def test_diagnose_lookup_is_redacted(monkeypatch, capsys):
+    instances = [diag.EmptyBackend(), diag.PopulatedBackend()]
+    monkeypatch.setattr('keyring.backend.get_all_keyring', lambda: instances)
+    monkeypatch.setattr('keyring.core.get_keyring', lambda: chainer.ChainerBackend())
+
+    tool = cli.CommandLineTool()
+    tool.service = diag.SERVICE
+    tool.username = diag.USERNAME
+    tool.keyring_backend = None
+    tool.diagnose()
+
+    captured = capsys.readouterr()
+    out = captured.out
+    assert 'credential lookup:' in out
+    assert Outcome.missing.value in out
+    assert Outcome.found.value in out
+
+    # each backend is read exactly once and no credential is stringified
+    assert [kr.calls for kr in instances] == [1, 1]
+    assert all(kr.events == [] for kr in instances)
+
+    # the emitted bytes carry backend names and outcomes, never the secret
+    emitted = out.encode('utf-8')
+    assert b'PopulatedBackend' in emitted
+    assert diag.FICTIONAL_SECRET.encode('utf-8') not in emitted
+
+
+def test_diagnose_lookup_hides_backend_exception(monkeypatch, capsys):
+    instances = [diag.EmptyBackend(), diag.FailingBackend()]
+    monkeypatch.setattr('keyring.backend.get_all_keyring', lambda: instances)
+    monkeypatch.setattr('keyring.core.get_keyring', lambda: chainer.ChainerBackend())
+
+    tool = cli.CommandLineTool()
+    tool.service = diag.SERVICE
+    tool.username = diag.USERNAME
+    tool.keyring_backend = None
+    tool.diagnose()
+
+    captured = capsys.readouterr()
+    out = captured.out
+    assert Outcome.failed.value in out
+
+    # the failing backend is still only consulted once
+    assert [kr.calls for kr in instances] == [1, 1]
+
+    # neither the exception type/message nor any secret reaches the bytes
+    emitted = out.encode('utf-8')
+    assert b'boom' not in emitted
+    assert b'RuntimeError' not in emitted
+    assert diag.FICTIONAL_SECRET.encode('utf-8') not in emitted

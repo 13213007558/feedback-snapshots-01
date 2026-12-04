@@ -144,6 +144,35 @@ The configuration is stored in a file named "keyringrc.cfg"
 found in a platform-specific location. To determine
 where the config file is stored, run ``keyring diagnose``.
 
+Diagnosing a credential lookup
+------------------------------
+
+When several backends are chained, a credential may be missing from an
+earlier backend and supplied by a later one, or a backend may fail while
+being read. To see which backends were actually consulted and how each one
+answered, pass a service (and optional username) to ``diagnose``::
+
+    keyring diagnose my-service alice
+
+The output is a redacted trace: one line per backend that was actually
+called, with an outcome of ``missing`` (no matching entry), ``failed`` (the
+backend raised while reading), or ``found`` (the backend supplied the
+credential). Credential values and exception details are never printed.
+
+The same trace is available from Python through the ``keyring.diagnose``
+context manager, which observes the ordinary call without triggering any
+extra lookup or stringifying a credential::
+
+    import keyring
+
+    with keyring.diagnose() as report:
+        credential = keyring.get_credential('my-service', 'alice')
+
+    print(report)
+
+A backend that raises still propagates its original exception to the
+caller; the report merely records the redacted ``failed`` outcome.
+
 Config file content
 -------------------
 
