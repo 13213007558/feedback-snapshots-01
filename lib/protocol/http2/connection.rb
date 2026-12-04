@@ -8,6 +8,7 @@
 
 require_relative "framer"
 require_relative "flow_controlled"
+require_relative "approval"
 
 require "protocol/hpack"
 require "protocol/http/header/priority"
@@ -40,6 +41,9 @@ module Protocol
 				
 				@local_settings = PendingSettings.new
 				@remote_settings = Settings.new
+				
+				@initial_settings_acknowledged = false
+				@approval = Approval.new
 				
 				@decoder = HPACK::Context.new
 				@encoder = HPACK::Context.new
@@ -81,6 +85,50 @@ module Protocol
 			end
 			
 			attr :framer
+			
+			# The approval result for this connection's initial capabilities.
+			#
+			# The approval remains pending until the peer acknowledges the initial `SETTINGS` frame. It is then frozen, recording the capabilities confirmed by that exchange. Later `SETTINGS` updates are processed in the usual way and do not alter the frozen result.
+			#
+			# @attribute [Approval] The connection's startup approval.
+			attr :approval
+			
+			# The stream which was most recently refused because the connection's initial capabilities were not approved, if any.
+			#
+			# @attribute [Hash | Nil] A hash containing the refused `:stream_id` and the `:reason`.
+			attr :last_refused_stream
+			
+			# Set the policy used to approve the initial capabilities.
+			#
+			# The policy is evaluated once, when the peer acknowledges the initial settings. It receives the confirmed {Approval::Capabilities} and can return `true` to approve, `false` to reject, or a string explaining why the capabilities are not acceptable.
+			#
+			# @parameter policy [Proc | Nil] The approval policy.
+			def approval_policy= policy
+				@approval.policy = policy
+			end
+			
+			# Whether the initial capabilities have been approved, or no approval is required. When this returns `false`, new application streams must not be accepted.
+			#
+			# @returns [Boolean] Whether application streams can be accepted.
+			def application_streams_approved?
+				!@approval.required? || @approval.approved?
+			end
+			
+			# Whether application streams are waiting for the peer to acknowledge the initial settings.
+			#
+			# @returns [Boolean] Whether the connection is waiting for the initial acknowledgement.
+			def application_streams_pending?
+				@approval.required? && @approval.pending?
+			end
+			
+			# The reason application streams are not being accepted, or `nil` if they are.
+			#
+			# @returns [String | Nil] The current pending or rejection reason.
+			def application_stream_rejection_reason
+				unless application_streams_approved?
+					@approval.reason
+				end
+			end
 			
 			# Connection state (:new, :open, :closed).
 			attr_accessor :state
@@ -346,6 +394,8 @@ module Protocol
 			
 			# In addition to changing the flow-control window for streams that are not yet active, a SETTINGS frame can alter the initial flow-control window size for streams with active flow-control windows (that is, streams in the "open" or "half-closed (remote)" state).  When the value of SETTINGS_INITIAL_WINDOW_SIZE changes, a receiver MUST adjust the size of all stream flow-control windows that it maintains by the difference between the new value and the old value.
 			#
+			# The first acknowledgement confirms the initial settings sent during the connection preface, so it freezes the connection's approval. Later acknowledgements only update the live settings.
+			#
 			# @return [Boolean] whether the frame was an acknowledgement
 			def process_settings(frame)
 				if frame.acknowledgement?
@@ -353,6 +403,11 @@ module Protocol
 					changes = @local_settings.acknowledge
 					
 					update_local_settings(changes)
+					
+					unless @initial_settings_acknowledged
+						@initial_settings_acknowledged = true
+						@approval.freeze!(@local_settings.current, @remote_settings)
+					end
 					
 					return true
 				else
@@ -458,9 +513,22 @@ module Protocol
 			
 			# Accept an incoming stream from the other side of the connnection.
 			# On the server side, we accept requests.
-			def accept_stream(stream_id, &block)
+			#
+			# Incoming streams are accepted through the same gate that decides whether application streams can be dispatched, unless `admit` is `false`.
+			#
+			# @parameter stream_id [Integer] The remote stream ID.
+			# @parameter admit [Boolean] Whether to apply the application stream admission policy.
+			def accept_stream(stream_id, admit: true, &block)
 				unless valid_remote_stream_id?(stream_id)
 					raise ProtocolError, "Invalid stream id: #{stream_id}"
+				end
+				
+				unless admit
+					return create_stream(stream_id, &block)
+				end
+				
+				unless application_streams_approved?
+					raise ProtocolError, "Cannot accept stream #{stream_id}: #{application_stream_rejection_reason}"
 				end
 				
 				create_stream(stream_id, &block)
@@ -470,7 +538,8 @@ module Protocol
 			# On the client side, we accept push promise streams.
 			# On the server side, existing streams create push promise streams.
 			def accept_push_promise_stream(stream_id, &block)
-				accept_stream(stream_id, &block)
+				# A push promise is a server-initiated stream, not an inbound application stream, so it is accepted as before:
+				accept_stream(stream_id, admit: false, &block)
 			end
 			
 			# Create a stream, defaults to an outgoing stream.
@@ -525,6 +594,10 @@ module Protocol
 						raise ProtocolError, "Invalid stream id: #{stream_id} <= #{@remote_stream_id}!"
 					end
 					
+					unless application_streams_approved?
+						return refuse_application_stream(frame)
+					end
+					
 					# We need to validate that we have less streams than the specified maximum:
 					if @streams.size < @local_settings.maximum_concurrent_streams
 						stream = accept_stream(stream_id)
@@ -535,6 +608,32 @@ module Protocol
 						raise ProtocolError, "Exceeded maximum concurrent streams"
 					end
 				end
+			end
+			
+			# Refuse a new application stream before any application processing takes place.
+			#
+			# The header block is still decoded so that the HPACK decoder remains synchronized with the remote peer, and the stream is reset with `REFUSED_STREAM` so that the peer can safely retry it on a new stream.
+			#
+			# @parameter frame [HeadersFrame] The headers frame for the refused stream.
+			# @returns [Integer] The refused stream ID.
+			def refuse_application_stream(frame)
+				stream_id = frame.stream_id
+				
+				# Keep the HPACK decoder synchronized even though the headers are not delivered to the application:
+				decode_headers(frame.unpack)
+				
+				# The stream ID has been consumed by the refused stream and cannot be reused:
+				@remote_stream_id = stream_id
+				
+				reason = application_stream_rejection_reason
+				@last_refused_stream = {stream_id: stream_id, reason: reason}
+				
+				reset = ResetStreamFrame.new(stream_id)
+				reset.pack(REFUSED_STREAM)
+				
+				write_frame(reset)
+				
+				return stream_id
 			end
 			
 			# Receive and process a PUSH_PROMISE frame.

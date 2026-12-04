@@ -1,5 +1,10 @@
 # Releases
 
+## Unreleased
+
+  - Add `Protocol::HTTP2::Approval`, a frozen record of the capabilities confirmed during the connection preface. The approval remains pending until the peer acknowledges the initial `SETTINGS` frame, then records the confirmed local and remote capabilities and the outcome of an optional approval policy. Later `SETTINGS` updates continue to be processed as before and cannot alter the frozen result.
+  - `Connection` exposes `#approval`, `#approval_policy=` and `#application_streams_approved?` so that a gateway can wait for the initial capabilities before dispatching application streams. Incoming application headers are refused with `REFUSED_STREAM` while the approval is pending or rejected, and `#last_refused_stream`/`#application_stream_rejection_reason` explain the decision. Push promise streams are not gated.
+
 ## v0.29.1
 
   - Sign releases with the Socketry release certificate.
