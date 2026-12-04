@@ -1,0 +1,5 @@
+# 演示应用额外依赖。
+# openapi_core 直接使用本仓库根目录的源码（在仓库根运行时自动导入；
+# 脚本也会把仓库根加入 sys.path）。若在独立环境使用，可改为：
+#   pip install "openapi-core>=0.23"
+flask>=3.0

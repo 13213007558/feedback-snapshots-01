@@ -1,0 +1,145 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Widget Gateway Contract - approved candidate v2",
+    "version": "2.0.0",
+    "description": "网关契约 v2：金额改为带币种的十进制字符串 price + currency，并引入 revision。若请求准备阶段冻结的是 v1 快照，输出校验必须继续按 v1 核对，即使途中全局批准版本已切换到 v2。"
+  },
+  "servers": [
+    { "url": "http://gateway.local", "description": "演示网关固定原点（仅用于模板匹配）" }
+  ],
+  "security": [
+    { "bearerAuth": [] }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "demo-token"
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "required": ["error"],
+        "properties": {
+          "error": { "type": "string" },
+          "code": { "type": "string" }
+        }
+      },
+      "WidgetV2": {
+        "type": "object",
+        "description": "v2 读取响应：price 为两位小数字符串，currency 枚举",
+        "required": ["widget_id", "name", "price", "currency"],
+        "properties": {
+          "widget_id": { "type": "string", "minLength": 1 },
+          "name": { "type": "string", "minLength": 1 },
+          "price": { "type": "string", "pattern": "^\\d+\\.\\d{2}$" },
+          "currency": { "type": "string", "enum": ["CNY", "USD"] },
+          "tags": {
+            "type": "array",
+            "items": { "type": "string" }
+          }
+        },
+        "additionalProperties": false
+      },
+      "WidgetUpdatedV2": {
+        "type": "object",
+        "description": "v2 更新响应：在读取形态上增加 revision",
+        "required": ["widget_id", "name", "price", "currency", "revision"],
+        "properties": {
+          "widget_id": { "type": "string", "minLength": 1 },
+          "name": { "type": "string", "minLength": 1 },
+          "price": { "type": "string", "pattern": "^\\d+\\.\\d{2}$" },
+          "currency": { "type": "string", "enum": ["CNY", "USD"] },
+          "revision": { "type": "integer", "minimum": 1 }
+        },
+        "additionalProperties": false
+      },
+      "WidgetUpdateRequestV2": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string", "minLength": 1 },
+          "price": { "type": "string", "pattern": "^\\d+\\.\\d{2}$" },
+          "currency": { "type": "string", "enum": ["CNY", "USD"] }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "paths": {
+    "/api/widgets/{widget_id}": {
+      "parameters": [
+        {
+          "name": "widget_id",
+          "in": "path",
+          "required": true,
+          "schema": { "type": "string", "minLength": 1 }
+        }
+      ],
+      "get": {
+        "operationId": "getWidget",
+        "summary": "读取部件（v2 响应范围 WidgetV2）",
+        "tags": ["widgets"],
+        "responses": {
+          "200": {
+            "description": "部件详情",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/WidgetV2" }
+              }
+            }
+          },
+          "404": {
+            "description": "部件不存在",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Error" }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "updateWidget",
+        "summary": "更新部件（v2 响应范围 WidgetUpdatedV2）",
+        "tags": ["widgets"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/WidgetUpdateRequestV2" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "更新后的部件",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/WidgetUpdatedV2" }
+              }
+            }
+          },
+          "400": {
+            "description": "请求体无效",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Error" }
+              }
+            }
+          },
+          "404": {
+            "description": "部件不存在",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Error" }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

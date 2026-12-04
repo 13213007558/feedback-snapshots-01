@@ -1,0 +1,138 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Widget Gateway Contract - approved v1",
+    "version": "1.0.0",
+    "description": "网关契约 v1：同一路径 /api/widgets/{widget_id} 上的 getWidget 与 updateWidget 各自登记响应范围。请求准备中间件在批准版本为 v1 时冻结本契约快照。"
+  },
+  "servers": [
+    { "url": "http://gateway.local", "description": "演示网关固定原点（仅用于模板匹配）" }
+  ],
+  "security": [
+    { "bearerAuth": [] }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "demo-token"
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "required": ["error"],
+        "properties": {
+          "error": { "type": "string" },
+          "code": { "type": "string" }
+        }
+      },
+      "WidgetV1": {
+        "type": "object",
+        "description": "v1 读取响应：金额用整数分 price_cents",
+        "required": ["widget_id", "name", "price_cents"],
+        "properties": {
+          "widget_id": { "type": "string", "minLength": 1 },
+          "name": { "type": "string", "minLength": 1 },
+          "price_cents": { "type": "integer", "minimum": 0 }
+        },
+        "additionalProperties": false
+      },
+      "WidgetUpdatedV1": {
+        "type": "object",
+        "description": "v1 更新响应：比读取多一个 updated 标记，属于 updateWidget 自己的响应范围",
+        "required": ["widget_id", "name", "price_cents", "updated"],
+        "properties": {
+          "widget_id": { "type": "string", "minLength": 1 },
+          "name": { "type": "string", "minLength": 1 },
+          "price_cents": { "type": "integer", "minimum": 0 },
+          "updated": { "type": "boolean" }
+        },
+        "additionalProperties": false
+      },
+      "WidgetUpdateRequestV1": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string", "minLength": 1 },
+          "price_cents": { "type": "integer", "minimum": 0 }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "paths": {
+    "/api/widgets/{widget_id}": {
+      "parameters": [
+        {
+          "name": "widget_id",
+          "in": "path",
+          "required": true,
+          "schema": { "type": "string", "minLength": 1 }
+        }
+      ],
+      "get": {
+        "operationId": "getWidget",
+        "summary": "读取部件（v1 响应范围 WidgetV1）",
+        "tags": ["widgets"],
+        "responses": {
+          "200": {
+            "description": "部件详情",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/WidgetV1" }
+              }
+            }
+          },
+          "404": {
+            "description": "部件不存在",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Error" }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "updateWidget",
+        "summary": "更新部件（v1 响应范围 WidgetUpdatedV1）",
+        "tags": ["widgets"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/WidgetUpdateRequestV1" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "更新后的部件",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/WidgetUpdatedV1" }
+              }
+            }
+          },
+          "400": {
+            "description": "请求体无效",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Error" }
+              }
+            }
+          },
+          "404": {
+            "description": "部件不存在",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Error" }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
