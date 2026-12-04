@@ -1,0 +1,225 @@
+openapi: 3.0.3
+info:
+  title: Gateway coexistence rehearsal (fictional services)
+  version: 1.0.0
+  description: >-
+    Two fictional service teams publish into one gateway document. Hosts use
+    RFC 2606 reserved domains. Every operationId is invented.
+servers:
+  - url: https://gateway.example.com
+security:
+  - gateway_key: []
+paths:
+
+  /alpha/v1/tariff-quotes/{quote_id}:
+    parameters:
+      - name: quote_id
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: alpha.getTariffQuote
+      security:
+        - alpha_key: []
+      responses:
+        '200':
+          description: "alpha tariff quote"
+    delete:
+      operationId: alpha.deleteTariffQuote
+      security:
+        - alpha_admin: []
+      responses:
+        '204':
+          description: "alpha deletion"
+
+  /tariff-quotes/{quote_id}:
+    servers:
+      - url: https://gateway.example.com/alpha/v1
+    parameters:
+      - name: quote_id
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: beta.getTariffQuote
+      security:
+        - beta_key: []
+      responses:
+        '200':
+          description: "beta view of the tariff quote"
+
+  /ledger-entries/current:
+    get:
+      operationId: ledger.getCurrentEntry
+      security:
+        - ledger_read: []
+      responses:
+        '200':
+          description: "current ledger entry"
+
+  /ledger-entries/{entry_id}:
+    parameters:
+      - name: entry_id
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: ledger.getEntry
+      security:
+        - ledger_read: []
+      responses:
+        '200':
+          description: "ledger entry"
+    post:
+      operationId: ledger.postEntry
+      security:
+        - ledger_write: []
+      responses:
+        '201':
+          description: "ledger entry created"
+
+  /settlements/current:
+    servers:
+      - url: https://gateway.example.com/beta/v2
+    get:
+      operationId: beta.getSettlementCurrent
+      security:
+        - beta_key: []
+      responses:
+        '200':
+          description: "beta current settlement"
+
+  /settlements/{settlement_id}:
+    servers:
+      - url: https://gateway.example.com/alpha/v1
+    parameters:
+      - name: settlement_id
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: alpha.getSettlement
+      security:
+        - alpha_key: []
+      responses:
+        '200':
+          description: "alpha settlement"
+
+  /quota-buckets/{bucket_id}:
+    parameters:
+      - name: bucket_id
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: quota.getBucket
+      security:
+        - quota_read: []
+        - quota_admin_bearer: []
+      responses:
+        '200':
+          description: "quota bucket"
+    post:
+      operationId: quota.resetBucket
+      security: []
+      responses:
+        '204':
+          description: "quota reset without credentials"
+
+  /reconciliation-runs/{run_id}:
+    parameters:
+      - name: run_id
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: recon.getRun
+      security:
+        - recon_reader: []
+      responses:
+        '200':
+          description: "reconciliation run"
+
+  # Requirement names a scheme absent from components.securitySchemes.
+  /audit-trails/{trail_id}:
+    parameters:
+      - name: trail_id
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: audit.getTrail
+      security:
+        - audit_reader: []
+      responses:
+        '200':
+          description: "audit trail"
+
+  # Path-level servers silently override operation-level servers.
+  /escalation-queue/{item_id}:
+    servers:
+      - url: https://path.example.com
+    parameters:
+      - name: item_id
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: queue.getEscalation
+      servers:
+        - url: https://op.example.com
+      security:
+        - queue_key: []
+      responses:
+        '200':
+          description: "escalation item"
+
+components:
+  securitySchemes:
+    gateway_key:
+      type: apiKey
+      in: header
+      name: X-Gateway-Key
+    alpha_key:
+      type: apiKey
+      in: query
+      name: alpha_key
+    alpha_admin:
+      type: apiKey
+      in: header
+      name: X-Alpha-Admin
+    beta_key:
+      type: apiKey
+      in: header
+      name: X-Beta-Key
+    ledger_read:
+      type: apiKey
+      in: header
+      name: X-Ledger-Read
+    ledger_write:
+      type: apiKey
+      in: header
+      name: X-Ledger-Write
+    quota_read:
+      type: apiKey
+      in: query
+      name: quota_read
+    quota_admin_bearer:
+      type: http
+      scheme: bearer
+    recon_reader:
+      type: apiKey
+      in: header
+      name: X-Recon-Reader
+    queue_key:
+      type: apiKey
+      in: header
+      name: X-Queue-Key

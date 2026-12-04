@@ -1,0 +1,1000 @@
+{
+  "spec": "gateway.openapi.yaml",
+  "cases": [
+    {
+      "id": "A1",
+      "note": "literal-prefix path; spec-level server",
+      "request": {
+        "method": "GET",
+        "url": "https://gateway.example.com/alpha/v1/tariff-quotes/42",
+        "headers": {
+          "X-Beta-Key": "beta"
+        },
+        "query": {}
+      },
+      "matched": {
+        "operationId": "alpha.getTariffQuote",
+        "path_key": "/alpha/v1/tariff-quotes/{quote_id}",
+        "server": "https://gateway.example.com",
+        "path_variables": {
+          "quote_id": "42"
+        },
+        "find_error": null
+      },
+      "security_declared": [
+        {
+          "alpha_key": []
+        }
+      ],
+      "spec_security_default": [
+        {
+          "gateway_key": []
+        }
+      ],
+      "security_effective": null,
+      "candidates": [
+        {
+          "path_key": "/alpha/v1/tariff-quotes/{quote_id}",
+          "method_present": true,
+          "path_variables": {
+            "quote_id": "42"
+          },
+          "security_declared": [
+            {
+              "alpha_key": []
+            }
+          ]
+        },
+        {
+          "path_key": "/tariff-quotes/{quote_id}",
+          "method_present": true,
+          "path_variables": {
+            "quote_id": "42"
+          },
+          "security_declared": [
+            {
+              "beta_key": []
+            }
+          ]
+        }
+      ],
+      "errors": [
+        "SecurityValidationError<SecurityNotFound>"
+      ],
+      "verdict": "REJECTED",
+      "expectation_ok": true
+    },
+    {
+      "id": "A2",
+      "note": "same URL, credentials for alpha",
+      "request": {
+        "method": "GET",
+        "url": "https://gateway.example.com/alpha/v1/tariff-quotes/42",
+        "headers": {
+          "alpha_key": "alpha"
+        },
+        "query": {
+          "alpha_key": "alpha"
+        }
+      },
+      "matched": {
+        "operationId": "alpha.getTariffQuote",
+        "path_key": "/alpha/v1/tariff-quotes/{quote_id}",
+        "server": "https://gateway.example.com",
+        "path_variables": {
+          "quote_id": "42"
+        },
+        "find_error": null
+      },
+      "security_declared": [
+        {
+          "alpha_key": []
+        }
+      ],
+      "spec_security_default": [
+        {
+          "gateway_key": []
+        }
+      ],
+      "security_effective": {
+        "alpha_key": "alpha"
+      },
+      "candidates": [
+        {
+          "path_key": "/alpha/v1/tariff-quotes/{quote_id}",
+          "method_present": true,
+          "path_variables": {
+            "quote_id": "42"
+          },
+          "security_declared": [
+            {
+              "alpha_key": []
+            }
+          ]
+        },
+        {
+          "path_key": "/tariff-quotes/{quote_id}",
+          "method_present": true,
+          "path_variables": {
+            "quote_id": "42"
+          },
+          "security_declared": [
+            {
+              "beta_key": []
+            }
+          ]
+        }
+      ],
+      "errors": [],
+      "verdict": "ACCEPTED with alpha_key",
+      "expectation_ok": true
+    },
+    {
+      "id": "A3",
+      "note": "same URL, credentials that only beta expects",
+      "request": {
+        "method": "GET",
+        "url": "https://gateway.example.com/alpha/v1/tariff-quotes/42",
+        "headers": {
+          "X-Beta-Key": "beta"
+        },
+        "query": {}
+      },
+      "matched": {
+        "operationId": "alpha.getTariffQuote",
+        "path_key": "/alpha/v1/tariff-quotes/{quote_id}",
+        "server": "https://gateway.example.com",
+        "path_variables": {
+          "quote_id": "42"
+        },
+        "find_error": null
+      },
+      "security_declared": [
+        {
+          "alpha_key": []
+        }
+      ],
+      "spec_security_default": [
+        {
+          "gateway_key": []
+        }
+      ],
+      "security_effective": null,
+      "candidates": [
+        {
+          "path_key": "/alpha/v1/tariff-quotes/{quote_id}",
+          "method_present": true,
+          "path_variables": {
+            "quote_id": "42"
+          },
+          "security_declared": [
+            {
+              "alpha_key": []
+            }
+          ]
+        },
+        {
+          "path_key": "/tariff-quotes/{quote_id}",
+          "method_present": true,
+          "path_variables": {
+            "quote_id": "42"
+          },
+          "security_declared": [
+            {
+              "beta_key": []
+            }
+          ]
+        }
+      ],
+      "errors": [
+        "SecurityValidationError<SecurityNotFound>"
+      ],
+      "verdict": "REJECTED",
+      "expectation_ok": true
+    },
+    {
+      "id": "B1",
+      "note": "GET hits literal path key; no template substitute",
+      "request": {
+        "method": "GET",
+        "url": "https://gateway.example.com/ledger-entries/current",
+        "headers": {
+          "X-Ledger-Read": "read"
+        },
+        "query": {}
+      },
+      "matched": {
+        "operationId": "ledger.getCurrentEntry",
+        "path_key": "/ledger-entries/current",
+        "server": "https://gateway.example.com",
+        "path_variables": {},
+        "find_error": null
+      },
+      "security_declared": [
+        {
+          "ledger_read": []
+        }
+      ],
+      "spec_security_default": [
+        {
+          "gateway_key": []
+        }
+      ],
+      "security_effective": {
+        "ledger_read": "read"
+      },
+      "candidates": [
+        {
+          "path_key": "/ledger-entries/current",
+          "method_present": true,
+          "path_variables": {},
+          "security_declared": [
+            {
+              "ledger_read": []
+            }
+          ]
+        },
+        {
+          "path_key": "/ledger-entries/{entry_id}",
+          "method_present": true,
+          "path_variables": {
+            "entry_id": "current"
+          },
+          "security_declared": [
+            {
+              "ledger_read": []
+            }
+          ]
+        }
+      ],
+      "errors": [],
+      "verdict": "ACCEPTED with ledger_read",
+      "expectation_ok": true
+    },
+    {
+      "id": "B2",
+      "note": "POST falls through to template path key; entry_id=current",
+      "request": {
+        "method": "POST",
+        "url": "https://gateway.example.com/ledger-entries/current",
+        "headers": {
+          "X-Ledger-Write": "write"
+        },
+        "query": {}
+      },
+      "matched": {
+        "operationId": "ledger.postEntry",
+        "path_key": "/ledger-entries/{entry_id}",
+        "server": "https://gateway.example.com",
+        "path_variables": {
+          "entry_id": "current"
+        },
+        "find_error": null
+      },
+      "security_declared": [
+        {
+          "ledger_write": []
+        }
+      ],
+      "spec_security_default": [
+        {
+          "gateway_key": []
+        }
+      ],
+      "security_effective": {
+        "ledger_write": "write"
+      },
+      "candidates": [
+        {
+          "path_key": "/ledger-entries/current",
+          "method_present": false,
+          "path_variables": {},
+          "security_declared": [
+            {
+              "gateway_key": []
+            }
+          ]
+        },
+        {
+          "path_key": "/ledger-entries/{entry_id}",
+          "method_present": true,
+          "path_variables": {
+            "entry_id": "current"
+          },
+          "security_declared": [
+            {
+              "ledger_write": []
+            }
+          ]
+        }
+      ],
+      "errors": [],
+      "verdict": "ACCEPTED with ledger_write",
+      "expectation_ok": true
+    },
+    {
+      "id": "B3",
+      "note": "unregistered method on literal path is not rescued by template",
+      "request": {
+        "method": "PUT",
+        "url": "https://gateway.example.com/ledger-entries/current",
+        "headers": {},
+        "query": {}
+      },
+      "matched": {
+        "operationId": null,
+        "path_key": null,
+        "server": null,
+        "path_variables": {},
+        "find_error": "OperationNotFound"
+      },
+      "security_declared": null,
+      "spec_security_default": [
+        {
+          "gateway_key": []
+        }
+      ],
+      "security_effective": null,
+      "candidates": [
+        {
+          "path_key": "/ledger-entries/current",
+          "method_present": false,
+          "path_variables": {},
+          "security_declared": [
+            {
+              "gateway_key": []
+            }
+          ]
+        },
+        {
+          "path_key": "/ledger-entries/{entry_id}",
+          "method_present": false,
+          "path_variables": {
+            "entry_id": "current"
+          },
+          "security_declared": [
+            {
+              "gateway_key": []
+            }
+          ]
+        }
+      ],
+      "errors": [
+        "OperationNotFound"
+      ],
+      "verdict": "NO OPERATION (OperationNotFound)",
+      "expectation_ok": true
+    },
+    {
+      "id": "C1",
+      "note": "literal path key wins path search, then its server gate fails",
+      "request": {
+        "method": "GET",
+        "url": "https://gateway.example.com/settlements/current",
+        "headers": {
+          "X-Beta-Key": "beta"
+        },
+        "query": {}
+      },
+      "matched": {
+        "operationId": null,
+        "path_key": null,
+        "server": null,
+        "path_variables": {},
+        "find_error": "ServerNotFound"
+      },
+      "security_declared": null,
+      "spec_security_default": [
+        {
+          "gateway_key": []
+        }
+      ],
+      "security_effective": null,
+      "candidates": [
+        {
+          "path_key": "/settlements/current",
+          "method_present": true,
+          "path_variables": {},
+          "security_declared": [
+            {
+              "beta_key": []
+            }
+          ]
+        },
+        {
+          "path_key": "/settlements/{settlement_id}",
+          "method_present": true,
+          "path_variables": {
+            "settlement_id": "current"
+          },
+          "security_declared": [
+            {
+              "alpha_key": []
+            }
+          ]
+        }
+      ],
+      "errors": [
+        "ServerNotFound"
+      ],
+      "verdict": "NO OPERATION (ServerNotFound)",
+      "expectation_ok": true
+    },
+    {
+      "id": "C2",
+      "note": "same literal key, URL now matches its beta/v2 server",
+      "request": {
+        "method": "GET",
+        "url": "https://gateway.example.com/beta/v2/settlements/current",
+        "headers": {
+          "X-Beta-Key": "beta"
+        },
+        "query": {}
+      },
+      "matched": {
+        "operationId": "beta.getSettlementCurrent",
+        "path_key": "/settlements/current",
+        "server": "https://gateway.example.com/beta/v2",
+        "path_variables": {},
+        "find_error": null
+      },
+      "security_declared": [
+        {
+          "beta_key": []
+        }
+      ],
+      "spec_security_default": [
+        {
+          "gateway_key": []
+        }
+      ],
+      "security_effective": {
+        "beta_key": "beta"
+      },
+      "candidates": [
+        {
+          "path_key": "/settlements/current",
+          "method_present": true,
+          "path_variables": {},
+          "security_declared": [
+            {
+              "beta_key": []
+            }
+          ]
+        },
+        {
+          "path_key": "/settlements/{settlement_id}",
+          "method_present": true,
+          "path_variables": {
+            "settlement_id": "current"
+          },
+          "security_declared": [
+            {
+              "alpha_key": []
+            }
+          ]
+        }
+      ],
+      "errors": [],
+      "verdict": "ACCEPTED with beta_key",
+      "expectation_ok": true
+    },
+    {
+      "id": "C3",
+      "note": "template key under alpha/v1 server",
+      "request": {
+        "method": "GET",
+        "url": "https://gateway.example.com/alpha/v1/settlements/42",
+        "headers": {
+          "alpha_key": "alpha"
+        },
+        "query": {
+          "alpha_key": "alpha"
+        }
+      },
+      "matched": {
+        "operationId": "alpha.getSettlement",
+        "path_key": "/settlements/{settlement_id}",
+        "server": "https://gateway.example.com/alpha/v1",
+        "path_variables": {
+          "settlement_id": "42"
+        },
+        "find_error": null
+      },
+      "security_declared": [
+        {
+          "alpha_key": []
+        }
+      ],
+      "spec_security_default": [
+        {
+          "gateway_key": []
+        }
+      ],
+      "security_effective": {
+        "alpha_key": "alpha"
+      },
+      "candidates": [
+        {
+          "path_key": "/settlements/{settlement_id}",
+          "method_present": true,
+          "path_variables": {
+            "settlement_id": "42"
+          },
+          "security_declared": [
+            {
+              "alpha_key": []
+            }
+          ]
+        }
+      ],
+      "errors": [],
+      "verdict": "ACCEPTED with alpha_key",
+      "expectation_ok": true
+    },
+    {
+      "id": "D1",
+      "note": "first OR alternative (query apiKey) satisfies",
+      "request": {
+        "method": "GET",
+        "url": "https://gateway.example.com/quota-buckets/7",
+        "headers": {
+          "quota_read": "q"
+        },
+        "query": {
+          "quota_read": "q"
+        }
+      },
+      "matched": {
+        "operationId": "quota.getBucket",
+        "path_key": "/quota-buckets/{bucket_id}",
+        "server": "https://gateway.example.com",
+        "path_variables": {
+          "bucket_id": "7"
+        },
+        "find_error": null
+      },
+      "security_declared": [
+        {
+          "quota_read": []
+        },
+        {
+          "quota_admin_bearer": []
+        }
+      ],
+      "spec_security_default": [
+        {
+          "gateway_key": []
+        }
+      ],
+      "security_effective": {
+        "quota_read": "q"
+      },
+      "candidates": [
+        {
+          "path_key": "/quota-buckets/{bucket_id}",
+          "method_present": true,
+          "path_variables": {
+            "bucket_id": "7"
+          },
+          "security_declared": [
+            {
+              "quota_read": []
+            },
+            {
+              "quota_admin_bearer": []
+            }
+          ]
+        }
+      ],
+      "errors": [],
+      "verdict": "ACCEPTED with quota_read",
+      "expectation_ok": true
+    },
+    {
+      "id": "D2",
+      "note": "second OR alternative (bearer) satisfies",
+      "request": {
+        "method": "GET",
+        "url": "https://gateway.example.com/quota-buckets/7",
+        "headers": {
+          "Authorization": "Bearer tok"
+        },
+        "query": {}
+      },
+      "matched": {
+        "operationId": "quota.getBucket",
+        "path_key": "/quota-buckets/{bucket_id}",
+        "server": "https://gateway.example.com",
+        "path_variables": {
+          "bucket_id": "7"
+        },
+        "find_error": null
+      },
+      "security_declared": [
+        {
+          "quota_read": []
+        },
+        {
+          "quota_admin_bearer": []
+        }
+      ],
+      "spec_security_default": [
+        {
+          "gateway_key": []
+        }
+      ],
+      "security_effective": {
+        "quota_admin_bearer": "tok"
+      },
+      "candidates": [
+        {
+          "path_key": "/quota-buckets/{bucket_id}",
+          "method_present": true,
+          "path_variables": {
+            "bucket_id": "7"
+          },
+          "security_declared": [
+            {
+              "quota_read": []
+            },
+            {
+              "quota_admin_bearer": []
+            }
+          ]
+        }
+      ],
+      "errors": [],
+      "verdict": "ACCEPTED with quota_admin_bearer",
+      "expectation_ok": true
+    },
+    {
+      "id": "D3",
+      "note": "both alternatives present; first one wins",
+      "request": {
+        "method": "GET",
+        "url": "https://gateway.example.com/quota-buckets/7",
+        "headers": {
+          "Authorization": "Bearer tok",
+          "quota_read": "q"
+        },
+        "query": {
+          "quota_read": "q"
+        }
+      },
+      "matched": {
+        "operationId": "quota.getBucket",
+        "path_key": "/quota-buckets/{bucket_id}",
+        "server": "https://gateway.example.com",
+        "path_variables": {
+          "bucket_id": "7"
+        },
+        "find_error": null
+      },
+      "security_declared": [
+        {
+          "quota_read": []
+        },
+        {
+          "quota_admin_bearer": []
+        }
+      ],
+      "spec_security_default": [
+        {
+          "gateway_key": []
+        }
+      ],
+      "security_effective": {
+        "quota_read": "q"
+      },
+      "candidates": [
+        {
+          "path_key": "/quota-buckets/{bucket_id}",
+          "method_present": true,
+          "path_variables": {
+            "bucket_id": "7"
+          },
+          "security_declared": [
+            {
+              "quota_read": []
+            },
+            {
+              "quota_admin_bearer": []
+            }
+          ]
+        }
+      ],
+      "errors": [],
+      "verdict": "ACCEPTED with quota_read",
+      "expectation_ok": true
+    },
+    {
+      "id": "D4",
+      "note": "no alternative satisfied",
+      "request": {
+        "method": "GET",
+        "url": "https://gateway.example.com/quota-buckets/7",
+        "headers": {},
+        "query": {}
+      },
+      "matched": {
+        "operationId": "quota.getBucket",
+        "path_key": "/quota-buckets/{bucket_id}",
+        "server": "https://gateway.example.com",
+        "path_variables": {
+          "bucket_id": "7"
+        },
+        "find_error": null
+      },
+      "security_declared": [
+        {
+          "quota_read": []
+        },
+        {
+          "quota_admin_bearer": []
+        }
+      ],
+      "spec_security_default": [
+        {
+          "gateway_key": []
+        }
+      ],
+      "security_effective": null,
+      "candidates": [
+        {
+          "path_key": "/quota-buckets/{bucket_id}",
+          "method_present": true,
+          "path_variables": {
+            "bucket_id": "7"
+          },
+          "security_declared": [
+            {
+              "quota_read": []
+            },
+            {
+              "quota_admin_bearer": []
+            }
+          ]
+        }
+      ],
+      "errors": [
+        "SecurityValidationError<SecurityNotFound>"
+      ],
+      "verdict": "REJECTED",
+      "expectation_ok": true
+    },
+    {
+      "id": "F1",
+      "note": "explicit security: [] means public",
+      "request": {
+        "method": "POST",
+        "url": "https://gateway.example.com/quota-buckets/7",
+        "headers": {},
+        "query": {}
+      },
+      "matched": {
+        "operationId": "quota.resetBucket",
+        "path_key": "/quota-buckets/{bucket_id}",
+        "server": "https://gateway.example.com",
+        "path_variables": {
+          "bucket_id": "7"
+        },
+        "find_error": null
+      },
+      "security_declared": [],
+      "spec_security_default": [
+        {
+          "gateway_key": []
+        }
+      ],
+      "security_effective": {},
+      "candidates": [
+        {
+          "path_key": "/quota-buckets/{bucket_id}",
+          "method_present": true,
+          "path_variables": {
+            "bucket_id": "7"
+          },
+          "security_declared": []
+        }
+      ],
+      "errors": [],
+      "verdict": "ACCEPTED without credentials",
+      "expectation_ok": true
+    },
+    {
+      "id": "E1",
+      "note": "declared scheme exists but no credential supplied",
+      "request": {
+        "method": "GET",
+        "url": "https://gateway.example.com/reconciliation-runs/9",
+        "headers": {},
+        "query": {}
+      },
+      "matched": {
+        "operationId": "recon.getRun",
+        "path_key": "/reconciliation-runs/{run_id}",
+        "server": "https://gateway.example.com",
+        "path_variables": {
+          "run_id": "9"
+        },
+        "find_error": null
+      },
+      "security_declared": [
+        {
+          "recon_reader": []
+        }
+      ],
+      "spec_security_default": [
+        {
+          "gateway_key": []
+        }
+      ],
+      "security_effective": null,
+      "candidates": [
+        {
+          "path_key": "/reconciliation-runs/{run_id}",
+          "method_present": true,
+          "path_variables": {
+            "run_id": "9"
+          },
+          "security_declared": [
+            {
+              "recon_reader": []
+            }
+          ]
+        }
+      ],
+      "errors": [
+        "SecurityValidationError<SecurityNotFound>"
+      ],
+      "verdict": "REJECTED",
+      "expectation_ok": true
+    },
+    {
+      "id": "E2",
+      "note": "dangling scheme reference is silently satisfied",
+      "request": {
+        "method": "GET",
+        "url": "https://gateway.example.com/audit-trails/123",
+        "headers": {},
+        "query": {}
+      },
+      "matched": {
+        "operationId": "audit.getTrail",
+        "path_key": "/audit-trails/{trail_id}",
+        "server": "https://gateway.example.com",
+        "path_variables": {
+          "trail_id": "123"
+        },
+        "find_error": null
+      },
+      "security_declared": [
+        {
+          "audit_reader": []
+        }
+      ],
+      "spec_security_default": [
+        {
+          "gateway_key": []
+        }
+      ],
+      "security_effective": {
+        "audit_reader": null
+      },
+      "candidates": [
+        {
+          "path_key": "/audit-trails/{trail_id}",
+          "method_present": true,
+          "path_variables": {
+            "trail_id": "123"
+          },
+          "security_declared": [
+            {
+              "audit_reader": []
+            }
+          ]
+        }
+      ],
+      "errors": [],
+      "verdict": "ACCEPTED with audit_reader",
+      "expectation_ok": true
+    },
+    {
+      "id": "G1",
+      "note": "op-level https://op.example.com never considered; path-level wins",
+      "request": {
+        "method": "GET",
+        "url": "https://gateway.example.com/escalation-queue/1",
+        "headers": {
+          "X-Queue-Key": "q"
+        },
+        "query": {}
+      },
+      "matched": {
+        "operationId": null,
+        "path_key": null,
+        "server": null,
+        "path_variables": {},
+        "find_error": "ServerNotFound"
+      },
+      "security_declared": null,
+      "spec_security_default": [
+        {
+          "gateway_key": []
+        }
+      ],
+      "security_effective": null,
+      "candidates": [
+        {
+          "path_key": "/escalation-queue/{item_id}",
+          "method_present": true,
+          "path_variables": {
+            "item_id": "1"
+          },
+          "security_declared": [
+            {
+              "queue_key": []
+            }
+          ]
+        }
+      ],
+      "errors": [
+        "ServerNotFound"
+      ],
+      "verdict": "NO OPERATION (ServerNotFound)",
+      "expectation_ok": true
+    },
+    {
+      "id": "G2",
+      "note": "path-level server is the one that matches",
+      "request": {
+        "method": "GET",
+        "url": "https://path.example.com/escalation-queue/1",
+        "headers": {
+          "X-Queue-Key": "q"
+        },
+        "query": {}
+      },
+      "matched": {
+        "operationId": "queue.getEscalation",
+        "path_key": "/escalation-queue/{item_id}",
+        "server": "https://path.example.com",
+        "path_variables": {
+          "item_id": "1"
+        },
+        "find_error": null
+      },
+      "security_declared": [
+        {
+          "queue_key": []
+        }
+      ],
+      "spec_security_default": [
+        {
+          "gateway_key": []
+        }
+      ],
+      "security_effective": {
+        "queue_key": "q"
+      },
+      "candidates": [
+        {
+          "path_key": "/escalation-queue/{item_id}",
+          "method_present": true,
+          "path_variables": {
+            "item_id": "1"
+          },
+          "security_declared": [
+            {
+              "queue_key": []
+            }
+          ]
+        }
+      ],
+      "errors": [],
+      "verdict": "ACCEPTED with queue_key",
+      "expectation_ok": true
+    }
+  ]
+}
