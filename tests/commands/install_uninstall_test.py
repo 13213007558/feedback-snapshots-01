@@ -3,11 +3,15 @@ from __future__ import annotations
 import contextlib
 import os.path
 import re
+import shutil
+from unittest import mock
 
+import pytest
 import re_assert
 
 import pre_commit.constants as C
 from pre_commit import git
+from pre_commit.commands import install_uninstall
 from pre_commit.commands.install_uninstall import _hook_types
 from pre_commit.commands.install_uninstall import CURRENT_HASH
 from pre_commit.commands.install_uninstall import install
@@ -326,11 +330,176 @@ EXISTING_COMMIT_RUN = re_assert.Matches(
 )
 
 
-def _write_legacy_hook(path):
+def _write_legacy_hook(path, hook_type='pre-commit'):
     os.makedirs(os.path.join(path, '.git/hooks'), exist_ok=True)
-    with open(os.path.join(path, '.git/hooks/pre-commit'), 'w') as f:
+    with open(os.path.join(path, '.git/hooks', hook_type), 'w') as f:
         f.write('#!/usr/bin/env bash\necho legacy hook\n')
     make_executable(f.name)
+
+
+def _write_marker_hook(path, hook_type, marker):
+    os.makedirs(os.path.join(path, '.git/hooks'), exist_ok=True)
+    hook = os.path.join(path, '.git/hooks', hook_type)
+    with open(hook, 'w') as f:
+        f.write(
+            '#!/usr/bin/env bash\n'
+            'set -eu\n'
+            f'echo "{hook_type}:'
+            '${PRE_COMMIT_RUNNING_LEGACY:-direct}" >> ' f'{marker}\n',
+        )
+    make_executable(hook)
+    return hook
+
+
+def _markers(path, *names):
+    return {name: os.path.join(path, name) for name in names}
+
+
+def _read_marker(path):
+    if os.path.exists(path):
+        with open(path) as f:
+            return f.read()
+    else:
+        return ''
+
+
+def test_partial_install_only_runs_wrapped_legacy_of_claimed_hook(
+        tempdir_factory, store,
+):
+    path = make_consuming_repo(tempdir_factory, 'script_hooks_repo')
+    markers = _markers(path, 'pre-commit.marker', 'commit-msg.marker')
+    with contextlib.chdir(path):
+        _write_marker_hook(path, 'pre-commit', markers['pre-commit.marker'])
+        _write_marker_hook(path, 'commit-msg', markers['commit-msg.marker'])
+
+        # only claim pre-commit, leave commit-msg entirely to its author
+        assert install(C.CONFIG_FILE, store, hook_types=['pre-commit']) == 0
+
+        hooks = os.path.join(path, '.git/hooks')
+        assert is_our_script(os.path.join(hooks, 'pre-commit'))
+        assert os.path.exists(os.path.join(hooks, 'pre-commit.legacy'))
+        assert is_our_script(os.path.join(hooks, 'commit-msg')) is False
+        assert not os.path.exists(os.path.join(hooks, 'commit-msg.legacy'))
+
+        # a commit fires pre-commit (wrapping the legacy hook) and commit-msg
+        ret, output = _get_commit_output(tempdir_factory)
+        assert ret == 0
+        assert 'legacy hook' not in output
+        # pre-commit's legacy hook ran through our wrapper, while commit-msg's
+        # ran directly from git because it was never claimed.
+        assert _read_marker(markers['pre-commit.marker']) == 'pre-commit:1\n'
+        assert _read_marker(markers['commit-msg.marker']) == (
+            'commit-msg:direct\n'
+        )
+
+        # uninstall only restores the claimed hook, never touches commit-msg
+        assert uninstall(C.CONFIG_FILE, hook_types=['pre-commit']) == 0
+        with open(os.path.join(hooks, 'pre-commit')) as f:
+            assert f.read().startswith('#!/usr/bin/env bash\n')
+        assert not os.path.exists(os.path.join(hooks, 'pre-commit.legacy'))
+        assert is_our_script(os.path.join(hooks, 'commit-msg')) is False
+
+        ret, output = _get_commit_output(tempdir_factory)
+        assert ret == 0
+        with open(markers['pre-commit.marker']) as f:
+            assert f.read() == 'pre-commit:1\npre-commit:direct\n'
+
+
+def test_interrupted_install_leaves_other_hook_and_restores_claimed_hook(
+        tempdir_factory, store,
+):
+    path = make_consuming_repo(tempdir_factory, 'script_hooks_repo')
+    markers = _markers(path, 'pre-commit.marker', 'commit-msg.marker')
+    with contextlib.chdir(path):
+        _write_marker_hook(path, 'pre-commit', markers['pre-commit.marker'])
+        _write_marker_hook(path, 'commit-msg', markers['commit-msg.marker'])
+
+        # Simulate the crash window in the second event: its original hook has
+        # already been moved aside, but the generated hook was never written.
+        original_install = install_uninstall._install_hook_script
+
+        def interrupted_install(config_file, hook_type, **kwargs):
+            if hook_type == 'commit-msg':
+                hook_path, legacy_path = install_uninstall._hook_paths(
+                    hook_type,
+                )
+                shutil.move(hook_path, legacy_path)
+                raise OSError('simulated interruption')
+            else:
+                return original_install(config_file, hook_type, **kwargs)
+
+        with mock.patch.object(
+                install_uninstall,
+                '_install_hook_script',
+                interrupted_install,
+        ):
+            with pytest.raises(OSError):
+                install(
+                    C.CONFIG_FILE, store,
+                    hook_types=['pre-commit', 'commit-msg'],
+                )
+
+        hooks = os.path.join(path, '.git/hooks')
+        # pre-commit finished before the interruption and is still functional
+        assert is_our_script(os.path.join(hooks, 'pre-commit'))
+        assert os.path.exists(os.path.join(hooks, 'pre-commit.legacy'))
+        # commit-msg was not claimed: its hook is gone but its legacy survives
+        assert not os.path.exists(os.path.join(hooks, 'commit-msg'))
+        assert os.path.exists(os.path.join(hooks, 'commit-msg.legacy'))
+
+        ret, output = _get_commit_output(tempdir_factory)
+        assert ret == 0
+        assert _read_marker(markers['pre-commit.marker']) == 'pre-commit:1\n'
+        # commit-msg no longer executes because its hook path is missing
+        assert _read_marker(markers['commit-msg.marker']) == ''
+
+        # Uninstalling recovers the interrupted hook, so commit-msg fires again
+        assert uninstall(
+            C.CONFIG_FILE, hook_types=['pre-commit', 'commit-msg'],
+        ) == 0
+        assert not os.path.exists(os.path.join(hooks, 'pre-commit.legacy'))
+        assert is_our_script(os.path.join(hooks, 'commit-msg')) is False
+        with open(os.path.join(hooks, 'commit-msg')) as f:
+            assert f.read().startswith('#!/usr/bin/env bash\n')
+
+        # once restored, both legacy hooks are invoked directly by git again
+        ret, output = _get_commit_output(tempdir_factory)
+        assert ret == 0
+        assert _read_marker(markers['pre-commit.marker']) == (
+            'pre-commit:1\npre-commit:direct\n'
+        )
+        assert _read_marker(markers['commit-msg.marker']) == (
+            'commit-msg:direct\n'
+        )
+
+
+def test_uninstall_does_not_replace_foreign_hook_with_legacy(in_git_dir):
+    # A stray legacy file is only restored when the hook path is missing (or
+    # is ours).  A user's unrelated replacement hook must never be clobbered.
+    hooks = in_git_dir.join('.git/hooks').ensure_dir()
+    hooks.join('pre-commit').write('#!/usr/bin/env bash\necho mine\n')
+    hooks.join('pre-commit.legacy').write('#!/usr/bin/env bash\necho old\n')
+
+    assert uninstall(C.CONFIG_FILE, hook_types=['pre-commit']) == 0
+    assert hooks.join('pre-commit').read() == (
+        '#!/usr/bin/env bash\necho mine\n'
+    )
+    assert hooks.join('pre-commit.legacy').read() == (
+        '#!/usr/bin/env bash\necho old\n'
+    )
+
+
+def test_uninstall_restores_legacy_when_hook_was_never_written(in_git_dir):
+    # Exact crash window from an interrupted install: the original hook was
+    # moved aside but our hook was never written.
+    hooks = in_git_dir.join('.git/hooks').ensure_dir()
+    hooks.join('pre-commit').write('#!/usr/bin/env bash\necho mine\n')
+    original = hooks.join('pre-commit').read()
+    hooks.join('pre-commit').move(hooks.join('pre-commit.legacy'))
+
+    assert uninstall(C.CONFIG_FILE, hook_types=['pre-commit']) == 0
+    assert hooks.join('pre-commit').read() == original
+    assert not hooks.join('pre-commit.legacy').exists()
 
 
 def test_install_existing_hooks_no_overwrite(tempdir_factory, store):

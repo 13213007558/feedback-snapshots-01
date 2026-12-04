@@ -149,12 +149,17 @@ def install_hooks(config_file: str, store: Store) -> int:
 def _uninstall_hook_script(hook_type: str) -> None:
     hook_path, legacy_path = _hook_paths(hook_type)
 
-    # If our file doesn't exist or it isn't ours, gtfo.
-    if not os.path.exists(hook_path) or not is_our_script(hook_path):
+    # If our file doesn't exist or it isn't ours, gtfo -- except when the
+    # hook is missing because a previous install was interrupted after moving
+    # the original hook aside but before writing our hook.
+    if os.path.exists(hook_path) and not is_our_script(hook_path):
+        return
+    if not os.path.exists(hook_path) and not os.path.exists(legacy_path):
         return
 
-    os.remove(hook_path)
-    output.write_line(f'{hook_type} uninstalled')
+    if os.path.exists(hook_path):
+        os.remove(hook_path)
+        output.write_line(f'{hook_type} uninstalled')
 
     if os.path.exists(legacy_path):
         os.replace(legacy_path, hook_path)
