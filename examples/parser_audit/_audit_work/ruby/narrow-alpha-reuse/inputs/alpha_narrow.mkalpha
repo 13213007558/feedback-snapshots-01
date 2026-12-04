@@ -1,0 +1,1 @@
+AUDIT_MARKER extension=marker_alpha fixture=alpha_narrow.mkalpha role=narrow-new-input run=ruby-narrow-alpha-reuse

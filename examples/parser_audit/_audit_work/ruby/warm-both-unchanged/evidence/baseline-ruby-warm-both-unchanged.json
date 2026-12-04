@@ -1,0 +1,35 @@
+{
+  "run_id": "ruby-warm-both-unchanged",
+  "objects": [
+    {
+      "path": "MARK_ALPHA_ALPHA_MKALPHA",
+      "type": "constant",
+      "files": [
+        [
+          "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57213/workspace-003/examples/parser_audit/fixtures/alpha.mkalpha",
+          1
+        ]
+      ],
+      "value": "AUDIT_MARKER extension=marker_alpha fixture=alpha.mkalpha role=primary",
+      "docstring": "Audit marker object for marker-alpha (marker-only extension MarkerAlpha). Created by run ruby-seed-both-cold; this object is the durable final-product evidence for that parser invocation.",
+      "fingerprint": "c1943e5bd98691c38f5f5139f12bfedf5d5a7e97"
+    },
+    {
+      "path": "MARK_BETA_BETA_MKBETA",
+      "type": "constant",
+      "files": [
+        [
+          "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57213/workspace-003/examples/parser_audit/fixtures/beta.mkbeta",
+          1
+        ]
+      ],
+      "value": "AUDIT_MARKER extension=marker_beta fixture=beta.mkbeta role=primary",
+      "docstring": "Audit marker object for marker-beta (marker-only extension MarkerBeta). Created by run ruby-seed-both-cold; this object is the durable final-product evidence for that parser invocation.",
+      "fingerprint": "15f780505d2495540880fcfad3015a93ccb513aa"
+    }
+  ],
+  "checksums": {
+    "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57213/workspace-003/examples/parser_audit/fixtures/alpha.mkalpha": "1b5392103b09bcd89097af2b59a3839b8aef551d",
+    "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57213/workspace-003/examples/parser_audit/fixtures/beta.mkbeta": "01e2185abda029dbe80059c8f99775d63d1ed976"
+  }
+}

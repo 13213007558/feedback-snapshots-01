@@ -1,0 +1,40 @@
+{
+  "schema": "yard-parser-audit/decisions-v1",
+  "run_id": "cli-narrow-alpha-reuse",
+  "policy_name": "narrow-alpha-only",
+  "approved": [
+    "marker_alpha"
+  ],
+  "decided_at": "2026-12-04T19:39:03Z",
+  "process_id": 68321,
+  "decisions": [
+    {
+      "run_id": "cli-narrow-alpha-reuse",
+      "policy_name": "narrow-alpha-only",
+      "extension_id": "marker_alpha",
+      "extension_label": "marker-alpha",
+      "require_file": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57213/workspace-003/examples/parser_audit/extensions/marker_alpha.rb",
+      "extension": "mkalpha",
+      "approved": true,
+      "outcome": "installed",
+      "registered_type": "marker_alpha",
+      "error": null,
+      "decided_at": "2026-12-04T19:39:03Z",
+      "process_id": 68321
+    },
+    {
+      "run_id": "cli-narrow-alpha-reuse",
+      "policy_name": "narrow-alpha-only",
+      "extension_id": "marker_beta",
+      "extension_label": "marker-beta",
+      "require_file": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57213/workspace-003/examples/parser_audit/extensions/marker_beta.rb",
+      "extension": "mkbeta",
+      "approved": false,
+      "outcome": "denied",
+      "registered_type": null,
+      "error": null,
+      "decided_at": "2026-12-04T19:39:03Z",
+      "process_id": 68321
+    }
+  ]
+}

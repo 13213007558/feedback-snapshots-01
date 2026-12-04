@@ -1,0 +1,5 @@
+{
+  "policy": "wide-both-warm-reuse",
+  "description": "Warm-cache witness: both extensions approved, but unchanged inputs let YARD skip parsing via checksums.",
+  "approved_extensions": ["marker_alpha", "marker_beta"]
+}

@@ -1,0 +1,5 @@
+{
+  "policy": "wide-both-registered",
+  "description": "Seed cache generation: both registered marker extensions are approved for this run.",
+  "approved_extensions": ["marker_alpha", "marker_beta"]
+}

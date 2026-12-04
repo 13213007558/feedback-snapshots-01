@@ -1,0 +1,134 @@
+{
+  "schema": "yard-parser-audit/phase-report-v1",
+  "run_id": "ruby-seed-both-cold",
+  "entry": "ruby",
+  "phase": "seed-both-cold",
+  "phase_title": "阶段一：两个扩展均批准，冷建缓存",
+  "generated_at": "2026-12-04T19:39:03Z",
+  "registry_path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57213/workspace-003/examples/parser_audit/_audit_work/ruby/seed-both-cold/cache.yardoc",
+  "policy_name": "wide-both-registered",
+  "approved": [
+    "marker_alpha",
+    "marker_beta"
+  ],
+  "extensions": [
+    {
+      "extension_id": "marker_alpha",
+      "extension_label": "marker-alpha",
+      "status": "executed",
+      "status_zh": "已执行",
+      "decision_outcome": "installed",
+      "approved": true,
+      "decision_error": null,
+      "invocation_count": 1,
+      "invocation_files": [
+        "alpha.mkalpha"
+      ],
+      "invocation_sha1": [
+        "1b5392103b09bcd89097af2b59a3839b8aef551d"
+      ],
+      "invocation_process_ids": [
+        68318
+      ],
+      "fresh_objects": [
+        "MARK_ALPHA_ALPHA_MKALPHA"
+      ],
+      "regenerated_objects": [
+
+      ],
+      "stale_objects": [
+
+      ],
+      "objects": [
+        {
+          "path": "MARK_ALPHA_ALPHA_MKALPHA",
+          "bucket": "fresh",
+          "provenance_run": "ruby-seed-both-cold",
+          "value": "AUDIT_MARKER extension=marker_alpha fixture=alpha.mkalpha role=primary",
+          "files": [
+            [
+              "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57213/workspace-003/examples/parser_audit/fixtures/alpha.mkalpha",
+              1
+            ]
+          ]
+        }
+      ],
+      "note": "本次运行解析器确实被调用 1 个新/重生成对象"
+    },
+    {
+      "extension_id": "marker_beta",
+      "extension_label": "marker-beta",
+      "status": "executed",
+      "status_zh": "已执行",
+      "decision_outcome": "installed",
+      "approved": true,
+      "decision_error": null,
+      "invocation_count": 1,
+      "invocation_files": [
+        "beta.mkbeta"
+      ],
+      "invocation_sha1": [
+        "01e2185abda029dbe80059c8f99775d63d1ed976"
+      ],
+      "invocation_process_ids": [
+        68318
+      ],
+      "fresh_objects": [
+        "MARK_BETA_BETA_MKBETA"
+      ],
+      "regenerated_objects": [
+
+      ],
+      "stale_objects": [
+
+      ],
+      "objects": [
+        {
+          "path": "MARK_BETA_BETA_MKBETA",
+          "bucket": "fresh",
+          "provenance_run": "ruby-seed-both-cold",
+          "value": "AUDIT_MARKER extension=marker_beta fixture=beta.mkbeta role=primary",
+          "files": [
+            [
+              "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57213/workspace-003/examples/parser_audit/fixtures/beta.mkbeta",
+              1
+            ]
+          ]
+        }
+      ],
+      "note": "本次运行解析器确实被调用 1 个新/重生成对象"
+    }
+  ],
+  "object_partition": {
+    "fresh": [
+      "MARK_ALPHA_ALPHA_MKALPHA",
+      "MARK_BETA_BETA_MKBETA"
+    ],
+    "regenerated": [
+
+    ],
+    "stale": [
+
+    ]
+  },
+  "checksum_analysis": [
+    {
+      "file": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57213/workspace-003/examples/parser_audit/fixtures/alpha.mkalpha",
+      "sha1": "1b5392103b09bcd89097af2b59a3839b8aef551d",
+      "cached_sha1": null,
+      "checksum_hit": false
+    },
+    {
+      "file": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57213/workspace-003/examples/parser_audit/fixtures/beta.mkbeta",
+      "sha1": "01e2185abda029dbe80059c8f99775d63d1ed976",
+      "cached_sha1": null,
+      "checksum_hit": false
+    }
+  ],
+  "evidence_files": {
+    "decisions": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57213/workspace-003/examples/parser_audit/_audit_work/ruby/seed-both-cold/evidence/decisions.json",
+    "invocations": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57213/workspace-003/examples/parser_audit/_audit_work/ruby/seed-both-cold/evidence/invocations-ruby-seed-both-cold.jsonl",
+    "baseline": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57213/workspace-003/examples/parser_audit/_audit_work/ruby/seed-both-cold/evidence/baseline-ruby-seed-both-cold.json",
+    "report": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57213/workspace-003/examples/parser_audit/_audit_work/ruby/seed-both-cold/evidence/phase-report.json"
+  }
+}

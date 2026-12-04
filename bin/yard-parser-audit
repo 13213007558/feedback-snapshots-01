@@ -1,0 +1,15 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# Direct offline audit entry point for the registered marker-only parser
+# extensions. The dual CLI/Ruby consistency matrix is driven by
+# examples/parser_audit/run_offline_checks.rb.
+path = __FILE__
+while File.symlink?(path)
+  path = File.expand_path(File.readlink(path), File.dirname(path))
+end
+$LOAD_PATH.unshift(File.join(File.dirname(File.expand_path(path)), "..", "lib"))
+
+require "yard/parser_audit"
+
+exit YARD::ParserAudit::CLI.new.run(ARGV)

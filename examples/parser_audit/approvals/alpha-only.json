@@ -1,0 +1,5 @@
+{
+  "policy": "narrow-alpha-only",
+  "description": "Converged approval: only marker_alpha is approved; marker_beta is denied for this run.",
+  "approved_extensions": ["marker_alpha"]
+}

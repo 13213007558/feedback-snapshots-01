@@ -1,0 +1,134 @@
+{
+  "schema": "yard-parser-audit/phase-report-v1",
+  "run_id": "cli-warm-both-unchanged",
+  "entry": "cli",
+  "phase": "warm-both-unchanged",
+  "phase_title": "阶段三：两个均批准，暖缓存且输入不变（未执行见证）",
+  "generated_at": "2026-12-04T19:39:03Z",
+  "registry_path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57213/workspace-003/examples/parser_audit/_audit_work/cli/warm-both-unchanged/cache.yardoc",
+  "policy_name": "wide-both-warm-reuse",
+  "approved": [
+    "marker_alpha",
+    "marker_beta"
+  ],
+  "extensions": [
+    {
+      "extension_id": "marker_alpha",
+      "extension_label": "marker-alpha",
+      "status": "approved_not_executed",
+      "status_zh": "未执行（已批准、已安装，但本次解析未调用）",
+      "decision_outcome": "installed",
+      "approved": true,
+      "decision_error": null,
+      "invocation_count": 0,
+      "invocation_files": [
+
+      ],
+      "invocation_sha1": [
+
+      ],
+      "invocation_process_ids": [
+
+      ],
+      "fresh_objects": [
+
+      ],
+      "regenerated_objects": [
+
+      ],
+      "stale_objects": [
+        "MARK_ALPHA_ALPHA_MKALPHA"
+      ],
+      "objects": [
+        {
+          "path": "MARK_ALPHA_ALPHA_MKALPHA",
+          "bucket": "stale",
+          "provenance_run": "cli-seed-both-cold",
+          "value": "AUDIT_MARKER extension=marker_alpha fixture=alpha.mkalpha role=primary",
+          "files": [
+            [
+              "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57213/workspace-003/examples/parser_audit/fixtures/alpha.mkalpha",
+              1
+            ]
+          ]
+        }
+      ],
+      "note": "已批准安装，但本次无解析调用；索引中的 MARK_ALPHA_ALPHA_MKALPHA 仅为缓存保留的旧对象"
+    },
+    {
+      "extension_id": "marker_beta",
+      "extension_label": "marker-beta",
+      "status": "approved_not_executed",
+      "status_zh": "未执行（已批准、已安装，但本次解析未调用）",
+      "decision_outcome": "installed",
+      "approved": true,
+      "decision_error": null,
+      "invocation_count": 0,
+      "invocation_files": [
+
+      ],
+      "invocation_sha1": [
+
+      ],
+      "invocation_process_ids": [
+
+      ],
+      "fresh_objects": [
+
+      ],
+      "regenerated_objects": [
+
+      ],
+      "stale_objects": [
+        "MARK_BETA_BETA_MKBETA"
+      ],
+      "objects": [
+        {
+          "path": "MARK_BETA_BETA_MKBETA",
+          "bucket": "stale",
+          "provenance_run": "cli-seed-both-cold",
+          "value": "AUDIT_MARKER extension=marker_beta fixture=beta.mkbeta role=primary",
+          "files": [
+            [
+              "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57213/workspace-003/examples/parser_audit/fixtures/beta.mkbeta",
+              1
+            ]
+          ]
+        }
+      ],
+      "note": "已批准安装，但本次无解析调用；索引中的 MARK_BETA_BETA_MKBETA 仅为缓存保留的旧对象"
+    }
+  ],
+  "object_partition": {
+    "fresh": [
+
+    ],
+    "regenerated": [
+
+    ],
+    "stale": [
+      "MARK_ALPHA_ALPHA_MKALPHA",
+      "MARK_BETA_BETA_MKBETA"
+    ]
+  },
+  "checksum_analysis": [
+    {
+      "file": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57213/workspace-003/examples/parser_audit/fixtures/alpha.mkalpha",
+      "sha1": "1b5392103b09bcd89097af2b59a3839b8aef551d",
+      "cached_sha1": "1b5392103b09bcd89097af2b59a3839b8aef551d",
+      "checksum_hit": true
+    },
+    {
+      "file": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57213/workspace-003/examples/parser_audit/fixtures/beta.mkbeta",
+      "sha1": "01e2185abda029dbe80059c8f99775d63d1ed976",
+      "cached_sha1": "01e2185abda029dbe80059c8f99775d63d1ed976",
+      "checksum_hit": true
+    }
+  ],
+  "evidence_files": {
+    "decisions": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57213/workspace-003/examples/parser_audit/_audit_work/cli/warm-both-unchanged/evidence/decisions.json",
+    "invocations": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57213/workspace-003/examples/parser_audit/_audit_work/cli/warm-both-unchanged/evidence/invocations-cli-warm-both-unchanged.jsonl",
+    "baseline": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57213/workspace-003/examples/parser_audit/_audit_work/cli/warm-both-unchanged/evidence/baseline-cli-warm-both-unchanged.json",
+    "report": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57213/workspace-003/examples/parser_audit/_audit_work/cli/warm-both-unchanged/evidence/phase-report.json"
+  }
+}
