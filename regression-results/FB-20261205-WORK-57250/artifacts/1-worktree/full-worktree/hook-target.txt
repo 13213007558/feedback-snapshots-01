@@ -1,0 +1,2 @@
+hook target base line
+hook action write: HOOK_ACTION_WRITE_FB57250

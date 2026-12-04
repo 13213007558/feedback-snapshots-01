@@ -1,0 +1,3 @@
+[WARNING] Unstaged files detected.
+[INFO] Stashing unstaged files to /private/tmp/claude-501/fb57250-regression-q23cum1_/pre-commit-home/staged-recovery/runs/20261204T175245Z-3000-96f8cdbc/user-unstaged.patch.
+FB-57250 hook writes hook-target.txt.....................................

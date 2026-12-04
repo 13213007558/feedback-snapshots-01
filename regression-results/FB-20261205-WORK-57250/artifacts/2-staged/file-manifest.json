@@ -1,0 +1,22 @@
+{
+  "source": "git index export via `git checkout-index`",
+  "tree": "61d9e561860fab5bf956bd54e336c82cb079913b",
+  "files": {
+    "tracked.txt": {
+      "sha256": "c5ed64f54753ee14f43d384eb9c9203ddd48f20f3055a12d10844efe66941903",
+      "bytes": 25
+    },
+    "hook-target.txt": {
+      "sha256": "a82467da26b4f58023bbf0dfa9f1f1eb54f6c4b5b11ca840ba0f4dc0d6cf0353",
+      "bytes": 22
+    },
+    ".pre-commit-config.yaml": {
+      "sha256": "02fb58b5e3aaae40d2b827282c37e9412ac63a91516d1062895ee8ee34d3e648",
+      "bytes": 239
+    },
+    "hooks/rewrite_hook.sh": {
+      "sha256": "2b36266e67911d1c090ad29a104c25f1f7bcd5caf1dcb7c2a212ee4e48a53613",
+      "bytes": 476
+    }
+  }
+}

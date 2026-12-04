@@ -1,0 +1,116 @@
+{
+  "all_criteria_ok": true,
+  "apply": {
+    "detail": "patch applied cleanly",
+    "mode": "direct",
+    "ok": true
+  },
+  "attribution": {
+    "hook_action": {
+      "evidence": "hook-action.diff",
+      "file_sha256": {
+        "hook-target.txt": "8aef5c830c8b1cab3d4684d4d9cb44691f4e7e90caab807fbecff2c872a52ccf"
+      },
+      "paths": [
+        "hook-target.txt"
+      ]
+    },
+    "user_unstaged_edit": {
+      "evidence": "user-unstaged.patch",
+      "paths": [
+        "tracked.txt"
+      ]
+    }
+  },
+  "criteria": [
+    {
+      "actual": "2b832c8556c908c0f9cf4b8c2bde977d22962a4cdb27ebf9ba7d3ad55bf7e943",
+      "detail": "saved user-unstaged patch exists and matches journal checksum",
+      "expected": "2b832c8556c908c0f9cf4b8c2bde977d22962a4cdb27ebf9ba7d3ad55bf7e943",
+      "name": "patch_integrity",
+      "ok": true
+    },
+    {
+      "actual": "",
+      "detail": "run journal points at a git repository: /private/tmp/claude-501/fb57250-regression-q23cum1_/case-repo",
+      "expected": "",
+      "name": "repository_present",
+      "ok": true
+    },
+    {
+      "actual": "61d9e561860fab5bf956bd54e336c82cb079913b",
+      "detail": "`git write-tree` equals the baseline staged tree recorded before the interruption window",
+      "expected": "61d9e561860fab5bf956bd54e336c82cb079913b",
+      "name": "staged_index_unchanged",
+      "ok": true
+    },
+    {
+      "actual": "hook-target.txt",
+      "detail": "residue worktree diff carries the hook-written file: hook-target.txt: changed=True; hook-target.txt: marker 'HOOK_ACTION_WRITE_FB57250' present=True",
+      "expected": "hook-target.txt",
+      "name": "hook_write_observed_after_interrupt",
+      "ok": true
+    },
+    {
+      "actual": "patch paths=['tracked.txt']",
+      "detail": "the saved patch contains the original unstaged user edits (markers: USER_UNSTAGED_EDIT_FB57250)",
+      "expected": "user markers present in patch",
+      "name": "user_edit_captured_in_patch",
+      "ok": true
+    },
+    {
+      "actual": "",
+      "detail": "interrupted worktree no longer carries the unstaged edit before patch reapplication: tracked.txt: marker absent=True",
+      "expected": "",
+      "name": "user_edit_cleared_from_residue_worktree",
+      "ok": true
+    },
+    {
+      "actual": "patch applied cleanly",
+      "detail": "patch application via direct",
+      "expected": "git apply succeeds",
+      "name": "user_patch_applies",
+      "ok": true
+    },
+    {
+      "actual": "",
+      "detail": "original unstaged edits are back in the worktree: tracked.txt: marker=True sha256=206744d0aa0597119c108ed9db481b7c8250409cefdde22ed04e683fce94accc sha_matches=True",
+      "expected": "",
+      "name": "user_unstaged_edit_restored",
+      "ok": true
+    },
+    {
+      "actual": "",
+      "detail": "hook-written changes remain in the worktree and were not rolled back: hook-target.txt: marker=True hash_unchanged=True",
+      "expected": "",
+      "name": "hook_action_retained",
+      "ok": true
+    },
+    {
+      "actual": "61d9e561860fab5bf956bd54e336c82cb079913b",
+      "detail": "closure never stages or rewrites the index; staged tree matches the baseline",
+      "expected": "61d9e561860fab5bf956bd54e336c82cb079913b",
+      "name": "staged_content_preserved",
+      "ok": true
+    },
+    {
+      "actual": "",
+      "detail": "user edits provenance=tracked.txt; hook action provenance=hook-target.txt; disjoint files",
+      "expected": "",
+      "name": "provenance_distinguishable",
+      "ok": true
+    }
+  ],
+  "final_worktree_diff_sha256": "0374c323383d2d455e7cf576d258363d2fbd1157f2f980d476d8da1c1d0645cd",
+  "finalized_at": "2026-12-04T17:52:46Z",
+  "index": {
+    "baseline_tree": "61d9e561860fab5bf956bd54e336c82cb079913b",
+    "tree_after": "61d9e561860fab5bf956bd54e336c82cb079913b",
+    "unchanged": true
+  },
+  "location": "quarantine",
+  "repo_root": "/private/tmp/claude-501/fb57250-regression-q23cum1_/case-repo",
+  "run_id": "20261204T175245Z-3000-96f8cdbc",
+  "schema": "pre-commit-staged-recovery/1",
+  "status": "finalized"
+}

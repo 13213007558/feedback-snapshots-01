@@ -1,0 +1,216 @@
+{
+  "question_id": "FB-20261205-WORK-57250",
+  "generated_at": "2026-12-04T17:52:46Z",
+  "python": "3.12.11",
+  "output_root": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57250/workspace/regression-results/FB-20261205-WORK-57250",
+  "workdir": "/tmp/claude-501/fb57250-regression-q23cum1_",
+  "workdir_archive": "case-repo-workdir.tar.gz",
+  "case_repo": "/tmp/claude-501/fb57250-regression-q23cum1_/case-repo",
+  "state_dir": "/private/tmp/claude-501/fb57250-regression-q23cum1_/pre-commit-home/staged-recovery",
+  "run_id": "20261204T175245Z-3000-96f8cdbc",
+  "markers": {
+    "user_unstaged_edit": "USER_UNSTAGED_EDIT_FB57250",
+    "hook_action_write": "HOOK_ACTION_WRITE_FB57250"
+  },
+  "all_criteria_ok": true,
+  "criteria": [
+    {
+      "id": "E01-interrupt-after-hook-write",
+      "title": "SIGKILL is delivered only after the hook file matches the expected written content",
+      "ok": true,
+      "detail": "hook content observed after 0.33s; process alive=True",
+      "at": "2026-12-04T17:52:45Z"
+    },
+    {
+      "id": "E01b-kill-result",
+      "title": "interrupted process dies from SIGKILL",
+      "ok": true,
+      "detail": "wait returncode=-9",
+      "at": "2026-12-04T17:52:45Z"
+    },
+    {
+      "id": "E02-hook-write-durable",
+      "title": "the hook modification survives the kill on disk",
+      "ok": true,
+      "detail": "hook-target.txt sha256=8aef5c830c8b1cab3d4684d4d9cb44691f4e7e90caab807fbecff2c872a52ccf expected=8aef5c830c8b1cab3d4684d4d9cb44691f4e7e90caab807fbecff2c872a52ccf",
+      "at": "2026-12-04T17:52:45Z"
+    },
+    {
+      "id": "E03-user-edit-cleared-into-patch",
+      "title": "the user unstaged edit is out of the worktree and preserved in the saved patch",
+      "ok": true,
+      "detail": "tracked.txt content after kill equals staged S (user marker absent from worktree)",
+      "at": "2026-12-04T17:52:45Z"
+    },
+    {
+      "id": "E04-journal-created",
+      "title": "the instrumented run left exactly one in-progress journal",
+      "ok": true,
+      "detail": "run dirs=['20261204T175245Z-3000-96f8cdbc']",
+      "at": "2026-12-04T17:52:46Z"
+    },
+    {
+      "id": "E04b-journal-in-progress-dead-owner",
+      "title": "journal records the killed pid and that pid is now gone",
+      "ok": true,
+      "detail": "status=in_progress pid=3000 driver_pid=3000 alive=False",
+      "at": "2026-12-04T17:52:46Z"
+    },
+    {
+      "id": "E03b-patch-carries-user-marker",
+      "title": "the saved patch contains the original user marker and matches the journal checksum",
+      "ok": true,
+      "detail": "patch bytes=193 sha256=2b832c8556c908c0f9cf4b8c2bde977d22962a4cdb27ebf9ba7d3ad55bf7e943",
+      "at": "2026-12-04T17:52:46Z"
+    },
+    {
+      "id": "E05-index-untouched-at-interrupt",
+      "title": "the index still equals the baseline staged tree after the kill",
+      "ok": true,
+      "detail": "write-tree=61d9e561860fab5bf956bd54e336c82cb079913b baseline=61d9e561860fab5bf956bd54e336c82cb079913b index blob=7d9d19c2052dab96c1aad43aa903f1e2aae3e955",
+      "at": "2026-12-04T17:52:46Z"
+    },
+    {
+      "id": "E06-startup-probe-ok",
+      "title": "fresh-process startup reader exits 0",
+      "ok": true,
+      "detail": "rc=0 stderr=",
+      "at": "2026-12-04T17:52:46Z"
+    },
+    {
+      "id": "E06b-stale-run-fenced-not-resumed",
+      "title": "next startup classifies the killed run stale and quarantines it without applying its patch",
+      "ok": true,
+      "detail": "{\"runs\": [{\"run_id\": \"20261204T175245Z-3000-96f8cdbc\", \"classification\": \"fenced_quarantined\", \"status\": \"fenced\", \"location\": \"quarantine\"}], \"fence_actions\": [{\"destination_dir\": \"/private/tmp/claude-501/fb57250-regression-q23cum1_/pre-commit-home/staged-recovery/quarantine/20261204T175245Z-3000-96f8cdbc\", \"patch_applied\": false, \"pid\": 3000, \"reason\": \"owner process pid=3000 is no longer alive; the run was interrupted before restoration completed\", \"run_id\": \"20261204T175245Z-3000-96f8cdbc\", \"source_dir\": \"/private/tmp/claude-501/fb57250-regression-q23cum1_/pre-commit-home/staged-recovery/runs/20261204T175245Z-3000-96f8cdbc\"}]}",
+      "at": "2026-12-04T17:52:46Z"
+    },
+    {
+      "id": "E06c-startup-does-not-mutate-worktree",
+      "title": "the startup fence neither applies the old patch nor touches files",
+      "ok": true,
+      "detail": "tracked==S: True; active run dirs=[]",
+      "at": "2026-12-04T17:52:46Z"
+    },
+    {
+      "id": "E07-closure-criteria-pass",
+      "title": "every closure criterion (integrity, index, provenance, apply, post-checks) holds",
+      "ok": true,
+      "detail": "patch_integrity=True; repository_present=True; staged_index_unchanged=True; hook_write_observed_after_interrupt=True; user_edit_captured_in_patch=True; user_edit_cleared_from_residue_worktree=True; user_patch_applies=True; user_unstaged_edit_restored=True; hook_action_retained=True; staged_content_preserved=True; provenance_distinguishable=True",
+      "at": "2026-12-04T17:52:46Z"
+    },
+    {
+      "id": "E08-user-unstaged-edit-restored",
+      "title": "the original unstaged edit U is restored verbatim in the worktree",
+      "ok": true,
+      "detail": "sha256=206744d0aa0597119c108ed9db481b7c8250409cefdde22ed04e683fce94accc expected=206744d0aa0597119c108ed9db481b7c8250409cefdde22ed04e683fce94accc",
+      "at": "2026-12-04T17:52:46Z"
+    },
+    {
+      "id": "E09-hook-action-retained-distinguishable",
+      "title": "the hook write H survives and is attributed separately from U",
+      "ok": true,
+      "detail": "hook sha256=8aef5c830c8b1cab3d4684d4d9cb44691f4e7e90caab807fbecff2c872a52ccf; attribution={\"user_unstaged_edit\": {\"evidence\": \"user-unstaged.patch\", \"paths\": [\"tracked.txt\"]}, \"hook_action\": {\"evidence\": \"hook-action.diff\", \"paths\": [\"hook-target.txt\"], \"file_sha256\": {\"hook-target.txt\": \"8aef5c830c8b1cab3d4684d4d9cb44691f4e7e90caab807fbecff2c872a52ccf\"}}}",
+      "at": "2026-12-04T17:52:46Z"
+    },
+    {
+      "id": "E10-staged-content-preserved",
+      "title": "closure leaves the staged/index content exactly at baseline S",
+      "ok": true,
+      "detail": "tree=61d9e561860fab5bf956bd54e336c82cb079913b base=61d9e561860fab5bf956bd54e336c82cb079913b",
+      "at": "2026-12-04T17:52:46Z"
+    },
+    {
+      "id": "E11-next-startup-terminal-state",
+      "title": "the next launch after closure reads only terminal run state with no incomplete recovery to take over",
+      "ok": true,
+      "detail": "runs=[{\"run_id\": \"20261204T175245Z-3000-96f8cdbc\", \"status\": \"finalized\", \"classification\": \"completed\"}]",
+      "at": "2026-12-04T17:52:46Z"
+    },
+    {
+      "id": "E12-artifacts-1-worktree",
+      "title": "bundle present: artifacts/1-worktree",
+      "ok": true,
+      "detail": "missing=[]",
+      "at": "2026-12-04T17:52:46Z"
+    },
+    {
+      "id": "E12-artifacts-2-staged",
+      "title": "bundle present: artifacts/2-staged",
+      "ok": true,
+      "detail": "missing=[]",
+      "at": "2026-12-04T17:52:46Z"
+    },
+    {
+      "id": "E12-artifacts-3-next-startup-state",
+      "title": "bundle present: artifacts/3-next-startup-state",
+      "ok": true,
+      "detail": "missing=[]",
+      "at": "2026-12-04T17:52:46Z"
+    }
+  ],
+  "artifacts": {
+    "worktree": "artifacts/1-worktree",
+    "staged": "artifacts/2-staged",
+    "next_startup_state": "artifacts/3-next-startup-state",
+    "interrupted_residue": "artifacts/0-interrupted",
+    "closure": "artifacts/4-closure"
+  },
+  "attribution": {
+    "user_unstaged_edit_U": {
+      "file": "tracked.txt",
+      "final_content_sha256": "206744d0aa0597119c108ed9db481b7c8250409cefdde22ed04e683fce94accc",
+      "went_to": "worktree (reapplied from journal patch by criterion closure); never staged"
+    },
+    "hook_action_H": {
+      "file": "hook-target.txt",
+      "final_content_sha256": "8aef5c830c8b1cab3d4684d4d9cb44691f4e7e90caab807fbecff2c872a52ccf",
+      "went_to": "worktree (hook write retained and evidenced in hook-action.diff); never staged"
+    },
+    "staged_index_S": {
+      "file": "tracked.txt",
+      "tree_sha": "61d9e561860fab5bf956bd54e336c82cb079913b",
+      "went_to": "staged index unchanged throughout"
+    }
+  },
+  "timeline": [
+    {
+      "at": "2026-12-04T17:52:45Z",
+      "event": "case-repo-ready",
+      "repo": "/tmp/claude-501/fb57250-regression-q23cum1_/case-repo"
+    },
+    {
+      "at": "2026-12-04T17:52:45Z",
+      "event": "check-started",
+      "pid": "3000"
+    },
+    {
+      "at": "2026-12-04T17:52:45Z",
+      "event": "hook-write-observed",
+      "delay_seconds": "0.332"
+    },
+    {
+      "at": "2026-12-04T17:52:45Z",
+      "event": "process-group-sigkilled",
+      "pid": "3000",
+      "returncode": "-9"
+    },
+    {
+      "at": "2026-12-04T17:52:46Z",
+      "event": "residue-captured",
+      "run_id": "20261204T175245Z-3000-96f8cdbc"
+    },
+    {
+      "at": "2026-12-04T17:52:46Z",
+      "event": "next-startup-read",
+      "classification": "fenced_quarantined"
+    },
+    {
+      "at": "2026-12-04T17:52:46Z",
+      "event": "criterion-closure-complete"
+    },
+    {
+      "at": "2026-12-04T17:52:46Z",
+      "event": "artifacts-frozen"
+    }
+  ]
+}

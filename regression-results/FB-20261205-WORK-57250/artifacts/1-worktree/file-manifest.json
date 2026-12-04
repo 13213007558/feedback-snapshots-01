@@ -1,0 +1,12 @@
+{
+  "files": {
+    "tracked.txt": {
+      "sha256": "206744d0aa0597119c108ed9db481b7c8250409cefdde22ed04e683fce94accc",
+      "bytes": 72
+    },
+    "hook-target.txt": {
+      "sha256": "8aef5c830c8b1cab3d4684d4d9cb44691f4e7e90caab807fbecff2c872a52ccf",
+      "bytes": 67
+    }
+  }
+}

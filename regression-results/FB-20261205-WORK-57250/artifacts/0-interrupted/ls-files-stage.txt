@@ -1,0 +1,4 @@
+100644 304ae290f88ceac405868f97bc449fd879476206 0	.pre-commit-config.yaml
+100644 4ccfe331d7d9f138c92ec5fbf42884f96540760a 0	hook-target.txt
+100755 758f7baf3b7d202470f6d2ff5cd12f7c37a4c1a7 0	hooks/rewrite_hook.sh
+100644 7d9d19c2052dab96c1aad43aa903f1e2aae3e955 0	tracked.txt

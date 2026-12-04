@@ -1,0 +1,14 @@
+diff --git a/hook-target.txt b/hook-target.txt
+index 4ccfe33..de2dc70 100644
+--- a/hook-target.txt
++++ b/hook-target.txt
+@@ -1 +1,2 @@
+ hook target base line
++hook action write: HOOK_ACTION_WRITE_FB57250
+diff --git a/tracked.txt b/tracked.txt
+index 7d9d19c..8ff94f3 100644
+--- a/tracked.txt
++++ b/tracked.txt
+@@ -1 +1,2 @@
+ tracked file staged line
++user unstaged edit: USER_UNSTAGED_EDIT_FB57250

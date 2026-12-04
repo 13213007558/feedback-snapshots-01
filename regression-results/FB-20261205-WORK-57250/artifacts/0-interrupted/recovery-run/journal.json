@@ -1,0 +1,53 @@
+{
+  "baseline_tree": "61d9e561860fab5bf956bd54e336c82cb079913b",
+  "created_at": "2026-12-04T17:52:45Z",
+  "events": [
+    {
+      "at": "2026-12-04T17:52:45Z",
+      "phase": "run-created"
+    },
+    {
+      "at": "2026-12-04T17:52:45Z",
+      "bytes": 193,
+      "phase": "user-patch-saved",
+      "sha256": "2b832c8556c908c0f9cf4b8c2bde977d22962a4cdb27ebf9ba7d3ad55bf7e943"
+    },
+    {
+      "at": "2026-12-04T17:52:45Z",
+      "phase": "worktree-cleared"
+    }
+  ],
+  "hook_writes": [],
+  "index_entries": {
+    ".pre-commit-config.yaml": {
+      "mode": "100644",
+      "sha": "304ae290f88ceac405868f97bc449fd879476206",
+      "stage": "0"
+    },
+    "hook-target.txt": {
+      "mode": "100644",
+      "sha": "4ccfe331d7d9f138c92ec5fbf42884f96540760a",
+      "stage": "0"
+    },
+    "hooks/rewrite_hook.sh": {
+      "mode": "100755",
+      "sha": "758f7baf3b7d202470f6d2ff5cd12f7c37a4c1a7",
+      "stage": "0"
+    },
+    "tracked.txt": {
+      "mode": "100644",
+      "sha": "7d9d19c2052dab96c1aad43aa903f1e2aae3e955",
+      "stage": "0"
+    }
+  },
+  "pid": 3000,
+  "repo_root": "/private/tmp/claude-501/fb57250-regression-q23cum1_/case-repo",
+  "run_id": "20261204T175245Z-3000-96f8cdbc",
+  "schema": "pre-commit-staged-recovery/1",
+  "status": "in_progress",
+  "user_patch": {
+    "bytes": 193,
+    "filename": "user-unstaged.patch",
+    "sha256": "2b832c8556c908c0f9cf4b8c2bde977d22962a4cdb27ebf9ba7d3ad55bf7e943"
+  }
+}

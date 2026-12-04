@@ -1,0 +1,9 @@
+repos:
+-   repo: local
+    hooks:
+    -   id: fb57250-hook-writes-file
+        name: FB-57250 hook writes hook-target.txt
+        entry: bash hooks/rewrite_hook.sh
+        language: system
+        files: '.*'
+        pass_filenames: false

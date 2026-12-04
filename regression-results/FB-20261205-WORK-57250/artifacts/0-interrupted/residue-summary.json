@@ -1,0 +1,9 @@
+{
+  "run_id": "20261204T175245Z-3000-96f8cdbc",
+  "status": "in_progress",
+  "pid": 3000,
+  "baseline_tree": "61d9e561860fab5bf956bd54e336c82cb079913b",
+  "tracked_after_kill": "tracked file staged line\n",
+  "hook_target_after_kill": "hook target base line\nhook action write: HOOK_ACTION_WRITE_FB57250\n",
+  "git_status": " M hook-target.txt\nM  tracked.txt\n"
+}

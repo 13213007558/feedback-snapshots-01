@@ -8,6 +8,8 @@ from collections.abc import Generator
 
 from pre_commit import git
 from pre_commit.errors import FatalError
+from pre_commit.staged_recovery import RecoveryRun
+from pre_commit.staged_recovery import RecoveryStore
 from pre_commit.util import CalledProcessError
 from pre_commit.util import cmd_output
 from pre_commit.util import cmd_output_b
@@ -48,7 +50,10 @@ def _intent_to_add_cleared() -> Generator[None]:
 
 
 @contextlib.contextmanager
-def _unstaged_changes_cleared(patch_dir: str) -> Generator[None]:
+def _unstaged_changes_cleared(
+        patch_dir: str,
+        recovery: RecoveryStore | None = None,
+) -> Generator[None]:
     tree = cmd_output('git', 'write-tree')[1].strip()
     diff_cmd = (
         'git', 'diff-index', '--ignore-submodules', '--binary',
@@ -65,22 +70,38 @@ def _unstaged_changes_cleared(patch_dir: str) -> Generator[None]:
         # to show a crlf-only diff to us :(
         yield
     elif retcode == 1 and diff_stdout.strip():
-        patch_filename = f'patch{int(time.time())}-{os.getpid()}'
-        patch_filename = os.path.join(patch_dir, patch_filename)
         logger.warning('Unstaged files detected.')
+        recovery_run: RecoveryRun | None = None
+        if recovery is not None:
+            repo_root = cmd_output(
+                'git', 'rev-parse', '--show-toplevel', check=False,
+            )[1].strip() or os.getcwd()
+            recovery_run = recovery.create_run(
+                repo_root=repo_root,
+                baseline_tree=tree,
+                diff=diff_stdout,
+            )
+            patch_filename = recovery_run.patch_path
+        else:
+            patch_filename = os.path.join(
+                patch_dir, f'patch{int(time.time())}-{os.getpid()}',
+            )
+            # Save the current unstaged changes as a patch
+            os.makedirs(patch_dir, exist_ok=True)
+            with open(patch_filename, 'wb') as patch_file:
+                patch_file.write(diff_stdout)
         logger.info(f'Stashing unstaged files to {patch_filename}.')
-        # Save the current unstaged changes as a patch
-        os.makedirs(patch_dir, exist_ok=True)
-        with open(patch_filename, 'wb') as patch_file:
-            patch_file.write(diff_stdout)
 
         # prevent recursive post-checkout hooks (#1418)
         no_checkout_env = dict(os.environ, _PRE_COMMIT_SKIP_POST_CHECKOUT='1')
 
         try:
             cmd_output_b(*_CHECKOUT_CMD, env=no_checkout_env)
+            if recovery_run is not None:
+                recovery_run.event('worktree-cleared')
             yield
         finally:
+            restore_strategy = 'patch-applied'
             # Try to apply the patch we saved
             try:
                 _git_apply(patch_filename)
@@ -94,8 +115,11 @@ def _unstaged_changes_cleared(patch_dir: str) -> Generator[None]:
                 # Roll back the changes made by hooks.
                 cmd_output_b(*_CHECKOUT_CMD, env=no_checkout_env)
                 _git_apply(patch_filename)
+                restore_strategy = 'hook-fixes-rolled-back-patch-reapplied'
 
             logger.info(f'Restored changes from {patch_filename}.')
+            if recovery_run is not None:
+                recovery_run.mark_completed(strategy=restore_strategy)
     else:  # pragma: win32 no cover
         # some error occurred while requesting the diff
         e = CalledProcessError(retcode, diff_cmd, b'', diff_stderr)
@@ -108,6 +132,17 @@ def _unstaged_changes_cleared(patch_dir: str) -> Generator[None]:
 def staged_files_only(patch_dir: str) -> Generator[None]:
     """Clear any unstaged changes from the git working directory inside this
     context.
+
+    Journaled recovery state is kept under
+    ``<patch_dir>/staged-recovery``.  On entry, runs left ``in_progress`` by
+    a dead owner (for example a process killed by an operations
+    interruption) are fenced into ``quarantine/`` and never resumed or have
+    their patches applied by this new run; closing them is an explicit,
+    criterion-checked action in ``pre_commit.staged_recovery``.
     """
-    with _intent_to_add_cleared(), _unstaged_changes_cleared(patch_dir):
+    recovery = RecoveryStore.under_patch_dir(patch_dir)
+    recovery.fence_stale_runs()
+    with _intent_to_add_cleared(), _unstaged_changes_cleared(
+            patch_dir, recovery,
+    ):
         yield

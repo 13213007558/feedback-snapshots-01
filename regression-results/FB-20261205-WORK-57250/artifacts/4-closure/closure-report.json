@@ -1,0 +1,116 @@
+{
+  "schema": "pre-commit-staged-recovery/1",
+  "run_id": "20261204T175245Z-3000-96f8cdbc",
+  "location": "quarantine",
+  "status": "finalized",
+  "finalized_at": "2026-12-04T17:52:46Z",
+  "repo_root": "/private/tmp/claude-501/fb57250-regression-q23cum1_/case-repo",
+  "all_criteria_ok": true,
+  "criteria": [
+    {
+      "name": "patch_integrity",
+      "ok": true,
+      "detail": "saved user-unstaged patch exists and matches journal checksum",
+      "expected": "2b832c8556c908c0f9cf4b8c2bde977d22962a4cdb27ebf9ba7d3ad55bf7e943",
+      "actual": "2b832c8556c908c0f9cf4b8c2bde977d22962a4cdb27ebf9ba7d3ad55bf7e943"
+    },
+    {
+      "name": "repository_present",
+      "ok": true,
+      "detail": "run journal points at a git repository: /private/tmp/claude-501/fb57250-regression-q23cum1_/case-repo",
+      "expected": "",
+      "actual": ""
+    },
+    {
+      "name": "staged_index_unchanged",
+      "ok": true,
+      "detail": "`git write-tree` equals the baseline staged tree recorded before the interruption window",
+      "expected": "61d9e561860fab5bf956bd54e336c82cb079913b",
+      "actual": "61d9e561860fab5bf956bd54e336c82cb079913b"
+    },
+    {
+      "name": "hook_write_observed_after_interrupt",
+      "ok": true,
+      "detail": "residue worktree diff carries the hook-written file: hook-target.txt: changed=True; hook-target.txt: marker 'HOOK_ACTION_WRITE_FB57250' present=True",
+      "expected": "hook-target.txt",
+      "actual": "hook-target.txt"
+    },
+    {
+      "name": "user_edit_captured_in_patch",
+      "ok": true,
+      "detail": "the saved patch contains the original unstaged user edits (markers: USER_UNSTAGED_EDIT_FB57250)",
+      "expected": "user markers present in patch",
+      "actual": "patch paths=['tracked.txt']"
+    },
+    {
+      "name": "user_edit_cleared_from_residue_worktree",
+      "ok": true,
+      "detail": "interrupted worktree no longer carries the unstaged edit before patch reapplication: tracked.txt: marker absent=True",
+      "expected": "",
+      "actual": ""
+    },
+    {
+      "name": "user_patch_applies",
+      "ok": true,
+      "detail": "patch application via direct",
+      "expected": "git apply succeeds",
+      "actual": "patch applied cleanly"
+    },
+    {
+      "name": "user_unstaged_edit_restored",
+      "ok": true,
+      "detail": "original unstaged edits are back in the worktree: tracked.txt: marker=True sha256=206744d0aa0597119c108ed9db481b7c8250409cefdde22ed04e683fce94accc sha_matches=True",
+      "expected": "",
+      "actual": ""
+    },
+    {
+      "name": "hook_action_retained",
+      "ok": true,
+      "detail": "hook-written changes remain in the worktree and were not rolled back: hook-target.txt: marker=True hash_unchanged=True",
+      "expected": "",
+      "actual": ""
+    },
+    {
+      "name": "staged_content_preserved",
+      "ok": true,
+      "detail": "closure never stages or rewrites the index; staged tree matches the baseline",
+      "expected": "61d9e561860fab5bf956bd54e336c82cb079913b",
+      "actual": "61d9e561860fab5bf956bd54e336c82cb079913b"
+    },
+    {
+      "name": "provenance_distinguishable",
+      "ok": true,
+      "detail": "user edits provenance=tracked.txt; hook action provenance=hook-target.txt; disjoint files",
+      "expected": "",
+      "actual": ""
+    }
+  ],
+  "apply": {
+    "ok": true,
+    "mode": "direct",
+    "detail": "patch applied cleanly"
+  },
+  "index": {
+    "baseline_tree": "61d9e561860fab5bf956bd54e336c82cb079913b",
+    "tree_after": "61d9e561860fab5bf956bd54e336c82cb079913b",
+    "unchanged": true
+  },
+  "attribution": {
+    "user_unstaged_edit": {
+      "evidence": "user-unstaged.patch",
+      "paths": [
+        "tracked.txt"
+      ]
+    },
+    "hook_action": {
+      "evidence": "hook-action.diff",
+      "paths": [
+        "hook-target.txt"
+      ],
+      "file_sha256": {
+        "hook-target.txt": "8aef5c830c8b1cab3d4684d4d9cb44691f4e7e90caab807fbecff2c872a52ccf"
+      }
+    }
+  },
+  "final_worktree_diff_sha256": "0374c323383d2d455e7cf576d258363d2fbd1157f2f980d476d8da1c1d0645cd"
+}
