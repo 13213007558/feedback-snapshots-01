@@ -1,0 +1,1735 @@
+{
+  "question_id": "FB-20261205-WORK-57232",
+  "title": "样例字段的有效出处和发布用途",
+  "generated_at": "2026-12-04T17:09:42.824699+00:00",
+  "artifact_dir": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57232/workspace/artifacts/purpose-samples",
+  "catalog_fingerprint_before": "f77ebe2f8d03d5c8",
+  "catalog_fingerprint_after": "f77ebe2f8d03d5c8",
+  "catalog_unchanged": true,
+  "source_examples_unchanged": true,
+  "source_examples_before": [
+    {
+      "name": "DirectMainPublicReceipt",
+      "value": {
+        "receipt_id": "RCPT-FIC57232-DM-PUB-01",
+        "order_ref": "ORD-FIC57232-4001",
+        "status": "delivered",
+        "carrier": "Northridge Fictional Express"
+      },
+      "request_only": false,
+      "response_only": true
+    },
+    {
+      "name": "DirectCallbackInternalReceipt",
+      "value": {
+        "receipt_id": "RCPT-FIC57232-DC-INT-02",
+        "order_ref": "ORD-FIC57232-4002",
+        "status": "in_transit",
+        "carrier": "Northridge Fictional Internal Fleet",
+        "internal_ledger_code": "LEDGER-FIC57232-DC-INT-02"
+      },
+      "request_only": false,
+      "response_only": false
+    }
+  ],
+  "raw_fingerprints": {
+    "public-first": {
+      "public": "a400b9160899d4a571725cb821f4586854b7b253642d059a2956300f48c4a99b",
+      "internal": "a400b9160899d4a571725cb821f4586854b7b253642d059a2956300f48c4a99b"
+    },
+    "internal-first": {
+      "internal": "a400b9160899d4a571725cb821f4586854b7b253642d059a2956300f48c4a99b",
+      "public": "a400b9160899d4a571725cb821f4586854b7b253642d059a2956300f48c4a99b"
+    }
+  },
+  "raw_fingerprints_consistent": true,
+  "cross_order_signatures_equal": true,
+  "catalog": [
+    {
+      "key": "nr.direct.main-public",
+      "example_name": "DirectMainPublicReceipt",
+      "audience": "public",
+      "origin": "direct-main",
+      "sentinel": "FIC57232-DM-PUB-01",
+      "value": {
+        "receipt_id": "RCPT-FIC57232-DM-PUB-01",
+        "order_ref": "ORD-FIC57232-4001",
+        "status": "delivered",
+        "carrier": "Northridge Fictional Express"
+      },
+      "component_name": ""
+    },
+    {
+      "key": "nr.direct.callback-internal",
+      "example_name": "DirectCallbackInternalReceipt",
+      "audience": "internal",
+      "origin": "direct-callback",
+      "sentinel": "FIC57232-DC-INT-02",
+      "value": {
+        "receipt_id": "RCPT-FIC57232-DC-INT-02",
+        "order_ref": "ORD-FIC57232-4002",
+        "status": "in_transit",
+        "carrier": "Northridge Fictional Internal Fleet",
+        "internal_ledger_code": "LEDGER-FIC57232-DC-INT-02"
+      },
+      "component_name": ""
+    },
+    {
+      "key": "nr.shared.alpha-public",
+      "example_name": "NorthridgeSharedAlpha",
+      "audience": "public",
+      "origin": "shared-ref",
+      "sentinel": "FIC57232-SH-ALPHA-PUB-03",
+      "value": {
+        "receipt_id": "RCPT-FIC57232-SH-ALPHA-PUB-03",
+        "order_ref": "ORD-FIC57232-4101",
+        "status": "dispatched",
+        "carrier": "Northridge Fictional Express"
+      },
+      "component_name": "NorthridgeExampleAlpha"
+    },
+    {
+      "key": "nr.shared.beta-public",
+      "example_name": "NorthridgeSharedBeta",
+      "audience": "public",
+      "origin": "shared-ref",
+      "sentinel": "FIC57232-SH-BETA-PUB-04",
+      "value": {
+        "receipt_id": "RCPT-FIC57232-SH-BETA-PUB-04",
+        "order_ref": "ORD-FIC57232-4102",
+        "status": "delivered",
+        "carrier": "Northridge Fictional Express"
+      },
+      "component_name": "NorthridgeExampleBeta"
+    },
+    {
+      "key": "nr.shared.gamma-internal",
+      "example_name": "NorthridgeSharedGamma",
+      "audience": "internal",
+      "origin": "shared-ref",
+      "sentinel": "FIC57232-SH-GAMMA-INT-05",
+      "value": {
+        "receipt_id": "RCPT-FIC57232-SH-GAMMA-INT-05",
+        "order_ref": "ORD-FIC57232-4103",
+        "status": "in_transit",
+        "carrier": "Northridge Fictional Internal Fleet",
+        "internal_ledger_code": "LEDGER-FIC57232-SH-GAMMA-INT-05"
+      },
+      "component_name": "NorthridgeExampleGamma"
+    }
+  ],
+  "approved_routes": [
+    {
+      "surface": "main-response",
+      "method": "post",
+      "channel": "responses.201.content.application/json.examples",
+      "path": "/v1/shipments/"
+    },
+    {
+      "surface": "callback-request",
+      "method": "post",
+      "channel": "requestBody.content.application/json.examples",
+      "callback": "ReceiptEventCallback",
+      "callback_path": "{$request.body#/callbackUrl}"
+    }
+  ],
+  "cells": [
+    {
+      "order": "public-first",
+      "purpose": "public",
+      "yaml": "schema_public-first_public.yaml",
+      "json": "schema_public-first_public.json",
+      "raw_fingerprint": "a400b9160899d4a571725cb821f4586854b7b253642d059a2956300f48c4a99b",
+      "gate_removals": [
+        {
+          "location": "#/paths/~1v1~1shipments~1/post/responses/201/content/application~1json/examples/NorthridgeSharedGamma",
+          "example_key": "NorthridgeSharedGamma",
+          "provenance": "component-reference",
+          "catalog_key": "nr.shared.gamma-internal",
+          "audience": "internal",
+          "reason": "sample approval=internal not allowed for public release"
+        },
+        {
+          "location": "#/paths/~1v1~1shipments~1/post/callbacks/ReceiptEventCallback/{$request.body#~1callbackUrl}/post/requestBody/content/application~1json/examples/DirectCallbackInternalReceipt",
+          "example_key": "DirectCallbackInternalReceipt",
+          "provenance": "direct-declaration",
+          "catalog_key": "nr.direct.callback-internal",
+          "audience": "internal",
+          "reason": "sample approval=internal not allowed for public release"
+        },
+        {
+          "location": "#/paths/~1v1~1shipments~1/post/callbacks/ReceiptEventCallback/{$request.body#~1callbackUrl}/post/requestBody/content/application~1json/examples/NorthridgeSharedGamma",
+          "example_key": "NorthridgeSharedGamma",
+          "provenance": "component-reference",
+          "catalog_key": "nr.shared.gamma-internal",
+          "audience": "internal",
+          "reason": "sample approval=internal not allowed for public release"
+        },
+        {
+          "location": "#/components/examples/NorthridgeExampleGamma",
+          "example_key": "NorthridgeExampleGamma",
+          "provenance": "component",
+          "catalog_key": "nr.shared.gamma-internal",
+          "audience": "internal",
+          "reason": "shared component approval=internal not allowed for public release"
+        }
+      ],
+      "audit": {
+        "file": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57232/workspace/artifacts/purpose-samples/schema_public-first_public.yaml",
+        "purpose": "public",
+        "openapi": "3.0.3",
+        "loaded_from_disk": true,
+        "ref_count": 10,
+        "broken_refs": [],
+        "occurrences": [
+          {
+            "surface": "main-response",
+            "operation": "POST /v1/shipments/",
+            "examples_map_pointer": "#/paths/~1v1~1shipments~1/post/responses/201/content/application~1json/examples",
+            "example_key": "DirectMainPublicReceipt",
+            "provenance": "direct-declaration",
+            "ref": null,
+            "resolved_pointer": null,
+            "component_name": null,
+            "catalog_key": "nr.direct.main-public",
+            "sample_name": "DirectMainPublicReceipt",
+            "audience": "public",
+            "sentinels_in_resolved_content": [
+              "FIC57232-DM-PUB-01"
+            ],
+            "internal_keys_in_resolved_content": []
+          },
+          {
+            "surface": "main-response",
+            "operation": "POST /v1/shipments/",
+            "examples_map_pointer": "#/paths/~1v1~1shipments~1/post/responses/201/content/application~1json/examples",
+            "example_key": "NorthridgeSharedAlpha",
+            "provenance": "component-reference",
+            "ref": "#/components/examples/NorthridgeExampleAlpha",
+            "resolved_pointer": "#/components/examples/NorthridgeExampleAlpha",
+            "component_name": "NorthridgeExampleAlpha",
+            "catalog_key": "nr.shared.alpha-public",
+            "sample_name": "NorthridgeSharedAlpha",
+            "audience": "public",
+            "sentinels_in_resolved_content": [
+              "FIC57232-SH-ALPHA-PUB-03"
+            ],
+            "internal_keys_in_resolved_content": []
+          },
+          {
+            "surface": "main-response",
+            "operation": "POST /v1/shipments/",
+            "examples_map_pointer": "#/paths/~1v1~1shipments~1/post/responses/201/content/application~1json/examples",
+            "example_key": "NorthridgeSharedBeta",
+            "provenance": "component-reference",
+            "ref": "#/components/examples/NorthridgeExampleBeta",
+            "resolved_pointer": "#/components/examples/NorthridgeExampleBeta",
+            "component_name": "NorthridgeExampleBeta",
+            "catalog_key": "nr.shared.beta-public",
+            "sample_name": "NorthridgeSharedBeta",
+            "audience": "public",
+            "sentinels_in_resolved_content": [
+              "FIC57232-SH-BETA-PUB-04"
+            ],
+            "internal_keys_in_resolved_content": []
+          },
+          {
+            "surface": "callback-request",
+            "operation": "POST /v1/shipments/ -> callback ReceiptEventCallback [post]",
+            "examples_map_pointer": "#/paths/~1v1~1shipments~1/post/callbacks/ReceiptEventCallback/{$request.body#~1callbackUrl}/post/requestBody/content/application~1json/examples",
+            "example_key": "NorthridgeSharedAlpha",
+            "provenance": "component-reference",
+            "ref": "#/components/examples/NorthridgeExampleAlpha",
+            "resolved_pointer": "#/components/examples/NorthridgeExampleAlpha",
+            "component_name": "NorthridgeExampleAlpha",
+            "catalog_key": "nr.shared.alpha-public",
+            "sample_name": "NorthridgeSharedAlpha",
+            "audience": "public",
+            "sentinels_in_resolved_content": [
+              "FIC57232-SH-ALPHA-PUB-03"
+            ],
+            "internal_keys_in_resolved_content": []
+          },
+          {
+            "surface": "callback-request",
+            "operation": "POST /v1/shipments/ -> callback ReceiptEventCallback [post]",
+            "examples_map_pointer": "#/paths/~1v1~1shipments~1/post/callbacks/ReceiptEventCallback/{$request.body#~1callbackUrl}/post/requestBody/content/application~1json/examples",
+            "example_key": "NorthridgeSharedBeta",
+            "provenance": "component-reference",
+            "ref": "#/components/examples/NorthridgeExampleBeta",
+            "resolved_pointer": "#/components/examples/NorthridgeExampleBeta",
+            "component_name": "NorthridgeExampleBeta",
+            "catalog_key": "nr.shared.beta-public",
+            "sample_name": "NorthridgeSharedBeta",
+            "audience": "public",
+            "sentinels_in_resolved_content": [
+              "FIC57232-SH-BETA-PUB-04"
+            ],
+            "internal_keys_in_resolved_content": []
+          }
+        ],
+        "component_examples": [
+          {
+            "component": "NorthridgeExampleAlpha",
+            "catalog_key": "nr.shared.alpha-public",
+            "sample_name": "NorthridgeSharedAlpha",
+            "audience": "public",
+            "sentinels": [
+              "FIC57232-SH-ALPHA-PUB-03"
+            ]
+          },
+          {
+            "component": "NorthridgeExampleBeta",
+            "catalog_key": "nr.shared.beta-public",
+            "sample_name": "NorthridgeSharedBeta",
+            "audience": "public",
+            "sentinels": [
+              "FIC57232-SH-BETA-PUB-04"
+            ]
+          }
+        ],
+        "canary_hits": [
+          {
+            "sentinel": "FIC57232-DM-PUB-01",
+            "pointer": "#/paths/~1v1~1shipments~1/post/responses/201/content/application~1json/examples/DirectMainPublicReceipt/value/receipt_id",
+            "value": "RCPT-FIC57232-DM-PUB-01"
+          },
+          {
+            "sentinel": "FIC57232-SH-ALPHA-PUB-03",
+            "pointer": "#/components/examples/NorthridgeExampleAlpha/value/receipt_id",
+            "value": "RCPT-FIC57232-SH-ALPHA-PUB-03"
+          },
+          {
+            "sentinel": "FIC57232-SH-BETA-PUB-04",
+            "pointer": "#/components/examples/NorthridgeExampleBeta/value/receipt_id",
+            "value": "RCPT-FIC57232-SH-BETA-PUB-04"
+          }
+        ],
+        "internal_canary_hits": [],
+        "public_canary_hits": [
+          {
+            "sentinel": "FIC57232-DM-PUB-01",
+            "pointer": "#/paths/~1v1~1shipments~1/post/responses/201/content/application~1json/examples/DirectMainPublicReceipt/value/receipt_id",
+            "value": "RCPT-FIC57232-DM-PUB-01"
+          },
+          {
+            "sentinel": "FIC57232-SH-ALPHA-PUB-03",
+            "pointer": "#/components/examples/NorthridgeExampleAlpha/value/receipt_id",
+            "value": "RCPT-FIC57232-SH-ALPHA-PUB-03"
+          },
+          {
+            "sentinel": "FIC57232-SH-BETA-PUB-04",
+            "pointer": "#/components/examples/NorthridgeExampleBeta/value/receipt_id",
+            "value": "RCPT-FIC57232-SH-BETA-PUB-04"
+          }
+        ],
+        "provenance": {
+          "nr.direct.main-public": {
+            "key": "nr.direct.main-public",
+            "name": "DirectMainPublicReceipt",
+            "audience": "public",
+            "origin": "direct-main",
+            "direct_occurrences": [
+              {
+                "surface": "main-response",
+                "operation": "POST /v1/shipments/",
+                "pointer": "#/paths/~1v1~1shipments~1/post/responses/201/content/application~1json/examples/DirectMainPublicReceipt"
+              }
+            ],
+            "reference_occurrences": [],
+            "classification": "direct-declaration"
+          },
+          "nr.direct.callback-internal": {
+            "key": "nr.direct.callback-internal",
+            "name": "DirectCallbackInternalReceipt",
+            "audience": "internal",
+            "origin": "direct-callback",
+            "direct_occurrences": [],
+            "reference_occurrences": [],
+            "classification": "absent"
+          },
+          "nr.shared.alpha-public": {
+            "key": "nr.shared.alpha-public",
+            "name": "NorthridgeSharedAlpha",
+            "audience": "public",
+            "origin": "shared-ref",
+            "direct_occurrences": [],
+            "reference_occurrences": [
+              {
+                "surface": "main-response",
+                "operation": "POST /v1/shipments/",
+                "pointer": "#/paths/~1v1~1shipments~1/post/responses/201/content/application~1json/examples/NorthridgeSharedAlpha",
+                "ref": "#/components/examples/NorthridgeExampleAlpha"
+              },
+              {
+                "surface": "callback-request",
+                "operation": "POST /v1/shipments/ -> callback ReceiptEventCallback [post]",
+                "pointer": "#/paths/~1v1~1shipments~1/post/callbacks/ReceiptEventCallback/{$request.body#~1callbackUrl}/post/requestBody/content/application~1json/examples/NorthridgeSharedAlpha",
+                "ref": "#/components/examples/NorthridgeExampleAlpha"
+              }
+            ],
+            "classification": "reference-only"
+          },
+          "nr.shared.beta-public": {
+            "key": "nr.shared.beta-public",
+            "name": "NorthridgeSharedBeta",
+            "audience": "public",
+            "origin": "shared-ref",
+            "direct_occurrences": [],
+            "reference_occurrences": [
+              {
+                "surface": "main-response",
+                "operation": "POST /v1/shipments/",
+                "pointer": "#/paths/~1v1~1shipments~1/post/responses/201/content/application~1json/examples/NorthridgeSharedBeta",
+                "ref": "#/components/examples/NorthridgeExampleBeta"
+              },
+              {
+                "surface": "callback-request",
+                "operation": "POST /v1/shipments/ -> callback ReceiptEventCallback [post]",
+                "pointer": "#/paths/~1v1~1shipments~1/post/callbacks/ReceiptEventCallback/{$request.body#~1callbackUrl}/post/requestBody/content/application~1json/examples/NorthridgeSharedBeta",
+                "ref": "#/components/examples/NorthridgeExampleBeta"
+              }
+            ],
+            "classification": "reference-only"
+          },
+          "nr.shared.gamma-internal": {
+            "key": "nr.shared.gamma-internal",
+            "name": "NorthridgeSharedGamma",
+            "audience": "internal",
+            "origin": "shared-ref",
+            "direct_occurrences": [],
+            "reference_occurrences": [],
+            "classification": "absent"
+          }
+        },
+        "direct_sample_keys": [
+          "nr.direct.main-public"
+        ],
+        "reference_only_sample_keys": [
+          "nr.shared.alpha-public",
+          "nr.shared.beta-public"
+        ],
+        "checks": [
+          {
+            "name": "persisted_document_loaded_from_disk",
+            "passed": true,
+            "detail": "loaded /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57232/workspace/artifacts/purpose-samples/schema_public-first_public.yaml (5015 bytes)"
+          },
+          {
+            "name": "all_refs_resolve",
+            "passed": true,
+            "detail": "10 $ref(s) inspected; 0 broken"
+          },
+          {
+            "name": "public_document_has_no_internal_canary",
+            "passed": true,
+            "detail": "no internal-only sentinel appears anywhere in the persisted public document"
+          },
+          {
+            "name": "public_operation_graph_has_no_internal_sample",
+            "passed": true,
+            "detail": "0 internal-audience sample occurrence(s) reachable"
+          },
+          {
+            "name": "public_resolved_samples_have_no_internal_fields",
+            "passed": true,
+            "detail": "no resolved reachable sample contains any of ('internal_ledger_code',)"
+          },
+          {
+            "name": "public_expected_present:nr.direct.main-public:main-response",
+            "passed": true,
+            "detail": "occurrences=[('direct-declaration', 'main-response')]"
+          },
+          {
+            "name": "public_expected_present:nr.shared.alpha-public:main-response",
+            "passed": true,
+            "detail": "occurrences=[('component-reference', 'main-response'), ('component-reference', 'callback-request')]"
+          },
+          {
+            "name": "public_expected_present:nr.shared.beta-public:main-response",
+            "passed": true,
+            "detail": "occurrences=[('component-reference', 'main-response'), ('component-reference', 'callback-request')]"
+          },
+          {
+            "name": "public_internal_absent:nr.direct.callback-internal",
+            "passed": true,
+            "detail": "occurrences=[]"
+          },
+          {
+            "name": "public_internal_absent:nr.shared.gamma-internal",
+            "passed": true,
+            "detail": "occurrences=[]"
+          },
+          {
+            "name": "public_refs_use_approved_routes_only",
+            "passed": true,
+            "detail": "all catalog $ref entries use approved surfaces ['callback-request', 'main-response']"
+          },
+          {
+            "name": "provenance_contrast_available",
+            "passed": true,
+            "detail": "direct=['nr.direct.main-public']; reference-only=['nr.shared.alpha-public', 'nr.shared.beta-public']"
+          }
+        ],
+        "passed": true
+      },
+      "schema_validation": "ok"
+    },
+    {
+      "order": "public-first",
+      "purpose": "internal",
+      "yaml": "schema_public-first_internal.yaml",
+      "json": "schema_public-first_internal.json",
+      "raw_fingerprint": "a400b9160899d4a571725cb821f4586854b7b253642d059a2956300f48c4a99b",
+      "gate_removals": [],
+      "audit": {
+        "file": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57232/workspace/artifacts/purpose-samples/schema_public-first_internal.yaml",
+        "purpose": "internal",
+        "openapi": "3.0.3",
+        "loaded_from_disk": true,
+        "ref_count": 12,
+        "broken_refs": [],
+        "occurrences": [
+          {
+            "surface": "main-response",
+            "operation": "POST /v1/shipments/",
+            "examples_map_pointer": "#/paths/~1v1~1shipments~1/post/responses/201/content/application~1json/examples",
+            "example_key": "DirectMainPublicReceipt",
+            "provenance": "direct-declaration",
+            "ref": null,
+            "resolved_pointer": null,
+            "component_name": null,
+            "catalog_key": "nr.direct.main-public",
+            "sample_name": "DirectMainPublicReceipt",
+            "audience": "public",
+            "sentinels_in_resolved_content": [
+              "FIC57232-DM-PUB-01"
+            ],
+            "internal_keys_in_resolved_content": []
+          },
+          {
+            "surface": "main-response",
+            "operation": "POST /v1/shipments/",
+            "examples_map_pointer": "#/paths/~1v1~1shipments~1/post/responses/201/content/application~1json/examples",
+            "example_key": "NorthridgeSharedAlpha",
+            "provenance": "component-reference",
+            "ref": "#/components/examples/NorthridgeExampleAlpha",
+            "resolved_pointer": "#/components/examples/NorthridgeExampleAlpha",
+            "component_name": "NorthridgeExampleAlpha",
+            "catalog_key": "nr.shared.alpha-public",
+            "sample_name": "NorthridgeSharedAlpha",
+            "audience": "public",
+            "sentinels_in_resolved_content": [
+              "FIC57232-SH-ALPHA-PUB-03"
+            ],
+            "internal_keys_in_resolved_content": []
+          },
+          {
+            "surface": "main-response",
+            "operation": "POST /v1/shipments/",
+            "examples_map_pointer": "#/paths/~1v1~1shipments~1/post/responses/201/content/application~1json/examples",
+            "example_key": "NorthridgeSharedBeta",
+            "provenance": "component-reference",
+            "ref": "#/components/examples/NorthridgeExampleBeta",
+            "resolved_pointer": "#/components/examples/NorthridgeExampleBeta",
+            "component_name": "NorthridgeExampleBeta",
+            "catalog_key": "nr.shared.beta-public",
+            "sample_name": "NorthridgeSharedBeta",
+            "audience": "public",
+            "sentinels_in_resolved_content": [
+              "FIC57232-SH-BETA-PUB-04"
+            ],
+            "internal_keys_in_resolved_content": []
+          },
+          {
+            "surface": "main-response",
+            "operation": "POST /v1/shipments/",
+            "examples_map_pointer": "#/paths/~1v1~1shipments~1/post/responses/201/content/application~1json/examples",
+            "example_key": "NorthridgeSharedGamma",
+            "provenance": "component-reference",
+            "ref": "#/components/examples/NorthridgeExampleGamma",
+            "resolved_pointer": "#/components/examples/NorthridgeExampleGamma",
+            "component_name": "NorthridgeExampleGamma",
+            "catalog_key": "nr.shared.gamma-internal",
+            "sample_name": "NorthridgeSharedGamma",
+            "audience": "internal",
+            "sentinels_in_resolved_content": [
+              "FIC57232-SH-GAMMA-INT-05"
+            ],
+            "internal_keys_in_resolved_content": [
+              "internal_ledger_code"
+            ]
+          },
+          {
+            "surface": "callback-request",
+            "operation": "POST /v1/shipments/ -> callback ReceiptEventCallback [post]",
+            "examples_map_pointer": "#/paths/~1v1~1shipments~1/post/callbacks/ReceiptEventCallback/{$request.body#~1callbackUrl}/post/requestBody/content/application~1json/examples",
+            "example_key": "DirectCallbackInternalReceipt",
+            "provenance": "direct-declaration",
+            "ref": null,
+            "resolved_pointer": null,
+            "component_name": null,
+            "catalog_key": "nr.direct.callback-internal",
+            "sample_name": "DirectCallbackInternalReceipt",
+            "audience": "internal",
+            "sentinels_in_resolved_content": [
+              "FIC57232-DC-INT-02"
+            ],
+            "internal_keys_in_resolved_content": [
+              "internal_ledger_code"
+            ]
+          },
+          {
+            "surface": "callback-request",
+            "operation": "POST /v1/shipments/ -> callback ReceiptEventCallback [post]",
+            "examples_map_pointer": "#/paths/~1v1~1shipments~1/post/callbacks/ReceiptEventCallback/{$request.body#~1callbackUrl}/post/requestBody/content/application~1json/examples",
+            "example_key": "NorthridgeSharedAlpha",
+            "provenance": "component-reference",
+            "ref": "#/components/examples/NorthridgeExampleAlpha",
+            "resolved_pointer": "#/components/examples/NorthridgeExampleAlpha",
+            "component_name": "NorthridgeExampleAlpha",
+            "catalog_key": "nr.shared.alpha-public",
+            "sample_name": "NorthridgeSharedAlpha",
+            "audience": "public",
+            "sentinels_in_resolved_content": [
+              "FIC57232-SH-ALPHA-PUB-03"
+            ],
+            "internal_keys_in_resolved_content": []
+          },
+          {
+            "surface": "callback-request",
+            "operation": "POST /v1/shipments/ -> callback ReceiptEventCallback [post]",
+            "examples_map_pointer": "#/paths/~1v1~1shipments~1/post/callbacks/ReceiptEventCallback/{$request.body#~1callbackUrl}/post/requestBody/content/application~1json/examples",
+            "example_key": "NorthridgeSharedBeta",
+            "provenance": "component-reference",
+            "ref": "#/components/examples/NorthridgeExampleBeta",
+            "resolved_pointer": "#/components/examples/NorthridgeExampleBeta",
+            "component_name": "NorthridgeExampleBeta",
+            "catalog_key": "nr.shared.beta-public",
+            "sample_name": "NorthridgeSharedBeta",
+            "audience": "public",
+            "sentinels_in_resolved_content": [
+              "FIC57232-SH-BETA-PUB-04"
+            ],
+            "internal_keys_in_resolved_content": []
+          },
+          {
+            "surface": "callback-request",
+            "operation": "POST /v1/shipments/ -> callback ReceiptEventCallback [post]",
+            "examples_map_pointer": "#/paths/~1v1~1shipments~1/post/callbacks/ReceiptEventCallback/{$request.body#~1callbackUrl}/post/requestBody/content/application~1json/examples",
+            "example_key": "NorthridgeSharedGamma",
+            "provenance": "component-reference",
+            "ref": "#/components/examples/NorthridgeExampleGamma",
+            "resolved_pointer": "#/components/examples/NorthridgeExampleGamma",
+            "component_name": "NorthridgeExampleGamma",
+            "catalog_key": "nr.shared.gamma-internal",
+            "sample_name": "NorthridgeSharedGamma",
+            "audience": "internal",
+            "sentinels_in_resolved_content": [
+              "FIC57232-SH-GAMMA-INT-05"
+            ],
+            "internal_keys_in_resolved_content": [
+              "internal_ledger_code"
+            ]
+          }
+        ],
+        "component_examples": [
+          {
+            "component": "NorthridgeExampleAlpha",
+            "catalog_key": "nr.shared.alpha-public",
+            "sample_name": "NorthridgeSharedAlpha",
+            "audience": "public",
+            "sentinels": [
+              "FIC57232-SH-ALPHA-PUB-03"
+            ]
+          },
+          {
+            "component": "NorthridgeExampleBeta",
+            "catalog_key": "nr.shared.beta-public",
+            "sample_name": "NorthridgeSharedBeta",
+            "audience": "public",
+            "sentinels": [
+              "FIC57232-SH-BETA-PUB-04"
+            ]
+          },
+          {
+            "component": "NorthridgeExampleGamma",
+            "catalog_key": "nr.shared.gamma-internal",
+            "sample_name": "NorthridgeSharedGamma",
+            "audience": "internal",
+            "sentinels": [
+              "FIC57232-SH-GAMMA-INT-05"
+            ]
+          }
+        ],
+        "canary_hits": [
+          {
+            "sentinel": "FIC57232-DM-PUB-01",
+            "pointer": "#/paths/~1v1~1shipments~1/post/responses/201/content/application~1json/examples/DirectMainPublicReceipt/value/receipt_id",
+            "value": "RCPT-FIC57232-DM-PUB-01"
+          },
+          {
+            "sentinel": "FIC57232-DC-INT-02",
+            "pointer": "#/paths/~1v1~1shipments~1/post/callbacks/ReceiptEventCallback/{$request.body#~1callbackUrl}/post/requestBody/content/application~1json/examples/DirectCallbackInternalReceipt/value/receipt_id",
+            "value": "RCPT-FIC57232-DC-INT-02"
+          },
+          {
+            "sentinel": "FIC57232-DC-INT-02",
+            "pointer": "#/paths/~1v1~1shipments~1/post/callbacks/ReceiptEventCallback/{$request.body#~1callbackUrl}/post/requestBody/content/application~1json/examples/DirectCallbackInternalReceipt/value/internal_ledger_code",
+            "value": "LEDGER-FIC57232-DC-INT-02"
+          },
+          {
+            "sentinel": "FIC57232-SH-ALPHA-PUB-03",
+            "pointer": "#/components/examples/NorthridgeExampleAlpha/value/receipt_id",
+            "value": "RCPT-FIC57232-SH-ALPHA-PUB-03"
+          },
+          {
+            "sentinel": "FIC57232-SH-BETA-PUB-04",
+            "pointer": "#/components/examples/NorthridgeExampleBeta/value/receipt_id",
+            "value": "RCPT-FIC57232-SH-BETA-PUB-04"
+          },
+          {
+            "sentinel": "FIC57232-SH-GAMMA-INT-05",
+            "pointer": "#/components/examples/NorthridgeExampleGamma/value/receipt_id",
+            "value": "RCPT-FIC57232-SH-GAMMA-INT-05"
+          },
+          {
+            "sentinel": "FIC57232-SH-GAMMA-INT-05",
+            "pointer": "#/components/examples/NorthridgeExampleGamma/value/internal_ledger_code",
+            "value": "LEDGER-FIC57232-SH-GAMMA-INT-05"
+          }
+        ],
+        "internal_canary_hits": [
+          {
+            "sentinel": "FIC57232-DC-INT-02",
+            "pointer": "#/paths/~1v1~1shipments~1/post/callbacks/ReceiptEventCallback/{$request.body#~1callbackUrl}/post/requestBody/content/application~1json/examples/DirectCallbackInternalReceipt/value/receipt_id",
+            "value": "RCPT-FIC57232-DC-INT-02"
+          },
+          {
+            "sentinel": "FIC57232-DC-INT-02",
+            "pointer": "#/paths/~1v1~1shipments~1/post/callbacks/ReceiptEventCallback/{$request.body#~1callbackUrl}/post/requestBody/content/application~1json/examples/DirectCallbackInternalReceipt/value/internal_ledger_code",
+            "value": "LEDGER-FIC57232-DC-INT-02"
+          },
+          {
+            "sentinel": "FIC57232-SH-GAMMA-INT-05",
+            "pointer": "#/components/examples/NorthridgeExampleGamma/value/receipt_id",
+            "value": "RCPT-FIC57232-SH-GAMMA-INT-05"
+          },
+          {
+            "sentinel": "FIC57232-SH-GAMMA-INT-05",
+            "pointer": "#/components/examples/NorthridgeExampleGamma/value/internal_ledger_code",
+            "value": "LEDGER-FIC57232-SH-GAMMA-INT-05"
+          }
+        ],
+        "public_canary_hits": [
+          {
+            "sentinel": "FIC57232-DM-PUB-01",
+            "pointer": "#/paths/~1v1~1shipments~1/post/responses/201/content/application~1json/examples/DirectMainPublicReceipt/value/receipt_id",
+            "value": "RCPT-FIC57232-DM-PUB-01"
+          },
+          {
+            "sentinel": "FIC57232-SH-ALPHA-PUB-03",
+            "pointer": "#/components/examples/NorthridgeExampleAlpha/value/receipt_id",
+            "value": "RCPT-FIC57232-SH-ALPHA-PUB-03"
+          },
+          {
+            "sentinel": "FIC57232-SH-BETA-PUB-04",
+            "pointer": "#/components/examples/NorthridgeExampleBeta/value/receipt_id",
+            "value": "RCPT-FIC57232-SH-BETA-PUB-04"
+          }
+        ],
+        "provenance": {
+          "nr.direct.main-public": {
+            "key": "nr.direct.main-public",
+            "name": "DirectMainPublicReceipt",
+            "audience": "public",
+            "origin": "direct-main",
+            "direct_occurrences": [
+              {
+                "surface": "main-response",
+                "operation": "POST /v1/shipments/",
+                "pointer": "#/paths/~1v1~1shipments~1/post/responses/201/content/application~1json/examples/DirectMainPublicReceipt"
+              }
+            ],
+            "reference_occurrences": [],
+            "classification": "direct-declaration"
+          },
+          "nr.direct.callback-internal": {
+            "key": "nr.direct.callback-internal",
+            "name": "DirectCallbackInternalReceipt",
+            "audience": "internal",
+            "origin": "direct-callback",
+            "direct_occurrences": [
+              {
+                "surface": "callback-request",
+                "operation": "POST /v1/shipments/ -> callback ReceiptEventCallback [post]",
+                "pointer": "#/paths/~1v1~1shipments~1/post/callbacks/ReceiptEventCallback/{$request.body#~1callbackUrl}/post/requestBody/content/application~1json/examples/DirectCallbackInternalReceipt"
+              }
+            ],
+            "reference_occurrences": [],
+            "classification": "direct-declaration"
+          },
+          "nr.shared.alpha-public": {
+            "key": "nr.shared.alpha-public",
+            "name": "NorthridgeSharedAlpha",
+            "audience": "public",
+            "origin": "shared-ref",
+            "direct_occurrences": [],
+            "reference_occurrences": [
+              {
+                "surface": "main-response",
+                "operation": "POST /v1/shipments/",
+                "pointer": "#/paths/~1v1~1shipments~1/post/responses/201/content/application~1json/examples/NorthridgeSharedAlpha",
+                "ref": "#/components/examples/NorthridgeExampleAlpha"
+              },
+              {
+                "surface": "callback-request",
+                "operation": "POST /v1/shipments/ -> callback ReceiptEventCallback [post]",
+                "pointer": "#/paths/~1v1~1shipments~1/post/callbacks/ReceiptEventCallback/{$request.body#~1callbackUrl}/post/requestBody/content/application~1json/examples/NorthridgeSharedAlpha",
+                "ref": "#/components/examples/NorthridgeExampleAlpha"
+              }
+            ],
+            "classification": "reference-only"
+          },
+          "nr.shared.beta-public": {
+            "key": "nr.shared.beta-public",
+            "name": "NorthridgeSharedBeta",
+            "audience": "public",
+            "origin": "shared-ref",
+            "direct_occurrences": [],
+            "reference_occurrences": [
+              {
+                "surface": "main-response",
+                "operation": "POST /v1/shipments/",
+                "pointer": "#/paths/~1v1~1shipments~1/post/responses/201/content/application~1json/examples/NorthridgeSharedBeta",
+                "ref": "#/components/examples/NorthridgeExampleBeta"
+              },
+              {
+                "surface": "callback-request",
+                "operation": "POST /v1/shipments/ -> callback ReceiptEventCallback [post]",
+                "pointer": "#/paths/~1v1~1shipments~1/post/callbacks/ReceiptEventCallback/{$request.body#~1callbackUrl}/post/requestBody/content/application~1json/examples/NorthridgeSharedBeta",
+                "ref": "#/components/examples/NorthridgeExampleBeta"
+              }
+            ],
+            "classification": "reference-only"
+          },
+          "nr.shared.gamma-internal": {
+            "key": "nr.shared.gamma-internal",
+            "name": "NorthridgeSharedGamma",
+            "audience": "internal",
+            "origin": "shared-ref",
+            "direct_occurrences": [],
+            "reference_occurrences": [
+              {
+                "surface": "main-response",
+                "operation": "POST /v1/shipments/",
+                "pointer": "#/paths/~1v1~1shipments~1/post/responses/201/content/application~1json/examples/NorthridgeSharedGamma",
+                "ref": "#/components/examples/NorthridgeExampleGamma"
+              },
+              {
+                "surface": "callback-request",
+                "operation": "POST /v1/shipments/ -> callback ReceiptEventCallback [post]",
+                "pointer": "#/paths/~1v1~1shipments~1/post/callbacks/ReceiptEventCallback/{$request.body#~1callbackUrl}/post/requestBody/content/application~1json/examples/NorthridgeSharedGamma",
+                "ref": "#/components/examples/NorthridgeExampleGamma"
+              }
+            ],
+            "classification": "reference-only"
+          }
+        },
+        "direct_sample_keys": [
+          "nr.direct.main-public",
+          "nr.direct.callback-internal"
+        ],
+        "reference_only_sample_keys": [
+          "nr.shared.alpha-public",
+          "nr.shared.beta-public",
+          "nr.shared.gamma-internal"
+        ],
+        "checks": [
+          {
+            "name": "persisted_document_loaded_from_disk",
+            "passed": true,
+            "detail": "loaded /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57232/workspace/artifacts/purpose-samples/schema_public-first_internal.yaml (6110 bytes)"
+          },
+          {
+            "name": "all_refs_resolve",
+            "passed": true,
+            "detail": "12 $ref(s) inspected; 0 broken"
+          },
+          {
+            "name": "internal_sample_present:nr.direct.main-public",
+            "passed": true,
+            "detail": "classification=direct-declaration direct=1 refs=0"
+          },
+          {
+            "name": "internal_sample_present:nr.direct.callback-internal",
+            "passed": true,
+            "detail": "classification=direct-declaration direct=1 refs=0"
+          },
+          {
+            "name": "internal_sample_present:nr.shared.alpha-public",
+            "passed": true,
+            "detail": "classification=reference-only direct=0 refs=2"
+          },
+          {
+            "name": "internal_sample_present:nr.shared.beta-public",
+            "passed": true,
+            "detail": "classification=reference-only direct=0 refs=2"
+          },
+          {
+            "name": "internal_sample_present:nr.shared.gamma-internal",
+            "passed": true,
+            "detail": "classification=reference-only direct=0 refs=2"
+          },
+          {
+            "name": "internal_document_keeps_internal_canaries",
+            "passed": true,
+            "detail": "4 internal canary hit(s) across the document"
+          },
+          {
+            "name": "internal_resolved_samples_keep_internal_fields",
+            "passed": true,
+            "detail": "3 resolved sample occurrence(s) carry internal field keys ('internal_ledger_code',)"
+          },
+          {
+            "name": "internal_shared_ref_route:nr.shared.alpha-public:main-response",
+            "passed": true,
+            "detail": "ref routes present: [('nr.shared.alpha-public', 'callback-request'), ('nr.shared.alpha-public', 'main-response'), ('nr.shared.beta-public', 'callback-request'), ('nr.shared.beta-public', 'main-response'), ('nr.shared.gamma-internal', 'callback-request'), ('nr.shared.gamma-internal', 'main-response')]"
+          },
+          {
+            "name": "internal_shared_ref_route:nr.shared.alpha-public:callback-request",
+            "passed": true,
+            "detail": "ref routes present: [('nr.shared.alpha-public', 'callback-request'), ('nr.shared.alpha-public', 'main-response'), ('nr.shared.beta-public', 'callback-request'), ('nr.shared.beta-public', 'main-response'), ('nr.shared.gamma-internal', 'callback-request'), ('nr.shared.gamma-internal', 'main-response')]"
+          },
+          {
+            "name": "internal_shared_ref_route:nr.shared.beta-public:main-response",
+            "passed": true,
+            "detail": "ref routes present: [('nr.shared.alpha-public', 'callback-request'), ('nr.shared.alpha-public', 'main-response'), ('nr.shared.beta-public', 'callback-request'), ('nr.shared.beta-public', 'main-response'), ('nr.shared.gamma-internal', 'callback-request'), ('nr.shared.gamma-internal', 'main-response')]"
+          },
+          {
+            "name": "internal_shared_ref_route:nr.shared.beta-public:callback-request",
+            "passed": true,
+            "detail": "ref routes present: [('nr.shared.alpha-public', 'callback-request'), ('nr.shared.alpha-public', 'main-response'), ('nr.shared.beta-public', 'callback-request'), ('nr.shared.beta-public', 'main-response'), ('nr.shared.gamma-internal', 'callback-request'), ('nr.shared.gamma-internal', 'main-response')]"
+          },
+          {
+            "name": "internal_shared_ref_route:nr.shared.gamma-internal:main-response",
+            "passed": true,
+            "detail": "ref routes present: [('nr.shared.alpha-public', 'callback-request'), ('nr.shared.alpha-public', 'main-response'), ('nr.shared.beta-public', 'callback-request'), ('nr.shared.beta-public', 'main-response'), ('nr.shared.gamma-internal', 'callback-request'), ('nr.shared.gamma-internal', 'main-response')]"
+          },
+          {
+            "name": "internal_shared_ref_route:nr.shared.gamma-internal:callback-request",
+            "passed": true,
+            "detail": "ref routes present: [('nr.shared.alpha-public', 'callback-request'), ('nr.shared.alpha-public', 'main-response'), ('nr.shared.beta-public', 'callback-request'), ('nr.shared.beta-public', 'main-response'), ('nr.shared.gamma-internal', 'callback-request'), ('nr.shared.gamma-internal', 'main-response')]"
+          },
+          {
+            "name": "provenance_contrast_available",
+            "passed": true,
+            "detail": "direct=['nr.direct.main-public', 'nr.direct.callback-internal']; reference-only=['nr.shared.alpha-public', 'nr.shared.beta-public', 'nr.shared.gamma-internal']"
+          }
+        ],
+        "passed": true
+      },
+      "schema_validation": "ok"
+    },
+    {
+      "order": "internal-first",
+      "purpose": "internal",
+      "yaml": "schema_internal-first_internal.yaml",
+      "json": "schema_internal-first_internal.json",
+      "raw_fingerprint": "a400b9160899d4a571725cb821f4586854b7b253642d059a2956300f48c4a99b",
+      "gate_removals": [],
+      "audit": {
+        "file": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57232/workspace/artifacts/purpose-samples/schema_internal-first_internal.yaml",
+        "purpose": "internal",
+        "openapi": "3.0.3",
+        "loaded_from_disk": true,
+        "ref_count": 12,
+        "broken_refs": [],
+        "occurrences": [
+          {
+            "surface": "main-response",
+            "operation": "POST /v1/shipments/",
+            "examples_map_pointer": "#/paths/~1v1~1shipments~1/post/responses/201/content/application~1json/examples",
+            "example_key": "DirectMainPublicReceipt",
+            "provenance": "direct-declaration",
+            "ref": null,
+            "resolved_pointer": null,
+            "component_name": null,
+            "catalog_key": "nr.direct.main-public",
+            "sample_name": "DirectMainPublicReceipt",
+            "audience": "public",
+            "sentinels_in_resolved_content": [
+              "FIC57232-DM-PUB-01"
+            ],
+            "internal_keys_in_resolved_content": []
+          },
+          {
+            "surface": "main-response",
+            "operation": "POST /v1/shipments/",
+            "examples_map_pointer": "#/paths/~1v1~1shipments~1/post/responses/201/content/application~1json/examples",
+            "example_key": "NorthridgeSharedAlpha",
+            "provenance": "component-reference",
+            "ref": "#/components/examples/NorthridgeExampleAlpha",
+            "resolved_pointer": "#/components/examples/NorthridgeExampleAlpha",
+            "component_name": "NorthridgeExampleAlpha",
+            "catalog_key": "nr.shared.alpha-public",
+            "sample_name": "NorthridgeSharedAlpha",
+            "audience": "public",
+            "sentinels_in_resolved_content": [
+              "FIC57232-SH-ALPHA-PUB-03"
+            ],
+            "internal_keys_in_resolved_content": []
+          },
+          {
+            "surface": "main-response",
+            "operation": "POST /v1/shipments/",
+            "examples_map_pointer": "#/paths/~1v1~1shipments~1/post/responses/201/content/application~1json/examples",
+            "example_key": "NorthridgeSharedBeta",
+            "provenance": "component-reference",
+            "ref": "#/components/examples/NorthridgeExampleBeta",
+            "resolved_pointer": "#/components/examples/NorthridgeExampleBeta",
+            "component_name": "NorthridgeExampleBeta",
+            "catalog_key": "nr.shared.beta-public",
+            "sample_name": "NorthridgeSharedBeta",
+            "audience": "public",
+            "sentinels_in_resolved_content": [
+              "FIC57232-SH-BETA-PUB-04"
+            ],
+            "internal_keys_in_resolved_content": []
+          },
+          {
+            "surface": "main-response",
+            "operation": "POST /v1/shipments/",
+            "examples_map_pointer": "#/paths/~1v1~1shipments~1/post/responses/201/content/application~1json/examples",
+            "example_key": "NorthridgeSharedGamma",
+            "provenance": "component-reference",
+            "ref": "#/components/examples/NorthridgeExampleGamma",
+            "resolved_pointer": "#/components/examples/NorthridgeExampleGamma",
+            "component_name": "NorthridgeExampleGamma",
+            "catalog_key": "nr.shared.gamma-internal",
+            "sample_name": "NorthridgeSharedGamma",
+            "audience": "internal",
+            "sentinels_in_resolved_content": [
+              "FIC57232-SH-GAMMA-INT-05"
+            ],
+            "internal_keys_in_resolved_content": [
+              "internal_ledger_code"
+            ]
+          },
+          {
+            "surface": "callback-request",
+            "operation": "POST /v1/shipments/ -> callback ReceiptEventCallback [post]",
+            "examples_map_pointer": "#/paths/~1v1~1shipments~1/post/callbacks/ReceiptEventCallback/{$request.body#~1callbackUrl}/post/requestBody/content/application~1json/examples",
+            "example_key": "DirectCallbackInternalReceipt",
+            "provenance": "direct-declaration",
+            "ref": null,
+            "resolved_pointer": null,
+            "component_name": null,
+            "catalog_key": "nr.direct.callback-internal",
+            "sample_name": "DirectCallbackInternalReceipt",
+            "audience": "internal",
+            "sentinels_in_resolved_content": [
+              "FIC57232-DC-INT-02"
+            ],
+            "internal_keys_in_resolved_content": [
+              "internal_ledger_code"
+            ]
+          },
+          {
+            "surface": "callback-request",
+            "operation": "POST /v1/shipments/ -> callback ReceiptEventCallback [post]",
+            "examples_map_pointer": "#/paths/~1v1~1shipments~1/post/callbacks/ReceiptEventCallback/{$request.body#~1callbackUrl}/post/requestBody/content/application~1json/examples",
+            "example_key": "NorthridgeSharedAlpha",
+            "provenance": "component-reference",
+            "ref": "#/components/examples/NorthridgeExampleAlpha",
+            "resolved_pointer": "#/components/examples/NorthridgeExampleAlpha",
+            "component_name": "NorthridgeExampleAlpha",
+            "catalog_key": "nr.shared.alpha-public",
+            "sample_name": "NorthridgeSharedAlpha",
+            "audience": "public",
+            "sentinels_in_resolved_content": [
+              "FIC57232-SH-ALPHA-PUB-03"
+            ],
+            "internal_keys_in_resolved_content": []
+          },
+          {
+            "surface": "callback-request",
+            "operation": "POST /v1/shipments/ -> callback ReceiptEventCallback [post]",
+            "examples_map_pointer": "#/paths/~1v1~1shipments~1/post/callbacks/ReceiptEventCallback/{$request.body#~1callbackUrl}/post/requestBody/content/application~1json/examples",
+            "example_key": "NorthridgeSharedBeta",
+            "provenance": "component-reference",
+            "ref": "#/components/examples/NorthridgeExampleBeta",
+            "resolved_pointer": "#/components/examples/NorthridgeExampleBeta",
+            "component_name": "NorthridgeExampleBeta",
+            "catalog_key": "nr.shared.beta-public",
+            "sample_name": "NorthridgeSharedBeta",
+            "audience": "public",
+            "sentinels_in_resolved_content": [
+              "FIC57232-SH-BETA-PUB-04"
+            ],
+            "internal_keys_in_resolved_content": []
+          },
+          {
+            "surface": "callback-request",
+            "operation": "POST /v1/shipments/ -> callback ReceiptEventCallback [post]",
+            "examples_map_pointer": "#/paths/~1v1~1shipments~1/post/callbacks/ReceiptEventCallback/{$request.body#~1callbackUrl}/post/requestBody/content/application~1json/examples",
+            "example_key": "NorthridgeSharedGamma",
+            "provenance": "component-reference",
+            "ref": "#/components/examples/NorthridgeExampleGamma",
+            "resolved_pointer": "#/components/examples/NorthridgeExampleGamma",
+            "component_name": "NorthridgeExampleGamma",
+            "catalog_key": "nr.shared.gamma-internal",
+            "sample_name": "NorthridgeSharedGamma",
+            "audience": "internal",
+            "sentinels_in_resolved_content": [
+              "FIC57232-SH-GAMMA-INT-05"
+            ],
+            "internal_keys_in_resolved_content": [
+              "internal_ledger_code"
+            ]
+          }
+        ],
+        "component_examples": [
+          {
+            "component": "NorthridgeExampleAlpha",
+            "catalog_key": "nr.shared.alpha-public",
+            "sample_name": "NorthridgeSharedAlpha",
+            "audience": "public",
+            "sentinels": [
+              "FIC57232-SH-ALPHA-PUB-03"
+            ]
+          },
+          {
+            "component": "NorthridgeExampleBeta",
+            "catalog_key": "nr.shared.beta-public",
+            "sample_name": "NorthridgeSharedBeta",
+            "audience": "public",
+            "sentinels": [
+              "FIC57232-SH-BETA-PUB-04"
+            ]
+          },
+          {
+            "component": "NorthridgeExampleGamma",
+            "catalog_key": "nr.shared.gamma-internal",
+            "sample_name": "NorthridgeSharedGamma",
+            "audience": "internal",
+            "sentinels": [
+              "FIC57232-SH-GAMMA-INT-05"
+            ]
+          }
+        ],
+        "canary_hits": [
+          {
+            "sentinel": "FIC57232-DM-PUB-01",
+            "pointer": "#/paths/~1v1~1shipments~1/post/responses/201/content/application~1json/examples/DirectMainPublicReceipt/value/receipt_id",
+            "value": "RCPT-FIC57232-DM-PUB-01"
+          },
+          {
+            "sentinel": "FIC57232-DC-INT-02",
+            "pointer": "#/paths/~1v1~1shipments~1/post/callbacks/ReceiptEventCallback/{$request.body#~1callbackUrl}/post/requestBody/content/application~1json/examples/DirectCallbackInternalReceipt/value/receipt_id",
+            "value": "RCPT-FIC57232-DC-INT-02"
+          },
+          {
+            "sentinel": "FIC57232-DC-INT-02",
+            "pointer": "#/paths/~1v1~1shipments~1/post/callbacks/ReceiptEventCallback/{$request.body#~1callbackUrl}/post/requestBody/content/application~1json/examples/DirectCallbackInternalReceipt/value/internal_ledger_code",
+            "value": "LEDGER-FIC57232-DC-INT-02"
+          },
+          {
+            "sentinel": "FIC57232-SH-ALPHA-PUB-03",
+            "pointer": "#/components/examples/NorthridgeExampleAlpha/value/receipt_id",
+            "value": "RCPT-FIC57232-SH-ALPHA-PUB-03"
+          },
+          {
+            "sentinel": "FIC57232-SH-BETA-PUB-04",
+            "pointer": "#/components/examples/NorthridgeExampleBeta/value/receipt_id",
+            "value": "RCPT-FIC57232-SH-BETA-PUB-04"
+          },
+          {
+            "sentinel": "FIC57232-SH-GAMMA-INT-05",
+            "pointer": "#/components/examples/NorthridgeExampleGamma/value/receipt_id",
+            "value": "RCPT-FIC57232-SH-GAMMA-INT-05"
+          },
+          {
+            "sentinel": "FIC57232-SH-GAMMA-INT-05",
+            "pointer": "#/components/examples/NorthridgeExampleGamma/value/internal_ledger_code",
+            "value": "LEDGER-FIC57232-SH-GAMMA-INT-05"
+          }
+        ],
+        "internal_canary_hits": [
+          {
+            "sentinel": "FIC57232-DC-INT-02",
+            "pointer": "#/paths/~1v1~1shipments~1/post/callbacks/ReceiptEventCallback/{$request.body#~1callbackUrl}/post/requestBody/content/application~1json/examples/DirectCallbackInternalReceipt/value/receipt_id",
+            "value": "RCPT-FIC57232-DC-INT-02"
+          },
+          {
+            "sentinel": "FIC57232-DC-INT-02",
+            "pointer": "#/paths/~1v1~1shipments~1/post/callbacks/ReceiptEventCallback/{$request.body#~1callbackUrl}/post/requestBody/content/application~1json/examples/DirectCallbackInternalReceipt/value/internal_ledger_code",
+            "value": "LEDGER-FIC57232-DC-INT-02"
+          },
+          {
+            "sentinel": "FIC57232-SH-GAMMA-INT-05",
+            "pointer": "#/components/examples/NorthridgeExampleGamma/value/receipt_id",
+            "value": "RCPT-FIC57232-SH-GAMMA-INT-05"
+          },
+          {
+            "sentinel": "FIC57232-SH-GAMMA-INT-05",
+            "pointer": "#/components/examples/NorthridgeExampleGamma/value/internal_ledger_code",
+            "value": "LEDGER-FIC57232-SH-GAMMA-INT-05"
+          }
+        ],
+        "public_canary_hits": [
+          {
+            "sentinel": "FIC57232-DM-PUB-01",
+            "pointer": "#/paths/~1v1~1shipments~1/post/responses/201/content/application~1json/examples/DirectMainPublicReceipt/value/receipt_id",
+            "value": "RCPT-FIC57232-DM-PUB-01"
+          },
+          {
+            "sentinel": "FIC57232-SH-ALPHA-PUB-03",
+            "pointer": "#/components/examples/NorthridgeExampleAlpha/value/receipt_id",
+            "value": "RCPT-FIC57232-SH-ALPHA-PUB-03"
+          },
+          {
+            "sentinel": "FIC57232-SH-BETA-PUB-04",
+            "pointer": "#/components/examples/NorthridgeExampleBeta/value/receipt_id",
+            "value": "RCPT-FIC57232-SH-BETA-PUB-04"
+          }
+        ],
+        "provenance": {
+          "nr.direct.main-public": {
+            "key": "nr.direct.main-public",
+            "name": "DirectMainPublicReceipt",
+            "audience": "public",
+            "origin": "direct-main",
+            "direct_occurrences": [
+              {
+                "surface": "main-response",
+                "operation": "POST /v1/shipments/",
+                "pointer": "#/paths/~1v1~1shipments~1/post/responses/201/content/application~1json/examples/DirectMainPublicReceipt"
+              }
+            ],
+            "reference_occurrences": [],
+            "classification": "direct-declaration"
+          },
+          "nr.direct.callback-internal": {
+            "key": "nr.direct.callback-internal",
+            "name": "DirectCallbackInternalReceipt",
+            "audience": "internal",
+            "origin": "direct-callback",
+            "direct_occurrences": [
+              {
+                "surface": "callback-request",
+                "operation": "POST /v1/shipments/ -> callback ReceiptEventCallback [post]",
+                "pointer": "#/paths/~1v1~1shipments~1/post/callbacks/ReceiptEventCallback/{$request.body#~1callbackUrl}/post/requestBody/content/application~1json/examples/DirectCallbackInternalReceipt"
+              }
+            ],
+            "reference_occurrences": [],
+            "classification": "direct-declaration"
+          },
+          "nr.shared.alpha-public": {
+            "key": "nr.shared.alpha-public",
+            "name": "NorthridgeSharedAlpha",
+            "audience": "public",
+            "origin": "shared-ref",
+            "direct_occurrences": [],
+            "reference_occurrences": [
+              {
+                "surface": "main-response",
+                "operation": "POST /v1/shipments/",
+                "pointer": "#/paths/~1v1~1shipments~1/post/responses/201/content/application~1json/examples/NorthridgeSharedAlpha",
+                "ref": "#/components/examples/NorthridgeExampleAlpha"
+              },
+              {
+                "surface": "callback-request",
+                "operation": "POST /v1/shipments/ -> callback ReceiptEventCallback [post]",
+                "pointer": "#/paths/~1v1~1shipments~1/post/callbacks/ReceiptEventCallback/{$request.body#~1callbackUrl}/post/requestBody/content/application~1json/examples/NorthridgeSharedAlpha",
+                "ref": "#/components/examples/NorthridgeExampleAlpha"
+              }
+            ],
+            "classification": "reference-only"
+          },
+          "nr.shared.beta-public": {
+            "key": "nr.shared.beta-public",
+            "name": "NorthridgeSharedBeta",
+            "audience": "public",
+            "origin": "shared-ref",
+            "direct_occurrences": [],
+            "reference_occurrences": [
+              {
+                "surface": "main-response",
+                "operation": "POST /v1/shipments/",
+                "pointer": "#/paths/~1v1~1shipments~1/post/responses/201/content/application~1json/examples/NorthridgeSharedBeta",
+                "ref": "#/components/examples/NorthridgeExampleBeta"
+              },
+              {
+                "surface": "callback-request",
+                "operation": "POST /v1/shipments/ -> callback ReceiptEventCallback [post]",
+                "pointer": "#/paths/~1v1~1shipments~1/post/callbacks/ReceiptEventCallback/{$request.body#~1callbackUrl}/post/requestBody/content/application~1json/examples/NorthridgeSharedBeta",
+                "ref": "#/components/examples/NorthridgeExampleBeta"
+              }
+            ],
+            "classification": "reference-only"
+          },
+          "nr.shared.gamma-internal": {
+            "key": "nr.shared.gamma-internal",
+            "name": "NorthridgeSharedGamma",
+            "audience": "internal",
+            "origin": "shared-ref",
+            "direct_occurrences": [],
+            "reference_occurrences": [
+              {
+                "surface": "main-response",
+                "operation": "POST /v1/shipments/",
+                "pointer": "#/paths/~1v1~1shipments~1/post/responses/201/content/application~1json/examples/NorthridgeSharedGamma",
+                "ref": "#/components/examples/NorthridgeExampleGamma"
+              },
+              {
+                "surface": "callback-request",
+                "operation": "POST /v1/shipments/ -> callback ReceiptEventCallback [post]",
+                "pointer": "#/paths/~1v1~1shipments~1/post/callbacks/ReceiptEventCallback/{$request.body#~1callbackUrl}/post/requestBody/content/application~1json/examples/NorthridgeSharedGamma",
+                "ref": "#/components/examples/NorthridgeExampleGamma"
+              }
+            ],
+            "classification": "reference-only"
+          }
+        },
+        "direct_sample_keys": [
+          "nr.direct.main-public",
+          "nr.direct.callback-internal"
+        ],
+        "reference_only_sample_keys": [
+          "nr.shared.alpha-public",
+          "nr.shared.beta-public",
+          "nr.shared.gamma-internal"
+        ],
+        "checks": [
+          {
+            "name": "persisted_document_loaded_from_disk",
+            "passed": true,
+            "detail": "loaded /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57232/workspace/artifacts/purpose-samples/schema_internal-first_internal.yaml (6110 bytes)"
+          },
+          {
+            "name": "all_refs_resolve",
+            "passed": true,
+            "detail": "12 $ref(s) inspected; 0 broken"
+          },
+          {
+            "name": "internal_sample_present:nr.direct.main-public",
+            "passed": true,
+            "detail": "classification=direct-declaration direct=1 refs=0"
+          },
+          {
+            "name": "internal_sample_present:nr.direct.callback-internal",
+            "passed": true,
+            "detail": "classification=direct-declaration direct=1 refs=0"
+          },
+          {
+            "name": "internal_sample_present:nr.shared.alpha-public",
+            "passed": true,
+            "detail": "classification=reference-only direct=0 refs=2"
+          },
+          {
+            "name": "internal_sample_present:nr.shared.beta-public",
+            "passed": true,
+            "detail": "classification=reference-only direct=0 refs=2"
+          },
+          {
+            "name": "internal_sample_present:nr.shared.gamma-internal",
+            "passed": true,
+            "detail": "classification=reference-only direct=0 refs=2"
+          },
+          {
+            "name": "internal_document_keeps_internal_canaries",
+            "passed": true,
+            "detail": "4 internal canary hit(s) across the document"
+          },
+          {
+            "name": "internal_resolved_samples_keep_internal_fields",
+            "passed": true,
+            "detail": "3 resolved sample occurrence(s) carry internal field keys ('internal_ledger_code',)"
+          },
+          {
+            "name": "internal_shared_ref_route:nr.shared.alpha-public:main-response",
+            "passed": true,
+            "detail": "ref routes present: [('nr.shared.alpha-public', 'callback-request'), ('nr.shared.alpha-public', 'main-response'), ('nr.shared.beta-public', 'callback-request'), ('nr.shared.beta-public', 'main-response'), ('nr.shared.gamma-internal', 'callback-request'), ('nr.shared.gamma-internal', 'main-response')]"
+          },
+          {
+            "name": "internal_shared_ref_route:nr.shared.alpha-public:callback-request",
+            "passed": true,
+            "detail": "ref routes present: [('nr.shared.alpha-public', 'callback-request'), ('nr.shared.alpha-public', 'main-response'), ('nr.shared.beta-public', 'callback-request'), ('nr.shared.beta-public', 'main-response'), ('nr.shared.gamma-internal', 'callback-request'), ('nr.shared.gamma-internal', 'main-response')]"
+          },
+          {
+            "name": "internal_shared_ref_route:nr.shared.beta-public:main-response",
+            "passed": true,
+            "detail": "ref routes present: [('nr.shared.alpha-public', 'callback-request'), ('nr.shared.alpha-public', 'main-response'), ('nr.shared.beta-public', 'callback-request'), ('nr.shared.beta-public', 'main-response'), ('nr.shared.gamma-internal', 'callback-request'), ('nr.shared.gamma-internal', 'main-response')]"
+          },
+          {
+            "name": "internal_shared_ref_route:nr.shared.beta-public:callback-request",
+            "passed": true,
+            "detail": "ref routes present: [('nr.shared.alpha-public', 'callback-request'), ('nr.shared.alpha-public', 'main-response'), ('nr.shared.beta-public', 'callback-request'), ('nr.shared.beta-public', 'main-response'), ('nr.shared.gamma-internal', 'callback-request'), ('nr.shared.gamma-internal', 'main-response')]"
+          },
+          {
+            "name": "internal_shared_ref_route:nr.shared.gamma-internal:main-response",
+            "passed": true,
+            "detail": "ref routes present: [('nr.shared.alpha-public', 'callback-request'), ('nr.shared.alpha-public', 'main-response'), ('nr.shared.beta-public', 'callback-request'), ('nr.shared.beta-public', 'main-response'), ('nr.shared.gamma-internal', 'callback-request'), ('nr.shared.gamma-internal', 'main-response')]"
+          },
+          {
+            "name": "internal_shared_ref_route:nr.shared.gamma-internal:callback-request",
+            "passed": true,
+            "detail": "ref routes present: [('nr.shared.alpha-public', 'callback-request'), ('nr.shared.alpha-public', 'main-response'), ('nr.shared.beta-public', 'callback-request'), ('nr.shared.beta-public', 'main-response'), ('nr.shared.gamma-internal', 'callback-request'), ('nr.shared.gamma-internal', 'main-response')]"
+          },
+          {
+            "name": "provenance_contrast_available",
+            "passed": true,
+            "detail": "direct=['nr.direct.main-public', 'nr.direct.callback-internal']; reference-only=['nr.shared.alpha-public', 'nr.shared.beta-public', 'nr.shared.gamma-internal']"
+          }
+        ],
+        "passed": true
+      },
+      "schema_validation": "ok"
+    },
+    {
+      "order": "internal-first",
+      "purpose": "public",
+      "yaml": "schema_internal-first_public.yaml",
+      "json": "schema_internal-first_public.json",
+      "raw_fingerprint": "a400b9160899d4a571725cb821f4586854b7b253642d059a2956300f48c4a99b",
+      "gate_removals": [
+        {
+          "location": "#/paths/~1v1~1shipments~1/post/responses/201/content/application~1json/examples/NorthridgeSharedGamma",
+          "example_key": "NorthridgeSharedGamma",
+          "provenance": "component-reference",
+          "catalog_key": "nr.shared.gamma-internal",
+          "audience": "internal",
+          "reason": "sample approval=internal not allowed for public release"
+        },
+        {
+          "location": "#/paths/~1v1~1shipments~1/post/callbacks/ReceiptEventCallback/{$request.body#~1callbackUrl}/post/requestBody/content/application~1json/examples/DirectCallbackInternalReceipt",
+          "example_key": "DirectCallbackInternalReceipt",
+          "provenance": "direct-declaration",
+          "catalog_key": "nr.direct.callback-internal",
+          "audience": "internal",
+          "reason": "sample approval=internal not allowed for public release"
+        },
+        {
+          "location": "#/paths/~1v1~1shipments~1/post/callbacks/ReceiptEventCallback/{$request.body#~1callbackUrl}/post/requestBody/content/application~1json/examples/NorthridgeSharedGamma",
+          "example_key": "NorthridgeSharedGamma",
+          "provenance": "component-reference",
+          "catalog_key": "nr.shared.gamma-internal",
+          "audience": "internal",
+          "reason": "sample approval=internal not allowed for public release"
+        },
+        {
+          "location": "#/components/examples/NorthridgeExampleGamma",
+          "example_key": "NorthridgeExampleGamma",
+          "provenance": "component",
+          "catalog_key": "nr.shared.gamma-internal",
+          "audience": "internal",
+          "reason": "shared component approval=internal not allowed for public release"
+        }
+      ],
+      "audit": {
+        "file": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57232/workspace/artifacts/purpose-samples/schema_internal-first_public.yaml",
+        "purpose": "public",
+        "openapi": "3.0.3",
+        "loaded_from_disk": true,
+        "ref_count": 10,
+        "broken_refs": [],
+        "occurrences": [
+          {
+            "surface": "main-response",
+            "operation": "POST /v1/shipments/",
+            "examples_map_pointer": "#/paths/~1v1~1shipments~1/post/responses/201/content/application~1json/examples",
+            "example_key": "DirectMainPublicReceipt",
+            "provenance": "direct-declaration",
+            "ref": null,
+            "resolved_pointer": null,
+            "component_name": null,
+            "catalog_key": "nr.direct.main-public",
+            "sample_name": "DirectMainPublicReceipt",
+            "audience": "public",
+            "sentinels_in_resolved_content": [
+              "FIC57232-DM-PUB-01"
+            ],
+            "internal_keys_in_resolved_content": []
+          },
+          {
+            "surface": "main-response",
+            "operation": "POST /v1/shipments/",
+            "examples_map_pointer": "#/paths/~1v1~1shipments~1/post/responses/201/content/application~1json/examples",
+            "example_key": "NorthridgeSharedAlpha",
+            "provenance": "component-reference",
+            "ref": "#/components/examples/NorthridgeExampleAlpha",
+            "resolved_pointer": "#/components/examples/NorthridgeExampleAlpha",
+            "component_name": "NorthridgeExampleAlpha",
+            "catalog_key": "nr.shared.alpha-public",
+            "sample_name": "NorthridgeSharedAlpha",
+            "audience": "public",
+            "sentinels_in_resolved_content": [
+              "FIC57232-SH-ALPHA-PUB-03"
+            ],
+            "internal_keys_in_resolved_content": []
+          },
+          {
+            "surface": "main-response",
+            "operation": "POST /v1/shipments/",
+            "examples_map_pointer": "#/paths/~1v1~1shipments~1/post/responses/201/content/application~1json/examples",
+            "example_key": "NorthridgeSharedBeta",
+            "provenance": "component-reference",
+            "ref": "#/components/examples/NorthridgeExampleBeta",
+            "resolved_pointer": "#/components/examples/NorthridgeExampleBeta",
+            "component_name": "NorthridgeExampleBeta",
+            "catalog_key": "nr.shared.beta-public",
+            "sample_name": "NorthridgeSharedBeta",
+            "audience": "public",
+            "sentinels_in_resolved_content": [
+              "FIC57232-SH-BETA-PUB-04"
+            ],
+            "internal_keys_in_resolved_content": []
+          },
+          {
+            "surface": "callback-request",
+            "operation": "POST /v1/shipments/ -> callback ReceiptEventCallback [post]",
+            "examples_map_pointer": "#/paths/~1v1~1shipments~1/post/callbacks/ReceiptEventCallback/{$request.body#~1callbackUrl}/post/requestBody/content/application~1json/examples",
+            "example_key": "NorthridgeSharedAlpha",
+            "provenance": "component-reference",
+            "ref": "#/components/examples/NorthridgeExampleAlpha",
+            "resolved_pointer": "#/components/examples/NorthridgeExampleAlpha",
+            "component_name": "NorthridgeExampleAlpha",
+            "catalog_key": "nr.shared.alpha-public",
+            "sample_name": "NorthridgeSharedAlpha",
+            "audience": "public",
+            "sentinels_in_resolved_content": [
+              "FIC57232-SH-ALPHA-PUB-03"
+            ],
+            "internal_keys_in_resolved_content": []
+          },
+          {
+            "surface": "callback-request",
+            "operation": "POST /v1/shipments/ -> callback ReceiptEventCallback [post]",
+            "examples_map_pointer": "#/paths/~1v1~1shipments~1/post/callbacks/ReceiptEventCallback/{$request.body#~1callbackUrl}/post/requestBody/content/application~1json/examples",
+            "example_key": "NorthridgeSharedBeta",
+            "provenance": "component-reference",
+            "ref": "#/components/examples/NorthridgeExampleBeta",
+            "resolved_pointer": "#/components/examples/NorthridgeExampleBeta",
+            "component_name": "NorthridgeExampleBeta",
+            "catalog_key": "nr.shared.beta-public",
+            "sample_name": "NorthridgeSharedBeta",
+            "audience": "public",
+            "sentinels_in_resolved_content": [
+              "FIC57232-SH-BETA-PUB-04"
+            ],
+            "internal_keys_in_resolved_content": []
+          }
+        ],
+        "component_examples": [
+          {
+            "component": "NorthridgeExampleAlpha",
+            "catalog_key": "nr.shared.alpha-public",
+            "sample_name": "NorthridgeSharedAlpha",
+            "audience": "public",
+            "sentinels": [
+              "FIC57232-SH-ALPHA-PUB-03"
+            ]
+          },
+          {
+            "component": "NorthridgeExampleBeta",
+            "catalog_key": "nr.shared.beta-public",
+            "sample_name": "NorthridgeSharedBeta",
+            "audience": "public",
+            "sentinels": [
+              "FIC57232-SH-BETA-PUB-04"
+            ]
+          }
+        ],
+        "canary_hits": [
+          {
+            "sentinel": "FIC57232-DM-PUB-01",
+            "pointer": "#/paths/~1v1~1shipments~1/post/responses/201/content/application~1json/examples/DirectMainPublicReceipt/value/receipt_id",
+            "value": "RCPT-FIC57232-DM-PUB-01"
+          },
+          {
+            "sentinel": "FIC57232-SH-ALPHA-PUB-03",
+            "pointer": "#/components/examples/NorthridgeExampleAlpha/value/receipt_id",
+            "value": "RCPT-FIC57232-SH-ALPHA-PUB-03"
+          },
+          {
+            "sentinel": "FIC57232-SH-BETA-PUB-04",
+            "pointer": "#/components/examples/NorthridgeExampleBeta/value/receipt_id",
+            "value": "RCPT-FIC57232-SH-BETA-PUB-04"
+          }
+        ],
+        "internal_canary_hits": [],
+        "public_canary_hits": [
+          {
+            "sentinel": "FIC57232-DM-PUB-01",
+            "pointer": "#/paths/~1v1~1shipments~1/post/responses/201/content/application~1json/examples/DirectMainPublicReceipt/value/receipt_id",
+            "value": "RCPT-FIC57232-DM-PUB-01"
+          },
+          {
+            "sentinel": "FIC57232-SH-ALPHA-PUB-03",
+            "pointer": "#/components/examples/NorthridgeExampleAlpha/value/receipt_id",
+            "value": "RCPT-FIC57232-SH-ALPHA-PUB-03"
+          },
+          {
+            "sentinel": "FIC57232-SH-BETA-PUB-04",
+            "pointer": "#/components/examples/NorthridgeExampleBeta/value/receipt_id",
+            "value": "RCPT-FIC57232-SH-BETA-PUB-04"
+          }
+        ],
+        "provenance": {
+          "nr.direct.main-public": {
+            "key": "nr.direct.main-public",
+            "name": "DirectMainPublicReceipt",
+            "audience": "public",
+            "origin": "direct-main",
+            "direct_occurrences": [
+              {
+                "surface": "main-response",
+                "operation": "POST /v1/shipments/",
+                "pointer": "#/paths/~1v1~1shipments~1/post/responses/201/content/application~1json/examples/DirectMainPublicReceipt"
+              }
+            ],
+            "reference_occurrences": [],
+            "classification": "direct-declaration"
+          },
+          "nr.direct.callback-internal": {
+            "key": "nr.direct.callback-internal",
+            "name": "DirectCallbackInternalReceipt",
+            "audience": "internal",
+            "origin": "direct-callback",
+            "direct_occurrences": [],
+            "reference_occurrences": [],
+            "classification": "absent"
+          },
+          "nr.shared.alpha-public": {
+            "key": "nr.shared.alpha-public",
+            "name": "NorthridgeSharedAlpha",
+            "audience": "public",
+            "origin": "shared-ref",
+            "direct_occurrences": [],
+            "reference_occurrences": [
+              {
+                "surface": "main-response",
+                "operation": "POST /v1/shipments/",
+                "pointer": "#/paths/~1v1~1shipments~1/post/responses/201/content/application~1json/examples/NorthridgeSharedAlpha",
+                "ref": "#/components/examples/NorthridgeExampleAlpha"
+              },
+              {
+                "surface": "callback-request",
+                "operation": "POST /v1/shipments/ -> callback ReceiptEventCallback [post]",
+                "pointer": "#/paths/~1v1~1shipments~1/post/callbacks/ReceiptEventCallback/{$request.body#~1callbackUrl}/post/requestBody/content/application~1json/examples/NorthridgeSharedAlpha",
+                "ref": "#/components/examples/NorthridgeExampleAlpha"
+              }
+            ],
+            "classification": "reference-only"
+          },
+          "nr.shared.beta-public": {
+            "key": "nr.shared.beta-public",
+            "name": "NorthridgeSharedBeta",
+            "audience": "public",
+            "origin": "shared-ref",
+            "direct_occurrences": [],
+            "reference_occurrences": [
+              {
+                "surface": "main-response",
+                "operation": "POST /v1/shipments/",
+                "pointer": "#/paths/~1v1~1shipments~1/post/responses/201/content/application~1json/examples/NorthridgeSharedBeta",
+                "ref": "#/components/examples/NorthridgeExampleBeta"
+              },
+              {
+                "surface": "callback-request",
+                "operation": "POST /v1/shipments/ -> callback ReceiptEventCallback [post]",
+                "pointer": "#/paths/~1v1~1shipments~1/post/callbacks/ReceiptEventCallback/{$request.body#~1callbackUrl}/post/requestBody/content/application~1json/examples/NorthridgeSharedBeta",
+                "ref": "#/components/examples/NorthridgeExampleBeta"
+              }
+            ],
+            "classification": "reference-only"
+          },
+          "nr.shared.gamma-internal": {
+            "key": "nr.shared.gamma-internal",
+            "name": "NorthridgeSharedGamma",
+            "audience": "internal",
+            "origin": "shared-ref",
+            "direct_occurrences": [],
+            "reference_occurrences": [],
+            "classification": "absent"
+          }
+        },
+        "direct_sample_keys": [
+          "nr.direct.main-public"
+        ],
+        "reference_only_sample_keys": [
+          "nr.shared.alpha-public",
+          "nr.shared.beta-public"
+        ],
+        "checks": [
+          {
+            "name": "persisted_document_loaded_from_disk",
+            "passed": true,
+            "detail": "loaded /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57232/workspace/artifacts/purpose-samples/schema_internal-first_public.yaml (5015 bytes)"
+          },
+          {
+            "name": "all_refs_resolve",
+            "passed": true,
+            "detail": "10 $ref(s) inspected; 0 broken"
+          },
+          {
+            "name": "public_document_has_no_internal_canary",
+            "passed": true,
+            "detail": "no internal-only sentinel appears anywhere in the persisted public document"
+          },
+          {
+            "name": "public_operation_graph_has_no_internal_sample",
+            "passed": true,
+            "detail": "0 internal-audience sample occurrence(s) reachable"
+          },
+          {
+            "name": "public_resolved_samples_have_no_internal_fields",
+            "passed": true,
+            "detail": "no resolved reachable sample contains any of ('internal_ledger_code',)"
+          },
+          {
+            "name": "public_expected_present:nr.direct.main-public:main-response",
+            "passed": true,
+            "detail": "occurrences=[('direct-declaration', 'main-response')]"
+          },
+          {
+            "name": "public_expected_present:nr.shared.alpha-public:main-response",
+            "passed": true,
+            "detail": "occurrences=[('component-reference', 'main-response'), ('component-reference', 'callback-request')]"
+          },
+          {
+            "name": "public_expected_present:nr.shared.beta-public:main-response",
+            "passed": true,
+            "detail": "occurrences=[('component-reference', 'main-response'), ('component-reference', 'callback-request')]"
+          },
+          {
+            "name": "public_internal_absent:nr.direct.callback-internal",
+            "passed": true,
+            "detail": "occurrences=[]"
+          },
+          {
+            "name": "public_internal_absent:nr.shared.gamma-internal",
+            "passed": true,
+            "detail": "occurrences=[]"
+          },
+          {
+            "name": "public_refs_use_approved_routes_only",
+            "passed": true,
+            "detail": "all catalog $ref entries use approved surfaces ['callback-request', 'main-response']"
+          },
+          {
+            "name": "provenance_contrast_available",
+            "passed": true,
+            "detail": "direct=['nr.direct.main-public']; reference-only=['nr.shared.alpha-public', 'nr.shared.beta-public']"
+          }
+        ],
+        "passed": true
+      },
+      "schema_validation": "ok"
+    }
+  ],
+  "isolation_checks_passed": true,
+  "cell_checks_passed": true,
+  "all_passed": true
+}

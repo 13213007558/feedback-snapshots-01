@@ -1,0 +1,145 @@
+openapi: 3.0.3
+info:
+  title: Northridge Fulfillment — purpose-gated fictional samples
+  version: 1.0.0-fictional
+  description: Tiny specification demonstrating publication-purpose control of shared fictional samples across a main response and a callback operation.
+paths:
+  /v1/shipments/:
+    post:
+      operationId: v1_shipments_create
+      description: Main operation whose 201 response returns the shared FulfillmentReceipt component. Its response carries a directly declared public sample and the shared reference sample group.
+      summary: Dispatch a fictional shipment
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ShipmentCreate'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ShipmentCreate'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ShipmentCreate'
+        required: true
+      security:
+      - cookieAuth: []
+      - basicAuth: []
+      - {}
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FulfillmentReceipt'
+              examples:
+                DirectMainPublicReceipt:
+                  value:
+                    receipt_id: RCPT-FIC57232-DM-PUB-01
+                    order_ref: ORD-FIC57232-4001
+                    status: delivered
+                    carrier: Northridge Fictional Express
+                  summary: Directly declared public main-response sample
+                NorthridgeSharedAlpha:
+                  $ref: '#/components/examples/NorthridgeExampleAlpha'
+                NorthridgeSharedBeta:
+                  $ref: '#/components/examples/NorthridgeExampleBeta'
+          description: Fictional shipment receipt.
+      callbacks:
+        ReceiptEventCallback:
+          '{$request.body#/callbackUrl}':
+            post:
+              description: The API posts the shared FulfillmentReceipt payload to the partner callbackUrl. The callback operation reuses the same serializer component and the same fictional sample group as the main response.
+              summary: Receive the Northridge receipt event
+              requestBody:
+                content:
+                  application/json:
+                    schema:
+                      $ref: '#/components/schemas/FulfillmentReceipt'
+                    examples:
+                      NorthridgeSharedAlpha:
+                        $ref: '#/components/examples/NorthridgeExampleAlpha'
+                      NorthridgeSharedBeta:
+                        $ref: '#/components/examples/NorthridgeExampleBeta'
+                required: true
+              responses:
+                '200':
+                  content:
+                    application/json:
+                      schema:
+                        $ref: '#/components/schemas/CallbackAck'
+                  description: Partner acknowledgement of the receipt event.
+components:
+  schemas:
+    CallbackAck:
+      type: object
+      properties:
+        ack_id:
+          type: string
+        receipt_id:
+          type: string
+      required:
+      - ack_id
+      - receipt_id
+    FulfillmentReceipt:
+      type: object
+      description: Shared receipt component reused by the main response and the callback.
+      properties:
+        receipt_id:
+          type: string
+          description: Fictional receipt identifier.
+        order_ref:
+          type: string
+          description: Fictional order reference.
+        status:
+          type: string
+          description: Fictional fulfillment status.
+        carrier:
+          type: string
+          description: Fictional carrier name.
+        internal_ledger_code:
+          type: string
+          description: Internal ledger routing code (internal use).
+      required:
+      - carrier
+      - order_ref
+      - receipt_id
+      - status
+    ShipmentCreate:
+      type: object
+      properties:
+        order_ref:
+          type: string
+        callbackUrl:
+          type: string
+          format: uri
+          description: Partner URL that receives the receipt callback.
+      required:
+      - callbackUrl
+      - order_ref
+  securitySchemes:
+    basicAuth:
+      type: http
+      scheme: basic
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: sessionid
+  examples:
+    NorthridgeExampleAlpha:
+      summary: NorthridgeSharedAlpha
+      description: Fictional shared sample (public approval)
+      value:
+        receipt_id: RCPT-FIC57232-SH-ALPHA-PUB-03
+        order_ref: ORD-FIC57232-4101
+        status: dispatched
+        carrier: Northridge Fictional Express
+    NorthridgeExampleBeta:
+      summary: NorthridgeSharedBeta
+      description: Fictional shared sample (public approval)
+      value:
+        receipt_id: RCPT-FIC57232-SH-BETA-PUB-04
+        order_ref: ORD-FIC57232-4102
+        status: delivered
+        carrier: Northridge Fictional Express
