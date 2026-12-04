@@ -1,0 +1,798 @@
+{
+  "task_id": "FB-20261205-WORK-57215",
+  "hand_filled_format_name": "OpenSSH/ED25519（工单人工填写的格式名，未经过解析校验）",
+  "environment": {
+    "generated_at_utc": "2026-12-04T16:33:11Z",
+    "ruby": "3.3.12",
+    "ruby_engine": "ruby",
+    "sshkey_gem_version": "4.0.0",
+    "sshkey_source_sha": "405645d",
+    "ssh_keygen_path": "/usr/bin/ssh-keygen",
+    "ssh_version": "OpenSSH_10.2p1, LibreSSL 3.3.6",
+    "openssl_version": "OpenSSL 4.1.0 23 Oct 2026 (Library: OpenSSL 4.1.0 23 Oct 2026)",
+    "tmpdir": "/tmp/claude-501",
+    "platform": "arm64-darwin25",
+    "evidence_files": [
+      "01_primary_openssh_line_comment_original.pub",
+      "02_primary_openssh_line_comment_swapped.pub",
+      "03_primary_pem_public_spki.pem",
+      "04_truncated_openssh_line.pub",
+      "05_truncated_pem_public.pem",
+      "06_existing_registry.json",
+      "07_intake_ticket.json",
+      "08_ssh_keygen_and_openssl_verification.txt",
+      "09_primary_ssh_line_exported_by_sshkey.pub"
+    ]
+  },
+  "registry": {
+    "description": "模拟的已有 SSH 登记库（工单比对用；仅含公开类型/指纹/公开行）",
+    "generated_at_utc": "2026-12-04T16:33:11Z",
+    "records": [
+      {
+        "registration_id": "REG-2026-57215-001",
+        "ticket_id": "FB-20261205-WORK-57215",
+        "ssh_type": "ssh-ed25519",
+        "sha256_fingerprint": "Xsko5JqZsMC1SGvnAo6oPMhV1yZuKDuDh9qcliZOYhg",
+        "md5_fingerprint": "ba:6b:58:59:07:e4:bf:f4:a6:c0:ba:a1:9d:77:f7:d8",
+        "public_blob_sha256": "5ec928e49a99b0c0b5486be7028ea83cc855d7266e283b8387da9c96264e6218",
+        "registered_comment": "ticket-57215-intake@example",
+        "public_line": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIO1U3BNHxiviR74XJyvhenuXIr/F9Y2bCwmFAktOfm6p ticket-57215-intake@example",
+        "status": "approved"
+      },
+      {
+        "registration_id": "REG-2026-OTHER-002",
+        "ticket_id": "local-negative-control",
+        "ssh_type": "ssh-ed25519",
+        "sha256_fingerprint": "eC0Vv/IFe7R7uPt3K0cNGyjUHieUpDgpWCSjep966s8",
+        "md5_fingerprint": "bf:d8:a7:ae:e1:16:72:d9:70:ed:7b:5f:02:32:bc:43",
+        "public_blob_sha256": "782d15bff2057bb47bb8fb772b470d1b28d41e2794a438295824a37a9f7aeacf",
+        "registered_comment": "existing-registry-other@example",
+        "public_line": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOWo5d5ifSBeRWPfyR+x/H/BscYAFkeyw9TiLsr5S++V existing-registry-other@example",
+        "status": "approved"
+      }
+    ]
+  },
+  "specimens": [
+    {
+      "id": "S1",
+      "title": "正常表示①：OpenSSH 单行公开材料（原始注释）",
+      "entry": "A",
+      "material_file": "01_primary_openssh_line_comment_original.pub",
+      "state": "identity_confirmed",
+      "sshkey_trace": {
+        "entry": "SSHKey 类级公开文本入口（SSHKey.valid_ssh_public_key? / SSHKey.sha256_fingerprint）",
+        "entry_location": "lib/sshkey.rb:134 valid_ssh_public_key?; lib/sshkey.rb:323 parse_ssh_public_key; lib/sshkey.rb:247 unpacked_byte_array; lib/sshkey.rb:203 sha256_fingerprint",
+        "stages": [
+          {
+            "stage": "L1_type_token",
+            "status": "ok",
+            "recognized_type": "ssh-ed25519",
+            "base64_length": 68
+          },
+          {
+            "stage": "L2_wire_structure",
+            "status": "ok",
+            "section_count": 1,
+            "bits": 256
+          }
+        ],
+        "confirmed": true,
+        "identity": {
+          "ssh_type": "ssh-ed25519",
+          "bits": 256,
+          "sha256": "Xsko5JqZsMC1SGvnAo6oPMhV1yZuKDuDh9qcliZOYhg"
+        },
+        "clues": {
+          "type_token": "ssh-ed25519"
+        },
+        "strict_valid": true,
+        "ungated_sha256": "Xsko5JqZsMC1SGvnAo6oPMhV1yZuKDuDh9qcliZOYhg"
+      },
+      "external": {
+        "ssh_keygen_fingerprint": "Xsko5JqZsMC1SGvnAo6oPMhV1yZuKDuDh9qcliZOYhg",
+        "note": null,
+        "exported_line": null,
+        "failure": null
+      },
+      "registry_match": {
+        "registration_id": "REG-2026-57215-001",
+        "sha256_fingerprint": "Xsko5JqZsMC1SGvnAo6oPMhV1yZuKDuDh9qcliZOYhg"
+      }
+    },
+    {
+      "id": "S2",
+      "title": "正常表示②：同一公开行、注释被更换",
+      "entry": "A",
+      "material_file": "02_primary_openssh_line_comment_swapped.pub",
+      "state": "identity_confirmed",
+      "sshkey_trace": {
+        "entry": "SSHKey 类级公开文本入口（SSHKey.valid_ssh_public_key? / SSHKey.sha256_fingerprint）",
+        "entry_location": "lib/sshkey.rb:134 valid_ssh_public_key?; lib/sshkey.rb:323 parse_ssh_public_key; lib/sshkey.rb:247 unpacked_byte_array; lib/sshkey.rb:203 sha256_fingerprint",
+        "stages": [
+          {
+            "stage": "L1_type_token",
+            "status": "ok",
+            "recognized_type": "ssh-ed25519",
+            "base64_length": 68
+          },
+          {
+            "stage": "L2_wire_structure",
+            "status": "ok",
+            "section_count": 1,
+            "bits": 256
+          }
+        ],
+        "confirmed": true,
+        "identity": {
+          "ssh_type": "ssh-ed25519",
+          "bits": 256,
+          "sha256": "Xsko5JqZsMC1SGvnAo6oPMhV1yZuKDuDh9qcliZOYhg"
+        },
+        "clues": {
+          "type_token": "ssh-ed25519"
+        },
+        "strict_valid": true,
+        "ungated_sha256": "Xsko5JqZsMC1SGvnAo6oPMhV1yZuKDuDh9qcliZOYhg"
+      },
+      "external": {
+        "ssh_keygen_fingerprint": "Xsko5JqZsMC1SGvnAo6oPMhV1yZuKDuDh9qcliZOYhg",
+        "note": null,
+        "exported_line": null,
+        "failure": null
+      },
+      "registry_match": {
+        "registration_id": "REG-2026-57215-001",
+        "sha256_fingerprint": "Xsko5JqZsMC1SGvnAo6oPMhV1yZuKDuDh9qcliZOYhg"
+      }
+    },
+    {
+      "id": "S3",
+      "title": "正常表示③：PEM SPKI 公钥容器（公开材料）",
+      "entry": "B",
+      "material_file": "03_primary_pem_public_spki.pem",
+      "state": "identity_confirmed",
+      "sshkey_trace": {
+        "entry": "SSHKey 实例容器入口（SSHKey.new -> load_private_key）",
+        "entry_location": "lib/sshkey.rb:363 initialize; lib/sshkey.rb:537 load_private_key; lib/sshkey/openssh_private_key.rb:42 OpenSSHPrivateKey.decode",
+        "stages": [
+          {
+            "stage": "L2_container_load",
+            "status": "ok",
+            "key_class": "OpenSSL::PKey::PKey",
+            "type": "ed25519",
+            "typestr": "ssh-ed25519",
+            "stored_comment": ""
+          }
+        ],
+        "confirmed": true,
+        "identity": {
+          "ssh_type": "ssh-ed25519",
+          "bits": 256,
+          "sha256": "Xsko5JqZsMC1SGvnAo6oPMhV1yZuKDuDh9qcliZOYhg"
+        },
+        "clues": {
+          "banners": [
+            "-----BEGIN PUBLIC KEY-----"
+          ]
+        },
+        "exported": {
+          "ssh_line": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIO1U3BNHxiviR74XJyvhenuXIr/F9Y2bCwmFAktOfm6p",
+          "pem_public": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA7VTcE0fGK+JHvhcnK+F6e5civ8X1jZsLCYUCS05+bqk=\n-----END PUBLIC KEY-----\n",
+          "blob_base64": "AAAAC3NzaC1lZDI1NTE5AAAAIO1U3BNHxiviR74XJyvhenuXIr/F9Y2bCwmFAktOfm6p",
+          "blob_sha256": "5ec928e49a99b0c0b5486be7028ea83cc855d7266e283b8387da9c96264e6218"
+        }
+      },
+      "external": {
+        "ssh_keygen_fingerprint": null,
+        "note": "ssh-keygen 本机版本不读取 Ed25519 SPKI PEM；改由 OpenSSL 读取 + 公钥字节比对",
+        "exported_line": null,
+        "failure": null
+      },
+      "registry_match": {
+        "registration_id": "REG-2026-57215-001",
+        "sha256_fingerprint": "Xsko5JqZsMC1SGvnAo6oPMhV1yZuKDuDh9qcliZOYhg"
+      }
+    },
+    {
+      "id": "S4",
+      "title": "正常表示④：OpenSSH 私钥容器（临时、仅本机；入口 B 容器分支）",
+      "entry": "B",
+      "material_file": "(临时目录，不附工单)",
+      "state": "identity_confirmed",
+      "sshkey_trace": {
+        "entry": "SSHKey 实例容器入口（SSHKey.new -> load_private_key）",
+        "entry_location": "lib/sshkey.rb:363 initialize; lib/sshkey.rb:537 load_private_key; lib/sshkey/openssh_private_key.rb:42 OpenSSHPrivateKey.decode",
+        "stages": [
+          {
+            "stage": "L2_container_load",
+            "status": "ok",
+            "key_class": "OpenSSL::PKey::PKey",
+            "type": "ed25519",
+            "typestr": "ssh-ed25519",
+            "stored_comment": "ticket-57215-intake@example"
+          }
+        ],
+        "confirmed": true,
+        "identity": {
+          "ssh_type": "ssh-ed25519",
+          "bits": 256,
+          "sha256": "Xsko5JqZsMC1SGvnAo6oPMhV1yZuKDuDh9qcliZOYhg"
+        },
+        "clues": {
+          "banners": [
+            "-----BEGIN OPENSSH PRIVATE KEY-----"
+          ],
+          "openssh_container": {
+            "banner_present": true,
+            "end_label_present": true,
+            "decoded_prefix_bytes": 258,
+            "magic": "\"openssh-key-v1\\x00\"",
+            "magic_ok": true,
+            "ciphername": "none",
+            "kdfname": "none",
+            "number_of_keys": 1,
+            "public_blob_length": 51,
+            "embedded_type_token": "ssh-ed25519",
+            "embedded_public_key_hex": "ed54dc1347c62be247be17272be17a7b9722bfc5f58d9b0b0985024b4e7e6ea9",
+            "embedded_public_key_complete": true
+          }
+        },
+        "exported": {
+          "ssh_line": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIO1U3BNHxiviR74XJyvhenuXIr/F9Y2bCwmFAktOfm6p ticket-57215-intake@example",
+          "pem_public": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA7VTcE0fGK+JHvhcnK+F6e5civ8X1jZsLCYUCS05+bqk=\n-----END PUBLIC KEY-----\n",
+          "blob_base64": "AAAAC3NzaC1lZDI1NTE5AAAAIO1U3BNHxiviR74XJyvhenuXIr/F9Y2bCwmFAktOfm6p",
+          "blob_sha256": "5ec928e49a99b0c0b5486be7028ea83cc855d7266e283b8387da9c96264e6218"
+        }
+      },
+      "external": {
+        "ssh_keygen_fingerprint": "Xsko5JqZsMC1SGvnAo6oPMhV1yZuKDuDh9qcliZOYhg",
+        "note": null,
+        "exported_line": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIO1U3BNHxiviR74XJyvhenuXIr/F9Y2bCwmFAktOfm6p ticket-57215-intake@example",
+        "failure": null
+      },
+      "registry_match": {
+        "registration_id": "REG-2026-57215-001",
+        "sha256_fingerprint": "Xsko5JqZsMC1SGvnAo6oPMhV1yZuKDuDh9qcliZOYhg"
+      }
+    },
+    {
+      "id": "S5",
+      "title": "未完整复制对照①：截短 OpenSSH 公开行",
+      "entry": "A",
+      "material_file": "04_truncated_openssh_line.pub",
+      "state": "format_clue_only",
+      "sshkey_trace": {
+        "entry": "SSHKey 类级公开文本入口（SSHKey.valid_ssh_public_key? / SSHKey.sha256_fingerprint）",
+        "entry_location": "lib/sshkey.rb:134 valid_ssh_public_key?; lib/sshkey.rb:323 parse_ssh_public_key; lib/sshkey.rb:247 unpacked_byte_array; lib/sshkey.rb:203 sha256_fingerprint",
+        "stages": [
+          {
+            "stage": "L1_type_token",
+            "status": "ok",
+            "recognized_type": "ssh-ed25519",
+            "base64_length": 32
+          },
+          {
+            "stage": "L2_wire_structure",
+            "status": "error",
+            "error_class": "SSHKey::PublicKeyError",
+            "message": "byte array too short"
+          }
+        ],
+        "confirmed": false,
+        "identity": null,
+        "clues": {
+          "type_token": "ssh-ed25519"
+        },
+        "strict_valid": false,
+        "ungated_sha256": "8MY1TU1pTQDXPMiqJXeI9kzyRSdrFa3eOHXvDERG4LU",
+        "verdict_reason": "L1 类型令牌可见，但 L2 严格线格式解包未通过；任何指纹串都只是残缺字节摘要，不构成身份"
+      },
+      "external": {
+        "ssh_keygen_fingerprint": null,
+        "note": null,
+        "exported_line": null,
+        "failure": {
+          "label": "ssh-keygen -lf 04_truncated_openssh_line.pub",
+          "argv": [
+            "ssh-keygen",
+            "-lf",
+            "/tmp/claude-501/sshkey-registration-diag-19421-20261204T163311Z/verify/04_truncated_openssh_line.pub"
+          ],
+          "stdout": "",
+          "stderr": "/tmp/claude-501/sshkey-registration-diag-19421-20261204T163311Z/verify/04_truncated_openssh_line.pub is not a public key file.",
+          "exitstatus": 255,
+          "success": false,
+          "sha256": null
+        }
+      },
+      "registry_match": null
+    },
+    {
+      "id": "S6",
+      "title": "未完整复制对照②：截短 OpenSSH 容器副本",
+      "entry": "B",
+      "material_file": "(临时目录，线索摘要入报告)",
+      "state": "format_clue_only",
+      "sshkey_trace": {
+        "entry": "SSHKey 实例容器入口（SSHKey.new -> load_private_key）",
+        "entry_location": "lib/sshkey.rb:363 initialize; lib/sshkey.rb:537 load_private_key; lib/sshkey/openssh_private_key.rb:42 OpenSSHPrivateKey.decode",
+        "stages": [
+          {
+            "stage": "L2_container_load",
+            "status": "error",
+            "error_class": "SSHKey::PrivateKeyError",
+            "message": "malformed OpenSSH private key"
+          }
+        ],
+        "confirmed": false,
+        "identity": null,
+        "clues": {
+          "banners": [
+            "-----BEGIN OPENSSH PRIVATE KEY-----"
+          ],
+          "openssh_container": {
+            "banner_present": true,
+            "end_label_present": false,
+            "decoded_prefix_bytes": 105,
+            "magic": "\"openssh-key-v1\\x00\"",
+            "magic_ok": true,
+            "ciphername": "none",
+            "kdfname": "none",
+            "number_of_keys": 1,
+            "public_blob_length": 51,
+            "embedded_type_token": "ssh-ed25519",
+            "embedded_public_key_hex": "ed54dc1347c62be247be17272be17a7b9722bfc5f58d9b0b0985024b4e7e6ea9",
+            "embedded_public_key_complete": true,
+            "fragment_text_bytes": 178,
+            "full_container_text_bytes": 419
+          }
+        },
+        "verdict_reason": "容器外层标记/头部线索可见，但现有解析入口未能完成加载，无法导出经库确认的公钥"
+      },
+      "external": {
+        "ssh_keygen_fingerprint": null,
+        "note": null,
+        "exported_line": null,
+        "failure": {
+          "label": "ssh-keygen -y -f truncated_openssh_container.fragment",
+          "argv": [
+            "ssh-keygen",
+            "-y",
+            "-f",
+            "/tmp/claude-501/sshkey-registration-diag-19421-20261204T163311Z/contrast/truncated_openssh_container.fragment"
+          ],
+          "stdout": "",
+          "stderr": "Load key \"/tmp/claude-501/sshkey-registration-diag-19421-20261204T163311Z/contrast/truncated_openssh_container.fragment\": invalid format",
+          "exitstatus": 255,
+          "success": false
+        }
+      },
+      "registry_match": null
+    },
+    {
+      "id": "S7",
+      "title": "未完整复制对照③：截短 PEM 公钥",
+      "entry": "B",
+      "material_file": "05_truncated_pem_public.pem",
+      "state": "format_clue_only",
+      "sshkey_trace": {
+        "entry": "SSHKey 实例容器入口（SSHKey.new -> load_private_key）",
+        "entry_location": "lib/sshkey.rb:363 initialize; lib/sshkey.rb:537 load_private_key; lib/sshkey/openssh_private_key.rb:42 OpenSSHPrivateKey.decode",
+        "stages": [
+          {
+            "stage": "L2_container_load",
+            "status": "error",
+            "error_class": "SSHKey::PrivateKeyError",
+            "message": "could not read private key: Could not parse PKey"
+          }
+        ],
+        "confirmed": false,
+        "identity": null,
+        "clues": {
+          "banners": [
+            "-----BEGIN PUBLIC KEY-----"
+          ]
+        },
+        "verdict_reason": "容器外层标记/头部线索可见，但现有解析入口未能完成加载，无法导出经库确认的公钥"
+      },
+      "external": {
+        "ssh_keygen_fingerprint": null,
+        "note": null,
+        "exported_line": null,
+        "failure": {
+          "label": "ssh-keygen -lf 05_truncated_pem_public.pem",
+          "argv": [
+            "ssh-keygen",
+            "-lf",
+            "/tmp/claude-501/sshkey-registration-diag-19421-20261204T163311Z/verify/05_truncated_pem_public.pem"
+          ],
+          "stdout": "",
+          "stderr": "/tmp/claude-501/sshkey-registration-diag-19421-20261204T163311Z/verify/05_truncated_pem_public.pem is not a public key file.",
+          "exitstatus": 255,
+          "success": false,
+          "sha256": null
+        }
+      },
+      "registry_match": null
+    },
+    {
+      "id": "S8",
+      "title": "阴性对照：另一把临时钥的公开行",
+      "entry": "A",
+      "material_file": "(临时目录)",
+      "state": "identity_confirmed",
+      "sshkey_trace": {
+        "entry": "SSHKey 类级公开文本入口（SSHKey.valid_ssh_public_key? / SSHKey.sha256_fingerprint）",
+        "entry_location": "lib/sshkey.rb:134 valid_ssh_public_key?; lib/sshkey.rb:323 parse_ssh_public_key; lib/sshkey.rb:247 unpacked_byte_array; lib/sshkey.rb:203 sha256_fingerprint",
+        "stages": [
+          {
+            "stage": "L1_type_token",
+            "status": "ok",
+            "recognized_type": "ssh-ed25519",
+            "base64_length": 68
+          },
+          {
+            "stage": "L2_wire_structure",
+            "status": "ok",
+            "section_count": 1,
+            "bits": 256
+          }
+        ],
+        "confirmed": true,
+        "identity": {
+          "ssh_type": "ssh-ed25519",
+          "bits": 256,
+          "sha256": "eC0Vv/IFe7R7uPt3K0cNGyjUHieUpDgpWCSjep966s8"
+        },
+        "clues": {
+          "type_token": "ssh-ed25519"
+        },
+        "strict_valid": true,
+        "ungated_sha256": "eC0Vv/IFe7R7uPt3K0cNGyjUHieUpDgpWCSjep966s8"
+      },
+      "external": {
+        "ssh_keygen_fingerprint": "eC0Vv/IFe7R7uPt3K0cNGyjUHieUpDgpWCSjep966s8",
+        "note": null,
+        "exported_line": null,
+        "failure": null
+      },
+      "registry_match": {
+        "registration_id": "REG-2026-OTHER-002",
+        "sha256_fingerprint": "eC0Vv/IFe7R7uPt3K0cNGyjUHieUpDgpWCSjep966s8"
+      }
+    }
+  ],
+  "command_log": [
+    {
+      "label": "ssh -V",
+      "argv": [
+        "ssh",
+        "-V"
+      ],
+      "stdout": "",
+      "stderr": "OpenSSH_10.2p1, LibreSSL 3.3.6",
+      "exitstatus": 0,
+      "success": true
+    },
+    {
+      "label": "openssl version",
+      "argv": [
+        "openssl",
+        "version"
+      ],
+      "stdout": "OpenSSL 4.1.0 23 Oct 2026 (Library: OpenSSL 4.1.0 23 Oct 2026)",
+      "stderr": "",
+      "exitstatus": 0,
+      "success": true
+    },
+    {
+      "label": "ssh-keygen generate primary temp key",
+      "argv": [
+        "ssh-keygen",
+        "-q",
+        "-t",
+        "ed25519",
+        "-N",
+        "",
+        "-C",
+        "ticket-57215-intake@example",
+        "-f",
+        "/tmp/claude-501/sshkey-registration-diag-19421-20261204T163311Z/keys/primary_ed25519"
+      ],
+      "stdout": "",
+      "stderr": "",
+      "exitstatus": 0,
+      "success": true
+    },
+    {
+      "label": "ssh-keygen generate decoy temp key",
+      "argv": [
+        "ssh-keygen",
+        "-q",
+        "-t",
+        "ed25519",
+        "-N",
+        "",
+        "-C",
+        "existing-registry-other@example",
+        "-f",
+        "/tmp/claude-501/sshkey-registration-diag-19421-20261204T163311Z/keys/decoy_other_ed25519"
+      ],
+      "stdout": "",
+      "stderr": "",
+      "exitstatus": 0,
+      "success": true
+    },
+    {
+      "label": "ssh-keygen -lf 01_primary_openssh_line_comment_original.pub",
+      "argv": [
+        "ssh-keygen",
+        "-lf",
+        "/tmp/claude-501/sshkey-registration-diag-19421-20261204T163311Z/verify/01_primary_openssh_line_comment_original.pub"
+      ],
+      "stdout": "256 SHA256:Xsko5JqZsMC1SGvnAo6oPMhV1yZuKDuDh9qcliZOYhg ticket-57215-intake@example (ED25519)",
+      "stderr": "",
+      "exitstatus": 0,
+      "success": true,
+      "sha256": "Xsko5JqZsMC1SGvnAo6oPMhV1yZuKDuDh9qcliZOYhg"
+    },
+    {
+      "label": "ssh-keygen -lf 02_primary_openssh_line_comment_swapped.pub",
+      "argv": [
+        "ssh-keygen",
+        "-lf",
+        "/tmp/claude-501/sshkey-registration-diag-19421-20261204T163311Z/verify/02_primary_openssh_line_comment_swapped.pub"
+      ],
+      "stdout": "256 SHA256:Xsko5JqZsMC1SGvnAo6oPMhV1yZuKDuDh9qcliZOYhg ticket-57215-resubmitted-by-operator (ED25519)",
+      "stderr": "",
+      "exitstatus": 0,
+      "success": true,
+      "sha256": "Xsko5JqZsMC1SGvnAo6oPMhV1yZuKDuDh9qcliZOYhg"
+    },
+    {
+      "label": "ssh-keygen -lf 04_truncated_openssh_line.pub",
+      "argv": [
+        "ssh-keygen",
+        "-lf",
+        "/tmp/claude-501/sshkey-registration-diag-19421-20261204T163311Z/verify/04_truncated_openssh_line.pub"
+      ],
+      "stdout": "",
+      "stderr": "/tmp/claude-501/sshkey-registration-diag-19421-20261204T163311Z/verify/04_truncated_openssh_line.pub is not a public key file.",
+      "exitstatus": 255,
+      "success": false,
+      "sha256": null
+    },
+    {
+      "label": "ssh-keygen -lf 05_truncated_pem_public.pem",
+      "argv": [
+        "ssh-keygen",
+        "-lf",
+        "/tmp/claude-501/sshkey-registration-diag-19421-20261204T163311Z/verify/05_truncated_pem_public.pem"
+      ],
+      "stdout": "",
+      "stderr": "/tmp/claude-501/sshkey-registration-diag-19421-20261204T163311Z/verify/05_truncated_pem_public.pem is not a public key file.",
+      "exitstatus": 255,
+      "success": false,
+      "sha256": null
+    },
+    {
+      "label": "openssl pkey -pubin -in 03_primary_pem_public_spki.pem -text",
+      "argv": [
+        "openssl",
+        "pkey",
+        "-pubin",
+        "-in",
+        "/tmp/claude-501/sshkey-registration-diag-19421-20261204T163311Z/verify/03_primary_pem_public_spki.pem",
+        "-noout",
+        "-text"
+      ],
+      "stdout": "ED25519 Public-Key:\npub:\n    ed:54:dc:13:47:c6:2b:e2:47:be:17:27:2b:e1:7a:7b:\n    97:22:bf:c5:f5:8d:9b:0b:09:85:02:4b:4e:7e:6e:a9",
+      "stderr": "",
+      "exitstatus": 0,
+      "success": true
+    },
+    {
+      "label": "ssh-keygen -y -f primary_ed25519",
+      "argv": [
+        "ssh-keygen",
+        "-y",
+        "-f",
+        "/tmp/claude-501/sshkey-registration-diag-19421-20261204T163311Z/keys/primary_ed25519"
+      ],
+      "stdout": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIO1U3BNHxiviR74XJyvhenuXIr/F9Y2bCwmFAktOfm6p ticket-57215-intake@example",
+      "stderr": "",
+      "exitstatus": 0,
+      "success": true
+    },
+    {
+      "label": "ssh-keygen -lf decoy_other_ed25519.pub",
+      "argv": [
+        "ssh-keygen",
+        "-lf",
+        "/tmp/claude-501/sshkey-registration-diag-19421-20261204T163311Z/keys/decoy_other_ed25519.pub"
+      ],
+      "stdout": "256 SHA256:eC0Vv/IFe7R7uPt3K0cNGyjUHieUpDgpWCSjep966s8 existing-registry-other@example (ED25519)",
+      "stderr": "",
+      "exitstatus": 0,
+      "success": true,
+      "sha256": "eC0Vv/IFe7R7uPt3K0cNGyjUHieUpDgpWCSjep966s8"
+    },
+    {
+      "label": "ssh-keygen -y -f truncated_openssh_container.fragment",
+      "argv": [
+        "ssh-keygen",
+        "-y",
+        "-f",
+        "/tmp/claude-501/sshkey-registration-diag-19421-20261204T163311Z/contrast/truncated_openssh_container.fragment"
+      ],
+      "stdout": "",
+      "stderr": "Load key \"/tmp/claude-501/sshkey-registration-diag-19421-20261204T163311Z/contrast/truncated_openssh_container.fragment\": invalid format",
+      "exitstatus": 255,
+      "success": false
+    }
+  ],
+  "checks": [
+    {
+      "name": "临时主测试钥生成成功",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "临时对照钥（另一身份）生成成功",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "临时钥指纹与 ssh-keygen -lf 一致（入口 A）",
+      "ok": true,
+      "detail": "sshkey=Xsko5JqZsMC1SGvnAo6oPMhV1yZuKDuDh9qcliZOYhg ssh-keygen=Xsko5JqZsMC1SGvnAo6oPMhV1yZuKDuDh9qcliZOYhg"
+    },
+    {
+      "name": "S1 命中已有登记 REG-2026-57215-001",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "注释更换后 blob 与原行完全相同",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "注释更换后指纹不变（入口 A）",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "注释更换后 ssh-keygen 指纹不变",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "S2 仍命中同一条登记",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "PEM 公钥经入口 B(SSHKey.new) 确认同一身份",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "PEM 公钥可被 OpenSSL 独立读取",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "PEM 公钥字节与 SSH wire blob 逐字节一致",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "S3 命中同一条登记",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "完整 OpenSSH 容器经入口 B 成功加载",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "容器内存储注释被 SSHKey 恢复",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "入口 B 导出的 SSH 行 blob 与入口 A 材料一致",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "ssh-keygen -y 从容器独立导出同一公钥",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "S4 命中同一条登记",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "截短公开行：L1 仍识别类型令牌 ssh-ed25519",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "截短公开行：严格结构校验失败且 valid? 为 false",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "截短公开行：未确认身份、不可比对登记",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "截短公开行：ssh-keygen 同样拒绝",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "截短公开行的未校验摘要不等于真实身份（指纹陷阱）",
+      "ok": true,
+      "detail": "残缺摘要=8MY1TU1pTQDXPMiqJXeI9kzyRSdrFa3eOHXvDERG4LU 真实=Xsko5JqZsMC1SGvnAo6oPMhV1yZuKDuDh9qcliZOYhg"
+    },
+    {
+      "name": "截短容器：banner 与 openssh-key-v1 magic 等容器线索可识别",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "截短容器：入口 B 以 malformed OpenSSH private key 失败",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "截短容器：无身份、不可比对登记",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "截短容器：ssh-keygen -y 同样拒绝",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "截短 PEM：入口 B 加载失败、无身份",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "截短 PEM：ssh-keygen 拒绝",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "阴性对照钥是不同身份",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "阴性对照命中 REG-2026-OTHER-002 而非主登记",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "公开证据包不含任何私钥 PEM 标记（工单只附公开信息）",
+      "ok": true,
+      "detail": "文件: 01_primary_openssh_line_comment_original.pub, 02_primary_openssh_line_comment_swapped.pub, 03_primary_pem_public_spki.pem, 04_truncated_openssh_line.pub, 05_truncated_pem_public.pem, 06_existing_registry.json, 07_intake_ticket.json, 08_ssh_keygen_and_openssl_verification.txt, 09_primary_ssh_line_exported_by_sshkey.pub"
+    },
+    {
+      "name": "证据包包含报告所需全部公开文件",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "runtime_workdir": "/tmp/claude-501/sshkey-registration-diag-19421-20261204T163311Z",
+  "overall_ok": true
+}

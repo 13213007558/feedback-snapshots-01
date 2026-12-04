@@ -1,0 +1,28 @@
+{
+  "description": "模拟的已有 SSH 登记库（工单比对用；仅含公开类型/指纹/公开行）",
+  "generated_at_utc": "2026-12-04T16:33:11Z",
+  "records": [
+    {
+      "registration_id": "REG-2026-57215-001",
+      "ticket_id": "FB-20261205-WORK-57215",
+      "ssh_type": "ssh-ed25519",
+      "sha256_fingerprint": "Xsko5JqZsMC1SGvnAo6oPMhV1yZuKDuDh9qcliZOYhg",
+      "md5_fingerprint": "ba:6b:58:59:07:e4:bf:f4:a6:c0:ba:a1:9d:77:f7:d8",
+      "public_blob_sha256": "5ec928e49a99b0c0b5486be7028ea83cc855d7266e283b8387da9c96264e6218",
+      "registered_comment": "ticket-57215-intake@example",
+      "public_line": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIO1U3BNHxiviR74XJyvhenuXIr/F9Y2bCwmFAktOfm6p ticket-57215-intake@example",
+      "status": "approved"
+    },
+    {
+      "registration_id": "REG-2026-OTHER-002",
+      "ticket_id": "local-negative-control",
+      "ssh_type": "ssh-ed25519",
+      "sha256_fingerprint": "eC0Vv/IFe7R7uPt3K0cNGyjUHieUpDgpWCSjep966s8",
+      "md5_fingerprint": "bf:d8:a7:ae:e1:16:72:d9:70:ed:7b:5f:02:32:bc:43",
+      "public_blob_sha256": "782d15bff2057bb47bb8fb772b470d1b28d41e2794a438295824a37a9f7aeacf",
+      "registered_comment": "existing-registry-other@example",
+      "public_line": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOWo5d5ifSBeRWPfyR+x/H/BscYAFkeyw9TiLsr5S++V existing-registry-other@example",
+      "status": "approved"
+    }
+  ]
+}

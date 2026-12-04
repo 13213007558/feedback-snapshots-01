@@ -1,0 +1,55 @@
+SSH 登记诊断 — 独立工具复核记录（工单 FB-20261205-WORK-57215）
+生成时间(UTC): 2026-12-04T16:33:11Z
+Ruby 3.3.12 / SSHKey gem 4.0.0@405645d
+ssh: OpenSSH_10.2p1, LibreSSL 3.3.6
+openssl: OpenSSL 4.1.0 23 Oct 2026 (Library: OpenSSL 4.1.0 23 Oct 2026)
+
+==== ssh-keygen -lf 01 原始公开行 ====
+argv: ssh-keygen -lf /tmp/claude-501/sshkey-registration-diag-19421-20261204T163311Z/verify/01_primary_openssh_line_comment_original.pub
+exit: 0 success=true
+stdout: 256 SHA256:Xsko5JqZsMC1SGvnAo6oPMhV1yZuKDuDh9qcliZOYhg ticket-57215-intake@example (ED25519)
+
+==== ssh-keygen -lf 02 注释更换公开行 ====
+argv: ssh-keygen -lf /tmp/claude-501/sshkey-registration-diag-19421-20261204T163311Z/verify/02_primary_openssh_line_comment_swapped.pub
+exit: 0 success=true
+stdout: 256 SHA256:Xsko5JqZsMC1SGvnAo6oPMhV1yZuKDuDh9qcliZOYhg ticket-57215-resubmitted-by-operator (ED25519)
+
+==== ssh-keygen -lf 04 截短公开行 ====
+argv: ssh-keygen -lf /tmp/claude-501/sshkey-registration-diag-19421-20261204T163311Z/verify/04_truncated_openssh_line.pub
+exit: 255 success=false
+stderr: /tmp/claude-501/sshkey-registration-diag-19421-20261204T163311Z/verify/04_truncated_openssh_line.pub is not a public key file.
+
+==== ssh-keygen -lf 05 截短 PEM ====
+argv: ssh-keygen -lf /tmp/claude-501/sshkey-registration-diag-19421-20261204T163311Z/verify/05_truncated_pem_public.pem
+exit: 255 success=false
+stderr: /tmp/claude-501/sshkey-registration-diag-19421-20261204T163311Z/verify/05_truncated_pem_public.pem is not a public key file.
+
+==== openssl pkey 读取 03 PEM 公钥 ====
+argv: openssl pkey -pubin -in /tmp/claude-501/sshkey-registration-diag-19421-20261204T163311Z/verify/03_primary_pem_public_spki.pem -noout -text
+exit: 0 success=true
+stdout: ED25519 Public-Key:
+pub:
+    ed:54:dc:13:47:c6:2b:e2:47:be:17:27:2b:e1:7a:7b:
+    97:22:bf:c5:f5:8d:9b:0b:09:85:02:4b:4e:7e:6e:a9
+
+==== ssh-keygen -y 从临时容器导出公钥 ====
+argv: ssh-keygen -y -f /tmp/claude-501/sshkey-registration-diag-19421-20261204T163311Z/keys/primary_ed25519
+exit: 0 success=true
+stdout: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIO1U3BNHxiviR74XJyvhenuXIr/F9Y2bCwmFAktOfm6p ticket-57215-intake@example
+
+==== ssh-keygen -lf 阴性对照钥 ====
+argv: ssh-keygen -lf /tmp/claude-501/sshkey-registration-diag-19421-20261204T163311Z/keys/decoy_other_ed25519.pub
+exit: 0 success=true
+stdout: 256 SHA256:eC0Vv/IFe7R7uPt3K0cNGyjUHieUpDgpWCSjep966s8 existing-registry-other@example (ED25519)
+
+==== ssh-keygen -y 读取截短容器 ====
+argv: ssh-keygen -y -f /tmp/claude-501/sshkey-registration-diag-19421-20261204T163311Z/contrast/truncated_openssh_container.fragment
+exit: 255 success=false
+stderr: Load key "/tmp/claude-501/sshkey-registration-diag-19421-20261204T163311Z/contrast/truncated_openssh_container.fragment": invalid format
+
+PEM(OpenSSL) 解析出的 Ed25519 公钥字节: ed:54:dc:13:47:c6:2b:e2:47:be:17:27:2b:e1:7a:7b:97:22:bf:c5:f5:8d:9b:0b:09:85:02:4b:4e:7e:6e:a9
+PEM 原始公钥字节与 SSH wire blob 末尾 32 字节一致: true
+
+说明: 本机 ssh-keygen(OpenSSH 10.2/LibreSSL) 的 `ssh-keygen -lf` 不读取 gem 导出的
+Ed25519 SPKI PEM（报 not a public key file）；PEM 真实性改由 OpenSSL 4.1 独立读取，
+并在 Ruby 中逐字节比对 PEM DER 与 SSH 线格式 blob 中的 32 字节公钥。

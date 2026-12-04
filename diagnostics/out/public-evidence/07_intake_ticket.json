@@ -1,0 +1,17 @@
+{
+  "ticket_id": "FB-20261205-WORK-57215",
+  "received_at_utc": "2026-12-04T16:33:11Z",
+  "hand_filled_format_name": "OpenSSH/ED25519（工单人工填写的格式名，未经过解析校验）",
+  "hand_filled_format_is_trusted": false,
+  "note": "工单上唯一的格式信息是人工填写的格式名；诊断以 SSHKey 对材料本体的实际解析为准。",
+  "public_attachments": [
+    "01_primary_openssh_line_comment_original.pub",
+    "02_primary_openssh_line_comment_swapped.pub",
+    "03_primary_pem_public_spki.pem",
+    "04_truncated_openssh_line.pub",
+    "05_truncated_pem_public.pem",
+    "06_existing_registry.json",
+    "08_ssh_keygen_and_openssl_verification.txt",
+    "09_primary_ssh_line_exported_by_sshkey.pub"
+  ]
+}
