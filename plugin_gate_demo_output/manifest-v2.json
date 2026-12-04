@@ -1,0 +1,18 @@
+{
+  "schema": "plugin-gate/manifest/v1",
+  "manifest_id": "manifest-57241-v2",
+  "title": "Python 插件清单（指向更新后重新签收）",
+  "group": "demo.plugins",
+  "entries": [
+    {
+      "name": "alpha",
+      "distribution": "demo-plugins",
+      "target": "demoplugins.alpha_v2:activate"
+    },
+    {
+      "name": "beta",
+      "distribution": "demo-plugins",
+      "target": "demoplugins.beta:activate"
+    }
+  ]
+}

@@ -1,0 +1,49 @@
+{
+  "schema": "plugin-gate/plan-receipt/v1",
+  "plan_id": "plan-57241-v2",
+  "manifest_id": "manifest-57241-v2",
+  "manifest_sha256": "sha256:479cd8cb2a5b6a54a5d596b778a4e2ccb261b1ad549a425979d5796f5486e2b9",
+  "approver": "admin@plugin-gate.local",
+  "signed_at": "2026-12-04T17:16:03Z",
+  "group": "demo.plugins",
+  "key_id": "admin-local-demo-key",
+  "entries": [
+    {
+      "name": "alpha",
+      "distribution": "demo-plugins",
+      "group": "demo.plugins",
+      "target": "demoplugins.alpha_v2:activate",
+      "fingerprint": "sha256:d6f537ab0efa8b9521469be916f851f310ad2a379d2ede59d61773426c2b7597",
+      "registered": {
+        "distribution": "demo-plugins",
+        "distribution_version": "1.0.0",
+        "group": "demo.plugins",
+        "name": "alpha",
+        "value": "demoplugins.alpha_v2:activate",
+        "module": "demoplugins.alpha_v2",
+        "attr": "activate",
+        "metadata_path": "/tmp/claude-501/plugin-gate-temp-dist-5i7xo_3w/site/demo_plugins-1.0.0.dist-info",
+        "backend": "importlib_metadata"
+      }
+    },
+    {
+      "name": "beta",
+      "distribution": "demo-plugins",
+      "group": "demo.plugins",
+      "target": "demoplugins.beta:activate",
+      "fingerprint": "sha256:1720d437dc21634f47bfa3164934bc3e6df8bfae43d5c864d17853c871b7feb6",
+      "registered": {
+        "distribution": "demo-plugins",
+        "distribution_version": "1.0.0",
+        "group": "demo.plugins",
+        "name": "beta",
+        "value": "demoplugins.beta:activate",
+        "module": "demoplugins.beta",
+        "attr": "activate",
+        "metadata_path": "/tmp/claude-501/plugin-gate-temp-dist-5i7xo_3w/site/demo_plugins-1.0.0.dist-info",
+        "backend": "importlib_metadata"
+      }
+    }
+  ],
+  "signature": "eac34ffe379abc645960e596746ab3769f03ba70e60b81db70560f06ffdbdd53"
+}

@@ -1,0 +1,101 @@
+{
+  "schema": "plugin-gate/review-report/v1",
+  "label": "re-signed-plan-v2-enablement",
+  "group": "demo.plugins",
+  "generated_at": "2026-12-04T17:16:03Z",
+  "backend": "importlib_metadata",
+  "search_paths": [
+    "/tmp/claude-501/plugin-gate-temp-dist-5i7xo_3w/site"
+  ],
+  "receipt_valid": true,
+  "plan_id": "plan-57241-v2",
+  "manifest_id": "manifest-57241-v2",
+  "approver": "admin@plugin-gate.local",
+  "summary": {
+    "OLD_PLAN_STILL_VALID": 2,
+    "authorized_loaded": 2,
+    "diagnostic_probes": 0
+  },
+  "live_entries": [
+    {
+      "distribution": "demo-plugins",
+      "distribution_version": "1.0.0",
+      "group": "demo.plugins",
+      "name": "alpha",
+      "value": "demoplugins.alpha_v2:activate",
+      "module": "demoplugins.alpha_v2",
+      "attr": "activate",
+      "metadata_path": "/tmp/claude-501/plugin-gate-temp-dist-5i7xo_3w/site/demo_plugins-1.0.0.dist-info",
+      "backend": "importlib_metadata",
+      "fingerprint": "sha256:d6f537ab0efa8b9521469be916f851f310ad2a379d2ede59d61773426c2b7597"
+    },
+    {
+      "distribution": "demo-plugins",
+      "distribution_version": "1.0.0",
+      "group": "demo.plugins",
+      "name": "beta",
+      "value": "demoplugins.beta:activate",
+      "module": "demoplugins.beta",
+      "attr": "activate",
+      "metadata_path": "/tmp/claude-501/plugin-gate-temp-dist-5i7xo_3w/site/demo_plugins-1.0.0.dist-info",
+      "backend": "importlib_metadata",
+      "fingerprint": "sha256:1720d437dc21634f47bfa3164934bc3e6df8bfae43d5c864d17853c871b7feb6"
+    }
+  ],
+  "reviews": [
+    {
+      "key": "demo.plugins:demo-plugins:alpha",
+      "name": "alpha",
+      "distribution": "demo-plugins",
+      "group": "demo.plugins",
+      "verdict": "OLD_PLAN_STILL_VALID",
+      "reason": "重新发现的实际登记指纹与管理员签收回执中绑定的逐项证明完全一致（sha256:d6f537ab0efa8b95）：分发包、声明版本、组、显示名与入口文本均未变；旧计划的该项证明继续有效，可按原签收授权启用。",
+      "plan_target": "demoplugins.alpha_v2:activate",
+      "live_target": "demoplugins.alpha_v2:activate",
+      "plan_fingerprint": "sha256:d6f537ab0efa8b9521469be916f851f310ad2a379d2ede59d61773426c2b7597",
+      "live_fingerprint": "sha256:d6f537ab0efa8b9521469be916f851f310ad2a379d2ede59d61773426c2b7597",
+      "proof_continues": true,
+      "receipt_signature_valid": true,
+      "authorized_load": {
+        "target_value": "demoplugins.alpha_v2:activate",
+        "module_name": "demoplugins.alpha_v2",
+        "module_file": "/tmp/claude-501/plugin-gate-temp-dist-5i7xo_3w/site/demoplugins/alpha_v2.py",
+        "marker": "local-marker-alpha-v2",
+        "marker_repr": "'local-marker-alpha-v2'",
+        "authorized": true,
+        "purpose": "authorized_enablement",
+        "loaded_object": "demoplugins.alpha_v2.activate",
+        "in_sys_modules": true
+      },
+      "diagnostic_probe": null,
+      "verdict_zh": "旧计划证明与实际登记一致，原签收仍可继续授权"
+    },
+    {
+      "key": "demo.plugins:demo-plugins:beta",
+      "name": "beta",
+      "distribution": "demo-plugins",
+      "group": "demo.plugins",
+      "verdict": "OLD_PLAN_STILL_VALID",
+      "reason": "重新发现的实际登记指纹与管理员签收回执中绑定的逐项证明完全一致（sha256:1720d437dc21634f）：分发包、声明版本、组、显示名与入口文本均未变；旧计划的该项证明继续有效，可按原签收授权启用。",
+      "plan_target": "demoplugins.beta:activate",
+      "live_target": "demoplugins.beta:activate",
+      "plan_fingerprint": "sha256:1720d437dc21634f47bfa3164934bc3e6df8bfae43d5c864d17853c871b7feb6",
+      "live_fingerprint": "sha256:1720d437dc21634f47bfa3164934bc3e6df8bfae43d5c864d17853c871b7feb6",
+      "proof_continues": true,
+      "receipt_signature_valid": true,
+      "authorized_load": {
+        "target_value": "demoplugins.beta:activate",
+        "module_name": "demoplugins.beta",
+        "module_file": "/tmp/claude-501/plugin-gate-temp-dist-5i7xo_3w/site/demoplugins/beta.py",
+        "marker": "local-marker-beta-v1",
+        "marker_repr": "'local-marker-beta-v1'",
+        "authorized": true,
+        "purpose": "authorized_enablement",
+        "loaded_object": "demoplugins.beta.activate",
+        "in_sys_modules": true
+      },
+      "diagnostic_probe": null,
+      "verdict_zh": "旧计划证明与实际登记一致，原签收仍可继续授权"
+    }
+  ]
+}

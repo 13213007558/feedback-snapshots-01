@@ -1,0 +1,18 @@
+{
+  "schema": "plugin-gate/manifest/v1",
+  "manifest_id": "manifest-57241-v1",
+  "title": "Python 插件清单（首次管理员签收）",
+  "group": "demo.plugins",
+  "entries": [
+    {
+      "name": "alpha",
+      "distribution": "demo-plugins",
+      "target": "demoplugins.alpha:activate"
+    },
+    {
+      "name": "beta",
+      "distribution": "demo-plugins",
+      "target": "demoplugins.beta:activate"
+    }
+  ]
+}

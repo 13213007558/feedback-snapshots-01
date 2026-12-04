@@ -1,0 +1,137 @@
+{
+  "schema": "plugin-gate/comparison-v1",
+  "question_uid": "57241",
+  "group": "demo.plugins",
+  "distribution": {
+    "name": "demo-plugins",
+    "version": "1.0.0",
+    "display_name_kept": true
+  },
+  "initial_entries": [
+    "alpha",
+    "beta"
+  ],
+  "updated_only": {
+    "entry": "alpha",
+    "display_name_kept": true,
+    "distribution_kept": "demo-plugins",
+    "old_target": "demoplugins.alpha:activate",
+    "new_target": "demoplugins.alpha_v2:activate"
+  },
+  "traceable_verdicts": {
+    "OLD_PLAN_STILL_VALID": "旧签收的逐项指纹与当前实登记一致，旧计划证明继续有效",
+    "NEEDS_RE_REVIEW": "稳定显示坐标未变但指纹不一致，旧计划对该项失效，需重新审阅签收"
+  },
+  "entries": [
+    {
+      "name": "alpha",
+      "distribution": "demo-plugins",
+      "plan_v1": {
+        "plan_id": "plan-57241-v1",
+        "target": "demoplugins.alpha:activate",
+        "fingerprint": "sha256:2bd92bdf0befc750f4003153ad6837e1826eb670b2bf9d4047b6c62d9fc2a67a"
+      },
+      "live_after_update": {
+        "target": "demoplugins.alpha_v2:activate",
+        "version": "1.0.0",
+        "fingerprint": "sha256:d6f537ab0efa8b9521469be916f851f310ad2a379d2ede59d61773426c2b7597",
+        "metadata_path": "/tmp/claude-501/plugin-gate-temp-dist-5i7xo_3w/site/demo_plugins-1.0.0.dist-info",
+        "module": "demoplugins.alpha_v2"
+      },
+      "old_plan_review": {
+        "verdict": "NEEDS_RE_REVIEW",
+        "reason": "显示名与分发包名保持不变，但实际登记的绑定信息与旧签收证明不一致：入口指向文本 'demoplugins.alpha:activate' -> 'demoplugins.alpha_v2:activate'；解析模块 'demoplugins.alpha' -> 'demoplugins.alpha_v2'。旧计划对该条目不再覆盖，必须重新审阅并重新签收后才能启用。",
+        "authorized_load": null,
+        "diagnostic_probe": {
+          "target_value": "demoplugins.alpha_v2:activate",
+          "module_name": "demoplugins.alpha_v2",
+          "module_file": "/tmp/claude-501/plugin-gate-temp-dist-5i7xo_3w/site/demoplugins/alpha_v2.py",
+          "marker": "local-marker-alpha-v2",
+          "marker_repr": "'local-marker-alpha-v2'",
+          "authorized": false,
+          "purpose": "post-change_diagnostic_probe_unauthorized",
+          "loaded_object": "demoplugins.alpha_v2.activate",
+          "in_sys_modules": true
+        }
+      },
+      "plan_v2": {
+        "plan_id": "plan-57241-v2",
+        "target": "demoplugins.alpha_v2:activate",
+        "fingerprint": "sha256:d6f537ab0efa8b9521469be916f851f310ad2a379d2ede59d61773426c2b7597"
+      },
+      "new_plan_review": {
+        "verdict": "OLD_PLAN_STILL_VALID",
+        "authorized_load": {
+          "target_value": "demoplugins.alpha_v2:activate",
+          "module_name": "demoplugins.alpha_v2",
+          "module_file": "/tmp/claude-501/plugin-gate-temp-dist-5i7xo_3w/site/demoplugins/alpha_v2.py",
+          "marker": "local-marker-alpha-v2",
+          "marker_repr": "'local-marker-alpha-v2'",
+          "authorized": true,
+          "purpose": "authorized_enablement",
+          "loaded_object": "demoplugins.alpha_v2.activate",
+          "in_sys_modules": true
+        }
+      },
+      "proof_continuity": {
+        "unchanged_entry_can_rely_on": null,
+        "fingerprint_unchanged_across_update": false
+      }
+    },
+    {
+      "name": "beta",
+      "distribution": "demo-plugins",
+      "plan_v1": {
+        "plan_id": "plan-57241-v1",
+        "target": "demoplugins.beta:activate",
+        "fingerprint": "sha256:1720d437dc21634f47bfa3164934bc3e6df8bfae43d5c864d17853c871b7feb6"
+      },
+      "live_after_update": {
+        "target": "demoplugins.beta:activate",
+        "version": "1.0.0",
+        "fingerprint": "sha256:1720d437dc21634f47bfa3164934bc3e6df8bfae43d5c864d17853c871b7feb6",
+        "metadata_path": "/tmp/claude-501/plugin-gate-temp-dist-5i7xo_3w/site/demo_plugins-1.0.0.dist-info",
+        "module": "demoplugins.beta"
+      },
+      "old_plan_review": {
+        "verdict": "OLD_PLAN_STILL_VALID",
+        "reason": "重新发现的实际登记指纹与管理员签收回执中绑定的逐项证明完全一致（sha256:1720d437dc21634f）：分发包、声明版本、组、显示名与入口文本均未变；旧计划的该项证明继续有效，可按原签收授权启用。",
+        "authorized_load": {
+          "target_value": "demoplugins.beta:activate",
+          "module_name": "demoplugins.beta",
+          "module_file": "/tmp/claude-501/plugin-gate-temp-dist-5i7xo_3w/site/demoplugins/beta.py",
+          "marker": "local-marker-beta-v1",
+          "marker_repr": "'local-marker-beta-v1'",
+          "authorized": true,
+          "purpose": "authorized_enablement",
+          "loaded_object": "demoplugins.beta.activate",
+          "in_sys_modules": true
+        },
+        "diagnostic_probe": null
+      },
+      "plan_v2": {
+        "plan_id": "plan-57241-v2",
+        "target": "demoplugins.beta:activate",
+        "fingerprint": "sha256:1720d437dc21634f47bfa3164934bc3e6df8bfae43d5c864d17853c871b7feb6"
+      },
+      "new_plan_review": {
+        "verdict": "OLD_PLAN_STILL_VALID",
+        "authorized_load": {
+          "target_value": "demoplugins.beta:activate",
+          "module_name": "demoplugins.beta",
+          "module_file": "/tmp/claude-501/plugin-gate-temp-dist-5i7xo_3w/site/demoplugins/beta.py",
+          "marker": "local-marker-beta-v1",
+          "marker_repr": "'local-marker-beta-v1'",
+          "authorized": true,
+          "purpose": "authorized_enablement",
+          "loaded_object": "demoplugins.beta.activate",
+          "in_sys_modules": true
+        }
+      },
+      "proof_continuity": {
+        "unchanged_entry_can_rely_on": "plan-v1 receipt entry fingerprint (HMAC-signed by admin) == recomputed live registration fingerprint == plan-v2 fingerprint",
+        "fingerprint_unchanged_across_update": true
+      }
+    }
+  ]
+}

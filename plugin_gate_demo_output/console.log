@@ -1,0 +1,151 @@
+
+######################################################################################
+# 阶段 1/6  构造临时分发：两条初始入口（alpha、beta）
+######################################################################################
+临时工作目录 / temp workdir : /tmp/claude-501/plugin-gate-temp-dist-5i7xo_3w
+临时分发 site-packages       : /tmp/claude-501/plugin-gate-temp-dist-5i7xo_3w/site
+dist-info                    : /tmp/claude-501/plugin-gate-temp-dist-5i7xo_3w/site/demo_plugins-1.0.0.dist-info
+初始 entry_points.txt:
+[demo.plugins]
+alpha = demoplugins.alpha:activate
+beta = demoplugins.beta:activate
+
+######################################################################################
+# 阶段 2/6  管理员先签收插件清单 -> 带逐项登记证明的计划 plan-v1
+######################################################################################
+签收时实际登记的条目（重新发现，而非照抄清单）:
+  - alpha: 'demoplugins.alpha:activate'  fp=sha256:2bd92bdf0befc750f4003153
+  - beta: 'demoplugins.beta:activate'  fp=sha256:1720d437dc21634f47bfa316
+  [PASS] 初始分发恰好登记 alpha、beta 两条入口
+  [PASS] plan-v1 回执 HMAC 签名可验证
+已写入签收回执: /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57241/workspace/plugin_gate_demo_output/plan-v1.json
+plan_id=plan-57241-v1 approver=admin@plugin-gate.local
+
+######################################################################################
+# 阶段 3/6  发布更新：只改 alpha 一项指向（分发包名与两个显示名均保留）
+######################################################################################
+--- entry_points.txt (plan v1 release)
++++ entry_points.txt (updated release)
+@@ -1,3 +1,3 @@
+ [demo.plugins]
+-alpha = demoplugins.alpha:activate
++alpha = demoplugins.alpha_v2:activate
+ beta = demoplugins.beta:activate
+  [PASS] alpha 指向确实发生变化
+  [PASS] beta 行文本保持不变
+  [PASS] 新指向模块 alpha_v2.py 已就位
+
+######################################################################################
+# 阶段 4/6  进程晚些启用：用旧计划复核“当前实际登记”（独立子进程，绕过发现缓存）
+######################################################################################
+
+$ /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57241/workspace/.venv/bin/python /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57241/workspace/demo_plugin_gate.py worker --plan /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57241/workspace/plugin_gate_demo_output/plan-v1.json --key /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57241/workspace/plugin_gate_demo_output/admin-key.json --site /tmp/claude-501/plugin-gate-temp-dist-5i7xo_3w/site --group demo.plugins --audit /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57241/workspace/plugin_gate_demo_output/audit.jsonl --report /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57241/workspace/plugin_gate_demo_output/review-old-plan.json --label old-plan-vs-updated-registry --probe-drift
+==============================================================================
+复核阶段 / review: old-plan-vs-updated-registry  plan=plan-57241-v1  receipt_valid=True  backend=importlib_metadata
+组 / group: demo.plugins  搜索路径 / paths: ['/tmp/claude-501/plugin-gate-temp-dist-5i7xo_3w/site']
+------------------------------------------------------------------------------
+[NEEDS_RE_REVIEW] alpha  dist=demo-plugins group=demo.plugins
+    判定 / verdict_zh: 显示名未变但登记指向已变更，旧计划对该项失效，需重新审阅签收
+    旧计划指向 / plan target : demoplugins.alpha:activate
+    新发现指向 / live target: demoplugins.alpha_v2:activate
+    旧证明指纹 / plan fp : sha256:2bd92bdf0befc750f4003153
+    实登记指纹 / live fp: sha256:d6f537ab0efa8b9521469be9
+    追查说明 / reason: 显示名与分发包名保持不变，但实际登记的绑定信息与旧签收证明不一致：入口指向文本 'demoplugins.alpha:activate' -> 'demoplugins.alpha_v2:activate'；解析模块 'demoplugins.alpha' -> 'demoplugins.alpha_v2'。旧计划对该条目不再覆盖，必须重新审阅并重新签收后才能启用。
+    - 变更诊断探针 / diagnostic probe: marker='local-marker-alpha-v2' module=demoplugins.alpha_v2 file=/tmp/claude-501/plugin-gate-temp-dist-5i7xo_3w/site/demoplugins/alpha_v2.py
+      authorized=False purpose=post-change_diagnostic_probe_unauthorized in_sys.modules=True
+
+[OLD_PLAN_STILL_VALID] beta  dist=demo-plugins group=demo.plugins
+    判定 / verdict_zh: 旧计划证明与实际登记一致，原签收仍可继续授权
+    旧计划指向 / plan target : demoplugins.beta:activate
+    新发现指向 / live target: demoplugins.beta:activate
+    旧证明指纹 / plan fp : sha256:1720d437dc21634f47bfa316
+    实登记指纹 / live fp: sha256:1720d437dc21634f47bfa316
+    追查说明 / reason: 重新发现的实际登记指纹与管理员签收回执中绑定的逐项证明完全一致（sha256:1720d437dc21634f）：分发包、声明版本、组、显示名与入口文本均未变；旧计划的该项证明继续有效，可按原签收授权启用。
+    - 授权实际加载 / authorized load: marker='local-marker-beta-v1' module=demoplugins.beta file=/tmp/claude-501/plugin-gate-temp-dist-5i7xo_3w/site/demoplugins/beta.py
+      authorized=True purpose=authorized_enablement in_sys.modules=True
+
+------------------------------------------------------------------------------
+汇总 / summary: {'NEEDS_RE_REVIEW': 1, 'OLD_PLAN_STILL_VALID': 1, 'authorized_loaded': 1, 'diagnostic_probes': 1}
+==============================================================================
+
+[worker] structured report written to /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57241/workspace/plugin_gate_demo_output/review-old-plan.json
+  [PASS] 旧计划回执签名仍有效（计划本身未被篡改）
+  [PASS] 未改条目 beta 判定为旧计划仍可用
+  [PASS] 被改指向的 alpha 判定为需要重新审阅
+  [PASS] beta 的逐项指纹证明延续匹配
+  [PASS] alpha 在旧计划下不被授权加载
+  [PASS] beta 经 EntryPoint.load 真正加载并返回本地标记 beta-v1
+  [PASS] beta 实际加载模块文件可查: /tmp/claude-501/plugin-gate-temp-dist-5i7xo_3w/site/demoplugins/beta.py
+  [PASS] beta 模块确实进入 sys.modules（真实导入而非名称匹配）
+  [PASS] alpha 新指向以“未授权诊断探针”真实加载 alpha_v2 并返回 alpha-v2 标记
+  [PASS] alpha 新指向解析到新模块文件: /tmp/claude-501/plugin-gate-temp-dist-5i7xo_3w/site/demoplugins/alpha_v2.py
+
+######################################################################################
+# 阶段 5/6  管理员按新发现重新审阅并签收 plan-v2（beta 的证明指纹不变）
+######################################################################################
+  [PASS] plan-v2 回执 HMAC 签名可验证
+  [PASS] 未改条目 beta 的证明指纹在 plan-v1、更新后实登记、plan-v2 三处完全相同
+  [PASS] alpha 重新签收绑定了新的登记指纹
+  beta 证明指纹（三项一致）: sha256:1720d437dc21634f47bfa3164934bc3e
+  alpha 指纹 sha256:2bd92bdf0befc750 -> sha256:d6f537ab0efa8b95
+
+######################################################################################
+# 阶段 6/6  新计划下启用入口：逐项复核并真实加载对应模块
+######################################################################################
+
+$ /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57241/workspace/.venv/bin/python /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57241/workspace/demo_plugin_gate.py worker --plan /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57241/workspace/plugin_gate_demo_output/plan-v2.json --key /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57241/workspace/plugin_gate_demo_output/admin-key.json --site /tmp/claude-501/plugin-gate-temp-dist-5i7xo_3w/site --group demo.plugins --audit /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57241/workspace/plugin_gate_demo_output/audit.jsonl --report /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57241/workspace/plugin_gate_demo_output/review-new-plan.json --label re-signed-plan-v2-enablement
+==============================================================================
+复核阶段 / review: re-signed-plan-v2-enablement  plan=plan-57241-v2  receipt_valid=True  backend=importlib_metadata
+组 / group: demo.plugins  搜索路径 / paths: ['/tmp/claude-501/plugin-gate-temp-dist-5i7xo_3w/site']
+------------------------------------------------------------------------------
+[OLD_PLAN_STILL_VALID] alpha  dist=demo-plugins group=demo.plugins
+    判定 / verdict_zh: 旧计划证明与实际登记一致，原签收仍可继续授权
+    旧计划指向 / plan target : demoplugins.alpha_v2:activate
+    新发现指向 / live target: demoplugins.alpha_v2:activate
+    旧证明指纹 / plan fp : sha256:d6f537ab0efa8b9521469be9
+    实登记指纹 / live fp: sha256:d6f537ab0efa8b9521469be9
+    追查说明 / reason: 重新发现的实际登记指纹与管理员签收回执中绑定的逐项证明完全一致（sha256:d6f537ab0efa8b95）：分发包、声明版本、组、显示名与入口文本均未变；旧计划的该项证明继续有效，可按原签收授权启用。
+    - 授权实际加载 / authorized load: marker='local-marker-alpha-v2' module=demoplugins.alpha_v2 file=/tmp/claude-501/plugin-gate-temp-dist-5i7xo_3w/site/demoplugins/alpha_v2.py
+      authorized=True purpose=authorized_enablement in_sys.modules=True
+
+[OLD_PLAN_STILL_VALID] beta  dist=demo-plugins group=demo.plugins
+    判定 / verdict_zh: 旧计划证明与实际登记一致，原签收仍可继续授权
+    旧计划指向 / plan target : demoplugins.beta:activate
+    新发现指向 / live target: demoplugins.beta:activate
+    旧证明指纹 / plan fp : sha256:1720d437dc21634f47bfa316
+    实登记指纹 / live fp: sha256:1720d437dc21634f47bfa316
+    追查说明 / reason: 重新发现的实际登记指纹与管理员签收回执中绑定的逐项证明完全一致（sha256:1720d437dc21634f）：分发包、声明版本、组、显示名与入口文本均未变；旧计划的该项证明继续有效，可按原签收授权启用。
+    - 授权实际加载 / authorized load: marker='local-marker-beta-v1' module=demoplugins.beta file=/tmp/claude-501/plugin-gate-temp-dist-5i7xo_3w/site/demoplugins/beta.py
+      authorized=True purpose=authorized_enablement in_sys.modules=True
+
+------------------------------------------------------------------------------
+汇总 / summary: {'OLD_PLAN_STILL_VALID': 2, 'authorized_loaded': 2, 'diagnostic_probes': 0}
+==============================================================================
+
+[worker] structured report written to /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57241/workspace/plugin_gate_demo_output/review-new-plan.json
+  [PASS] plan-v2 下 alpha 新指向复核匹配
+  [PASS] plan-v2 下 beta 仍复核匹配
+  [PASS] alpha 按新签收真正加载 alpha_v2 模块并返回 local-marker-alpha-v2
+  [PASS] beta 继续从原 beta.py 加载并返回 local-marker-beta-v1
+  [PASS] 审计 JSONL 包含完整追查事件链（21 条事件）
+
+######################################################################################
+# 交付结论 / Conclusion
+######################################################################################
+产物目录 / artifacts: /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57241/workspace/plugin_gate_demo_output
+  - report.md              完整中文证据报告
+  - comparison.json        旧计划 vs 新发现逐项对账
+  - plan-v1.json / plan-v2.json  管理员两次签收的带证明回执
+  - review-old-plan.json / review-new-plan.json  两次复核结构化结果
+  - audit.jsonl            追加式追查事件链（21 条）
+  - update-alpha-pointer.json  alpha 单项指向更新与 diff
+  - fixture-site/          最终临时分发的可检查副本
+
+关键区别:
+  beta  -> OLD_PLAN_STILL_VALID：依据 plan-v1 中管理员 HMAC 签收的逐项登记指纹，
+          该指纹与更新后的实际登记、plan-v2 记录三处一致，故旧证明可继续支撑启用。
+  alpha -> NEEDS_RE_REVIEW：名称保留但入口文本指向由 alpha:activate 改为
+          alpha_v2:activate，指纹变化；旧计划拒绝授权，重新签收 plan-v2 后才真正
+          加载 local-marker-alpha-v2（demoplugins/alpha_v2.py）。
+
+DEMO_OK: 全部场景自检通过；未改条目凭指纹证明延续，改项经重新审阅后真实加载。

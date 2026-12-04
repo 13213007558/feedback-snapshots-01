@@ -1,0 +1,102 @@
+{
+  "schema": "plugin-gate/review-report/v1",
+  "label": "old-plan-vs-updated-registry",
+  "group": "demo.plugins",
+  "generated_at": "2026-12-04T17:16:03Z",
+  "backend": "importlib_metadata",
+  "search_paths": [
+    "/tmp/claude-501/plugin-gate-temp-dist-5i7xo_3w/site"
+  ],
+  "receipt_valid": true,
+  "plan_id": "plan-57241-v1",
+  "manifest_id": "manifest-57241-v1",
+  "approver": "admin@plugin-gate.local",
+  "summary": {
+    "NEEDS_RE_REVIEW": 1,
+    "OLD_PLAN_STILL_VALID": 1,
+    "authorized_loaded": 1,
+    "diagnostic_probes": 1
+  },
+  "live_entries": [
+    {
+      "distribution": "demo-plugins",
+      "distribution_version": "1.0.0",
+      "group": "demo.plugins",
+      "name": "alpha",
+      "value": "demoplugins.alpha_v2:activate",
+      "module": "demoplugins.alpha_v2",
+      "attr": "activate",
+      "metadata_path": "/tmp/claude-501/plugin-gate-temp-dist-5i7xo_3w/site/demo_plugins-1.0.0.dist-info",
+      "backend": "importlib_metadata",
+      "fingerprint": "sha256:d6f537ab0efa8b9521469be916f851f310ad2a379d2ede59d61773426c2b7597"
+    },
+    {
+      "distribution": "demo-plugins",
+      "distribution_version": "1.0.0",
+      "group": "demo.plugins",
+      "name": "beta",
+      "value": "demoplugins.beta:activate",
+      "module": "demoplugins.beta",
+      "attr": "activate",
+      "metadata_path": "/tmp/claude-501/plugin-gate-temp-dist-5i7xo_3w/site/demo_plugins-1.0.0.dist-info",
+      "backend": "importlib_metadata",
+      "fingerprint": "sha256:1720d437dc21634f47bfa3164934bc3e6df8bfae43d5c864d17853c871b7feb6"
+    }
+  ],
+  "reviews": [
+    {
+      "key": "demo.plugins:demo-plugins:alpha",
+      "name": "alpha",
+      "distribution": "demo-plugins",
+      "group": "demo.plugins",
+      "verdict": "NEEDS_RE_REVIEW",
+      "reason": "显示名与分发包名保持不变，但实际登记的绑定信息与旧签收证明不一致：入口指向文本 'demoplugins.alpha:activate' -> 'demoplugins.alpha_v2:activate'；解析模块 'demoplugins.alpha' -> 'demoplugins.alpha_v2'。旧计划对该条目不再覆盖，必须重新审阅并重新签收后才能启用。",
+      "plan_target": "demoplugins.alpha:activate",
+      "live_target": "demoplugins.alpha_v2:activate",
+      "plan_fingerprint": "sha256:2bd92bdf0befc750f4003153ad6837e1826eb670b2bf9d4047b6c62d9fc2a67a",
+      "live_fingerprint": "sha256:d6f537ab0efa8b9521469be916f851f310ad2a379d2ede59d61773426c2b7597",
+      "proof_continues": false,
+      "receipt_signature_valid": true,
+      "authorized_load": null,
+      "diagnostic_probe": {
+        "target_value": "demoplugins.alpha_v2:activate",
+        "module_name": "demoplugins.alpha_v2",
+        "module_file": "/tmp/claude-501/plugin-gate-temp-dist-5i7xo_3w/site/demoplugins/alpha_v2.py",
+        "marker": "local-marker-alpha-v2",
+        "marker_repr": "'local-marker-alpha-v2'",
+        "authorized": false,
+        "purpose": "post-change_diagnostic_probe_unauthorized",
+        "loaded_object": "demoplugins.alpha_v2.activate",
+        "in_sys_modules": true
+      },
+      "verdict_zh": "显示名未变但登记指向已变更，旧计划对该项失效，需重新审阅签收"
+    },
+    {
+      "key": "demo.plugins:demo-plugins:beta",
+      "name": "beta",
+      "distribution": "demo-plugins",
+      "group": "demo.plugins",
+      "verdict": "OLD_PLAN_STILL_VALID",
+      "reason": "重新发现的实际登记指纹与管理员签收回执中绑定的逐项证明完全一致（sha256:1720d437dc21634f）：分发包、声明版本、组、显示名与入口文本均未变；旧计划的该项证明继续有效，可按原签收授权启用。",
+      "plan_target": "demoplugins.beta:activate",
+      "live_target": "demoplugins.beta:activate",
+      "plan_fingerprint": "sha256:1720d437dc21634f47bfa3164934bc3e6df8bfae43d5c864d17853c871b7feb6",
+      "live_fingerprint": "sha256:1720d437dc21634f47bfa3164934bc3e6df8bfae43d5c864d17853c871b7feb6",
+      "proof_continues": true,
+      "receipt_signature_valid": true,
+      "authorized_load": {
+        "target_value": "demoplugins.beta:activate",
+        "module_name": "demoplugins.beta",
+        "module_file": "/tmp/claude-501/plugin-gate-temp-dist-5i7xo_3w/site/demoplugins/beta.py",
+        "marker": "local-marker-beta-v1",
+        "marker_repr": "'local-marker-beta-v1'",
+        "authorized": true,
+        "purpose": "authorized_enablement",
+        "loaded_object": "demoplugins.beta.activate",
+        "in_sys_modules": true
+      },
+      "diagnostic_probe": null,
+      "verdict_zh": "旧计划证明与实际登记一致，原签收仍可继续授权"
+    }
+  ]
+}
