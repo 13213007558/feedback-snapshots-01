@@ -17,11 +17,14 @@ module Async
 			# Implements a general shared cache according to https://www.rfc-editor.org/rfc/rfc9111
 			class General < ::Protocol::HTTP::Middleware
 				CACHE_CONTROL  = "cache-control"
-				
+
 				CONTENT_TYPE = "content-type"
 				AUTHORIZATION = "authorization"
 				COOKIE = "cookie"
 				SET_COOKIE = "set-cookie"
+
+				IF_NONE_MATCH = "if-none-match"
+				NOT_MODIFIED = 304
 				
 				# Status codes of responses that MAY be stored by a cache or used in reply
 				# to a subsequent request.
@@ -183,24 +186,102 @@ module Async
 				# @returns [Protocol::HTTP::Response] Either a cached response or a fresh response from upstream.
 				def call(request)
 					cache_control = request.headers[CACHE_CONTROL]
-					
-					unless cache_control&.no_cache?
-						key = self.key(request)
-						
+					key = self.key(request)
+
+					# Only cacheable requests may consult the cache. Requests carrying credentials
+					# (e.g. authorization or cookie), non-GET/HEAD methods, or requests with a body
+					# always pass through to the upstream without a cache hit or revalidation.
+					if cacheable_request?(request) && !cache_control&.no_cache?
 						if response = @store.lookup(key, request)
 							Console.logger.debug(self, key: key) {"Cache hit!"}
 							@count += 1
-							
+
 							# Return the cached response:
 							return response
 						end
+
+						# The stored representation may have expired. Revalidate it conditionally so
+						# that, on a 304, the representation originally authorized for this request's
+						# vary partition is preserved:
+						if response = revalidate(key, request)
+							@count += 1
+
+							return response
+						end
 					end
-					
+
 					unless cache_control&.no_store?
 						return wrap(key, request, super)
 					end
-					
+
 					return super
+				end
+
+				# Forward the request to the downstream application.
+				#
+				# Used from helper methods where `super` would resolve against the helper's
+				# name rather than the middleware entry point.
+				#
+				# @parameter request [Protocol::HTTP::Request] The incoming HTTP request.
+				# @returns [Protocol::HTTP::Response] The upstream response.
+				private def forward(request)
+					@delegate.call(request)
+				end
+
+				# Revalidate a stale cached response, if one exists and has a validator.
+				#
+				# A conditional request is forwarded upstream carrying the stale representation's
+				# validator. On `304 Not Modified` the cached body and headers are refreshed and
+				# reused; any other response is treated as a fresh replacement and cached normally.
+				#
+				# @parameter key [Array, nil] The base cache key, or nil when revalidation was bypassed.
+				# @parameter request [Protocol::HTTP::Request] The incoming HTTP request.
+				# @returns [Protocol::HTTP::Response, nil] The refreshed response or nil if there is nothing to revalidate.
+				private def revalidate(key, request)
+					return unless key
+
+					stored = @store.stale(key, request)
+					return unless stored
+
+					validator = stored.etag
+					return unless validator
+
+					# Forward the validator of the representation authorized for this partition:
+					request.headers.add(IF_NONE_MATCH, validator)
+
+					response = forward(request)
+
+					if response.status == NOT_MODIFIED
+						Console.logger.debug(self, key: key) {"Revalidated stale response!"}
+
+						return refresh(key, request, stored, response)
+					end
+
+					# The upstream returned a new representation (or an error): cache it normally.
+					return wrap(key, request, response)
+				end
+
+				# Reuse a stale representation after a successful revalidation.
+				#
+				# The stored headers and body are retained, their freshness window is reset, and any
+				# updated validators supplied by the 304 response take precedence.
+				#
+				# @parameter key [Array] The cache key.
+				# @parameter request [Protocol::HTTP::Request] The incoming HTTP request.
+				# @parameter stored [Response] The stale cached response.
+				# @parameter validation [Protocol::HTTP::Response] The upstream 304 response.
+				# @returns [Response] The refreshed cached response.
+				private def refresh(key, request, stored, validation)
+					refreshed = Response.new(stored, stored.body)
+
+					# Merge validation headers (e.g. an updated etag or cache-control):
+					validation.headers.each do |name, value|
+						refreshed.headers.set(name, value)
+					end
+
+					@store.insert(key, request, refreshed)
+
+					return refreshed.dup
 				end
 			end
 		end

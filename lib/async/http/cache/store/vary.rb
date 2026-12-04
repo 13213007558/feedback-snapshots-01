@@ -56,8 +56,25 @@ module Async
 							# We should provide user-supported normalization here:
 							key = key + key_for(request.headers, vary)
 						end
-						
+
 						return @delegate.lookup(key, request)
+					end
+
+					# Look up a stale (expired) cached response, accounting for vary headers.
+					#
+					# Because the vary-derived request header values are appended to the key, each
+					# partition's stale representation is revalidated independently using the
+					# validator that was originally authorized for that partition.
+					#
+					# @parameter key [Array] The base cache key.
+					# @parameter request [Protocol::HTTP::Request] The HTTP request.
+					# @returns [Protocol::HTTP::Response, nil] The stale cached response or nil if not found.
+					def stale(key, request)
+						if vary = @vary[key]
+							key = key + key_for(request.headers, vary)
+						end
+
+						return @delegate.stale(key, request)
 					end
 					
 					# Insert a response into the cache, handling vary headers appropriately.

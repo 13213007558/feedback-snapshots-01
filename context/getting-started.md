@@ -64,6 +64,15 @@ The cache middleware automatically handles:
 - **Response Codes**: Only certain response codes (200, 203, 300, 301, 302, 404, 410) are cached
 - **Request Validation**: Requests with authorization headers, cookies, or request bodies are not cached
 
+### Conditional Revalidation
+
+When a cached response becomes stale (for example once its `max-age` elapses) and it carries a validator such as an `ETag`, the cache revalidates it instead of discarding it. It forwards a conditional request with `If-None-Match` set to the stored validator:
+
+- A `304 Not Modified` response reuses the originally stored body and headers with a refreshed freshness window, so no representation is downloaded again.
+- Any other response (such as a fresh `200`) replaces the stored representation.
+
+Because `Vary` values are part of the cache key, each partition is revalidated independently using the validator that was originally authorized for it. A request whose `Vary` header values differ opens a new partition, and credentialed requests always bypass the shared cache.
+
 ### Important Notes on Vary Header
 
 The `vary` header creates a headache for proxy implementations, because it creates a combinatorial explosion of cache keys, even if the content is the same. Try to avoid it unless absolutely necessary.
