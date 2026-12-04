@@ -1,0 +1,5 @@
+# Additional runtime dependency for the Flask test-client verification.
+# The openapi-core stack (openapi-core, jsonschema, jsonschema-path,
+# openapi-spec-validator, PyYAML, werkzeug, pytest) is provided by the
+# repository environment / .feedback/requirements.txt.
+flask>=3.0,<4

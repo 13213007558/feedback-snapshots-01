@@ -109,3 +109,5 @@ ENV/
 .idea/
 
 /reports/
+# Local redaction verification evidence (tickets/diagnostics/report)
+/support_desk_evidence/

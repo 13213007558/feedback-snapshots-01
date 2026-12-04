@@ -1,0 +1,225 @@
+openapi: 3.0.3
+info:
+  title: Support Ticket Intake - Redaction Contract
+  version: 1.0.0
+  description: >-
+    Demonstration contract for outsourcing-support tickets. The error envelope
+    (PublicErrorEnvelope) is the only shape allowed on the wire and in the
+    shared ticket store: public schema field paths, validation stages and error
+    types only. Raw request values, internal response data and exception
+    text never appear in it.
+servers:
+  - url: http://localhost
+paths:
+  /v1/support-tickets:
+    post:
+      operationId: createSupportTicket
+      summary: Create a support ticket from JSON or form intake
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsonTicketInput'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/FormTicketInput'
+      responses:
+        '201':
+          description: Ticket accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TicketReceipt'
+        '400':
+          description: >-
+            Request could not be deserialized or failed schema validation.
+            Body is the whitelisted public error envelope.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicErrorEnvelope'
+  /v1/internal/response-preview:
+    get:
+      operationId: previewInternalResponse
+      summary: Internal preview endpoint whose success response violates the contract
+      responses:
+        '200':
+          description: Internal preview payload (intentionally contract-invalid in the demo)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InternalPreview'
+        '500':
+          description: Response validation failure surfaced as the public error envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicErrorEnvelope'
+components:
+  schemas:
+    JsonTicketInput:
+      type: object
+      additionalProperties: false
+      required:
+        - ticket_ref
+        - severity
+      properties:
+        ticket_ref:
+          type: string
+          minLength: 4
+          description: Public ticket reference supplied by the reporter.
+        severity:
+          type: string
+          enum: [low, normal, high]
+        customer_note:
+          type: string
+          description: Free-text note; may contain fictional marker values in the demo.
+    FormTicketInput:
+      type: object
+      additionalProperties: false
+      required:
+        - channel
+        - subject
+      properties:
+        channel:
+          type: string
+          enum: [email, phone]
+        subject:
+          type: string
+          minLength: 3
+        contact_email:
+          type: string
+          description: Shared root property so branch-local values reach validation.
+        contact_phone:
+          type: string
+        ticket_ref:
+          type: string
+        severity:
+          type: string
+          enum: [low, normal, high]
+      oneOf:
+        - title: EmailIntake
+          type: object
+          properties:
+            channel:
+              type: string
+              enum: [email]
+            contact_email:
+              type: string
+              pattern: '^[^@\s]+@[^@\s]+\.[^@\s]+$'
+            subject:
+              type: string
+              minLength: 3
+          required:
+            - contact_email
+        - title: PhoneIntake
+          type: object
+          properties:
+            channel:
+              type: string
+              enum: [phone]
+            contact_phone:
+              type: string
+              pattern: '^\+?[0-9][0-9\- ]{6,14}$'
+            subject:
+              type: string
+              minLength: 3
+          required:
+            - contact_phone
+    TicketReceipt:
+      type: object
+      additionalProperties: false
+      required:
+        - ticket_id
+        - status
+        - media_type
+      properties:
+        ticket_id:
+          type: string
+        status:
+          type: string
+          enum: [accepted]
+        media_type:
+          type: string
+        received_ref:
+          type: string
+    InternalPreview:
+      type: object
+      additionalProperties: false
+      required:
+        - ticket_id
+        - headline
+      properties:
+        ticket_id:
+          type: string
+        headline:
+          type: string
+        risk_score:
+          type: integer
+          minimum: 0
+          maximum: 100
+        backend_note:
+          type: string
+    PublicFinding:
+      type: object
+      additionalProperties: false
+      required:
+        - path
+        - schema_path
+        - branch
+        - branch_title
+        - error_type
+      properties:
+        path:
+          type: string
+          description: Public schema field path as a JSON Pointer (empty string = root).
+        schema_path:
+          type: string
+          description: Reviewable JSON Pointer into the OpenAPI contract, including the failing keyword.
+        branch:
+          type: string
+          description: Selected composition branch locator, e.g. oneOf/0; empty when not branch-scoped.
+        branch_title:
+          type: string
+          description: Title of the matched composition branch when the contract declares one.
+        error_type:
+          type: string
+          description: Stable error type - exception class name or JSON Schema keyword.
+    PublicError:
+      type: object
+      additionalProperties: false
+      required:
+        - stage
+        - media_type
+        - error_type
+        - findings
+      properties:
+        stage:
+          type: string
+          enum:
+            - request_deserialization
+            - request_schema_validation
+            - request_parameter_validation
+            - response_validation
+            - request_routing
+            - validation_error
+        media_type:
+          type: string
+          description: The media type actually selected for the request or response.
+        error_type:
+          type: string
+          description: Primary error type (openapi-core exception class name).
+        findings:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/PublicFinding'
+    PublicErrorEnvelope:
+      type: object
+      additionalProperties: false
+      required:
+        - error
+      properties:
+        error:
+          $ref: '#/components/schemas/PublicError'
