@@ -1,0 +1,44 @@
+environment: /tmp/claude-501/approval-two-jobs/pre-commit-home/repon2oui9lw/py_env-python3.12
+exists: True
+pyvenv.cfg:
+home = /Users/apple/.local/share/uv/python/cpython-3.12.11-macos-aarch64-none/bin
+implementation = CPython
+python-version = 3.12
+version_info = 3.12.11.final.0
+version = 3.12.11
+executable = /Users/apple/.local/share/uv/python/cpython-3.12.11-macos-aarch64-none/bin/python3.12
+command = /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57249/workspace/.venv/bin/python -m virtualenv /private/tmp/claude-501/approval-two-jobs/pre-commit-home/repon2oui9lw/py_env-python3.12
+virtualenv = 21.15.14
+include-system-site-packages = false
+base-prefix = /Users/apple/.local/share/uv/python/cpython-3.12.11-macos-aarch64-none
+base-exec-prefix = /Users/apple/.local/share/uv/python/cpython-3.12.11-macos-aarch64-none
+base-executable = /Users/apple/.local/share/uv/python/cpython-3.12.11-macos-aarch64-none/bin/python3.12
+
+.install_state_v2 exists: True
+python: Python 3.12.11
+--- find maxdepth 2 ---
+/tmp/claude-501/approval-two-jobs/pre-commit-home/repon2oui9lw/py_env-python3.12
+/tmp/claude-501/approval-two-jobs/pre-commit-home/repon2oui9lw/py_env-python3.12/bin
+/tmp/claude-501/approval-two-jobs/pre-commit-home/repon2oui9lw/py_env-python3.12/bin/activate.ps1
+/tmp/claude-501/approval-two-jobs/pre-commit-home/repon2oui9lw/py_env-python3.12/bin/deactivate.csh
+/tmp/claude-501/approval-two-jobs/pre-commit-home/repon2oui9lw/py_env-python3.12/bin/python3
+/tmp/claude-501/approval-two-jobs/pre-commit-home/repon2oui9lw/py_env-python3.12/bin/pip3.12
+/tmp/claude-501/approval-two-jobs/pre-commit-home/repon2oui9lw/py_env-python3.12/bin/python
+/tmp/claude-501/approval-two-jobs/pre-commit-home/repon2oui9lw/py_env-python3.12/bin/pip3
+/tmp/claude-501/approval-two-jobs/pre-commit-home/repon2oui9lw/py_env-python3.12/bin/activate.fish
+/tmp/claude-501/approval-two-jobs/pre-commit-home/repon2oui9lw/py_env-python3.12/bin/activate_this.py
+/tmp/claude-501/approval-two-jobs/pre-commit-home/repon2oui9lw/py_env-python3.12/bin/pip
+/tmp/claude-501/approval-two-jobs/pre-commit-home/repon2oui9lw/py_env-python3.12/bin/activate.xsh
+/tmp/claude-501/approval-two-jobs/pre-commit-home/repon2oui9lw/py_env-python3.12/bin/pip-3.12
+/tmp/claude-501/approval-two-jobs/pre-commit-home/repon2oui9lw/py_env-python3.12/bin/activate
+/tmp/claude-501/approval-two-jobs/pre-commit-home/repon2oui9lw/py_env-python3.12/bin/activate.nu
+/tmp/claude-501/approval-two-jobs/pre-commit-home/repon2oui9lw/py_env-python3.12/bin/python3.12
+/tmp/claude-501/approval-two-jobs/pre-commit-home/repon2oui9lw/py_env-python3.12/bin/activate.csh
+/tmp/claude-501/approval-two-jobs/pre-commit-home/repon2oui9lw/py_env-python3.12/.install_state_v1
+/tmp/claude-501/approval-two-jobs/pre-commit-home/repon2oui9lw/py_env-python3.12/include
+/tmp/claude-501/approval-two-jobs/pre-commit-home/repon2oui9lw/py_env-python3.12/pyvenv.cfg
+/tmp/claude-501/approval-two-jobs/pre-commit-home/repon2oui9lw/py_env-python3.12/CACHEDIR.TAG
+/tmp/claude-501/approval-two-jobs/pre-commit-home/repon2oui9lw/py_env-python3.12/.gitignore
+/tmp/claude-501/approval-two-jobs/pre-commit-home/repon2oui9lw/py_env-python3.12/lib
+/tmp/claude-501/approval-two-jobs/pre-commit-home/repon2oui9lw/py_env-python3.12/lib/python3.12
+/tmp/claude-501/approval-two-jobs/pre-commit-home/repon2oui9lw/py_env-python3.12/.install_state_v2

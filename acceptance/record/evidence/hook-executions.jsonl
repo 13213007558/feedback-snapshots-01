@@ -1,0 +1,5 @@
+{"hook": "count-shared", "pid": 92504, "python": "3.12.11", "ts": 1796406479.1342568}
+{"hook": "count-guarded", "pid": 92511, "python": "3.12.11", "ts": 1796406479.17971}
+{"hook": "count-shared", "pid": 92575, "python": "3.12.11", "ts": 1796406479.7520509}
+{"hook": "count-shared", "pid": 92593, "python": "3.12.11", "ts": 1796406480.0595021}
+{"hook": "count-guarded", "pid": 92600, "python": "3.12.11", "ts": 1796406480.114547}

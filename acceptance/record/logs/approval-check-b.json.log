@@ -1,0 +1,36 @@
+$ /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57249/workspace/.venv/bin/python -m pre_commit approval-check --purpose ci --json
+cwd=/tmp/claude-501/approval-two-jobs/job-b
+exit_code=1
+
+--- stdout ---
+{
+  "policy_source": "config",
+  "purpose": "ci",
+  "rows": [
+    {
+      "alias": "",
+      "approved": true,
+      "env_path": "/private/tmp/claude-501/approval-two-jobs/pre-commit-home/repon2oui9lw/py_env-python3.12",
+      "fingerprint": "1bed1a794d537e53",
+      "hook_id": "count-shared",
+      "installed": true,
+      "purpose": "ci",
+      "reason": "approved for purpose 'ci'",
+      "skipped": false
+    },
+    {
+      "alias": "",
+      "approved": false,
+      "env_path": "/private/tmp/claude-501/approval-two-jobs/pre-commit-home/repon2oui9lw/py_env-python3.12",
+      "fingerprint": "1bed1a794d537e53",
+      "hook_id": "count-guarded",
+      "installed": true,
+      "purpose": "ci",
+      "reason": "no approval for hook `count-guarded` for purpose 'ci'; an installed environment is not an execution authorization",
+      "skipped": false
+    }
+  ]
+}
+
+--- stderr ---
+

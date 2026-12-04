@@ -1,0 +1,84 @@
+wheelhouse staged 2 setuptools wheel(s) from [PosixPath('/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57249/workspace/.venv/lib/python3.12/site-packages/virtualenv/seed/wheels/embed'), PosixPath('/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57249/workspace/.venv/lib/python3.12/site-packages/virtualenv/seed/wheels/embed')]
+pre-commit: pre-commit 4.7.0
+
+===== approval-check-a.log (exit 0) =====
+[INFO] Initializing environment for local.
+Approval reconciliation (purpose='ci', policy=config):
+[APPROVED] count-shared             purpose=ci         cached=no  fp=1bed1a794d537e53 env=/private/tmp/claude-501/approval-two-jobs/pre-commit-home/repon2oui9lw/py_env-python3.12
+[APPROVED] count-guarded            purpose=ci         cached=no  fp=1bed1a794d537e53 env=/private/tmp/claude-501/approval-two-jobs/pre-commit-home/repon2oui9lw/py_env-python3.12
+All 2 active hook(s) are approved for purpose 'ci'.
+[PASS] job-a approval-check passes: exit=0
+
+===== job-a-run.log (exit 0) =====
+[INFO] Installing environment for local.
+[INFO] Once installed this environment will be reused.
+[INFO] This may take a few minutes...
+Count shared hook........................................................Passed
+Count guarded hook.......................................................Passed
+[PASS] job-a run passes: exit=0
+[PASS] job-a executed both hooks exactly once: counts={'count-shared': 1, 'count-guarded': 1}
+[PASS] shared hook environment is cached and healthy: env_dirs=['/tmp/claude-501/approval-two-jobs/pre-commit-home/repon2oui9lw/py_env-python3.12']
+
+===== approval-check-b.log (exit 1) =====
+Approval reconciliation (purpose='ci', policy=config):
+[APPROVED] count-shared             purpose=ci         cached=yes fp=1bed1a794d537e53 env=/private/tmp/claude-501/approval-two-jobs/pre-commit-home/repon2oui9lw/py_env-python3.12
+[DENIED  ] count-guarded            purpose=ci         cached=yes fp=1bed1a794d537e53 env=/private/tmp/claude-501/approval-two-jobs/pre-commit-home/repon2oui9lw/py_env-python3.12
+    reason: no approval for hook `count-guarded` for purpose 'ci'; an installed environment is not an execution authorization
+1/2 hook(s) lack approval for purpose 'ci'; `pre-commit run` will block them before execution.
+
+===== approval-check-b.json.log (exit 1) =====
+{
+  "policy_source": "config",
+  "purpose": "ci",
+  "rows": [
+    {
+      "alias": "",
+      "approved": true,
+      "env_path": "/private/tmp/claude-501/approval-two-jobs/pre-commit-home/repon2oui9lw/py_env-python3.12",
+      "fingerprint": "1bed1a794d537e53",
+      "hook_id": "count-shared",
+      "installed": true,
+      "purpose": "ci",
+      "reason": "approved for purpose 'ci'",
+      "skipped": false
+    },
+    {
+      "alias": "",
+      "approved": false,
+      "env_path": "/private/tmp/claude-501/approval-two-jobs/pre-commit-home/repon2oui9lw/py_env-python3.12",
+      "fingerprint": "1bed1a794d537e53",
+      "hook_id": "count-guarded",
+      "installed": true,
+      "purpose": "ci",
+      "reason": "no approval for hook `count-guarded` for purpose 'ci'; an installed environment is not an execution authorization",
+      "skipped": false
+    }
+  ]
+}
+[PASS] job-b preflight fails and names the missing approval: exit=1, denied=['count-guarded']
+
+===== job-b-run.log (exit 1) =====
+Count shared hook........................................................Passed
+Count guarded hook..............................................Approval Denied
+- hook id: count-guarded
+- approval denied: no approval for hook `count-guarded` for purpose 'ci'; an installed environment is not an execution authorization
+[PASS] job-b run fails: exit=1
+[PASS] job-b reports Approval Denied for the unapproved hook: denial line present in output
+[PASS] unapproved hook never executes in job-b (count unchanged): counts={'count-shared': 2, 'count-guarded': 1}
+[PASS] framework audit ledger counts real executions only: audit_exec={'count-shared': 2, 'count-guarded': 1}
+[PASS] audit ledger records exactly one denial for count-guarded: denials=1
+
+===== job-a-replay.log (exit 0) =====
+Count shared hook........................................................Passed
+Count guarded hook.......................................................Passed
+[PASS] job-a replay passes using the existing cache (no reinstall): exit=0, reinstalled=False, counts={'count-shared': 3, 'count-guarded': 2}
+
+===== approval-check-a-after.log (exit 0) =====
+Approval reconciliation (purpose='ci', policy=config):
+[APPROVED] count-shared             purpose=ci         cached=yes fp=1bed1a794d537e53 env=/private/tmp/claude-501/approval-two-jobs/pre-commit-home/repon2oui9lw/py_env-python3.12
+[APPROVED] count-guarded            purpose=ci         cached=yes fp=1bed1a794d537e53 env=/private/tmp/claude-501/approval-two-jobs/pre-commit-home/repon2oui9lw/py_env-python3.12
+All 2 active hook(s) are approved for purpose 'ci'.
+[PASS] job-a approval-check still reconciles the cached env as approved: exit=0
+
+Result written to /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57249/workspace/acceptance/record/scenario-result.json
+ALL CHECKS PASSED

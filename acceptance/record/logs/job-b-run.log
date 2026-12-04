@@ -1,0 +1,12 @@
+$ /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57249/workspace/.venv/bin/python -m pre_commit run --all-files --purpose ci
+cwd=/tmp/claude-501/approval-two-jobs/job-b
+exit_code=1
+
+--- stdout ---
+Count shared hook........................................................Passed
+Count guarded hook..............................................Approval Denied
+- hook id: count-guarded
+- approval denied: no approval for hook `count-guarded` for purpose 'ci'; an installed environment is not an execution authorization
+
+--- stderr ---
+

@@ -373,6 +373,17 @@ def warn_unknown_keys_repo(
     )
 
 
+def warn_unknown_keys_approval(
+        extra: Sequence[str],
+        orig_keys: Sequence[str],
+        dct: dict[str, str],
+) -> None:
+    logger.warning(
+        f'Unexpected key(s) present on approval `{dct.get("id")}`: '
+        f'{", ".join(extra)}',
+    )
+
+
 _meta = (
     (
         'check-hooks-apply', (
@@ -493,6 +504,16 @@ DEFAULT_LANGUAGE_VERSION = cfgv.Map(
     cfgv.NoAdditionalKeys(language_names),
     *(cfgv.Optional(x, cfgv.check_string, C.DEFAULT) for x in language_names),
 )
+APPROVAL_DICT = cfgv.Map(
+    'Approval', 'id',
+    cfgv.Required('id', cfgv.check_string),
+    cfgv.Optional('purpose', cfgv.check_string, 'default'),
+    cfgv.Optional('environment', cfgv.check_string, ''),
+    cfgv.WarnAdditionalKeys(
+        ('id', 'purpose', 'environment'),
+        warn_unknown_keys_approval,
+    ),
+)
 CONFIG_SCHEMA = cfgv.Map(
     'Config', None,
 
@@ -504,6 +525,11 @@ CONFIG_SCHEMA = cfgv.Map(
     ),
 
     cfgv.RequiredRecurse('repos', cfgv.Array(CONFIG_REPO_DICT)),
+    # Per-project, purpose-scoped authorization to run hooks.  This is
+    # independent of the shared install cache: an installed environment is
+    # not an execution approval.  When omitted (or empty) no approval gate
+    # is applied and pre-commit behaves as before.
+    cfgv.OptionalRecurse('approvals', cfgv.Array(APPROVAL_DICT), []),
     cfgv.Optional(
         'default_install_hook_types',
         cfgv.check_array(cfgv.check_one_of(HOOK_TYPES)),
@@ -520,6 +546,7 @@ CONFIG_SCHEMA = cfgv.Map(
     cfgv.WarnAdditionalKeys(
         (
             'repos',
+            'approvals',
             'default_install_hook_types',
             'default_language_version',
             'default_stages',

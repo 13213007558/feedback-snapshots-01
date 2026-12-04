@@ -1,0 +1,12 @@
+$ /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57249/workspace/.venv/bin/python -m pre_commit approval-check --purpose ci
+cwd=/tmp/claude-501/approval-two-jobs/job-a
+exit_code=0
+
+--- stdout ---
+Approval reconciliation (purpose='ci', policy=config):
+[APPROVED] count-shared             purpose=ci         cached=yes fp=1bed1a794d537e53 env=/private/tmp/claude-501/approval-two-jobs/pre-commit-home/repon2oui9lw/py_env-python3.12
+[APPROVED] count-guarded            purpose=ci         cached=yes fp=1bed1a794d537e53 env=/private/tmp/claude-501/approval-two-jobs/pre-commit-home/repon2oui9lw/py_env-python3.12
+All 2 active hook(s) are approved for purpose 'ci'.
+
+--- stderr ---
+

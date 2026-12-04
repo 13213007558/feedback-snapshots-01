@@ -1,0 +1,122 @@
+{
+  "question_id": "FB-20261205-WORK-57249",
+  "scenario": "two_ci_jobs_shared_env_approval_scope",
+  "generated_at": "2026-12-04T17:47:56.439369+00:00",
+  "python_executable": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57249/workspace/.venv/bin/python",
+  "root": "/tmp/claude-501/approval-two-jobs",
+  "shared_pre_commit_home": "/tmp/claude-501/approval-two-jobs/pre-commit-home",
+  "checks": [
+    {
+      "name": "job-a approval-check passes",
+      "ok": true,
+      "detail": "exit=0"
+    },
+    {
+      "name": "job-a run passes",
+      "ok": true,
+      "detail": "exit=0"
+    },
+    {
+      "name": "job-a executed both hooks exactly once",
+      "ok": true,
+      "detail": "counts={'count-shared': 1, 'count-guarded': 1}"
+    },
+    {
+      "name": "shared hook environment is cached and healthy",
+      "ok": true,
+      "detail": "env_dirs=['/tmp/claude-501/approval-two-jobs/pre-commit-home/repon2oui9lw/py_env-python3.12']"
+    },
+    {
+      "name": "job-b preflight fails and names the missing approval",
+      "ok": true,
+      "detail": "exit=1, denied=['count-guarded']"
+    },
+    {
+      "name": "job-b run fails",
+      "ok": true,
+      "detail": "exit=1"
+    },
+    {
+      "name": "job-b reports Approval Denied for the unapproved hook",
+      "ok": true,
+      "detail": "denial line present in output"
+    },
+    {
+      "name": "unapproved hook never executes in job-b (count unchanged)",
+      "ok": true,
+      "detail": "counts={'count-shared': 2, 'count-guarded': 1}"
+    },
+    {
+      "name": "framework audit ledger counts real executions only",
+      "ok": true,
+      "detail": "audit_exec={'count-shared': 2, 'count-guarded': 1}"
+    },
+    {
+      "name": "audit ledger records exactly one denial for count-guarded",
+      "ok": true,
+      "detail": "denials=1"
+    },
+    {
+      "name": "job-a replay passes using the existing cache (no reinstall)",
+      "ok": true,
+      "detail": "exit=0, reinstalled=False, counts={'count-shared': 3, 'count-guarded': 2}"
+    },
+    {
+      "name": "job-a approval-check still reconciles the cached env as approved",
+      "ok": true,
+      "detail": "exit=0"
+    }
+  ],
+  "pre_commit_version": "pre-commit 4.7.0",
+  "python_version": "3.12.11",
+  "counts_after_job_a": {
+    "count-shared": 1,
+    "count-guarded": 1
+  },
+  "environment_paths": [
+    "/tmp/claude-501/approval-two-jobs/pre-commit-home/repon2oui9lw/py_env-python3.12"
+  ],
+  "reusable_environment": "/tmp/claude-501/approval-two-jobs/pre-commit-home/repon2oui9lw/py_env-python3.12",
+  "environment_health_probe": "Python 3.12.11",
+  "job_b_preflight_denied": [
+    {
+      "alias": "",
+      "approved": false,
+      "env_path": "/private/tmp/claude-501/approval-two-jobs/pre-commit-home/repon2oui9lw/py_env-python3.12",
+      "fingerprint": "1bed1a794d537e53",
+      "hook_id": "count-guarded",
+      "installed": true,
+      "purpose": "ci",
+      "reason": "no approval for hook `count-guarded` for purpose 'ci'; an installed environment is not an execution authorization",
+      "skipped": false
+    }
+  ],
+  "counts_after_job_b": {
+    "count-shared": 2,
+    "count-guarded": 1
+  },
+  "second_job": {
+    "exit_code": 1,
+    "result": "blocked: approval denied for count-guarded",
+    "stdout_tail": "Count shared hook........................................................Passed\nCount guarded hook..............................................Approval Denied\n- hook id: count-guarded\n- approval denied: no approval for hook `count-guarded` for purpose 'ci'; an installed environment is not an execution authorization\n",
+    "denied_hook": "count-guarded"
+  },
+  "audit_execution_counts": {
+    "count-shared": 2,
+    "count-guarded": 1
+  },
+  "audit_denials": [
+    {
+      "hook_id": "count-guarded",
+      "reason": "no approval for hook `count-guarded` for purpose 'ci'; an installed environment is not an execution authorization",
+      "env_path": "/private/tmp/claude-501/approval-two-jobs/pre-commit-home/repon2oui9lw/py_env-python3.12",
+      "fingerprint": "1bed1a794d537e53"
+    }
+  ],
+  "counts_after_reuse_replay": {
+    "count-shared": 3,
+    "count-guarded": 2
+  },
+  "recorded_at": "2026-12-04T17:48:00.353732+00:00",
+  "all_checks_passed": true
+}

@@ -11,6 +11,7 @@ from pre_commit import clientlib
 from pre_commit import git
 from pre_commit.color import add_color_option
 from pre_commit.commands import hazmat
+from pre_commit.commands.approval_check import approval_check
 from pre_commit.commands.autoupdate import autoupdate
 from pre_commit.commands.clean import clean
 from pre_commit.commands.gc import gc
@@ -64,6 +65,25 @@ def _add_hook_type_option(parser: argparse.ArgumentParser) -> None:
 def _add_run_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument('hook', nargs='?', help='A single hook-id to run')
     parser.add_argument('--verbose', '-v', action='store_true')
+    parser.add_argument(
+        '--approval-file',
+        default=os.environ.get('PRE_COMMIT_APPROVAL_FILE'),
+        help=(
+            'Path to a project approval manifest listing the hooks allowed '
+            'for this run (also settable via PRE_COMMIT_APPROVAL_FILE). '
+            'Approvals are checked at hook execution time and are separate '
+            'from the shared installed-environment cache.'
+        ),
+    )
+    parser.add_argument(
+        '--purpose',
+        default=os.environ.get('PRE_COMMIT_PURPOSE', 'default'),
+        help=(
+            'The designated purpose of this run (e.g. `ci`), matched against '
+            'the `purpose` declared by each approval.  '
+            '(also settable via PRE_COMMIT_PURPOSE)'
+        ),
+    )
     mutex_group = parser.add_mutually_exclusive_group(required=False)
     mutex_group.add_argument(
         '--all-files', '-a', action='store_true',
@@ -312,6 +332,36 @@ def main(argv: Sequence[str] | None = None) -> int:
     _add_config_option(run_parser)
     _add_run_options(run_parser)
 
+    approval_check_parser = _add_cmd(
+        'approval-check',
+        help='Reconcile per-project hook approvals with cached environments.',
+    )
+    _add_config_option(approval_check_parser)
+    approval_check_parser.add_argument(
+        'hook', nargs='?', help='A single hook-id to check',
+    )
+    approval_check_parser.add_argument(
+        '--approval-file',
+        default=os.environ.get('PRE_COMMIT_APPROVAL_FILE'),
+        help='Path to an approval manifest (also PRE_COMMIT_APPROVAL_FILE).',
+    )
+    approval_check_parser.add_argument(
+        '--purpose',
+        default=os.environ.get('PRE_COMMIT_PURPOSE', 'default'),
+        help='Designated purpose of the run (also PRE_COMMIT_PURPOSE).',
+    )
+    approval_check_parser.add_argument(
+        '--hook-stage',
+        choices=clientlib.STAGES,
+        type=clientlib.transform_stage,
+        default='pre-commit',
+        help='The stage whose hooks to check.  One of %(choices)s',
+    )
+    approval_check_parser.add_argument(
+        '--json', action='store_true', dest='as_json',
+        help='Print the reconciliation as JSON.',
+    )
+
     _add_cmd('sample-config', help=f'Produce a sample {C.CONFIG_FILE} file')
 
     try_repo_parser = _add_cmd(
@@ -427,6 +477,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return migrate_config(args.config)
         elif args.command == 'run':
             return run(args.config, store, args)
+        elif args.command == 'approval-check':
+            return approval_check(args.config, store, args)
         elif args.command == 'sample-config':
             return sample_config()
         elif args.command == 'try-repo':

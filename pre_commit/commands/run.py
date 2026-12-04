@@ -17,10 +17,13 @@ from typing import Any
 
 from identify.identify import tags_from_path
 
+from pre_commit import approvals
 from pre_commit import color
 from pre_commit import git
 from pre_commit import output
 from pre_commit.all_languages import languages
+from pre_commit.approvals import ApprovalLedger
+from pre_commit.approvals import ApprovalPolicy
 from pre_commit.clientlib import load_config
 from pre_commit.hook import Hook
 from pre_commit.repository import all_hooks
@@ -147,8 +150,11 @@ def _run_single_hook(
         diff_before: bytes,
         verbose: bool,
         use_color: bool,
+        policy: ApprovalPolicy | None = None,
+        ledger: ApprovalLedger | None = None,
 ) -> tuple[bool, bytes]:
     filenames = tuple(classifier.filenames_for_hook(hook))
+    denial_reason: str | None = None
 
     if hook.id in skips or hook.alias in skips:
         output.write(
@@ -182,37 +188,83 @@ def _run_single_hook(
         files_modified = False
         out = b''
     else:
-        # print hook and dots first in case the hook takes a while to run
-        output.write(_start_msg(start=hook.name, end_len=6, cols=cols))
-
-        if not hook.pass_filenames:
-            filenames = ()
-        time_before = time.monotonic()
-        language = languages[hook.language]
-        with language.in_env(hook.prefix, hook.language_version):
-            retcode, out = language.run_hook(
-                hook.prefix,
-                hook.entry,
-                hook.args,
-                filenames,
-                is_local=hook.src == 'local',
-                require_serial=hook.require_serial,
-                color=use_color,
+        env_path = fingerprint = ''
+        if policy is not None and policy.active:
+            # The approval is checked at the actual execution entry, after
+            # install/cache state has been resolved.  A cached environment
+            # therefore never acts as execution authorization.
+            env_path, fingerprint = approvals.environment_identity(hook)
+            allowed, reason, _entry = policy.authorize(
+                hook, env_path=env_path, fingerprint=fingerprint,
             )
-        duration = round(time.monotonic() - time_before, 2) or 0
-        diff_after = _get_diff()
+            if ledger is not None:
+                ledger.record_decision(
+                    hook=hook,
+                    purpose=policy.purpose,
+                    env_path=env_path,
+                    fingerprint=fingerprint,
+                    allowed=allowed,
+                    reason=reason,
+                )
+            if not allowed:
+                denial_reason = reason
 
-        # if the hook makes changes, fail the commit
-        files_modified = diff_before != diff_after
-
-        if retcode or files_modified:
-            print_color = color.RED
-            status = 'Failed'
+        if denial_reason is not None:
+            output.write(
+                _full_msg(
+                    start=hook.name,
+                    end_msg='Approval Denied',
+                    end_color=color.RED,
+                    use_color=use_color,
+                    cols=cols,
+                ),
+            )
+            retcode = 1
+            out = b''
+            duration = None
+            diff_after = diff_before
+            files_modified = False
         else:
-            print_color = color.GREEN
-            status = 'Passed'
+            # print hook and dots first in case the hook takes a while to run
+            output.write(_start_msg(start=hook.name, end_len=6, cols=cols))
 
-        output.write_line(color.format_color(status, print_color, use_color))
+            if not hook.pass_filenames:
+                filenames = ()
+            time_before = time.monotonic()
+            language = languages[hook.language]
+            if ledger is not None:
+                ledger.record_execution(
+                    hook=hook,
+                    purpose=policy.purpose if policy is not None else '',
+                    env_path=env_path,
+                    fingerprint=fingerprint,
+                )
+            with language.in_env(hook.prefix, hook.language_version):
+                retcode, out = language.run_hook(
+                    hook.prefix,
+                    hook.entry,
+                    hook.args,
+                    filenames,
+                    is_local=hook.src == 'local',
+                    require_serial=hook.require_serial,
+                    color=use_color,
+                )
+            duration = round(time.monotonic() - time_before, 2) or 0
+            diff_after = _get_diff()
+
+            # if the hook makes changes, fail the commit
+            files_modified = diff_before != diff_after
+
+            if retcode or files_modified:
+                print_color = color.RED
+                status = 'Failed'
+            else:
+                print_color = color.GREEN
+                status = 'Passed'
+
+            output.write_line(
+                color.format_color(status, print_color, use_color),
+            )
 
     if verbose or hook.verbose or retcode or files_modified:
         _subtle_line(f'- hook id: {hook.id}', use_color)
@@ -220,7 +272,9 @@ def _run_single_hook(
         if (verbose or hook.verbose) and duration is not None:
             _subtle_line(f'- duration: {duration}s', use_color)
 
-        if retcode:
+        if denial_reason is not None:
+            _subtle_line(f'- approval denied: {denial_reason}', use_color)
+        elif retcode:
             _subtle_line(f'- exit code: {retcode}', use_color)
 
         # Print a message if failing due to file modifications
@@ -284,6 +338,8 @@ def _run_hooks(
         hooks: Sequence[Hook],
         skips: set[str],
         args: argparse.Namespace,
+        policy: ApprovalPolicy | None = None,
+        ledger: ApprovalLedger | None = None,
 ) -> int:
     """Actually run the hooks."""
     cols = _compute_cols(hooks)
@@ -296,6 +352,7 @@ def _run_hooks(
         current_retval, prior_diff = _run_single_hook(
             classifier, hook, skips, cols, prior_diff,
             verbose=args.verbose, use_color=args.color,
+            policy=policy, ledger=ledger,
         )
         retval |= current_retval
         fail_fast = (config['fail_fast'] or hook.fail_fast or args.fail_fast)
@@ -421,6 +478,15 @@ def run(
             exit_stack.enter_context(staged_files_only(store.directory))
 
         config = load_config(config_file)
+        policy = approvals.policy_for_args(config, args, environ)
+        ledger = (
+            ApprovalLedger(
+                approvals.audit_path_for_args(
+                    store.directory, args, environ,
+                ),
+            )
+            if policy.active else None
+        )
         hooks = [
             hook
             for hook in all_hooks(config, store)
@@ -442,7 +508,7 @@ def run(
         ]
         install_hook_envs(to_install, store)
 
-        return _run_hooks(config, hooks, skips, args)
+        return _run_hooks(config, hooks, skips, args, policy, ledger)
 
     # https://github.com/python/mypy/issues/7726
     raise AssertionError('unreachable')
