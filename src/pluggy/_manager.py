@@ -37,6 +37,13 @@ _BeforeTrace: TypeAlias = Callable[[str, Sequence[HookImpl], Mapping[str, Any]],
 _AfterTrace: TypeAlias = Callable[
     [Result[Any], str, Sequence[HookImpl], Mapping[str, Any]], None
 ]
+# The executor contract used by the manager and the tracing wrapper. The
+# underlying :func:`~pluggy._callers._multicall` takes extra optional
+# bookkeeping arguments, but the manager only ever calls these four.
+_HookExecFunc: TypeAlias = Callable[
+    [str, Sequence[HookImpl], Mapping[str, object], bool],
+    object | list[object],
+]
 
 
 def _warn_for_function(warning: Warning, function: Callable[..., object]) -> None:
@@ -167,7 +174,7 @@ class PluginManager:
         self.trace: Final[_tracing.TagTracerSub] = _tracing.TagTracer().get(
             "pluginmanage"
         )
-        self._inner_hookexec = _multicall
+        self._inner_hookexec: _HookExecFunc = _multicall
 
     def _hookexec(
         self,

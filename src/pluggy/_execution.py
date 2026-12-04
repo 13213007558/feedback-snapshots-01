@@ -7,10 +7,12 @@ from __future__ import annotations
 from collections.abc import Generator
 from collections.abc import Mapping
 from collections.abc import Sequence
+from enum import Enum
 from typing import cast
 from typing import NoReturn
 from typing import TYPE_CHECKING
 from typing import TypeAlias
+from typing import TypedDict
 import warnings
 
 from ._impl import HookImpl
@@ -22,6 +24,42 @@ from ._warnings import PluggyTeardownRaisedWarning
 # Need to distinguish between old- and new-style hook wrappers.
 # Wrapping with a tuple is the fastest type-safe way I found to do it.
 Teardown: TypeAlias = Generator[None, object, object]
+
+
+class _StopReason(str, Enum):
+    """Why a multicall stopped invoking non-wrapper hook implementations.
+
+    Only used for the optional internal ``report`` of :func:`_multicall`;
+    it is not part of the public API.
+    """
+
+    #: Every hook implementation was processed.
+    COMPLETED = "completed"
+    #: A ``firstresult`` hook produced a non-``None`` result.
+    FIRSTRESULT = "firstresult"
+    #: The optional work quota was exhausted.
+    WORK_LIMIT = "work_limit"
+    #: A hook implementation or wrapper setup raised.
+    EXCEPTION = "exception"
+
+
+class _MultiCallReport(TypedDict):
+    """Internal bookkeeping filled in by :func:`_multicall` when a ``report``
+    mapping is passed in.
+
+    The counters count hook implementations for a single multicall: wrappers
+    (including old-style hook wrappers) are kept separate from the ordinary
+    implementations that consume the optional work quota.
+    """
+
+    #: Number of ordinary (non-wrapper) hook implementations actually called.
+    work_done: int
+    #: Number of wrapper/hookwrapper setups run (their pre-``yield`` blocks).
+    wrapper_setups: int
+    #: Number of wrapper/hookwrapper teardowns run (their post-``yield`` blocks).
+    teardowns_run: int
+    #: Why the call stopped invoking ordinary hook implementations.
+    stop_reason: _StopReason
 
 
 def run_old_style_hookwrapper(
@@ -91,16 +129,32 @@ def _multicall(
     hook_impls: Sequence[HookImpl],
     caller_kwargs: Mapping[str, object],
     firstresult: bool,
+    work_limit: int | None = None,
+    report: _MultiCallReport | None = None,
 ) -> object | list[object]:
     """Execute a call into multiple python functions/methods and return the
     result(s).
 
     ``caller_kwargs`` comes from HookCaller.__call__().
+
+    ``work_limit`` optionally caps how many ordinary (non-wrapper) hook
+    implementations are invoked by this call. Wrappers and old-style hook
+    wrappers do not consume the quota. When the quota is exhausted the call
+    stops invoking further ordinary implementations, but every wrapper
+    teardown that was already started still runs to completion. When it is
+    ``None`` (the default) the call behaves exactly as without a quota.
+
+    When ``report`` is given, it is populated with the counters and the stop
+    reason of this single call. It is an internal, non-public mechanism.
     """
     __tracebackhide__ = True
     results: list[object] = []
     exception = None
     teardowns: list[Teardown] = []
+    work_done = 0
+    wrapper_setups = 0
+    teardowns_run = 0
+    stop_reason = _StopReason.COMPLETED
     try:  # run impl and wrapper setup functions in a loop
         for hook_impl in reversed(hook_impls):
             try:
@@ -125,6 +179,7 @@ def _multicall(
 
                 next(function_gen)  # first yield
                 teardowns.append(function_gen)
+                wrapper_setups += 1
 
             elif hook_impl.wrapper:
                 if kwargs is None:
@@ -142,17 +197,27 @@ def _multicall(
                 except StopIteration:
                     _raise_wrapfail(function_gen, "did not yield")
                 teardowns.append(function_gen)
+                wrapper_setups += 1
             else:
+                # Ordinary implementations are the only ones that consume the
+                # optional work quota. Wrappers surrounding them were already
+                # set up and must still be torn down below.
+                if work_limit is not None and work_done >= work_limit:
+                    stop_reason = _StopReason.WORK_LIMIT
+                    break
                 if kwargs is None:
                     res = hook_impl.function(*args)
                 else:
                     res = hook_impl.function(*args, **kwargs)
+                work_done += 1
                 if res is not None:
                     results.append(res)
                     if firstresult:  # halt further impl calls
+                        stop_reason = _StopReason.FIRSTRESULT
                         break
     except BaseException as exc:
         exception = exc
+        stop_reason = _StopReason.EXCEPTION
     finally:
         if firstresult:  # first result hooks return a single value
             result = results[0] if results else None
@@ -161,6 +226,7 @@ def _multicall(
 
         # run all wrapper post-yield blocks
         for teardown in reversed(teardowns):
+            teardowns_run += 1
             try:
                 if exception is not None:
                     try:
@@ -190,6 +256,12 @@ def _multicall(
                 exception = e
                 continue
             _raise_wrapfail(teardown, "has second yield")
+
+        if report is not None:
+            report["work_done"] = work_done
+            report["wrapper_setups"] = wrapper_setups
+            report["teardowns_run"] = teardowns_run
+            report["stop_reason"] = stop_reason
 
     if exception is not None:
         raise exception

@@ -1,0 +1,1 @@
+The internal multicall engine accepts an optional work quota (``work_limit``) and bookkeeping ``report``. The quota only bounds ordinary hook implementations; wrappers and old-style hook wrappers do not consume it, and every wrapper teardown that was started still runs to completion when the quota is reached. The default behavior is unchanged.
