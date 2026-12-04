@@ -1,0 +1,30 @@
+openapi: 3.0.3
+info:
+  title: Ambiguous Identity branches
+  version: 1.0.0
+  description: >-
+    Entry document for the optional diagnostic location trace. The response
+    schema composes two same-named Identity definitions that live in separate
+    subdirectories. Only the broken branch carries an invalid field schema.
+paths:
+  /identities:
+    post:
+      operationId: createIdentity
+      summary: Create an identity through the composed IdentityChoice schema
+      responses:
+        '201':
+          description: Created identity
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IdentityChoice"
+components:
+  schemas:
+    IdentityChoice:
+      description: >-
+        Composition of the two per-directory Identity definitions.
+        allOf[0] is the control branch (branches/control/Identity.yaml);
+        allOf[1] is the failing branch (branches/broken/Identity.yaml).
+      allOf:
+        - $ref: "./branches/control/Identity.yaml"
+        - $ref: "./branches/broken/Identity.yaml"

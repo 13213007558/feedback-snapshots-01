@@ -12,6 +12,7 @@ from jsonschema.protocols import Validator
 from jsonschema_path.handlers import default_handlers
 from jsonschema_path.paths import SchemaPath
 
+from openapi_spec_validator.location import LocationTracer
 from openapi_spec_validator.schemas import openapi_v2_schema_validator
 from openapi_spec_validator.schemas import openapi_v30_schema_validator
 from openapi_spec_validator.schemas import openapi_v31_schema_validator
@@ -42,6 +43,7 @@ class SpecValidator:
         schema: AnySchema,
         base_uri: str = "",
         spec_url: str | None = None,
+        include_location: bool = False,
     ) -> None:
         if spec_url is not None:
             warnings.warn(
@@ -50,6 +52,7 @@ class SpecValidator:
             )
             base_uri = spec_url
         self.base_uri = base_uri
+        self.include_location = include_location
 
         if isinstance(schema, SchemaPath):
             self.schema_path = schema
@@ -64,8 +67,13 @@ class SpecValidator:
                 resolved_cache_maxsize=settings.resolved_cache_maxsize,
             )
 
+        self.location_tracer: LocationTracer | None = (
+            LocationTracer(self.schema_path) if include_location else None
+        )
+
         self.keyword_validators_registry = KeywordValidatorRegistry(
-            self.keyword_validators
+            self.keyword_validators,
+            location_tracer=self.location_tracer,
         )
 
     def validate(self) -> None:
@@ -88,7 +96,14 @@ class SpecValidator:
     @wraps_cached_iter
     @wraps_errors
     def iter_errors(self) -> Iterator[ValidationError]:
-        yield from self.schema_validator.iter_errors(self.schema)
+        for error in self.schema_validator.iter_errors(self.schema):
+            if self.location_tracer is not None:
+                self.location_tracer.annotate(
+                    error,
+                    self.schema_path,
+                    tuple(error.absolute_path),
+                )
+            yield error
 
         yield from self.root_validator(self.schema_path)
 

@@ -9,6 +9,7 @@ from jsonschema.exceptions import best_match
 
 from openapi_spec_validator import __version__
 from openapi_spec_validator import schemas
+from openapi_spec_validator.location import format_location
 from openapi_spec_validator.readers import read_from_filename
 from openapi_spec_validator.readers import read_from_stdin
 from openapi_spec_validator.shortcuts import get_validator_cls
@@ -45,6 +46,10 @@ def print_validationerror(
         print(f"{filename}: Validation Error: {exc}")
     else:
         print(f"{filename}: Validation Error: [{index}] {exc}")
+    location = getattr(exc, "location", None)
+    if location is not None:
+        print("\n# Location\n")
+        print(format_location(location))
     if exc.cause:
         print("\n# Cause\n")
         print(exc.cause)
@@ -99,6 +104,13 @@ def main(args: Sequence[str] | None = None) -> None:
         default="first",
         help="""Control validation errors count. Defaults to "first", """
         """use "all" to get all validation errors.""",
+    )
+    parser.add_argument(
+        "--show-location",
+        action="store_true",
+        help="""Print optional diagnostic location information for each """
+        """error: the failing file and pointer, the actual $ref chain """
+        """from the entry document, and the composition branch conclusion.""",
     )
     parser.add_argument(
         "--errors",
@@ -185,7 +197,11 @@ def main(args: Sequence[str] | None = None) -> None:
             if args_parsed.validation_errors == "all":
                 if validator_cls is None:
                     validator_cls = get_validator_cls(spec)
-                validator = validator_cls(spec, base_uri=base_uri)
+                validator = validator_cls(
+                    spec,
+                    base_uri=base_uri,
+                    include_location=args_parsed.show_location,
+                )
                 errors = list(validator.iter_errors())
                 if errors:
                     for idx, err in enumerate(errors, start=1):
@@ -203,7 +219,12 @@ def main(args: Sequence[str] | None = None) -> None:
                 print_ok(filename)
                 continue
 
-            validate(spec, base_uri=base_uri, cls=validator_cls)
+            validate(
+                spec,
+                base_uri=base_uri,
+                cls=validator_cls,
+                include_location=args_parsed.show_location,
+            )
         except ValidationError as exc:
             print_validationerror(
                 filename,

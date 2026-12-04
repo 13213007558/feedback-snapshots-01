@@ -1,5 +1,12 @@
 """OpenAPI spec validator module."""
 
+from openapi_spec_validator.location import CompositionBranch
+from openapi_spec_validator.location import DiagnosticLocation
+from openapi_spec_validator.location import LocationTracer
+from openapi_spec_validator.location import ReferenceHop
+from openapi_spec_validator.location import SourcePosition
+from openapi_spec_validator.location import format_json_pointer
+from openapi_spec_validator.location import format_location
 from openapi_spec_validator.shortcuts import validate
 from openapi_spec_validator.shortcuts import validate_spec
 from openapi_spec_validator.shortcuts import validate_spec_url
@@ -36,4 +43,11 @@ __all__ = [
     "validate_url",
     "validate_spec",
     "validate_spec_url",
+    "DiagnosticLocation",
+    "ReferenceHop",
+    "CompositionBranch",
+    "SourcePosition",
+    "LocationTracer",
+    "format_location",
+    "format_json_pointer",
 ]

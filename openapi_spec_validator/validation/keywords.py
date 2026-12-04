@@ -45,6 +45,24 @@ class KeywordValidator:
     def __init__(self, registry: "KeywordValidatorRegistry"):
         self.registry = registry
 
+    def attach_location(
+        self,
+        error: ValidationError,
+        schema: SchemaPath,
+        subpath: Sequence[str | int] = (),
+    ) -> ValidationError:
+        """Attach an optional diagnostic location to a yielded error.
+
+        Tracing is opt-in via the registry's ``location_tracer``; with the
+        default configuration this is a no-op and the error is returned
+        unchanged.
+        """
+        tracer = self.registry.location_tracer
+        if tracer is None:
+            return error
+        tracer.annotate(error, schema, subpath)
+        return error
+
 
 class ValueValidator(KeywordValidator):
     value_validator_cls: Callable[..., Validator] = NotImplemented
@@ -127,9 +145,7 @@ class SchemaValidator(KeywordValidator):
         try:
             schema_checker(schema_value)
         except (SchemaError, ValidationError) as err:
-            return cast(
-                OpenAPIValidationError, OpenAPIValidationError.create_from(err)
-            )
+            return OpenAPIValidationError.create_from(err)
         return None
 
     def __call__(
@@ -140,9 +156,11 @@ class SchemaValidator(KeywordValidator):
     ) -> Iterator[ValidationError]:
         schema_value = schema.read_value()
         if not isinstance(schema_value, (Mapping, bool)):
-            yield OpenAPIValidationError(
+            error = OpenAPIValidationError(
                 f"{schema_value!r} is not of type 'object', 'boolean'"
             )
+            self.attach_location(error, schema)
+            yield error
             return
 
         schema_id = id(schema_value)
@@ -152,6 +170,11 @@ class SchemaValidator(KeywordValidator):
                 self.meta_checked_schema_ids.append(schema_id)
                 err = self._validate_schema_meta(schema, schema_value)
                 if err is not None:
+                    self.attach_location(
+                        err,
+                        schema,
+                        tuple(err.absolute_path),
+                    )
                     yield err
                     return
 
@@ -230,9 +253,11 @@ class SchemaValidator(KeywordValidator):
             extra_properties = []
 
         if extra_properties and require_properties:
-            yield ExtraParametersError(
+            error = ExtraParametersError(
                 f"Required list has not defined properties: {extra_properties}"
             )
+            self.attach_location(error, schema)
+            yield error
 
         if "default" in schema:
             default_value = (schema / "default").read_value()
@@ -240,7 +265,16 @@ class SchemaValidator(KeywordValidator):
             if "nullable" in schema:
                 nullable_value = (schema / "nullable").read_value()
             if default_value is not None or nullable_value is not True:
-                yield from self.default_validator(schema, default_value)
+                for value_error in self.default_validator(
+                    schema,
+                    default_value,
+                ):
+                    self.attach_location(
+                        value_error,
+                        schema,
+                        tuple(value_error.schema_path),
+                    )
+                    yield value_error
 
 
 class OpenAPIV30SchemaValidator(SchemaValidator):

@@ -30,6 +30,7 @@ dependencies = [
     "lazy-object-proxy >=1.7.1,<2.0",
     "pydantic-settings (>=2.0.0,<3.0.0)",
     "pydantic (>=2.0.0,<3.0.0)",
+    "PyYAML >=6.0,<7.0",
 ]
 
 [project.urls]
@@ -89,6 +90,10 @@ ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
 module = "lazy_object_proxy.*"
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = "yaml.*"
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

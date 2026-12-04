@@ -42,6 +42,7 @@ def validate(
     spec: Schema,
     base_uri: str = "",
     cls: SpecValidatorType | None = None,
+    include_location: bool = False,
 ) -> None:
     if cls is None:
         cls = get_validator_cls(spec)
@@ -51,16 +52,22 @@ def validate(
         base_uri=base_uri,
         resolved_cache_maxsize=settings.resolved_cache_maxsize,
     )
-    v = cls(sp)
+    v = cls(sp, include_location=include_location)
     return v.validate()
 
 
 def validate_url(
     spec_url: str,
     cls: type[SpecValidator] | None = None,
+    include_location: bool = False,
 ) -> None:
     spec = all_urls_handler(spec_url)
-    return validate(spec, base_uri=spec_url, cls=cls)
+    return validate(
+        spec,
+        base_uri=spec_url,
+        cls=cls,
+        include_location=include_location,
+    )
 
 
 def validate_spec(

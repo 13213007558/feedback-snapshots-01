@@ -60,6 +60,62 @@ If you want to iterate through validation errors:
 
     errors_iterator = OpenAPIV32SpecValidator(spec).iter_errors()
 
+Diagnostic locations
+--------------------
+
+Validation errors keep their usual type, message and attributes by default.
+When an error is reported while validating a multi-file specification whose
+components are spread across directories, the message alone may only name
+the component or field (for example two subdirectories each containing an
+``Identity.yaml`` with an ``email`` field).
+
+Pass ``include_location=True`` to ``validate``, ``validate_url`` or a
+``SpecValidator`` to attach an optional ``location`` object to every raised
+``OpenAPIValidationError``. It reconstructs the coordinates from the entry
+document through the actual ``$ref`` chain and the composition branches
+(``allOf``/``anyOf``/``oneOf``) on the error path:
+
+.. code:: python
+
+    from openapi_spec_validator import validate
+    from openapi_spec_validator.readers import read_from_filename
+
+    spec_dict, base_uri = read_from_filename("openapi.yaml")
+    try:
+        validate(spec_dict, base_uri=base_uri, include_location=True)
+    except Exception as exc:
+        location = exc.location
+        print(location.render())
+        # Structured coordinates are available as location.to_dict().
+
+The trace contains:
+
+* ``definition_uri`` and ``definition_pointer`` (plus a 1-based
+  ``definition_position`` line/column for local YAML/JSON files) of the
+  schema node that failed;
+* ``reference_chain``: every ``$ref`` hop from the entry document, with the
+  source document URI, the pointer and line of the ``$ref`` site, the raw
+  reference and the resolved target URI;
+* ``composition_branches`` and ``failing_composition``: each branch of the
+  composition keyword on the path, its reference site and resolved file, and
+  its conclusion (``failed`` for the branch the error came from,
+  ``control`` for the unaffected sibling branch).
+
+The command line exposes the same report with ``--show-location``:
+
+.. code:: bash
+
+    openapi-spec-validator --show-location openapi.yaml
+
+A ready-made reproduction fixture lives under
+``tests/integration/data/v3.0/location-trace/``: the entry composes
+``branches/control/Identity.yaml`` (valid control branch) and
+``branches/broken/Identity.yaml`` (the only failing branch, whose shared
+``email`` field is an invalid schema). The integration tests in
+``tests/integration/validation/test_location_trace.py`` assert the exact
+definition position, reference hops and branch conclusion from the real
+raised exception.
+
 Resolved path cache
 -------------------
 
