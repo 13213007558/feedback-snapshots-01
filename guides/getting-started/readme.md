@@ -68,6 +68,54 @@ The cache middleware automatically handles:
 
 The `vary` header creates a headache for proxy implementations, because it creates a combinatorial explosion of cache keys, even if the content is the same. Try to avoid it unless absolutely necessary.
 
+### Retention Conventions per Usage
+
+HTTP freshness (`Cache-Control: max-age` and friends) describes when the origin considers a representation valid. Some deployments additionally impose a business retention window per *usage*: for example, two audit workflows share one URL, but the internal review may keep a variant much longer than the external review.
+
+Configure a retention convention with the `retention:` option. A hash maps the purpose name carried by the `x-cache-purpose` request header to a window in seconds. The purpose becomes part of the variant key, so the two usages are stored and hit as separate actual variants:
+
+```ruby
+cache = Async::HTTP::Cache::General.new(
+	app,
+	retention: {
+		"audit"    => 60,    # external review: short window
+		"internal" => 3600  # internal review: long window
+	}
+)
+
+cache.call(
+	Protocol::HTTP::Request.new(
+		"https", "audit.example", "GET", "/report", "HTTP/1.1",
+		Protocol::HTTP::Headers.new([["x-cache-purpose", "audit"]])
+	)
+)
+```
+
+A single window may also be supplied as a number or an {Async::HTTP::Cache::Retention} instance, in which case it applies to every variant. When no `retention:` option is given, the cache behaves exactly as before and relies solely on upstream freshness rules.
+
+The effective hit eligibility is the intersection of the two timelines: a variant is served only while the upstream rules consider it fresh **and** its purpose retention window has not ended. The retention window is anchored when the variant is first stored and is not extended by revalidation: a normal `304` may renew HTTP freshness (re-reading the upstream `Cache-Control` rules), but it cannot keep a short-purpose variant alive past its own retention window. Expired variants are not deleted on lookup; they remain in the store so their validators and bodies are available for revalidation and inspection. Explicit pruning (`Store::Memory#prune`) reclaims variants whose retention window has ended while protecting variants still within an active window.
+
+### Controllable Clocks
+
+Freshness and retention calculations use a pluggable time source. Pass `clock:` to {Async::HTTP::Cache::General} (or to {Async::HTTP::Cache::Response}) with an object responding to `#now` or a callable:
+
+```ruby
+now = 0
+clock = Object.new
+def clock.now; now; end
+
+cache = Async::HTTP::Cache::General.new(app, clock: clock, retention: {"audit" => 10})
+
+# ... create variants and revalidate ...
+now = 11 # advance the controlled timeline
+```
+
+The offline acceptance probe `test/offline/retention_variants.rb` exercises the full two-variant, revalidation, and retention-expiry sequence with an in-memory store and a controlled clock, and runs without a network port:
+
+```sh
+sh .feedback/ruby-env.sh ruby test/offline/retention_variants.rb
+```
+
 ## Custom Cache Stores
 
 By default, the cache uses an in-memory store, but you can provide custom storage backends:
