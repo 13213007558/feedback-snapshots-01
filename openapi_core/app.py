@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Any
 from typing import Iterator
 from typing import Optional
+from typing import Union
 
 from jsonschema._utils import Unset
 from jsonschema.validators import _UNSET
@@ -19,6 +20,8 @@ from openapi_spec_validator.versions.shortcuts import get_spec_version
 from typing_extensions import Annotated
 from typing_extensions import Doc
 
+from openapi_core.body import BodyReadQuota
+from openapi_core.body import coerce_read_quota
 from openapi_core.configurations import Config
 from openapi_core.exceptions import SpecError
 from openapi_core.protocols import Request
@@ -63,6 +66,8 @@ from openapi_core.validation.request import (
 )
 from openapi_core.validation.request.protocols import RequestValidator
 from openapi_core.validation.request.protocols import WebhookRequestValidator
+from openapi_core.validation.request.scopes import RequestValidationScope
+from openapi_core.validation.request.scopes import scope_call_kwargs
 from openapi_core.validation.request.types import RequestValidatorType
 from openapi_core.validation.request.types import WebhookRequestValidatorType
 from openapi_core.validation.response import VALIDATORS as RESPONSE_VALIDATORS
@@ -592,20 +597,104 @@ class OpenAPI:
                 Request object to be validated.
                 """),
         ],
+        scope: Annotated[
+            RequestValidationScope,
+            Doc("""
+                Validation range to express for this entry point:
+                ``headers`` checks parameters and security without touching
+                the body stream, ``body`` decodes and validates the request
+                body (with the optional shared read quota), and ``full`` runs
+                both stages (the default, historical behaviour).
+                """),
+        ] = RequestValidationScope.FULL,
+        read_quota: Annotated[
+            Optional[Union[BodyReadQuota, int]],
+            Doc("""
+                Per-request shared body read quota. Accepts a
+                :class:`~openapi_core.body.BodyReadQuota` or an integer byte
+                limit. Only used by the body/full scopes.
+                """),
+        ] = None,
     ) -> None:
         """Validates the given request object.
 
         Args:
             request (AnyRequest): Request object to be validated.
+            scope (RequestValidationScope): Validation stage range.
+            read_quota (BodyReadQuota or int): Shared per-request body read
+                budget enforced while the media layer drains the body.
 
         Raises:
             TypeError: If the request object is not of the expected type.
             SpecError: If the validator class is not found.
         """
+        read_quota = coerce_read_quota(read_quota)
         if isinstance(request, WebhookRequest):
-            self.validate_webhook_request(request)
+            self.validate_webhook_request(
+                request, scope=scope, read_quota=read_quota
+            )
         else:
-            self.validate_apicall_request(request)
+            self.validate_apicall_request(
+                request, scope=scope, read_quota=read_quota
+            )
+
+    def validate_request_headers(
+        self,
+        request: Annotated[
+            AnyRequest,
+            Doc("""
+                Request object whose headers/parameters and security are
+                checked.
+                """),
+        ],
+    ) -> None:
+        """Runs the lightweight headers-only validation scope.
+
+        Path matching, request parameters (path/query/header/cookie) and
+        security are validated. The request body -- including any sequential
+        ``body_stream`` the adapter attached -- is never read, so the original
+        reader keeps ownership of the same stream and can consume it after
+        this call returns.
+
+        Raises:
+            TypeError: If the request object is not of the expected type.
+            SpecError: If the validator class is not found.
+        """
+        self.validate_request(request, scope=RequestValidationScope.HEADERS)
+
+    def validate_request_body(
+        self,
+        request: Annotated[
+            AnyRequest,
+            Doc("""
+                Request object whose body is decoded and validated.
+                """),
+        ],
+        read_quota: Annotated[
+            Optional[Union[BodyReadQuota, int]],
+            Doc("""
+                Shared per-request body read quota (``BodyReadQuota`` or an
+                integer byte limit). Reads across chunks and the media
+                adapter count against this one quota.
+                """),
+        ] = None,
+    ) -> None:
+        """Runs the body-only validation scope with an optional shared quota.
+
+        The body is decoded through the media type layer and validated against
+        the operation schema. When ``read_quota`` is supplied, every segment
+        pulled from a chunked body source is charged to the same quota; a
+        breach surfaces as a request body validation error.
+
+        Raises:
+            TypeError: If the request object is not of the expected type.
+            SpecError: If the validator class is not found.
+        """
+        self.validate_request(
+            request,
+            scope=RequestValidationScope.BODY,
+            read_quota=read_quota,
+        )
 
     def iter_request_errors(
         self,
@@ -615,11 +704,16 @@ class OpenAPI:
                 Request object to be validated.
                 """),
         ],
+        scope: RequestValidationScope = RequestValidationScope.FULL,
+        read_quota: Optional[Union[BodyReadQuota, int]] = None,
     ) -> Iterator[Exception]:
         """Iterates over request validation errors.
 
         Args:
             request (AnyRequest): Request object to be validated.
+            scope (RequestValidationScope): Validation stage range.
+            read_quota (BodyReadQuota or int): Shared per-request body read
+                budget.
 
         Returns:
             Iterator[Exception]: Iterator over request validation errors.
@@ -628,10 +722,35 @@ class OpenAPI:
             TypeError: If the request object is not of the expected type.
             SpecError: If the validator class is not found.
         """
+        read_quota = coerce_read_quota(read_quota)
         if isinstance(request, WebhookRequest):
-            return self.iter_webhook_request_errors(request)
+            return self.iter_webhook_request_errors(
+                request, scope=scope, read_quota=read_quota
+            )
         else:
-            return self.iter_apicall_request_errors(request)
+            return self.iter_apicall_request_errors(
+                request, scope=scope, read_quota=read_quota
+            )
+
+    def iter_request_header_errors(
+        self, request: AnyRequest
+    ) -> Iterator[Exception]:
+        """Iterates over headers/parameters/security errors without reading body."""
+        return self.iter_request_errors(
+            request, scope=RequestValidationScope.HEADERS
+        )
+
+    def iter_request_body_errors(
+        self,
+        request: AnyRequest,
+        read_quota: Optional[Union[BodyReadQuota, int]] = None,
+    ) -> Iterator[Exception]:
+        """Iterates over body validation errors under the shared read quota."""
+        return self.iter_request_errors(
+            request,
+            scope=RequestValidationScope.BODY,
+            read_quota=read_quota,
+        )
 
     def validate_response(
         self,
@@ -704,10 +823,14 @@ class OpenAPI:
                 API call request object to be validated.
                 """),
         ],
+        scope: RequestValidationScope = RequestValidationScope.FULL,
+        read_quota: Optional[Union[BodyReadQuota, int]] = None,
     ) -> None:
         if not isinstance(request, Request):
             raise TypeError("'request' argument is not type of Request")
-        self.request_validator.validate(request)
+        self.request_validator.validate(
+            request, **scope_call_kwargs(scope, read_quota)
+        )
 
     def iter_apicall_request_errors(
         self,
@@ -717,10 +840,14 @@ class OpenAPI:
                 API call request object to be validated.
                 """),
         ],
+        scope: RequestValidationScope = RequestValidationScope.FULL,
+        read_quota: Optional[Union[BodyReadQuota, int]] = None,
     ) -> Iterator[Exception]:
         if not isinstance(request, Request):
             raise TypeError("'request' argument is not type of Request")
-        return self.request_validator.iter_errors(request)
+        return self.request_validator.iter_errors(
+            request, **scope_call_kwargs(scope, read_quota)
+        )
 
     def validate_apicall_response(
         self,
@@ -772,10 +899,14 @@ class OpenAPI:
                 Webhook request object to be validated.
                 """),
         ],
+        scope: RequestValidationScope = RequestValidationScope.FULL,
+        read_quota: Optional[Union[BodyReadQuota, int]] = None,
     ) -> None:
         if not isinstance(request, WebhookRequest):
             raise TypeError("'request' argument is not type of WebhookRequest")
-        self.webhook_request_validator.validate(request)
+        self.webhook_request_validator.validate(
+            request, **scope_call_kwargs(scope, read_quota)
+        )
 
     def iter_webhook_request_errors(
         self,
@@ -785,10 +916,14 @@ class OpenAPI:
                 Webhook request object to be validated.
                 """),
         ],
+        scope: RequestValidationScope = RequestValidationScope.FULL,
+        read_quota: Optional[Union[BodyReadQuota, int]] = None,
     ) -> Iterator[Exception]:
         if not isinstance(request, WebhookRequest):
             raise TypeError("'request' argument is not type of WebhookRequest")
-        return self.webhook_request_validator.iter_errors(request)
+        return self.webhook_request_validator.iter_errors(
+            request, **scope_call_kwargs(scope, read_quota)
+        )
 
     def validate_webhook_response(
         self,

@@ -1,6 +1,8 @@
 """OpenAPI core module"""
 
 from openapi_core.app import OpenAPI
+from openapi_core.body import BodyReadQuota
+from openapi_core.body import BodyReadQuotaExceeded
 from openapi_core.configurations import Config
 from openapi_core.shortcuts import iter_apicall_request_errors
 from openapi_core.shortcuts import iter_apicall_response_errors
@@ -41,6 +43,10 @@ from openapi_core.validation.request import V31RequestValidator
 from openapi_core.validation.request import V31WebhookRequestValidator
 from openapi_core.validation.request import V32RequestValidator
 from openapi_core.validation.request import V32WebhookRequestValidator
+from openapi_core.validation.request.exceptions import (
+    RequestBodyReadQuotaExceeded,
+)
+from openapi_core.validation.request.scopes import RequestValidationScope
 from openapi_core.validation.response import V3ResponseValidator
 from openapi_core.validation.response import V3WebhookResponseValidator
 from openapi_core.validation.response import V30ResponseValidator
@@ -58,6 +64,10 @@ __license__ = "BSD 3-Clause License"
 __all__ = [
     "OpenAPI",
     "Config",
+    "BodyReadQuota",
+    "BodyReadQuotaExceeded",
+    "RequestBodyReadQuotaExceeded",
+    "RequestValidationScope",
     "unmarshal_request",
     "unmarshal_response",
     "unmarshal_apicall_request",

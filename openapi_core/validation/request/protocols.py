@@ -8,6 +8,7 @@ from typing import runtime_checkable
 from jsonschema_path import SchemaPath
 from openapi_spec_validator.validation.types import SpecValidatorType
 
+from openapi_core.body import BodyReadQuota
 from openapi_core.casting.schemas.factories import SchemaCastersFactory
 from openapi_core.deserializing.media_types.datatypes import (
     MediaTypeDeserializersDict,
@@ -23,6 +24,7 @@ from openapi_core.protocols import WebhookRequest
 from openapi_core.security import security_provider_factory
 from openapi_core.security.factories import SecurityProviderFactory
 from openapi_core.templating.paths.types import PathFinderType
+from openapi_core.validation.request.scopes import RequestValidationScope
 from openapi_core.validation.schemas.datatypes import FormatValidatorsDict
 from openapi_core.validation.schemas.factories import SchemaValidatorsFactory
 
@@ -55,11 +57,15 @@ class RequestValidator(Protocol):
     def iter_errors(
         self,
         request: Request,
+        scope: RequestValidationScope = RequestValidationScope.FULL,
+        read_quota: Optional[BodyReadQuota] = None,
     ) -> Iterator[Exception]: ...
 
     def validate(
         self,
         request: Request,
+        scope: RequestValidationScope = RequestValidationScope.FULL,
+        read_quota: Optional[BodyReadQuota] = None,
     ) -> None: ...
 
 
@@ -91,9 +97,13 @@ class WebhookRequestValidator(Protocol):
     def iter_errors(
         self,
         request: WebhookRequest,
+        scope: RequestValidationScope = RequestValidationScope.FULL,
+        read_quota: Optional[BodyReadQuota] = None,
     ) -> Iterator[Exception]: ...
 
     def validate(
         self,
         request: WebhookRequest,
+        scope: RequestValidationScope = RequestValidationScope.FULL,
+        read_quota: Optional[BodyReadQuota] = None,
     ) -> None: ...

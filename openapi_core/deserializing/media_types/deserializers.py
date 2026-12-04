@@ -6,6 +6,9 @@ from xml.etree.ElementTree import ParseError
 
 from jsonschema_path import SchemaPath
 
+from openapi_core.body import BodyReadQuota
+from openapi_core.body import is_body_reader
+from openapi_core.body import read_body_with_quota
 from openapi_core.deserializing.media_types.datatypes import (
     DeserializerCallable,
 )
@@ -46,8 +49,18 @@ class MediaTypesDeserializer:
         self.extra_media_type_deserializers = extra_media_type_deserializers
 
     def deserialize(
-        self, mimetype: str, value: bytes, **parameters: str
+        self,
+        mimetype: str,
+        value: Any,
+        read_quota: Optional[BodyReadQuota] = None,
+        **parameters: str,
     ) -> Any:
+        # Only chunked readers and quota-checked calls go through the drain
+        # choke point. Buffered bytes and the nested scalar values produced
+        # by form/media decoding keep the historical pass-through contract.
+        if read_quota is not None or is_body_reader(value):
+            value = read_body_with_quota(value, read_quota)
+
         deserializer_callable = self.get_deserializer_callable(mimetype)
 
         try:
@@ -87,9 +100,16 @@ class MediaTypeDeserializer:
         self.encoding = encoding
         self.parameters = parameters
 
-    def deserialize(self, value: bytes) -> Any:
+    def deserialize(
+        self,
+        value: Any,
+        read_quota: Optional[BodyReadQuota] = None,
+    ) -> Any:
         deserialized = self.media_types_deserializer.deserialize(
-            self.mimetype, value, **self.parameters
+            self.mimetype,
+            value,
+            read_quota=read_quota,
+            **self.parameters,
         )
 
         if (

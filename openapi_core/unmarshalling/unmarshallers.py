@@ -6,6 +6,7 @@ from typing import Tuple
 from jsonschema_path import SchemaPath
 from openapi_spec_validator.validation.types import SpecValidatorType
 
+from openapi_core.body import BodyReadQuota
 from openapi_core.casting.schemas.factories import SchemaCastersFactory
 from openapi_core.deserializing.media_types.datatypes import (
     MediaTypeDeserializersDict,
@@ -131,10 +132,14 @@ class BaseUnmarshaller(BaseValidator):
         return self._unmarshal_validated_schema(schema, casted), schema
 
     def _get_content_and_schema(
-        self, raw: Any, content: SchemaPath, mimetype: Optional[str] = None
+        self,
+        raw: Any,
+        content: SchemaPath,
+        mimetype: Optional[str] = None,
+        read_quota: Optional[BodyReadQuota] = None,
     ) -> Tuple[Any, Optional[SchemaPath]]:
         casted, schema = self._get_content_schema_value_and_schema(
-            raw, content, mimetype
+            raw, content, mimetype, read_quota=read_quota
         )
         if schema is None:
             return casted, None

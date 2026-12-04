@@ -9,6 +9,7 @@ from jsonschema.validators import _UNSET
 from jsonschema_path import SchemaPath
 
 from openapi_core.app import OpenAPI
+from openapi_core.body import BodyReadQuota
 from openapi_core.configurations import Config
 from openapi_core.protocols import Request
 from openapi_core.protocols import Response
@@ -30,6 +31,7 @@ from openapi_core.unmarshalling.response.types import ResponseUnmarshallerType
 from openapi_core.unmarshalling.response.types import (
     WebhookResponseUnmarshallerType,
 )
+from openapi_core.validation.request.scopes import RequestValidationScope
 from openapi_core.validation.request.types import AnyRequestValidatorType
 from openapi_core.validation.request.types import RequestValidatorType
 from openapi_core.validation.request.types import WebhookRequestValidatorType
@@ -154,6 +156,8 @@ def validate_request(
     spec: SchemaPath,
     base_url: Optional[str] = None,
     cls: Optional[AnyRequestValidatorType] = None,
+    scope: Union[RequestValidationScope, str] = RequestValidationScope.FULL,
+    read_quota: Optional[Union[BodyReadQuota, int]] = None,
     **validator_kwargs: Any,
 ) -> None:
     config = Config(
@@ -162,7 +166,9 @@ def validate_request(
         webhook_request_validator_cls=cls or _UNSET,
         **validator_kwargs,
     )
-    return OpenAPI(spec, config=config).validate_request(request)
+    return OpenAPI(spec, config=config).validate_request(
+        request, scope=scope, read_quota=read_quota
+    )
 
 
 def iter_request_errors(
@@ -170,6 +176,8 @@ def iter_request_errors(
     spec: SchemaPath,
     base_url: Optional[str] = None,
     cls: Optional[AnyRequestValidatorType] = None,
+    scope: Union[RequestValidationScope, str] = RequestValidationScope.FULL,
+    read_quota: Optional[Union[BodyReadQuota, int]] = None,
     **validator_kwargs: Any,
 ) -> Iterator[Exception]:
     config = Config(
@@ -178,7 +186,9 @@ def iter_request_errors(
         webhook_request_validator_cls=cls or _UNSET,
         **validator_kwargs,
     )
-    return OpenAPI(spec, config=config).iter_request_errors(request)
+    return OpenAPI(spec, config=config).iter_request_errors(
+        request, scope=scope, read_quota=read_quota
+    )
 
 
 def validate_response(
@@ -220,6 +230,8 @@ def validate_apicall_request(
     spec: SchemaPath,
     base_url: Optional[str] = None,
     cls: Optional[RequestValidatorType] = None,
+    scope: Union[RequestValidationScope, str] = RequestValidationScope.FULL,
+    read_quota: Optional[Union[BodyReadQuota, int]] = None,
     **validator_kwargs: Any,
 ) -> None:
     config = Config(
@@ -227,7 +239,9 @@ def validate_apicall_request(
         request_validator_cls=cls or _UNSET,
         **validator_kwargs,
     )
-    return OpenAPI(spec, config=config).validate_apicall_request(request)
+    return OpenAPI(spec, config=config).validate_apicall_request(
+        request, scope=scope, read_quota=read_quota
+    )
 
 
 def iter_apicall_request_errors(
@@ -235,6 +249,8 @@ def iter_apicall_request_errors(
     spec: SchemaPath,
     base_url: Optional[str] = None,
     cls: Optional[RequestValidatorType] = None,
+    scope: Union[RequestValidationScope, str] = RequestValidationScope.FULL,
+    read_quota: Optional[Union[BodyReadQuota, int]] = None,
     **validator_kwargs: Any,
 ) -> Iterator[Exception]:
     config = Config(
@@ -242,7 +258,9 @@ def iter_apicall_request_errors(
         request_validator_cls=cls or _UNSET,
         **validator_kwargs,
     )
-    return OpenAPI(spec, config=config).iter_apicall_request_errors(request)
+    return OpenAPI(spec, config=config).iter_apicall_request_errors(
+        request, scope=scope, read_quota=read_quota
+    )
 
 
 def validate_webhook_request(
@@ -250,6 +268,8 @@ def validate_webhook_request(
     spec: SchemaPath,
     base_url: Optional[str] = None,
     cls: Optional[WebhookRequestValidatorType] = None,
+    scope: Union[RequestValidationScope, str] = RequestValidationScope.FULL,
+    read_quota: Optional[Union[BodyReadQuota, int]] = None,
     **validator_kwargs: Any,
 ) -> None:
     config = Config(
@@ -257,7 +277,9 @@ def validate_webhook_request(
         webhook_request_validator_cls=cls or _UNSET,
         **validator_kwargs,
     )
-    return OpenAPI(spec, config=config).validate_webhook_request(request)
+    return OpenAPI(spec, config=config).validate_webhook_request(
+        request, scope=scope, read_quota=read_quota
+    )
 
 
 def iter_webhook_request_errors(
@@ -265,6 +287,8 @@ def iter_webhook_request_errors(
     spec: SchemaPath,
     base_url: Optional[str] = None,
     cls: Optional[WebhookRequestValidatorType] = None,
+    scope: Union[RequestValidationScope, str] = RequestValidationScope.FULL,
+    read_quota: Optional[Union[BodyReadQuota, int]] = None,
     **validator_kwargs: Any,
 ) -> Iterator[Exception]:
     config = Config(
@@ -272,7 +296,9 @@ def iter_webhook_request_errors(
         webhook_request_validator_cls=cls or _UNSET,
         **validator_kwargs,
     )
-    return OpenAPI(spec, config=config).iter_webhook_request_errors(request)
+    return OpenAPI(spec, config=config).iter_webhook_request_errors(
+        request, scope=scope, read_quota=read_quota
+    )
 
 
 def validate_apicall_response(

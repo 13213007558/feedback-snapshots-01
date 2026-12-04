@@ -23,6 +23,7 @@ class MockRequest:
         cookies: Optional[Dict[str, Any]] = None,
         data: Optional[bytes] = None,
         content_type: str = "application/json",
+        body_stream: Optional[Any] = None,
     ):
         self.host_url = host_url
         self.method = method.lower()
@@ -34,6 +35,11 @@ class MockRequest:
         self.cookies = cookies
         self.body = data or b""
         self.content_type = content_type
+        # Optional sequential body reader (e.g. ChunkedMemoryStream). When
+        # set, body-scoped validation drains it through the shared read quota;
+        # headers-only validation never touches it. The caller keeps the same
+        # reader instance as the original stream owner.
+        self.body_stream = body_stream
 
         self.parameters = RequestParameters(
             path=self.view_args or {},

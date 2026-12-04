@@ -11,6 +11,7 @@ from urllib.parse import urljoin
 from jsonschema_path import SchemaPath
 from openapi_spec_validator.validation.types import SpecValidatorType
 
+from openapi_core.body import BodyReadQuota
 from openapi_core.casting.schemas.factories import SchemaCastersFactory
 from openapi_core.deserializing.media_types import media_type_deserializers
 from openapi_core.deserializing.media_types.datatypes import (
@@ -135,6 +136,7 @@ class BaseValidator:
         mimetype: str,
         parameters: Mapping[str, str],
         value: bytes,
+        read_quota: Optional[BodyReadQuota] = None,
     ) -> Any:
         schema = media_type.get("schema")
         encoding = None
@@ -159,7 +161,7 @@ class BaseValidator:
             encoding=encoding,
             extra_media_type_deserializers=self.extra_media_type_deserializers,
         )
-        return deserializer.deserialize(value)
+        return deserializer.deserialize(value, read_quota=read_quota)
 
     def _deserialise_style(
         self,
@@ -276,6 +278,7 @@ class BaseValidator:
         raw: bytes,
         content: SchemaPath,
         mimetype: Optional[str] = None,
+        read_quota: Optional[BodyReadQuota] = None,
     ) -> Tuple[Any, Optional[SchemaPath]]:
         mime_type, parameters, media_type = self._find_media_type(
             content, mimetype
@@ -283,7 +286,11 @@ class BaseValidator:
         # no point to catch KetError
         # in complex scenrios schema doesn't exist
         deserialised = self._deserialise_media_type(
-            media_type, mime_type, parameters, raw
+            media_type,
+            mime_type,
+            parameters,
+            raw,
+            read_quota=read_quota,
         )
 
         if "schema" not in media_type:
@@ -293,10 +300,17 @@ class BaseValidator:
         return deserialised, schema
 
     def _get_content_and_schema(
-        self, raw: bytes, content: SchemaPath, mimetype: Optional[str] = None
+        self,
+        raw: bytes,
+        content: SchemaPath,
+        mimetype: Optional[str] = None,
+        read_quota: Optional[BodyReadQuota] = None,
     ) -> Tuple[Any, Optional[SchemaPath]]:
         deserialised, schema = self._get_content_schema_value_and_schema(
-            raw, content, mimetype
+            raw,
+            content,
+            mimetype,
+            read_quota=read_quota,
         )
         if schema is None:
             return deserialised, None

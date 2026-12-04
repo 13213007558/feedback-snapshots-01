@@ -180,7 +180,9 @@ class BaseRequestUnmarshaller(BaseRequestValidator, BaseUnmarshaller):
 
         try:
             body = self._get_body(
-                request.body, request.content_type, operation
+                self._get_request_body_source(request),
+                request.content_type,
+                operation,
             )
         except MissingRequestBody:
             body = None
@@ -204,7 +206,9 @@ class BaseRequestUnmarshaller(BaseRequestValidator, BaseUnmarshaller):
     ) -> RequestUnmarshalResult:
         try:
             body = self._get_body(
-                request.body, request.content_type, operation
+                self._get_request_body_source(request),
+                request.content_type,
+                operation,
             )
         except MissingRequestBody:
             body = None

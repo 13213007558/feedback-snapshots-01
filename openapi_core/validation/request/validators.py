@@ -12,6 +12,8 @@ from openapi_spec_validator import OpenAPIV31SpecValidator
 from openapi_spec_validator import OpenAPIV32SpecValidator
 from openapi_spec_validator.validation.types import SpecValidatorType
 
+from openapi_core.body import BodyReadQuota
+from openapi_core.body import BodyReadQuotaExceeded
 from openapi_core.casting.schemas import oas30_write_schema_casters_factory
 from openapi_core.casting.schemas import oas31_schema_casters_factory
 from openapi_core.casting.schemas import oas32_schema_casters_factory
@@ -50,9 +52,15 @@ from openapi_core.validation.request.exceptions import (
 from openapi_core.validation.request.exceptions import ParametersError
 from openapi_core.validation.request.exceptions import ParameterValidationError
 from openapi_core.validation.request.exceptions import (
+    RequestBodyReadQuotaExceeded,
+)
+from openapi_core.validation.request.exceptions import (
     RequestBodyValidationError,
 )
 from openapi_core.validation.request.exceptions import SecurityValidationError
+from openapi_core.validation.request.scopes import RequestValidationScope
+from openapi_core.validation.request.scopes import normalize_scope
+from openapi_core.validation.request.scopes import scope_call_kwargs
 from openapi_core.validation.schemas import (
     oas30_write_schema_validators_factory,
 )
@@ -106,8 +114,25 @@ class BaseRequestValidator(BaseValidator):
         )
         self.security_provider_factory = security_provider_factory
 
+    def _get_request_body_source(self, request: BaseRequest) -> Any:
+        """Return the body source to validate.
+
+        A request may carry a sequential ``body_stream`` (the original reader
+        owned by the adapter/proxy). When present it is passed untouched to
+        the media layer, which drains it through the shared read quota.
+        Otherwise the buffered ``body`` bytes are used.
+        """
+        body_stream = getattr(request, "body_stream", None)
+        if body_stream is not None:
+            return body_stream
+        return request.body
+
     def _iter_errors(
-        self, request: BaseRequest, operation: SchemaPath, path: SchemaPath
+        self,
+        request: BaseRequest,
+        operation: SchemaPath,
+        path: SchemaPath,
+        read_quota: Optional[BodyReadQuota] = None,
     ) -> Iterator[Exception]:
         try:
             self._get_security(request.parameters, operation)
@@ -122,17 +147,46 @@ class BaseRequestValidator(BaseValidator):
             yield from exc.errors
 
         try:
-            self._get_body(request.body, request.content_type, operation)
+            self._get_body(
+                self._get_request_body_source(request),
+                request.content_type,
+                operation,
+                read_quota=read_quota,
+            )
         except MissingRequestBody:
             pass
         except RequestBodyValidationError as exc:
             yield exc
 
+    def _iter_header_errors(
+        self, request: BaseRequest, operation: SchemaPath, path: SchemaPath
+    ) -> Iterator[Exception]:
+        """Header-only scope: security and parameters, never the body stream."""
+        try:
+            self._get_security(request.parameters, operation)
+        # don't process if security errors
+        except SecurityValidationError as exc:
+            yield exc
+            return
+
+        try:
+            self._get_parameters(request.parameters, operation, path)
+        except ParametersError as exc:
+            yield from exc.errors
+
     def _iter_body_errors(
-        self, request: BaseRequest, operation: SchemaPath
+        self,
+        request: BaseRequest,
+        operation: SchemaPath,
+        read_quota: Optional[BodyReadQuota] = None,
     ) -> Iterator[Exception]:
         try:
-            self._get_body(request.body, request.content_type, operation)
+            self._get_body(
+                self._get_request_body_source(request),
+                request.content_type,
+                operation,
+                read_quota=read_quota,
+            )
         except RequestBodyValidationError as exc:
             yield exc
 
@@ -262,7 +316,11 @@ class BaseRequestValidator(BaseValidator):
 
     @ValidationErrorWrapper(RequestBodyValidationError, InvalidRequestBody)
     def _get_body(
-        self, body: Optional[bytes], mimetype: str, operation: SchemaPath
+        self,
+        body: Any,
+        mimetype: str,
+        operation: SchemaPath,
+        read_quota: Optional[BodyReadQuota] = None,
     ) -> Any:
         if "requestBody" not in operation:
             return None
@@ -272,7 +330,12 @@ class BaseRequestValidator(BaseValidator):
         content = request_body / "content"
 
         raw_body = self._get_body_value(body, request_body)
-        value, _ = self._get_content_and_schema(raw_body, content, mimetype)
+        try:
+            value, _ = self._get_content_and_schema(
+                raw_body, content, mimetype, read_quota=read_quota
+            )
+        except BodyReadQuotaExceeded as exc:
+            raise RequestBodyReadQuotaExceeded(exc) from exc
         return value
 
     def _get_body_value(
@@ -286,32 +349,62 @@ class BaseRequestValidator(BaseValidator):
 
 
 class BaseAPICallRequestValidator(BaseRequestValidator, BaseAPICallValidator):
-    def iter_errors(self, request: Request) -> Iterator[Exception]:
+    def iter_errors(
+        self,
+        request: Request,
+        scope: RequestValidationScope = RequestValidationScope.FULL,
+        read_quota: Optional[BodyReadQuota] = None,
+    ) -> Iterator[Exception]:
         raise NotImplementedError
 
-    def validate(self, request: Request) -> None:
-        for err in self.iter_errors(request):
+    def validate(
+        self,
+        request: Request,
+        scope: RequestValidationScope = RequestValidationScope.FULL,
+        read_quota: Optional[BodyReadQuota] = None,
+    ) -> None:
+        for err in self.iter_errors(
+            request, **scope_call_kwargs(scope, read_quota)
+        ):
             raise err
 
 
 class BaseWebhookRequestValidator(BaseRequestValidator, BaseWebhookValidator):
-    def iter_errors(self, request: WebhookRequest) -> Iterator[Exception]:
+    def iter_errors(
+        self,
+        request: WebhookRequest,
+        scope: RequestValidationScope = RequestValidationScope.FULL,
+        read_quota: Optional[BodyReadQuota] = None,
+    ) -> Iterator[Exception]:
         raise NotImplementedError
 
-    def validate(self, request: WebhookRequest) -> None:
-        for err in self.iter_errors(request):
+    def validate(
+        self,
+        request: WebhookRequest,
+        scope: RequestValidationScope = RequestValidationScope.FULL,
+        read_quota: Optional[BodyReadQuota] = None,
+    ) -> None:
+        for err in self.iter_errors(
+            request, **scope_call_kwargs(scope, read_quota)
+        ):
             raise err
 
 
 class APICallRequestBodyValidator(BaseAPICallRequestValidator):
-    def iter_errors(self, request: Request) -> Iterator[Exception]:
+    def iter_errors(
+        self,
+        request: Request,
+        read_quota: Optional[BodyReadQuota] = None,
+    ) -> Iterator[Exception]:
         try:
             _, operation, _, _, _ = self._find_path(request)
         except PathError as exc:
             yield exc
             return
 
-        yield from self._iter_body_errors(request, operation)
+        yield from self._iter_body_errors(
+            request, operation, read_quota=read_quota
+        )
 
 
 class APICallRequestParametersValidator(BaseAPICallRequestValidator):
@@ -341,7 +434,13 @@ class APICallRequestSecurityValidator(BaseAPICallRequestValidator):
 
 
 class APICallRequestValidator(BaseAPICallRequestValidator):
-    def iter_errors(self, request: Request) -> Iterator[Exception]:
+    def iter_errors(
+        self,
+        request: Request,
+        scope: RequestValidationScope = RequestValidationScope.FULL,
+        read_quota: Optional[BodyReadQuota] = None,
+    ) -> Iterator[Exception]:
+        scope = normalize_scope(scope)
         try:
             path, operation, _, path_result, _ = self._find_path(request)
         # don't process if operation errors
@@ -353,11 +452,26 @@ class APICallRequestValidator(BaseAPICallRequestValidator):
             request.parameters.path or path_result.variables
         )
 
-        yield from self._iter_errors(request, operation, path)
+        if scope is RequestValidationScope.HEADERS:
+            yield from self._iter_header_errors(request, operation, path)
+        elif scope is RequestValidationScope.BODY:
+            yield from self._iter_body_errors(
+                request, operation, read_quota=read_quota
+            )
+        else:
+            yield from self._iter_errors(
+                request, operation, path, read_quota=read_quota
+            )
 
 
 class WebhookRequestValidator(BaseWebhookRequestValidator):
-    def iter_errors(self, request: WebhookRequest) -> Iterator[Exception]:
+    def iter_errors(
+        self,
+        request: WebhookRequest,
+        scope: RequestValidationScope = RequestValidationScope.FULL,
+        read_quota: Optional[BodyReadQuota] = None,
+    ) -> Iterator[Exception]:
+        scope = normalize_scope(scope)
         try:
             path, operation, _, path_result, _ = self._find_path(request)
         # don't process if operation errors
@@ -369,18 +483,33 @@ class WebhookRequestValidator(BaseWebhookRequestValidator):
             request.parameters.path or path_result.variables
         )
 
-        yield from self._iter_errors(request, operation, path)
+        if scope is RequestValidationScope.HEADERS:
+            yield from self._iter_header_errors(request, operation, path)
+        elif scope is RequestValidationScope.BODY:
+            yield from self._iter_body_errors(
+                request, operation, read_quota=read_quota
+            )
+        else:
+            yield from self._iter_errors(
+                request, operation, path, read_quota=read_quota
+            )
 
 
 class WebhookRequestBodyValidator(BaseWebhookRequestValidator):
-    def iter_errors(self, request: WebhookRequest) -> Iterator[Exception]:
+    def iter_errors(
+        self,
+        request: WebhookRequest,
+        read_quota: Optional[BodyReadQuota] = None,
+    ) -> Iterator[Exception]:
         try:
             _, operation, _, _, _ = self._find_path(request)
         except PathError as exc:
             yield exc
             return
 
-        yield from self._iter_body_errors(request, operation)
+        yield from self._iter_body_errors(
+            request, operation, read_quota=read_quota
+        )
 
 
 class WebhookRequestParametersValidator(BaseWebhookRequestValidator):
