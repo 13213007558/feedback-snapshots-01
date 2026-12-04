@@ -1,0 +1,2610 @@
+{
+  "task_id": "FB-20261205-WORK-57244",
+  "generated_at": "2026-12-04T17:14:12.312821+00:00",
+  "ok": true,
+  "lab_root": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab",
+  "canonical": {
+    "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/package_src/tiny_pkg/asset.txt",
+    "path_rel": "package_src/tiny_pkg/asset.txt",
+    "bytes": 461,
+    "sha256": "5ffa006db051ed813f12ea9883d8f69acaf02e337e7ba4e161d16020303d74e6",
+    "text": "TINY_PKG SHARED ASSET — scope-lab FB-20261205-WORK-57244\nresource: tiny_pkg/asset.txt\nrule: the usage grant and the real path are handed to one holder together\nline-1: directory backend -> as_file yields the original file in place\nline-2: zip backend      -> every as_file scope gets its own extracted copy\nline-3: one holder exiting must never remove another live holder's file\nmarker-中文: 同一资源、各自作用域、退出互不影响\nend-of-asset\n"
+  },
+  "zip": {
+    "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/artifacts/tiny_pkg.zip",
+    "path_rel": "artifacts/tiny_pkg.zip",
+    "sha256": "119e30e9e7b0a7eb260a21a14b7fcbddee660889098fcb6cd6fbaffd30e69b1e",
+    "members": [
+      {
+        "name": "tiny_pkg/__init__.py",
+        "size": 350,
+        "sha256": "019782493dd876edad37d3cf8394116a301a2600986797007f68f55b51849ecb"
+      },
+      {
+        "name": "tiny_pkg/asset.txt",
+        "size": 461,
+        "sha256": "5ffa006db051ed813f12ea9883d8f69acaf02e337e7ba4e161d16020303d74e6"
+      }
+    ]
+  },
+  "conclusions": [
+    "**授权与路径绑定**：每次获准调用由 `ApprovalBoard` 签发 `Grant`，`approved_hold` 先校验授权、再进入 `importlib_resources.as_file`，处理器只收到同时携带 `grant` 与真实路径的 `HeldResource`；作用域退出后再读取会抛 `ScopeClosedError`。",
+    "**目录后端（开发机布局）**：`as_file` 走 `pathlib.Path` 退化分支，持有者直接使用包内原文件 `package_src/tiny_pkg/asset.txt`（6 次获取全部指向同一路径），任何退出都不删除原文件。",
+    "**zip 后端（发布布局）**：`as_file` 对 zip 内资源每次调用都解压出独立临时文件（本次 6 次获取得到 6 个互不相同的 `records/tmp/tmp*asset.txt`）；一个持有者退出只清理自己的副本，重叠中的另一持有者路径始终存在且内容可读。",
+    "**失败隔离**：场景一 A 中途失败先退出后，B 仍在自己作用域内再次读到完整正确内容；场景二反向离开顺序中 B 先正常退出，A 仍可读并在随后失败；场景三嵌套重入的内层失败只清理内层副本，外层续读成功。",
+    "**未获准第三项**：`reader-C-unapproved` 在三个场景的重叠期间均被 `AccessDenied` 拒绝于 `as_file` 之前，私有临时目录条目前后差分始终为空——没有创建任何临时副本。",
+    "**收尾**：全部场景与跨后端断言 10/10 项跨后端检查通过；目录包原有文件与 `artifacts/tiny_pkg.zip` 在全部处理结束后仍存在且哈希不变。"
+  ],
+  "backends": {
+    "directory": {
+      "backend": "directory",
+      "started_at_unix": 1796404452.2409532,
+      "events": [
+        {
+          "seq": 1,
+          "kind": "run_start",
+          "backend": "directory",
+          "package": "tiny_pkg",
+          "resource": "asset.txt",
+          "origin": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/package_src/tiny_pkg",
+          "canonical": {
+            "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/package_src/tiny_pkg/asset.txt",
+            "path_rel": "package_src/tiny_pkg/asset.txt",
+            "bytes": 461,
+            "sha256": "5ffa006db051ed813f12ea9883d8f69acaf02e337e7ba4e161d16020303d74e6",
+            "text": "TINY_PKG SHARED ASSET — scope-lab FB-20261205-WORK-57244\nresource: tiny_pkg/asset.txt\nrule: the usage grant and the real path are handed to one holder together\nline-1: directory backend -> as_file yields the original file in place\nline-2: zip backend      -> every as_file scope gets its own extracted copy\nline-3: one holder exiting must never remove another live holder's file\nmarker-中文: 同一资源、各自作用域、退出互不影响\nend-of-asset\n"
+          },
+          "temp_root": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/records/tmp"
+        },
+        {
+          "seq": 2,
+          "kind": "package_imported",
+          "backend": "directory",
+          "module_file": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/package_src/tiny_pkg/__init__.py",
+          "module_path": [
+            "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/package_src/tiny_pkg"
+          ],
+          "loader": "SourceFileLoader"
+        },
+        {
+          "seq": 3,
+          "kind": "original_package_state_before",
+          "state": {
+            "package_dir": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/package_src/tiny_pkg",
+            "files": [
+              {
+                "path_rel": "package_src/tiny_pkg/__init__.py",
+                "exists": true,
+                "size": 350,
+                "sha256": "019782493dd876edad37d3cf8394116a301a2600986797007f68f55b51849ecb"
+              },
+              {
+                "path_rel": "package_src/tiny_pkg/asset.txt",
+                "exists": true,
+                "size": 461,
+                "sha256": "5ffa006db051ed813f12ea9883d8f69acaf02e337e7ba4e161d16020303d74e6"
+              }
+            ]
+          }
+        },
+        {
+          "seq": 4,
+          "kind": "scenario_start",
+          "scenario": "overlap-failer-exits-first",
+          "title": "两个获准调用重叠同名资源；reader-A 中途失败并先离开，reader-B 持自己的文件继续读取"
+        },
+        {
+          "seq": 5,
+          "kind": "grant_issued",
+          "scenario": "overlap-failer-exits-first",
+          "call_id": "reader-A",
+          "grant_id": "GRANT-001",
+          "resource": "asset.txt"
+        },
+        {
+          "seq": 6,
+          "kind": "traversable_resolved",
+          "scenario": "overlap-failer-exits-first",
+          "call_id": "reader-A",
+          "traversable_type": "pathlib.PosixPath",
+          "traversable": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/package_src/tiny_pkg/asset.txt"
+        },
+        {
+          "seq": 7,
+          "kind": "grant_and_path_handed",
+          "scenario": "overlap-failer-exits-first",
+          "call_id": "reader-A",
+          "grant_id": "GRANT-001",
+          "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/package_src/tiny_pkg/asset.txt",
+          "path_rel": "package_src/tiny_pkg/asset.txt",
+          "holder_reads": 0
+        },
+        {
+          "seq": 8,
+          "kind": "hold_acquired",
+          "scenario": "overlap-failer-exits-first",
+          "call_id": "reader-A",
+          "grant_id": "GRANT-001",
+          "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/package_src/tiny_pkg/asset.txt",
+          "path_rel": "package_src/tiny_pkg/asset.txt",
+          "file_state": {
+            "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/package_src/tiny_pkg/asset.txt",
+            "exists": true,
+            "is_file": true,
+            "size": 461,
+            "sha256": "5ffa006db051ed813f12ea9883d8f69acaf02e337e7ba4e161d16020303d74e6"
+          },
+          "temp_entries": []
+        },
+        {
+          "seq": 9,
+          "kind": "resource_read",
+          "scenario": "overlap-failer-exits-first",
+          "call_id": "reader-A",
+          "grant_id": "GRANT-001",
+          "label": "A-first-read",
+          "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/package_src/tiny_pkg/asset.txt",
+          "path_rel": "package_src/tiny_pkg/asset.txt",
+          "bytes": 461,
+          "sha256": "5ffa006db051ed813f12ea9883d8f69acaf02e337e7ba4e161d16020303d74e6",
+          "content_json": "\"TINY_PKG SHARED ASSET — scope-lab FB-20261205-WORK-57244\\nresource: tiny_pkg/asset.txt\\nrule: the usage grant and the real path are handed to one holder together\\nline-1: directory backend -> as_file yields the original file in place\\nline-2: zip backend      -> every as_file scope gets its own extracted copy\\nline-3: one holder exiting must never remove another live holder's file\\nmarker-中文: 同一资源、各自作用域、退出互不影响\\nend-of-asset\\n\""
+        },
+        {
+          "seq": 10,
+          "kind": "grant_issued",
+          "scenario": "overlap-failer-exits-first",
+          "call_id": "reader-B",
+          "grant_id": "GRANT-002",
+          "resource": "asset.txt"
+        },
+        {
+          "seq": 11,
+          "kind": "traversable_resolved",
+          "scenario": "overlap-failer-exits-first",
+          "call_id": "reader-B",
+          "traversable_type": "pathlib.PosixPath",
+          "traversable": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/package_src/tiny_pkg/asset.txt"
+        },
+        {
+          "seq": 12,
+          "kind": "grant_and_path_handed",
+          "scenario": "overlap-failer-exits-first",
+          "call_id": "reader-B",
+          "grant_id": "GRANT-002",
+          "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/package_src/tiny_pkg/asset.txt",
+          "path_rel": "package_src/tiny_pkg/asset.txt",
+          "holder_reads": 0
+        },
+        {
+          "seq": 13,
+          "kind": "hold_acquired",
+          "scenario": "overlap-failer-exits-first",
+          "call_id": "reader-B",
+          "grant_id": "GRANT-002",
+          "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/package_src/tiny_pkg/asset.txt",
+          "path_rel": "package_src/tiny_pkg/asset.txt",
+          "file_state": {
+            "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/package_src/tiny_pkg/asset.txt",
+            "exists": true,
+            "is_file": true,
+            "size": 461,
+            "sha256": "5ffa006db051ed813f12ea9883d8f69acaf02e337e7ba4e161d16020303d74e6"
+          },
+          "temp_entries": []
+        },
+        {
+          "seq": 14,
+          "kind": "resource_read",
+          "scenario": "overlap-failer-exits-first",
+          "call_id": "reader-B",
+          "grant_id": "GRANT-002",
+          "label": "B-first-read",
+          "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/package_src/tiny_pkg/asset.txt",
+          "path_rel": "package_src/tiny_pkg/asset.txt",
+          "bytes": 461,
+          "sha256": "5ffa006db051ed813f12ea9883d8f69acaf02e337e7ba4e161d16020303d74e6",
+          "content_json": "\"TINY_PKG SHARED ASSET — scope-lab FB-20261205-WORK-57244\\nresource: tiny_pkg/asset.txt\\nrule: the usage grant and the real path are handed to one holder together\\nline-1: directory backend -> as_file yields the original file in place\\nline-2: zip backend      -> every as_file scope gets its own extracted copy\\nline-3: one holder exiting must never remove another live holder's file\\nmarker-中文: 同一资源、各自作用域、退出互不影响\\nend-of-asset\\n\""
+        },
+        {
+          "seq": 15,
+          "kind": "overlap_checkpoint",
+          "scenario": "overlap-failer-exits-first",
+          "label": "A-and-B-overlapping",
+          "holders": [
+            {
+              "call_id": "reader-A",
+              "path_rel": "package_src/tiny_pkg/asset.txt",
+              "file_state": {
+                "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/package_src/tiny_pkg/asset.txt",
+                "exists": true,
+                "is_file": true,
+                "size": 461,
+                "sha256": "5ffa006db051ed813f12ea9883d8f69acaf02e337e7ba4e161d16020303d74e6"
+              }
+            },
+            {
+              "call_id": "reader-B",
+              "path_rel": "package_src/tiny_pkg/asset.txt",
+              "file_state": {
+                "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/package_src/tiny_pkg/asset.txt",
+                "exists": true,
+                "is_file": true,
+                "size": 461,
+                "sha256": "5ffa006db051ed813f12ea9883d8f69acaf02e337e7ba4e161d16020303d74e6"
+              }
+            }
+          ],
+          "temp_entries": []
+        },
+        {
+          "seq": 16,
+          "kind": "denied_attempt_start",
+          "scenario": "overlap-failer-exits-first",
+          "call_id": "reader-C-unapproved",
+          "temp_entries_before": []
+        },
+        {
+          "seq": 17,
+          "kind": "access_denied",
+          "scenario": "overlap-failer-exits-first",
+          "call_id": "reader-C-unapproved",
+          "entered_scope": false,
+          "error_type": "AccessDenied",
+          "error": "call 'reader-C-unapproved' is not approved for resource 'asset.txt'",
+          "temp_entries_before": [],
+          "temp_entries_after": [],
+          "new_temp_entries": []
+        },
+        {
+          "seq": 18,
+          "kind": "processor_failure_point",
+          "scenario": "overlap-failer-exits-first",
+          "call_id": "reader-A",
+          "message": "reader-A injected failure while processing mid-way",
+          "peer_still_holding": "reader-B"
+        },
+        {
+          "seq": 19,
+          "kind": "processor_raised",
+          "scenario": "overlap-failer-exits-first",
+          "call_id": "reader-A",
+          "error_type": "ProcessingFailure",
+          "error": "reader-A injected failure while processing mid-way"
+        },
+        {
+          "seq": 20,
+          "kind": "scope_closed",
+          "scenario": "overlap-failer-exits-first",
+          "call_id": "reader-A",
+          "read_count": 1
+        },
+        {
+          "seq": 21,
+          "kind": "holder_exited",
+          "scenario": "overlap-failer-exits-first",
+          "call_id": "reader-A",
+          "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/package_src/tiny_pkg/asset.txt",
+          "path_rel": "package_src/tiny_pkg/asset.txt",
+          "file_state_after_exit": {
+            "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/package_src/tiny_pkg/asset.txt",
+            "exists": true,
+            "is_file": true,
+            "size": 461,
+            "sha256": "5ffa006db051ed813f12ea9883d8f69acaf02e337e7ba4e161d16020303d74e6"
+          },
+          "temp_entries": []
+        },
+        {
+          "seq": 22,
+          "kind": "overlap_checkpoint",
+          "scenario": "overlap-failer-exits-first",
+          "label": "after-A-exit-B-still-held",
+          "holders": [
+            {
+              "call_id": "reader-B",
+              "path_rel": "package_src/tiny_pkg/asset.txt",
+              "file_state": {
+                "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/package_src/tiny_pkg/asset.txt",
+                "exists": true,
+                "is_file": true,
+                "size": 461,
+                "sha256": "5ffa006db051ed813f12ea9883d8f69acaf02e337e7ba4e161d16020303d74e6"
+              }
+            }
+          ],
+          "temp_entries": []
+        },
+        {
+          "seq": 23,
+          "kind": "resource_read",
+          "scenario": "overlap-failer-exits-first",
+          "call_id": "reader-B",
+          "grant_id": "GRANT-002",
+          "label": "B-read-after-A-failure",
+          "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/package_src/tiny_pkg/asset.txt",
+          "path_rel": "package_src/tiny_pkg/asset.txt",
+          "bytes": 461,
+          "sha256": "5ffa006db051ed813f12ea9883d8f69acaf02e337e7ba4e161d16020303d74e6",
+          "content_json": "\"TINY_PKG SHARED ASSET — scope-lab FB-20261205-WORK-57244\\nresource: tiny_pkg/asset.txt\\nrule: the usage grant and the real path are handed to one holder together\\nline-1: directory backend -> as_file yields the original file in place\\nline-2: zip backend      -> every as_file scope gets its own extracted copy\\nline-3: one holder exiting must never remove another live holder's file\\nmarker-中文: 同一资源、各自作用域、退出互不影响\\nend-of-asset\\n\""
+        },
+        {
+          "seq": 24,
+          "kind": "scope_closed",
+          "scenario": "overlap-failer-exits-first",
+          "call_id": "reader-B",
+          "read_count": 2
+        },
+        {
+          "seq": 25,
+          "kind": "holder_exited",
+          "scenario": "overlap-failer-exits-first",
+          "call_id": "reader-B",
+          "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/package_src/tiny_pkg/asset.txt",
+          "path_rel": "package_src/tiny_pkg/asset.txt",
+          "file_state_after_exit": {
+            "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/package_src/tiny_pkg/asset.txt",
+            "exists": true,
+            "is_file": true,
+            "size": 461,
+            "sha256": "5ffa006db051ed813f12ea9883d8f69acaf02e337e7ba4e161d16020303d74e6"
+          },
+          "temp_entries": []
+        },
+        {
+          "seq": 26,
+          "kind": "post_exit_use_attempt",
+          "scenario": "overlap-failer-exits-first",
+          "call_id": "reader-A",
+          "rejected_by_scope": true,
+          "error": "holder reader-A scope has exited; the resource can only be used inside its own scope"
+        },
+        {
+          "seq": 27,
+          "kind": "post_exit_use_attempt",
+          "scenario": "overlap-failer-exits-first",
+          "call_id": "reader-B",
+          "rejected_by_scope": true,
+          "error": "holder reader-B scope has exited; the resource can only be used inside its own scope"
+        },
+        {
+          "seq": 28,
+          "kind": "scenario_end",
+          "scenario": "overlap-failer-exits-first",
+          "exit_order": [
+            "reader-A",
+            "reader-B"
+          ]
+        },
+        {
+          "seq": 29,
+          "kind": "scenario_start",
+          "scenario": "overlap-survivor-exits-first",
+          "title": "顺序相反的离开：reader-B 正常处理完先退出，reader-A 仍持有并再次读取，随后 A 中途失败最后离开"
+        },
+        {
+          "seq": 30,
+          "kind": "grant_issued",
+          "scenario": "overlap-survivor-exits-first",
+          "call_id": "reader-A",
+          "grant_id": "GRANT-001",
+          "resource": "asset.txt"
+        },
+        {
+          "seq": 31,
+          "kind": "traversable_resolved",
+          "scenario": "overlap-survivor-exits-first",
+          "call_id": "reader-A",
+          "traversable_type": "pathlib.PosixPath",
+          "traversable": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/package_src/tiny_pkg/asset.txt"
+        },
+        {
+          "seq": 32,
+          "kind": "grant_and_path_handed",
+          "scenario": "overlap-survivor-exits-first",
+          "call_id": "reader-A",
+          "grant_id": "GRANT-001",
+          "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/package_src/tiny_pkg/asset.txt",
+          "path_rel": "package_src/tiny_pkg/asset.txt",
+          "holder_reads": 0
+        },
+        {
+          "seq": 33,
+          "kind": "hold_acquired",
+          "scenario": "overlap-survivor-exits-first",
+          "call_id": "reader-A",
+          "grant_id": "GRANT-001",
+          "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/package_src/tiny_pkg/asset.txt",
+          "path_rel": "package_src/tiny_pkg/asset.txt",
+          "file_state": {
+            "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/package_src/tiny_pkg/asset.txt",
+            "exists": true,
+            "is_file": true,
+            "size": 461,
+            "sha256": "5ffa006db051ed813f12ea9883d8f69acaf02e337e7ba4e161d16020303d74e6"
+          },
+          "temp_entries": []
+        },
+        {
+          "seq": 34,
+          "kind": "resource_read",
+          "scenario": "overlap-survivor-exits-first",
+          "call_id": "reader-A",
+          "grant_id": "GRANT-001",
+          "label": "A-first-read",
+          "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/package_src/tiny_pkg/asset.txt",
+          "path_rel": "package_src/tiny_pkg/asset.txt",
+          "bytes": 461,
+          "sha256": "5ffa006db051ed813f12ea9883d8f69acaf02e337e7ba4e161d16020303d74e6",
+          "content_json": "\"TINY_PKG SHARED ASSET — scope-lab FB-20261205-WORK-57244\\nresource: tiny_pkg/asset.txt\\nrule: the usage grant and the real path are handed to one holder together\\nline-1: directory backend -> as_file yields the original file in place\\nline-2: zip backend      -> every as_file scope gets its own extracted copy\\nline-3: one holder exiting must never remove another live holder's file\\nmarker-中文: 同一资源、各自作用域、退出互不影响\\nend-of-asset\\n\""
+        },
+        {
+          "seq": 35,
+          "kind": "grant_issued",
+          "scenario": "overlap-survivor-exits-first",
+          "call_id": "reader-B",
+          "grant_id": "GRANT-002",
+          "resource": "asset.txt"
+        },
+        {
+          "seq": 36,
+          "kind": "traversable_resolved",
+          "scenario": "overlap-survivor-exits-first",
+          "call_id": "reader-B",
+          "traversable_type": "pathlib.PosixPath",
+          "traversable": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/package_src/tiny_pkg/asset.txt"
+        },
+        {
+          "seq": 37,
+          "kind": "grant_and_path_handed",
+          "scenario": "overlap-survivor-exits-first",
+          "call_id": "reader-B",
+          "grant_id": "GRANT-002",
+          "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/package_src/tiny_pkg/asset.txt",
+          "path_rel": "package_src/tiny_pkg/asset.txt",
+          "holder_reads": 0
+        },
+        {
+          "seq": 38,
+          "kind": "hold_acquired",
+          "scenario": "overlap-survivor-exits-first",
+          "call_id": "reader-B",
+          "grant_id": "GRANT-002",
+          "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/package_src/tiny_pkg/asset.txt",
+          "path_rel": "package_src/tiny_pkg/asset.txt",
+          "file_state": {
+            "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/package_src/tiny_pkg/asset.txt",
+            "exists": true,
+            "is_file": true,
+            "size": 461,
+            "sha256": "5ffa006db051ed813f12ea9883d8f69acaf02e337e7ba4e161d16020303d74e6"
+          },
+          "temp_entries": []
+        },
+        {
+          "seq": 39,
+          "kind": "resource_read",
+          "scenario": "overlap-survivor-exits-first",
+          "call_id": "reader-B",
+          "grant_id": "GRANT-002",
+          "label": "B-first-read",
+          "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/package_src/tiny_pkg/asset.txt",
+          "path_rel": "package_src/tiny_pkg/asset.txt",
+          "bytes": 461,
+          "sha256": "5ffa006db051ed813f12ea9883d8f69acaf02e337e7ba4e161d16020303d74e6",
+          "content_json": "\"TINY_PKG SHARED ASSET — scope-lab FB-20261205-WORK-57244\\nresource: tiny_pkg/asset.txt\\nrule: the usage grant and the real path are handed to one holder together\\nline-1: directory backend -> as_file yields the original file in place\\nline-2: zip backend      -> every as_file scope gets its own extracted copy\\nline-3: one holder exiting must never remove another live holder's file\\nmarker-中文: 同一资源、各自作用域、退出互不影响\\nend-of-asset\\n\""
+        },
+        {
+          "seq": 40,
+          "kind": "overlap_checkpoint",
+          "scenario": "overlap-survivor-exits-first",
+          "label": "A-and-B-overlapping",
+          "holders": [
+            {
+              "call_id": "reader-A",
+              "path_rel": "package_src/tiny_pkg/asset.txt",
+              "file_state": {
+                "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/package_src/tiny_pkg/asset.txt",
+                "exists": true,
+                "is_file": true,
+                "size": 461,
+                "sha256": "5ffa006db051ed813f12ea9883d8f69acaf02e337e7ba4e161d16020303d74e6"
+              }
+            },
+            {
+              "call_id": "reader-B",
+              "path_rel": "package_src/tiny_pkg/asset.txt",
+              "file_state": {
+                "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/package_src/tiny_pkg/asset.txt",
+                "exists": true,
+                "is_file": true,
+                "size": 461,
+                "sha256": "5ffa006db051ed813f12ea9883d8f69acaf02e337e7ba4e161d16020303d74e6"
+              }
+            }
+          ],
+          "temp_entries": []
+        },
+        {
+          "seq": 41,
+          "kind": "denied_attempt_start",
+          "scenario": "overlap-survivor-exits-first",
+          "call_id": "reader-C-unapproved",
+          "temp_entries_before": []
+        },
+        {
+          "seq": 42,
+          "kind": "access_denied",
+          "scenario": "overlap-survivor-exits-first",
+          "call_id": "reader-C-unapproved",
+          "entered_scope": false,
+          "error_type": "AccessDenied",
+          "error": "call 'reader-C-unapproved' is not approved for resource 'asset.txt'",
+          "temp_entries_before": [],
+          "temp_entries_after": [],
+          "new_temp_entries": []
+        },
+        {
+          "seq": 43,
+          "kind": "processor_completed",
+          "scenario": "overlap-survivor-exits-first",
+          "call_id": "reader-B",
+          "message": "reader-B finishes its processing step and leaves normally first"
+        },
+        {
+          "seq": 44,
+          "kind": "scope_closed",
+          "scenario": "overlap-survivor-exits-first",
+          "call_id": "reader-B",
+          "read_count": 1
+        },
+        {
+          "seq": 45,
+          "kind": "holder_exited",
+          "scenario": "overlap-survivor-exits-first",
+          "call_id": "reader-B",
+          "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/package_src/tiny_pkg/asset.txt",
+          "path_rel": "package_src/tiny_pkg/asset.txt",
+          "file_state_after_exit": {
+            "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/package_src/tiny_pkg/asset.txt",
+            "exists": true,
+            "is_file": true,
+            "size": 461,
+            "sha256": "5ffa006db051ed813f12ea9883d8f69acaf02e337e7ba4e161d16020303d74e6"
+          },
+          "temp_entries": []
+        },
+        {
+          "seq": 46,
+          "kind": "overlap_checkpoint",
+          "scenario": "overlap-survivor-exits-first",
+          "label": "after-B-exit-A-still-held",
+          "holders": [
+            {
+              "call_id": "reader-A",
+              "path_rel": "package_src/tiny_pkg/asset.txt",
+              "file_state": {
+                "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/package_src/tiny_pkg/asset.txt",
+                "exists": true,
+                "is_file": true,
+                "size": 461,
+                "sha256": "5ffa006db051ed813f12ea9883d8f69acaf02e337e7ba4e161d16020303d74e6"
+              }
+            }
+          ],
+          "temp_entries": []
+        },
+        {
+          "seq": 47,
+          "kind": "resource_read",
+          "scenario": "overlap-survivor-exits-first",
+          "call_id": "reader-A",
+          "grant_id": "GRANT-001",
+          "label": "A-read-after-B-exit",
+          "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/package_src/tiny_pkg/asset.txt",
+          "path_rel": "package_src/tiny_pkg/asset.txt",
+          "bytes": 461,
+          "sha256": "5ffa006db051ed813f12ea9883d8f69acaf02e337e7ba4e161d16020303d74e6",
+          "content_json": "\"TINY_PKG SHARED ASSET — scope-lab FB-20261205-WORK-57244\\nresource: tiny_pkg/asset.txt\\nrule: the usage grant and the real path are handed to one holder together\\nline-1: directory backend -> as_file yields the original file in place\\nline-2: zip backend      -> every as_file scope gets its own extracted copy\\nline-3: one holder exiting must never remove another live holder's file\\nmarker-中文: 同一资源、各自作用域、退出互不影响\\nend-of-asset\\n\""
+        },
+        {
+          "seq": 48,
+          "kind": "processor_failure_point",
+          "scenario": "overlap-survivor-exits-first",
+          "call_id": "reader-A",
+          "message": "reader-A injected failure after peer departure",
+          "peer_already_exited": "reader-B"
+        },
+        {
+          "seq": 49,
+          "kind": "processor_raised",
+          "scenario": "overlap-survivor-exits-first",
+          "call_id": "reader-A",
+          "error_type": "ProcessingFailure",
+          "error": "reader-A injected failure after peer departure"
+        },
+        {
+          "seq": 50,
+          "kind": "scope_closed",
+          "scenario": "overlap-survivor-exits-first",
+          "call_id": "reader-A",
+          "read_count": 2
+        },
+        {
+          "seq": 51,
+          "kind": "holder_exited",
+          "scenario": "overlap-survivor-exits-first",
+          "call_id": "reader-A",
+          "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/package_src/tiny_pkg/asset.txt",
+          "path_rel": "package_src/tiny_pkg/asset.txt",
+          "file_state_after_exit": {
+            "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/package_src/tiny_pkg/asset.txt",
+            "exists": true,
+            "is_file": true,
+            "size": 461,
+            "sha256": "5ffa006db051ed813f12ea9883d8f69acaf02e337e7ba4e161d16020303d74e6"
+          },
+          "temp_entries": []
+        },
+        {
+          "seq": 52,
+          "kind": "post_exit_use_attempt",
+          "scenario": "overlap-survivor-exits-first",
+          "call_id": "reader-A",
+          "rejected_by_scope": true,
+          "error": "holder reader-A scope has exited; the resource can only be used inside its own scope"
+        },
+        {
+          "seq": 53,
+          "kind": "post_exit_use_attempt",
+          "scenario": "overlap-survivor-exits-first",
+          "call_id": "reader-B",
+          "rejected_by_scope": true,
+          "error": "holder reader-B scope has exited; the resource can only be used inside its own scope"
+        },
+        {
+          "seq": 54,
+          "kind": "scenario_end",
+          "scenario": "overlap-survivor-exits-first",
+          "exit_order": [
+            "reader-B",
+            "reader-A"
+          ]
+        },
+        {
+          "seq": 55,
+          "kind": "scenario_start",
+          "scenario": "reentrancy-nested",
+          "title": "重入：外层 reader-R-outer 处理中沿调用链再次获准打开同名资源的内层作用域 reader-R-inner；内层中途失败，外层继续"
+        },
+        {
+          "seq": 56,
+          "kind": "grant_issued",
+          "scenario": "reentrancy-nested",
+          "call_id": "reader-R-outer",
+          "grant_id": "GRANT-001",
+          "resource": "asset.txt"
+        },
+        {
+          "seq": 57,
+          "kind": "traversable_resolved",
+          "scenario": "reentrancy-nested",
+          "call_id": "reader-R-outer",
+          "traversable_type": "pathlib.PosixPath",
+          "traversable": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/package_src/tiny_pkg/asset.txt"
+        },
+        {
+          "seq": 58,
+          "kind": "grant_and_path_handed",
+          "scenario": "reentrancy-nested",
+          "call_id": "reader-R-outer",
+          "grant_id": "GRANT-001",
+          "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/package_src/tiny_pkg/asset.txt",
+          "path_rel": "package_src/tiny_pkg/asset.txt",
+          "holder_reads": 0
+        },
+        {
+          "seq": 59,
+          "kind": "hold_acquired",
+          "scenario": "reentrancy-nested",
+          "call_id": "reader-R-outer",
+          "grant_id": "GRANT-001",
+          "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/package_src/tiny_pkg/asset.txt",
+          "path_rel": "package_src/tiny_pkg/asset.txt",
+          "file_state": {
+            "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/package_src/tiny_pkg/asset.txt",
+            "exists": true,
+            "is_file": true,
+            "size": 461,
+            "sha256": "5ffa006db051ed813f12ea9883d8f69acaf02e337e7ba4e161d16020303d74e6"
+          },
+          "temp_entries": []
+        },
+        {
+          "seq": 60,
+          "kind": "resource_read",
+          "scenario": "reentrancy-nested",
+          "call_id": "reader-R-outer",
+          "grant_id": "GRANT-001",
+          "label": "outer-read-before-reentry",
+          "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/package_src/tiny_pkg/asset.txt",
+          "path_rel": "package_src/tiny_pkg/asset.txt",
+          "bytes": 461,
+          "sha256": "5ffa006db051ed813f12ea9883d8f69acaf02e337e7ba4e161d16020303d74e6",
+          "content_json": "\"TINY_PKG SHARED ASSET — scope-lab FB-20261205-WORK-57244\\nresource: tiny_pkg/asset.txt\\nrule: the usage grant and the real path are handed to one holder together\\nline-1: directory backend -> as_file yields the original file in place\\nline-2: zip backend      -> every as_file scope gets its own extracted copy\\nline-3: one holder exiting must never remove another live holder's file\\nmarker-中文: 同一资源、各自作用域、退出互不影响\\nend-of-asset\\n\""
+        },
+        {
+          "seq": 61,
+          "kind": "reentry_call",
+          "scenario": "reentrancy-nested",
+          "outer_call": "reader-R-outer",
+          "inner_call": "reader-R-inner",
+          "message": "outer processor re-enters the approved resource path and opens a nested grant+hold"
+        },
+        {
+          "seq": 62,
+          "kind": "grant_issued",
+          "scenario": "reentrancy-nested",
+          "call_id": "reader-R-inner",
+          "grant_id": "GRANT-002",
+          "resource": "asset.txt"
+        },
+        {
+          "seq": 63,
+          "kind": "traversable_resolved",
+          "scenario": "reentrancy-nested",
+          "call_id": "reader-R-inner",
+          "traversable_type": "pathlib.PosixPath",
+          "traversable": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/package_src/tiny_pkg/asset.txt"
+        },
+        {
+          "seq": 64,
+          "kind": "grant_and_path_handed",
+          "scenario": "reentrancy-nested",
+          "call_id": "reader-R-inner",
+          "grant_id": "GRANT-002",
+          "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/package_src/tiny_pkg/asset.txt",
+          "path_rel": "package_src/tiny_pkg/asset.txt",
+          "holder_reads": 0
+        },
+        {
+          "seq": 65,
+          "kind": "hold_acquired",
+          "scenario": "reentrancy-nested",
+          "call_id": "reader-R-inner",
+          "grant_id": "GRANT-002",
+          "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/package_src/tiny_pkg/asset.txt",
+          "path_rel": "package_src/tiny_pkg/asset.txt",
+          "file_state": {
+            "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/package_src/tiny_pkg/asset.txt",
+            "exists": true,
+            "is_file": true,
+            "size": 461,
+            "sha256": "5ffa006db051ed813f12ea9883d8f69acaf02e337e7ba4e161d16020303d74e6"
+          },
+          "temp_entries": []
+        },
+        {
+          "seq": 66,
+          "kind": "resource_read",
+          "scenario": "reentrancy-nested",
+          "call_id": "reader-R-inner",
+          "grant_id": "GRANT-002",
+          "label": "inner-reentrant-read",
+          "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/package_src/tiny_pkg/asset.txt",
+          "path_rel": "package_src/tiny_pkg/asset.txt",
+          "bytes": 461,
+          "sha256": "5ffa006db051ed813f12ea9883d8f69acaf02e337e7ba4e161d16020303d74e6",
+          "content_json": "\"TINY_PKG SHARED ASSET — scope-lab FB-20261205-WORK-57244\\nresource: tiny_pkg/asset.txt\\nrule: the usage grant and the real path are handed to one holder together\\nline-1: directory backend -> as_file yields the original file in place\\nline-2: zip backend      -> every as_file scope gets its own extracted copy\\nline-3: one holder exiting must never remove another live holder's file\\nmarker-中文: 同一资源、各自作用域、退出互不影响\\nend-of-asset\\n\""
+        },
+        {
+          "seq": 67,
+          "kind": "overlap_checkpoint",
+          "scenario": "reentrancy-nested",
+          "label": "outer-and-nested-inner-overlap",
+          "holders": [
+            {
+              "call_id": "reader-R-outer",
+              "path_rel": "package_src/tiny_pkg/asset.txt",
+              "file_state": {
+                "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/package_src/tiny_pkg/asset.txt",
+                "exists": true,
+                "is_file": true,
+                "size": 461,
+                "sha256": "5ffa006db051ed813f12ea9883d8f69acaf02e337e7ba4e161d16020303d74e6"
+              }
+            },
+            {
+              "call_id": "reader-R-inner",
+              "path_rel": "package_src/tiny_pkg/asset.txt",
+              "file_state": {
+                "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/package_src/tiny_pkg/asset.txt",
+                "exists": true,
+                "is_file": true,
+                "size": 461,
+                "sha256": "5ffa006db051ed813f12ea9883d8f69acaf02e337e7ba4e161d16020303d74e6"
+              }
+            }
+          ],
+          "temp_entries": []
+        },
+        {
+          "seq": 68,
+          "kind": "denied_attempt_start",
+          "scenario": "reentrancy-nested",
+          "call_id": "reader-C-unapproved",
+          "temp_entries_before": []
+        },
+        {
+          "seq": 69,
+          "kind": "access_denied",
+          "scenario": "reentrancy-nested",
+          "call_id": "reader-C-unapproved",
+          "entered_scope": false,
+          "error_type": "AccessDenied",
+          "error": "call 'reader-C-unapproved' is not approved for resource 'asset.txt'",
+          "temp_entries_before": [],
+          "temp_entries_after": [],
+          "new_temp_entries": []
+        },
+        {
+          "seq": 70,
+          "kind": "processor_failure_point",
+          "scenario": "reentrancy-nested",
+          "call_id": "reader-R-inner",
+          "message": "re-entrant reader-R-inner failed mid-processing",
+          "outer_still_holding": "reader-R-outer"
+        },
+        {
+          "seq": 71,
+          "kind": "processor_raised",
+          "scenario": "reentrancy-nested",
+          "call_id": "reader-R-inner",
+          "error_type": "ProcessingFailure",
+          "error": "re-entrant reader-R-inner failed mid-processing"
+        },
+        {
+          "seq": 72,
+          "kind": "scope_closed",
+          "scenario": "reentrancy-nested",
+          "call_id": "reader-R-inner",
+          "read_count": 1
+        },
+        {
+          "seq": 73,
+          "kind": "holder_exited",
+          "scenario": "reentrancy-nested",
+          "call_id": "reader-R-inner",
+          "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/package_src/tiny_pkg/asset.txt",
+          "path_rel": "package_src/tiny_pkg/asset.txt",
+          "file_state_after_exit": {
+            "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/package_src/tiny_pkg/asset.txt",
+            "exists": true,
+            "is_file": true,
+            "size": 461,
+            "sha256": "5ffa006db051ed813f12ea9883d8f69acaf02e337e7ba4e161d16020303d74e6"
+          },
+          "temp_entries": []
+        },
+        {
+          "seq": 74,
+          "kind": "overlap_checkpoint",
+          "scenario": "reentrancy-nested",
+          "label": "after-inner-exit-outer-still-held",
+          "holders": [
+            {
+              "call_id": "reader-R-outer",
+              "path_rel": "package_src/tiny_pkg/asset.txt",
+              "file_state": {
+                "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/package_src/tiny_pkg/asset.txt",
+                "exists": true,
+                "is_file": true,
+                "size": 461,
+                "sha256": "5ffa006db051ed813f12ea9883d8f69acaf02e337e7ba4e161d16020303d74e6"
+              }
+            }
+          ],
+          "temp_entries": []
+        },
+        {
+          "seq": 75,
+          "kind": "resource_read",
+          "scenario": "reentrancy-nested",
+          "call_id": "reader-R-outer",
+          "grant_id": "GRANT-001",
+          "label": "outer-read-after-inner-failure",
+          "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/package_src/tiny_pkg/asset.txt",
+          "path_rel": "package_src/tiny_pkg/asset.txt",
+          "bytes": 461,
+          "sha256": "5ffa006db051ed813f12ea9883d8f69acaf02e337e7ba4e161d16020303d74e6",
+          "content_json": "\"TINY_PKG SHARED ASSET — scope-lab FB-20261205-WORK-57244\\nresource: tiny_pkg/asset.txt\\nrule: the usage grant and the real path are handed to one holder together\\nline-1: directory backend -> as_file yields the original file in place\\nline-2: zip backend      -> every as_file scope gets its own extracted copy\\nline-3: one holder exiting must never remove another live holder's file\\nmarker-中文: 同一资源、各自作用域、退出互不影响\\nend-of-asset\\n\""
+        },
+        {
+          "seq": 76,
+          "kind": "scope_closed",
+          "scenario": "reentrancy-nested",
+          "call_id": "reader-R-outer",
+          "read_count": 2
+        },
+        {
+          "seq": 77,
+          "kind": "holder_exited",
+          "scenario": "reentrancy-nested",
+          "call_id": "reader-R-outer",
+          "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/package_src/tiny_pkg/asset.txt",
+          "path_rel": "package_src/tiny_pkg/asset.txt",
+          "file_state_after_exit": {
+            "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/package_src/tiny_pkg/asset.txt",
+            "exists": true,
+            "is_file": true,
+            "size": 461,
+            "sha256": "5ffa006db051ed813f12ea9883d8f69acaf02e337e7ba4e161d16020303d74e6"
+          },
+          "temp_entries": []
+        },
+        {
+          "seq": 78,
+          "kind": "post_exit_use_attempt",
+          "scenario": "reentrancy-nested",
+          "call_id": "reader-R-outer",
+          "rejected_by_scope": true,
+          "error": "holder reader-R-outer scope has exited; the resource can only be used inside its own scope"
+        },
+        {
+          "seq": 79,
+          "kind": "post_exit_use_attempt",
+          "scenario": "reentrancy-nested",
+          "call_id": "reader-R-inner",
+          "rejected_by_scope": true,
+          "error": "holder reader-R-inner scope has exited; the resource can only be used inside its own scope"
+        },
+        {
+          "seq": 80,
+          "kind": "scenario_end",
+          "scenario": "reentrancy-nested",
+          "exit_order": [
+            "reader-R-inner",
+            "reader-R-outer"
+          ]
+        },
+        {
+          "seq": 81,
+          "kind": "original_package_state_after",
+          "state": {
+            "package_dir": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/package_src/tiny_pkg",
+            "files": [
+              {
+                "path_rel": "package_src/tiny_pkg/__init__.py",
+                "exists": true,
+                "size": 350,
+                "sha256": "019782493dd876edad37d3cf8394116a301a2600986797007f68f55b51849ecb"
+              },
+              {
+                "path_rel": "package_src/tiny_pkg/asset.txt",
+                "exists": true,
+                "size": 461,
+                "sha256": "5ffa006db051ed813f12ea9883d8f69acaf02e337e7ba4e161d16020303d74e6"
+              }
+            ]
+          }
+        }
+      ],
+      "checks": [
+        {
+          "name": "content.overlap-failer-exits-first.reader-A.A-first-read",
+          "ok": true,
+          "detail": "reader-A [A-first-read] read 461 bytes sha256=5ffa006db051ed81 matches approved asset",
+          "scenario": "overlap-failer-exits-first"
+        },
+        {
+          "name": "content.overlap-failer-exits-first.reader-B.B-first-read",
+          "ok": true,
+          "detail": "reader-B [B-first-read] read 461 bytes sha256=5ffa006db051ed81 matches approved asset",
+          "scenario": "overlap-failer-exits-first"
+        },
+        {
+          "name": "paths.overlap-failer-exits-first.directory-shared-original",
+          "ok": true,
+          "detail": "both holders use the in-place package file: package_src/tiny_pkg/asset.txt",
+          "scenario": "overlap-failer-exits-first"
+        },
+        {
+          "name": "unapproved.overlap-failer-exits-first.creates-no-temp-copy",
+          "ok": true,
+          "detail": "denial=AccessDenied; new temp entries around attempt=[]",
+          "scenario": "overlap-failer-exits-first"
+        },
+        {
+          "name": "exit-cleanup.overlap-failer-exits-first.reader-A.failer-first",
+          "ok": true,
+          "detail": "directory backend never copies: original package_src/tiny_pkg/asset.txt still present after exit",
+          "scenario": "overlap-failer-exits-first"
+        },
+        {
+          "name": "peer-survives.overlap-failer-exits-first.reader-B.after-reader-A-exit",
+          "ok": true,
+          "detail": "peer file package_src/tiny_pkg/asset.txt still present while holder active (state={'path': '/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/package_src/tiny_pkg/asset.txt', 'exists': True, 'is_file': True, 'size': 461, 'sha256': '5ffa006db051ed813f12ea9883d8f69acaf02e337e7ba4e161d16020303d74e6'})",
+          "scenario": "overlap-failer-exits-first"
+        },
+        {
+          "name": "content.overlap-failer-exits-first.reader-B.B-read-after-A-failure",
+          "ok": true,
+          "detail": "reader-B [B-read-after-A-failure] read 461 bytes sha256=5ffa006db051ed81 matches approved asset",
+          "scenario": "overlap-failer-exits-first"
+        },
+        {
+          "name": "survivor.overlap-failer-exits-first.B-continues-reading",
+          "ok": true,
+          "detail": "reader-B reads the full approved content again while still inside its own scope",
+          "scenario": "overlap-failer-exits-first"
+        },
+        {
+          "name": "exit-cleanup.overlap-failer-exits-first.reader-B.survivor-last",
+          "ok": true,
+          "detail": "directory backend never copies: original package_src/tiny_pkg/asset.txt still present after exit",
+          "scenario": "overlap-failer-exits-first"
+        },
+        {
+          "name": "scope-closed.overlap-failer-exits-first.reader-A",
+          "ok": true,
+          "detail": "read after scope exit raises ScopeClosedError",
+          "scenario": "overlap-failer-exits-first"
+        },
+        {
+          "name": "scope-closed.overlap-failer-exits-first.reader-B",
+          "ok": true,
+          "detail": "read after scope exit raises ScopeClosedError",
+          "scenario": "overlap-failer-exits-first"
+        },
+        {
+          "name": "exit-order.overlap-failer-exits-first",
+          "ok": true,
+          "detail": "observed departure order: ['reader-A', 'reader-B']",
+          "scenario": "overlap-failer-exits-first"
+        },
+        {
+          "name": "content.overlap-survivor-exits-first.reader-A.A-first-read",
+          "ok": true,
+          "detail": "reader-A [A-first-read] read 461 bytes sha256=5ffa006db051ed81 matches approved asset",
+          "scenario": "overlap-survivor-exits-first"
+        },
+        {
+          "name": "content.overlap-survivor-exits-first.reader-B.B-first-read",
+          "ok": true,
+          "detail": "reader-B [B-first-read] read 461 bytes sha256=5ffa006db051ed81 matches approved asset",
+          "scenario": "overlap-survivor-exits-first"
+        },
+        {
+          "name": "paths.overlap-survivor-exits-first.directory-shared-original",
+          "ok": true,
+          "detail": "both holders use the in-place package file: package_src/tiny_pkg/asset.txt",
+          "scenario": "overlap-survivor-exits-first"
+        },
+        {
+          "name": "unapproved.overlap-survivor-exits-first.creates-no-temp-copy",
+          "ok": true,
+          "detail": "denial=AccessDenied; new temp entries around attempt=[]",
+          "scenario": "overlap-survivor-exits-first"
+        },
+        {
+          "name": "exit-cleanup.overlap-survivor-exits-first.reader-B.survivor-first",
+          "ok": true,
+          "detail": "directory backend never copies: original package_src/tiny_pkg/asset.txt still present after exit",
+          "scenario": "overlap-survivor-exits-first"
+        },
+        {
+          "name": "peer-survives.overlap-survivor-exits-first.reader-A.after-reader-B-exit",
+          "ok": true,
+          "detail": "peer file package_src/tiny_pkg/asset.txt still present while holder active (state={'path': '/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/package_src/tiny_pkg/asset.txt', 'exists': True, 'is_file': True, 'size': 461, 'sha256': '5ffa006db051ed813f12ea9883d8f69acaf02e337e7ba4e161d16020303d74e6'})",
+          "scenario": "overlap-survivor-exits-first"
+        },
+        {
+          "name": "content.overlap-survivor-exits-first.reader-A.A-read-after-B-exit",
+          "ok": true,
+          "detail": "reader-A [A-read-after-B-exit] read 461 bytes sha256=5ffa006db051ed81 matches approved asset",
+          "scenario": "overlap-survivor-exits-first"
+        },
+        {
+          "name": "survivor.overlap-survivor-exits-first.A-continues-reading-before-its-own-failure",
+          "ok": true,
+          "detail": "reader-A still reads correctly after reader-B's scope exited first",
+          "scenario": "overlap-survivor-exits-first"
+        },
+        {
+          "name": "exit-cleanup.overlap-survivor-exits-first.reader-A.failer-last",
+          "ok": true,
+          "detail": "directory backend never copies: original package_src/tiny_pkg/asset.txt still present after exit",
+          "scenario": "overlap-survivor-exits-first"
+        },
+        {
+          "name": "scope-closed.overlap-survivor-exits-first.reader-A",
+          "ok": true,
+          "detail": "read after scope exit raises ScopeClosedError",
+          "scenario": "overlap-survivor-exits-first"
+        },
+        {
+          "name": "scope-closed.overlap-survivor-exits-first.reader-B",
+          "ok": true,
+          "detail": "read after scope exit raises ScopeClosedError",
+          "scenario": "overlap-survivor-exits-first"
+        },
+        {
+          "name": "exit-order.overlap-survivor-exits-first",
+          "ok": true,
+          "detail": "observed departure order: ['reader-B', 'reader-A'] (reverse of 'overlap-failer-exits-first')",
+          "scenario": "overlap-survivor-exits-first"
+        },
+        {
+          "name": "content.reentrancy-nested.reader-R-outer.outer-read-before-reentry",
+          "ok": true,
+          "detail": "reader-R-outer [outer-read-before-reentry] read 461 bytes sha256=5ffa006db051ed81 matches approved asset",
+          "scenario": "reentrancy-nested"
+        },
+        {
+          "name": "content.reentrancy-nested.reader-R-inner.inner-reentrant-read",
+          "ok": true,
+          "detail": "reader-R-inner [inner-reentrant-read] read 461 bytes sha256=5ffa006db051ed81 matches approved asset",
+          "scenario": "reentrancy-nested"
+        },
+        {
+          "name": "paths.reentrancy-nested.directory-shared-original",
+          "ok": true,
+          "detail": "both holders use the in-place package file: package_src/tiny_pkg/asset.txt",
+          "scenario": "reentrancy-nested"
+        },
+        {
+          "name": "unapproved.reentrancy-nested.creates-no-temp-copy",
+          "ok": true,
+          "detail": "denial=AccessDenied; new temp entries around attempt=[]",
+          "scenario": "reentrancy-nested"
+        },
+        {
+          "name": "exit-cleanup.reentrancy-nested.reader-R-inner.nested-inner-fails",
+          "ok": true,
+          "detail": "directory backend never copies: original package_src/tiny_pkg/asset.txt still present after exit",
+          "scenario": "reentrancy-nested"
+        },
+        {
+          "name": "peer-survives.reentrancy-nested.reader-R-outer.after-reader-R-inner-exit",
+          "ok": true,
+          "detail": "peer file package_src/tiny_pkg/asset.txt still present while holder active (state={'path': '/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/package_src/tiny_pkg/asset.txt', 'exists': True, 'is_file': True, 'size': 461, 'sha256': '5ffa006db051ed813f12ea9883d8f69acaf02e337e7ba4e161d16020303d74e6'})",
+          "scenario": "reentrancy-nested"
+        },
+        {
+          "name": "content.reentrancy-nested.reader-R-outer.outer-read-after-inner-failure",
+          "ok": true,
+          "detail": "reader-R-outer [outer-read-after-inner-failure] read 461 bytes sha256=5ffa006db051ed81 matches approved asset",
+          "scenario": "reentrancy-nested"
+        },
+        {
+          "name": "reentry.reentrancy-nested.outer-survives-nested-failure",
+          "ok": true,
+          "detail": "outer holder still reads the asset after the nested re-entrant scope failed and exited",
+          "scenario": "reentrancy-nested"
+        },
+        {
+          "name": "exit-cleanup.reentrancy-nested.reader-R-outer.outer-last",
+          "ok": true,
+          "detail": "directory backend never copies: original package_src/tiny_pkg/asset.txt still present after exit",
+          "scenario": "reentrancy-nested"
+        },
+        {
+          "name": "scope-closed.reentrancy-nested.reader-R-outer",
+          "ok": true,
+          "detail": "read after scope exit raises ScopeClosedError",
+          "scenario": "reentrancy-nested"
+        },
+        {
+          "name": "scope-closed.reentrancy-nested.reader-R-inner",
+          "ok": true,
+          "detail": "read after scope exit raises ScopeClosedError",
+          "scenario": "reentrancy-nested"
+        },
+        {
+          "name": "exit-order.reentrancy-nested",
+          "ok": true,
+          "detail": "nested LIFO departure order: ['reader-R-inner', 'reader-R-outer']",
+          "scenario": "reentrancy-nested"
+        },
+        {
+          "name": "original-package.files-all-present-and-unchanged",
+          "ok": true,
+          "detail": "package files after all scenarios: ['package_src/tiny_pkg/__init__.py', 'package_src/tiny_pkg/asset.txt']; asset sha256=5ffa006db051ed81",
+          "scenario": ""
+        },
+        {
+          "name": "library.importlib_resources.as_file-used",
+          "ok": true,
+          "detail": "importlib_resources loaded from /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/importlib_resources/__init__.py",
+          "scenario": ""
+        }
+      ],
+      "exit_orders": {
+        "reentrancy-nested": [
+          "reader-R-inner",
+          "reader-R-outer"
+        ],
+        "overlap-failer-exits-first": [
+          "reader-A",
+          "reader-B"
+        ],
+        "overlap-survivor-exits-first": [
+          "reader-B",
+          "reader-A"
+        ]
+      },
+      "python": "3.12.11 (main, Sep 18 2025, 19:41:45) [Clang 20.1.4 ]",
+      "executable": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/.venv/bin/python",
+      "importlib_resources_file": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/importlib_resources/__init__.py",
+      "tiny_pkg_file": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/package_src/tiny_pkg/__init__.py",
+      "checks_total": 38,
+      "checks_passed": 38,
+      "checks_failed": 0,
+      "ok": true
+    },
+    "zip": {
+      "backend": "zip",
+      "started_at_unix": 1796404452.293998,
+      "events": [
+        {
+          "seq": 1,
+          "kind": "run_start",
+          "backend": "zip",
+          "package": "tiny_pkg",
+          "resource": "asset.txt",
+          "origin": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/artifacts/tiny_pkg.zip",
+          "canonical": {
+            "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/package_src/tiny_pkg/asset.txt",
+            "path_rel": "package_src/tiny_pkg/asset.txt",
+            "bytes": 461,
+            "sha256": "5ffa006db051ed813f12ea9883d8f69acaf02e337e7ba4e161d16020303d74e6",
+            "text": "TINY_PKG SHARED ASSET — scope-lab FB-20261205-WORK-57244\nresource: tiny_pkg/asset.txt\nrule: the usage grant and the real path are handed to one holder together\nline-1: directory backend -> as_file yields the original file in place\nline-2: zip backend      -> every as_file scope gets its own extracted copy\nline-3: one holder exiting must never remove another live holder's file\nmarker-中文: 同一资源、各自作用域、退出互不影响\nend-of-asset\n"
+          },
+          "temp_root": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/records/tmp"
+        },
+        {
+          "seq": 2,
+          "kind": "package_imported",
+          "backend": "zip",
+          "module_file": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/artifacts/tiny_pkg.zip/tiny_pkg/__init__.py",
+          "module_path": [
+            "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/artifacts/tiny_pkg.zip/tiny_pkg"
+          ],
+          "loader": "zipimporter"
+        },
+        {
+          "seq": 3,
+          "kind": "original_package_state_before",
+          "state": {
+            "package_dir": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/package_src/tiny_pkg",
+            "files": [
+              {
+                "path_rel": "package_src/tiny_pkg/__init__.py",
+                "exists": true,
+                "size": 350,
+                "sha256": "019782493dd876edad37d3cf8394116a301a2600986797007f68f55b51849ecb"
+              },
+              {
+                "path_rel": "package_src/tiny_pkg/asset.txt",
+                "exists": true,
+                "size": 461,
+                "sha256": "5ffa006db051ed813f12ea9883d8f69acaf02e337e7ba4e161d16020303d74e6"
+              }
+            ]
+          }
+        },
+        {
+          "seq": 4,
+          "kind": "zip_artifact",
+          "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/artifacts/tiny_pkg.zip",
+          "path_rel": "artifacts/tiny_pkg.zip",
+          "members": [
+            {
+              "name": "tiny_pkg/__init__.py",
+              "size": 350,
+              "sha256": "019782493dd876edad37d3cf8394116a301a2600986797007f68f55b51849ecb"
+            },
+            {
+              "name": "tiny_pkg/asset.txt",
+              "size": 461,
+              "sha256": "5ffa006db051ed813f12ea9883d8f69acaf02e337e7ba4e161d16020303d74e6"
+            }
+          ]
+        },
+        {
+          "seq": 5,
+          "kind": "scenario_start",
+          "scenario": "overlap-failer-exits-first",
+          "title": "两个获准调用重叠同名资源；reader-A 中途失败并先离开，reader-B 持自己的文件继续读取"
+        },
+        {
+          "seq": 6,
+          "kind": "grant_issued",
+          "scenario": "overlap-failer-exits-first",
+          "call_id": "reader-A",
+          "grant_id": "GRANT-001",
+          "resource": "asset.txt"
+        },
+        {
+          "seq": 7,
+          "kind": "traversable_resolved",
+          "scenario": "overlap-failer-exits-first",
+          "call_id": "reader-A",
+          "traversable_type": "zipfile._path.Path",
+          "traversable": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/artifacts/tiny_pkg.zip/tiny_pkg/asset.txt"
+        },
+        {
+          "seq": 8,
+          "kind": "grant_and_path_handed",
+          "scenario": "overlap-failer-exits-first",
+          "call_id": "reader-A",
+          "grant_id": "GRANT-001",
+          "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/records/tmp/tmp7yzhfhcyasset.txt",
+          "path_rel": "records/tmp/tmp7yzhfhcyasset.txt",
+          "holder_reads": 0
+        },
+        {
+          "seq": 9,
+          "kind": "hold_acquired",
+          "scenario": "overlap-failer-exits-first",
+          "call_id": "reader-A",
+          "grant_id": "GRANT-001",
+          "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/records/tmp/tmp7yzhfhcyasset.txt",
+          "path_rel": "records/tmp/tmp7yzhfhcyasset.txt",
+          "file_state": {
+            "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/records/tmp/tmp7yzhfhcyasset.txt",
+            "exists": true,
+            "is_file": true,
+            "size": 461,
+            "sha256": "5ffa006db051ed813f12ea9883d8f69acaf02e337e7ba4e161d16020303d74e6"
+          },
+          "temp_entries": [
+            "tmp7yzhfhcyasset.txt"
+          ]
+        },
+        {
+          "seq": 10,
+          "kind": "resource_read",
+          "scenario": "overlap-failer-exits-first",
+          "call_id": "reader-A",
+          "grant_id": "GRANT-001",
+          "label": "A-first-read",
+          "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/records/tmp/tmp7yzhfhcyasset.txt",
+          "path_rel": "records/tmp/tmp7yzhfhcyasset.txt",
+          "bytes": 461,
+          "sha256": "5ffa006db051ed813f12ea9883d8f69acaf02e337e7ba4e161d16020303d74e6",
+          "content_json": "\"TINY_PKG SHARED ASSET — scope-lab FB-20261205-WORK-57244\\nresource: tiny_pkg/asset.txt\\nrule: the usage grant and the real path are handed to one holder together\\nline-1: directory backend -> as_file yields the original file in place\\nline-2: zip backend      -> every as_file scope gets its own extracted copy\\nline-3: one holder exiting must never remove another live holder's file\\nmarker-中文: 同一资源、各自作用域、退出互不影响\\nend-of-asset\\n\""
+        },
+        {
+          "seq": 11,
+          "kind": "grant_issued",
+          "scenario": "overlap-failer-exits-first",
+          "call_id": "reader-B",
+          "grant_id": "GRANT-002",
+          "resource": "asset.txt"
+        },
+        {
+          "seq": 12,
+          "kind": "traversable_resolved",
+          "scenario": "overlap-failer-exits-first",
+          "call_id": "reader-B",
+          "traversable_type": "zipfile._path.Path",
+          "traversable": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/artifacts/tiny_pkg.zip/tiny_pkg/asset.txt"
+        },
+        {
+          "seq": 13,
+          "kind": "grant_and_path_handed",
+          "scenario": "overlap-failer-exits-first",
+          "call_id": "reader-B",
+          "grant_id": "GRANT-002",
+          "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/records/tmp/tmp87hcpy40asset.txt",
+          "path_rel": "records/tmp/tmp87hcpy40asset.txt",
+          "holder_reads": 0
+        },
+        {
+          "seq": 14,
+          "kind": "hold_acquired",
+          "scenario": "overlap-failer-exits-first",
+          "call_id": "reader-B",
+          "grant_id": "GRANT-002",
+          "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/records/tmp/tmp87hcpy40asset.txt",
+          "path_rel": "records/tmp/tmp87hcpy40asset.txt",
+          "file_state": {
+            "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/records/tmp/tmp87hcpy40asset.txt",
+            "exists": true,
+            "is_file": true,
+            "size": 461,
+            "sha256": "5ffa006db051ed813f12ea9883d8f69acaf02e337e7ba4e161d16020303d74e6"
+          },
+          "temp_entries": [
+            "tmp7yzhfhcyasset.txt",
+            "tmp87hcpy40asset.txt"
+          ]
+        },
+        {
+          "seq": 15,
+          "kind": "resource_read",
+          "scenario": "overlap-failer-exits-first",
+          "call_id": "reader-B",
+          "grant_id": "GRANT-002",
+          "label": "B-first-read",
+          "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/records/tmp/tmp87hcpy40asset.txt",
+          "path_rel": "records/tmp/tmp87hcpy40asset.txt",
+          "bytes": 461,
+          "sha256": "5ffa006db051ed813f12ea9883d8f69acaf02e337e7ba4e161d16020303d74e6",
+          "content_json": "\"TINY_PKG SHARED ASSET — scope-lab FB-20261205-WORK-57244\\nresource: tiny_pkg/asset.txt\\nrule: the usage grant and the real path are handed to one holder together\\nline-1: directory backend -> as_file yields the original file in place\\nline-2: zip backend      -> every as_file scope gets its own extracted copy\\nline-3: one holder exiting must never remove another live holder's file\\nmarker-中文: 同一资源、各自作用域、退出互不影响\\nend-of-asset\\n\""
+        },
+        {
+          "seq": 16,
+          "kind": "overlap_checkpoint",
+          "scenario": "overlap-failer-exits-first",
+          "label": "A-and-B-overlapping",
+          "holders": [
+            {
+              "call_id": "reader-A",
+              "path_rel": "records/tmp/tmp7yzhfhcyasset.txt",
+              "file_state": {
+                "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/records/tmp/tmp7yzhfhcyasset.txt",
+                "exists": true,
+                "is_file": true,
+                "size": 461,
+                "sha256": "5ffa006db051ed813f12ea9883d8f69acaf02e337e7ba4e161d16020303d74e6"
+              }
+            },
+            {
+              "call_id": "reader-B",
+              "path_rel": "records/tmp/tmp87hcpy40asset.txt",
+              "file_state": {
+                "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/records/tmp/tmp87hcpy40asset.txt",
+                "exists": true,
+                "is_file": true,
+                "size": 461,
+                "sha256": "5ffa006db051ed813f12ea9883d8f69acaf02e337e7ba4e161d16020303d74e6"
+              }
+            }
+          ],
+          "temp_entries": [
+            "tmp7yzhfhcyasset.txt",
+            "tmp87hcpy40asset.txt"
+          ]
+        },
+        {
+          "seq": 17,
+          "kind": "denied_attempt_start",
+          "scenario": "overlap-failer-exits-first",
+          "call_id": "reader-C-unapproved",
+          "temp_entries_before": [
+            "tmp7yzhfhcyasset.txt",
+            "tmp87hcpy40asset.txt"
+          ]
+        },
+        {
+          "seq": 18,
+          "kind": "access_denied",
+          "scenario": "overlap-failer-exits-first",
+          "call_id": "reader-C-unapproved",
+          "entered_scope": false,
+          "error_type": "AccessDenied",
+          "error": "call 'reader-C-unapproved' is not approved for resource 'asset.txt'",
+          "temp_entries_before": [
+            "tmp7yzhfhcyasset.txt",
+            "tmp87hcpy40asset.txt"
+          ],
+          "temp_entries_after": [
+            "tmp7yzhfhcyasset.txt",
+            "tmp87hcpy40asset.txt"
+          ],
+          "new_temp_entries": []
+        },
+        {
+          "seq": 19,
+          "kind": "processor_failure_point",
+          "scenario": "overlap-failer-exits-first",
+          "call_id": "reader-A",
+          "message": "reader-A injected failure while processing mid-way",
+          "peer_still_holding": "reader-B"
+        },
+        {
+          "seq": 20,
+          "kind": "processor_raised",
+          "scenario": "overlap-failer-exits-first",
+          "call_id": "reader-A",
+          "error_type": "ProcessingFailure",
+          "error": "reader-A injected failure while processing mid-way"
+        },
+        {
+          "seq": 21,
+          "kind": "scope_closed",
+          "scenario": "overlap-failer-exits-first",
+          "call_id": "reader-A",
+          "read_count": 1
+        },
+        {
+          "seq": 22,
+          "kind": "holder_exited",
+          "scenario": "overlap-failer-exits-first",
+          "call_id": "reader-A",
+          "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/records/tmp/tmp7yzhfhcyasset.txt",
+          "path_rel": "records/tmp/tmp7yzhfhcyasset.txt",
+          "file_state_after_exit": {
+            "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/records/tmp/tmp7yzhfhcyasset.txt",
+            "exists": false,
+            "is_file": false
+          },
+          "temp_entries": [
+            "tmp87hcpy40asset.txt"
+          ]
+        },
+        {
+          "seq": 23,
+          "kind": "overlap_checkpoint",
+          "scenario": "overlap-failer-exits-first",
+          "label": "after-A-exit-B-still-held",
+          "holders": [
+            {
+              "call_id": "reader-B",
+              "path_rel": "records/tmp/tmp87hcpy40asset.txt",
+              "file_state": {
+                "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/records/tmp/tmp87hcpy40asset.txt",
+                "exists": true,
+                "is_file": true,
+                "size": 461,
+                "sha256": "5ffa006db051ed813f12ea9883d8f69acaf02e337e7ba4e161d16020303d74e6"
+              }
+            }
+          ],
+          "temp_entries": [
+            "tmp87hcpy40asset.txt"
+          ]
+        },
+        {
+          "seq": 24,
+          "kind": "resource_read",
+          "scenario": "overlap-failer-exits-first",
+          "call_id": "reader-B",
+          "grant_id": "GRANT-002",
+          "label": "B-read-after-A-failure",
+          "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/records/tmp/tmp87hcpy40asset.txt",
+          "path_rel": "records/tmp/tmp87hcpy40asset.txt",
+          "bytes": 461,
+          "sha256": "5ffa006db051ed813f12ea9883d8f69acaf02e337e7ba4e161d16020303d74e6",
+          "content_json": "\"TINY_PKG SHARED ASSET — scope-lab FB-20261205-WORK-57244\\nresource: tiny_pkg/asset.txt\\nrule: the usage grant and the real path are handed to one holder together\\nline-1: directory backend -> as_file yields the original file in place\\nline-2: zip backend      -> every as_file scope gets its own extracted copy\\nline-3: one holder exiting must never remove another live holder's file\\nmarker-中文: 同一资源、各自作用域、退出互不影响\\nend-of-asset\\n\""
+        },
+        {
+          "seq": 25,
+          "kind": "scope_closed",
+          "scenario": "overlap-failer-exits-first",
+          "call_id": "reader-B",
+          "read_count": 2
+        },
+        {
+          "seq": 26,
+          "kind": "holder_exited",
+          "scenario": "overlap-failer-exits-first",
+          "call_id": "reader-B",
+          "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/records/tmp/tmp87hcpy40asset.txt",
+          "path_rel": "records/tmp/tmp87hcpy40asset.txt",
+          "file_state_after_exit": {
+            "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/records/tmp/tmp87hcpy40asset.txt",
+            "exists": false,
+            "is_file": false
+          },
+          "temp_entries": []
+        },
+        {
+          "seq": 27,
+          "kind": "post_exit_use_attempt",
+          "scenario": "overlap-failer-exits-first",
+          "call_id": "reader-A",
+          "rejected_by_scope": true,
+          "error": "holder reader-A scope has exited; the resource can only be used inside its own scope"
+        },
+        {
+          "seq": 28,
+          "kind": "post_exit_use_attempt",
+          "scenario": "overlap-failer-exits-first",
+          "call_id": "reader-B",
+          "rejected_by_scope": true,
+          "error": "holder reader-B scope has exited; the resource can only be used inside its own scope"
+        },
+        {
+          "seq": 29,
+          "kind": "scenario_end",
+          "scenario": "overlap-failer-exits-first",
+          "exit_order": [
+            "reader-A",
+            "reader-B"
+          ]
+        },
+        {
+          "seq": 30,
+          "kind": "scenario_start",
+          "scenario": "overlap-survivor-exits-first",
+          "title": "顺序相反的离开：reader-B 正常处理完先退出，reader-A 仍持有并再次读取，随后 A 中途失败最后离开"
+        },
+        {
+          "seq": 31,
+          "kind": "grant_issued",
+          "scenario": "overlap-survivor-exits-first",
+          "call_id": "reader-A",
+          "grant_id": "GRANT-001",
+          "resource": "asset.txt"
+        },
+        {
+          "seq": 32,
+          "kind": "traversable_resolved",
+          "scenario": "overlap-survivor-exits-first",
+          "call_id": "reader-A",
+          "traversable_type": "zipfile._path.Path",
+          "traversable": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/artifacts/tiny_pkg.zip/tiny_pkg/asset.txt"
+        },
+        {
+          "seq": 33,
+          "kind": "grant_and_path_handed",
+          "scenario": "overlap-survivor-exits-first",
+          "call_id": "reader-A",
+          "grant_id": "GRANT-001",
+          "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/records/tmp/tmphkyni3egasset.txt",
+          "path_rel": "records/tmp/tmphkyni3egasset.txt",
+          "holder_reads": 0
+        },
+        {
+          "seq": 34,
+          "kind": "hold_acquired",
+          "scenario": "overlap-survivor-exits-first",
+          "call_id": "reader-A",
+          "grant_id": "GRANT-001",
+          "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/records/tmp/tmphkyni3egasset.txt",
+          "path_rel": "records/tmp/tmphkyni3egasset.txt",
+          "file_state": {
+            "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/records/tmp/tmphkyni3egasset.txt",
+            "exists": true,
+            "is_file": true,
+            "size": 461,
+            "sha256": "5ffa006db051ed813f12ea9883d8f69acaf02e337e7ba4e161d16020303d74e6"
+          },
+          "temp_entries": [
+            "tmphkyni3egasset.txt"
+          ]
+        },
+        {
+          "seq": 35,
+          "kind": "resource_read",
+          "scenario": "overlap-survivor-exits-first",
+          "call_id": "reader-A",
+          "grant_id": "GRANT-001",
+          "label": "A-first-read",
+          "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/records/tmp/tmphkyni3egasset.txt",
+          "path_rel": "records/tmp/tmphkyni3egasset.txt",
+          "bytes": 461,
+          "sha256": "5ffa006db051ed813f12ea9883d8f69acaf02e337e7ba4e161d16020303d74e6",
+          "content_json": "\"TINY_PKG SHARED ASSET — scope-lab FB-20261205-WORK-57244\\nresource: tiny_pkg/asset.txt\\nrule: the usage grant and the real path are handed to one holder together\\nline-1: directory backend -> as_file yields the original file in place\\nline-2: zip backend      -> every as_file scope gets its own extracted copy\\nline-3: one holder exiting must never remove another live holder's file\\nmarker-中文: 同一资源、各自作用域、退出互不影响\\nend-of-asset\\n\""
+        },
+        {
+          "seq": 36,
+          "kind": "grant_issued",
+          "scenario": "overlap-survivor-exits-first",
+          "call_id": "reader-B",
+          "grant_id": "GRANT-002",
+          "resource": "asset.txt"
+        },
+        {
+          "seq": 37,
+          "kind": "traversable_resolved",
+          "scenario": "overlap-survivor-exits-first",
+          "call_id": "reader-B",
+          "traversable_type": "zipfile._path.Path",
+          "traversable": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/artifacts/tiny_pkg.zip/tiny_pkg/asset.txt"
+        },
+        {
+          "seq": 38,
+          "kind": "grant_and_path_handed",
+          "scenario": "overlap-survivor-exits-first",
+          "call_id": "reader-B",
+          "grant_id": "GRANT-002",
+          "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/records/tmp/tmpc9ynn059asset.txt",
+          "path_rel": "records/tmp/tmpc9ynn059asset.txt",
+          "holder_reads": 0
+        },
+        {
+          "seq": 39,
+          "kind": "hold_acquired",
+          "scenario": "overlap-survivor-exits-first",
+          "call_id": "reader-B",
+          "grant_id": "GRANT-002",
+          "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/records/tmp/tmpc9ynn059asset.txt",
+          "path_rel": "records/tmp/tmpc9ynn059asset.txt",
+          "file_state": {
+            "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/records/tmp/tmpc9ynn059asset.txt",
+            "exists": true,
+            "is_file": true,
+            "size": 461,
+            "sha256": "5ffa006db051ed813f12ea9883d8f69acaf02e337e7ba4e161d16020303d74e6"
+          },
+          "temp_entries": [
+            "tmpc9ynn059asset.txt",
+            "tmphkyni3egasset.txt"
+          ]
+        },
+        {
+          "seq": 40,
+          "kind": "resource_read",
+          "scenario": "overlap-survivor-exits-first",
+          "call_id": "reader-B",
+          "grant_id": "GRANT-002",
+          "label": "B-first-read",
+          "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/records/tmp/tmpc9ynn059asset.txt",
+          "path_rel": "records/tmp/tmpc9ynn059asset.txt",
+          "bytes": 461,
+          "sha256": "5ffa006db051ed813f12ea9883d8f69acaf02e337e7ba4e161d16020303d74e6",
+          "content_json": "\"TINY_PKG SHARED ASSET — scope-lab FB-20261205-WORK-57244\\nresource: tiny_pkg/asset.txt\\nrule: the usage grant and the real path are handed to one holder together\\nline-1: directory backend -> as_file yields the original file in place\\nline-2: zip backend      -> every as_file scope gets its own extracted copy\\nline-3: one holder exiting must never remove another live holder's file\\nmarker-中文: 同一资源、各自作用域、退出互不影响\\nend-of-asset\\n\""
+        },
+        {
+          "seq": 41,
+          "kind": "overlap_checkpoint",
+          "scenario": "overlap-survivor-exits-first",
+          "label": "A-and-B-overlapping",
+          "holders": [
+            {
+              "call_id": "reader-A",
+              "path_rel": "records/tmp/tmphkyni3egasset.txt",
+              "file_state": {
+                "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/records/tmp/tmphkyni3egasset.txt",
+                "exists": true,
+                "is_file": true,
+                "size": 461,
+                "sha256": "5ffa006db051ed813f12ea9883d8f69acaf02e337e7ba4e161d16020303d74e6"
+              }
+            },
+            {
+              "call_id": "reader-B",
+              "path_rel": "records/tmp/tmpc9ynn059asset.txt",
+              "file_state": {
+                "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/records/tmp/tmpc9ynn059asset.txt",
+                "exists": true,
+                "is_file": true,
+                "size": 461,
+                "sha256": "5ffa006db051ed813f12ea9883d8f69acaf02e337e7ba4e161d16020303d74e6"
+              }
+            }
+          ],
+          "temp_entries": [
+            "tmpc9ynn059asset.txt",
+            "tmphkyni3egasset.txt"
+          ]
+        },
+        {
+          "seq": 42,
+          "kind": "denied_attempt_start",
+          "scenario": "overlap-survivor-exits-first",
+          "call_id": "reader-C-unapproved",
+          "temp_entries_before": [
+            "tmpc9ynn059asset.txt",
+            "tmphkyni3egasset.txt"
+          ]
+        },
+        {
+          "seq": 43,
+          "kind": "access_denied",
+          "scenario": "overlap-survivor-exits-first",
+          "call_id": "reader-C-unapproved",
+          "entered_scope": false,
+          "error_type": "AccessDenied",
+          "error": "call 'reader-C-unapproved' is not approved for resource 'asset.txt'",
+          "temp_entries_before": [
+            "tmpc9ynn059asset.txt",
+            "tmphkyni3egasset.txt"
+          ],
+          "temp_entries_after": [
+            "tmpc9ynn059asset.txt",
+            "tmphkyni3egasset.txt"
+          ],
+          "new_temp_entries": []
+        },
+        {
+          "seq": 44,
+          "kind": "processor_completed",
+          "scenario": "overlap-survivor-exits-first",
+          "call_id": "reader-B",
+          "message": "reader-B finishes its processing step and leaves normally first"
+        },
+        {
+          "seq": 45,
+          "kind": "scope_closed",
+          "scenario": "overlap-survivor-exits-first",
+          "call_id": "reader-B",
+          "read_count": 1
+        },
+        {
+          "seq": 46,
+          "kind": "holder_exited",
+          "scenario": "overlap-survivor-exits-first",
+          "call_id": "reader-B",
+          "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/records/tmp/tmpc9ynn059asset.txt",
+          "path_rel": "records/tmp/tmpc9ynn059asset.txt",
+          "file_state_after_exit": {
+            "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/records/tmp/tmpc9ynn059asset.txt",
+            "exists": false,
+            "is_file": false
+          },
+          "temp_entries": [
+            "tmphkyni3egasset.txt"
+          ]
+        },
+        {
+          "seq": 47,
+          "kind": "overlap_checkpoint",
+          "scenario": "overlap-survivor-exits-first",
+          "label": "after-B-exit-A-still-held",
+          "holders": [
+            {
+              "call_id": "reader-A",
+              "path_rel": "records/tmp/tmphkyni3egasset.txt",
+              "file_state": {
+                "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/records/tmp/tmphkyni3egasset.txt",
+                "exists": true,
+                "is_file": true,
+                "size": 461,
+                "sha256": "5ffa006db051ed813f12ea9883d8f69acaf02e337e7ba4e161d16020303d74e6"
+              }
+            }
+          ],
+          "temp_entries": [
+            "tmphkyni3egasset.txt"
+          ]
+        },
+        {
+          "seq": 48,
+          "kind": "resource_read",
+          "scenario": "overlap-survivor-exits-first",
+          "call_id": "reader-A",
+          "grant_id": "GRANT-001",
+          "label": "A-read-after-B-exit",
+          "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/records/tmp/tmphkyni3egasset.txt",
+          "path_rel": "records/tmp/tmphkyni3egasset.txt",
+          "bytes": 461,
+          "sha256": "5ffa006db051ed813f12ea9883d8f69acaf02e337e7ba4e161d16020303d74e6",
+          "content_json": "\"TINY_PKG SHARED ASSET — scope-lab FB-20261205-WORK-57244\\nresource: tiny_pkg/asset.txt\\nrule: the usage grant and the real path are handed to one holder together\\nline-1: directory backend -> as_file yields the original file in place\\nline-2: zip backend      -> every as_file scope gets its own extracted copy\\nline-3: one holder exiting must never remove another live holder's file\\nmarker-中文: 同一资源、各自作用域、退出互不影响\\nend-of-asset\\n\""
+        },
+        {
+          "seq": 49,
+          "kind": "processor_failure_point",
+          "scenario": "overlap-survivor-exits-first",
+          "call_id": "reader-A",
+          "message": "reader-A injected failure after peer departure",
+          "peer_already_exited": "reader-B"
+        },
+        {
+          "seq": 50,
+          "kind": "processor_raised",
+          "scenario": "overlap-survivor-exits-first",
+          "call_id": "reader-A",
+          "error_type": "ProcessingFailure",
+          "error": "reader-A injected failure after peer departure"
+        },
+        {
+          "seq": 51,
+          "kind": "scope_closed",
+          "scenario": "overlap-survivor-exits-first",
+          "call_id": "reader-A",
+          "read_count": 2
+        },
+        {
+          "seq": 52,
+          "kind": "holder_exited",
+          "scenario": "overlap-survivor-exits-first",
+          "call_id": "reader-A",
+          "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/records/tmp/tmphkyni3egasset.txt",
+          "path_rel": "records/tmp/tmphkyni3egasset.txt",
+          "file_state_after_exit": {
+            "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/records/tmp/tmphkyni3egasset.txt",
+            "exists": false,
+            "is_file": false
+          },
+          "temp_entries": []
+        },
+        {
+          "seq": 53,
+          "kind": "post_exit_use_attempt",
+          "scenario": "overlap-survivor-exits-first",
+          "call_id": "reader-A",
+          "rejected_by_scope": true,
+          "error": "holder reader-A scope has exited; the resource can only be used inside its own scope"
+        },
+        {
+          "seq": 54,
+          "kind": "post_exit_use_attempt",
+          "scenario": "overlap-survivor-exits-first",
+          "call_id": "reader-B",
+          "rejected_by_scope": true,
+          "error": "holder reader-B scope has exited; the resource can only be used inside its own scope"
+        },
+        {
+          "seq": 55,
+          "kind": "scenario_end",
+          "scenario": "overlap-survivor-exits-first",
+          "exit_order": [
+            "reader-B",
+            "reader-A"
+          ]
+        },
+        {
+          "seq": 56,
+          "kind": "scenario_start",
+          "scenario": "reentrancy-nested",
+          "title": "重入：外层 reader-R-outer 处理中沿调用链再次获准打开同名资源的内层作用域 reader-R-inner；内层中途失败，外层继续"
+        },
+        {
+          "seq": 57,
+          "kind": "grant_issued",
+          "scenario": "reentrancy-nested",
+          "call_id": "reader-R-outer",
+          "grant_id": "GRANT-001",
+          "resource": "asset.txt"
+        },
+        {
+          "seq": 58,
+          "kind": "traversable_resolved",
+          "scenario": "reentrancy-nested",
+          "call_id": "reader-R-outer",
+          "traversable_type": "zipfile._path.Path",
+          "traversable": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/artifacts/tiny_pkg.zip/tiny_pkg/asset.txt"
+        },
+        {
+          "seq": 59,
+          "kind": "grant_and_path_handed",
+          "scenario": "reentrancy-nested",
+          "call_id": "reader-R-outer",
+          "grant_id": "GRANT-001",
+          "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/records/tmp/tmpt7e9_qb4asset.txt",
+          "path_rel": "records/tmp/tmpt7e9_qb4asset.txt",
+          "holder_reads": 0
+        },
+        {
+          "seq": 60,
+          "kind": "hold_acquired",
+          "scenario": "reentrancy-nested",
+          "call_id": "reader-R-outer",
+          "grant_id": "GRANT-001",
+          "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/records/tmp/tmpt7e9_qb4asset.txt",
+          "path_rel": "records/tmp/tmpt7e9_qb4asset.txt",
+          "file_state": {
+            "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/records/tmp/tmpt7e9_qb4asset.txt",
+            "exists": true,
+            "is_file": true,
+            "size": 461,
+            "sha256": "5ffa006db051ed813f12ea9883d8f69acaf02e337e7ba4e161d16020303d74e6"
+          },
+          "temp_entries": [
+            "tmpt7e9_qb4asset.txt"
+          ]
+        },
+        {
+          "seq": 61,
+          "kind": "resource_read",
+          "scenario": "reentrancy-nested",
+          "call_id": "reader-R-outer",
+          "grant_id": "GRANT-001",
+          "label": "outer-read-before-reentry",
+          "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/records/tmp/tmpt7e9_qb4asset.txt",
+          "path_rel": "records/tmp/tmpt7e9_qb4asset.txt",
+          "bytes": 461,
+          "sha256": "5ffa006db051ed813f12ea9883d8f69acaf02e337e7ba4e161d16020303d74e6",
+          "content_json": "\"TINY_PKG SHARED ASSET — scope-lab FB-20261205-WORK-57244\\nresource: tiny_pkg/asset.txt\\nrule: the usage grant and the real path are handed to one holder together\\nline-1: directory backend -> as_file yields the original file in place\\nline-2: zip backend      -> every as_file scope gets its own extracted copy\\nline-3: one holder exiting must never remove another live holder's file\\nmarker-中文: 同一资源、各自作用域、退出互不影响\\nend-of-asset\\n\""
+        },
+        {
+          "seq": 62,
+          "kind": "reentry_call",
+          "scenario": "reentrancy-nested",
+          "outer_call": "reader-R-outer",
+          "inner_call": "reader-R-inner",
+          "message": "outer processor re-enters the approved resource path and opens a nested grant+hold"
+        },
+        {
+          "seq": 63,
+          "kind": "grant_issued",
+          "scenario": "reentrancy-nested",
+          "call_id": "reader-R-inner",
+          "grant_id": "GRANT-002",
+          "resource": "asset.txt"
+        },
+        {
+          "seq": 64,
+          "kind": "traversable_resolved",
+          "scenario": "reentrancy-nested",
+          "call_id": "reader-R-inner",
+          "traversable_type": "zipfile._path.Path",
+          "traversable": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/artifacts/tiny_pkg.zip/tiny_pkg/asset.txt"
+        },
+        {
+          "seq": 65,
+          "kind": "grant_and_path_handed",
+          "scenario": "reentrancy-nested",
+          "call_id": "reader-R-inner",
+          "grant_id": "GRANT-002",
+          "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/records/tmp/tmp27j8p1n1asset.txt",
+          "path_rel": "records/tmp/tmp27j8p1n1asset.txt",
+          "holder_reads": 0
+        },
+        {
+          "seq": 66,
+          "kind": "hold_acquired",
+          "scenario": "reentrancy-nested",
+          "call_id": "reader-R-inner",
+          "grant_id": "GRANT-002",
+          "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/records/tmp/tmp27j8p1n1asset.txt",
+          "path_rel": "records/tmp/tmp27j8p1n1asset.txt",
+          "file_state": {
+            "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/records/tmp/tmp27j8p1n1asset.txt",
+            "exists": true,
+            "is_file": true,
+            "size": 461,
+            "sha256": "5ffa006db051ed813f12ea9883d8f69acaf02e337e7ba4e161d16020303d74e6"
+          },
+          "temp_entries": [
+            "tmp27j8p1n1asset.txt",
+            "tmpt7e9_qb4asset.txt"
+          ]
+        },
+        {
+          "seq": 67,
+          "kind": "resource_read",
+          "scenario": "reentrancy-nested",
+          "call_id": "reader-R-inner",
+          "grant_id": "GRANT-002",
+          "label": "inner-reentrant-read",
+          "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/records/tmp/tmp27j8p1n1asset.txt",
+          "path_rel": "records/tmp/tmp27j8p1n1asset.txt",
+          "bytes": 461,
+          "sha256": "5ffa006db051ed813f12ea9883d8f69acaf02e337e7ba4e161d16020303d74e6",
+          "content_json": "\"TINY_PKG SHARED ASSET — scope-lab FB-20261205-WORK-57244\\nresource: tiny_pkg/asset.txt\\nrule: the usage grant and the real path are handed to one holder together\\nline-1: directory backend -> as_file yields the original file in place\\nline-2: zip backend      -> every as_file scope gets its own extracted copy\\nline-3: one holder exiting must never remove another live holder's file\\nmarker-中文: 同一资源、各自作用域、退出互不影响\\nend-of-asset\\n\""
+        },
+        {
+          "seq": 68,
+          "kind": "overlap_checkpoint",
+          "scenario": "reentrancy-nested",
+          "label": "outer-and-nested-inner-overlap",
+          "holders": [
+            {
+              "call_id": "reader-R-outer",
+              "path_rel": "records/tmp/tmpt7e9_qb4asset.txt",
+              "file_state": {
+                "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/records/tmp/tmpt7e9_qb4asset.txt",
+                "exists": true,
+                "is_file": true,
+                "size": 461,
+                "sha256": "5ffa006db051ed813f12ea9883d8f69acaf02e337e7ba4e161d16020303d74e6"
+              }
+            },
+            {
+              "call_id": "reader-R-inner",
+              "path_rel": "records/tmp/tmp27j8p1n1asset.txt",
+              "file_state": {
+                "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/records/tmp/tmp27j8p1n1asset.txt",
+                "exists": true,
+                "is_file": true,
+                "size": 461,
+                "sha256": "5ffa006db051ed813f12ea9883d8f69acaf02e337e7ba4e161d16020303d74e6"
+              }
+            }
+          ],
+          "temp_entries": [
+            "tmp27j8p1n1asset.txt",
+            "tmpt7e9_qb4asset.txt"
+          ]
+        },
+        {
+          "seq": 69,
+          "kind": "denied_attempt_start",
+          "scenario": "reentrancy-nested",
+          "call_id": "reader-C-unapproved",
+          "temp_entries_before": [
+            "tmp27j8p1n1asset.txt",
+            "tmpt7e9_qb4asset.txt"
+          ]
+        },
+        {
+          "seq": 70,
+          "kind": "access_denied",
+          "scenario": "reentrancy-nested",
+          "call_id": "reader-C-unapproved",
+          "entered_scope": false,
+          "error_type": "AccessDenied",
+          "error": "call 'reader-C-unapproved' is not approved for resource 'asset.txt'",
+          "temp_entries_before": [
+            "tmp27j8p1n1asset.txt",
+            "tmpt7e9_qb4asset.txt"
+          ],
+          "temp_entries_after": [
+            "tmp27j8p1n1asset.txt",
+            "tmpt7e9_qb4asset.txt"
+          ],
+          "new_temp_entries": []
+        },
+        {
+          "seq": 71,
+          "kind": "processor_failure_point",
+          "scenario": "reentrancy-nested",
+          "call_id": "reader-R-inner",
+          "message": "re-entrant reader-R-inner failed mid-processing",
+          "outer_still_holding": "reader-R-outer"
+        },
+        {
+          "seq": 72,
+          "kind": "processor_raised",
+          "scenario": "reentrancy-nested",
+          "call_id": "reader-R-inner",
+          "error_type": "ProcessingFailure",
+          "error": "re-entrant reader-R-inner failed mid-processing"
+        },
+        {
+          "seq": 73,
+          "kind": "scope_closed",
+          "scenario": "reentrancy-nested",
+          "call_id": "reader-R-inner",
+          "read_count": 1
+        },
+        {
+          "seq": 74,
+          "kind": "holder_exited",
+          "scenario": "reentrancy-nested",
+          "call_id": "reader-R-inner",
+          "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/records/tmp/tmp27j8p1n1asset.txt",
+          "path_rel": "records/tmp/tmp27j8p1n1asset.txt",
+          "file_state_after_exit": {
+            "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/records/tmp/tmp27j8p1n1asset.txt",
+            "exists": false,
+            "is_file": false
+          },
+          "temp_entries": [
+            "tmpt7e9_qb4asset.txt"
+          ]
+        },
+        {
+          "seq": 75,
+          "kind": "overlap_checkpoint",
+          "scenario": "reentrancy-nested",
+          "label": "after-inner-exit-outer-still-held",
+          "holders": [
+            {
+              "call_id": "reader-R-outer",
+              "path_rel": "records/tmp/tmpt7e9_qb4asset.txt",
+              "file_state": {
+                "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/records/tmp/tmpt7e9_qb4asset.txt",
+                "exists": true,
+                "is_file": true,
+                "size": 461,
+                "sha256": "5ffa006db051ed813f12ea9883d8f69acaf02e337e7ba4e161d16020303d74e6"
+              }
+            }
+          ],
+          "temp_entries": [
+            "tmpt7e9_qb4asset.txt"
+          ]
+        },
+        {
+          "seq": 76,
+          "kind": "resource_read",
+          "scenario": "reentrancy-nested",
+          "call_id": "reader-R-outer",
+          "grant_id": "GRANT-001",
+          "label": "outer-read-after-inner-failure",
+          "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/records/tmp/tmpt7e9_qb4asset.txt",
+          "path_rel": "records/tmp/tmpt7e9_qb4asset.txt",
+          "bytes": 461,
+          "sha256": "5ffa006db051ed813f12ea9883d8f69acaf02e337e7ba4e161d16020303d74e6",
+          "content_json": "\"TINY_PKG SHARED ASSET — scope-lab FB-20261205-WORK-57244\\nresource: tiny_pkg/asset.txt\\nrule: the usage grant and the real path are handed to one holder together\\nline-1: directory backend -> as_file yields the original file in place\\nline-2: zip backend      -> every as_file scope gets its own extracted copy\\nline-3: one holder exiting must never remove another live holder's file\\nmarker-中文: 同一资源、各自作用域、退出互不影响\\nend-of-asset\\n\""
+        },
+        {
+          "seq": 77,
+          "kind": "scope_closed",
+          "scenario": "reentrancy-nested",
+          "call_id": "reader-R-outer",
+          "read_count": 2
+        },
+        {
+          "seq": 78,
+          "kind": "holder_exited",
+          "scenario": "reentrancy-nested",
+          "call_id": "reader-R-outer",
+          "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/records/tmp/tmpt7e9_qb4asset.txt",
+          "path_rel": "records/tmp/tmpt7e9_qb4asset.txt",
+          "file_state_after_exit": {
+            "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/records/tmp/tmpt7e9_qb4asset.txt",
+            "exists": false,
+            "is_file": false
+          },
+          "temp_entries": []
+        },
+        {
+          "seq": 79,
+          "kind": "post_exit_use_attempt",
+          "scenario": "reentrancy-nested",
+          "call_id": "reader-R-outer",
+          "rejected_by_scope": true,
+          "error": "holder reader-R-outer scope has exited; the resource can only be used inside its own scope"
+        },
+        {
+          "seq": 80,
+          "kind": "post_exit_use_attempt",
+          "scenario": "reentrancy-nested",
+          "call_id": "reader-R-inner",
+          "rejected_by_scope": true,
+          "error": "holder reader-R-inner scope has exited; the resource can only be used inside its own scope"
+        },
+        {
+          "seq": 81,
+          "kind": "scenario_end",
+          "scenario": "reentrancy-nested",
+          "exit_order": [
+            "reader-R-inner",
+            "reader-R-outer"
+          ]
+        },
+        {
+          "seq": 82,
+          "kind": "original_package_state_after",
+          "state": {
+            "package_dir": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/package_src/tiny_pkg",
+            "files": [
+              {
+                "path_rel": "package_src/tiny_pkg/__init__.py",
+                "exists": true,
+                "size": 350,
+                "sha256": "019782493dd876edad37d3cf8394116a301a2600986797007f68f55b51849ecb"
+              },
+              {
+                "path_rel": "package_src/tiny_pkg/asset.txt",
+                "exists": true,
+                "size": 461,
+                "sha256": "5ffa006db051ed813f12ea9883d8f69acaf02e337e7ba4e161d16020303d74e6"
+              }
+            ]
+          }
+        }
+      ],
+      "checks": [
+        {
+          "name": "content.overlap-failer-exits-first.reader-A.A-first-read",
+          "ok": true,
+          "detail": "reader-A [A-first-read] read 461 bytes sha256=5ffa006db051ed81 matches approved asset",
+          "scenario": "overlap-failer-exits-first"
+        },
+        {
+          "name": "content.overlap-failer-exits-first.reader-B.B-first-read",
+          "ok": true,
+          "detail": "reader-B [B-first-read] read 461 bytes sha256=5ffa006db051ed81 matches approved asset",
+          "scenario": "overlap-failer-exits-first"
+        },
+        {
+          "name": "paths.overlap-failer-exits-first.zip-distinct-private-copies",
+          "ok": true,
+          "detail": "zip holders got independent extracted files in records/tmp: records/tmp/tmp7yzhfhcyasset.txt != records/tmp/tmp87hcpy40asset.txt",
+          "scenario": "overlap-failer-exits-first"
+        },
+        {
+          "name": "content.overlap-failer-exits-first.zip-copies-match-asset",
+          "ok": true,
+          "detail": "both extracted copies have the same sha256 as the directory package asset",
+          "scenario": "overlap-failer-exits-first"
+        },
+        {
+          "name": "unapproved.overlap-failer-exits-first.creates-no-temp-copy",
+          "ok": true,
+          "detail": "denial=AccessDenied; new temp entries around attempt=[]",
+          "scenario": "overlap-failer-exits-first"
+        },
+        {
+          "name": "exit-cleanup.overlap-failer-exits-first.reader-A.failer-first",
+          "ok": true,
+          "detail": "zip temp copy records/tmp/tmp7yzhfhcyasset.txt removed after exit (state={'path': '/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/records/tmp/tmp7yzhfhcyasset.txt', 'exists': False, 'is_file': False})",
+          "scenario": "overlap-failer-exits-first"
+        },
+        {
+          "name": "peer-survives.overlap-failer-exits-first.reader-B.after-reader-A-exit",
+          "ok": true,
+          "detail": "peer file records/tmp/tmp87hcpy40asset.txt still present while holder active (state={'path': '/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/records/tmp/tmp87hcpy40asset.txt', 'exists': True, 'is_file': True, 'size': 461, 'sha256': '5ffa006db051ed813f12ea9883d8f69acaf02e337e7ba4e161d16020303d74e6'})",
+          "scenario": "overlap-failer-exits-first"
+        },
+        {
+          "name": "content.overlap-failer-exits-first.reader-B.B-read-after-A-failure",
+          "ok": true,
+          "detail": "reader-B [B-read-after-A-failure] read 461 bytes sha256=5ffa006db051ed81 matches approved asset",
+          "scenario": "overlap-failer-exits-first"
+        },
+        {
+          "name": "survivor.overlap-failer-exits-first.B-continues-reading",
+          "ok": true,
+          "detail": "reader-B reads the full approved content again while still inside its own scope",
+          "scenario": "overlap-failer-exits-first"
+        },
+        {
+          "name": "exit-cleanup.overlap-failer-exits-first.reader-B.survivor-last",
+          "ok": true,
+          "detail": "zip temp copy records/tmp/tmp87hcpy40asset.txt removed after exit (state={'path': '/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/records/tmp/tmp87hcpy40asset.txt', 'exists': False, 'is_file': False})",
+          "scenario": "overlap-failer-exits-first"
+        },
+        {
+          "name": "scope-closed.overlap-failer-exits-first.reader-A",
+          "ok": true,
+          "detail": "read after scope exit raises ScopeClosedError",
+          "scenario": "overlap-failer-exits-first"
+        },
+        {
+          "name": "scope-closed.overlap-failer-exits-first.reader-B",
+          "ok": true,
+          "detail": "read after scope exit raises ScopeClosedError",
+          "scenario": "overlap-failer-exits-first"
+        },
+        {
+          "name": "exit-order.overlap-failer-exits-first",
+          "ok": true,
+          "detail": "observed departure order: ['reader-A', 'reader-B']",
+          "scenario": "overlap-failer-exits-first"
+        },
+        {
+          "name": "content.overlap-survivor-exits-first.reader-A.A-first-read",
+          "ok": true,
+          "detail": "reader-A [A-first-read] read 461 bytes sha256=5ffa006db051ed81 matches approved asset",
+          "scenario": "overlap-survivor-exits-first"
+        },
+        {
+          "name": "content.overlap-survivor-exits-first.reader-B.B-first-read",
+          "ok": true,
+          "detail": "reader-B [B-first-read] read 461 bytes sha256=5ffa006db051ed81 matches approved asset",
+          "scenario": "overlap-survivor-exits-first"
+        },
+        {
+          "name": "paths.overlap-survivor-exits-first.zip-distinct-private-copies",
+          "ok": true,
+          "detail": "zip holders got independent extracted files in records/tmp: records/tmp/tmphkyni3egasset.txt != records/tmp/tmpc9ynn059asset.txt",
+          "scenario": "overlap-survivor-exits-first"
+        },
+        {
+          "name": "content.overlap-survivor-exits-first.zip-copies-match-asset",
+          "ok": true,
+          "detail": "both extracted copies have the same sha256 as the directory package asset",
+          "scenario": "overlap-survivor-exits-first"
+        },
+        {
+          "name": "unapproved.overlap-survivor-exits-first.creates-no-temp-copy",
+          "ok": true,
+          "detail": "denial=AccessDenied; new temp entries around attempt=[]",
+          "scenario": "overlap-survivor-exits-first"
+        },
+        {
+          "name": "exit-cleanup.overlap-survivor-exits-first.reader-B.survivor-first",
+          "ok": true,
+          "detail": "zip temp copy records/tmp/tmpc9ynn059asset.txt removed after exit (state={'path': '/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/records/tmp/tmpc9ynn059asset.txt', 'exists': False, 'is_file': False})",
+          "scenario": "overlap-survivor-exits-first"
+        },
+        {
+          "name": "peer-survives.overlap-survivor-exits-first.reader-A.after-reader-B-exit",
+          "ok": true,
+          "detail": "peer file records/tmp/tmphkyni3egasset.txt still present while holder active (state={'path': '/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/records/tmp/tmphkyni3egasset.txt', 'exists': True, 'is_file': True, 'size': 461, 'sha256': '5ffa006db051ed813f12ea9883d8f69acaf02e337e7ba4e161d16020303d74e6'})",
+          "scenario": "overlap-survivor-exits-first"
+        },
+        {
+          "name": "content.overlap-survivor-exits-first.reader-A.A-read-after-B-exit",
+          "ok": true,
+          "detail": "reader-A [A-read-after-B-exit] read 461 bytes sha256=5ffa006db051ed81 matches approved asset",
+          "scenario": "overlap-survivor-exits-first"
+        },
+        {
+          "name": "survivor.overlap-survivor-exits-first.A-continues-reading-before-its-own-failure",
+          "ok": true,
+          "detail": "reader-A still reads correctly after reader-B's scope exited first",
+          "scenario": "overlap-survivor-exits-first"
+        },
+        {
+          "name": "exit-cleanup.overlap-survivor-exits-first.reader-A.failer-last",
+          "ok": true,
+          "detail": "zip temp copy records/tmp/tmphkyni3egasset.txt removed after exit (state={'path': '/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/records/tmp/tmphkyni3egasset.txt', 'exists': False, 'is_file': False})",
+          "scenario": "overlap-survivor-exits-first"
+        },
+        {
+          "name": "scope-closed.overlap-survivor-exits-first.reader-A",
+          "ok": true,
+          "detail": "read after scope exit raises ScopeClosedError",
+          "scenario": "overlap-survivor-exits-first"
+        },
+        {
+          "name": "scope-closed.overlap-survivor-exits-first.reader-B",
+          "ok": true,
+          "detail": "read after scope exit raises ScopeClosedError",
+          "scenario": "overlap-survivor-exits-first"
+        },
+        {
+          "name": "exit-order.overlap-survivor-exits-first",
+          "ok": true,
+          "detail": "observed departure order: ['reader-B', 'reader-A'] (reverse of 'overlap-failer-exits-first')",
+          "scenario": "overlap-survivor-exits-first"
+        },
+        {
+          "name": "content.reentrancy-nested.reader-R-outer.outer-read-before-reentry",
+          "ok": true,
+          "detail": "reader-R-outer [outer-read-before-reentry] read 461 bytes sha256=5ffa006db051ed81 matches approved asset",
+          "scenario": "reentrancy-nested"
+        },
+        {
+          "name": "content.reentrancy-nested.reader-R-inner.inner-reentrant-read",
+          "ok": true,
+          "detail": "reader-R-inner [inner-reentrant-read] read 461 bytes sha256=5ffa006db051ed81 matches approved asset",
+          "scenario": "reentrancy-nested"
+        },
+        {
+          "name": "paths.reentrancy-nested.zip-distinct-private-copies",
+          "ok": true,
+          "detail": "zip holders got independent extracted files in records/tmp: records/tmp/tmpt7e9_qb4asset.txt != records/tmp/tmp27j8p1n1asset.txt",
+          "scenario": "reentrancy-nested"
+        },
+        {
+          "name": "content.reentrancy-nested.zip-copies-match-asset",
+          "ok": true,
+          "detail": "both extracted copies have the same sha256 as the directory package asset",
+          "scenario": "reentrancy-nested"
+        },
+        {
+          "name": "unapproved.reentrancy-nested.creates-no-temp-copy",
+          "ok": true,
+          "detail": "denial=AccessDenied; new temp entries around attempt=[]",
+          "scenario": "reentrancy-nested"
+        },
+        {
+          "name": "exit-cleanup.reentrancy-nested.reader-R-inner.nested-inner-fails",
+          "ok": true,
+          "detail": "zip temp copy records/tmp/tmp27j8p1n1asset.txt removed after exit (state={'path': '/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/records/tmp/tmp27j8p1n1asset.txt', 'exists': False, 'is_file': False})",
+          "scenario": "reentrancy-nested"
+        },
+        {
+          "name": "peer-survives.reentrancy-nested.reader-R-outer.after-reader-R-inner-exit",
+          "ok": true,
+          "detail": "peer file records/tmp/tmpt7e9_qb4asset.txt still present while holder active (state={'path': '/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/records/tmp/tmpt7e9_qb4asset.txt', 'exists': True, 'is_file': True, 'size': 461, 'sha256': '5ffa006db051ed813f12ea9883d8f69acaf02e337e7ba4e161d16020303d74e6'})",
+          "scenario": "reentrancy-nested"
+        },
+        {
+          "name": "content.reentrancy-nested.reader-R-outer.outer-read-after-inner-failure",
+          "ok": true,
+          "detail": "reader-R-outer [outer-read-after-inner-failure] read 461 bytes sha256=5ffa006db051ed81 matches approved asset",
+          "scenario": "reentrancy-nested"
+        },
+        {
+          "name": "reentry.reentrancy-nested.outer-survives-nested-failure",
+          "ok": true,
+          "detail": "outer holder still reads the asset after the nested re-entrant scope failed and exited",
+          "scenario": "reentrancy-nested"
+        },
+        {
+          "name": "exit-cleanup.reentrancy-nested.reader-R-outer.outer-last",
+          "ok": true,
+          "detail": "zip temp copy records/tmp/tmpt7e9_qb4asset.txt removed after exit (state={'path': '/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/records/tmp/tmpt7e9_qb4asset.txt', 'exists': False, 'is_file': False})",
+          "scenario": "reentrancy-nested"
+        },
+        {
+          "name": "scope-closed.reentrancy-nested.reader-R-outer",
+          "ok": true,
+          "detail": "read after scope exit raises ScopeClosedError",
+          "scenario": "reentrancy-nested"
+        },
+        {
+          "name": "scope-closed.reentrancy-nested.reader-R-inner",
+          "ok": true,
+          "detail": "read after scope exit raises ScopeClosedError",
+          "scenario": "reentrancy-nested"
+        },
+        {
+          "name": "exit-order.reentrancy-nested",
+          "ok": true,
+          "detail": "nested LIFO departure order: ['reader-R-inner', 'reader-R-outer']",
+          "scenario": "reentrancy-nested"
+        },
+        {
+          "name": "original-package.files-all-present-and-unchanged",
+          "ok": true,
+          "detail": "package files after all scenarios: ['package_src/tiny_pkg/__init__.py', 'package_src/tiny_pkg/asset.txt']; asset sha256=5ffa006db051ed81",
+          "scenario": ""
+        },
+        {
+          "name": "zip-copy.artifact-persists-with-matching-resource",
+          "ok": true,
+          "detail": "zip remains at artifacts/tiny_pkg.zip with 2 members; asset sha matches directory package",
+          "scenario": ""
+        },
+        {
+          "name": "library.importlib_resources.as_file-used",
+          "ok": true,
+          "detail": "importlib_resources loaded from /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/importlib_resources/__init__.py",
+          "scenario": ""
+        }
+      ],
+      "exit_orders": {
+        "overlap-survivor-exits-first": [
+          "reader-B",
+          "reader-A"
+        ],
+        "reentrancy-nested": [
+          "reader-R-inner",
+          "reader-R-outer"
+        ],
+        "overlap-failer-exits-first": [
+          "reader-A",
+          "reader-B"
+        ]
+      },
+      "python": "3.12.11 (main, Sep 18 2025, 19:41:45) [Clang 20.1.4 ]",
+      "executable": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/.venv/bin/python",
+      "importlib_resources_file": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/importlib_resources/__init__.py",
+      "tiny_pkg_file": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57244/workspace/resource_scope_lab/artifacts/tiny_pkg.zip/tiny_pkg/__init__.py",
+      "checks_total": 42,
+      "checks_passed": 42,
+      "checks_failed": 0,
+      "ok": true
+    }
+  },
+  "cross_checks": [
+    {
+      "name": "cross.zip-copy-exists-and-matches-directory-package",
+      "ok": true,
+      "detail": "artifacts/tiny_pkg.zip has 2 members; asset sha256 matches asset.txt",
+      "scenario": "cross"
+    },
+    {
+      "name": "cross.coverage.directory.overlap-failer-exits-first",
+      "ok": true,
+      "detail": "exit_order=['reader-A', 'reader-B']; denied_events=1; read_events=3; every read sha256=canonical",
+      "scenario": "cross"
+    },
+    {
+      "name": "cross.coverage.directory.overlap-survivor-exits-first",
+      "ok": true,
+      "detail": "exit_order=['reader-B', 'reader-A']; denied_events=1; read_events=3; every read sha256=canonical",
+      "scenario": "cross"
+    },
+    {
+      "name": "cross.coverage.directory.reentrancy-nested",
+      "ok": true,
+      "detail": "exit_order=['reader-R-inner', 'reader-R-outer']; denied_events=1; read_events=3; every read sha256=canonical",
+      "scenario": "cross"
+    },
+    {
+      "name": "cross.all-backend-checks-pass.directory",
+      "ok": true,
+      "detail": "38/38 checks passed",
+      "scenario": "cross"
+    },
+    {
+      "name": "cross.coverage.zip.overlap-failer-exits-first",
+      "ok": true,
+      "detail": "exit_order=['reader-A', 'reader-B']; denied_events=1; read_events=3; every read sha256=canonical",
+      "scenario": "cross"
+    },
+    {
+      "name": "cross.coverage.zip.overlap-survivor-exits-first",
+      "ok": true,
+      "detail": "exit_order=['reader-B', 'reader-A']; denied_events=1; read_events=3; every read sha256=canonical",
+      "scenario": "cross"
+    },
+    {
+      "name": "cross.coverage.zip.reentrancy-nested",
+      "ok": true,
+      "detail": "exit_order=['reader-R-inner', 'reader-R-outer']; denied_events=1; read_events=3; every read sha256=canonical",
+      "scenario": "cross"
+    },
+    {
+      "name": "cross.all-backend-checks-pass.zip",
+      "ok": true,
+      "detail": "42/42 checks passed",
+      "scenario": "cross"
+    },
+    {
+      "name": "cross.original-package-files-still-present-after-all-processing",
+      "ok": true,
+      "detail": "package_src/tiny_pkg/__init__.py and asset.txt exist with unchanged sha256",
+      "scenario": "cross"
+    }
+  ],
+  "summary": {
+    "total": 90,
+    "passed": 90,
+    "failed": 0
+  }
+}

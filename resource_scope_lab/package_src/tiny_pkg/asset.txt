@@ -1,0 +1,8 @@
+TINY_PKG SHARED ASSET — scope-lab FB-20261205-WORK-57244
+resource: tiny_pkg/asset.txt
+rule: the usage grant and the real path are handed to one holder together
+line-1: directory backend -> as_file yields the original file in place
+line-2: zip backend      -> every as_file scope gets its own extracted copy
+line-3: one holder exiting must never remove another live holder's file
+marker-中文: 同一资源、各自作用域、退出互不影响
+end-of-asset
