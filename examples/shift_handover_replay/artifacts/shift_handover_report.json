@@ -1,0 +1,1550 @@
+{
+  "meta": {
+    "title": "历史 Hook 补发前的授权复核报告（换班双订阅）",
+    "question_id": "FB-20261205-WORK-57236",
+    "pluggy_version": "1.6.1.dev1159+fallback.ga3d3020f8",
+    "generated_at": "2026-12-04T14:30:00+08:00",
+    "historic_calls": 12
+  },
+  "expected": {
+    "alpha_id": "duty-alpha",
+    "bravo_id": "duty-bravo",
+    "receipt_count": 13,
+    "result_callback_count": 27,
+    "historic_calls": 12
+  },
+  "subscriptions": [
+    {
+      "subscription_id": "duty-alpha",
+      "display_name": "旧值班插件 Alpha（平台支持组）",
+      "departments": [
+        "common",
+        "platform"
+      ],
+      "takeover_at": "2026-12-04T08:00:00+08:00",
+      "role": "old-duty"
+    },
+    {
+      "subscription_id": "duty-bravo",
+      "display_name": "计费部门订阅 Bravo（计费支持组）",
+      "departments": [
+        "billing",
+        "common"
+      ],
+      "takeover_at": "2026-12-04T12:00:00+08:00",
+      "role": "other-department"
+    }
+  ],
+  "events": [
+    {
+      "event_id": "H-01",
+      "department": "common",
+      "occurred_at": "2026-12-04T09:05:00+08:00",
+      "title": "公共安装变更：根证书包轮转",
+      "kind": "historical",
+      "status": "active",
+      "withdrawn_at": null,
+      "withdraw_reason": null
+    },
+    {
+      "event_id": "H-02",
+      "department": "platform",
+      "occurred_at": "2026-12-04T09:20:00+08:00",
+      "title": "平台安装：调度器升级 2.1",
+      "kind": "historical",
+      "status": "active",
+      "withdrawn_at": null,
+      "withdraw_reason": null
+    },
+    {
+      "event_id": "H-03",
+      "department": "common",
+      "occurred_at": "2026-12-04T12:05:00+08:00",
+      "title": "公共安装变更：网关镜像补丁",
+      "kind": "historical",
+      "status": "active",
+      "withdrawn_at": null,
+      "withdraw_reason": null
+    },
+    {
+      "event_id": "H-04",
+      "department": "platform",
+      "occurred_at": "2026-12-04T12:30:00+08:00",
+      "title": "平台安装：节点代理 2.4",
+      "kind": "historical",
+      "status": "active",
+      "withdrawn_at": null,
+      "withdraw_reason": null
+    },
+    {
+      "event_id": "H-05",
+      "department": "billing",
+      "occurred_at": "2026-12-04T12:45:00+08:00",
+      "title": "计费安装：账单服务迁移",
+      "kind": "historical",
+      "status": "active",
+      "withdrawn_at": null,
+      "withdraw_reason": null
+    },
+    {
+      "event_id": "H-06",
+      "department": "billing",
+      "occurred_at": "2026-12-04T13:00:00+08:00",
+      "title": "计费安装：对账任务扩容",
+      "kind": "historical",
+      "status": "active",
+      "withdrawn_at": null,
+      "withdraw_reason": null
+    },
+    {
+      "event_id": "H-07",
+      "department": "common",
+      "occurred_at": "2026-12-04T13:15:00+08:00",
+      "title": "公共安装变更：日志采集代理",
+      "kind": "historical",
+      "status": "active",
+      "withdrawn_at": null,
+      "withdraw_reason": null
+    },
+    {
+      "event_id": "H-08",
+      "department": "platform",
+      "occurred_at": "2026-12-04T13:30:00+08:00",
+      "title": "平台安装：旧版插件下架",
+      "kind": "historical",
+      "status": "withdrawn",
+      "withdrawn_at": "2026-12-04T14:30:18+08:00",
+      "withdraw_reason": "安装变更已回滚，空档期间撤回该未签收历史记录"
+    },
+    {
+      "event_id": "N-01",
+      "department": "platform",
+      "occurred_at": "2026-12-04T14:05:00+08:00",
+      "title": "新事件：平台灰度发布",
+      "kind": "new",
+      "status": "active",
+      "withdrawn_at": null,
+      "withdraw_reason": null
+    },
+    {
+      "event_id": "N-02",
+      "department": "billing",
+      "occurred_at": "2026-12-04T14:10:00+08:00",
+      "title": "新事件：计费费率配置更新",
+      "kind": "new",
+      "status": "active",
+      "withdrawn_at": null,
+      "withdraw_reason": null
+    },
+    {
+      "event_id": "N-03",
+      "department": "common",
+      "occurred_at": "2026-12-04T14:15:00+08:00",
+      "title": "新事件：公共告警通道切换",
+      "kind": "new",
+      "status": "active",
+      "withdrawn_at": null,
+      "withdraw_reason": null
+    },
+    {
+      "event_id": "N-04",
+      "department": "security",
+      "occurred_at": "2026-12-04T14:20:00+08:00",
+      "title": "新事件：安全基线扫描",
+      "kind": "new",
+      "status": "active",
+      "withdrawn_at": null,
+      "withdraw_reason": null
+    }
+  ],
+  "receipts": [
+    {
+      "event_id": "H-01",
+      "subscription_id": "duty-alpha",
+      "signed_at": "2026-12-04T14:30:03+08:00",
+      "attempt": 1,
+      "scope_departments": [
+        "common",
+        "platform"
+      ],
+      "scope_takeover_at": "2026-12-04T08:00:00+08:00",
+      "result": "processed",
+      "receipt_key": "H-01#duty-alpha"
+    },
+    {
+      "event_id": "H-02",
+      "subscription_id": "duty-alpha",
+      "signed_at": "2026-12-04T14:30:07+08:00",
+      "attempt": 2,
+      "scope_departments": [
+        "common",
+        "platform"
+      ],
+      "scope_takeover_at": "2026-12-04T08:00:00+08:00",
+      "result": "processed",
+      "receipt_key": "H-02#duty-alpha"
+    },
+    {
+      "event_id": "H-03",
+      "subscription_id": "duty-alpha",
+      "signed_at": "2026-12-04T14:30:11+08:00",
+      "attempt": 3,
+      "scope_departments": [
+        "common",
+        "platform"
+      ],
+      "scope_takeover_at": "2026-12-04T08:00:00+08:00",
+      "result": "processed",
+      "receipt_key": "H-03#duty-alpha"
+    },
+    {
+      "event_id": "H-04",
+      "subscription_id": "duty-alpha",
+      "signed_at": "2026-12-04T14:30:24+08:00",
+      "attempt": 1,
+      "scope_departments": [
+        "common",
+        "platform"
+      ],
+      "scope_takeover_at": "2026-12-04T08:00:00+08:00",
+      "result": "processed",
+      "receipt_key": "H-04#duty-alpha"
+    },
+    {
+      "event_id": "H-07",
+      "subscription_id": "duty-alpha",
+      "signed_at": "2026-12-04T14:30:30+08:00",
+      "attempt": 2,
+      "scope_departments": [
+        "common",
+        "platform"
+      ],
+      "scope_takeover_at": "2026-12-04T08:00:00+08:00",
+      "result": "processed",
+      "receipt_key": "H-07#duty-alpha"
+    },
+    {
+      "event_id": "H-03",
+      "subscription_id": "duty-bravo",
+      "signed_at": "2026-12-04T14:30:38+08:00",
+      "attempt": 1,
+      "scope_departments": [
+        "billing",
+        "common"
+      ],
+      "scope_takeover_at": "2026-12-04T12:00:00+08:00",
+      "result": "processed",
+      "receipt_key": "H-03#duty-bravo"
+    },
+    {
+      "event_id": "H-05",
+      "subscription_id": "duty-bravo",
+      "signed_at": "2026-12-04T14:30:43+08:00",
+      "attempt": 2,
+      "scope_departments": [
+        "billing",
+        "common"
+      ],
+      "scope_takeover_at": "2026-12-04T12:00:00+08:00",
+      "result": "processed",
+      "receipt_key": "H-05#duty-bravo"
+    },
+    {
+      "event_id": "H-06",
+      "subscription_id": "duty-bravo",
+      "signed_at": "2026-12-04T14:30:47+08:00",
+      "attempt": 3,
+      "scope_departments": [
+        "billing",
+        "common"
+      ],
+      "scope_takeover_at": "2026-12-04T12:00:00+08:00",
+      "result": "processed",
+      "receipt_key": "H-06#duty-bravo"
+    },
+    {
+      "event_id": "H-07",
+      "subscription_id": "duty-bravo",
+      "signed_at": "2026-12-04T14:30:51+08:00",
+      "attempt": 4,
+      "scope_departments": [
+        "billing",
+        "common"
+      ],
+      "scope_takeover_at": "2026-12-04T12:00:00+08:00",
+      "result": "processed",
+      "receipt_key": "H-07#duty-bravo"
+    },
+    {
+      "event_id": "N-01",
+      "subscription_id": "duty-alpha",
+      "signed_at": "2026-12-04T14:30:57+08:00",
+      "attempt": 3,
+      "scope_departments": [
+        "common",
+        "platform"
+      ],
+      "scope_takeover_at": "2026-12-04T08:00:00+08:00",
+      "result": "processed",
+      "receipt_key": "N-01#duty-alpha"
+    },
+    {
+      "event_id": "N-02",
+      "subscription_id": "duty-bravo",
+      "signed_at": "2026-12-04T14:31:03+08:00",
+      "attempt": 5,
+      "scope_departments": [
+        "billing",
+        "common"
+      ],
+      "scope_takeover_at": "2026-12-04T12:00:00+08:00",
+      "result": "processed",
+      "receipt_key": "N-02#duty-bravo"
+    },
+    {
+      "event_id": "N-03",
+      "subscription_id": "duty-bravo",
+      "signed_at": "2026-12-04T14:31:09+08:00",
+      "attempt": 6,
+      "scope_departments": [
+        "billing",
+        "common"
+      ],
+      "scope_takeover_at": "2026-12-04T12:00:00+08:00",
+      "result": "processed",
+      "receipt_key": "N-03#duty-bravo"
+    },
+    {
+      "event_id": "N-03",
+      "subscription_id": "duty-alpha",
+      "signed_at": "2026-12-04T14:31:13+08:00",
+      "attempt": 4,
+      "scope_departments": [
+        "common",
+        "platform"
+      ],
+      "scope_takeover_at": "2026-12-04T08:00:00+08:00",
+      "result": "processed",
+      "receipt_key": "N-03#duty-alpha"
+    }
+  ],
+  "callback_counts": {
+    "processing": 28,
+    "results": 27,
+    "notifications": 4,
+    "lifecycle": 8
+  },
+  "categories": {
+    "按当前范围不补发": [
+      {
+        "event_id": "H-05",
+        "subscription_id": "duty-alpha",
+        "session": "alpha-reconnect",
+        "event_kind": "historical",
+        "action": "skip",
+        "code": "skip_out_of_scope_current",
+        "category": "按当前范围不补发",
+        "reason": "按订阅 duty-alpha 当前范围复核：部门 'billing' 不在可读部门 ['common', 'platform'] 内",
+        "receipt_key": null,
+        "attempt": null,
+        "cross_subscriptions": []
+      },
+      {
+        "event_id": "H-06",
+        "subscription_id": "duty-alpha",
+        "session": "alpha-reconnect",
+        "event_kind": "historical",
+        "action": "skip",
+        "code": "skip_out_of_scope_current",
+        "category": "按当前范围不补发",
+        "reason": "按订阅 duty-alpha 当前范围复核：部门 'billing' 不在可读部门 ['common', 'platform'] 内",
+        "receipt_key": null,
+        "attempt": null,
+        "cross_subscriptions": []
+      },
+      {
+        "event_id": "H-01",
+        "subscription_id": "duty-bravo",
+        "session": "bravo-join",
+        "event_kind": "historical",
+        "action": "skip",
+        "code": "skip_out_of_scope_current",
+        "category": "按当前范围不补发",
+        "reason": "按订阅 duty-bravo 当前范围复核：发生时间 09:05 早于接任时间 12:00",
+        "receipt_key": null,
+        "attempt": null,
+        "cross_subscriptions": []
+      },
+      {
+        "event_id": "H-02",
+        "subscription_id": "duty-bravo",
+        "session": "bravo-join",
+        "event_kind": "historical",
+        "action": "skip",
+        "code": "skip_out_of_scope_current",
+        "category": "按当前范围不补发",
+        "reason": "按订阅 duty-bravo 当前范围复核：部门 'platform' 不在可读部门 ['billing', 'common'] 内",
+        "receipt_key": null,
+        "attempt": null,
+        "cross_subscriptions": []
+      },
+      {
+        "event_id": "H-04",
+        "subscription_id": "duty-bravo",
+        "session": "bravo-join",
+        "event_kind": "historical",
+        "action": "skip",
+        "code": "skip_out_of_scope_current",
+        "category": "按当前范围不补发",
+        "reason": "按订阅 duty-bravo 当前范围复核：部门 'platform' 不在可读部门 ['billing', 'common'] 内",
+        "receipt_key": null,
+        "attempt": null,
+        "cross_subscriptions": []
+      }
+    ],
+    "因上次中断仍待处理": [
+      {
+        "event_id": "H-04",
+        "subscription_id": "duty-alpha",
+        "session": "alpha-reconnect",
+        "event_kind": "historical",
+        "action": "deliver",
+        "code": "deliver_pending_after_interruption",
+        "category": "因上次中断仍待处理：原身份重接后续补并签收",
+        "reason": "通过当前范围复核且本订阅尚无绑定回执，允许首次/续补送达",
+        "receipt_key": "H-04#duty-alpha",
+        "attempt": 1,
+        "cross_subscriptions": []
+      },
+      {
+        "event_id": "H-07",
+        "subscription_id": "duty-alpha",
+        "session": "alpha-reconnect",
+        "event_kind": "historical",
+        "action": "deliver",
+        "code": "deliver_pending_after_interruption",
+        "category": "因上次中断仍待处理：原身份重接后续补并签收",
+        "reason": "通过当前范围复核且本订阅尚无绑定回执，允许首次/续补送达",
+        "receipt_key": "H-07#duty-alpha",
+        "attempt": 2,
+        "cross_subscriptions": []
+      }
+    ],
+    "另一订阅已处理": [
+      {
+        "event_id": "H-03",
+        "subscription_id": "duty-bravo",
+        "session": "bravo-join",
+        "event_kind": "historical",
+        "action": "deliver",
+        "code": "deliver_first_with_other_receipt",
+        "category": "另一订阅已处理（回执绑定事件+订阅），本订阅仍首次送达",
+        "reason": "通过当前范围复核且本订阅尚无绑定回执，允许首次/续补送达",
+        "receipt_key": "H-03#duty-bravo",
+        "attempt": 1,
+        "cross_subscriptions": [
+          "duty-alpha"
+        ]
+      },
+      {
+        "event_id": "H-07",
+        "subscription_id": "duty-bravo",
+        "session": "bravo-join",
+        "event_kind": "historical",
+        "action": "deliver",
+        "code": "deliver_first_with_other_receipt",
+        "category": "另一订阅已处理（回执绑定事件+订阅），本订阅仍首次送达",
+        "reason": "通过当前范围复核且本订阅尚无绑定回执，允许首次/续补送达",
+        "receipt_key": "H-07#duty-bravo",
+        "attempt": 4,
+        "cross_subscriptions": [
+          "duty-alpha"
+        ]
+      }
+    ]
+  },
+  "checks": [
+    {
+      "name": "旧值班处理完公共事件后发生一次普通故障",
+      "ok": true,
+      "detail": "processing 失败尝试 1 条，生命周期故障节点 1 个：['普通故障：alpha-initial 处理 H-04 时下游回调失败（模拟一次性故障）']"
+    },
+    {
+      "name": "旧值班初次补发签收公共/平台记录 H-01/H-02/H-03",
+      "ok": true,
+      "detail": "alpha-initial 实际签收：['H-01', 'H-02', 'H-03']"
+    },
+    {
+      "name": "原身份重接对已签收项不重复处理",
+      "ok": true,
+      "detail": "alpha-reconnect 幂等跳过：['H-01', 'H-02', 'H-03']"
+    },
+    {
+      "name": "因上次中断仍待处理的 H-04/H-07 重接后补签收",
+      "ok": true,
+      "detail": "待处理补发结果：['H-04', 'H-07']；回执齐备：True"
+    },
+    {
+      "name": "空档撤回的未签收记录 H-08 不再发送",
+      "ok": true,
+      "detail": "H-08 实际处理 0 次，回执 None，撤回跳过结果 2 条"
+    },
+    {
+      "name": "新订阅对另一订阅已处理的同范围事件仍首次送达",
+      "ok": true,
+      "detail": "带跨订阅回执标记的首投：['H-03', 'H-07']；H-03/H-07 均有 alpha 与 bravo 双回执：True"
+    },
+    {
+      "name": "回执绑定事件与订阅且与签收回调一一对应",
+      "ok": true,
+      "detail": "回执 13 条，唯一键 13 个；签收回调键集合与台账一致：True"
+    },
+    {
+      "name": "普通新事件按当前范围分发到前后两个订阅",
+      "ok": true,
+      "detail": "旧订阅 duty-alpha 新通知：['N-01', 'N-03']；新订阅 duty-bravo 新通知：['N-02', 'N-03']"
+    },
+    {
+      "name": "报告可区分三种情形（当前范围不补发/中断待处理/另一订阅已处理）",
+      "ok": true,
+      "detail": "当前范围不补发 5 行；中断待处理 2 行；另一订阅已处理 2 行"
+    },
+    {
+      "name": "pluggy 历史结果回调逐条记录且可按事件/订阅归因",
+      "ok": true,
+      "detail": "结果回调 27 条（预期 27）"
+    }
+  ],
+  "processing": [
+    {
+      "seq": 3,
+      "stream": "processing",
+      "at": "2026-12-04T14:30:02+08:00",
+      "subscription_id": "duty-alpha",
+      "session": "alpha-initial",
+      "event_id": "H-01",
+      "department": "common",
+      "event_kind": "historical",
+      "attempt": 1,
+      "status": "started",
+      "error": null,
+      "receipt_key": null
+    },
+    {
+      "seq": 4,
+      "stream": "processing",
+      "at": "2026-12-04T14:30:04+08:00",
+      "subscription_id": "duty-alpha",
+      "session": "alpha-initial",
+      "event_id": "H-01",
+      "department": "common",
+      "event_kind": "historical",
+      "attempt": 1,
+      "status": "signed",
+      "error": null,
+      "receipt_key": "H-01#duty-alpha"
+    },
+    {
+      "seq": 6,
+      "stream": "processing",
+      "at": "2026-12-04T14:30:06+08:00",
+      "subscription_id": "duty-alpha",
+      "session": "alpha-initial",
+      "event_id": "H-02",
+      "department": "platform",
+      "event_kind": "historical",
+      "attempt": 2,
+      "status": "started",
+      "error": null,
+      "receipt_key": null
+    },
+    {
+      "seq": 7,
+      "stream": "processing",
+      "at": "2026-12-04T14:30:08+08:00",
+      "subscription_id": "duty-alpha",
+      "session": "alpha-initial",
+      "event_id": "H-02",
+      "department": "platform",
+      "event_kind": "historical",
+      "attempt": 2,
+      "status": "signed",
+      "error": null,
+      "receipt_key": "H-02#duty-alpha"
+    },
+    {
+      "seq": 9,
+      "stream": "processing",
+      "at": "2026-12-04T14:30:10+08:00",
+      "subscription_id": "duty-alpha",
+      "session": "alpha-initial",
+      "event_id": "H-03",
+      "department": "common",
+      "event_kind": "historical",
+      "attempt": 3,
+      "status": "started",
+      "error": null,
+      "receipt_key": null
+    },
+    {
+      "seq": 10,
+      "stream": "processing",
+      "at": "2026-12-04T14:30:12+08:00",
+      "subscription_id": "duty-alpha",
+      "session": "alpha-initial",
+      "event_id": "H-03",
+      "department": "common",
+      "event_kind": "historical",
+      "attempt": 3,
+      "status": "signed",
+      "error": null,
+      "receipt_key": "H-03#duty-alpha"
+    },
+    {
+      "seq": 12,
+      "stream": "processing",
+      "at": "2026-12-04T14:30:14+08:00",
+      "subscription_id": "duty-alpha",
+      "session": "alpha-initial",
+      "event_id": "H-04",
+      "department": "platform",
+      "event_kind": "historical",
+      "attempt": 4,
+      "status": "started",
+      "error": null,
+      "receipt_key": null
+    },
+    {
+      "seq": 13,
+      "stream": "processing",
+      "at": "2026-12-04T14:30:15+08:00",
+      "subscription_id": "duty-alpha",
+      "session": "alpha-initial",
+      "event_id": "H-04",
+      "department": "platform",
+      "event_kind": "historical",
+      "attempt": 4,
+      "status": "failed",
+      "error": "普通故障：alpha-initial 处理 H-04 时下游回调失败（模拟一次性故障）",
+      "receipt_key": null
+    },
+    {
+      "seq": 20,
+      "stream": "processing",
+      "at": "2026-12-04T14:30:23+08:00",
+      "subscription_id": "duty-alpha",
+      "session": "alpha-reconnect",
+      "event_id": "H-04",
+      "department": "platform",
+      "event_kind": "historical",
+      "attempt": 1,
+      "status": "started",
+      "error": null,
+      "receipt_key": null
+    },
+    {
+      "seq": 21,
+      "stream": "processing",
+      "at": "2026-12-04T14:30:25+08:00",
+      "subscription_id": "duty-alpha",
+      "session": "alpha-reconnect",
+      "event_id": "H-04",
+      "department": "platform",
+      "event_kind": "historical",
+      "attempt": 1,
+      "status": "signed",
+      "error": null,
+      "receipt_key": "H-04#duty-alpha"
+    },
+    {
+      "seq": 25,
+      "stream": "processing",
+      "at": "2026-12-04T14:30:29+08:00",
+      "subscription_id": "duty-alpha",
+      "session": "alpha-reconnect",
+      "event_id": "H-07",
+      "department": "common",
+      "event_kind": "historical",
+      "attempt": 2,
+      "status": "started",
+      "error": null,
+      "receipt_key": null
+    },
+    {
+      "seq": 26,
+      "stream": "processing",
+      "at": "2026-12-04T14:30:31+08:00",
+      "subscription_id": "duty-alpha",
+      "session": "alpha-reconnect",
+      "event_id": "H-07",
+      "department": "common",
+      "event_kind": "historical",
+      "attempt": 2,
+      "status": "signed",
+      "error": null,
+      "receipt_key": "H-07#duty-alpha"
+    },
+    {
+      "seq": 32,
+      "stream": "processing",
+      "at": "2026-12-04T14:30:37+08:00",
+      "subscription_id": "duty-bravo",
+      "session": "bravo-join",
+      "event_id": "H-03",
+      "department": "common",
+      "event_kind": "historical",
+      "attempt": 1,
+      "status": "started",
+      "error": null,
+      "receipt_key": null
+    },
+    {
+      "seq": 33,
+      "stream": "processing",
+      "at": "2026-12-04T14:30:39+08:00",
+      "subscription_id": "duty-bravo",
+      "session": "bravo-join",
+      "event_id": "H-03",
+      "department": "common",
+      "event_kind": "historical",
+      "attempt": 1,
+      "status": "signed",
+      "error": null,
+      "receipt_key": "H-03#duty-bravo"
+    },
+    {
+      "seq": 36,
+      "stream": "processing",
+      "at": "2026-12-04T14:30:42+08:00",
+      "subscription_id": "duty-bravo",
+      "session": "bravo-join",
+      "event_id": "H-05",
+      "department": "billing",
+      "event_kind": "historical",
+      "attempt": 2,
+      "status": "started",
+      "error": null,
+      "receipt_key": null
+    },
+    {
+      "seq": 37,
+      "stream": "processing",
+      "at": "2026-12-04T14:30:44+08:00",
+      "subscription_id": "duty-bravo",
+      "session": "bravo-join",
+      "event_id": "H-05",
+      "department": "billing",
+      "event_kind": "historical",
+      "attempt": 2,
+      "status": "signed",
+      "error": null,
+      "receipt_key": "H-05#duty-bravo"
+    },
+    {
+      "seq": 39,
+      "stream": "processing",
+      "at": "2026-12-04T14:30:46+08:00",
+      "subscription_id": "duty-bravo",
+      "session": "bravo-join",
+      "event_id": "H-06",
+      "department": "billing",
+      "event_kind": "historical",
+      "attempt": 3,
+      "status": "started",
+      "error": null,
+      "receipt_key": null
+    },
+    {
+      "seq": 40,
+      "stream": "processing",
+      "at": "2026-12-04T14:30:48+08:00",
+      "subscription_id": "duty-bravo",
+      "session": "bravo-join",
+      "event_id": "H-06",
+      "department": "billing",
+      "event_kind": "historical",
+      "attempt": 3,
+      "status": "signed",
+      "error": null,
+      "receipt_key": "H-06#duty-bravo"
+    },
+    {
+      "seq": 42,
+      "stream": "processing",
+      "at": "2026-12-04T14:30:50+08:00",
+      "subscription_id": "duty-bravo",
+      "session": "bravo-join",
+      "event_id": "H-07",
+      "department": "common",
+      "event_kind": "historical",
+      "attempt": 4,
+      "status": "started",
+      "error": null,
+      "receipt_key": null
+    },
+    {
+      "seq": 43,
+      "stream": "processing",
+      "at": "2026-12-04T14:30:52+08:00",
+      "subscription_id": "duty-bravo",
+      "session": "bravo-join",
+      "event_id": "H-07",
+      "department": "common",
+      "event_kind": "historical",
+      "attempt": 4,
+      "status": "signed",
+      "error": null,
+      "receipt_key": "H-07#duty-bravo"
+    },
+    {
+      "seq": 47,
+      "stream": "processing",
+      "at": "2026-12-04T14:30:56+08:00",
+      "subscription_id": "duty-alpha",
+      "session": "alpha-reconnect",
+      "event_id": "N-01",
+      "department": "platform",
+      "event_kind": "new",
+      "attempt": 3,
+      "status": "started",
+      "error": null,
+      "receipt_key": null
+    },
+    {
+      "seq": 48,
+      "stream": "processing",
+      "at": "2026-12-04T14:30:58+08:00",
+      "subscription_id": "duty-alpha",
+      "session": "alpha-reconnect",
+      "event_id": "N-01",
+      "department": "platform",
+      "event_kind": "new",
+      "attempt": 3,
+      "status": "signed",
+      "error": null,
+      "receipt_key": "N-01#duty-alpha"
+    },
+    {
+      "seq": 52,
+      "stream": "processing",
+      "at": "2026-12-04T14:31:02+08:00",
+      "subscription_id": "duty-bravo",
+      "session": "bravo-join",
+      "event_id": "N-02",
+      "department": "billing",
+      "event_kind": "new",
+      "attempt": 5,
+      "status": "started",
+      "error": null,
+      "receipt_key": null
+    },
+    {
+      "seq": 53,
+      "stream": "processing",
+      "at": "2026-12-04T14:31:04+08:00",
+      "subscription_id": "duty-bravo",
+      "session": "bravo-join",
+      "event_id": "N-02",
+      "department": "billing",
+      "event_kind": "new",
+      "attempt": 5,
+      "status": "signed",
+      "error": null,
+      "receipt_key": "N-02#duty-bravo"
+    },
+    {
+      "seq": 57,
+      "stream": "processing",
+      "at": "2026-12-04T14:31:08+08:00",
+      "subscription_id": "duty-bravo",
+      "session": "bravo-join",
+      "event_id": "N-03",
+      "department": "common",
+      "event_kind": "new",
+      "attempt": 6,
+      "status": "started",
+      "error": null,
+      "receipt_key": null
+    },
+    {
+      "seq": 58,
+      "stream": "processing",
+      "at": "2026-12-04T14:31:10+08:00",
+      "subscription_id": "duty-bravo",
+      "session": "bravo-join",
+      "event_id": "N-03",
+      "department": "common",
+      "event_kind": "new",
+      "attempt": 6,
+      "status": "signed",
+      "error": null,
+      "receipt_key": "N-03#duty-bravo"
+    },
+    {
+      "seq": 60,
+      "stream": "processing",
+      "at": "2026-12-04T14:31:12+08:00",
+      "subscription_id": "duty-alpha",
+      "session": "alpha-reconnect",
+      "event_id": "N-03",
+      "department": "common",
+      "event_kind": "new",
+      "attempt": 4,
+      "status": "started",
+      "error": null,
+      "receipt_key": null
+    },
+    {
+      "seq": 61,
+      "stream": "processing",
+      "at": "2026-12-04T14:31:14+08:00",
+      "subscription_id": "duty-alpha",
+      "session": "alpha-reconnect",
+      "event_id": "N-03",
+      "department": "common",
+      "event_kind": "new",
+      "attempt": 4,
+      "status": "signed",
+      "error": null,
+      "receipt_key": "N-03#duty-alpha"
+    }
+  ],
+  "notifications": [
+    {
+      "seq": 49,
+      "stream": "notifications",
+      "at": "2026-12-04T14:30:59+08:00",
+      "subscription_id": "duty-alpha",
+      "session": "alpha-reconnect",
+      "event_id": "N-01",
+      "department": "platform",
+      "title": "新事件：平台灰度发布",
+      "delivered_at": "2026-12-04T14:30:57+08:00",
+      "scope_basis": "部门与接任时间均命中当前范围"
+    },
+    {
+      "seq": 54,
+      "stream": "notifications",
+      "at": "2026-12-04T14:31:05+08:00",
+      "subscription_id": "duty-bravo",
+      "session": "bravo-join",
+      "event_id": "N-02",
+      "department": "billing",
+      "title": "新事件：计费费率配置更新",
+      "delivered_at": "2026-12-04T14:31:03+08:00",
+      "scope_basis": "部门与接任时间均命中当前范围"
+    },
+    {
+      "seq": 59,
+      "stream": "notifications",
+      "at": "2026-12-04T14:31:11+08:00",
+      "subscription_id": "duty-bravo",
+      "session": "bravo-join",
+      "event_id": "N-03",
+      "department": "common",
+      "title": "新事件：公共告警通道切换",
+      "delivered_at": "2026-12-04T14:31:09+08:00",
+      "scope_basis": "部门与接任时间均命中当前范围"
+    },
+    {
+      "seq": 62,
+      "stream": "notifications",
+      "at": "2026-12-04T14:31:15+08:00",
+      "subscription_id": "duty-alpha",
+      "session": "alpha-reconnect",
+      "event_id": "N-03",
+      "department": "common",
+      "title": "新事件：公共告警通道切换",
+      "delivered_at": "2026-12-04T14:31:13+08:00",
+      "scope_basis": "部门与接任时间均命中当前范围"
+    }
+  ],
+  "lifecycle": [
+    {
+      "seq": 1,
+      "stream": "lifecycle",
+      "at": "2026-12-04T14:30:00+08:00",
+      "phase": "scenario_start",
+      "question_id": "FB-20261205-WORK-57236",
+      "pluggy_version": "1.6.1.dev1159+fallback.ga3d3020f8",
+      "historical_records": [
+        "H-01",
+        "H-02",
+        "H-03",
+        "H-04",
+        "H-05",
+        "H-06",
+        "H-07",
+        "H-08"
+      ]
+    },
+    {
+      "seq": 2,
+      "stream": "lifecycle",
+      "at": "2026-12-04T14:30:01+08:00",
+      "phase": "history_ingested",
+      "count": 8,
+      "hook": "on_install_change(historic=True)"
+    },
+    {
+      "seq": 14,
+      "stream": "lifecycle",
+      "at": "2026-12-04T14:30:16+08:00",
+      "phase": "old_duty_fault",
+      "subscription_id": "duty-alpha",
+      "event_id": "H-04",
+      "error": "普通故障：alpha-initial 处理 H-04 时下游回调失败（模拟一次性故障）",
+      "note": "普通故障中断注册期历史重放；H-04 未签收，后续记录未轮到"
+    },
+    {
+      "seq": 15,
+      "stream": "lifecycle",
+      "at": "2026-12-04T14:30:17+08:00",
+      "phase": "old_duty_detached",
+      "subscription_id": "duty-alpha",
+      "note": "清理半注册状态，等待以原身份重新接入"
+    },
+    {
+      "seq": 16,
+      "stream": "lifecycle",
+      "at": "2026-12-04T14:30:19+08:00",
+      "phase": "gap_record_withdrawn",
+      "event_id": "H-08",
+      "withdrawn_at": "2026-12-04T14:30:18+08:00",
+      "unsigned": true,
+      "reason": "安装变更已回滚，空档期间撤回该未签收历史记录"
+    },
+    {
+      "seq": 29,
+      "stream": "lifecycle",
+      "at": "2026-12-04T14:30:34+08:00",
+      "phase": "old_duty_reconnected",
+      "subscription_id": "duty-alpha",
+      "session": "alpha-reconnect",
+      "identity_preserved": true,
+      "ledger_size": 5
+    },
+    {
+      "seq": 46,
+      "stream": "lifecycle",
+      "at": "2026-12-04T14:30:55+08:00",
+      "phase": "other_department_subscribed",
+      "subscription_id": "duty-bravo",
+      "departments": [
+        "billing",
+        "common"
+      ],
+      "takeover_at": "2026-12-04T12:00:00+08:00"
+    },
+    {
+      "seq": 67,
+      "stream": "lifecycle",
+      "at": "2026-12-04T14:31:20+08:00",
+      "phase": "live_new_events_dispatched",
+      "event_ids": [
+        "N-01",
+        "N-02",
+        "N-03",
+        "N-04"
+      ],
+      "channels": [
+        "call_historic immediate dispatch to alpha-reconnect + bravo-join"
+      ]
+    }
+  ],
+  "results": [
+    {
+      "seq": 5,
+      "stream": "results",
+      "at": "2026-12-04T14:30:05+08:00",
+      "outcome": {
+        "event_id": "H-01",
+        "subscription_id": "duty-alpha",
+        "session": "alpha-initial",
+        "event_kind": "historical",
+        "action": "deliver",
+        "code": "deliver_initial",
+        "category": "旧值班插件初次历史补发并签收",
+        "reason": "通过当前范围复核且本订阅尚无绑定回执，允许首次/续补送达",
+        "receipt_key": "H-01#duty-alpha",
+        "attempt": 1,
+        "cross_subscriptions": []
+      }
+    },
+    {
+      "seq": 8,
+      "stream": "results",
+      "at": "2026-12-04T14:30:09+08:00",
+      "outcome": {
+        "event_id": "H-02",
+        "subscription_id": "duty-alpha",
+        "session": "alpha-initial",
+        "event_kind": "historical",
+        "action": "deliver",
+        "code": "deliver_initial",
+        "category": "旧值班插件初次历史补发并签收",
+        "reason": "通过当前范围复核且本订阅尚无绑定回执，允许首次/续补送达",
+        "receipt_key": "H-02#duty-alpha",
+        "attempt": 2,
+        "cross_subscriptions": []
+      }
+    },
+    {
+      "seq": 11,
+      "stream": "results",
+      "at": "2026-12-04T14:30:13+08:00",
+      "outcome": {
+        "event_id": "H-03",
+        "subscription_id": "duty-alpha",
+        "session": "alpha-initial",
+        "event_kind": "historical",
+        "action": "deliver",
+        "code": "deliver_initial",
+        "category": "旧值班插件初次历史补发并签收",
+        "reason": "通过当前范围复核且本订阅尚无绑定回执，允许首次/续补送达",
+        "receipt_key": "H-03#duty-alpha",
+        "attempt": 3,
+        "cross_subscriptions": []
+      }
+    },
+    {
+      "seq": 17,
+      "stream": "results",
+      "at": "2026-12-04T14:30:20+08:00",
+      "outcome": {
+        "event_id": "H-01",
+        "subscription_id": "duty-alpha",
+        "session": "alpha-reconnect",
+        "event_kind": "historical",
+        "action": "skip",
+        "code": "skip_already_signed_self",
+        "category": "本订阅已签收（重接跳过）",
+        "reason": "回执 H-01#duty-alpha 已在 2026-12-04T14:30:03+08:00 签收，原身份重接不重复处理",
+        "receipt_key": null,
+        "attempt": null,
+        "cross_subscriptions": []
+      }
+    },
+    {
+      "seq": 18,
+      "stream": "results",
+      "at": "2026-12-04T14:30:21+08:00",
+      "outcome": {
+        "event_id": "H-02",
+        "subscription_id": "duty-alpha",
+        "session": "alpha-reconnect",
+        "event_kind": "historical",
+        "action": "skip",
+        "code": "skip_already_signed_self",
+        "category": "本订阅已签收（重接跳过）",
+        "reason": "回执 H-02#duty-alpha 已在 2026-12-04T14:30:07+08:00 签收，原身份重接不重复处理",
+        "receipt_key": null,
+        "attempt": null,
+        "cross_subscriptions": []
+      }
+    },
+    {
+      "seq": 19,
+      "stream": "results",
+      "at": "2026-12-04T14:30:22+08:00",
+      "outcome": {
+        "event_id": "H-03",
+        "subscription_id": "duty-alpha",
+        "session": "alpha-reconnect",
+        "event_kind": "historical",
+        "action": "skip",
+        "code": "skip_already_signed_self",
+        "category": "本订阅已签收（重接跳过）",
+        "reason": "回执 H-03#duty-alpha 已在 2026-12-04T14:30:11+08:00 签收，原身份重接不重复处理",
+        "receipt_key": null,
+        "attempt": null,
+        "cross_subscriptions": []
+      }
+    },
+    {
+      "seq": 22,
+      "stream": "results",
+      "at": "2026-12-04T14:30:26+08:00",
+      "outcome": {
+        "event_id": "H-04",
+        "subscription_id": "duty-alpha",
+        "session": "alpha-reconnect",
+        "event_kind": "historical",
+        "action": "deliver",
+        "code": "deliver_pending_after_interruption",
+        "category": "因上次中断仍待处理：原身份重接后续补并签收",
+        "reason": "通过当前范围复核且本订阅尚无绑定回执，允许首次/续补送达",
+        "receipt_key": "H-04#duty-alpha",
+        "attempt": 1,
+        "cross_subscriptions": []
+      }
+    },
+    {
+      "seq": 23,
+      "stream": "results",
+      "at": "2026-12-04T14:30:27+08:00",
+      "outcome": {
+        "event_id": "H-05",
+        "subscription_id": "duty-alpha",
+        "session": "alpha-reconnect",
+        "event_kind": "historical",
+        "action": "skip",
+        "code": "skip_out_of_scope_current",
+        "category": "按当前范围不补发",
+        "reason": "按订阅 duty-alpha 当前范围复核：部门 'billing' 不在可读部门 ['common', 'platform'] 内",
+        "receipt_key": null,
+        "attempt": null,
+        "cross_subscriptions": []
+      }
+    },
+    {
+      "seq": 24,
+      "stream": "results",
+      "at": "2026-12-04T14:30:28+08:00",
+      "outcome": {
+        "event_id": "H-06",
+        "subscription_id": "duty-alpha",
+        "session": "alpha-reconnect",
+        "event_kind": "historical",
+        "action": "skip",
+        "code": "skip_out_of_scope_current",
+        "category": "按当前范围不补发",
+        "reason": "按订阅 duty-alpha 当前范围复核：部门 'billing' 不在可读部门 ['common', 'platform'] 内",
+        "receipt_key": null,
+        "attempt": null,
+        "cross_subscriptions": []
+      }
+    },
+    {
+      "seq": 27,
+      "stream": "results",
+      "at": "2026-12-04T14:30:32+08:00",
+      "outcome": {
+        "event_id": "H-07",
+        "subscription_id": "duty-alpha",
+        "session": "alpha-reconnect",
+        "event_kind": "historical",
+        "action": "deliver",
+        "code": "deliver_pending_after_interruption",
+        "category": "因上次中断仍待处理：原身份重接后续补并签收",
+        "reason": "通过当前范围复核且本订阅尚无绑定回执，允许首次/续补送达",
+        "receipt_key": "H-07#duty-alpha",
+        "attempt": 2,
+        "cross_subscriptions": []
+      }
+    },
+    {
+      "seq": 28,
+      "stream": "results",
+      "at": "2026-12-04T14:30:33+08:00",
+      "outcome": {
+        "event_id": "H-08",
+        "subscription_id": "duty-alpha",
+        "session": "alpha-reconnect",
+        "event_kind": "historical",
+        "action": "skip",
+        "code": "skip_withdrawn",
+        "category": "已撤回记录（不补发）",
+        "reason": "记录已于空档撤回（安装变更已回滚，空档期间撤回该未签收历史记录），撤回后任何重放都不再发送",
+        "receipt_key": null,
+        "attempt": null,
+        "cross_subscriptions": []
+      }
+    },
+    {
+      "seq": 30,
+      "stream": "results",
+      "at": "2026-12-04T14:30:35+08:00",
+      "outcome": {
+        "event_id": "H-01",
+        "subscription_id": "duty-bravo",
+        "session": "bravo-join",
+        "event_kind": "historical",
+        "action": "skip",
+        "code": "skip_out_of_scope_current",
+        "category": "按当前范围不补发",
+        "reason": "按订阅 duty-bravo 当前范围复核：发生时间 09:05 早于接任时间 12:00",
+        "receipt_key": null,
+        "attempt": null,
+        "cross_subscriptions": []
+      }
+    },
+    {
+      "seq": 31,
+      "stream": "results",
+      "at": "2026-12-04T14:30:36+08:00",
+      "outcome": {
+        "event_id": "H-02",
+        "subscription_id": "duty-bravo",
+        "session": "bravo-join",
+        "event_kind": "historical",
+        "action": "skip",
+        "code": "skip_out_of_scope_current",
+        "category": "按当前范围不补发",
+        "reason": "按订阅 duty-bravo 当前范围复核：部门 'platform' 不在可读部门 ['billing', 'common'] 内",
+        "receipt_key": null,
+        "attempt": null,
+        "cross_subscriptions": []
+      }
+    },
+    {
+      "seq": 34,
+      "stream": "results",
+      "at": "2026-12-04T14:30:40+08:00",
+      "outcome": {
+        "event_id": "H-03",
+        "subscription_id": "duty-bravo",
+        "session": "bravo-join",
+        "event_kind": "historical",
+        "action": "deliver",
+        "code": "deliver_first_with_other_receipt",
+        "category": "另一订阅已处理（回执绑定事件+订阅），本订阅仍首次送达",
+        "reason": "通过当前范围复核且本订阅尚无绑定回执，允许首次/续补送达",
+        "receipt_key": "H-03#duty-bravo",
+        "attempt": 1,
+        "cross_subscriptions": [
+          "duty-alpha"
+        ]
+      }
+    },
+    {
+      "seq": 35,
+      "stream": "results",
+      "at": "2026-12-04T14:30:41+08:00",
+      "outcome": {
+        "event_id": "H-04",
+        "subscription_id": "duty-bravo",
+        "session": "bravo-join",
+        "event_kind": "historical",
+        "action": "skip",
+        "code": "skip_out_of_scope_current",
+        "category": "按当前范围不补发",
+        "reason": "按订阅 duty-bravo 当前范围复核：部门 'platform' 不在可读部门 ['billing', 'common'] 内",
+        "receipt_key": null,
+        "attempt": null,
+        "cross_subscriptions": []
+      }
+    },
+    {
+      "seq": 38,
+      "stream": "results",
+      "at": "2026-12-04T14:30:45+08:00",
+      "outcome": {
+        "event_id": "H-05",
+        "subscription_id": "duty-bravo",
+        "session": "bravo-join",
+        "event_kind": "historical",
+        "action": "deliver",
+        "code": "deliver_first_time",
+        "category": "新订阅按自身范围首次送达",
+        "reason": "通过当前范围复核且本订阅尚无绑定回执，允许首次/续补送达",
+        "receipt_key": "H-05#duty-bravo",
+        "attempt": 2,
+        "cross_subscriptions": []
+      }
+    },
+    {
+      "seq": 41,
+      "stream": "results",
+      "at": "2026-12-04T14:30:49+08:00",
+      "outcome": {
+        "event_id": "H-06",
+        "subscription_id": "duty-bravo",
+        "session": "bravo-join",
+        "event_kind": "historical",
+        "action": "deliver",
+        "code": "deliver_first_time",
+        "category": "新订阅按自身范围首次送达",
+        "reason": "通过当前范围复核且本订阅尚无绑定回执，允许首次/续补送达",
+        "receipt_key": "H-06#duty-bravo",
+        "attempt": 3,
+        "cross_subscriptions": []
+      }
+    },
+    {
+      "seq": 44,
+      "stream": "results",
+      "at": "2026-12-04T14:30:53+08:00",
+      "outcome": {
+        "event_id": "H-07",
+        "subscription_id": "duty-bravo",
+        "session": "bravo-join",
+        "event_kind": "historical",
+        "action": "deliver",
+        "code": "deliver_first_with_other_receipt",
+        "category": "另一订阅已处理（回执绑定事件+订阅），本订阅仍首次送达",
+        "reason": "通过当前范围复核且本订阅尚无绑定回执，允许首次/续补送达",
+        "receipt_key": "H-07#duty-bravo",
+        "attempt": 4,
+        "cross_subscriptions": [
+          "duty-alpha"
+        ]
+      }
+    },
+    {
+      "seq": 45,
+      "stream": "results",
+      "at": "2026-12-04T14:30:54+08:00",
+      "outcome": {
+        "event_id": "H-08",
+        "subscription_id": "duty-bravo",
+        "session": "bravo-join",
+        "event_kind": "historical",
+        "action": "skip",
+        "code": "skip_withdrawn",
+        "category": "已撤回记录（不补发）",
+        "reason": "记录已于空档撤回（安装变更已回滚，空档期间撤回该未签收历史记录），撤回后任何重放都不再发送",
+        "receipt_key": null,
+        "attempt": null,
+        "cross_subscriptions": []
+      }
+    },
+    {
+      "seq": 50,
+      "stream": "results",
+      "at": "2026-12-04T14:31:00+08:00",
+      "outcome": {
+        "event_id": "N-01",
+        "subscription_id": "duty-bravo",
+        "session": "bravo-join",
+        "event_kind": "new",
+        "action": "skip",
+        "code": "skip_out_of_scope_current",
+        "category": "按当前范围不补发",
+        "reason": "按订阅 duty-bravo 当前范围复核：部门 'platform' 不在可读部门 ['billing', 'common'] 内",
+        "receipt_key": null,
+        "attempt": null,
+        "cross_subscriptions": []
+      }
+    },
+    {
+      "seq": 51,
+      "stream": "results",
+      "at": "2026-12-04T14:31:01+08:00",
+      "outcome": {
+        "event_id": "N-01",
+        "subscription_id": "duty-alpha",
+        "session": "alpha-reconnect",
+        "event_kind": "new",
+        "action": "deliver",
+        "code": "live_delivered",
+        "category": "普通新事件按各自当前范围分发",
+        "reason": "通过当前范围复核且本订阅尚无绑定回执，允许首次/续补送达",
+        "receipt_key": "N-01#duty-alpha",
+        "attempt": 3,
+        "cross_subscriptions": []
+      }
+    },
+    {
+      "seq": 55,
+      "stream": "results",
+      "at": "2026-12-04T14:31:06+08:00",
+      "outcome": {
+        "event_id": "N-02",
+        "subscription_id": "duty-bravo",
+        "session": "bravo-join",
+        "event_kind": "new",
+        "action": "deliver",
+        "code": "live_delivered",
+        "category": "普通新事件按各自当前范围分发",
+        "reason": "通过当前范围复核且本订阅尚无绑定回执，允许首次/续补送达",
+        "receipt_key": "N-02#duty-bravo",
+        "attempt": 5,
+        "cross_subscriptions": []
+      }
+    },
+    {
+      "seq": 56,
+      "stream": "results",
+      "at": "2026-12-04T14:31:07+08:00",
+      "outcome": {
+        "event_id": "N-02",
+        "subscription_id": "duty-alpha",
+        "session": "alpha-reconnect",
+        "event_kind": "new",
+        "action": "skip",
+        "code": "skip_out_of_scope_current",
+        "category": "按当前范围不补发",
+        "reason": "按订阅 duty-alpha 当前范围复核：部门 'billing' 不在可读部门 ['common', 'platform'] 内",
+        "receipt_key": null,
+        "attempt": null,
+        "cross_subscriptions": []
+      }
+    },
+    {
+      "seq": 63,
+      "stream": "results",
+      "at": "2026-12-04T14:31:16+08:00",
+      "outcome": {
+        "event_id": "N-03",
+        "subscription_id": "duty-bravo",
+        "session": "bravo-join",
+        "event_kind": "new",
+        "action": "deliver",
+        "code": "live_delivered",
+        "category": "普通新事件按各自当前范围分发",
+        "reason": "通过当前范围复核且本订阅尚无绑定回执，允许首次/续补送达",
+        "receipt_key": "N-03#duty-bravo",
+        "attempt": 6,
+        "cross_subscriptions": []
+      }
+    },
+    {
+      "seq": 64,
+      "stream": "results",
+      "at": "2026-12-04T14:31:17+08:00",
+      "outcome": {
+        "event_id": "N-03",
+        "subscription_id": "duty-alpha",
+        "session": "alpha-reconnect",
+        "event_kind": "new",
+        "action": "deliver",
+        "code": "live_delivered",
+        "category": "普通新事件按各自当前范围分发",
+        "reason": "通过当前范围复核且本订阅尚无绑定回执，允许首次/续补送达",
+        "receipt_key": "N-03#duty-alpha",
+        "attempt": 4,
+        "cross_subscriptions": [
+          "duty-bravo"
+        ]
+      }
+    },
+    {
+      "seq": 65,
+      "stream": "results",
+      "at": "2026-12-04T14:31:18+08:00",
+      "outcome": {
+        "event_id": "N-04",
+        "subscription_id": "duty-bravo",
+        "session": "bravo-join",
+        "event_kind": "new",
+        "action": "skip",
+        "code": "skip_out_of_scope_current",
+        "category": "按当前范围不补发",
+        "reason": "按订阅 duty-bravo 当前范围复核：部门 'security' 不在可读部门 ['billing', 'common'] 内",
+        "receipt_key": null,
+        "attempt": null,
+        "cross_subscriptions": []
+      }
+    },
+    {
+      "seq": 66,
+      "stream": "results",
+      "at": "2026-12-04T14:31:19+08:00",
+      "outcome": {
+        "event_id": "N-04",
+        "subscription_id": "duty-alpha",
+        "session": "alpha-reconnect",
+        "event_kind": "new",
+        "action": "skip",
+        "code": "skip_out_of_scope_current",
+        "category": "按当前范围不补发",
+        "reason": "按订阅 duty-alpha 当前范围复核：部门 'security' 不在可读部门 ['common', 'platform'] 内",
+        "receipt_key": null,
+        "attempt": null,
+        "cross_subscriptions": []
+      }
+    }
+  ],
+  "markdown": "# 历史 Hook 补发前的授权复核报告（换班双订阅）\n\n- 任务编号：`FB-20261205-WORK-57236`\n- 框架：Python 3.12 + pluggy 1.6.1.dev1159+fallback.ga3d3020f8（历史 hook `historic=True`）\n- 报告生成时间（场景逻辑时钟）：2026-12-04T14:30:00+08:00\n- 回调流水：实际处理 28 条、结果回调 27 条、新通知 4 条、生命周期 8 条；回执台账 13 条\n- pluggy 历史调用记录数（`_call_history`）：12\n\n## 1. 两个合法订阅：可读部门与接任时间不同\n\n| 订阅 ID（=pluggy 注册名/原身份） | 身份 | 可读部门 | 接任时间 |\n| --- | --- | --- | --- |\n| duty-alpha | 旧值班插件 Alpha（平台支持组） | common、platform | 2026-12-04 08:00 +0800 |\n| duty-bravo | 计费部门订阅 Bravo（计费支持组） | billing、common | 2026-12-04 12:00 +0800 |\n\n范围规则：`事件部门 ∈ 可读部门` 且 `事件发生时间 ≥ 接任时间` 才属于该订阅；补发前对每条记录按订阅**当前范围**复核，签收时的范围快照写入回执。\n\n## 2. 安装变更历史记录与范围命中\n\n| 记录 | 部门 | 发生时间 | 当前状态 | duty-alpha | duty-bravo |\n| --- | --- | --- | --- | --- | --- |\n| H-01 | common | 09:05 | 有效 | 命中 | 不命中 |\n| H-02 | platform | 09:20 | 有效 | 命中 | 不命中 |\n| H-03 | common | 12:05 | 有效 | 命中 | 命中 |\n| H-04 | platform | 12:30 | 有效 | 命中 | 不命中 |\n| H-05 | billing | 12:45 | 有效 | 不命中 | 命中 |\n| H-06 | billing | 13:00 | 有效 | 不命中 | 命中 |\n| H-07 | common | 13:15 | 有效 | 命中 | 命中 |\n| H-08 | platform | 13:30 | 已撤回 | 已撤回 | 已撤回 |\n| N-01 | platform | 14:05 | 有效 | 命中 | 不命中 |\n| N-02 | billing | 14:10 | 有效 | 不命中 | 命中 |\n| N-03 | common | 14:15 | 有效 | 命中 | 命中 |\n| N-04 | security | 14:20 | 有效 | 不命中 | 不命中 |\n\n## 3. 三种情形对账（验收核心）\n\n### 情形一：按当前范围不补发\n\n| 记录 | 订阅 | 回放会话 | 当前范围复核依据 |\n| --- | --- | --- | --- |\n| H-05 | duty-alpha | alpha-reconnect | 按订阅 duty-alpha 当前范围复核：部门 'billing' 不在可读部门 ['common', 'platform'] 内 |\n| H-06 | duty-alpha | alpha-reconnect | 按订阅 duty-alpha 当前范围复核：部门 'billing' 不在可读部门 ['common', 'platform'] 内 |\n| H-01 | duty-bravo | bravo-join | 按订阅 duty-bravo 当前范围复核：发生时间 09:05 早于接任时间 12:00 |\n| H-02 | duty-bravo | bravo-join | 按订阅 duty-bravo 当前范围复核：部门 'platform' 不在可读部门 ['billing', 'common'] 内 |\n| H-04 | duty-bravo | bravo-join | 按订阅 duty-bravo 当前范围复核：部门 'platform' 不在可读部门 ['billing', 'common'] 内 |\n\n说明：这些记录对该订阅的当前合法范围不可读（部门不符或发生早于接任时间），结果回调返回 `skip_out_of_scope_current`，不签收、不补发；它们可能在另一个订阅的范围内并被正常送达。\n\n### 情形二：因上次中断仍待处理\n\n| 记录 | 订阅 | 重接会话 | 新回执键 | 续补依据 |\n| --- | --- | --- | --- | --- |\n| H-04 | duty-alpha | alpha-reconnect | H-04#duty-alpha | 通过当前范围复核且本订阅尚无绑定回执，允许首次/续补送达 |\n| H-07 | duty-alpha | alpha-reconnect | H-07#duty-alpha | 通过当前范围复核且本订阅尚无绑定回执，允许首次/续补送达 |\n\n故障证据（实际处理回调）：\n\n| 记录 | 订阅 | 会话 | 尝试 | 失败错误 |\n| --- | --- | --- | --- | --- |\n| H-04 | duty-alpha | alpha-initial | 4 | 普通故障：alpha-initial 处理 H-04 时下游回调失败（模拟一次性故障） |\n\n说明：旧值班 `duty-alpha` 初次接入重放时，已顺序签收 H-01/H-02/H-03（含公共事件），随后在 H-04 遇到一次普通故障、注册重放中断；H-04 与尚未轮到的 H-07 均无 `(事件,订阅)` 回执。空档撤回 H-08 后，A 以原身份新建实例重连，凭共享回执台账跳过已签收项，把 H-04/H-07 作为中断遗留项续补签收。\n\n### 情形三：另一订阅已处理\n\n| 记录 | 新订阅 | 接入会话 | 已有回执的另一订阅 | 本订阅回执键 | 判定 |\n| --- | --- | --- | --- | --- | --- |\n| H-03 | duty-bravo | bravo-join | duty-alpha | H-03#duty-bravo | 通过当前范围复核且本订阅尚无绑定回执，允许首次/续补送达 |\n| H-07 | duty-bravo | bravo-join | duty-alpha | H-07#duty-bravo | 通过当前范围复核且本订阅尚无绑定回执，允许首次/续补送达 |\n\n说明：H-03/H-07 属两个订阅共同可读的 `common` 部门且发生在 B 接任时间之后，旧订阅 A 已先签收。回执键含订阅维度（`H-03#duty-alpha` 与 `H-03#duty-bravo` 是两条独立回执），因此 B 接入时不会被全局事件去重漏掉，同范围事件仍对 B 首次送达；报告同时用“另一订阅已处理”标记这一交叉事实。\n\n## 4. 历史补发复核矩阵（按结果回调到达顺序）\n\n| # | 记录 | 订阅 | 会话 | 处置代码 | 报告情形 | 回执键 |\n| --- | --- | --- | --- | --- | --- | --- |\n| 1 | H-01 | duty-alpha | alpha-initial | deliver_initial | 旧值班插件初次历史补发并签收 | H-01#duty-alpha |\n| 2 | H-02 | duty-alpha | alpha-initial | deliver_initial | 旧值班插件初次历史补发并签收 | H-02#duty-alpha |\n| 3 | H-03 | duty-alpha | alpha-initial | deliver_initial | 旧值班插件初次历史补发并签收 | H-03#duty-alpha |\n| 4 | H-01 | duty-alpha | alpha-reconnect | skip_already_signed_self | 本订阅已签收（重接跳过） | — |\n| 5 | H-02 | duty-alpha | alpha-reconnect | skip_already_signed_self | 本订阅已签收（重接跳过） | — |\n| 6 | H-03 | duty-alpha | alpha-reconnect | skip_already_signed_self | 本订阅已签收（重接跳过） | — |\n| 7 | H-04 | duty-alpha | alpha-reconnect | deliver_pending_after_interruption | 因上次中断仍待处理：原身份重接后续补并签收 | H-04#duty-alpha |\n| 8 | H-05 | duty-alpha | alpha-reconnect | skip_out_of_scope_current | 按当前范围不补发 | — |\n| 9 | H-06 | duty-alpha | alpha-reconnect | skip_out_of_scope_current | 按当前范围不补发 | — |\n| 10 | H-07 | duty-alpha | alpha-reconnect | deliver_pending_after_interruption | 因上次中断仍待处理：原身份重接后续补并签收 | H-07#duty-alpha |\n| 11 | H-08 | duty-alpha | alpha-reconnect | skip_withdrawn | 已撤回记录（不补发） | — |\n| 12 | H-01 | duty-bravo | bravo-join | skip_out_of_scope_current | 按当前范围不补发 | — |\n| 13 | H-02 | duty-bravo | bravo-join | skip_out_of_scope_current | 按当前范围不补发 | — |\n| 14 | H-03 | duty-bravo | bravo-join | deliver_first_with_other_receipt | 另一订阅已处理（回执绑定事件+订阅），本订阅仍首次送达 | H-03#duty-bravo |\n| 15 | H-04 | duty-bravo | bravo-join | skip_out_of_scope_current | 按当前范围不补发 | — |\n| 16 | H-05 | duty-bravo | bravo-join | deliver_first_time | 新订阅按自身范围首次送达 | H-05#duty-bravo |\n| 17 | H-06 | duty-bravo | bravo-join | deliver_first_time | 新订阅按自身范围首次送达 | H-06#duty-bravo |\n| 18 | H-07 | duty-bravo | bravo-join | deliver_first_with_other_receipt | 另一订阅已处理（回执绑定事件+订阅），本订阅仍首次送达 | H-07#duty-bravo |\n| 19 | H-08 | duty-bravo | bravo-join | skip_withdrawn | 已撤回记录（不补发） | — |\n\n## 5. 历史处理回执台账（绑定事件与订阅，含签收时范围快照）\n\n| 回执键 | 签收时间 | 该订阅处理序号 | 签收时可读部门 | 签收时接任时间 |\n| --- | --- | --- | --- | --- |\n| H-01#duty-alpha | 14:30:03 | 1 | common、platform | 08:00 |\n| H-02#duty-alpha | 14:30:07 | 2 | common、platform | 08:00 |\n| H-03#duty-alpha | 14:30:11 | 3 | common、platform | 08:00 |\n| H-04#duty-alpha | 14:30:24 | 1 | common、platform | 08:00 |\n| H-07#duty-alpha | 14:30:30 | 2 | common、platform | 08:00 |\n| H-03#duty-bravo | 14:30:38 | 1 | billing、common | 12:00 |\n| H-05#duty-bravo | 14:30:43 | 2 | billing、common | 12:00 |\n| H-06#duty-bravo | 14:30:47 | 3 | billing、common | 12:00 |\n| H-07#duty-bravo | 14:30:51 | 4 | billing、common | 12:00 |\n| N-01#duty-alpha | 14:30:57 | 3 | common、platform | 08:00 |\n| N-02#duty-bravo | 14:31:03 | 5 | billing、common | 12:00 |\n| N-03#duty-bravo | 14:31:09 | 6 | billing、common | 12:00 |\n| N-03#duty-alpha | 14:31:13 | 4 | common、platform | 08:00 |\n\n## 6. 本地回调记录明细\n\n### 6.1 实际处理回调（插件实收与故障尝试）\n\n| seq | 时间 | 订阅 | 会话 | 记录 | 尝试 | 状态 | 错误/回执 |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n| 3 | 14:30:02 | duty-alpha | alpha-initial | H-01 | 1 | started |  |\n| 4 | 14:30:04 | duty-alpha | alpha-initial | H-01 | 1 | signed | H-01#duty-alpha |\n| 6 | 14:30:06 | duty-alpha | alpha-initial | H-02 | 2 | started |  |\n| 7 | 14:30:08 | duty-alpha | alpha-initial | H-02 | 2 | signed | H-02#duty-alpha |\n| 9 | 14:30:10 | duty-alpha | alpha-initial | H-03 | 3 | started |  |\n| 10 | 14:30:12 | duty-alpha | alpha-initial | H-03 | 3 | signed | H-03#duty-alpha |\n| 12 | 14:30:14 | duty-alpha | alpha-initial | H-04 | 4 | started |  |\n| 13 | 14:30:15 | duty-alpha | alpha-initial | H-04 | 4 | failed | 普通故障：alpha-initial 处理 H-04 时下游回调失败（模拟一次性故障） |\n| 20 | 14:30:23 | duty-alpha | alpha-reconnect | H-04 | 1 | started |  |\n| 21 | 14:30:25 | duty-alpha | alpha-reconnect | H-04 | 1 | signed | H-04#duty-alpha |\n| 25 | 14:30:29 | duty-alpha | alpha-reconnect | H-07 | 2 | started |  |\n| 26 | 14:30:31 | duty-alpha | alpha-reconnect | H-07 | 2 | signed | H-07#duty-alpha |\n| 32 | 14:30:37 | duty-bravo | bravo-join | H-03 | 1 | started |  |\n| 33 | 14:30:39 | duty-bravo | bravo-join | H-03 | 1 | signed | H-03#duty-bravo |\n| 36 | 14:30:42 | duty-bravo | bravo-join | H-05 | 2 | started |  |\n| 37 | 14:30:44 | duty-bravo | bravo-join | H-05 | 2 | signed | H-05#duty-bravo |\n| 39 | 14:30:46 | duty-bravo | bravo-join | H-06 | 3 | started |  |\n| 40 | 14:30:48 | duty-bravo | bravo-join | H-06 | 3 | signed | H-06#duty-bravo |\n| 42 | 14:30:50 | duty-bravo | bravo-join | H-07 | 4 | started |  |\n| 43 | 14:30:52 | duty-bravo | bravo-join | H-07 | 4 | signed | H-07#duty-bravo |\n| 47 | 14:30:56 | duty-alpha | alpha-reconnect | N-01 | 3 | started |  |\n| 48 | 14:30:58 | duty-alpha | alpha-reconnect | N-01 | 3 | signed | N-01#duty-alpha |\n| 52 | 14:31:02 | duty-bravo | bravo-join | N-02 | 5 | started |  |\n| 53 | 14:31:04 | duty-bravo | bravo-join | N-02 | 5 | signed | N-02#duty-bravo |\n| 57 | 14:31:08 | duty-bravo | bravo-join | N-03 | 6 | started |  |\n| 58 | 14:31:10 | duty-bravo | bravo-join | N-03 | 6 | signed | N-03#duty-bravo |\n| 60 | 14:31:12 | duty-alpha | alpha-reconnect | N-03 | 4 | started |  |\n| 61 | 14:31:14 | duty-alpha | alpha-reconnect | N-03 | 4 | signed | N-03#duty-alpha |\n\n### 6.2 新通知回调（前后两个订阅各自收到的普通新事件）\n\n| seq | 订阅 | 会话 | 新事件 | 部门 | 标题 | 范围依据 |\n| --- | --- | --- | --- | --- | --- | --- |\n| 49 | duty-alpha | alpha-reconnect | N-01 | platform | 新事件：平台灰度发布 | 部门与接任时间均命中当前范围 |\n| 54 | duty-bravo | bravo-join | N-02 | billing | 新事件：计费费率配置更新 | 部门与接任时间均命中当前范围 |\n| 59 | duty-bravo | bravo-join | N-03 | common | 新事件：公共告警通道切换 | 部门与接任时间均命中当前范围 |\n| 62 | duty-alpha | alpha-reconnect | N-03 | common | 新事件：公共告警通道切换 | 部门与接任时间均命中当前范围 |\n\n### 6.3 生命周期节点（接入 / 故障 / 撤回 / 重连 / 新订阅）\n\n| seq | 时间 | 阶段 | 细节 |\n| --- | --- | --- | --- |\n| 1 | 14:30:00 | scenario_start | question_id=FB-20261205-WORK-57236; pluggy_version=1.6.1.dev1159+fallback.ga3d3020f8; historical_records=['H-01', 'H-02', 'H-03', 'H-04', 'H-05', 'H-06', 'H-07', 'H-08'] |\n| 2 | 14:30:01 | history_ingested | count=8; hook=on_install_change(historic=True) |\n| 14 | 14:30:16 | old_duty_fault | subscription_id=duty-alpha; event_id=H-04; error=普通故障：alpha-initial 处理 H-04 时下游回调失败（模拟一次性故障）; note=普通故障中断注册期历史重放；H-04 未签收，后续记录未轮到 |\n| 15 | 14:30:17 | old_duty_detached | subscription_id=duty-alpha; note=清理半注册状态，等待以原身份重新接入 |\n| 16 | 14:30:19 | gap_record_withdrawn | event_id=H-08; withdrawn_at=2026-12-04T14:30:18+08:00; unsigned=True; reason=安装变更已回滚，空档期间撤回该未签收历史记录 |\n| 29 | 14:30:34 | old_duty_reconnected | subscription_id=duty-alpha; session=alpha-reconnect; identity_preserved=True; ledger_size=5 |\n| 46 | 14:30:55 | other_department_subscribed | subscription_id=duty-bravo; departments=['billing', 'common']; takeover_at=2026-12-04T12:00:00+08:00 |\n| 67 | 14:31:20 | live_new_events_dispatched | event_ids=['N-01', 'N-02', 'N-03', 'N-04']; channels=['call_historic immediate dispatch to alpha-reconnect + bravo-join'] |\n\n## 7. 不变量核对\n\n- ✅ **旧值班处理完公共事件后发生一次普通故障**：processing 失败尝试 1 条，生命周期故障节点 1 个：['普通故障：alpha-initial 处理 H-04 时下游回调失败（模拟一次性故障）']\n- ✅ **旧值班初次补发签收公共/平台记录 H-01/H-02/H-03**：alpha-initial 实际签收：['H-01', 'H-02', 'H-03']\n- ✅ **原身份重接对已签收项不重复处理**：alpha-reconnect 幂等跳过：['H-01', 'H-02', 'H-03']\n- ✅ **因上次中断仍待处理的 H-04/H-07 重接后补签收**：待处理补发结果：['H-04', 'H-07']；回执齐备：True\n- ✅ **空档撤回的未签收记录 H-08 不再发送**：H-08 实际处理 0 次，回执 None，撤回跳过结果 2 条\n- ✅ **新订阅对另一订阅已处理的同范围事件仍首次送达**：带跨订阅回执标记的首投：['H-03', 'H-07']；H-03/H-07 均有 alpha 与 bravo 双回执：True\n- ✅ **回执绑定事件与订阅且与签收回调一一对应**：回执 13 条，唯一键 13 个；签收回调键集合与台账一致：True\n- ✅ **普通新事件按当前范围分发到前后两个订阅**：旧订阅 duty-alpha 新通知：['N-01', 'N-03']；新订阅 duty-bravo 新通知：['N-02', 'N-03']\n- ✅ **报告可区分三种情形（当前范围不补发/中断待处理/另一订阅已处理）**：当前范围不补发 5 行；中断待处理 2 行；另一订阅已处理 2 行\n- ✅ **pluggy 历史结果回调逐条记录且可按事件/订阅归因**：结果回调 27 条（预期 27）\n\n## 8. 结论\n\n全部 10 项核对中 10 项通过。补发决策以“每条记录被签收/复核时的订阅范围 + 绑定 (事件,订阅) 的回执”为准：当前范围外的记录不补发，中断遗留项重连续补且不重复签收，另一订阅已处理的同范围事件对新订阅仍首次送达；换班后的普通新事件按两个订阅各自的当前范围独立分发。\n"
+}

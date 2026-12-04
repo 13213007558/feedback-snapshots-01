@@ -1,0 +1,8 @@
+{"seq": 1, "stream": "lifecycle", "at": "2026-12-04T14:30:00+08:00", "phase": "scenario_start", "question_id": "FB-20261205-WORK-57236", "pluggy_version": "1.6.1.dev1159+fallback.ga3d3020f8", "historical_records": ["H-01", "H-02", "H-03", "H-04", "H-05", "H-06", "H-07", "H-08"]}
+{"seq": 2, "stream": "lifecycle", "at": "2026-12-04T14:30:01+08:00", "phase": "history_ingested", "count": 8, "hook": "on_install_change(historic=True)"}
+{"seq": 14, "stream": "lifecycle", "at": "2026-12-04T14:30:16+08:00", "phase": "old_duty_fault", "subscription_id": "duty-alpha", "event_id": "H-04", "error": "普通故障：alpha-initial 处理 H-04 时下游回调失败（模拟一次性故障）", "note": "普通故障中断注册期历史重放；H-04 未签收，后续记录未轮到"}
+{"seq": 15, "stream": "lifecycle", "at": "2026-12-04T14:30:17+08:00", "phase": "old_duty_detached", "subscription_id": "duty-alpha", "note": "清理半注册状态，等待以原身份重新接入"}
+{"seq": 16, "stream": "lifecycle", "at": "2026-12-04T14:30:19+08:00", "phase": "gap_record_withdrawn", "event_id": "H-08", "withdrawn_at": "2026-12-04T14:30:18+08:00", "unsigned": true, "reason": "安装变更已回滚，空档期间撤回该未签收历史记录"}
+{"seq": 29, "stream": "lifecycle", "at": "2026-12-04T14:30:34+08:00", "phase": "old_duty_reconnected", "subscription_id": "duty-alpha", "session": "alpha-reconnect", "identity_preserved": true, "ledger_size": 5}
+{"seq": 46, "stream": "lifecycle", "at": "2026-12-04T14:30:55+08:00", "phase": "other_department_subscribed", "subscription_id": "duty-bravo", "departments": ["billing", "common"], "takeover_at": "2026-12-04T12:00:00+08:00"}
+{"seq": 67, "stream": "lifecycle", "at": "2026-12-04T14:31:20+08:00", "phase": "live_new_events_dispatched", "event_ids": ["N-01", "N-02", "N-03", "N-04"], "channels": ["call_historic immediate dispatch to alpha-reconnect + bravo-join"]}
