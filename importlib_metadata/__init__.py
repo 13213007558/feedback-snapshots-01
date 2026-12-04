@@ -84,7 +84,13 @@ __all__ = [
     'DistributionFinder',
     'IDistribution',
     'IPackagePath',
+    'ManagedCandidateError',
+    'ManagedConflictError',
+    'ManagedDiscovery',
+    'ManagedEntryNotFound',
+    'ManagedLoadResult',
     'MetadataNotFound',
+    'ModuleConflict',
     'PackageMetadata',
     'PackageNotFoundError',
     'PackagePath',
@@ -93,6 +99,11 @@ __all__ = [
     'distributions',
     'entry_points',
     'files',
+    'inspect_entry_conflict',
+    'load_managed_entry',
+    'managed_entry',
+    'managed_entry_points',
+    'managed_distributions',
     'metadata',
     'packages_distributions',
     'requires',
@@ -1329,3 +1340,21 @@ def _top_level_inferred(dist):
 
 
 install(MetadataPathFinder)
+
+# Local managed-root discovery and conflict-aware loading.  Imported after
+# the concrete EntryPoint/Distribution/finder classes above are defined;
+# the module re-uses this package's own machinery without installing any
+# additional global finder or mutating sys.path/sys.modules.
+from .managed import (  # noqa: E402
+    ManagedCandidateError,
+    ManagedConflictError,
+    ManagedDiscovery,
+    ManagedEntryNotFound,
+    ManagedLoadResult,
+    ModuleConflict,
+    inspect_entry_conflict,
+    load_managed_entry,
+    managed_distributions,
+    managed_entry,
+    managed_entry_points,
+)

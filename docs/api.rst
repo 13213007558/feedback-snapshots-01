@@ -14,3 +14,11 @@ API Reference
    :members:
    :undoc-members:
    :show-inheritance:
+
+Managed local discovery and loading
+------------------------------------
+
+.. automodule:: importlib_metadata.managed
+   :members:
+   :undoc-members:
+   :show-inheritance:

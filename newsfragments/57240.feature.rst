@@ -1,0 +1,11 @@
+Add ``importlib_metadata.managed``: path-local discovery restricted to
+operator-approved plugin roots (``ManagedDiscovery`` and the
+``managed_*`` helpers) plus conflict-aware, distribution-bound entry
+loading (``load_managed_entry`` / ``ManagedLoadResult`` /
+``ModuleConflict``).  When the same entry module name is already imported
+from another directory, the default ``isolate`` policy loads the selected
+distribution's copy under a private alias and reports the collision
+explicitly; ``raise`` and ``replace`` policies are also available.  The
+convention is opt-in, performs no permanent ``sys.path``/``sys.modules``
+mutation, and is exercised by ``acceptance_managed_entry.py`` and
+``tests/test_managed_entry.py``.
