@@ -9,6 +9,8 @@ require_relative "../constants"
 require_relative "../input"
 require_relative "../response"
 require_relative "../rewindable"
+require_relative "../body/observing"
+require_relative "diagnostics"
 
 module Protocol
 	module Rack
@@ -35,13 +37,31 @@ module Protocol
 				end
 				
 				# Initialize the Rack adapter middleware.
-				# 
+				#
+				# Diagnostics are opt-in and fully passive. When enabled, the adapter records only
+				# the response status, an approved subset of headers, and body read/close counters,
+				# never the live response object or stream.
+				#
 				# @parameter app [Interface(:call)] The Rack middleware.
+				# @parameter diagnostic_headers [Array<String>] Response header names approved for
+				#   diagnostic recording. Names are matched case-insensitively; duplicates are
+				#   preserved. When empty, no headers are recorded.
+				# @parameter on_diagnostic [Proc | Nil] An optional callback invoked once per response
+				#   with an immutable {Diagnostics::Snapshot}. The callback never receives the live
+				#   response or its stream.
 				# @raises [ArgumentError] If the app does not respond to `call`.
-				def initialize(app)
+				def initialize(app, diagnostic_headers: [], on_diagnostic: nil)
 					@app = app
-					
+
 					raise ArgumentError, "App must be callable!" unless @app.respond_to?(:call)
+
+					@diagnostic_headers = diagnostic_headers.map(&:to_s)
+					@on_diagnostic = on_diagnostic
+				end
+
+				# @returns [Boolean] Whether passive diagnostics are enabled for this adapter.
+				def diagnostics?
+					!@diagnostic_headers.empty? or !@on_diagnostic.nil?
 				end
 				
 				# Rack does not define an application lifecycle hook, so there is nothing to close.
@@ -190,10 +210,47 @@ module Protocol
 					end
 					
 					headers, meta = self.wrap_headers(headers)
-					
-					return Response.wrap(env, status, headers, meta, body, request)
+
+					response = Response.wrap(env, status, headers, meta, body, request)
+
+					return self.observe_response(response)
 				rescue => error
 					return self.handle_error(env, status, headers, body, error)
+				end
+
+				# Attach passive diagnostics to a response without altering its output.
+				#
+				# When diagnostics are disabled the response is returned untouched. When enabled, the
+				# response body is wrapped in a {Body::Observing} observer that only counts reads and
+				# records the ending stage; the chunks delivered to the client are passed through
+				# unchanged. A response with no body is finalized immediately as {Diagnostics::EMPTY}.
+				#
+				# The {Diagnostics} instance is exposed on `response.diagnostics` for inspection, while
+				# any configured callback receives only an immutable, primitive snapshot.
+				#
+				# @parameter response [Protocol::Rack::Response] The wrapped response.
+				# @returns [Protocol::Rack::Response] The same response, optionally observed.
+				def observe_response(response)
+					return response unless diagnostics?
+
+					diagnostics = Diagnostics.new(
+						status: response.status,
+						headers: response.headers,
+						allowed_headers: @diagnostic_headers,
+						callback: @on_diagnostic,
+					)
+
+					response.diagnostics = diagnostics
+
+					if body = response.body
+						response.body = Body::Observing.new(body, diagnostics)
+					else
+						# There is no stream to observe, so settle immediately without touching any
+						# live object. This covers genuinely empty bodies and no-content statuses.
+						diagnostics.finalize!(close_count: 0)
+					end
+
+					return response
 				end
 				
 				# Generate a suitable response for the given exception.

@@ -104,13 +104,15 @@ module Protocol
 					# end
 					
 					headers, meta = self.wrap_headers(headers)
-					
+
 					# Rack 2 spec does not allow only partial hijacking:
 					# if hijack_body = meta[RACK_HIJACK]
 					# 	body = hijack_body
 					# end
-					
-					return Response.wrap(env, status, headers, meta, body, request)
+
+					response = Response.wrap(env, status, headers, meta, body, request)
+
+					return self.observe_response(response)
 				rescue => error
 					return self.handle_error(env, status, headers, body, error)
 				end

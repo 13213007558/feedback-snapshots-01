@@ -33,6 +33,10 @@ module Protocol
 				"transfer-encoding",
 				"upgrade",
 			]
+
+			# @returns [Protocol::Rack::Adapter::Diagnostics | Nil] Optional passive diagnostics
+			#   attached by the adapter. `nil` when diagnostics are not enabled.
+			attr_accessor :diagnostics
 			
 			# Wrap a Rack response into a {Response} instance.
 			# 
