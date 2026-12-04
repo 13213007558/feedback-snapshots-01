@@ -7,9 +7,12 @@ require "sus/fixtures/console"
 
 require "protocol/http/request"
 require "protocol/rack/adapter/rack31"
+require "protocol/rack/adapter/input"
 
 describe Protocol::Rack::Adapter::Rack31 do
 	include Sus::Fixtures::Console::CapturedLogger
+
+	it_behaves_like Protocol::Rack::Adapter::HandlesRequestBodyInput
 	
 	with "#call" do
 		let(:app) {->(env){[200, {}, []]}}

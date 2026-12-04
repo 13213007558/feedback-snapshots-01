@@ -146,6 +146,24 @@ describe Protocol::Rack::Input do
 			end
 		end
 		
+		with "#rewindable?" do
+			it "is rewindable for a buffered body" do
+				expect(input).to be(:rewindable?)
+			end
+
+			it "stays rewindable after the body has been read" do
+				input.read
+
+				expect(input).to be(:rewindable?)
+			end
+
+			it "is not rewindable once the input has been closed" do
+				input.close
+
+				expect(input).not.to be(:rewindable?)
+			end
+		end
+
 		with "#rewind" do
 			it "can rewind after reading all input" do
 				expect(input.read).to be == sample_data.join
@@ -206,7 +224,13 @@ describe Protocol::Rack::Input do
 				expect(input.each.to_a).to be == []
 			end
 		end
-		
+
+		with "#rewindable?" do
+			it "is not rewindable without a body" do
+				expect(input).not.to be(:rewindable?)
+			end
+		end
+
 		it "should be closed" do
 			expect(input).to be(:closed?)
 		end
@@ -214,11 +238,15 @@ describe Protocol::Rack::Input do
 	
 	with "non-rewindable body" do
 		let(:body) {Protocol::HTTP::Body::Readable.new}
-		
+
+		it "does not report a rewindable input" do
+			expect(input).not.to be(:rewindable?)
+		end
+
 		it "does not report a successful rewind" do
 			expect(input.read).to be == ""
 			expect(input).to be(:closed?)
-			
+
 			expect(input.rewind).to be == false
 			expect(input).to be(:closed?)
 		end

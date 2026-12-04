@@ -4,6 +4,7 @@
 # Copyright, 2022-2026, by Samuel Williams.
 
 require "protocol/rack/adapter/rack2"
+require "protocol/rack/adapter/input"
 
 require "sus/fixtures/console"
 
@@ -12,6 +13,8 @@ require "protocol/rack/body/streaming"
 
 describe Protocol::Rack::Adapter::Rack2 do
 	include Sus::Fixtures::Console::CapturedLogger
+
+	it_behaves_like Protocol::Rack::Adapter::HandlesRequestBodyInput
 	
 	with "#call" do
 		let(:app) {->(env){[200, {}, []]}}

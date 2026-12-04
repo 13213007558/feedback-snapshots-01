@@ -54,6 +54,15 @@ module Protocol
 				return nil
 			end
 			
+			# Whether the input stream can be rewound back to the start.
+			#
+			# This reflects the capability of the underlying request body, independent of how much of it has been read or whether it is currently closed. A rewindable input (e.g. a buffered or form body under Rack 2) keeps its contents and can be read again after {#rewind}, while a single-shot stream (typical under Rack 3) cannot: {#rewind} returns `false` and a second read yields no data.
+			#
+			# @returns [Boolean] Whether the underlying body supports rewinding.
+			def rewindable?
+				@body&.rewindable? == true
+			end
+
 			# Rewind the input stream back to the start.
 			#
 			# `rewind` must be called without arguments. It rewinds the input stream back to the beginning. It must not raise Errno::ESPIPE: that is, it may not be a pipe or a socket. Therefore, handler developers must buffer the input data into some rewindable object if the underlying input stream is not rewindable.
