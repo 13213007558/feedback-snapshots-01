@@ -1,0 +1,201 @@
+openapi: 3.0.3
+info:
+  title: Enum Contract Orchestration (FB-20261205-WORK-57234)
+  version: 1.0.0
+paths:
+  /customers/preferences/:
+    get:
+      operationId: customers_preferences_retrieve
+      tags:
+      - customers
+      security:
+      - cookieAuth: []
+      - basicAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Preference'
+          description: ''
+  /notifications/:
+    get:
+      operationId: notifications_retrieve
+      tags:
+      - notifications
+      security:
+      - cookieAuth: []
+      - basicAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Notification'
+          description: ''
+  /legacy-orders/:
+    get:
+      operationId: legacy_orders_retrieve
+      tags:
+      - legacy-orders
+      security:
+      - cookieAuth: []
+      - basicAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LegacyOrder'
+          description: ''
+  /orders/:
+    get:
+      operationId: orders_retrieve
+      tags:
+      - orders
+      security:
+      - cookieAuth: []
+      - basicAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+          description: ''
+components:
+  schemas:
+    ChannelEnum:
+      enum:
+      - email
+      - sms
+      - push
+      type: string
+      description: '* `email` - Email
+
+        * `sms` - SMS
+
+        * `push` - Push'
+    LegacyModeEnum:
+      enum:
+      - standard
+      - express
+      - overnight
+      type: string
+      description: '* `standard` - Standard
+
+        * `express` - Express
+
+        * `overnight` - Overnight'
+    LegacyOrder:
+      type: object
+      properties:
+        legacy_id:
+          type: integer
+        legacy_mode:
+          allOf:
+          - $ref: '#/components/schemas/LegacyModeEnum'
+          description: '【已弃用】旧内部履约路由策略；与 FulfillmentModeEnum 仅共享显示值集合，字段语义与弃用策略完全不同。兼容范围：v1-v2 取值冻结、不再新增，计划
+            v3 移除；历史订单读取仍可能返回 standard/express/overnight。迁移目标：Order.mode / FulfillmentModeEnum。
+
+
+            * `standard` - Standard
+
+            * `express` - Express
+
+            * `overnight` - Overnight'
+          deprecated: true
+      required:
+      - legacy_id
+      - legacy_mode
+    ModeEnum:
+      enum:
+      - standard
+      - express
+      - overnight
+      type: string
+      description: '* `standard` - Standard
+
+        * `express` - Express
+
+        * `overnight` - Overnight'
+    Notification:
+      type: object
+      properties:
+        note_id:
+          type: integer
+        channel:
+          allOf:
+          - $ref: '#/components/schemas/ChannelEnum'
+          description: '公开投递渠道，全平台同一含义；与 CustomerPreference.preferred_channel 复用同一个公开枚举 DeliveryChannelEnum。
+
+
+            * `email` - Email
+
+            * `sms` - SMS
+
+            * `push` - Push'
+      required:
+      - channel
+      - note_id
+    Order:
+      type: object
+      properties:
+        order_id:
+          type: integer
+        mode:
+          allOf:
+          - $ref: '#/components/schemas/ModeEnum'
+          description: '当前对外履约方式（合作方公开契约）：订单实际采用的履约路由语义。取值集合随版本演进，新增枚举值会改变合作方生成客户端的枚举类型。
+
+
+            * `standard` - Standard
+
+            * `express` - Express
+
+            * `overnight` - Overnight'
+      required:
+      - mode
+      - order_id
+    Preference:
+      type: object
+      properties:
+        pref_id:
+          type: integer
+        preferred_channel:
+          allOf:
+          - $ref: '#/components/schemas/PreferredChannelEnum'
+          description: '客户偏好投递渠道；语义与 Notification.channel 完全相同，复用公开枚举 DeliveryChannelEnum。
+
+
+            * `email` - Email
+
+            * `sms` - SMS
+
+            * `push` - Push'
+      required:
+      - pref_id
+      - preferred_channel
+    PreferredChannelEnum:
+      enum:
+      - email
+      - sms
+      - push
+      type: string
+      description: '* `email` - Email
+
+        * `sms` - SMS
+
+        * `push` - Push'
+  securitySchemes:
+    basicAuth:
+      type: http
+      scheme: basic
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: sessionid

@@ -1,0 +1,5 @@
+latest_run=run-20261204-171900-6031ff
+run_dir=/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57234/workspace/enum-contract-drill/evidence/run-20261204-171900-6031ff
+checks=45/45 pass=True
+generated_at=2026-12-04T17:19:00
+reproduce=./enum-contract-drill/run_drill.sh

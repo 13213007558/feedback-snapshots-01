@@ -1,0 +1,9 @@
+// Generated from the resolved OpenAPI surface (enum components only).
+// Names are the canonical component names; values are expanded via $ref.
+
+export enum LegacyFulfillmentModeEnum {
+  STANDARD = "standard",
+  EXPRESS = "express",
+  OVERNIGHT = "overnight",
+  WAREHOUSE = "warehouse",
+}

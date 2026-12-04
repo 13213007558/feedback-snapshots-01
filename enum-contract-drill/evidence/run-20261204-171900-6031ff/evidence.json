@@ -1,0 +1,3069 @@
+{
+  "question_id": "FB-20261205-WORK-57234",
+  "run_id": "run-20261204-171900-6031ff",
+  "generated_at": "2026-12-04T17:19:00",
+  "environment": {
+    "python": "3.12.11",
+    "python_executable": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57234/workspace/.venv/bin/python",
+    "drf_spectacular": "0.30.0",
+    "django": "6.1.3",
+    "djangorestframework": "3.18.3",
+    "generator": "drf_spectacular.generators.SchemaGenerator",
+    "postprocessing_hooks": [
+      "drf_spectacular.hooks.postprocess_schema_enums"
+    ]
+  },
+  "summary": {
+    "checks_total": 45,
+    "checks_passed": 45,
+    "checks_failed": 0,
+    "overall_pass": true,
+    "runs_total": 9
+  },
+  "checks": [
+    {
+      "id": "h-v1-a-component-set",
+      "name": "硬化契约 v1 顺序A：真实组件数量=7 且名称集合精确",
+      "ok": true,
+      "detail": "actual=['DeliveryChannelEnum', 'FulfillmentModeEnum', 'LegacyFulfillmentModeEnum', 'LegacyOrder', 'Notification', 'Order', 'Preference']"
+    },
+    {
+      "id": "h-v1-b-component-set",
+      "name": "硬化契约 v1 顺序B：真实组件数量=7 且名称集合精确",
+      "ok": true,
+      "detail": "actual=['DeliveryChannelEnum', 'FulfillmentModeEnum', 'LegacyFulfillmentModeEnum', 'LegacyOrder', 'Notification', 'Order', 'Preference']"
+    },
+    {
+      "id": "order-swap-v1-deep-equal",
+      "name": "v1 交换端点注册顺序（A vs B，SORT_OPERATIONS=False）后 schema 完全一致",
+      "ok": true,
+      "detail": "canonical JSON 相等"
+    },
+    {
+      "id": "order-swap-v2public-deep-equal",
+      "name": "v2-public 交换注册顺序后 schema 完全一致",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "order-swap-v2internal-deep-equal",
+      "name": "v2-internal 交换注册顺序后 schema 完全一致",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "shared-public-enum-single-component",
+      "name": "复用同一含义的公开枚举 DeliveryChannel 只生成一个组件",
+      "ok": true,
+      "detail": "组件=['DeliveryChannelEnum']"
+    },
+    {
+      "id": "shared-public-enum-two-fields-same-ref",
+      "name": "Notification.channel 与 Preference.preferred_channel 展开后指向同一组件且取值相同",
+      "ok": true,
+      "detail": "refs=['Notification.channel', 'Preference.preferred_channel']"
+    },
+    {
+      "id": "shared-public-enum-values-labels",
+      "name": "公开枚举组件承载完整取值与 value-label 说明",
+      "ok": true,
+      "detail": "* `email` - Email | * `sms` - SMS | * `push` - Push"
+    },
+    {
+      "id": "overlap-enums-remain-distinct",
+      "name": "FulfillmentModeEnum 与 LegacyFulfillmentModeEnum 取值相同但作为两个语义组件并存",
+      "ok": true,
+      "detail": "两组件 v1 取值均为 standard/express/overnight，但名称与引用各自独立"
+    },
+    {
+      "id": "field-values-Order-mode",
+      "name": "字段 Order.mode 展开 $ref 后的取值集合正确",
+      "ok": true,
+      "detail": "ref=FulfillmentModeEnum values=['standard', 'express', 'overnight']"
+    },
+    {
+      "id": "field-values-LegacyOrder-legacy_mode",
+      "name": "字段 LegacyOrder.legacy_mode 展开 $ref 后的取值集合正确",
+      "ok": true,
+      "detail": "ref=LegacyFulfillmentModeEnum values=['standard', 'express', 'overnight']"
+    },
+    {
+      "id": "field-values-Notification-channel",
+      "name": "字段 Notification.channel 展开 $ref 后的取值集合正确",
+      "ok": true,
+      "detail": "ref=DeliveryChannelEnum values=['email', 'sms', 'push']"
+    },
+    {
+      "id": "field-values-Preference-preferred_channel",
+      "name": "字段 Preference.preferred_channel 展开 $ref 后的取值集合正确",
+      "ok": true,
+      "detail": "ref=DeliveryChannelEnum values=['email', 'sms', 'push']"
+    },
+    {
+      "id": "legacy-field-deprecated-and-note",
+      "name": "LegacyOrder.legacy_mode 字段级 deprecated=true 且说明含弃用策略与兼容范围",
+      "ok": true,
+      "detail": "deprecated=True note=【已弃用】旧内部履约路由策略；与 FulfillmentModeEnum 仅共享显示值集合，字段语义与弃用策略完全不同。兼容范围：v1-v2 取值冻结、不再新增…"
+    },
+    {
+      "id": "deprecation-not-on-enum-component",
+      "name": "弃用标记不出现在被共享/复用的枚举组件上（弃用跟随实际引用）",
+      "ok": true,
+      "detail": "三个枚举组件均无 deprecated 关键字"
+    },
+    {
+      "id": "active-field-not-deprecated-Order-mode",
+      "name": "活跃字段 Order.mode 不带 deprecated",
+      "ok": true,
+      "detail": "deprecated=False"
+    },
+    {
+      "id": "active-field-not-deprecated-Notification-channel",
+      "name": "活跃字段 Notification.channel 不带 deprecated",
+      "ok": true,
+      "detail": "deprecated=False"
+    },
+    {
+      "id": "active-field-not-deprecated-Preference-preferred_channel",
+      "name": "活跃字段 Preference.preferred_channel 不带 deprecated",
+      "ok": true,
+      "detail": "deprecated=False"
+    },
+    {
+      "id": "clean-generation-h-v1-a",
+      "name": "h-v1-a 真实生成过程无 drf-spectacular 警告/错误",
+      "ok": true,
+      "detail": "warnings=[] errors=[]"
+    },
+    {
+      "id": "clean-generation-h-v1-b",
+      "name": "h-v1-b 真实生成过程无 drf-spectacular 警告/错误",
+      "ok": true,
+      "detail": "warnings=[] errors=[]"
+    },
+    {
+      "id": "clean-generation-h-v2public-a",
+      "name": "h-v2public-a 真实生成过程无 drf-spectacular 警告/错误",
+      "ok": true,
+      "detail": "warnings=[] errors=[]"
+    },
+    {
+      "id": "clean-generation-h-v2public-b",
+      "name": "h-v2public-b 真实生成过程无 drf-spectacular 警告/错误",
+      "ok": true,
+      "detail": "warnings=[] errors=[]"
+    },
+    {
+      "id": "clean-generation-h-v2internal-a",
+      "name": "h-v2internal-a 真实生成过程无 drf-spectacular 警告/错误",
+      "ok": true,
+      "detail": "warnings=[] errors=[]"
+    },
+    {
+      "id": "clean-generation-h-v2internal-b",
+      "name": "h-v2internal-b 真实生成过程无 drf-spectacular 警告/错误",
+      "ok": true,
+      "detail": "warnings=[] errors=[]"
+    },
+    {
+      "id": "v2-public-new-value-added",
+      "name": "v2-public 的 FulfillmentModeEnum 新增 drone 且组件名保持不变",
+      "ok": true,
+      "detail": "values=['standard', 'express', 'overnight', 'drone']"
+    },
+    {
+      "id": "v2-public-only-target-changes",
+      "name": "v2-public 中渠道/遗留枚举及其余序列化器组件与 v1 逐字节一致",
+      "ok": true,
+      "detail": "DeliveryChannelEnum / LegacyFulfillmentModeEnum / Notification / Preference / LegacyOrder 未变"
+    },
+    {
+      "id": "diff-attribution-public",
+      "name": "v1→v2-public 差异归因：仅 FulfillmentModeEnum / Order.mode / GET /orders/ 改变",
+      "ok": true,
+      "detail": "{\"enum_components\": [\"FulfillmentModeEnum\"], \"fields\": [\"Order.mode\"], \"attribution\": {\"component\": \"FulfillmentModeEnum\", \"values_added\": [\"drone\"], \"values_removed\": [], \"referencing_fields\": [\"Order.mode\"], \"serializers\": [\"Order\"], \"operations\": [\"GET /orders/\"], \"client_surfaces\": [\"partner\"]}}"
+    },
+    {
+      "id": "partner-surface-fingerprint-detects-public-change",
+      "name": "合作方表面指纹能捕捉公开枚举演进（正向对照）",
+      "ok": true,
+      "detail": "v1 与 v2-public 合作方投影指纹不同"
+    },
+    {
+      "id": "v2-internal-new-value-isolated",
+      "name": "v2-internal 的 LegacyFulfillmentModeEnum 新增 warehouse，名称稳定",
+      "ok": true,
+      "detail": "legacy values=['standard', 'express', 'overnight', 'warehouse']"
+    },
+    {
+      "id": "internal-mutation-partner-client-unchanged",
+      "name": "内部枚举新增值后，合作方三端点投影（路径+可达组件）指纹与 v1 完全一致",
+      "ok": true,
+      "detail": "partner surface fingerprint identical"
+    },
+    {
+      "id": "internal-mutation-internal-surface-changes",
+      "name": "内部端点表面指纹如期变化（变异确实落在内部契约）",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "diff-attribution-internal",
+      "name": "v1→v2-internal 差异归因：仅 LegacyFulfillmentModeEnum / LegacyOrder.legacy_mode / GET /legacy-orders/",
+      "ok": true,
+      "detail": "{\"enum_components\": [\"LegacyFulfillmentModeEnum\"], \"fields\": [\"LegacyOrder.legacy_mode\"], \"attribution\": {\"component\": \"LegacyFulfillmentModeEnum\", \"values_added\": [\"warehouse\"], \"values_removed\": [], \"referencing_fields\": [\"LegacyOrder.legacy_mode\"], \"serializers\": [\"LegacyOrder\"], \"operations\": [\"GET /legacy-orders/\"], \"client_surfaces\": [\"internal\"]}}"
+    },
+    {
+      "id": "contrast-native-duplicates",
+      "name": "对照（默认自动命名）：复用公开枚举被拆成 ChannelEnum+PreferredChannelEnum 两个组件",
+      "ok": true,
+      "detail": "components=['ChannelEnum', 'LegacyModeEnum', 'LegacyOrder', 'ModeEnum', 'Notification', 'Order', 'Preference', 'PreferredChannelEnum']"
+    },
+    {
+      "id": "contrast-native-overlap-split-with-warning",
+      "name": "对照：同值异义的两个枚举按字段名生成 ModeEnum/LegacyModeEnum 并发出多名称警告",
+      "ok": true,
+      "detail": "warnings=['multiple-names-for-same-choice-set']"
+    },
+    {
+      "id": "contrast-native-order-stable-but-no-dedup",
+      "name": "对照：stock 输出在交换顺序后也一致，但去重目标未达成（重复组件+警告）",
+      "ok": true,
+      "detail": "顺序稳定性由组件排序/名称派生保证；语义去重仍需显式身份"
+    },
+    {
+      "id": "contrast-override-hash-collision",
+      "name": "对照：两个同值枚举写进 ENUM_NAME_OVERRIDES 触发 duplication 错误并被强合并为一个组件",
+      "ok": true,
+      "detail": "errors=['multiple-names-for-same-choice-set'] components=['DeliveryChannelEnum', 'LegacyFulfillmentModeEnum', 'LegacyOrder', 'Notification', 'Order', 'Preference']"
+    },
+    {
+      "id": "oas-valid-h-v1-a",
+      "name": "h-v1-a 产出的 OpenAPI 文档通过官方 3.0 schema 校验",
+      "ok": true,
+      "detail": "jsonschema OpenAPI 3.0 校验通过"
+    },
+    {
+      "id": "oas-valid-h-v1-b",
+      "name": "h-v1-b 产出的 OpenAPI 文档通过官方 3.0 schema 校验",
+      "ok": true,
+      "detail": "jsonschema OpenAPI 3.0 校验通过"
+    },
+    {
+      "id": "oas-valid-h-v2public-a",
+      "name": "h-v2public-a 产出的 OpenAPI 文档通过官方 3.0 schema 校验",
+      "ok": true,
+      "detail": "jsonschema OpenAPI 3.0 校验通过"
+    },
+    {
+      "id": "oas-valid-h-v2public-b",
+      "name": "h-v2public-b 产出的 OpenAPI 文档通过官方 3.0 schema 校验",
+      "ok": true,
+      "detail": "jsonschema OpenAPI 3.0 校验通过"
+    },
+    {
+      "id": "oas-valid-h-v2internal-a",
+      "name": "h-v2internal-a 产出的 OpenAPI 文档通过官方 3.0 schema 校验",
+      "ok": true,
+      "detail": "jsonschema OpenAPI 3.0 校验通过"
+    },
+    {
+      "id": "oas-valid-h-v2internal-b",
+      "name": "h-v2internal-b 产出的 OpenAPI 文档通过官方 3.0 schema 校验",
+      "ok": true,
+      "detail": "jsonschema OpenAPI 3.0 校验通过"
+    },
+    {
+      "id": "client-preview-partner-stable-under-internal-change",
+      "name": "模拟客户端生成：内部枚举变异后合作方枚举预览（TS）与 v1 逐字一致",
+      "ok": true,
+      "detail": "partner preview bytes=345"
+    },
+    {
+      "id": "client-preview-partner-sees-public-new-value",
+      "name": "模拟客户端生成：v2-public 的合作方枚举预览包含 drone 且组件名稳定",
+      "ok": true,
+      "detail": "合作方表面不包含内部 LegacyFulfillmentModeEnum"
+    },
+    {
+      "id": "client-preview-internal-surface-sees-warehouse",
+      "name": "模拟客户端生成：内部表面预览包含 LegacyFulfillmentModeEnum 与 warehouse",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "runs": [
+    {
+      "run_key": "h-v1-a",
+      "profile": "v1",
+      "strategy": "hardened",
+      "registration_order": "A",
+      "urlconf": "enum_contract_urls_h-v1-a_baa5198d",
+      "component_count": 7,
+      "component_names": [
+        "DeliveryChannelEnum",
+        "FulfillmentModeEnum",
+        "LegacyFulfillmentModeEnum",
+        "LegacyOrder",
+        "Notification",
+        "Order",
+        "Preference"
+      ],
+      "enum_values": {
+        "DeliveryChannelEnum": [
+          "email",
+          "sms",
+          "push"
+        ],
+        "FulfillmentModeEnum": [
+          "standard",
+          "express",
+          "overnight"
+        ],
+        "LegacyFulfillmentModeEnum": [
+          "standard",
+          "express",
+          "overnight"
+        ]
+      },
+      "warning_count": 0,
+      "error_count": 0,
+      "warning_signatures": [],
+      "error_signatures": [],
+      "schema_yaml": "schema-h-v1-a.yaml",
+      "stderr_log": "stderr-h-v1-a.log"
+    },
+    {
+      "run_key": "h-v1-b",
+      "profile": "v1",
+      "strategy": "hardened",
+      "registration_order": "B",
+      "urlconf": "enum_contract_urls_h-v1-b_442bd55e",
+      "component_count": 7,
+      "component_names": [
+        "DeliveryChannelEnum",
+        "FulfillmentModeEnum",
+        "LegacyFulfillmentModeEnum",
+        "LegacyOrder",
+        "Notification",
+        "Order",
+        "Preference"
+      ],
+      "enum_values": {
+        "DeliveryChannelEnum": [
+          "email",
+          "sms",
+          "push"
+        ],
+        "FulfillmentModeEnum": [
+          "standard",
+          "express",
+          "overnight"
+        ],
+        "LegacyFulfillmentModeEnum": [
+          "standard",
+          "express",
+          "overnight"
+        ]
+      },
+      "warning_count": 0,
+      "error_count": 0,
+      "warning_signatures": [],
+      "error_signatures": [],
+      "schema_yaml": "schema-h-v1-b.yaml",
+      "stderr_log": "stderr-h-v1-b.log"
+    },
+    {
+      "run_key": "h-v2public-a",
+      "profile": "v2-public",
+      "strategy": "hardened",
+      "registration_order": "A",
+      "urlconf": "enum_contract_urls_h-v2public-a_cf932a1a",
+      "component_count": 7,
+      "component_names": [
+        "DeliveryChannelEnum",
+        "FulfillmentModeEnum",
+        "LegacyFulfillmentModeEnum",
+        "LegacyOrder",
+        "Notification",
+        "Order",
+        "Preference"
+      ],
+      "enum_values": {
+        "DeliveryChannelEnum": [
+          "email",
+          "sms",
+          "push"
+        ],
+        "FulfillmentModeEnum": [
+          "standard",
+          "express",
+          "overnight",
+          "drone"
+        ],
+        "LegacyFulfillmentModeEnum": [
+          "standard",
+          "express",
+          "overnight"
+        ]
+      },
+      "warning_count": 0,
+      "error_count": 0,
+      "warning_signatures": [],
+      "error_signatures": [],
+      "schema_yaml": "schema-h-v2public-a.yaml",
+      "stderr_log": "stderr-h-v2public-a.log"
+    },
+    {
+      "run_key": "h-v2public-b",
+      "profile": "v2-public",
+      "strategy": "hardened",
+      "registration_order": "B",
+      "urlconf": "enum_contract_urls_h-v2public-b_16f7a300",
+      "component_count": 7,
+      "component_names": [
+        "DeliveryChannelEnum",
+        "FulfillmentModeEnum",
+        "LegacyFulfillmentModeEnum",
+        "LegacyOrder",
+        "Notification",
+        "Order",
+        "Preference"
+      ],
+      "enum_values": {
+        "DeliveryChannelEnum": [
+          "email",
+          "sms",
+          "push"
+        ],
+        "FulfillmentModeEnum": [
+          "standard",
+          "express",
+          "overnight",
+          "drone"
+        ],
+        "LegacyFulfillmentModeEnum": [
+          "standard",
+          "express",
+          "overnight"
+        ]
+      },
+      "warning_count": 0,
+      "error_count": 0,
+      "warning_signatures": [],
+      "error_signatures": [],
+      "schema_yaml": "schema-h-v2public-b.yaml",
+      "stderr_log": "stderr-h-v2public-b.log"
+    },
+    {
+      "run_key": "h-v2internal-a",
+      "profile": "v2-internal",
+      "strategy": "hardened",
+      "registration_order": "A",
+      "urlconf": "enum_contract_urls_h-v2internal-a_37ff5605",
+      "component_count": 7,
+      "component_names": [
+        "DeliveryChannelEnum",
+        "FulfillmentModeEnum",
+        "LegacyFulfillmentModeEnum",
+        "LegacyOrder",
+        "Notification",
+        "Order",
+        "Preference"
+      ],
+      "enum_values": {
+        "DeliveryChannelEnum": [
+          "email",
+          "sms",
+          "push"
+        ],
+        "FulfillmentModeEnum": [
+          "standard",
+          "express",
+          "overnight"
+        ],
+        "LegacyFulfillmentModeEnum": [
+          "standard",
+          "express",
+          "overnight",
+          "warehouse"
+        ]
+      },
+      "warning_count": 0,
+      "error_count": 0,
+      "warning_signatures": [],
+      "error_signatures": [],
+      "schema_yaml": "schema-h-v2internal-a.yaml",
+      "stderr_log": "stderr-h-v2internal-a.log"
+    },
+    {
+      "run_key": "h-v2internal-b",
+      "profile": "v2-internal",
+      "strategy": "hardened",
+      "registration_order": "B",
+      "urlconf": "enum_contract_urls_h-v2internal-b_afc9629a",
+      "component_count": 7,
+      "component_names": [
+        "DeliveryChannelEnum",
+        "FulfillmentModeEnum",
+        "LegacyFulfillmentModeEnum",
+        "LegacyOrder",
+        "Notification",
+        "Order",
+        "Preference"
+      ],
+      "enum_values": {
+        "DeliveryChannelEnum": [
+          "email",
+          "sms",
+          "push"
+        ],
+        "FulfillmentModeEnum": [
+          "standard",
+          "express",
+          "overnight"
+        ],
+        "LegacyFulfillmentModeEnum": [
+          "standard",
+          "express",
+          "overnight",
+          "warehouse"
+        ]
+      },
+      "warning_count": 0,
+      "error_count": 0,
+      "warning_signatures": [],
+      "error_signatures": [],
+      "schema_yaml": "schema-h-v2internal-b.yaml",
+      "stderr_log": "stderr-h-v2internal-b.log"
+    },
+    {
+      "run_key": "n-v1-a",
+      "profile": "v1",
+      "strategy": "native",
+      "registration_order": "A",
+      "urlconf": "enum_contract_urls_n-v1-a_0877e05e",
+      "component_count": 8,
+      "component_names": [
+        "ChannelEnum",
+        "LegacyModeEnum",
+        "LegacyOrder",
+        "ModeEnum",
+        "Notification",
+        "Order",
+        "Preference",
+        "PreferredChannelEnum"
+      ],
+      "enum_values": {
+        "ChannelEnum": [
+          "email",
+          "sms",
+          "push"
+        ],
+        "LegacyModeEnum": [
+          "standard",
+          "express",
+          "overnight"
+        ],
+        "ModeEnum": [
+          "standard",
+          "express",
+          "overnight"
+        ],
+        "PreferredChannelEnum": [
+          "email",
+          "sms",
+          "push"
+        ]
+      },
+      "warning_count": 2,
+      "error_count": 0,
+      "warning_signatures": [
+        "multiple-names-for-same-choice-set"
+      ],
+      "error_signatures": [],
+      "schema_yaml": "schema-n-v1-a.yaml",
+      "stderr_log": "stderr-n-v1-a.log"
+    },
+    {
+      "run_key": "n-v1-b",
+      "profile": "v1",
+      "strategy": "native",
+      "registration_order": "B",
+      "urlconf": "enum_contract_urls_n-v1-b_8f12572b",
+      "component_count": 8,
+      "component_names": [
+        "ChannelEnum",
+        "LegacyModeEnum",
+        "LegacyOrder",
+        "ModeEnum",
+        "Notification",
+        "Order",
+        "Preference",
+        "PreferredChannelEnum"
+      ],
+      "enum_values": {
+        "ChannelEnum": [
+          "email",
+          "sms",
+          "push"
+        ],
+        "LegacyModeEnum": [
+          "standard",
+          "express",
+          "overnight"
+        ],
+        "ModeEnum": [
+          "standard",
+          "express",
+          "overnight"
+        ],
+        "PreferredChannelEnum": [
+          "email",
+          "sms",
+          "push"
+        ]
+      },
+      "warning_count": 2,
+      "error_count": 0,
+      "warning_signatures": [
+        "multiple-names-for-same-choice-set"
+      ],
+      "error_signatures": [],
+      "schema_yaml": "schema-n-v1-b.yaml",
+      "stderr_log": "stderr-n-v1-b.log"
+    },
+    {
+      "run_key": "n-collision",
+      "profile": "v1",
+      "strategy": "native-override-collision",
+      "registration_order": "A",
+      "urlconf": "enum_contract_urls_n-collision_04b66146",
+      "component_count": 6,
+      "component_names": [
+        "DeliveryChannelEnum",
+        "LegacyFulfillmentModeEnum",
+        "LegacyOrder",
+        "Notification",
+        "Order",
+        "Preference"
+      ],
+      "enum_values": {
+        "DeliveryChannelEnum": [
+          "email",
+          "sms",
+          "push"
+        ],
+        "LegacyFulfillmentModeEnum": [
+          "standard",
+          "express",
+          "overnight"
+        ]
+      },
+      "warning_count": 0,
+      "error_count": 1,
+      "warning_signatures": [],
+      "error_signatures": [
+        "multiple-names-for-same-choice-set"
+      ],
+      "schema_yaml": "schema-n-collision.yaml",
+      "stderr_log": "stderr-n-collision.log"
+    }
+  ],
+  "attribution": {
+    "v1_to_v2_public": {
+      "component": "FulfillmentModeEnum",
+      "values_added": [
+        "drone"
+      ],
+      "values_removed": [],
+      "referencing_fields": [
+        "Order.mode"
+      ],
+      "serializers": [
+        "Order"
+      ],
+      "operations": [
+        "GET /orders/"
+      ],
+      "client_surfaces": [
+        "partner"
+      ]
+    },
+    "v1_to_v2_internal": {
+      "component": "LegacyFulfillmentModeEnum",
+      "values_added": [
+        "warehouse"
+      ],
+      "values_removed": [],
+      "referencing_fields": [
+        "LegacyOrder.legacy_mode"
+      ],
+      "serializers": [
+        "LegacyOrder"
+      ],
+      "operations": [
+        "GET /legacy-orders/"
+      ],
+      "client_surfaces": [
+        "internal"
+      ]
+    }
+  },
+  "surface_fingerprints": {
+    "partner_v1": "{\"components\":{\"DeliveryChannelEnum\":{\"description\":\"* `email` - Email\\n* `sms` - SMS\\n* `push` - Push\",\"enum\":[\"email\",\"sms\",\"push\"],\"type\":\"string\"},\"FulfillmentModeEnum\":{\"description\":\"* `standard` - Standard\\n* `express` - Express\\n* `overnight` - Overnight\",\"enum\":[\"standard\",\"express\",\"overnight\"],\"type\":\"string\"},\"Notification\":{\"properties\":{\"channel\":{\"allOf\":[{\"$ref\":\"#/components/schemas/DeliveryChannelEnum\"}],\"description\":\"公开投递渠道，全平台同一含义；与 CustomerPreference.preferred_channel 复用同一个公开枚举 DeliveryChannelEnum。\\n\\n* `email` - Email\\n* `sms` - SMS\\n* `push` - Push\"},\"note_id\":{\"type\":\"integer\"}},\"required\":[\"channel\",\"note_id\"],\"type\":\"object\"},\"Order\":{\"properties\":{\"mode\":{\"allOf\":[{\"$ref\":\"#/components/schemas/FulfillmentModeEnum\"}],\"description\":\"当前对外履约方式（合作方公开契约）：订单实际采用的履约路由语义。取值集合随版本演进，新增枚举值会改变合作方生成客户端的枚举类型。\"},\"order_id\":{\"type\":\"integer\"}},\"required\":[\"mode\",\"order_id\"],\"type\":\"object\"},\"Preference\":{\"properties\":{\"pref_id\":{\"type\":\"integer\"},\"preferred_channel\":{\"allOf\":[{\"$ref\":\"#/components/schemas/DeliveryChannelEnum\"}],\"description\":\"客户偏好投递渠道；语义与 Notification.channel 完全相同，复用公开枚举 DeliveryChannelEnum。\\n\\n* `email` - Email\\n* `sms` - SMS\\n* `push` - Push\"}},\"required\":[\"pref_id\",\"preferred_channel\"],\"type\":\"object\"}},\"paths\":{\"/customers/preferences/\":{\"get\":{\"operationId\":\"customers_preferences_retrieve\",\"responses\":{\"200\":{\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/Preference\"}}},\"description\":\"\"}},\"security\":[{\"cookieAuth\":[]},{\"basicAuth\":[]},{}],\"tags\":[\"customers\"]}},\"/notifications/\":{\"get\":{\"operationId\":\"notifications_retrieve\",\"responses\":{\"200\":{\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/Notification\"}}},\"description\":\"\"}},\"security\":[{\"cookieAuth\":[]},{\"basicAuth\":[]},{}],\"tags\":[\"notifications\"]}},\"/orders/\":{\"get\":{\"operationId\":\"orders_retrieve\",\"responses\":{\"200\":{\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/Order\"}}},\"description\":\"\"}},\"security\":[{\"cookieAuth\":[]},{\"basicAuth\":[]},{}],\"tags\":[\"orders\"]}}}}",
+    "partner_v2_public": "{\"components\":{\"DeliveryChannelEnum\":{\"description\":\"* `email` - Email\\n* `sms` - SMS\\n* `push` - Push\",\"enum\":[\"email\",\"sms\",\"push\"],\"type\":\"string\"},\"FulfillmentModeEnum\":{\"description\":\"* `standard` - Standard\\n* `express` - Express\\n* `overnight` - Overnight\\n* `drone` - Drone delivery\",\"enum\":[\"standard\",\"express\",\"overnight\",\"drone\"],\"type\":\"string\"},\"Notification\":{\"properties\":{\"channel\":{\"allOf\":[{\"$ref\":\"#/components/schemas/DeliveryChannelEnum\"}],\"description\":\"公开投递渠道，全平台同一含义；与 CustomerPreference.preferred_channel 复用同一个公开枚举 DeliveryChannelEnum。\\n\\n* `email` - Email\\n* `sms` - SMS\\n* `push` - Push\"},\"note_id\":{\"type\":\"integer\"}},\"required\":[\"channel\",\"note_id\"],\"type\":\"object\"},\"Order\":{\"properties\":{\"mode\":{\"allOf\":[{\"$ref\":\"#/components/schemas/FulfillmentModeEnum\"}],\"description\":\"当前对外履约方式（合作方公开契约）：订单实际采用的履约路由语义。取值集合随版本演进，新增枚举值会改变合作方生成客户端的枚举类型。\"},\"order_id\":{\"type\":\"integer\"}},\"required\":[\"mode\",\"order_id\"],\"type\":\"object\"},\"Preference\":{\"properties\":{\"pref_id\":{\"type\":\"integer\"},\"preferred_channel\":{\"allOf\":[{\"$ref\":\"#/components/schemas/DeliveryChannelEnum\"}],\"description\":\"客户偏好投递渠道；语义与 Notification.channel 完全相同，复用公开枚举 DeliveryChannelEnum。\\n\\n* `email` - Email\\n* `sms` - SMS\\n* `push` - Push\"}},\"required\":[\"pref_id\",\"preferred_channel\"],\"type\":\"object\"}},\"paths\":{\"/customers/preferences/\":{\"get\":{\"operationId\":\"customers_preferences_retrieve\",\"responses\":{\"200\":{\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/Preference\"}}},\"description\":\"\"}},\"security\":[{\"cookieAuth\":[]},{\"basicAuth\":[]},{}],\"tags\":[\"customers\"]}},\"/notifications/\":{\"get\":{\"operationId\":\"notifications_retrieve\",\"responses\":{\"200\":{\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/Notification\"}}},\"description\":\"\"}},\"security\":[{\"cookieAuth\":[]},{\"basicAuth\":[]},{}],\"tags\":[\"notifications\"]}},\"/orders/\":{\"get\":{\"operationId\":\"orders_retrieve\",\"responses\":{\"200\":{\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/Order\"}}},\"description\":\"\"}},\"security\":[{\"cookieAuth\":[]},{\"basicAuth\":[]},{}],\"tags\":[\"orders\"]}}}}",
+    "partner_v2_internal": "{\"components\":{\"DeliveryChannelEnum\":{\"description\":\"* `email` - Email\\n* `sms` - SMS\\n* `push` - Push\",\"enum\":[\"email\",\"sms\",\"push\"],\"type\":\"string\"},\"FulfillmentModeEnum\":{\"description\":\"* `standard` - Standard\\n* `express` - Express\\n* `overnight` - Overnight\",\"enum\":[\"standard\",\"express\",\"overnight\"],\"type\":\"string\"},\"Notification\":{\"properties\":{\"channel\":{\"allOf\":[{\"$ref\":\"#/components/schemas/DeliveryChannelEnum\"}],\"description\":\"公开投递渠道，全平台同一含义；与 CustomerPreference.preferred_channel 复用同一个公开枚举 DeliveryChannelEnum。\\n\\n* `email` - Email\\n* `sms` - SMS\\n* `push` - Push\"},\"note_id\":{\"type\":\"integer\"}},\"required\":[\"channel\",\"note_id\"],\"type\":\"object\"},\"Order\":{\"properties\":{\"mode\":{\"allOf\":[{\"$ref\":\"#/components/schemas/FulfillmentModeEnum\"}],\"description\":\"当前对外履约方式（合作方公开契约）：订单实际采用的履约路由语义。取值集合随版本演进，新增枚举值会改变合作方生成客户端的枚举类型。\"},\"order_id\":{\"type\":\"integer\"}},\"required\":[\"mode\",\"order_id\"],\"type\":\"object\"},\"Preference\":{\"properties\":{\"pref_id\":{\"type\":\"integer\"},\"preferred_channel\":{\"allOf\":[{\"$ref\":\"#/components/schemas/DeliveryChannelEnum\"}],\"description\":\"客户偏好投递渠道；语义与 Notification.channel 完全相同，复用公开枚举 DeliveryChannelEnum。\\n\\n* `email` - Email\\n* `sms` - SMS\\n* `push` - Push\"}},\"required\":[\"pref_id\",\"preferred_channel\"],\"type\":\"object\"}},\"paths\":{\"/customers/preferences/\":{\"get\":{\"operationId\":\"customers_preferences_retrieve\",\"responses\":{\"200\":{\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/Preference\"}}},\"description\":\"\"}},\"security\":[{\"cookieAuth\":[]},{\"basicAuth\":[]},{}],\"tags\":[\"customers\"]}},\"/notifications/\":{\"get\":{\"operationId\":\"notifications_retrieve\",\"responses\":{\"200\":{\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/Notification\"}}},\"description\":\"\"}},\"security\":[{\"cookieAuth\":[]},{\"basicAuth\":[]},{}],\"tags\":[\"notifications\"]}},\"/orders/\":{\"get\":{\"operationId\":\"orders_retrieve\",\"responses\":{\"200\":{\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/Order\"}}},\"description\":\"\"}},\"security\":[{\"cookieAuth\":[]},{\"basicAuth\":[]},{}],\"tags\":[\"orders\"]}}}}",
+    "internal_v1": "{\"components\":{\"LegacyFulfillmentModeEnum\":{\"description\":\"* `standard` - Standard\\n* `express` - Express\\n* `overnight` - Overnight\",\"enum\":[\"standard\",\"express\",\"overnight\"],\"type\":\"string\"},\"LegacyOrder\":{\"properties\":{\"legacy_id\":{\"type\":\"integer\"},\"legacy_mode\":{\"allOf\":[{\"$ref\":\"#/components/schemas/LegacyFulfillmentModeEnum\"}],\"deprecated\":true,\"description\":\"【已弃用】旧内部履约路由策略；与 FulfillmentModeEnum 仅共享显示值集合，字段语义与弃用策略完全不同。兼容范围：v1-v2 取值冻结、不再新增，计划 v3 移除；历史订单读取仍可能返回 standard/express/overnight。迁移目标：Order.mode / FulfillmentModeEnum。\"}},\"required\":[\"legacy_id\",\"legacy_mode\"],\"type\":\"object\"}},\"paths\":{\"/legacy-orders/\":{\"get\":{\"operationId\":\"legacy_orders_retrieve\",\"responses\":{\"200\":{\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/LegacyOrder\"}}},\"description\":\"\"}},\"security\":[{\"cookieAuth\":[]},{\"basicAuth\":[]},{}],\"tags\":[\"legacy-orders\"]}}}}",
+    "internal_v2_internal": "{\"components\":{\"LegacyFulfillmentModeEnum\":{\"description\":\"* `standard` - Standard\\n* `express` - Express\\n* `overnight` - Overnight\\n* `warehouse` - Warehouse routing\",\"enum\":[\"standard\",\"express\",\"overnight\",\"warehouse\"],\"type\":\"string\"},\"LegacyOrder\":{\"properties\":{\"legacy_id\":{\"type\":\"integer\"},\"legacy_mode\":{\"allOf\":[{\"$ref\":\"#/components/schemas/LegacyFulfillmentModeEnum\"}],\"deprecated\":true,\"description\":\"【已弃用】旧内部履约路由策略；与 FulfillmentModeEnum 仅共享显示值集合，字段语义与弃用策略完全不同。兼容范围：v1-v2 取值冻结、不再新增，计划 v3 移除；历史订单读取仍可能返回 standard/express/overnight。迁移目标：Order.mode / FulfillmentModeEnum。\"}},\"required\":[\"legacy_id\",\"legacy_mode\"],\"type\":\"object\"}},\"paths\":{\"/legacy-orders/\":{\"get\":{\"operationId\":\"legacy_orders_retrieve\",\"responses\":{\"200\":{\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/LegacyOrder\"}}},\"description\":\"\"}},\"security\":[{\"cookieAuth\":[]},{\"basicAuth\":[]},{}],\"tags\":[\"legacy-orders\"]}}}}"
+  },
+  "client_preview": {
+    "files": [
+      "client-preview/partner-enums-v1.ts",
+      "client-preview/partner-enums-v2-public.ts",
+      "client-preview/partner-enums-v2-internal.ts",
+      "client-preview/internal-enums-v2-internal.ts"
+    ],
+    "partner_preview_v1_equals_v2_internal": true,
+    "partner_preview_v2_public_contains_drone": true
+  },
+  "diff_v1_v2_public": {
+    "component_changes": [
+      {
+        "component": "FulfillmentModeEnum",
+        "kind": "enum",
+        "old_values": [
+          "standard",
+          "express",
+          "overnight"
+        ],
+        "new_values": [
+          "standard",
+          "express",
+          "overnight",
+          "drone"
+        ],
+        "values_added": [
+          "drone"
+        ],
+        "values_removed": [],
+        "description_changed": true
+      }
+    ],
+    "field_changes": [
+      {
+        "field_key": "Order.mode",
+        "old_ref": "FulfillmentModeEnum",
+        "new_ref": "FulfillmentModeEnum",
+        "old_values": [
+          "standard",
+          "express",
+          "overnight"
+        ],
+        "new_values": [
+          "standard",
+          "express",
+          "overnight",
+          "drone"
+        ],
+        "old_deprecated": false,
+        "new_deprecated": false
+      }
+    ],
+    "operation_changes_raw_refs": []
+  },
+  "diff_v1_v2_internal": {
+    "component_changes": [
+      {
+        "component": "LegacyFulfillmentModeEnum",
+        "kind": "enum",
+        "old_values": [
+          "standard",
+          "express",
+          "overnight"
+        ],
+        "new_values": [
+          "standard",
+          "express",
+          "overnight",
+          "warehouse"
+        ],
+        "values_added": [
+          "warehouse"
+        ],
+        "values_removed": [],
+        "description_changed": true
+      }
+    ],
+    "field_changes": [
+      {
+        "field_key": "LegacyOrder.legacy_mode",
+        "old_ref": "LegacyFulfillmentModeEnum",
+        "new_ref": "LegacyFulfillmentModeEnum",
+        "old_values": [
+          "standard",
+          "express",
+          "overnight"
+        ],
+        "new_values": [
+          "standard",
+          "express",
+          "overnight",
+          "warehouse"
+        ],
+        "old_deprecated": true,
+        "new_deprecated": true
+      }
+    ],
+    "operation_changes_raw_refs": []
+  },
+  "recommended_pattern": "# 1) 确实等价、跨字段复用的公开枚举：同一个枚举类 + ENUM_NAME_OVERRIDES\n#    把取值哈希固定到规范组件名，后处理钩子会把所有引用去重到同一组件。\nSPECTACULAR_SETTINGS = {\n    \"SORT_OPERATIONS\": False,          # 让注册顺序真正可被交换检验\n    \"ENUM_NAME_OVERRIDES\": {\n        \"DeliveryChannelEnum\": \"myapp.enums.DeliveryChannel\",\n    },\n}\n\nclass NotificationSerializer(serializers.Serializer):\n    channel = serializers.ChoiceField(choices=DeliveryChannel.choices,\n                                      help_text=\"公开投递渠道，全平台同一含义。\")\n\nclass PreferenceSerializer(serializers.Serializer):\n    preferred_channel = serializers.ChoiceField(choices=DeliveryChannel.choices,\n                                                help_text=\"复用同一公开枚举 DeliveryChannel。\")\n\n# 2) 取值集合相同但语义/弃用策略不同的枚举：用带 component_name 的字段子类\n#    把组件身份绑定到枚举语义，绝不按取值哈希强合并；组件名跨版本/跨顺序稳定。\nclass FulfillmentModeField(serializers.ChoiceField):\n    def __init__(self, **kw):\n        kw.setdefault(\"choices\", FulfillmentMode.choices)\n        super().__init__(**kw)\nFulfillmentModeField = extend_schema_field(\n    {\"type\": \"string\", \"enum\": [v for v, _ in FulfillmentMode.choices],\n     \"description\": build_choice_description_list(FulfillmentMode.choices)},\n    component_name=\"FulfillmentModeEnum\",\n)(FulfillmentModeField)\n\n# 3) 字段级弃用与兼容范围：deprecate_fields 打 deprecated，help_text 承载说明；\n#    二者停留在字段引用处（allOf+/$ref 的同级关键字），不污染枚举组件。\n@extend_schema_serializer(deprecate_fields=[\"legacy_mode\"])\nclass LegacyOrderSerializer(serializers.Serializer):\n    legacy_mode = LegacyFulfillmentModeField(\n        help_text=\"【已弃用】兼容窗口 v1-v2 冻结取值，v3 移除；迁移到 Order.mode。\"\n    )\n",
+  "artifacts_dir": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57234/workspace/enum-contract-drill/evidence/run-20261204-171900-6031ff",
+  "schemas": {
+    "h-v1-a": {
+      "openapi": "3.0.3",
+      "info": {
+        "title": "Enum Contract Orchestration (FB-20261205-WORK-57234)",
+        "version": "1.0.0"
+      },
+      "paths": {
+        "/orders/": {
+          "get": {
+            "operationId": "orders_retrieve",
+            "tags": [
+              "orders"
+            ],
+            "security": [
+              {
+                "cookieAuth": []
+              },
+              {
+                "basicAuth": []
+              },
+              {}
+            ],
+            "responses": {
+              "200": {
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Order"
+                    }
+                  }
+                },
+                "description": ""
+              }
+            }
+          }
+        },
+        "/legacy-orders/": {
+          "get": {
+            "operationId": "legacy_orders_retrieve",
+            "tags": [
+              "legacy-orders"
+            ],
+            "security": [
+              {
+                "cookieAuth": []
+              },
+              {
+                "basicAuth": []
+              },
+              {}
+            ],
+            "responses": {
+              "200": {
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/LegacyOrder"
+                    }
+                  }
+                },
+                "description": ""
+              }
+            }
+          }
+        },
+        "/notifications/": {
+          "get": {
+            "operationId": "notifications_retrieve",
+            "tags": [
+              "notifications"
+            ],
+            "security": [
+              {
+                "cookieAuth": []
+              },
+              {
+                "basicAuth": []
+              },
+              {}
+            ],
+            "responses": {
+              "200": {
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Notification"
+                    }
+                  }
+                },
+                "description": ""
+              }
+            }
+          }
+        },
+        "/customers/preferences/": {
+          "get": {
+            "operationId": "customers_preferences_retrieve",
+            "tags": [
+              "customers"
+            ],
+            "security": [
+              {
+                "cookieAuth": []
+              },
+              {
+                "basicAuth": []
+              },
+              {}
+            ],
+            "responses": {
+              "200": {
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Preference"
+                    }
+                  }
+                },
+                "description": ""
+              }
+            }
+          }
+        }
+      },
+      "components": {
+        "schemas": {
+          "DeliveryChannelEnum": {
+            "enum": [
+              "email",
+              "sms",
+              "push"
+            ],
+            "type": "string",
+            "description": "* `email` - Email\n* `sms` - SMS\n* `push` - Push"
+          },
+          "FulfillmentModeEnum": {
+            "type": "string",
+            "enum": [
+              "standard",
+              "express",
+              "overnight"
+            ],
+            "description": "* `standard` - Standard\n* `express` - Express\n* `overnight` - Overnight"
+          },
+          "LegacyFulfillmentModeEnum": {
+            "type": "string",
+            "enum": [
+              "standard",
+              "express",
+              "overnight"
+            ],
+            "description": "* `standard` - Standard\n* `express` - Express\n* `overnight` - Overnight"
+          },
+          "LegacyOrder": {
+            "type": "object",
+            "properties": {
+              "legacy_id": {
+                "type": "integer"
+              },
+              "legacy_mode": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/LegacyFulfillmentModeEnum"
+                  }
+                ],
+                "description": "【已弃用】旧内部履约路由策略；与 FulfillmentModeEnum 仅共享显示值集合，字段语义与弃用策略完全不同。兼容范围：v1-v2 取值冻结、不再新增，计划 v3 移除；历史订单读取仍可能返回 standard/express/overnight。迁移目标：Order.mode / FulfillmentModeEnum。",
+                "deprecated": true
+              }
+            },
+            "required": [
+              "legacy_id",
+              "legacy_mode"
+            ]
+          },
+          "Notification": {
+            "type": "object",
+            "properties": {
+              "note_id": {
+                "type": "integer"
+              },
+              "channel": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/DeliveryChannelEnum"
+                  }
+                ],
+                "description": "公开投递渠道，全平台同一含义；与 CustomerPreference.preferred_channel 复用同一个公开枚举 DeliveryChannelEnum。\n\n* `email` - Email\n* `sms` - SMS\n* `push` - Push"
+              }
+            },
+            "required": [
+              "channel",
+              "note_id"
+            ]
+          },
+          "Order": {
+            "type": "object",
+            "properties": {
+              "order_id": {
+                "type": "integer"
+              },
+              "mode": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/FulfillmentModeEnum"
+                  }
+                ],
+                "description": "当前对外履约方式（合作方公开契约）：订单实际采用的履约路由语义。取值集合随版本演进，新增枚举值会改变合作方生成客户端的枚举类型。"
+              }
+            },
+            "required": [
+              "mode",
+              "order_id"
+            ]
+          },
+          "Preference": {
+            "type": "object",
+            "properties": {
+              "pref_id": {
+                "type": "integer"
+              },
+              "preferred_channel": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/DeliveryChannelEnum"
+                  }
+                ],
+                "description": "客户偏好投递渠道；语义与 Notification.channel 完全相同，复用公开枚举 DeliveryChannelEnum。\n\n* `email` - Email\n* `sms` - SMS\n* `push` - Push"
+              }
+            },
+            "required": [
+              "pref_id",
+              "preferred_channel"
+            ]
+          }
+        },
+        "securitySchemes": {
+          "basicAuth": {
+            "type": "http",
+            "scheme": "basic"
+          },
+          "cookieAuth": {
+            "type": "apiKey",
+            "in": "cookie",
+            "name": "sessionid"
+          }
+        }
+      }
+    },
+    "h-v1-b": {
+      "openapi": "3.0.3",
+      "info": {
+        "title": "Enum Contract Orchestration (FB-20261205-WORK-57234)",
+        "version": "1.0.0"
+      },
+      "paths": {
+        "/customers/preferences/": {
+          "get": {
+            "operationId": "customers_preferences_retrieve",
+            "tags": [
+              "customers"
+            ],
+            "security": [
+              {
+                "cookieAuth": []
+              },
+              {
+                "basicAuth": []
+              },
+              {}
+            ],
+            "responses": {
+              "200": {
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Preference"
+                    }
+                  }
+                },
+                "description": ""
+              }
+            }
+          }
+        },
+        "/notifications/": {
+          "get": {
+            "operationId": "notifications_retrieve",
+            "tags": [
+              "notifications"
+            ],
+            "security": [
+              {
+                "cookieAuth": []
+              },
+              {
+                "basicAuth": []
+              },
+              {}
+            ],
+            "responses": {
+              "200": {
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Notification"
+                    }
+                  }
+                },
+                "description": ""
+              }
+            }
+          }
+        },
+        "/legacy-orders/": {
+          "get": {
+            "operationId": "legacy_orders_retrieve",
+            "tags": [
+              "legacy-orders"
+            ],
+            "security": [
+              {
+                "cookieAuth": []
+              },
+              {
+                "basicAuth": []
+              },
+              {}
+            ],
+            "responses": {
+              "200": {
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/LegacyOrder"
+                    }
+                  }
+                },
+                "description": ""
+              }
+            }
+          }
+        },
+        "/orders/": {
+          "get": {
+            "operationId": "orders_retrieve",
+            "tags": [
+              "orders"
+            ],
+            "security": [
+              {
+                "cookieAuth": []
+              },
+              {
+                "basicAuth": []
+              },
+              {}
+            ],
+            "responses": {
+              "200": {
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Order"
+                    }
+                  }
+                },
+                "description": ""
+              }
+            }
+          }
+        }
+      },
+      "components": {
+        "schemas": {
+          "DeliveryChannelEnum": {
+            "enum": [
+              "email",
+              "sms",
+              "push"
+            ],
+            "type": "string",
+            "description": "* `email` - Email\n* `sms` - SMS\n* `push` - Push"
+          },
+          "FulfillmentModeEnum": {
+            "type": "string",
+            "enum": [
+              "standard",
+              "express",
+              "overnight"
+            ],
+            "description": "* `standard` - Standard\n* `express` - Express\n* `overnight` - Overnight"
+          },
+          "LegacyFulfillmentModeEnum": {
+            "type": "string",
+            "enum": [
+              "standard",
+              "express",
+              "overnight"
+            ],
+            "description": "* `standard` - Standard\n* `express` - Express\n* `overnight` - Overnight"
+          },
+          "LegacyOrder": {
+            "type": "object",
+            "properties": {
+              "legacy_id": {
+                "type": "integer"
+              },
+              "legacy_mode": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/LegacyFulfillmentModeEnum"
+                  }
+                ],
+                "description": "【已弃用】旧内部履约路由策略；与 FulfillmentModeEnum 仅共享显示值集合，字段语义与弃用策略完全不同。兼容范围：v1-v2 取值冻结、不再新增，计划 v3 移除；历史订单读取仍可能返回 standard/express/overnight。迁移目标：Order.mode / FulfillmentModeEnum。",
+                "deprecated": true
+              }
+            },
+            "required": [
+              "legacy_id",
+              "legacy_mode"
+            ]
+          },
+          "Notification": {
+            "type": "object",
+            "properties": {
+              "note_id": {
+                "type": "integer"
+              },
+              "channel": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/DeliveryChannelEnum"
+                  }
+                ],
+                "description": "公开投递渠道，全平台同一含义；与 CustomerPreference.preferred_channel 复用同一个公开枚举 DeliveryChannelEnum。\n\n* `email` - Email\n* `sms` - SMS\n* `push` - Push"
+              }
+            },
+            "required": [
+              "channel",
+              "note_id"
+            ]
+          },
+          "Order": {
+            "type": "object",
+            "properties": {
+              "order_id": {
+                "type": "integer"
+              },
+              "mode": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/FulfillmentModeEnum"
+                  }
+                ],
+                "description": "当前对外履约方式（合作方公开契约）：订单实际采用的履约路由语义。取值集合随版本演进，新增枚举值会改变合作方生成客户端的枚举类型。"
+              }
+            },
+            "required": [
+              "mode",
+              "order_id"
+            ]
+          },
+          "Preference": {
+            "type": "object",
+            "properties": {
+              "pref_id": {
+                "type": "integer"
+              },
+              "preferred_channel": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/DeliveryChannelEnum"
+                  }
+                ],
+                "description": "客户偏好投递渠道；语义与 Notification.channel 完全相同，复用公开枚举 DeliveryChannelEnum。\n\n* `email` - Email\n* `sms` - SMS\n* `push` - Push"
+              }
+            },
+            "required": [
+              "pref_id",
+              "preferred_channel"
+            ]
+          }
+        },
+        "securitySchemes": {
+          "basicAuth": {
+            "type": "http",
+            "scheme": "basic"
+          },
+          "cookieAuth": {
+            "type": "apiKey",
+            "in": "cookie",
+            "name": "sessionid"
+          }
+        }
+      }
+    },
+    "h-v2public-a": {
+      "openapi": "3.0.3",
+      "info": {
+        "title": "Enum Contract Orchestration (FB-20261205-WORK-57234)",
+        "version": "1.0.0"
+      },
+      "paths": {
+        "/orders/": {
+          "get": {
+            "operationId": "orders_retrieve",
+            "tags": [
+              "orders"
+            ],
+            "security": [
+              {
+                "cookieAuth": []
+              },
+              {
+                "basicAuth": []
+              },
+              {}
+            ],
+            "responses": {
+              "200": {
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Order"
+                    }
+                  }
+                },
+                "description": ""
+              }
+            }
+          }
+        },
+        "/legacy-orders/": {
+          "get": {
+            "operationId": "legacy_orders_retrieve",
+            "tags": [
+              "legacy-orders"
+            ],
+            "security": [
+              {
+                "cookieAuth": []
+              },
+              {
+                "basicAuth": []
+              },
+              {}
+            ],
+            "responses": {
+              "200": {
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/LegacyOrder"
+                    }
+                  }
+                },
+                "description": ""
+              }
+            }
+          }
+        },
+        "/notifications/": {
+          "get": {
+            "operationId": "notifications_retrieve",
+            "tags": [
+              "notifications"
+            ],
+            "security": [
+              {
+                "cookieAuth": []
+              },
+              {
+                "basicAuth": []
+              },
+              {}
+            ],
+            "responses": {
+              "200": {
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Notification"
+                    }
+                  }
+                },
+                "description": ""
+              }
+            }
+          }
+        },
+        "/customers/preferences/": {
+          "get": {
+            "operationId": "customers_preferences_retrieve",
+            "tags": [
+              "customers"
+            ],
+            "security": [
+              {
+                "cookieAuth": []
+              },
+              {
+                "basicAuth": []
+              },
+              {}
+            ],
+            "responses": {
+              "200": {
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Preference"
+                    }
+                  }
+                },
+                "description": ""
+              }
+            }
+          }
+        }
+      },
+      "components": {
+        "schemas": {
+          "DeliveryChannelEnum": {
+            "enum": [
+              "email",
+              "sms",
+              "push"
+            ],
+            "type": "string",
+            "description": "* `email` - Email\n* `sms` - SMS\n* `push` - Push"
+          },
+          "FulfillmentModeEnum": {
+            "type": "string",
+            "enum": [
+              "standard",
+              "express",
+              "overnight",
+              "drone"
+            ],
+            "description": "* `standard` - Standard\n* `express` - Express\n* `overnight` - Overnight\n* `drone` - Drone delivery"
+          },
+          "LegacyFulfillmentModeEnum": {
+            "type": "string",
+            "enum": [
+              "standard",
+              "express",
+              "overnight"
+            ],
+            "description": "* `standard` - Standard\n* `express` - Express\n* `overnight` - Overnight"
+          },
+          "LegacyOrder": {
+            "type": "object",
+            "properties": {
+              "legacy_id": {
+                "type": "integer"
+              },
+              "legacy_mode": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/LegacyFulfillmentModeEnum"
+                  }
+                ],
+                "description": "【已弃用】旧内部履约路由策略；与 FulfillmentModeEnum 仅共享显示值集合，字段语义与弃用策略完全不同。兼容范围：v1-v2 取值冻结、不再新增，计划 v3 移除；历史订单读取仍可能返回 standard/express/overnight。迁移目标：Order.mode / FulfillmentModeEnum。",
+                "deprecated": true
+              }
+            },
+            "required": [
+              "legacy_id",
+              "legacy_mode"
+            ]
+          },
+          "Notification": {
+            "type": "object",
+            "properties": {
+              "note_id": {
+                "type": "integer"
+              },
+              "channel": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/DeliveryChannelEnum"
+                  }
+                ],
+                "description": "公开投递渠道，全平台同一含义；与 CustomerPreference.preferred_channel 复用同一个公开枚举 DeliveryChannelEnum。\n\n* `email` - Email\n* `sms` - SMS\n* `push` - Push"
+              }
+            },
+            "required": [
+              "channel",
+              "note_id"
+            ]
+          },
+          "Order": {
+            "type": "object",
+            "properties": {
+              "order_id": {
+                "type": "integer"
+              },
+              "mode": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/FulfillmentModeEnum"
+                  }
+                ],
+                "description": "当前对外履约方式（合作方公开契约）：订单实际采用的履约路由语义。取值集合随版本演进，新增枚举值会改变合作方生成客户端的枚举类型。"
+              }
+            },
+            "required": [
+              "mode",
+              "order_id"
+            ]
+          },
+          "Preference": {
+            "type": "object",
+            "properties": {
+              "pref_id": {
+                "type": "integer"
+              },
+              "preferred_channel": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/DeliveryChannelEnum"
+                  }
+                ],
+                "description": "客户偏好投递渠道；语义与 Notification.channel 完全相同，复用公开枚举 DeliveryChannelEnum。\n\n* `email` - Email\n* `sms` - SMS\n* `push` - Push"
+              }
+            },
+            "required": [
+              "pref_id",
+              "preferred_channel"
+            ]
+          }
+        },
+        "securitySchemes": {
+          "basicAuth": {
+            "type": "http",
+            "scheme": "basic"
+          },
+          "cookieAuth": {
+            "type": "apiKey",
+            "in": "cookie",
+            "name": "sessionid"
+          }
+        }
+      }
+    },
+    "h-v2public-b": {
+      "openapi": "3.0.3",
+      "info": {
+        "title": "Enum Contract Orchestration (FB-20261205-WORK-57234)",
+        "version": "1.0.0"
+      },
+      "paths": {
+        "/customers/preferences/": {
+          "get": {
+            "operationId": "customers_preferences_retrieve",
+            "tags": [
+              "customers"
+            ],
+            "security": [
+              {
+                "cookieAuth": []
+              },
+              {
+                "basicAuth": []
+              },
+              {}
+            ],
+            "responses": {
+              "200": {
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Preference"
+                    }
+                  }
+                },
+                "description": ""
+              }
+            }
+          }
+        },
+        "/notifications/": {
+          "get": {
+            "operationId": "notifications_retrieve",
+            "tags": [
+              "notifications"
+            ],
+            "security": [
+              {
+                "cookieAuth": []
+              },
+              {
+                "basicAuth": []
+              },
+              {}
+            ],
+            "responses": {
+              "200": {
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Notification"
+                    }
+                  }
+                },
+                "description": ""
+              }
+            }
+          }
+        },
+        "/legacy-orders/": {
+          "get": {
+            "operationId": "legacy_orders_retrieve",
+            "tags": [
+              "legacy-orders"
+            ],
+            "security": [
+              {
+                "cookieAuth": []
+              },
+              {
+                "basicAuth": []
+              },
+              {}
+            ],
+            "responses": {
+              "200": {
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/LegacyOrder"
+                    }
+                  }
+                },
+                "description": ""
+              }
+            }
+          }
+        },
+        "/orders/": {
+          "get": {
+            "operationId": "orders_retrieve",
+            "tags": [
+              "orders"
+            ],
+            "security": [
+              {
+                "cookieAuth": []
+              },
+              {
+                "basicAuth": []
+              },
+              {}
+            ],
+            "responses": {
+              "200": {
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Order"
+                    }
+                  }
+                },
+                "description": ""
+              }
+            }
+          }
+        }
+      },
+      "components": {
+        "schemas": {
+          "DeliveryChannelEnum": {
+            "enum": [
+              "email",
+              "sms",
+              "push"
+            ],
+            "type": "string",
+            "description": "* `email` - Email\n* `sms` - SMS\n* `push` - Push"
+          },
+          "FulfillmentModeEnum": {
+            "type": "string",
+            "enum": [
+              "standard",
+              "express",
+              "overnight",
+              "drone"
+            ],
+            "description": "* `standard` - Standard\n* `express` - Express\n* `overnight` - Overnight\n* `drone` - Drone delivery"
+          },
+          "LegacyFulfillmentModeEnum": {
+            "type": "string",
+            "enum": [
+              "standard",
+              "express",
+              "overnight"
+            ],
+            "description": "* `standard` - Standard\n* `express` - Express\n* `overnight` - Overnight"
+          },
+          "LegacyOrder": {
+            "type": "object",
+            "properties": {
+              "legacy_id": {
+                "type": "integer"
+              },
+              "legacy_mode": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/LegacyFulfillmentModeEnum"
+                  }
+                ],
+                "description": "【已弃用】旧内部履约路由策略；与 FulfillmentModeEnum 仅共享显示值集合，字段语义与弃用策略完全不同。兼容范围：v1-v2 取值冻结、不再新增，计划 v3 移除；历史订单读取仍可能返回 standard/express/overnight。迁移目标：Order.mode / FulfillmentModeEnum。",
+                "deprecated": true
+              }
+            },
+            "required": [
+              "legacy_id",
+              "legacy_mode"
+            ]
+          },
+          "Notification": {
+            "type": "object",
+            "properties": {
+              "note_id": {
+                "type": "integer"
+              },
+              "channel": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/DeliveryChannelEnum"
+                  }
+                ],
+                "description": "公开投递渠道，全平台同一含义；与 CustomerPreference.preferred_channel 复用同一个公开枚举 DeliveryChannelEnum。\n\n* `email` - Email\n* `sms` - SMS\n* `push` - Push"
+              }
+            },
+            "required": [
+              "channel",
+              "note_id"
+            ]
+          },
+          "Order": {
+            "type": "object",
+            "properties": {
+              "order_id": {
+                "type": "integer"
+              },
+              "mode": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/FulfillmentModeEnum"
+                  }
+                ],
+                "description": "当前对外履约方式（合作方公开契约）：订单实际采用的履约路由语义。取值集合随版本演进，新增枚举值会改变合作方生成客户端的枚举类型。"
+              }
+            },
+            "required": [
+              "mode",
+              "order_id"
+            ]
+          },
+          "Preference": {
+            "type": "object",
+            "properties": {
+              "pref_id": {
+                "type": "integer"
+              },
+              "preferred_channel": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/DeliveryChannelEnum"
+                  }
+                ],
+                "description": "客户偏好投递渠道；语义与 Notification.channel 完全相同，复用公开枚举 DeliveryChannelEnum。\n\n* `email` - Email\n* `sms` - SMS\n* `push` - Push"
+              }
+            },
+            "required": [
+              "pref_id",
+              "preferred_channel"
+            ]
+          }
+        },
+        "securitySchemes": {
+          "basicAuth": {
+            "type": "http",
+            "scheme": "basic"
+          },
+          "cookieAuth": {
+            "type": "apiKey",
+            "in": "cookie",
+            "name": "sessionid"
+          }
+        }
+      }
+    },
+    "h-v2internal-a": {
+      "openapi": "3.0.3",
+      "info": {
+        "title": "Enum Contract Orchestration (FB-20261205-WORK-57234)",
+        "version": "1.0.0"
+      },
+      "paths": {
+        "/orders/": {
+          "get": {
+            "operationId": "orders_retrieve",
+            "tags": [
+              "orders"
+            ],
+            "security": [
+              {
+                "cookieAuth": []
+              },
+              {
+                "basicAuth": []
+              },
+              {}
+            ],
+            "responses": {
+              "200": {
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Order"
+                    }
+                  }
+                },
+                "description": ""
+              }
+            }
+          }
+        },
+        "/legacy-orders/": {
+          "get": {
+            "operationId": "legacy_orders_retrieve",
+            "tags": [
+              "legacy-orders"
+            ],
+            "security": [
+              {
+                "cookieAuth": []
+              },
+              {
+                "basicAuth": []
+              },
+              {}
+            ],
+            "responses": {
+              "200": {
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/LegacyOrder"
+                    }
+                  }
+                },
+                "description": ""
+              }
+            }
+          }
+        },
+        "/notifications/": {
+          "get": {
+            "operationId": "notifications_retrieve",
+            "tags": [
+              "notifications"
+            ],
+            "security": [
+              {
+                "cookieAuth": []
+              },
+              {
+                "basicAuth": []
+              },
+              {}
+            ],
+            "responses": {
+              "200": {
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Notification"
+                    }
+                  }
+                },
+                "description": ""
+              }
+            }
+          }
+        },
+        "/customers/preferences/": {
+          "get": {
+            "operationId": "customers_preferences_retrieve",
+            "tags": [
+              "customers"
+            ],
+            "security": [
+              {
+                "cookieAuth": []
+              },
+              {
+                "basicAuth": []
+              },
+              {}
+            ],
+            "responses": {
+              "200": {
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Preference"
+                    }
+                  }
+                },
+                "description": ""
+              }
+            }
+          }
+        }
+      },
+      "components": {
+        "schemas": {
+          "DeliveryChannelEnum": {
+            "enum": [
+              "email",
+              "sms",
+              "push"
+            ],
+            "type": "string",
+            "description": "* `email` - Email\n* `sms` - SMS\n* `push` - Push"
+          },
+          "FulfillmentModeEnum": {
+            "type": "string",
+            "enum": [
+              "standard",
+              "express",
+              "overnight"
+            ],
+            "description": "* `standard` - Standard\n* `express` - Express\n* `overnight` - Overnight"
+          },
+          "LegacyFulfillmentModeEnum": {
+            "type": "string",
+            "enum": [
+              "standard",
+              "express",
+              "overnight",
+              "warehouse"
+            ],
+            "description": "* `standard` - Standard\n* `express` - Express\n* `overnight` - Overnight\n* `warehouse` - Warehouse routing"
+          },
+          "LegacyOrder": {
+            "type": "object",
+            "properties": {
+              "legacy_id": {
+                "type": "integer"
+              },
+              "legacy_mode": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/LegacyFulfillmentModeEnum"
+                  }
+                ],
+                "description": "【已弃用】旧内部履约路由策略；与 FulfillmentModeEnum 仅共享显示值集合，字段语义与弃用策略完全不同。兼容范围：v1-v2 取值冻结、不再新增，计划 v3 移除；历史订单读取仍可能返回 standard/express/overnight。迁移目标：Order.mode / FulfillmentModeEnum。",
+                "deprecated": true
+              }
+            },
+            "required": [
+              "legacy_id",
+              "legacy_mode"
+            ]
+          },
+          "Notification": {
+            "type": "object",
+            "properties": {
+              "note_id": {
+                "type": "integer"
+              },
+              "channel": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/DeliveryChannelEnum"
+                  }
+                ],
+                "description": "公开投递渠道，全平台同一含义；与 CustomerPreference.preferred_channel 复用同一个公开枚举 DeliveryChannelEnum。\n\n* `email` - Email\n* `sms` - SMS\n* `push` - Push"
+              }
+            },
+            "required": [
+              "channel",
+              "note_id"
+            ]
+          },
+          "Order": {
+            "type": "object",
+            "properties": {
+              "order_id": {
+                "type": "integer"
+              },
+              "mode": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/FulfillmentModeEnum"
+                  }
+                ],
+                "description": "当前对外履约方式（合作方公开契约）：订单实际采用的履约路由语义。取值集合随版本演进，新增枚举值会改变合作方生成客户端的枚举类型。"
+              }
+            },
+            "required": [
+              "mode",
+              "order_id"
+            ]
+          },
+          "Preference": {
+            "type": "object",
+            "properties": {
+              "pref_id": {
+                "type": "integer"
+              },
+              "preferred_channel": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/DeliveryChannelEnum"
+                  }
+                ],
+                "description": "客户偏好投递渠道；语义与 Notification.channel 完全相同，复用公开枚举 DeliveryChannelEnum。\n\n* `email` - Email\n* `sms` - SMS\n* `push` - Push"
+              }
+            },
+            "required": [
+              "pref_id",
+              "preferred_channel"
+            ]
+          }
+        },
+        "securitySchemes": {
+          "basicAuth": {
+            "type": "http",
+            "scheme": "basic"
+          },
+          "cookieAuth": {
+            "type": "apiKey",
+            "in": "cookie",
+            "name": "sessionid"
+          }
+        }
+      }
+    },
+    "h-v2internal-b": {
+      "openapi": "3.0.3",
+      "info": {
+        "title": "Enum Contract Orchestration (FB-20261205-WORK-57234)",
+        "version": "1.0.0"
+      },
+      "paths": {
+        "/customers/preferences/": {
+          "get": {
+            "operationId": "customers_preferences_retrieve",
+            "tags": [
+              "customers"
+            ],
+            "security": [
+              {
+                "cookieAuth": []
+              },
+              {
+                "basicAuth": []
+              },
+              {}
+            ],
+            "responses": {
+              "200": {
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Preference"
+                    }
+                  }
+                },
+                "description": ""
+              }
+            }
+          }
+        },
+        "/notifications/": {
+          "get": {
+            "operationId": "notifications_retrieve",
+            "tags": [
+              "notifications"
+            ],
+            "security": [
+              {
+                "cookieAuth": []
+              },
+              {
+                "basicAuth": []
+              },
+              {}
+            ],
+            "responses": {
+              "200": {
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Notification"
+                    }
+                  }
+                },
+                "description": ""
+              }
+            }
+          }
+        },
+        "/legacy-orders/": {
+          "get": {
+            "operationId": "legacy_orders_retrieve",
+            "tags": [
+              "legacy-orders"
+            ],
+            "security": [
+              {
+                "cookieAuth": []
+              },
+              {
+                "basicAuth": []
+              },
+              {}
+            ],
+            "responses": {
+              "200": {
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/LegacyOrder"
+                    }
+                  }
+                },
+                "description": ""
+              }
+            }
+          }
+        },
+        "/orders/": {
+          "get": {
+            "operationId": "orders_retrieve",
+            "tags": [
+              "orders"
+            ],
+            "security": [
+              {
+                "cookieAuth": []
+              },
+              {
+                "basicAuth": []
+              },
+              {}
+            ],
+            "responses": {
+              "200": {
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Order"
+                    }
+                  }
+                },
+                "description": ""
+              }
+            }
+          }
+        }
+      },
+      "components": {
+        "schemas": {
+          "DeliveryChannelEnum": {
+            "enum": [
+              "email",
+              "sms",
+              "push"
+            ],
+            "type": "string",
+            "description": "* `email` - Email\n* `sms` - SMS\n* `push` - Push"
+          },
+          "FulfillmentModeEnum": {
+            "type": "string",
+            "enum": [
+              "standard",
+              "express",
+              "overnight"
+            ],
+            "description": "* `standard` - Standard\n* `express` - Express\n* `overnight` - Overnight"
+          },
+          "LegacyFulfillmentModeEnum": {
+            "type": "string",
+            "enum": [
+              "standard",
+              "express",
+              "overnight",
+              "warehouse"
+            ],
+            "description": "* `standard` - Standard\n* `express` - Express\n* `overnight` - Overnight\n* `warehouse` - Warehouse routing"
+          },
+          "LegacyOrder": {
+            "type": "object",
+            "properties": {
+              "legacy_id": {
+                "type": "integer"
+              },
+              "legacy_mode": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/LegacyFulfillmentModeEnum"
+                  }
+                ],
+                "description": "【已弃用】旧内部履约路由策略；与 FulfillmentModeEnum 仅共享显示值集合，字段语义与弃用策略完全不同。兼容范围：v1-v2 取值冻结、不再新增，计划 v3 移除；历史订单读取仍可能返回 standard/express/overnight。迁移目标：Order.mode / FulfillmentModeEnum。",
+                "deprecated": true
+              }
+            },
+            "required": [
+              "legacy_id",
+              "legacy_mode"
+            ]
+          },
+          "Notification": {
+            "type": "object",
+            "properties": {
+              "note_id": {
+                "type": "integer"
+              },
+              "channel": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/DeliveryChannelEnum"
+                  }
+                ],
+                "description": "公开投递渠道，全平台同一含义；与 CustomerPreference.preferred_channel 复用同一个公开枚举 DeliveryChannelEnum。\n\n* `email` - Email\n* `sms` - SMS\n* `push` - Push"
+              }
+            },
+            "required": [
+              "channel",
+              "note_id"
+            ]
+          },
+          "Order": {
+            "type": "object",
+            "properties": {
+              "order_id": {
+                "type": "integer"
+              },
+              "mode": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/FulfillmentModeEnum"
+                  }
+                ],
+                "description": "当前对外履约方式（合作方公开契约）：订单实际采用的履约路由语义。取值集合随版本演进，新增枚举值会改变合作方生成客户端的枚举类型。"
+              }
+            },
+            "required": [
+              "mode",
+              "order_id"
+            ]
+          },
+          "Preference": {
+            "type": "object",
+            "properties": {
+              "pref_id": {
+                "type": "integer"
+              },
+              "preferred_channel": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/DeliveryChannelEnum"
+                  }
+                ],
+                "description": "客户偏好投递渠道；语义与 Notification.channel 完全相同，复用公开枚举 DeliveryChannelEnum。\n\n* `email` - Email\n* `sms` - SMS\n* `push` - Push"
+              }
+            },
+            "required": [
+              "pref_id",
+              "preferred_channel"
+            ]
+          }
+        },
+        "securitySchemes": {
+          "basicAuth": {
+            "type": "http",
+            "scheme": "basic"
+          },
+          "cookieAuth": {
+            "type": "apiKey",
+            "in": "cookie",
+            "name": "sessionid"
+          }
+        }
+      }
+    },
+    "n-v1-a": {
+      "openapi": "3.0.3",
+      "info": {
+        "title": "Enum Contract Orchestration (FB-20261205-WORK-57234)",
+        "version": "1.0.0"
+      },
+      "paths": {
+        "/orders/": {
+          "get": {
+            "operationId": "orders_retrieve",
+            "tags": [
+              "orders"
+            ],
+            "security": [
+              {
+                "cookieAuth": []
+              },
+              {
+                "basicAuth": []
+              },
+              {}
+            ],
+            "responses": {
+              "200": {
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Order"
+                    }
+                  }
+                },
+                "description": ""
+              }
+            }
+          }
+        },
+        "/legacy-orders/": {
+          "get": {
+            "operationId": "legacy_orders_retrieve",
+            "tags": [
+              "legacy-orders"
+            ],
+            "security": [
+              {
+                "cookieAuth": []
+              },
+              {
+                "basicAuth": []
+              },
+              {}
+            ],
+            "responses": {
+              "200": {
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/LegacyOrder"
+                    }
+                  }
+                },
+                "description": ""
+              }
+            }
+          }
+        },
+        "/notifications/": {
+          "get": {
+            "operationId": "notifications_retrieve",
+            "tags": [
+              "notifications"
+            ],
+            "security": [
+              {
+                "cookieAuth": []
+              },
+              {
+                "basicAuth": []
+              },
+              {}
+            ],
+            "responses": {
+              "200": {
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Notification"
+                    }
+                  }
+                },
+                "description": ""
+              }
+            }
+          }
+        },
+        "/customers/preferences/": {
+          "get": {
+            "operationId": "customers_preferences_retrieve",
+            "tags": [
+              "customers"
+            ],
+            "security": [
+              {
+                "cookieAuth": []
+              },
+              {
+                "basicAuth": []
+              },
+              {}
+            ],
+            "responses": {
+              "200": {
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Preference"
+                    }
+                  }
+                },
+                "description": ""
+              }
+            }
+          }
+        }
+      },
+      "components": {
+        "schemas": {
+          "ChannelEnum": {
+            "enum": [
+              "email",
+              "sms",
+              "push"
+            ],
+            "type": "string",
+            "description": "* `email` - Email\n* `sms` - SMS\n* `push` - Push"
+          },
+          "LegacyModeEnum": {
+            "enum": [
+              "standard",
+              "express",
+              "overnight"
+            ],
+            "type": "string",
+            "description": "* `standard` - Standard\n* `express` - Express\n* `overnight` - Overnight"
+          },
+          "LegacyOrder": {
+            "type": "object",
+            "properties": {
+              "legacy_id": {
+                "type": "integer"
+              },
+              "legacy_mode": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/LegacyModeEnum"
+                  }
+                ],
+                "description": "【已弃用】旧内部履约路由策略；与 FulfillmentModeEnum 仅共享显示值集合，字段语义与弃用策略完全不同。兼容范围：v1-v2 取值冻结、不再新增，计划 v3 移除；历史订单读取仍可能返回 standard/express/overnight。迁移目标：Order.mode / FulfillmentModeEnum。\n\n* `standard` - Standard\n* `express` - Express\n* `overnight` - Overnight",
+                "deprecated": true
+              }
+            },
+            "required": [
+              "legacy_id",
+              "legacy_mode"
+            ]
+          },
+          "ModeEnum": {
+            "enum": [
+              "standard",
+              "express",
+              "overnight"
+            ],
+            "type": "string",
+            "description": "* `standard` - Standard\n* `express` - Express\n* `overnight` - Overnight"
+          },
+          "Notification": {
+            "type": "object",
+            "properties": {
+              "note_id": {
+                "type": "integer"
+              },
+              "channel": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/ChannelEnum"
+                  }
+                ],
+                "description": "公开投递渠道，全平台同一含义；与 CustomerPreference.preferred_channel 复用同一个公开枚举 DeliveryChannelEnum。\n\n* `email` - Email\n* `sms` - SMS\n* `push` - Push"
+              }
+            },
+            "required": [
+              "channel",
+              "note_id"
+            ]
+          },
+          "Order": {
+            "type": "object",
+            "properties": {
+              "order_id": {
+                "type": "integer"
+              },
+              "mode": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/ModeEnum"
+                  }
+                ],
+                "description": "当前对外履约方式（合作方公开契约）：订单实际采用的履约路由语义。取值集合随版本演进，新增枚举值会改变合作方生成客户端的枚举类型。\n\n* `standard` - Standard\n* `express` - Express\n* `overnight` - Overnight"
+              }
+            },
+            "required": [
+              "mode",
+              "order_id"
+            ]
+          },
+          "Preference": {
+            "type": "object",
+            "properties": {
+              "pref_id": {
+                "type": "integer"
+              },
+              "preferred_channel": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/PreferredChannelEnum"
+                  }
+                ],
+                "description": "客户偏好投递渠道；语义与 Notification.channel 完全相同，复用公开枚举 DeliveryChannelEnum。\n\n* `email` - Email\n* `sms` - SMS\n* `push` - Push"
+              }
+            },
+            "required": [
+              "pref_id",
+              "preferred_channel"
+            ]
+          },
+          "PreferredChannelEnum": {
+            "enum": [
+              "email",
+              "sms",
+              "push"
+            ],
+            "type": "string",
+            "description": "* `email` - Email\n* `sms` - SMS\n* `push` - Push"
+          }
+        },
+        "securitySchemes": {
+          "basicAuth": {
+            "type": "http",
+            "scheme": "basic"
+          },
+          "cookieAuth": {
+            "type": "apiKey",
+            "in": "cookie",
+            "name": "sessionid"
+          }
+        }
+      }
+    },
+    "n-v1-b": {
+      "openapi": "3.0.3",
+      "info": {
+        "title": "Enum Contract Orchestration (FB-20261205-WORK-57234)",
+        "version": "1.0.0"
+      },
+      "paths": {
+        "/customers/preferences/": {
+          "get": {
+            "operationId": "customers_preferences_retrieve",
+            "tags": [
+              "customers"
+            ],
+            "security": [
+              {
+                "cookieAuth": []
+              },
+              {
+                "basicAuth": []
+              },
+              {}
+            ],
+            "responses": {
+              "200": {
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Preference"
+                    }
+                  }
+                },
+                "description": ""
+              }
+            }
+          }
+        },
+        "/notifications/": {
+          "get": {
+            "operationId": "notifications_retrieve",
+            "tags": [
+              "notifications"
+            ],
+            "security": [
+              {
+                "cookieAuth": []
+              },
+              {
+                "basicAuth": []
+              },
+              {}
+            ],
+            "responses": {
+              "200": {
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Notification"
+                    }
+                  }
+                },
+                "description": ""
+              }
+            }
+          }
+        },
+        "/legacy-orders/": {
+          "get": {
+            "operationId": "legacy_orders_retrieve",
+            "tags": [
+              "legacy-orders"
+            ],
+            "security": [
+              {
+                "cookieAuth": []
+              },
+              {
+                "basicAuth": []
+              },
+              {}
+            ],
+            "responses": {
+              "200": {
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/LegacyOrder"
+                    }
+                  }
+                },
+                "description": ""
+              }
+            }
+          }
+        },
+        "/orders/": {
+          "get": {
+            "operationId": "orders_retrieve",
+            "tags": [
+              "orders"
+            ],
+            "security": [
+              {
+                "cookieAuth": []
+              },
+              {
+                "basicAuth": []
+              },
+              {}
+            ],
+            "responses": {
+              "200": {
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Order"
+                    }
+                  }
+                },
+                "description": ""
+              }
+            }
+          }
+        }
+      },
+      "components": {
+        "schemas": {
+          "ChannelEnum": {
+            "enum": [
+              "email",
+              "sms",
+              "push"
+            ],
+            "type": "string",
+            "description": "* `email` - Email\n* `sms` - SMS\n* `push` - Push"
+          },
+          "LegacyModeEnum": {
+            "enum": [
+              "standard",
+              "express",
+              "overnight"
+            ],
+            "type": "string",
+            "description": "* `standard` - Standard\n* `express` - Express\n* `overnight` - Overnight"
+          },
+          "LegacyOrder": {
+            "type": "object",
+            "properties": {
+              "legacy_id": {
+                "type": "integer"
+              },
+              "legacy_mode": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/LegacyModeEnum"
+                  }
+                ],
+                "description": "【已弃用】旧内部履约路由策略；与 FulfillmentModeEnum 仅共享显示值集合，字段语义与弃用策略完全不同。兼容范围：v1-v2 取值冻结、不再新增，计划 v3 移除；历史订单读取仍可能返回 standard/express/overnight。迁移目标：Order.mode / FulfillmentModeEnum。\n\n* `standard` - Standard\n* `express` - Express\n* `overnight` - Overnight",
+                "deprecated": true
+              }
+            },
+            "required": [
+              "legacy_id",
+              "legacy_mode"
+            ]
+          },
+          "ModeEnum": {
+            "enum": [
+              "standard",
+              "express",
+              "overnight"
+            ],
+            "type": "string",
+            "description": "* `standard` - Standard\n* `express` - Express\n* `overnight` - Overnight"
+          },
+          "Notification": {
+            "type": "object",
+            "properties": {
+              "note_id": {
+                "type": "integer"
+              },
+              "channel": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/ChannelEnum"
+                  }
+                ],
+                "description": "公开投递渠道，全平台同一含义；与 CustomerPreference.preferred_channel 复用同一个公开枚举 DeliveryChannelEnum。\n\n* `email` - Email\n* `sms` - SMS\n* `push` - Push"
+              }
+            },
+            "required": [
+              "channel",
+              "note_id"
+            ]
+          },
+          "Order": {
+            "type": "object",
+            "properties": {
+              "order_id": {
+                "type": "integer"
+              },
+              "mode": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/ModeEnum"
+                  }
+                ],
+                "description": "当前对外履约方式（合作方公开契约）：订单实际采用的履约路由语义。取值集合随版本演进，新增枚举值会改变合作方生成客户端的枚举类型。\n\n* `standard` - Standard\n* `express` - Express\n* `overnight` - Overnight"
+              }
+            },
+            "required": [
+              "mode",
+              "order_id"
+            ]
+          },
+          "Preference": {
+            "type": "object",
+            "properties": {
+              "pref_id": {
+                "type": "integer"
+              },
+              "preferred_channel": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/PreferredChannelEnum"
+                  }
+                ],
+                "description": "客户偏好投递渠道；语义与 Notification.channel 完全相同，复用公开枚举 DeliveryChannelEnum。\n\n* `email` - Email\n* `sms` - SMS\n* `push` - Push"
+              }
+            },
+            "required": [
+              "pref_id",
+              "preferred_channel"
+            ]
+          },
+          "PreferredChannelEnum": {
+            "enum": [
+              "email",
+              "sms",
+              "push"
+            ],
+            "type": "string",
+            "description": "* `email` - Email\n* `sms` - SMS\n* `push` - Push"
+          }
+        },
+        "securitySchemes": {
+          "basicAuth": {
+            "type": "http",
+            "scheme": "basic"
+          },
+          "cookieAuth": {
+            "type": "apiKey",
+            "in": "cookie",
+            "name": "sessionid"
+          }
+        }
+      }
+    },
+    "n-collision": {
+      "openapi": "3.0.3",
+      "info": {
+        "title": "Enum Contract Orchestration (FB-20261205-WORK-57234)",
+        "version": "1.0.0"
+      },
+      "paths": {
+        "/orders/": {
+          "get": {
+            "operationId": "orders_retrieve",
+            "tags": [
+              "orders"
+            ],
+            "security": [
+              {
+                "cookieAuth": []
+              },
+              {
+                "basicAuth": []
+              },
+              {}
+            ],
+            "responses": {
+              "200": {
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Order"
+                    }
+                  }
+                },
+                "description": ""
+              }
+            }
+          }
+        },
+        "/legacy-orders/": {
+          "get": {
+            "operationId": "legacy_orders_retrieve",
+            "tags": [
+              "legacy-orders"
+            ],
+            "security": [
+              {
+                "cookieAuth": []
+              },
+              {
+                "basicAuth": []
+              },
+              {}
+            ],
+            "responses": {
+              "200": {
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/LegacyOrder"
+                    }
+                  }
+                },
+                "description": ""
+              }
+            }
+          }
+        },
+        "/notifications/": {
+          "get": {
+            "operationId": "notifications_retrieve",
+            "tags": [
+              "notifications"
+            ],
+            "security": [
+              {
+                "cookieAuth": []
+              },
+              {
+                "basicAuth": []
+              },
+              {}
+            ],
+            "responses": {
+              "200": {
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Notification"
+                    }
+                  }
+                },
+                "description": ""
+              }
+            }
+          }
+        },
+        "/customers/preferences/": {
+          "get": {
+            "operationId": "customers_preferences_retrieve",
+            "tags": [
+              "customers"
+            ],
+            "security": [
+              {
+                "cookieAuth": []
+              },
+              {
+                "basicAuth": []
+              },
+              {}
+            ],
+            "responses": {
+              "200": {
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Preference"
+                    }
+                  }
+                },
+                "description": ""
+              }
+            }
+          }
+        }
+      },
+      "components": {
+        "schemas": {
+          "DeliveryChannelEnum": {
+            "enum": [
+              "email",
+              "sms",
+              "push"
+            ],
+            "type": "string",
+            "description": "* `email` - Email\n* `sms` - SMS\n* `push` - Push"
+          },
+          "LegacyFulfillmentModeEnum": {
+            "enum": [
+              "standard",
+              "express",
+              "overnight"
+            ],
+            "type": "string",
+            "description": "* `standard` - Standard\n* `express` - Express\n* `overnight` - Overnight"
+          },
+          "LegacyOrder": {
+            "type": "object",
+            "properties": {
+              "legacy_id": {
+                "type": "integer"
+              },
+              "legacy_mode": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/LegacyFulfillmentModeEnum"
+                  }
+                ],
+                "description": "【已弃用】旧内部履约路由策略；与 FulfillmentModeEnum 仅共享显示值集合，字段语义与弃用策略完全不同。兼容范围：v1-v2 取值冻结、不再新增，计划 v3 移除；历史订单读取仍可能返回 standard/express/overnight。迁移目标：Order.mode / FulfillmentModeEnum。\n\n* `standard` - Standard\n* `express` - Express\n* `overnight` - Overnight",
+                "deprecated": true
+              }
+            },
+            "required": [
+              "legacy_id",
+              "legacy_mode"
+            ]
+          },
+          "Notification": {
+            "type": "object",
+            "properties": {
+              "note_id": {
+                "type": "integer"
+              },
+              "channel": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/DeliveryChannelEnum"
+                  }
+                ],
+                "description": "公开投递渠道，全平台同一含义；与 CustomerPreference.preferred_channel 复用同一个公开枚举 DeliveryChannelEnum。\n\n* `email` - Email\n* `sms` - SMS\n* `push` - Push"
+              }
+            },
+            "required": [
+              "channel",
+              "note_id"
+            ]
+          },
+          "Order": {
+            "type": "object",
+            "properties": {
+              "order_id": {
+                "type": "integer"
+              },
+              "mode": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/LegacyFulfillmentModeEnum"
+                  }
+                ],
+                "description": "当前对外履约方式（合作方公开契约）：订单实际采用的履约路由语义。取值集合随版本演进，新增枚举值会改变合作方生成客户端的枚举类型。\n\n* `standard` - Standard\n* `express` - Express\n* `overnight` - Overnight"
+              }
+            },
+            "required": [
+              "mode",
+              "order_id"
+            ]
+          },
+          "Preference": {
+            "type": "object",
+            "properties": {
+              "pref_id": {
+                "type": "integer"
+              },
+              "preferred_channel": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/DeliveryChannelEnum"
+                  }
+                ],
+                "description": "客户偏好投递渠道；语义与 Notification.channel 完全相同，复用公开枚举 DeliveryChannelEnum。\n\n* `email` - Email\n* `sms` - SMS\n* `push` - Push"
+              }
+            },
+            "required": [
+              "pref_id",
+              "preferred_channel"
+            ]
+          }
+        },
+        "securitySchemes": {
+          "basicAuth": {
+            "type": "http",
+            "scheme": "basic"
+          },
+          "cookieAuth": {
+            "type": "apiKey",
+            "in": "cookie",
+            "name": "sessionid"
+          }
+        }
+      }
+    }
+  }
+}

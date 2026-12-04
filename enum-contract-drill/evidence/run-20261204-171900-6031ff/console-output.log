@@ -1,0 +1,61 @@
+[run_drill] repo root : /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57234/workspace
+[run_drill] python    : /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57234/workspace/.venv/bin/python
+[generate] h-v1-a           components= 7 warnings=0 errors=0
+[generate] h-v1-b           components= 7 warnings=0 errors=0
+[generate] h-v2public-a     components= 7 warnings=0 errors=0
+[generate] h-v2public-b     components= 7 warnings=0 errors=0
+[generate] h-v2internal-a   components= 7 warnings=0 errors=0
+[generate] h-v2internal-b   components= 7 warnings=0 errors=0
+[generate] n-v1-a           components= 8 warnings=2 errors=0
+[generate] n-v1-b           components= 8 warnings=2 errors=0
+[generate] n-collision      components= 6 warnings=0 errors=1
+
+[PASS] h-v1-a-component-set                       硬化契约 v1 顺序A：真实组件数量=7 且名称集合精确
+[PASS] h-v1-b-component-set                       硬化契约 v1 顺序B：真实组件数量=7 且名称集合精确
+[PASS] order-swap-v1-deep-equal                   v1 交换端点注册顺序（A vs B，SORT_OPERATIONS=False）后 schema 完全一致
+[PASS] order-swap-v2public-deep-equal             v2-public 交换注册顺序后 schema 完全一致
+[PASS] order-swap-v2internal-deep-equal           v2-internal 交换注册顺序后 schema 完全一致
+[PASS] shared-public-enum-single-component        复用同一含义的公开枚举 DeliveryChannel 只生成一个组件
+[PASS] shared-public-enum-two-fields-same-ref     Notification.channel 与 Preference.preferred_channel 展开后指向同一组件且取值相同
+[PASS] shared-public-enum-values-labels           公开枚举组件承载完整取值与 value-label 说明
+[PASS] overlap-enums-remain-distinct              FulfillmentModeEnum 与 LegacyFulfillmentModeEnum 取值相同但作为两个语义组件并存
+[PASS] field-values-Order-mode                    字段 Order.mode 展开 $ref 后的取值集合正确
+[PASS] field-values-LegacyOrder-legacy_mode       字段 LegacyOrder.legacy_mode 展开 $ref 后的取值集合正确
+[PASS] field-values-Notification-channel          字段 Notification.channel 展开 $ref 后的取值集合正确
+[PASS] field-values-Preference-preferred_channel  字段 Preference.preferred_channel 展开 $ref 后的取值集合正确
+[PASS] legacy-field-deprecated-and-note           LegacyOrder.legacy_mode 字段级 deprecated=true 且说明含弃用策略与兼容范围
+[PASS] deprecation-not-on-enum-component          弃用标记不出现在被共享/复用的枚举组件上（弃用跟随实际引用）
+[PASS] active-field-not-deprecated-Order-mode     活跃字段 Order.mode 不带 deprecated
+[PASS] active-field-not-deprecated-Notification-channel 活跃字段 Notification.channel 不带 deprecated
+[PASS] active-field-not-deprecated-Preference-preferred_channel 活跃字段 Preference.preferred_channel 不带 deprecated
+[PASS] clean-generation-h-v1-a                    h-v1-a 真实生成过程无 drf-spectacular 警告/错误
+[PASS] clean-generation-h-v1-b                    h-v1-b 真实生成过程无 drf-spectacular 警告/错误
+[PASS] clean-generation-h-v2public-a              h-v2public-a 真实生成过程无 drf-spectacular 警告/错误
+[PASS] clean-generation-h-v2public-b              h-v2public-b 真实生成过程无 drf-spectacular 警告/错误
+[PASS] clean-generation-h-v2internal-a            h-v2internal-a 真实生成过程无 drf-spectacular 警告/错误
+[PASS] clean-generation-h-v2internal-b            h-v2internal-b 真实生成过程无 drf-spectacular 警告/错误
+[PASS] v2-public-new-value-added                  v2-public 的 FulfillmentModeEnum 新增 drone 且组件名保持不变
+[PASS] v2-public-only-target-changes              v2-public 中渠道/遗留枚举及其余序列化器组件与 v1 逐字节一致
+[PASS] diff-attribution-public                    v1→v2-public 差异归因：仅 FulfillmentModeEnum / Order.mode / GET /orders/ 改变
+[PASS] partner-surface-fingerprint-detects-public-change 合作方表面指纹能捕捉公开枚举演进（正向对照）
+[PASS] v2-internal-new-value-isolated             v2-internal 的 LegacyFulfillmentModeEnum 新增 warehouse，名称稳定
+[PASS] internal-mutation-partner-client-unchanged 内部枚举新增值后，合作方三端点投影（路径+可达组件）指纹与 v1 完全一致
+[PASS] internal-mutation-internal-surface-changes 内部端点表面指纹如期变化（变异确实落在内部契约）
+[PASS] diff-attribution-internal                  v1→v2-internal 差异归因：仅 LegacyFulfillmentModeEnum / LegacyOrder.legacy_mode / GET /legacy-orders/
+[PASS] contrast-native-duplicates                 对照（默认自动命名）：复用公开枚举被拆成 ChannelEnum+PreferredChannelEnum 两个组件
+[PASS] contrast-native-overlap-split-with-warning 对照：同值异义的两个枚举按字段名生成 ModeEnum/LegacyModeEnum 并发出多名称警告
+[PASS] contrast-native-order-stable-but-no-dedup  对照：stock 输出在交换顺序后也一致，但去重目标未达成（重复组件+警告）
+[PASS] contrast-override-hash-collision           对照：两个同值枚举写进 ENUM_NAME_OVERRIDES 触发 duplication 错误并被强合并为一个组件
+[PASS] oas-valid-h-v1-a                           h-v1-a 产出的 OpenAPI 文档通过官方 3.0 schema 校验
+[PASS] oas-valid-h-v1-b                           h-v1-b 产出的 OpenAPI 文档通过官方 3.0 schema 校验
+[PASS] oas-valid-h-v2public-a                     h-v2public-a 产出的 OpenAPI 文档通过官方 3.0 schema 校验
+[PASS] oas-valid-h-v2public-b                     h-v2public-b 产出的 OpenAPI 文档通过官方 3.0 schema 校验
+[PASS] oas-valid-h-v2internal-a                   h-v2internal-a 产出的 OpenAPI 文档通过官方 3.0 schema 校验
+[PASS] oas-valid-h-v2internal-b                   h-v2internal-b 产出的 OpenAPI 文档通过官方 3.0 schema 校验
+[PASS] client-preview-partner-stable-under-internal-change 模拟客户端生成：内部枚举变异后合作方枚举预览（TS）与 v1 逐字一致
+[PASS] client-preview-partner-sees-public-new-value 模拟客户端生成：v2-public 的合作方枚举预览包含 drone 且组件名稳定
+[PASS] client-preview-internal-surface-sees-warehouse 模拟客户端生成：内部表面预览包含 LegacyFulfillmentModeEnum 与 warehouse
+
+== 45/45 断言通过；overall_pass=True
+== 证据目录: /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57234/workspace/enum-contract-drill/evidence/run-20261204-171900-6031ff
+== 最新报告: /Users/apple/Documents/用户反馈项目/run-control/launch-20261205-0000/jobs/57234/workspace/enum-contract-drill/契约核验报告.md
