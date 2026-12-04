@@ -171,6 +171,47 @@ module YARD
         thread_local_store.save(merge, file)
       end
 
+      # Writes a restricted copy of the registry to +file+.
+      #
+      # The restricted database keeps approved objects reachable by path so
+      # that public API documentation can link to them, while redacting
+      # unapproved docstrings, macro bodies and source comments. The disclosure
+      # policy is stored in the database: reloading it restores the same policy,
+      # and later saves re-apply it, so merged definitions and cache restores
+      # cannot reintroduce internal notes.
+      #
+      # The in-memory registry (and any other database written from it) is not
+      # modified.
+      #
+      # @example
+      #   YARD.parse('lib/**/*.rb')
+      #   Registry.save(false, '.yardoc')
+      #   Registry.save_restricted('public.yardoc',
+      #     :deny_tags => [:internal], :visibility => :public)
+      #   Registry.load!('public.yardoc')
+      #   Registry.at('Api#login') # => #<yardoc method Api#login>
+      #
+      # @param [String] file the restricted database directory to write
+      # @param [RestrictedIndex::Policy, Hash] policy the disclosure policy
+      # @return [Boolean] whether the database was written
+      # @since 0.9.47
+      def save_restricted(file = yardoc_file, policy = RestrictedIndex::Policy.new)
+        thread_local_store.save_restricted(file, policy)
+      end
+
+      # @return [RestrictedIndex::Policy, nil] the policy of the currently
+      #   loaded database, or nil if it is a full (internal) database.
+      # @since 0.9.47
+      def restriction_policy
+        thread_local_store.restriction
+      end
+
+      # @return [Boolean] whether the currently loaded database is restricted
+      # @since 0.9.47
+      def restricted?
+        thread_local_store.restricted?
+      end
+
       # Deletes the yardoc file from disk
       # @return [void]
       def delete_from_disk

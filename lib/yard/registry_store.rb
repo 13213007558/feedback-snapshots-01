@@ -11,8 +11,14 @@ module YARD
     attr_reader :proxy_types
     attr_reader :file, :checksums
 
+    # @return [RestrictedIndex::Policy, nil] the disclosure policy captured in
+    #   a restricted database, or nil for a normal (internal) database.
+    # @see Registry.save_restricted
+    attr_reader :restriction
+
     def initialize
       @file = nil
+      @restriction = nil
       @checksums = {}
       @store = {}
       @proxy_types = {}
@@ -129,7 +135,9 @@ module YARD
       initialize
       @file = file
       @serializer = Serializers::YardocSerializer.new(@file)
-      load_yardoc
+      loaded = load_yardoc
+      @restriction = RestrictedIndex.read_policy(@file) if loaded
+      loaded
     end
 
     # Loads the .yardoc file and loads all cached objects into memory
@@ -146,6 +154,11 @@ module YARD
       else
         false
       end
+    end
+
+    # @return [Boolean] whether this store was loaded from a restricted index
+    def restricted?
+      !@restriction.nil?
     end
 
     # Loads all cached objects into memory
@@ -175,6 +188,10 @@ module YARD
     # @param [String, nil] file if supplied, the name of the file to save to
     # @return [Boolean] whether the database was saved
     def save(merge = true, file = nil)
+      if @restriction
+        @file = file if file
+        return save_restricted(@file, @restriction)
+      end
       if file && file != @file
         @file = file
         @serializer = Serializers::YardocSerializer.new(@file)
@@ -193,6 +210,45 @@ module YARD
       write_object_types
       write_checksums
       write_complete_lock
+      true
+    end
+
+    # Writes a restricted copy of this registry to +file+.
+    #
+    # The in-memory objects are left untouched: the database receives
+    # deep-copied objects with unapproved docstrings redacted. The policy used
+    # is persisted in the database so that reopening it and saving again keeps
+    # the same approved scope.
+    #
+    # @param [String] file the restricted database directory to write
+    # @param [RestrictedIndex::Policy, Hash] policy the disclosure policy
+    # @return [Boolean] true if the database was written
+    # @see Registry.save_restricted
+    def save_restricted(file, policy = RestrictedIndex::Policy.new)
+      policy = RestrictedIndex::Policy.new(policy) unless policy.is_a?(RestrictedIndex::Policy)
+      raise ArgumentError, "a database path is required" if file.nil? || file.to_s.empty?
+
+      load_all
+      objects = values(false)
+      serializer = Serializers::YardocSerializer.new(file)
+      copies = RestrictedIndex::Filter.new(policy, serializer).apply(objects)
+
+      FileUtils.rm_rf(file)
+      if Registry.single_object_db == false
+        copies.each_value {|object| serializer.serialize(object) }
+      else
+        database = {:root => copies.fetch('')}
+        copies.each do |path, object|
+          next if path.to_s.empty?
+          database[path.to_sym] = object
+        end
+        serializer.serialize(database)
+      end
+
+      RestrictedIndex.write_policy(file, policy)
+      write_restricted_object_types(file, copies.reject {|path, _| path == '' })
+      write_restricted_checksums(file, copies)
+      write_restricted_complete_lock(file)
       true
     end
 
@@ -337,6 +393,34 @@ module YARD
 
     def write_complete_lock
       File.open!(@serializer.complete_lock_path, 'w') {}
+    end
+
+    def write_restricted_object_types(file, copies)
+      types = {:root => [:root]}
+      copies.each_key do |path|
+        object = copies[path]
+        (types[object.type] ||= []) << path.to_s
+      end
+      File.open!(File.join(file, 'object_types'), 'wb') {|f| f.write(Marshal.dump(types)) }
+    end
+
+    # Only record checksums for files that define objects still in the
+    # restricted index. A file that solely defines internal objects must not
+    # appear in the third-party database just because it was parsed.
+    def write_restricted_checksums(file, copies)
+      visible_files = {}
+      copies.each_value do |object|
+        object.files.each {|source, _line| visible_files[File.expand_path(source)] = true }
+      end
+      File.open!(File.join(file, 'checksums'), 'w') do |f|
+        @checksums.each do |source, checksum|
+          f.puts("#{source} #{checksum}") if visible_files[File.expand_path(source)]
+        end
+      end
+    end
+
+    def write_restricted_complete_lock(file)
+      File.open!(File.join(file, 'complete'), 'w') {}
     end
   end
 end

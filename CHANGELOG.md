@@ -1,5 +1,12 @@
 # main
 
+- Add restricted (third-party) yardoc indexes via
+  `yardoc --restricted-index FILE` and `Registry.save_restricted`. Approved
+  objects remain resolvable by path while internal tags, macro bodies,
+  non-public objects and inline source comments are omitted from the written
+  database. The disclosure policy is persisted and re-applied when the
+  database is reopened or saved after merging/cache restores.
+
 # [0.9.46] - November 26th, 2026
 
 [0.9.46]: https://github.com/lsegal/yard/compare/v0.9.45...v0.9.46

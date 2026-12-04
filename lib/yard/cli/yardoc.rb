@@ -203,6 +203,16 @@ module YARD
       # @return [Boolean] whether yard exits with error status code if a warning occurs
       attr_accessor :fail_on_warning
 
+      # @return [String, nil] path of a restricted (third-party) database to
+      #   write alongside the normal database
+      # @since 0.9.47
+      attr_accessor :restricted_db
+
+      # @return [RestrictedIndex::Policy, nil] disclosure policy for the
+      #   restricted database
+      # @since 0.9.47
+      attr_accessor :restricted_policy
+
       # Creates a new instance of the commandline utility
       def initialize
         super
@@ -222,6 +232,8 @@ module YARD
         @save_yardoc = true
         @has_markup = false
         @fail_on_warning = false
+        @restricted_db = nil
+        @restricted_policy = RestrictedIndex::Policy.new
 
         if defined?(::Encoding) && ::Encoding.respond_to?(:default_external=)
           utf8 = ::Encoding.find('utf-8')
@@ -258,9 +270,15 @@ module YARD
           Registry.lock_for_writing do
             YARD.parse(files, excluded)
             Registry.save(use_cache)
+            if restricted_db
+              Registry.save_restricted(restricted_db, restricted_policy)
+            end
           end
         else
           YARD.parse(files, excluded)
+          if restricted_db
+            Registry.save_restricted(restricted_db, restricted_policy)
+          end
         end
 
         if generate
@@ -561,6 +579,27 @@ module YARD
                 "  (defaults to no cache)") do |file|
           YARD::Registry.yardoc_file = file if file
           self.use_cache = true
+        end
+
+        opts.on('--restricted-index FILE', 'Write a restricted yardoc index for',
+                                            '  third parties, omitting internal docs.',
+                                            '  The normal index is still written.') do |file|
+          self.restricted_db = file
+          self.save_yardoc = true
+        end
+
+        opts.on('--restricted-tag TAG', 'Tag whose block is internal (repeatable)') do |tag|
+          restricted_policy.deny_tags |= [tag.to_sym]
+        end
+
+        opts.on('--restricted-visibility VIS', 'Additional visibility approved for',
+                                               '  the restricted index (public|protected)') do |vis|
+          restricted_policy.approved_visibility |= [vis.to_sym]
+        end
+
+        opts.on('--no-strip-source-comments', 'Keep inline source comments in the',
+                                              '  restricted index') do
+          restricted_policy.strip_source_comments = false
         end
 
         opts.on('--no-cache', "Clear .yardoc db before parsing source.") do

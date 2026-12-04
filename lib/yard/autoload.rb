@@ -323,6 +323,7 @@ module YARD
   autoload :OpenStruct,       __p('open_struct')
   autoload :Options,          __p('options')
   autoload :Registry,         __p('registry')
+  autoload :RestrictedIndex,  __p('restricted_index')
   autoload :RegistryResolver, __p('registry_resolver')
   autoload :RegistryStore,    __p('registry_store')
   autoload :StubProxy,        __p('serializers/yardoc_serializer')

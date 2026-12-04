@@ -542,6 +542,45 @@ Any extra switches passed to the command-line now will be appended to your
 Note that options for `yardoc` are discussed in the {file:README.md README},
 and a full overview of the `.yardopts` file can be found in {YARD::CLI::Yardoc}.
 
+### Restricted Indexes for Third Parties
+
+A `.yardoc` database normally keeps everything YARD knows about your source,
+including notes you only wrote for the team. When publishing API docs to a
+third party, you can write a second, restricted database:
+
+    yardoc --restricted-index public.yardoc
+
+The normal database (`.yardoc`) is written unchanged, and `public.yardoc`
+keeps approved objects reachable by path so that links still resolve, while
+removing:
+
+* private and protected objects (only `public` visibility is approved by
+  default; change it with `--restricted-visibility protected`)
+* objects with `@private` or `@api private`/`@api internal`
+* blocks for internal tags, by default `@internal` and `@private`
+  (add more with `--restricted-tag`)
+* `@macro`/`@!macro` bodies, including macro data such as an attached macro
+* inline comments in stored source (disable with `--no-strip-source-comments`)
+
+The policy used for a restricted database is stored inside it. Reopening
+`public.yardoc` restores that policy, and saving into it again (for example
+after `--use-cache` or after additional definitions were merged) re-applies
+the same approved scope. Internal notes are never reintroduced by a cache hit
+or a later save.
+
+The same operation is available from Ruby:
+
+    policy = YARD::RestrictedIndex::Policy.new(:deny_tags => [:internal])
+    YARD::Registry.save_restricted('public.yardoc', policy)
+
+    YARD::Registry.load!('public.yardoc')
+    YARD::Registry.at('Api#login')   # => a real object
+    YARD::Registry.at('Api#audit')   # => nil: not in the public scope
+
+The in-memory registry is not modified, so the internal database keeps its
+full text. See {YARD::RestrictedIndex::Policy} and
+{YARD::Registry.save_restricted}.
+
 ### Documenting Extra Files
 
 "Extra files" are extra guide style documents that help to give a brief overview
