@@ -1,0 +1,118 @@
+{
+  "environment": "/Users/apple/Documents/\u7528\u6237\u53cd\u9988\u9879\u76ee/run-control/launch-20261205-0000/jobs/57242/workspace-002/attribution-forensics/env",
+  "library": "/Users/apple/Documents/\u7528\u6237\u53cd\u9988\u9879\u76ee/run-control/launch-20261205-0000/jobs/57242/workspace-002/importlib_metadata/__init__.py",
+  "entries": [
+    {
+      "distribution": "wheelpkg 1.2.0",
+      "era": "dist-info",
+      "declared_path": "wheelpkg/__init__.py",
+      "located_path": "/Users/apple/Documents/\u7528\u6237\u53cd\u9988\u9879\u76ee/run-control/launch-20261205-0000/jobs/57242/workspace-002/attribution-forensics/env/wheelpkg/__init__.py",
+      "evidence": "metadata + real file",
+      "declared_sha256_b64": "sha256=NXOPpoxWazDthKvDv6WWd3mvSm1lFg7MjPI_efLFBcI",
+      "declared_sha256_hex": "35738fa68c566b30ed84abc3bfa5967779af4a6d65160ecc8cf23f79f2c505c2",
+      "actual_sha256_b64": "sha256=NXOPpoxWazDthKvDv6WWd3mvSm1lFg7MjPI_efLFBcI",
+      "actual_sha256_hex": "35738fa68c566b30ed84abc3bfa5967779af4a6d65160ecc8cf23f79f2c505c2",
+      "declared_size": 32,
+      "actual_size": 32,
+      "verdict": "hash-verified"
+    },
+    {
+      "distribution": "wheelpkg 1.2.0",
+      "era": "dist-info",
+      "declared_path": "wheelpkg/core.py",
+      "located_path": "/Users/apple/Documents/\u7528\u6237\u53cd\u9988\u9879\u76ee/run-control/launch-20261205-0000/jobs/57242/workspace-002/attribution-forensics/env/wheelpkg/core.py",
+      "evidence": "metadata + real file",
+      "declared_sha256_b64": "sha256=pujngSSaJ6YzHOdpf8aVdbhKo4-lag1WU3hnj8gKS_U",
+      "declared_sha256_hex": "a6e8e781249a27a6331ce7697fc69575b84aa38fa56a0d565378678fc80a4bf5",
+      "actual_sha256_b64": "sha256=zjWP0SvimPsTQ128XcZD1mRxyfSWvyG0fg45fuiQ7TM",
+      "actual_sha256_hex": "ce358fd12be298fb13435dbc5dc643d66471c9f496bf21b47e0e397ee890ed33",
+      "declared_size": 61,
+      "actual_size": 88,
+      "verdict": "hash-mismatch"
+    },
+    {
+      "distribution": "wheelpkg 1.2.0",
+      "era": "dist-info",
+      "declared_path": "wheelpkg/shared.py",
+      "located_path": "/Users/apple/Documents/\u7528\u6237\u53cd\u9988\u9879\u76ee/run-control/launch-20261205-0000/jobs/57242/workspace-002/attribution-forensics/env/wheelpkg/shared.py",
+      "evidence": "metadata + real file",
+      "declared_sha256_b64": "sha256=SGm2m2um-_lLzR68XNIQFVbkrmkx_FQ93wKLgKAzFBk",
+      "declared_sha256_hex": "4869b69b6ba6fbf94bcd1ebc5cd2101556e4ae6931fc543ddf028b80a0331419",
+      "actual_sha256_b64": "sha256=SGm2m2um-_lLzR68XNIQFVbkrmkx_FQ93wKLgKAzFBk",
+      "actual_sha256_hex": "4869b69b6ba6fbf94bcd1ebc5cd2101556e4ae6931fc543ddf028b80a0331419",
+      "declared_size": 75,
+      "actual_size": 75,
+      "verdict": "hash-verified"
+    },
+    {
+      "distribution": "wheelpkg 1.2.0",
+      "era": "dist-info",
+      "declared_path": "wheelpkg-1.2.0.dist-info/METADATA",
+      "located_path": "/Users/apple/Documents/\u7528\u6237\u53cd\u9988\u9879\u76ee/run-control/launch-20261205-0000/jobs/57242/workspace-002/attribution-forensics/env/wheelpkg-1.2.0.dist-info/METADATA",
+      "evidence": "metadata + real file",
+      "declared_sha256_b64": "sha256=N1Staaf41e1hi3dDvlrpCnINDlyN5ccvBXES6qZYvBk",
+      "declared_sha256_hex": "3754ad69a7f8d5ed618b7743be5ae90a720d0e5c8de5c72f057112eaa658bc19",
+      "actual_sha256_b64": "sha256=N1Staaf41e1hi3dDvlrpCnINDlyN5ccvBXES6qZYvBk",
+      "actual_sha256_hex": "3754ad69a7f8d5ed618b7743be5ae90a720d0e5c8de5c72f057112eaa658bc19",
+      "declared_size": 92,
+      "actual_size": 92,
+      "verdict": "hash-verified"
+    },
+    {
+      "distribution": "wheelpkg 1.2.0",
+      "era": "dist-info",
+      "declared_path": "wheelpkg-1.2.0.dist-info/RECORD",
+      "located_path": "/Users/apple/Documents/\u7528\u6237\u53cd\u9988\u9879\u76ee/run-control/launch-20261205-0000/jobs/57242/workspace-002/attribution-forensics/env/wheelpkg-1.2.0.dist-info/RECORD",
+      "evidence": "metadata declaration only",
+      "verdict": "declared-only"
+    },
+    {
+      "distribution": "legacypkg 2.0",
+      "era": "egg-info",
+      "declared_path": "legacypkg/__init__.py",
+      "located_path": "/Users/apple/Documents/\u7528\u6237\u53cd\u9988\u9879\u76ee/run-control/launch-20261205-0000/jobs/57242/workspace-002/attribution-forensics/env/legacypkg/__init__.py",
+      "evidence": "metadata declaration only",
+      "verdict": "declared-only"
+    },
+    {
+      "distribution": "legacypkg 2.0",
+      "era": "egg-info",
+      "declared_path": "legacypkg/core.py",
+      "located_path": "/Users/apple/Documents/\u7528\u6237\u53cd\u9988\u9879\u76ee/run-control/launch-20261205-0000/jobs/57242/workspace-002/attribution-forensics/env/legacypkg/core.py",
+      "evidence": "metadata declaration only",
+      "verdict": "declared-only"
+    },
+    {
+      "distribution": "legacypkg 2.0",
+      "era": "egg-info",
+      "declared_path": "legacypkg/shared.py",
+      "located_path": "/Users/apple/Documents/\u7528\u6237\u53cd\u9988\u9879\u76ee/run-control/launch-20261205-0000/jobs/57242/workspace-002/attribution-forensics/env/legacypkg/shared.py",
+      "evidence": "metadata declaration only",
+      "verdict": "declared-only"
+    },
+    {
+      "distribution": "legacypkg 2.0",
+      "era": "egg-info",
+      "declared_path": "legacypkg-2.0.egg-info/PKG-INFO",
+      "located_path": "/Users/apple/Documents/\u7528\u6237\u53cd\u9988\u9879\u76ee/run-control/launch-20261205-0000/jobs/57242/workspace-002/attribution-forensics/env/legacypkg-2.0.egg-info/PKG-INFO",
+      "evidence": "metadata declaration only",
+      "verdict": "declared-only"
+    },
+    {
+      "distribution": "legacypkg 2.0",
+      "era": "egg-info",
+      "declared_path": "legacypkg-2.0.egg-info/SOURCES.txt",
+      "located_path": "/Users/apple/Documents/\u7528\u6237\u53cd\u9988\u9879\u76ee/run-control/launch-20261205-0000/jobs/57242/workspace-002/attribution-forensics/env/legacypkg-2.0.egg-info/SOURCES.txt",
+      "evidence": "metadata declaration only",
+      "verdict": "declared-only"
+    },
+    {
+      "distribution": null,
+      "era": null,
+      "declared_path": null,
+      "located_path": "/Users/apple/Documents/\u7528\u6237\u53cd\u9988\u9879\u76ee/run-control/launch-20261205-0000/jobs/57242/workspace-002/attribution-forensics/env/mystery.py",
+      "verdict": "unattributed",
+      "evidence": "no packaging record claims this file"
+    }
+  ]
+}

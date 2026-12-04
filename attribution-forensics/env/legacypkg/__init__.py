@@ -1,0 +1,1 @@
+"""legacypkg fixture package."""

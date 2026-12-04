@@ -1,0 +1,5 @@
+wheelpkg/__init__.py,sha256=NXOPpoxWazDthKvDv6WWd3mvSm1lFg7MjPI_efLFBcI,32
+wheelpkg/core.py,sha256=pujngSSaJ6YzHOdpf8aVdbhKo4-lag1WU3hnj8gKS_U,61
+wheelpkg/shared.py,sha256=SGm2m2um-_lLzR68XNIQFVbkrmkx_FQ93wKLgKAzFBk,75
+wheelpkg-1.2.0.dist-info/METADATA,sha256=N1Staaf41e1hi3dDvlrpCnINDlyN5ccvBXES6qZYvBk,92
+wheelpkg-1.2.0.dist-info/RECORD,,
