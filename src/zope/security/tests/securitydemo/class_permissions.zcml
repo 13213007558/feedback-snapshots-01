@@ -1,0 +1,45 @@
+<configure
+    xmlns="http://namespaces.zope.org/zope"
+    i18n_domain="zope">
+
+  <permission id="securitydemo.Read" title="Demo read permission" />
+  <permission id="securitydemo.Write" title="Demo write permission" />
+  <permission id="securitydemo.Denied" title="Demo denied permission" />
+
+  <!-- Parent: method and traversal are readable; the attribute is
+       read-protected here but writable under the write permission. -->
+  <class class="zope.security.tests.securitydemo.ProtectedBase">
+    <require
+        permission="securitydemo.Read"
+        attributes="title child ping"
+        />
+    <require
+        permission="securitydemo.Write"
+        set_attributes="title"
+        />
+  </class>
+
+  <!-- Child: local declarations. Reading the inherited attribute uses
+       the read permission again, while writing it needs a *different*
+       permission than on the parent. ``local`` is public. -->
+  <class class="zope.security.tests.securitydemo.ProtectedChild">
+    <require
+        permission="securitydemo.Read"
+        attributes="title child"
+        />
+    <allow attributes="local" />
+    <require
+        permission="securitydemo.Denied"
+        set_attributes="title"
+        />
+  </class>
+
+  <!-- Checker attached to objects reached indirectly. -->
+  <class class="zope.security.tests.securitydemo.SubObject">
+    <require
+        permission="securitydemo.Read"
+        attributes="who"
+        />
+  </class>
+
+</configure>

@@ -4,7 +4,10 @@ Change log
 8.6 (unreleased)
 ----------------
 
-- Nothing changed yet.
+- Add an end-to-end regression test that drives class-level read and write
+  declarations (loaded both via ZCML and via ``protectName`` /
+  ``protectSetAttribute``) through real security-proxy calls, including
+  indirect access to a proxied child object.
 
 
 8.5 (2026-10-27)
