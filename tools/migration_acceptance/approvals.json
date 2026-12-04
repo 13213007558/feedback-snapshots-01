@@ -1,0 +1,71 @@
+{
+  "schema_version": 1,
+  "note": "Prior release approvals granted before the tool upgrade. A pass record may only be carried over when the same constraint is verified again at the same entry and the adopted validation semantics are unchanged.",
+  "approvals": [
+    {
+      "id": "AP-001",
+      "fixture": "nullable_legacy_3_0",
+      "entry": "detect",
+      "constraint": "null-accepted",
+      "input_version": "3.0.3",
+      "semantics": "OpenAPIV3.0|OAS30",
+      "decision": "PASS",
+      "basis": "document-verdict",
+      "tool_version": "0.8.1",
+      "approved_on": "2026-05-19",
+      "expected_status": "REVERIFIED-CARRIED"
+    },
+    {
+      "id": "AP-002",
+      "fixture": "nullable_modern_3_1",
+      "entry": "3.1",
+      "constraint": "null-accepted",
+      "input_version": "3.1.0",
+      "semantics": "OpenAPIV3.1|OAS31",
+      "decision": "PASS",
+      "basis": "constraint-probe",
+      "tool_version": "0.8.1",
+      "approved_on": "2026-05-19",
+      "expected_status": "CARRIED"
+    },
+    {
+      "id": "AP-003",
+      "fixture": "query_operation_3_2",
+      "entry": "3.2",
+      "constraint": "query-operation-supported",
+      "input_version": "3.2.0",
+      "semantics": "OpenAPIV3.2|OAS32",
+      "decision": "PASS",
+      "basis": "constraint-probe",
+      "tool_version": "0.9.0",
+      "approved_on": "2026-11-30",
+      "expected_status": "CARRIED"
+    },
+    {
+      "id": "AP-004",
+      "fixture": "nullable_legacy_3_1_header_only",
+      "entry": "detect",
+      "constraint": "null-accepted",
+      "input_version": "3.1.0",
+      "semantics": "OpenAPIV3.1|OAS31",
+      "decision": "PASS",
+      "basis": "document-verdict",
+      "tool_version": "0.8.1",
+      "approved_on": "2026-05-19",
+      "expected_status": "LAPSED-CONSTRAINT"
+    },
+    {
+      "id": "AP-005",
+      "fixture": "nullable_modern_3_1",
+      "entry": "alias",
+      "constraint": "null-accepted",
+      "input_version": "3.1.0",
+      "semantics": "OpenAPIV3.1|OAS31",
+      "decision": "PASS",
+      "basis": "constraint-probe",
+      "tool_version": "0.8.1",
+      "approved_on": "2026-05-19",
+      "expected_status": "LAPSED-ENTRY"
+    }
+  ]
+}

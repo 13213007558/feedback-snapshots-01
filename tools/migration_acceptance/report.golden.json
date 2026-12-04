@@ -1,0 +1,835 @@
+{
+  "fixtures": [
+    {
+      "key": "nullable_legacy_3_0",
+      "intent": "nullable field accepts null",
+      "constraint": "null-accepted"
+    },
+    {
+      "key": "nullable_modern_3_1",
+      "intent": "nullable field accepts null",
+      "constraint": "null-accepted"
+    },
+    {
+      "key": "nullable_legacy_3_1_header_only",
+      "intent": "nullable field accepts null",
+      "constraint": "null-accepted"
+    },
+    {
+      "key": "query_operation_3_2",
+      "intent": "query operation is a first-class operation",
+      "constraint": "query-operation-supported"
+    },
+    {
+      "key": "legacy_swagger_2_0",
+      "intent": "legacy Swagger 2.0 document stays valid",
+      "constraint": "document-valid"
+    }
+  ],
+  "matrix": [
+    {
+      "fixture": "nullable_legacy_3_0",
+      "constraint": "null-accepted",
+      "entry": "detect",
+      "entry_mode": "auto-detect",
+      "input_version": "3.0.3",
+      "discovered_version": "OpenAPIV3.0",
+      "legacy_proxy_target": "OpenAPIV3.0",
+      "adopted_validator": "OpenAPIV30SpecValidator",
+      "adopted_version": "OpenAPIV3.0",
+      "value_semantics": "OAS30",
+      "semantics_fingerprint": "OpenAPIV3.0|OAS30",
+      "meta_schema": "draft:http://json-schema.org/draft-04/schema#",
+      "discovery_override": false,
+      "decision": "PASS",
+      "error": null,
+      "constraint_probe": {
+        "verified": true,
+        "evidence": "null instance accepted"
+      }
+    },
+    {
+      "fixture": "nullable_legacy_3_0",
+      "constraint": "null-accepted",
+      "entry": "2.0",
+      "entry_mode": "explicit",
+      "input_version": "3.0.3",
+      "discovered_version": "OpenAPIV3.0",
+      "legacy_proxy_target": "OpenAPIV3.0",
+      "adopted_validator": "OpenAPIV2SpecValidator",
+      "adopted_version": "OpenAPIV2.0",
+      "value_semantics": "OAS30",
+      "semantics_fingerprint": "OpenAPIV2.0|OAS30",
+      "meta_schema": "draft:http://json-schema.org/draft-04/schema#",
+      "discovery_override": true,
+      "decision": "FAIL",
+      "error": "OpenAPIValidationError: 'swagger' is a required property",
+      "constraint_probe": {
+        "verified": true,
+        "evidence": "null instance accepted"
+      }
+    },
+    {
+      "fixture": "nullable_legacy_3_0",
+      "constraint": "null-accepted",
+      "entry": "3.0",
+      "entry_mode": "explicit",
+      "input_version": "3.0.3",
+      "discovered_version": "OpenAPIV3.0",
+      "legacy_proxy_target": "OpenAPIV3.0",
+      "adopted_validator": "OpenAPIV30SpecValidator",
+      "adopted_version": "OpenAPIV3.0",
+      "value_semantics": "OAS30",
+      "semantics_fingerprint": "OpenAPIV3.0|OAS30",
+      "meta_schema": "draft:http://json-schema.org/draft-04/schema#",
+      "discovery_override": false,
+      "decision": "PASS",
+      "error": null,
+      "constraint_probe": {
+        "verified": true,
+        "evidence": "null instance accepted"
+      }
+    },
+    {
+      "fixture": "nullable_legacy_3_0",
+      "constraint": "null-accepted",
+      "entry": "3.1",
+      "entry_mode": "explicit",
+      "input_version": "3.0.3",
+      "discovered_version": "OpenAPIV3.0",
+      "legacy_proxy_target": "OpenAPIV3.0",
+      "adopted_validator": "OpenAPIV31SpecValidator",
+      "adopted_version": "OpenAPIV3.1",
+      "value_semantics": "OAS31",
+      "semantics_fingerprint": "OpenAPIV3.1|OAS31",
+      "meta_schema": "https://spec.openapis.org/oas/3.1/schema/2022-10-07",
+      "discovery_override": true,
+      "decision": "FAIL",
+      "error": "OpenAPIValidationError: '3.0.3' does not match '^3\\\\.1\\\\.\\\\d+(-.+)?$'",
+      "constraint_probe": {
+        "verified": false,
+        "evidence": "None is not of type 'string'"
+      }
+    },
+    {
+      "fixture": "nullable_legacy_3_0",
+      "constraint": "null-accepted",
+      "entry": "3.2",
+      "entry_mode": "explicit",
+      "input_version": "3.0.3",
+      "discovered_version": "OpenAPIV3.0",
+      "legacy_proxy_target": "OpenAPIV3.0",
+      "adopted_validator": "OpenAPIV32SpecValidator",
+      "adopted_version": "OpenAPIV3.2",
+      "value_semantics": "OAS32",
+      "semantics_fingerprint": "OpenAPIV3.2|OAS32",
+      "meta_schema": "https://spec.openapis.org/oas/3.2/schema/2025-11-23",
+      "discovery_override": true,
+      "decision": "FAIL",
+      "error": "OpenAPIValidationError: '3.0.3' does not match '^3\\\\.2\\\\.\\\\d+(-.+)?$'",
+      "constraint_probe": {
+        "verified": false,
+        "evidence": "None is not of type 'string'"
+      }
+    },
+    {
+      "fixture": "nullable_legacy_3_0",
+      "constraint": "null-accepted",
+      "entry": "alias",
+      "entry_mode": "explicit-alias",
+      "input_version": "3.0.3",
+      "discovered_version": "OpenAPIV3.0",
+      "legacy_proxy_target": "OpenAPIV3.0",
+      "adopted_validator": "OpenAPIV32SpecValidator",
+      "adopted_version": "OpenAPIV3.2",
+      "value_semantics": "OAS32",
+      "semantics_fingerprint": "OpenAPIV3.2|OAS32",
+      "meta_schema": "https://spec.openapis.org/oas/3.2/schema/2025-11-23",
+      "discovery_override": true,
+      "decision": "FAIL",
+      "error": "OpenAPIValidationError: '3.0.3' does not match '^3\\\\.2\\\\.\\\\d+(-.+)?$'",
+      "constraint_probe": {
+        "verified": false,
+        "evidence": "None is not of type 'string'"
+      }
+    },
+    {
+      "fixture": "nullable_modern_3_1",
+      "constraint": "null-accepted",
+      "entry": "detect",
+      "entry_mode": "auto-detect",
+      "input_version": "3.1.0",
+      "discovered_version": "OpenAPIV3.1",
+      "legacy_proxy_target": "OpenAPIV3.1",
+      "adopted_validator": "OpenAPIV31SpecValidator",
+      "adopted_version": "OpenAPIV3.1",
+      "value_semantics": "OAS31",
+      "semantics_fingerprint": "OpenAPIV3.1|OAS31",
+      "meta_schema": "https://spec.openapis.org/oas/3.1/schema/2022-10-07",
+      "discovery_override": false,
+      "decision": "PASS",
+      "error": null,
+      "constraint_probe": {
+        "verified": true,
+        "evidence": "null instance accepted"
+      }
+    },
+    {
+      "fixture": "nullable_modern_3_1",
+      "constraint": "null-accepted",
+      "entry": "2.0",
+      "entry_mode": "explicit",
+      "input_version": "3.1.0",
+      "discovered_version": "OpenAPIV3.1",
+      "legacy_proxy_target": "OpenAPIV3.1",
+      "adopted_validator": "OpenAPIV2SpecValidator",
+      "adopted_version": "OpenAPIV2.0",
+      "value_semantics": "OAS30",
+      "semantics_fingerprint": "OpenAPIV2.0|OAS30",
+      "meta_schema": "draft:http://json-schema.org/draft-04/schema#",
+      "discovery_override": true,
+      "decision": "FAIL",
+      "error": "OpenAPIValidationError: 'swagger' is a required property",
+      "constraint_probe": {
+        "verified": "incompatible",
+        "evidence": "adopted Validator cannot evaluate this schema: unhashable type: 'list'"
+      }
+    },
+    {
+      "fixture": "nullable_modern_3_1",
+      "constraint": "null-accepted",
+      "entry": "3.0",
+      "entry_mode": "explicit",
+      "input_version": "3.1.0",
+      "discovered_version": "OpenAPIV3.1",
+      "legacy_proxy_target": "OpenAPIV3.1",
+      "adopted_validator": "OpenAPIV30SpecValidator",
+      "adopted_version": "OpenAPIV3.0",
+      "value_semantics": "OAS30",
+      "semantics_fingerprint": "OpenAPIV3.0|OAS30",
+      "meta_schema": "draft:http://json-schema.org/draft-04/schema#",
+      "discovery_override": true,
+      "decision": "FAIL",
+      "error": "OpenAPIValidationError: '3.1.0' does not match '^3\\\\.0\\\\.\\\\d(-.+)?$'",
+      "constraint_probe": {
+        "verified": "incompatible",
+        "evidence": "adopted Validator cannot evaluate this schema: unhashable type: 'list'"
+      }
+    },
+    {
+      "fixture": "nullable_modern_3_1",
+      "constraint": "null-accepted",
+      "entry": "3.1",
+      "entry_mode": "explicit",
+      "input_version": "3.1.0",
+      "discovered_version": "OpenAPIV3.1",
+      "legacy_proxy_target": "OpenAPIV3.1",
+      "adopted_validator": "OpenAPIV31SpecValidator",
+      "adopted_version": "OpenAPIV3.1",
+      "value_semantics": "OAS31",
+      "semantics_fingerprint": "OpenAPIV3.1|OAS31",
+      "meta_schema": "https://spec.openapis.org/oas/3.1/schema/2022-10-07",
+      "discovery_override": false,
+      "decision": "PASS",
+      "error": null,
+      "constraint_probe": {
+        "verified": true,
+        "evidence": "null instance accepted"
+      }
+    },
+    {
+      "fixture": "nullable_modern_3_1",
+      "constraint": "null-accepted",
+      "entry": "3.2",
+      "entry_mode": "explicit",
+      "input_version": "3.1.0",
+      "discovered_version": "OpenAPIV3.1",
+      "legacy_proxy_target": "OpenAPIV3.1",
+      "adopted_validator": "OpenAPIV32SpecValidator",
+      "adopted_version": "OpenAPIV3.2",
+      "value_semantics": "OAS32",
+      "semantics_fingerprint": "OpenAPIV3.2|OAS32",
+      "meta_schema": "https://spec.openapis.org/oas/3.2/schema/2025-11-23",
+      "discovery_override": true,
+      "decision": "FAIL",
+      "error": "OpenAPIValidationError: '3.1.0' does not match '^3\\\\.2\\\\.\\\\d+(-.+)?$'",
+      "constraint_probe": {
+        "verified": true,
+        "evidence": "null instance accepted"
+      }
+    },
+    {
+      "fixture": "nullable_modern_3_1",
+      "constraint": "null-accepted",
+      "entry": "alias",
+      "entry_mode": "explicit-alias",
+      "input_version": "3.1.0",
+      "discovered_version": "OpenAPIV3.1",
+      "legacy_proxy_target": "OpenAPIV3.1",
+      "adopted_validator": "OpenAPIV32SpecValidator",
+      "adopted_version": "OpenAPIV3.2",
+      "value_semantics": "OAS32",
+      "semantics_fingerprint": "OpenAPIV3.2|OAS32",
+      "meta_schema": "https://spec.openapis.org/oas/3.2/schema/2025-11-23",
+      "discovery_override": true,
+      "decision": "FAIL",
+      "error": "OpenAPIValidationError: '3.1.0' does not match '^3\\\\.2\\\\.\\\\d+(-.+)?$'",
+      "constraint_probe": {
+        "verified": true,
+        "evidence": "null instance accepted"
+      }
+    },
+    {
+      "fixture": "nullable_legacy_3_1_header_only",
+      "constraint": "null-accepted",
+      "entry": "detect",
+      "entry_mode": "auto-detect",
+      "input_version": "3.1.0",
+      "discovered_version": "OpenAPIV3.1",
+      "legacy_proxy_target": "OpenAPIV3.1",
+      "adopted_validator": "OpenAPIV31SpecValidator",
+      "adopted_version": "OpenAPIV3.1",
+      "value_semantics": "OAS31",
+      "semantics_fingerprint": "OpenAPIV3.1|OAS31",
+      "meta_schema": "https://spec.openapis.org/oas/3.1/schema/2022-10-07",
+      "discovery_override": false,
+      "decision": "PASS",
+      "error": null,
+      "constraint_probe": {
+        "verified": false,
+        "evidence": "None is not of type 'string'"
+      }
+    },
+    {
+      "fixture": "nullable_legacy_3_1_header_only",
+      "constraint": "null-accepted",
+      "entry": "2.0",
+      "entry_mode": "explicit",
+      "input_version": "3.1.0",
+      "discovered_version": "OpenAPIV3.1",
+      "legacy_proxy_target": "OpenAPIV3.1",
+      "adopted_validator": "OpenAPIV2SpecValidator",
+      "adopted_version": "OpenAPIV2.0",
+      "value_semantics": "OAS30",
+      "semantics_fingerprint": "OpenAPIV2.0|OAS30",
+      "meta_schema": "draft:http://json-schema.org/draft-04/schema#",
+      "discovery_override": true,
+      "decision": "FAIL",
+      "error": "OpenAPIValidationError: 'swagger' is a required property",
+      "constraint_probe": {
+        "verified": true,
+        "evidence": "null instance accepted"
+      }
+    },
+    {
+      "fixture": "nullable_legacy_3_1_header_only",
+      "constraint": "null-accepted",
+      "entry": "3.0",
+      "entry_mode": "explicit",
+      "input_version": "3.1.0",
+      "discovered_version": "OpenAPIV3.1",
+      "legacy_proxy_target": "OpenAPIV3.1",
+      "adopted_validator": "OpenAPIV30SpecValidator",
+      "adopted_version": "OpenAPIV3.0",
+      "value_semantics": "OAS30",
+      "semantics_fingerprint": "OpenAPIV3.0|OAS30",
+      "meta_schema": "draft:http://json-schema.org/draft-04/schema#",
+      "discovery_override": true,
+      "decision": "FAIL",
+      "error": "OpenAPIValidationError: '3.1.0' does not match '^3\\\\.0\\\\.\\\\d(-.+)?$'",
+      "constraint_probe": {
+        "verified": true,
+        "evidence": "null instance accepted"
+      }
+    },
+    {
+      "fixture": "nullable_legacy_3_1_header_only",
+      "constraint": "null-accepted",
+      "entry": "3.1",
+      "entry_mode": "explicit",
+      "input_version": "3.1.0",
+      "discovered_version": "OpenAPIV3.1",
+      "legacy_proxy_target": "OpenAPIV3.1",
+      "adopted_validator": "OpenAPIV31SpecValidator",
+      "adopted_version": "OpenAPIV3.1",
+      "value_semantics": "OAS31",
+      "semantics_fingerprint": "OpenAPIV3.1|OAS31",
+      "meta_schema": "https://spec.openapis.org/oas/3.1/schema/2022-10-07",
+      "discovery_override": false,
+      "decision": "PASS",
+      "error": null,
+      "constraint_probe": {
+        "verified": false,
+        "evidence": "None is not of type 'string'"
+      }
+    },
+    {
+      "fixture": "nullable_legacy_3_1_header_only",
+      "constraint": "null-accepted",
+      "entry": "3.2",
+      "entry_mode": "explicit",
+      "input_version": "3.1.0",
+      "discovered_version": "OpenAPIV3.1",
+      "legacy_proxy_target": "OpenAPIV3.1",
+      "adopted_validator": "OpenAPIV32SpecValidator",
+      "adopted_version": "OpenAPIV3.2",
+      "value_semantics": "OAS32",
+      "semantics_fingerprint": "OpenAPIV3.2|OAS32",
+      "meta_schema": "https://spec.openapis.org/oas/3.2/schema/2025-11-23",
+      "discovery_override": true,
+      "decision": "FAIL",
+      "error": "OpenAPIValidationError: '3.1.0' does not match '^3\\\\.2\\\\.\\\\d+(-.+)?$'",
+      "constraint_probe": {
+        "verified": false,
+        "evidence": "None is not of type 'string'"
+      }
+    },
+    {
+      "fixture": "nullable_legacy_3_1_header_only",
+      "constraint": "null-accepted",
+      "entry": "alias",
+      "entry_mode": "explicit-alias",
+      "input_version": "3.1.0",
+      "discovered_version": "OpenAPIV3.1",
+      "legacy_proxy_target": "OpenAPIV3.1",
+      "adopted_validator": "OpenAPIV32SpecValidator",
+      "adopted_version": "OpenAPIV3.2",
+      "value_semantics": "OAS32",
+      "semantics_fingerprint": "OpenAPIV3.2|OAS32",
+      "meta_schema": "https://spec.openapis.org/oas/3.2/schema/2025-11-23",
+      "discovery_override": true,
+      "decision": "FAIL",
+      "error": "OpenAPIValidationError: '3.1.0' does not match '^3\\\\.2\\\\.\\\\d+(-.+)?$'",
+      "constraint_probe": {
+        "verified": false,
+        "evidence": "None is not of type 'string'"
+      }
+    },
+    {
+      "fixture": "query_operation_3_2",
+      "constraint": "query-operation-supported",
+      "entry": "detect",
+      "entry_mode": "auto-detect",
+      "input_version": "3.2.0",
+      "discovered_version": "OpenAPIV3.2",
+      "legacy_proxy_target": "OpenAPIV3.2",
+      "adopted_validator": "OpenAPIV32SpecValidator",
+      "adopted_version": "OpenAPIV3.2",
+      "value_semantics": "OAS32",
+      "semantics_fingerprint": "OpenAPIV3.2|OAS32",
+      "meta_schema": "https://spec.openapis.org/oas/3.2/schema/2025-11-23",
+      "discovery_override": false,
+      "decision": "PASS",
+      "error": null,
+      "constraint_probe": {
+        "verified": true,
+        "evidence": "Path parameter 'item_id' for 'query' operation in '/items/{item_id}' was not resolved"
+      }
+    },
+    {
+      "fixture": "query_operation_3_2",
+      "constraint": "query-operation-supported",
+      "entry": "2.0",
+      "entry_mode": "explicit",
+      "input_version": "3.2.0",
+      "discovered_version": "OpenAPIV3.2",
+      "legacy_proxy_target": "OpenAPIV3.2",
+      "adopted_validator": "OpenAPIV2SpecValidator",
+      "adopted_version": "OpenAPIV2.0",
+      "value_semantics": "OAS30",
+      "semantics_fingerprint": "OpenAPIV2.0|OAS30",
+      "meta_schema": "draft:http://json-schema.org/draft-04/schema#",
+      "discovery_override": true,
+      "decision": "FAIL",
+      "error": "OpenAPIValidationError: 'swagger' is a required property",
+      "constraint_probe": {
+        "verified": false,
+        "evidence": "query member was not traversed as an operation"
+      }
+    },
+    {
+      "fixture": "query_operation_3_2",
+      "constraint": "query-operation-supported",
+      "entry": "3.0",
+      "entry_mode": "explicit",
+      "input_version": "3.2.0",
+      "discovered_version": "OpenAPIV3.2",
+      "legacy_proxy_target": "OpenAPIV3.2",
+      "adopted_validator": "OpenAPIV30SpecValidator",
+      "adopted_version": "OpenAPIV3.0",
+      "value_semantics": "OAS30",
+      "semantics_fingerprint": "OpenAPIV3.0|OAS30",
+      "meta_schema": "draft:http://json-schema.org/draft-04/schema#",
+      "discovery_override": true,
+      "decision": "FAIL",
+      "error": "OpenAPIValidationError: '3.2.0' does not match '^3\\\\.0\\\\.\\\\d(-.+)?$'",
+      "constraint_probe": {
+        "verified": false,
+        "evidence": "query member was not traversed as an operation"
+      }
+    },
+    {
+      "fixture": "query_operation_3_2",
+      "constraint": "query-operation-supported",
+      "entry": "3.1",
+      "entry_mode": "explicit",
+      "input_version": "3.2.0",
+      "discovered_version": "OpenAPIV3.2",
+      "legacy_proxy_target": "OpenAPIV3.2",
+      "adopted_validator": "OpenAPIV31SpecValidator",
+      "adopted_version": "OpenAPIV3.1",
+      "value_semantics": "OAS31",
+      "semantics_fingerprint": "OpenAPIV3.1|OAS31",
+      "meta_schema": "https://spec.openapis.org/oas/3.1/schema/2022-10-07",
+      "discovery_override": true,
+      "decision": "FAIL",
+      "error": "OpenAPIValidationError: '3.2.0' does not match '^3\\\\.1\\\\.\\\\d+(-.+)?$'",
+      "constraint_probe": {
+        "verified": false,
+        "evidence": "query member was not traversed as an operation"
+      }
+    },
+    {
+      "fixture": "query_operation_3_2",
+      "constraint": "query-operation-supported",
+      "entry": "3.2",
+      "entry_mode": "explicit",
+      "input_version": "3.2.0",
+      "discovered_version": "OpenAPIV3.2",
+      "legacy_proxy_target": "OpenAPIV3.2",
+      "adopted_validator": "OpenAPIV32SpecValidator",
+      "adopted_version": "OpenAPIV3.2",
+      "value_semantics": "OAS32",
+      "semantics_fingerprint": "OpenAPIV3.2|OAS32",
+      "meta_schema": "https://spec.openapis.org/oas/3.2/schema/2025-11-23",
+      "discovery_override": false,
+      "decision": "PASS",
+      "error": null,
+      "constraint_probe": {
+        "verified": true,
+        "evidence": "Path parameter 'item_id' for 'query' operation in '/items/{item_id}' was not resolved"
+      }
+    },
+    {
+      "fixture": "query_operation_3_2",
+      "constraint": "query-operation-supported",
+      "entry": "alias",
+      "entry_mode": "explicit-alias",
+      "input_version": "3.2.0",
+      "discovered_version": "OpenAPIV3.2",
+      "legacy_proxy_target": "OpenAPIV3.2",
+      "adopted_validator": "OpenAPIV32SpecValidator",
+      "adopted_version": "OpenAPIV3.2",
+      "value_semantics": "OAS32",
+      "semantics_fingerprint": "OpenAPIV3.2|OAS32",
+      "meta_schema": "https://spec.openapis.org/oas/3.2/schema/2025-11-23",
+      "discovery_override": false,
+      "decision": "PASS",
+      "error": null,
+      "constraint_probe": {
+        "verified": true,
+        "evidence": "Path parameter 'item_id' for 'query' operation in '/items/{item_id}' was not resolved"
+      }
+    },
+    {
+      "fixture": "legacy_swagger_2_0",
+      "constraint": "document-valid",
+      "entry": "detect",
+      "entry_mode": "auto-detect",
+      "input_version": "2.0",
+      "discovered_version": "OpenAPIV2.0",
+      "legacy_proxy_target": "OpenAPIV2.0",
+      "adopted_validator": "OpenAPIV2SpecValidator",
+      "adopted_version": "OpenAPIV2.0",
+      "value_semantics": "OAS30",
+      "semantics_fingerprint": "OpenAPIV2.0|OAS30",
+      "meta_schema": "draft:http://json-schema.org/draft-04/schema#",
+      "discovery_override": false,
+      "decision": "PASS",
+      "error": null,
+      "constraint_probe": {
+        "verified": true,
+        "evidence": "document verdict is the constraint for a legacy baseline"
+      }
+    },
+    {
+      "fixture": "legacy_swagger_2_0",
+      "constraint": "document-valid",
+      "entry": "2.0",
+      "entry_mode": "explicit",
+      "input_version": "2.0",
+      "discovered_version": "OpenAPIV2.0",
+      "legacy_proxy_target": "OpenAPIV2.0",
+      "adopted_validator": "OpenAPIV2SpecValidator",
+      "adopted_version": "OpenAPIV2.0",
+      "value_semantics": "OAS30",
+      "semantics_fingerprint": "OpenAPIV2.0|OAS30",
+      "meta_schema": "draft:http://json-schema.org/draft-04/schema#",
+      "discovery_override": false,
+      "decision": "PASS",
+      "error": null,
+      "constraint_probe": {
+        "verified": true,
+        "evidence": "document verdict is the constraint for a legacy baseline"
+      }
+    },
+    {
+      "fixture": "legacy_swagger_2_0",
+      "constraint": "document-valid",
+      "entry": "3.0",
+      "entry_mode": "explicit",
+      "input_version": "2.0",
+      "discovered_version": "OpenAPIV2.0",
+      "legacy_proxy_target": "OpenAPIV2.0",
+      "adopted_validator": "OpenAPIV30SpecValidator",
+      "adopted_version": "OpenAPIV3.0",
+      "value_semantics": "OAS30",
+      "semantics_fingerprint": "OpenAPIV3.0|OAS30",
+      "meta_schema": "draft:http://json-schema.org/draft-04/schema#",
+      "discovery_override": true,
+      "decision": "FAIL",
+      "error": "OpenAPIValidationError: 'openapi' is a required property",
+      "constraint_probe": {
+        "verified": false,
+        "evidence": "document verdict is the constraint for a legacy baseline"
+      }
+    },
+    {
+      "fixture": "legacy_swagger_2_0",
+      "constraint": "document-valid",
+      "entry": "3.1",
+      "entry_mode": "explicit",
+      "input_version": "2.0",
+      "discovered_version": "OpenAPIV2.0",
+      "legacy_proxy_target": "OpenAPIV2.0",
+      "adopted_validator": "OpenAPIV31SpecValidator",
+      "adopted_version": "OpenAPIV3.1",
+      "value_semantics": "OAS31",
+      "semantics_fingerprint": "OpenAPIV3.1|OAS31",
+      "meta_schema": "https://spec.openapis.org/oas/3.1/schema/2022-10-07",
+      "discovery_override": true,
+      "decision": "FAIL",
+      "error": "OpenAPIValidationError: 'openapi' is a required property",
+      "constraint_probe": {
+        "verified": false,
+        "evidence": "document verdict is the constraint for a legacy baseline"
+      }
+    },
+    {
+      "fixture": "legacy_swagger_2_0",
+      "constraint": "document-valid",
+      "entry": "3.2",
+      "entry_mode": "explicit",
+      "input_version": "2.0",
+      "discovered_version": "OpenAPIV2.0",
+      "legacy_proxy_target": "OpenAPIV2.0",
+      "adopted_validator": "OpenAPIV32SpecValidator",
+      "adopted_version": "OpenAPIV3.2",
+      "value_semantics": "OAS32",
+      "semantics_fingerprint": "OpenAPIV3.2|OAS32",
+      "meta_schema": "https://spec.openapis.org/oas/3.2/schema/2025-11-23",
+      "discovery_override": true,
+      "decision": "FAIL",
+      "error": "OpenAPIValidationError: 'openapi' is a required property",
+      "constraint_probe": {
+        "verified": false,
+        "evidence": "document verdict is the constraint for a legacy baseline"
+      }
+    },
+    {
+      "fixture": "legacy_swagger_2_0",
+      "constraint": "document-valid",
+      "entry": "alias",
+      "entry_mode": "explicit-alias",
+      "input_version": "2.0",
+      "discovered_version": "OpenAPIV2.0",
+      "legacy_proxy_target": "OpenAPIV2.0",
+      "adopted_validator": "OpenAPIV32SpecValidator",
+      "adopted_version": "OpenAPIV3.2",
+      "value_semantics": "OAS32",
+      "semantics_fingerprint": "OpenAPIV3.2|OAS32",
+      "meta_schema": "https://spec.openapis.org/oas/3.2/schema/2025-11-23",
+      "discovery_override": true,
+      "decision": "FAIL",
+      "error": "OpenAPIValidationError: 'openapi' is a required property",
+      "constraint_probe": {
+        "verified": false,
+        "evidence": "document verdict is the constraint for a legacy baseline"
+      }
+    }
+  ],
+  "discovery": {
+    "fixtures": [
+      {
+        "input_version": "3.0.3",
+        "finder": "OpenAPIV3.0",
+        "legacy_proxy": "OpenAPIV3.0",
+        "agree": true,
+        "row": "nullable_legacy_3_0"
+      },
+      {
+        "input_version": "3.1.0",
+        "finder": "OpenAPIV3.1",
+        "legacy_proxy": "OpenAPIV3.1",
+        "agree": true,
+        "row": "nullable_modern_3_1"
+      },
+      {
+        "input_version": "3.1.0",
+        "finder": "OpenAPIV3.1",
+        "legacy_proxy": "OpenAPIV3.1",
+        "agree": true,
+        "row": "nullable_legacy_3_1_header_only"
+      },
+      {
+        "input_version": "3.2.0",
+        "finder": "OpenAPIV3.2",
+        "legacy_proxy": "OpenAPIV3.2",
+        "agree": true,
+        "row": "query_operation_3_2"
+      },
+      {
+        "input_version": "2.0",
+        "finder": "OpenAPIV2.0",
+        "legacy_proxy": "OpenAPIV2.0",
+        "agree": true,
+        "row": "legacy_swagger_2_0"
+      }
+    ],
+    "divergence": [
+      {
+        "input_version": "2.0",
+        "finder": "OpenAPIV2.0",
+        "legacy_proxy": "OpenAPIV2.0",
+        "agree": true,
+        "row": "swagger-2.0"
+      },
+      {
+        "input_version": "3.0.3",
+        "finder": "OpenAPIV3.0",
+        "legacy_proxy": "OpenAPIV3.0",
+        "agree": true,
+        "row": "openapi-3.0"
+      },
+      {
+        "input_version": "3.1.0",
+        "finder": "OpenAPIV3.1",
+        "legacy_proxy": "OpenAPIV3.1",
+        "agree": true,
+        "row": "openapi-3.1"
+      },
+      {
+        "input_version": "3.2.0",
+        "finder": "OpenAPIV3.2",
+        "legacy_proxy": "OpenAPIV3.2",
+        "agree": true,
+        "row": "openapi-3.2"
+      },
+      {
+        "input_version": "3.10.0",
+        "finder": "REJECT",
+        "legacy_proxy": "OpenAPIV3.1",
+        "agree": false,
+        "row": "openapi-3.10"
+      },
+      {
+        "input_version": "4.0.0",
+        "finder": "REJECT",
+        "legacy_proxy": "REJECT",
+        "agree": true,
+        "row": "openapi-4.0"
+      }
+    ]
+  },
+  "approvals": [
+    {
+      "id": "AP-001",
+      "fixture": "nullable_legacy_3_0",
+      "entry": "detect",
+      "constraint": "null-accepted",
+      "approved_input_version": "3.0.3",
+      "approved_semantics": "OpenAPIV3.0|OAS30",
+      "approved_basis": "document-verdict",
+      "approved_decision": "PASS",
+      "current_input_version": "3.0.3",
+      "current_semantics": "OpenAPIV3.0|OAS30",
+      "current_basis": "constraint-probe",
+      "current_decision": "PASS",
+      "status": "REVERIFIED-CARRIED",
+      "reason": "prior document-verdict approval now backed by a direct constraint probe at the same entry"
+    },
+    {
+      "id": "AP-002",
+      "fixture": "nullable_modern_3_1",
+      "entry": "3.1",
+      "constraint": "null-accepted",
+      "approved_input_version": "3.1.0",
+      "approved_semantics": "OpenAPIV3.1|OAS31",
+      "approved_basis": "constraint-probe",
+      "approved_decision": "PASS",
+      "current_input_version": "3.1.0",
+      "current_semantics": "OpenAPIV3.1|OAS31",
+      "current_basis": "constraint-probe",
+      "current_decision": "PASS",
+      "status": "CARRIED",
+      "reason": "same constraint re-proved at the same entry"
+    },
+    {
+      "id": "AP-003",
+      "fixture": "query_operation_3_2",
+      "entry": "3.2",
+      "constraint": "query-operation-supported",
+      "approved_input_version": "3.2.0",
+      "approved_semantics": "OpenAPIV3.2|OAS32",
+      "approved_basis": "constraint-probe",
+      "approved_decision": "PASS",
+      "current_input_version": "3.2.0",
+      "current_semantics": "OpenAPIV3.2|OAS32",
+      "current_basis": "constraint-probe",
+      "current_decision": "PASS",
+      "status": "CARRIED",
+      "reason": "same constraint re-proved at the same entry"
+    },
+    {
+      "id": "AP-004",
+      "fixture": "nullable_legacy_3_1_header_only",
+      "entry": "detect",
+      "constraint": "null-accepted",
+      "approved_input_version": "3.1.0",
+      "approved_semantics": "OpenAPIV3.1|OAS31",
+      "approved_basis": "document-verdict",
+      "approved_decision": "PASS",
+      "current_input_version": "3.1.0",
+      "current_semantics": "OpenAPIV3.1|OAS31",
+      "current_basis": "constraint-probe",
+      "current_decision": "PASS",
+      "status": "LAPSED-CONSTRAINT",
+      "reason": "null-accepted not verified under OpenAPIV3.1|OAS31: None is not of type 'string'"
+    },
+    {
+      "id": "AP-005",
+      "fixture": "nullable_modern_3_1",
+      "entry": "alias",
+      "constraint": "null-accepted",
+      "approved_input_version": "3.1.0",
+      "approved_semantics": "OpenAPIV3.1|OAS31",
+      "approved_basis": "constraint-probe",
+      "approved_decision": "PASS",
+      "current_input_version": "3.1.0",
+      "current_semantics": "OpenAPIV3.2|OAS32",
+      "current_basis": "constraint-probe",
+      "current_decision": "FAIL",
+      "status": "LAPSED-ENTRY",
+      "reason": "entry now adopts OpenAPIV3.2|OAS32 instead of OpenAPIV3.1|OAS31"
+    }
+  ],
+  "summary": {
+    "cases": 30,
+    "verdict_pass": 11,
+    "constraint_verified": 14,
+    "constraint_incompatible": 2,
+    "approvals_carried": 3,
+    "approvals_lapsed": 2,
+    "discovery_divergences": 1
+  }
+}

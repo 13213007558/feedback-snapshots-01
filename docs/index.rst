@@ -9,6 +9,7 @@ openapi-spec-validator
    python
    hook
    contributing
+   migration_acceptance
 
 OpenAPI Spec Validator is a CLI, pre-commit hook and python package that validates OpenAPI Specs
 against the `OpenAPI 2.0 (aka Swagger)
