@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+  - `Protocol::HTTP1::Connection#trailer` exposes a `Protocol::HTTP1::Trailer` tracker while a chunked response with trailers is being written. It distinguishes the digest being ready, the trailer section being written, and the section completing on the wire, retaining only the names of fields whose header policy permits them in a trailer (never their values). A write failure records where it occurred without counting bytes still held in the write queue as delivered. Responses without trailers leave the tracker `nil`.
   - `Protocol::HTTP1::Connection#write_body` accepts a trailing `request` argument. When true, an HTTP/1.0 body of unknown length raises `ProtocolError` instead of being written close-delimited, which the server would read as the next request. Clients should pass it when writing request bodies.
 
 ## v0.41.0

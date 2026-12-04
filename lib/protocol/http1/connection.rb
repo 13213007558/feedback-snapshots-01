@@ -12,6 +12,7 @@ require "protocol/http/status"
 
 require_relative "error"
 require_relative "body"
+require_relative "trailer"
 
 require "protocol/http/body/head"
 
@@ -148,7 +149,12 @@ module Protocol
 			
 			# @attribute [Integer] the number of requests and responses processed by this connection.
 			attr :count
-			
+
+			# @return [Trailer | Nil] the tracker for the trailer section currently being written, if any.
+			#
+			# This exposes only the names of fields permitted in a trailer and the phase the write reached ({Trailer::READY}, {Trailer::WRITING}, or {Trailer::COMPLETE}). Field values are never exposed through this tracker. It is reset for every chunked body written.
+			attr_reader :trailer
+
 			# Indicates whether the connection is persistent given the version, method, and headers.
 			#
 			# @parameter version [String] the HTTP version.
@@ -691,40 +697,52 @@ module Protocol
 			# @parameter head [Boolean] whether the request was a `HEAD` request.
 			# @parameter trailer [Hash | Nil] the trailers to write.
 			def write_chunked_body(body, head, trailer = nil)
+				# Track the trailer section for this response. Only permitted field names are retained, and the tracker is reset for every chunked body so a previous response cannot leak into this one:
+				@trailer = Trailer.build(trailer)
+
 				write_stream("transfer-encoding: chunked\r\n\r\n")
-				
+
 				if head
 					flush_stream
 				else
 					flush_stream unless body.ready?
-					
+
 					# Use a manual read loop (not body.each) so that body.close runs after the terminal chunk is written. With body.each, the ensure { close } fires before the terminal "0\r\n\r\n" is sent, delaying the client.
 					while chunk = body.read
 						next if chunk.size == 0
-						
+
 						write_stream("#{chunk.bytesize.to_s(16).upcase}\r\n")
 						write_stream(chunk)
 						write_stream(CRLF)
-						
+
 						flush_stream unless body.ready?
 					end
-					
+
 					if trailer&.any?
+						# The whole body has been consumed and any trailer values (e.g. an integrity digest) are now computed, but the terminal section is still in the write queue and the peer has not received it:
+						@trailer&.start!
+
 						write_stream("0\r\n")
 						write_headers(trailer)
 						write_stream("\r\n")
 					else
 						write_stream("0\r\n\r\n")
 					end
-					
+
 					flush_stream
+
+					# The trailer section has been flushed to the peer together with the complete response:
+					@trailer&.complete!
 				end
 			rescue => error
 				raise
 			ensure
+				# Record where the write failed without treating bytes still sitting in the write queue as delivered:
+				@trailer&.fail!(error) if error
+
 				# Close the body after the complete chunked response (including terminal chunk) is flushed, so that completion callbacks don't block the client from seeing the response as complete:
 				body.close(error)
-				
+
 				self.send_end_stream!
 			end
 			
