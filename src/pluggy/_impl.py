@@ -35,6 +35,7 @@ class HookImpl:
         "opts",
         "plugin",
         "plugin_name",
+        "scope",
         "tryfirst",
         "trylast",
         "wrapper",
@@ -78,6 +79,16 @@ class HookImpl:
         #: Whether to try to order this hook implementation :ref:`last
         #: <callorder>`.
         self.trylast: Final = hook_impl_opts["trylast"]
+        #: The permission scope of this hook implementation, see
+        #: :ref:`wrapper_scope`.
+        #:
+        #: .. versionadded:: 1.8
+        self.scope: Final = hook_impl_opts.get("scope")
+
+    @property
+    def monitor(self) -> bool:
+        """Whether this is a scope-restricted monitor wrapper."""
+        return self.scope == "monitor"
 
     def __repr__(self) -> str:
         return f"<HookImpl plugin_name={self.plugin_name!r}, plugin={self.plugin!r}>"

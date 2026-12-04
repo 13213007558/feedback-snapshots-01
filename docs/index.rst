@@ -502,6 +502,45 @@ method.
     :py:meth:`~pluggy.Result.force_exception` to adjust the
     exception.
 
+.. _wrapper_scope:
+
+Restricting a wrapper's access to the result
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+By default a wrapper has full access to the outcome of the call: it can read
+the business result and replace it, for both :ref:`new-style <hookwrappers>`
+and :ref:`old-style <old_style_hookwrappers>` wrappers. A monitoring wrapper
+which only counts calls and measures their duration should not have that
+power.
+
+A wrapper can be restricted with ``scope="monitor"``::
+
+    @hookimpl(wrapper=True, scope="monitor")
+    def myhook(self, args):
+        before = time.monotonic()
+        outcome = yield
+        counter["calls"] += 1
+        counter["seconds"] += time.monotonic() - before
+
+A monitor wrapper still runs its setup code before the other hook
+implementations, and its teardown code after them. What it receives from the
+``yield`` depends on the style:
+
+- A new-style wrapper is given a :class:`~pluggy.HookOutcome` instead of the
+  result. It exposes :attr:`~pluggy.HookOutcome.exception` and
+  :attr:`~pluggy.HookOutcome.excinfo` to tell whether the call failed, and
+  :meth:`~pluggy.HookOutcome.get_result` re-raises the failure, but it never
+  exposes the business result. The exception is also thrown into the wrapper
+  when the call fails, as usual.
+- An old-style wrapper is given a :class:`~pluggy.HookOutcome` instead of a
+  :class:`~pluggy.Result`, so there is no ``force_result`` or
+  ``force_exception`` to call.
+
+Whatever a monitor wrapper returns or raises is discarded: it cannot change
+the result or the exception that the hook caller sees. Wrappers registered
+without a scope keep the usual behaviour, so existing plugins are unaffected.
+
+.. versionadded:: 1.8
+
 .. _hookimpl_arg_defaults:
 
 Hookimpl argument defaults

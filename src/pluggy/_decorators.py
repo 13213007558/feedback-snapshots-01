@@ -137,6 +137,7 @@ class HookimplMarker:
         trylast: bool = ...,
         specname: str | None = ...,
         wrapper: bool = ...,
+        scope: str | None = ...,
     ) -> _F: ...
 
     @overload
@@ -149,6 +150,7 @@ class HookimplMarker:
         trylast: bool = ...,
         specname: str | None = ...,
         wrapper: bool = ...,
+        scope: str | None = ...,
     ) -> Callable[[_F], _F]: ...
 
     def __call__(
@@ -160,6 +162,7 @@ class HookimplMarker:
         trylast: bool = False,
         specname: str | None = None,
         wrapper: bool = False,
+        scope: str | None = None,
     ) -> _F | Callable[[_F], _F]:
         """If passed a function, directly sets attributes on the function
         which will make it discoverable to :meth:`PluginManager.register`.
@@ -208,6 +211,17 @@ class HookimplMarker:
             name when matching this hook implementation to a hook specification
             during registration. See :ref:`specname`.
 
+        :param scope:
+            If given, restricts what this hook implementation may do with the
+            outcome of the call. Only ``"monitor"`` is supported: a monitor
+            wrapper still runs its setup and teardown, but its ``yield``
+            receives a read-only :class:`~pluggy.HookOutcome` instead of the
+            business result, and its return value or exception cannot change
+            the outcome of the hook. Applies to both ``wrapper`` styles.
+            See :ref:`wrapper_scope`.
+
+            .. versionadded:: 1.8
+
         .. versionadded:: 1.2.0
             The ``wrapper`` parameter.
         """
@@ -220,6 +234,7 @@ class HookimplMarker:
                 "tryfirst": tryfirst,
                 "trylast": trylast,
                 "specname": specname,
+                "scope": scope,
             }
             setattr(func, self.project_name + "_impl", opts)
             return func

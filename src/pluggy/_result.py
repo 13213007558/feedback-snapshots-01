@@ -105,3 +105,53 @@ class Result(Generic[ResultType]):
 
 # Historical name (pluggy<=1.2), kept for backward compatibility.
 _Result = Result
+
+
+@final
+class HookOutcome:
+    """A read-only view of a hook call outcome handed to a
+    :ref:`monitor wrapper <wrapper_scope>`.
+
+    It tells the wrapper whether the call succeeded or failed, and with which
+    exception, but never exposes the business result and cannot change the
+    outcome of the call.
+
+    .. versionadded:: 1.8
+    """
+
+    __slots__ = ("_exception",)
+
+    def __init__(self, exception: BaseException | None) -> None:
+        """:meta private:"""
+        self._exception = exception
+
+    @property
+    def exception(self) -> BaseException | None:
+        """The exception raised by the call, or ``None`` if it succeeded."""
+        return self._exception
+
+    @property
+    def excinfo(self) -> _ExcInfo | None:
+        """A ``(type, exception, traceback)`` tuple, or ``None`` on success."""
+        exc = self._exception
+        if exc is None:
+            return None
+        return (type(exc), exc, exc.__traceback__)
+
+    def get_result(self) -> None:
+        """Raise the call's exception, if any, but never return a result.
+
+        This lets a monitor observe failure without gaining access to the
+        business value.
+
+        .. versionadded:: 1.8
+        """
+        __tracebackhide__ = True
+        exc = self._exception
+        if exc is not None:
+            raise exc.with_traceback(exc.__traceback__)
+
+    def __repr__(self) -> str:
+        if self._exception is None:
+            return "<HookOutcome success>"
+        return f"<HookOutcome exception={self._exception!r}>"

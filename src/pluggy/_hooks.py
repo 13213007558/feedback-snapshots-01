@@ -24,11 +24,13 @@ from ._decorators import varnames
 from ._impl import _HookImplFunction
 from ._impl import _Plugin
 from ._impl import HookImpl
+from ._result import HookOutcome
 
 
 __all__ = [
     "HookCaller",
     "HookImpl",
+    "HookOutcome",
     "HookRelay",
     "HookSpec",
     "HookimplMarker",

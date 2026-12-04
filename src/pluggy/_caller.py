@@ -244,6 +244,7 @@ class HookCaller:
             "trylast": False,
             "tryfirst": False,
             "specname": None,
+            "scope": None,
         }
         hookimpls = self._hookimpls.copy()
         for method in methods:

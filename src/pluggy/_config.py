@@ -43,6 +43,10 @@ class HookimplOpts(TypedDict):
     trylast: bool
     #: The name of the hook specification to match, see :ref:`specname`.
     specname: str | None
+    #: The permission scope of the hook implementation, see :ref:`wrapper_scope`.
+    #:
+    #: .. versionadded:: 1.8
+    scope: str | None
 
 
 def normalize_hookimpl_opts(opts: HookimplOpts) -> None:
@@ -52,3 +56,4 @@ def normalize_hookimpl_opts(opts: HookimplOpts) -> None:
     opts.setdefault("hookwrapper", False)
     opts.setdefault("optionalhook", False)
     opts.setdefault("specname", None)
+    opts.setdefault("scope", None)

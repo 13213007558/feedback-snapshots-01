@@ -37,6 +37,9 @@ API Reference
     :show-inheritance:
     :members:
 
+.. autoclass:: pluggy.HookOutcome()
+    :members:
+
 .. autoclass:: pluggy.HookImpl()
     :members:
 

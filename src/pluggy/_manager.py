@@ -237,6 +237,7 @@ class PluginManager:
                     is_staticmethod=isinstance(found[0], staticmethod),
                 )
                 hook_name = hookimpl_opts.get("specname") or attr_name
+                self._verify_scope(hookimpl, hook_name)
                 hook: HookCaller | None = getattr(self.hook, hook_name, None)
                 verified = False
                 if hook is not None and hook.has_spec():
@@ -487,6 +488,29 @@ class PluginManager:
                 f"Plugin {hookimpl.plugin_name!r} for hook {hook.name!r}\n"
                 f"hookimpl definition: {_formatdef(hookimpl.function)}\n"
                 "The wrapper=True and hookwrapper=True options are mutually exclusive",
+            )
+
+        self._verify_scope(hookimpl, hook.name)
+
+    def _verify_scope(self, hookimpl: HookImpl, hook_name: str) -> None:
+        """Validate the permission scope declared by a hook implementation."""
+        if hookimpl.scope is None:
+            return
+        if hookimpl.scope != "monitor":
+            raise PluginValidationError(
+                hookimpl.plugin,
+                f"Plugin {hookimpl.plugin_name!r} for hook {hook_name!r}\n"
+                f"hookimpl definition: {_formatdef(hookimpl.function)}\n"
+                f"Unknown scope {hookimpl.scope!r}; the only supported "
+                "scope is 'monitor'",
+            )
+        if not (hookimpl.wrapper or hookimpl.hookwrapper):
+            raise PluginValidationError(
+                hookimpl.plugin,
+                f"Plugin {hookimpl.plugin_name!r} for hook {hook_name!r}\n"
+                f"hookimpl definition: {_formatdef(hookimpl.function)}\n"
+                "The scope option is only supported for wrappers "
+                "(wrapper=True or hookwrapper=True)",
             )
 
     def check_pending(self) -> None:

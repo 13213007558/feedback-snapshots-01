@@ -1,0 +1,4 @@
+Hook implementations can now declare a permission scope with ``@hookimpl(scope="monitor")``.
+A monitor wrapper still runs its setup and teardown around the other hook implementations, but instead of the result it receives a read-only :class:`~pluggy.HookOutcome`, which only reveals whether the call failed and with which exception.
+Its return value and any exception it raises are discarded, so a monitoring wrapper cannot read the business result or change the outcome of the call.
+Wrappers without a scope keep their existing :class:`~pluggy.Result` and return-value semantics.

@@ -2,6 +2,7 @@ __all__ = [
     "HookCallError",
     "HookCaller",
     "HookImpl",
+    "HookOutcome",
     "HookRelay",
     "HookimplMarker",
     "HookimplOpts",
@@ -24,6 +25,7 @@ from ._hooks import HookspecOpts
 from ._manager import PluginManager
 from ._manager import PluginValidationError
 from ._result import HookCallError
+from ._result import HookOutcome
 from ._result import Result
 from ._warnings import PluggyTeardownRaisedWarning
 from ._warnings import PluggyWarning

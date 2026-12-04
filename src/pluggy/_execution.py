@@ -15,6 +15,7 @@ import warnings
 
 from ._impl import HookImpl
 from ._result import HookCallError
+from ._result import HookOutcome
 from ._result import Result
 from ._warnings import PluggyTeardownRaisedWarning
 
@@ -50,12 +51,19 @@ def run_old_style_hookwrapper(
         result = Result(res, None)
     except BaseException as exc:
         result = Result(None, exc)
+    if hook_impl.monitor:
+        # Hand the wrapper a read-only outcome: it may observe the failure but
+        # cannot read the business result or override the final outcome.
+        outcome: object = HookOutcome(result.exception)
+    else:
+        outcome = result
     try:
-        teardown.send(result)
+        teardown.send(outcome)
     except StopIteration:
         pass
     except BaseException as e:
-        _warn_teardown_exception(hook_name, hook_impl, e)
+        if not hook_impl.monitor:
+            _warn_teardown_exception(hook_name, hook_impl, e)
         raise
     else:
         _raise_wrapfail(teardown, "has second yield")
@@ -100,7 +108,9 @@ def _multicall(
     __tracebackhide__ = True
     results: list[object] = []
     exception = None
-    teardowns: list[Teardown] = []
+    # (teardown, can_override) pairs; ``can_override`` is False for wrappers
+    # with a restricted scope, which may not change the call's outcome.
+    teardowns: list[tuple[Teardown, bool]] = []
     try:  # run impl and wrapper setup functions in a loop
         for hook_impl in reversed(hook_impls):
             try:
@@ -124,7 +134,7 @@ def _multicall(
                 )
 
                 next(function_gen)  # first yield
-                teardowns.append(function_gen)
+                teardowns.append((function_gen, not hook_impl.monitor))
 
             elif hook_impl.wrapper:
                 if kwargs is None:
@@ -141,7 +151,7 @@ def _multicall(
                     next(function_gen)  # first yield
                 except StopIteration:
                     _raise_wrapfail(function_gen, "did not yield")
-                teardowns.append(function_gen)
+                teardowns.append((function_gen, not hook_impl.monitor))
             else:
                 if kwargs is None:
                     res = hook_impl.function(*args)
@@ -160,7 +170,7 @@ def _multicall(
             result = results
 
         # run all wrapper post-yield blocks
-        for teardown in reversed(teardowns):
+        for teardown, can_override in reversed(teardowns):
             try:
                 if exception is not None:
                     try:
@@ -176,18 +186,29 @@ def _multicall(
                             continue
                         else:
                             raise
-                else:
+                elif can_override:
                     teardown.send(result)
+                else:
+                    # A monitor wrapper sees only the outcome; on success it
+                    # gets a read-only view instead of the business result.
+                    teardown.send(HookOutcome(None))
                 # Following is unreachable for a well behaved hook wrapper.
                 # Try to force finalizers otherwise postponed till GC action.
                 # Note: close() may raise if generator handles GeneratorExit.
                 teardown.close()
             except StopIteration as si:
-                result = si.value
-                exception = None
+                # Only a wrapper allowed to override may replace the outcome;
+                # a monitor's return value is discarded.
+                if can_override:
+                    result = si.value
+                    exception = None
                 continue
             except BaseException as e:
-                exception = e
+                if can_override:
+                    exception = e
+                # A monitor cannot change the outcome: if the call failed, the
+                # original business exception is kept; if it succeeded, the
+                # monitor's own error is discarded.
                 continue
             _raise_wrapfail(teardown, "has second yield")
 
