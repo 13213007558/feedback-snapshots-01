@@ -1,0 +1,307 @@
+################################################################
+# 验收轮次 1/2：默认适配器选择（Rack.release = 3.2.9）
+################################################################
+Protocol::Rack 本地接管验收（两个内存端点 / 无 TCP 端口绑定）
+Ruby 3.3.12 arm64-darwin25；Rack 3.2.9；protocol-rack 0.23.0
+PROTOCOL_RACK_ADAPTER_VERSION=nil（未设置时取 Rack.release）
+
+== 适配器矩阵：Rack31（Rack 3.1+ 契约；锁定环境 Rack 3.2.9 的默认选择）
+
+== 端点② 未获准接管：仍由服务器发送响应（enumerable body）
+  PASS  适配器返回 200 响应
+  PASS  应用见到的 env 中不存在 rack.hijack 全接管回调
+  PASS  env['rack.hijack?'] 不为真（批准闸门关闭）
+  PASS  Rack31 对空请求体关闭并省略 rack.input（两种适配器的环境契约差异）
+  PASS  响应 content-type 透传
+  PASS  无 hijack 能力的请求同样不安装 rack.hijack
+  PASS  适配器把 Rack body 包装为 Protocol::HTTP body
+  PASS  服务器实际发出的内容与 Rack 分块拼接一致
+  PASS  内存对端实际接到相同内容
+  PASS  应用 body#close 由适配器枚举收尾触发且恰好一次
+  PASS  适配器重复关闭幂等，不二次调用应用 body#close
+  PASS  连接服务端侧由服务器泵拆除并关闭恰好一次
+
+== 端点② 流式发送：callable body 与响应头 rack.hijack
+  PASS  [Rack 可调用流式 body] 交接回调被包装为 Protocol::Rack::Body::Streaming
+  PASS  [Rack 可调用流式 body] 应用回调实际拿到的就是端点服务端流对象
+  PASS  [Rack 可调用流式 body] 对端接到回调写出的内容
+  PASS  [Rack 可调用流式 body] 回调按契约关闭所持流且恰好一次
+  PASS  [Rack 可调用流式 body] 适配器收尾调用包装对象 close 恰好一次
+  PASS  [Rack 可调用流式 body] 重复关闭不重复触发包装对象清理
+  PASS  [响应头 rack.hijack（Partial Hijack）] 交接回调被包装为 Protocol::Rack::Body::Streaming
+  PASS  [响应头 rack.hijack（Partial Hijack）] 应用回调实际拿到的就是端点服务端流对象
+  PASS  [响应头 rack.hijack（Partial Hijack）] 对端接到回调写出的内容
+  PASS  [响应头 rack.hijack（Partial Hijack）] 回调按契约关闭所持流且恰好一次
+  PASS  [响应头 rack.hijack（Partial Hijack）] 适配器收尾调用包装对象 close 恰好一次
+  PASS  [响应头 rack.hijack（Partial Hijack）] 重复关闭不重复触发包装对象清理
+
+== 端点① 获准接管：env['rack.hijack'] 交出真实 IO，应用负责关闭
+  PASS  应用见到 env['rack.hijack?'] == true（批准能力生效）
+  PASS  应用见到 env['rack.hijack'] 且 respond_to?(:call)
+  PASS  接管回调实际返回真实 IO 实例（满足 Rack Full Hijack 契约）
+  PASS  应用取得的对象与内存端点服务端流是同一个对象
+  PASS  远端对端实际接到接管组件写出的全部内容
+  PASS  被接管流关闭计数恰好为 1
+  PASS  唯一一次关闭由接管应用在写出后发起
+  PASS  适配器响应收尾后关闭计数仍为 1（无越权/重复关闭）
+  PASS  适配器在接管后仍给出 200 响应对象（是否抑制发送由宿主服务器按 hijack 状态决定）
+
+== 异常归属 A：接管回调抛错（IO 尚未交出）
+  PASS  env 中回调存在且可调用（存在方法不等于接管成功）
+  PASS  回调异常被适配器错误边界捕获并转为 500（adapter.call 不抛出）
+  PASS  500 响应体可判定错误来源为接管回调的普通 StandardError
+  PASS  应用未取得任何 IO（回调在交接前失败）
+  PASS  rack.response_finished 以 (nil, StandardError, 同一错误) 记录失败归属
+  PASS  失败交接未关闭端点流：关闭计数 0 且仍打开
+  PASS  服务器/传输侧兜底关闭恰好一次，对端读到 EOF 且无数据
+
+== 异常归属 B：接管中普通错误，已发内容与关闭计数核对
+  PASS  应用实际取得真实端点流对象（非 env 方法、非替身）
+  PASS  适配器将应用错误边界化为 500 响应
+  PASS  500 响应体指向接管过程中的普通错误
+  PASS  对端只收到错误前已发出的内容，随后 EOF
+  PASS  关闭计数恰为 1，且关闭由应用 ensure 发起
+  PASS  适配器错误收尾未二次关闭接管流
+  PASS  rack.response_finished 以 (nil, StandardError) 完成归属记录
+
+== 异常归属 C：接管中普通错误且组件未关闭（反面控制）
+  PASS  应用实际取得真实端点流对象（非 env 方法、非替身）
+  PASS  适配器将应用错误边界化为 500 响应
+  PASS  500 响应体指向接管过程中的普通错误
+  PASS  对端接到错误前已发出的部分内容
+  PASS  组件未关闭时关闭计数为 0（应用侧责任缺口可判定）
+  PASS  rack.response_finished 记录同一普通错误（status=nil，错误对象可判定）
+  PASS  传输/服务器 owner 兜底关闭恰好一次
+
+== 适配器矩阵：Rack2 / Generic 血统（Rack 2 环境与头处理契约）
+
+== 端点② 未获准接管：仍由服务器发送响应（enumerable body）
+  PASS  适配器返回 200 响应
+  PASS  应用见到的 env 中不存在 rack.hijack 全接管回调
+  PASS  env['rack.hijack?'] 不为真（批准闸门关闭）
+  PASS  Rack2/Generic 环境始终提供 rack.input
+  PASS  响应 content-type 透传
+  PASS  无 hijack 能力的请求同样不安装 rack.hijack
+  PASS  适配器把 Rack body 包装为 Protocol::HTTP body
+  PASS  服务器实际发出的内容与 Rack 分块拼接一致
+  PASS  内存对端实际接到相同内容
+  PASS  应用 body#close 由适配器枚举收尾触发且恰好一次
+  PASS  适配器重复关闭幂等，不二次调用应用 body#close
+  PASS  连接服务端侧由服务器泵拆除并关闭恰好一次
+
+== 端点② 流式发送：callable body 与响应头 rack.hijack
+  PASS  [Rack 可调用流式 body] 交接回调被包装为 Protocol::Rack::Body::Streaming
+  PASS  [Rack 可调用流式 body] 应用回调实际拿到的就是端点服务端流对象
+  PASS  [Rack 可调用流式 body] 对端接到回调写出的内容
+  PASS  [Rack 可调用流式 body] 回调按契约关闭所持流且恰好一次
+  PASS  [Rack 可调用流式 body] 适配器收尾调用包装对象 close 恰好一次
+  PASS  [Rack 可调用流式 body] 重复关闭不重复触发包装对象清理
+  PASS  [响应头 rack.hijack（Partial Hijack）] 交接回调被包装为 Protocol::Rack::Body::Streaming
+  PASS  [响应头 rack.hijack（Partial Hijack）] 应用回调实际拿到的就是端点服务端流对象
+  PASS  [响应头 rack.hijack（Partial Hijack）] 对端接到回调写出的内容
+  PASS  [响应头 rack.hijack（Partial Hijack）] 回调按契约关闭所持流且恰好一次
+  PASS  [响应头 rack.hijack（Partial Hijack）] 适配器收尾调用包装对象 close 恰好一次
+  PASS  [响应头 rack.hijack（Partial Hijack）] 重复关闭不重复触发包装对象清理
+
+== 端点① 获准接管：env['rack.hijack'] 交出真实 IO，应用负责关闭
+  PASS  应用见到 env['rack.hijack?'] == true（批准能力生效）
+  PASS  应用见到 env['rack.hijack'] 且 respond_to?(:call)
+  PASS  接管回调实际返回真实 IO 实例（满足 Rack Full Hijack 契约）
+  PASS  应用取得的对象与内存端点服务端流是同一个对象
+  PASS  远端对端实际接到接管组件写出的全部内容
+  PASS  被接管流关闭计数恰好为 1
+  PASS  唯一一次关闭由接管应用在写出后发起
+  PASS  适配器响应收尾后关闭计数仍为 1（无越权/重复关闭）
+  PASS  适配器在接管后仍给出 200 响应对象（是否抑制发送由宿主服务器按 hijack 状态决定）
+
+== 异常归属 A：接管回调抛错（IO 尚未交出）
+  PASS  env 中回调存在且可调用（存在方法不等于接管成功）
+  PASS  回调异常被适配器错误边界捕获并转为 500（adapter.call 不抛出）
+  PASS  500 响应体可判定错误来源为接管回调的普通 StandardError
+  PASS  应用未取得任何 IO（回调在交接前失败）
+  PASS  rack.response_finished 以 (nil, StandardError, 同一错误) 记录失败归属
+  PASS  失败交接未关闭端点流：关闭计数 0 且仍打开
+  PASS  服务器/传输侧兜底关闭恰好一次，对端读到 EOF 且无数据
+
+== 异常归属 B：接管中普通错误，已发内容与关闭计数核对
+  PASS  应用实际取得真实端点流对象（非 env 方法、非替身）
+  PASS  适配器将应用错误边界化为 500 响应
+  PASS  500 响应体指向接管过程中的普通错误
+  PASS  对端只收到错误前已发出的内容，随后 EOF
+  PASS  关闭计数恰为 1，且关闭由应用 ensure 发起
+  PASS  适配器错误收尾未二次关闭接管流
+  PASS  rack.response_finished 以 (nil, StandardError) 完成归属记录
+
+== 异常归属 C：接管中普通错误且组件未关闭（反面控制）
+  PASS  应用实际取得真实端点流对象（非 env 方法、非替身）
+  PASS  适配器将应用错误边界化为 500 响应
+  PASS  500 响应体指向接管过程中的普通错误
+  PASS  对端接到错误前已发出的部分内容
+  PASS  组件未关闭时关闭计数为 0（应用侧责任缺口可判定）
+  PASS  rack.response_finished 记录同一普通错误（status=nil，错误对象可判定）
+  PASS  传输/服务器 owner 兜底关闭恰好一次
+
+== 指定适配器工厂：Protocol::Rack::Adapter (VERSION=3.2.9, IMPLEMENTATION=Protocol::Rack::Adapter::Rack31)
+  PASS  工厂适配器返回响应对象
+  PASS  工厂路径下应用拿到同一个真实流
+  PASS  工厂路径对端收到内容
+  PASS  工厂路径关闭计数为 1（应用负责）
+  PASS  当前 Rack 版本下工厂选定 Rack31 实现
+
+------------------------------------------------------------
+检查项 113 条；失败 0 条。
+全部通过：应用所见能力、实际接到的流、关闭责任归属均有可判定证据。
+
+################################################################
+# 验收轮次 2/2：PROTOCOL_RACK_ADAPTER_VERSION=2（Rack2/Generic 契约）
+################################################################
+Protocol::Rack 本地接管验收（两个内存端点 / 无 TCP 端口绑定）
+Ruby 3.3.12 arm64-darwin25；Rack 3.2.9；protocol-rack 0.23.0
+PROTOCOL_RACK_ADAPTER_VERSION="2"（未设置时取 Rack.release）
+
+== 适配器矩阵：Rack31（Rack 3.1+ 契约；锁定环境 Rack 3.2.9 的默认选择）
+
+== 端点② 未获准接管：仍由服务器发送响应（enumerable body）
+  PASS  适配器返回 200 响应
+  PASS  应用见到的 env 中不存在 rack.hijack 全接管回调
+  PASS  env['rack.hijack?'] 不为真（批准闸门关闭）
+  PASS  Rack31 对空请求体关闭并省略 rack.input（两种适配器的环境契约差异）
+  PASS  响应 content-type 透传
+  PASS  无 hijack 能力的请求同样不安装 rack.hijack
+  PASS  适配器把 Rack body 包装为 Protocol::HTTP body
+  PASS  服务器实际发出的内容与 Rack 分块拼接一致
+  PASS  内存对端实际接到相同内容
+  PASS  应用 body#close 由适配器枚举收尾触发且恰好一次
+  PASS  适配器重复关闭幂等，不二次调用应用 body#close
+  PASS  连接服务端侧由服务器泵拆除并关闭恰好一次
+
+== 端点② 流式发送：callable body 与响应头 rack.hijack
+  PASS  [Rack 可调用流式 body] 交接回调被包装为 Protocol::Rack::Body::Streaming
+  PASS  [Rack 可调用流式 body] 应用回调实际拿到的就是端点服务端流对象
+  PASS  [Rack 可调用流式 body] 对端接到回调写出的内容
+  PASS  [Rack 可调用流式 body] 回调按契约关闭所持流且恰好一次
+  PASS  [Rack 可调用流式 body] 适配器收尾调用包装对象 close 恰好一次
+  PASS  [Rack 可调用流式 body] 重复关闭不重复触发包装对象清理
+  PASS  [响应头 rack.hijack（Partial Hijack）] 交接回调被包装为 Protocol::Rack::Body::Streaming
+  PASS  [响应头 rack.hijack（Partial Hijack）] 应用回调实际拿到的就是端点服务端流对象
+  PASS  [响应头 rack.hijack（Partial Hijack）] 对端接到回调写出的内容
+  PASS  [响应头 rack.hijack（Partial Hijack）] 回调按契约关闭所持流且恰好一次
+  PASS  [响应头 rack.hijack（Partial Hijack）] 适配器收尾调用包装对象 close 恰好一次
+  PASS  [响应头 rack.hijack（Partial Hijack）] 重复关闭不重复触发包装对象清理
+
+== 端点① 获准接管：env['rack.hijack'] 交出真实 IO，应用负责关闭
+  PASS  应用见到 env['rack.hijack?'] == true（批准能力生效）
+  PASS  应用见到 env['rack.hijack'] 且 respond_to?(:call)
+  PASS  接管回调实际返回真实 IO 实例（满足 Rack Full Hijack 契约）
+  PASS  应用取得的对象与内存端点服务端流是同一个对象
+  PASS  远端对端实际接到接管组件写出的全部内容
+  PASS  被接管流关闭计数恰好为 1
+  PASS  唯一一次关闭由接管应用在写出后发起
+  PASS  适配器响应收尾后关闭计数仍为 1（无越权/重复关闭）
+  PASS  适配器在接管后仍给出 200 响应对象（是否抑制发送由宿主服务器按 hijack 状态决定）
+
+== 异常归属 A：接管回调抛错（IO 尚未交出）
+  PASS  env 中回调存在且可调用（存在方法不等于接管成功）
+  PASS  回调异常被适配器错误边界捕获并转为 500（adapter.call 不抛出）
+  PASS  500 响应体可判定错误来源为接管回调的普通 StandardError
+  PASS  应用未取得任何 IO（回调在交接前失败）
+  PASS  rack.response_finished 以 (nil, StandardError, 同一错误) 记录失败归属
+  PASS  失败交接未关闭端点流：关闭计数 0 且仍打开
+  PASS  服务器/传输侧兜底关闭恰好一次，对端读到 EOF 且无数据
+
+== 异常归属 B：接管中普通错误，已发内容与关闭计数核对
+  PASS  应用实际取得真实端点流对象（非 env 方法、非替身）
+  PASS  适配器将应用错误边界化为 500 响应
+  PASS  500 响应体指向接管过程中的普通错误
+  PASS  对端只收到错误前已发出的内容，随后 EOF
+  PASS  关闭计数恰为 1，且关闭由应用 ensure 发起
+  PASS  适配器错误收尾未二次关闭接管流
+  PASS  rack.response_finished 以 (nil, StandardError) 完成归属记录
+
+== 异常归属 C：接管中普通错误且组件未关闭（反面控制）
+  PASS  应用实际取得真实端点流对象（非 env 方法、非替身）
+  PASS  适配器将应用错误边界化为 500 响应
+  PASS  500 响应体指向接管过程中的普通错误
+  PASS  对端接到错误前已发出的部分内容
+  PASS  组件未关闭时关闭计数为 0（应用侧责任缺口可判定）
+  PASS  rack.response_finished 记录同一普通错误（status=nil，错误对象可判定）
+  PASS  传输/服务器 owner 兜底关闭恰好一次
+
+== 适配器矩阵：Rack2 / Generic 血统（Rack 2 环境与头处理契约）
+
+== 端点② 未获准接管：仍由服务器发送响应（enumerable body）
+  PASS  适配器返回 200 响应
+  PASS  应用见到的 env 中不存在 rack.hijack 全接管回调
+  PASS  env['rack.hijack?'] 不为真（批准闸门关闭）
+  PASS  Rack2/Generic 环境始终提供 rack.input
+  PASS  响应 content-type 透传
+  PASS  无 hijack 能力的请求同样不安装 rack.hijack
+  PASS  适配器把 Rack body 包装为 Protocol::HTTP body
+  PASS  服务器实际发出的内容与 Rack 分块拼接一致
+  PASS  内存对端实际接到相同内容
+  PASS  应用 body#close 由适配器枚举收尾触发且恰好一次
+  PASS  适配器重复关闭幂等，不二次调用应用 body#close
+  PASS  连接服务端侧由服务器泵拆除并关闭恰好一次
+
+== 端点② 流式发送：callable body 与响应头 rack.hijack
+  PASS  [Rack 可调用流式 body] 交接回调被包装为 Protocol::Rack::Body::Streaming
+  PASS  [Rack 可调用流式 body] 应用回调实际拿到的就是端点服务端流对象
+  PASS  [Rack 可调用流式 body] 对端接到回调写出的内容
+  PASS  [Rack 可调用流式 body] 回调按契约关闭所持流且恰好一次
+  PASS  [Rack 可调用流式 body] 适配器收尾调用包装对象 close 恰好一次
+  PASS  [Rack 可调用流式 body] 重复关闭不重复触发包装对象清理
+  PASS  [响应头 rack.hijack（Partial Hijack）] 交接回调被包装为 Protocol::Rack::Body::Streaming
+  PASS  [响应头 rack.hijack（Partial Hijack）] 应用回调实际拿到的就是端点服务端流对象
+  PASS  [响应头 rack.hijack（Partial Hijack）] 对端接到回调写出的内容
+  PASS  [响应头 rack.hijack（Partial Hijack）] 回调按契约关闭所持流且恰好一次
+  PASS  [响应头 rack.hijack（Partial Hijack）] 适配器收尾调用包装对象 close 恰好一次
+  PASS  [响应头 rack.hijack（Partial Hijack）] 重复关闭不重复触发包装对象清理
+
+== 端点① 获准接管：env['rack.hijack'] 交出真实 IO，应用负责关闭
+  PASS  应用见到 env['rack.hijack?'] == true（批准能力生效）
+  PASS  应用见到 env['rack.hijack'] 且 respond_to?(:call)
+  PASS  接管回调实际返回真实 IO 实例（满足 Rack Full Hijack 契约）
+  PASS  应用取得的对象与内存端点服务端流是同一个对象
+  PASS  远端对端实际接到接管组件写出的全部内容
+  PASS  被接管流关闭计数恰好为 1
+  PASS  唯一一次关闭由接管应用在写出后发起
+  PASS  适配器响应收尾后关闭计数仍为 1（无越权/重复关闭）
+  PASS  适配器在接管后仍给出 200 响应对象（是否抑制发送由宿主服务器按 hijack 状态决定）
+
+== 异常归属 A：接管回调抛错（IO 尚未交出）
+  PASS  env 中回调存在且可调用（存在方法不等于接管成功）
+  PASS  回调异常被适配器错误边界捕获并转为 500（adapter.call 不抛出）
+  PASS  500 响应体可判定错误来源为接管回调的普通 StandardError
+  PASS  应用未取得任何 IO（回调在交接前失败）
+  PASS  rack.response_finished 以 (nil, StandardError, 同一错误) 记录失败归属
+  PASS  失败交接未关闭端点流：关闭计数 0 且仍打开
+  PASS  服务器/传输侧兜底关闭恰好一次，对端读到 EOF 且无数据
+
+== 异常归属 B：接管中普通错误，已发内容与关闭计数核对
+  PASS  应用实际取得真实端点流对象（非 env 方法、非替身）
+  PASS  适配器将应用错误边界化为 500 响应
+  PASS  500 响应体指向接管过程中的普通错误
+  PASS  对端只收到错误前已发出的内容，随后 EOF
+  PASS  关闭计数恰为 1，且关闭由应用 ensure 发起
+  PASS  适配器错误收尾未二次关闭接管流
+  PASS  rack.response_finished 以 (nil, StandardError) 完成归属记录
+
+== 异常归属 C：接管中普通错误且组件未关闭（反面控制）
+  PASS  应用实际取得真实端点流对象（非 env 方法、非替身）
+  PASS  适配器将应用错误边界化为 500 响应
+  PASS  500 响应体指向接管过程中的普通错误
+  PASS  对端接到错误前已发出的部分内容
+  PASS  组件未关闭时关闭计数为 0（应用侧责任缺口可判定）
+  PASS  rack.response_finished 记录同一普通错误（status=nil，错误对象可判定）
+  PASS  传输/服务器 owner 兜底关闭恰好一次
+
+== 指定适配器工厂：Protocol::Rack::Adapter (VERSION=2, IMPLEMENTATION=Protocol::Rack::Adapter::Rack2)
+  PASS  工厂适配器返回响应对象
+  PASS  工厂路径下应用拿到同一个真实流
+  PASS  工厂路径对端收到内容
+  PASS  工厂路径关闭计数为 1（应用负责）
+  PASS  旧 Rack 版本下工厂选定 Rack2 并经 Rewindable 包装
+
+------------------------------------------------------------
+检查项 113 条；失败 0 条。
+全部通过：应用所见能力、实际接到的流、关闭责任归属均有可判定证据。
