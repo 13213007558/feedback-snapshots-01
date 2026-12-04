@@ -4,9 +4,12 @@ import marshmallow as ma
 from django.http import HttpResponse
 from django.views.generic import View
 
+from tests.apps.diagnostics import ScopedSchema as ScopedDiagnosticSchema
 from webargs import fields, validate
 from webargs.core import json
-from webargs.djangoparser import parser, use_args, use_kwargs
+from webargs.djangoparser import DjangoParser, parser, use_args, use_kwargs
+
+scoped_mapping_parser = DjangoParser(schema_class=ScopedDiagnosticSchema)
 
 hello_args = {"name": fields.Str(load_default="World", validate=validate.Length(min=3))}
 hello_multiple = {"name": fields.List(fields.Str())}
@@ -48,6 +51,41 @@ def handle_view_errors(f):
                 return json_response({"json": ["Invalid JSON body."]}, status=400)
 
     return wrapped
+
+
+@handle_view_errors
+def scoped_schema(request):
+    """Report the schema instance and per-parse diagnostics for this request."""
+    diagnostics = []
+    parser.parse(
+        ScopedDiagnosticSchema(
+            only=[request.GET.get("fields", "value")],
+            diagnostics=diagnostics,
+        ),
+        request,
+        location="query",
+    )
+    return json_response(
+        {
+            "schema_id": diagnostics[0]["schema_id"],
+            "data": diagnostics[0]["data"],
+            "diagnostics": diagnostics,
+        }
+    )
+
+
+@handle_view_errors
+def scoped_mapping(request):
+    """Use a mapping argmap and report diagnostics recorded by each schema."""
+    ScopedDiagnosticSchema.records.clear()
+    args = scoped_mapping_parser.parse(
+        {"first": fields.Int(), "second": fields.Int()},
+        request,
+        location="query",
+    )
+    return json_response(
+        {"args": args, "diagnostics": list(ScopedDiagnosticSchema.records)}
+    )
 
 
 @handle_view_errors

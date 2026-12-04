@@ -1,3 +1,4 @@
+import asyncio
 import collections
 import datetime
 import typing
@@ -767,6 +768,14 @@ def test_multiple_arg_required_with_int_conversion(web_request, parser):
     }
 
 
+def test_parse_with_callable_returning_non_schema_raises(parser, web_request):
+    def bad_schema_factory(req):
+        return {"not": "a schema"}
+
+    with pytest.raises(TypeError, match="must return a marshmallow.Schema"):
+        parser.parse(bad_schema_factory, web_request)
+
+
 def test_parse_with_callable(web_request, parser):
     web_request.json = {"foo": 42}
 
@@ -797,6 +806,186 @@ def test_use_args_callable(web_request, parser):
         return args
 
     assert viewfunc() == {"name": "foo"}
+
+
+class TestPerRequestSchemaScope:
+    """Regressions for per-request schema handoff in use_args/use_kwargs."""
+
+    def test_use_args_mapping_creates_fresh_schema_per_request(self, web_request):
+        seen = []
+        parser = MockRequestParser()
+        orig_load_json = parser.load_json
+
+        def load_json(req, schema):
+            seen.append((req.name, id(schema)))
+            return orig_load_json(req, schema)
+
+        parser.load_json = load_json
+
+        @parser.use_args({"value": fields.Str()}, web_request, location="json")
+        def viewfunc(args):
+            return args
+
+        responses = []
+        for name, payload in (
+            ("first", {"value": "one"}),
+            ("second", {"value": "two"}),
+        ):
+            web_request.name = name
+            web_request.json = payload
+            responses.append(viewfunc())
+
+        assert responses == [{"value": "one"}, {"value": "two"}]
+        assert [req_name for req_name, _ in seen] == ["first", "second"]
+        first_schema_id, second_schema_id = (schema_id for _, schema_id in seen)
+        assert first_schema_id != second_schema_id
+
+    def test_use_args_mapping_diagnostics_belong_to_each_request(self, web_request):
+        from tests.apps.diagnostics import ScopedSchema
+
+        ScopedSchema.records.clear()
+
+        parser = MockRequestParser(schema_class=ScopedSchema)
+
+        @parser.use_args({"first": fields.Int()}, web_request, location="json")
+        def viewfunc(args):
+            return args
+
+        web_request.json = {"first": 1}
+        assert viewfunc() == {"first": 1}
+        web_request.json = {"first": 2}
+        assert viewfunc() == {"first": 2}
+
+        assert ScopedSchema.records == [
+            {"schema_id": ScopedSchema.records[0]["schema_id"], "data": {"first": 1}},
+            {"schema_id": ScopedSchema.records[1]["schema_id"], "data": {"first": 2}},
+        ]
+        assert (
+            ScopedSchema.records[0]["schema_id"] != ScopedSchema.records[1]["schema_id"]
+        )
+
+    def test_use_args_mapping_default_argname_uses_schema_instance(self, web_request):
+        class RenamingParser(MockRequestParser):
+            USE_ARGS_POSITIONAL = False
+
+            def get_default_arg_name(self, location, schema):
+                assert isinstance(schema, Schema)
+                return "rule_args"
+
+        parser = RenamingParser()
+        seen = []
+
+        def load_json(req, schema):
+            seen.append(schema)
+            return req.json
+
+        parser.load_json = load_json
+
+        @parser.use_args({"value": fields.Str()}, web_request, location="json")
+        def viewfunc(*, rule_args):
+            return rule_args
+
+        web_request.json = {"value": "one"}
+        assert viewfunc() == {"value": "one"}
+        web_request.json = {"value": "two"}
+        assert viewfunc() == {"value": "two"}
+        assert seen[0] is not seen[1]
+
+    def test_use_kwargs_mapping_creates_fresh_schema_per_request(self, web_request):
+        seen = []
+        parser = MockRequestParser()
+        orig_load_json = parser.load_json
+
+        def load_json(req, schema):
+            seen.append(id(schema))
+            return orig_load_json(req, schema)
+
+        parser.load_json = load_json
+
+        @parser.use_kwargs({"value": fields.Str()}, web_request, location="json")
+        def viewfunc(value):
+            return value
+
+        web_request.json = {"value": "one"}
+        assert viewfunc() == "one"
+        web_request.json = {"value": "two"}
+        assert viewfunc() == "two"
+        assert seen[0] != seen[1]
+
+    def test_use_args_mapping_fresh_schema_keeps_field_state_isolated(
+        self, web_request
+    ):
+        parser = MockRequestParser()
+        schemas = []
+
+        def load_json(req, schema):
+            schemas.append(schema)
+            return req.json
+
+        parser.load_json = load_json
+
+        @parser.use_args({"value": fields.Str()}, web_request, location="json")
+        def viewfunc(args):
+            return args
+
+        web_request.json = {"value": "one"}
+        assert viewfunc() == {"value": "one"}
+        web_request.json = {"value": "two"}
+        assert viewfunc() == {"value": "two"}
+
+        assert len(schemas) == 2
+        assert schemas[0] is not schemas[1]
+        assert schemas[0].fields["value"] is not schemas[1].fields["value"]
+
+
+@pytest.mark.asyncio
+async def test_use_args_mapping_resumes_with_independent_schema():
+    """A paused use_args parse must resume with its own schema instance."""
+
+    from tests.apps.diagnostics import ScopedSchema
+
+    ScopedSchema.records.clear()
+
+    class PausableParser(MockRequestParser):
+        def __init__(self):
+            super().__init__(schema_class=ScopedSchema)
+            self.schemas = []
+
+        def get_request_from_view_args(self, view, args, kwargs):
+            return args[0]
+
+        async def load_json(self, req, schema):
+            self.schemas.append(schema)
+            if req.unblock is not None:
+                await req.unblock.wait()
+            return req.json
+
+    parser = PausableParser()
+
+    @parser.use_args({"first": fields.Int()}, location="json")
+    async def view(req, args):
+        return args
+
+    first = mock.Mock()
+    first.json = {"first": 1}
+    first.unblock = asyncio.Event()
+    second = mock.Mock()
+    second.json = {"first": 2}
+    second.unblock = None
+
+    first_task = asyncio.create_task(view(first))
+    await asyncio.sleep(0)
+    assert await view(second) == {"first": 2}
+    assert parser.schemas[0] is not parser.schemas[1]
+
+    first.unblock.set()
+    assert await first_task == {"first": 1}
+    assert parser.schemas[0].fields["first"] is not parser.schemas[1].fields["first"]
+    assert ScopedSchema.records == [
+        {"schema_id": ScopedSchema.records[0]["schema_id"], "data": {"first": 2}},
+        {"schema_id": ScopedSchema.records[1]["schema_id"], "data": {"first": 1}},
+    ]
+    assert ScopedSchema.records[0]["schema_id"] != ScopedSchema.records[1]["schema_id"]
 
 
 class TestPassingSchema:

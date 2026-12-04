@@ -4,6 +4,8 @@ from tests.apps.django_app.echo import views
 
 urlpatterns = [
     re_path(r"^echo$", views.echo),
+    re_path(r"^scoped_schema$", views.scoped_schema),
+    re_path(r"^scoped_mapping$", views.scoped_mapping),
     re_path(r"^async_echo$", views.async_echo),
     re_path(r"^echo_form$", views.echo_form),
     re_path(r"^echo_json$", views.echo_json),

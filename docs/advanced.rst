@@ -331,6 +331,22 @@ Consider the following use cases:
 
 
 
+Per-Request Schema Instances
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+When a mapping of field names to fields is passed to `use_args <webargs.core.Parser.use_args>`,
+webargs builds the schema class once at decoration time, but instantiates a
+fresh schema for **each request**. This keeps request-specific schema state --
+for example ``only`` selected from a query parameter, or diagnostics recorded
+in a field or hook -- from leaking into a later request. Code which records
+diagnostics after a response has been returned can therefore retain the schema
+instance, and the data loaded with it, without observing a subsequent request.
+
+Passing an already-instantiated schema to `use_args <webargs.core.Parser.use_args>`
+deliberately keeps that instance for every call, since it is an explicit object
+provided by the caller. If such a schema carries per-request state, create it
+inside a schema factory instead; factories are called once per request.
+
 Reducing Boilerplate
 ~~~~~~~~~~~~~~~~~~~~
 

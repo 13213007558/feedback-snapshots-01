@@ -3,13 +3,17 @@ from flask import Flask, Response, request
 from flask import jsonify as J
 from flask.views import MethodView
 
+from tests.apps.diagnostics import ScopedSchema as ScopedDiagnosticSchema
 from webargs import fields, validate
 from webargs.core import json
 from webargs.flaskparser import (
+    FlaskParser,
     parser,
     use_args,
     use_kwargs,
 )
+
+scoped_mapping_parser = FlaskParser(schema_class=ScopedDiagnosticSchema)
 
 
 class TestAppConfig:
@@ -151,6 +155,37 @@ def echo_file():
     fp = result["myfile"]
     content = fp.read().decode("utf8")
     return J({"myfile": content})
+
+
+@app.route("/scoped/schema", methods=["GET"])
+def scoped_schema():
+    """Report the schema instance and per-parse diagnostics for this request."""
+    diagnostics = []
+    parser.parse(
+        ScopedDiagnosticSchema(
+            only=[request.args.get("fields", "value")],
+            diagnostics=diagnostics,
+        ),
+        location="query",
+    )
+    return J(
+        {
+            "schema_id": diagnostics[0]["schema_id"],
+            "data": diagnostics[0]["data"],
+            "diagnostics": diagnostics,
+        }
+    )
+
+
+@app.route("/scoped_mapping", methods=["GET"])
+def scoped_mapping():
+    """Use a mapping argmap and report diagnostics recorded by each schema."""
+    ScopedDiagnosticSchema.records.clear()
+    args = scoped_mapping_parser.parse(
+        {"first": fields.Int(), "second": fields.Int()},
+        location="query",
+    )
+    return J({"args": args, "diagnostics": list(ScopedDiagnosticSchema.records)})
 
 
 @app.route("/echo_view_arg/<view_arg>")

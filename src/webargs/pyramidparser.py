@@ -175,12 +175,20 @@ class PyramidParser(core.Parser[Request]):
         if arg_name is None and not self.USE_ARGS_POSITIONAL:
             arg_name = f"{location}_args"
 
-        # Optimization: If argmap is passed as a dictionary, we only need
-        # to generate a Schema once
+        # If argmap is passed as a mapping, generate the Schema class once.
+        # Each request gets a fresh Schema instance to avoid sharing
+        # request-specific field state between calls.
         if isinstance(argmap, Mapping):
             if not isinstance(argmap, dict):
                 argmap = dict(argmap)
-            argmap = self.schema_class.from_dict(argmap)()
+            schema_class = self.schema_class.from_dict(argmap)
+
+            def argmap_factory(
+                req: Request, *, _schema_class: type[ma.Schema] = schema_class
+            ) -> ma.Schema:
+                return _schema_class()
+
+            argmap = argmap_factory
 
         def decorator(func: F) -> F:
             @functools.wraps(func)
@@ -192,7 +200,7 @@ class PyramidParser(core.Parser[Request]):
                     request = req or obj.request
                 except AttributeError:  # first arg is request
                     request = obj
-                # NOTE: At this point, argmap may be a Schema, callable, or dict
+                # NOTE: At this point, argmap may be a Schema or callable
                 parsed_args = self.parse(
                     argmap,
                     req=request,

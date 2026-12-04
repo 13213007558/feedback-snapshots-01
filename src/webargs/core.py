@@ -333,6 +333,11 @@ class Parser(typing.Generic[Request]):
         elif callable(argmap):
             argmap_callable: ArgMapCallable[Request] = argmap  # type: ignore[assignment]
             schema = argmap_callable(req)
+            if not isinstance(schema, ma.Schema):
+                raise TypeError(
+                    "argmap callable must return a marshmallow.Schema instance, "
+                    f"got {type(schema)!r}"
+                )
         else:
             raise TypeError(f"argmap was of unexpected type {type(argmap)}")
         return schema
@@ -578,16 +583,31 @@ class Parser(typing.Generic[Request]):
         location = location or self.location
         request_obj = req
 
-        # Optimization: If argmap is passed as a dictionary, we only need
-        # to generate a Schema once
-        if isinstance(argmap, typing.Mapping):
+        # If argmap is passed as a mapping, generate the Schema class once.
+        # A fresh Schema instance is created for every parse call so that
+        # request-specific options (such as ``only``) and field state are not
+        # shared between requests.
+        #
+        # ``argmap_for_argname`` and ``argmap_factory`` are only used to derive
+        # the default argument name and to parse requests respectively; neither
+        # escapes this ``use_args`` call.
+        argmap_for_argname: ArgMap[Request] = argmap
+        if isinstance(argmap, collections.abc.Mapping):
             argmap_dict = argmap if isinstance(argmap, dict) else dict(argmap)
-            argmap = self.schema_class.from_dict(argmap_dict)()
+            schema_class = self.schema_class.from_dict(argmap_dict)
+            argmap_for_argname = schema_class()
+
+            def argmap_factory(
+                req: Request, *, _schema_class: type[ma.Schema] = schema_class
+            ) -> ma.Schema:
+                return _schema_class()
+
+            argmap = argmap_factory
 
         if arg_name is not None and as_kwargs:
             raise ValueError("arg_name and as_kwargs are mutually exclusive")
         if arg_name is None and not self.USE_ARGS_POSITIONAL:
-            arg_name = self.get_default_arg_name(location, argmap)
+            arg_name = self.get_default_arg_name(location, argmap_for_argname)
 
         def decorator(func: typing.Callable) -> typing.Callable:
             req_ = request_obj
@@ -613,7 +633,7 @@ class Parser(typing.Generic[Request]):
 
                     if not req_obj:
                         req_obj = self.get_request_from_view_args(func, args, kwargs)
-                    # NOTE: At this point, argmap may be a Schema, callable, or dict
+                    # NOTE: At this point, argmap may be a Schema or callable
                     parsed_args = await self.async_parse(
                         argmap,
                         req=req_obj,
@@ -636,7 +656,7 @@ class Parser(typing.Generic[Request]):
 
                     if not req_obj:
                         req_obj = self.get_request_from_view_args(func, args, kwargs)
-                    # NOTE: At this point, argmap may be a Schema, callable, or dict
+                    # NOTE: At this point, argmap may be a Schema or callable
                     parsed_args = self.parse(
                         argmap,
                         req=req_obj,

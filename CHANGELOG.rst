@@ -12,6 +12,11 @@ Features:
 
 Other changes:
 
+* ``Parser.use_args`` and ``Parser.use_kwargs`` now create a fresh schema
+  instance for each request when they are given a mapping of fields. Previously
+  the schema instance built at decoration time was reused, so per-request
+  schema state such as ``only`` or diagnostics recorded in fields could leak
+  between requests. ``PyramidParser.use_args`` is fixed the same way.
 
 * *Backwards-incompatible*: The ``AsyncParser`` class has been removed, since
   ``Parser`` now provides async functionality.
