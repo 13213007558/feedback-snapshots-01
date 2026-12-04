@@ -4,7 +4,15 @@ Change log
 8.6 (unreleased)
 ----------------
 
-- Nothing changed yet.
+- Add an optional, opt-in security audit facility
+  (:mod:`zope.security.audit`).  An ``audit()`` session transparently
+  wraps the current interaction and records, for every permission
+  decision that actually reaches the security policy, the permission
+  name, the check stage (getattr/setattr/operation), the attribute or
+  operation name, the policy verdict and a textual description of the
+  target's type.  Business objects and security proxies are never
+  retained.  The default, unaudited interaction is restored verbatim on
+  exit and behaviour is unchanged when no session is active.
 
 
 8.5 (2026-10-27)

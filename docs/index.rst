@@ -26,6 +26,7 @@ API Reference
 
    api/interfaces
    api/adapter
+   api/audit
    api/checker
    api/decorator
    api/management

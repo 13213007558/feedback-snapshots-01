@@ -119,3 +119,57 @@ Security Policy
 
 A :class:`security policy <ISecurityPolicy>` is used to create the
 interaction that will ultimately be responsible for security checking.
+
+Optional Decision Credentials
+=============================
+
+Suppose a support ticket asks why an attribute access succeeded while the
+returned object could not be operated on.  :mod:`zope.security.audit`
+provides optional, opt-in decision credentials to answer that question
+from the real interaction, without changing the security behaviour.
+
+The mechanics are intentionally narrow:
+
+* A permission check only reaches the policy when the checker maps the
+  accessed name to a real permission.  Public names and names available
+  by default short-circuit and produce no record.
+* Both the pure-Python and the accelerated C checkers finish such a check
+  by calling ``interaction.checkPermission(permission, object)``.  While
+  an :class:`~zope.security.audit.audit` session runs, the current
+  interaction is wrapped transparently so this single, shared chokepoint
+  is observed.
+* Each :class:`~zope.security.audit.SecurityCheckRecord` stores the
+  permission name, the *stage* (``getattr`` versus ``setattr``), the
+  attribute or operation name, the policy's boolean verdict and a textual
+  description of the target's type.  The business object and its security
+  proxy stay in the originating call and are never retained by the audit
+  layer.
+
+A typical comparison runs two interleaved requests against a parent that
+exposes a child.  Both principals may hold the read permission on the
+parent, while only one holds the permission required to operate on the
+returned child::
+
+    from zope.security import audit
+    from zope.security.checker import Checker, ProxyFactory
+    from zope.security.management import newInteraction, endInteraction
+    from zope.security.testing import Principal, Participation
+
+    # parent.child needs zope.View; child.render needs zope.Edit.
+    newInteraction(Participation(Principal(principal_id)))
+    try:
+        with audit.audit(label) as session:
+            root = audit.auditedProxy(ProxyFactory(parent))
+            child = root.child          # read of the parent attribute
+            child.render()              # operation on the returned child
+    finally:
+        endInteraction()
+
+The two sessions share the same permission vocabulary and the same
+wrapped interaction, but keep independent records.  The transcript shows
+the shared ``zope.View`` decision granted in both requests and the
+diverging verdict on ``zope.Edit``: allowed for the privileged request,
+:class:`~zope.security.interfaces.Unauthorized` for the other.  Leaving
+the ``with`` block unwraps the interaction, restoring the exact default
+interaction and turning auditing back off.
+
