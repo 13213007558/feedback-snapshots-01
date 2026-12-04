@@ -155,6 +155,20 @@ It can also be done to define multiple arguments for the same location. Of
 course, this only makes sense for locations where ``unknown`` is set to
 ``EXCLUDE``.
 
+When several ``arguments`` decorators are stacked, every location is validated
+before any deserialized value is passed to the view function. If one or more
+locations are invalid, the view is not called at all and all validation errors
+are returned together, each one namespaced under its own location. Passing one
+decorator therefore never exposes an "approved" value or commits a side effect
+when another location still has to be validated.
+
+Path parameters are also passed to the view as Flask route keyword arguments.
+When a ``path`` (or ``view_args``) schema is used, the fields it deserializes
+are removed from the route keyword arguments, so each value reaches the view
+only once, through the deserialized argument. A field may then safely share its
+name with a field in another location: the path value and the body value are
+delivered as distinct arguments.
+
 Content Type
 ------------
 

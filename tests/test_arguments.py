@@ -369,3 +369,204 @@ class TestArguments:
         response = client.get("/test/?field=1337")
         assert response.status_code == 200
         assert response.json["db_field"] == 1337
+
+    def test_arguments_stacked_waits_for_all_layers(self, app):
+        """A layer passing must not deliver its value before the others pass
+
+        Path and body are validated together. When the body fails, even a
+        valid path must not reach the view function or trigger its business
+        action. Each error keeps its own location.
+        """
+        api = Api(app)
+        blp = Blueprint("test", __name__, url_prefix="/test")
+        blp.ARGUMENTS_PARSER.DEFAULT_VALIDATION_STATUS = 422
+        client = app.test_client()
+
+        business_calls = []
+
+        class PathSchema(ma.Schema):
+            item_id = ma.fields.Int(required=True)
+
+        class BodySchema(ma.Schema):
+            item_id = ma.fields.Int(required=True)
+            name = ma.fields.Str(required=True)
+
+        @blp.route("/<item_id>", methods=["PUT"])
+        @blp.arguments(BodySchema, location="json")
+        @blp.arguments(PathSchema, location="path")
+        def func(body_args, path_args):
+            business_calls.append(
+                {"path": dict(path_args), "body": dict(body_args)}
+            )
+            return {"path": path_args, "body": body_args}
+
+        api.register_blueprint(blp)
+
+        # Interleave two normal requests on the same stacked entry point.
+
+        # Request A: path is valid, body is missing a required field.
+        response_a = client.put(
+            "/test/1",
+            data=json.dumps({"item_id": 99}),
+            content_type="application/json",
+        )
+        # The failure must be attributed to the body, not be mistaken for a
+        # success merely because the path decorator already passed.
+        assert response_a.status_code == 422
+        assert response_a.json["errors"] == {
+            "json": {"name": ["Missing data for required field."]}
+        }
+
+        # Request B: same field name in path and body but different purposes.
+        response_b = client.put(
+            "/test/2",
+            data=json.dumps({"item_id": 99, "name": "widget"}),
+            content_type="application/json",
+        )
+        assert response_b.status_code == 200
+        assert response_b.json == {
+            "path": {"item_id": 2},
+            "body": {"item_id": 99, "name": "widget"},
+        }
+
+        # The business action ran exactly once, for the fully valid request,
+        # and it received each location's value in its own argument.
+        assert business_calls == [
+            {"path": {"item_id": 2}, "body": {"item_id": 99, "name": "widget"}}
+        ]
+
+        # Re-run request A to prove a later failure never counts as a call.
+        response_a_again = client.put(
+            "/test/3",
+            data=json.dumps({"item_id": 99}),
+            content_type="application/json",
+        )
+        assert response_a_again.status_code == 422
+        assert len(business_calls) == 1
+
+    def test_arguments_stacked_collects_errors_per_location(self, app):
+        """Errors from every layer are returned, each at its own location"""
+        api = Api(app)
+        blp = Blueprint("test", __name__, url_prefix="/test")
+        blp.ARGUMENTS_PARSER.DEFAULT_VALIDATION_STATUS = 422
+        client = app.test_client()
+
+        business_calls = []
+
+        class PathSchema(ma.Schema):
+            item_id = ma.fields.Int(required=True)
+
+        class QuerySchema(ma.Schema):
+            page = ma.fields.Int(required=True)
+
+        class BodySchema(ma.Schema):
+            name = ma.fields.Str(required=True)
+
+        @blp.route("/<item_id>", methods=["POST"])
+        @blp.arguments(BodySchema, location="json")
+        @blp.arguments(QuerySchema, location="query")
+        @blp.arguments(PathSchema, location="path")
+        def func(body_args, query_args, path_args):
+            business_calls.append(True)
+            return {}
+
+        api.register_blueprint(blp)
+
+        # A string route lets the path schema perform the integer validation.
+        response = client.post(
+            "/test/not-an-int",
+            data=json.dumps({}),
+            content_type="application/json",
+        )
+        assert response.status_code == 422
+        assert response.json["errors"] == {
+            "json": {"name": ["Missing data for required field."]},
+            "query": {"page": ["Missing data for required field."]},
+            "path": {"item_id": ["Not a valid integer."]},
+        }
+        # No layer was delivered, so the view never ran.
+        assert business_calls == []
+
+    def test_arguments_stacked_path_kwargs_not_duplicated(self, app):
+        """Path values reach the view once, even with a body field of same name"""
+        api = Api(app)
+        blp = Blueprint("test", __name__, url_prefix="/test")
+        client = app.test_client()
+
+        class PathSchema(ma.Schema):
+            item_id = ma.fields.Int(required=True)
+
+        class BodySchema(ma.Schema):
+            item_id = ma.fields.Int(required=True)
+
+        @blp.route("/<item_id>", methods=["PUT"])
+        @blp.arguments(BodySchema, location="json")
+        @blp.arguments(PathSchema, location="path")
+        def func(body_args, path_args):
+            return {"path": path_args, "body": body_args}
+
+        api.register_blueprint(blp)
+
+        response = client.put(
+            "/test/7",
+            data=json.dumps({"item_id": 8}),
+            content_type="application/json",
+        )
+        assert response.status_code == 200
+        assert response.json == {"path": {"item_id": 7}, "body": {"item_id": 8}}
+
+    def test_arguments_stacked_as_kwargs_path(self, app):
+        """as_kwargs path layer replaces the raw Flask view kwargs"""
+        api = Api(app)
+        blp = Blueprint("test", __name__, url_prefix="/test")
+        client = app.test_client()
+
+        class PathSchema(ma.Schema):
+            item_id = ma.fields.Int(required=True)
+
+        class BodySchema(ma.Schema):
+            name = ma.fields.Str(required=True)
+
+        @blp.route("/<item_id>", methods=["PUT"])
+        @blp.arguments(BodySchema, location="json", as_kwargs=True)
+        @blp.arguments(PathSchema, location="path", as_kwargs=True)
+        def func(*, item_id, name):
+            return {"item_id": item_id, "name": name}
+
+        api.register_blueprint(blp)
+
+        response = client.put(
+            "/test/7",
+            data=json.dumps({"name": "n"}),
+            content_type="application/json",
+        )
+        assert response.status_code == 200
+        assert response.json == {"item_id": 7, "name": "n"}
+
+    def test_arguments_stacked_error_status_code(self, app):
+        """A custom error status code is honored by the coordinated entry"""
+        api = Api(app)
+        blp = Blueprint("test", __name__, url_prefix="/test")
+        client = app.test_client()
+
+        class BodySchema(ma.Schema):
+            name = ma.fields.Str(required=True)
+
+        class PathSchema(ma.Schema):
+            item_id = ma.fields.Int(required=True)
+
+        @blp.route("/<item_id>", methods=["PUT"])
+        @blp.arguments(BodySchema, location="json", error_status_code=400)
+        @blp.arguments(PathSchema, location="path")
+        def func(body_args, path_args):
+            return {}
+
+        api.register_blueprint(blp)
+
+        response = client.put(
+            "/test/not-an-int",
+            data=json.dumps({}),
+            content_type="application/json",
+        )
+        assert response.status_code == 400
+        assert set(response.json["errors"]) == {"json", "path"}

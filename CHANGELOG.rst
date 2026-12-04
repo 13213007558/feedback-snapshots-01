@@ -4,6 +4,14 @@ Changelog
 0.48.0 (unreleased)
 *******************
 
+Features:
+
+- Validate all stacked ``arguments`` locations before passing any deserialized
+  value to the view. On error, every location's validation error is returned,
+  namespaced under its own location, and the view is not called. Path fields
+  deserialized from a ``path``/``view_args`` schema are no longer passed twice
+  as Flask route keyword arguments.
+
 Other changes:
 
 - Officially support Python 3.14 (:pr:`857`).
