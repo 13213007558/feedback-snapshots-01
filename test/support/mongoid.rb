@@ -32,6 +32,35 @@ end
 
 User.create_indexes
 
+class MigrationUser
+  include Mongoid::Document
+
+  field :email, type: String
+  field :email_bidx, type: String
+
+  blind_index :email, expression: ->(v) { v.presence }
+  validates :email, uniqueness: {allow_blank: true}
+
+  class InterruptSave < StandardError; end
+
+  class << self
+    attr_accessor :compute_calls, :interrupt_id
+  end
+
+  alias_method :compute_email_bidx_without_spy, :compute_email_bidx
+
+  def compute_email_bidx
+    result = compute_email_bidx_without_spy
+    self.class.compute_calls << {id: id, source: read_attribute(:email), bidx: result}
+    result
+  end
+
+  def save!(*args, **kwargs)
+    raise InterruptSave if self.class.interrupt_id && self.class.interrupt_id == id
+    super
+  end
+end
+
 class Group
   include Mongoid::Document
 end

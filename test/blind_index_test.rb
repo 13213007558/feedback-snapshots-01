@@ -3,6 +3,9 @@ require_relative "test_helper"
 class BlindIndexTest < Minitest::Test
   def setup
     User.delete_all
+    MigrationUser.delete_all
+    MigrationUser.compute_calls = []
+    MigrationUser.interrupt_id = nil
   end
 
   def test_find_by
@@ -321,6 +324,108 @@ class BlindIndexTest < Minitest::Test
     assert user.email_bidx
   end
 
+  def test_backfill_distinguishes_missing_blank_and_pending
+    records = create_migration_records
+    MigrationUser.update_all(email_bidx: nil)
+
+    # simulate an upgrade job interrupted before its pending batch commits
+    MigrationUser.interrupt_id = records[:filled].id
+    assert_raises(MigrationUser::InterruptSave) do
+      BlindIndex.backfill(MigrationUser, columns: [:email_bidx], batch_size: 3)
+    end
+
+    # database readback: all three index columns are nil, but the source tells them apart
+    assert_nil MigrationUser.find(records[:missing].id).email
+    assert_equal "", MigrationUser.find(records[:blank].id).email
+    assert_equal "filled@example.org", MigrationUser.find(records[:filled].id).email
+    records.each_value { |record| assert_nil MigrationUser.find(record.id).email_bidx }
+
+    # compute calls: the pending record produced a value, the disallowed sources did not
+    computed = MigrationUser.compute_calls.to_h { |call| [call[:id], call] }
+    assert_equal records.values.map(&:id).sort, computed.keys.sort
+    assert_nil computed[records[:missing].id][:bidx]
+    assert_nil computed[records[:blank].id][:bidx]
+    assert computed[records[:filled].id][:bidx]
+    assert_equal "filled@example.org", computed[records[:filled].id][:source]
+
+    # the pending value exists only in memory, so the index queries show it as unfinished
+    assert_equal 0, MigrationUser.where(email: "filled@example.org").count
+    assert_equal 3, MigrationUser.where(email: nil).count
+    assert_empty MigrationUser.where(email: "filled@example.org").to_a
+
+    # a completed backfill commits the pending value and real queries find it
+    MigrationUser.interrupt_id = nil
+    MigrationUser.compute_calls.clear
+    BlindIndex.backfill(MigrationUser, columns: [:email_bidx], batch_size: 3)
+    assert_equal records.values.map(&:id).sort,
+      MigrationUser.compute_calls.map { |c| c[:id] }.sort
+    assert_equal 1, MigrationUser.where(email: "filled@example.org").count
+    assert_equal 2, MigrationUser.where(email: nil).count
+    refute_nil MigrationUser.find(records[:filled].id).email_bidx
+  end
+
+  def test_backfill_leaves_disallowed_blank_sources_unindexed
+    records = create_migration_records
+    MigrationUser.update_all(email_bidx: nil)
+
+    BlindIndex.backfill(MigrationUser, columns: [:email_bidx], batch_size: 3)
+
+    # nil and blank sources go through compute but produce no index, so no value is written
+    computed = MigrationUser.compute_calls.to_h { |call| [call[:id], call] }
+    assert_nil computed[records[:missing].id][:bidx]
+    assert_nil computed[records[:blank].id][:bidx]
+    assert computed[records[:filled].id][:bidx]
+    assert_nil MigrationUser.find(records[:missing].id).email_bidx
+    assert_nil MigrationUser.find(records[:blank].id).email_bidx
+    assert MigrationUser.find(records[:filled].id).email_bidx
+  end
+
+  def test_backfill_recomputes_but_does_not_rewrite_unindexable_rows
+    records = create_migration_records
+
+    BlindIndex.backfill(MigrationUser, columns: [:email_bidx], batch_size: 3)
+    assert_equal [records[:filled].id], MigrationUser.where(email: "filled@example.org").map(&:id)
+
+    # rows that stay nil are visited again and compute nil again, but nothing is saved
+    MigrationUser.compute_calls.clear
+    BlindIndex.backfill(MigrationUser, columns: [:email_bidx], batch_size: 3)
+    assert_equal [records[:missing].id, records[:blank].id].sort,
+      MigrationUser.compute_calls.map { |c| c[:id] }.sort
+    assert_equal [records[:filled].id], MigrationUser.where(email: "filled@example.org").map(&:id)
+    assert_equal 2, MigrationUser.where(email: nil).count
+  end
+
+  def test_backfill_without_columns_still_respects_source_rule
+    records = create_migration_records
+    MigrationUser.update_all(email_bidx: nil)
+
+    BlindIndex.backfill(MigrationUser, batch_size: 3)
+
+    # the migration interface without an explicit filter behaves the same for unindexable sources
+    computed = MigrationUser.compute_calls.to_h { |call| [call[:id], call] }
+    assert_nil computed[records[:missing].id][:bidx]
+    assert_nil computed[records[:blank].id][:bidx]
+    assert computed[records[:filled].id][:bidx]
+    assert_nil MigrationUser.find(records[:missing].id).email_bidx
+    assert_nil MigrationUser.find(records[:blank].id).email_bidx
+    assert MigrationUser.find(records[:filled].id).email_bidx
+  end
+
+  def test_model_writes_and_reads_keep_working
+    # model contract: setter-driven writes index non-blank values and leave allowed blanks nil
+    user = MigrationUser.new(email: "test@example.org")
+    assert_equal MigrationUser.generate_email_bidx("test@example.org"), user.email_bidx
+    user.email = ""
+    assert_nil user.email_bidx
+    user.email = nil
+    assert_nil user.email_bidx
+
+    # readback and blind-index queries still resolve through the model's normal contracts
+    persisted = create_migration_records
+    assert_equal "filled@example.org", MigrationUser.find(persisted[:filled].id).email
+    assert_equal [persisted[:filled].id], MigrationUser.where(email: "filled@example.org").map(&:id)
+  end
+
   def test_version
     create_user(city: "Test")
     assert User.find_by(city: "Test")
@@ -399,6 +504,17 @@ class BlindIndexTest < Minitest::Test
 
   def create_user(email: "test@example.org", **attributes)
     User.create!({email: email}.merge(attributes))
+  end
+
+  def create_migration_records
+    records = {
+      missing: MigrationUser.create!(email: nil),
+      blank: MigrationUser.create!(email: ""),
+      filled: MigrationUser.create!(email: "filled@example.org")
+    }
+    # creation computes the index through the setter; only backfill calls matter here
+    MigrationUser.compute_calls.clear
+    records
   end
 
   def mongoid?

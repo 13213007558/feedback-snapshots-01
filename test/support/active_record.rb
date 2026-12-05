@@ -40,6 +40,11 @@ ActiveRecord::Schema.define do
     t.string :email_bidx
   end
 
+  create_table :migration_users, force: true do |t|
+    t.string :email
+    t.string :email_bidx
+  end
+
   create_table :groups, force: true do |t|
   end
 end
@@ -64,6 +69,30 @@ class Admin < ActiveRecord::Base
   blind_index :email
 
   belongs_to :user, primary_key: "email", foreign_key: "email", optional: true
+end
+
+class MigrationUser < ActiveRecord::Base
+  blind_index :email, expression: ->(v) { v.presence }
+  validates :email, uniqueness: {allow_blank: true}
+
+  class InterruptSave < StandardError; end
+
+  class << self
+    attr_accessor :compute_calls, :interrupt_id
+  end
+
+  alias_method :compute_email_bidx_without_spy, :compute_email_bidx
+
+  def compute_email_bidx
+    result = compute_email_bidx_without_spy
+    self.class.compute_calls << {id: id, source: read_attribute(:email), bidx: result}
+    result
+  end
+
+  def save!(*args, **kwargs)
+    raise InterruptSave if self.class.interrupt_id && self.class.interrupt_id == id
+    super
+  end
 end
 
 class Group < ActiveRecord::Base
