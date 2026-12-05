@@ -37,6 +37,29 @@ module Async
 			def viable?
 				!@closed
 			end
+
+			# Whether this resource is authorized to serve a borrow for the given
+			# business `purpose` at the handoff boundary.
+			#
+			# {#viable?} is the health check: it only reports liveness and may be
+			# probed without holding a lease. This method is the separate business
+			# use authorization, invoked by {Async::Pool::Controller#acquire} after
+			# the pool has claimed a lease and immediately before the resource is
+			# handed to the request. It may yield (e.g. perform an asynchronous
+			# authorization lookup); cancellation during the check rolls back the
+			# provisional lease.
+			#
+			# The default authorizes every purpose. Resources with role or use
+			# restrictions should override this and return `false` (or raise) for
+			# purposes they cannot serve. The pool never caches this decision: it
+			# is evaluated for every purpose borrow against the current object.
+			#
+			# @parameter purpose [Object] The optional purpose passed to
+			#   {Async::Pool::Controller#acquire}.
+			# @return [Boolean] whether the resource may serve this purpose.
+			def allow_purpose?(purpose)
+				true
+			end
 			
 			# Whether the resource has been closed by the user.
 			# @return [Boolean] whether the resource has been closed or has failed.

@@ -10,6 +10,30 @@ Please see the [project documentation](https://socketry.github.io/async-pool/) f
 
   - [Getting Started](https://socketry.github.io/async-pool/guides/getting-started/index) - This guide explains how to use the `async-pool` gem to manage connection pooling.
 
+## Purpose-Based Authorization
+
+A borrow can carry an optional business `purpose` (positional or `purpose:` keyword). The pool still performs its health check while selecting a candidate, but the resource's `allow_purpose?(purpose)` hook is evaluated again at the handoff boundary — after the lease has been claimed and immediately before the resource is yielded or returned:
+
+``` ruby
+pool.acquire(purpose: "report") do |resource|
+  # The resource passed its health check and was authorized for this purpose.
+  resource.handle_report(request)
+end
+
+# Positional form is equivalent:
+pool.acquire("admin") { |resource| ... }
+```
+
+Resources implement `allow_purpose?(purpose)` to restrict which purposes they may serve (the default `Async::Pool::Resource` authorizes every purpose, and resources without the hook keep working unchanged). A rejected purpose raises `Async::Pool::PurposeDenied`; a borrow cancelled while the handoff check is in flight raises `Async::Cancel`. In both cases only that borrow's provisional lease is released, so leases held by other tasks are unaffected. Omitting `purpose` preserves the original acquire behavior exactly.
+
+`Controller#probe(resource)` is a read-only health entry point for background checks: it only calls `viable?`, never changes usage or availability, and never evaluates a purpose or invokes business capability.
+
+The contract is verified by an event-driven acceptance suite with two recording resource doubles:
+
+``` bash
+sh acceptance/run.sh
+```
+
 ## Releases
 
 Please see the [project releases](https://socketry.github.io/async-pool/releases/index) for all releases.

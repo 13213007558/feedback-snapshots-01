@@ -17,6 +17,29 @@ require "thread"
 
 module Async
 	module Pool
+		# Raised when a borrow carries an optional `purpose` that the selected
+		# resource is not authorized to serve at the handoff boundary.
+		#
+		# The health check ({Controller#probe} / {Resource#viable?}) only proves
+		# that a resource is alive. The purpose check is the separate business
+		# authorization which runs after the pool has claimed a lease and before
+		# the resource is handed to the request. A rejected borrow rolls back
+		# only the lease it claimed; leases held by other tasks are unaffected.
+		class PurposeDenied < StandardError
+			# @attribute [Object] The resource which rejected the purpose.
+			attr_reader :resource
+
+			# @attribute [Object] The purpose which was rejected.
+			attr_reader :purpose
+
+			def initialize(resource, purpose, message = nil)
+				@resource = resource
+				@purpose = purpose
+
+				super(message || "Resource #{resource.inspect} is not authorized for purpose #{purpose.inspect}.")
+			end
+		end
+
 		# A resource pool controller.
 		class Controller
 			# Create a new resource pool, using the given block to create new resources.
@@ -126,6 +149,26 @@ module Async
 			def available?
 				@available.any?
 			end
+
+			# Probe the health of a tracked resource without acquiring a lease and
+			# without evaluating any business purpose.
+			#
+			# This is the read-only entry point for background health detection:
+			# it only observes the resource's current viability ({Resource#viable?}).
+			# It never increments usage, never changes the available set, and never
+			# invokes business capability on the resource. A probed resource still
+			# has to pass the purpose check at the actual borrow handoff.
+			#
+			# @parameter resource [Object] A resource currently tracked by this pool.
+			# @returns [Boolean] Whether the resource passes its health check.
+			def probe(resource)
+				return false unless @resources.key?(resource)
+
+				resource.viable?
+			end
+
+			# Alias for {#probe}, naming the health-check role explicitly.
+			alias health_check probe
 			
 			# Wait until a pool resource has been freed.
 			# @deprecated Use {wait_until_free} instead.
@@ -153,11 +196,19 @@ module Async
 			end
 			
 			# Acquire a resource from the pool. If a block is provided, the resource will be released after the block has been executed.
-			def acquire
-				resource = wait_for_resource
-				
+			#
+			# @parameter purpose [Object | Nil] An optional business purpose for this borrow. It may be passed positionally or as
+			#   `purpose:`. When supplied, the selected resource's purpose authorization ({Async::Pool::Resource#allow_purpose?})
+			#   is evaluated at the handoff boundary, after the health check and after the lease has been claimed. A purpose the
+			#   resource rejects raises {PurposeDenied} and rolls back only this borrow's provisional lease. When omitted, the
+			#   historical no-purpose behavior is preserved exactly.
+			def acquire(purpose = nil, **options, &block)
+				purpose = options[:purpose] if options.key?(:purpose)
+
+				resource = wait_for_resource(purpose)
+
 				return resource unless block_given?
-				
+
 				begin
 					yield resource
 				ensure
@@ -298,13 +349,51 @@ module Async
 			# 	@resources.count{|resource, usage| usage == 0}
 			# end
 			
-			def wait_for_resource
+			def wait_for_resource(purpose = nil)
 				# If we fail to create a resource (below), we will end up waiting for one to become resources.
 				until resource = available_resource
 					@mutex.synchronize{@condition.wait(@mutex)}
 				end
 				# Be careful not to context switch or fail here.
+
+				# Health ({Resource#viable?}) was checked while selecting the
+				# candidate above. The business purpose is verified again at the
+				# handoff boundary, after this borrow's lease has been claimed.
+				authorize_handoff!(resource, purpose)
+
 				return resource
+			rescue Exception
+				# The purpose was rejected, or the borrow task was cancelled while
+				# the handoff check was in flight. Release exactly the lease this
+				# borrow claimed: {#release} decrements this resource's usage by one
+				# and therefore never revokes leases already held by other tasks.
+				release(resource) if resource
+				raise
+			end
+
+			# Verify that the claimed resource is authorized to serve this
+			# borrow's purpose before it is handed to the request.
+			#
+			# A `nil` purpose preserves the historical behavior: no authorization
+			# hook is invoked and every acquired resource is handed out.
+			def authorize_handoff!(resource, purpose)
+				return if purpose.nil?
+
+				unless purpose_authorized?(resource, purpose)
+					raise PurposeDenied.new(resource, purpose)
+				end
+			end
+
+			# Evaluate the resource's purpose authorization contract. Resources are
+			# duck-typed (they need not subclass {Async::Pool::Resource}); the
+			# canonical extension point is {Async::Pool::Resource#allow_purpose?}.
+			# A resource without a purpose hook imposes no purpose restriction.
+			def purpose_authorized?(resource, purpose)
+				if resource.respond_to?(:allow_purpose?)
+					return !!resource.allow_purpose?(purpose)
+				end
+
+				return true
 			end
 			
 			# @returns [Object] A new resource in a "used" state.
