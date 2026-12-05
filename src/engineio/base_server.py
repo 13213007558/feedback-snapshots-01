@@ -4,6 +4,8 @@ import importlib
 import io
 import logging
 import secrets
+import threading
+import time
 import zlib
 
 from . import packet
@@ -38,7 +40,7 @@ class BaseServer:
                  cookie=None, cors_allowed_origins=None,
                  cors_credentials=True, logger=False, json=None,
                  async_handlers=True, monitor_clients=None, transports=None,
-                 **kwargs):
+                 max_outbound_bytes=None, **kwargs):
         self.ping_timeout = ping_timeout
         if isinstance(ping_interval, tuple):
             self.ping_interval = ping_interval[0]
@@ -47,6 +49,16 @@ class BaseServer:
             self.ping_interval = ping_interval
             self.ping_interval_grace_period = 0
         self.max_http_buffer_size = max_http_buffer_size
+        # When set, long-polling responses that encode to more than this many
+        # UTF-8 bytes are held back instead of being written out. ``None``
+        # disables the outbound quota.
+        self.max_outbound_bytes = max_outbound_bytes
+        # Public disposition ledger. Every quota refusal or failed write is
+        # recorded here together with a forensic credential. Records are plain
+        # dictionaries so that on-call tooling can inspect them directly.
+        self.outbound_dispositions = []
+        self._outbound_disposition_lock = threading.Lock()
+        self._outbound_sequence = 0
         self.allow_upgrades = allow_upgrades
         self.http_compression = http_compression
         self.compression_threshold = compression_threshold
@@ -256,6 +268,84 @@ class BaseServer:
             return {'status': '200 OK',
                     'headers': [('Content-Type', 'text/plain')],
                     'response': b'OK'}
+
+    def _build_outbound_response(self, socket, packets, jsonp_index=None):
+        """Build a long-polling response, enforcing the outbound quota.
+
+        The quota is measured against the actual encoded Engine.IO payload in
+        UTF-8 bytes, not the size of the original messages and excluding any
+        JSONP envelope. When the quota is exceeded the packets are put back at
+        the head of the socket queue and a standard NOOP packet is returned
+        instead, so the on-the-wire message format is unchanged.
+        """
+        encoded_size = len(payload.Payload(packets=packets).encode(
+            ).encode('utf-8'))
+        if self.max_outbound_bytes is not None and \
+                encoded_size > self.max_outbound_bytes:
+            socket.requeue(packets)
+            credential = self._record_outbound_disposition(
+                socket.sid, 'quota', packets, encoded_size)
+            return self._quota_refusal_response(credential, jsonp_index)
+        r = self._ok(packets, jsonp_index=jsonp_index)
+        r['_outbound'] = {
+            'sid': socket.sid,
+            'packets': packets,
+            'encoded_bytes': encoded_size,
+        }
+        return r
+
+    def _quota_refusal_response(self, credential, jsonp_index=None):
+        """Build the response returned when an outbound quota is exceeded."""
+        r = self._ok([packet.Packet(packet.NOOP)],
+                     jsonp_index=jsonp_index)
+        r['headers'].append(
+            ('X-EngineIO-Outbound-Credential', credential))
+        return r
+
+    def _record_outbound_disposition(self, sid, phase, packets,
+                                     encoded_size, error=None):
+        """Record a public outbound disposition and return its credential.
+
+        Each entry describes what happened to an encoded outbound payload,
+        either a ``'quota'`` refusal before any byte is written or a
+        ``'write'`` failure after delivery started, and can be correlated with
+        client-visible responses through the returned forensic credential.
+        """
+        with self._outbound_disposition_lock:
+            self._outbound_sequence += 1
+            sequence = self._outbound_sequence
+        credential = 'eio-out-' + secrets.token_hex(4) + '-' + \
+            str(sequence).zfill(6)
+        entry = {
+            'credential': credential,
+            'sid': sid,
+            'phase': phase,
+            'timestamp': time.time(),
+            'encoded_bytes': encoded_size,
+            'quota': self.max_outbound_bytes,
+            'packet_count': len(packets),
+            'packet_types': [pkt.packet_type for pkt in packets],
+            'packet_sizes': [
+                len(pkt.encode(b64=True).encode('utf-8'))
+                for pkt in packets],
+            'error': None if error is None else repr(error),
+        }
+        with self._outbound_disposition_lock:
+            self.outbound_dispositions.append(entry)
+        self.logger.warning(
+            '%s: outbound disposition %s during %s phase (%d encoded '
+            'bytes, %d packets)', sid, credential, phase, encoded_size,
+            len(packets))
+        return credential
+
+    def _handle_outbound_write_error(self, outbound, error):
+        """Record a failed write and restore the packets to the send queue."""
+        socket = self.sockets.get(outbound['sid'])
+        if socket is not None and not socket.closed:
+            socket.requeue(outbound['packets'])
+        self._record_outbound_disposition(
+            outbound['sid'], 'write', outbound['packets'],
+            outbound['encoded_bytes'], error=error)
 
     def _bad_request(self, message=None):
         """Generate a bad request HTTP error response."""

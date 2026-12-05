@@ -74,6 +74,33 @@ class TestSocket:
         await s.send(pkt2)
         assert await s.poll() == [pkt1, pkt2]
 
+    async def test_requeue_restores_drained_packets_in_order(self):
+        mock_server = self._get_mock_server()
+        s = async_socket.AsyncSocket(mock_server, 'sid')
+        pkt1 = packet.Packet(packet.MESSAGE, data='你好')
+        pkt2 = packet.Packet(packet.MESSAGE, data='bye')
+        pkt3 = packet.Packet(packet.MESSAGE, data='third')
+        await s.send(pkt1)
+        await s.send(pkt2)
+        drained = await s.poll()
+        assert drained == [pkt1, pkt2]
+        await s.send(pkt3)
+        s.requeue(drained)
+        assert await s.poll() == [pkt1, pkt2, pkt3]
+        with pytest.raises(exceptions.QueueEmpty):
+            await s.poll()
+
+    async def test_requeue_preserves_close_sentinel(self):
+        mock_server = self._get_mock_server()
+        s = async_socket.AsyncSocket(mock_server, 'sid')
+        pkt1 = packet.Packet(packet.MESSAGE, data='hello')
+        await s.send(pkt1)
+        await s.queue.put(None)
+        drained = await s.poll()
+        s.requeue(drained)
+        assert await s.poll() == [pkt1]
+        assert await s.poll() == []
+
     async def test_poll_none(self):
         mock_server = self._get_mock_server()
         s = async_socket.AsyncSocket(mock_server, 'sid')

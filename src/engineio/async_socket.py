@@ -32,6 +32,25 @@ class AsyncSocket(base_socket.BaseSocket):
                 break
         return packets
 
+    def requeue(self, packets):
+        """Put packets back at the head of the send queue.
+
+        This is used when an already encoded payload cannot be delivered, for
+        example because an outbound quota was exceeded or the local write
+        failed. The packets remain pending for the next poll.
+        """
+        new_queue = self.server.create_queue()
+        for pkt in packets:
+            new_queue.put_nowait(pkt)
+        while True:
+            try:
+                pkt = self.queue.get_nowait()
+                self.queue.task_done()
+            except asyncio.QueueEmpty:
+                break
+            new_queue.put_nowait(pkt)
+        self.queue = new_queue
+
     async def receive(self, pkt):
         """Receive packet from the client."""
         self.server.logger.info('%s: Received packet %s data %s',

@@ -1269,3 +1269,170 @@ class TestServer:
         start_response = mock.MagicMock()
         s.handle_request(environ, start_response)
         assert start_response.call_args[0][0] == '400 BAD REQUEST'
+
+
+class TestOutboundQuota:
+    """Outbound quota and forensic disposition tests (sync server)."""
+    messages = [
+        '多字节文字：你好，世界！',
+        'second; record, with|delimiters',
+        '第三笔：emoji 🚦 和更多中文',
+    ]
+
+    @classmethod
+    def setup_class(cls):
+        server.Server._default_monitor_clients = False
+
+    @classmethod
+    def teardown_class(cls):
+        server.Server._default_monitor_clients = True
+
+    def _connect(self, s):
+        environ = {'REQUEST_METHOD': 'GET', 'QUERY_STRING': 'EIO=4'}
+        start_response = mock.MagicMock()
+        body = s.handle_request(environ, start_response)[0]
+        packets = payload.Payload(
+            encoded_payload=body.decode('utf-8')).packets
+        return packets[0].data['sid']
+
+    def _poll(self, s, sid, start_response=None):
+        environ = {
+            'REQUEST_METHOD': 'GET',
+            'QUERY_STRING': f'EIO=4&transport=polling&sid={sid}',
+        }
+        start_response = start_response or mock.MagicMock()
+        body = s.handle_request(environ, start_response)[0]
+        packets = payload.Payload(
+            encoded_payload=body.decode('utf-8')).packets
+        return packets, start_response
+
+    def _encoded_size(self):
+        packets = [packet.Packet(packet.MESSAGE, data=m)
+                   for m in self.messages]
+        return len(payload.Payload(packets=packets).encode().encode('utf-8'))
+
+    def test_outbound_quota_exact_fit_is_delivered_unchanged(self):
+        size = self._encoded_size()
+        s = server.Server(async_mode='threading', max_outbound_bytes=size)
+        sid = self._connect(s)
+        for message in self.messages:
+            s.send(sid, message)
+        packets, start_response = self._poll(s, sid)
+        assert start_response.call_args[0][0] == '200 OK'
+        assert [pkt.data for pkt in packets] == self.messages
+        assert s.outbound_dispositions == []
+        headers = dict(start_response.call_args[0][1])
+        assert 'X-EngineIO-Outbound-Credential' not in headers
+
+    def test_outbound_quota_short_refuses_and_keeps_pending(self):
+        size = self._encoded_size()
+        s = server.Server(async_mode='threading',
+                          max_outbound_bytes=size - 3)
+        sid = self._connect(s)
+        for message in self.messages:
+            s.send(sid, message)
+        packets, start_response = self._poll(s, sid)
+        assert len(packets) == 1
+        assert packets[0].packet_type == packet.NOOP
+        disposition = s.outbound_dispositions[-1]
+        assert disposition['phase'] == 'quota'
+        assert disposition['sid'] == sid
+        assert disposition['encoded_bytes'] == size
+        assert disposition['quota'] == size - 3
+        assert disposition['packet_count'] == 3
+        assert disposition['packet_types'] == [packet.MESSAGE] * 3
+        # separators (one between each pair) are part of the metered size
+        assert sum(disposition['packet_sizes']) + 2 == size
+        headers = dict(start_response.call_args[0][1])
+        assert headers['X-EngineIO-Outbound-Credential'] == \
+            disposition['credential']
+        # nothing was delivered: the same batch is still pending, in order
+        s.max_outbound_bytes = None
+        packets, _ = self._poll(s, sid)
+        assert [pkt.data for pkt in packets] == self.messages
+
+    def test_outbound_write_failure_is_forensic_and_requeued(self):
+        size = self._encoded_size()
+        s = server.Server(async_mode='threading')
+        sid = self._connect(s)
+        for message in self.messages:
+            s.send(sid, message)
+
+        def failing_start_response(*args):
+            raise BrokenPipeError('local write stopped')
+
+        with pytest.raises(BrokenPipeError):
+            self._poll(s, sid,
+                       start_response=mock.MagicMock(
+                           side_effect=failing_start_response))
+        disposition = s.outbound_dispositions[-1]
+        assert disposition['phase'] == 'write'
+        assert disposition['sid'] == sid
+        assert disposition['encoded_bytes'] == size
+        assert 'BrokenPipeError' in disposition['error']
+        assert disposition['credential'].startswith('eio-out-')
+        # the undelivered batch remains pending for the next poll
+        packets, _ = self._poll(s, sid)
+        assert [pkt.data for pkt in packets] == self.messages
+
+    def test_outbound_quota_disabled_by_default(self):
+        s = server.Server(async_mode='threading')
+        assert s.max_outbound_bytes is None
+        assert s.outbound_dispositions == []
+        sid = self._connect(s)
+        for message in self.messages:
+            s.send(sid, message)
+        packets, _ = self._poll(s, sid)
+        assert [pkt.data for pkt in packets] == self.messages
+        assert s.outbound_dispositions == []
+
+    def test_outbound_quota_jsonp_refusal_keeps_envelope(self):
+        s = server.Server(async_mode='threading', max_outbound_bytes=1)
+        sid = self._connect(s)
+        s.send(sid, '多字节')
+        environ = {
+            'REQUEST_METHOD': 'GET',
+            'QUERY_STRING': f'EIO=4&j=7&transport=polling&sid={sid}',
+        }
+        start_response = mock.MagicMock()
+        body = s.handle_request(environ, start_response)[0]
+        assert body.startswith(b'___eio[7]("')
+        assert body.endswith(b'");')
+        disposition = s.outbound_dispositions[-1]
+        # the JSONP envelope is not part of the metered Engine.IO payload
+        assert disposition['encoded_bytes'] < len(body)
+        headers = dict(start_response.call_args[0][1])
+        assert headers['X-EngineIO-Outbound-Credential'] == \
+            disposition['credential']
+
+    def test_outbound_quota_meters_binary_packets_on_encoded_size(self):
+        messages = [b'\x00\x01\x02\xff', '多字节文字']
+        size = self._encoded_size_for(messages)
+        s = server.Server(async_mode='threading',
+                          max_outbound_bytes=size - 1)
+        sid = self._connect(s)
+        for message in messages:
+            s.send(sid, message)
+        packets, _ = self._poll(s, sid)
+        assert len(packets) == 1
+        assert packets[0].packet_type == packet.NOOP
+        disposition = s.outbound_dispositions[-1]
+        assert disposition['encoded_bytes'] == size
+        assert sum(disposition['packet_sizes']) + 1 == size
+
+    @staticmethod
+    def _encoded_size_for(messages):
+        packets = [packet.Packet(packet.MESSAGE, data=message)
+                   for message in messages]
+        return len(payload.Payload(packets=packets).encode().encode('utf-8'))
+
+    def test_outbound_credentials_are_unique(self):
+        s = server.Server(async_mode='threading', max_outbound_bytes=1)
+        sid = self._connect(s)
+        s.send(sid, 'x')
+        self._poll(s, sid)
+        s.send(sid, 'y')
+        self._poll(s, sid)
+        credentials = [d['credential'] for d in s.outbound_dispositions]
+        assert len(credentials) == 2
+        assert len(set(credentials)) == 2

@@ -32,6 +32,29 @@ class Socket(base_socket.BaseSocket):
                 break
         return packets
 
+    def requeue(self, packets):
+        """Put packets back at the head of the send queue.
+
+        This is used when an already encoded payload cannot be delivered, for
+        example because an outbound quota was exceeded or the local write
+        failed. The packets remain pending for the next poll.
+        """
+        new_queue = self.server.create_queue()
+        for pkt in packets:
+            new_queue.put(pkt)
+        while True:
+            try:
+                pkt = self.queue.get(block=False)
+                self.queue.task_done()
+            except self.server.get_queue_empty_exception():
+                break
+            if pkt is None:
+                # preserve the close sentinel at the end of the queue
+                new_queue.put(None)
+            else:
+                new_queue.put(pkt)
+        self.queue = new_queue
+
     def receive(self, pkt):
         """Receive packet from the client."""
         packet_name = packet.packet_names[pkt.packet_type] \

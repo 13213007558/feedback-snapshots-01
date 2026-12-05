@@ -1,5 +1,17 @@
 # python-engineio change log
 
+**Unreleased**
+
+- Add optional `max_outbound_bytes` outbound quota to the `Server` and
+  `AsyncServer` classes. The quota is measured on the actual encoded
+  long-polling payload (UTF-8 bytes, including packet separators); an
+  oversized batch is restored to the head of the send queue and a standard
+  NOOP packet is returned, with a forensic credential exposed in the
+  `X-EngineIO-Outbound-Credential` header. Failed local writes are recorded
+  the same way. All dispositions, including the encoded size, packet types
+  and per-packet sizes, are available in the public
+  `outbound_dispositions` list.
+
 **Release 4.15.1** - 2026-10-28
 
 - Reject requests before the connection completes ([commit](https://code.miguelgrinberg.com/miguelgrinberg/python-engineio.git/commit/89ce40654dcb23405e7f78b04d9b38aacf05987c))

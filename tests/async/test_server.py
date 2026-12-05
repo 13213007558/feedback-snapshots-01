@@ -1264,3 +1264,121 @@ class TestAsyncServer:
         a._async['translate_request'].assert_called_once_with('request')
         assert a._async['make_response'].call_count == 1
         assert a._async['make_response'].call_args[0][0] == '400 BAD REQUEST'
+
+
+class TestAsyncOutboundQuota:
+    """Outbound quota and forensic disposition tests (async server)."""
+    messages = [
+        '多字节文字：你好，世界！',
+        'second; record, with|delimiters',
+        '第三笔：emoji 🚦 和更多中文',
+    ]
+
+    def _encoded_size(self):
+        packets = [packet.Packet(packet.MESSAGE, data=m)
+                   for m in self.messages]
+        return len(payload.Payload(packets=packets).encode().encode('utf-8'))
+
+    def _real_asgi_server(self, **kwargs):
+        return async_server.AsyncServer(async_mode='asgi', **kwargs)
+
+    async def _asgi_request(self, server, query_string, fail=False):
+        from engineio.async_drivers import asgi
+        app = asgi.ASGIApp(server, engineio_path=None)
+        events = []
+
+        async def receive():
+            return {'type': 'http.request'}
+
+        async def send(event):
+            events.append(event)
+            if fail and event['type'] == 'http.response.start':
+                raise ConnectionResetError('local write stopped')
+
+        scope = {
+            'type': 'http',
+            'method': 'GET',
+            'path': '/',
+            'query_string': query_string.encode('utf-8'),
+            'headers': [],
+        }
+        await app(scope, receive, send)
+        start = next(e for e in events
+                     if e['type'] == 'http.response.start')
+        body = b''.join(e.get('body', b'') for e in events
+                        if e['type'] == 'http.response.body')
+        packets = payload.Payload(
+            encoded_payload=body.decode('utf-8')).packets
+        return start, packets
+
+    async def test_outbound_quota_exact_fit_is_delivered_unchanged(self):
+        size = self._encoded_size()
+        s = self._real_asgi_server(max_outbound_bytes=size)
+        start, packets = await self._asgi_request(
+            s, 'EIO=4&transport=polling')
+        sid = packets[0].data['sid']
+        for message in self.messages:
+            await s.send(sid, message)
+        start, packets = await self._asgi_request(
+            s, f'EIO=4&transport=polling&sid={sid}')
+        assert start['status'] == 200
+        assert [pkt.data for pkt in packets] == self.messages
+        assert s.outbound_dispositions == []
+        headers = {k.decode(): v.decode() for k, v in start['headers']}
+        assert 'X-EngineIO-Outbound-Credential' not in headers
+
+    async def test_outbound_quota_short_refuses_and_keeps_pending(self):
+        size = self._encoded_size()
+        s = self._real_asgi_server(max_outbound_bytes=size - 3)
+        _, packets = await self._asgi_request(s, 'EIO=4&transport=polling')
+        sid = packets[0].data['sid']
+        for message in self.messages:
+            await s.send(sid, message)
+        start, packets = await self._asgi_request(
+            s, f'EIO=4&transport=polling&sid={sid}')
+        assert len(packets) == 1
+        assert packets[0].packet_type == packet.NOOP
+        disposition = s.outbound_dispositions[-1]
+        assert disposition['phase'] == 'quota'
+        assert disposition['encoded_bytes'] == size
+        assert disposition['quota'] == size - 3
+        assert disposition['packet_types'] == [packet.MESSAGE] * 3
+        assert sum(disposition['packet_sizes']) + 2 == size
+        headers = {k.decode(): v.decode() for k, v in start['headers']}
+        assert headers['X-EngineIO-Outbound-Credential'] == \
+            disposition['credential']
+        s.max_outbound_bytes = None
+        _, packets = await self._asgi_request(
+            s, f'EIO=4&transport=polling&sid={sid}')
+        assert [pkt.data for pkt in packets] == self.messages
+
+    async def test_outbound_write_failure_is_forensic_and_requeued(self):
+        size = self._encoded_size()
+        s = self._real_asgi_server()
+        _, packets = await self._asgi_request(s, 'EIO=4&transport=polling')
+        sid = packets[0].data['sid']
+        for message in self.messages:
+            await s.send(sid, message)
+        with pytest.raises(ConnectionResetError):
+            await self._asgi_request(
+                s, f'EIO=4&transport=polling&sid={sid}', fail=True)
+        disposition = s.outbound_dispositions[-1]
+        assert disposition['phase'] == 'write'
+        assert disposition['sid'] == sid
+        assert disposition['encoded_bytes'] == size
+        assert 'ConnectionResetError' in disposition['error']
+        _, packets = await self._asgi_request(
+            s, f'EIO=4&transport=polling&sid={sid}')
+        assert [pkt.data for pkt in packets] == self.messages
+
+    async def test_outbound_quota_disabled_by_default(self):
+        s = self._real_asgi_server()
+        assert s.max_outbound_bytes is None
+        _, packets = await self._asgi_request(s, 'EIO=4&transport=polling')
+        sid = packets[0].data['sid']
+        for message in self.messages:
+            await s.send(sid, message)
+        _, packets = await self._asgi_request(
+            s, f'EIO=4&transport=polling&sid={sid}')
+        assert [pkt.data for pkt in packets] == self.messages
+        assert s.outbound_dispositions == []

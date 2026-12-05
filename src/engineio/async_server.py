@@ -41,6 +41,18 @@ class AsyncServer(base_server.BaseServer):
                                  spite of its name, the value set in this
                                  argument is enforced for HTTP long-polling and
                                  WebSocket connections.
+    :param max_outbound_bytes: The maximum encoded size, in UTF-8 bytes, that
+                               a single long-polling response is allowed to
+                               write. The size is measured on the actual
+                               encoded Engine.IO payload, including the packet
+                               type prefixes and the record separators, not on
+                               the original messages. When a drained batch does
+                               not fit, none of it is written: the packets are
+                               restored to the head of the send queue, a NOOP
+                               packet is returned instead and a public entry is
+                               appended to ``outbound_dispositions`` together
+                               with a forensic credential. The default is
+                               ``None``, which disables the outbound quota.
     :param allow_upgrades: Whether to allow transport upgrades or not.
     :param http_compression: Whether to compress packages when using the
                              polling transport.
@@ -321,8 +333,9 @@ class AsyncServer(base_server.BaseServer):
                                 packets = await socket.handle_get_request(
                                     environ)
                                 if isinstance(packets, list):
-                                    r = self._ok(packets,
-                                                 jsonp_index=jsonp_index)
+                                    r = self._build_outbound_response(
+                                        socket, packets,
+                                        jsonp_index=jsonp_index)
                                 else:
                                     r = packets
                             except exceptions.EngineIOError:
@@ -380,7 +393,15 @@ class AsyncServer(base_server.BaseServer):
                         getattr(self, '_' + encoding)(r['response'])
                     r['headers'] += [('Content-Encoding', encoding)]
                     break
-        return await self._make_response(r, environ)
+        outbound = r.pop('_outbound', None)
+        try:
+            return await self._make_response(r, environ)
+        except Exception as e:
+            # the local ASGI write started but failed. Record a forensic
+            # disposition and restore the packets so they remain pending
+            if outbound is not None:
+                self._handle_outbound_write_error(outbound, e)
+            raise
 
     async def shutdown(self):
         """Stop Socket.IO background tasks.

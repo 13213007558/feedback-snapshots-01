@@ -55,6 +55,54 @@ Engine.IO servers to integrate easily into existing WSGI or ASGI applications::
    from wsgi import app  # a Flask, Django, etc. application
    app = engineio.WSGIApp(eio, app)
 
+Outbound Quota and Forensic Dispositions
+----------------------------------------
+
+When monitoring only reports that an Engine.IO long-polling response never
+completed, it is useful to distinguish a payload that was never written
+because it exceeded an outbound allowance from one that failed after delivery
+started. Both the :class:`engineio.Server` and
+:class:`engineio.AsyncServer` classes accept an optional
+``max_outbound_bytes`` argument for this purpose::
+
+    eio = engineio.Server(max_outbound_bytes=4096)
+
+The quota is measured against the *actual encoded* Engine.IO payload in
+UTF-8 bytes, including the packet type prefixes and the ``\x1e`` record
+separators, so multibyte text and binary (base64 encoded) messages are
+counted at their true wire size. The JSONP envelope and HTTP compression are
+not part of the measurement.
+
+When a drained batch does not fit, none of it is written:
+
+- The packets are restored to the head of the socket's send queue, so they
+  remain pending for the next poll in their original order.
+- The client receives a standard Engine.IO ``NOOP`` packet; the ordinary
+  message format is unchanged.
+- A public disposition entry is appended to the
+  ``eio.outbound_dispositions`` list, and its forensic credential is also
+  returned in the ``X-EngineIO-Outbound-Credential`` response header.
+
+The same ledger records a failed local write after delivery started, with a
+``'write'`` phase and the stringified error. Each entry contains the session
+id, a timestamp, the encoded byte size, the configured quota, the packet
+types and per-packet encoded sizes, and the credential::
+
+    >>> eio.outbound_dispositions[-1]
+    {'credential': 'eio-out-88c7457e-000001',
+     'sid': '...',
+     'phase': 'quota',
+     'timestamp': 1796492233.57,
+     'encoded_bytes': 110,
+     'quota': 107,
+     'packet_count': 3,
+     'packet_types': [4, 4, 4],
+     'packet_sizes': [28, 35, 45],
+     'error': None}
+
+When ``max_outbound_bytes`` is not given (the default), no quota is applied
+and no dispositions are recorded, preserving the previous behavior exactly.
+
 Serving Static Files
 --------------------
 

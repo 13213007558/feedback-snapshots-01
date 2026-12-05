@@ -36,6 +36,18 @@ class Server(base_server.BaseServer):
                                  spite of its name, the value set in this
                                  argument is enforced for HTTP long-polling and
                                  WebSocket connections.
+    :param max_outbound_bytes: The maximum encoded size, in UTF-8 bytes, that
+                               a single long-polling response is allowed to
+                               write. The size is measured on the actual
+                               encoded Engine.IO payload, including the packet
+                               type prefixes and the record separators, not on
+                               the original messages. When a drained batch does
+                               not fit, none of it is written: the packets are
+                               restored to the head of the send queue, a NOOP
+                               packet is returned instead and a public entry is
+                               appended to ``outbound_dispositions`` together
+                               with a forensic credential. The default is
+                               ``None``, which disables the outbound quota.
     :param allow_upgrades: Whether to allow transport upgrades or not. The
                            default is ``True``.
     :param http_compression: Whether to compress packages when using the
@@ -299,8 +311,9 @@ class Server(base_server.BaseServer):
                                 packets = socket.handle_get_request(
                                     environ, start_response)
                                 if isinstance(packets, list):
-                                    r = self._ok(packets,
-                                                 jsonp_index=jsonp_index)
+                                    r = self._build_outbound_response(
+                                        socket, packets,
+                                        jsonp_index=jsonp_index)
                                 else:
                                     r = packets
                             except exceptions.EngineIOError:
@@ -360,7 +373,15 @@ class Server(base_server.BaseServer):
                     r['headers'] += [('Content-Encoding', encoding)]
                     break
         cors_headers = self._cors_headers(environ)
-        start_response(r['status'], r['headers'] + cors_headers)
+        outbound = r.pop('_outbound', None)
+        try:
+            start_response(r['status'], r['headers'] + cors_headers)
+        except Exception as e:
+            # the local write never started. Record a forensic disposition
+            # and restore the packets so they remain pending for a later poll
+            if outbound is not None:
+                self._handle_outbound_write_error(outbound, e)
+            raise
         return [r['response']]
 
     def shutdown(self):

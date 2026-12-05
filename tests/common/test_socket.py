@@ -80,6 +80,35 @@ class TestSocket:
         s.send(pkt2)
         assert s.poll() == [pkt1, pkt2]
 
+    def test_requeue_restores_drained_packets_in_order(self):
+        mock_server = self._get_mock_server()
+        s = socket.Socket(mock_server, 'sid')
+        pkt1 = packet.Packet(packet.MESSAGE, data='你好')
+        pkt2 = packet.Packet(packet.MESSAGE, data='bye')
+        pkt3 = packet.Packet(packet.MESSAGE, data='third')
+        s.send(pkt1)
+        s.send(pkt2)
+        drained = s.poll()
+        assert drained == [pkt1, pkt2]
+        # a packet enqueued after the drain must keep its position behind
+        s.send(pkt3)
+        s.requeue(drained)
+        assert s.poll() == [pkt1, pkt2, pkt3]
+        # the queue is empty again once everything is delivered
+        with pytest.raises(exceptions.QueueEmpty):
+            s.poll()
+
+    def test_requeue_preserves_close_sentinel(self):
+        mock_server = self._get_mock_server()
+        s = socket.Socket(mock_server, 'sid')
+        pkt1 = packet.Packet(packet.MESSAGE, data='hello')
+        s.send(pkt1)
+        s.queue.put(None)
+        drained = s.poll()
+        s.requeue(drained)
+        assert s.poll() == [pkt1]
+        assert s.poll() == []
+
     def test_poll_none(self):
         mock_server = self._get_mock_server()
         s = socket.Socket(mock_server, 'sid')
