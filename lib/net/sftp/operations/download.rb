@@ -62,6 +62,11 @@ module Net; module SFTP; module Operations
   #   access and modification times of the remote ones, and their permissions
   #   are set exactly, even on files that already exist and regardless of the
   #   umask.
+  # * <tt>:observer</tt> - an Operations::Dir::Observer whose directory read
+  #   accepted this remote path. For a single file the transfer notes a
+  #   DownloadReceipt once the remote file is actually opened, so the
+  #   submitted download can be tied back to that read; a path the read did
+  #   not accept is refused before it is opened.
   #
   # Like OpenSSH's sftp client, new local files and directories are created
   # with the permissions of the remote ones, without setuid, setgid and sticky
@@ -151,6 +156,10 @@ module Net; module SFTP; module Operations
     # The properties hash for this object
     attr_reader :properties
 
+    # The observer that ties this transfer to the directory read which made
+    # the member visible, if one was given.
+    attr_reader :observer
+
     # Instantiates a new downloader process on top of the given SFTP session.
     # +local+ is either an IO object that should receive the data, or a string
     # identifying the target file or directory on the local host. +remote+ is
@@ -172,6 +181,7 @@ module Net; module SFTP; module Operations
       @aborted = false
       @directories = []
       @properties = options[:properties] || {}
+      @observer = options[:observer]
       requests
       read_size
 
@@ -179,6 +189,13 @@ module Net; module SFTP; module Operations
 
       if recursive? && local.respond_to?(:write)
         raise ArgumentError, "cannot download a directory tree in-memory"
+      end
+
+      # The observer's directory read is what made this member visible. A
+      # single remote file it did not accept is refused before it is opened,
+      # so the transfer cannot be used to page around the visibility rule.
+      if observer && !recursive? && !observer.visible?(remote)
+        raise Net::SFTP::Exception, "download #{remote} was not visible in the directory read"
       end
 
       @stack = [Entry.new(remote, local, recursive?)]
@@ -446,6 +463,7 @@ module Net; module SFTP; module Operations
         raise StatusException.new(response, "open #{entry.remote}") unless response.ok?
 
         entry.handle = response[:handle]
+        observer.downloaded(entry.remote) if observer
         if @aborted || entry.attributes || entry.local.respond_to?(:write)
           start_download(entry)
         else
