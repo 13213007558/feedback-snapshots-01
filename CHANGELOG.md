@@ -8,6 +8,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Added
 
+- Explicit Sum branch selection with `Sum#branch_policy`, `#halt_on_failure`, and `#fallback_on_failure`. The default remains the historical behavior of trying the next branch after any failure. With `:halt`, a branch constructor can raise `Dry::Types::NotApplicableError` to say the input does not belong to it; any other failure is kept as the recognized branch's validation failure. The policy propagates into nested Sums.
+
+  ```ruby
+  legacy = Dry::Types["nominal.string"].constructor do |input|
+    raise Dry::Types::NotApplicableError unless input.start_with?("L:")
+    raise Dry::Types::CoercionError, "invalid legacy field" unless input.end_with?(":42")
+
+    "record:42"
+  end
+
+  records = legacy | modern
+
+  records.try("L:broken") # => Success (historical fallback)
+  records.branch_policy(:halt).try("L:broken") # => Failure from the legacy branch
+  records.branch_policy(:halt).call("N:42") # => "record:42", via the modern branch
+  ```
+
 ### Changed
 
 ### Deprecated

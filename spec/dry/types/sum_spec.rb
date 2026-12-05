@@ -357,4 +357,227 @@ RSpec.describe Dry::Types::Sum do
       end
     end
   end
+
+  describe "branch selection" do
+    let(:calls) { Hash.new(0) }
+
+    let(:legacy) do
+      Dry::Types["nominal.string"].constructor do |input|
+        calls[:legacy] += 1
+
+        case input
+        when "L:42"
+          "record:42"
+        when "B:broken"
+          raise Dry::Types::CoercionError, "legacy field is invalid"
+        else
+          raise Dry::Types::NotApplicableError, "not a legacy record"
+        end
+      end
+    end
+
+    let(:modern) do
+      Dry::Types["nominal.string"].constructor do |input|
+        calls[:modern] += 1
+
+        case input
+        when "N:42", "B:broken"
+          "record:42"
+        else
+          raise Dry::Types::NotApplicableError, "not a modern record"
+        end
+      end
+    end
+
+    let(:sum) { legacy | modern }
+
+    def attempts
+      calls.values_at(:legacy, :modern)
+    end
+
+    it "keeps the historical fallback behavior by default" do
+      calls.clear
+      result = sum.try("B:broken")
+
+      expect(result).to be_success
+      expect(result.input).to eql("record:42")
+      expect(attempts).to eql([1, 1])
+    end
+
+    it "halts on a recognized failure when explicitly selected" do
+      calls.clear
+      result = sum.branch_policy(:halt).try("B:broken")
+
+      expect(result).to be_failure
+      expect(result.error).to be_a(Dry::Types::CoercionError)
+      expect(result.error.message).to eql("legacy field is invalid")
+      expect(attempts).to eql([1, 0])
+    end
+
+    it "tries the next branch when the first branch is not applicable" do
+      calls.clear
+      result = sum.branch_policy(:halt).try("N:42")
+
+      expect(result).to be_success
+      expect(result.input).to eql("record:42")
+      expect(attempts).to eql([1, 1])
+    end
+
+    it "reports the same displayed value from either branch" do
+      calls.clear
+      legacy_result = sum.branch_policy(:halt).try("L:42")
+      modern_result = sum.branch_policy(:halt).try("N:42")
+
+      expect(legacy_result.input).to eql("record:42")
+      expect(modern_result.input).to eql("record:42")
+      expect(legacy_result).to be_success
+      expect(modern_result).to be_success
+      expect(attempts).to eql([2, 1])
+    end
+
+    it "allows the policy to be selected for one call to #try" do
+      calls.clear
+      halt = sum.branch_policy(:halt)
+      result = halt.try("B:broken")
+
+      expect(result).to be_failure
+      expect(result.error.message).to eql("legacy field is invalid")
+      expect(attempts).to eql([1, 0])
+    end
+
+    it "allows the policy to be selected for one call to #call and #valid?" do
+      calls.clear
+
+      halt = sum.branch_policy(:halt)
+
+      expect {
+        halt.("B:broken")
+      }.to raise_error(Dry::Types::CoercionError, "legacy field is invalid")
+
+      expect(attempts).to eql([1, 0])
+
+      calls.clear
+      expect(halt.valid?("B:broken")).to be(false)
+      expect(attempts).to eql([1, 0])
+    end
+
+    it "preserves the selected policy when summing further" do
+      calls.clear
+      narrowed = sum.branch_policy(:halt)
+      composed = narrowed | Dry::Types["nominal.string"]
+
+      result = composed.try("B:broken")
+
+      expect(result).to be_failure
+      expect(result.error.message).to eql("legacy field is invalid")
+      expect(attempts).to eql([1, 0])
+    end
+
+    it "propagates the policy into nested sums" do
+      calls.clear
+      nested = (legacy | modern).branch_policy(:fallback) | Dry::Types["nominal.string"]
+      nested = nested.branch_policy(:halt)
+
+      result = nested.try("B:broken")
+
+      expect(result).to be_failure
+      expect(result.error.message).to eql("legacy field is invalid")
+      expect(attempts).to eql([1, 0])
+    end
+
+    it "works through wrapped constructors" do
+      calls.clear
+      wrapped_left = legacy.constructor { |input, type| type.(input) }
+      wrapped_right = modern.constructor { |input, type| type.(input) }
+      wrapped_sum = (wrapped_left | wrapped_right).branch_policy(:halt)
+
+      result = wrapped_sum.try("B:broken")
+
+      expect(result).to be_failure
+      expect(result.error.message).to eql("legacy field is invalid")
+      expect(attempts).to eql([1, 0])
+    end
+
+    it "rejects unknown policies" do
+      expect {
+        sum.branch_policy(:unknown)
+      }.to raise_error(ArgumentError, /Unknown branch policy/)
+    end
+
+    it "raises the held failure from call" do
+      calls.clear
+
+      expect {
+        sum.branch_policy(:halt).("B:broken")
+      }.to raise_error(Dry::Types::CoercionError, "legacy field is invalid")
+
+      expect(attempts).to eql([1, 0])
+    end
+
+    it "keeps the original error when the fallback also collapses" do
+      calls.clear
+      left = Dry::Types["nominal.string"].constructor do |input|
+        calls[:legacy] += 1
+        raise Dry::Types::CoercionError, "legacy field is invalid"
+      end
+      right = Dry::Types["nominal.string"].constructor do |input|
+        calls[:modern] += 1
+        raise Dry::Types::CoercionError, "modern field is invalid"
+      end
+
+      result = (left | right).branch_policy(:halt).try("B:broken")
+
+      expect(result).to be_failure
+      expect(result.error.message).to eql("legacy field is invalid")
+      expect(attempts).to eql([1, 0])
+    end
+
+    it "does not re-run constructors to inspect the result" do
+      calls.clear
+      result = sum.branch_policy(:halt).try("B:broken")
+
+      expect(attempts).to eql([1, 0])
+      expect(result.error).to be_a(Dry::Types::CoercionError)
+    end
+
+    it "does not retry a branch that raised not applicable during call" do
+      calls.clear
+      left = Dry::Types["nominal.string"].constructor do |input|
+        calls[:legacy] += 1
+        raise Dry::Types::NotApplicableError, "not legacy"
+      end
+      right = Dry::Types["nominal.string"].constructor do |input|
+        calls[:modern] += 1
+        raise Dry::Types::NotApplicableError, "not modern"
+      end
+
+      expect {
+        (left | right).("B:broken")
+      }.to raise_error(Dry::Types::NotApplicableError, "not modern")
+
+      expect(attempts).to eql([1, 1])
+    end
+
+    it "preserves meta when selecting a policy" do
+      calls.clear
+      typed = sum.meta(origin: :import)
+
+      expect(typed.branch_policy(:halt).meta).to eql(origin: :import)
+      expect(typed.branch_policy(:halt).fallback_on_failure.meta).to eql(origin: :import)
+    end
+
+    it "returns false from valid? for a held failure" do
+      calls.clear
+
+      expect(sum.branch_policy(:halt).valid?("B:broken")).to be(false)
+      expect(attempts).to eql([1, 0])
+    end
+
+    it "returns true from valid? when a later branch applies" do
+      calls.clear
+
+      expect(sum.branch_policy(:halt).valid?("N:42")).to be(true)
+      expect(attempts).to eql([1, 1])
+    end
+  end
 end

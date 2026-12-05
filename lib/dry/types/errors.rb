@@ -17,6 +17,8 @@ module Dry
       def self.handle(exception, meta: Undefined)
         if block_given?
           yield
+        elsif exception.is_a?(NotApplicableError)
+          raise exception
         else
           raise new(
             exception.message,
@@ -60,6 +62,15 @@ module Dry
 
       # @return [Array]
       def meta = errors.map(&:meta)
+    end
+
+    # Raised by a branch constructor to signal that the input does not belong
+    # to its branch at all. Sum types with the :halt policy use this to decide
+    # whether the next branch may be attempted, while any other failure is
+    # treated as a recognized value that failed validation.
+    #
+    # @api public
+    class NotApplicableError < CoercionError
     end
 
     class SchemaError < CoercionError
