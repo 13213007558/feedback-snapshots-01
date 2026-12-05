@@ -23,6 +23,9 @@ from sqlalchemy.orm.interfaces import ORMOption
 from ._cli import add_models_to_shell
 from ._make import _make_engines
 from ._make import _make_sessionmaker
+from ._session import _expire_borrowed_sessions
+from ._session import _make_borrowed_session
+from ._session import BorrowedSession
 
 M = t.TypeVar("M")
 TP = t.TypeVar("TP", bound=tuple[t.Any, ...])
@@ -91,6 +94,7 @@ class SQLAlchemy:
             ),
         )
         app.extensions["sqlalchemy"] = self
+        app.teardown_appcontext(_expire_borrowed_sessions)
         app.teardown_appcontext(_close_sessions)
         app.teardown_appcontext(_close_async_sessions)
         app.shell_context_processor(add_models_to_shell)
@@ -166,6 +170,44 @@ class SQLAlchemy:
         closed when the context ends.
         """
         return self.get_session()
+
+    def borrow_session(self, name: str = "default") -> BorrowedSession:
+        """Explicitly borrow a session from the current application context.
+
+        A borrowed session is an ordinary SQLAlchemy session while the exact
+        application context that borrowed it is still active. Unlike
+        :attr:`session` and :meth:`get_session`, it is not tied to the app
+        context cache and can safely be held for later callbacks. The borrow
+        is explicitly released when :meth:`~sqlalchemy.orm.Session.close` is
+        called on it, or automatically when the borrowing application context
+        ends.
+
+        Once the borrow is released or the borrowing context has ended, the
+        old reference is permanently unusable. It raises
+        :class:`~flask_sqlalchemy_lite.BorrowedSessionError` instead of
+        silently starting a new transaction or opening a connection.
+        Likewise, using the reference from a different application context
+        raises an error before any SQL is sent to the database.
+
+        Repeated calls with the same name within the same application context
+        return the same borrowed session.
+
+        The normal :attr:`sessionmaker` interface is unchanged. Use it to
+        create and close sessions directly.
+
+        :param name: A unique name for caching the borrowed session.
+
+        .. versionadded:: 0.3
+        """
+        state = self._get_state()
+        sessions: dict[str, BorrowedSession] = g.setdefault(
+            "_sqlalchemy_borrowed_sessions", {}
+        )
+
+        if name not in sessions:
+            sessions[name] = _make_borrowed_session(state, name)
+
+        return sessions[name]
 
     @property
     def async_engines(self) -> dict[str, sa_async.AsyncEngine]:

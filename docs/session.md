@@ -1,5 +1,8 @@
 # Sessions
 
+```{currentmodule} flask_sqlalchemy_lite
+```
+
 A SQLAlchemy {class}`~sqlalchemy.orm.sessionmaker` is created when
 {meth}`.SQLAlchemy.init_app` is called. Both sync and async sessionmakers
 are created regardless of if any sync or async engines are defined.
@@ -40,6 +43,38 @@ block.
 with db.sessionmaker() as session:
     ...
 ```
+
+
+### Explicit Borrowing
+
+Sometimes a session needs to outlive the block that created it, such as a
+maintenance tool handing it to a callback that runs later. Use
+{meth}`db.borrow_session(name) <.SQLAlchemy.borrow_session>` for this instead of
+holding an unclosed {attr}`db.session` or {attr}`db.sessionmaker` result.
+
+A borrowed session is a normal SQLAlchemy session while the exact application
+context that borrowed it is still active. It remembers that context, so an old
+reference cannot execute in a different application context, even one for the
+same app. Use {meth}`~sqlalchemy.orm.Session.close` to release the borrow, or
+let it be released automatically when the borrowing context ends. After either
+event, the old reference raises {class}`.BorrowedSessionError` before any SQL is
+sent; it will not quietly begin a new transaction or open a new connection.
+
+```python
+with app.app_context():
+    borrowed = db.borrow_session()
+    run_later(borrowed)  # may run in another context, or after this one ended
+
+# In the callback, only use it while its original context is still active.
+```
+
+A borrow is cached by name within its application context, so repeated calls
+return the same session. This is separate from `db.session` and
+`db.get_session`, which remain tied to the context cache and teardown.
+
+The normal {attr}`db.sessionmaker <.SQLAlchemy.sessionmaker>` is not changed by
+borrowing. Sessions created and closed through it keep SQLAlchemy's usual
+semantics, including being reusable after `close`.
 
 
 ### Async

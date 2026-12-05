@@ -1,3 +1,11 @@
+## Unreleased
+
+-   Add `borrow_session` to explicitly borrow a session from the current
+    application context. A borrowed session is refused before any SQL when used
+    from another context or after its context ended, and is released by
+    `close` or application context teardown. The normal `sessionmaker` interface
+    is unchanged.
+
 ## Version 0.2.1
 
 Released 2025-11-20
