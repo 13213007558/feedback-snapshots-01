@@ -111,4 +111,62 @@ describe Sequel::Dataset, " graphing" do
     @db.dataset.with_sql_each('SELECT 1 AS x'){|r| r.must_equal(:x=>1)}
     @db.sqls.must_equal ['SELECT 1 AS x']
   end
+
+  it "#graph_public_columns and #public_graph_hash should handle records without associated rows" do
+    ds = @ds1.graph(@ds2, :x=>:id).graph_public_columns(:points=>[:id, :x], :lines=>[:x, :y])
+    ds.sql.must_equal 'SELECT points.id, points.x, points.y, lines.id AS lines_id, lines.x AS lines_x, lines.y AS lines_y, lines.graph_id FROM points LEFT OUTER JOIN lines ON (lines.x = points.id)'
+    @db.fetch = {:id=>1,:x=>2,:y=>3,:lines_id=>nil,:lines_x=>nil,:lines_y=>nil,:graph_id=>nil}
+    record = ds.all.first
+    record.must_equal({:points=>{:id=>1, :x=>2, :y=>3}, :lines=>nil})
+    ds.public_graph_hash(record).must_equal({:points=>{:id=>1, :x=>2}, :lines=>nil})
+  end
+
+  it "#graph_public_columns and #public_graph_hash should filter by actual table and column, not column alias" do
+    ds = @ds1.graph(@ds2, :x=>:id).
+      add_graph_aliases(:public_sounding_alias=>[:lines, :y]).
+      graph_public_columns(:points=>[:id, :x, :y], :lines=>[:x])
+    ds.sql.must_equal 'SELECT points.id, points.x, points.y, lines.id AS lines_id, lines.x AS lines_x, lines.y AS lines_y, lines.graph_id, lines.y AS public_sounding_alias FROM points LEFT OUTER JOIN lines ON (lines.x = points.id)'
+    @db.fetch = {:id=>1,:x=>2,:y=>3,:lines_id=>4,:lines_x=>5,:lines_y=>6,:graph_id=>7,:public_sounding_alias=>8}
+    record = ds.all.first
+    record.must_equal({:points=>{:id=>1, :x=>2, :y=>3}, :lines=>{:id=>4, :x=>5, :y=>8, :graph_id=>7}})
+    ds.public_graph_hash(record).must_equal({:points=>{:id=>1, :x=>2, :y=>3}, :lines=>{:x=>5}})
+  end
+
+  it "#public_graph_hash should remove all columns for tables without a public column entry" do
+    ds = @ds1.graph(@ds2, :x=>:id).graph_public_columns(:points=>[:id])
+    @db.fetch = {:id=>1,:x=>2,:y=>3,:lines_id=>4,:lines_x=>5,:lines_y=>6,:graph_id=>7}
+    ds.public_graph_hash(ds.all.first).must_equal({:points=>{:id=>1}, :lines=>{}})
+  end
+
+  it "#graph_public_columns should be retained when graphing additional tables" do
+    ds = @ds1.graph(@ds2, :x=>:id).graph_public_columns(:points=>[:id], :lines=>[:x]).graph(@ds3, :id=>:graph_id)
+    ds.sql.must_equal 'SELECT points.id, points.x, points.y, lines.id AS lines_id, lines.x AS lines_x, lines.y AS lines_y, lines.graph_id, graphs.id AS graphs_id, graphs.name, graphs.x AS graphs_x, graphs.y AS graphs_y, graphs.lines_x AS graphs_lines_x FROM points LEFT OUTER JOIN lines ON (lines.x = points.id) LEFT OUTER JOIN graphs ON (graphs.id = lines.graph_id)'
+    @db.fetch = {:id=>1,:x=>2,:y=>3,:lines_id=>4,:lines_x=>5,:lines_y=>6,:graph_id=>7,:graphs_id=>8,:name=>9,:graphs_x=>10,:graphs_y=>11,:graphs_lines_x=>12}
+    record = ds.all.first
+    record.must_equal({:points=>{:id=>1, :x=>2, :y=>3}, :lines=>{:id=>4, :x=>5, :y=>6, :graph_id=>7}, :graphs=>{:id=>8, :name=>9, :x=>10, :y=>11, :lines_x=>12}})
+    ds.public_graph_hash(record).must_equal({:points=>{:id=>1}, :lines=>{:x=>5}, :graphs=>{}})
+  end
+
+  it "#graph_public_columns should not modify the current dataset's opts" do
+    ds1 = @ds1.graph(@ds2, :x=>:id)
+    o1 = ds1.opts
+    o2 = o1.dup
+    ds2 = ds1.graph_public_columns(:points=>[:id])
+    ds1.opts.must_equal o1
+    ds1.opts.must_equal o2
+    ds2.opts.wont_equal o1
+  end
+
+  it "#graph_public_columns should raise an error if called on an ungraphed dataset" do
+    proc{@ds1.graph_public_columns(:points=>[:id])}.must_raise(Sequel::Error)
+  end
+
+  it "#graph_public_columns should raise an error for table aliases not in the graph" do
+    proc{@ds1.graph(@ds2, :x=>:id).graph_public_columns(:points=>[:id], :graphs=>[:name])}.must_raise(Sequel::Error)
+  end
+
+  it "#public_graph_hash should raise an error if public columns have not been set" do
+    proc{@ds1.graph(@ds2, :x=>:id).public_graph_hash({})}.must_raise(Sequel::Error)
+    proc{@ds1.public_graph_hash({})}.must_raise(Sequel::Error)
+  end
 end

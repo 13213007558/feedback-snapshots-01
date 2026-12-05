@@ -250,6 +250,70 @@ module Sequel
       end
     end
 
+    # Set the columns that should be considered public when retrieving
+    # results for a graphed dataset.  This does not change the columns
+    # selected or how results are assembled, it only records which columns
+    # may be exposed publicly, so that +public_graph_hash+ can filter them
+    # out of the assembled results.  Columns that are not public are still
+    # selected and still present in the assembled results, so they can be
+    # used internally (e.g. foreign keys used to assemble associated
+    # records), they are just not exposed publicly.
+    #
+    # public_columns should be a hash with table alias symbols as keys and
+    # arrays of column symbols as values.  Permissions are checked against
+    # the actual table alias and column, so a column that is not public
+    # will not be exposed even if it was selected under a different alias.
+    # Tables without an entry have no public columns.
+    #
+    #   DB[:artists].graph(:albums, :artist_id: :id).
+    #     graph_public_columns(artists: [:id, :name], albums: [:name])
+    def graph_public_columns(public_columns)
+      graph = opts[:graph]
+      unless graph
+        raise Error, "cannot call graph_public_columns on a dataset that has not been called with graph"
+      end
+
+      table_aliases = graph[:table_aliases]
+      columns = {}
+      public_columns.each do |table_alias, cols|
+        table_alias = table_alias.to_sym
+        unless table_aliases.key?(table_alias)
+          raise Error, "cannot set public columns for #{table_alias.inspect}, as it is not a table alias in the current graph"
+        end
+        columns[table_alias] = cols.map{|c| c.to_sym}.freeze
+      end
+      clone(:graph => graph.merge(:public_columns=>columns.freeze).freeze)
+    end
+
+    # Given a record returned for a graphed dataset (a hash with table
+    # aliases as keys and either nil or hashes of column values as values),
+    # return a hash containing only the public columns set via
+    # +graph_public_columns+.  Tables without a public column entry have
+    # all of their columns removed, and nil values (for associated tables
+    # without matching rows) are kept as nil.
+    #
+    #   ds = DB[:artists].graph(:albums, :artist_id: :id).
+    #     graph_public_columns(artists: [:id, :name], albums: [:name])
+    #   ds.all.map{|record| ds.public_graph_hash(record)}
+    def public_graph_hash(record)
+      graph = opts[:graph]
+      unless graph && (public_columns = graph[:public_columns])
+        raise Error, "cannot call public_graph_hash on a dataset without public columns, use graph_public_columns to set the public columns first"
+      end
+
+      hash = {}
+      record.each do |table_alias, values|
+        hash[table_alias] = if values.nil?
+          nil
+        elsif allowed = public_columns[table_alias]
+          values.select{|column, | allowed.include?(column)}
+        else
+          {}
+        end
+      end
+      hash
+    end
+
     # Remove the splitting of results into subhashes, and all metadata
     # related to the current graph (if any).
     def ungraphed
