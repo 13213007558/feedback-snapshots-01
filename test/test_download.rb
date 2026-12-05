@@ -10,57 +10,59 @@ class DownloadTest < Net::SFTP::TestCase
   end
 
   def test_download_file_should_transfer_remote_to_local
-    local = "/path/to/local"
     remote = "/path/to/remote"
     text = "this is some text\n"
 
     expect_file_transfer(remote, text, :fstat => 0100644)
 
-    file = StringIO.new
-    File.stubs(:open).with(local, "wb", 0644).returns(file)
-
-    assert_scripted_command { sftp.download(remote, local) }
-    assert_equal text, file.string
-    assert file.closed?
+    with_tmpdir do |tmp|
+      local = "#{tmp}/local"
+      assert_scripted_command { sftp.download(remote, local) }
+      assert_equal text, File.read(local)
+      assert_equal [0644 & ~File.umask], [File.stat(local).mode & 07777]
+      assert_no_temp_files(tmp, "local")
+    end
   end
 
   def test_download_file_should_transfer_remote_to_local_in_spite_of_fragmentation
-    local = "/path/to/local"
     remote = "/path/to/remote"
     text = "this is some text\n"
 
     expect_file_transfer(remote, text, :fragment_len => 1, :fstat => 0100644)
 
-    file = StringIO.new
-    File.stubs(:open).with(local, "wb", 0644).returns(file)
-
-    assert_scripted_command { sftp.download(remote, local) }
-    assert_equal text, file.string
+    with_tmpdir do |tmp|
+      local = "#{tmp}/local"
+      assert_scripted_command { sftp.download(remote, local) }
+      assert_equal text, File.read(local)
+      assert_no_temp_files(tmp, "local")
+    end
   end
 
   def test_download_file_should_handle_Pathname
-    local = Pathname.new("/path/to/local").freeze
     remote = Pathname.new("/path/to/remote").freeze
     text = "this is some text\n"
 
     expect_file_transfer(remote.to_s, text, :fstat => 0100644)
 
-    file = StringIO.new
-    File.stubs(:open).with(local.to_s, "wb", 0644).returns(file)
-
-    assert_scripted_command { sftp.download(remote, local) }
-    assert_equal text, file.string
+    with_tmpdir do |tmp|
+      local = Pathname.new("#{tmp}/local").freeze
+      assert_scripted_command { sftp.download(remote, local) }
+      assert_equal text, File.read(local.to_s)
+    end
   end
 
   def test_download_large_file_should_transfer_remote_to_local
-    local = "/path/to/local"
     remote = "/path/to/remote"
     text = "0123456789" * 1024
 
-    file = prepare_large_file_download(local, remote, text)
+    with_tmpdir do |tmp|
+      local = "#{tmp}/local"
+      prepare_large_file_download(remote, text)
 
-    assert_scripted_command { sftp.download(remote, local, :read_size => 1024, :requests => 1) }
-    assert_equal text, file.string
+      assert_scripted_command { sftp.download(remote, local, :read_size => 1024, :requests => 1) }
+      assert_equal text, File.binread(local)
+      assert_no_temp_files(tmp, "local")
+    end
   end
 
   def test_download_should_raise_when_channel_closed_by_server
@@ -76,61 +78,70 @@ class DownloadTest < Net::SFTP::TestCase
       channel.sends_close
     end
 
-    file = StringIO.new
-    File.stubs(:open).with("/path/to/local", "wb", 0644).returns(file)
+    with_tmpdir do |tmp|
+      local = "#{tmp}/local"
+      File.write(local, "old copy")
 
-    assert_scripted do
-      sftp.connect!
-      Timeout.timeout(5) do
-        assert_raises(Net::SFTP::SessionClosedError) { sftp.download!("/path/to/remote", "/path/to/local") }
+      assert_scripted do
+        sftp.connect!
+        Timeout.timeout(5) do
+          assert_raises(Net::SFTP::SessionClosedError) { sftp.download!("/path/to/remote", local) }
+        end
+        flush_channel_close
       end
-      flush_channel_close
+
+      assert_equal "old copy", File.read(local)
+      assert_no_temp_files(tmp, "local")
     end
-    assert_equal "partial", file.string
   end
 
   def test_download_large_file_should_handle_too_large_read_size
-    local = "/path/to/local"
     remote = "/path/to/remote"
     text = "0123456789" * 1024
 
     # some servers put upper bound on the max read_size value and send less data than requested
     too_large_read_size = FXP_DATA_CHUNK_SIZE + 1
-    file = prepare_large_file_download(local, remote, text, too_large_read_size)
 
-    assert_scripted_command { sftp.download(remote, local, :read_size => too_large_read_size, :requests => 1) }
-    assert_equal text, file.string
+    with_tmpdir do |tmp|
+      local = "#{tmp}/local"
+      prepare_large_file_download(remote, text, too_large_read_size)
+
+      assert_scripted_command { sftp.download(remote, local, :read_size => too_large_read_size, :requests => 1) }
+      assert_equal text, File.binread(local)
+    end
   end
 
   def test_download_large_file_with_progress_should_report_progress
-    local = "/path/to/local"
     remote = "/path/to/remote"
     text = "0123456789" * 1024
 
-    file = prepare_large_file_download(local, remote, text)
+    with_tmpdir do |tmp|
+      local = "#{tmp}/local"
+      prepare_large_file_download(remote, text)
 
-    assert_scripted_command do
-      sftp.download(remote, local, :read_size => 1024, :requests => 1) do |*args|
-        record_progress(args)
+      assert_scripted_command do
+        sftp.download(remote, local, :read_size => 1024, :requests => 1) do |*args|
+          record_progress(args)
+        end
       end
+
+      assert_equal text, File.binread(local)
+
+      assert_progress_reported_open :remote => "/path/to/remote"
+      assert_progress_reported_get     0, 1024
+      assert_progress_reported_get  1024, 1024
+      assert_progress_reported_get  2048, 1024
+      assert_progress_reported_get  3072, 1024
+      assert_progress_reported_get  4096, 1024
+      assert_progress_reported_get  5120, 1024
+      assert_progress_reported_get  6144, 1024
+      assert_progress_reported_get  7168, 1024
+      assert_progress_reported_get  8192, 1024
+      assert_progress_reported_get  9216, 1024
+      assert_progress_reported_close
+      assert_progress_reported_finish
+      assert_no_more_reported_events
     end
-
-    assert_equal text, file.string
-
-    assert_progress_reported_open :remote => "/path/to/remote"
-    assert_progress_reported_get     0, 1024
-    assert_progress_reported_get  1024, 1024
-    assert_progress_reported_get  2048, 1024
-    assert_progress_reported_get  3072, 1024
-    assert_progress_reported_get  4096, 1024
-    assert_progress_reported_get  5120, 1024
-    assert_progress_reported_get  6144, 1024
-    assert_progress_reported_get  7168, 1024
-    assert_progress_reported_get  8192, 1024
-    assert_progress_reported_get  9216, 1024
-    assert_progress_reported_close
-    assert_progress_reported_finish
-    assert_no_more_reported_events
   end
 
   def test_download_directory_should_mirror_directory_locally
@@ -234,6 +245,120 @@ class DownloadTest < Net::SFTP::TestCase
     assert_no_more_reported_events
   end
 
+  def test_download_file_should_not_publish_data_received_ahead_of_the_file
+    remote = "/path/to/remote"
+    text = "0123456789abcdef" * 256
+
+    expect_sftp_session :server_version => 3 do |channel|
+      expect_open(channel)
+      expect_fstat(channel, 1, "handle")
+      channel.sends_packet(FXP_READ, :long, 2, :string, "handle", :int64, 0, :long, 1024)
+      channel.gets_packet(FXP_DATA, :long, 2, :string, text.byteslice(0, 1024))
+      channel.sends_packet(FXP_READ, :long, 3, :string, "handle", :int64, 1024, :long, 1024)
+      channel.sends_packet(FXP_READ, :long, 4, :string, "handle", :int64, 2048, :long, 1024)
+      channel.gets_packet(FXP_DATA, :long, 4, :string, text.byteslice(2048, 1024))
+      channel.sends_packet(FXP_READ, :long, 5, :string, "handle", :int64, 3072, :long, 1024)
+      channel.gets_packet(FXP_DATA, :long, 3, :string, text.byteslice(1024, 1024))
+      channel.sends_packet(FXP_READ, :long, 6, :string, "handle", :int64, 4096, :long, 1024)
+      channel.gets_packet(FXP_DATA, :long, 5, :string, text.byteslice(3072, 1024))
+      channel.sends_packet(FXP_READ, :long, 7, :string, "handle", :int64, 5120, :long, 1024)
+      channel.gets_packet(FXP_STATUS, :long, 6, :long, 1)
+      channel.gets_packet(FXP_STATUS, :long, 7, :long, 1)
+      expect_close(channel, 8)
+    end
+
+    with_tmpdir do |tmp|
+      local = "#{tmp}/local"
+      File.write(local, "old copy")
+      File.chmod(0600, local)
+      File.utime(1_000_000_000, 1_100_000_000, local)
+
+      assert_scripted_command do
+        Timeout.timeout(10) do
+          sftp.download(remote, local, :read_size => 1024, :requests => 2) do |*args|
+            record_progress(args)
+            assert_equal "old copy", File.read(local) if args[0] == :get && args[2] == 2048
+          end
+        end
+      end
+
+      assert_equal text, File.binread(local)
+      assert_equal 0600, File.stat(local).mode & 07777
+      assert_no_temp_files(tmp, "local")
+      assert_progress_reported_open :remote => remote
+      assert_progress_reported_get 0, text.byteslice(0, 1024)
+      assert_progress_reported_get 1024, text.byteslice(1024, 1024)
+      assert_progress_reported_get 2048, text.byteslice(2048, 1024)
+      assert_progress_reported_get 3072, text.byteslice(3072, 1024)
+      assert_progress_reported_close
+      assert_progress_reported_finish
+      assert_no_more_reported_events
+    end
+  end
+
+  def test_abort_should_discard_the_staged_file_and_keep_the_existing_local_file
+    remote = "/path/to/remote"
+    text = "0123456789abcdef" * 64
+
+    expect_sftp_session :server_version => 3 do |channel|
+      expect_open(channel)
+      expect_fstat(channel, 1, "handle")
+      channel.sends_packet(FXP_READ, :long, 2, :string, "handle", :int64, 0, :long, 1024)
+      channel.gets_packet(FXP_DATA, :long, 2, :string, text.byteslice(0, 1024))
+      expect_close(channel, 3)
+    end
+
+    with_tmpdir do |tmp|
+      local = "#{tmp}/local"
+      File.write(local, "old copy")
+      File.chmod(0600, local)
+      File.utime(1_000_000_000, 1_100_000_000, local)
+
+      assert_scripted_command do
+        sftp.download(remote, local, :read_size => 1024) do |*args|
+          record_progress(args)
+          args[1].abort! if args[0] == :get
+        end
+      end
+
+      assert_file_unchanged local, "old copy", 0600, 1_000_000_000, 1_100_000_000
+      assert_no_temp_files(tmp, "local")
+      assert_progress_reported_open(:remote => remote)
+      assert_progress_reported_get(0, text.byteslice(0, 1024))
+      assert_progress_reported_close(:remote => remote)
+      assert_progress_reported_finish
+      assert_no_more_reported_events
+    end
+  end
+
+  def test_failed_remote_close_should_not_replace_the_existing_local_file
+    remote = "/path/to/remote"
+    text = "x" * 1024
+
+    expect_sftp_session :server_version => 3 do |channel|
+      expect_open(channel)
+      expect_fstat(channel, 1, "handle")
+      channel.sends_packet(FXP_READ, :long, 2, :string, "handle", :int64, 0, :long, 1024)
+      channel.gets_packet(FXP_DATA, :long, 2, :string, text)
+      channel.sends_packet(FXP_READ, :long, 3, :string, "handle", :int64, 1024, :long, 1024)
+      channel.gets_packet(FXP_STATUS, :long, 3, :long, 1)
+      channel.sends_packet(FXP_CLOSE, :long, 4, :string, "handle")
+      channel.gets_packet(FXP_STATUS, :long, 4, :long, 4, :string, "I/O error", :string, "")
+    end
+
+    with_tmpdir do |tmp|
+      local = "#{tmp}/local"
+      File.write(local, "old copy")
+      File.chmod(0600, local)
+      File.utime(1_000_000_000, 1_100_000_000, local)
+
+      assert_scripted_download_raises(Net::SFTP::StatusException, 4, remote, local, :read_size => 1024, :requests => 1)
+
+      assert_file_unchanged local, "old copy", 0600, 1_000_000_000, 1_100_000_000
+      assert_no_temp_files(tmp, "local")
+    end
+  end
+
   def test_download_file_should_create_local_file_with_remote_permissions_except_setuid
     with_tmpdir do |tmp|
       expect_file_transfer("/path/to/remote", "text", :fstat => 0104750)
@@ -299,8 +424,8 @@ class DownloadTest < Net::SFTP::TestCase
   def test_download_file_with_preserve_should_warn_when_setting_attributes_fails
     with_tmpdir do |tmp|
       expect_file_transfer("/path/to/remote", "text", :fstat => [0100755, 1_000_000_000, 1_100_000_000])
-      File.stubs(:chmod).with(0755, "#{tmp}/local").raises(Errno::EPERM)
-      File.stubs(:utime).with(1_000_000_000, 1_100_000_000, "#{tmp}/local").raises(Errno::EPERM)
+      File.stubs(:chmod).raises(Errno::EPERM)
+      File.stubs(:utime).raises(Errno::EPERM)
       log = StringIO.new
 
       assert_scripted_command { log_warnings_to(log); sftp.download("/path/to/remote", "#{tmp}/local", :preserve => true) }
@@ -659,9 +784,38 @@ class DownloadTest < Net::SFTP::TestCase
       Timeout.timeout(10) { assert_scripted_command(&block) }
     end
 
-    def expect_open(channel)
+    def assert_scripted_download_raises(error_class, code, remote, local, options={})
+      Timeout.timeout(10) do
+        assert_scripted do
+          sftp.connect!
+          begin
+            sftp.download!(remote, local, options)
+          rescue error_class => e
+            raise unless e.code == code
+          end
+          sftp.loop
+        end
+      end
+    end
+
+    def assert_scripted_download_raises(error_class, code, remote, local, options={})
+      Timeout.timeout(10) do
+        assert_scripted do
+          sftp.connect!
+          begin
+            sftp.download!(remote, local, options)
+          rescue error_class => e
+            raise unless e.code == code
+          end
+          sftp.loop
+        end
+      end
+    end
+
+    def expect_open(channel, with_fstat = false)
       channel.sends_packet(FXP_OPEN, :long, 0, :string, "/path/to/remote", :long, 0x01, :long, 0)
       channel.gets_packet(FXP_HANDLE, :long, 0, :string, "handle")
+      expect_fstat(channel, 1, "handle") if with_fstat
     end
 
     def expect_close(channel, id)
@@ -679,6 +833,17 @@ class DownloadTest < Net::SFTP::TestCase
 
     def with_tmpdir
       Dir.mktmpdir("net-sftp-test") { |tmp| yield File.realpath(tmp) }
+    end
+
+    def assert_no_temp_files(dir, basename)
+      assert_equal [], Dir.children(dir).grep(/\A\.#{Regexp.escape(basename)}\./)
+    end
+
+    def assert_file_unchanged(path, contents, mode, atime, mtime)
+      stat = File.stat(path)
+      assert_equal contents, File.read(path)
+      assert_equal mode, stat.mode & 07777
+      assert_equal [atime, mtime], [stat.atime.to_i, stat.mtime.to_i]
     end
 
     def expect_fstat(channel, id, handle, permissions = 0100644, atime = nil, mtime = nil)
@@ -744,7 +909,7 @@ class DownloadTest < Net::SFTP::TestCase
 
     # Scripts a download with one read in flight from a server that never
     # returns more than FXP_DATA_CHUNK_SIZE bytes per read.
-    def prepare_large_file_download(local, remote, text, read_size = FXP_DATA_CHUNK_SIZE)
+    def prepare_large_file_download(remote, text, read_size = FXP_DATA_CHUNK_SIZE)
       expect_sftp_session :server_version => 3 do |channel|
         channel.sends_packet(FXP_OPEN, :long, 0, :string, remote, :long, 0x01, :long, 0)
         channel.gets_packet(FXP_HANDLE, :long, 0, :string, "handle")
@@ -765,11 +930,6 @@ class DownloadTest < Net::SFTP::TestCase
         channel.sends_packet(FXP_CLOSE, :long, id + 1, :string, "handle")
         channel.gets_packet(FXP_STATUS, :long, id + 1, :long, 0)
       end
-
-      file = StringIO.new
-      File.stubs(:open).with(local, "wb", 0644).returns(file)
-
-      return file
     end
 
     # 0:STAT(remote) ->

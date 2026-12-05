@@ -1,4 +1,5 @@
 require 'pathname'
+require 'tempfile'
 require 'net/ssh/loggable'
 
 module Net; module SFTP; module Operations
@@ -69,6 +70,17 @@ module Net; module SFTP; module Operations
   # If the remote attributes can't be read, the download goes ahead with
   # default permissions; if they can't be applied locally, a warning is logged
   # and the download still succeeds.
+  #
+  # A single file downloaded to a local path is written to a temporary file in
+  # the destination's directory. It replaces the destination, atomically and
+  # preserving an existing destination's permissions, only after every read
+  # and the server's acknowledgement of the remote close have succeeded. If a
+  # read or the close fails, or #abort! is called, the temporary file is
+  # removed and the existing destination is left as it was: its contents,
+  # times and permissions are not changed. (A symlink given as +local+ is
+  # followed, so the file it points at is replaced and the symlink remains.)
+  # An IO object given as +local+ is written directly, flushed and left open,
+  # as before.
   #
   # == Progress Monitoring
   #
@@ -171,6 +183,7 @@ module Net; module SFTP; module Operations
       @active = 0
       @aborted = false
       @directories = []
+      @temps = []
       @properties = options[:properties] || {}
       requests
       read_size
@@ -181,6 +194,7 @@ module Net; module SFTP; module Operations
         raise ArgumentError, "cannot download a directory tree in-memory"
       end
 
+      @temporary = !local.respond_to?(:write) && !recursive?
       @stack = [Entry.new(remote, local, recursive?)]
       process_next_entry
     end
@@ -209,6 +223,8 @@ module Net; module SFTP; module Operations
     def wait
       sftp.loop { active? }
       self
+    ensure
+      discard_temp_files
     end
 
     # Returns the property with the given name. This allows Download instances
@@ -228,7 +244,8 @@ module Net; module SFTP; module Operations
       # A simple struct for encapsulating information about a single remote
       # file or directory that needs to be downloaded.
       Entry = Struct.new(:remote, :local, :directory, :size, :handle, :offset, :sink,
-                         :next_read, :pending, :window, :chunks, :eof, :attributes, :error)
+                         :next_read, :pending, :window, :chunks, :eof, :attributes, :error,
+                         :temp, :target, :mode)
 
       #--
       # "ruby -w" hates private attributes, so we have to do these longhand
@@ -351,7 +368,7 @@ module Net; module SFTP; module Operations
       def attempt_local(operation, entry)
         yield
       rescue SystemCallError => e
-        lwarn { "#{operation} #{entry.local} failed: #{e.message}" }
+        lwarn { "#{operation} #{entry.temp ? entry.target : entry.local} failed: #{e.message}" }
       end
 
       # Called when a remote directory is "opened" for reading, e.g. to
@@ -464,7 +481,14 @@ module Net; module SFTP; module Operations
       def start_download(entry)
         return close_aborted_file(entry) if @aborted
 
-        entry.sink = entry.local.respond_to?(:write) ? entry.local : open_local_file(entry)
+        prepare_temp(entry) if @temporary
+        entry.sink = if entry.local.respond_to?(:write)
+          entry.local
+        elsif entry.target
+          open_temp_file(entry)
+        else
+          open_local_file(entry)
+        end
         entry.offset = 0
         entry.next_read = 0
         entry.pending = 0
@@ -472,6 +496,63 @@ module Net; module SFTP; module Operations
         entry.chunks = {}
 
         request_reads(entry)
+      end
+
+      # Single-file downloads to a local path are written to a temporary file
+      # next to the destination. Whatever the download does to it, the
+      # destination keeps its contents, times and permissions until the
+      # transfer is complete. The caller's own +local+ may be a symlink, so
+      # the ordinary file it resolves to is the one that gets replaced.
+      def prepare_temp(entry)
+        entry.target = ::File.expand_path(entry.local)
+        begin
+          stat = ::File.lstat(entry.target)
+          if stat.symlink?
+            begin
+              entry.target = ::File.realpath(entry.target)
+              stat = ::File.stat(entry.target)
+            rescue Errno::ENOENT
+              entry.target = ::File.expand_path(::File.readlink(entry.target), ::File.dirname(entry.target))
+            end
+          end
+          entry.mode = stat.mode & 07777
+        rescue Errno::ENOENT
+          # The destination does not exist yet, so it gets the remote's mode.
+        end
+      end
+
+      def open_temp_file(entry)
+        entry.temp = ::Tempfile.create([".#{::File.basename(entry.target)}.", ".tmp"],
+                                       ::File.dirname(entry.target))
+        @temps << entry.temp
+        entry.temp
+      end
+
+      # Only a complete transfer replaces the destination; until then the
+      # temporary file is not published, so readers of the old copy see no
+      # change.
+      def publish_temp(entry)
+        ::File.rename(entry.temp.path, entry.target)
+        entry.temp.close unless entry.temp.closed?
+        @temps.delete(entry.temp)
+      end
+
+      def discard_temp(entry)
+        return unless entry.temp
+
+        entry.sink.close if entry.sink && !entry.sink.closed? && !entry.sink.equal?(local)
+        discard_temp_by(entry.temp)
+        entry.temp = nil
+      end
+
+      def discard_temp_files
+        @temps.dup.each { |temp| discard_temp_by(temp) }
+      end
+
+      def discard_temp_by(temp)
+        temp.close unless temp.closed?
+        ::File.unlink(temp.path) rescue nil
+        @temps.delete(temp)
       end
 
       # Keeps up to entry.window reads of #read_size bytes outstanding until
@@ -530,46 +611,106 @@ module Net; module SFTP; module Operations
         end
       end
 
+      # A local write error leaves a gap in the file, just like a gap in the
+      # replies: the download fails rather than publishing a partial file.
       def write_buffered_chunks(entry)
         while (data = entry.chunks.delete(entry.offset))
-          update_progress(:get, entry, entry.offset, data)
-          entry.sink.write(data)
+          begin
+            update_progress(:get, entry, entry.offset, data)
+            entry.sink.write(data)
+          rescue SystemCallError, IOError => e
+            entry.error = e
+            entry.chunks.clear
+            return
+          end
           entry.offset += data.bytesize
         end
       end
 
       def close_file(entry)
-        if entry.chunks.any? && !@aborted
+        return close_aborted_file(entry) if @aborted
+
+        if entry.chunks.any?
           raise Net::SFTP::Exception, "read #{entry.remote} hit EOF at #{entry.offset} but the server returned data beyond it"
         end
 
         update_progress(:close, entry)
-        # The caller's IO stays open, but is flushed so its data is written when download! returns.
         if entry.sink.equal?(local)
+          # The caller's IO stays open, but is flushed so its data is written when download! returns.
           entry.sink.flush if entry.sink.respond_to?(:flush)
         else
           entry.sink.close
         end
-        unless entry.local.respond_to?(:write)
-          set_local_attributes(entry, preserve? ? local_permissions(entry, nil) : nil)
-        end
+        set_local_attributes(entry, preserve? ? local_permissions(entry, nil) : nil) unless entry.temp || entry.local.respond_to?(:write)
+
         request = sftp.close(entry.handle, &method(:on_close))
         request[:entry] = entry
       end
 
+      # Attributes are set on the temporary file, so the destination keeps
+      # its own until the complete file replaces it. An existing destination
+      # keeps its permissions, so the remote's mode only applies to new files.
+      def set_temp_attributes(entry)
+        permissions = temp_permissions(entry)
+        begin
+          ::File.chmod(permissions, entry.temp.path) if permissions
+        rescue SystemCallError => e
+          lwarn { "chmod #{entry.target} failed: #{e.message}" }
+        end
+
+        return unless preserve?
+        attributes = entry.attributes
+        return unless attributes && attributes.atime && attributes.mtime
+        begin
+          ::File.utime(attributes.atime, attributes.mtime, entry.temp.path)
+        rescue SystemCallError => e
+          lwarn { "utime #{entry.target} failed: #{e.message}" }
+        end
+      end
+
+      def temp_permissions(entry)
+        permissions = entry.attributes && entry.attributes.permissions
+        if preserve? && permissions
+          permissions & 0777
+        elsif entry.mode
+          entry.mode
+        elsif permissions
+          permissions & 0777 & ~::File.umask
+        else
+          0666 & ~::File.umask
+        end
+      end
+
       # The local file is left untouched: it may hold an earlier copy.
       def close_aborted_file(entry)
+        discard_temp(entry)
         update_progress(:close, entry)
         request = sftp.close(entry.handle, &method(:on_close))
         request[:entry] = entry
       end
 
-      # Called when a file handle is closed.
+      # Called when a file handle is closed. The data only counts as
+      # delivered once the server acknowledges the close, so a failed close
+      # discards the temporary file as well as a failed read.
       def on_close(response)
         @active -= 1
         entry = response.request[:entry]
-        raise entry.error if entry.error
-        raise StatusException.new(response, "close #{entry.remote}") unless response.ok?
+        if entry.error
+          discard_temp(entry)
+          raise entry.error
+        end
+        unless response.ok?
+          discard_temp(entry)
+          raise StatusException.new(response, "close #{entry.remote}")
+        end
+        if @aborted
+          discard_temp(entry)
+        elsif entry.temp
+          set_temp_attributes(entry)
+          publish_temp(entry)
+        elsif !entry.local.respond_to?(:write)
+          set_local_attributes(entry, preserve? ? local_permissions(entry, nil) : nil)
+        end
         process_next_entry
       end
 
@@ -577,6 +718,7 @@ module Net; module SFTP; module Operations
       # leaking and the error from being raised again by each later reply.
       def close_failed_file(entry)
         entry.sink.close unless entry.sink.equal?(local)
+        discard_temp(entry)
         request = sftp.close(entry.handle, &method(:on_close))
         request[:entry] = entry
       end
