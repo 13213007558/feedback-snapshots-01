@@ -13,6 +13,7 @@ from pypika_tortoise.functions import Count as DistinctCount
 from pypika_tortoise.queries import QueryBuilder, _SetOperation
 from pypika_tortoise.terms import Case, Field, Function, Star, Term, Tuple, ValueWrapper
 
+from tortoise.authorization import authorize_execution, current_transaction_scope, effective_role
 from tortoise.backends.base.client import BaseDBAsyncClient, Capabilities
 from tortoise.exceptions import (
     DoesNotExist,
@@ -107,6 +108,7 @@ class QuerySetSingle(Protocol[T_co]):
 
 class _ChooseDBMixin(Generic[MODEL]):
     _db: BaseDBAsyncClient | None
+    _role: Any
     model: type[MODEL]
 
     def _choose_db(self, for_write: bool = False) -> BaseDBAsyncClient:
@@ -117,12 +119,48 @@ class _ChooseDBMixin(Generic[MODEL]):
         """
         if self._db:
             return self._db
+        if effective_role(self._role) is not None and (scope := current_transaction_scope()):
+            # A role-enabled query inside a transaction must use that transaction's
+            # actual client, otherwise it would read or write outside the transaction.
+            return scope.client
         db = router.db_for_write(self.model) if for_write else router.db_for_read(self.model)
         return db or self.model._meta.db
 
     def _choose_db_if_not_chosen(self, for_write: bool = False) -> None:
         if self._db is None:
             self._db = self._choose_db(for_write)
+
+    def _preview_db(self, for_write: bool = False) -> BaseDBAsyncClient:
+        """
+        Choose a client for SQL rendering without permanently binding execution.
+
+        SQL previews must not consume a role grant or fix the connection that a
+        later execution will use, so a temporary choice is restored by the caller.
+        """
+        return self._db if self._db is not None else self._choose_db(for_write)
+
+    def with_role(self, role: Any) -> QuerySet[MODEL]:
+        """
+        Bind this query to ``role`` and check it at the execution boundary.
+
+        SQL previews (``.sql()``) do not authorize or consume the grant; only the
+        statement that is actually sent to the database is checked against the
+        final connection alias. Queries without a role keep the original routing.
+        """
+        queryset = self._clone()
+        queryset._role = role
+        return cast(QuerySet[MODEL], queryset)
+
+    def _authorize_db(
+        self, db: BaseDBAsyncClient | None, for_write: bool = False, operation: str = "query"
+    ) -> BaseDBAsyncClient:
+        return authorize_execution(
+            db,
+            role=self._role,
+            action="write" if for_write else "read",
+            model=self.model,
+            operation=operation,
+        )
 
 
 class AwaitableQuery(_ChooseDBMixin[MODEL], Generic[MODEL]):
@@ -133,6 +171,7 @@ class AwaitableQuery(_ChooseDBMixin[MODEL], Generic[MODEL]):
         "_db",
         "_joined_tables",
         "_q_objects",
+        "_role",
         "model",
         "query",
     )
@@ -142,6 +181,7 @@ class AwaitableQuery(_ChooseDBMixin[MODEL], Generic[MODEL]):
         self.model: type[MODEL] = model
         self.query: QueryBuilder = QUERY
         self._db: BaseDBAsyncClient = None  # type: ignore
+        self._role: Any = None
         self._capabilities: Capabilities | None = None
         self._annotations: dict[str, Expression | Term] = {}
         self._custom_filters: dict[str, FilterInfoDict] = {}
@@ -351,14 +391,20 @@ class AwaitableQuery(_ChooseDBMixin[MODEL], Generic[MODEL]):
 
         :param params_inline: Whether to inline the parameters
         """
-        self._choose_db_if_not_chosen()
-
-        self._make_query()
-        if params_inline:
-            sql = self.query.get_sql()
-        else:
+        db = self._preview_db()
+        restore = self._db is None
+        if restore:
+            self._db = db
+        try:
+            self._make_query()
+            if params_inline:
+                return self.query.get_sql()
             sql, _ = self.query.get_parameterized_sql()
-        return sql
+            return sql
+        finally:
+            if restore:
+                self._db = None
+                self.capabilities = None
 
     def _make_query(self) -> None:
         raise NotImplementedError()  # pragma: nocoverage
@@ -426,7 +472,8 @@ class QuerySet(AwaitableQuery[MODEL]):
         queryset.fields = self.fields
         queryset.model = self.model
         queryset.query = self.query
-        queryset.capabilities = self.capabilities
+        queryset._capabilities = self._capabilities
+        queryset._role = self._role
         queryset._prefetch_map = copy(self._prefetch_map)
         queryset._prefetch_queries = copy(self._prefetch_queries)
         queryset._single = self._single
@@ -649,7 +696,9 @@ class QuerySet(AwaitableQuery[MODEL]):
         :param other_qs: Another QuerySet(s) to union with.
         :return: A new UnionQuery representing the union of both QuerySets.
         """
-        return UnionQuery(self.model, self._db, self, *other_qs, all=all)  # type: ignore[arg-type]
+        return UnionQuery(  # type: ignore[arg-type]
+            self.model, self._db, self, *other_qs, all=all, role=self._role
+        )
 
     def select_for_update(
         self,
@@ -766,6 +815,7 @@ class QuerySet(AwaitableQuery[MODEL]):
             group_bys=self._group_bys,
             force_indexes=self._force_indexes,
             use_indexes=self._use_indexes,
+            role=self._role,
         )
 
     def values(self, *args: str, **kwargs: str) -> ValuesQuery[Literal[False]]:
@@ -821,6 +871,7 @@ class QuerySet(AwaitableQuery[MODEL]):
             group_bys=self._group_bys,
             force_indexes=self._force_indexes,
             use_indexes=self._use_indexes,
+            role=self._role,
         )
 
     def delete(self) -> DeleteQuery:
@@ -835,6 +886,7 @@ class QuerySet(AwaitableQuery[MODEL]):
             custom_filters=self._custom_filters,
             limit=self._limit,
             orderings=self._orderings,
+            role=self._role,
         )
 
     def update(self, **kwargs: Any) -> UpdateQuery:
@@ -858,6 +910,7 @@ class QuerySet(AwaitableQuery[MODEL]):
             custom_filters=self._custom_filters,
             limit=self._limit,
             orderings=self._orderings,
+            role=self._role,
         )
 
     def count(self) -> CountQuery:
@@ -875,6 +928,7 @@ class QuerySet(AwaitableQuery[MODEL]):
             force_indexes=self._force_indexes,
             use_indexes=self._use_indexes,
             distinct=self._distinct,
+            role=self._role,
         )
 
     def exists(self) -> ExistsQuery:
@@ -891,6 +945,7 @@ class QuerySet(AwaitableQuery[MODEL]):
             use_indexes=self._use_indexes,
             limit=self._limit,
             offset=self._offset,
+            role=self._role,
         )
 
     def contains(self, obj: MODEL) -> ContainsQuery:
@@ -929,7 +984,7 @@ class QuerySet(AwaitableQuery[MODEL]):
         """
         Return the QuerySet from raw SQL
         """
-        return RawSQLQuery(model=self.model, db=self._db, sql=sql)
+        return RawSQLQuery(model=self.model, db=self._db, sql=sql, role=self._role)
 
     def first(self) -> QuerySetSingle[MODEL | None]:
         """
@@ -1020,6 +1075,7 @@ class QuerySet(AwaitableQuery[MODEL]):
             ignore_conflicts=ignore_conflicts,
             update_fields=update_fields,
             on_conflict=on_conflict,
+            role=self._role,
         )
 
     def bulk_update(
@@ -1051,6 +1107,7 @@ class QuerySet(AwaitableQuery[MODEL]):
             objects=objects,
             fields=tuple(fields),
             batch_size=batch_size,
+            role=self._role,
         )
 
     def get_or_none(self, *args: Q, **kwargs: Any) -> QuerySetSingle[MODEL | None]:
@@ -1174,18 +1231,30 @@ class QuerySet(AwaitableQuery[MODEL]):
         :raises UnSupportedError: If the database does not support the requested format or options.
         """
         self._choose_db_if_not_chosen()
+        self._db = self._authorize_db(self._db, operation=f"EXPLAIN {self.model.__name__}")
         self._make_query()
-        return await self._db.executor_class(model=self.model, db=self._db).execute_explain(
-            self.query.get_sql(), output_fmt, **options
-        )
+        return await self._db.executor_class(
+            model=self.model, db=self._db, role=self._role
+        ).execute_explain(self.query.get_sql(), output_fmt, **options)
 
-    def using_db(self, _db: BaseDBAsyncClient | None) -> QuerySet[MODEL]:
+    def using_db(
+        self, _db: BaseDBAsyncClient | None, *, role: Any = None
+    ) -> QuerySet[MODEL]:
         """
         Executes query in provided db client.
         Useful for transactions workaround.
+
+        :param _db: The query's final client. If it is a transaction client, its
+            alias and object must match the active transaction when a role is enabled.
+        :param role: Optional :class:`~tortoise.authorization.DatabaseRole` (or an
+            alias string / collection of aliases) that must approve the client
+            actually used at execution time. The check runs only when the query
+            executes, so ``.sql()`` previews do not consume the grant.
         """
         queryset = self._clone()
         queryset._db = _db if _db else queryset._db
+        if role is not None:
+            queryset._role = role
         return queryset
 
     def _join_select_related(self, lookup_expression: str) -> tuple[type[Model], Table]:
@@ -1360,6 +1429,9 @@ class QuerySet(AwaitableQuery[MODEL]):
     def __await__(self) -> Generator[Any, None, list[MODEL]]:
         if self._db is None:
             self._db = self._choose_db(self._select_for_update)  # type: ignore[unreachable]
+        self._db = self._authorize_db(
+            self._db, self._select_for_update, operation=self.model.__name__
+        )
         self._make_query()
         return self._execute().__await__()
 
@@ -1374,6 +1446,7 @@ class QuerySet(AwaitableQuery[MODEL]):
             prefetch_map=self._prefetch_map,
             prefetch_queries=self._prefetch_queries,
             select_related_idx=self._select_related_idx,  # type: ignore
+            role=self._role,
         ).execute_select(
             *self.query.get_parameterized_sql(),
             custom_fields=list(self._annotations.keys()),
@@ -1407,8 +1480,10 @@ class UpdateQuery(AwaitableQuery):
         custom_filters: dict[str, FilterInfoDict],
         limit: int | None,
         orderings: list[tuple[str, str]],
+        role: Any = None,
     ) -> None:
         super().__init__(model)
+        self._role = role
         self.update_kwargs = update_kwargs
         self._q_objects = q_objects
         self._annotations = annotations
@@ -1475,6 +1550,7 @@ class UpdateQuery(AwaitableQuery):
 
     def __await__(self) -> Generator[Any, None, int]:
         self._choose_db_if_not_chosen(True)
+        self._db = self._authorize_db(self._db, True, operation=self.model.__name__)
         self._make_query()
         return self._execute().__await__()
 
@@ -1499,8 +1575,10 @@ class DeleteQuery(AwaitableQuery):
         custom_filters: dict[str, FilterInfoDict],
         limit: int | None,
         orderings: list[tuple[str, str]],
+        role: Any = None,
     ) -> None:
         super().__init__(model)
+        self._role = role
         self._q_objects = q_objects
         self._annotations = annotations
         self._custom_filters = custom_filters
@@ -1528,6 +1606,7 @@ class DeleteQuery(AwaitableQuery):
 
     def __await__(self) -> Generator[Any, None, int]:
         self._choose_db_if_not_chosen(True)
+        self._db = self._authorize_db(self._db, True, operation=self.model.__name__)
         self._make_query()
         return self._execute().__await__()
 
@@ -1554,6 +1633,7 @@ class ExistsQuery(AwaitableQuery):
         use_indexes: set[str],
         limit: int | None = None,
         offset: int | None = None,
+        role: Any = None,
     ) -> None:
         super().__init__(model)
         self._q_objects = q_objects
@@ -1564,6 +1644,7 @@ class ExistsQuery(AwaitableQuery):
         self._use_indexes = use_indexes
         self._limit = limit
         self._offset = offset
+        self._role = role
 
     def _make_query(self) -> None:
         self.query = copy(self.model._meta.basequery)
@@ -1582,6 +1663,7 @@ class ExistsQuery(AwaitableQuery):
 
     def __await__(self) -> Generator[Any, None, bool]:
         self._choose_db_if_not_chosen()
+        self._db = self._authorize_db(self._db, operation=self.model.__name__)
         self._make_query()
         return self._execute().__await__()
 
@@ -1629,6 +1711,7 @@ class CountQuery(AwaitableQuery):
         force_indexes: set[str],
         use_indexes: set[str],
         distinct: bool = False,
+        role: Any = None,
     ) -> None:
         super().__init__(model)
         self._q_objects = q_objects
@@ -1640,6 +1723,7 @@ class CountQuery(AwaitableQuery):
         self._force_indexes = force_indexes
         self._use_indexes = use_indexes
         self._distinct = distinct
+        self._role = role
 
     def _make_query(self) -> None:
         self.query = copy(self.model._meta.basequery)
@@ -1669,6 +1753,7 @@ class CountQuery(AwaitableQuery):
 
     def __await__(self) -> Generator[Any, None, int]:
         self._choose_db_if_not_chosen()
+        self._db = self._authorize_db(self._db, operation=self.model.__name__)
         self._make_query()
         return self._execute().__await__()
 
@@ -1690,9 +1775,12 @@ class CountQuery(AwaitableQuery):
 class FieldSelectQuery(AwaitableQuery):
     # pylint: disable=W0223
 
-    def __init__(self, model: type[MODEL], annotations: dict[str, Any]) -> None:
+    def __init__(
+        self, model: type[MODEL], annotations: dict[str, Any], role: Any = None
+    ) -> None:
         super().__init__(model)
         self._annotations = annotations
+        self._role = role
 
     def _join_table_with_forwarded_fields(
         self, model: type[MODEL], table: Table, field: str, forwarded_fields: str
@@ -1834,8 +1922,9 @@ class ValuesListQuery(FieldSelectQuery, Generic[SINGLE, FLAT]):
         group_bys: tuple[str, ...],
         force_indexes: set[str],
         use_indexes: set[str],
+        role: Any = None,
     ) -> None:
-        super().__init__(model, annotations)
+        super().__init__(model, annotations, role=role)
         if flat and (len(fields_for_select_list) != 1):
             raise TypeError("You can flat value_list only if contains one field")
 
@@ -1921,6 +2010,7 @@ class ValuesListQuery(FieldSelectQuery, Generic[SINGLE, FLAT]):
 
     def __await__(self) -> Generator[Any, None, list[Any] | tuple[Any, ...]]:
         self._choose_db_if_not_chosen()
+        self._db = self._authorize_db(self._db, operation=self.model.__name__)
         self._make_query()
         return self._execute().__await__()  # pylint: disable=E1101
 
@@ -1984,8 +2074,9 @@ class ValuesQuery(FieldSelectQuery, Generic[SINGLE]):
         group_bys: tuple[str, ...],
         force_indexes: set[str],
         use_indexes: set[str],
+        role: Any = None,
     ) -> None:
-        super().__init__(model, annotations)
+        super().__init__(model, annotations, role=role)
         self._fields_for_select = fields_for_select
         self._limit = limit
         self._offset = offset
@@ -2051,6 +2142,7 @@ class ValuesQuery(FieldSelectQuery, Generic[SINGLE]):
         self,
     ) -> Generator[Any, None, list[dict[str, Any]] | dict[str, Any]]:
         self._choose_db_if_not_chosen()
+        self._db = self._authorize_db(self._db, operation=self.model.__name__)
         self._make_query()
         return self._execute().__await__()  # pylint: disable=E1101
 
@@ -2086,12 +2178,15 @@ class ValuesQuery(FieldSelectQuery, Generic[SINGLE]):
 
 
 class RawSQLQuery(AwaitableQuery):
-    __slots__ = ("_db", "_sql")
+    __slots__ = ("_db", "_role", "_sql")
 
-    def __init__(self, model: type[MODEL], db: BaseDBAsyncClient, sql: str) -> None:
+    def __init__(
+        self, model: type[MODEL], db: BaseDBAsyncClient, sql: str, role: Any = None
+    ) -> None:
         super().__init__(model)
         self._sql = sql
         self._db = db
+        self._role = role
 
     async def _execute(self) -> Any:
         instance_list = await self._db.executor_class(
@@ -2102,6 +2197,7 @@ class RawSQLQuery(AwaitableQuery):
 
     def __await__(self) -> Generator[Any, None, list[MODEL]]:
         self._choose_db_if_not_chosen()
+        self._db = self._authorize_db(self._db, operation=self.model.__name__)
         return self._execute().__await__()
 
 
@@ -2120,6 +2216,7 @@ class BulkUpdateQuery(UpdateQuery, Generic[MODEL]):
         objects: Iterable[MODEL],
         fields: Iterable[str],
         batch_size: int | None = None,
+        role: Any = None,
     ):
         super().__init__(
             model,
@@ -2130,6 +2227,7 @@ class BulkUpdateQuery(UpdateQuery, Generic[MODEL]):
             custom_filters=custom_filters,
             limit=limit,
             orderings=orderings,
+            role=role,
         )
         self.fields = fields
         self._objects = objects
@@ -2190,13 +2288,21 @@ class BulkUpdateQuery(UpdateQuery, Generic[MODEL]):
 
     def __await__(self) -> Generator[Any, Any, int]:
         self._choose_db_if_not_chosen(True)
+        self._db = self._authorize_db(self._db, True, operation=self.model.__name__)
         queries = self._make_queries()
         return self._execute_many(queries).__await__()
 
     def sql(self, params_inline=False) -> str:
-        self._choose_db_if_not_chosen()
-        queries = self._make_queries()
-        return ";".join(sql for sql, _ in queries)
+        restore = self._db is None
+        if restore:
+            self._db = self._preview_db()
+        try:
+            queries = self._make_queries()
+            return ";".join(sql for sql, _ in queries)
+        finally:
+            if restore:
+                self._db = None
+                self.capabilities = None
 
 
 class BulkCreateQuery(AwaitableQuery, Generic[MODEL]):
@@ -2219,6 +2325,7 @@ class BulkCreateQuery(AwaitableQuery, Generic[MODEL]):
         ignore_conflicts: bool = False,
         update_fields: Iterable[str] | None = None,
         on_conflict: Iterable[str] | None = None,
+        role: Any = None,
     ):
         super().__init__(model)
         self._objects = objects
@@ -2227,6 +2334,7 @@ class BulkCreateQuery(AwaitableQuery, Generic[MODEL]):
         self._db = db
         self._update_fields = update_fields
         self._on_conflict = on_conflict
+        self._role = role
 
     def _analyze_db_default_fields(self, columns: list[str]) -> set[str]:
         """Classify each db_default field across all instances.
@@ -2386,6 +2494,7 @@ class BulkCreateQuery(AwaitableQuery, Generic[MODEL]):
 
     def __await__(self) -> Generator[Any, None, None]:
         self._choose_db_if_not_chosen(True)
+        self._db = self._authorize_db(self._db, True, operation=self.model.__name__)
         self._executor = self._db.executor_class(model=self.model, db=self._db)
         self._objects = list(self._objects)  # materialize for multi-pass
 
@@ -2401,34 +2510,43 @@ class BulkCreateQuery(AwaitableQuery, Generic[MODEL]):
         ).__await__()
 
     def sql(self, params_inline=False) -> str:
-        self._choose_db_if_not_chosen()
-        self._executor = self._db.executor_class(model=self.model, db=self._db)
-        self._objects = list(self._objects)
+        restore = self._db is None
+        if restore:
+            self._db = self._preview_db()
+        try:
+            self._executor = self._db.executor_class(model=self.model, db=self._db)
+            self._objects = list(self._objects)
 
-        omit_fields = self._analyze_db_default_fields(self._executor.regular_columns)
-        insert_sql, insert_sql_all = self._make_queries(omit_fields)
+            omit_fields = self._analyze_db_default_fields(self._executor.regular_columns)
+            insert_sql, insert_sql_all = self._make_queries(omit_fields)
 
-        if all(o._custom_generated_pk for o in self._objects):
-            return insert_sql_all
+            if all(o._custom_generated_pk for o in self._objects):
+                return insert_sql_all
 
-        if all(not o._custom_generated_pk for o in self._objects):
-            return insert_sql
+            if all(not o._custom_generated_pk for o in self._objects):
+                return insert_sql
 
-        return insert_sql + ";" + insert_sql_all
+            return insert_sql + ";" + insert_sql_all
+        finally:
+            if restore:
+                self._db = None
+                self.capabilities = None
 
 
 class UnionCountQuery(AwaitableQuery):
-    __slots__ = ("_db", "_union_query")
+    __slots__ = ("_db", "_role", "_union_query")
 
     def __init__(
         self,
         model: type[MODEL],
         db: BaseDBAsyncClient,
         union_query: UnionQuery[MODEL],
+        role: Any = None,
     ) -> None:
         super().__init__(model)
         self._union_query = union_query
         self._db = db
+        self._role = role
 
     def _make_query(self) -> None:
         self._union_query._make_query()
@@ -2438,6 +2556,7 @@ class UnionCountQuery(AwaitableQuery):
 
     def __await__(self) -> Generator[Any, None, int]:
         self._choose_db_if_not_chosen()
+        self._db = self._authorize_db(self._db, operation=self.model.__name__)
         self._make_query()
         return self._execute().__await__()
 
@@ -2457,6 +2576,7 @@ class UnionQuery(_ChooseDBMixin[MODEL], Generic[MODEL]):
         "_offset",
         "_orderings",
         "_qs",
+        "_role",
         "_selects",
         "_union_query",
         "model",
@@ -2472,6 +2592,7 @@ class UnionQuery(_ChooseDBMixin[MODEL], Generic[MODEL]):
         db: BaseDBAsyncClient,
         *querysets: QuerySet[Model],
         all: bool = False,
+        role: Any = None,
     ):
         self.model = model
         self.query = QUERY
@@ -2481,6 +2602,7 @@ class UnionQuery(_ChooseDBMixin[MODEL], Generic[MODEL]):
         self._db = db
         self._qs = querysets
         self._all = all
+        self._role = role
         self._orderings: list[tuple[str, Order]] | None = None
         self._limit: int | None = None
         self._offset: int | None = None
@@ -2535,6 +2657,7 @@ class UnionQuery(_ChooseDBMixin[MODEL], Generic[MODEL]):
 
     def __await__(self) -> Generator[Any, None, Sequence[MODEL]]:
         self._choose_db_if_not_chosen()
+        self._db = self._authorize_db(self._db, operation=self.model.__name__)
         self._make_query()
         return self._execute().__await__()
 
@@ -2562,6 +2685,7 @@ class UnionQuery(_ChooseDBMixin[MODEL], Generic[MODEL]):
         union._db = self._db
         union._qs = self._qs
         union._all = self._all
+        union._role = self._role
         union._orderings = self._orderings
         union._limit = self._limit
         union._offset = self._offset
@@ -2640,4 +2764,5 @@ class UnionQuery(_ChooseDBMixin[MODEL], Generic[MODEL]):
             model=self.model,
             db=self._db,  # type: ignore[arg-type]
             union_query=union_query_clone,
+            role=self._role,
         )

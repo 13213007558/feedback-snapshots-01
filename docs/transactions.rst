@@ -33,6 +33,15 @@ When using ``asyncio.gather`` or similar ways to spin up concurrent tasks in a t
 avoid having nested transaction blocks in the concurrent tasks. Transactions are stateful and nested
 blocks are expected to run sequentially, not concurrently.
 
+To bind a transaction to an approved database role, pass ``role=``. Queries in
+the block are then checked against the transaction's actual connection and
+alias at execution time; see :ref:`authorization`:
+
+.. code-block:: python3
+
+    async with in_transaction("writer_db", role=writer_role) as connection:
+        await MyModel.create(name="foo", using_db=connection, role=writer_role)
+
 
 .. automodule:: tortoise.transactions
     :members:

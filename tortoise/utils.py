@@ -19,28 +19,39 @@ else:
 
 if TYPE_CHECKING:  # pragma: nocoverage
     from tortoise.backends.base.client import BaseDBAsyncClient
+    from tortoise.models import Model
 
 
-def get_schema_sql(client: BaseDBAsyncClient, safe: bool) -> str:
+def get_schema_sql(
+    client: BaseDBAsyncClient, safe: bool, models: Iterable[type[Model]] | None = None
+) -> str:
     """
     Generates the SQL schema for the given client.
 
     :param client: The DB client to generate Schema SQL for
     :param safe: When set to true, creates the table only when it does not already exist.
+    :param models: Optional models to generate schema for instead of all models
+        whose default connection is this client.
     """
     generator = client.schema_generator(client)
+    if models is not None:
+        generator._selected_models = list(models)
     return generator.get_create_schema_sql(safe)
 
 
-async def generate_schema_for_client(client: BaseDBAsyncClient, safe: bool) -> None:
+async def generate_schema_for_client(
+    client: BaseDBAsyncClient, safe: bool, models: Iterable[type[Model]] | None = None
+) -> None:
     """
     Generates and applies the SQL schema directly to the given client.
 
     :param client: The DB client to generate Schema SQL for
     :param safe: When set to true, creates the table only when it does not already exist.
+    :param models: Optional models to generate schema for instead of all models
+        whose default connection is this client.
     """
     generator = client.schema_generator(client)
-    schema = get_schema_sql(client, safe)
+    schema = get_schema_sql(client, safe, models)
     logger.debug("Creating schema: %s", schema)
     if schema:  # pragma: nobranch
         await generator.generate_from_string(schema)

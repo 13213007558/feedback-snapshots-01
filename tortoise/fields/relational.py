@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Any, Generic, Literal, TypeVar, overload
 
 from pypika_tortoise.queries import Table
 
+from tortoise.authorization import authorize_execution
 from tortoise.exceptions import ConfigurationError, NoValuesFetched, OperationalError
 from tortoise.fields.base import CASCADE, SET_NULL, Field, OnDelete
 
@@ -127,7 +128,9 @@ class ReverseRelation(Generic[MODEL]):
         """
         return self._query.offset(offset)
 
-    async def create(self, using_db: BaseDBAsyncClient | None = None, **kwargs: Any) -> MODEL:
+    async def create(
+        self, using_db: BaseDBAsyncClient | None = None, role: Any = None, **kwargs: Any
+    ) -> MODEL:
         """
         Create a related record in the DB and returns the object, automatically setting the
         foreign key relationship to the parent instance.
@@ -157,7 +160,7 @@ class ReverseRelation(Generic[MODEL]):
         kwargs[self.relation_field] = getattr(self.instance, self.from_field)
 
         # Call remote model's create method
-        return await self.remote_model.create(using_db=using_db, **kwargs)
+        return await self.remote_model.create(using_db=using_db, role=role, **kwargs)
 
     def _set_result_for_query(self, sequence: list[MODEL], attr: str | None = None) -> None:
         self._fetched = True
@@ -182,7 +185,12 @@ class ManyToManyRelation(ReverseRelation[MODEL]):
         self.field = m2m_field
         self.instance = instance
 
-    async def add(self, *instances: MODEL, using_db: BaseDBAsyncClient | None = None) -> None:
+    async def add(
+        self,
+        *instances: MODEL,
+        using_db: BaseDBAsyncClient | None = None,
+        role: Any = None,
+    ) -> None:
         """
         Adds one or more of ``instances`` to the relation.
 
@@ -194,7 +202,13 @@ class ManyToManyRelation(ReverseRelation[MODEL]):
             return
         if not self.instance._saved_in_db:
             raise OperationalError(f"You should first call .save() on {self.instance}")
-        db = using_db or self.remote_model._meta.db
+        db = authorize_execution(
+            using_db or self.remote_model._meta.db,
+            role=role,
+            action="write",
+            model=self.remote_model,
+            operation=f"add to {self.field.through}",
+        )
         pk_formatting_func = type(self.instance)._meta.pk.to_db_value
         related_pk_formatting_func = type(instances[0])._meta.pk.to_db_value
         pk_b = pk_formatting_func(self.instance.pk, self.instance)
@@ -227,13 +241,20 @@ class ManyToManyRelation(ReverseRelation[MODEL]):
                 query = query.insert(pk_f, pk_b)
             await db.execute_query(*query.get_parameterized_sql())
 
-    async def clear(self, using_db: BaseDBAsyncClient | None = None) -> None:
+    async def clear(
+        self, using_db: BaseDBAsyncClient | None = None, *, role: Any = None
+    ) -> None:
         """
         Clears ALL relations.
         """
-        await self._remove_or_clear(using_db=using_db)
+        await self._remove_or_clear(using_db=using_db, role=role)
 
-    async def remove(self, *instances: MODEL, using_db: BaseDBAsyncClient | None = None) -> None:
+    async def remove(
+        self,
+        *instances: MODEL,
+        using_db: BaseDBAsyncClient | None = None,
+        role: Any = None,
+    ) -> None:
         """
         Removes one or more of ``instances`` from the relation.
 
@@ -241,14 +262,22 @@ class ManyToManyRelation(ReverseRelation[MODEL]):
         """
         if not instances:
             raise OperationalError("remove() called on no instances")
-        await self._remove_or_clear(instances, using_db)
+        await self._remove_or_clear(instances, using_db, role=role)
 
     async def _remove_or_clear(
         self,
         instances: tuple[MODEL, ...] | None = None,
         using_db: BaseDBAsyncClient | None = None,
+        *,
+        role: Any = None,
     ) -> None:
-        db = using_db or self.remote_model._meta.db
+        db = authorize_execution(
+            using_db or self.remote_model._meta.db,
+            role=role,
+            action="write",
+            model=self.remote_model,
+            operation=f"remove from {self.field.through}",
+        )
         through_table = Table(self.field.through, schema=self.field.through_schema)
         pk_formatting_func = type(self.instance)._meta.pk.to_db_value
 

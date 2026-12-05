@@ -516,6 +516,10 @@ class BaseSchemaGenerator(SchemaQuotingMixin):
         from tortoise import Tortoise
         from tortoise.context import get_current_context
 
+        configured = getattr(self, "_selected_models", None)
+        if configured is not None:
+            return list(configured)
+
         # Check for active TortoiseContext first
         ctx = get_current_context()
         if ctx is not None and ctx._inited and ctx.apps is not None:

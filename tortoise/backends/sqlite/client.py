@@ -76,11 +76,25 @@ class SqliteClient(BaseDBAsyncClient):
 
         self._connection: aiosqlite.Connection | None = None
         self._lock = asyncio.Lock()
+        #: Statements actually executed on this connection, as observed by aiosqlite.
+        self.statements: list[str] = []
+        self._trace_handler: Callable[[str], None] | None = None
+
+    def set_trace_handler(self, handler: Callable[[str], None] | None) -> None:
+        """
+        Install a callback that receives every SQL statement actually executed.
+
+        This is intended for tests and diagnostics that need to observe what a
+        connection received, independent of what a router returned. Installing a
+        handler also keeps ``statements`` populated for later inspection.
+        """
+        self._trace_handler = handler
 
     async def create_connection(self, with_db: bool) -> None:
         if not self._connection:  # pragma: no branch
             self._connection = await aiosqlite.connect(self.filename, isolation_level=None)
             self._connection._conn.row_factory = sqlite3.Row
+            await self._connection.set_trace_callback(self._trace)
             for pragma, val in self.pragmas.items():
                 cursor = await self._connection.execute(f"PRAGMA {pragma}={val}")
                 await cursor.close()
@@ -103,6 +117,11 @@ class SqliteClient(BaseDBAsyncClient):
             )
 
             self._connection = None
+
+    def _trace(self, statement: str) -> None:
+        self.statements.append(statement)
+        if self._trace_handler is not None:
+            self._trace_handler(statement)
 
     async def db_create(self) -> None:
         # DB's are automatically created once accessed
@@ -222,6 +241,8 @@ class SqliteTransactionWrapper(SqliteClient, TransactionalDBClient):
         self._finalized = False
         self.fetch_inserted = connection.fetch_inserted
         self._parent = connection
+        self.statements = connection.statements
+        self._trace_handler = connection._trace_handler
 
     def _in_transaction(self) -> TransactionContext:
         return NestedTransactionContext(SqliteTransactionWrapper(self))

@@ -124,3 +124,18 @@ class UnSupportedError(BaseORMException):
     """
     The UnSupportedError is raised when operation is not supported.
     """
+
+
+class PermissionDenied(BaseORMException, PermissionError):
+    """
+    The PermissionDenied exception is raised when a database role may not use the
+    connection that would be used for the final query execution.
+    """
+
+
+class RoleAccessDenied(PermissionDenied):
+    """
+    The RoleAccessDenied exception is raised when role authorization fails at the
+    execution boundary, for example because the final connection alias is not
+    approved by the role or because it conflicts with the active transaction.
+    """

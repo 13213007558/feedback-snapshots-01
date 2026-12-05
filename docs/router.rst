@@ -51,3 +51,7 @@ Simply include the router in your Tortoise configuration or pass it to the `Tort
 
 
 With this configuration, all `select` operations will use the `slave` connection, while all `create/update/delete` operations will use the `master` connection.
+
+If different roles are approved for different databases, or routing must agree
+with an explicit ``using_db()`` / transaction connection, see
+:ref:`authorization` for the optional role-bound execution contract.

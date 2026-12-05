@@ -24,4 +24,5 @@ Reference
    validators
    logging
    router
+   authorization
    cli

@@ -49,9 +49,11 @@ class BaseExecutor:
         select_related_idx: (
             list[tuple[type[Model], int, str, type[Model], Iterable[str | None]]] | None
         ) = None,
+        role: Any = None,
     ) -> None:
         self.model = model
         self.db: BaseDBAsyncClient = db
+        self.role = role
         self.prefetch_map = prefetch_map or {}
         self._prefetch_queries = prefetch_queries or {}
         self.select_related_idx = select_related_idx
@@ -699,10 +701,13 @@ class BaseExecutor:
             to_attr = None
             if field_name in self._prefetch_queries:
                 to_attr, related_query = self._prefetch_queries[field_name][0]
+                if related_query._role is None and self.role is not None:
+                    related_query._role = self.role
             else:
                 relation_field = self.model._meta.fields_map[field_name]
                 related_model: type[Model] = relation_field.related_model  # type: ignore
                 related_query = related_model.all().using_db(self.db)
+                related_query._role = self.role
                 related_query.query = copy(related_query.model._meta.basequery)  # type:ignore[assignment]
             if forwarded_prefetches:
                 related_query = related_query.prefetch_related(*forwarded_prefetches)
@@ -730,10 +735,19 @@ class BaseExecutor:
             prefetch_tasks = []
             for field, related_queries in self._prefetch_queries.items():
                 for related_query in related_queries:
+                    self._authorize_prefetched_query(related_query)
                     prefetch_tasks.append(self._do_prefetch(instance_list, field, related_query))
             await asyncio.gather(*prefetch_tasks)
 
         return instance_list
+
+    def _authorize_prefetched_query(self, related_query: tuple[str | None, QuerySet]) -> None:
+        """Check a prefetch query before its SQL reaches the database."""
+        query = related_query[1]
+        if query._db is not None:
+            query._db = query._authorize_db(
+                query._db, operation=f"prefetch {query.model.__name__}"
+            )
 
     async def fetch_for_list(self, instance_list: Iterable[Model], *args: str) -> Iterable[Model]:
         self.prefetch_map = {}

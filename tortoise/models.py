@@ -10,6 +10,11 @@ from typing import TYPE_CHECKING, Any, ClassVar, TypedDict, TypeVar, cast
 
 from pypika_tortoise import Order, Query, Table
 
+from tortoise.authorization import (
+    authorize_execution,
+    current_transaction_scope,
+    effective_role,
+)
 from tortoise.backends.base.client import BaseDBAsyncClient
 from tortoise.connection import get_connection
 from tortoise.exceptions import (
@@ -1146,6 +1151,8 @@ class Model(metaclass=ModelMeta):
         update_fields: Iterable[str] | None = None,
         force_create: bool = False,
         force_update: bool = False,
+        *,
+        role: Any = None,
     ) -> None:
         """
         Creates/Updates the current model object.
@@ -1163,7 +1170,13 @@ class Model(metaclass=ModelMeta):
         :raises OperationalError: If update_fields include pk field.
         """
         await self._set_async_default_field()
-        db = using_db or self._choose_db(True)
+        db = authorize_execution(
+            using_db or self._choose_db(True, role=role),
+            role=role,
+            action="write",
+            model=self.__class__,
+            operation=f"save {self.__class__.__name__}",
+        )
         executor = db.executor_class(model=self.__class__, db=db)
         if self._partial:
             if update_fields:
@@ -1206,22 +1219,34 @@ class Model(metaclass=ModelMeta):
         self._saved_in_db = True
         await self._post_save(db, created, update_fields)
 
-    async def delete(self, using_db: BaseDBAsyncClient | None = None) -> None:
+    async def delete(
+        self, using_db: BaseDBAsyncClient | None = None, *, role: Any = None
+    ) -> None:
         """
         Deletes the current model object.
 
         :param using_db: Specific DB connection to use instead of default bound
+        :param role: Optional :class:`~tortoise.authorization.DatabaseRole` that
+            must approve the final connection alias.
 
         :raises OperationalError: If object has never been persisted.
         """
-        db = using_db or self._choose_db(True)
+        db = authorize_execution(
+            using_db or self._choose_db(True, role=role),
+            role=role,
+            action="write",
+            model=self.__class__,
+            operation=f"delete {self.__class__.__name__}",
+        )
         if not self._saved_in_db:
             raise OperationalError("Can't delete unpersisted record")
         await self._pre_delete(db)
         await db.executor_class(model=self.__class__, db=db).execute_delete(self)
         await self._post_delete(db)
 
-    async def fetch_related(self, *args: Any, using_db: BaseDBAsyncClient | None = None) -> None:
+    async def fetch_related(
+        self, *args: Any, using_db: BaseDBAsyncClient | None = None, role: Any = None
+    ) -> None:
         """
         Fetch related fields.
 
@@ -1231,14 +1256,24 @@ class Model(metaclass=ModelMeta):
 
         :param args: The related fields that should be fetched.
         :param using_db: Specific DB connection to use instead of default bound
+        :param role: Optional role that must approve the final connection alias.
         """
-        db = using_db or self._choose_db()
-        await db.executor_class(model=self.__class__, db=db).fetch_for_list([self], *args)
+        db = authorize_execution(
+            using_db or self._choose_db(role=role),
+            role=role,
+            model=self.__class__,
+            operation=f"fetch_related {self.__class__.__name__}",
+        )
+        await db.executor_class(
+            model=self.__class__, db=db, role=role
+        ).fetch_for_list([self], *args)
 
     async def refresh_from_db(
         self,
         fields: Iterable[str] | None = None,
         using_db: BaseDBAsyncClient | None = None,
+        *,
+        role: Any = None,
     ) -> None:
         """
         Refresh latest data from db. When this method is called without arguments
@@ -1256,7 +1291,12 @@ class Model(metaclass=ModelMeta):
         if not self._saved_in_db:
             raise OperationalError("Can't refresh unpersisted record")
         fields = tuple(fields) if fields is not None else None
-        db = using_db or self._choose_db()
+        db = authorize_execution(
+            using_db or self._choose_db(role=role),
+            role=role,
+            model=self.__class__,
+            operation=f"refresh {self.__class__.__name__}",
+        )
         qs = QuerySet(self.__class__).using_db(db)
         if fields:
             qs = qs.only(*fields)
@@ -1266,13 +1306,17 @@ class Model(metaclass=ModelMeta):
             setattr(self, field, getattr(obj, field, None))
 
     @classmethod
-    def _choose_db(cls, for_write: bool = False) -> BaseDBAsyncClient:
+    def _choose_db(
+        cls, for_write: bool = False, role: Any = None
+    ) -> BaseDBAsyncClient:
         """
         Return the connection that will be used if this query is executed now.
 
         :param for_write: Whether this query for write.
         :return: BaseDBAsyncClient:
         """
+        if effective_role(role) is not None and (scope := current_transaction_scope()):
+            return scope.client
         db = router.db_for_write(cls) if for_write else router.db_for_read(cls)
         return db or cls._meta.db
 
@@ -1281,6 +1325,8 @@ class Model(metaclass=ModelMeta):
         cls,
         defaults: dict | None = None,
         using_db: BaseDBAsyncClient | None = None,
+        *,
+        role: Any = None,
         **kwargs: Any,
     ) -> tuple[Self, bool]:
         """
@@ -1298,15 +1344,15 @@ class Model(metaclass=ModelMeta):
             if not kwargs and defaults is None:
                 raise ParamsError("You must provide filter kwargs or specify `defaults`")
             defaults = {}
-        db = using_db or cls._choose_db(True)
+        db = using_db or cls._choose_db(True, role=role)
         try:
-            return await cls.filter(**kwargs).using_db(db).get(), False
+            return await cls.filter(**kwargs).using_db(db, role=role).get(), False
         except DoesNotExist:
-            return await cls._create_or_get(db, defaults, **kwargs)
+            return await cls._create_or_get(db, defaults, role=role, **kwargs)
 
     @classmethod
     async def _create_or_get(
-        cls, db: BaseDBAsyncClient, defaults: dict, **kwargs
+        cls, db: BaseDBAsyncClient, defaults: dict, role: Any = None, **kwargs
     ) -> tuple[Self, bool]:
         """Try to create, if fails with IntegrityError then try to get"""
         for key in defaults.keys() & kwargs.keys():
@@ -1314,21 +1360,24 @@ class Model(metaclass=ModelMeta):
                 raise ParamsError(f"Conflict value with {key=}: {default_value=} vs {query_value=}")
         merged_defaults = {**kwargs, **defaults}
         try:
-            async with in_transaction(connection_name=db.connection_name) as connection:
-                return await cls.create(using_db=connection, **merged_defaults), True
+            async with in_transaction(db.connection_name, role=role) as connection:
+                return await cls.create(using_db=connection, role=role, **merged_defaults), True
         except IntegrityError:
             try:
-                return await cls.filter(**kwargs).using_db(db).get(), False
+                return await cls.filter(**kwargs).using_db(db, role=role).get(), False
             except DoesNotExist:
                 pass
             raise
 
     @classmethod
     def _db_queryset(
-        cls, using_db: BaseDBAsyncClient | None = None, for_write: bool = False
+        cls,
+        using_db: BaseDBAsyncClient | None = None,
+        for_write: bool = False,
+        role: Any = None,
     ) -> QuerySet[Self]:
-        db = using_db or cls._choose_db(for_write)
-        return cls._meta.manager.get_queryset().using_db(db)
+        db = using_db or cls._choose_db(for_write, role=role)
+        return cls._meta.manager.get_queryset().using_db(db, role=role)
 
     @classmethod
     def select_for_update(
@@ -1338,6 +1387,8 @@ class Model(metaclass=ModelMeta):
         of: tuple[str, ...] = (),
         using_db: BaseDBAsyncClient | None = None,
         no_key: bool = False,
+        *,
+        role: Any = None,
     ) -> QuerySet[Self]:
         """
         Make QuerySet select for update.
@@ -1345,7 +1396,7 @@ class Model(metaclass=ModelMeta):
         Returns a queryset that will lock rows until the end of the transaction,
         generating a SELECT ... FOR UPDATE SQL statement on supported databases.
         """
-        return cls._db_queryset(using_db, for_write=True).select_for_update(
+        return cls._db_queryset(using_db, for_write=True, role=role).select_for_update(
             nowait, skip_locked, of, no_key=no_key
         )
 
@@ -1354,6 +1405,8 @@ class Model(metaclass=ModelMeta):
         cls: type[Self],
         defaults: dict | None = None,
         using_db: BaseDBAsyncClient | None = None,
+        *,
+        role: Any = None,
         **kwargs: Any,
     ) -> tuple[Self, bool]:
         """
@@ -1372,16 +1425,20 @@ class Model(metaclass=ModelMeta):
             if not kwargs and defaults is None:
                 raise ParamsError("You must provide filter kwargs or specify `defaults`")
             defaults = {}
-        db = using_db or cls._choose_db(True)
+        db = using_db or cls._choose_db(True, role=role)
         for attempt in range(3):
-            async with in_transaction(connection_name=db.connection_name) as connection:
-                instance = await cls.select_for_update().using_db(connection).get_or_none(**kwargs)
+            async with in_transaction(db.connection_name, role=role) as connection:
+                instance = await cls.select_for_update().using_db(
+                    connection, role=role
+                ).get_or_none(**kwargs)
                 if instance is not None:
-                    await instance.update_from_dict(defaults).save(using_db=connection)
+                    await instance.update_from_dict(defaults).save(
+                        using_db=connection, role=role
+                    )
                     return instance, False
             if attempt == 2:
                 break
-            instance, created = await cls._create_or_get(db, defaults, **kwargs)
+            instance, created = await cls._create_or_get(db, defaults, role=role, **kwargs)
             if created:
                 return instance, True
             # Retry the update path with a fresh instance after a concurrent insert.
@@ -1391,7 +1448,11 @@ class Model(metaclass=ModelMeta):
 
     @classmethod
     async def create(
-        cls: type[Self], using_db: BaseDBAsyncClient | None = None, **kwargs: Any
+        cls: type[Self],
+        using_db: BaseDBAsyncClient | None = None,
+        *,
+        role: Any = None,
+        **kwargs: Any,
     ) -> Self:
         """
         Create a record in the DB and returns the object.
@@ -1412,8 +1473,8 @@ class Model(metaclass=ModelMeta):
         """
         instance = cls(**kwargs)
         instance._saved_in_db = False
-        db = using_db or cls._choose_db(True)
-        await instance.save(using_db=db, force_create=True)
+        db = using_db or cls._choose_db(True, role=role)
+        await instance.save(using_db=db, force_create=True, role=role)
         return instance
 
     @classmethod
@@ -1423,6 +1484,8 @@ class Model(metaclass=ModelMeta):
         fields: Iterable[str],
         batch_size: int | None = None,
         using_db: BaseDBAsyncClient | None = None,
+        *,
+        role: Any = None,
     ) -> BulkUpdateQuery[Self]:
         """
         Update the given fields in each of the given objects in the database.
@@ -1444,7 +1507,9 @@ class Model(metaclass=ModelMeta):
         :param batch_size: How many objects are created in a single query
         :param using_db: Specific DB connection to use instead of default bound
         """
-        return cls._db_queryset(using_db, for_write=True).bulk_update(objects, fields, batch_size)
+        return cls._db_queryset(using_db, for_write=True, role=role).bulk_update(
+            objects, fields, batch_size
+        )
 
     @classmethod
     async def in_bulk(
@@ -1452,6 +1517,8 @@ class Model(metaclass=ModelMeta):
         id_list: Iterable[PRIMARY_KEY],
         field_name: str = "pk",
         using_db: BaseDBAsyncClient | None = None,
+        *,
+        role: Any = None,
     ) -> dict[PRIMARY_KEY, Self]:
         """
         Return a dictionary mapping each of the given IDs to the object with
@@ -1461,7 +1528,7 @@ class Model(metaclass=ModelMeta):
         :param field_name: Must be a unique field
         :param using_db: Specific DB connection to use instead of default bound
         """
-        return await cls._db_queryset(using_db).in_bulk(id_list, field_name)
+        return await cls._db_queryset(using_db, role=role).in_bulk(id_list, field_name)
 
     @classmethod
     def bulk_create(
@@ -1472,6 +1539,8 @@ class Model(metaclass=ModelMeta):
         update_fields: Iterable[str] | None = None,
         on_conflict: Iterable[str] | None = None,
         using_db: BaseDBAsyncClient | None = None,
+        *,
+        role: Any = None,
     ) -> BulkCreateQuery[Self]:
         """
         Bulk insert operation:
@@ -1510,23 +1579,27 @@ class Model(metaclass=ModelMeta):
         :raises OperationalError: If a ``db_default`` field has mixed usage across
             instances (some provide a value, others rely on the database default).
         """
-        return cls._db_queryset(using_db, for_write=True).bulk_create(
+        return cls._db_queryset(using_db, for_write=True, role=role).bulk_create(
             objects, batch_size, ignore_conflicts, update_fields, on_conflict
         )
 
     @classmethod
-    def first(cls, using_db: BaseDBAsyncClient | None = None) -> QuerySetSingle[Self | None]:
+    def first(
+        cls, using_db: BaseDBAsyncClient | None = None, *, role: Any = None
+    ) -> QuerySetSingle[Self | None]:
         """
         Generates a QuerySet that returns the first record.
         """
-        return cls._db_queryset(using_db).first()
+        return cls._db_queryset(using_db, role=role).first()
 
     @classmethod
-    def last(cls, using_db: BaseDBAsyncClient | None = None) -> QuerySetSingle[Self | None]:
+    def last(
+        cls, using_db: BaseDBAsyncClient | None = None, *, role: Any = None
+    ) -> QuerySetSingle[Self | None]:
         """
         Generates a QuerySet that returns the last record.
         """
-        return cls._db_queryset(using_db).last()
+        return cls._db_queryset(using_db, role=role).last()
 
     @classmethod
     def filter(cls, *args: Q, **kwargs: Any) -> QuerySet[Self]:
@@ -1576,15 +1649,15 @@ class Model(metaclass=ModelMeta):
         return cls._meta.manager.get_queryset().annotate(**kwargs)
 
     @classmethod
-    def all(cls, using_db: BaseDBAsyncClient | None = None) -> QuerySet[Self]:
+    def all(cls, using_db: BaseDBAsyncClient | None = None, *, role: Any = None) -> QuerySet[Self]:
         """
         Returns the complete QuerySet.
         """
-        return cls._db_queryset(using_db)
+        return cls._db_queryset(using_db, role=role)
 
     @classmethod
     def get(
-        cls, *args: Q, using_db: BaseDBAsyncClient | None = None, **kwargs: Any
+        cls, *args: Q, using_db: BaseDBAsyncClient | None = None, role: Any = None, **kwargs: Any
     ) -> QuerySetSingle[Self]:
         """
         Fetches a single record for a Model type using the provided filter parameters.
@@ -1600,10 +1673,12 @@ class Model(metaclass=ModelMeta):
         :raises MultipleObjectsReturned: If provided search returned more than one object.
         :raises DoesNotExist: If object can not be found.
         """
-        return cls._db_queryset(using_db).get(*args, **kwargs)
+        return cls._db_queryset(using_db, role=role).get(*args, **kwargs)
 
     @classmethod
-    def raw(cls, sql: str, using_db: BaseDBAsyncClient | None = None) -> RawSQLQuery:
+    def raw(
+        cls, sql: str, using_db: BaseDBAsyncClient | None = None, *, role: Any = None
+    ) -> RawSQLQuery:
         """
         Executes a RAW SQL and returns the result
 
@@ -1614,11 +1689,11 @@ class Model(metaclass=ModelMeta):
         :param using_db: The specific DB connection to use
         :param sql: The raw sql.
         """
-        return cls._db_queryset(using_db).raw(sql)
+        return cls._db_queryset(using_db, role=role).raw(sql)
 
     @classmethod
     def exists(
-        cls, *args: Q, using_db: BaseDBAsyncClient | None = None, **kwargs: Any
+        cls, *args: Q, using_db: BaseDBAsyncClient | None = None, role: Any = None, **kwargs: Any
     ) -> ExistsQuery:
         """
         Return True/False whether record exists with the provided filter parameters.
@@ -1631,11 +1706,15 @@ class Model(metaclass=ModelMeta):
         :param args: Q functions containing constraints. Will be AND'ed.
         :param kwargs: Simple filter constraints.
         """
-        return cls._db_queryset(using_db).filter(*args, **kwargs).exists()
+        return cls._db_queryset(using_db, role=role).filter(*args, **kwargs).exists()
 
     @classmethod
     def get_or_none(
-        cls, *args: Q, using_db: BaseDBAsyncClient | None = None, **kwargs: Any
+        cls,
+        *args: Q,
+        using_db: BaseDBAsyncClient | None = None,
+        role: Any = None,
+        **kwargs: Any,
     ) -> QuerySetSingle[Self | None]:
         """
         Fetches a single record for a Model type using the provided filter parameters or None.
@@ -1648,7 +1727,7 @@ class Model(metaclass=ModelMeta):
         :param args: Q functions containing constraints. Will be AND'ed.
         :param kwargs: Simple filter constraints.
         """
-        return cls._db_queryset(using_db).get_or_none(*args, **kwargs)
+        return cls._db_queryset(using_db, role=role).get_or_none(*args, **kwargs)
 
     @classmethod
     async def fetch_for_list(
@@ -1656,6 +1735,7 @@ class Model(metaclass=ModelMeta):
         instance_list: Iterable[Model],
         *args: Any,
         using_db: BaseDBAsyncClient | None = None,
+        role: Any = None,
     ) -> None:
         """
         Fetches related models for provided list of Model objects.
@@ -1663,9 +1743,15 @@ class Model(metaclass=ModelMeta):
         :param instance_list: List of Model objects to fetch relations for.
         :param args: Relation names to fetch.
         :param using_db: DO NOT USE
+        :param role: Optional role that must approve the final connection alias.
         """
-        db = using_db or cls._choose_db()
-        await db.executor_class(model=cls, db=db).fetch_for_list(instance_list, *args)
+        db = authorize_execution(
+            using_db or cls._choose_db(role=role),
+            role=role,
+            model=cls,
+            operation=f"fetch_for_list {cls.__name__}",
+        )
+        await db.executor_class(model=cls, db=db, role=role).fetch_for_list(instance_list, *args)
 
     @classmethod
     def _check(cls) -> None:
