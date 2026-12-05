@@ -15,6 +15,8 @@ require "async/semaphore"
 require "set"
 require "thread"
 
+require_relative "capacity_receipt"
+
 module Async
 	module Pool
 		# A resource pool controller.
@@ -52,6 +54,13 @@ module Async
 				# Used to signal when a resource has been released:
 				@mutex = Thread::Mutex.new
 				@condition = Thread::ConditionVariable.new
+				
+				# Public capacity receipts are opt-in: nil means no receipts are being recorded.
+				@capacity_receipts = nil
+				@capacity_sequence = 0
+				@capacity_mutex = Thread::Mutex.new
+				# Maps a retired resource's identity to the reclaim receipt which caused its retirement.
+				@capacity_retire_links = {}.compare_by_identity
 			end
 			
 			# @attribute [Proc] The constructor used to create new resources.
@@ -127,6 +136,39 @@ module Async
 				@available.any?
 			end
 			
+			# Return the public capacity receipts recorded by this pool.
+			#
+			# Receipts are opt-in. Calling this method begins recording (if it is not already recording) and returns an
+			# array which subsequent events append to. The array is a snapshot at the time of the call; use
+			# {#capacity_receipts} again to observe later events.
+			#
+			# @returns [Array(CapacityReceipt)] The capacity receipts recorded so far.
+			def capacity_receipts
+				@capacity_mutex.synchronize do
+					@capacity_receipts ||= []
+				end
+			end
+			
+			# Clear and return any recorded capacity receipts.
+			#
+			# This can be used to implement a bounded buffer: the caller periodically drains the returned receipts.
+			#
+			# @returns [Array(CapacityReceipt)] The capacity receipts recorded since the last clear.
+			def clear_capacity_receipts
+				@capacity_mutex.synchronize do
+					receipts = @capacity_receipts || []
+					@capacity_receipts = []
+					return receipts
+				end
+			end
+			
+			# Whether the pool is currently recording public capacity receipts.
+			def recording_capacity_receipts?
+				@capacity_mutex.synchronize do
+					!@capacity_receipts.nil?
+				end
+			end
+			
 			# Wait until a pool resource has been freed.
 			# @deprecated Use {wait_until_free} instead.
 			def wait
@@ -173,14 +215,27 @@ module Async
 				
 				if resource.reusable?
 					@available.add(resource)
+					
+					if usage.zero?
+						record_capacity_return(resource: resource, outcome: :available, usage: usage)
+					else
+						# The resource is reusable but its concurrency is still saturated by other holders, so the return did
+						# not make it available for a new borrower.
+						record_capacity_return(resource: resource, outcome: :held, usage: usage)
+					end
 				else
 					# The resource must not be acquired again, but it cannot be retired until all existing users have released it:
 					@available.delete(resource)
 					
+					# The holder returned a resource which will not be reused. If it is the last holder, the retirement
+					# below records the real close; while other holders remain, record that the capacity is still held.
 					if usage.zero?
-						retire(resource)
+						record_capacity_return(resource: resource, outcome: :closed, usage: usage)
+						retire(resource, kind: :reclaimed)
 						resource = nil
 						return true
+					else
+						record_capacity_return(resource: resource, outcome: :held, usage: usage)
 					end
 				end
 				
@@ -200,7 +255,7 @@ module Async
 				
 				# Enumerate all existing resources and retire them:
 				while resource = acquire_existing_resource
-					retire(resource)
+					retire(resource, kind: :drained)
 				end
 			end
 			
@@ -230,7 +285,7 @@ module Async
 					if block_given?
 						yield resource
 					else
-						retire(resource)
+						retire(resource, kind: :pruned)
 					end
 					
 					break if @resources.size <= retain
@@ -248,12 +303,26 @@ module Async
 			end
 			
 			# Retire a specific resource.
-			def retire(resource)
+			#
+			# @parameter kind [Symbol] The cause of the retirement, used to label the recorded close.
+			def retire(resource, kind: :retired)
 				Console.debug(self){"Retire #{resource}"}
 				
 				return false unless @resources.delete(resource)
 				
 				resource.close
+				
+				# Record the single real close. The resource is no longer borrowable, and any return receipt which
+				# announced this retirement is linked by sequence number so the two can be reconciled.
+				metadata = {}
+				
+				@capacity_mutex.synchronize do
+					if linked_sequence = @capacity_retire_links.delete(resource)
+						metadata[:linked_sequence] = linked_sequence
+					end
+				end
+				
+				record_capacity_receipt(kind: kind, outcome: :closed, resource: resource, **metadata)
 				
 				@mutex.synchronize{@condition.broadcast}
 				
@@ -299,10 +368,20 @@ module Async
 			# end
 			
 			def wait_for_resource
-				# If we fail to create a resource (below), we will end up waiting for one to become resources.
+				waited = false
+				
+				# If we fail to create a resource (below), or all resources are in use, we will block here.
 				until resource = available_resource
+					# Record that at this moment the caller could only wait: no capacity was handed out yet. Record this
+					# once per acquisition, even if the wait is woken spuriously and the caller must wait again.
+					unless waited
+						record_capacity_receipt(kind: :waited, outcome: :waiting)
+						waited = true
+					end
+					
 					@mutex.synchronize{@condition.wait(@mutex)}
 				end
+				
 				# Be careful not to context switch or fail here.
 				return resource
 			end
@@ -312,13 +391,25 @@ module Async
 				self.start_gardener
 				
 				# This might return nil, which means creating the resource failed.
-				if resource = @constructor.call
+				begin
+					resource = @constructor.call
+				rescue Exception => error
+					# Record the failure before propagating: a creation attempt which raises did not add capacity.
+					record_capacity_receipt(kind: :creation_failed, outcome: :failed, reason: error.class.name)
+					raise
+				end
+				
+				if resource
 					@resources[resource] = 1
 					
 					# Make the resource available if it can be used multiple times:
 					if resource.concurrency > 1
 						@available.add(resource)
 					end
+					
+					record_capacity_receipt(kind: :created, outcome: :available, resource: resource)
+				else
+					record_capacity_receipt(kind: :creation_failed, outcome: :failed, reason: "constructor returned nil")
 				end
 				
 				# @policy.created(self, resource)
@@ -341,6 +432,53 @@ module Async
 			end
 			
 			private
+			
+			# Record a capacity receipt if the pool is recording them.
+			#
+			# This is the single point of truth for converting an internal event into the public, low-disclosure
+			# record. It must not raise: a receipt is diagnostic, so failures to record one must not break the pool.
+			#
+			# @parameter kind [Symbol] The kind of event.
+			# @parameter outcome [Symbol] Whether the event affected real capacity.
+			# @parameter resource [Object | Nil] The resource involved; its identity is stored, never the object.
+			# @parameter metadata [Hash] Additional public metadata.
+			def record_capacity_receipt(kind:, outcome:, resource: nil, **metadata)
+				@capacity_mutex.synchronize do
+					return unless @capacity_receipts
+					
+					@capacity_sequence += 1
+					
+					receipt = CapacityReceipt.new(
+						kind: kind,
+						outcome: outcome,
+						sequence: @capacity_sequence,
+						resource_id: resource&.object_id,
+						**metadata
+					)
+					
+					@capacity_receipts << receipt
+					
+					return receipt
+				end
+			end
+			
+			# Record a holder returning a resource, annotating the receipt with whether it became available or remains
+			# held. This also remembers the receipt so a following retirement can link back to it.
+			#
+			# @parameter resource [Object] The returned resource.
+			# @parameter outcome [Symbol] The capacity outcome of this return.
+			# @parameter usage [Integer] The remaining usage after the decrement.
+			def record_capacity_return(resource:, outcome:, usage:)
+				receipt = record_capacity_receipt(kind: :returned, outcome: outcome, resource: resource, usage: usage)
+				
+				if receipt&.reclaimed?
+					@capacity_mutex.synchronize do
+						@capacity_retire_links[resource] = receipt.sequence
+					end
+				end
+				
+				return receipt
+			end
 			
 			def decrement_usage(resource)
 				usage = @resources[resource]
@@ -378,6 +516,8 @@ module Async
 								# The resource is used up to it's limit:
 								@available.delete(resource)
 							end
+							
+							record_capacity_receipt(kind: :idle_reused, outcome: :available, resource: resource)
 							
 							return resource
 						else
