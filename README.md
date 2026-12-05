@@ -441,6 +441,32 @@ With the default of 25 attempts, the last retry will be 20 days later, with the 
 The default `Worker.max_run_time` is 4.hours. If your job takes longer than that, another computer could pick it up. It's up to you to
 make sure your job doesn't exceed this time. You should set this to the longest time you think the job could take.
 
+Claim Tokens and Stale Results
+==============================
+When a worker reserves a job it is given a **claim token** (a fencing token)
+that uniquely identifies that reservation. The worker keeps the token for the
+whole run and presents it when it reports a completion, a failure or a retry.
+Every reservation mints a new token, so when a job exceeds `max_run_time` and
+another worker claims it, the original worker's token no longer matches the
+live claim.
+
+Only the current claim is allowed to change the persisted result:
+
+* A completion, failure or reschedule carrying a stale token is rejected and
+  cannot overwrite, reschedule or destroy the job owned by the newer claim.
+* The rejected result is retained as a queryable diagnostic attached to the
+  original claim (the test backend exposes it through
+  `Delayed::Backend::Test::Job.stale_claim_reports`), while the live claim's
+  state stays confirmable.
+* Stale results do not run the `error`/`failure` callbacks and do not schedule
+  a retry. Normal completion and real failures are still reported through the
+  callbacks of the claim that actually owned the job at the time.
+
+Backends opt into the persisted diagnostics by overriding
+`record_stale_claim!` and `mark_claim_outcome!`; the base implementation logs
+the rejection and otherwise stays out of the way. A new `:claim` lifecycle
+event fires with the worker and job whenever a reservation succeeds.
+
 By default, it will delete failed jobs (and it always deletes successful jobs). If you want to keep failed jobs, set
 `Delayed::Worker.destroy_failed_jobs = false`. The failed jobs will be marked with non-null failed_at.
 

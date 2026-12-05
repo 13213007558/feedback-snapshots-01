@@ -33,6 +33,11 @@ module Delayed
     # name_prefix is ignored if name is set directly
     attr_accessor :name_prefix
 
+    # Fencing token for the job this worker is currently running. Captured at
+    # claim (reservation) time and presented whenever a result is reported, so
+    # a result from a claim that has since been superseded is rejected.
+    attr_accessor :claim_token
+
     def self.reset
       self.default_log_level = DEFAULT_LOG_LEVEL
       self.sleep_delay       = DEFAULT_SLEEP_DELAY
@@ -131,6 +136,7 @@ module Delayed
     def initialize(options = {})
       @quiet = options.key?(:quiet) ? options[:quiet] : true
       @failed_reserve_count = 0
+      @claim_token = nil
 
       [:min_priority, :max_priority, :sleep_delay, :read_ahead, :queues, :exit_on_complete].each do |option|
         self.class.send("#{option}=", options[option]) if options.key?(option)
@@ -227,30 +233,53 @@ module Delayed
 
     def run(job)
       job_say job, 'RUNNING'
+      result = true
       runtime = Benchmark.realtime do
         Timeout.timeout(max_run_time(job).to_i, WorkerTimeout) { job.invoke_job }
-        job.destroy
+        if claim_current?(job)
+          job.destroy
+        else
+          reject_stale_claim(job, 'completion')
+          result = false
+        end
       end
+      job.mark_claim_outcome!(claim_token, :completed, :runtime => runtime) if result
       job_say job, format('COMPLETED after %.4f', runtime)
-      return true # did work
+      result
     rescue DeserializationError => error
-      job_say job, "FAILED permanently with #{error.class.name}: #{error.message}", 'error'
+      if claim_current?(job)
+        job_say job, "FAILED permanently with #{error.class.name}: #{error.message}", 'error'
 
-      job.error = error
-      failed(job)
+        job.error = error
+        failed(job)
+      else
+        reject_stale_claim(job, 'permanent_failure', :error => error)
+      end
+      false
     rescue Exception => error # rubocop:disable RescueException
-      self.class.lifecycle.run_callbacks(:error, self, job) { handle_failed_job(job, error) }
-      return false # work failed
+      if claim_current?(job)
+        self.class.lifecycle.run_callbacks(:error, self, job) { handle_failed_job(job, error) }
+        return false # work failed
+      end
+
+      reject_stale_claim(job, 'failure', :error => error)
+      false
     end
 
     # Reschedule the job in the future (when a job fails).
     # Uses an exponential scale depending on the number of failed attempts.
     def reschedule(job, time = nil)
+      unless claim_current?(job)
+        reject_stale_claim(job, 'reschedule')
+        return
+      end
+
       if (job.attempts += 1) < max_attempts(job)
         time ||= job.reschedule_at
         job.run_at = time
         job.unlock
         job.save!
+        job.mark_claim_outcome!(claim_token, :rescheduled, :run_at => job.run_at)
       else
         job_say job, "FAILED permanently because of #{job.attempts} consecutive failures", 'error'
         failed(job)
@@ -258,6 +287,11 @@ module Delayed
     end
 
     def failed(job)
+      unless claim_current?(job)
+        reject_stale_claim(job, 'permanent_failure')
+        return
+      end
+
       self.class.lifecycle.run_callbacks(:failure, self, job) do
         begin
           job.hook(:failure)
@@ -265,6 +299,7 @@ module Delayed
           say "Error when running failure callback: #{error}", 'error'
           say error.backtrace.join("\n"), 'error'
         ensure
+          job.mark_claim_outcome!(claim_token, :failed)
           job.destroy_failed_jobs? ? job.destroy : job.fail!
         end
       end
@@ -300,6 +335,21 @@ module Delayed
       " (queue=#{queue})" if queue
     end
 
+    # True when the token this worker captured at claim time still matches the
+    # job's live claim token. Jobs reserved without a token (direct #run calls
+    # in tests or legacy backends) are treated as unguarded and stay writable.
+    def claim_current?(job)
+      claim_token.nil? || job.current_claim?(claim_token)
+    end
+
+    # A result arrived from a claim that has since been superseded. Keep it as
+    # a diagnostic attached to the original claim and leave the live claim's
+    # state untouched.
+    def reject_stale_claim(job, reason, details = {})
+      job_say job, "IGNORING stale result (#{reason}); claim #{claim_token} no longer owns this job", 'warn'
+      job.record_stale_claim!(claim_token, reason, details.merge(:worker => name))
+    end
+
     def handle_failed_job(job, error)
       job.error = error
       job_say job, "FAILED (#{job.attempts} prior attempts) with #{error.class.name}: #{error.message}", 'error'
@@ -310,7 +360,13 @@ module Delayed
     # If no jobs are left we return nil
     def reserve_and_run_one_job
       job = reserve_job
-      self.class.lifecycle.run_callbacks(:perform, self, job) { run(job) } if job
+      if job
+        # Snapshot the fencing token minted for this claim. All result
+        # reporting for this run presents the same token.
+        self.claim_token = job.claim_token
+        self.class.lifecycle.run_callbacks(:claim, self, job) {}
+        self.class.lifecycle.run_callbacks(:perform, self, job) { run(job) }
+      end
     end
 
     def reserve_job

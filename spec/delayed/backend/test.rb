@@ -15,6 +15,7 @@ module Delayed
         attr_accessor :locked_by
         attr_accessor :failed_at
         attr_accessor :queue
+        attr_accessor :claim_token
 
         include Delayed::Backend::Base
 
@@ -30,6 +31,24 @@ module Delayed
 
         def self.all
           @jobs ||= []
+        end
+
+        # Every reservation (claim) ever taken, including the worker and token
+        # involved. Survives job destruction so a finished claim stays auditable.
+        def self.claim_history
+          @claim_history ||= []
+        end
+
+        # Results reported by a claim that was no longer current when it
+        # reported. Kept separate so a superseded claim's result is queryable
+        # without mutating the live claim.
+        def self.stale_claim_reports
+          @stale_claim_reports ||= []
+        end
+
+        def self.reset_claim_audit!
+          claim_history.clear
+          stale_claim_reports.clear
         end
 
         def self.count
@@ -54,6 +73,7 @@ module Delayed
           all.select { |j| j.locked_by == worker_name }.each do |j|
             j.locked_by = nil
             j.locked_at = nil
+            j.claim_token = nil
           end
         end
 
@@ -80,7 +100,43 @@ module Delayed
             self.locked_by = worker
           end
 
+          # Every successful reservation is a fresh claim, even when the same
+          # worker re-locks an expired job, so the fencing token always changes.
+          establish_claim!
+          self.class.claim_history << {
+            :job_id => id,
+            :worker => worker,
+            :token => claim_token,
+            :at => now,
+            :outcome => :claimed
+          }
+
           true
+        end
+
+        # Rejected results are retained against the claim that produced them
+        # rather than being applied to the live claim.
+        def record_stale_claim!(presented_token, reason, details = {})
+          super
+          self.class.stale_claim_reports << details.merge(
+            :job_id => id,
+            :presented_token => presented_token,
+            :current_token => claim_token,
+            :reason => reason,
+            :at => self.class.db_time_now
+          )
+        end
+
+        def mark_claim_outcome!(token, outcome, details = {})
+          return if token.nil?
+
+          entry = self.class.claim_history.reverse.detect do |claim|
+            claim[:token] == token && claim[:job_id] == id
+          end
+          return unless entry
+
+          entry[:outcome] = outcome
+          entry[:details] = details unless details.empty?
         end
 
         def self.db_time_now

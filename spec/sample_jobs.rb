@@ -27,6 +27,18 @@ class ErrorJob
   end
 end
 
+# Raises on its second invocation. Used to model an original worker that
+# reports a failing result only after another worker has already re-claimed
+# and finished the job. The class-level count survives YAML (de)serialization.
+class SecondRunFailingJob
+  cattr_accessor :runs
+  @runs = 0
+  def perform
+    self.class.runs += 1
+    raise Exception, 'late result from the original claim' if self.class.runs == 2
+  end
+end
+
 CustomRescheduleJob = Struct.new(:offset)
 class CustomRescheduleJob
   cattr_accessor :runs

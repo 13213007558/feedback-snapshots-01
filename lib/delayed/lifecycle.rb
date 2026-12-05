@@ -6,6 +6,7 @@ module Delayed
       :enqueue    => [:job],
       :execute    => [:worker],
       :loop       => [:worker],
+      :claim      => [:worker, :job],
       :perform    => [:worker, :job],
       :error      => [:worker, :job],
       :failure    => [:worker, :job],

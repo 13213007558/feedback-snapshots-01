@@ -1,3 +1,12 @@
+Unreleased
+=======================
+* Track each reservation with a claim token (fencing token) so execution,
+  failure reporting and rescheduling are bound to the claim that acquired the
+  job. A result reported by a claim that has since been superseded is rejected
+  and kept as a queryable diagnostic instead of overwriting the live claim, and
+  stale claims no longer trigger error/failure callbacks or retries.
+* Add a `:claim` lifecycle event fired when a worker reserves a job.
+
 4.2.0 - 2025-12-29
 =======================
 * Add dependencies for benchmark and logger which are moving out of stdlib.

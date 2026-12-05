@@ -1,3 +1,5 @@
+require 'securerandom'
+
 module Delayed
   module Backend
     module Base
@@ -43,6 +45,13 @@ module Delayed
           Delayed::Worker.new.work_off(num)
         end
       end
+
+      # Fencing token identifying the claim (reservation) currently holding
+      # this job. It is minted every time a worker acquires the job and changes
+      # whenever the lock expires and another worker claims it. A worker keeps
+      # the token it received at claim time and presents it when reporting a
+      # result so stale results from a superseded claim can be rejected.
+      attr_accessor :claim_token
 
       attr_reader :error
       def error=(error)
@@ -93,6 +102,7 @@ module Delayed
       def unlock
         self.locked_at    = nil
         self.locked_by    = nil
+        self.claim_token  = nil
       end
 
       def hook(name, *args)
@@ -137,7 +147,41 @@ module Delayed
         save!
       end
 
+      # Mint and store a fresh fencing token for this reservation. Called by the
+      # backend once it has acquired the exclusive lock, so every claim (including
+      # re-claims after the lock expires) gets a distinct token.
+      def establish_claim!
+        self.claim_token = mint_claim_token
+      end
+
+      # True when the presented token is the live claim on this job. A worker
+      # that reserved the job before it was re-claimed holds a stale token and
+      # is therefore not allowed to change the persisted result.
+      def current_claim?(presented_token)
+        !claim_token.nil? && claim_token == presented_token
+      end
+
+      # Record that a result from a superseded claim was rejected. The default
+      # backend only writes a diagnostic log; persistent backends can override
+      # to make the rejected claim queryable. The live claim is never touched.
+      def record_stale_claim!(presented_token, reason, details = {})
+        Delayed::Worker.logger&.warn(
+          "[Delayed::Job] Rejected stale claim for job #{id}: " \
+          "presented=#{presented_token.inspect} current=#{claim_token.inspect} " \
+          "reason=#{reason} #{details.reject { |_k, v| v.nil? }.inspect}".strip
+        )
+      end
+
+      # Annotate the claim identified by token with how it ended. Backends with
+      # queryable claim history override this; the default is a no-op.
+      def mark_claim_outcome!(token, outcome, details = {})
+      end
+
     protected
+
+      def mint_claim_token
+        SecureRandom.uuid
+      end
 
       def set_default_run_at
         self.run_at ||= self.class.db_time_now
