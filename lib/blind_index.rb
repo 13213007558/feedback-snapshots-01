@@ -5,15 +5,19 @@ require "argon2/kdf"
 # stdlib
 require "openssl"
 
+# Base error must exist before submodules define error subclasses at load time.
+module BlindIndex
+  class Error < StandardError; end
+end
+
 # modules
 require_relative "blind_index/backfill"
 require_relative "blind_index/key_generator"
 require_relative "blind_index/model"
+require_relative "blind_index/rotation"
 require_relative "blind_index/version"
 
 module BlindIndex
-  class Error < StandardError; end
-
   class << self
     attr_accessor :default_options
     attr_writer :master_key

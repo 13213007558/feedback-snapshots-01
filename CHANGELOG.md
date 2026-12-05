@@ -1,3 +1,8 @@
+## Unreleased
+
+- Added `BlindIndex::Rotation`: generation-pinned key rotation with revision compare-and-swap backfill, per-batch generation/stale manifests, reread retry, active/legacy read channels with a compatibility window, and secret-safe logging
+- Added `examples/rotation_rehearsal.rb` (pausable local record double scenario) and `test/rotation_test.rb`
+
 ## 2.8.1 (2026-06-29)
 
 - Fixed `find_or_create_by` method for Mongoid and Ruby 3.4+

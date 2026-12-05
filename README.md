@@ -222,6 +222,26 @@ end
 
 Finally, drop the old column.
 
+### Race-safe rotation and generation pins
+
+During a rolling key rotation, the old index still serves reads while the
+backfill runs, and an online write can change a record after a batch has read
+it. `BlindIndex::Rotation` pins model writes, each backfill batch, and the
+approved read channels to a verifiable field and key generation; batch
+write-backs use a revision compare-and-swap so an index computed from stale
+field values can never overwrite a newer record. Each batch report states the
+generation used and the records that need re-read and retry, and old
+generations remain queryable through a legacy channel inside the compatibility
+window. Logs only contain ids, generation numbers and key fingerprints.
+
+See [docs/key-rotation-safety.md](docs/key-rotation-safety.md) for the full
+contract and Active Record mapping. The required interleaving is rehearsed with
+a pausable local record double:
+
+```sh
+sh .feedback/ruby-env.sh ruby examples/rotation_rehearsal.rb
+```
+
 ## Key Separation
 
 The master key is used to generate unique keys for each blind index. This technique comes from [CipherSweet](https://ciphersweet.paragonie.com/internals/key-hierarchy). The table name and blind index column name are both used in this process.
