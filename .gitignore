@@ -13,3 +13,7 @@ dist/
 *.egg-info
 
 *.bak
+
+# Generated forensic reports contain internal device details; never commit them.
+forensics/output/*
+!forensics/output/.gitkeep
