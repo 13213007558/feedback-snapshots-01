@@ -37,6 +37,14 @@ module Rackup
       end
     end
 
+    # Return the canonical registry keys under which the given handler class
+    # (or registered handler object) is currently registered. The approval
+    # policy uses this to bind an allowance to the *actual registered handler*
+    # rather than to a display name or an environment default string.
+    def self.keys_for(handler)
+      @handlers.map { |name, registered| name if registered.equal?(handler) }.compact
+    end
+
     def self.get(name)
       return nil unless name
 

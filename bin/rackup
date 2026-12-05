@@ -2,4 +2,15 @@
 # frozen_string_literal: true
 
 require_relative "../lib/rackup"
-Rackup::Server.start
+
+# The approval policy raises Rackup::Approval::Denied when the final config
+# version or the selected handler cannot be matched to the approval table.
+# Turn that into a clean, non-zero CLI stop before any config execution or
+# handler run; programmatic callers of Rackup::Server still receive the
+# exception so they can record/handle the denial.
+begin
+  Rackup::Server.start
+rescue Rackup::Approval::Denied => error
+  warn "rackup: approval check failed: #{error.message}"
+  exit 1
+end

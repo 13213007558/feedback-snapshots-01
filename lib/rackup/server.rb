@@ -17,6 +17,7 @@ require 'rack/version'
 
 require_relative 'version'
 require_relative 'handler'
+require_relative 'approval'
 
 module Rackup
   class Server
@@ -94,6 +95,15 @@ module Rackup
           opts.on("-P", "--pid FILE", "file to store PID") { |f|
             options[:pid] = ::File.expand_path(f)
           }
+
+          opts.separator ""
+          opts.separator "Approval options:"
+
+          opts.on("--approval FILE",
+                  "check the final config.ru version and the selected handler against the ops approval manifest FILE (JSON). " \
+                  "When omitted (and RACKUP_APPROVAL is unset), startup is unchanged") do |file|
+            options[:approval] = file
+          end
 
           opts.separator ""
           opts.separator "Profiling options:"
@@ -219,6 +229,14 @@ module Rackup
     #     add given paths to $LOAD_PATH
     # * :require
     #     require the given libraries
+    # * :approval
+    #     optional Rackup::Approval policy, a manifest Hash, or a path to a
+    #     JSON approval manifest. When set, the final config file version is
+    #     verified against the approved config fingerprints before it is
+    #     evaluated, and both explicit (:server) and default handler
+    #     selection are checked against the approved registered handlers.
+    #     When omitted (or nil), startup behaves exactly as before. The
+    #     RACKUP_APPROVAL environment variable may name a manifest file too.
     #
     # Additional options for profiling app initialization include:
     # * :heapfile
@@ -342,16 +360,63 @@ module Rackup
     end
 
     def server
-      @_server ||= Handler.get(options[:server]) || Handler.default
+      @_server ||= resolve_server
+    end
+
+    # The active launch approval policy, if one was supplied via the
+    # `:approval` option, the `--approval` CLI flag, or `RACKUP_APPROVAL`.
+    # Memoized so the same policy (and its observer state) spans both gates.
+    def approval
+      @approval ||= Rackup::Approval.coerce(options[:approval] || ENV['RACKUP_APPROVAL'])
     end
 
     private
+      def resolve_server
+        policy = approval
+        selector, source = handler_selection
+
+        # Gate the requested selector before any handler implementation is
+        # loaded. This covers both explicit `-s/--server` selection and the
+        # environment-driven default candidate. With no policy this call is a
+        # no-op and the original resolution chain runs unchanged.
+        policy&.check_selector!(selector, source: source)
+
+        handler = Handler.get(options[:server]) || Handler.default
+
+        # Bind the actually resolved/loaded handler to its registered
+        # identity. Display names and environment defaults are not authority;
+        # the class must be registered under an approved canonical key.
+        policy&.bind_handler!(handler, selector: selector, source: source)
+
+        handler
+      end
+
+      def handler_selection
+        if requested = options[:server]
+          [requested.to_s, :explicit]
+        elsif ENV[Handler::RACKUP_HANDLER]
+          [ENV[Handler::RACKUP_HANDLER].to_s, :default_env]
+        elsif ENV[Handler::RACK_HANDLER]
+          [ENV[Handler::RACK_HANDLER].to_s, :default_env_deprecated]
+        else
+          [nil, :default_pick]
+        end
+      end
+
       def build_app_and_options_from_config
-        if !::File.exist? options[:config]
-          abort "configuration #{options[:config]} not found"
+        config_path = self.options[:config]
+
+        if !::File.exist? config_path
+          abort "configuration #{config_path} not found"
         end
 
-        return Rack::Builder.parse_file(self.options[:config])
+        # Verify the final bytes of the config against the approval table
+        # BEFORE Rack::Builder reads/evaluates the file. A replaced config
+        # whose version cannot correspond to the approval stops the launch
+        # here, so no config code ever executes.
+        approval&.verify_config!(config_path)
+
+        return Rack::Builder.parse_file(config_path)
       end
 
       def handle_profiling(heapfile, profile_mode, filename)
