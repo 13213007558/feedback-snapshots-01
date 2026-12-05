@@ -53,7 +53,15 @@ class AsyncServer(base_server.BaseServer):
                    attributes, where the value of each attribute can be a
                    string, a callable with no arguments, or a boolean. If set
                    to ``None`` (the default), a cookie is not sent to the
-                   client.
+                   client. The attributes resolved for each handshake (with
+                   callables evaluated once) are kept as a public record on
+                   the session (``socket.cookie_record`` and
+                   ``server.cookie_records[sid]``). Use
+                   :meth:`clear_cookie_headers` or
+                   :meth:`clear_cookie_response` on a later HTTP logout to
+                   emit a deletion cookie matching the path/domain/retention
+                   scope actually issued, even if the dynamic configuration
+                   changed after the handshake.
     :param cors_allowed_origins: Origin or list of origins that are allowed to
                                  connect to this server. Only the same origin
                                  is allowed by default. Set this argument to
@@ -197,6 +205,7 @@ class AsyncServer(base_server.BaseServer):
                 await socket.close(reason=self.reason.SERVER_DISCONNECT)
                 if sid in self.sockets:  # pragma: no cover
                     del self.sockets[sid]
+            self.cookie_records.pop(sid, None)
         else:
             await asyncio.wait([
                 asyncio.create_task(client.close(
@@ -204,6 +213,7 @@ class AsyncServer(base_server.BaseServer):
                 for client in self.sockets.values()
             ])
             self.sockets = {}
+            self.cookie_records.clear()
 
     async def handle_request(self, *args, **kwargs):
         """Handle an HTTP request from the client.
@@ -331,7 +341,7 @@ class AsyncServer(base_server.BaseServer):
                                 r = self._bad_request()
                             if sid in self.sockets and \
                                     self.sockets[sid].closed:
-                                del self.sockets[sid]
+                                self._discard_socket(sid)
         elif method == 'POST':
             if sid is None or sid not in self.sockets:
                 self._log_error_once(f'Invalid session {sid}', 'bad-sid')
@@ -501,24 +511,11 @@ class AsyncServer(base_server.BaseServer):
             ret = await s.handle_get_request(environ)
             if s.closed and sid in self.sockets:
                 # websocket connection ended, so we are done
-                del self.sockets[sid]
+                self._discard_socket(sid)
             return ret
         else:
             s.connected = True
-            headers = None
-            if self.cookie:
-                if isinstance(self.cookie, dict):
-                    headers = [(
-                        'Set-Cookie',
-                        self._generate_sid_cookie(sid, self.cookie)
-                    )]
-                else:
-                    headers = [(
-                        'Set-Cookie',
-                        self._generate_sid_cookie(sid, {
-                            'name': self.cookie, 'path': '/', 'SameSite': 'Lax'
-                        })
-                    )]
+            headers = self._record_sid_cookie(sid, s)
             try:
                 return self._ok(await s.poll(), headers=headers,
                                 jsonp_index=jsonp_index)

@@ -51,6 +51,13 @@ class BaseServer:
         self.http_compression = http_compression
         self.compression_threshold = compression_threshold
         self.cookie = cookie
+        # sid -> public cookie attribute record resolved at handshake. The
+        # record contains only the attributes actually written to the
+        # Set-Cookie header (name, path, domain, retention, ...), never the
+        # cookie value itself. It lets a later HTTP cookie clearing use the
+        # exact scope that was issued even if dynamic configuration changed
+        # in the meantime.
+        self.cookie_records = {}
         self.cors_allowed_origins = cors_allowed_origins
         self.cors_credentials = cors_credentials
         self.async_handlers = async_handlers
@@ -203,19 +210,176 @@ class BaseServer:
         self.sequence_number = (self.sequence_number + 1) & 0xffffff
         return id.decode('utf-8').replace('/', '_').replace('+', '-')
 
-    def _generate_sid_cookie(self, sid, attributes):
-        """Generate the sid cookie."""
-        cookie = attributes.get('name', 'io') + '=' + sid
+    def _cookie_config(self):
+        """Return the normalized cookie configuration mapping.
+
+        A string ``cookie`` configuration is expanded to the default sid
+        cookie attributes. Returns ``None`` when cookie support is disabled.
+        """
+        if not self.cookie:
+            return None
+        if isinstance(self.cookie, dict):
+            attributes = dict(self.cookie)
+            attributes.setdefault('name', 'io')
+            return attributes
+        return {
+            'name': self.cookie,
+            'path': '/',
+            'SameSite': 'Lax',
+        }
+
+    def _resolve_cookie_attributes(self, attributes):
+        """Evaluate callable cookie attribute values once.
+
+        The returned mapping holds the concrete, publicly observable values
+        that were serialized into the ``Set-Cookie`` header, so the session
+        record and a later clearing cookie reproduce the scope actually
+        issued at handshake instead of the current dynamic configuration.
+        """
+        resolved = {}
         for attribute, value in attributes.items():
-            if attribute == 'name':
-                continue
             if callable(value):
                 value = value()
-            if value is True:
+            resolved[attribute] = value
+        return resolved
+
+    def _serialize_cookie(self, value, attributes):
+        """Serialize a cookie value and its attribute mapping."""
+        cookie = attributes.get('name', 'io') + '=' + str(value)
+        for attribute, attribute_value in attributes.items():
+            if attribute == 'name':
+                continue
+            if attribute_value is True:
                 cookie += '; ' + attribute
+            elif attribute_value is False or attribute_value is None:
+                # boolean attributes only render when enabled
+                continue
             else:
-                cookie += '; ' + attribute + '=' + value
+                cookie += '; ' + attribute + '=' + str(attribute_value)
         return cookie
+
+    def _generate_sid_cookie(self, sid, attributes):
+        """Generate the sid cookie."""
+        return self._serialize_cookie(
+            sid, self._resolve_cookie_attributes(attributes))
+
+    def _record_sid_cookie(self, sid, socket=None):
+        """Build the handshake ``Set-Cookie`` header and record its scope.
+
+        The dynamic cookie configuration is resolved exactly once and the
+        same resolved attributes are serialized to the header and stored as
+        the session's optional cookie attribute record. The record is attached
+        to the socket (``socket.cookie_record``) and indexed in
+        ``self.cookie_records``. It contains public attributes only, never the
+        cookie value.
+
+        Returns a list of ``(header, value)`` tuples ready for an HTTP
+        response, or ``None`` when no cookie is configured.
+        """
+        template = self._cookie_config()
+        if template is None:
+            return None
+        record = self._resolve_cookie_attributes(template)
+        header = ('Set-Cookie', self._serialize_cookie(sid, record))
+        self.cookie_records[sid] = record
+        if socket is not None:
+            socket.cookie_record = record
+        self.logger.info('Recorded cookie scope for session: %s', record)
+        return [header]
+
+    def get_cookie_record(self, sid):
+        """Return the public cookie attribute record for a session.
+
+        The record is the resolved attribute mapping (name, path, domain,
+        retention and security attributes) that was written to the
+        ``Set-Cookie`` header during the session's handshake. It does not
+        contain the cookie value. Returns ``None`` when the session has no
+        recorded cookie (for example when cookies are disabled).
+        """
+        record = self.cookie_records.get(sid)
+        if record is None:
+            try:
+                socket = self._get_socket(sid)
+            except KeyError:
+                return None
+            record = getattr(socket, 'cookie_record', None)
+            if record is not None:
+                self.cookie_records[sid] = record
+        return record
+
+    def generate_clear_cookie(self, sid=None, record=None):
+        """Generate a ``Set-Cookie`` value that clears a session cookie.
+
+        The clearing cookie repeats the cookie name and the scope attributes
+        (``Path``, ``Domain``) that were actually published at handshake,
+        taken from the session's attribute record, and forces the retention
+        to expire. Dynamic cookie configuration changed after the handshake
+        is therefore ignored for this session's clearing.
+
+        :param sid: The session id whose recorded scope should be used.
+        :param record: An explicit attribute record. When not given, the
+                       record stored for ``sid`` is used. When no record
+                       exists, the current cookie configuration is resolved
+                       as a best effort.
+        """
+        if record is None and sid is not None:
+            record = self.get_cookie_record(sid)
+        if record is None:
+            template = self._cookie_config()
+            if template is None:
+                raise KeyError(
+                    'No cookie attribute record for session %r and no cookie '
+                    'configuration is available to build a clearing cookie'
+                    % (sid,))
+            record = self._resolve_cookie_attributes(template)
+        # Drop any retention directives recorded under arbitrary key casing
+        # so the deletion cookie carries exactly one expiry pair.
+        clear_attributes = {
+            key: value for key, value in dict(record).items()
+            if key.lower() not in ('max-age', 'expires')
+        }
+        clear_attributes['Max-Age'] = '0'
+        clear_attributes['Expires'] = 'Thu, 01 Jan 1970 00:00:00 GMT'
+        return self._serialize_cookie('', clear_attributes)
+
+    def clear_cookie_headers(self, sid=None, record=None):
+        """Return HTTP headers that clear the session cookie.
+
+        The returned list contains a single ``Set-Cookie`` header built from
+        the scope recorded at the session's handshake. It is ready to append
+        to the headers of the HTTP response that performs the logout or
+        session-marker clearing, for example inside a WSGI application::
+
+            def logout_app(environ, start_response):
+                query = urllib.parse.parse_qs(environ['QUERY_STRING'])
+                sid = query['sid'][0]
+                headers = engineio_server.clear_cookie_headers(sid)
+                headers.append(('Content-Type', 'text/plain'))
+                start_response('200 OK', headers)
+                return [b'logged out']
+        """
+        return [('Set-Cookie',
+                 self.generate_clear_cookie(sid=sid, record=record))]
+
+    def clear_cookie_response(self, sid=None, record=None):
+        """Return a ready-to-send HTTP response dict carrying the clear cookie.
+
+        The dict uses the same ``status``/``headers``/``response`` shape as
+        the responses produced by :meth:`handle_request`, so WSGI and ASGI
+        adapters can deliver it directly.
+        """
+        headers = self.clear_cookie_headers(sid=sid, record=record)
+        headers.append(('Content-Type', 'text/plain'))
+        return {
+            'status': '200 OK',
+            'headers': headers,
+            'response': b'OK',
+        }
+
+    def _discard_socket(self, sid):
+        """Remove a session and its cookie attribute record."""
+        self.sockets.pop(sid, None)
+        self.cookie_records.pop(sid, None)
 
     def _upgrades(self, sid, transport):
         """Return the list of possible upgrades for a client connection."""

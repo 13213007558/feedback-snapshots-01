@@ -15,3 +15,7 @@ class BaseSocket:
         self.closing = False
         self.closed = False
         self.session = {}
+        # Optional public record of the cookie attributes actually written
+        # for this session at handshake (resolved dynamic values only, no
+        # cookie value). Used to clear the cookie with its original scope.
+        self.cookie_record = None
