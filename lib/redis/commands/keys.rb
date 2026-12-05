@@ -207,15 +207,20 @@ class Redis
       # Create a key using the serialized value, previously obtained using DUMP.
       #
       # @param [String] key
-      # @param [String] ttl
+      # @param [Integer] ttl lifetime in milliseconds. With `absttl: true` this is
+      #   interpreted as an absolute UNIX timestamp in milliseconds (the `ABSTTL`
+      #   flag), which anchors the restored expiry to the source deadline instead
+      #   of replaying a remaining duration captured earlier.
       # @param [String] serialized_value
       # @param [Hash] options
       #   - `:replace => Boolean`: if false, raises an error if key already exists
+      #   - `:absttl => Boolean`: treat `ttl` as an absolute millisecond timestamp
       # @raise [Redis::CommandError]
       # @return [String] `"OK"`
-      def restore(key, ttl, serialized_value, replace: nil)
+      def restore(key, ttl, serialized_value, replace: nil, absttl: nil)
         args = [:restore, key, ttl, serialized_value]
         args << 'REPLACE' if replace
+        args << 'ABSTTL' if absttl
 
         send_command(args)
       end

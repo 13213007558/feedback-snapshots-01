@@ -210,6 +210,16 @@ module Lint
       assert r.restore("bar", 1000, w, replace: true)
       assert_equal ["b", "c", "d"], r.lrange("bar", 0, -1)
       assert [0, 1].include? r.ttl("bar")
+
+      # `absttl: true` makes the ttl argument an absolute UNIX timestamp in
+      # milliseconds, so the restored expiry is anchored to a deadline.
+      r.set("absttl", "absolute-deadline")
+      absttl_payload = r.dump("absttl")
+      r.del("absttl")
+      deadline_ms = (Time.now.to_f * 1000).to_i + 60_000
+      assert r.restore("absttl", deadline_ms, absttl_payload, absttl: true)
+      assert_equal "absolute-deadline", r.get("absttl")
+      assert_in_range 59_000..60_000, r.pttl("absttl")
     end
 
     def test_move

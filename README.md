@@ -486,6 +486,73 @@ It's a pure-Ruby port of the same reference xxHash algorithm the Redis server it
 digest computed this way and one fetched via `DIGEST` for the same value are always
 byte-identical. No native extension, no build step — it's always available.
 
+## TTL migration contract (COPY and DUMP/RESTORE)
+
+When moving keys between keys or databases — `COPY` for individual keys, or `DUMP`/`RESTORE`
+snapshots in maintenance scripts — the source record's approved lifetime must travel with the
+value. The optional `Redis::TtlMigration` contract wraps the existing calls (plain `redis.copy`
+and `redis.restore` are unchanged) with a `PTTL`-backed admission decision, clock-aware expiry
+gating and non-destructive destination checks:
+
+```ruby
+migration = redis.ttl_migration
+
+# COPY path: reads PTTL, checks the destination, gates the deadline, then COPYs.
+result = migration.copy("orders:42", "orders:42:archive")
+result.completed? # => true
+result.reason     # => :copied
+
+# DUMP/RESTORE path in one call: PTTL -> EXISTS -> DUMP -> deadline gate -> RESTORE ABSTTL.
+result = migration.restore_snapshot("orders:42", "orders:42:archive")
+```
+
+The actual `PTTL` reading classifies every sample, and the returned `Result` carries the
+admission reason:
+
+- `-1` — permanent key (`approval.state == :permanent`): copied/restored with no expiry
+  (`RESTORE` TTL `0`).
+- `-2` — source no longer exists (`reason: :source_missing`): no write is issued.
+- a positive value — finite lifetime (`state: :limited`): the reading is anchored to an
+  absolute deadline on the contract clock (`read_at_ms + pttl`).
+- an error or unexpected reply — unconfirmable sample (`reason: :unconfirmed`): the contract
+  fails closed and issues no destination write.
+- the clock advances past the anchored deadline before delivery (`reason: :expired`): an
+  expired source is never restored as fresh data. For `DUMP`/`RESTORE` the deadline is sent
+  as an absolute millisecond timestamp with `ABSTTL` (the new `restore(..., absttl: true)`
+  option), so replaying the read-time remaining duration on a late restore cannot extend the
+  lifetime.
+
+An existing destination is never replaced unless replacement is explicitly approved:
+
+```ruby
+migration.copy("src", "dst")                       # denied with :destination_exists if dst exists
+migration.copy("src", "dst", replace: true)       # emits COPY ... REPLACE
+migration.restore_snapshot("src", "dst", replace: true) # emits RESTORE ... REPLACE ABSTTL
+```
+
+Maintenance scripts that snapshot now and restore later use the two phases directly; the
+approval object is the lifetime record carried across the gap, and the late `restore`
+re-checks the deadline and destination:
+
+```ruby
+approval = migration.approve("orders:42")   # PTTL sample + anchored deadline
+payload  = redis.dump("orders:42")          # existing client call
+# ... time passes / the snapshot is queued ...
+result = migration.restore(approval, "orders:42:archive", payload)
+```
+
+The clock is injectable for deterministic tests and schedulers sharing a time base:
+
+```ruby
+clock = MyControllableClock.new
+migration = Redis::TtlMigration.new(redis, clock: clock)
+```
+
+See `test/redis/ttl_migration_test.rb` for an in-memory Redis double that records the exact
+command vectors of both paths with a controllable clock, covering a short-lived key expiring
+after read, a permanent key and a destination that must not be overwritten, plus a regression
+test that fails on verbatim replay of the read-time remaining TTL.
+
 ## Keyspace Notifications
 
 Redis can publish an event on pub/sub for every change to the dataset

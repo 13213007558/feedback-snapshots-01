@@ -5,6 +5,7 @@ require "redis-client"
 require "monitor"
 require "redis/errors"
 require "redis/commands"
+require "redis/ttl_migration"
 
 class Redis
   BASE_PATH = __dir__.freeze
@@ -163,6 +164,21 @@ class Redis
       id: id,
       location: "#{@client.host}:#{@client.port}"
     }
+  end
+
+  # Build the optional TTL migration contract bound to this client. The contract
+  # wraps the existing `COPY` and `DUMP`/`RESTORE` calls with source-actual TTL
+  # approval, clock-aware expiry gating and non-destructive destination checks;
+  # direct command calls are unaffected.
+  #
+  # @param clock [Redis::TtlMigration::Clock, #now_ms] millisecond time source
+  # @return [Redis::TtlMigration]
+  #
+  # @example Migrate with the contract
+  #   result = redis.ttl_migration.copy("src", "dst")
+  #   result.completed? # => true
+  def ttl_migration(clock: TtlMigration::Clock.new)
+    TtlMigration.new(self, clock: clock)
   end
 
   # HIMPORT overrides adding fieldset-loss recovery on top of the transport-pure methods in
