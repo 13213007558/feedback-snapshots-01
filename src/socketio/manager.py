@@ -79,6 +79,26 @@ class Manager(base_manager.BaseManager):
         """Remove all participants from a room."""
         return self.basic_close_room(room, namespace)
 
+    def set_admin_scope(self, admin_id, member_sids):
+        """Define the room members an administrator may observe."""
+        return super().set_admin_scope(admin_id, member_sids)
+
+    def observe_room(self, admin_id, namespace, room):
+        """Return a restricted observation of a room's members."""
+        return super().observe_room(admin_id, namespace, room)
+
+    def refresh_observation(self, token):
+        """Re-evaluate an observation against the current room state."""
+        return super().refresh_observation(token)
+
+    def submit_observation_action(self, token, sid):
+        """Validate an operation submitted with an observation credential."""
+        return super().submit_observation_action(token, sid)
+
+    def close_observation(self, token):
+        """Revoke an observation credential."""
+        return super().close_observation(token)
+
     def trigger_callback(self, sid, id, data):
         """Invoke an application callback."""
         callback = None

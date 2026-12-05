@@ -1,10 +1,64 @@
 import itertools
 import logging
 import json
+from dataclasses import dataclass, field
 
 from bidict import bidict, ValueDuplicationError
 
 default_logger = logging.getLogger('socketio')
+
+# member states returned by a restricted room observation
+OBSERVATION_MEMBER_ACTIVE = 'active'
+OBSERVATION_MEMBER_DISCONNECTING = 'disconnecting'
+OBSERVATION_MEMBER_GONE = 'gone'
+
+# states of an observation
+OBSERVATION_VALID = 'valid'
+OBSERVATION_STALE = 'stale'
+
+
+@dataclass
+class Observation:
+    """A restricted, time-bounded view of a room.
+
+    An observation is returned to an administrator that is only allowed to
+    inspect a subset of the room members. It acts as a credential: the member
+    lists captured here only describe the room at the time the observation was
+    taken. Once the administrator scope is updated the observation becomes
+    stale and any operation submitted with it is rejected.
+    """
+    token: str
+    admin_id: str
+    namespace: str
+    room: str
+    scope: tuple
+    version: int
+    active: list = field(default_factory=list)
+    disconnecting: list = field(default_factory=list)
+    gone: list = field(default_factory=list)
+    state: str = OBSERVATION_VALID
+
+    @property
+    def members(self):
+        """All the members visible in this observation, in any state."""
+        return self.active + self.disconnecting + self.gone
+
+    @property
+    def is_stale(self):
+        """True when the administrator scope changed after this observation."""
+        return self.state == OBSERVATION_STALE
+
+    def as_dict(self):
+        return {
+            'token': self.token,
+            'admin_id': self.admin_id,
+            'namespace': self.namespace,
+            'room': self.room,
+            'state': self.state,
+            'active': list(self.active),
+            'disconnecting': list(self.disconnecting),
+            'gone': list(self.gone),
+        }
 
 
 class BaseManager:
@@ -16,6 +70,11 @@ class BaseManager:
         self.callbacks = {}
         self.pending_connect = {}
         self.pending_disconnect = {}
+        # administrator scopes and the restricted observations built on them
+        self.admin_scopes = {}
+        self.scope_versions = {}
+        self.observations = {}
+        self._observation_counter = itertools.count(1)
         self.json = json
 
     def set_server(self, server):
@@ -198,6 +257,109 @@ class BaseManager:
         except KeyError:
             pass
         return r
+
+    def set_admin_scope(self, admin_id, member_sids):
+        """Define the room members an administrator is allowed to observe.
+
+        ``member_sids`` is the complete list of sids the administrator can
+        see. Updating the scope invalidates every observation previously
+        issued to this administrator, so that credentials describing an older
+        list cannot be used to submit further operations.
+        """
+        scope = tuple(member_sids)
+        self.admin_scopes[admin_id] = scope
+        version = self.scope_versions.get(admin_id, 0) + 1
+        self.scope_versions[admin_id] = version
+        for observation in self.observations.values():
+            if observation.admin_id == admin_id and \
+                    observation.version != version:
+                observation.state = OBSERVATION_STALE
+        return version
+
+    def get_admin_scope(self, admin_id):
+        """Return the current observation scope of an administrator."""
+        return list(self.admin_scopes.get(admin_id, ()))
+
+    def observe_room(self, admin_id, namespace, room):
+        """Issue a restricted observation of a room for an administrator.
+
+        Only the sids in the administrator's current scope are exposed. Each
+        visible sid is classified as:
+
+        - ``active``: still connected and operable,
+        - ``disconnecting``: in the pending disconnect list,
+        - ``gone``: already removed from the room.
+
+        The returned :class:`Observation` is a credential bound to the scope
+        version at observation time. Business message dispatch is not affected
+        by this method and keeps using the full, original participant list.
+        """
+        if admin_id not in self.admin_scopes:
+            raise ValueError('administrator has no observation scope')
+        scope = self.admin_scopes[admin_id]
+        version = self.scope_versions[admin_id]
+        observation = self._build_observation(
+            admin_id, namespace, room, scope, version)
+        self.observations[observation.token] = observation
+        return observation
+
+    def refresh_observation(self, token):
+        """Re-evaluate an observation against the current room state.
+
+        Refreshing keeps the same credential token. If the administrator scope
+        changed since the observation was issued the credential is stale and
+        the refresh is rejected.
+        """
+        observation = self._get_observation(token)
+        if observation.is_stale:
+            return observation
+        refreshed = self._build_observation(
+            observation.admin_id, observation.namespace, observation.room,
+            observation.scope, observation.version)
+        observation.active = refreshed.active
+        observation.disconnecting = refreshed.disconnecting
+        observation.gone = refreshed.gone
+        return observation
+
+    def submit_observation_action(self, token, sid):
+        """Validate an operation submitted with an observation credential.
+
+        Returns ``True`` only when the observation is still backed by the
+        current administrator scope and the target sid is still active. A stale
+        observation or a target that is disconnecting or gone is rejected.
+        """
+        observation = self._get_observation(token)
+        if observation.is_stale:
+            return False
+        return sid in observation.active
+
+    def close_observation(self, token):
+        """Revoke an observation credential."""
+        self.observations.pop(token, None)
+
+    def _get_observation(self, token):
+        try:
+            return self.observations[token]
+        except KeyError:
+            raise ValueError('invalid observation token')
+
+    def _build_observation(self, admin_id, namespace, room, scope, version):
+        participants = dict(self.get_participants(namespace, room))
+        pending = self.pending_disconnect.get(namespace, [])
+        active, disconnecting, gone = [], [], []
+        for sid in scope:
+            if sid in participants:
+                if sid in pending:
+                    disconnecting.append(sid)
+                else:
+                    active.append(sid)
+            else:
+                gone.append(sid)
+        token = f'obs-{next(self._observation_counter)}'
+        return Observation(
+            token=token, admin_id=admin_id, namespace=namespace, room=room,
+            scope=tuple(scope), version=version, active=active,
+            disconnecting=disconnecting, gone=gone)
 
     def _generate_ack_id(self, sid, callback):
         """Generate a unique identifier for an ACK packet."""

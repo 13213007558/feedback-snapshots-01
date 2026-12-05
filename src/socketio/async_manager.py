@@ -111,6 +111,41 @@ class AsyncManager(BaseManager):
         """
         return self.basic_close_room(room, namespace)
 
+    async def set_admin_scope(self, admin_id, member_sids):
+        """Define the room members an administrator may observe.
+
+        Note: this method is a coroutine.
+        """
+        return super().set_admin_scope(admin_id, member_sids)
+
+    async def observe_room(self, admin_id, namespace, room):
+        """Return a restricted observation of a room's members.
+
+        Note: this method is a coroutine.
+        """
+        return super().observe_room(admin_id, namespace, room)
+
+    async def refresh_observation(self, token):
+        """Re-evaluate an observation against the current room state.
+
+        Note: this method is a coroutine.
+        """
+        return super().refresh_observation(token)
+
+    async def submit_observation_action(self, token, sid):
+        """Validate an operation submitted with an observation credential.
+
+        Note: this method is a coroutine.
+        """
+        return super().submit_observation_action(token, sid)
+
+    async def close_observation(self, token):
+        """Revoke an observation credential.
+
+        Note: this method is a coroutine.
+        """
+        return super().close_observation(token)
+
     async def trigger_callback(self, sid, id, data):
         """Invoke an application callback.
 
