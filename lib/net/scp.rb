@@ -4,6 +4,7 @@ require 'shellwords'
 
 require 'net/ssh'
 require 'net/scp/errors'
+require 'net/scp/scope'
 require 'net/scp/upload'
 require 'net/scp/download'
 
@@ -280,6 +281,21 @@ module Net
     #   path unchanged, for servers that don't run a shell (some routers and
     #   appliances); never use it with untrusted input. A callable is given
     #   +remote+ and returns the string to send.
+    # * :scope - an approval boundary that selects which members of the
+    #   transfer may actually be copied. It may be a {Net::SCP::Scope} (with
+    #   registered actual source/target pairs, a subtree registry and a
+    #   decision ledger), a callable receiving a
+    #   Net::SCP::Scope::Entry (or +(source, target)+ for an arity-2 proc),
+    #   an Array of +[source, target]+ pairs, or a Hash mapping sources to
+    #   targets. Decisions bind to the real source and target identities, so
+    #   equal display basenames in different subdirectories and caller-opened
+    #   IO objects with a colliding display name are distinguished. Members
+    #   outside the scope are skipped and recorded as rejected (the transfer
+    #   continues with registered members); with +:scope_strict => true+ or a
+    #   strict Scope, a Net::SCP::ScopeError is raised after the approved
+    #   members finish. Caller-owned IO is never closed by Net::SCP.
+    # * :scope_strict - when true, rejected scope members make #upload! raise
+    #   Net::SCP::ScopeError once the approved members have been transferred.
     #
     # This method will return immediately, returning the Net::SSH::Connection::Channel
     # object that will support the upload. To wait for the upload to finish,
@@ -314,6 +330,14 @@ module Net
     #   end (useful for debugging).
     # * :limit - the bandwidth limit in Kbit/s (see #upload).
     # * :quote - how +remote+ is quoted for the remote shell (see #upload).
+    # * :scope - an approval boundary keyed by the actual remote source and
+    #   local target of every directive-driven member, including recursive
+    #   directory members and downloads into a caller-opened IO sink. See
+    #   #upload and {Net::SCP::Scope} for the accepted forms and rejection
+    #   reporting. Rejected file bytes are drained and discarded; rejected
+    #   directories are not created. Caller-owned IO is never closed.
+    # * :scope_strict - raise Net::SCP::ScopeError if any processed member was
+    #   rejected by the scope.
     #
     # This method will return immediately, returning the Net::SSH::Connection::Channel
     # object that will support the download. To wait for the download to finish,
@@ -371,6 +395,8 @@ module Net
         local = local.to_path if local.is_a?(Pathname)
         # Kept in channel[:remote] too, so a download's basename check sees "C:/a/b.txt" as b.txt.
         remote = remote.to_s.tr("\\", "/") if options[:quote] == :windows
+        scope = coerce_scope(options[:scope] || options[:approval] || options[:allow])
+
         command = "#{scp_command(mode, options)} #{quote_remote(remote, options[:quote] || :posix)}"
         if options[:shell]
           command = "#{options[:shell]} -c '#{command.gsub("'") { "'\\''" }}'"
@@ -381,12 +407,19 @@ module Net
             if success
               channel[:local   ] = local
               channel[:remote  ] = remote
+              channel[:mode    ] = mode
               channel[:options ] = options.dup
               channel[:callback] = callback
               channel[:buffer  ] = Net::SSH::Buffer.new
               channel[:state   ] = "#{mode}_start"
               channel[:stack   ] = []
               channel[:error_string] = +''
+              channel[:scope   ] = scope
+              channel[:scope_strict] = !!options[:scope_strict]
+              channel[:scope_decisions] = []
+              channel[:wire_chain] = []
+              channel[:remote_chain] = []
+              channel[:discarded_bytes] = 0
 
               channel.on_close do
                 begin
@@ -471,6 +504,73 @@ module Net
       def finish_state(channel)
         channel.eof!
         raise_if_entries_skipped(channel)
+        raise_if_scope_rejected(channel)
+      end
+
+      # Coerces the :scope/:approval/:allow option into a Net::SCP::Scope.
+      # nil means no approval boundary (every member is allowed, preserving
+      # the historical behavior).
+      def coerce_scope(value)
+        return nil if value.nil?
+        return value if value.is_a?(Net::SCP::Scope)
+
+        case value
+        when Proc
+          Net::SCP::Scope.new(&value)
+        when Array, Hash
+          Net::SCP::Scope.new(value)
+        else
+          if value.respond_to?(:call) || value.respond_to?(:allows?) || value.respond_to?(:allow?)
+            approver = value
+            Net::SCP::Scope.new { |entry| Net::SCP::Scope.invoke(approver, entry) }
+          else
+            raise ArgumentError,
+                  ':scope must be a Net::SCP::Scope, a callable, an Array of [source, target] pairs, ' \
+                  'or a Hash mapping sources to targets'
+          end
+        end
+      end
+
+      # Asks the channel's scope about +entry+, records the Decision on the
+      # channel ledger and returns whether the member may be processed.
+      def authorize_scope_entry(channel, entry)
+        scope = channel[:scope]
+        return true unless scope
+
+        decision = scope.authorize(entry)
+        channel[:scope_decisions] << decision
+        decision.allowed?
+      end
+
+      # Joins logical ("/"-separated) remote path components without producing
+      # duplicate separators or "." segments. Unlike File.join this never
+      # touches the local filesystem and keeps a leading slash meaningful.
+      def join_scp_path(*components)
+        raw = components.compact.map { |component| component.to_s.tr('\\', '/') }.join('/')
+        absolute = raw.start_with?('/')
+        cleaned = raw.split('/').reject { |part| part.empty? || part == '.' }.join('/')
+        absolute ? "/#{cleaned}" : cleaned
+      end
+
+      # In strict scope mode, surface rejected members once the approved ones
+      # have run to completion. The raised flag makes the on_close re-entry of
+      # #finish_state raise at most once.
+      def raise_if_scope_rejected(channel)
+        scope = channel[:scope]
+        return unless scope&.strict? || channel[:scope_strict]
+        return if channel[:scope_rejection_raised]
+
+        rejected = (channel[:scope_decisions] || []).reject(&:allowed?)
+        return if rejected.empty?
+
+        channel[:scope_rejection_raised] = true
+        details = rejected.map do |decision|
+          entry = decision.entry
+          "#{entry.direction} #{entry.source.inspect} -> #{entry.target.inspect} " \
+            "(display name #{entry.name.inspect})"
+        end
+        raise Net::SCP::ScopeError,
+              "scope rejected #{rejected.size} member(s); approved members were copied: #{details.join('; ')}"
       end
 
       # Invoked to report progress back to the client. If a callback was not

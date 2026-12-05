@@ -21,6 +21,7 @@ module Net; class SCP
       end
 
       channel[:chunk_size] = channel[:options][:chunk_size] || DEFAULT_CHUNK_SIZE
+      channel[:scope_anchor] = channel[:local]
       set_current(channel, channel[:local])
       await_response(channel, :upload_current)
     end
@@ -28,7 +29,15 @@ module Net; class SCP
     # Determines what the next thing to upload is, and branches. If the next
     # item is a file, goes to #upload_file_state. If it is a directory, goes
     # to #upload_directory_state.
+    #
+    # When a :scope is configured the actual current source/target pair is
+    # authorized before any directive is sent. A rejected member is recorded
+    # and the walk advances to the next queue entry; approved members proceed
+    # unchanged. The caller-named recursive root is the scope anchor and its
+    # container D/E scaffolding is always traversed.
     def upload_current_state(channel)
+      return unless upload_scope_allows_current?(channel)
+
       if channel[:current].respond_to?(:read)
         upload_file_state(channel)
       elsif File.directory?(channel[:current])
@@ -41,13 +50,96 @@ module Net; class SCP
       end
     end
 
+    # Evaluates the scope for the current upload item and returns true when
+    # the state machine may process it. A denied directory is skipped without
+    # sending its D directive; its not-yet-enumerated descendants are recorded
+    # as rejected from the real local tree so the rejection ledger names the
+    # concrete same-leaf members (e.g. beta/same.txt) rather than only the
+    # skipped directory.
+    def upload_scope_allows_current?(channel)
+      scope = channel[:scope]
+      return true unless scope
+
+      current = channel[:current]
+      top_level = current == channel[:scope_anchor]
+      io_source = current.respond_to?(:read)
+
+      # The recursive root the caller explicitly asked to upload is the
+      # boundary container; scoping applies to its discovered members and to
+      # direct file/IO items.
+      return true if top_level && !io_source && File.directory?(current)
+
+      if top_level
+        name = io_source ? File.basename(channel[:remote].to_s) : File.basename(current.to_s)
+        entry = Net::SCP::Scope::Entry.new(
+          :direction => :upload,
+          :kind => :file,
+          :source => io_source ? current : File.expand_path(current),
+          :target => channel[:remote].to_s,
+          :name => name,
+          :io => io_source ? current : nil
+        )
+      else
+        name = File.basename(current.to_s)
+        chain = channel[:wire_chain] ||= []
+        target = join_scp_path(channel[:remote], *chain, name)
+        kind = File.directory?(current) ? :directory : :file
+        entry = Net::SCP::Scope::Entry.new(
+          :direction => :upload,
+          :kind => kind,
+          :source => File.expand_path(current),
+          :target => target,
+          :name => name
+        )
+      end
+
+      if authorize_scope_entry(channel, entry)
+        return true
+      end
+
+      record_rejected_upload_tree(channel, entry) if entry.kind == :directory
+      next_item_state(channel)
+      false
+    end
+
+    # Records every descendant of a skipped local directory as a rejected
+    # scope member, using the same real source/target descriptors the walk
+    # would have built. This is bookkeeping only; no channel bytes are sent
+    # for the skipped subtree.
+    def record_rejected_upload_tree(channel, parent_entry)
+      root = parent_entry.source
+      return unless root.is_a?(String) && File.directory?(root)
+
+      walk = lambda do |dir, relative_components|
+        Dir.entries(dir).reject { |name| name == '.' || name == '..' }.sort.each do |name|
+          path = File.join(dir, name)
+          components = relative_components + [name]
+          target = join_scp_path(parent_entry.target, *components)
+          kind = File.directory?(path) ? :directory : :file
+          child = Net::SCP::Scope::Entry.new(
+            :direction => :upload,
+            :kind => kind,
+            :source => File.expand_path(path),
+            :target => target,
+            :name => name
+          )
+          decision = channel[:scope].record_decision(child, false, :not_registered)
+          channel[:scope_decisions] << decision
+          walk.call(path, components) if kind == :directory
+        end
+      end
+      walk.call(root, [])
+    end
+
     # After transferring attributes (if requested), sends a 'D' directive and
     # awaites the server's 0-byte response. Then goes to #next_item_state.
     def upload_directory_state(channel)
       if preserve_attributes_if_requested(channel)
         mode = channel[:stat].mode & 07777
-        directive = "D%04o %d %s\n" % [mode, 0, File.basename(channel[:current])]
+        dir_name = File.basename(channel[:current])
+        directive = "D%04o %d %s\n" % [mode, 0, dir_name]
         channel.send_data(directive)
+        channel[:wire_chain] << dir_name
         channel[:cwd] = channel[:current]
         entries = Dir.entries(channel[:current]).reject { |i| i == "." || i == ".." }
         channel[:stack] << entries.reject { |i| skip_broken_symlink(channel, File.join(channel[:current], i)) }
@@ -108,6 +200,7 @@ module Net; class SCP
         next_item = channel[:stack].last.shift
         if next_item.nil?
           channel[:stack].pop
+          channel[:wire_chain].pop
           channel[:cwd] = File.dirname(channel[:cwd])
           channel.send_data("E\n")
           await_response(channel, channel[:stack].empty? ? :finish : :next_item)

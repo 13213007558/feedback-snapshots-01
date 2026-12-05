@@ -51,7 +51,8 @@ module Net; class SCP
         read_file(channel, directive)
       when :end
         directory = channel[:stack].pop
-        if channel[:options][:preserve] && directory && directory[:times]
+        channel[:remote_chain].pop
+        if channel[:options][:preserve] && directory && directory[:times] && !directory[:scope_denied]
           File.utime(directory[:times][:atime], directory[:times][:mtime], channel[:local])
         end
         channel[:local] = File.dirname(channel[:local])
@@ -138,42 +139,136 @@ module Net; class SCP
 
     # Sets the new directory as the current directory, creates the directory
     # if it does not exist, and then falls back into #read_directive_state.
+    #
+    # With a :scope, the actual remote source path and local target path are
+    # authorized first. A rejected directory performs no filesystem mutation
+    # but still pushes a shadow stack frame so the D/E nesting and local path
+    # bookkeeping stay synchronized with the server stream; its files are then
+    # rejected and their bytes discarded. The top-level D of a recursive
+    # download is the caller-named request anchor and is always traversed.
     def read_directory(channel, directive)
       if !channel[:options][:recursive]
         raise Net::SCP::Error, ":recursive not specified for directory download"
       end
 
-      channel[:local] = local_path_for(channel, directive[:name])
+      local_path = local_path_for(channel, directive[:name])
+      remote_path = remote_member_path(channel, directive[:name])
+      top_level_anchor = channel[:stack].empty?
 
-      if File.symlink?(channel[:local])
-        raise Net::SCP::Error, "#{channel[:local]} is a symlink, refusing to follow it"
-      elsif File.exist?(channel[:local]) && !File.directory?(channel[:local])
-        raise Net::SCP::Error, "#{channel[:local]} already exists and is not a directory"
-      elsif !File.exist?(channel[:local])
-        Dir.mkdir(channel[:local], (directive[:mode] & 0777) | 0700)
+      channel[:remote_chain] << directive[:name]
+
+      allowed = if channel[:scope] && !top_level_anchor
+        entry = Net::SCP::Scope::Entry.new(
+          :direction => :download,
+          :kind => :directory,
+          :source => remote_path,
+          :target => File.expand_path(local_path),
+          :name => directive[:name]
+        )
+        authorize_scope_entry(channel, entry)
+      else
+        true
       end
 
-      channel[:stack] << directive.merge(:times => channel[:times])
+      if allowed
+        if File.symlink?(local_path)
+          raise Net::SCP::Error, "#{local_path} is a symlink, refusing to follow it"
+        elsif File.exist?(local_path) && !File.directory?(local_path)
+          raise Net::SCP::Error, "#{local_path} already exists and is not a directory"
+        elsif !File.exist?(local_path)
+          Dir.mkdir(local_path, (directive[:mode] & 0777) | 0700)
+        end
+
+        channel[:stack] << directive.merge(:times => channel[:times])
+      else
+        channel[:stack] << directive.merge(:times => channel[:times], :scope_denied => true)
+      end
+
+      channel[:local] = local_path
       channel[:times] = nil
     end
 
     # Opens the given file locally, and switches to #read_data_state to do the
-    # actual read.
+    # actual read. When a :scope rejects the actual source/target pair, no
+    # local IO is opened and the announced bytes are drained by
+    # #discard_data_state instead, so the protocol stream stays framed.
     def read_file(channel, directive)
-      if !channel[:local].respond_to?(:write)
+      wire_name = directive[:name]
+      caller_io_sink = channel[:local].respond_to?(:write)
+
+      if caller_io_sink
+        target_path = channel[:local]
+        server_named = false
+      else
         server_named = channel[:options][:recursive] || File.directory?(channel[:local])
-        directive[:name] = server_named ? local_path_for(channel, directive[:name]) : channel[:local]
+        if server_named
+          target_path = local_path_for(channel, wire_name)
+          directive[:name] = target_path
+        else
+          target_path = channel[:local]
+          directive[:name] = target_path
+        end
       end
 
+      remote_source = remote_member_path(channel, wire_name)
+      entry = Net::SCP::Scope::Entry.new(
+        :direction => :download,
+        :kind => :file,
+        :source => remote_source,
+        :target => caller_io_sink ? channel[:local] : File.expand_path(target_path),
+        :name => wire_name,
+        :io => caller_io_sink ? channel[:local] : nil
+      )
+      allowed = authorize_scope_entry(channel, entry)
+
       channel[:file] = directive.merge(:times => channel[:times])
-      # Setuid/setgid/sticky bits are never taken from the server, even with :preserve.
-      channel[:io] = channel[:local].respond_to?(:write) ? channel[:local] :
-        open_local_file(directive[:name], (directive[:mode] & 0777) | 0600, server_named)
       channel[:times] = nil
       channel[:remaining] = channel[:file][:size]
+
+      unless allowed
+        channel[:io] = nil
+        channel[:state] = :discard_data
+        return
+      end
+
+      channel[:io] = caller_io_sink ? channel[:local] :
+        open_local_file(directive[:name], (directive[:mode] & 0777) | 0600, server_named)
       channel[:state] = :read_data
 
       progress_callback(channel, channel[:file][:name], 0, channel[:file][:size])
+    end
+
+    # Drains exactly the bytes announced for a scope-rejected file without
+    # writing them anywhere, mirroring #read_data_state's framing so the
+    # following per-file NUL marker and directive stream stay in sync.
+    def discard_data_state(channel)
+      return if channel[:buffer].empty?
+
+      data = channel[:buffer].read!(channel[:remaining])
+      channel[:discarded_bytes] += data.length
+      channel[:remaining] -= data.length
+      await_response(channel, :finish_discard) if channel[:remaining] <= 0
+    end
+
+    # Consumed the rejected file's trailing marker; acknowledges it and returns
+    # to directive parsing (or finishes a top-level rejected transfer).
+    def finish_discard_state(channel)
+      channel[:file] = nil
+      channel[:state] = channel[:stack].empty? ? :finish : :read_directive
+      channel.send_data("\0")
+    end
+
+    # The logical remote source path of the directive currently being read.
+    # For a top-level directive the requested +channel[:remote]+ argument is
+    # authoritative (the server's display name is only checked against it by
+    # #local_path_for); inside a recursive tree the open D chain is joined to
+    # the remote argument's parent, matching the names the server announces.
+    def remote_member_path(channel, wire_name)
+      remote = channel[:remote].to_s.tr('\\', '/')
+      chain = channel[:remote_chain] || []
+      return remote if chain.empty?
+
+      join_scp_path(File.dirname(remote), *chain, wire_name)
     end
 
     # The name comes from the server, so anything but a single path component

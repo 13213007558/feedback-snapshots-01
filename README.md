@@ -23,6 +23,8 @@ to be copied to and from a remote server.
 *   Transfer files or entire directory trees to or from a remote host via SCP
 *   Can preserve file attributes across transfers
 *   Can download files in-memory, or direct-to-disk
+*   Optional `:scope` approval boundary keyed by actual source/target paths
+    and caller-owned IO, with a rejection ledger for recursive and IO transfers
 *   Support for SCP URI's, and OpenURI
 
 
@@ -91,6 +93,58 @@ scp.download! "flash/backup.rsc", "/local/backup.rsc", quote: :none
 # Or quote it yourself
 scp.upload! "/local/path", remote, quote: ->(path) { "'#{path}'" }
 ```
+
+## APPROVAL SCOPES:
+
+When an archive tree contains more members than a transfer is allowed to move,
+pass a `:scope` to `upload`/`download`. A scope authorizes members by their
+**actual source and target identities**, never by the display basename in the
+SCP directive — so two subdirectories containing the same leaf name
+(`team-a/same.txt` and `team-b/same.txt`) and a caller-opened IO whose
+announced name collides with an approved file are distinguished correctly.
+
+```ruby
+scope = Net::SCP::Scope.new
+
+# Approve one real subtree of a recursive upload (directory pairs match the
+# whole component-wise subtree on both sides).
+scope.register(
+  File.expand_path("/data/archive/team-a"),
+  "/incoming/archive/team-a",
+  direction: :upload
+)
+
+# A caller-opened IO is approved by the IO object (and its backing path) and
+# its real remote target; its display name may equal an approved file's name.
+io = File.open("/data/archive/team-a/same.txt", "rb")
+scope.register(io, "/incoming/archive/team-a/same.txt", direction: :upload)
+
+scp.upload!("/data/archive", "/incoming", recursive: true, scope: scope)
+```
+
+Members outside the scope are skipped and recorded as rejected; the transfer
+continues with registered members, and the same scope can be reused across
+calls (registrations persist). Every evaluation is a
+`Net::SCP::Scope::Decision` in `scope.decisions` and in
+`channel[:scope_decisions]`, each carrying the `Entry` (`direction`, `kind`,
+`source`, `target`, `name`, `io`) so what the channel actually handled, the
+contents and the rejected items can be reconciled. For downloads, rejected
+directories are not created and rejected file bytes are drained and discarded.
+
+The scope option also accepts a callable (`->(entry) { ... }` or an arity-2
+`->(source, target) { ... }`), an Array of `[source, target]` pairs, or a
+Hash mapping sources to targets. With `scope: Net::SCP::Scope.new(strict: true)`
+(or `scope_strict: true`) a `Net::SCP::ScopeError` is raised after the
+approved members finish when any member was rejected.
+
+Net::SCP never closes an IO object passed in by the caller — on success, on a
+scope rejection of an IO item, or after a failure; the caller keeps ownership
+and must close it (any bytes already read or written remain available).
+
+A network-free end-to-end verification with real two-level temp trees and a
+channel/peer double lives in `test/scope_acceptance.rb`
+(`ruby -Ilib test/scope_acceptance.rb`); the Test::Unit coverage is in
+`test/test_scope.rb`.
 
 For more information, see Net::SCP.
 
