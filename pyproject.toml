@@ -39,6 +39,7 @@ asyncio_client = [
     "aiohttp >= 3.4",
 ]
 dev = [
+    "msgpack",
     "tox",
 ]
 docs = [
