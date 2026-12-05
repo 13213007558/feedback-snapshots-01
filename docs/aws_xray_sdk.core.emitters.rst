@@ -12,6 +12,22 @@ aws\_xray\_sdk.core.emitters.udp\_emitter module
     :undoc-members:
     :show-inheritance:
 
+aws\_xray\_sdk.core.emitters.in\_memory\_emitter module
+-------------------------------------------------------
+
+.. automodule:: aws_xray_sdk.core.emitters.in_memory_emitter
+    :members:
+    :undoc-members:
+    :show-inheritance:
+
+aws\_xray\_sdk.core.emitters.disclosure\_emitter module
+-------------------------------------------------------
+
+.. automodule:: aws_xray_sdk.core.emitters.disclosure_emitter
+    :members:
+    :undoc-members:
+    :show-inheritance:
+
 
 Module contents
 ---------------

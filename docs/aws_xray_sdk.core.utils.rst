@@ -28,6 +28,14 @@ aws\_xray\_sdk.core.utils.search\_pattern module
     :undoc-members:
     :show-inheritance:
 
+aws\_xray\_sdk.core.utils.disclosure module
+------------------------------------------
+
+.. automodule:: aws_xray_sdk.core.utils.disclosure
+    :members:
+    :undoc-members:
+    :show-inheritance:
+
 
 Module contents
 ---------------
