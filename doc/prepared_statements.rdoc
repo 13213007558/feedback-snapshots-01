@@ -85,6 +85,66 @@ and update queries, the hash to insert/update is passed to +prepare+:
   ps2.call(n: 'Jim', new_n: 'Bob')
   DB.call(:update_name, n: 'Jim', new_n: 'Bob') # same
 
+== Execution Receipts (Audit)
+
+The +prepared_statement_receipts+ extension adds an optional public
+execution receipt for prepared statements.  It is intended for audit
+and on-call diagnosis when a ticket only has the rendered SQL (which
+on emulated adapters already contains interpolated bound values, and
+on native adapters only shows the server-side name):
+
+  DB.extension :prepared_statement_receipts
+
+  ps = DB[:users].where(name: :$name).prepare(:first, :find_user)
+  ps.call(name: 'alice')
+
+  ledger = DB.prepared_statement_receipts
+  receipt = ledger.current_receipt(:find_user)
+  receipt.id          # stable id of this prepared statement *instance*
+  receipt.name        # :find_user (the display name)
+  receipt.sql         # the placeholder template, e.g. "SELECT * FROM users WHERE (name = $name) LIMIT 1"
+  receipt.sql_digest  # SHA-256 of the template
+  receipt.prepare_source # caller location of Dataset#prepare outside Sequel/stdlib
+  receipt.db_token    # identity of the Database/connection context
+  receipt.hits        # one Hit per call: seq, outcome, connection_id,
+                      # adapter_call_ids, duration, error class/message
+
+Every preparation gets its own Receipt even when the same name is
+prepared again (the newest statement wins the +Database#prepared_statements+
+name slot, but older receipts remain).  Statements that share a name on
+different Database instances or connections therefore keep separate
+receipts and origins; use the process-wide index to find all of them:
+
+  Sequel::PreparedStatementReceipts.receipts_for_name(:find_user)
+  # => [[ledger, receipt], ...]
+
+Bound parameters are never copied into a Receipt or Hit:
++Receipt#to_h+, +Hit#to_h+ and their +inspect+ output only contain the
+placeholder template and execution identity.  The raw adapter event
+stream kept by the ledger (+Ledger#adapter_calls+) is internal audit
+data and may contain rendered SQL or bind arguments; hits correlate with
+those events by id, which lets +Ledger#report+ /
++Sequel::PreparedStatementReceipts::Reconciler+ join the real adapter
+calls with the receipts and classify failures by stage:
+
+* +:prepare+ -- +Dataset#prepare+ raised while building the statement;
+* +:handoff+ -- +Database#call+ could not resolve the name (the
+  extension raises +Sequel::PreparedStatementHandoffError+ for this);
+* +:execute+ -- the adapter call itself raised (the hit records the
+  error and the connection that ran it).
+
+A runnable mock-based scenario that prepares a normal query and one
+failing query, reuses one statement, switches to a same-named statement
+on another connection, and reconciles adapter calls, application
+results and receipts is included at
++examples/prepared_statement_receipts_audit.rb+:
+
+  sh .feedback/ruby-env.sh ruby examples/prepared_statement_receipts_audit.rb
+
+The extension only observes the prepare, handoff and
++Database#log_connection_yield+ adapter seams; it does not change SQL
+generation or call results.
+
 == Implementation Issues
 
 Currently, creating a prepared statement uses Object#extend, which can hurt

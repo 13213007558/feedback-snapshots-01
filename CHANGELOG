@@ -1,5 +1,7 @@
 === master
 
+* Add prepared_statement_receipts extension, providing optional public execution receipts for prepared statements that retain preparation provenance and per-call hit/correlation information while keeping bound parameters internal, and disambiguate same-named statements on different connections
+
 * Use the proleptic gregorian calendar for Date and DateTime (jeremyevans)
 
 * Avoid duplicating table when adding/dropping CHECK or NOT NULL constraints on SQLite 3.53+ (jeremyevans)
