@@ -10,6 +10,18 @@ from OpenSSL.SSL import OPENSSL_VERSION, SSLeay_version
 
 is_awslc = b"AWS-LC" in SSLeay_version(OPENSSL_VERSION)
 
+TLS_EVIDENCE_OPTION = "--tls-evidence"
+
+
+def pytest_addoption(parser: pytest.Parser) -> None:
+    parser.addoption(
+        TLS_EVIDENCE_OPTION,
+        action="store",
+        default=None,
+        metavar="PATH",
+        help="Write the TLS identity decisions as JSON to PATH.",
+    )
+
 
 def pytest_report_header(config: pytest.Config) -> str:
     import cryptography
