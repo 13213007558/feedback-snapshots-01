@@ -1,0 +1,78 @@
+Status: 200
+content-type: application/json; charset=utf-8
+content-length: 2223
+
+{
+  "schema": "rack-forensic-receipt/1",
+  "app_file": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261206-0000/jobs/57271/workspace/forensics/app/forensic_app.rb",
+  "captured_at": "2026-12-05T00:00:00+08:00",
+  "runtime": {
+    "ruby_version": "4.0.7",
+    "rack_version": "3.2.8"
+  },
+  "observed_env": {
+    "REQUEST_METHOD": "GET",
+    "REQUEST_URI": "/ops/incidents/2026-1205?view=summary",
+    "REQUEST_PATH": "/",
+    "PATH_INFO": "/incidents/2026-1205",
+    "SCRIPT_NAME": "/ops",
+    "QUERY_STRING": "view=summary",
+    "SERVER_NAME": "relay.example.test",
+    "SERVER_PORT": "443",
+    "SERVER_PROTOCOL": "HTTP/1.1",
+    "SERVER_SOFTWARE": "cgi-gateway/1.0 (forensic-fixture)",
+    "GATEWAY_INTERFACE": "CGI/1.1",
+    "HTTPS": "on",
+    "REMOTE_ADDR": "203.0.113.10",
+    "REMOTE_HOST": "gateway-edge.example",
+    "REMOTE_USER": "absent",
+    "HTTP_HOST": "relay.example.test",
+    "HTTP_X_FORWARDED_PROTO": "https",
+    "HTTP_X_FORWARDED_SCHEME": "absent",
+    "HTTP_X_FORWARDED_SSL": "absent",
+    "HTTP_FORWARDED": "absent",
+    "HTTP_X_REQUEST_ID": "fixture-req-0001",
+    "HTTP_CONNECTION": "absent",
+    "HTTP_USER_AGENT": "absent",
+    "rack.url_scheme": "https",
+    "rack.hijack?": "absent"
+  },
+  "rack_derived": {
+    "request_path": "/ops/incidents/2026-1205",
+    "fullpath": "/ops/incidents/2026-1205?view=summary",
+    "scheme": "https",
+    "ssl?": true,
+    "host": "relay.example.test",
+    "port": 443
+  },
+  "adapter_runtime": {
+    "rack_input_class": "IO",
+    "rack_errors_class": "IO",
+    "rack_hijack_value": null,
+    "env_key_count": 21,
+    "env_keys": [
+      "FORENSIC_REPLAY_AT",
+      "GATEWAY_INTERFACE",
+      "HTTPS",
+      "HTTP_HOST",
+      "HTTP_X_FORWARDED_PROTO",
+      "HTTP_X_REQUEST_ID",
+      "PATH_INFO",
+      "QUERY_STRING",
+      "REMOTE_ADDR",
+      "REMOTE_HOST",
+      "REQUEST_METHOD",
+      "REQUEST_PATH",
+      "REQUEST_URI",
+      "SCRIPT_NAME",
+      "SERVER_NAME",
+      "SERVER_PORT",
+      "SERVER_PROTOCOL",
+      "SERVER_SOFTWARE",
+      "rack.errors",
+      "rack.input",
+      "rack.url_scheme"
+    ]
+  },
+  "redaction_notice": "Allowlisted security-relevant keys only; synthetic replay fixtures; no request body or secrets."
+}

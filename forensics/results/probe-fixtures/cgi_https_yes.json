@@ -1,0 +1,17 @@
+{
+  "REQUEST_METHOD": "GET",
+  "REQUEST_URI": "/ops/incidents/2026-1205?view=summary",
+  "SCRIPT_NAME": "/ops",
+  "PATH_INFO": "/incidents/2026-1205",
+  "QUERY_STRING": "view=summary",
+  "SERVER_NAME": "relay.example.test",
+  "SERVER_PORT": "443",
+  "SERVER_PROTOCOL": "HTTP/1.1",
+  "SERVER_SOFTWARE": "cgi-gateway/1.0 (forensic-fixture)",
+  "GATEWAY_INTERFACE": "CGI/1.1",
+  "HTTP_HOST": "relay.example.test",
+  "HTTP_X_REQUEST_ID": "fixture-req-0001",
+  "REMOTE_ADDR": "203.0.113.10",
+  "REMOTE_HOST": "gateway-edge.example",
+  "HTTPS": "yes"
+}

@@ -1,0 +1,21 @@
+{
+  "generated_at": "2026-12-05T00:00:00+08:00",
+  "port": 19203,
+  "cases": {},
+  "bind_or_run_error": {
+    "class": "Errno::EPERM",
+    "message": "Operation not permitted - bind(2) for 127.0.0.1:19203",
+    "backtrace": [
+      "/opt/homebrew/Cellar/ruby/4.0.7/lib/ruby/4.0.0/socket.rb:212:in 'Socket#bind'",
+      "/opt/homebrew/Cellar/ruby/4.0.7/lib/ruby/4.0.0/socket.rb:212:in 'Addrinfo#listen'",
+      "/opt/homebrew/Cellar/ruby/4.0.7/lib/ruby/4.0.0/socket.rb:1230:in 'block in Socket.tcp_server_sockets'",
+      "/opt/homebrew/Cellar/ruby/4.0.7/lib/ruby/4.0.0/socket.rb:238:in 'Array#each'",
+      "/opt/homebrew/Cellar/ruby/4.0.7/lib/ruby/4.0.0/socket.rb:238:in 'Addrinfo.foreach'",
+      "/opt/homebrew/Cellar/ruby/4.0.7/lib/ruby/4.0.0/socket.rb:1228:in 'Socket.tcp_server_sockets'",
+      "/Users/apple/Documents/用户反馈项目/run-control/launch-20261206-0000/jobs/57271/workspace/forensics/vendor/webrick-1.9.1/webrick/utils.rb:60:in 'WEBrick::Utils.create_listeners'",
+      "/Users/apple/Documents/用户反馈项目/run-control/launch-20261206-0000/jobs/57271/workspace/forensics/vendor/webrick-1.9.1/webrick/server.rb:130:in 'WEBrick::GenericServer#listen'",
+      "/Users/apple/Documents/用户反馈项目/run-control/launch-20261206-0000/jobs/57271/workspace/forensics/vendor/webrick-1.9.1/webrick/server.rb:111:in 'WEBrick::GenericServer#initialize'",
+      "/Users/apple/Documents/用户反馈项目/run-control/launch-20261206-0000/jobs/57271/workspace/forensics/vendor/webrick-1.9.1/webrick/httpserver.rb:47:in 'WEBrick::HTTPServer#initialize'"
+    ]
+  }
+}

@@ -1,0 +1,135 @@
+{
+  "scenario_id": "C",
+  "scenario": "webrick_normal_mount_path",
+  "title": "对照：WEBrick 普通源路径 GET /ops/incidents/2026-1205（适配器 else 分支）",
+  "generated_at": "2026-12-05T00:00:00+08:00",
+  "execution": {
+    "runner": "forensics/replay/run_webrick.rb",
+    "harness": "forensics/replay/webrick_harness.rb",
+    "method": "真实 WEBrick::HTTPRequest#parse(StringIO) + 真实 Rackup::Handler::WEBrick#service；Server 以 DoNotListen=true 构造，不绑定端口",
+    "sandbox_note": "本沙箱禁止 TCP bind(EPERM)，故未走真实 socket；可选 live 复算：ruby forensics/replay/webrick_live.rb"
+  },
+  "adapter_source": {
+    "file": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261206-0000/jobs/57271/workspace/lib/rackup/handler/webrick.rb",
+    "snapshot": "forensics/source/rackup-handler-webrick.rb"
+  },
+  "input": {
+    "kind": "raw-http-request-bytes",
+    "raw_fixture": "forensics/fixtures/webrick_normal.raw",
+    "raw_request": "GET /ops/incidents/2026-1205?view=summary HTTP/1.1\r\nHost: relay.example.test\r\nConnection: close\r\n\r\n"
+  },
+  "harness_result": {
+    "raw_request": "GET /ops/incidents/2026-1205?view=summary HTTP/1.1\r\nHost: relay.example.test\r\nConnection: close\r\n\r\n",
+    "server_config": {
+      "DoNotListen": "true",
+      "BindAddress": "127.0.0.1",
+      "Port": 18080,
+      "ServerName": "relay.example.test",
+      "HTTPVersion": "1.1",
+      "ServerSoftware": "WEBrick/1.9.1 (Ruby/4.0.7/2026-09-15)",
+      "SSLEnable": ""
+    },
+    "request_facts": {
+      "unparsed_uri": "/ops/incidents/2026-1205?view=summary",
+      "request_uri": "http://relay.example.test/ops/incidents/2026-1205?view=summary",
+      "host_method": "relay.example.test",
+      "port_method": 80,
+      "server_name_method": "relay.example.test",
+      "ssl_request?": false
+    },
+    "meta_vars_raw": {
+      "GATEWAY_INTERFACE": "CGI/1.1",
+      "PATH_INFO": "/ops/incidents/2026-1205",
+      "QUERY_STRING": "view=summary",
+      "REMOTE_ADDR": null,
+      "REMOTE_HOST": null,
+      "REMOTE_USER": null,
+      "REQUEST_METHOD": "GET",
+      "REQUEST_URI": "http://relay.example.test/ops/incidents/2026-1205?view=summary",
+      "SCRIPT_NAME": "",
+      "SERVER_NAME": "relay.example.test",
+      "SERVER_PORT": "80",
+      "SERVER_PROTOCOL": "HTTP/1.1",
+      "SERVER_SOFTWARE": "WEBrick/1.9.1 (Ruby/4.0.7/2026-09-15)",
+      "HTTP_HOST": "relay.example.test",
+      "HTTP_CONNECTION": "close"
+    },
+    "parse_error": null,
+    "service_error": null,
+    "response_status": 200,
+    "response_headers": {
+      "content-type": "application/json; charset=utf-8",
+      "content-length": "2173"
+    },
+    "app_receipt": {
+      "schema": "rack-forensic-receipt/1",
+      "app_file": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261206-0000/jobs/57271/workspace/forensics/app/forensic_app.rb",
+      "captured_at": "2026-12-05T00:00:00+08:00",
+      "runtime": {
+        "ruby_version": "4.0.7",
+        "rack_version": "3.2.8"
+      },
+      "observed_env": {
+        "REQUEST_METHOD": "GET",
+        "REQUEST_URI": "http://relay.example.test/ops/incidents/2026-1205?view=summary",
+        "REQUEST_PATH": "/ops/incidents/2026-1205",
+        "PATH_INFO": "/ops/incidents/2026-1205",
+        "SCRIPT_NAME": "",
+        "QUERY_STRING": "view=summary",
+        "SERVER_NAME": "relay.example.test",
+        "SERVER_PORT": "80",
+        "SERVER_PROTOCOL": "HTTP/1.1",
+        "SERVER_SOFTWARE": "WEBrick/1.9.1 (Ruby/4.0.7/2026-09-15)",
+        "GATEWAY_INTERFACE": "CGI/1.1",
+        "HTTPS": "absent",
+        "REMOTE_ADDR": "absent",
+        "REMOTE_HOST": "absent",
+        "REMOTE_USER": "absent",
+        "HTTP_HOST": "relay.example.test",
+        "HTTP_X_FORWARDED_PROTO": "absent",
+        "HTTP_X_FORWARDED_SCHEME": "absent",
+        "HTTP_X_FORWARDED_SSL": "absent",
+        "HTTP_FORWARDED": "absent",
+        "HTTP_X_REQUEST_ID": "absent",
+        "HTTP_CONNECTION": "close",
+        "HTTP_USER_AGENT": "absent",
+        "rack.url_scheme": "http",
+        "rack.hijack?": true
+      },
+      "rack_derived": {
+        "request_path": "/ops/incidents/2026-1205",
+        "fullpath": "/ops/incidents/2026-1205?view=summary",
+        "scheme": "http",
+        "ssl?": false,
+        "host": "relay.example.test",
+        "port": 80
+      },
+      "adapter_runtime": {
+        "rack_input_class": "Rackup::Handler::WEBrick::Input",
+        "rack_errors_class": "IO",
+        "rack_hijack_value": true,
+        "env_key_count": 17,
+        "env_keys": [
+          "GATEWAY_INTERFACE",
+          "HTTP_CONNECTION",
+          "HTTP_HOST",
+          "PATH_INFO",
+          "QUERY_STRING",
+          "REQUEST_METHOD",
+          "REQUEST_PATH",
+          "REQUEST_URI",
+          "SCRIPT_NAME",
+          "SERVER_NAME",
+          "SERVER_PORT",
+          "SERVER_PROTOCOL",
+          "SERVER_SOFTWARE",
+          "rack.errors",
+          "rack.hijack?",
+          "rack.input",
+          "rack.url_scheme"
+        ]
+      },
+      "redaction_notice": "Allowlisted security-relevant keys only; synthetic replay fixtures; no request body or secrets."
+    }
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "generated_at": "2026-12-05T00:00:00+08:00",
+  "ruby": {
+    "version": "4.0.7",
+    "platform": "arm64-darwin25",
+    "engine": "ruby",
+    "executable": "/opt/homebrew/Cellar/ruby/4.0.7/bin/ruby"
+  },
+  "rack": {
+    "version": "3.2.8",
+    "loaded_from": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261206-0000/jobs/57271/workspace/forensics/vendor/rack-3.2.8/lib/rack/version.rb"
+  },
+  "webrick": {
+    "version": "1.9.1",
+    "loaded_from": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261206-0000/jobs/57271/workspace/forensics/vendor/webrick-1.9.1/webrick/version.rb"
+  },
+  "rackup_under_test": {
+    "root": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261206-0000/jobs/57271/workspace",
+    "git_rev": "51da8b946eb3956ff02152e927548a81364604c7",
+    "cgi_handler": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261206-0000/jobs/57271/workspace/lib/rackup/handler/cgi.rb",
+    "webrick_handler": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261206-0000/jobs/57271/workspace/lib/rackup/handler/webrick.rb"
+  },
+  "replay_constraints": [
+    "Local TCP bind(2) was denied by the sandbox (Errno::EPERM); WEBrick cases construct a real Server with DoNotListen=true and drive the real HTTP parser and Rackup::Handler::WEBrick#service with a StringIO.",
+    "Outbound gem fetch was blocked by the filtering proxy (rubygems.org CONNECT 403; index.rubygems.org denied); Rack 3.2.8 and WEBrick 1.9.1 sources are vendored under forensics/vendor and hashed in MANIFEST.sha256."
+  ]
+}

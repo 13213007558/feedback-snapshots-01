@@ -1,0 +1,4 @@
+GET /ops/incidents/2026-1205?view=summary HTTP/1.1
+Host: relay.example.test:443
+X-Request-Id: fixture-req-0001
+

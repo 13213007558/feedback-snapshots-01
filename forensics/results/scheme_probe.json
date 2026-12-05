@@ -1,0 +1,163 @@
+{
+  "generated_at": "2026-12-05T00:00:00+08:00",
+  "purpose": "Demonstrate that rack.url_scheme / Rack::Request#scheme are asserted or derived fields, not transport observations.",
+  "rack_scheme_precedence": "Rack::Request#scheme (rack-3.2.8/lib/rack/request.rb:253): HTTPS==\"on\" -> HTTP_X_FORWARDED_SSL==\"on\" -> Forwarded/X-Forwarded-Proto -> env[\"rack.url_scheme\"].",
+  "rows": [
+    {
+      "case": "cgi_plain",
+      "adapter": "rackup-cgi",
+      "input_signals": {},
+      "process_exit_status": 0,
+      "adapter_rack_url_scheme": "http",
+      "env_https_value": "absent",
+      "http_x_forwarded_proto": "absent",
+      "http_x_forwarded_ssl": "absent",
+      "rack_request_scheme": "http",
+      "rack_request_ssl": false,
+      "stderr": ""
+    },
+    {
+      "case": "cgi_https_on",
+      "adapter": "rackup-cgi",
+      "input_signals": {
+        "HTTPS": "on"
+      },
+      "process_exit_status": 0,
+      "adapter_rack_url_scheme": "https",
+      "env_https_value": "on",
+      "http_x_forwarded_proto": "absent",
+      "http_x_forwarded_ssl": "absent",
+      "rack_request_scheme": "https",
+      "rack_request_ssl": true,
+      "stderr": ""
+    },
+    {
+      "case": "cgi_https_yes",
+      "adapter": "rackup-cgi",
+      "input_signals": {
+        "HTTPS": "yes"
+      },
+      "process_exit_status": 0,
+      "adapter_rack_url_scheme": "https",
+      "env_https_value": "yes",
+      "http_x_forwarded_proto": "absent",
+      "http_x_forwarded_ssl": "absent",
+      "rack_request_scheme": "https",
+      "rack_request_ssl": true,
+      "stderr": ""
+    },
+    {
+      "case": "cgi_https_off",
+      "adapter": "rackup-cgi",
+      "input_signals": {
+        "HTTPS": "off"
+      },
+      "process_exit_status": 0,
+      "adapter_rack_url_scheme": "http",
+      "env_https_value": "off",
+      "http_x_forwarded_proto": "absent",
+      "http_x_forwarded_ssl": "absent",
+      "rack_request_scheme": "http",
+      "rack_request_ssl": false,
+      "stderr": ""
+    },
+    {
+      "case": "cgi_xfp_only",
+      "adapter": "rackup-cgi",
+      "input_signals": {
+        "HTTP_X_FORWARDED_PROTO": "https"
+      },
+      "process_exit_status": 0,
+      "adapter_rack_url_scheme": "http",
+      "env_https_value": "absent",
+      "http_x_forwarded_proto": "https",
+      "http_x_forwarded_ssl": "absent",
+      "rack_request_scheme": "https",
+      "rack_request_ssl": true,
+      "stderr": ""
+    },
+    {
+      "case": "cgi_xfpssl_on",
+      "adapter": "rackup-cgi",
+      "input_signals": {
+        "HTTP_X_FORWARDED_SSL": "on"
+      },
+      "process_exit_status": 0,
+      "adapter_rack_url_scheme": "http",
+      "env_https_value": "absent",
+      "http_x_forwarded_proto": "absent",
+      "http_x_forwarded_ssl": "on",
+      "rack_request_scheme": "https",
+      "rack_request_ssl": true,
+      "stderr": ""
+    },
+    {
+      "case": "webrick_star_plain",
+      "adapter": "rackup-webrick",
+      "input_signals": {
+        "raw_request_headers": [
+          "Host: relay.example.test",
+          "Connection: close"
+        ]
+      },
+      "service_error": null,
+      "adapter_rack_url_scheme": "http",
+      "env_https_value": "absent",
+      "http_x_forwarded_proto": "absent",
+      "http_x_forwarded_ssl": "absent",
+      "rack_request_scheme": "http",
+      "rack_request_ssl": false
+    },
+    {
+      "case": "webrick_star_xfp",
+      "adapter": "rackup-webrick",
+      "input_signals": {
+        "raw_request_headers": [
+          "Host: relay.example.test",
+          "Connection: close"
+        ]
+      },
+      "service_error": null,
+      "adapter_rack_url_scheme": "http",
+      "env_https_value": "absent",
+      "http_x_forwarded_proto": "https",
+      "http_x_forwarded_ssl": "absent",
+      "rack_request_scheme": "https",
+      "rack_request_ssl": true
+    },
+    {
+      "case": "webrick_normal_plain",
+      "adapter": "rackup-webrick",
+      "input_signals": {
+        "raw_request_headers": [
+          "Host: relay.example.test",
+          "Connection: close"
+        ]
+      },
+      "service_error": null,
+      "adapter_rack_url_scheme": "http",
+      "env_https_value": "absent",
+      "http_x_forwarded_proto": "absent",
+      "http_x_forwarded_ssl": "absent",
+      "rack_request_scheme": "http",
+      "rack_request_ssl": false
+    },
+    {
+      "case": "webrick_normal_xfp",
+      "adapter": "rackup-webrick",
+      "input_signals": {
+        "raw_request_headers": [
+          "Host: relay.example.test",
+          "Connection: close"
+        ]
+      },
+      "service_error": null,
+      "adapter_rack_url_scheme": "http",
+      "env_https_value": "absent",
+      "http_x_forwarded_proto": "https",
+      "http_x_forwarded_ssl": "absent",
+      "rack_request_scheme": "https",
+      "rack_request_ssl": true
+    }
+  ]
+}
