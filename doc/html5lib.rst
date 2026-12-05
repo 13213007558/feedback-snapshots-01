@@ -19,6 +19,13 @@ html5lib Package
     :show-inheritance:
     :special-members: __init__
 
+``limits`` Module (per-request budgets and usage)
+--------------------------------------------------
+
+.. automodule:: html5lib.limits
+    :members:
+    :show-inheritance:
+
 ``serializer`` Module
 ---------------------
 

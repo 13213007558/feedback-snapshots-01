@@ -8,6 +8,7 @@ from . import treebuilders
 from .treebuilders.base import Marker
 
 from . import _utils
+from .limits import resolve_meter
 from .constants import (
     spaceCharacters, asciiUpper2Lower,
     specialElements, headingElements, cdataElements, rcdataElements,
@@ -108,22 +109,43 @@ class HTMLParser(object):
         self.tree = tree(namespaceHTMLElements)
         self.errors = []
 
+        # Per-request metering state for the most recent parse; a worker
+        # HTMLParser instance is reused across requests and each parse installs
+        # a fresh meter here.
+        self.last_meter = None
+        self.last_usage = None
+
         self.phases = {name: cls(self, self.tree) for name, cls in
                        _phases.items()}
 
-    def _parse(self, stream, innerHTML=False, container="div", scripting=False, **kwargs):
+    def _parse(self, stream, innerHTML=False, container="div", scripting=False,
+               budget=None, usage=None, meter=None, chunk_size=None, **kwargs):
+
+        # Per-request budget/usage wiring.  When none of the metering options
+        # is supplied this resolves to None and the original parse path runs.
+        meter = resolve_meter(budget=budget, usage=usage, meter=meter)
+        self.last_meter = meter
+        self.last_usage = meter.usage if meter is not None else None
 
         self.innerHTMLMode = innerHTML
         self.container = container
         self.scripting = scripting
-        self.tokenizer = _tokenizer.HTMLTokenizer(stream, parser=self, **kwargs)
+        self.tokenizer = _tokenizer.HTMLTokenizer(
+            stream, parser=self, meter=meter, chunk_size=chunk_size, **kwargs)
         self.reset()
 
         try:
+            if meter is not None:
+                meter.account_pass()
             self.mainLoop()
         except _ReparseException:
             self.reset()
+            if meter is not None:
+                meter.account_pass()
             self.mainLoop()
+
+        if meter is not None:
+            meter.usage.encoding = self.documentEncoding
 
     def reset(self):
         self.tree.reset()

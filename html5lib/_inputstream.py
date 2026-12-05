@@ -12,6 +12,11 @@ import webencodings
 from .constants import EOF, spaceCharacters, asciiLetters, asciiUppercase
 from .constants import _ReparseException
 from . import _utils
+from .limits import (
+    MeteredByteStream,
+    STAGE_ENCODING_PROBE,
+    STAGE_SOURCE_READ,
+)
 
 # Non-unicode versions of constants for use in the pre-parser
 spaceCharactersBytes = frozenset([item.encode("ascii") for item in spaceCharacters])
@@ -122,7 +127,7 @@ class BufferedStream(object):
         return b"".join(rv)
 
 
-def HTMLInputStream(source, **kwargs):
+def HTMLInputStream(source, meter=None, chunk_size=None, **kwargs):
     # Work around Python bug #20007: read(0) closes the connection.
     # http://bugs.python.org/issue20007
     if (isinstance(source, http_client.HTTPResponse) or
@@ -140,9 +145,11 @@ def HTMLInputStream(source, **kwargs):
         if encodings:
             raise TypeError("Cannot set an encoding with a unicode input, set %r" % encodings)
 
-        return HTMLUnicodeInputStream(source, **kwargs)
+        return HTMLUnicodeInputStream(source, meter=meter,
+                                       chunk_size=chunk_size, **kwargs)
     else:
-        return HTMLBinaryInputStream(source, **kwargs)
+        return HTMLBinaryInputStream(source, meter=meter,
+                                     chunk_size=chunk_size, **kwargs)
 
 
 class HTMLUnicodeInputStream(object):
@@ -155,7 +162,7 @@ class HTMLUnicodeInputStream(object):
 
     _defaultChunkSize = 10240
 
-    def __init__(self, source):
+    def __init__(self, source, meter=None, chunk_size=None):
         """Initialises the HTMLInputStream.
 
         HTMLInputStream(source, [encoding]) -> Normalized stream from source
@@ -168,6 +175,10 @@ class HTMLUnicodeInputStream(object):
         regardless of any BOM or later declaration (such as in a meta
         element)
 
+        ``meter`` is an optional :class:`html5lib.limits.Meter` reporting the
+        characters the tokenizer consumes; ``chunk_size`` overrides
+        ``_defaultChunkSize`` for the chunked reads.
+
         """
 
         if not _utils.supports_lone_surrogates:
@@ -178,6 +189,11 @@ class HTMLUnicodeInputStream(object):
             self.reportCharacterErrors = self.characterErrorsUCS4
         else:
             self.reportCharacterErrors = self.characterErrorsUCS2
+
+        # Per-request usage/budget meter (None keeps the original path).
+        self.meter = meter
+        if chunk_size is not None:
+            self._defaultChunkSize = int(chunk_size)
 
         # List of where new lines occur
         self.newLines = [0]
@@ -231,6 +247,13 @@ class HTMLUnicodeInputStream(object):
         line, col = self._position(self.chunkOffset)
         return (line + 1, col)
 
+    def _meter_processed(self, count):
+        # Tokenizer-work metering: every character handed to the tokenizer
+        # state machine counts, including characters re-consumed after unget
+        # or after an encoding-triggered restart.
+        if self.meter is not None and count:
+            self.meter.account_processed(count)
+
     def char(self):
         """ Read one character from the stream or queue if available. Return
             EOF when EOF is reached.
@@ -244,6 +267,7 @@ class HTMLUnicodeInputStream(object):
         char = self.chunk[chunkOffset]
         self.chunkOffset = chunkOffset + 1
 
+        self._meter_processed(1)
         return char
 
     def readChunk(self, chunkSize=None):
@@ -345,12 +369,16 @@ class HTMLUnicodeInputStream(object):
                 # If not the whole chunk matched, return everything
                 # up to the part that didn't match
                 if end != self.chunkSize:
+                    consumed = end - self.chunkOffset
                     rv.append(self.chunk[self.chunkOffset:end])
                     self.chunkOffset = end
+                    self._meter_processed(consumed)
                     break
             # If the whole remainder of the chunk matched,
             # use it all and read the next chunk
+            consumed = self.chunkSize - self.chunkOffset
             rv.append(self.chunk[self.chunkOffset:])
+            self._meter_processed(consumed)
             if not self.readChunk():
                 # Reached EOF
                 break
@@ -385,7 +413,8 @@ class HTMLBinaryInputStream(HTMLUnicodeInputStream):
 
     def __init__(self, source, override_encoding=None, transport_encoding=None,
                  same_origin_parent_encoding=None, likely_encoding=None,
-                 default_encoding="windows-1252", useChardet=True):
+                 default_encoding="windows-1252", useChardet=True,
+                 meter=None, chunk_size=None):
         """Initialises the HTMLInputStream.
 
         HTMLInputStream(source, [encoding]) -> Normalized stream from source
@@ -403,7 +432,15 @@ class HTMLBinaryInputStream(HTMLUnicodeInputStream):
         #              self.charEncoding as appropriate
         self.rawStream = self.openStream(source)
 
-        HTMLUnicodeInputStream.__init__(self, self.rawStream)
+        # When metering is enabled, sit a counting + caching stream in front
+        # of the raw source: physical reads are counted once and rewound
+        # encoding-probe re-reads are served from the cache.
+        self.meter = meter
+        if meter is not None:
+            self.rawStream = MeteredByteStream(self.rawStream, meter)
+
+        HTMLUnicodeInputStream.__init__(self, self.rawStream, meter=meter,
+                                        chunk_size=chunk_size)
 
         # Encoding Information
         # Number of bytes to use when looking for a meta element with
@@ -418,8 +455,14 @@ class HTMLBinaryInputStream(HTMLUnicodeInputStream):
         self.likely_encoding = likely_encoding
         self.default_encoding = default_encoding
 
-        # Determine encoding
+        # Determine encoding.  Reads performed here are encoding-probe work
+        # and are attributed to the ``encoding_probe`` stage for budget
+        # reporting.
+        if isinstance(self.rawStream, MeteredByteStream):
+            self.rawStream.read_stage = STAGE_ENCODING_PROBE
         self.charEncoding = self.determineEncoding(useChardet)
+        if isinstance(self.rawStream, MeteredByteStream):
+            self.rawStream.read_stage = STAGE_SOURCE_READ
         assert self.charEncoding[0] is not None
 
         # Call superclass

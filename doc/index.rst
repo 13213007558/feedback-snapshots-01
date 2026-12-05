@@ -9,6 +9,7 @@ Overview
 
    movingparts
    modules
+   limits
    changes
    License <license>
 

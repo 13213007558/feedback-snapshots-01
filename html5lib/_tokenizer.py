@@ -37,9 +37,11 @@ class HTMLTokenizer(object):
       Points to HTMLInputStream object.
     """
 
-    def __init__(self, stream, parser=None, **kwargs):
+    def __init__(self, stream, parser=None, meter=None, chunk_size=None,
+                 **kwargs):
 
-        self.stream = HTMLInputStream(stream, **kwargs)
+        self.stream = HTMLInputStream(stream, meter=meter,
+                                       chunk_size=chunk_size, **kwargs)
         self.parser = parser
 
         # Setup the initial tokenizer state
@@ -51,6 +53,11 @@ class HTMLTokenizer(object):
         # The current token being created
         self.currentToken = None
         super(HTMLTokenizer, self).__init__()
+
+    def _meter_token(self):
+        meter = getattr(self.stream, "meter", None)
+        if meter is not None:
+            meter.account_token()
 
     def __iter__(self):
         """ This is where the magic happens.
@@ -64,8 +71,10 @@ class HTMLTokenizer(object):
         # instead of True and the loop will terminate.
         while self.state():
             while self.stream.errors:
+                self._meter_token()
                 yield {"type": tokenTypes["ParseError"], "data": self.stream.errors.pop(0)}
             while self.tokenQueue:
+                self._meter_token()
                 yield self.tokenQueue.popleft()
 
     def consumeNumberEntity(self, isHex):
