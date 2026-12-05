@@ -1,0 +1,1758 @@
+{
+  "schema_version": 1,
+  "generated_at": "2026-12-05T16:50:56+00:00",
+  "diagnostic": "redis-client-db-attribution",
+  "mode": "socketpair-rehearsal",
+  "transport_description": "Socket.pair(AF_UNIX) 传输彩排（环境禁止 bind 时的等价执行；未发生内核 TCP 拨号）",
+  "live_tcp_bind": false,
+  "offline": true,
+  "environment": {
+    "ruby": "3.3.12",
+    "ruby_engine": "ruby",
+    "platform": "arm64-darwin25",
+    "redis_client_version": "0.31.0",
+    "library_file": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261206-0000/jobs/57278/workspace/lib/redis_client.rb",
+    "lib_dir": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261206-0000/jobs/57278/workspace/lib",
+    "cwd": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261206-0000/jobs/57278/workspace"
+  },
+  "security": {
+    "credentials_used": false,
+    "connection_objects_inspected": false,
+    "secret_fields_collected": [
+
+    ],
+    "redaction": "命令日志对 AUTH/HELLO AUTH 的密码位置脱敏；URL userinfo 脱敏",
+    "instrumentation_scope": "仅读取 config.host/port/db/server_key/sentinel? 与已连接套接字的本地/对端地址；未读取 config.password 或连接对象机密实例变量"
+  },
+  "topology": [
+    {
+      "id": "plain-node",
+      "kind": "redis",
+      "host": "127.0.0.1",
+      "port": 16379,
+      "transport": "pair",
+      "kill_on_diag": false
+    },
+    {
+      "id": "sentinel",
+      "kind": "sentinel",
+      "host": "127.0.0.1",
+      "port": 26379,
+      "transport": "pair",
+      "kill_on_diag": false
+    },
+    {
+      "id": "master-a",
+      "kind": "redis",
+      "host": "127.0.0.1",
+      "port": 16381,
+      "transport": "pair",
+      "kill_on_diag": true
+    },
+    {
+      "id": "master-b",
+      "kind": "redis",
+      "host": "127.0.0.1",
+      "port": 16382,
+      "transport": "pair",
+      "kill_on_diag": false
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "S1_plain",
+      "title": "普通连接：URL 路径段 /2 决定 SELECT 2",
+      "declared_url": "redis://127.0.0.1:16379/2",
+      "merge": {
+        "trace_kind": "plain_config_merge",
+        "declared_inputs": {
+          "call": "RedisClient.config(url: ..., db: ...)",
+          "url": "redis://127.0.0.1:16379/2",
+          "explicit_db": null
+        },
+        "url_config_sources": {
+          "scheme": "redis",
+          "ssl": false,
+          "host": "127.0.0.1",
+          "port": 16379,
+          "uri_path": "/2",
+          "uri_query": null,
+          "url_db": 2,
+          "db_from": "url_path_segment",
+          "username_present": false,
+          "password_present": false
+        },
+        "merge_decisions": [
+          "Config#initialize 收到 url 后构造 URLConfig；关键字 db 默认 nil，执行 db ||= url_config.db",
+          "调用方显式传入 db（非 nil）时，URL 解析出的 db 不会覆盖它",
+          "Common#initialize 执行 @db = Integer(db || 0)；仅当 @db != 0 时 connection_prelude 追加 SELECT"
+        ],
+        "merged_config": {
+          "db": 2,
+          "host": "127.0.0.1",
+          "port": 16379,
+          "server_key": [
+            null,
+            "127.0.0.1",
+            16379
+          ],
+          "server_url": "redis://127.0.0.1:16379/2",
+          "protocol": 3,
+          "sentinel": false
+        },
+        "db_decision_source": "url_db_path_or_query",
+        "expected_init_commands": [
+          [
+            "HELLO",
+            "3"
+          ],
+          [
+            "SELECT",
+            "2"
+          ]
+        ]
+      },
+      "outcomes": {
+        "ping": "PONG"
+      }
+    },
+    {
+      "id": "S2_explicit_override",
+      "title": "显式 db: 7 覆盖 URL /2：同地址、SELECT 7",
+      "declared_url": "redis://127.0.0.1:16379/2",
+      "explicit_db": 7,
+      "merge": {
+        "trace_kind": "plain_config_merge",
+        "declared_inputs": {
+          "call": "RedisClient.config(url: ..., db: ...)",
+          "url": "redis://127.0.0.1:16379/2",
+          "explicit_db": 7
+        },
+        "url_config_sources": {
+          "scheme": "redis",
+          "ssl": false,
+          "host": "127.0.0.1",
+          "port": 16379,
+          "uri_path": "/2",
+          "uri_query": null,
+          "url_db": 2,
+          "db_from": "url_path_segment",
+          "username_present": false,
+          "password_present": false
+        },
+        "merge_decisions": [
+          "Config#initialize 收到 url 后构造 URLConfig；关键字 db 默认 nil，执行 db ||= url_config.db",
+          "调用方显式传入 db（非 nil）时，URL 解析出的 db 不会覆盖它",
+          "Common#initialize 执行 @db = Integer(db || 0)；仅当 @db != 0 时 connection_prelude 追加 SELECT"
+        ],
+        "merged_config": {
+          "db": 7,
+          "host": "127.0.0.1",
+          "port": 16379,
+          "server_key": [
+            null,
+            "127.0.0.1",
+            16379
+          ],
+          "server_url": "redis://127.0.0.1:16379/7",
+          "protocol": 3,
+          "sentinel": false
+        },
+        "db_decision_source": "caller_explicit_db_kwarg_wins",
+        "expected_init_commands": [
+          [
+            "HELLO",
+            "3"
+          ],
+          [
+            "SELECT",
+            "7"
+          ]
+        ]
+      },
+      "outcomes": {
+        "ping": "PONG"
+      }
+    },
+    {
+      "id": "S3_sentinel_failover",
+      "title": "Sentinel 重新发现并切换合成端点 A -> B：端点变化、SELECT 5 不变",
+      "sentinel_url": "redis://127.0.0.1:26379",
+      "declared_master_url": "redis://diag-declared-master.invalid:6379/5",
+      "merge": {
+        "trace_kind": "sentinel_config_merge",
+        "declared_inputs": {
+          "call": "RedisClient.sentinel(sentinels: [...], name: ..., url: ...)",
+          "sentinels": [
+            "redis://127.0.0.1:26379"
+          ],
+          "monitor_name": "diag-master",
+          "url": "redis://diag-declared-master.invalid:6379/5",
+          "explicit_db": null
+        },
+        "url_config_sources": {
+          "scheme": "redis",
+          "host": "diag-declared-master.invalid",
+          "port": 6379,
+          "uri_path": "/5",
+          "url_db": 5,
+          "ssl": false,
+          "note": "SentinelConfig 只从 url 提取 username/password/db/ssl；url 的 host/port 不参与主节点拨号（name 已显式给出）"
+        },
+        "sentinel_endpoint_url": {
+          "host": "127.0.0.1",
+          "port": 26379
+        },
+        "merge_decisions": [
+          "SentinelConfig#initialize: client_config = {url 派生的 username/password/db/ssl}.compact.merge(调用方 kwargs)，显式 db 优先",
+          "本场景未传显式 db，合并结果 db = URL 路径段 5，并写入 @client_config",
+          "super(**client_config) 使 SentinelConfig 自身 @db = 5；RedisClient#connect 用该 config 生成 HELLO/SELECT 5/ROLE",
+          "每个 Sentinel 控制连接由 Config.new(**@sentinel_client_config, **@extra_config, url: sentinel) 构造，@extra_config 的 db: nil 覆盖 db=5 → 控制连接 db=0、无 SELECT",
+          "resolve_master 用 SENTINEL get-master-addr-by-name 的回复构造 Config.new(host:, port:, **@client_config)，其 db 同为 5；实际拨号目标取该发现结果，而非声明 URL 的主机",
+          "重连时 SentinelConfig#retry_connecting? 先 reset 清空 memoized 解析结果，再重新发现地址"
+        ],
+        "merged_sentinel_config": {
+          "db": 5,
+          "name": "diag-master",
+          "sentinel": true,
+          "expected_init_commands_for_master_client": [
+            [
+              "HELLO",
+              "3"
+            ],
+            [
+              "SELECT",
+              "5"
+            ],
+            [
+              "ROLE"
+            ]
+          ]
+        },
+        "sentinel_control_connections": [
+          {
+            "url": "redis://127.0.0.1:26379",
+            "host": "127.0.0.1",
+            "port": 26379,
+            "db": 0,
+            "server_key": [
+              null,
+              "127.0.0.1",
+              26379
+            ],
+            "prelude": [
+              [
+                "HELLO",
+                "3"
+              ]
+            ],
+            "note": "Sentinel 控制连接：SentinelConfig 用 @extra_config(db: nil) 覆盖合并后的 db，归一化为 0，不发送 SELECT"
+          }
+        ],
+        "db_decision_source": "url_path_segment_db_carried_through_sentinel_merge"
+      },
+      "outcomes": {
+        "ping_on_master_a": "PONG",
+        "failover_trigger_reply_after_reconnect": "OK",
+        "ping_on_master_b": "PONG",
+        "client_db": 5
+      }
+    }
+  ],
+  "checks": [
+    {
+      "id": "S1-merge-db",
+      "scenario": "S1_plain",
+      "name": "合并后 db 来自 URL 路径段 /2",
+      "expected": 2,
+      "actual": 2,
+      "passed": true
+    },
+    {
+      "id": "S1-prelude-select",
+      "scenario": "S1_plain",
+      "name": "expected init 包含 SELECT 2",
+      "expected": [
+        "HELLO",
+        "3"
+      ],
+      "actual": [
+        [
+          "HELLO",
+          "3"
+        ],
+        [
+          "SELECT",
+          "2"
+        ]
+      ],
+      "passed": true
+    },
+    {
+      "id": "S1-ping",
+      "scenario": "S1_plain",
+      "name": "真实连接上 PING 返回 PONG",
+      "expected": "PONG",
+      "actual": "PONG",
+      "passed": true
+    },
+    {
+      "id": "S1-wire-select",
+      "scenario": "S1_plain",
+      "name": "替身线路解析到 SELECT 2",
+      "expected": "plain-node 某连接",
+      "actual": "conn#1 [[\"HELLO\", \"3\"], [\"SELECT\", \"2\"], [\"PING\"]]",
+      "passed": true
+    },
+    {
+      "id": "S1-wire-order",
+      "scenario": "S1_plain",
+      "name": "初始化顺序为 HELLO 3 后 SELECT 2",
+      "expected": [
+        [
+          "HELLO",
+          "3"
+        ],
+        [
+          "SELECT",
+          "2"
+        ]
+      ],
+      "actual": [
+        [
+          "HELLO",
+          "3"
+        ],
+        [
+          "SELECT",
+          "2"
+        ]
+      ],
+      "passed": true
+    },
+    {
+      "id": "S1-wire-ping",
+      "scenario": "S1_plain",
+      "name": "初始化后收到应用命令 PING",
+      "expected": "PING",
+      "actual": [
+        "HELLO",
+        "SELECT",
+        "PING"
+      ],
+      "passed": true
+    },
+    {
+      "id": "S1-dial-target",
+      "scenario": "S1_plain",
+      "name": "驱动实际拨号目标=声明的 URL host:port",
+      "expected": [
+        "127.0.0.1",
+        16379
+      ],
+      "actual": [
+        "127.0.0.1",
+        16379
+      ],
+      "passed": true
+    },
+    {
+      "id": "ADDR-ROUTING-plain-node",
+      "scenario": "S1_plain",
+      "name": "pair 彩排：驱动配置目标与 pair 路由端点一致，且替身已 accept 该连接",
+      "expected": "127.0.0.1:16379 (socketpair)",
+      "actual": {
+        "routed": true,
+        "accepted_pair": true
+      },
+      "passed": true
+    },
+    {
+      "id": "S2-merge-db",
+      "scenario": "S2_explicit_override",
+      "name": "显式 db:7 覆盖 URL 的 /2",
+      "expected": {
+        "url_db": 2,
+        "explicit_db": 7,
+        "final_db": 7
+      },
+      "actual": {
+        "url_db": 2,
+        "explicit_db": 7,
+        "final_db": 7
+      },
+      "passed": true
+    },
+    {
+      "id": "S2-prelude-select",
+      "scenario": "S2_explicit_override",
+      "name": "expected init 包含 SELECT 7 而非 SELECT 2",
+      "expected": "SELECT 7",
+      "actual": [
+        "HELLO 3",
+        "SELECT 7"
+      ],
+      "passed": true
+    },
+    {
+      "id": "S2-ping",
+      "scenario": "S2_explicit_override",
+      "name": "真实连接上 PING 返回 PONG",
+      "expected": "PONG",
+      "actual": "PONG",
+      "passed": true
+    },
+    {
+      "id": "S2-wire-select-7",
+      "scenario": "S2_explicit_override",
+      "name": "替身线路解析到 SELECT 7",
+      "expected": "plain-node 新连接",
+      "actual": "conn#2",
+      "passed": true
+    },
+    {
+      "id": "CONTRAST-same-address-diff-db",
+      "scenario": "S2_explicit_override",
+      "name": "同一替身地址上同时存在 SELECT 2(S1) 与 SELECT 7(S2)",
+      "expected": {
+        "endpoint": "127.0.0.1:16379",
+        "select_values": [
+          2,
+          7
+        ]
+      },
+      "actual": {
+        "endpoint": "127.0.0.1:16379",
+        "select_values": [
+          2,
+          7
+        ]
+      },
+      "passed": true
+    },
+    {
+      "id": "S2-dial-same-address",
+      "scenario": "S2_explicit_override",
+      "name": "S2 拨号地址与 S1 完全相同（地址相同、库号不同）",
+      "expected": [
+        "127.0.0.1",
+        16379
+      ],
+      "actual": [
+        "127.0.0.1",
+        16379
+      ],
+      "passed": true
+    },
+    {
+      "id": "ADDR-ROUTING-plain-node",
+      "scenario": "S2_explicit_override",
+      "name": "pair 彩排：驱动配置目标与 pair 路由端点一致，且替身已 accept 该连接",
+      "expected": "127.0.0.1:16379 (socketpair)",
+      "actual": {
+        "routed": true,
+        "accepted_pair": true
+      },
+      "passed": true
+    },
+    {
+      "id": "S3-merge-db",
+      "scenario": "S3_sentinel_failover",
+      "name": "Sentinel 合并后 db=5（来自声明 URL 路径 /5）",
+      "expected": 5,
+      "actual": 5,
+      "passed": true
+    },
+    {
+      "id": "S3-declared-host-not-dialed",
+      "scenario": "S3_sentinel_failover",
+      "name": "声明 URL 主机是占位名，仅贡献 db；所有拨号目标都是 127.0.0.1 合成端点",
+      "expected": "diag-declared-master.invalid 不出现于拨号事件",
+      "actual": [
+        "127.0.0.1"
+      ],
+      "passed": true
+    },
+    {
+      "id": "S3-sentinel-control-db0",
+      "scenario": "S3_sentinel_failover",
+      "name": "Sentinel 控制连接被 extra_config(db:nil) 归一化为 0 且无 SELECT",
+      "expected": {
+        "dbs": [
+          0
+        ],
+        "preludes": [
+          [
+            "HELLO 3"
+          ]
+        ]
+      },
+      "actual": {
+        "dbs": [
+          0
+        ],
+        "preludes": [
+          [
+            "HELLO 3"
+          ]
+        ]
+      },
+      "passed": true
+    },
+    {
+      "id": "S3-sentinel-discovery-wire",
+      "scenario": "S3_sentinel_failover",
+      "name": "Sentinel 替身线路收到 get-master-addr-by-name diag-master",
+      "expected": ">=2 次（首次发现 + 重连重新发现）",
+      "actual": 2,
+      "passed": true
+    },
+    {
+      "id": "S3-discovery-switch",
+      "scenario": "S3_sentinel_failover",
+      "name": "Sentinel 答复序列 generation1=A、generation2=B",
+      "expected": [
+        [
+          1,
+          "127.0.0.1",
+          16381
+        ],
+        [
+          2,
+          "127.0.0.1",
+          16382
+        ]
+      ],
+      "actual": [
+        [
+          1,
+          "127.0.0.1",
+          16381
+        ],
+        [
+          2,
+          "127.0.0.1",
+          16382
+        ]
+      ],
+      "passed": true
+    },
+    {
+      "id": "S3-sentinel-no-select-on-wire",
+      "scenario": "S3_sentinel_failover",
+      "name": "到 Sentinel 控制连接的线路上没有任何 SELECT",
+      "expected": 0,
+      "actual": 0,
+      "passed": true
+    },
+    {
+      "id": "S3-a-prelude",
+      "scenario": "S3_sentinel_failover",
+      "name": "master-a 连接初始化 HELLO/SELECT 5/ROLE 且 PING",
+      "expected": "HELLO,3 / SELECT,5 / ROLE + PING",
+      "actual": "conn#1",
+      "passed": true
+    },
+    {
+      "id": "S3-b-prelude",
+      "scenario": "S3_sentinel_failover",
+      "name": "master-b 重连初始化同样 HELLO/SELECT 5/ROLE，并收到重放的 DIAG FAILOVER 与 PING",
+      "expected": "HELLO,3 / SELECT,5 / ROLE + DIAG FAILOVER + PING",
+      "actual": "conn#1",
+      "passed": true
+    },
+    {
+      "id": "CONTRAST-endpoint-changed-db-same",
+      "scenario": "S3_sentinel_failover",
+      "name": "主连接拨号序列 A -> B，而两条连接的 SELECT 都是 5",
+      "expected": {
+        "dial_sequence": [
+          [
+            "127.0.0.1",
+            16381
+          ],
+          [
+            "127.0.0.1",
+            16382
+          ]
+        ],
+        "select_on_a": 5,
+        "select_on_b": 5
+      },
+      "actual": {
+        "dial_sequence": [
+          [
+            "127.0.0.1",
+            16381
+          ],
+          [
+            "127.0.0.1",
+            16382
+          ]
+        ],
+        "select_on_a": 5,
+        "select_on_b": 5
+      },
+      "passed": true
+    },
+    {
+      "id": "S3-failover-trigger",
+      "scenario": "S3_sentinel_failover",
+      "name": "master-a 替身收到 DIAG FAILOVER 后主动关闭，触发库的重连",
+      "expected": "failover_trigger + server_close(master-a)",
+      "actual": {
+        "trigger": "seq#35",
+        "close": "seq#36"
+      },
+      "passed": true
+    },
+    {
+      "id": "S3-outcomes",
+      "scenario": "S3_sentinel_failover",
+      "name": "A 上 PONG；故障命令在 B 上重放得到 OK；B 上 PONG；client.db=5",
+      "expected": {
+        "ping_a": "PONG",
+        "trigger": "OK",
+        "ping_b": "PONG",
+        "client_db": 5
+      },
+      "actual": {
+        "ping_on_master_a": "PONG",
+        "failover_trigger_reply_after_reconnect": "OK",
+        "ping_on_master_b": "PONG",
+        "client_db": 5
+      },
+      "passed": true
+    },
+    {
+      "id": "ADDR-ROUTING-master-a",
+      "scenario": "S3_sentinel_failover",
+      "name": "pair 彩排：驱动配置目标与 pair 路由端点一致，且替身已 accept 该连接",
+      "expected": "127.0.0.1:16381 (socketpair)",
+      "actual": {
+        "routed": true,
+        "accepted_pair": true
+      },
+      "passed": true
+    },
+    {
+      "id": "ADDR-ROUTING-master-b",
+      "scenario": "S3_sentinel_failover",
+      "name": "pair 彩排：驱动配置目标与 pair 路由端点一致，且替身已 accept 该连接",
+      "expected": "127.0.0.1:16382 (socketpair)",
+      "actual": {
+        "routed": true,
+        "accepted_pair": true
+      },
+      "passed": true
+    },
+    {
+      "id": "S3-sentinel-endpoint-dialed",
+      "scenario": "S3_sentinel_failover",
+      "name": "Sentinel 控制连接确实拨号到 sentinel 替身端口",
+      "expected": [
+        "127.0.0.1",
+        26379
+      ],
+      "actual": [
+        "127.0.0.1",
+        26379
+      ],
+      "passed": true
+    },
+    {
+      "id": "SAFETY-no-plaintext-secrets",
+      "scenario": "GLOBAL",
+      "name": "线路命令日志中没有未脱敏的认证机密",
+      "expected": "0 条",
+      "actual": [
+
+      ],
+      "passed": true
+    },
+    {
+      "id": "SAFETY-no-connection-secret-fields",
+      "scenario": "GLOBAL",
+      "name": "报告模型不包含连接对象的 password 等机密字段键",
+      "expected": "无 password 键",
+      "actual": [
+
+      ],
+      "passed": true
+    }
+  ],
+  "all_passed": true,
+  "evidence_index": {
+    "event_total": 52,
+    "counts_by_kind": {
+      "accept": 6,
+      "config_decision": 3,
+      "connection_closed": 3,
+      "dial": 6,
+      "failover_trigger": 1,
+      "scenario_boundary": 6,
+      "sentinel_discovery": 2,
+      "server_close": 1,
+      "topology": 1,
+      "topology_switch": 1,
+      "wire_command": 22
+    },
+    "dial_events": [
+      {
+        "seq": 4,
+        "scenario": "S1_plain",
+        "kind": "dial",
+        "config_class": "RedisClient::Config",
+        "target": [
+          "127.0.0.1",
+          16379
+        ],
+        "config_db": 2,
+        "transport": "socketpair"
+      },
+      {
+        "seq": 12,
+        "scenario": "S2_explicit_override",
+        "kind": "dial",
+        "config_class": "RedisClient::Config",
+        "target": [
+          "127.0.0.1",
+          16379
+        ],
+        "config_db": 7,
+        "transport": "socketpair"
+      },
+      {
+        "seq": 20,
+        "scenario": "S3_sentinel_failover",
+        "kind": "dial",
+        "config_class": "RedisClient::Config",
+        "target": [
+          "127.0.0.1",
+          26379
+        ],
+        "config_db": 0,
+        "transport": "socketpair"
+      },
+      {
+        "seq": 26,
+        "scenario": "S3_sentinel_failover",
+        "kind": "dial",
+        "config_class": "RedisClient::SentinelConfig",
+        "target": [
+          "127.0.0.1",
+          16381
+        ],
+        "config_db": 5,
+        "transport": "socketpair"
+      },
+      {
+        "seq": 38,
+        "scenario": "S3_sentinel_failover",
+        "kind": "dial",
+        "config_class": "RedisClient::Config",
+        "target": [
+          "127.0.0.1",
+          26379
+        ],
+        "config_db": 0,
+        "transport": "socketpair"
+      },
+      {
+        "seq": 44,
+        "scenario": "S3_sentinel_failover",
+        "kind": "dial",
+        "config_class": "RedisClient::SentinelConfig",
+        "target": [
+          "127.0.0.1",
+          16382
+        ],
+        "config_db": 5,
+        "transport": "socketpair"
+      }
+    ],
+    "wire_connections": [
+      {
+        "endpoint": "plain-node",
+        "conn": 1,
+        "transport": "socketpair",
+        "command_count": 3,
+        "commands": [
+          [
+            "HELLO",
+            "3"
+          ],
+          [
+            "SELECT",
+            "2"
+          ],
+          [
+            "PING"
+          ]
+        ],
+        "first_seq": 6,
+        "last_seq": 8
+      },
+      {
+        "endpoint": "plain-node",
+        "conn": 2,
+        "transport": "socketpair",
+        "command_count": 3,
+        "commands": [
+          [
+            "HELLO",
+            "3"
+          ],
+          [
+            "SELECT",
+            "7"
+          ],
+          [
+            "PING"
+          ]
+        ],
+        "first_seq": 14,
+        "last_seq": 16
+      },
+      {
+        "endpoint": "sentinel",
+        "conn": 1,
+        "transport": "socketpair",
+        "command_count": 3,
+        "commands": [
+          [
+            "HELLO",
+            "3"
+          ],
+          [
+            "SENTINEL",
+            "get-master-addr-by-name",
+            "diag-master"
+          ],
+          [
+            "SENTINEL",
+            "sentinels",
+            "diag-master"
+          ]
+        ],
+        "first_seq": 22,
+        "last_seq": 25
+      },
+      {
+        "endpoint": "sentinel",
+        "conn": 2,
+        "transport": "socketpair",
+        "command_count": 3,
+        "commands": [
+          [
+            "HELLO",
+            "3"
+          ],
+          [
+            "SENTINEL",
+            "get-master-addr-by-name",
+            "diag-master"
+          ],
+          [
+            "SENTINEL",
+            "sentinels",
+            "diag-master"
+          ]
+        ],
+        "first_seq": 40,
+        "last_seq": 43
+      },
+      {
+        "endpoint": "master-a",
+        "conn": 1,
+        "transport": "socketpair",
+        "command_count": 5,
+        "commands": [
+          [
+            "HELLO",
+            "3"
+          ],
+          [
+            "SELECT",
+            "5"
+          ],
+          [
+            "ROLE"
+          ],
+          [
+            "PING"
+          ],
+          [
+            "DIAG",
+            "FAILOVER"
+          ]
+        ],
+        "first_seq": 29,
+        "last_seq": 34
+      },
+      {
+        "endpoint": "master-b",
+        "conn": 1,
+        "transport": "socketpair",
+        "command_count": 5,
+        "commands": [
+          [
+            "HELLO",
+            "3"
+          ],
+          [
+            "SELECT",
+            "5"
+          ],
+          [
+            "ROLE"
+          ],
+          [
+            "DIAG",
+            "FAILOVER"
+          ],
+          [
+            "PING"
+          ]
+        ],
+        "first_seq": 47,
+        "last_seq": 51
+      }
+    ]
+  },
+  "conclusion": [
+    "S1：声明 URL redis://127.0.0.1:16379/2 的路径段 db=2 经 URLConfig#db 进入 Config 合并，最终 config.db=2；驱动拨号目标与 URL host:port 一致，替身线路实测 SELECT 2。",
+    "S2：同一地址（127.0.0.1:16379）、同一 URL(/2)，调用方显式 db: 7 在 Config#initialize 的 `db ||= url_config.db` 中优先，最终 config.db=7，线路实测 SELECT 7。库号差异来自显式 kwarg，而非 URL。",
+    "S3：声明的主 URL 主机是不拨号的占位名（redis://diag-declared-master.invalid:6379/5），其路径 /5 经 SentinelConfig 合并进入 @client_config 并使主客户端 prelude 发送 SELECT 5；真实拨号地址来自 SENTINEL get-master-addr-by-name：先 127.0.0.1:16381（A），故障重连后为 127.0.0.1:16382（B）；A、B 两条连接线路上都实测到 SELECT 5。",
+    "Sentinel 控制连接的 db 被 @extra_config(db: nil) 强制归一化为 0，线路上没有 SELECT；因此“Sentinel 连接的库号”与“被发现主节点连接的库号”是两条不同的配置链。",
+    "结论：逻辑库号不能一律归因于连接 URL。它是 URL 解析值、调用方显式 db、Sentinel 合并/透传与默认值按固定优先级合并的结果；实际拨号地址在普通模式取自合并后的 host/port，在 Sentinel 模式取自 Sentinel 发现回复并在重连时重新发现。本报告的每条结论都可由事件日志中的 seq 回溯到配置决策、驱动拨号记录或替身 wire 记录。"
+  ],
+  "event_log": [
+    {
+      "transport": "pair",
+      "endpoints": [
+        {
+          "id": "plain-node",
+          "kind": "redis",
+          "host": "127.0.0.1",
+          "port": 16379
+        },
+        {
+          "id": "sentinel",
+          "kind": "sentinel",
+          "host": "127.0.0.1",
+          "port": 26379
+        },
+        {
+          "id": "master-a",
+          "kind": "redis",
+          "host": "127.0.0.1",
+          "port": 16381
+        },
+        {
+          "id": "master-b",
+          "kind": "redis",
+          "host": "127.0.0.1",
+          "port": 16382
+        }
+      ],
+      "seq": 1,
+      "t_ms": 0.04,
+      "kind": "topology"
+    },
+    {
+      "scenario": "S1_plain",
+      "phase": "start",
+      "seq": 2,
+      "t_ms": 0.04,
+      "kind": "scenario_boundary"
+    },
+    {
+      "scenario": "S1_plain",
+      "merge": {
+        "trace_kind": "plain_config_merge",
+        "declared_inputs": {
+          "call": "RedisClient.config(url: ..., db: ...)",
+          "url": "redis://127.0.0.1:16379/2",
+          "explicit_db": null
+        },
+        "url_config_sources": {
+          "scheme": "redis",
+          "ssl": false,
+          "host": "127.0.0.1",
+          "port": 16379,
+          "uri_path": "/2",
+          "uri_query": null,
+          "url_db": 2,
+          "db_from": "url_path_segment",
+          "username_present": false,
+          "password_present": false
+        },
+        "merge_decisions": [
+          "Config#initialize 收到 url 后构造 URLConfig；关键字 db 默认 nil，执行 db ||= url_config.db",
+          "调用方显式传入 db（非 nil）时，URL 解析出的 db 不会覆盖它",
+          "Common#initialize 执行 @db = Integer(db || 0)；仅当 @db != 0 时 connection_prelude 追加 SELECT"
+        ],
+        "merged_config": {
+          "db": 2,
+          "host": "127.0.0.1",
+          "port": 16379,
+          "server_key": [
+            null,
+            "127.0.0.1",
+            16379
+          ],
+          "server_url": "redis://127.0.0.1:16379/2",
+          "protocol": 3,
+          "sentinel": false
+        },
+        "db_decision_source": "url_db_path_or_query",
+        "expected_init_commands": [
+          [
+            "HELLO",
+            "3"
+          ],
+          [
+            "SELECT",
+            "2"
+          ]
+        ]
+      },
+      "seq": 3,
+      "t_ms": 0.13,
+      "kind": "config_decision"
+    },
+    {
+      "scenario": "S1_plain",
+      "transport": "socketpair",
+      "config_class": "RedisClient::Config",
+      "sentinel_config": false,
+      "target_host": "127.0.0.1",
+      "target_port": 16379,
+      "target_path": null,
+      "config_db": 2,
+      "server_key": [
+        null,
+        "127.0.0.1",
+        16379
+      ],
+      "source": "DiagnosticConnection#connect config target (pair transport)",
+      "seq": 4,
+      "t_ms": 0.2,
+      "kind": "dial"
+    },
+    {
+      "endpoint": "plain-node",
+      "endpoint_kind": "redis",
+      "conn": 1,
+      "transport": "socketpair",
+      "local_addr": null,
+      "peer_addr": null,
+      "source": "accepted socket local/peer address",
+      "seq": 5,
+      "t_ms": 0.25,
+      "kind": "accept"
+    },
+    {
+      "endpoint": "plain-node",
+      "endpoint_kind": "redis",
+      "conn": 1,
+      "transport": "socketpair",
+      "command": [
+        "HELLO",
+        "3"
+      ],
+      "source": "RESP bytes parsed by socket double",
+      "seq": 6,
+      "t_ms": 0.29,
+      "kind": "wire_command"
+    },
+    {
+      "endpoint": "plain-node",
+      "endpoint_kind": "redis",
+      "conn": 1,
+      "transport": "socketpair",
+      "command": [
+        "SELECT",
+        "2"
+      ],
+      "source": "RESP bytes parsed by socket double",
+      "seq": 7,
+      "t_ms": 0.31,
+      "kind": "wire_command"
+    },
+    {
+      "endpoint": "plain-node",
+      "endpoint_kind": "redis",
+      "conn": 1,
+      "transport": "socketpair",
+      "command": [
+        "PING"
+      ],
+      "source": "RESP bytes parsed by socket double",
+      "seq": 8,
+      "t_ms": 0.36,
+      "kind": "wire_command"
+    },
+    {
+      "scenario": "S1_plain",
+      "phase": "end",
+      "seq": 9,
+      "t_ms": 0.38,
+      "kind": "scenario_boundary"
+    },
+    {
+      "scenario": "S2_explicit_override",
+      "phase": "start",
+      "seq": 10,
+      "t_ms": 0.38,
+      "kind": "scenario_boundary"
+    },
+    {
+      "scenario": "S2_explicit_override",
+      "merge": {
+        "trace_kind": "plain_config_merge",
+        "declared_inputs": {
+          "call": "RedisClient.config(url: ..., db: ...)",
+          "url": "redis://127.0.0.1:16379/2",
+          "explicit_db": 7
+        },
+        "url_config_sources": {
+          "scheme": "redis",
+          "ssl": false,
+          "host": "127.0.0.1",
+          "port": 16379,
+          "uri_path": "/2",
+          "uri_query": null,
+          "url_db": 2,
+          "db_from": "url_path_segment",
+          "username_present": false,
+          "password_present": false
+        },
+        "merge_decisions": [
+          "Config#initialize 收到 url 后构造 URLConfig；关键字 db 默认 nil，执行 db ||= url_config.db",
+          "调用方显式传入 db（非 nil）时，URL 解析出的 db 不会覆盖它",
+          "Common#initialize 执行 @db = Integer(db || 0)；仅当 @db != 0 时 connection_prelude 追加 SELECT"
+        ],
+        "merged_config": {
+          "db": 7,
+          "host": "127.0.0.1",
+          "port": 16379,
+          "server_key": [
+            null,
+            "127.0.0.1",
+            16379
+          ],
+          "server_url": "redis://127.0.0.1:16379/7",
+          "protocol": 3,
+          "sentinel": false
+        },
+        "db_decision_source": "caller_explicit_db_kwarg_wins",
+        "expected_init_commands": [
+          [
+            "HELLO",
+            "3"
+          ],
+          [
+            "SELECT",
+            "7"
+          ]
+        ]
+      },
+      "seq": 11,
+      "t_ms": 0.41,
+      "kind": "config_decision"
+    },
+    {
+      "scenario": "S2_explicit_override",
+      "transport": "socketpair",
+      "config_class": "RedisClient::Config",
+      "sentinel_config": false,
+      "target_host": "127.0.0.1",
+      "target_port": 16379,
+      "target_path": null,
+      "config_db": 7,
+      "server_key": [
+        null,
+        "127.0.0.1",
+        16379
+      ],
+      "source": "DiagnosticConnection#connect config target (pair transport)",
+      "seq": 12,
+      "t_ms": 0.44,
+      "kind": "dial"
+    },
+    {
+      "endpoint": "plain-node",
+      "endpoint_kind": "redis",
+      "conn": 2,
+      "transport": "socketpair",
+      "local_addr": null,
+      "peer_addr": null,
+      "source": "accepted socket local/peer address",
+      "seq": 13,
+      "t_ms": 0.47,
+      "kind": "accept"
+    },
+    {
+      "endpoint": "plain-node",
+      "endpoint_kind": "redis",
+      "conn": 2,
+      "transport": "socketpair",
+      "command": [
+        "HELLO",
+        "3"
+      ],
+      "source": "RESP bytes parsed by socket double",
+      "seq": 14,
+      "t_ms": 0.49,
+      "kind": "wire_command"
+    },
+    {
+      "endpoint": "plain-node",
+      "endpoint_kind": "redis",
+      "conn": 2,
+      "transport": "socketpair",
+      "command": [
+        "SELECT",
+        "7"
+      ],
+      "source": "RESP bytes parsed by socket double",
+      "seq": 15,
+      "t_ms": 0.5,
+      "kind": "wire_command"
+    },
+    {
+      "endpoint": "plain-node",
+      "endpoint_kind": "redis",
+      "conn": 2,
+      "transport": "socketpair",
+      "command": [
+        "PING"
+      ],
+      "source": "RESP bytes parsed by socket double",
+      "seq": 16,
+      "t_ms": 0.52,
+      "kind": "wire_command"
+    },
+    {
+      "scenario": "S2_explicit_override",
+      "phase": "end",
+      "seq": 17,
+      "t_ms": 0.54,
+      "kind": "scenario_boundary"
+    },
+    {
+      "scenario": "S3_sentinel_failover",
+      "phase": "start",
+      "seq": 18,
+      "t_ms": 0.55,
+      "kind": "scenario_boundary"
+    },
+    {
+      "scenario": "S3_sentinel_failover",
+      "merge": {
+        "trace_kind": "sentinel_config_merge",
+        "declared_inputs": {
+          "call": "RedisClient.sentinel(sentinels: [...], name: ..., url: ...)",
+          "sentinels": [
+            "redis://127.0.0.1:26379"
+          ],
+          "monitor_name": "diag-master",
+          "url": "redis://diag-declared-master.invalid:6379/5",
+          "explicit_db": null
+        },
+        "url_config_sources": {
+          "scheme": "redis",
+          "host": "diag-declared-master.invalid",
+          "port": 6379,
+          "uri_path": "/5",
+          "url_db": 5,
+          "ssl": false,
+          "note": "SentinelConfig 只从 url 提取 username/password/db/ssl；url 的 host/port 不参与主节点拨号（name 已显式给出）"
+        },
+        "sentinel_endpoint_url": {
+          "host": "127.0.0.1",
+          "port": 26379
+        },
+        "merge_decisions": [
+          "SentinelConfig#initialize: client_config = {url 派生的 username/password/db/ssl}.compact.merge(调用方 kwargs)，显式 db 优先",
+          "本场景未传显式 db，合并结果 db = URL 路径段 5，并写入 @client_config",
+          "super(**client_config) 使 SentinelConfig 自身 @db = 5；RedisClient#connect 用该 config 生成 HELLO/SELECT 5/ROLE",
+          "每个 Sentinel 控制连接由 Config.new(**@sentinel_client_config, **@extra_config, url: sentinel) 构造，@extra_config 的 db: nil 覆盖 db=5 → 控制连接 db=0、无 SELECT",
+          "resolve_master 用 SENTINEL get-master-addr-by-name 的回复构造 Config.new(host:, port:, **@client_config)，其 db 同为 5；实际拨号目标取该发现结果，而非声明 URL 的主机",
+          "重连时 SentinelConfig#retry_connecting? 先 reset 清空 memoized 解析结果，再重新发现地址"
+        ],
+        "merged_sentinel_config": {
+          "db": 5,
+          "name": "diag-master",
+          "sentinel": true,
+          "expected_init_commands_for_master_client": [
+            [
+              "HELLO",
+              "3"
+            ],
+            [
+              "SELECT",
+              "5"
+            ],
+            [
+              "ROLE"
+            ]
+          ]
+        },
+        "sentinel_control_connections": [
+          {
+            "url": "redis://127.0.0.1:26379",
+            "host": "127.0.0.1",
+            "port": 26379,
+            "db": 0,
+            "server_key": [
+              null,
+              "127.0.0.1",
+              26379
+            ],
+            "prelude": [
+              [
+                "HELLO",
+                "3"
+              ]
+            ],
+            "note": "Sentinel 控制连接：SentinelConfig 用 @extra_config(db: nil) 覆盖合并后的 db，归一化为 0，不发送 SELECT"
+          }
+        ],
+        "db_decision_source": "url_path_segment_db_carried_through_sentinel_merge"
+      },
+      "seq": 19,
+      "t_ms": 0.62,
+      "kind": "config_decision"
+    },
+    {
+      "scenario": "S3_sentinel_failover",
+      "transport": "socketpair",
+      "config_class": "RedisClient::Config",
+      "sentinel_config": false,
+      "target_host": "127.0.0.1",
+      "target_port": 26379,
+      "target_path": null,
+      "config_db": 0,
+      "server_key": [
+        null,
+        "127.0.0.1",
+        26379
+      ],
+      "source": "DiagnosticConnection#connect config target (pair transport)",
+      "seq": 20,
+      "t_ms": 0.66,
+      "kind": "dial"
+    },
+    {
+      "endpoint": "sentinel",
+      "endpoint_kind": "sentinel",
+      "conn": 1,
+      "transport": "socketpair",
+      "local_addr": null,
+      "peer_addr": null,
+      "source": "accepted socket local/peer address",
+      "seq": 21,
+      "t_ms": 0.67,
+      "kind": "accept"
+    },
+    {
+      "endpoint": "sentinel",
+      "endpoint_kind": "sentinel",
+      "conn": 1,
+      "transport": "socketpair",
+      "command": [
+        "HELLO",
+        "3"
+      ],
+      "source": "RESP bytes parsed by socket double",
+      "seq": 22,
+      "t_ms": 0.69,
+      "kind": "wire_command"
+    },
+    {
+      "endpoint": "sentinel",
+      "endpoint_kind": "sentinel",
+      "conn": 1,
+      "transport": "socketpair",
+      "command": [
+        "SENTINEL",
+        "get-master-addr-by-name",
+        "diag-master"
+      ],
+      "source": "RESP bytes parsed by socket double",
+      "seq": 23,
+      "t_ms": 0.72,
+      "kind": "wire_command"
+    },
+    {
+      "endpoint": "sentinel",
+      "conn": 1,
+      "monitor_name": "diag-master",
+      "answer_host": "127.0.0.1",
+      "answer_port": 16381,
+      "generation": 1,
+      "source": "SENTINEL get-master-addr-by-name wire reply",
+      "seq": 24,
+      "t_ms": 0.72,
+      "kind": "sentinel_discovery"
+    },
+    {
+      "endpoint": "sentinel",
+      "endpoint_kind": "sentinel",
+      "conn": 1,
+      "transport": "socketpair",
+      "command": [
+        "SENTINEL",
+        "sentinels",
+        "diag-master"
+      ],
+      "source": "RESP bytes parsed by socket double",
+      "seq": 25,
+      "t_ms": 0.77,
+      "kind": "wire_command"
+    },
+    {
+      "scenario": "S3_sentinel_failover",
+      "transport": "socketpair",
+      "config_class": "RedisClient::SentinelConfig",
+      "sentinel_config": true,
+      "target_host": "127.0.0.1",
+      "target_port": 16381,
+      "target_path": null,
+      "config_db": 5,
+      "server_key": [
+        null,
+        "127.0.0.1",
+        16381
+      ],
+      "source": "DiagnosticConnection#connect config target (pair transport)",
+      "seq": 26,
+      "t_ms": 0.83,
+      "kind": "dial"
+    },
+    {
+      "endpoint": "sentinel",
+      "conn": 1,
+      "seq": 27,
+      "t_ms": 0.85,
+      "kind": "connection_closed"
+    },
+    {
+      "endpoint": "master-a",
+      "endpoint_kind": "redis",
+      "conn": 1,
+      "transport": "socketpair",
+      "local_addr": null,
+      "peer_addr": null,
+      "source": "accepted socket local/peer address",
+      "seq": 28,
+      "t_ms": 0.86,
+      "kind": "accept"
+    },
+    {
+      "endpoint": "master-a",
+      "endpoint_kind": "redis",
+      "conn": 1,
+      "transport": "socketpair",
+      "command": [
+        "HELLO",
+        "3"
+      ],
+      "source": "RESP bytes parsed by socket double",
+      "seq": 29,
+      "t_ms": 0.88,
+      "kind": "wire_command"
+    },
+    {
+      "endpoint": "master-a",
+      "endpoint_kind": "redis",
+      "conn": 1,
+      "transport": "socketpair",
+      "command": [
+        "SELECT",
+        "5"
+      ],
+      "source": "RESP bytes parsed by socket double",
+      "seq": 30,
+      "t_ms": 0.89,
+      "kind": "wire_command"
+    },
+    {
+      "endpoint": "master-a",
+      "endpoint_kind": "redis",
+      "conn": 1,
+      "transport": "socketpair",
+      "command": [
+        "ROLE"
+      ],
+      "source": "RESP bytes parsed by socket double",
+      "seq": 31,
+      "t_ms": 0.9,
+      "kind": "wire_command"
+    },
+    {
+      "endpoint": "master-a",
+      "endpoint_kind": "redis",
+      "conn": 1,
+      "transport": "socketpair",
+      "command": [
+        "PING"
+      ],
+      "source": "RESP bytes parsed by socket double",
+      "seq": 32,
+      "t_ms": 0.94,
+      "kind": "wire_command"
+    },
+    {
+      "scenario": "S3_sentinel_failover",
+      "answer": {
+        "host": "127.0.0.1",
+        "port": 16382
+      },
+      "generation": 2,
+      "reason": "Sentinel 改用另一个合成端点 master-b",
+      "seq": 33,
+      "t_ms": 0.96,
+      "kind": "topology_switch"
+    },
+    {
+      "endpoint": "master-a",
+      "endpoint_kind": "redis",
+      "conn": 1,
+      "transport": "socketpair",
+      "command": [
+        "DIAG",
+        "FAILOVER"
+      ],
+      "source": "RESP bytes parsed by socket double",
+      "seq": 34,
+      "t_ms": 0.97,
+      "kind": "wire_command"
+    },
+    {
+      "endpoint": "master-a",
+      "conn": 1,
+      "seq": 35,
+      "t_ms": 0.97,
+      "kind": "failover_trigger"
+    },
+    {
+      "endpoint": "master-a",
+      "conn": 1,
+      "reason": "合成故障：master-a 在收到 DIAG FAILOVER 后直接关闭连接（无回复）",
+      "seq": 36,
+      "t_ms": 0.97,
+      "kind": "server_close"
+    },
+    {
+      "endpoint": "master-a",
+      "conn": 1,
+      "seq": 37,
+      "t_ms": 0.99,
+      "kind": "connection_closed"
+    },
+    {
+      "scenario": "S3_sentinel_failover",
+      "transport": "socketpair",
+      "config_class": "RedisClient::Config",
+      "sentinel_config": false,
+      "target_host": "127.0.0.1",
+      "target_port": 26379,
+      "target_path": null,
+      "config_db": 0,
+      "server_key": [
+        null,
+        "127.0.0.1",
+        26379
+      ],
+      "source": "DiagnosticConnection#connect config target (pair transport)",
+      "seq": 38,
+      "t_ms": 1.05,
+      "kind": "dial"
+    },
+    {
+      "endpoint": "sentinel",
+      "endpoint_kind": "sentinel",
+      "conn": 2,
+      "transport": "socketpair",
+      "local_addr": null,
+      "peer_addr": null,
+      "source": "accepted socket local/peer address",
+      "seq": 39,
+      "t_ms": 1.06,
+      "kind": "accept"
+    },
+    {
+      "endpoint": "sentinel",
+      "endpoint_kind": "sentinel",
+      "conn": 2,
+      "transport": "socketpair",
+      "command": [
+        "HELLO",
+        "3"
+      ],
+      "source": "RESP bytes parsed by socket double",
+      "seq": 40,
+      "t_ms": 1.08,
+      "kind": "wire_command"
+    },
+    {
+      "endpoint": "sentinel",
+      "endpoint_kind": "sentinel",
+      "conn": 2,
+      "transport": "socketpair",
+      "command": [
+        "SENTINEL",
+        "get-master-addr-by-name",
+        "diag-master"
+      ],
+      "source": "RESP bytes parsed by socket double",
+      "seq": 41,
+      "t_ms": 1.1,
+      "kind": "wire_command"
+    },
+    {
+      "endpoint": "sentinel",
+      "conn": 2,
+      "monitor_name": "diag-master",
+      "answer_host": "127.0.0.1",
+      "answer_port": 16382,
+      "generation": 2,
+      "source": "SENTINEL get-master-addr-by-name wire reply",
+      "seq": 42,
+      "t_ms": 1.1,
+      "kind": "sentinel_discovery"
+    },
+    {
+      "endpoint": "sentinel",
+      "endpoint_kind": "sentinel",
+      "conn": 2,
+      "transport": "socketpair",
+      "command": [
+        "SENTINEL",
+        "sentinels",
+        "diag-master"
+      ],
+      "source": "RESP bytes parsed by socket double",
+      "seq": 43,
+      "t_ms": 1.14,
+      "kind": "wire_command"
+    },
+    {
+      "scenario": "S3_sentinel_failover",
+      "transport": "socketpair",
+      "config_class": "RedisClient::SentinelConfig",
+      "sentinel_config": true,
+      "target_host": "127.0.0.1",
+      "target_port": 16382,
+      "target_path": null,
+      "config_db": 5,
+      "server_key": [
+        null,
+        "127.0.0.1",
+        16382
+      ],
+      "source": "DiagnosticConnection#connect config target (pair transport)",
+      "seq": 44,
+      "t_ms": 1.19,
+      "kind": "dial"
+    },
+    {
+      "endpoint": "sentinel",
+      "conn": 2,
+      "seq": 45,
+      "t_ms": 1.21,
+      "kind": "connection_closed"
+    },
+    {
+      "endpoint": "master-b",
+      "endpoint_kind": "redis",
+      "conn": 1,
+      "transport": "socketpair",
+      "local_addr": null,
+      "peer_addr": null,
+      "source": "accepted socket local/peer address",
+      "seq": 46,
+      "t_ms": 1.21,
+      "kind": "accept"
+    },
+    {
+      "endpoint": "master-b",
+      "endpoint_kind": "redis",
+      "conn": 1,
+      "transport": "socketpair",
+      "command": [
+        "HELLO",
+        "3"
+      ],
+      "source": "RESP bytes parsed by socket double",
+      "seq": 47,
+      "t_ms": 1.23,
+      "kind": "wire_command"
+    },
+    {
+      "endpoint": "master-b",
+      "endpoint_kind": "redis",
+      "conn": 1,
+      "transport": "socketpair",
+      "command": [
+        "SELECT",
+        "5"
+      ],
+      "source": "RESP bytes parsed by socket double",
+      "seq": 48,
+      "t_ms": 1.24,
+      "kind": "wire_command"
+    },
+    {
+      "endpoint": "master-b",
+      "endpoint_kind": "redis",
+      "conn": 1,
+      "transport": "socketpair",
+      "command": [
+        "ROLE"
+      ],
+      "source": "RESP bytes parsed by socket double",
+      "seq": 49,
+      "t_ms": 1.25,
+      "kind": "wire_command"
+    },
+    {
+      "endpoint": "master-b",
+      "endpoint_kind": "redis",
+      "conn": 1,
+      "transport": "socketpair",
+      "command": [
+        "DIAG",
+        "FAILOVER"
+      ],
+      "source": "RESP bytes parsed by socket double",
+      "seq": 50,
+      "t_ms": 1.29,
+      "kind": "wire_command"
+    },
+    {
+      "endpoint": "master-b",
+      "endpoint_kind": "redis",
+      "conn": 1,
+      "transport": "socketpair",
+      "command": [
+        "PING"
+      ],
+      "source": "RESP bytes parsed by socket double",
+      "seq": 51,
+      "t_ms": 1.31,
+      "kind": "wire_command"
+    },
+    {
+      "scenario": "S3_sentinel_failover",
+      "phase": "end",
+      "seq": 52,
+      "t_ms": 1.33,
+      "kind": "scenario_boundary"
+    }
+  ]
+}
