@@ -1,0 +1,38 @@
+[PASS] 预览基础 QuerySet 的 SQL 包含获准的敏感列
+[PASS] clone 派生查询预览包含关联 JOIN、聚合注解与敏感列
+[PASS] 预览只构建 SQL，未向 SQLite 发送任何语句
+[PASS] 已开始的获准查询主语句已被 SQLite 实际接收并在边界暂停
+[PASS] 撤权后实时策略不再允许该列
+[PASS] 已开始查询在撤权后仍按冻结约定完成并返回两行
+[PASS] 冻结范围保留了注解结果（跨表 SUM）
+[PASS] 已开始查询的延迟预取在撤权后仍返回正确关联结果
+[PASS] 时间线：含撤下列的主语句先于撤权标记到达，预取语句在撤权之后发出
+[PASS] 撤权后的预取语句查询的是仍获准的关联表字段并返回 3 行书
+[PASS] 普通只读查询撤权后成功，且数据库返回字段恰好是获准子集
+[PASS] 包含延迟预取的获准查询撤权后成功：主查询无撤下列，预取返回关联数据
+[PASS] 预览派生的未授权查询在执行处被拒绝（最终字段集合含已撤列）
+[PASS] 未经许可的派生查询没有向 SQLite 发送任何语句
+[PASS] 执行 Chokepoint 对绕过 worker 的直接 await 同样拒绝
+[PASS] Chokepoint 拒绝发生在数据库调用之前（语句序号不变）
+
+=== Statements actually received by SQLite (chronological) ===
+  #01 label=inflight-frozen kind=execute_query rows=2 cols=['id', 'name', 'email', 'sensitive_note', 'total_pages'] [BARRIER-PAUSED AFTER RECEIPT]
+       SQL: SELECT "report_author"."id" "id","report_author"."name" "name","report_author"."email" "email","report_author"."sensitive_note" "sensitive_note",SUM("report_book"."pages") "total_pages" FROM "report_author" LEFT OUTER JOIN "report_book" ON "report_author"."id"="report_book"."author_id" GROUP BY "report_author"."email","report_author"."id","report_author"."sensitive_note","report_author"."name"
+  -- marker after seq 1: revoke permission for report_author.sensitive_note
+  #02 label=inflight-frozen kind=execute_query rows=3 cols=['title', 'id', 'author_id', 'pages']
+       SQL: SELECT "title","id","author_id","pages" FROM "report_book" WHERE "author_id" IN (?,?)
+       params: [1, 2]
+  #03 label=plain-readonly kind=execute_query rows=2 cols=['id', 'name', 'email']
+       SQL: SELECT "id" "id","name" "name","email" "email" FROM "report_author"
+  #04 label=prefetch-ok kind=execute_query rows=2 cols=['id', 'name', 'email']
+       SQL: SELECT "id" "id","name" "name","email" "email" FROM "report_author"
+  #05 label=prefetch-ok kind=execute_query rows=3 cols=['title', 'id', 'author_id', 'pages']
+       SQL: SELECT "title","id","author_id","pages" FROM "report_book" WHERE "author_id" IN (?,?)
+       params: [1, 2]
+
+Evidence written: /Users/apple/Documents/用户反馈项目/run-control/launch-20261206-0000/jobs/57312/workspace/report_guard/evidence/verification_result.json
+Report written:   /Users/apple/Documents/用户反馈项目/run-control/launch-20261206-0000/jobs/57312/workspace/report_guard/evidence/VERIFICATION_REPORT.md
+
+=== Acceptance summary ===
+16/16 checks passed; overall=True
+ALL ACCEPTANCE CHECKS PASSED
