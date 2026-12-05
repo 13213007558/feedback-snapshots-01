@@ -69,12 +69,17 @@ module Delayed
       end
 
       def payload_object
-        @payload_object ||= YAML.load_dj(handler)
+        @payload_object ||= begin
+          payload = YAML.load_dj(handler)
+          assert_permitted_job_type(payload)
+          payload
+        end
       rescue TypeError, LoadError, NameError, ArgumentError, SyntaxError, Psych::SyntaxError => e
         raise DeserializationError, "Job failed to load: #{e.message}. Handler: #{handler.inspect}"
       end
 
       def invoke_job
+        assert_permitted_job_type(payload_object)
         Delayed::Worker.lifecycle.run_callbacks(:invoke_job, self) do
           begin
             hook :before
@@ -130,14 +135,23 @@ module Delayed
         payload_object.respond_to?(:destroy_failed_jobs?) ? payload_object.destroy_failed_jobs? : Delayed::Worker.destroy_failed_jobs
       rescue DeserializationError
         Delayed::Worker.destroy_failed_jobs
+      rescue DisallowedJobType
+        false
       end
 
       def fail!
         self.failed_at = self.class.db_time_now
+        unlock
         save!
       end
 
     protected
+
+      def assert_permitted_job_type(payload)
+        return if Delayed::JobTypePolicy.allowed?(payload, queue)
+
+        raise DisallowedJobType, "Job type #{Delayed::JobTypePolicy.job_type_name(payload)} is not permitted in the maintenance queue"
+      end
 
       def set_default_run_at
         self.run_at ||= self.class.db_time_now

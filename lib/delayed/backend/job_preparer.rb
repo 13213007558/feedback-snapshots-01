@@ -15,6 +15,7 @@ module Delayed
         set_queue_name
         set_priority
         handle_deprecation
+        assert_permitted_job_type
         options
       end
 
@@ -22,6 +23,12 @@ module Delayed
 
       def set_payload
         options[:payload_object] ||= args.shift
+      end
+
+      def assert_permitted_job_type
+        return if Delayed::JobTypePolicy.allowed?(options[:payload_object], options[:queue])
+
+        raise Delayed::DisallowedJobType, "Job type #{Delayed::JobTypePolicy.job_type_name(options[:payload_object])} is not permitted in the maintenance queue"
       end
 
       def set_queue_name

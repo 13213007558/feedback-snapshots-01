@@ -19,11 +19,13 @@ module Delayed
     DEFAULT_QUEUES           = [].freeze
     DEFAULT_QUEUE_ATTRIBUTES = HashWithIndifferentAccess.new.freeze
     DEFAULT_READ_AHEAD       = 5
+    DEFAULT_MAINTENANCE_QUEUE = nil
+    DEFAULT_PERMITTED_JOB_TYPES = nil
 
     cattr_accessor :min_priority, :max_priority, :max_attempts, :max_run_time,
                    :default_priority, :sleep_delay, :logger, :delay_jobs, :queues,
                    :read_ahead, :plugins, :destroy_failed_jobs, :exit_on_complete,
-                   :default_log_level
+                   :default_log_level, :maintenance_queue, :permitted_job_types
 
     # Named queue into which jobs are enqueued by default
     cattr_accessor :default_queue_name
@@ -43,6 +45,8 @@ module Delayed
       self.queues            = DEFAULT_QUEUES
       self.queue_attributes  = DEFAULT_QUEUE_ATTRIBUTES
       self.read_ahead        = DEFAULT_READ_AHEAD
+      self.maintenance_queue = DEFAULT_MAINTENANCE_QUEUE
+      self.permitted_job_types = DEFAULT_PERMITTED_JOB_TYPES
       @lifecycle             = nil
     end
 
@@ -233,6 +237,12 @@ module Delayed
       end
       job_say job, format('COMPLETED after %.4f', runtime)
       return true # did work
+    rescue DisallowedJobType => error
+      job_say job, "FAILED permanently with #{error.class.name}: #{error.message}", 'error'
+
+      job.error = error
+      reject(job)
+      return false # work failed, keep the record for an administrator
     rescue DeserializationError => error
       job_say job, "FAILED permanently with #{error.class.name}: #{error.message}", 'error'
 
@@ -255,6 +265,10 @@ module Delayed
         job_say job, "FAILED permanently because of #{job.attempts} consecutive failures", 'error'
         failed(job)
       end
+    end
+
+    def reject(job)
+      job.fail!
     end
 
     def failed(job)

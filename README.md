@@ -464,6 +464,21 @@ Delayed::Worker.delay_jobs = ->(job) {
 
 You may need to raise exceptions on SIGTERM signals, `Delayed::Worker.raise_signal_exceptions = :term` will cause the worker to raise a `SignalException` causing the running job to abort and be unlocked, which makes the job available to other workers. The default for this option is false.
 
+You can restrict which job classes may run in a maintenance queue. The same list is
+applied when a job is enqueued and when a stored job is deserialized and executed, so
+rows saved before the restriction was introduced are still checked. Pass class names,
+class objects, or a mix of both. Leave `permitted_job_types` as `nil` to allow all
+types. Setting it to an empty array denies every type in the maintenance queue.
+
+```ruby
+Delayed::Worker.maintenance_queue = 'maintenance'
+Delayed::Worker.permitted_job_types = ['CleanupJob', 'AuditJob']
+```
+
+Jobs in other queues are unaffected. A job rejected on execution is marked failed and
+kept in the table for review (even when `destroy_failed_jobs` is true); it is not
+retried. If `maintenance_queue` is not set, the list applies to every queue.
+
 Here is an example of changing job parameters in Rails:
 
 ```ruby

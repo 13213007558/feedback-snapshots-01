@@ -9,4 +9,6 @@ module Delayed
   end
 
   class FatalBackendError < RuntimeError; end
+
+  class DisallowedJobType < StandardError; end
 end
