@@ -1721,3 +1721,107 @@ async def test_mapping_property_interface(database_url):
         list_result = await database.fetch_all(query=query)
         assert list_result[0]._mapping["text"] == "example1"
         assert list_result[0]._mapping["completed"] is True
+
+
+@async_adapter
+async def test_transaction_audit_distinguishes_force_rollback_commit(tmp_path):
+    """
+    Two transactions may share one operation name, but the audit ledger must
+    show which credential and physical connection each one really used, and
+    whether a reported commit survived the enclosing force-rollback.
+    """
+    from databases import AuditLog, TransactionAudit
+
+    database_path = tmp_path / "audit.db"
+    test_url = f"sqlite+aiosqlite:///{database_path}"
+
+    reader = sqlite3.connect(str(database_path))
+    reader.execute(
+        "CREATE TABLE IF NOT EXISTS audit_notes "
+        "(id INTEGER PRIMARY KEY, text VARCHAR(100), completed BOOLEAN)"
+    )
+    reader.commit()
+    reader.close()
+
+    audit_log = AuditLog()
+
+    test_database = Database(
+        test_url, force_rollback=True, credential="audit-test", audit_log=audit_log
+    )
+    normal_database = Database(
+        test_url, credential="audit-prod", audit_log=audit_log
+    )
+
+    async with test_database:
+        async def insert_in_test_scope(credential: str) -> None:
+            async with test_database.transaction(name="insert", credential=credential):
+                async with test_database.transaction(
+                    name="insert", credential=credential
+                ):
+                    await test_database.execute(
+                        "INSERT INTO audit_notes(text, completed) "
+                        "VALUES (:text, :completed)",
+                        {"text": "test-scope", "completed": True},
+                    )
+
+        await insert_in_test_scope("audit-test")
+
+    async with normal_database:
+        async with normal_database.transaction(
+            name="insert", credential="audit-prod"
+        ):
+            await normal_database.execute(
+                "INSERT INTO audit_notes(text, completed) VALUES (:text, :completed)",
+                {"text": "background", "completed": True},
+            )
+
+    # 1. Both operations share a name; only the audit metadata tells them apart.
+    entries = audit_log.entries
+    test_entries = [
+        entry
+        for entry in entries
+        if entry.name == "insert" and entry.credential == "audit-test"
+    ]
+    test_entry = test_entries[-1]
+    normal_entry = [
+        entry
+        for entry in entries
+        if entry.name == "insert" and entry.credential == "audit-prod"
+    ][-1]
+
+    assert len(test_entries) == 2
+    assert test_entry.name == normal_entry.name == "insert"
+    assert test_entry.parent_transaction_id == test_entries[0].transaction_id
+    assert test_entry.used_test_connection is True
+    assert normal_entry.used_test_connection is False
+    assert test_entry.connection_id != normal_entry.connection_id
+    assert test_entry.raw_connection_id != normal_entry.raw_connection_id
+    assert test_entry.raw_connection_id == test_entries[0].raw_connection_id
+
+    # The nested commit reported success, then was undone by the outer rollback.
+    assert test_entry.outcome == "committed"
+    assert test_entry.final_outcome == "rolled_back"
+    assert test_entry.was_rolled_back_by_outer is True
+    assert test_entry.outer_rollback_sequence is not None
+    assert normal_entry.outcome == "committed"
+    assert normal_entry.final_outcome == "committed"
+    assert normal_entry.outer_rollback_sequence is None
+
+    # 2. Call order: the test-scope savepoint finished before the normal commit.
+    assert test_entry.finished_sequence < normal_entry.finished_sequence
+    assert test_entry.outer_rollback_sequence < normal_entry.sequence
+
+    # 3. An independent, freshly opened reader sees only the real business row.
+    reader = sqlite3.connect(str(database_path))
+    rows = reader.execute(
+        "SELECT text FROM audit_notes ORDER BY id"
+    ).fetchall()
+    reader.close()
+
+    assert rows == [("background",)]
+
+    # 4. Shared records carry no application values, only routing metadata.
+    fields = set(TransactionAudit.__dataclass_fields__)
+    for entry in audit_log.entries:
+        for field_name in fields:
+            assert str(getattr(entry, field_name)) not in ("test-scope", "background")

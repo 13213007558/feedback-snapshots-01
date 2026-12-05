@@ -151,4 +151,35 @@ async with database.transaction(isolation="serializable"):
     ...
 ```
 
+## Transaction audit trail
+
+Test and production code can use identical transaction names. To tell them
+apart, give each `Database` an optional credential and, when you want to keep
+an in-process ledger or redact logs, an `AuditLog`:
+
+```python
+from databases import AuditLog, Database
+
+audit = AuditLog()
+testing = Database(TEST_DATABASE_URL, force_rollback=True,
+                   credential="regression", audit_log=audit)
+production = Database(DATABASE_URL, credential="background", audit_log=audit)
+
+async with testing.transaction(name="insert"):
+    async with testing.transaction(name="insert"):
+        ...
+```
+
+Each audit entry records the operation name, credential, the real
+`Connection` and driver connection identities, whether it was the global
+`force_rollback` connection, whether it was a root transaction or a nested
+savepoint, and the outcome. A nested commit that later disappears when the
+outer `force_rollback` transaction ends is reported as
+`committed_pending_outer_rollback` first and then `rolled_back` with
+`outer_rollback=True`. Entries never contain query text or bound values.
+
+Entries are also emitted on the `databases.audit` logger with the same fields
+as structured `extra` attributes. Pass `audit_log=AuditLog(enabled=False)` to
+disable emission for a database.
+
 [starlette]: https://github.com/encode/starlette

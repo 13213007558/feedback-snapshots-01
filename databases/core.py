@@ -11,6 +11,7 @@ from urllib.parse import SplitResult, parse_qsl, unquote, urlsplit
 from sqlalchemy import text
 from sqlalchemy.sql import ClauseElement
 
+from databases.audit import AuditLog, TransactionAudit
 from databases.importer import import_from_string
 from databases.interfaces import DatabaseBackend, Record, TransactionBackend
 
@@ -58,6 +59,8 @@ class Database:
         url: typing.Union[str, "DatabaseURL"],
         *,
         force_rollback: bool = False,
+        credential: typing.Optional[str] = None,
+        audit_log: typing.Optional[AuditLog] = None,
         **options: typing.Any,
     ):
         self.url = DatabaseURL(url)
@@ -66,6 +69,8 @@ class Database:
         self._connection_map = weakref.WeakKeyDictionary()
 
         self._force_rollback = force_rollback
+        self.credential = credential
+        self.audit_log = audit_log if audit_log is not None else AuditLog(enabled=False)
 
         backend_str = self._get_backend()
         backend_cls = import_from_string(backend_str)
@@ -223,9 +228,20 @@ class Database:
         return self._connection
 
     def transaction(
-        self, *, force_rollback: bool = False, **kwargs: typing.Any
+        self,
+        *,
+        force_rollback: bool = False,
+        name: typing.Optional[str] = None,
+        credential: typing.Optional[str] = None,
+        **kwargs: typing.Any,
     ) -> "Transaction":
-        return Transaction(self.connection, force_rollback=force_rollback, **kwargs)
+        return Transaction(
+            self.connection,
+            force_rollback=force_rollback,
+            name=name,
+            credential=credential,
+            **kwargs,
+        )
 
     @contextlib.contextmanager
     def force_rollback(self) -> typing.Iterator[None]:
@@ -243,9 +259,16 @@ class Database:
 
 
 class Connection:
+    _next_identity = 0
+    _next_raw_identity = 0
+
     def __init__(self, database: Database, backend: DatabaseBackend) -> None:
         self._database = database
         self._backend = backend
+
+        Connection._next_identity += 1
+        self._identity = Connection._next_identity
+        self._driver_identity: typing.Optional[int] = None
 
         self._connection_lock = asyncio.Lock()
         self._connection = self._backend.connection()
@@ -347,6 +370,29 @@ class Connection:
     def raw_connection(self) -> typing.Any:
         return self._connection.raw_connection
 
+    @property
+    def connection_kind(self) -> str:
+        if self._database._global_connection is self:
+            return "force_rollback"
+        return "normal"
+
+    @property
+    def audit_connection_id(self) -> int:
+        return self._identity
+
+    @property
+    def audit_driver_connection_id(self) -> typing.Optional[int]:
+        if self._connection._connection is None:
+            return None
+        if self._driver_identity is None:
+            Connection._next_raw_identity += 1
+            self._driver_identity = Connection._next_raw_identity
+        return self._driver_identity
+
+    @property
+    def audit_raw_connection_id(self) -> typing.Optional[int]:
+        return self.audit_driver_connection_id
+
     @staticmethod
     def _build_query(
         query: typing.Union[ClauseElement, str], values: typing.Optional[dict] = None
@@ -369,11 +415,19 @@ class Transaction:
         self,
         connection_callable: typing.Callable[[], Connection],
         force_rollback: bool,
+        *,
+        name: typing.Optional[str] = None,
+        credential: typing.Optional[str] = None,
         **kwargs: typing.Any,
     ) -> None:
         self._connection_callable = connection_callable
         self._force_rollback = force_rollback
+        self._name = name
+        self._credential = credential
         self._extra_options = kwargs
+        self._audit: typing.Optional[TransactionAudit] = None
+        self._started_in_force_rollback = False
+        self._transaction_kind: typing.Optional[str] = None
 
     @property
     def _connection(self) -> "Connection":
@@ -450,11 +504,14 @@ class Transaction:
 
         async with self._connection._transaction_lock:
             is_root = not self._connection._transaction_stack
+            self._transaction_kind = "root" if is_root else "savepoint"
+            self._started_in_force_rollback = self._connection._database._force_rollback
             await self._connection.__aenter__()
             await self._transaction.start(
                 is_root=is_root, extra_options=self._extra_options
             )
             self._connection._transaction_stack.append(self)
+            self._record_start()
         return self
 
     async def commit(self) -> None:
@@ -465,6 +522,7 @@ class Transaction:
             await self._transaction.commit()
             await self._connection.__aexit__()
             self._transaction = None
+            self._record_finish("committed")
 
     async def rollback(self) -> None:
         async with self._connection._transaction_lock:
@@ -474,6 +532,44 @@ class Transaction:
             await self._transaction.rollback()
             await self._connection.__aexit__()
             self._transaction = None
+            self._record_finish("rolled_back")
+
+    @property
+    def audit(self) -> typing.Optional[TransactionAudit]:
+        return self._audit
+
+    def _record_start(self) -> None:
+        database = self._connection._database
+        stack = self._connection._transaction_stack
+        parent = stack[-2]._audit if len(stack) >= 2 else None
+        self._audit = database.audit_log.start(
+            name=self._name,
+            credential=self._credential
+            if self._credential is not None
+            else database.credential,
+            database_url=database.url.obscure_password,
+            connection_id=self._connection.audit_connection_id,
+            driver_connection_id=self._connection.audit_driver_connection_id,
+            raw_connection_id=self._connection.audit_raw_connection_id,
+            connection_kind=self._connection.connection_kind,
+            transaction_kind=self._transaction_kind or "root",
+            force_rollback=database._force_rollback,
+            started_in_force_rollback=self._started_in_force_rollback,
+            parent_transaction_id=None if parent is None else parent.transaction_id,
+        )
+
+    def _record_finish(self, outcome: str) -> None:
+        if self._audit is None:
+            return
+        database = self._connection._database
+        final_outcome = outcome
+        if outcome == "committed" and self._started_in_force_rollback:
+            final_outcome = "committed_pending_outer_rollback"
+        self._audit = database.audit_log.finish(
+            self._audit, outcome=outcome, final_outcome=final_outcome
+        )
+        if self._audit.is_root and outcome == "rolled_back":
+            database.audit_log.rollback_by_outer(self._audit)
 
 
 class _EmptyNetloc(str):
