@@ -197,6 +197,107 @@ module Net
     # version of this library
     VERSION = "0.1.2"
 
+    # Result of a Net::POP3.delete_by_uidl operation.
+    #
+    # +approved_uids+ is the set that was requested.  +missing_uids+ are
+    # the approved UIDs no longer present in this session's UIDL table,
+    # so they were not deletion candidates and need re-approval later.
+    # +marked+ lists the current-session sequence numbers accepted by
+    # DELE.  +withdrawn+ lists the numbers covered by a successful RSET.
+    # +remaining_uids+ lists the UIDs still present in the mailbox when
+    # +remaining_uids_known?+ is true: the session's UIDL table minus the
+    # numbers an accepted QUIT committed.  It is meaningful for
+    # :approved, :withdrawn and :committed outcomes.  After a missing
+    # QUIT reply it is deliberately withheld instead of guessed.
+    #
+    # +stage+ records the furthest operation this client can vouch for:
+    #   :approved        no approved UID was present to mark; QUIT commits
+    #                      nothing
+    #   :withdrawn       the group's marks were confirmed withdrawn by RSET
+    #   :rollback_failed RSET was refused or the connection died, so no
+    #                      QUIT was sent; the deletions are not committed
+    #   :mark_rejected   the first DELE was explicitly refused; no mark
+    #                      was left behind and QUIT commits nothing
+    #   :mark_failed     a DELE failed with a dead connection, so no QUIT
+    #                      was sent; deletions are not committed
+    #   :uidl_failed     the UIDL listing could not be read
+    #   :quit_failed     marking succeeded but QUIT was explicitly rejected
+    #   :committed       QUIT was accepted by the server
+    #   :unknown         no command that could settle the outcome completed
+    #
+    # +quit_state+ is :ok, :rejected, or :unknown (including no QUIT sent
+    # because the connection already died).
+    class DeleteByUIDLResult
+      attr_reader :approved_uids, :missing_uids, :marked, :withdrawn
+      attr_reader :remaining_uids, :stage, :quit_reply, :quit_state
+
+      def initialize(approved_uids:, missing_uids:, marked:, withdrawn:,
+                     remaining_uids:, remaining_uids_known:, stage:,
+                     rollback_confirmed:, quit_reply:, quit_state:)
+        @approved_uids = approved_uids.dup.freeze
+        @missing_uids = missing_uids.dup.freeze
+        @marked = marked.dup.freeze
+        @withdrawn = withdrawn.dup.freeze
+        @remaining_uids = remaining_uids.dup.freeze
+        @remaining_uids_known = remaining_uids_known
+        @stage = stage
+        @rollback_confirmed = rollback_confirmed
+        @quit_reply = quit_reply
+        @quit_state = quit_state
+        freeze
+      end
+
+      # True when the server acknowledged the RSET that withdrew this
+      # operation's own marks.
+      def rollback_confirmed?
+        @rollback_confirmed
+      end
+
+      # True when +remaining_uids+ reflects the mailbox after this session.
+      def remaining_uids_known?
+        @remaining_uids_known
+      end
+
+      # +true+ if QUIT was accepted, +false+ if it was rejected or never
+      # sent, and +nil+ if it was sent but no reply could be read.
+      def quit_confirmed
+        case @quit_state
+        when :ok then true
+        when :unknown then nil
+        else false
+        end
+      end
+
+      def quit_confirmed?
+        quit_confirmed == true
+      end
+
+      # +true+ when the approved deletions are known committed, +false+
+      # when they are known not to be, and +nil+ when the final commit
+      # could not be determined.
+      def committed
+        case @stage
+        when :committed then true
+        when :unknown then nil
+        else false
+        end
+      end
+
+      def committed?
+        committed == true
+      end
+
+      # True when the final commit state is deliberately not claimed.
+      def commit_unknown?
+        committed.nil?
+      end
+
+      def inspect
+        +"#<#{self.class} stage=#{@stage} approved=#{@approved_uids.size}" \
+         " marked=#{@marked.inspect} withdrawn=#{@withdrawn.inspect}>"
+      end
+    end
+
     #
     # Class Parameters
     #
@@ -402,6 +503,83 @@ module Net
                    account = nil, password = nil,
                    isapop = false, &block)   # :yield: pop
       new(address, port, isapop).start(account, password, &block)
+    end
+
+    # Deletes the messages identified by the approved UIDs in a session of
+    # its own, then ends it with QUIT.  This is an optional entry: ordinary
+    # deletion by a current POPMail object keeps using POPMail#delete.
+    #
+    # A POP3 mailbox only promises sequence numbers for the current
+    # session; a message approved earlier may have moved.  This entry
+    # therefore opens a fresh connection, resolves each approved UID to
+    # the sequence number valid in *this* session, and only sends DELE for
+    # those current numbers.  UIDs that are no longer present are simply
+    # not deleted.
+    #
+    # +approved_uids+ is a String UID or an Array of them, as returned by
+    # POPMail#unique_id.  Approved messages are treated as one group.  If a
+    # later mark fails with an explicit server error and the connection is
+    # still usable, the marks this call already made are withdrawn with
+    # RSET before the session ends, so QUIT does not commit a
+    # partly-applied group.  If RSET itself is refused or the connection
+    # dies, QUIT is not sent at all, so the group cannot be committed.
+    # Marks that other code made on its own POP3 session are untouched;
+    # this entry never resets a caller-owned POP3 object.
+    #
+    # Returns a DeleteByUIDLResult.  If the QUIT reply cannot be read,
+    # the result's stage stays at the last operation that did complete
+    # and #committed returns +nil+ when that cannot settle the outcome:
+    # the known marks and withdrawals are reported, but the final commit
+    # is deliberately not claimed.  An acknowledged RSET is itself final,
+    # so a later missing QUIT reply does not cloud the :withdrawn stage.
+    #
+    # === Example
+    #
+    #     approved = pop.mails.map(&:unique_id).first(2)
+    #     result = Net::POP3.delete_by_uidl('pop.example.com', 110,
+    #                                       'YourAccount', 'YourPassword',
+    #                                       approved)
+    #     raise 'not committed' unless result.committed?
+    #
+    # The ordinary POPMail#delete interface is unchanged; use it when no
+    # UID-bound approval is needed.
+    #
+    # This method raises POPAuthenticationError if authentication fails.
+    def POP3.delete_by_uidl(address, port = nil,
+                            account = nil, password = nil,
+                            approved_uids = nil,
+                            isapop = false)
+      uids = normalize_approved_uids(approved_uids)
+      new(address, port, isapop).delete_by_uidl(uids, account, password)
+    end
+
+    # Normalizes an approved UID argument to a frozen unique array.
+    def POP3.normalize_approved_uids(approved_uids)   # :nodoc:
+      list = approved_uids.is_a?(Array) ? approved_uids : [approved_uids]
+      list.map {|uid|
+        raise TypeError, 'approved UID must be a String' unless uid.is_a?(String)
+        uid
+      }.uniq.freeze
+    end
+
+    # Performs the UID-bound deletion work on this object's own session.
+    #
+    # This is called by POP3.delete_by_uidl after it has opened a fresh
+    # POP3 object.  It is public so a self-managed object can use the same
+    # contract, but the session it opens belongs to this call and is
+    # closed here.  Do not call it on a session whose marks other code
+    # still needs.
+    def delete_by_uidl(approved_uids, account, password)   # :nodoc:
+      raise IOError, 'POP session already started' if started?
+      approved_uids = POP3.normalize_approved_uids(approved_uids)
+      result = nil
+      begin
+        do_start(account, password)
+        result = delete_approved_uids_in_session(approved_uids)
+      ensure
+        close_session_without_quit
+      end
+      result
     end
 
     # Creates a new POP3 object.
@@ -708,6 +886,212 @@ module Net
       @mails.each {|m| m.uid = uidl[m.number] }
     end
 
+    # Resolves approved UIDs to this session's sequence numbers, marks the
+    # whole group with DELE, and ends the session.  This method owns the
+    # QUIT: the caller must close the raw connection afterwards without
+    # sending QUIT again.
+    def delete_approved_uids_in_session(approved_uids)   # :nodoc:
+      begin
+        table = command().uidl
+      rescue POPError
+        if connection_usable?
+          return finish_after_known(:uidl_failed, approved_uids, [], [],
+                                    [], nil)
+        end
+        return build_result(approved_uids, [], [], [], :uidl_failed)
+      rescue *TRANSPORT_ERRORS
+        close_socket_quietly
+        return build_result(approved_uids, [], [], [], :uidl_failed)
+      end
+
+      current = approved_uids.map {|uid| table.key(uid) }.compact
+      missing = approved_uids.reject {|uid| table.value?(uid) }
+      if current.empty?
+        return finish_after_known(:approved, approved_uids, [], missing, [],
+                                  table.values)
+      end
+
+      marked = []
+      current.each do |number|
+        begin
+          command().dele(number)
+          marked << number
+        rescue POPError
+          unless connection_usable?
+            close_socket_quietly
+            return build_result(approved_uids, marked, missing, [],
+                                :mark_failed)
+          end
+          if marked.empty?
+            # The very first mark was refused; there is nothing to
+            # withdraw, and ending with QUIT commits nothing, so the whole
+            # mailbox is still in place.
+            return finish_after_known(:mark_rejected, approved_uids, marked,
+                                      missing, [], table.values)
+          end
+          return end_after_rollback(approved_uids, marked, missing,
+                                    table.values)
+        rescue *TRANSPORT_ERRORS
+          close_socket_quietly
+          return build_result(approved_uids, marked, missing, [],
+                              :mark_failed)
+        end
+      end
+
+      # Deletions are only committed by an accepted QUIT, so after that
+      # the mailbox is exactly the UIDL table minus the marked numbers.
+      remaining = table.reject {|number, _uid| marked.include?(number) }.values
+      reply, state = quit_session
+      case state
+      when :ok
+        build_result(approved_uids, marked, missing, [], :committed,
+                     remaining_uids: remaining, remaining_uids_known: true,
+                     quit_reply: reply, quit_state: :ok)
+      when :rejected
+        build_result(approved_uids, marked, missing, [], :quit_failed,
+                     quit_reply: reply, quit_state: :rejected)
+      else
+        build_result(approved_uids, marked, missing, [], :unknown,
+                     quit_state: :unknown)
+      end
+    end
+    private :delete_approved_uids_in_session
+
+    # Errors that mean the underlying connection can no longer carry POP
+    # commands.  These are deliberately distinct from POPError, which is
+    # an explicit server refusal that leaves the session usable.
+    TRANSPORT_ERRORS = [IOError, SystemCallError, EOFError,
+                        Net::ReadTimeout, Net::OpenTimeout,
+                        Timeout::Error].freeze
+
+    # Withdraws the group's confirmed marks.  Only when RSET was
+    # acknowledged is the session ended with QUIT.  If RSET was refused or
+    # the connection died, QUIT is not sent: committing the still-marked
+    # group is exactly what this path must avoid.  Since POP3 commits only
+    # on QUIT, the approved deletions are then known not to be committed.
+    def end_after_rollback(approved_uids, marked, missing, table_uids)   # :nodoc:
+      withdrawn, state = withdraw_group_marks(marked)
+      if state == :ok
+        # RSET cleared the group; QUIT cannot commit anything.  A missing
+        # QUIT reply leaves the withdrawal itself known.
+        return finish_after_known(:withdrawn, approved_uids, marked, missing,
+                                  withdrawn, table_uids)
+      end
+      # RSET was refused or the connection died.  No QUIT is sent, and
+      # POP3 commits deletions only on QUIT, so the approved mail is
+      # known *not* committed even though the withdrawal is unconfirmed.
+      close_socket_quietly
+      build_result(approved_uids, marked, missing, [],
+                   :rollback_failed, quit_state: :unknown)
+    end
+    private :end_after_rollback
+
+    # One RSET withdraws every mark made in this session, which is exactly
+    # this group since the entry opened its own session.  The refused DELE
+    # was not accepted, so it is not included.  Returns
+    # [withdrawn_numbers, confirmed].
+    def withdraw_group_marks(marked)   # :nodoc:
+      begin
+        # A POPError from the refused DELE set the command object's
+        # error latch, which would otherwise turn later commands into
+        # dummy successes.  The explicit refusal itself proves the
+        # connection can still carry a reply.
+        command().reset_error
+        command().rset
+        [marked.dup, :ok]
+      rescue POPError
+        [marked.dup, :rejected]
+      rescue *TRANSPORT_ERRORS
+        close_socket_quietly
+        [marked.dup, :unknown]
+      end
+    end
+    private :withdraw_group_marks
+
+    # Sends QUIT when the connection can still carry it.
+    # Returns [reply, :ok | :rejected | :unknown].
+    def quit_session   # :nodoc:
+      return [nil, :unknown] unless connection_usable?
+      begin
+        command().reset_error
+        begin
+          [command().quit, :ok]
+        rescue POPError => err
+          # An explicit refusal still proves the server replied; keep it
+          # as a known rejection rather than an unknown outcome.
+          [err.message, :rejected]
+        end
+      rescue *TRANSPORT_ERRORS
+        close_socket_quietly
+        [nil, :unknown]
+      end
+    end
+    private :quit_session
+
+    # Ends a session whose mark outcome is already known (nothing marked,
+    # or the group withdrawn).  QUIT is still attempted.  A missing reply
+    # does not downgrade the known stage; an explicit rejection is kept in
+    # +quit_state+ while the stage still describes the marks.
+    def finish_after_known(stage, approved_uids, marked, missing,
+                           withdrawn, table_uids)   # :nodoc:
+      # A confirmed RSET cleared every mark, so regardless of whether the
+      # later QUIT reply arrives the mailbox still matches the UIDL
+      # table.  The stage stays :withdrawn and quit_confirmed reports the
+      # missing reply separately.
+      remaining = table_uids
+      known = stage != :uidl_failed
+      reply, state = quit_session
+      build_result(approved_uids, marked, missing, withdrawn, stage,
+                   remaining_uids: remaining, remaining_uids_known: known,
+                   quit_reply: reply, quit_state: state)
+    end
+    private :finish_after_known
+
+    def connection_usable?   # :nodoc:
+      socket = @socket
+      socket && !socket.closed?
+    rescue StandardError
+      false
+    end
+    private :connection_usable?
+
+    def close_socket_quietly   # :nodoc:
+      @socket.close if @socket && !@socket.closed?
+    rescue StandardError
+      nil
+    end
+    private :close_socket_quietly
+
+    def close_session_without_quit   # :nodoc:
+      @mails = nil
+      @n_mails = nil
+      @n_bytes = nil
+    ensure
+      @started = false
+      @command = nil
+      @socket.close if @socket && !@socket.closed?
+      @socket = nil
+    end
+    private :close_session_without_quit
+
+    def build_result(approved_uids, marked, missing, withdrawn, stage,
+                     remaining_uids: nil, remaining_uids_known: false,
+                     quit_reply: nil, quit_state: :unknown)   # :nodoc:
+      DeleteByUIDLResult.new(
+        approved_uids: approved_uids,
+        missing_uids: missing,
+        marked: marked,
+        withdrawn: withdrawn,
+        remaining_uids: remaining_uids || [],
+        remaining_uids_known: remaining_uids_known,
+        stage: stage,
+        rollback_confirmed: stage == :withdrawn,
+        quit_reply: quit_reply,
+        quit_state: quit_state
+      )
+    end
+    private :build_result
+
     # debugging output for +msg+
     def logging(msg)
       @debug_output << msg + "\n" if @debug_output
@@ -979,6 +1363,14 @@ module Net
 
     def quit
       check_response(critical { get_response('QUIT') })
+    end
+
+    # Clears the latch that makes later commands return dummy replies after
+    # an earlier command's exception.  Used only by delete_by_uidl, where
+    # an explicit server refusal proves the connection is still usable and
+    # the following RSET/QUIT must really be sent.
+    def reset_error   # :nodoc:
+      @error_occurred = false
     end
 
     private
