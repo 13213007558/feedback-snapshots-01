@@ -1,0 +1,576 @@
+{
+  "schema_version": 1,
+  "generated_at": 1796436067.0,
+  "counts": {
+    "credentials": 15,
+    "sampling_records": 15,
+    "send_records": 11,
+    "sent_fragments": 10,
+    "not_sampled": 4,
+    "sampled_sent": 10,
+    "sampled_not_sent": 1,
+    "sampled_pending": 0
+  },
+  "meta": {
+    "scenario": "sampling-decision-to-delivery",
+    "clock_start_utc": "2026-12-05T00:00:00+00:00",
+    "expected_request_count": 15,
+    "story": "remote expiry -> brief fallback/outage -> same-name remote recovery -> sustained local rules"
+  },
+  "catalog_events": [
+    {
+      "at": 1796428800.0,
+      "event": "manual_rule_refresh",
+      "stage": "remote-healthy-gen1",
+      "fetch_calls": 1,
+      "fetch_error": null,
+      "cache_last_updated_before": null,
+      "cache_last_updated_after": 1796428800,
+      "cache_state_after": "fresh",
+      "cache_rule_names": [
+        "checkout",
+        "catalog-browse"
+      ]
+    },
+    {
+      "at": 1796428800.0,
+      "event": "load_targets",
+      "stage": "apply_targets",
+      "targets": {
+        "checkout": {
+          "quota": 1000,
+          "TTL": 1796432400,
+          "interval": 1,
+          "rate": 1.0
+        },
+        "catalog-browse": {
+          "quota": 0,
+          "TTL": 1796432400,
+          "interval": 1,
+          "rate": 0.0
+        }
+      }
+    },
+    {
+      "at": 1796432461.0,
+      "event": "manual_rule_refresh",
+      "stage": "brief-outage-refresh-fails",
+      "fetch_calls": 2,
+      "fetch_error": "ConnectionError: controlled catalog endpoint unavailable",
+      "cache_last_updated_before": 1796428800,
+      "cache_last_updated_after": 1796428800,
+      "cache_state_after": "expired",
+      "cache_rule_names": [
+        "checkout",
+        "catalog-browse"
+      ]
+    },
+    {
+      "at": 1796432466.0,
+      "event": "manual_rule_refresh",
+      "stage": "remote-recovered-gen2-same-name",
+      "fetch_calls": 3,
+      "fetch_error": null,
+      "cache_last_updated_before": 1796428800,
+      "cache_last_updated_after": 1796432466,
+      "cache_state_after": "fresh",
+      "cache_rule_names": [
+        "checkout",
+        "catalog-browse"
+      ]
+    },
+    {
+      "at": 1796432466.0,
+      "event": "load_targets",
+      "stage": "apply_targets",
+      "targets": {
+        "checkout": {
+          "quota": 1000,
+          "TTL": 1796436066,
+          "interval": 1,
+          "rate": 1.0
+        },
+        "catalog-browse": {
+          "quota": 0,
+          "TTL": 1796436066,
+          "interval": 1,
+          "rate": 0.0
+        }
+      }
+    }
+  ],
+  "rows": [
+    {
+      "credential_id": "cred-d36e19a3e0c34f55",
+      "request_id": "R01",
+      "sequence": 1,
+      "phase": "remote-healthy",
+      "request": {
+        "host": "api.shop.example",
+        "method": "POST",
+        "path": "/checkout/orders",
+        "service": "shop-api"
+      },
+      "outcome": "sampled_sent",
+      "sampled": true,
+      "decision_source": "centralized_remote_rule",
+      "evaluated_rule_name": "checkout",
+      "adopted_rule_name": "checkout",
+      "fallback_reason": null,
+      "cache_status": "fresh",
+      "segment": {
+        "segment_id": "ac9dfe2b77300a97",
+        "trace_id": "1-6b135400-78ba35c294da45c04ed0a4c0",
+        "name": "shop-api",
+        "entity_type": "segment",
+        "sampled": true,
+        "rule_name": "checkout"
+      },
+      "delivery_statuses": [
+        "sent"
+      ],
+      "sent_payload_sha256": "f491192155d0a9776a2da3df7e5a28a6dafc5b6397d70a9d1f6f8c9a8b520701",
+      "blocked_error": null
+    },
+    {
+      "credential_id": "cred-26277d5f9a9b4a14",
+      "request_id": "R02",
+      "sequence": 2,
+      "phase": "remote-healthy",
+      "request": {
+        "host": "api.shop.example",
+        "method": "GET",
+        "path": "/products/42",
+        "service": "shop-api"
+      },
+      "outcome": "not_sampled",
+      "sampled": false,
+      "decision_source": "centralized_remote_rule",
+      "evaluated_rule_name": "catalog-browse",
+      "adopted_rule_name": null,
+      "fallback_reason": null,
+      "cache_status": "fresh",
+      "segment": {
+        "segment_id": "0000000000000000",
+        "trace_id": "1-00000000-000000000000000000000000",
+        "name": "shop-api",
+        "entity_type": "segment",
+        "sampled": false,
+        "rule_name": null
+      },
+      "delivery_statuses": [],
+      "sent_payload_sha256": null,
+      "blocked_error": null
+    },
+    {
+      "credential_id": "cred-3978567e09eb4f18",
+      "request_id": "R03",
+      "sequence": 3,
+      "phase": "remote-healthy",
+      "request": {
+        "host": "api.shop.example",
+        "method": "POST",
+        "path": "/checkout/orders",
+        "service": "shop-api"
+      },
+      "outcome": "sampled_sent",
+      "sampled": true,
+      "decision_source": "centralized_remote_rule",
+      "evaluated_rule_name": "checkout",
+      "adopted_rule_name": "checkout",
+      "fallback_reason": null,
+      "cache_status": "fresh",
+      "segment": {
+        "segment_id": "de95aba2e85d64ed",
+        "trace_id": "1-6b135400-bcd2f76485e2ad36cf1f9f53",
+        "name": "shop-api",
+        "entity_type": "segment",
+        "sampled": true,
+        "rule_name": "checkout"
+      },
+      "delivery_statuses": [
+        "sent"
+      ],
+      "sent_payload_sha256": "4dec73eec5733104c384022d474fd969a85c10233484d9448006b929b1dbe102",
+      "blocked_error": null
+    },
+    {
+      "credential_id": "cred-6a6c8c3949e54858",
+      "request_id": "R04",
+      "sequence": 4,
+      "phase": "remote-expired",
+      "request": {
+        "host": "api.shop.example",
+        "method": "GET",
+        "path": "/fallback/health",
+        "service": "shop-api"
+      },
+      "outcome": "sampled_sent",
+      "sampled": true,
+      "decision_source": "local_fallback",
+      "evaluated_rule_name": "local-rule[0]",
+      "adopted_rule_name": null,
+      "fallback_reason": "remote_rules_expired",
+      "cache_status": "expired",
+      "segment": {
+        "segment_id": "221a490b7f550184",
+        "trace_id": "1-6b136211-539db6360cc0f11317852093",
+        "name": "shop-api",
+        "entity_type": "segment",
+        "sampled": true,
+        "rule_name": null
+      },
+      "delivery_statuses": [
+        "sent"
+      ],
+      "sent_payload_sha256": "d24ace355d9838084cb9dd499704ffc5250b38a063bad0ee025aea84fdfef6ea",
+      "blocked_error": null
+    },
+    {
+      "credential_id": "cred-67ff7e68bfa9491b",
+      "request_id": "R05",
+      "sequence": 5,
+      "phase": "remote-expired",
+      "request": {
+        "host": "api.shop.example",
+        "method": "GET",
+        "path": "/fallback/metrics",
+        "service": "shop-api"
+      },
+      "outcome": "sampled_sent",
+      "sampled": true,
+      "decision_source": "local_fallback",
+      "evaluated_rule_name": "local-rule[0]",
+      "adopted_rule_name": null,
+      "fallback_reason": "remote_rules_expired",
+      "cache_status": "expired",
+      "segment": {
+        "segment_id": "ff326550ba9bb58e",
+        "trace_id": "1-6b136211-39490fecfb3a4045eb321e19",
+        "name": "shop-api",
+        "entity_type": "segment",
+        "sampled": true,
+        "rule_name": null
+      },
+      "delivery_statuses": [
+        "sent"
+      ],
+      "sent_payload_sha256": "ae0daba8813128f8c958e7b035c6c34c3ed6408b1f800dc4a19c678efba0aee1",
+      "blocked_error": null
+    },
+    {
+      "credential_id": "cred-92e9eea252104b94",
+      "request_id": "R06",
+      "sequence": 6,
+      "phase": "remote-expired",
+      "request": {
+        "host": "api.shop.example",
+        "method": "POST",
+        "path": "/checkout/orders",
+        "service": "shop-api"
+      },
+      "outcome": "sampled_sent",
+      "sampled": true,
+      "decision_source": "local_fallback",
+      "evaluated_rule_name": "local-rule[1]",
+      "adopted_rule_name": null,
+      "fallback_reason": "remote_rules_expired",
+      "cache_status": "expired",
+      "segment": {
+        "segment_id": "bae57d8c7021c87d",
+        "trace_id": "1-6b136211-b1fb1471265be4b986ad480d",
+        "name": "shop-api",
+        "entity_type": "segment",
+        "sampled": true,
+        "rule_name": null
+      },
+      "delivery_statuses": [
+        "sent"
+      ],
+      "sent_payload_sha256": "39ccb87315b5e1a10e1f6f11b3706322a2a3243540b57ac607e57ef9ea1971e7",
+      "blocked_error": null
+    },
+    {
+      "credential_id": "cred-0e31de5779ba43c4",
+      "request_id": "R07",
+      "sequence": 7,
+      "phase": "remote-expired",
+      "request": {
+        "host": "api.shop.example",
+        "method": "GET",
+        "path": "/no-local-rule-matches",
+        "service": "shop-api"
+      },
+      "outcome": "not_sampled",
+      "sampled": false,
+      "decision_source": "local_fallback",
+      "evaluated_rule_name": "Default",
+      "adopted_rule_name": null,
+      "fallback_reason": "remote_rules_expired",
+      "cache_status": "expired",
+      "segment": {
+        "segment_id": "0000000000000000",
+        "trace_id": "1-00000000-000000000000000000000000",
+        "name": "shop-api",
+        "entity_type": "segment",
+        "sampled": false,
+        "rule_name": null
+      },
+      "delivery_statuses": [],
+      "sent_payload_sha256": null,
+      "blocked_error": null
+    },
+    {
+      "credential_id": "cred-343547aef83e4a65",
+      "request_id": "R08",
+      "sequence": 8,
+      "phase": "brief-fallback-outage",
+      "request": {
+        "host": "api.shop.example",
+        "method": "GET",
+        "path": "/fallback/ready",
+        "service": "shop-api"
+      },
+      "outcome": "sampled_not_sent",
+      "sampled": true,
+      "decision_source": "local_fallback",
+      "evaluated_rule_name": "local-rule[0]",
+      "adopted_rule_name": null,
+      "fallback_reason": "remote_rules_expired",
+      "cache_status": "expired",
+      "segment": {
+        "segment_id": "ba38e3d23871dbf1",
+        "trace_id": "1-6b13624d-85f6f375757b08a50dab218e",
+        "name": "shop-api",
+        "entity_type": "segment",
+        "sampled": true,
+        "rule_name": null
+      },
+      "delivery_statuses": [
+        "dropped"
+      ],
+      "sent_payload_sha256": null,
+      "blocked_error": null
+    },
+    {
+      "credential_id": "cred-67147a6f38bf4e9c",
+      "request_id": "R09",
+      "sequence": 9,
+      "phase": "brief-fallback-outage",
+      "request": {
+        "host": "api.shop.example",
+        "method": "GET",
+        "path": "/fallback/ready",
+        "service": "shop-api"
+      },
+      "outcome": "sampled_sent",
+      "sampled": true,
+      "decision_source": "local_fallback",
+      "evaluated_rule_name": "local-rule[0]",
+      "adopted_rule_name": null,
+      "fallback_reason": "remote_rules_expired",
+      "cache_status": "expired",
+      "segment": {
+        "segment_id": "146de7b59085e605",
+        "trace_id": "1-6b13624d-4583069509f234777f8e0ba4",
+        "name": "shop-api",
+        "entity_type": "segment",
+        "sampled": true,
+        "rule_name": null
+      },
+      "delivery_statuses": [
+        "sent"
+      ],
+      "sent_payload_sha256": "2a7dda6350c363c2851acebf651af63e11af4040ee4e42cedd1e510a906a48a5",
+      "blocked_error": null
+    },
+    {
+      "credential_id": "cred-351b5f0a21b34fa6",
+      "request_id": "R10",
+      "sequence": 10,
+      "phase": "remote-recovered-same-name",
+      "request": {
+        "host": "api.shop.example",
+        "method": "POST",
+        "path": "/checkout/orders",
+        "service": "shop-api"
+      },
+      "outcome": "sampled_sent",
+      "sampled": true,
+      "decision_source": "centralized_remote_rule",
+      "evaluated_rule_name": "checkout",
+      "adopted_rule_name": "checkout",
+      "fallback_reason": null,
+      "cache_status": "fresh",
+      "segment": {
+        "segment_id": "66166f58b04ac0ee",
+        "trace_id": "1-6b136252-7a7e3c90d122853334541652",
+        "name": "shop-api",
+        "entity_type": "segment",
+        "sampled": true,
+        "rule_name": "checkout"
+      },
+      "delivery_statuses": [
+        "sent"
+      ],
+      "sent_payload_sha256": "6cbe904bc047776327b549a974ed75dadc0ebd266e53f973d8b4796ff5d69fcc",
+      "blocked_error": null
+    },
+    {
+      "credential_id": "cred-d6e02e69b005456d",
+      "request_id": "R11",
+      "sequence": 11,
+      "phase": "remote-recovered-same-name",
+      "request": {
+        "host": "api.shop.example",
+        "method": "POST",
+        "path": "/checkout/orders",
+        "service": "shop-api"
+      },
+      "outcome": "sampled_sent",
+      "sampled": true,
+      "decision_source": "centralized_remote_rule",
+      "evaluated_rule_name": "checkout",
+      "adopted_rule_name": "checkout",
+      "fallback_reason": null,
+      "cache_status": "fresh",
+      "segment": {
+        "segment_id": "5c9c7a1e55454dfc",
+        "trace_id": "1-6b136252-91fc92cb71153dd8dd607476",
+        "name": "shop-api",
+        "entity_type": "segment",
+        "sampled": true,
+        "rule_name": "checkout"
+      },
+      "delivery_statuses": [
+        "sent"
+      ],
+      "sent_payload_sha256": "4311ef22f23284d8b1e75f3dc4233b6993371fc13584647eb204e458952f0fc5",
+      "blocked_error": null
+    },
+    {
+      "credential_id": "cred-ca92b4b85af54123",
+      "request_id": "R12",
+      "sequence": 12,
+      "phase": "remote-recovered-same-name",
+      "request": {
+        "host": "api.shop.example",
+        "method": "GET",
+        "path": "/products/9",
+        "service": "shop-api"
+      },
+      "outcome": "not_sampled",
+      "sampled": false,
+      "decision_source": "centralized_remote_rule",
+      "evaluated_rule_name": "catalog-browse",
+      "adopted_rule_name": null,
+      "fallback_reason": null,
+      "cache_status": "fresh",
+      "segment": {
+        "segment_id": "0000000000000000",
+        "trace_id": "1-00000000-000000000000000000000000",
+        "name": "shop-api",
+        "entity_type": "segment",
+        "sampled": false,
+        "rule_name": null
+      },
+      "delivery_statuses": [],
+      "sent_payload_sha256": null,
+      "blocked_error": null
+    },
+    {
+      "credential_id": "cred-ee2ca31058254f68",
+      "request_id": "R13",
+      "sequence": 13,
+      "phase": "continue-local-valid-rules",
+      "request": {
+        "host": "api.shop.example",
+        "method": "POST",
+        "path": "/checkout/orders",
+        "service": "shop-api"
+      },
+      "outcome": "sampled_sent",
+      "sampled": true,
+      "decision_source": "local_fallback",
+      "evaluated_rule_name": "local-rule[1]",
+      "adopted_rule_name": null,
+      "fallback_reason": "remote_rules_expired",
+      "cache_status": "expired",
+      "segment": {
+        "segment_id": "a060e13f34e5d52f",
+        "trace_id": "1-6b137063-d418b0ac99c3d4c531a72106",
+        "name": "shop-api",
+        "entity_type": "segment",
+        "sampled": true,
+        "rule_name": null
+      },
+      "delivery_statuses": [
+        "sent"
+      ],
+      "sent_payload_sha256": "3ff6dfa06f412ea82abea625ab44d7110c28d3a4ec35312f667ab3e2c44282f2",
+      "blocked_error": null
+    },
+    {
+      "credential_id": "cred-dcc3c161358242db",
+      "request_id": "R14",
+      "sequence": 14,
+      "phase": "continue-local-valid-rules",
+      "request": {
+        "host": "api.shop.example",
+        "method": "GET",
+        "path": "/fallback/live",
+        "service": "shop-api"
+      },
+      "outcome": "sampled_sent",
+      "sampled": true,
+      "decision_source": "local_fallback",
+      "evaluated_rule_name": "local-rule[0]",
+      "adopted_rule_name": null,
+      "fallback_reason": "remote_rules_expired",
+      "cache_status": "expired",
+      "segment": {
+        "segment_id": "819a9cf37c9ba658",
+        "trace_id": "1-6b137063-6ae8083bdbc36b7b442f7194",
+        "name": "shop-api",
+        "entity_type": "segment",
+        "sampled": true,
+        "rule_name": null
+      },
+      "delivery_statuses": [
+        "sent"
+      ],
+      "sent_payload_sha256": "a4dbe5dc8709191fe1884d05f1f14c21aa7d3118f25386f253952d804e9c2c70",
+      "blocked_error": null
+    },
+    {
+      "credential_id": "cred-3765b59a29e04d0c",
+      "request_id": "R15",
+      "sequence": 15,
+      "phase": "continue-local-valid-rules",
+      "request": {
+        "host": "api.shop.example",
+        "method": "GET",
+        "path": "/unknown/route",
+        "service": "shop-api"
+      },
+      "outcome": "not_sampled",
+      "sampled": false,
+      "decision_source": "local_fallback",
+      "evaluated_rule_name": "Default",
+      "adopted_rule_name": null,
+      "fallback_reason": "remote_rules_expired",
+      "cache_status": "expired",
+      "segment": {
+        "segment_id": "0000000000000000",
+        "trace_id": "1-00000000-000000000000000000000000",
+        "name": "shop-api",
+        "entity_type": "segment",
+        "sampled": false,
+        "rule_name": null
+      },
+      "delivery_statuses": [],
+      "sent_payload_sha256": null,
+      "blocked_error": null
+    }
+  ]
+}

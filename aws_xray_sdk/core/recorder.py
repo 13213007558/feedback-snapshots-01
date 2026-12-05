@@ -1,3 +1,4 @@
+import contextlib
 import copy
 import json
 import logging
@@ -73,6 +74,10 @@ class AWSXRayRecorder:
         self._aws_metadata = copy.deepcopy(XRAY_META)
         self._origin = None
         self._stream_sql = True
+        # Optional sampling evidence credential ledger
+        # (aws_xray_sdk.core.evidence.EvidenceLedger). None keeps the
+        # recorder on its original, zero-overhead path.
+        self._evidence = None
 
         if type(self.sampler).__name__ == 'DefaultSampler':
             self.sampler.load_settings(DaemonConfig(), self.context)
@@ -83,7 +88,7 @@ class AWSXRayRecorder:
                   context=None, emitter=None, streaming=None,
                   dynamic_naming=None, streaming_threshold=None,
                   max_trace_back=None, sampler=None,
-                  stream_sql=True):
+                  stream_sql=True, evidence=None):
         """Configure global X-Ray recorder.
 
         Configure needs to run before patching thrid party libraries
@@ -134,6 +139,13 @@ class AWSXRayRecorder:
         :param int max_trace_back: The maxinum number of stack traces recorded
             by auto-capture. Lower this if a single document becomes too large.
         :param bool stream_sql: Whether SQL query texts should be streamed.
+        :param evidence: Optional ``EvidenceLedger`` that records the
+            sampling decision, remote rule state and the fragments actually
+            sent to the emitter as correlated evidence credentials. When
+            set, pass the returned credential to ``begin_segment`` via
+            ``evidence_credential`` (or let the recorder issue one). Pair it
+            with an ``EvidenceEmitter`` wrapping the recorder emitter to
+            capture actual sends. Defaults to ``None`` (disabled).
 
         Environment variables AWS_XRAY_DAEMON_ADDRESS, AWS_XRAY_CONTEXT_MISSING
         and AWS_XRAY_TRACING_NAME respectively overrides arguments
@@ -166,6 +178,8 @@ class AWSXRayRecorder:
             self.max_trace_back = max_trace_back
         if stream_sql is not None:
             self.stream_sql = stream_sql
+        if evidence is not None:
+            self.evidence = evidence
 
         if plugins:
             plugin_modules = get_plugin_modules(plugins)
@@ -202,7 +216,8 @@ class AWSXRayRecorder:
         return SubsegmentContextManager(self, name=name, **subsegment_kwargs)
 
     def begin_segment(self, name=None, traceid=None,
-                      parent_id=None, sampling=None):
+                      parent_id=None, sampling=None,
+                      evidence_credential=None):
         """
         Begin a segment on the current thread and return it. The recorder
         only keeps one segment at a time. Create the second one without
@@ -211,6 +226,12 @@ class AWSXRayRecorder:
         :param str name: the name of the segment
         :param str traceid: trace id of the segment
         :param int sampling: 0 means not sampled, 1 means sampled
+        :param evidence_credential: optional evidence credential
+            (``Credential``, credential id or request id) created by an
+            attached ``EvidenceLedger``. The credential links the sampling
+            decision and the later emitter handoff for this request. When
+            an evidence ledger is configured and no credential is given,
+            the recorder issues one automatically.
         """
         # Disable the recorder; return a generated dummy segment.
         if not global_sdk_config.sdk_enabled():
@@ -220,29 +241,42 @@ class AWSXRayRecorder:
         if not seg_name:
             raise SegmentNameMissingException("Segment name is required.")
 
-        # Sampling decision is None if not sampled.
-        # In a sampled case it could be either a string or 1
-        # depending on if centralized or local sampling rule takes effect.
-        decision = True
+        credential = None
+        if self._evidence is not None:
+            credential = self._evidence.resolve(evidence_credential)
+            if credential is None:
+                credential = self._evidence.issue(request={'service': seg_name})
+        evidence_scope = (self._evidence.scope(credential)
+                          if credential is not None else contextlib.nullcontext())
 
-        # we respect the input sampling decision
-        # regardless of recorder configuration.
-        if sampling == 0:
-            decision = False
-        elif sampling:
-            decision = sampling
-        elif self.sampling:
-            decision = self._sampler.should_trace({'service': seg_name})
+        with evidence_scope:
+            # Sampling decision is None if not sampled.
+            # In a sampled case it could be either a string or 1
+            # depending on if centralized or local sampling rule takes effect.
+            decision = True
 
-        if not decision:
-            segment = DummySegment(seg_name)
-        else:
-            segment = Segment(name=seg_name, traceid=traceid,
-                              parent_id=parent_id)
-            self._populate_runtime_context(segment, decision)
+            # we respect the input sampling decision
+            # regardless of recorder configuration.
+            if sampling == 0:
+                decision = False
+            elif sampling:
+                decision = sampling
+            elif self.sampling:
+                decision = self._sampler.should_trace({'service': seg_name})
 
-        self.context.put_segment(segment)
-        return segment
+            if not decision:
+                segment = DummySegment(seg_name)
+            else:
+                segment = Segment(name=seg_name, traceid=traceid,
+                                  parent_id=parent_id)
+                self._populate_runtime_context(segment, decision)
+
+            if credential is not None:
+                self._evidence.record_segment(credential, segment,
+                                              decision=decision)
+
+            self.context.put_segment(segment)
+            return segment
 
     def end_segment(self, end_time=None):
         """
@@ -582,6 +616,15 @@ class AWSXRayRecorder:
     @emitter.setter
     def emitter(self, value):
         self._emitter = value
+
+    @property
+    def evidence(self):
+        """Optional ``EvidenceLedger`` recording correlated sampling/send evidence."""
+        return self._evidence
+
+    @evidence.setter
+    def evidence(self, value):
+        self._evidence = value
 
     @property
     def streaming(self):

@@ -296,7 +296,11 @@ class Entity:
                         entity_dict[key] = self.cause
                 elif key == 'metadata':
                     entity_dict[key] = metadata_to_dict(value)
-                elif key != 'sampled' and key != ORIGIN_TRACE_HEADER_ATTR_KEY:
+                elif key != 'sampled' and key != ORIGIN_TRACE_HEADER_ATTR_KEY \
+                        and key != '_evidence_credential_id':
+                    # ``_evidence_credential_id`` is a transient correlation
+                    # token used by the optional evidence ledger; it must
+                    # never be sent in the X-Ray fragment document.
                     entity_dict[key] = value
 
         return entity_dict
