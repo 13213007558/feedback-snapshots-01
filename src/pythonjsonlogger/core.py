@@ -11,12 +11,14 @@ import logging
 import re
 import string
 import sys
-from typing import TypeAlias, Any
-from collections.abc import Container, Sequence
+from typing import TypeAlias, Any, Literal
+from collections.abc import Callable, Container, Mapping, Sequence
 
 ## Installed
 
 ## Application
+from . import utils
+from .exception import EncoderApprovalError
 
 
 ### CONSTANTS
@@ -67,12 +69,46 @@ STYLE_STRING_TEMPLATE_REGEX = re.compile(
 )  # $ style
 STYLE_PERCENT_REGEX = re.compile(r"%(?:%|\((?P<named>.+?)\))", re.IGNORECASE)  # % style
 
+APPROVED_ENCODER_REQUIREMENTS: dict[EncoderBackend | str, tuple[str, ...]] = {
+    "json": (),
+    "orjson": ("orjson",),
+    "msgspec": ("msgspec",),
+}
+"""Optional packages each approved encoder backend needs at serialization time.
+
+*New in 4.3.0*
+"""
+
 ## Type Aliases
 ## -----------------------------------------------------------------------------
 LogData: TypeAlias = dict[str, Any]
 """Type alias
 
 *Changed in 4.0*: renamed from `LogRecord` to `LogData`
+"""
+
+EncoderBackend: TypeAlias = Literal["json", "orjson", "msgspec"]
+"""The JSON encoder backend an approval refers to.
+
+*New in 4.3.0*
+"""
+
+
+class _Unset:
+    """Sentinel denoting an [`EncoderApproval`][pythonjsonlogger.core.EncoderApproval] argument
+    that inherits the formatter's value."""
+
+    def __bool__(self) -> bool:
+        return False
+
+    def __repr__(self) -> str:
+        return "UNSET"
+
+
+UNSET = _Unset()
+"""Sentinel used by [`EncoderApproval`][pythonjsonlogger.core.EncoderApproval].
+
+*New in 4.3.0*
 """
 
 
@@ -115,6 +151,148 @@ def merge_record_extra(
 
 ### CLASSES
 ### ============================================================================
+class EncoderApproval:
+    """An approved JSON encoder configuration for the final serialization step.
+
+    An approval binds the encoder backend and its arguments to the formatter. The
+    approval is checked on every serialization attempt: if the approved backend is
+    not importable, serialization raises [`EncoderApprovalError`][pythonjsonlogger.exception.EncoderApprovalError]
+    instead of falling back to another encoder.
+
+    Leave an argument as [`UNSET`][pythonjsonlogger.core.UNSET] to inherit the
+    formatter's corresponding argument; set it (including `None`) to prescribe it.
+
+    Attributes:
+        backend: the JSON encoder backend this approval refers to.
+        label: a human-readable name for the approval.
+        serializer: an optional final callable used for serialization.
+        serializer_kwargs: keyword arguments passed to the serializer.
+        encoder: an optional encoder class passed to the serializer.
+        default: an optional `default` callable passed to the serializer.
+        indent: the `indent` argument passed to the serializer.
+        ensure_ascii: the `ensure_ascii` argument passed to the serializer.
+        available: an optional predicate checked before every serialization.
+
+    *New in 4.3.0*
+    """
+
+    __slots__ = (
+        "backend",
+        "label",
+        "serializer",
+        "serializer_kwargs",
+        "encoder",
+        "default",
+        "indent",
+        "ensure_ascii",
+        "available",
+    )
+
+    def __init__(
+        self,
+        backend: EncoderBackend | str = "json",
+        *,
+        label: str | None = None,
+        serializer: Callable | None = None,
+        serializer_kwargs: Mapping[str, Any] | None = None,
+        encoder: Callable | None | object = UNSET,
+        default: Callable | None | object = UNSET,
+        indent: int | str | None | object = UNSET,
+        ensure_ascii: bool | object = UNSET,
+        available: Callable[[], bool] | None = None,
+    ) -> None:
+        """
+        Args:
+            backend: the JSON encoder backend that is approved.
+            label: a human-readable name for this approval.
+            serializer: an optional callable used to serialize a `LogData` mapping.
+            serializer_kwargs: extra keyword arguments for `serializer`.
+            encoder: an optional encoder class handed to `serializer`.
+            default: an optional `default` callable handed to `serializer`.
+            indent: the `indent` argument handed to `serializer`.
+            ensure_ascii: the `ensure_ascii` argument handed to `serializer`.
+            available: an optional predicate checked before every serialization; when
+                it returns `False` the approved encoder is treated as unavailable.
+
+        *New in 4.3.0*
+        """
+        self.backend = backend
+        self.label = label
+        self.serializer = serializer
+        self.serializer_kwargs = dict(serializer_kwargs or {})
+        self.encoder = encoder
+        self.default = default
+        self.indent = indent
+        self.ensure_ascii = ensure_ascii
+        self.available = available
+        return
+
+    def __repr__(self) -> str:
+        return f"<EncoderApproval {self.label or self.backend!r}>"
+
+    def missing_packages(self) -> tuple[str, ...]:
+        """Return the approved backend's required packages that are unavailable.
+
+        Returns:
+            The import names that are not available, or an empty tuple when usable.
+        """
+        requirements = APPROVED_ENCODER_REQUIREMENTS.get(str(self.backend))
+        if requirements is None:
+            return ()
+        return tuple(name for name in requirements if not utils.package_is_available(name))
+
+    def ensure_available(self) -> None:
+        """Raise `EncoderApprovalError` when the approved encoder cannot be used.
+
+        Raises:
+            EncoderApprovalError: If a required package is unavailable, the
+                `available` predicate refuses the approval, or another component of
+                the approved configuration is not callable.
+        """
+        missing = self.missing_packages()
+        if missing:
+            raise EncoderApprovalError(self, missing=missing, label=self.label)
+        if self.available is not None:
+            if not callable(self.available):
+                raise EncoderApprovalError(self, label=self.label or f"{self.backend} available")
+            if not self.available():
+                raise EncoderApprovalError(self, label=self.label)
+        for name in ("serializer", "encoder", "default"):
+            value = getattr(self, name)
+            if value is not None and value is not UNSET and not callable(value):
+                raise EncoderApprovalError(
+                    self, missing=(), label=self.label or f"{self.backend} {name}"
+                )
+        return
+
+    def serialization_arguments(self, inherited: Mapping[str, Any] | None = None) -> dict[str, Any]:
+        """Build the keyword arguments used for the final serialization call.
+
+        Explicit approval arguments take precedence over `inherited` formatter
+        arguments, so the formatter cannot silently substitute its own encoder.
+        Arguments left as [`UNSET`][pythonjsonlogger.core.UNSET] inherit from
+        `inherited`.
+
+        Args:
+            inherited: formatter-level arguments used for fields the approval does
+                not prescribe.
+
+        Returns:
+            Keyword arguments to pass to the approved serializer.
+        """
+        arguments = dict(inherited or {})
+        if self.encoder is not UNSET:
+            arguments["cls"] = self.encoder
+        if self.default is not UNSET:
+            arguments["default"] = self.default
+        if self.indent is not UNSET:
+            arguments["indent"] = self.indent
+        if self.ensure_ascii is not UNSET:
+            arguments["ensure_ascii"] = self.ensure_ascii
+        arguments.update(self.serializer_kwargs)
+        return arguments
+
+
 class BaseJsonFormatter(logging.Formatter):
     """Base class for all formatters
 
@@ -247,6 +425,7 @@ class BaseJsonFormatter(logging.Formatter):
         self._skip_fields.update(self.reserved_attrs)
         self.exc_info_as_array = exc_info_as_array
         self.stack_info_as_array = stack_info_as_array
+        self.encoder_approval: EncoderApproval | None = None
         return
 
     def usesTime(self) -> bool:
@@ -297,6 +476,61 @@ class BaseJsonFormatter(logging.Formatter):
         log_data = self.process_log_record(log_data)
 
         return self.serialize_log_record(log_data)
+
+    ## Encoder Approval Methods
+    ## -------------------------------------------------------------------------
+    def set_encoder_approval(self, approval: EncoderApproval | None) -> None:
+        """Bind an approved encoder configuration to this formatter.
+
+        The approval is checked immediately and again before every serialization.
+        Passing `None` removes the approval and restores the formatter's own encoder
+        selection.
+
+        Args:
+            approval: the approval to enforce, or `None` to clear it.
+
+        Raises:
+            EncoderApprovalError: If the approval cannot currently be used.
+
+        *New in 4.3.0*
+        """
+        if approval is not None:
+            approval.ensure_available()
+        self.encoder_approval = approval
+        return
+
+    def get_encoder_approval(self) -> EncoderApproval | None:
+        """Return the encoder approval bound to this formatter, if any.
+
+        *New in 4.3.0*
+        """
+        return self.encoder_approval
+
+    def _format_approval_arguments(self, approval: EncoderApproval) -> dict[str, Any]:
+        """Return formatter-supplied arguments that an approval may inherit."""
+        return {}
+
+    def jsonify_with_approval(self, log_data: LogData, approval: EncoderApproval) -> str:
+        """Serialize `log_data` using the approved encoder or refuse explicitly.
+
+        The approval is re-checked on every call, so a formatter that keeps working
+        never silently falls back to another encoder when the approved one becomes
+        unavailable.
+
+        Args:
+            log_data: the data to serialize.
+            approval: the approval to enforce for this call.
+
+        Raises:
+            EncoderApprovalError: If the approved encoder is unavailable.
+
+        *New in 4.3.0*
+        """
+        approval.ensure_available()
+        if approval.serializer is None:
+            raise EncoderApprovalError(approval, label=approval.label or "serializer")
+        arguments = approval.serialization_arguments({})
+        return approval.serializer(log_data, **arguments)
 
     ## JSON Formatter Specific Methods
     ## -------------------------------------------------------------------------
@@ -356,8 +590,15 @@ class BaseJsonFormatter(logging.Formatter):
             log_data: the data
 
         *Changed in 4.0*: `log_record` renamed to `log_data`
+
+        *Changed in 4.3.0*: when an encoder approval is bound, serialization goes
+        through [`jsonify_with_approval`][pythonjsonlogger.core.BaseJsonFormatter.jsonify_with_approval]
+        and refuses explicitly if the approved encoder is unavailable.
         """
-        return self.prefix + self.jsonify_log_record(log_data)
+        approval = self.encoder_approval
+        if approval is None:
+            return self.prefix + self.jsonify_log_record(log_data)
+        return self.prefix + self.jsonify_with_approval(log_data, approval)
 
     def add_fields(
         self,

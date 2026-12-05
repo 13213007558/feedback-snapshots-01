@@ -19,6 +19,7 @@ import warnings
 ## Application
 from . import core
 from . import defaults as d
+from .exception import EncoderApprovalError
 
 
 ### CLASSES
@@ -73,6 +74,7 @@ class JsonFormatter(core.BaseJsonFormatter):
         json_serializer: Callable = json.dumps,
         json_indent: int | str | None = None,
         json_ensure_ascii: bool = True,
+        encoder_approval: core.EncoderApproval | None = None,
         **kwargs,
     ) -> None:
         """
@@ -84,7 +86,12 @@ class JsonFormatter(core.BaseJsonFormatter):
                 that will be used to serialize the log record.
             json_indent: indent parameter for the `json_serializer`
             json_ensure_ascii: `ensure_ascii` parameter for the `json_serializer`
+            encoder_approval: an approved encoder configuration enforced for every
+                serialization. When the approved encoder is unavailable serialization
+                raises `EncoderApprovalError` instead of using another encoder.
             kwargs: see [BaseJsonFormatter][pythonjsonlogger.core.BaseJsonFormatter]
+
+        *Changed in 4.3.0*: added `encoder_approval`.
         """
         super().__init__(*args, **kwargs)
 
@@ -95,6 +102,9 @@ class JsonFormatter(core.BaseJsonFormatter):
         self.json_ensure_ascii = json_ensure_ascii
         if not self.json_encoder and not self.json_default:
             self.json_encoder = JsonEncoder
+
+        if encoder_approval is not None:
+            self.set_encoder_approval(encoder_approval)
         return
 
     def jsonify_log_record(self, log_data: core.LogData) -> str:
@@ -106,6 +116,65 @@ class JsonFormatter(core.BaseJsonFormatter):
             indent=self.json_indent,
             ensure_ascii=self.json_ensure_ascii,
         )
+
+    ## Encoder Approval Methods
+    ## -------------------------------------------------------------------------
+    def _format_approval_arguments(self, approval: core.EncoderApproval) -> dict[str, Any]:
+        """Return the formatter's own encoder arguments for an approval to inherit."""
+        return {
+            "default": self.json_default,
+            "cls": self.json_encoder,
+            "indent": self.json_indent,
+            "ensure_ascii": self.json_ensure_ascii,
+        }
+
+    def _approved_serializer(
+        self, approval: core.EncoderApproval
+    ) -> tuple[Callable, dict[str, Any]]:
+        """Resolve the approved backend to the callable used for serialization.
+
+        The approved serializer for the standard library is the formatter's own
+        `json_serializer`; backend packages are resolved here so the approval is
+        checked against what will actually be called, without mutating the shared
+        approval object.
+        """
+        backend = approval.backend
+        if backend == "json":
+            return (
+                approval.serializer if approval.serializer is not None else self.json_serializer,
+                {},
+            )
+
+        if approval.serializer is not None:
+            return approval.serializer, {}
+
+        default = approval.default if approval.default is not core.UNSET else self.json_default
+        if backend == "orjson":
+            from .orjson import serialize_log_data  # pylint: disable=import-outside-toplevel
+
+            indent = approval.indent if approval.indent is not core.UNSET else self.json_indent
+            return serialize_log_data, {"json_default": default, "json_indent": bool(indent)}
+        if backend == "msgspec":
+            from .msgspec import serialize_log_data  # pylint: disable=import-outside-toplevel
+
+            return serialize_log_data, {"json_default": default}
+
+        raise EncoderApprovalError(approval)
+
+    def jsonify_with_approval(self, log_data: core.LogData, approval: core.EncoderApproval) -> str:
+        """Serialize with the approved encoder, refusing when it is unavailable."""
+        approval.ensure_available()
+        serializer, backend_kwargs = self._approved_serializer(approval)
+
+        arguments = dict(approval.serializer_kwargs)
+        arguments.update(backend_kwargs)
+        if approval.backend == "json":
+            arguments = approval.serialization_arguments(
+                {**arguments, **self._format_approval_arguments(approval)}
+            )
+        else:
+            arguments = approval.serialization_arguments(arguments)
+        return serializer(log_data, **arguments)
 
 
 ### DEPRECATED COMPATIBILITY

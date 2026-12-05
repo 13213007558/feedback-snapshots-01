@@ -221,3 +221,28 @@ The following JSON encoders are also supported:
 
 - [orjson](https://github.com/ijl/orjson) - [pythonjsonlogger.orjson.OrjsonFormatter][]
 - [msgspec](https://github.com/jcrist/msgspec) - [pythonjsonlogger.msgspec.MsgspecFormatter][]
+
+### Enforcing an approved encoder
+
+A formatter can be bound to an approved encoder configuration. Every serialization re-checks the
+approval first; if the approved backend is unavailable,
+[`EncoderApprovalError`][pythonjsonlogger.exception.EncoderApprovalError] is raised instead of falling back to another encoder.
+
+```python
+from pythonjsonlogger.core import EncoderApproval
+from pythonjsonlogger.json import JsonFormatter
+
+# Outbound handler: standard-library JSON only.
+egress = JsonFormatter(
+    json_serializer=my_serializer,
+    encoder_approval=EncoderApproval("json", label="egress"),
+)
+
+# Internal handler: keeps its own, unapproved selection.
+archive = JsonFormatter(json_serializer=my_internal_serializer)
+```
+
+Approval arguments (`encoder`, `default`, `indent`, `ensure_ascii`) default to
+[`UNSET`][pythonjsonlogger.core.UNSET], which inherits the formatter's values; setting them,
+including `None`, prescribes them for the approved serializer. Use
+[`available`][pythonjsonlogger.core.EncoderApproval] to gate the approval on live state.
