@@ -4,6 +4,8 @@ from aws_xray_sdk.core.recorder import AWSXRayRecorder
 from aws_xray_sdk.core.utils import stacktrace
 from aws_xray_sdk.core.models.subsegment import SubsegmentContextManager, is_already_recording, subsegment_decorator
 from aws_xray_sdk.core.models.segment import SegmentContextManager
+from aws_xray_sdk.core.scoped_context import AsyncScopedTagContextManager
+from aws_xray_sdk.core.scoped_tags import ScopedTagRegistry
 
 
 class AsyncSegmentContextManager(SegmentContextManager):
@@ -41,6 +43,70 @@ class AsyncSubsegmentContextManager(SubsegmentContextManager):
 
 
 class AsyncAWSXRayRecorder(AWSXRayRecorder):
+
+    def __init__(self):
+        super().__init__()
+        # Lazily bound to an event loop so constructing the global recorder at
+        # import time does not require a running loop.
+        self._scoped_tag_registry = None
+
+    def scoped_tag(self, name, value):
+        """
+        Return an async context manager that registers a collection tag for
+        the current request and closes it when the lifecycle ends, even if the
+        owning coroutine is cancelled while descendant tasks keep running.
+
+        :param str name: the registered tag name
+        :param value: any readable payload carried by the tag
+        """
+        return AsyncScopedTagContextManager(self, name, value)
+
+    def _get_scoped_tag_registry(self):
+        if self._scoped_tag_registry is None:
+            self._scoped_tag_registry = ScopedTagRegistry()
+        return self._scoped_tag_registry
+
+    def register_scoped_tag(self, name, value):
+        """
+        Register a lifecycle-bounded collection tag under the current task and
+        return the tag handle. Descendant tasks inherit the same tag object.
+        """
+        return self._get_scoped_tag_registry().register_tag(name, value)
+
+    def read_scoped_tag(self, name):
+        """
+        Return the value of a registered and still open tag. Raise
+        ``ScopedTagNotFoundException`` when the tag was never registered in
+        this task chain or its owning lifecycle already ended.
+        """
+        return self._get_scoped_tag_registry().read_tag(name)
+
+    def get_scoped_tag(self, name):
+        """
+        Return the live tag handle registered under ``name``. Raise
+        ``ScopedTagNotFoundException`` if it is missing or already closed.
+        """
+        return self._get_scoped_tag_registry().get_tag(name)
+
+    def is_scoped_tag_open(self, name):
+        """Whether a registered and still open tag is readable."""
+        return self._get_scoped_tag_registry().is_tag_open(name)
+
+    def close_scoped_tag(self, name):
+        """
+        Close the tag for every task that inherited it. Trace entities and
+        task-local storage are left untouched.
+        """
+        return self._get_scoped_tag_registry().close_tag(name)
+
+    def clear_scoped_tags(self):
+        """
+        Detach scoped tags from the current task only. Other tasks keep their
+        inherited references; this is intentionally not how a lifecycle ends.
+        """
+        if self._scoped_tag_registry is not None:
+            self._scoped_tag_registry.clear()
+
     def capture_async(self, name=None):
         """
         A decorator that records enclosed function in a subsegment.
