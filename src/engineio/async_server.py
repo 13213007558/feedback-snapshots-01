@@ -329,6 +329,9 @@ class AsyncServer(base_server.BaseServer):
                                 if sid in self.sockets:  # pragma: no cover
                                     await self.disconnect(sid)
                                 r = self._bad_request()
+                            # Cancellations raised here or while building the
+                            # response are handled once, in the common response
+                            # path below, via socket.handle_poll_cancellation().
                             if sid in self.sockets and \
                                     self.sockets[sid].closed:
                                 del self.sockets[sid]
@@ -380,7 +383,22 @@ class AsyncServer(base_server.BaseServer):
                         getattr(self, '_' + encoding)(r['response'])
                     r['headers'] += [('Content-Encoding', encoding)]
                     break
-        return await self._make_response(r, environ)
+        try:
+            response = await self._make_response(r, environ)
+        except asyncio.CancelledError:
+            # Cancelled while the web adapter was building/sending the
+            # response. If no response was actually handed off yet, give the
+            # dequeued batch back; otherwise keep it as known state.
+            if method == 'GET' and sid is not None and sid in self.sockets:
+                await self.sockets[sid].handle_poll_cancellation()
+            raise
+        if method == 'GET' and sid is not None and sid in self.sockets:
+            # The response for this poll is now in the web adapter's hands and
+            # may already be on its way to the client. Record this so a late
+            # task cancellation cannot return a batch whose delivery is no
+            # longer known back to the queue.
+            self.sockets[sid].mark_response_handoff()
+        return response
 
     async def shutdown(self):
         """Stop Socket.IO background tasks.
@@ -520,10 +538,19 @@ class AsyncServer(base_server.BaseServer):
                         })
                     )]
             try:
-                return self._ok(await s.poll(), headers=headers,
-                                jsonp_index=jsonp_index)
+                packets = await s.poll()
             except exceptions.QueueEmpty:
                 return self._bad_request()
+            except asyncio.CancelledError:
+                await s.handle_poll_cancellation()
+                raise
+            # The connect poll is complete and its response is returned to the
+            # common response path; clear the per-poll control points so a
+            # subsequent long-polling GET starts from a clean state.
+            s.poll_waiting.clear()
+            s.packets_dequeued.clear()
+            return self._ok(packets, headers=headers,
+                            jsonp_index=jsonp_index)
 
     async def _trigger_event(self, event, *args, **kwargs):
         """Invoke an event handler."""

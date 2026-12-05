@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 import sys
 import time
 
@@ -9,17 +10,57 @@ from . import payload
 
 
 class AsyncSocket(base_socket.BaseSocket):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Events that mark the three control points of a long-polling GET
+        # request, so that a request cancelled by a reconnecting client can be
+        # told apart from one whose response was already handed off to the
+        # web adapter:
+        #   poll_waiting:      waiting on the queue, no packet taken yet
+        #   packets_dequeued:  one or more packets taken from the queue, but
+        #                      the HTTP response has not been handed off yet
+        #   response_handoff:  the HTTP response was handed off to the web
+        #                      adapter and may already be on its way to the
+        #                      client
+        self.poll_waiting = self.server.create_event()
+        self.packets_dequeued = self.server.create_event()
+        self.response_handoff = self.server.create_event()
+        # packets taken from the queue by the current poll but not yet
+        # handed off as an HTTP response
+        self._in_flight_packets = []
+
     async def poll(self):
         """Wait for packets to send to the client."""
+        # Reset the per-request control point events. The handoff event is
+        # only set by the request handler, once the response leaves the
+        # socket, so it is reset here as well; the in-flight list is the
+        # authoritative state used when a cancellation races a new poll.
+        self.poll_waiting.clear()
+        self.packets_dequeued.clear()
+        self.response_handoff.clear()
+        self._in_flight_packets = []
+        self.poll_waiting.set()
+        # The blocking queue read runs in a separate, shielded task. If the
+        # request task is cancelled while waiting, the queue read is not torn
+        # down together with it, which avoids losing a packet that arrives at
+        # the same instant. The cancellation handler below either returns such
+        # a packet to the queue or cancels the orphaned read cleanly.
+        wait_task = asyncio.ensure_future(asyncio.wait_for(
+            self.queue.get(),
+            self.server.ping_interval + self.server.ping_timeout))
         try:
-            packets = [await asyncio.wait_for(
-                self.queue.get(),
-                self.server.ping_interval + self.server.ping_timeout)]
-            self.queue.task_done()
-        except (asyncio.TimeoutError, asyncio.CancelledError):
+            first_packet = await asyncio.shield(wait_task)
+        except asyncio.TimeoutError:
             raise exceptions.QueueEmpty()
-        if packets == [None]:
+        except asyncio.CancelledError:
+            await self._handle_wait_cancellation(wait_task)
+            raise
+        self.queue.task_done()
+        if first_packet is None:
+            self._in_flight_packets = []
+            self.packets_dequeued.set()
             return []
+        packets = [first_packet]
         while True:
             try:
                 pkt = self.queue.get_nowait()
@@ -30,7 +71,77 @@ class AsyncSocket(base_socket.BaseSocket):
                 packets.append(pkt)
             except asyncio.QueueEmpty:
                 break
+        # Remember the dequeued batch until the response is handed off. A
+        # cancellation before that point returns these packets to the queue;
+        # a cancellation afterwards must not, since delivery can no longer be
+        # ruled out.
+        self._in_flight_packets = packets
+        self.packets_dequeued.set()
         return packets
+
+    async def _handle_wait_cancellation(self, wait_task):
+        """Clean up a poll that was cancelled while blocked on the queue."""
+        if wait_task.done() and not wait_task.cancelled():
+            # The shielded read had already retrieved a packet before the
+            # cancellation was delivered. The cancelled request cannot respond
+            # with it, so put it back at the head of the queue.
+            try:
+                first_packet = wait_task.result()
+            except (asyncio.TimeoutError, asyncio.CancelledError):
+                first_packet = None
+            if first_packet is not None:
+                self.queue.task_done()
+                await self._requeue_packets([first_packet])
+        else:
+            # The read is still pending: cancel it so that it does not consume
+            # a packet meant for the next poll. Cancelling an asyncio queue
+            # getter removes it cleanly from the queue's waiter list.
+            wait_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError,
+                                    asyncio.TimeoutError):
+                await wait_task
+
+    async def handle_poll_cancellation(self):
+        """Return the current poll's batch to the queue after a cancellation.
+
+        Called when a long-polling GET request is cancelled before its
+        response was handed off to the web adapter. Packets already handed
+        off are kept as known state and are never re-queued, since the server
+        cannot tell whether the client received them.
+        """
+        if self.response_handoff.is_set():
+            return
+        packets = self._in_flight_packets
+        self._in_flight_packets = []
+        await self._requeue_packets(packets)
+
+    def mark_response_handoff(self):
+        """Record that the HTTP response for the current poll was handed off
+        to the web adapter and is therefore considered delivered."""
+        self._in_flight_packets = []
+        self.response_handoff.set()
+
+    async def _requeue_packets(self, packets):
+        """Return packets taken by a cancelled poll back to the queue.
+
+        The packets are inserted ahead of anything already waiting so that the
+        next poll observes them in their original order. Only items still in
+        the queue are temporarily drained; the dequeued batch is not in the
+        queue and therefore must not be fetched again. Every item removed
+        during the temporary drain is matched by a ``task_done()`` call to
+        keep the queue's unfinished-task accounting balanced for ``join()``.
+        """
+        if not packets:
+            return
+        pending = []
+        while True:
+            try:
+                pending.append(self.queue.get_nowait())
+                self.queue.task_done()
+            except asyncio.QueueEmpty:
+                break
+        for pkt in packets + pending:
+            self.queue.put_nowait(pkt)
 
     async def receive(self, pkt):
         """Receive packet from the client."""
@@ -93,6 +204,14 @@ class AsyncSocket(base_socket.BaseSocket):
             # we are upgrading to WebSocket, do not return any more packets
             # through the polling endpoint
             return [packet.Packet(packet.NOOP)]
+        # Reset the per-request control points for this new GET. A previous
+        # request (for example the connect poll) may have left them set, which
+        # would otherwise make observers believe this request already dequeued
+        # a batch.
+        self.poll_waiting.clear()
+        self.packets_dequeued.clear()
+        self.response_handoff.clear()
+        self._in_flight_packets = []
         try:
             packets = await self.poll()
         except exceptions.QueueEmpty:
