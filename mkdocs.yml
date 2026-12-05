@@ -13,6 +13,7 @@ nav:
   - "Home": index.md
   - quickstart.md
   - time.md
+  - forensic-time.md
   - cookbook.md
   - benchmarking.md
   - changelog.md
