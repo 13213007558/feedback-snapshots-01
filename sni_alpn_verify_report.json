@@ -1,0 +1,459 @@
+{
+  "environment": {
+    "python": "3.12.11",
+    "pyOpenSSL": "26.4.0",
+    "openssl": "OpenSSL 4.0.3 29 Sep 2026",
+    "certificate": "/tmp/claude-501/sni-alpn-router-materials/shared-cert.pem",
+    "private_key": "/tmp/claude-501/sni-alpn-router-materials/shared-key.pem"
+  },
+  "batches": [
+    {
+      "name": "batch1-same-offers",
+      "timeline": [
+        {
+          "round": 1,
+          "bytes_moved": 4692,
+          "states": [
+            {
+              "label": "batch1-same-offers/A-site-a",
+              "client_done": false,
+              "server_done": false
+            },
+            {
+              "label": "batch1-same-offers/B-site-b",
+              "client_done": false,
+              "server_done": false
+            },
+            {
+              "label": "batch1-same-offers/D-default",
+              "client_done": false,
+              "server_done": false
+            }
+          ]
+        },
+        {
+          "round": 2,
+          "bytes_moved": 7373,
+          "states": [
+            {
+              "label": "batch1-same-offers/A-site-a",
+              "client_done": false,
+              "server_done": false
+            },
+            {
+              "label": "batch1-same-offers/B-site-b",
+              "client_done": false,
+              "server_done": false
+            },
+            {
+              "label": "batch1-same-offers/D-default",
+              "client_done": false,
+              "server_done": false
+            }
+          ]
+        },
+        {
+          "round": 3,
+          "bytes_moved": 240,
+          "states": [
+            {
+              "label": "batch1-same-offers/A-site-a",
+              "client_done": true,
+              "server_done": false
+            },
+            {
+              "label": "batch1-same-offers/B-site-b",
+              "client_done": true,
+              "server_done": false
+            },
+            {
+              "label": "batch1-same-offers/D-default",
+              "client_done": true,
+              "server_done": false
+            }
+          ]
+        },
+        {
+          "round": 4,
+          "bytes_moved": 1626,
+          "states": [
+            {
+              "label": "batch1-same-offers/A-site-a",
+              "client_done": true,
+              "server_done": true
+            },
+            {
+              "label": "batch1-same-offers/B-site-b",
+              "client_done": true,
+              "server_done": true
+            },
+            {
+              "label": "batch1-same-offers/D-default",
+              "client_done": true,
+              "server_done": true
+            }
+          ]
+        }
+      ],
+      "records": [
+        {
+          "label": "batch1-same-offers/A-site-a",
+          "sni": "site-a.internal",
+          "routing": "sni",
+          "offered": [
+            "h2",
+            "http/1.1"
+          ],
+          "alpn_callback_owner": "site-a",
+          "callback_selection": "h2",
+          "final_site_id": "site-a",
+          "final_context_label": "Context(owner=site-a, pyid=0x105b6f740)",
+          "server_negotiated": "h2",
+          "client_negotiated": "h2",
+          "tls_version": "TLSv1.3",
+          "business_entry_marker": "internal://site-a/orders",
+          "business_alpn": "h2",
+          "business_reply": "BUSINESS-OK\nBUSINESS-ENTRY: internal://site-a/orders\nSITE-ID: site-a\nALPN-NEGOTIATED: h2\nTLS-VERSION: TLSv1.3\nREQUEST-ECHO: BUSINESS-PROBE batch=batch1-same-offers role=A\n",
+          "events": [
+            "SNI='site-a.internal' matched site=site-a -> conn.set_context(Context(owner=site-a, pyid=0x105b6f740))",
+            "ALPN callback owner=site-a offered=['h2', 'http/1.1'] priority=['h2', 'http/1.1'] -> h2"
+          ],
+          "error": null
+        },
+        {
+          "label": "batch1-same-offers/B-site-b",
+          "sni": "site-b.internal",
+          "routing": "sni",
+          "offered": [
+            "h2",
+            "http/1.1"
+          ],
+          "alpn_callback_owner": "site-b",
+          "callback_selection": "http/1.1",
+          "final_site_id": "site-b",
+          "final_context_label": "Context(owner=site-b, pyid=0x105b6f9b0)",
+          "server_negotiated": "http/1.1",
+          "client_negotiated": "http/1.1",
+          "tls_version": "TLSv1.3",
+          "business_entry_marker": "internal://site-b/billing",
+          "business_alpn": "http/1.1",
+          "business_reply": "BUSINESS-OK\nBUSINESS-ENTRY: internal://site-b/billing\nSITE-ID: site-b\nALPN-NEGOTIATED: http/1.1\nTLS-VERSION: TLSv1.3\nREQUEST-ECHO: BUSINESS-PROBE batch=batch1-same-offers role=B\n",
+          "events": [
+            "SNI='site-b.internal' matched site=site-b -> conn.set_context(Context(owner=site-b, pyid=0x105b6f9b0))",
+            "ALPN callback owner=site-b offered=['h2', 'http/1.1'] priority=['http/1.1', 'h2'] -> http/1.1"
+          ],
+          "error": null
+        },
+        {
+          "label": "batch1-same-offers/D-default",
+          "sni": null,
+          "routing": "default-no-sni",
+          "offered": [
+            "h2",
+            "http/1.1"
+          ],
+          "alpn_callback_owner": "default",
+          "callback_selection": "h2",
+          "final_site_id": "default",
+          "final_context_label": "Context(owner=default, pyid=0x104d37800)",
+          "server_negotiated": "h2",
+          "client_negotiated": "h2",
+          "tls_version": "TLSv1.3",
+          "business_entry_marker": "internal://default-portal/entry",
+          "business_alpn": "h2",
+          "business_reply": "BUSINESS-OK\nBUSINESS-ENTRY: internal://default-portal/entry\nSITE-ID: default\nALPN-NEGOTIATED: h2\nTLS-VERSION: TLSv1.3\nREQUEST-ECHO: BUSINESS-PROBE batch=batch1-same-offers role=D\n",
+          "events": [
+            "SNI=None unmatched (default-no-sni) -> keep entry Context Context(owner=default, pyid=0x104d37800); default site=default",
+            "ALPN callback owner=default offered=['h2', 'http/1.1'] priority=['h2', 'http/1.1'] -> h2"
+          ],
+          "error": null
+        }
+      ],
+      "responses": {
+        "A": "BUSINESS-OK\nBUSINESS-ENTRY: internal://site-a/orders\nSITE-ID: site-a\nALPN-NEGOTIATED: h2\nTLS-VERSION: TLSv1.3\nREQUEST-ECHO: BUSINESS-PROBE batch=batch1-same-offers role=A\n",
+        "B": "BUSINESS-OK\nBUSINESS-ENTRY: internal://site-b/billing\nSITE-ID: site-b\nALPN-NEGOTIATED: http/1.1\nTLS-VERSION: TLSv1.3\nREQUEST-ECHO: BUSINESS-PROBE batch=batch1-same-offers role=B\n",
+        "D": "BUSINESS-OK\nBUSINESS-ENTRY: internal://default-portal/entry\nSITE-ID: default\nALPN-NEGOTIATED: h2\nTLS-VERSION: TLSv1.3\nREQUEST-ECHO: BUSINESS-PROBE batch=batch1-same-offers role=D\n"
+      }
+    },
+    {
+      "name": "batch2-override-A",
+      "timeline": [
+        {
+          "round": 1,
+          "bytes_moved": 4689,
+          "states": [
+            {
+              "label": "batch2-override-A/A-site-a",
+              "client_done": false,
+              "server_done": false
+            },
+            {
+              "label": "batch2-override-A/B-site-b",
+              "client_done": false,
+              "server_done": false
+            },
+            {
+              "label": "batch2-override-A/D-default",
+              "client_done": false,
+              "server_done": false
+            }
+          ]
+        },
+        {
+          "round": 2,
+          "bytes_moved": 7379,
+          "states": [
+            {
+              "label": "batch2-override-A/A-site-a",
+              "client_done": false,
+              "server_done": false
+            },
+            {
+              "label": "batch2-override-A/B-site-b",
+              "client_done": false,
+              "server_done": false
+            },
+            {
+              "label": "batch2-override-A/D-default",
+              "client_done": false,
+              "server_done": false
+            }
+          ]
+        },
+        {
+          "round": 3,
+          "bytes_moved": 240,
+          "states": [
+            {
+              "label": "batch2-override-A/A-site-a",
+              "client_done": true,
+              "server_done": false
+            },
+            {
+              "label": "batch2-override-A/B-site-b",
+              "client_done": true,
+              "server_done": false
+            },
+            {
+              "label": "batch2-override-A/D-default",
+              "client_done": true,
+              "server_done": false
+            }
+          ]
+        },
+        {
+          "round": 4,
+          "bytes_moved": 1658,
+          "states": [
+            {
+              "label": "batch2-override-A/A-site-a",
+              "client_done": true,
+              "server_done": true
+            },
+            {
+              "label": "batch2-override-A/B-site-b",
+              "client_done": true,
+              "server_done": true
+            },
+            {
+              "label": "batch2-override-A/D-default",
+              "client_done": true,
+              "server_done": true
+            }
+          ]
+        }
+      ],
+      "records": [
+        {
+          "label": "batch2-override-A/A-site-a",
+          "sni": "site-a.internal",
+          "routing": "sni",
+          "offered": [
+            "http/1.1"
+          ],
+          "alpn_callback_owner": "site-a",
+          "callback_selection": "http/1.1",
+          "final_site_id": "site-a",
+          "final_context_label": "Context(owner=site-a, pyid=0x105b6f740)",
+          "server_negotiated": "http/1.1",
+          "client_negotiated": "http/1.1",
+          "tls_version": "TLSv1.3",
+          "business_entry_marker": "internal://site-a/orders",
+          "business_alpn": "http/1.1",
+          "business_reply": "BUSINESS-OK\nBUSINESS-ENTRY: internal://site-a/orders\nSITE-ID: site-a\nALPN-NEGOTIATED: http/1.1\nTLS-VERSION: TLSv1.3\nREQUEST-ECHO: BUSINESS-PROBE batch=batch2-override-A role=A\n",
+          "events": [
+            "SNI='site-a.internal' matched site=site-a -> conn.set_context(Context(owner=site-a, pyid=0x105b6f740))",
+            "ALPN callback owner=site-a offered=['http/1.1'] priority=['h2', 'http/1.1'] -> http/1.1"
+          ],
+          "error": null
+        },
+        {
+          "label": "batch2-override-A/B-site-b",
+          "sni": "site-b.internal",
+          "routing": "sni",
+          "offered": [
+            "h2",
+            "http/1.1"
+          ],
+          "alpn_callback_owner": "site-b",
+          "callback_selection": "http/1.1",
+          "final_site_id": "site-b",
+          "final_context_label": "Context(owner=site-b, pyid=0x105b6f9b0)",
+          "server_negotiated": "http/1.1",
+          "client_negotiated": "http/1.1",
+          "tls_version": "TLSv1.3",
+          "business_entry_marker": "internal://site-b/billing",
+          "business_alpn": "http/1.1",
+          "business_reply": "BUSINESS-OK\nBUSINESS-ENTRY: internal://site-b/billing\nSITE-ID: site-b\nALPN-NEGOTIATED: http/1.1\nTLS-VERSION: TLSv1.3\nREQUEST-ECHO: BUSINESS-PROBE batch=batch2-override-A role=B\n",
+          "events": [
+            "SNI='site-b.internal' matched site=site-b -> conn.set_context(Context(owner=site-b, pyid=0x105b6f9b0))",
+            "ALPN callback owner=site-b offered=['h2', 'http/1.1'] priority=['http/1.1', 'h2'] -> http/1.1"
+          ],
+          "error": null
+        },
+        {
+          "label": "batch2-override-A/D-default",
+          "sni": null,
+          "routing": "default-no-sni",
+          "offered": [
+            "h2",
+            "http/1.1"
+          ],
+          "alpn_callback_owner": "default",
+          "callback_selection": "h2",
+          "final_site_id": "default",
+          "final_context_label": "Context(owner=default, pyid=0x104d37800)",
+          "server_negotiated": "h2",
+          "client_negotiated": "h2",
+          "tls_version": "TLSv1.3",
+          "business_entry_marker": "internal://default-portal/entry",
+          "business_alpn": "h2",
+          "business_reply": "BUSINESS-OK\nBUSINESS-ENTRY: internal://default-portal/entry\nSITE-ID: default\nALPN-NEGOTIATED: h2\nTLS-VERSION: TLSv1.3\nREQUEST-ECHO: BUSINESS-PROBE batch=batch2-override-A role=D\n",
+          "events": [
+            "SNI=None unmatched (default-no-sni) -> keep entry Context Context(owner=default, pyid=0x104d37800); default site=default",
+            "ALPN callback owner=default offered=['h2', 'http/1.1'] priority=['h2', 'http/1.1'] -> h2"
+          ],
+          "error": null
+        }
+      ],
+      "responses": {
+        "A": "BUSINESS-OK\nBUSINESS-ENTRY: internal://site-a/orders\nSITE-ID: site-a\nALPN-NEGOTIATED: http/1.1\nTLS-VERSION: TLSv1.3\nREQUEST-ECHO: BUSINESS-PROBE batch=batch2-override-A role=A\n",
+        "B": "BUSINESS-OK\nBUSINESS-ENTRY: internal://site-b/billing\nSITE-ID: site-b\nALPN-NEGOTIATED: http/1.1\nTLS-VERSION: TLSv1.3\nREQUEST-ECHO: BUSINESS-PROBE batch=batch2-override-A role=B\n",
+        "D": "BUSINESS-OK\nBUSINESS-ENTRY: internal://default-portal/entry\nSITE-ID: default\nALPN-NEGOTIATED: h2\nTLS-VERSION: TLSv1.3\nREQUEST-ECHO: BUSINESS-PROBE batch=batch2-override-A role=D\n"
+      }
+    },
+    {
+      "name": "extra/unknown-sni",
+      "timeline": [
+        {
+          "round": 1,
+          "bytes_moved": 1572,
+          "states": [
+            {
+              "label": "extra/unknown-sni/U-default",
+              "client_done": false,
+              "server_done": false
+            }
+          ]
+        },
+        {
+          "round": 2,
+          "bytes_moved": 2457,
+          "states": [
+            {
+              "label": "extra/unknown-sni/U-default",
+              "client_done": false,
+              "server_done": false
+            }
+          ]
+        },
+        {
+          "round": 3,
+          "bytes_moved": 80,
+          "states": [
+            {
+              "label": "extra/unknown-sni/U-default",
+              "client_done": true,
+              "server_done": false
+            }
+          ]
+        },
+        {
+          "round": 4,
+          "bytes_moved": 542,
+          "states": [
+            {
+              "label": "extra/unknown-sni/U-default",
+              "client_done": true,
+              "server_done": true
+            }
+          ]
+        }
+      ],
+      "records": [
+        {
+          "label": "extra/unknown-sni/U-default",
+          "sni": "unknown.example",
+          "routing": "unknown-sni",
+          "offered": [
+            "h2",
+            "http/1.1"
+          ],
+          "alpn_callback_owner": "default",
+          "callback_selection": "h2",
+          "final_site_id": "default",
+          "final_context_label": "Context(owner=default, pyid=0x104d37800)",
+          "server_negotiated": "h2",
+          "client_negotiated": "h2",
+          "tls_version": "TLSv1.3",
+          "business_entry_marker": "internal://default-portal/entry",
+          "business_alpn": "h2",
+          "business_reply": "BUSINESS-OK\nBUSINESS-ENTRY: internal://default-portal/entry\nSITE-ID: default\nALPN-NEGOTIATED: h2\nTLS-VERSION: TLSv1.3\nREQUEST-ECHO: BUSINESS-PROBE batch=extra/unknown-sni role=U\n",
+          "events": [
+            "SNI='unknown.example' unmatched (unknown-sni) -> keep entry Context Context(owner=default, pyid=0x104d37800); default site=default",
+            "ALPN callback owner=default offered=['h2', 'http/1.1'] priority=['h2', 'http/1.1'] -> h2"
+          ],
+          "error": null
+        }
+      ],
+      "responses": {
+        "U": "BUSINESS-OK\nBUSINESS-ENTRY: internal://default-portal/entry\nSITE-ID: default\nALPN-NEGOTIATED: h2\nTLS-VERSION: TLSv1.3\nREQUEST-ECHO: BUSINESS-PROBE batch=extra/unknown-sni role=U\n"
+      }
+    }
+  ],
+  "checks": {
+    "passed": 83,
+    "failed": 0,
+    "failures": []
+  },
+  "router_event_log": [
+    "#001 [track server connection label=batch1-same-offers/A-site-a conn=0x105b43c80",
+    "#002 [track server connection label=batch1-same-offers/B-site-b conn=0x105ba8320",
+    "#003 [track server connection label=batch1-same-offers/D-default conn=0x105ba82f0",
+    "#004 [r2] SNI='site-a.internal' matched site=site-a -> conn.set_context(Context(owner=site-a, pyid=0x105b6f740))",
+    "#005 [r2] ALPN callback owner=site-a offered=['h2', 'http/1.1'] priority=['h2', 'http/1.1'] -> h2",
+    "#006 [r2] SNI='site-b.internal' matched site=site-b -> conn.set_context(Context(owner=site-b, pyid=0x105b6f9b0))",
+    "#007 [r2] ALPN callback owner=site-b offered=['h2', 'http/1.1'] priority=['http/1.1', 'h2'] -> http/1.1",
+    "#008 [r2] SNI=None unmatched (default-no-sni) -> keep entry Context Context(owner=default, pyid=0x104d37800); default site=default",
+    "#009 [r2] ALPN callback owner=default offered=['h2', 'http/1.1'] priority=['h2', 'http/1.1'] -> h2",
+    "#010 [finish label=batch1-same-offers/A-site-a server_alpn=h2 client_alpn=h2 final_site=site-a",
+    "#011 [finish label=batch1-same-offers/B-site-b server_alpn=http/1.1 client_alpn=http/1.1 final_site=site-b",
+    "#012 [finish label=batch1-same-offers/D-default server_alpn=h2 client_alpn=h2 final_site=default",
+    "#013 [track server connection label=batch2-override-A/A-site-a conn=0x105ba8890",
+    "#014 [track server connection label=batch2-override-A/B-site-b conn=0x105ba8b30",
+    "#015 [track server connection label=batch2-override-A/D-default conn=0x105ba8d10",
+    "#016 [r2] SNI='site-a.internal' matched site=site-a -> conn.set_context(Context(owner=site-a, pyid=0x105b6f740))",
+    "#017 [r2] ALPN callback owner=site-a offered=['http/1.1'] priority=['h2', 'http/1.1'] -> http/1.1",
+    "#018 [r2] SNI='site-b.internal' matched site=site-b -> conn.set_context(Context(owner=site-b, pyid=0x105b6f9b0))",
+    "#019 [r2] ALPN callback owner=site-b offered=['h2', 'http/1.1'] priority=['http/1.1', 'h2'] -> http/1.1",
+    "#020 [r2] SNI=None unmatched (default-no-sni) -> keep entry Context Context(owner=default, pyid=0x104d37800); default site=default",
+    "#021 [r2] ALPN callback owner=default offered=['h2', 'http/1.1'] priority=['h2', 'http/1.1'] -> h2",
+    "#022 [finish label=batch2-override-A/A-site-a server_alpn=http/1.1 client_alpn=http/1.1 final_site=site-a",
+    "#023 [finish label=batch2-override-A/B-site-b server_alpn=http/1.1 client_alpn=http/1.1 final_site=site-b",
+    "#024 [finish label=batch2-override-A/D-default server_alpn=h2 client_alpn=h2 final_site=default",
+    "#025 [track server connection label=extra/unknown-sni/U-default conn=0x105ba91f0",
+    "#026 [r2] SNI='unknown.example' unmatched (unknown-sni) -> keep entry Context Context(owner=default, pyid=0x104d37800); default site=default",
+    "#027 [r2] ALPN callback owner=default offered=['h2', 'http/1.1'] priority=['h2', 'http/1.1'] -> h2",
+    "#028 [finish label=extra/unknown-sni/U-default server_alpn=h2 client_alpn=h2 final_site=default"
+  ]
+}
