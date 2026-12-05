@@ -20,6 +20,7 @@ from .utils import COMPONENT_SUBSECTIONS, build_reference, deepupdate
 
 if typing.TYPE_CHECKING:
     from .plugin import BasePlugin
+    from .release import ReleasePlan, ReleaseReport
 
 
 VALID_METHODS_OPENAPI_V2 = ["get", "post", "put", "patch", "delete", "head", "options"]
@@ -503,6 +504,48 @@ class APISpec:
         from .yaml_utils import dict_to_yaml
 
         return dict_to_yaml(self.to_dict(), yaml_dump_kwargs)
+
+    def release_plan(self, *, build: str | None = None) -> ReleasePlan:
+        """Capture definitions and references for a release approval.
+
+        This is an opt-in, read-only operation. It does not change how
+        plugins or :meth:`to_dict` behave. The returned plan can be persisted
+        with :meth:`ReleasePlan.to_dict <apispec.release.ReleasePlan.to_dict>`
+        and passed to :meth:`release_check` on a separately built spec.
+
+        :param str build: Optional label identifying this document assembly.
+        """
+        from .release import build_release_plan
+
+        return build_release_plan(self.to_dict(), build=build)
+
+    def release_check(
+        self,
+        plan: ReleasePlan | dict[str, typing.Any] | None = None,
+        *,
+        build: str | None = None,
+    ) -> ReleaseReport:
+        """Bind exported references to the definitions they actually target.
+
+        The check inspects the actual document produced by :meth:`to_dict` and
+        reports each reference with its component scope and concrete
+        definition, including definitions that only became available at
+        output time and references that still have no definition.
+
+        :param plan: An approval plan from :meth:`release_plan` (or its
+            ``to_dict`` form). ``None`` checks the document against itself.
+        :param str build: Optional label identifying this document assembly.
+        """
+        from .release import build_release_plan, check_release, pending_components
+
+        if plan is None:
+            plan = build_release_plan(self.to_dict(), build=build)
+        return check_release(
+            plan,
+            self.to_dict(),
+            build=build,
+            pending=pending_components(self.components),
+        )
 
     def tag(self, tag: dict) -> APISpec:
         """Store information about a tag.

@@ -1,6 +1,18 @@
 Changelog
 ---------
 
+Unreleased
+**********
+
+Features:
+
+- Add opt-in release checks: ``APISpec.release_plan`` captures the concrete
+  definitions and component scopes of an exported document, and
+  ``APISpec.release_check`` binds references in a separately built document
+  to the definitions they actually target. Definitions resolved only at
+  output time and definitions still missing are reported separately. Default
+  document generation is unchanged.
+
 6.10.1 (2026-11-03)
 *******************
 

@@ -163,3 +163,60 @@ reference is not supported. In other words, rather than passing
 ``{"schema": "Pet"}``. APISpec assumes a schema reference named ``"Pet"`` has
 been defined and builds the reference using the components location
 corresponding to the OpenAPI version.
+
+
+Checking References Before Release
+----------------------------------
+
+A reference string such as ``#/components/schemas/Pet`` only names a
+component. The definition it points to is whatever the exported document
+actually contains, and a plugin may supply or replace it while the document is
+built. For release approval, `spec.release_plan <apispec.APISpec.release_plan>`
+captures the definitions and component scopes of a document, and
+`spec.release_check <apispec.APISpec.release_check>` binds the exported
+references of a separately built document to their concrete definitions.
+
+Both operations are opt-in and read-only. They do not change how plugins run
+or what `to_dict <apispec.APISpec.to_dict>` returns.
+
+.. code-block:: python
+
+    approved_spec = build_spec()
+    plan = approved_spec.release_plan(build="approved")
+    report = build_spec().release_check(plan, build="candidate")
+
+    for binding in report.changed:
+        print(binding.ref, binding.scope, binding.component_definition)
+
+A plan can be persisted with ``plan.to_dict()`` and passed back to
+``release_check``. Definitions are compared by fingerprint, not by reference
+string, so the same ``$ref`` in two builds is reported separately when it
+targets different definitions. Each binding includes the component ``scope``
+(for example ``components/schemas`` or ``definitions``), the bound
+``component_definition`` and ``defined_at``, and the ``approved_definition``
+from the plan.
+
+Statuses distinguish review outcomes:
+
+``approved``
+    The reference targets a component whose definition matches the plan.
+
+``changed``
+    The component exists but its definition differs from the plan.
+
+``unapproved``
+    The component exists but was not part of the plan.
+
+``resolved_at_output``
+    The reference targets a definition known at output time, such as a lazy
+    component buffer, that was not published in the exported document.
+
+``missing``
+    The reference targets no definition in the document or at output time.
+    This is reported separately from ``resolved_at_output``.
+
+``external`` / ``non_component``
+    The reference leaves the document or points to a non-component location.
+
+Use `check_releases <apispec.release.check_releases>` to check several
+independent builds against one plan.
