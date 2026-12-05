@@ -15,6 +15,7 @@ Contents:
 
    installation
    usage
+   field-access
    xpath-tutorial
    parsel
    history

@@ -554,6 +554,7 @@ class Selector:
 
     __slots__ = [
         "__weakref__",
+        "_access_scope",
         "_expr",
         "_huge_tree",
         "_text",
@@ -636,6 +637,29 @@ class Selector:
         self._expr = _expr
         self._huge_tree = huge_tree
         self._text = text
+        # Shared access scope (e.g. a purpose-scoped field contract from
+        # :mod:`parsel.access`). It is metadata only: ordinary selectors keep
+        # it as ``None`` and parsing/extraction behavior is unchanged. Child
+        # selectors built by ``xpath``/``css``/``jmespath``/``jsonpath``
+        # inherit the same object by reference.
+        self._access_scope: Any = None
+
+    @property
+    def access_scope(self) -> Any:
+        """The shared scope propagated from this selector to its children.
+
+        The scope is the explicit sharing handle of a purpose-scoped field
+        contract (see :mod:`parsel.access`). It is ``None`` for selectors
+        that are not part of such a shared extraction flow. The scope never
+        restricts the selector itself; the underlying selector and all of
+        its query methods stay fully usable.
+        """
+        return self._access_scope
+
+    def _inherit_access_scope(self, child: _SelectorType) -> _SelectorType:
+        """Tag a newly built child selector with this selector's shared scope."""
+        child._access_scope = self._access_scope
+        return child
 
     def __getstate__(self) -> Any:
         raise TypeError("can't pickle Selector objects")
@@ -669,8 +693,10 @@ class Selector:
     def _json_selector_list(self, values: Any, query: str) -> SelectorList[Self]:
         def make_selector(x: Any) -> Selector:  # closure function
             if isinstance(x, str):
-                return self.__class__(text=x, _expr=query, type="text")
-            return self.__class__(root=x, _expr=query)
+                child = self.__class__(text=x, _expr=query, type="text")
+            else:
+                child = self.__class__(root=x, _expr=query)
+            return self._inherit_access_scope(child)
 
         return typing.cast(
             "SelectorList[Self]",
@@ -769,18 +795,16 @@ class Selector:
             root = self.root
             if not hasattr(root, "xpath"):
                 if isinstance(root, str) and query.strip() == ".":
+                    child = self.__class__(
+                        root=self.root,
+                        _expr=query,
+                        namespaces=self.namespaces,
+                        type=self.type,
+                    )
+                    self._inherit_access_scope(child)
                     return typing.cast(
                         "SelectorList[Self]",
-                        self.selectorlist_cls(
-                            [
-                                self.__class__(
-                                    root=self.root,
-                                    _expr=query,
-                                    namespaces=self.namespaces,
-                                    type=self.type,
-                                )
-                            ]
-                        ),
+                        self.selectorlist_cls([child]),
                     )
                 return typing.cast("SelectorList[Self]", self.selectorlist_cls([]))
         else:
@@ -799,11 +823,13 @@ class Selector:
             result = [result]
 
         result = [
-            self.__class__(
-                root=x,
-                _expr=query,
-                namespaces=self.namespaces,
-                type=_xml_or_html(self.type),
+            self._inherit_access_scope(
+                self.__class__(
+                    root=x,
+                    _expr=query,
+                    namespaces=self.namespaces,
+                    type=_xml_or_html(self.type),
+                )
             )
             for x in result
         ]
