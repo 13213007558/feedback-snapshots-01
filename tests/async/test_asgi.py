@@ -70,6 +70,131 @@ class TestAsgi:
         await app(scope, 'receive', mock.AsyncMock())
         mock_server.handle_request.assert_not_awaited()
 
+    async def test_allowed_mounts_normalized(self):
+        app = async_asgi.ASGIApp(
+            'eio', allowed_mounts=['/gw', 'api/v2/', ''])
+        assert app.allowed_mounts == {'/gw', '/api/v2', ''}
+
+    async def test_route_request_approved_mount(self):
+        mock_server = mock.MagicMock()
+        mock_server.handle_request = mock.AsyncMock()
+        app = async_asgi.ASGIApp(
+            mock_server, allowed_mounts=['/gw'])
+        scope = {'type': 'http', 'path': '/engine.io/',
+                 'root_path': '/gw'}
+        assert app.route_request(scope) == 'engineio'
+        await app(scope, 'receive', 'send')
+        mock_server.handle_request.assert_awaited_once_with(
+            scope, 'receive', 'send')
+
+    async def test_route_request_without_mount_gate(self):
+        mock_server = mock.MagicMock()
+        mock_server.handle_request = mock.AsyncMock()
+        app = async_asgi.ASGIApp(mock_server)
+        scope = {'type': 'http', 'path': '/engine.io/',
+                 'root_path': '/anything'}
+        assert app.route_request(scope) == 'engineio'
+        await app(scope, 'receive', 'send')
+        mock_server.handle_request.assert_awaited_once()
+
+    async def test_route_request_rejected_mount(self):
+        mock_server = mock.MagicMock()
+        mock_server.handle_request = mock.AsyncMock()
+        other_app = mock.AsyncMock()
+        app = async_asgi.ASGIApp(
+            mock_server, other_app,
+            static_files={'/': 'index.html'},
+            allowed_mounts=['/gw'])
+        # an Engine.IO request entering through a different mount is refused
+        scope = {'type': 'http', 'path': '/engine.io/',
+                 'root_path': '/evil'}
+        assert app.route_request(scope) == 'rejected'
+        receive = mock.AsyncMock(return_value={'type': 'http.request'})
+        send = mock.AsyncMock()
+        await app(scope, receive, send)
+        mock_server.handle_request.assert_not_awaited()
+        other_app.assert_not_awaited()
+        send.assert_any_await(
+            {
+                'type': 'http.response.start',
+                'status': 403,
+                'headers': [(b'Content-Type', b'text/plain')],
+            }
+        )
+        send.assert_any_await(
+            {'type': 'http.response.body', 'body': b'Forbidden'}
+        )
+
+    async def test_route_request_rejected_websocket_before_accept(self):
+        mock_server = mock.MagicMock()
+        mock_server.handle_request = mock.AsyncMock()
+        app = async_asgi.ASGIApp(
+            mock_server, allowed_mounts=['/gw'])
+        scope = {'type': 'websocket', 'path': '/engine.io/',
+                 'root_path': '/evil'}
+        assert app.route_request(scope) == 'rejected'
+        send = mock.AsyncMock()
+        await app(scope, mock.AsyncMock(), send)
+        # the protocol server is never reached and the socket is not accepted
+        mock_server.handle_request.assert_not_awaited()
+        send.assert_awaited_once_with(
+            {'type': 'websocket.close', 'code': 1008})
+        assert not any(
+            call.args and call.args[0].get('type') == 'websocket.accept'
+            for call in send.await_args_list
+        )
+
+    async def test_route_request_similar_static_path_not_protocol(self):
+        mock_server = mock.MagicMock()
+        mock_server.handle_request = mock.AsyncMock()
+        other_app = mock.AsyncMock()
+        root_dir = os.path.dirname(__file__)
+        app = async_asgi.ASGIApp(
+            mock_server, other_app,
+            static_files={'/engine.io-assets': root_dir},
+            allowed_mounts=['/gw'])
+        # a near-miss static path must never reach the protocol handler
+        scope = {'type': 'http', 'path': '/engine.io-assets/index.html',
+                 'root_path': ''}
+        assert app.route_request(scope) == 'static'
+        receive = mock.AsyncMock(return_value={'type': 'http.request'})
+        send = mock.AsyncMock()
+        await app(scope, receive, send)
+        mock_server.handle_request.assert_not_awaited()
+        other_app.assert_not_awaited()
+        send.assert_any_await(
+            {
+                'type': 'http.response.start',
+                'status': 200,
+                'headers': [(b'Content-Type', b'text/html')],
+            }
+        )
+
+    async def test_route_request_unmatched_path_goes_to_other_app(self):
+        mock_server = mock.MagicMock()
+        mock_server.handle_request = mock.AsyncMock()
+        other_app = mock.AsyncMock()
+        app = async_asgi.ASGIApp(
+            mock_server, other_app, allowed_mounts=['/gw'])
+        scope = {'type': 'http', 'path': '/plain', 'root_path': '/evil'}
+        assert app.route_request(scope) == 'other'
+        await app(scope, 'receive', 'send')
+        other_app.assert_awaited_once_with(scope, 'receive', 'send')
+        mock_server.handle_request.assert_not_awaited()
+
+    async def test_route_request_full_path_uses_root_path(self):
+        mock_server = mock.MagicMock()
+        mock_server.handle_request = mock.AsyncMock()
+        app = async_asgi.ASGIApp(
+            mock_server, allowed_mounts=['/gw'])
+        # the proxy keeps the prefix out of path but stores it in root_path
+        approved = {'type': 'http', 'path': '/engine.io/',
+                    'root_path': '/gw'}
+        assert app.route_request(approved) == 'engineio'
+        # same inner path, but the bare (unmounted) entry is not approved
+        bare = {'type': 'http', 'path': '/engine.io/', 'root_path': ''}
+        assert app.route_request(bare) == 'rejected'
+
     async def test_other_app_routing(self):
         other_app = mock.AsyncMock()
         app = async_asgi.ASGIApp('eio', other_app)

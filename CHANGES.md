@@ -1,5 +1,15 @@
 # python-engineio change log
 
+**Unreleased**
+
+- ASGI: add an `allowed_mounts` option to restrict Engine.IO protocol
+  connections to approved mount points (ASGI `root_path` values). Requests
+  that target the Engine.IO endpoint through a mount that is not approved are
+  rejected at the routing stage with a 403 (HTTP) or a closed WebSocket
+  handshake, while static files and the other ASGI app keep working. A new
+  `ASGIApp.route_request()` method and `engineio.asgi` log records expose the
+  selected handler for diagnostics.
+
 **Release 4.15.1** - 2026-10-28
 
 - Reject requests before the connection completes ([commit](https://code.miguelgrinberg.com/miguelgrinberg/python-engineio.git/commit/89ce40654dcb23405e7f78b04d9b38aacf05987c))

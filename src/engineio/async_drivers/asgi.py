@@ -1,8 +1,11 @@
 import inspect
+import logging
 import os
 import sys
 
 from engineio.static_files import get_static_file
+
+logger = logging.getLogger('engineio.asgi')
 
 
 class ASGIApp:
@@ -25,6 +28,20 @@ class ASGIApp:
                           a different layer. When this option is set to
                           ``None``, ``static_files`` and ``other_asgi_app`` are
                           ignored.
+    :param allowed_mounts: The mount points (ASGI ``root_path`` values) from
+                           which Engine.IO protocol connections are accepted.
+                           An outer proxy that mounts the application under a
+                           prefix stores that prefix in the request scope's
+                           ``root_path``. When this argument is provided, a
+                           request that targets the Engine.IO endpoint but
+                           arrives through a mount that is not in the list is
+                           rejected before it reaches the Engine.IO server.
+                           The values may be given with or without a leading
+                           slash. With the default value of ``None`` the mount
+                           is not checked, which preserves the historical
+                           behavior. This gate only applies to Engine.IO
+                           traffic; static files and ``other_asgi_app`` keep
+                           working regardless of the mount.
     :param on_startup: function to be called on application startup; can be
                        coroutine
     :param on_shutdown: function to be called on application shutdown; can be
@@ -45,7 +62,7 @@ class ASGIApp:
     """
     def __init__(self, engineio_server, other_asgi_app=None,
                  static_files=None, engineio_path='engine.io',
-                 on_startup=None, on_shutdown=None):
+                 allowed_mounts=None, on_startup=None, on_shutdown=None):
         self.engineio_server = engineio_server
         self.other_asgi_app = other_asgi_app
         self.engineio_path = engineio_path
@@ -54,6 +71,12 @@ class ASGIApp:
                 self.engineio_path = '/' + self.engineio_path
             if not self.engineio_path.endswith('/'):
                 self.engineio_path += '/'
+        if allowed_mounts is None:
+            self.allowed_mounts = None
+        else:
+            self.allowed_mounts = {
+                self._normalize_mount(mount) for mount in allowed_mounts
+            }
         self.static_files = static_files or {}
         self.on_startup = on_startup
         self.on_shutdown = on_shutdown
@@ -61,20 +84,95 @@ class ASGIApp:
     async def __call__(self, scope, receive, send):
         if scope['type'] == 'lifespan':
             await self.lifespan(scope, receive, send)
-        elif scope['type'] in ['http', 'websocket'] and (
-                self.engineio_path is None
-                or self._ensure_trailing_slash(scope['path']).startswith(
-                    self.engineio_path)):
+            return
+
+        route = self.route_request(scope)
+        if route == 'engineio':
+            logger.info('Routing %s %s to the Engine.IO handler',
+                        scope['type'], self._full_path(scope))
             await self.engineio_server.handle_request(scope, receive, send)
-        else:
-            static_file = get_static_file(scope['path'], self.static_files) \
-                if scope['type'] == 'http' and self.static_files else None
+        elif route == 'rejected':
+            logger.warning(
+                'Rejecting %s %s: mount "%s" is not an approved Engine.IO '
+                'entry point', scope['type'], self._full_path(scope),
+                self._mount(scope))
+            await self.forbidden(receive, send, scope)
+        elif route == 'static':
+            static_file = get_static_file(scope['path'], self.static_files)
             if static_file and os.path.exists(static_file['filename']):
+                logger.info('Routing %s %s to the static file handler',
+                            scope['type'], self._full_path(scope))
                 await self.serve_static_file(static_file, receive, send)
             elif self.other_asgi_app is not None:
+                route = 'other'
+                logger.info('Routing %s %s to the other ASGI app',
+                            scope['type'], self._full_path(scope))
                 await self.other_asgi_app(scope, receive, send)
             else:
+                route = 'not_found'
                 await self.not_found(receive, send)
+        elif route == 'other':
+            logger.info('Routing %s %s to the other ASGI app',
+                        scope['type'], self._full_path(scope))
+            await self.other_asgi_app(scope, receive, send)
+        else:
+            await self.not_found(receive, send)
+
+    def route_request(self, scope):
+        """Return the name of the handler that should serve ``scope``.
+
+        The possible return values are:
+
+        * ``'engineio'``: an Engine.IO protocol request entering through an
+          approved mount point.
+        * ``'rejected'``: a request that targets the Engine.IO endpoint but
+          arrives from a mount point that is not in ``allowed_mounts``. The
+          request is refused at the routing stage, before the Engine.IO
+          server sees it.
+        * ``'static'``: a candidate for static file serving.
+        * ``'other'``: the request is forwarded to ``other_asgi_app``.
+        * ``'not_found'``: no handler can serve the request.
+        """
+        if scope['type'] not in ['http', 'websocket']:
+            return 'not_found'
+        if self._is_engineio_endpoint(scope):
+            if self.allowed_mounts is None or \
+                    self._mount(scope) in self.allowed_mounts:
+                return 'engineio'
+            return 'rejected'
+        if scope['type'] == 'http' and self.static_files:
+            return 'static'
+        if self.other_asgi_app is not None:
+            return 'other'
+        return 'not_found'
+
+    def _is_engineio_endpoint(self, scope):
+        if self.engineio_path is None:
+            # routing is delegated to an outer layer
+            return True
+        # A mounting proxy stores its prefix in root_path and strips it from
+        # path, so the Engine.IO endpoint is matched on the inner path. The
+        # full-path check is a fallback for proxies that leave the prefix in
+        # path. The mount itself is admitted separately in route_request().
+        if self._ensure_trailing_slash(
+                scope.get('path', '')).startswith(self.engineio_path):
+            return True
+        return self._ensure_trailing_slash(
+            self._full_path(scope)).startswith(self.engineio_path)
+
+    def _mount(self, scope):
+        return self._normalize_mount(scope.get('root_path', ''))
+
+    def _full_path(self, scope):
+        return self._mount(scope) + scope.get('path', '')
+
+    @staticmethod
+    def _normalize_mount(mount):
+        if not mount:
+            return ''
+        if not mount.startswith('/'):
+            mount = '/' + mount
+        return mount.rstrip('/')
 
     async def serve_static_file(self, static_file, receive,
                                 send):  # pragma: no cover
@@ -127,6 +225,23 @@ class ASGIApp:
                     'headers': [(b'Content-Type', b'text/plain')]})
         await send({'type': 'http.response.body',
                     'body': b'Not Found'})
+
+    async def forbidden(self, receive, send, scope):
+        """Refuse a request that used an unapproved Engine.IO mount point.
+
+        The refusal happens at the routing stage, before the Engine.IO
+        server is invoked. For HTTP a 403 response is returned; for a
+        WebSocket the handshake is closed without ever being accepted.
+        """
+        if scope['type'] == 'websocket':
+            await send({'type': 'websocket.close',
+                        'code': 1008})
+            return
+        await send({'type': 'http.response.start',
+                    'status': 403,
+                    'headers': [(b'Content-Type', b'text/plain')]})
+        await send({'type': 'http.response.body',
+                    'body': b'Forbidden'})
 
     def _ensure_trailing_slash(self, path):
         if not path.endswith('/'):
