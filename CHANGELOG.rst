@@ -1,6 +1,17 @@
 Changelog
 ---------
 
+Unreleased
+***********
+
+Features:
+
+- Track the provenance of descriptions and add a ``disclosure`` option to
+  ``APISpec.to_dict`` and ``APISpec.to_yaml`` to render internal or public
+  documents. ``disclosure="public"`` publishes model descriptions while
+  omitting plugin-provided text; the default renders all sources. Nested
+  schemas referenced into the output keep their own disclosure decision.
+
 6.10.1 (2026-11-03)
 *******************
 

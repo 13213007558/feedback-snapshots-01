@@ -16,6 +16,16 @@ from .exceptions import (
     InvalidParameterError,
     PluginMethodNotImplementedError,
 )
+from .disclosure import (
+    MODEL_SOURCE,
+    DisclosureConstraint,
+    DisclosurePolicy,
+    Description,
+    project_descriptions,
+    resolve_policy,
+    tag_changed_descriptions,
+    tag_descriptions,
+)
 from .utils import COMPONENT_SUBSECTIONS, build_reference, deepupdate
 
 if typing.TYPE_CHECKING:
@@ -30,6 +40,13 @@ VALID_METHODS = {2: VALID_METHODS_OPENAPI_V2, 3: VALID_METHODS_OPENAPI_V3}
 
 MIN_INCLUSIVE_OPENAPI_VERSION = Version("2.0")
 MAX_EXCLUSIVE_OPENAPI_VERSION = Version("4.0")
+
+
+def _tag_component_for_registration(component: dict | None) -> dict:
+    """Return a private copy of a component with model provenance tagged."""
+    ret = deepcopy(component) or {}
+    tag_descriptions(ret, MODEL_SOURCE)
+    return ret
 
 
 class Components:
@@ -78,9 +95,13 @@ class Components:
             "link": self.links_lazy,
         }
 
-    def to_dict(self) -> dict[str, dict]:
+    def to_dict(
+        self, disclosure: DisclosurePolicy | None = None
+    ) -> dict[str, dict]:
         return {
-            COMPONENT_SUBSECTIONS[self.openapi_version.major][k]: v
+            COMPONENT_SUBSECTIONS[self.openapi_version.major][k]: (
+                v if disclosure is None else project_descriptions(v, disclosure)
+            )
             for k, v in self._subsections.items()
             if v != {}
         }
@@ -168,13 +189,19 @@ class Components:
             raise DuplicateComponentNameError(
                 f'Another schema with name "{component_id}" is already registered.'
             )
-        ret = deepcopy(component) or {}
+        ret = _tag_component_for_registration(component)
         # Execute all helpers from plugins
         for plugin in self._plugins:
+            snapshot = deepcopy(ret)
             try:
-                ret.update(plugin.schema_helper(component_id, ret, **kwargs) or {})
+                plugin_ret = deepcopy(
+                    plugin.schema_helper(component_id, ret, **kwargs) or {}
+                )
             except PluginMethodNotImplementedError:
                 continue
+            tag_changed_descriptions(snapshot, plugin_ret, plugin.description_source)
+            tag_changed_descriptions(snapshot, ret, plugin.description_source)
+            ret.update(plugin_ret)
         self._resolve_refs_in_schema(ret)
         self._register_component("schema", component_id, ret, lazy=lazy)
         return self
@@ -198,13 +225,17 @@ class Components:
             raise DuplicateComponentNameError(
                 f'Another response with name "{component_id}" is already registered.'
             )
-        ret = deepcopy(component) or {}
+        ret = _tag_component_for_registration(component)
         # Execute all helpers from plugins
         for plugin in self._plugins:
+            snapshot = deepcopy(ret)
             try:
-                ret.update(plugin.response_helper(ret, **kwargs) or {})
+                plugin_ret = deepcopy(plugin.response_helper(ret, **kwargs) or {})
             except PluginMethodNotImplementedError:
                 continue
+            tag_changed_descriptions(snapshot, plugin_ret, plugin.description_source)
+            tag_changed_descriptions(snapshot, ret, plugin.description_source)
+            ret.update(plugin_ret)
         self._resolve_refs_in_response(ret)
         self._register_component("response", component_id, ret, lazy=lazy)
         return self
@@ -230,7 +261,7 @@ class Components:
             raise DuplicateComponentNameError(
                 f'Another parameter with name "{component_id}" is already registered.'
             )
-        ret = deepcopy(component) or {}
+        ret = _tag_component_for_registration(component)
         ret.setdefault("name", component_id)
         ret["in"] = location
 
@@ -240,10 +271,14 @@ class Components:
 
         # Execute all helpers from plugins
         for plugin in self._plugins:
+            snapshot = deepcopy(ret)
             try:
-                ret.update(plugin.parameter_helper(ret, **kwargs) or {})
+                plugin_ret = deepcopy(plugin.parameter_helper(ret, **kwargs) or {})
             except PluginMethodNotImplementedError:
                 continue
+            tag_changed_descriptions(snapshot, plugin_ret, plugin.description_source)
+            tag_changed_descriptions(snapshot, ret, plugin.description_source)
+            ret.update(plugin_ret)
         self._resolve_refs_in_parameter_or_header(ret)
         self._register_component("parameter", component_id, ret, lazy=lazy)
         return self
@@ -265,17 +300,21 @@ class Components:
 
         https://github.com/OAI/OpenAPI-Specification/blob/master/versions/3.0.1.md#headerObject
         """
-        ret = deepcopy(component) or {}
+        ret = _tag_component_for_registration(component)
         if component_id in self.headers:
             raise DuplicateComponentNameError(
                 f'Another header with name "{component_id}" is already registered.'
             )
         # Execute all helpers from plugins
         for plugin in self._plugins:
+            snapshot = deepcopy(ret)
             try:
-                ret.update(plugin.header_helper(ret, **kwargs) or {})
+                plugin_ret = deepcopy(plugin.header_helper(ret, **kwargs) or {})
             except PluginMethodNotImplementedError:
                 continue
+            tag_changed_descriptions(snapshot, plugin_ret, plugin.description_source)
+            tag_changed_descriptions(snapshot, ret, plugin.description_source)
+            ret.update(plugin_ret)
         self._resolve_refs_in_parameter_or_header(ret)
         self._register_component("header", component_id, ret, lazy=lazy)
         return self
@@ -477,7 +516,25 @@ class APISpec:
         for plugin in self.plugins:
             plugin.init_spec(self)
 
-    def to_dict(self) -> dict[str, typing.Any]:
+    def to_dict(
+        self,
+        disclosure: DisclosureConstraint | None = None,
+    ) -> dict[str, typing.Any]:
+        """Render the specification to a dictionary.
+
+        :param disclosure: description sources to publish. ``None`` (the
+            default) renders every source, including plugin-provided
+            descriptions. ``"public"`` renders only descriptions that came
+            from the model itself. ``"internal"`` is an explicit alias for the
+            unbounded default. Any other source name, collection of source
+            names, :class:`DisclosurePolicy`, or predicate receiving a source
+            label may be used as well.
+
+        Descriptions in the registered components and in the original input
+        objects are never modified: the policy is applied to a fresh output
+        dictionary. The same spec can therefore render internal and public
+        documents in any order.
+        """
         ret: dict[str, typing.Any] = {
             "paths": self._paths,
             "info": {"title": self.title, "version": self.version},
@@ -493,16 +550,29 @@ class APISpec:
             if components_dict:
                 ret["components"] = components_dict
         ret = deepupdate(ret, self.options)
-        return ret
+        if disclosure is None:
+            # Preserve the historical live view of the components mappings,
+            # which lazy components rely on.
+            return ret
+        # A filtered document is always a fresh copy so callers may mutate or
+        # serialize it without affecting the registered components or a later
+        # render at another disclosure level.
+        return project_descriptions(ret, resolve_policy(disclosure))
 
-    def to_yaml(self, yaml_dump_kwargs: typing.Any | None = None) -> str:
+    def to_yaml(
+        self,
+        yaml_dump_kwargs: typing.Any | None = None,
+        *,
+        disclosure: DisclosureConstraint | None = None,
+    ) -> str:
         """Render the spec to YAML. Requires PyYAML to be installed.
 
         :param dict yaml_dump_kwargs: Additional keyword arguments to pass to `yaml.dump`
+        :param disclosure: description sources to publish. See :meth:`to_dict`.
         """
         from .yaml_utils import dict_to_yaml
 
-        return dict_to_yaml(self.to_dict(), yaml_dump_kwargs)
+        return dict_to_yaml(self.to_dict(disclosure), yaml_dump_kwargs)
 
     def tag(self, tag: dict) -> APISpec:
         """Store information about a tag.
@@ -537,15 +607,25 @@ class APISpec:
         # in _clean_operations and operation helpers and path may be called twice
         operations = deepcopy(operations) or {}
         parameters = deepcopy(parameters) or []
+        tag_descriptions(operations, MODEL_SOURCE)
+        tag_descriptions(parameters, MODEL_SOURCE)
 
         # Execute path helpers
         for plugin in self.plugins:
+            operations_before = deepcopy(operations)
+            parameters_before = deepcopy(parameters)
             try:
                 ret = plugin.path_helper(
                     path=path, operations=operations, parameters=parameters, **kwargs
                 )
             except PluginMethodNotImplementedError:
                 continue
+            tag_changed_descriptions(
+                operations_before, operations, plugin.description_source
+            )
+            tag_changed_descriptions(
+                parameters_before, parameters, plugin.description_source
+            )
             if ret is not None:
                 path = ret
         if not path:
@@ -553,10 +633,18 @@ class APISpec:
 
         # Execute operation helpers
         for plugin in self.plugins:
+            operations_before = deepcopy(operations)
             try:
                 plugin.operation_helper(path=path, operations=operations, **kwargs)
             except PluginMethodNotImplementedError:
                 continue
+            # A helper may mutate an operation in place or replace it with a
+            # new dict. Compare each operation against the pre-helper snapshot
+            # so unchanged model text keeps its provenance either way.
+            for method, operation in operations.items():
+                tag_changed_descriptions(
+                    operations_before.get(method), operation, plugin.description_source
+                )
 
         self._clean_operations(operations)
 
@@ -568,7 +656,9 @@ class APISpec:
         if summary is not None:
             self._paths[path]["summary"] = summary
         if description is not None:
-            self._paths[path]["description"] = description
+            self._paths[path]["description"] = Description(
+                description, source=MODEL_SOURCE
+            )
         if parameters:
             parameters = self._clean_parameters(parameters)
             self._paths[path]["parameters"] = parameters

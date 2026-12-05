@@ -1268,6 +1268,30 @@ class TestPlugins:
         assert paths["/path_2"] == {"post": {"responses": {"201": {}}}}
 
 
+class TestPluginReturnIsolation:
+    def test_returned_dict_is_not_aliased_with_registered_component(self):
+        returned = {}
+
+        class TestPlugin(BasePlugin):
+            def schema_helper(self, name, definition, **kwargs):
+                returned["value"] = {"properties": {"name": {"type": "string"}}}
+                return returned["value"]
+
+        spec = APISpec(
+            title="Swagger Petstore",
+            version="1.0.0",
+            openapi_version="3.0.0",
+            plugins=(TestPlugin(),),
+        )
+        spec.components.schema("Pet", {})
+        # Mutating what the plugin returned must not reach the registered
+        # component: the spec owns its own copy.
+        returned["value"]["properties"]["name"]["type"] = "integer"
+        assert spec.components.schemas["Pet"] == {
+            "properties": {"name": {"type": "string"}}
+        }
+
+
 class TestPluginsOrder:
     class OrderedPlugin(BasePlugin):
         def __init__(self, index, output):

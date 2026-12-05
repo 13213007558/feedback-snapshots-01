@@ -6,6 +6,7 @@ import typing
 
 import yaml
 
+from apispec.disclosure import project_descriptions, resolve_policy
 from apispec.utils import dedent, trim_docstring
 
 
@@ -15,7 +16,11 @@ def dict_to_yaml(dic: dict, yaml_dump_kwargs: typing.Any | None = None) -> str:
 
     # By default, don't sort alphabetically to respect schema field ordering
     yaml_dump_kwargs.setdefault("sort_keys", False)
-    return yaml.dump(dic, **yaml_dump_kwargs)
+    # Provenance-tagged descriptions are str subclasses that safe_dump cannot
+    # represent directly. Projecting them to plain strings is lossless for
+    # serialization and leaves the source dictionary untouched.
+    plain = project_descriptions(dic, resolve_policy(None))
+    return yaml.dump(plain, **yaml_dump_kwargs)
 
 
 def load_yaml_from_docstring(docstring: str) -> dict:

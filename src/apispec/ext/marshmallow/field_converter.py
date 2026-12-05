@@ -19,6 +19,8 @@ import marshmallow
 from marshmallow.orderedset import OrderedSet
 from packaging.version import Version
 
+from apispec.disclosure import MODEL_SOURCE, Description
+
 # marshmallow field => (JSON Schema type, format)
 DEFAULT_FIELD_MAPPING: dict[type, tuple[str | None, str | None]] = {
     marshmallow.fields.Integer: ("integer", None),
@@ -440,6 +442,12 @@ class FieldConverterMixin:
             for key, value in metadata.items()
             if key in _VALID_PROPERTIES or key.startswith(_VALID_PREFIX)
         }
+        # A description written on the field belongs to the model. Mark it so
+        # that a public rendering can keep it while omitting plugin-added text.
+        if "description" in ret and not isinstance(ret["description"], Description):
+            ret["description"] = Description(
+                ret["description"], source=MODEL_SOURCE
+            )
         return ret
 
     def nested2properties(self, field: marshmallow.fields.Field, ret) -> dict:

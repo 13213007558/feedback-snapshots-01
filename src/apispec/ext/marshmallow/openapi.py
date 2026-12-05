@@ -17,6 +17,7 @@ from marshmallow.utils import is_collection
 from packaging.version import Version
 
 from apispec import APISpec
+from apispec.disclosure import MODEL_SOURCE, Description
 from apispec.exceptions import APISpecError
 
 from .common import (
@@ -259,7 +260,9 @@ class OpenAPIConverter(FieldConverterMixin):
         if hasattr(Meta, "title"):
             jsonschema["title"] = Meta.title
         if hasattr(Meta, "description"):
-            jsonschema["description"] = Meta.description
+            jsonschema["description"] = Description(
+                Meta.description, source=MODEL_SOURCE
+            )
         elif schema_instance.unknown != marshmallow.EXCLUDE:
             jsonschema["additionalProperties"] = (
                 schema_instance.unknown == marshmallow.INCLUDE

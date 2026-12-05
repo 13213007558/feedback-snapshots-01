@@ -20,6 +20,12 @@ apispec.exceptions
 .. automodule:: apispec.exceptions
     :members:
 
+apispec.disclosure
+------------------
+
+.. automodule:: apispec.disclosure
+    :members:
+
 apispec.utils
 -------------
 

@@ -11,6 +11,14 @@ from .exceptions import PluginMethodNotImplementedError
 class BasePlugin:
     """Base class for APISpec plugin classes."""
 
+    #: Source label attached to descriptions this plugin adds or overrides.
+    #: A public rendering (``to_dict(disclosure="public")``) omits these
+    #: unless the source is explicitly allowed. Plugins that contribute
+    #: internal-only text should leave this at its default or set it to their
+    #: own label; plugins that only relay model text may set it to
+    #: ``"model"``.
+    description_source: str = "plugin"
+
     def init_spec(self, spec: APISpec) -> None:
         """Initialize plugin with APISpec object
 

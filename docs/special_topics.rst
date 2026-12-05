@@ -149,6 +149,47 @@ to document `Security Scheme Objects <https://github.com/OAI/OpenAPI-Specificati
     # { 'api_key': {'in': 'header', 'name': 'X-API-Key', 'type': 'apiKey'},
     #   'jwt': {'bearerFormat': 'JWT', 'scheme': 'bearer', 'type': 'http'}}
 
+Publishing Descriptions by Source
+---------------------------------
+
+Descriptions may come from different places. Text written on a marshmallow
+field or a schema ``Meta`` belongs to the model. Text added by a plugin, for
+example for internal troubleshooting, is registered under that plugin's
+``description_source``.
+
+Render a public document containing only model descriptions with
+``disclosure="public"``:
+
+.. code-block:: python
+
+    public_spec = spec.to_dict(disclosure="public")
+    public_yaml = spec.to_yaml(disclosure="public")
+
+The default, also available as ``disclosure="internal"``, renders every
+source. Other accepted values are a single source name, a collection of source
+names, a `DisclosurePolicy <apispec.disclosure.DisclosurePolicy>` instance, or
+a predicate that receives a source label. For example, to publish model text
+and a plugin that declares ``description_source = "audit"``:
+
+.. code-block:: python
+
+    spec.to_dict(disclosure={"model", "audit"})
+
+Descriptions registered for a component are tagged when the component is added,
+and nested schemas registered through a reference keep the provenance recorded
+on their own component. Filtering is applied to a fresh output dictionary, so
+rendering public and internal documents in any order does not change the
+registered components or the original schema and field metadata. Rendering
+without a policy keeps the historical behavior, including the live view of
+component mappings used by lazy registration.
+
+Plugins that relay model text unchanged can set ``description_source = "model"``.
+A plugin that adds a description for a field that already has one replaces the
+model text; the replacement is attributed to the plugin, while unchanged
+descriptions elsewhere in a returned component keep their original provenance.
+Descriptions passed directly as top-level ``APISpec`` options are untagged and
+are published unless a policy sets ``allow_untagged=False``.
+
 Referencing Top-level Components
 --------------------------------
 
