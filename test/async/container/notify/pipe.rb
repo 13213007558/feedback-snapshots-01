@@ -40,4 +40,48 @@ describe Async::Container::Notify::Pipe do
 		
 		expect(output.string).to be == "{\"ready\":true,\"status\":\"All systems go!\"}\n"
 	end
+
+	with "#before_spawn" do
+		it "carries the startup identity into the child environment" do
+			arguments = []
+			options = {}
+			
+			client = subject.new(StringIO.new)
+			client.before_spawn(arguments, options, identity: "run-42")
+			
+			expect(arguments.first).to have_keys(
+				subject::NOTIFY_IDENTITY => be == "run-42",
+				subject::NOTIFY_PIPE => be == "3",
+			)
+		end
+	end
+	
+	with "#identity" do
+		it "includes the identity in messages when set" do
+			output = StringIO.new
+			
+			client = subject.new(output)
+			client.identity = "run-42"
+			client.send(ready: true)
+			
+			message = JSON.parse(output.string)
+			
+			expect(message).to have_keys(
+				"ready" => be == true,
+				"identity" => be == "run-42",
+			)
+		end
+		
+		it "does not change messages when no identity is set" do
+			output = StringIO.new
+			
+			client = subject.new(output)
+			client.send(hello: "world")
+			
+			message = JSON.parse(output.string)
+			
+			expect(message).to be == {"hello" => "world"}
+		end
+	end
+	
 end

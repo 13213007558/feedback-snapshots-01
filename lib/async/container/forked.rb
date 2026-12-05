@@ -31,6 +31,7 @@ module Async
 						process.close_read
 						
 						instance.name = process.name
+						instance.identity = process.identity
 						
 						return instance
 					end
@@ -85,7 +86,8 @@ module Async
 					def exec(*arguments, ready: true, **options)
 						# Always set up the notification pipe to be inherited by the exec'd process.
 						# This prevents the pipe from closing, which would trigger hang prevention and SIGKILL.
-						self.before_spawn(arguments, options)
+						# Carry our own startup identity across exec, so the exec'd process is still attributed to this run.
+						self.before_spawn(arguments, options, identity: identity)
 						
 						if ready
 							self.ready!(status: "(exec)")
@@ -133,7 +135,7 @@ module Async
 				# @parameter options [Hash] Additional options to pass to {::Process.spawn}.
 				def self.spawn(*arguments, name: nil, **options)
 					self.new(name: name) do |process|
-						Notify::Pipe.new(process.out).before_spawn(arguments, options)
+						Notify::Pipe.new(process.out).before_spawn(arguments, options, identity: process.identity)
 						
 						::Process.spawn(*arguments, **options)
 					end
@@ -141,10 +143,12 @@ module Async
 				
 				# Initialize the process.
 				# @parameter name [String] The name to use for the child process.
-				def initialize(name: nil, **options)
+				# @parameter identity [String] The startup identity for the child process. A unique identity is generated if not specified.
+				def initialize(name: nil, identity: nil, **options)
 					super(**options)
 					
 					@name = name
+					@identity = identity || Notify::Pipe.generate_identity
 					@status = nil
 					@pid = nil
 					
@@ -184,6 +188,10 @@ module Async
 				# The name of the process.
 				# @attribute [String]
 				attr :name
+				
+				# The startup identity of the child process, stable for this run and independent of the worker name.
+				# @attribute [String]
+				attr :identity
 				
 				# @attribute [Integer] The process identifier.
 				attr :pid

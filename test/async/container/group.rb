@@ -7,7 +7,38 @@ require "async/container/group"
 require "async/container/channel"
 
 describe Async::Container::Group do
-	let(:group) {Async::Container::Group.new}
+	# A channel that records lifecycle calls instead of signalling a real process.
+	class ControlledChannel < Async::Container::Channel
+		def initialize
+			super
+			
+			@waited = false
+			@signals = []
+		end
+		
+		attr :waited
+		attr :signals
+		
+		def interrupt!
+			@signals << Interrupt
+		end
+		
+		def terminate!
+			@signals << Terminate
+		end
+		
+		def kill!
+			@signals << Kill
+		end
+		
+		def wait
+			@waited = true
+			
+			return :exit_status
+		end
+	end
+	
+	let(:group) {Async::Container::Group.new(health_check_interval: nil)}
 	
 	with "#size" do
 		it "returns zero for empty group" do
@@ -299,5 +330,195 @@ describe Async::Container::Group do
 		
 		# Verify fiber2 was removed
 		expect(group.running.key?(channel2.in)).to be == false
+	end
+
+	with "Run" do
+		# Two distinct startup identities representing two generations of a same-named worker. Notifications must be attributed by identity, not by worker name.
+		let(:old_identity) {Object.new.tap{|object| def object.inspect; "#<worker:web generation:old>"; end}}
+		let(:new_identity) {Object.new.tap{|object| def object.inspect; "#<worker:web generation:new>"; end}}
+		
+		let(:old_channel) {ControlledChannel.new}
+		let(:new_channel) {ControlledChannel.new}
+		let(:events) {[]}
+		
+		let(:start_waiting) do
+			->(channel, identity) do
+				Fiber.new do
+					group.wait_for(channel, identity: identity) do |message, run|
+						events << [run.identity, message]
+					end
+					
+					events << [:finished, identity]
+				end.resume
+			end
+		end
+		
+		let(:ready_message) do
+			->(status) {JSON.dump(ready: true, status: status) << "\n"}
+		end
+		
+		after do
+			[old_channel, new_channel].each do |channel|
+				channel.close
+			rescue IOError
+				# Already closed.
+			end
+		end
+		
+		it "binds each wait to the concrete startup identity" do
+			start_waiting.call(old_channel, old_identity)
+			start_waiting.call(new_channel, new_identity)
+			
+			expect(group.running).to have_attributes(size: be == 2)
+			
+			old_run = group.runs[old_channel.in]
+			new_run = group.runs[new_channel.in]
+			
+			expect(old_run).to be_a(Async::Container::Group::Run)
+			expect(old_run.identity).to be_equal(old_identity)
+			expect(new_run.identity).to be_equal(new_identity)
+			expect(old_run).not.to be_equal(new_run)
+		end
+		
+		it "keeps a late notification from an old worker away from the current worker" do
+			start_waiting.call(old_channel, old_identity)
+			start_waiting.call(new_channel, new_identity)
+			
+			old_run = group.runs[old_channel.in]
+			new_run = group.runs[new_channel.in]
+			
+			# The old worker's readiness notification arrives first, even though the replacement is already registered:
+			old_channel.out.write(ready_message.call("old ready"))
+			old_channel.out.flush
+			
+			group.sleep(0)
+			
+			# It was received and applied to the old run only:
+			expect(events).to be == [[old_identity, {ready: true, status: "old ready"}]]
+			expect(old_run.received).to be == [{ready: true, status: "old ready"}]
+			expect(old_run.applied).to be == [{ready: true, status: "old ready"}]
+			
+			# The current worker's accepting state must not have advanced:
+			expect(new_run.received).to be(:empty?)
+			expect(new_run.applied).to be(:empty?)
+		end
+		
+		it "lets the old worker exit on its own lifecycle while the current run stays active" do
+			start_waiting.call(old_channel, old_identity)
+			start_waiting.call(new_channel, new_identity)
+			
+			old_run = group.runs[old_channel.in]
+			
+			# Old worker closes its channel and exits:
+			old_channel.close_write
+			group.sleep(0)
+			
+			# The waiter observed EOF and returned through channel.wait:
+			expect(old_channel.waited).to be == true
+			expect(events).to be == [[:finished, old_identity]]
+			
+			# The old run is closed and retired, the new one remains:
+			expect(old_run).to be(:closed?)
+			expect(old_run).to be(:finished?)
+			expect(group.running).to have_attributes(size: be == 1)
+			expect(group.runs).to have_keys(new_channel.in)
+		end
+		
+		it "advances the current worker only on its own readiness notification" do
+			start_waiting.call(old_channel, old_identity)
+			start_waiting.call(new_channel, new_identity)
+			
+			old_channel.out.write(ready_message.call("old ready"))
+			old_channel.out.flush
+			group.sleep(0)
+			
+			old_channel.close_write
+			group.sleep(0)
+			
+			new_channel.out.write(ready_message.call("new ready"))
+			new_channel.out.flush
+			group.sleep(0)
+			
+			new_run = group.runs[new_channel.in]
+			
+			expect(events).to be == [
+				[old_identity, {ready: true, status: "old ready"}],
+				[:finished, old_identity],
+				[new_identity, {ready: true, status: "new ready"}],
+			]
+			
+			expect(new_run.applied).to be == [{ready: true, status: "new ready"}]
+			expect(new_run.identity).to be_equal(new_identity)
+		end
+		
+		it "distinguishes received, applied and closed states" do
+			start_waiting.call(old_channel, old_identity)
+			run = group.runs[old_channel.in]
+			
+			expect(run.received).to be(:empty?)
+			expect(run.applied).to be(:empty?)
+			expect(run).not.to be(:closed?)
+			
+			old_channel.out.write(ready_message.call("first"))
+			old_channel.out.flush
+			group.sleep(0)
+			
+			expect(run.received).to be == [{ready: true, status: "first"}]
+			expect(run.applied).to be == [{ready: true, status: "first"}]
+			expect(run).not.to be(:closed?)
+			
+			old_channel.close_write
+			group.sleep(0)
+			
+			expect(run).to be(:closed?)
+			expect(run).to be(:finished?)
+		end
+		
+		it "returns the channel exit result when the channel closes before readiness" do
+			start_waiting.call(new_channel, new_identity)
+			run = group.runs[new_channel.in]
+			
+			# No ready message is ever sent; the write end is closed instead:
+			new_channel.close_write
+			group.sleep(0)
+			
+			expect(run).to be(:closed?)
+			expect(run.applied).to be(:empty?)
+			expect(new_channel.waited).to be == true
+			expect(events).to be == [[:finished, new_identity]]
+			expect(group).to be(:empty?)
+		end
+		
+		it "attributes control signals to the associated run only" do
+			other_channel = ControlledChannel.new
+			
+			start_waiting.call(new_channel, new_identity)
+			Fiber.new do
+				group.wait_for(other_channel, identity: :other) do |message, run|
+					events << [run.identity, message]
+				end
+			end.resume
+			
+			new_run = group.runs[new_channel.in]
+			other_run = group.runs[other_channel.in]
+			
+			group.health_check!
+			
+			expect(events).to be == [
+				[new_identity, :health_check!],
+				[:other, :health_check!],
+			]
+			expect(new_run.signals).to be == [:health_check!]
+			expect(other_run.signals).to be == [:health_check!]
+			
+			group.interrupt
+			
+			expect(new_channel.signals).to be == [Interrupt]
+			expect(other_channel.signals).to be == [Interrupt]
+			expect(new_run.signals).to be == [:health_check!, Interrupt]
+			expect(other_run.signals).to be == [:health_check!, Interrupt]
+			
+			other_channel.close
+		end
 	end
 end

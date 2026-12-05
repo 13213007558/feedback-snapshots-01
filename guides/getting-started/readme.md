@@ -100,6 +100,18 @@ container.wait
 
 **Note:** Any message sent through the notification pipe (including `status!` and `ready!`) resets the timeout clock. This allows processes to take time during startup while still detecting hung processes.
 
+### Readiness Attribution During Rolling Updates
+
+Each child process has a startup identity that is independent of its worker name. When a same-named worker is replaced, a late `ready!` from the old worker must not make the new worker look ready. The notification entry points record the source identity alongside every message, and the group applies readiness only to the run (wait) that is currently active for that child.
+
+A receiver keeps three states distinct:
+
+- **Received**: the message arrived at the receiver.
+- **Applied**: the message was accepted as readiness for the current run.
+- **Closed**: the channel or receiver closed, possibly before readiness arrived.
+
+A late notification for a retired run is retained for diagnostics but is never applied to the current run. The old worker can still exit through its own lifecycle, and a channel that closes before readiness returns the child's exit result to the waiter.
+
 ## Controllers
 
 The controller provides the life-cycle management for one or more containers of processes. It provides behaviour like starting, restarting, reloading and stopping. You can see some [example implementations in Falcon](https://github.com/socketry/falcon/blob/master/lib/falcon/controller/). If the process running the controller receives `SIGHUP` it will recreate the container gracefully.

@@ -40,7 +40,7 @@ module Async
 				# Send the given message.
 				# @parameter message [Hash]
 				def send(**message)
-					data = JSON.dump(message)
+					data = JSON.dump(payload(message))
 					
 					File.open(@path, "a") do |file|
 						file.puts(data)

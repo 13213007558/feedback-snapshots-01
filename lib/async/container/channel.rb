@@ -4,6 +4,7 @@
 # Copyright, 2020-2025, by Samuel Williams.
 
 require "json"
+require "console"
 
 module Async
 	module Container

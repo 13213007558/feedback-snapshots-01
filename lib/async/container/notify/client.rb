@@ -11,6 +11,24 @@ module Async
 			#
 			# A process readiness protocol (e.g. `sd_notify`) is a simple protocol for a child process to notify the parent process that it is ready (e.g. to accept connections, to process requests, etc). This can help dependency-based startup systems to start services in the correct order, and to handle failures gracefully.
 			class Client
+				# The concrete startup identity of this client, if known.
+				# When set, messages carry it so a receiver can attribute readiness to the run that actually sent it, rather than pairing by worker name.
+				# @attribute [Object | Nil]
+				attr_accessor :identity
+				
+				# Prepare a message for transmission, attaching {#identity} when set and not already supplied by the caller.
+				#
+				# @parameter message [Hash] The message.
+				# @returns [Hash] The message to transmit.
+				def payload(message)
+					if identity and !message.key?(:identity) and !message.key?(:source)
+						message = message.dup
+						message[:identity] = identity
+					end
+					
+					return message
+				end
+				
 				# Notify the parent controller that the child has become ready, with a brief status message.
 				# @parameters message [Hash] Additional details to send with the message.
 				def ready!(**message)

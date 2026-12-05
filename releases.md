@@ -1,5 +1,9 @@
 # Releases
 
+## v0.39.0
+
+  - Attribute readiness notifications to the concrete startup identity of each child, so a late notification from an old same-named worker is retained for diagnostics but does not advance the current worker. `Group#wait_for` now exposes run state (received, applied, closed), and `Notify::Server` records message source and processing state.
+
 ## v0.38.0
 
   - Fork child processes from a clean fiber stack rather than a short-lived native thread, preserving child garbage collection while improving compatibility with native libraries.

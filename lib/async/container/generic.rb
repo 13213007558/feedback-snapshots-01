@@ -246,8 +246,12 @@ module Async
 						
 						status = nil
 						
+						# A new run of this spawn loop always starts in the not-ready state, so a `:ready` entry left over from the previous child (for example, a same-named worker that was replaced) cannot satisfy readiness for the new child.
+						state.delete(:ready)
+						state.delete(:healthy)
+						
 						begin
-							status = @group.wait_for(child) do |message|
+							status = @group.wait_for(child, identity: child) do |message|
 								case message
 								when :health_check!
 									if state[:ready]
@@ -266,7 +270,8 @@ module Async
 										end
 									end
 								else
-									state.update(message)
+									# The startup identity is tracked by the group run; keep it out of the per-child state so existing state consumers see only the protocol fields they already handle.
+									state.update(message.except(:identity))
 									
 									# Reset the age clock if the child has become ready:
 									if state[:ready]

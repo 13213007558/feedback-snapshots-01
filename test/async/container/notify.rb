@@ -127,5 +127,29 @@ describe Async::Container::Notify do
 				errno: be == -1,
 			)
 		end
-	end	
-end if Async::Container.fork?
+	end
+	
+	with "message records" do
+		it "records received, applied and late messages with their identity" do
+			applied = subject::Server::Message.new({ready: true, status: "new"}, source: "new-address")
+			
+			expect(applied.identity).to be == "new-address"
+			expect(applied.state).to be == :received
+			expect(applied).not.to be(:ready?)
+			
+			expect(applied.apply!).to be == {ready: true, status: "new"}
+			expect(applied.state).to be == :applied
+			expect(applied).to be(:ready?)
+			
+			late = subject::Server::Message.new({ready: true, status: "old", identity: "old-run"}, source: "old-address")
+			
+			expect(late.identity).to be == "old-run"
+			
+			late.retain!
+			
+			expect(late.state).to be == :late
+			expect(late).not.to be(:ready?)
+		end
+	end
+	
+end

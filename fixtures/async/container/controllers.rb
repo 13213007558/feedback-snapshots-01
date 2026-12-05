@@ -42,8 +42,8 @@ module Async
 				@notify&.close
 			end
 			
-			def wait_until_ready
-				@notify.wait_until_ready
+			def wait_until_ready(identity: nil)
+				@notify.wait_until_ready(identity: identity)
 			end
 		end
 	end

@@ -13,4 +13,16 @@ describe Async::Container::Notify::Socket do
 			expect(socket).to have_attributes(path: be == "test")
 		end
 	end
+	
+	with ".generate_identity" do
+		it "generates distinct startup identities" do
+			first = subject.generate_identity
+			second = subject.generate_identity
+			
+			expect(first).to be_a(String)
+			expect(second).to be_a(String)
+			expect(first).not.to be == second
+		end
+	end
+	
 end

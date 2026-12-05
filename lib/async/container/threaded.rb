@@ -45,6 +45,7 @@ module Async
 					# @parameter thread [Thread] The thread intance to wrap.
 					def self.for(thread)
 						instance = self.new(thread.out)
+						instance.identity = thread.identity
 						
 						return instance
 					end
@@ -92,7 +93,8 @@ module Async
 					# This creates the illusion that this method does not return (normally).
 					def exec(*arguments, ready: true, **options)
 						# Always set up the notification pipe to be inherited by the spawned process.
-						self.before_spawn(arguments, options)
+						# Carry our own startup identity across exec, so the spawned process is still attributed to this run.
+						self.before_spawn(arguments, options, identity: identity)
 						
 						if ready
 							self.ready!(status: "(spawn)")
@@ -125,9 +127,11 @@ module Async
 				# Initialize the thread.
 				#
 				# @parameter name [String] The name to use for the child thread.
-				def initialize(name: nil, **options)
+				# @parameter identity [String] The startup identity for the child thread. A unique identity is generated if not specified.
+				def initialize(name: nil, identity: nil, **options)
 					super(**options)
 					
+					@identity = identity || Notify::Pipe.generate_identity
 					@status = nil
 					
 					@thread = yield(self)
@@ -178,6 +182,10 @@ module Async
 				def name
 					@thread.name
 				end
+				
+				# The startup identity of the child thread, stable for this run and independent of the worker name.
+				# @attribute [String]
+				attr :identity
 				
 				# A human readable representation of the thread.
 				# @returns [String]

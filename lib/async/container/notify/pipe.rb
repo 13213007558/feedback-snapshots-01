@@ -16,10 +16,23 @@ module Async
 				# The environment variable key which contains the pipe file descriptor.
 				NOTIFY_PIPE = "NOTIFY_PIPE"
 				
+				# The environment variable key which carries the startup identity of the child process.
+				NOTIFY_IDENTITY = "NOTIFY_IDENTITY"
+				
+				# Generate a startup identity for a new child process. The identity is stable for the lifetime of the child, including across `exec`, and is independent of the worker name.
+				# @returns [String]
+				def self.generate_identity
+					"#{::Process.pid}-#{::Process.clock_gettime(::Process::CLOCK_MONOTONIC, :nanosecond)}-pipe"
+				end
+				
 				# Open a notification client attached to the current {NOTIFY_PIPE} if possible.
 				def self.open!(environment = ENV)
 					if descriptor = environment.delete(NOTIFY_PIPE)
-						self.new(::IO.for_fd(descriptor.to_i))
+						identity = environment.delete(NOTIFY_IDENTITY)
+						
+						self.new(::IO.for_fd(descriptor.to_i)).tap do |client|
+							client.identity = identity if identity
+						end
 					end
 				rescue Errno::EBADF => error
 					Console.error(self){error}
@@ -35,8 +48,13 @@ module Async
 				
 				# Inserts or duplicates the environment given an argument array.
 				# Sets or clears it in a way that is suitable for {::Process.spawn}.
-				def before_spawn(arguments, options)
+				# @parameter identity [String] An optional startup identity written to the child environment, so the child can attribute its notifications to its own run.
+				def before_spawn(arguments, options, identity: nil)
 					environment = environment_for(arguments)
+					
+					if identity
+						environment[NOTIFY_IDENTITY] = identity.to_s
+					end
 					
 					# Use `notify_pipe` option if specified:
 					if notify_pipe = options.delete(:notify_pipe)
@@ -63,7 +81,7 @@ module Async
 				# Formats the message using JSON and sends it to the parent controller.
 				# This is suitable for use with {Channel}.
 				def send(**message)
-					data = ::JSON.dump(message) << "\n"
+					data = ::JSON.dump(payload(message)) << "\n"
 					
 					@io.write(data)
 					@io.flush
