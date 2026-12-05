@@ -24,6 +24,16 @@ class NoDeviceFoundError(Exception):
   pass
 
 
+class ConfirmationCancelledError(Exception):
+  """A confirmation was cancelled before its result was accepted.
+
+  Raised at cooperative checkpoints (for example while polling for test
+  of user presence) and by ``ConfirmationHandle.wait()`` when a handle
+  never produced a result that the coordinator accepted.
+  """
+  pass
+
+
 class U2FError(Exception):
   OK = 0
   OTHER_ERROR = 1

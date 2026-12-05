@@ -13,3 +13,13 @@
 # limitations under the License.
 
 """Convenience classes for U2F signing/authentication flow."""
+
+from pyu2f.convenience.confirmation import ConfirmationCoordinator
+from pyu2f.convenience.confirmation import ConfirmationHandle
+from pyu2f.convenience.confirmation import DeviceExitRecord
+
+__all__ = [
+    'ConfirmationHandle',
+    'ConfirmationCoordinator',
+    'DeviceExitRecord',
+]

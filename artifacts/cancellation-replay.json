@@ -1,0 +1,264 @@
+{
+  "status": "passed",
+  "scenario": "u2f-cancelled-confirmation-ownership",
+  "generated_at_utc": "2026-12-05T19:23:21.032007+00:00",
+  "python_version": "3.12.11",
+  "app_id": "test_app_id",
+  "origin": "test_origin",
+  "sequence_events": [
+    {
+      "seq": 1,
+      "event": "first_confirmation_started",
+      "handle_id": "confirm-ce916d89f4b9",
+      "device_id": "fictional-device-1"
+    },
+    {
+      "seq": 2,
+      "event": "user_cancelled_first_confirmation",
+      "handle_id": "confirm-ce916d89f4b9",
+      "cancel_event_set": true,
+      "transitioned": true
+    },
+    {
+      "seq": 3,
+      "event": "second_confirmation_accepted",
+      "handle_id": "confirm-76469282cb06",
+      "device_id": "fictional-device-2",
+      "key_handle": "ZmljdGlvbmFsLWRldmljZS0yLWtleS1oYW5kbGUtMDAwMg=="
+    },
+    {
+      "seq": 4,
+      "event": "late_device1_result_settled",
+      "handle_id": "confirm-ce916d89f4b9",
+      "state": "cancelled",
+      "outcome": "cancelled_late_result_suppressed",
+      "late_key_handle": "iBbl9-VYt-XSdWeHVNX-gfQcXGzlrAQ7BcngVNUxWijIQQlnZEI4Vb0Bp2ydBCbIQu_5rNlKqPH6NK1TtnM7fA=="
+    },
+    {
+      "seq": 5,
+      "event": "followup_single_call_completed",
+      "key_handle": "ZmljdGlvbmFsLWRldmljZS0yLWtleS1oYW5kbGUtMDAwMg==",
+      "signature_matches_current": false
+    }
+  ],
+  "delivered_to_app": [
+    {
+      "seq": 1,
+      "channel": "confirmation-handle",
+      "handle_id": "confirm-76469282cb06",
+      "device_id": "fictional-device-2",
+      "material": {
+        "clientData": "eyJjaGFsbGVuZ2UiOiAiWVhOa1ptRnpaR1kiLCAib3JpZ2luIjogInRlc3Rfb3JpZ2luIiwgInR5cCI6ICJuYXZpZ2F0b3IuaWQuZ2V0QXNzZXJ0aW9uIn0=",
+        "signatureData": "AQAAAAIwRAIgISQnKi0wMzY5PD9CRUhLTlFUV1pdYGNmaWxvcnV4e34CICwxNjtARUpPVFleY2htcnd8gYaLkJWan6SprrO4vcLH",
+        "applicationId": "test_app_id",
+        "keyHandle": "ZmljdGlvbmFsLWRldmljZS0yLWtleS1oYW5kbGUtMDAwMg=="
+      }
+    },
+    {
+      "seq": 2,
+      "channel": "single-call",
+      "handle_id": null,
+      "device_id": "fictional-device-2",
+      "material": {
+        "clientData": "eyJjaGFsbGVuZ2UiOiAiWVhOa1ptRnpaR1kiLCAib3JpZ2luIjogInRlc3Rfb3JpZ2luIiwgInR5cCI6ICJuYXZpZ2F0b3IuaWQuZ2V0QXNzZXJ0aW9uIn0=",
+        "signatureData": "AQAAAAMwRAIgQ0ZJTE9SVVhbXmFkZ2ptcHN2eXx_goWIi46RlJeanaACIE5TWF1iZ2xxdnuAhYqPlJmeo6itsre8wcbL0NXa3-Tp",
+        "applicationId": "test_app_id",
+        "keyHandle": "ZmljdGlvbmFsLWRldmljZS0yLWtleS1oYW5kbGUtMDAwMg=="
+      },
+      "label": "followup-normal-confirmation"
+    }
+  ],
+  "login_completions": [
+    {
+      "seq": 1,
+      "channel": "confirmation-handle",
+      "handle_id": "confirm-76469282cb06",
+      "device_id": "fictional-device-2",
+      "keyHandle": "ZmljdGlvbmFsLWRldmljZS0yLWtleS1oYW5kbGUtMDAwMg==",
+      "applicationId": "test_app_id"
+    },
+    {
+      "seq": 2,
+      "channel": "single-call",
+      "handle_id": null,
+      "device_id": "fictional-device-2",
+      "keyHandle": "ZmljdGlvbmFsLWRldmljZS0yLWtleS1oYW5kbGUtMDAwMg==",
+      "applicationId": "test_app_id"
+    }
+  ],
+  "device_close_observations": [
+    {
+      "device_id": "fictional-device-2",
+      "codename": "D2",
+      "session_id": "transport-1d4ee1b060",
+      "handle_id": "confirm-76469282cb06",
+      "auth_read_count": 1,
+      "wink_count": 0,
+      "closed_at_perf": 89862.448231
+    },
+    {
+      "device_id": "fictional-device-1",
+      "codename": "D1",
+      "session_id": "transport-b25cce21da",
+      "handle_id": "confirm-ce916d89f4b9",
+      "auth_read_count": 1,
+      "wink_count": 0,
+      "closed_at_perf": 89862.448288
+    },
+    {
+      "device_id": "fictional-device-2",
+      "codename": "D2",
+      "session_id": "transport-9bff9b4c6f",
+      "handle_id": null,
+      "auth_read_count": 1,
+      "wink_count": 0,
+      "closed_at_perf": 89862.448339
+    }
+  ],
+  "exit_records": [
+    {
+      "mode": "confirmation",
+      "outcome": "delivered",
+      "handle_id": "confirm-76469282cb06",
+      "request_id": null,
+      "device_id": "fictional-device-2",
+      "closed": true,
+      "close_errors": [],
+      "cancel_reason": null,
+      "error": null
+    },
+    {
+      "mode": "confirmation",
+      "outcome": "cancelled_late_result_suppressed",
+      "handle_id": "confirm-ce916d89f4b9",
+      "request_id": null,
+      "device_id": "fictional-device-1",
+      "closed": true,
+      "close_errors": [],
+      "cancel_reason": "user_cancelled_then_restart_on_registered_device_2",
+      "error": null
+    },
+    {
+      "mode": "single_call",
+      "outcome": "returned_to_caller",
+      "handle_id": null,
+      "request_id": "single-650d02a8b6fc",
+      "device_id": "fictional-device-2",
+      "closed": true,
+      "close_errors": [],
+      "cancel_reason": null,
+      "error": null
+    }
+  ],
+  "checks": [
+    {
+      "name": "device1_read_in_flight_before_cancel",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "cancel_request_takes_effect_before_device1_read_returns",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "second_handle_state_accepted",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "only_current_device2_material_reaches_app_during_overlap",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "app_delivery_record_identifies_current_handle_and_device",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "delivered_material_has_all_app_fields",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "old_handle_never_accepted_and_holds_no_result",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "old_late_result_fingerprint_is_device1_but_suppressed",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "old_device1_late_material_never_handed_to_app",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "exactly_one_handle_backed_delivery",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "followup_uses_original_single_call_api",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "followup_signature_is_a_distinct_new_confirmation",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "followup_client_data_matches_same_login_challenge",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "device1_exit_record_is_its_own_suppressed_exit_and_closed",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "device2_handle_exit_record_delivered_and_closed",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "followup_single_call_has_own_returned_exit_record",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "device1_closed_exactly_once_and_tagged_with_its_request",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "device2_closed_once_per_operation_with_distinct_sessions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "old_cancellation_and_exit_did_not_detach_current_handle",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "login_completions_are_current_confirmation_and_followup_only",
+      "passed": true,
+      "detail": null
+    }
+  ],
+  "summary": {
+    "delivered_material_count": 2,
+    "confirmation_handle_deliveries": 1,
+    "login_completion_count": 2,
+    "device_close_count": 3,
+    "exit_record_count": 3,
+    "checks_passed": 20,
+    "checks_total": 20
+  }
+}

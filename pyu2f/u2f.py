@@ -128,7 +128,8 @@ class U2FInterface(object):
 
     raise errors.U2FError(errors.U2FError.TIMEOUT)
 
-  def Authenticate(self, app_id, challenge, registered_keys):
+  def Authenticate(self, app_id, challenge, registered_keys,
+                   should_cancel=None):
     """Authenticates app_id with the security key.
 
     Executes the U2F authentication/signature flow with the security key.
@@ -137,6 +138,11 @@ class U2FInterface(object):
       app_id: The app_id to register the security key against.
       challenge: Server challenge passed to the security key as a bytes object.
       registered_keys: List of keys already registered for this app_id+user.
+      should_cancel: Optional zero-argument callable returning True when the
+        current confirmation has been cancelled.  Checked at cooperative
+        checkpoints (before each device attempt and while polling for test
+        of user presence); a blocking device read is still allowed to return
+        and is owned/filtered by the caller's confirmation handle.
 
     Returns:
       SignResponse with client_data, key_handle, and signature_data.  The client
@@ -146,6 +152,7 @@ class U2FInterface(object):
     Raises:
       U2FError: There was some kind of problem with authentication (e.g.
         there was a timeout while waiting for the test of user presence.)
+      errors.ConfirmationCancelledError: should_cancel() reported cancellation.
     """
     client_data = model.ClientData(model.ClientData.TYP_AUTHENTICATION,
                                    challenge, self.origin)
@@ -157,6 +164,8 @@ class U2FInterface(object):
         if key.version != u'U2F_V2':
           continue
         for _ in range(30):
+          if should_cancel is not None and should_cancel():
+            raise errors.ConfirmationCancelledError()
           try:
             resp = self.security_key.CmdAuthenticate(challenge_param, app_param,
                                                      key.key_handle)

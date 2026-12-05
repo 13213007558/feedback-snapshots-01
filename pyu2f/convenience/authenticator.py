@@ -48,6 +48,16 @@ class CompositeAuthenticator(baseauthenticator.BaseAuthenticator):
 
     raise ValueError('No valid authenticators found')
 
+  def StartConfirmation(self, app_id, challenge_data,
+                        print_callback=sys.stderr.write, **kwargs):
+    """Starts an optional handle-backed confirmation on the first capable auth."""
+    for authenticator in self.authenticators:
+      starter = getattr(authenticator, 'StartConfirmation', None)
+      if callable(starter) and authenticator.IsAvailable():
+        return starter(app_id, challenge_data, print_callback, **kwargs)
+
+    raise ValueError('No valid authenticators found')
+
   def IsAvailable(self):
     """See base class."""
     return True
