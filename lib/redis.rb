@@ -125,12 +125,26 @@ class Redis
     @client
   end
 
-  def pipelined(exception: true)
-    synchronize do |client|
+  # Execute a batch of commands without waiting for individual replies.
+  #
+  # @param [Boolean] exception (true) when false, command errors are returned
+  #   in the results array instead of being raised
+  # @param [Boolean] grouped (false) when true, return one entry per command
+  #   issued inside the block instead of the raw wire replies: a regular command
+  #   yields its value, and a `multi` block yields a single entry with the
+  #   results of its EXEC (`nil` when the transaction was aborted, e.g. after
+  #   WATCH), so transaction results stay aligned with their sub-commands
+  # @yield [pipeline] a connection on which commands are queued
+  # @return [Array<...>] the replies
+  def pipelined(exception: true, grouped: false)
+    pipelined_connection = nil
+    results = synchronize do |client|
       client.pipelined(exception: exception) do |raw_pipeline|
-        yield PipelinedConnection.new(raw_pipeline, client: client, exception: exception)
+        pipelined_connection = PipelinedConnection.new(raw_pipeline, client: client, exception: exception)
+        yield pipelined_connection
       end
     end
+    grouped ? pipelined_connection.grouped_results : results
   rescue ::RedisClient::Error => error
     # With sentinels, @client is a plain RedisClient that doesn't translate its own errors.
     Client.translate_error!(error)

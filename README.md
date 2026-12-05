@@ -310,6 +310,26 @@ results.each do |result|
 end
 ```
 
+### Grouped results
+
+By default `#pipelined` returns the raw wire replies, so a `multi` block inside
+the pipeline shows up as its `MULTI`/`QUEUED`/`EXEC` replies interleaved with
+the other results. Pass `grouped: true` to get one entry per command issued in
+the block instead: a regular command yields its value, and a `multi` block
+yields a single entry with the results of its `EXEC` — or `nil` when the
+transaction was aborted (e.g. after `WATCH`).
+
+```ruby
+redis.pipelined(grouped: true) do |pipeline|
+  pipeline.set "foo", "bar"
+  pipeline.multi do |transaction|
+    transaction.set "baz", "qux"
+    transaction.incr "counter"
+  end
+end
+# => ["OK", ["OK", 1]]
+```
+
 
 ### Executing commands atomically
 

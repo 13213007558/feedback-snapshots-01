@@ -11,6 +11,7 @@ class Redis
       @client = client
       @futures = futures
       @exception = exception
+      @grouped_futures = []
     end
 
     include Commands
@@ -20,8 +21,9 @@ class Redis
     end
 
     def multi
-      transaction = MultiConnection.new(@pipeline, @futures, client: @client, exception: @exception)
-      send_command([:multi])
+      transaction = MultiConnection.new(@pipeline, @futures, client: @client, exception: @exception,
+                                        defer_futures: true)
+      send_command([:multi], grouped: false)
       size = @futures.size
       yield transaction
       multi_future = MultiFuture.new(@futures[size..-1])
@@ -29,7 +31,15 @@ class Redis
         multi_future._set(result)
       end
       @futures << multi_future
+      @grouped_futures << multi_future
       multi_future
+    end
+
+    # The values of the top-level commands in the order they were issued: one
+    # entry per command, and one entry per +multi+ block holding the results of
+    # its EXEC (+nil+ when the transaction was aborted, e.g. after WATCH).
+    def grouped_results
+      @grouped_futures.map(&:value)
     end
 
     private
@@ -38,12 +48,13 @@ class Redis
       yield self
     end
 
-    def send_command(command, &block)
+    def send_command(command, grouped: true, &block)
       future = Future.new(command, block, @exception)
       @pipeline.call_v(command) do |result|
         future._set(result)
       end
       @futures << future
+      @grouped_futures << future if grouped
       future
     end
 
@@ -53,11 +64,17 @@ class Redis
         future._set(result)
       end
       @futures << future
+      @grouped_futures << future
       future
     end
   end
 
   class MultiConnection < PipelinedConnection
+    def initialize(pipeline, futures = [], client: pipeline, exception: true, defer_futures: false)
+      super(pipeline, futures, client: client, exception: exception)
+      @defer_futures = defer_futures
+    end
+
     def multi
       raise Redis::BaseError, "Can't nest multi transaction"
     end
@@ -69,6 +86,23 @@ class Redis
     # https://redis.io/commands/blpop/#blpop-inside-a-multi--exec-transaction
     def send_blocking_command(command, _timeout, &block)
       send_command(command, &block)
+    end
+
+    def send_command(command, &block)
+      future = Future.new(command, block, @exception)
+      @pipeline.call_v(command) do |result|
+        if @defer_futures && !result.is_a?(::StandardError)
+          # Inside a pipeline the server answers QUEUED at queue time, which is
+          # not the command's value: the EXEC reply distributes the real results
+          # (see MultiFuture). Immediate errors (e.g. unknown command) are still
+          # delivered here, so the future keeps its specific error.
+          result
+        else
+          future._set(result)
+        end
+      end
+      @futures << future
+      future
     end
   end
 
@@ -102,7 +136,10 @@ class Redis
     end
 
     def _set_unless_error(object)
-      _set(object) unless @object.is_a?(::StandardError)
+      # A future that only ever saw QUEUED is still pending (its @object is the
+      # FutureNotReady sentinel, itself a StandardError); it must accept the
+      # transaction-level error rather than keep waiting for a value.
+      _set(object) if @object.equal?(FutureNotReady) || !@object.is_a?(::StandardError)
     end
 
     def value

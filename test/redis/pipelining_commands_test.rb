@@ -373,4 +373,168 @@ class TestPipeliningCommands < Minitest::Test
     assert_raises(Interrupt) { r.pipelined {} }
     assert_equal r._client, original
   end
+
+  # Stands in for the raw pipeline redis-client hands to Redis::PipelinedConnection:
+  # records each command, replays the recorded full response for it through the
+  # block, and collects the block results the way redis-client assembles the flat
+  # pipeline return value.
+  class RecordingRawPipeline
+    attr_reader :commands, :results
+
+    def initialize(*responses)
+      @responses = responses
+      @commands = []
+      @results = []
+    end
+
+    def call_v(command, &block)
+      @commands << command
+      response = @responses.fetch(@commands.size - 1)
+      @results << (block ? block.call(response) : response)
+    end
+  end
+
+  def issue_counted(connection, name, coercions)
+    connection.__send__(:send_command, [name.to_sym]) do |reply|
+      coercions[name] += 1
+      "#{name}=#{reply}"
+    end
+  end
+
+  def test_grouped_results_with_transactions_item_error_and_abort
+    exec_error = RedisClient::CommandError.new("ERR value is not an integer or out of range")
+    raw_pipeline = RecordingRawPipeline.new(
+      "v1", # before
+      "OK", # MULTI
+      "QUEUED", # queued: ok_item
+      "QUEUED", # queued: failing_item
+      ["r1", exec_error], # EXEC: one item failed
+      "v2", # between
+      "OK", # MULTI
+      "QUEUED", # queued: aborted_item
+      nil, # EXEC: aborted transaction (WATCH)
+      "v3" # after
+    )
+    pipeline = Redis::PipelinedConnection.new(raw_pipeline, exception: false)
+    coercions = Hash.new(0)
+
+    before = issue_counted(pipeline, "before", coercions)
+    ok_item = failing_item = aborted_item = nil
+    multi_future = pipeline.multi do |transaction|
+      ok_item = issue_counted(transaction, "ok_item", coercions)
+      failing_item = issue_counted(transaction, "failing_item", coercions)
+    end
+    between = issue_counted(pipeline, "between", coercions)
+    aborted_multi_future = pipeline.multi do |transaction|
+      aborted_item = issue_counted(transaction, "aborted_item", coercions)
+    end
+    after = issue_counted(pipeline, "after", coercions)
+
+    # QUEUED is not a value and an aborted transaction never coerces: each live
+    # command is transformed exactly once, the failed and aborted items never are.
+    assert_equal 1, coercions["before"]
+    assert_equal 1, coercions["ok_item"]
+    assert_equal 0, coercions["failing_item"]
+    assert_equal 1, coercions["between"]
+    assert_equal 0, coercions["aborted_item"]
+    assert_equal 1, coercions["after"]
+
+    assert_equal "before=v1", before.value
+    assert_equal "ok_item=r1", ok_item.value
+    assert_same exec_error, failing_item.value
+    assert_equal ["ok_item=r1", exec_error], multi_future.value
+    assert_nil aborted_multi_future.value
+    assert_same Redis::Future::FutureNotReady, aborted_item.value
+    assert_equal "between=v2", between.value
+    assert_equal "after=v3", after.value
+
+    # One entry per issued command; the aborted transaction keeps its own slot
+    # (nil) instead of shifting the other results out of position.
+    assert_equal(
+      ["before=v1", ["ok_item=r1", exec_error], "between=v2", nil, "after=v3"],
+      pipeline.grouped_results
+    )
+
+    # The flat wire-level view is unchanged: MULTI/QUEUED/EXEC replies stay in
+    # place, and QUEUED itself is never coerced.
+    assert_equal(
+      ["before=v1", "OK", "QUEUED", "QUEUED", ["ok_item=r1", exec_error],
+       "between=v2", "OK", "QUEUED", nil, "after=v3"],
+      raw_pipeline.results
+    )
+    assert_equal(
+      [[:before], [:multi], [:ok_item], [:failing_item], [:exec],
+       [:between], [:multi], [:aborted_item], [:exec], [:after]],
+      raw_pipeline.commands
+    )
+  end
+
+  def test_grouped_results_with_aborted_transaction_in_raising_pipeline
+    raw_pipeline = RecordingRawPipeline.new(
+      "OK", # MULTI
+      "QUEUED", # queued: get
+      nil, # EXEC: aborted transaction (WATCH)
+      "v1" # after
+    )
+    pipeline = Redis::PipelinedConnection.new(raw_pipeline, exception: true)
+
+    aborted_item = nil
+    multi_future = pipeline.multi do |transaction|
+      aborted_item = transaction.get("key")
+    end
+    after = pipeline.get("after")
+
+    assert_nil multi_future.value
+    assert_raises(Redis::FutureNotReady) { aborted_item.value }
+    assert_equal "v1", after.value
+    assert_equal [nil, "v1"], pipeline.grouped_results
+  end
+
+  def test_exec_error_reaches_queued_futures_in_non_raising_pipeline
+    queue_error = RedisClient::CommandError.new("ERR unknown command 'doesnt_exist'")
+    exec_error = RedisClient::CommandError.new("EXECABORT Transaction discarded because of previous errors.")
+    raw_pipeline = RecordingRawPipeline.new(
+      "OK", # MULTI
+      "QUEUED", # queued: set
+      queue_error, # doesnt_exist: immediate error at queue time
+      exec_error # EXEC: aborted because of the queue-time error
+    )
+    pipeline = Redis::PipelinedConnection.new(raw_pipeline, exception: false)
+
+    queued_future = command_error_future = nil
+    multi_future = pipeline.multi do |transaction|
+      queued_future = transaction.set("key", "value")
+      command_error_future = transaction.call("doesnt_exist")
+    end
+
+    assert_same exec_error, multi_future.value
+    assert_same exec_error, queued_future.value
+    assert_same queue_error, command_error_future.value
+  end
+
+  def test_pipelined_with_grouped_results
+    result = r.pipelined(grouped: true) do |pipeline|
+      pipeline.set("foo", "s1")
+      pipeline.multi do |transaction|
+        transaction.set("bar", "s2")
+        transaction.get("bar")
+      end
+      pipeline.get("foo")
+    end
+
+    assert_equal ["OK", ["OK", "s2"], "s1"], result
+  end
+
+  def test_pipelined_with_grouped_results_and_non_raising_errors
+    r.set("string", "value")
+    result = r.pipelined(exception: false, grouped: true) do |pipeline|
+      pipeline.set("foo", "s1")
+      pipeline.incr("string") # not an integer
+      pipeline.get("foo")
+    end
+
+    assert_equal "OK", result[0]
+    assert_instance_of RedisClient::CommandError, result[1]
+    assert_equal "s1", result[2]
+  end
 end
