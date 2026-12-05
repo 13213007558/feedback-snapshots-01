@@ -457,25 +457,31 @@ module Sequel
         Sequel.synchronize{@transactions.delete(conn)}
       elsif savepoint_callbacks || savepoint_rollback_callbacks
         if committed
-          meth = in_savepoint?(conn) ? :add_savepoint_hook : :add_transaction_hook 
+          meth = in_savepoint?(conn) ? :add_savepoint_hook : :add_transaction_hook
 
           if savepoint_callbacks
             savepoint_callbacks.each do |block|
               send(meth, conn, :after_commit, block)
             end
+            savepoint_callbacks.clear
           end
-          
+
           if savepoint_rollback_callbacks
             savepoint_rollback_callbacks.each do |block|
               send(meth, conn, :after_rollback, block)
             end
+            savepoint_rollback_callbacks.clear
           end
         else
           savepoint_callbacks.each(&:call)
+          savepoint_callbacks.clear
         end
       end
 
-      callbacks.each(&:call) if callbacks
+      if callbacks
+        callbacks.each(&:call)
+        callbacks.clear
+      end
     end
 
     # SQL to rollback to a savepoint
