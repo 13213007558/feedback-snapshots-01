@@ -39,6 +39,17 @@ module Net
   # POP3 authentication error.
   class POPAuthenticationError < ProtoAuthError; end
 
+  if defined?(OpenSSL)
+    # TLS failure while opening a POP3 session, before any POP3 command was sent.
+    class POPTLSError < OpenSSL::SSL::SSLError; end
+
+    # The TLS handshake for a new connection did not complete.
+    class POPTLSHandshakeError < POPTLSError; end
+
+    # TLS completed, but the peer certificate did not match the expected name.
+    class POPTLSVerificationError < POPTLSError; end
+  end
+
   # Unexpected response from the server.
   class POPBadResponse < POPError; end
 
@@ -406,7 +417,9 @@ module Net
 
     # Creates a new POP3 object.
     #
-    # +address+ is the hostname or ip address of your POP3 server.
+    # +address+ is the hostname or ip address of your POP3 server.  It is the
+    # transport endpoint used for the TCP connection and also the default
+    # identity expected from the server certificate when TLS is enabled.
     #
     # The optional +port+ is the port to connect to.
     #
@@ -416,9 +429,19 @@ module Net
     # This method does *not* open the TCP connection.
     def initialize(addr, port = nil, isapop = false)
       @address = addr
-      @ssl_params = POP3.ssl_params
       @port = port
       @apop = isapop
+      @ssl_hostname = nil
+      @ssl_params = POP3.ssl_params
+      if @ssl_params
+        @ssl_params = @ssl_params.dup
+        @port ||= @ssl_params.delete(:port)
+        if @ssl_params.key?(:ssl_hostname) || @ssl_params.key?(:tls_hostname)
+          hostname = @ssl_params.delete(:ssl_hostname)
+          alias_hostname = @ssl_params.delete(:tls_hostname)
+          @ssl_hostname = hostname.nil? ? alias_hostname : hostname
+        end
+      end
 
       @command = nil
       @socket = nil
@@ -430,6 +453,8 @@ module Net
       @mails = nil
       @n_mails = nil
       @n_bytes = nil
+
+      reset_connection_state
     end
 
     # Does this instance use APOP authentication?
@@ -448,11 +473,21 @@ module Net
     # Enables SSL for this instance.  Must be called before the connection is
     # established to have any effect.
     # +params[:port]+ is port to establish the SSL connection on; Defaults to 995.
-    # +params+ (except :port) is passed to OpenSSL::SSLContext#set_params.
+    # +params[:ssl_hostname]+ (or +:tls_hostname+) is the identity expected from
+    # the server certificate.  It is not sent as the connection address, so a
+    # deployment may connect to one endpoint while expecting the certificate of
+    # another name.  It defaults to #address.
+    # +params+ (except :port, :ssl_hostname and :tls_hostname) is passed to
+    # OpenSSL::SSL::SSLContext#set_params.
     def enable_ssl(verify_or_params = {}, certs = nil, port = nil)
       begin
         @ssl_params = verify_or_params.to_hash.dup
         @port = @ssl_params.delete(:port) || @port
+        if @ssl_params.key?(:ssl_hostname) || @ssl_params.key?(:tls_hostname)
+          hostname = @ssl_params.delete(:ssl_hostname)
+          alias_hostname = @ssl_params.delete(:tls_hostname)
+          @ssl_hostname = hostname.nil? ? alias_hostname : hostname
+        end
       rescue NoMethodError
         @ssl_params = POP3.create_ssl_params(verify_or_params, certs)
         @port = port || @port
@@ -489,6 +524,23 @@ module Net
     # The address to connect to.
     attr_reader :address
 
+    # The identity expected from the server certificate when TLS is enabled.
+    # Defaults to #address.
+    #
+    # Setting it only changes the name checked against the peer certificate and
+    # the name sent as SNI; the TCP connection still goes to #address.  This is
+    # useful when a deployment connects to one endpoint but the approved name
+    # for that connection is different.
+    def ssl_hostname
+      @ssl_hostname || @address
+    end
+
+    # Sets the identity expected from the server certificate when TLS is
+    # enabled.  See #ssl_hostname.
+    def ssl_hostname=(hostname)
+      @ssl_hostname = hostname
+    end
+
     # The port number to connect to.
     def port
       return @port || (use_ssl? ? POP3.default_pop3s_port : POP3.default_pop3_port)
@@ -517,6 +569,43 @@ module Net
 
     alias active? started?   #:nodoc: obsolete
 
+    # The stage reached while opening the most recent connection attempt.
+    #
+    # One of +:idle+ (no attempt made yet), +:transport+ (TCP connection
+    # established), +:tls_handshake+ (TLS handshake in progress),
+    # +:tls_connected+ (the TLS handshake completed but the peer identity has
+    # not been confirmed), +:tls_verified+ (the peer certificate chain and
+    # expected identity matched), +:authenticating+ (the greeting was read and
+    # an authentication command is being sent), +:authenticated+ (the server
+    # accepted authentication), or +:closed+ (the session was finished).
+    #
+    # This describes the current attempt only.  A new #start resets it, so a
+    # reconnect never reports the verification success of an earlier connection.
+    def connection_state
+      reset_connection_state if @connection_state.nil?
+      @connection_state
+    end
+
+    # +true+ after the TLS handshake completed on this attempt.
+    #
+    # This says nothing about the peer identity; see #tls_verified?.
+    def tls_connected?
+      @tls_connected
+    end
+
+    # +true+ after this attempt's peer certificate chain and expected identity
+    # both matched.
+    #
+    # +false+ when TLS is disabled, the chain check is skipped with
+    # OpenSSL::SSL::VERIFY_NONE, or +verify_hostname+ was turned off.
+    def tls_verified?
+      @tls_verified
+    end
+
+    # The exception that ended the most recent connection attempt, or +nil+ if
+    # the attempt is still in progress or did not fail.
+    attr_reader :last_error
+
     # Starts a POP3 session.
     #
     # When called with block, gives a POP3 object to the block and
@@ -525,48 +614,72 @@ module Net
     # This method raises a POPAuthenticationError if authentication fails.
     def start(account, password) # :yield: pop
       raise IOError, 'POP session already started' if @started
+      reset_connection_state
+      begin
+        do_start account, password
+      rescue Exception => error
+        @last_error = error
+        raise
+      end
       if block_given?
         begin
-          do_start account, password
           return yield(self)
         ensure
           do_finish
         end
-      else
-        do_start account, password
-        return self
       end
+      self
     end
 
     # internal method for Net::POP3.start
     def do_start(account, password) # :nodoc:
-      s = Timeout.timeout(@open_timeout, Net::OpenTimeout) do
-        TCPSocket.open(@address, port)
-      end
+      s = open_transport(@address, port)
+      @connection_state = :transport
       if use_ssl?
         raise 'openssl library not installed' unless defined?(OpenSSL)
         context = OpenSSL::SSL::SSLContext.new
         context.set_params(@ssl_params)
+        # Do the identity check explicitly after the handshake rather than
+        # inside it, so the transport and the peer identity are separate
+        # stages.  The expected name is still sent as SNI.
+        verify_hostname = context.respond_to?(:verify_hostname) ? context.verify_hostname : true
+        context.verify_hostname = false if context.respond_to?(:verify_hostname=)
         s = OpenSSL::SSL::SSLSocket.new(s, context)
-        s.hostname = @address
+        s.hostname = ssl_hostname
         s.sync_close = true
-        ssl_socket_connect(s, @open_timeout)
-        if context.verify_mode != OpenSSL::SSL::VERIFY_NONE
-          s.post_connection_check(@address)
+        @connection_state = :tls_handshake
+        begin
+          ssl_socket_connect(s, @open_timeout)
+        rescue OpenSSL::SSL::SSLError => error
+          raise wrap_phase_error(POPTLSHandshakeError, error)
+        end
+        @tls_connected = true
+        @connection_state = :tls_connected
+        if context.verify_mode != OpenSSL::SSL::VERIFY_NONE && verify_hostname
+          begin
+            s.post_connection_check(ssl_hostname)
+          rescue OpenSSL::SSL::SSLError => error
+            raise wrap_phase_error(POPTLSVerificationError, error)
+          end
+          @tls_verified = true
+          @connection_state = :tls_verified
         end
       end
       @socket = InternetMessageIO.new(s,
                                       read_timeout: @read_timeout,
                                       debug_output: @debug_output)
+      @command = POP3Command.new(@socket)
       logging "POP session started: #{@address}:#{@port} (#{@apop ? 'APOP' : 'POP'})"
       on_connect
-      @command = POP3Command.new(@socket)
+      @connection_state = :authenticating
       if apop?
         @command.apop account, password
       else
         @command.auth account, password
       end
       @started = true
+      @connection_state = :authenticated
+      @last_error = nil
     ensure
       # Authentication failed, clean up connection.
       unless @started
@@ -576,6 +689,23 @@ module Net
       end
     end
     private :do_start
+
+    # Opens the transport to the server.  A separate seam lets local tests
+    # stand in a transport without changing the dialing behavior.
+    def open_transport(address, port) # :nodoc:
+      Timeout.timeout(@open_timeout, Net::OpenTimeout) do
+        TCPSocket.open(address, port)
+      end
+    end
+    private :open_transport
+
+    # Preserves the original exception as the cause while naming the failed
+    # phase on the raised exception.
+    def wrap_phase_error(klass, error) # :nodoc:
+      return error if error.is_a?(POPTLSError)
+      raise klass, "#{error.message} (#{error.class})", error.backtrace
+    end
+    private :wrap_phase_error
 
     # Does nothing
     def on_connect # :nodoc:
@@ -603,8 +733,18 @@ module Net
       @command = nil
       @socket.close if @socket
       @socket = nil
+      @connection_state = :closed
     end
     private :do_finish
+
+    # Drops any evidence left by an earlier attempt before a new one begins.
+    def reset_connection_state # :nodoc:
+      @connection_state = :idle
+      @tls_connected = false
+      @tls_verified = false
+      @last_error = nil
+    end
+    private :reset_connection_state
 
     # Returns the current command.
     #
