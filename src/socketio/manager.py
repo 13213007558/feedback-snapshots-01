@@ -15,6 +15,13 @@ class Manager(base_manager.BaseManager):
     stored in a memory structure, making it appropriate only for single process
     services. More sophisticated storage backends can be implemented by
     subclasses.
+
+    To trace how events reach the application, assign a callable to the
+    ``event_source_listener`` attribute. For each event the manager handles,
+    the callable receives a source credential dictionary that identifies the
+    manager instance and the origin of the event (``'local'``, ``'bus'``,
+    ``'pending'`` or ``'callback'``). The credential does not include the
+    event payload and never affects the delivery of the event.
     """
     def can_disconnect(self, sid, namespace):
         return self.is_connected(sid, namespace)
@@ -26,6 +33,8 @@ class Manager(base_manager.BaseManager):
         room = to or room
         if namespace not in self.rooms:
             return
+        self._record_event_source(kwargs.get('event_source', 'local'),
+                                  event, namespace)
         if isinstance(data, tuple):
             # tuples are expanded to multiple arguments, everything else is
             # sent as a single argument
@@ -90,4 +99,5 @@ class Manager(base_manager.BaseManager):
         else:
             del self.callbacks[sid][id]
         if callback is not None:
+            self._record_event_source('callback', sid=sid, id=id)
             callback(*data)

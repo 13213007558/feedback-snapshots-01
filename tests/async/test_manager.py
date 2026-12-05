@@ -163,6 +163,59 @@ class TestAsyncManager:
         await self.bm.trigger_callback(sid, id + 1, ['foo'])
         assert cb.call_count == 0
 
+    async def test_emit_event_source_local(self):
+        await self.bm.connect('123', '/')
+        credentials = []
+        self.bm.event_source_listener = credentials.append
+        await self.bm.emit('alarm', {'n': 1}, '/')
+        assert len(credentials) == 1
+        assert credentials[0]['seq'] == 1
+        assert credentials[0]['manager'] == id(self.bm)
+        assert credentials[0]['host_id'] is None
+        assert credentials[0]['source'] == 'local'
+        assert credentials[0]['event'] == 'alarm'
+        assert credentials[0]['namespace'] == '/'
+        assert self.bm.server._send_eio_packet.call_count == 1
+
+    async def test_emit_event_source_no_listener(self):
+        await self.bm.connect('123', '/')
+        await self.bm.emit('alarm', {'n': 1}, '/')  # should not raise
+        assert self.bm.server._send_eio_packet.call_count == 1
+
+    async def test_emit_event_source_listener_error(self):
+        await self.bm.connect('123', '/')
+
+        def bad_listener(credential):
+            raise RuntimeError('boom')
+
+        self.bm.event_source_listener = bad_listener
+        await self.bm.emit('alarm', {'n': 1}, '/')  # should not raise
+        assert self.bm.server._send_eio_packet.call_count == 1
+
+    async def test_callback_event_source(self):
+        sid = await self.bm.connect('123', '/')
+        credentials = []
+        self.bm.event_source_listener = credentials.append
+        cb = mock.MagicMock()
+        id = self.bm._generate_ack_id(sid, cb)
+        assert [c['source'] for c in credentials] == ['pending']
+        assert credentials[0]['sid'] == sid
+        assert credentials[0]['id'] == id
+        await self.bm.trigger_callback(sid, id, ['foo'])
+        assert [c['source'] for c in credentials] == ['pending', 'callback']
+        assert credentials[1]['sid'] == sid
+        assert credentials[1]['id'] == id
+        cb.assert_called_once_with('foo')
+
+    async def test_callback_event_source_untriggered(self):
+        sid = await self.bm.connect('123', '/')
+        credentials = []
+        self.bm.event_source_listener = credentials.append
+        self.bm._generate_ack_id(sid, mock.MagicMock())
+        # the callback stays retained and is never triggered
+        assert [c['source'] for c in credentials] == ['pending']
+        assert sid in self.bm.callbacks
+
     async def test_get_namespaces(self):
         assert list(self.bm.get_namespaces()) == []
         await self.bm.connect('123', '/')

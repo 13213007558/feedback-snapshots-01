@@ -16,6 +16,8 @@ class BaseManager:
         self.callbacks = {}
         self.pending_connect = {}
         self.pending_disconnect = {}
+        self.event_source_listener = None
+        self._event_source_seq = itertools.count(1)
         self.json = json
 
     def set_server(self, server):
@@ -205,7 +207,43 @@ class BaseManager:
             self.callbacks[sid] = {0: itertools.count(1)}
         id = next(self.callbacks[sid][0])
         self.callbacks[sid][id] = callback
+        self._record_event_source('pending', sid=sid, id=id)
         return id
+
+    def _record_event_source(self, source, event=None, namespace=None,
+                             **details):
+        """Issue a source credential for an event.
+
+        The credential is passed to the optional ``event_source_listener``
+        callable, which applications can use to trace which manager instance
+        delivered an event and how the event reached it. The ``source``
+        argument is one of ``'local'`` (dispatched to clients connected to
+        this instance), ``'bus'`` (received from the pub/sub bus),
+        ``'pending'`` (an event callback was retained, waiting for the
+        client's ack) or ``'callback'`` (a retained callback was triggered).
+
+        The event payload is not included in the credential and continues to
+        flow only through the regular application handlers.
+
+        Observation is best-effort: exceptions raised by the listener are
+        logged and never affect the delivery of the event.
+        """
+        listener = self.event_source_listener
+        if listener is None:
+            return
+        credential = {
+            'seq': next(self._event_source_seq),
+            'manager': id(self),
+            'host_id': getattr(self, 'host_id', None),
+            'source': source,
+            'event': event,
+            'namespace': namespace,
+        }
+        credential.update(details)
+        try:
+            listener(credential)
+        except Exception:
+            self._get_logger().exception('event source listener error')
 
     def _get_logger(self):
         """Get the appropriate logger

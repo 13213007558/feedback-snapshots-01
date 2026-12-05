@@ -12,6 +12,42 @@ from socketio import packet
 from socketio import server
 
 
+class FakeBus:
+    """In-process stand-in for a pub/sub backend.
+
+    Delivers published messages synchronously to every subscribed manager
+    except the publisher, mimicking what the listening thread does with
+    messages that come from other hosts.
+    """
+
+    def __init__(self):
+        self.managers = []
+
+    def attach(self, pm):
+        pm._publish = self.publish
+        self.managers.append(pm)
+
+    def publish(self, message):
+        for pm in self.managers:
+            if pm.host_id == message.get('host_id'):
+                continue
+            if message['method'] == 'emit':
+                pm._handle_emit(message, source='bus')
+            elif message['method'] == 'callback':
+                pm._handle_callback(message)
+
+
+def _sequential_ids(prefix):
+    count = 0
+
+    def generate_id():
+        nonlocal count
+        count += 1
+        return '%s-%d' % (prefix, count)
+
+    return generate_id
+
+
 class TestPubSubManager:
     def setup_method(self):
         id = 0
@@ -418,6 +454,7 @@ class TestPubSubManager:
                 room=None,
                 skip_sid=None,
                 callback=None,
+                event_source='local',
             )
 
     def test_handle_legacy_emit(self):
@@ -430,6 +467,7 @@ class TestPubSubManager:
                 room=None,
                 skip_sid=None,
                 callback=None,
+                event_source='local',
             )
 
     def test_handle_emit_binary(self):
@@ -446,6 +484,7 @@ class TestPubSubManager:
                 room=None,
                 skip_sid=None,
                 callback=None,
+                event_source='local',
             )
             self.pm._handle_emit({
                 'event': 'foo',
@@ -459,6 +498,7 @@ class TestPubSubManager:
                 room=None,
                 skip_sid=None,
                 callback=None,
+                event_source='local',
             )
 
     def test_handle_legacy_emit_binary(self):
@@ -475,6 +515,7 @@ class TestPubSubManager:
                 room=None,
                 skip_sid=None,
                 callback=None,
+                event_source='local',
             )
             self.pm._handle_emit({
                 'event': 'foo',
@@ -488,6 +529,7 @@ class TestPubSubManager:
                 room=None,
                 skip_sid=None,
                 callback=None,
+                event_source='local',
             )
 
     def test_handle_emit_list(self):
@@ -500,6 +542,7 @@ class TestPubSubManager:
                 room=None,
                 skip_sid=None,
                 callback=None,
+                event_source='local',
             )
             self.pm._handle_emit({
                 'event': 'foo',
@@ -515,6 +558,7 @@ class TestPubSubManager:
                 room=None,
                 skip_sid=None,
                 callback=None,
+                event_source='local',
             )
 
     def test_handle_emit_no_arguments(self):
@@ -527,6 +571,7 @@ class TestPubSubManager:
                 room=None,
                 skip_sid=None,
                 callback=None,
+                event_source='local',
             )
 
     def test_handle_emit_multiple_arguments(self):
@@ -539,6 +584,7 @@ class TestPubSubManager:
                 room=None,
                 skip_sid=None,
                 callback=None,
+                event_source='local',
             )
             self.pm._handle_emit({
                 'event': 'foo',
@@ -554,6 +600,7 @@ class TestPubSubManager:
                 room=None,
                 skip_sid=None,
                 callback=None,
+                event_source='local',
             )
 
     def test_handle_emit_with_namespace(self):
@@ -568,6 +615,7 @@ class TestPubSubManager:
                 room=None,
                 skip_sid=None,
                 callback=None,
+                event_source='local',
             )
 
     def test_handle_emit_with_room(self):
@@ -582,6 +630,7 @@ class TestPubSubManager:
                 room='baz',
                 skip_sid=None,
                 callback=None,
+                event_source='local',
             )
 
     def test_handle_emit_with_skip_sid(self):
@@ -596,6 +645,7 @@ class TestPubSubManager:
                 room=None,
                 skip_sid='123',
                 callback=None,
+                event_source='local',
             )
 
     def test_handle_emit_with_remote_callback(self):
@@ -803,7 +853,7 @@ class TestPubSubManager:
             pass
 
         self.pm._handle_emit.assert_called_once_with(
-            {'method': 'emit', 'value': 'foo', 'host_id': 'x'}
+            {'method': 'emit', 'value': 'foo', 'host_id': 'x'}, source='bus'
         )
         self.pm._handle_callback.assert_any_call(
             {'method': 'callback', 'value': 'bar', 'host_id': 'x'}
@@ -841,11 +891,112 @@ class TestPubSubManager:
             pass
 
         self.pm._handle_emit.assert_any_call(
-            {'method': 'emit', 'value': 'foo', 'host_id': 'x'}
+            {'method': 'emit', 'value': 'foo', 'host_id': 'x'}, source='bus'
         )
         self.pm._handle_emit.assert_called_with(
-            {'method': 'emit', 'value': 'bar', 'host_id': 'x'}
+            {'method': 'emit', 'value': 'bar', 'host_id': 'x'}, source='bus'
         )
+
+    def _run_two_instance_scenario(self, listener):
+        bus = FakeBus()
+        managers = []
+        servers = []
+        for i in range(2):
+            mock_server = mock.MagicMock()
+            mock_server.eio.generate_id = _sequential_ids('h%d' % i)
+            mock_server.packet_class = packet.Packet
+            pm = pubsub_manager.PubSubManager()
+            pm.set_server(mock_server)
+            pm.host_id = 'host-%d' % i
+            pm.event_source_listener = listener
+            bus.attach(pm)
+            managers.append(pm)
+            servers.append(mock_server)
+        sid_a = managers[0].connect('eio-a', '/')
+        sid_b = managers[1].connect('eio-b', '/')
+
+        # 1. alarm dispatched locally on host-0, then seen again from the
+        #    bus on host-1
+        managers[0].emit('device_alarm', {'alarm': 1}, '/')
+
+        # 2. a remote alarm with the same name arrives from the bus
+        bus.publish({'method': 'emit', 'event': 'device_alarm',
+                     'data': [{'alarm': 2}], 'binary': False,
+                     'namespace': '/', 'room': None, 'skip_sid': None,
+                     'callback': None, 'host_id': 'remote-host'})
+
+        # 3. alarm with a callback: the ack comes back to the origin host
+        app_cb = mock.MagicMock()
+        managers[0].emit('device_alarm', {'alarm': 3}, '/', room=sid_a,
+                         callback=app_cb)
+        managers[0].trigger_callback(sid_a, 2, ['ok'])
+
+        # 4. alarm with a callback that is retained but never triggered
+        managers[1].emit('device_alarm', {'alarm': 4}, '/', room=sid_b,
+                         callback=mock.MagicMock())
+
+        return managers, servers, app_cb, sid_a, sid_b
+
+    def test_event_source_two_instances_and_fake_bus(self):
+        credentials = []
+        managers, servers, app_cb, sid_a, sid_b = \
+            self._run_two_instance_scenario(credentials.append)
+
+        # the event source credentials identify the instance and how each
+        # event reached it, in the exact order in which they were handled
+        assert [(c['host_id'], c['source']) for c in credentials] == [
+            ('host-0', 'local'),      # 1. dispatched on the origin host
+            ('host-1', 'bus'),        # 1. seen again from the bus
+            ('host-0', 'bus'),        # 2. remote alarm
+            ('host-1', 'bus'),        # 2. remote alarm
+            ('host-0', 'pending'),    # 3. app callback retained
+            ('host-0', 'local'),      # 3. dispatched on the origin host
+            ('host-0', 'pending'),    # 3. ack callback retained
+            ('host-1', 'bus'),        # 3. seen from the bus
+            ('host-0', 'callback'),   # 3. ack callback triggered
+            ('host-0', 'callback'),   # 3. app callback triggered
+            ('host-1', 'pending'),    # 4. app callback retained
+            ('host-1', 'local'),      # 4. dispatched on the origin host
+            ('host-1', 'pending'),    # 4. ack callback retained
+            ('host-0', 'bus'),        # 4. seen from the bus
+        ]
+        assert [c['seq'] for c in credentials if c['host_id'] == 'host-0'] \
+            == [1, 2, 3, 4, 5, 6, 7, 8]
+        assert [c['seq'] for c in credentials if c['host_id'] == 'host-1'] \
+            == [1, 2, 3, 4, 5, 6]
+        assert all(c['event'] == 'device_alarm' for c in credentials
+                   if c['source'] in ('local', 'bus'))
+
+        # the real callback ran exactly once, with the ack payload
+        app_cb.assert_called_once_with('ok')
+
+        # the callbacks from step 4 stay retained, never triggered
+        assert 1 not in managers[0].callbacks[sid_a]
+        assert 2 not in managers[0].callbacks[sid_a]
+        assert 1 in managers[1].callbacks[sid_b]
+        assert 2 in managers[1].callbacks[sid_b]
+
+        # delivery to the clients was not affected by the observation
+        assert servers[0]._send_eio_packet.call_count == 2
+        assert servers[1]._send_eio_packet.call_count == 2
+        assert servers[0]._send_packet.call_count == 1
+        assert servers[1]._send_packet.call_count == 1
+
+    def test_event_source_observation_does_not_change_delivery(self):
+        def bad_listener(credential):
+            raise RuntimeError('boom')
+
+        managers, servers, app_cb, sid_a, sid_b = \
+            self._run_two_instance_scenario(bad_listener)
+
+        # same delivery and callback counts as in the observed scenario
+        app_cb.assert_called_once_with('ok')
+        assert servers[0]._send_eio_packet.call_count == 2
+        assert servers[1]._send_eio_packet.call_count == 2
+        assert servers[0]._send_packet.call_count == 1
+        assert servers[1]._send_packet.call_count == 1
+        assert 1 in managers[1].callbacks[sid_b]
+        assert 2 in managers[1].callbacks[sid_b]
 
     def test_custom_json(self):
         saved_json = packet.Packet.json

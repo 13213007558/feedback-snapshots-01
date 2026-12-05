@@ -161,7 +161,7 @@ class AsyncPubSubManager(AsyncManager):
         raise NotImplementedError('This method must be implemented in a '
                                   'subclass.')  # pragma: no cover
 
-    async def _handle_emit(self, message):
+    async def _handle_emit(self, message, source='local'):
         # Events with callbacks are very tricky to handle across hosts
         # Here in the receiving end we set up a local callback that preserves
         # the callback host and id from the sender
@@ -185,7 +185,7 @@ class AsyncPubSubManager(AsyncManager):
                            namespace=message.get('namespace'),
                            room=message.get('room'),
                            skip_sid=message.get('skip_sid'),
-                           callback=callback)
+                           callback=callback, event_source=source)
 
     async def _handle_callback(self, message):
         if self.host_id == message.get('host_id'):
@@ -251,7 +251,8 @@ class AsyncPubSubManager(AsyncManager):
                                 await self._handle_callback(data)
                             elif data.get('host_id') != self.host_id:
                                 if data['method'] == 'emit':
-                                    await self._handle_emit(data)
+                                    await self._handle_emit(data,
+                                                            source='bus')
                                 elif data['method'] == 'disconnect':
                                     await self._handle_disconnect(data)
                                 elif data['method'] == 'enter_room':

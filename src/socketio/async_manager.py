@@ -7,7 +7,15 @@ from .base_manager import BaseManager
 
 
 class AsyncManager(BaseManager):
-    """Manage a client list for an asyncio server."""
+    """Manage a client list for an asyncio server.
+
+    To trace how events reach the application, assign a callable to the
+    ``event_source_listener`` attribute. For each event the manager handles,
+    the callable receives a source credential dictionary that identifies the
+    manager instance and the origin of the event (``'local'``, ``'bus'``,
+    ``'pending'`` or ``'callback'``). The credential does not include the
+    event payload and never affects the delivery of the event.
+    """
     async def can_disconnect(self, sid, namespace):
         return self.is_connected(sid, namespace)
 
@@ -21,6 +29,8 @@ class AsyncManager(BaseManager):
         room = to or room
         if namespace not in self.rooms:
             return
+        self._record_event_source(kwargs.get('event_source', 'local'),
+                                  event, namespace)
         if isinstance(data, tuple):
             # tuples are expanded to multiple arguments, everything else is
             # sent as a single argument
@@ -125,6 +135,7 @@ class AsyncManager(BaseManager):
         else:
             del self.callbacks[sid][id]
         if callback is not None:
+            self._record_event_source('callback', sid=sid, id=id)
             ret = callback(*data)
             if inspect.iscoroutine(ret):
                 try:

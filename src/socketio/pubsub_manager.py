@@ -157,7 +157,7 @@ class PubSubManager(Manager):
         raise NotImplementedError('This method must be implemented in a '
                                   'subclass.')  # pragma: no cover
 
-    def _handle_emit(self, message):
+    def _handle_emit(self, message, source='local'):
         # Events with callbacks are very tricky to handle across hosts
         # Here in the receiving end we set up a local callback that preserves
         # the callback host and id from the sender
@@ -180,7 +180,8 @@ class PubSubManager(Manager):
         super().emit(message['event'], data,
                      namespace=message.get('namespace'),
                      room=message.get('room'),
-                     skip_sid=message.get('skip_sid'), callback=callback)
+                     skip_sid=message.get('skip_sid'), callback=callback,
+                     event_source=source)
 
     def _handle_callback(self, message):
         if self.host_id == message.get('host_id'):
@@ -245,7 +246,7 @@ class PubSubManager(Manager):
                                 self._handle_callback(data)
                             elif data.get('host_id') != self.host_id:
                                 if data['method'] == 'emit':
-                                    self._handle_emit(data)
+                                    self._handle_emit(data, source='bus')
                                 elif data['method'] == 'disconnect':
                                     self._handle_disconnect(data)
                                 elif data['method'] == 'enter_room':
