@@ -42,6 +42,17 @@ Note the length of the `evtx_dump.py` script: its only 20 lines.  Now, review th
 Working with python-evtx is really easy!
 
 
+Resumable XML publication
+-------------------------
+`Evtx.Publication` implements a checkpointed, resumable publisher for teams
+that ship records to a local receiver. It verifies each chunk with python-evtx
+before reading its records, serializes one record at a time, and advances a
+checkpoint only after the receiver has durably committed that record. Reports
+separate `chunk_unverified` (the chunk was never read) from `write_failed`
+(the chunk verified but the receiver failed). See `README.publication.md` for
+the API and recovery rules.
+
+
 Installation
 ------------
 Updates to python-evtx are pushed to PyPi, so you can install the module using `pip`.  For example:

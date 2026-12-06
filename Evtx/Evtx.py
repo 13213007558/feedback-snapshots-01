@@ -29,14 +29,9 @@ from functools import wraps
 import Evtx.Views as e_views
 
 from .Nodes import RootNode, TemplateNode, NameStringNode
-from .BinaryParser import Block, ParseException
+from .BinaryParser import Block, InvalidRecordException, OverrunBufferException, ParseException
 
 logger = logging.getLogger(__name__)
-
-
-class InvalidRecordException(ParseException):
-    def __init__(self):
-        super(InvalidRecordException, self).__init__("Invalid record structure")
 
 
 class Evtx(object):
@@ -436,13 +431,13 @@ class ChunkHeader(Block):
     def records(self):
         try:
             record = self.first_record()
-        except InvalidRecordException:
+        except (InvalidRecordException, OverrunBufferException):
             return
         while record._offset < self._offset + self.next_record_offset() and record.length() > 0:
             yield record
             try:
                 record = Record(self._buf, record._offset + record.length(), self)
-            except InvalidRecordException:
+            except (InvalidRecordException, OverrunBufferException):
                 return
 
 
@@ -476,6 +471,12 @@ class Record(Block):
 
     def verify(self):
         return self.size() == self.size2()
+
+    def chunk_offset(self):
+        """
+        @return The offset of this record relative to the start of its chunk.
+        """
+        return self._offset - self._chunk.offset()
 
     def data(self):
         """

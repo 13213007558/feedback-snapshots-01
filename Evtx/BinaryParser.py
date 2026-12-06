@@ -155,6 +155,11 @@ class ParseException(BinaryParserException):
         return "Parse Exception({})".format(self._value)
 
 
+class InvalidRecordException(ParseException):
+    def __init__(self):
+        super(InvalidRecordException, self).__init__("Invalid record structure")
+
+
 class OverrunBufferException(ParseException):
     def __init__(self, readOffs, bufLen):
         tvalue = "read: {}, buffer length: {}".format(hex(readOffs), hex(bufLen))
