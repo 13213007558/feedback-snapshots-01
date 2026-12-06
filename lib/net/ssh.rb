@@ -5,6 +5,7 @@ require 'shellwords'
 require 'net/ssh/config'
 require 'net/ssh/errors'
 require 'net/ssh/loggable'
+require 'net/ssh/route'
 require 'net/ssh/transport/session'
 require 'net/ssh/authentication/session'
 require 'net/ssh/connection/session'
@@ -72,6 +73,7 @@ module Net
       prompt_without_tty agent_socket_factory minimum_dh_bits verify_host_key
       fingerprint_hash check_host_ip pubkey_algorithms no_delay
       control_master control_path preopen_channels
+      route route_approval approved_routes
     ]
 
     class << self
@@ -269,6 +271,28 @@ module Net
     # * :properties => a hash of key/value pairs to add to the new connection's
     #   properties (see Net::SSH::Connection::Session#properties)
     # * :proxy => a proxy instance (see Proxy) to use when connecting
+    # * :route_approval => an optional approval check for the resolved SSH
+    #   route. It is evaluated AFTER ssh_config, the default_configuration hook
+    #   and the explicit options are merged, so it judges the actual user,
+    #   final target host and port, and the ordered relay jumps (each with its
+    #   own user/host/port), not the alias the caller passed. Accepts a
+    #   Net::SSH::RouteApproval registry (or an Array/Hash of route
+    #   descriptors, which is wrapped in one), or any callable receiving the
+    #   Net::SSH::Route and returning truthy to approve. When the route does
+    #   not match, Net::SSH::RouteNotApproved is raised BEFORE the transport
+    #   socket or proxy is opened; handshake/transport failures of an approved
+    #   route (e.g. Net::SSH::HostKeyError, Net::SSH::ConnectionTimeout or
+    #   Net::SSH::Proxy::ConnectError) propagate unchanged. Omit this option
+    #   to keep the historical behavior with no route check.
+    # * :approved_routes => shorthand for :route_approval with an Array of
+    #   approved route descriptors (Hashes, Net::SSH::Route objects or
+    #   "[user@]host[:port]" jump specs).
+    # * :route => a Net::SSH::Route returned by Net::SSH.prepare_route. When
+    #   given, the connection uses the route's merged options snapshot instead
+    #   of re-reading ssh_config, so a configuration change made after the
+    #   route was prepared and approved cannot silently switch the approved
+    #   proxy or jump port. Net::SSH::Route#start is the equivalent
+    #   convenience.
     # * :pubkey_algorithms => the public key authentication algorithms to offer,
     #   in order of preference (e.g. %w[ssh-ed25519 rsa-sha2-512 rsa-sha2-256]).
     #   Keys whose type isn't listed are skipped. Like PubkeyAcceptedAlgorithms,
@@ -329,42 +353,135 @@ module Net
     def self.start(host, user = nil, options = {}, &block)
       validate_options!(options)
       Multiplex.validate_options!(options)
-      explicit_options = options.keys
-      host_arg = host
 
+      if (snapshot = options[:route]).is_a?(Route)
+        start_from_route(snapshot, host, user, options, options.keys, &block)
+      else
+        start_with_resolved_options(host, user, options, options.keys, &block)
+      end
+    end
+
+    # Resolves the merged configuration for +host+ exactly as Net::SSH.start
+    # does (ssh_config, the default_configuration hook and explicit options) and
+    # returns the resulting Net::SSH::Route WITHOUT opening a transport. The
+    # route's +options+ hold the merged options; pass the route to
+    # Net::SSH.start via :route (or call Route#start) to connect from that
+    # snapshot, so a later change to the configuration file cannot move the
+    # already approved route onto another proxy or jump port.
+    #
+    # When +options+ includes :route_approval or :approved_routes, the check
+    # runs here as well and Net::SSH::RouteNotApproved is raised before any
+    # connection is attempted.
+    #
+    #   route = Net::SSH.prepare_route('svc-a', 'deploy', config: 'ssh_config')
+    #   approval.check!(route)
+    #   File.write('ssh_config', changed_config) # config changed after approval
+    #   route.start(verify_host_key: :never)    # still uses the approved route
+    def self.prepare_route(host, user = nil, options = {})
+      validate_options!(options)
+      Multiplex.validate_options!(options)
+
+      _original_host, final_host, final_user, resolved = resolve_connection_options(host, user, options)
+      route = Route.resolve(final_host, final_user, resolved, original_host: host)
+      enforce_route_approval!(final_host, final_user, resolved)
+      route
+    end
+
+    def self.start_with_resolved_options(host, user, options, explicit_options, &block)
+      host_arg, host, user, resolved = resolve_connection_options(host, user, options)
+      enforce_route_approval!(host, user, resolved)
+      open_resolved_connection(host_arg, host, user, resolved, explicit_options, &block)
+    end
+    private_class_method :start_with_resolved_options
+
+    # Connects from a prepared Route snapshot. The snapshot's merged options
+    # win, with the caller's extra options layered on top; ssh_config is not
+    # read again, so post-preparation configuration changes cannot redirect
+    # the approved route.
+    def self.start_from_route(snapshot, host, user, caller_options, explicit_options, &block)
+      overrides = caller_options.reject { |key, _value| key == :route }
+      resolved = snapshot.options.merge(overrides)
+      assign_defaults(resolved)
+
+      host_arg = snapshot.original_host
+      final_host = resolved.fetch(:host_name, host_arg)
+      final_user = resolved.fetch(:user, user) || Etc.getpwuid.name
+      resolved[:remote_user] ||= final_user
+      resolved[:check_host_ip] = true unless resolved.key?(:check_host_ip)
+      apply_non_interactive_defaults!(resolved)
+      apply_verbose_option!(resolved)
+
+      enforce_route_approval!(final_host, final_user, resolved)
+      open_resolved_connection(host_arg, final_host, final_user, resolved, explicit_options, &block)
+    end
+    private_class_method :start_from_route
+
+    # Performs the configuration merge and defaulting that Net::SSH.start has
+    # always performed, returning [original_host, final_host, final_user, options].
+    def self.resolve_connection_options(host, user, options)
       config_options = configuration_for(host, options.fetch(:config, true), user: user || options[:user])
       default_options = default_options_for(host, config_options)
 
-      options = config_options.merge(default_options, options.compact)
-      assign_defaults(options)
+      resolved = config_options.merge(default_options, options.compact)
+      assign_defaults(resolved)
 
-      options[:user] = user if user
+      resolved[:user] = user if user
 
-      host = options.fetch(:host_name, host)
+      final_host = resolved.fetch(:host_name, host)
 
-      options[:check_host_ip] = true unless options.key?(:check_host_ip)
+      resolved[:check_host_ip] = true unless resolved.key?(:check_host_ip)
+      apply_non_interactive_defaults!(resolved)
+      apply_verbose_option!(resolved)
 
-      if options[:non_interactive]
-        options[:number_of_password_prompts] = 0
-      end
+      final_user = resolved.fetch(:user, user) || Etc.getpwuid.name
+      resolved[:remote_user] ||= final_user
 
-      if options[:verbose]
-        options[:logger].level = case options[:verbose]
-                                 when Integer then options[:verbose]
-                                 when :debug then Logger::DEBUG
-                                 when :info  then Logger::INFO
-                                 when :warn  then Logger::WARN
-                                 when :error then Logger::ERROR
-                                 when :fatal then Logger::FATAL
-                                 else raise ArgumentError, "can't convert #{options[:verbose].inspect} to any of the Logger level constants"
-                                 end
-      end
+      [host, final_host, final_user, resolved]
+    end
+    private_class_method :resolve_connection_options
 
-      user = options.fetch(:user, user) || Etc.getpwuid.name
-      options[:remote_user] ||= user
+    def self.apply_non_interactive_defaults!(options)
+      options[:number_of_password_prompts] = 0 if options[:non_interactive]
+    end
+    private_class_method :apply_non_interactive_defaults!
 
+    def self.apply_verbose_option!(options)
+      return unless options[:verbose]
+
+      options[:logger].level = case options[:verbose]
+                               when Integer then options[:verbose]
+                               when :debug then Logger::DEBUG
+                               when :info  then Logger::INFO
+                               when :warn  then Logger::WARN
+                               when :error then Logger::ERROR
+                               when :fatal then Logger::FATAL
+                               else raise ArgumentError, "can't convert #{options[:verbose].inspect} to any of the Logger level constants"
+                               end
+    end
+    private_class_method :apply_verbose_option!
+
+    # Start-level route gate controls; they describe the approval decision and
+    # are not transport options, so they are kept out of the Transport session.
+    ROUTE_CONTROL_OPTIONS = %i[route route_approval approved_routes].freeze
+    private_constant :ROUTE_CONTROL_OPTIONS
+
+    # Builds the resolved Route from the finalized values and enforces the
+    # optional :route_approval / :approved_routes gate. Returns the Route so
+    # callers (and tests) can observe exactly what was judged.
+    def self.enforce_route_approval!(host, user, options)
+      approval_value = options[:route_approval] || options[:approved_routes]
+      return nil if approval_value.nil?
+
+      route = Route.resolve(host, user, options)
+      approval = RouteApproval.coerce(approval_value)
+      RouteApproval.enforce!(approval, route)
+      route
+    end
+    private_class_method :enforce_route_approval!
+
+    def self.open_resolved_connection(host_arg, host, user, options, explicit_options, &block)
       connection = Multiplex.connect(host_arg, host, user, options, explicit: explicit_options) if options[:control_master]
-      connection ||= connect_directly(host, user, options)
+      connection ||= connect_directly(host, user, options.reject { |key, _value| ROUTE_CONTROL_OPTIONS.include?(key) })
 
       if block_given?
         begin
@@ -376,6 +493,7 @@ module Net
         connection
       end
     end
+    private_class_method :open_resolved_connection
 
     def self.connect_directly(host, user, options)
       transport = Transport::Session.new(host, options)

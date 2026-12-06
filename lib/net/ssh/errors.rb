@@ -4,7 +4,31 @@ module Net
     # exception classes.
     class Exception < ::RuntimeError; end
 
-    # This exception is raised when authentication fails (whether it be
+    # Raised when the optional route approval check (see Net::SSH::RouteApproval
+    # and the :route_approval option of Net::SSH.start) rejects the route that
+    # the merged configuration resolves to: the actual user, final target
+    # host/port and ordered relay jumps do not match a registered route.
+    #
+    # This is raised before any transport socket or proxy process is opened, so
+    # it is deliberately separate from handshake/transport failures such as
+    # Net::SSH::HostKeyError, Net::SSH::ConnectionTimeout or
+    # Net::SSH::Proxy::ConnectError, which are raised for a route that was
+    # approved but whose selected transport then failed.
+    class RouteNotApproved < Net::SSH::Exception
+      # The resolved Net::SSH::Route that was rejected.
+      attr_reader :route
+
+      # A human-readable explanation of why the route did not match.
+      attr_reader :reason
+
+      def initialize(route, reason = nil)
+        @route = route
+        @reason = reason || "no registered approval matches the resolved route"
+        super("SSH route not approved: #{route.describe} (#{@reason})")
+      end
+    end
+
+    # Raised when authentication fails (whether it be
     # public key authentication, password authentication, or whatever).
     class AuthenticationFailed < Net::SSH::Exception; end
 

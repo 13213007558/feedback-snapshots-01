@@ -154,6 +154,75 @@ end
 
 See Net::SSH for more documentation, and links to further information.
 
+## Route approval (allow-listing SSH routes)
+
+`Net::SSH.start` can optionally check the **resolved route** against a registry
+of routes operations has approved. The check runs after ssh_config, the
+`Net::SSH.default_configuration` hook and the explicit options are merged, so it
+judges the actual user, the final target host and port (after `HostName` /
+`:host_name`), and the ordered relay jumps with each hop's user, host and port
+— not the alias passed to `start`. Two names that resolve to the same target
+but use different `ProxyJump` ports are therefore different routes.
+
+```ruby
+approval = Net::SSH::RouteApproval.new([
+  { user: "deploy", host: "10.0.0.10", port: 2200,
+    jumps: [{ user: "ops", host: "jump.internal", port: 2201 }] },
+  { user: "deploy", host: "10.0.0.10", port: 2200,
+    jumps: [{ user: "ops", host: "jump.internal", port: 2202 }] }
+])
+
+Net::SSH.start("svc-a", "deploy", config: "~/.ssh/ops_config",
+               route_approval: approval) do |ssh|
+  ssh.exec!("hostname")
+end
+```
+
+`:route_approval` accepts a `Net::SSH::RouteApproval` registry, an Array/Hash of
+route descriptors (wrapped in a registry), or a callable receiving the
+`Net::SSH::Route` and returning truthy to approve. `:approved_routes` is a
+shorthand for an Array of descriptors. An empty registry approves nothing.
+
+A rejected route raises `Net::SSH::RouteNotApproved` **before** the transport
+socket or proxy is opened. This is a separate exception from handshake and
+transport failures of an approved route, such as `Net::SSH::HostKeyError`,
+`Net::SSH::ConnectionTimeout` or `Net::SSH::Proxy::ConnectError`, which
+propagate unchanged:
+
+```ruby
+begin
+  Net::SSH.start("svc-c", "deploy", config: config, route_approval: approval)
+rescue Net::SSH::RouteNotApproved => e
+  warn "route #{e.route.describe} is not registered" # no connection was opened
+rescue Net::SSH::Exception => e
+  warn "approved route failed during handshake: #{e.class}: #{e.message}"
+end
+```
+
+To bind an approval to the exact route that was prepared, resolve the merged
+configuration first with `Net::SSH.prepare_route`, approve that `Route`, and
+connect from the snapshot via `Route#start` or `route:`. A configuration change
+made after preparation (for example a changed `ProxyJump` port) cannot then
+redirect the approved route to another proxy; a fresh resolution sees the new
+route and the old approval no longer matches, so re-approval is required.
+
+```ruby
+route = Net::SSH.prepare_route("svc-a", "deploy", config: config)
+approval.check!(route)
+File.write(config, changed_config) # jump port changed after approval
+route.start(verify_host_key: :always) # still uses the approved 2201 hop
+```
+
+The check is opt-in: omitting `:route_approval` / `:approved_routes` leaves the
+historical connection behavior unchanged, including direct connections. See
+`test/start/test_route_approval.rb` and the runnable in-memory scenario
+`test/route_approval_in_memory_check.rb` (which uses `Net::SSH::Test::Socket`,
+so no SSH server or proxy process is needed):
+
+```sh
+sh .feedback/ruby-env.sh ruby -Ilib test/route_approval_in_memory_check.rb
+```
+
 ## REQUIREMENTS:
 
 Net::SSH requires Ruby 2.7 or newer and the Ruby `openssl` gem version `3.2.0` or newer.
