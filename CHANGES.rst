@@ -5,6 +5,17 @@
 6.5 (unreleased)
 ================
 
+- Add managed type migration for database imports.
+  ``Connection.importFile()`` now accepts a ``type_mapping`` argument mapping
+  legacy dotted class names (``"old.module.Class"``) to target classes or
+  dotted names (``"new.module.Class"``).  Mapped records are rewritten during
+  import while preserving object identity and persistent references.  If one
+  or more records cannot be mapped or resolved, the whole import is rejected
+  with ``ZODB.POSException.TypeMigrationError`` *before* anything is written,
+  so the target database never keeps a partial object graph; the error lists
+  the affected records.  Calling ``importFile()`` without ``type_mapping``
+  keeps the previous behavior.
+
 - Fix ``fsrecover`` skipping the intact transaction that follows a
   transaction whose data records could not be copied.
 

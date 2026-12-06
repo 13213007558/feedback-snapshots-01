@@ -337,6 +337,36 @@ class ExportError(POSError):
     """An export file doesn't have the right format."""
 
 
+class TypeMigrationError(POSError):
+    """A managed type migration could not be completed.
+
+    Raised while importing an export stream when one or more records use
+    classes for which there is neither an explicit type mapping nor a
+    class that can be resolved in the target environment.
+
+    The import is rejected as a whole *before* anything is written, so the
+    target database never contains a partial object graph.
+
+    :ivar unmappable: Mapping of dotted ``"module.class"`` names to the set
+        of source OIDs (8-byte strings) whose records carry that type. These
+        are the records -- together with anything reachable only through
+        them -- that would have to be isolated from the target database.
+    """
+
+    def __init__(self, unmappable=None, message=None):
+        self.unmappable = dict(unmappable or {})
+        if message is None:
+            names = ", ".join(sorted(self.unmappable))
+            message = (
+                "Cannot import: %d type(s) have no mapping or target "
+                "class: %s" % (len(self.unmappable), names))
+        super().__init__(message, self.unmappable)
+
+    def oids_for(self, name):
+        """Return the sorted source OIDs recorded for *name*."""
+        return sorted(self.unmappable.get(name, ()))
+
+
 class Unsupported(POSError):
     """A feature was used that is not supported by the storage."""
 

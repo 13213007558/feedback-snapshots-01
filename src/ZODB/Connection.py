@@ -191,8 +191,9 @@ class Connection(ExportImport):
 
         # To support importFile(), implemented in the ExportImport base
         # class, we need to run _importDuringCommit() from our commit()
-        # method.  If _import is not None, it is a two-tuple of arguments
-        # to pass to _importDuringCommit().
+        # method.  If _import is not None, it is a tuple of arguments
+        # to pass to _importDuringCommit(): the export stream, the list that
+        # collects imported OIDs, and the optional type-mapping dictionary.
         self._import = None
 
         self._reader = ObjectReader(self, self._cache, self._db.classFactory)

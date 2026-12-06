@@ -87,6 +87,39 @@ Connections
              onCloseCallback, root, setDebugInfo, sync,
              transaction_manager
 
+Importing with type migration
+==============================
+
+When classes have moved between modules, an export stream still carries the
+original ``module.class`` names.  ``Connection.importFile`` (provided by
+:class:`ZODB.ExportImport.ExportImport`) accepts a ``type_mapping`` that
+rewrites those legacy names onto the classes used by the target database:
+
+.. code-block:: python
+
+   type_mapping = {
+       "old.module.OldClass": "new.module.NewClass",  # dotted target name
+       "old.module.Other": NewClass,                  # or a class object
+   }
+   imported = connection.importFile(stream, type_mapping=type_mapping)
+
+Object identity and persistent references are preserved: objects that shared
+a dependency before import still share the single migrated dependency, and
+back-references continue to point at the migrated objects.
+
+Types that have neither an explicit mapping nor a resolvable class abort the
+whole import before anything is written, so the target never retains a
+partial object chain.  The raised
+:class:`~ZODB.POSException.TypeMigrationError` describes the records that
+would have to be isolated.  Calling ``importFile`` without ``type_mapping``
+keeps the original behavior.
+
+.. automodule:: ZODB.migration
+   :members: TypeMapper, resolve_dotted
+
+.. autoclass:: ZODB.POSException.TypeMigrationError
+   :members:
+
 TimeStamp (transaction ids)
 ===========================
 

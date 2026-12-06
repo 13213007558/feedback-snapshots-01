@@ -19,11 +19,13 @@ from io import BytesIO
 from tempfile import TemporaryFile
 
 from ZODB._compat import PersistentPickler
-from ZODB._compat import Unpickler
+from ZODB._compat import PersistentUnpickler
 from ZODB._compat import _protocol
 from ZODB.blob import Blob
 from ZODB.interfaces import IBlobStorage
+from ZODB.migration import TypeMapper
 from ZODB.POSException import ExportError
+from ZODB.POSException import TypeMigrationError
 from ZODB.serialize import referencesf
 from ZODB.utils import cp
 from ZODB.utils import mktemp
@@ -74,13 +76,16 @@ class ExportImport:
         f.write(export_end_marker)
         return f
 
-    def importFile(self, f, clue='', customImporters=None):
+    def importFile(self, f, clue='', customImporters=None,
+                   type_mapping=None):
         # This is tricky, because we need to work in a transaction!
 
         if isinstance(f, str):
             with open(f, 'rb') as fp:
-                return self.importFile(fp, clue=clue,
-                                       customImporters=customImporters)
+                return self.importFile(
+                    fp, clue=clue,
+                    customImporters=customImporters,
+                    type_mapping=type_mapping)
 
         magic = f.read(4)
         if magic != b'ZEXP':
@@ -94,7 +99,7 @@ class ExportImport:
             t.note(clue)
 
         return_oid_list = []
-        self._import = f, return_oid_list
+        self._import = f, return_oid_list, type_mapping
         self._register()
         t.savepoint(optimistic=True)
         # Return the root imported object.
@@ -103,7 +108,8 @@ class ExportImport:
         else:
             return None
 
-    def _importDuringCommit(self, transaction, f, return_oid_list):
+    def _importDuringCommit(self, transaction, f, return_oid_list,
+                            type_mapping=None):
         """Import data during two-phase commit.
 
         Invoked by the transaction manager mid commit.
@@ -138,6 +144,21 @@ class ExportImport:
                 oids[ooid] = oid
 
             return Ghost(oid)
+
+        mapper = TypeMapper(type_mapping, self._db.classFactory)
+
+        def find_global(modulename, globalname):
+            return mapper.find_global(self, modulename, globalname)
+
+        # First pass: validate that every type in the stream can be mapped or
+        # resolved, without allocating OIDs or writing anything.  This runs
+        # inside the optimistic savepoint, so a failure rolls the whole import
+        # back and the target storage never sees a partial object graph.
+        # importFile() has already consumed the ZEXP magic, so validation
+        # starts at the stream's current position.
+        start = f.tell()
+        self._validateImport(f, mapper)
+        f.seek(start)
 
         while 1:
             header = f.read(16)
@@ -181,8 +202,8 @@ class ExportImport:
                 blob_filename = None
 
             pfile = BytesIO(data)
-            unpickler = Unpickler(pfile)
-            unpickler.persistent_load = persistent_load
+            unpickler = PersistentUnpickler(
+                find_global, persistent_load, pfile)
 
             newp = BytesIO()
             pickler = PersistentPickler(persistent_id, newp, _protocol)
@@ -197,6 +218,72 @@ class ExportImport:
             else:
                 self._storage.store(oid, None, data, '', transaction)
 
+    def _validateImport(self, f, mapper):
+        """Read an export stream and collect every unmappable type.
+
+        Nothing is stored and no OIDs are allocated.  If one or more records
+        carry types that can neither be mapped nor resolved, a single
+        :class:`TypeMigrationError` is raised describing the records that
+        would have to be isolated.
+
+        The stream is positioned just after the ``ZEXP`` magic; it is left
+        positioned at the first record header on return.
+        """
+        # Map a source OID to the dotted legacy type names it carries that
+        # cannot be mapped.  Embedded class references are attributed to the
+        # record that references them.
+        unmappable = {}
+
+        def record_unmappable(oid, name):
+            if name is None:
+                return
+            unmappable.setdefault(name, set()).add(oid)
+
+        while True:
+            header = f.read(16)
+            if header == export_end_marker:
+                break
+            if len(header) != 16:
+                raise ExportError("Truncated export file")
+
+            oid = header[:8]
+            length = u64(header[8:16])
+            data = f.read(length)
+            if len(data) != length:
+                raise ExportError("Truncated export file")
+
+            pfile = BytesIO(data)
+
+            def find_global(modulename, globalname):
+                klass, name = mapper.validate(
+                    self, modulename, globalname)
+                record_unmappable(oid, name)
+                return klass
+
+            unpickler = PersistentUnpickler(
+                find_global, _validation_persistent_load, pfile)
+            try:
+                unpickler.find_class = find_global
+            except AttributeError:  # pragma: no cover
+                pass
+            # Loading both pickles (class metadata, then state) resolves
+            # every GLOBAL the record refers to, including the class
+            # metadata embedded in persistent references.
+            unpickler.load()
+            unpickler.load()
+
+            if (b'blob' in data and
+                    isinstance(self._reader.getGhost(data), Blob)):
+                # Skip the trailing blob payload so the next record header is
+                # read from the correct position.
+                if f.read(len(blob_begin_marker)) != blob_begin_marker:
+                    raise ValueError("No data for blob object")
+                blob_len = u64(f.read(8))
+                f.seek(blob_len, os.SEEK_CUR)
+
+        if unmappable:
+            raise TypeMigrationError(unmappable)
+
 
 export_end_marker = b'\377' * 16
 blob_begin_marker = b'\000BLOBSTART'
@@ -207,6 +294,22 @@ class Ghost:
 
     def __init__(self, oid):
         self.oid = oid
+
+
+def _validation_persistent_load(reference):
+    """Stand-in persistent loader used only by the non-writing validation.
+
+    The validation pass must not allocate OIDs or build ghosts; it only needs
+    the pickle to be fully walked so that every class global is resolved.
+    """
+    return _VALIDATION_GHOST
+
+
+class _ValidationGhost:
+    """Opaque placeholder returned during import validation."""
+
+
+_VALIDATION_GHOST = _ValidationGhost()
 
 
 def persistent_id(obj):
