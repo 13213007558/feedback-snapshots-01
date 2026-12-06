@@ -26,13 +26,28 @@ def main():
 
     parser = argparse.ArgumentParser(description="Dump a binary EVTX file into XML.")
     parser.add_argument("evtx", type=str, help="Path to the Windows EVTX event log file")
+    parser.add_argument(
+        "--path",
+        "--xml-path",
+        "--project-path",
+        dest="paths",
+        action="append",
+        default=None,
+        metavar="XML_PATH",
+        help=(
+            "Project each event to the given XML path (namespace-aware expanded "
+            "names, e.g. 'Event/System/EventRecordID' or "
+            "'Event/System/Provider/@Name'). May be repeated to select several "
+            "fields. Omit to export the complete event XML."
+        ),
+    )
     args = parser.parse_args()
 
     with evtx.Evtx(args.evtx) as log:
         print(e_views.XML_HEADER)
         print("<Events>")
         for record in log.records():
-            print(record.xml())
+            print(record.xml(paths=args.paths))
         print("</Events>")
 
 

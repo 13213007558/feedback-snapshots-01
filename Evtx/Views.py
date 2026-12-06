@@ -21,8 +21,19 @@ import re
 import xml.sax.saxutils
 
 import Evtx.Nodes as e_nodes
+import Evtx.Projection as e_projection
 
 XML_HEADER = '<?xml version="1.1" encoding="utf-8" standalone="yes" ?>\n'
+
+# Re-export the projection API at the Views entry point so callers can use
+# ``Evtx.Views.project_xml`` / ``Evtx.Views.PathRule`` alongside the record
+# rendering functions.
+project_xml = e_projection.project_xml
+project_element = e_projection.project_element
+parse_path = e_projection.parse_path
+compile_paths = e_projection.compile_paths
+PathRule = e_projection.PathRule
+ProjectionError = e_projection.ProjectionError
 
 
 class UnexpectedElementException(Exception):
@@ -189,20 +200,30 @@ def render_root_node(root_node):
     return render_root_node_with_subs(root_node, subs)
 
 
-def evtx_record_xml_view(record, cache=None):
+def evtx_record_xml_view(record, cache=None, paths=None):
     """
     render the given record into an XML document.
 
     Args:
       record (Evtx.Record): the record to render.
+      cache: unused, retained for backwards compatibility.
+      paths (optional): an optional XML path projection specification (a path
+        string, a list of path strings, or a compiled
+        :class:`Evtx.Projection.PathRule`).  When provided, the fully rendered
+        event is projected to the selected expanded element/attribute paths
+        plus the necessary ancestor skeleton.  When ``None`` (the default)
+        the complete event XML is returned unchanged.
 
     Returns:
-      str: the rendered XML document.
+      str: the rendered XML document (projected when ``paths`` is given).
     """
-    return render_root_node(record.root())
+    record_xml = render_root_node(record.root())
+    if paths is not None:
+        record_xml = e_projection.project_xml(record_xml, paths)
+    return record_xml
 
 
-def evtx_chunk_xml_view(chunk):
+def evtx_chunk_xml_view(chunk, paths=None):
     """
     Generate XML representations of the records in an EVTX chunk.
 
@@ -211,16 +232,18 @@ def evtx_chunk_xml_view(chunk):
 
     Args:
       chunk (Evtx.Chunk): the chunk to render.
+      paths (optional): optional XML path projection, see
+        :func:`evtx_record_xml_view`.
 
     Yields:
       tuple[str, Evtx.Record]: the rendered XML document and the raw record.
     """
     for record in chunk.records():
-        record_str = evtx_record_xml_view(record)
+        record_str = evtx_record_xml_view(record, paths=paths)
         yield record_str, record
 
 
-def evtx_file_xml_view(file_header):
+def evtx_file_xml_view(file_header, paths=None):
     """
     Generate XML representations of the records in an EVTX file.
 
@@ -229,13 +252,15 @@ def evtx_file_xml_view(file_header):
 
     Args:
       chunk (Evtx.FileHeader): the file header to render.
+      paths (optional): optional XML path projection, see
+        :func:`evtx_record_xml_view`.
 
     Yields:
       tuple[str, Evtx.Record]: the rendered XML document and the raw record.
     """
     for chunk in file_header.chunks():
         for record in chunk.records():
-            record_str = evtx_record_xml_view(record)
+            record_str = evtx_record_xml_view(record, paths=paths)
             yield record_str, record
 
 

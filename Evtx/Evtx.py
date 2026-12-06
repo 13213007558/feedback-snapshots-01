@@ -487,15 +487,40 @@ class Record(Block):
         """
         return self._buf[self.offset() : self.offset() + self.size()]
 
-    def xml(self):
+    def xml(self, paths=None):
         """
         render the record into XML.
         does not include the xml declaration header.
 
+        Args:
+          paths (optional): an optional XML path projection, e.g.
+            ``["Event/System/EventRecordID",
+               "Event/System/Provider/@Name", "Event/EventData/Data"]``.
+            Rules match the expanded (namespace-aware) element and attribute
+            names; necessary ancestor nodes, namespaces and original order are
+            preserved and repeated matching children are all retained.  When
+            ``None`` (the default), the complete event XML is rendered.
+
         Returns:
-          str: the rendered xml document.
+          str: the rendered xml document (projected when ``paths`` is set).
         """
-        return e_views.evtx_record_xml_view(self)
+        return e_views.evtx_record_xml_view(self, paths=paths)
+
+    def projected_xml(self, paths):
+        """
+        render the record into a projected XML document for the given paths.
+
+        This is a convenience alias for :meth:`xml` with ``paths`` set.  The
+        full event remains available via :meth:`xml` without arguments; the
+        two exports are independent and never mutate shared template state.
+
+        Args:
+          paths: the XML path projection specification.
+
+        Returns:
+          str: the projected xml document.
+        """
+        return self.xml(paths=paths)
 
     def lxml(self):
         """

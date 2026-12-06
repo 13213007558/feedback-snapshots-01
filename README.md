@@ -42,6 +42,52 @@ Note the length of the `evtx_dump.py` script: its only 20 lines.  Now, review th
 Working with python-evtx is really easy!
 
 
+XML path projection
+-------------------
+Archivers that consume the rendered event XML often accept only a fixed set of
+fields.  In addition to the default complete export, `Record.xml()` and
+`Evtx.Views.evtx_record_xml_view()` accept an optional `paths` selection.
+Projection runs after BinXML template substitution, so the rules judge the
+*expanded* element and attribute names of the final XML (namespace URI plus
+local name).  Necessary ancestor nodes, namespace declarations, document order
+and repeated matching siblings are preserved, and the result is always
+re-parseable XML.  Passing no `paths` (the default) returns the full event.
+
+Path steps are slash separated; a bare local name matches that local name in
+any namespace, a Clark notation name (`{uri}local`) matches exactly that
+namespace, and a trailing `@attribute` step selects an attribute:
+
+    import Evtx.Evtx as evtx
+
+    paths = [
+        "Event/System/EventRecordID",
+        "Event/System/Provider/@Name",
+        "Event/EventData/Data",
+    ]
+
+    with evtx.Evtx("Security.evtx") as log:
+        for record in log.records():
+            projected = record.xml(paths=paths)
+            print(projected)
+            # The identity that reconciles the export with the source record:
+            assert ">" + str(record.record_num()) + "<" in projected
+
+The same engine is available directly as `Evtx.Projection.project_xml(xml,
+paths)` (also re-exported from `Evtx.Views`), and the `evtx_dump` script
+accepts repeatable `--path`/`--xml-path`/`--project-path` options:
+
+    evtx_dump.py Security.evtx \
+        --path 'Event/System/EventRecordID' \
+        --path 'Event/System/Provider/@Name' \
+        --path 'Event/EventData/Data'
+
+Because projection parses a fresh copy of the rendered document and never
+mutates the BinXML tree or chunk/template caches, exporting a projection
+before the full record (or projecting two records that share one BinXML
+template) cannot change the other output.  See `tests/test_projection.py` for
+the shared-template, namespace-sibling and ordering verification.
+
+
 Installation
 ------------
 Updates to python-evtx are pushed to PyPi, so you can install the module using `pip`.  For example:
