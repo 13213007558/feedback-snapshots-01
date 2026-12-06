@@ -1,0 +1,6 @@
+Bind send_env/set_env environment delivery to the channel that opens it.
+Session channels forward the registered environment by default while
+background (forwarded) channels no longer do, and open_channel accepts an
+:env option to force the choice per channel. A confirmation that arrives
+after a channel was closed no longer forwards environment or runs its open
+callback.

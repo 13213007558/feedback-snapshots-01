@@ -365,11 +365,18 @@ module Net
         # With the :preopen_channels option a plain "session" channel reuses
         # the spare opened ahead of time, if there is one. Its callback still
         # runs from the event loop, as if the server had just confirmed it.
-        def open_channel(type = "session", *extra, &on_confirm)
+        #
+        # Pass +env: false+ to keep the session's registered environment
+        # (send_env/set_env) off of this channel, as background channels need.
+        # +env: true+ forces it on; by default only "session" channels receive
+        # it. The choice is bound to the channel and applied when the server
+        # confirms the open, so each registered value is sent at most once and
+        # only to an approved channel.
+        def open_channel(type = "session", *extra, env: nil, &on_confirm)
           spare = take_spare_channel if type == "session" && extra.empty?
           local_id = spare ? spare.local_id : get_next_channel_id
 
-          channel = Channel.new(self, type, local_id, @max_pkt_size, @max_win_size, &on_confirm)
+          channel = Channel.new(self, type, local_id, @max_pkt_size, @max_win_size, env: env, &on_confirm)
           if spare
             @preopened << [channel, spare] if spare.remote_id
           else

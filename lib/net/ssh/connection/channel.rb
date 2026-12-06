@@ -106,18 +106,30 @@ module Net
         # arrive, they are shifted off the front and handled.
         attr_reader :pending_requests # :nodoc:
 
+        # Whether the session's registered environment (send_env/set_env) is
+        # delivered on this specific channel when it opens. Bound to the channel
+        # at open time so that environment never leaks onto background channels.
+        attr_reader :env_forwarding
+
         # Instantiates a new channel on the given connection, of the given type,
         # and with the given id. If a block is given, it will be remembered until
         # the channel is confirmed open by the server, and will be invoked at
         # that time (see #do_open_confirmation).
         #
         # This also sets the default maximum packet size and maximum window size.
-        def initialize(connection, type, local_id, max_pkt_size = 0x8000, max_win_size = DEFAULT_MAX_WIN_SIZE, &on_confirm_open)
+        #
+        # Pass +env: false+ to opt this channel out of the session's registered
+        # environment (background channels), or +env: true+ to force it on. With
+        # +env: nil+ (the default) only "session" channels receive it.
+        def initialize(connection, type, local_id, max_pkt_size = 0x8000,
+                       max_win_size = DEFAULT_MAX_WIN_SIZE, env: nil, &on_confirm_open)
           self.logger = connection.logger
 
           @connection = connection
           @type       = type
           @local_id   = local_id
+
+          @env_forwarding = env.nil? ? type == "session" : env
 
           @local_maximum_packet_size = max_pkt_size
           @local_window_size = @local_maximum_window_size = max_win_size
@@ -553,12 +565,20 @@ module Net
         # given when the channel was created, it is invoked at this time with
         # the channel itself as the sole argument.
         def do_open_confirmation(remote_id, max_window, max_packet) # :nodoc:
+          # A confirmation can arrive after the local side already gave up and
+          # closed the channel (the open was in flight). Such a channel must not
+          # come back to life: don't forward its environment or run the open
+          # callback, just remember the remote id so the close can be exchanged.
+          if closing?
+            @remote_id = remote_id
+            return
+          end
+
           @remote_id = remote_id
           @remote_window_size = @remote_maximum_window_size = max_window
           @remote_maximum_packet_size = max_packet
           connection.forward.agent(self) if connection.options[:forward_agent] && type == "session"
-          forward_local_env(connection.options[:send_env]) if connection.options[:send_env]
-          set_remote_env(connection.options[:set_env]) if connection.options[:set_env]
+          apply_registered_env if env_forwarding
           @on_confirm_open.call(self) if @on_confirm_open
         end
 
@@ -670,6 +690,16 @@ module Net
         # experimental api
         def wait_until_open_confirmed
           connection.loop { !remote_id }
+        end
+
+        # Sends the environment registered on the session to this channel only.
+        # Pattern-matched local variables (send_env) are sent first, then the
+        # explicit remote values (set_env), so an explicit value always wins
+        # for a name both rules produce. The work is bound to the channel at
+        # open confirmation, never shared across the session.
+        def apply_registered_env
+          forward_local_env(connection.options[:send_env]) if connection.options[:send_env]
+          set_remote_env(connection.options[:set_env]) if connection.options[:set_env]
         end
 
         LOCAL_WINDOW_SIZE_INCREMENT = 0x20000

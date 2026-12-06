@@ -280,9 +280,13 @@ module Net
     # * :rekey_limit => the max number of bytes to process before rekeying
     # * :rekey_packet_limit => the max number of packets to process before rekeying
     # * :send_env => an array of local environment variable names to export to the
-    #   remote environment. Names may be given as String or Regexp.
+    #   remote environment. Names may be given as String or Regexp. These are
+    #   delivered on each interactive "session" channel when it opens; background
+    #   (forwarded) channels are skipped. Override per channel with the +env+
+    #   argument to Net::SSH::Connection::Session#open_channel.
     # * :set_env => a hash of environment variable names and values to set to the
-    #   remote environment. Override the ones if specified in +send_env+.
+    #   remote environment. Override the ones if specified in +send_env+. Sent
+    #   after +send_env+ on the same channels, so an explicit value wins.
     # * :timeout => how long to wait for the initial connection to be made
     # * :user => the user name to log in as; this overrides the +user+
     #   parameter, and is primarily only useful when provided via an SSH

@@ -85,7 +85,8 @@ module Net
             debug { "received connection on #{socket}" }
 
             channel = session.open_channel("direct-tcpip", :string, remote_host, :long,
-                                           remote_port, :string, bind_address, local_port_type, local_port) do |achannel|
+                                           remote_port, :string, bind_address, local_port_type, local_port,
+                                           env: false) do |achannel|
               achannel.info { "direct channel established" }
             end
 
@@ -139,7 +140,8 @@ module Net
             channel = session.open_channel("direct-streamlocal@openssh.com",
                                            :string, remote_socket_path,
                                            :string, nil,
-                                           :long, 0) do |achannel|
+                                           :long, 0,
+                                           env: false) do |achannel|
               achannel.info { "direct channel established" }
             end
 
