@@ -8,6 +8,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Added
 
+- The `:json` extension gains an opt-in portable representation for `Result::Success`, `Result::Failure`, `Try::Value`, `Try::Error` and `Maybe` via `Dry::Monads.json_coder(portable: true)` (or `Dry::Monads::JSONPortable.coder`). Containers become plain-JSON descriptors carrying the container `kind`, the RFC 6901 `path` of the container's actual position in the report, and the registered error `code`/`category` for exceptions (with the cause chain projected recursively). Exception classes are registered through `Dry::Monads::JSONPortable::Registry#register` (or the `error_codes:` / `error_registry:` coder options); unregistered exceptions keep the stable `"unknown"` category with `code: null`. The projection never deduplicates exception objects by identity and never mutates the original `Result` or exception, so a shared caused exception reused across a recovered branch and a still-failing branch is reported at exactly the paths of the containers that exist at report time. The default `json_class` tagged format and plain JSON values are unchanged.
+
+  ```ruby
+  Dry::Monads.load_extensions(:json)
+
+  registry = Dry::Monads::JSONPortable::Registry.new
+  registry.register(MyError, code: "MY_ERROR", category: "business")
+
+  coder = Dry::Monads.json_coder(portable: registry)
+  coder.dump({"branch" => Failure(MyError.new("nope"))})
+  # => '{"branch":{"portable":"dry-monads.portable/v1","kind":"failure", ...}}'
+  ```
+
 ### Changed
 
 ### Deprecated
