@@ -27,6 +27,7 @@ LOGGER = logging.getLogger("trio.serve_listeners")
 StreamT = TypeVar("StreamT", bound=trio.abc.AsyncResource)
 ListenerT = TypeVar("ListenerT", bound=trio.abc.Listener[Any])  # type: ignore[explicit-any]
 Handler = Callable[[StreamT], Awaitable[object]]
+AdmissionCheck = Callable[[StreamT], Awaitable[bool]]
 
 
 async def _run_handler(stream: StreamT, handler: Handler[StreamT]) -> None:
@@ -36,10 +37,45 @@ async def _run_handler(stream: StreamT, handler: Handler[StreamT]) -> None:
         await trio.aclose_forcefully(stream)
 
 
+async def _run_admission_check(
+    stream: StreamT,
+    admission_check: AdmissionCheck[StreamT],
+    handler: Handler[StreamT],
+    handler_nursery: trio.Nursery,
+) -> None:
+    # Ownership of ``stream`` moved from the listener loop to this task when
+    # the listener handed it over via ``start_soon``; the listener never
+    # touches it again.
+    #
+    # ``handed_off`` records whether ownership has moved on to the handler
+    # task. It is only ever flipped in the same synchronous step as the
+    # ``start_soon`` handoff below: ``start_soon`` does not checkpoint, so
+    # cancellation cannot be delivered between the admission decision and the
+    # transfer, and the ``finally`` cleanup therefore sees exactly one owner
+    # for the stream.
+    handed_off = False
+    try:
+        admitted = await admission_check(stream)
+        if admitted:
+            # From this ``start_soon`` onward the handler task (and its
+            # ``_run_handler`` cleanup) owns the stream's lifecycle.
+            handler_nursery.start_soon(_run_handler, stream, handler)
+            handed_off = True
+    finally:
+        if not handed_off:
+            # Rejected by the check, the check raised, or this task was
+            # cancelled while the connection was still waiting for a decision.
+            # This is the single close point for a connection that never
+            # reached a handler, so the stream is closed exactly once.
+            await trio.aclose_forcefully(stream)
+
+
 async def _serve_one_listener(
     listener: trio.abc.Listener[StreamT],
+    serve_nursery: trio.Nursery,
     handler_nursery: trio.Nursery,
     handler: Handler[StreamT],
+    admission_check: AdmissionCheck[StreamT] | None,
 ) -> NoReturn:
     async with listener:
         while True:
@@ -58,7 +94,21 @@ async def _serve_one_listener(
                 else:
                     raise
             else:
-                handler_nursery.start_soon(_run_handler, stream, handler)
+                if admission_check is None:
+                    handler_nursery.start_soon(_run_handler, stream, handler)
+                else:
+                    # The admission task is a child of the nursery owned by
+                    # ``serve_listeners`` (not necessarily the nursery that
+                    # runs handlers), so shutting the listeners down cancels
+                    # in-flight checks and their cleanup closes every stream
+                    # that has not yet been handed to a handler.
+                    serve_nursery.start_soon(
+                        _run_admission_check,
+                        stream,
+                        admission_check,
+                        handler,
+                        handler_nursery,
+                    )
 
 
 # This cannot be typed correctly, we need generic typevar bounds / HKT to indicate the
@@ -72,6 +122,7 @@ async def serve_listeners(  # type: ignore[explicit-any]
     listeners: list[ListenerT],
     *,
     handler_nursery: trio.Nursery | None = None,
+    admission_check: AdmissionCheck[StreamT] | None = None,
     task_status: trio.TaskStatus[list[ListenerT]] = trio.TASK_STATUS_IGNORED,
 ) -> NoReturn:
     r"""Listen for incoming connections on ``listeners``, and for each one
@@ -89,7 +140,7 @@ async def serve_listeners(  # type: ignore[explicit-any]
 
       handler: An async callable, that will be invoked like
           ``handler_nursery.start_soon(handler, stream)`` for each incoming
-          connection.
+          connection that passes the admission check.
 
       listeners: A list of :class:`~trio.abc.Listener` objects.
           :func:`serve_listeners` takes responsibility for closing them.
@@ -98,6 +149,31 @@ async def serve_listeners(  # type: ignore[explicit-any]
           a ``start_soon`` method. If ``None`` (the default), then
           :func:`serve_listeners` will create a new nursery internally and use
           that.
+
+      admission_check: An optional async callable used to decide whether a
+          newly accepted connection is allowed to reach ``handler``. It is
+          invoked as ``await admission_check(stream)`` with the accepted
+          stream, and must return a boolean: a trueish result admits the
+          connection and hands the stream to ``handler``; a falseish result
+          rejects it and the stream is closed immediately. If the check raises,
+          or is cancelled while the decision is still pending (for example
+          because the listeners are shutting down), the stream is closed as
+          well and the exception propagates out of the check task.
+
+          The check runs in its own per-connection task inside the nursery
+          owned by :func:`serve_listeners`, so the connection ownership chain
+          is explicit: the listener owns the stream until the check task
+          takes it over; the check task owns it until it synchronously starts
+          the handler task, at which point ownership (and the usual
+          ``handler`` cleanup that force-closes the stream) transfers to the
+          handler. Connections that have not been handed over when the
+          listener shuts down are therefore closed deterministically exactly
+          once; connections already handed to a handler keep their original
+          lifecycle (in particular, with an externally supplied
+          ``handler_nursery`` they are not cancelled by this shutdown).
+
+          When ``None`` (the default), every accepted connection is handed
+          straight to ``handler``, preserving the historical behavior.
 
       task_status: This function can be used with ``nursery.start``, which
           will return ``listeners``.
@@ -109,7 +185,10 @@ async def serve_listeners(  # type: ignore[explicit-any]
     Resource handling:
 
       If ``handler`` neglects to close the ``stream``, then it will be closed
-      using :func:`trio.aclose_forcefully`.
+      using :func:`trio.aclose_forcefully`. The same forceful close is used
+      for connections rejected by ``admission_check`` or abandoned while the
+      check is in flight, so each accepted stream is closed by exactly one
+      owner.
 
     Error handling:
 
@@ -137,7 +216,14 @@ async def serve_listeners(  # type: ignore[explicit-any]
         if handler_nursery is None:
             handler_nursery = nursery
         for listener in listeners:
-            nursery.start_soon(_serve_one_listener, listener, handler_nursery, handler)
+            nursery.start_soon(
+                _serve_one_listener,
+                listener,
+                nursery,
+                handler_nursery,
+                handler,
+                admission_check,
+            )
         # The listeners are already queueing connections when we're called,
         # but we wait until the end to call started() just in case we get an
         # error or whatever.
