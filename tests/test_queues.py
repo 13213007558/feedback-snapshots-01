@@ -3,7 +3,7 @@ import os
 import sys
 import threading
 import time
-from queue import Queue
+from queue import Full, Queue
 
 import pytest
 
@@ -424,6 +424,272 @@ def test_threaded_wrapper_handler_close_from_worker(logger):
     assert not closer.is_alive()
     assert len(errors) == 1
     assert test_handler.has_error("More testing")
+
+
+class InstrumentedTargetHandler(logbook.TestHandler):
+    """A target that records batch order and reasons, the handle_error
+    arguments, and the ordering of target.close relative to the worker.
+
+    When a gate is supplied, emit_batch parks the worker after the item was
+    dequeued but before the batch is recorded or sent, so the test controls
+    when "actual sending" happens without guessing thread progress.
+    """
+
+    def __init__(self, gate=None, fail_message=None):
+        super().__init__()
+        self.gate = gate
+        self.fail_message = fail_message
+        self.batches = []
+        self.error_calls = []
+        self.close_threads = []
+        self.delivered = threading.Event()
+
+    def emit_batch(self, records, reason):
+        if self.gate is not None:
+            worker_parked, consume = self.gate
+            worker_parked.set()
+            assert consume.wait(5)
+        self.batches.append((reason, [record.message for record in records]))
+        if self.fail_message is not None and self.fail_message in (
+            record.message for record in records
+        ):
+            raise ValueError("target delivery failed")
+        for record in records:
+            super().emit(record)
+        self.delivered.set()
+
+    def handle_error(self, record, exc_info):
+        self.error_calls.append((record, exc_info[:2]))
+
+    def close(self):
+        self.close_threads.append(threading.current_thread())
+        super().close()
+
+
+def track_dropped_items(monkeypatch, handler, dropped):
+    """Record every item the wrapper has to discard because the queue is full."""
+    original_put_nowait = handler.queue.put_nowait
+
+    def tracking_put_nowait(item):
+        try:
+            original_put_nowait(item)
+        except Full:
+            dropped.append(item)
+            raise
+
+    monkeypatch.setattr(handler.queue, "put_nowait", tracking_put_nowait)
+
+
+def signal_when_close_waits(monkeypatch, handler, close_waiting):
+    """Signal when controller.stop() is blocked retrying the stop command
+    against a queue that is still full."""
+    from logbook.queues import TWHThreadController
+
+    original_put = handler.queue.put
+
+    def signalling_put(item, block=True, timeout=None):
+        if block and item[0] is TWHThreadController.Command.stop:
+            close_waiting.set()
+        return original_put(item, block, timeout)
+
+    monkeypatch.setattr(handler.queue, "put", signalling_put)
+
+
+def resetting_fingers_crossed(target):
+    """A FingersCrossedHandler that re-arms after each escalation so each
+    trigger record starts a fresh batch with the "escalation" reason.
+    """
+    return logbook.FingersCrossedHandler(target, reset=True)
+
+
+def test_fingers_crossed_threaded_wrapper_full_queue_and_failure(logger, monkeypatch):
+    """Walk every state the on-call rotation has to distinguish, from a real
+    FingersCrossed trigger through to the background target:
+
+    * the first escalation batch is dequeued and in flight, but its actual
+      send has not started yet,
+    * the second escalation batch is accepted into the bounded queue but not
+      yet sent,
+    * the third escalation batch is discarded by the capacity limit,
+    * the target fails once actual sending starts, routed through
+      handle_error with the triggering record,
+    * a further alert during shutdown is also capacity-dropped,
+    * the worker thread exits before the target handler is closed.
+    """
+    from logbook.queues import TWHThreadController, ThreadedWrapperHandler
+
+    worker_parked = threading.Event()
+    consume = threading.Event()
+    close_waiting = threading.Event()
+    dropped = []
+
+    target = InstrumentedTargetHandler(
+        gate=(worker_parked, consume), fail_message="trigger one"
+    )
+    wrapper = ThreadedWrapperHandler(target, maxsize=1)
+    track_dropped_items(monkeypatch, wrapper, dropped)
+    signal_when_close_waits(monkeypatch, wrapper, close_waiting)
+
+    fingers_crossed = resetting_fingers_crossed(wrapper)
+    worker_thread = wrapper.controller._thread
+    fingers_crossed.push_context()
+    try:
+        # The warning is buffered; the error triggers the first escalation
+        # batch. The worker dequeues it and parks before the actual send.
+        logger.warning("lead one")
+        logger.error("trigger one")
+        assert worker_parked.wait(5)
+        assert target.batches == []
+        assert not target.delivered.is_set()
+        assert not fingers_crossed.triggered
+        assert wrapper.queue.empty()
+
+        # While the worker is parked, the second escalation batch occupies the
+        # one free slot: accepted and queued, but not sent yet.
+        logger.warning("lead two")
+        logger.error("trigger two")
+        assert wrapper.queue.qsize() == 1
+        assert target.batches == []
+        assert dropped == []
+
+        # The third escalation batch finds the queue still full and is dropped.
+        logger.warning("lead three")
+        logger.error("trigger three")
+        assert len(dropped) == 1
+        assert dropped[0][0] is TWHThreadController.Command.emit_batch
+        assert dropped[0][2] == "escalation"
+        assert [record.message for record in dropped[0][1]] == [
+            "lead three",
+            "trigger three",
+        ]
+        assert wrapper.queue.qsize() == 1
+
+        # close() cannot enqueue its stop command while the queue is full, so
+        # interleave it with a further alert. FingersCrossed rolls it over into
+        # a single-record escalation batch, which is dropped as well.
+        closer = threading.Thread(target=fingers_crossed.close, daemon=True)
+        closer.start()
+        assert close_waiting.wait(5)
+        assert closer.is_alive()
+        logger.error("shutdown alert")
+        assert len(dropped) == 2
+        assert dropped[1][0] is TWHThreadController.Command.emit_batch
+        assert dropped[1][2] == "escalation"
+        assert [record.message for record in dropped[1][1]] == ["shutdown alert"]
+
+        # Releasing the worker starts the actual sends; the first one fails.
+        consume.set()
+        closer.join(5)
+    finally:
+        fingers_crossed.pop_context()
+    assert not closer.is_alive()
+
+    # Both queued batches reached the target, in order with the escalation
+    # reason. The first send raised, so only the second batch's records land.
+    assert target.batches == [
+        ("escalation", ["lead one", "trigger one"]),
+        ("escalation", ["lead two", "trigger two"]),
+    ]
+    assert [record.message for record in target.records] == [
+        "lead two",
+        "trigger two",
+    ]
+    assert len(target.error_calls) == 1
+    error_record, (error_type, error_value) = target.error_calls[0]
+    assert error_record.message == "trigger one"
+    assert error_type is ValueError
+    assert str(error_value) == "target delivery failed"
+
+    assert not wrapper.controller.running
+    assert not worker_thread.is_alive()
+    assert target.close_threads == [closer]
+    assert wrapper.queue.empty()
+
+
+def test_fingers_crossed_threaded_wrapper_delivers_after_queue_frees(
+    logger, monkeypatch
+):
+    """Control case: a batch dropped against a full queue is not retried, but
+    once the worker drains the queue a later escalation batch is really
+    delivered, with ordered records, the escalation reason, no handle_error
+    call, and an orderly worker-exit-before-target-close shutdown.
+    """
+    from logbook.queues import TWHThreadController, ThreadedWrapperHandler
+
+    worker_parked = threading.Event()
+    consume = threading.Event()
+    dropped = []
+
+    target = InstrumentedTargetHandler(gate=(worker_parked, consume))
+    wrapper = ThreadedWrapperHandler(target, maxsize=1)
+    track_dropped_items(monkeypatch, wrapper, dropped)
+
+    fingers_crossed = resetting_fingers_crossed(wrapper)
+    worker_thread = wrapper.controller._thread
+    fingers_crossed.push_context()
+    try:
+        logger.warning("lead one")
+        logger.error("trigger one")
+        assert worker_parked.wait(5)
+        assert wrapper.queue.empty()
+
+        # Batch two queues into the free slot; batch three is dropped.
+        logger.warning("lead two")
+        logger.error("trigger two")
+        assert wrapper.queue.qsize() == 1
+        logger.warning("lead three")
+        logger.error("trigger three")
+        assert len(dropped) == 1
+        assert dropped[0][0] is TWHThreadController.Command.emit_batch
+        assert dropped[0][2] == "escalation"
+        assert [record.message for record in dropped[0][1]] == [
+            "lead three",
+            "trigger three",
+        ]
+
+        # Releasing the gate drains the queue: batches one and two are sent.
+        consume.set()
+        assert target.delivered.wait(5)
+        assert target.batches == [
+            ("escalation", ["lead one", "trigger one"]),
+            ("escalation", ["lead two", "trigger two"]),
+        ]
+        assert [record.message for record in target.records] == [
+            "lead one",
+            "trigger one",
+            "lead two",
+            "trigger two",
+        ]
+        assert wrapper.queue.empty()
+
+        # The queue has drained, so the next escalation batch is delivered.
+        target.delivered.clear()
+        logger.warning("lead four")
+        logger.error("trigger four")
+        assert target.delivered.wait(5)
+        assert len(dropped) == 1
+    finally:
+        fingers_crossed.pop_context()
+
+    fingers_crossed.close()
+
+    assert target.batches == [
+        ("escalation", ["lead one", "trigger one"]),
+        ("escalation", ["lead two", "trigger two"]),
+        ("escalation", ["lead four", "trigger four"]),
+    ]
+    assert [record.message for record in target.records] == [
+        "lead one",
+        "trigger one",
+        "lead two",
+        "trigger two",
+        "lead four",
+        "trigger four",
+    ]
+    assert target.error_calls == []
+    assert not wrapper.controller.running
+    assert not worker_thread.is_alive()
+    assert target.close_threads == [threading.current_thread()]
 
 
 @require_module("execnet")
