@@ -2,6 +2,10 @@
 
 All notable changes to this project will be documented in this file. For info on how to format all future additions to this file please reference [Keep A Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## Unreleased
+
+  - Add optional `Rackup::Server::Report` startup reporting. A single attempt is recorded across the config selection, application loading, handler selection, pre-run preparation, and run phases. `Report#public_report` exposes only the release channel codename and phase status, while the report itself retains the original exception and the configuration that was read.
+
 ## v2.2.1
 
   - Try to require `webrick` and `rackup/handler/webrick` by default, for compatibility with code that expects them to be available.

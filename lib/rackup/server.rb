@@ -17,6 +17,7 @@ require 'rack/version'
 
 require_relative 'version'
 require_relative 'handler'
+require_relative 'server/report'
 
 module Rackup
   class Server
@@ -228,7 +229,7 @@ module Rackup
     # * :profile_mode
     #     StackProf profile mode (cpu|wall|object)
     def initialize(options = nil)
-      @ignore_options = []
+      @ignore_options = [:report, :codename]
 
       if options
         @use_default_options = false
@@ -238,7 +239,13 @@ module Rackup
         @use_default_options = true
         @options = parse_options(ARGV)
       end
+
+      @report = build_report
     end
+
+    # The report for the current startup attempt, or +nil+ when reporting was
+    # not requested.
+    attr_reader :report
 
     def options
       merged_options = @use_default_options ? default_options.merge(@options) : @options
@@ -298,47 +305,69 @@ module Rackup
     end
 
     def start(&block)
-      if options[:warn]
-        $-w = true
+      @report&.begin_attempt!
+
+      # Selecting the configuration file:
+      report_phase(:config) do
+        @report&.select_config(options[:config], options[:codename])
       end
 
-      if includes = options[:include]
-        $LOAD_PATH.unshift(*includes)
-      end
+      # Loading the application (touches config.ru / builder):
+      report_phase(:app) do
+        if options[:warn]
+          $-w = true
+        end
 
-      Array(options[:require]).each do |library|
-        require library
-      end
+        if includes = options[:include]
+          $LOAD_PATH.unshift(*includes)
+        end
 
-      if options[:debug]
-        $DEBUG = true
-        require 'pp'
-        p options[:server]
-        pp wrapped_app
-        pp app
-      end
+        Array(options[:require]).each do |library|
+          require library
+        end
 
-      check_pid! if options[:pid]
+        if options[:debug]
+          $DEBUG = true
+          require 'pp'
+          p options[:server]
+          pp wrapped_app
+          pp app
+        end
 
-      # Touch the wrapped app, so that the config.ru is loaded before
-      # daemonization (i.e. before chdir, etc).
-      handle_profiling(options[:heapfile], options[:profile_mode], options[:profile_file]) do
-        wrapped_app
-      end
+        check_pid! if options[:pid]
 
-      daemonize_app if options[:daemonize]
-
-      write_pid if options[:pid]
-
-      trap(:INT) do
-        if server.respond_to?(:shutdown)
-          server.shutdown
-        else
-          exit
+        # Touch the wrapped app, so that the config.ru is loaded before
+        # daemonization (i.e. before chdir, etc).
+        handle_profiling(options[:heapfile], options[:profile_mode], options[:profile_file]) do
+          wrapped_app
         end
       end
 
-      server.run(wrapped_app, **options, &block)
+      # Selecting the handler:
+      report_phase(:handler) do
+        server
+      end
+
+      # Pre-run preparation:
+      report_phase(:prepare) do
+        daemonize_app if options[:daemonize]
+
+        write_pid if options[:pid]
+
+        trap(:INT) do
+          if server.respond_to?(:shutdown)
+            server.shutdown
+          else
+            exit
+          end
+        end
+      end
+
+      # Actually entering the handler's run loop:
+      report_phase(:run) do
+        @report&.enter_run!
+        server.run(wrapped_app, **options, &block)
+      end
     end
 
     def server
@@ -346,6 +375,37 @@ module Rackup
     end
 
     private
+      def build_report
+        case @options[:report]
+        when nil, false
+          nil
+        when Report
+          @options[:report]
+        when true
+          Report.new(codename: @options[:codename])
+        else
+          @options[:report]
+        end
+      end
+
+      # Runs one startup phase while keeping the report in sync. Exceptions
+      # are recorded on the internal branch and then re-raised unchanged so
+      # the original failure semantics (including +abort+) are preserved.
+      def report_phase(phase)
+        @report&.begin_phase(phase)
+
+        begin
+          result = yield
+        rescue Exception => exception
+          @report&.fail_phase(phase, exception)
+          raise
+        end
+
+        @report&.complete_phase(phase)
+
+        result
+      end
+
       def build_app_and_options_from_config
         if !::File.exist? options[:config]
           abort "configuration #{options[:config]} not found"

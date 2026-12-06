@@ -42,6 +42,33 @@ handler.run(app, **options)
 
 Do not require specific handlers or assume they will exist/work. Instead, use the `default` method to get the best available handler.
 
+### Startup Reporting
+
+A startup attempt can optionally be reported across its distinct phases: selecting the configuration (`:config`), loading the application (`:app`), selecting the handler (`:handler`), pre-run preparation (`:prepare`), and entering the handler's run loop (`:run`).
+
+``` ruby
+require 'rackup'
+
+report = Rackup::Server::Report.new(codename: "release-42")
+server = Rackup::Server.new(report: report, config: "config.ru")
+
+begin
+  server.start
+rescue Exception
+  # Public release channel: codename and failed phase only.
+  report.public_report
+  # => {codename: "release-42", attempt: 1, phases: {...},
+  #     failed_phase: :app, run_count: 0}
+
+  # Internal branch for local operators: the original exception and the
+  # configuration that was actually read, from the very same attempt.
+  report.failure   # => the original exception object
+  report.config    # => the config.ru path that was read
+end
+```
+
+The public projection never contains the exception or local paths; the report itself keeps them. Both views describe the same attempt, and a handler's run loop is only entered after every earlier phase completed.
+
 ## (Soft) Deprecation
 
 For a long time, `rackup` (the executable and implementation) was part of `rack`, and `webrick` was the default server, included with Ruby. It made it easy to run a Rack application without having to worry about the details of the server - great for documentation and demos.
