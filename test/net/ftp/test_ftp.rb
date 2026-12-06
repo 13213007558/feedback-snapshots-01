@@ -18,6 +18,8 @@ class FTPTest < Test::Unit::TestCase
   CA_FILE = File.expand_path("../fixtures/cacert.pem", __dir__)
   SERVER_KEY = File.expand_path("../fixtures/server.key", __dir__)
   SERVER_CERT = File.expand_path("../fixtures/server.crt", __dir__)
+  PROTECTED_SAMPLE = "backup\x00sample\r\n".b * 3
+  PUBLIC_SAMPLE = "public sample\r\n".b * 4
 
   def mjit_enabled?
     if defined?(RubyVM::JIT)
@@ -2185,6 +2187,77 @@ EOF
       end
     end
 
+    def test_migration_control_only_by_default
+      run_migration_case(active: true, options: nil) do |result|
+        assert_nil(result[:error], result[:error]&.full_message)
+        assert_nil(result[:server_error], result[:server_error]&.full_message)
+        assert_migration_commands(
+          ["AUTH TLS\r\n", "PBSZ 0\r\n", "PROT P\r\n", "USER anonymous\r\n",
+           "PASS anonymous@\r\n", "TYPE I\r\n", /\A(PORT|EPRT) /,
+           "RETR foo\r\n"],
+          result[:commands]
+        )
+        assert_equal(:tls, result[:data_stream])
+        assert_equal(PROTECTED_SAMPLE, result[:received])
+      end
+      run_migration_case(active: false, options: nil) do |result|
+        assert_nil(result[:error], result[:error]&.full_message)
+        assert_nil(result[:server_error], result[:server_error]&.full_message)
+        assert_migration_commands(
+          ["AUTH TLS\r\n", "PBSZ 0\r\n", "PROT P\r\n", "USER anonymous\r\n",
+           "PASS anonymous@\r\n", "TYPE I\r\n", /\A(PASV|EPSV)\r\n\z/,
+           "RETR foo\r\n"],
+          result[:commands]
+        )
+        assert_equal(:tls, result[:data_stream])
+        assert_equal(PROTECTED_SAMPLE, result[:received])
+      end
+    end
+
+    def test_migration_explicit_public_sample_transfer
+      run_migration_case(active: true,
+                         options: { private_data_connection: false }) do |result|
+        assert_nil(result[:error], result[:error]&.full_message)
+        assert_nil(result[:server_error], result[:server_error]&.full_message)
+        assert_migration_commands(
+          ["AUTH TLS\r\n", "USER anonymous\r\n", "PASS anonymous@\r\n",
+           "TYPE I\r\n", /\A(PORT|EPRT) /, "RETR foo\r\n"],
+          result[:commands]
+        )
+        assert_equal(:clear, result[:data_stream])
+        assert_equal(PUBLIC_SAMPLE, result[:received])
+      end
+      run_migration_case(active: false,
+                         options: { private_data_connection: false }) do |result|
+        assert_nil(result[:error], result[:error]&.full_message)
+        assert_nil(result[:server_error], result[:server_error]&.full_message)
+        assert_migration_commands(
+          ["AUTH TLS\r\n", "USER anonymous\r\n", "PASS anonymous@\r\n",
+           "TYPE I\r\n", /\A(PASV|EPSV)\r\n\z/, "RETR foo\r\n"],
+          result[:commands]
+        )
+        assert_equal(:clear, result[:data_stream])
+        assert_equal(PUBLIC_SAMPLE, result[:received])
+      end
+    end
+
+    def test_migration_protection_command_not_confirmed
+      run_migration_case(active: true, prot_reply: "502 PROT not implemented") do |result|
+        assert_instance_of(Net::FTPPermError, result[:error])
+        assert_nil(result[:server_error], result[:server_error]&.full_message)
+        assert_equal(["AUTH TLS\r\n", "PBSZ 0\r\n", "PROT P\r\n"], result[:commands])
+        assert_equal(:not_transferred, result[:data_stream])
+        assert_equal(nil, result[:received])
+      end
+      run_migration_case(active: false, prot_reply: "502 PROT not implemented") do |result|
+        assert_instance_of(Net::FTPPermError, result[:error])
+        assert_nil(result[:server_error], result[:server_error]&.full_message)
+        assert_equal(["AUTH TLS\r\n", "PBSZ 0\r\n", "PROT P\r\n"], result[:commands])
+        assert_equal(:not_transferred, result[:data_stream])
+        assert_equal(nil, result[:received])
+      end
+    end
+
     def test_tls_connect_timeout
       server = TCPServer.new(SERVER_ADDR, 0)
       port = server.addr[1]
@@ -2672,6 +2745,164 @@ EOF
   end
 
   private
+
+  def migration_tls_context
+    ctx = OpenSSL::SSL::SSLContext.new
+    ctx.cert = OpenSSL::X509::Certificate.new(File.read(SERVER_CERT))
+    ctx.key = OpenSSL::PKey::RSA.new(File.read(SERVER_KEY))
+    ctx
+  end
+
+  def run_migration_case(active:, options: nil, prot_reply: nil)
+    result = {
+      commands: [],
+      data_stream: :not_transferred,
+      received: nil,
+      error: nil,
+      server_error: nil,
+    }
+    server = TCPServer.new(SERVER_ADDR, 0)
+    server_context = migration_tls_context
+    @thread = Thread.start do
+      sock = server.accept
+      begin
+        sock.print("220 (test_ftp).\r\n")
+        control = read_migration_command(result, sock)
+        sock.print("234 AUTH success.\r\n")
+        sock = OpenSSL::SSL::SSLSocket.new(sock, server_context)
+        sock.sync_close = true
+        sock.accept
+        control = read_migration_command(result, sock)
+        case control
+        when "PBSZ 0"
+          sock.print("200 PBSZ success.\r\n")
+          control = read_migration_command(result, sock)
+        end
+        if control == "PROT P"
+          sock.print("#{prot_reply || "200 PROT success"}\r\n")
+          if prot_reply
+            next
+          end
+          result[:data_stream] = :tls
+          control = read_migration_command(result, sock)
+        else
+          result[:data_stream] = :clear
+        end
+        while control
+          case control.split(" ").first
+          when "USER"
+            sock.print("331 Please specify the password.\r\n")
+          when "PASS"
+            sock.print("230 Login successful.\r\n")
+          when "TYPE"
+            sock.print("200 Switching to Binary mode.\r\n")
+          when "PORT", "EPRT"
+            host, port = migration_port(control)
+            sock.print("200 PORT command successful.\r\n")
+            control = read_migration_command(result, sock)
+            sock.print("150 Opening BINARY mode data connection\r\n")
+            conn = TCPSocket.new(host, port)
+            if result[:data_stream] == :tls
+              conn = OpenSSL::SSL::SSLSocket.new(conn, server_context)
+              conn.sync_close = true
+              conn.accept
+            end
+            migration_transfer(conn, result)
+            conn.close
+            sock.print("226 Transfer complete.\r\n")
+          when "PASV"
+            data_server = migration_data_server(sock)
+            control = read_migration_command(result, sock)
+            sock.print("150 Opening BINARY mode data connection\r\n")
+            conn = data_server.accept
+            if result[:data_stream] == :tls
+              conn = OpenSSL::SSL::SSLSocket.new(conn, server_context)
+              conn.sync_close = true
+              conn.accept
+            end
+            migration_transfer(conn, result)
+            conn.close
+            data_server.close
+            sock.print("226 Transfer complete.\r\n")
+          when "RETR"
+            sock.print("550 foo: No such file or directory.\r\n")
+          when "QUIT"
+            sock.print("221 Goodbye.\r\n")
+            control = nil
+          else
+            sock.print("500 Command not understood.\r\n")
+          end
+          break unless control
+          control = read_migration_command(result, sock)
+        end
+      rescue StandardError => e
+        result[:server_error] = e
+      ensure
+        sock.close
+        server.close
+      end
+    end
+    address = SERVER_NAME
+    port = server.addr[1]
+    options = { port: port, passive: !active, ssl: { ca_file: CA_FILE } }
+             .merge(options || {})
+    begin
+      ftp = Net::FTP.new(address, options)
+      ftp.read_timeout *= 5 if mjit_enabled?
+      ftp.login
+      result[:received] = ftp.getbinaryfile("foo", nil)
+    rescue StandardError => e
+      result[:error] = e
+    ensure
+      ftp.close if ftp
+      @thread.join
+    end
+    yield(result)
+  end
+
+  def read_migration_command(result, sock)
+    line = sock.gets
+    result[:commands] << line if line
+    line&.chomp
+  end
+
+  def assert_migration_commands(expected, actual)
+    actual = actual.compact
+    assert_equal(expected.size, actual.size, actual.inspect)
+    expected.each_with_index do |entry, index|
+      if entry.is_a?(Regexp)
+        assert_match(entry, actual[index], actual.inspect)
+      else
+        assert_equal(entry, actual[index], actual.inspect)
+      end
+    end
+  end
+
+  def migration_port(command)
+    if command.start_with?("PORT ")
+      args = command.split(" ", 2).last.split(",")
+      [args[0, 4].join("."), args[4, 2].map(&:to_i).inject { |x, y| (x << 8) + y }]
+    else
+      match = command.match(/\AEPRT \|2\|(.*?)\|(.*?)\|/)
+      [match[1], match[2].to_i]
+    end
+  end
+
+  def migration_data_server(sock)
+    data_server = TCPServer.new(SERVER_ADDR, 0)
+    port = data_server.local_address.ip_port
+    if data_server.local_address.ipv4?
+      sock.printf("227 Entering Passive Mode (127,0,0,1,%s).\r\n", port.divmod(256).join(","))
+    else
+      sock.printf("229 Entering Extended Passive Mode (|||%d|)\r\n", port)
+    end
+    data_server
+  end
+
+  def migration_transfer(conn, result)
+    data = result[:data_stream] == :tls ? PROTECTED_SAMPLE : PUBLIC_SAMPLE
+    data.scan(/.{1,1024}/mn) { |chunk| conn.write(chunk) }
+  end
 
   def create_ftp_server(sleep_time = nil, addr = SERVER_ADDR)
     server = TCPServer.new(addr, 0)
