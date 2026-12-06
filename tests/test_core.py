@@ -1301,3 +1301,166 @@ class TestPluginsOrder:
             "plugin_1_operations",
             "plugin_2_operations",
         ]
+
+
+class TestPathCalledTwiceWithPlugins:
+    """A release pipeline calls ``APISpec.path`` twice for the same route:
+
+    first to resolve its name, then to fill in the operations. The second merge
+    must replace an operation of the same HTTP method while keeping the other
+    method and its component references intact.
+    """
+
+    RAW_PATH = "/raw"
+    RESOLVED_PATH = "/resolved"
+    OTHER_RAW_PATH = "/raw-other"
+    OTHER_RESOLVED_PATH = "/resolved-other"
+    TEMPORARY_DESCRIPTION = "temporary description injected then reverted"
+
+    def make_nested_operations(self, spec):
+        """One shared input with a nested response dict, reused for both routes."""
+        media_type = {"schema": "PetSchema", "examples": {"ex": "Example_1"}}
+        if spec.openapi_version.major < 3:
+            ok_response = {"description": "ok", "schema": "PetSchema"}
+        else:
+            ok_response = {
+                "description": "ok",
+                "content": {"application/json": media_type},
+            }
+        return {
+            "get": {"responses": {"200": ok_response, "404": "NotFound"}},
+            "post": {"responses": {"201": "Created"}},
+        }
+
+    def make_plugins(self, call_log, mutate):
+        test_case = self
+
+        class PathResolverPlugin(BasePlugin):
+            """Resolves the route name and records the path it is handed."""
+
+            def path_helper(
+                self, path=None, operations=None, parameters=None, **kwargs
+            ):
+                call_log.append(("path_helper", path))
+                return {
+                    test_case.RAW_PATH: test_case.RESOLVED_PATH,
+                    test_case.OTHER_RAW_PATH: test_case.OTHER_RESOLVED_PATH,
+                }.get(path, path)
+
+        class OperationDefinitionPlugin(BasePlugin):
+            """Fills operations in; one variant injects a description then reverts."""
+
+            def __init__(self):
+                self._armed = False
+
+            def operation_helper(self, path=None, operations=None, **kwargs):
+                call_log.append(("operation_helper", path))
+                if mutate and not self._armed:
+                    operations["get"]["description"] = test_case.TEMPORARY_DESCRIPTION
+                    self._armed = True
+                else:
+                    operations["get"].pop("description", None)
+
+        return [PathResolverPlugin(), OperationDefinitionPlugin()]
+
+    def make_spec(self, openapi_version, mutate, call_log):
+        spec = APISpec(
+            title="Swagger Petstore",
+            version="1.0.0",
+            openapi_version=openapi_version,
+            plugins=self.make_plugins(call_log, mutate),
+        )
+        spec.components.schema("PetSchema", {"type": "object"})
+        spec.components.response("NotFound", {"description": "not found"})
+        spec.components.response("Created", {"description": "created"})
+        if spec.openapi_version.major >= 3:
+            spec.components.example("Example_1", {"value": 1})
+        return spec
+
+    def register_routes(self, spec):
+        operations = self.make_nested_operations(spec)
+        # Same path called twice: the second call replaces the get operation.
+        spec.path(path=self.RAW_PATH, operations=copy.deepcopy(operations))
+        spec.path(path=self.RAW_PATH, operations=copy.deepcopy(operations))
+        # Reuse the very same input dict to register a second, distinct route.
+        spec.path(path=self.OTHER_RAW_PATH, operations=copy.deepcopy(operations))
+        return operations
+
+    @pytest.mark.parametrize("openapi_version", ("2.0", "3.0.0"))
+    def test_two_plugin_groups_produce_the_same_spec(self, openapi_version):
+        plain_log, mutating_log = [], []
+        plain_spec = self.make_spec(openapi_version, False, plain_log)
+        mutating_spec = self.make_spec(openapi_version, True, mutating_log)
+        plain_operations = self.register_routes(plain_spec)
+        mutating_operations = self.register_routes(mutating_spec)
+
+        # The two groups are told apart only through the helper call records.
+        assert (
+            plain_log
+            == mutating_log
+            == [
+                ("path_helper", self.RAW_PATH),
+                ("operation_helper", self.RESOLVED_PATH),
+                ("path_helper", self.RAW_PATH),
+                ("operation_helper", self.RESOLVED_PATH),
+                ("path_helper", self.OTHER_RAW_PATH),
+                ("operation_helper", self.OTHER_RESOLVED_PATH),
+            ]
+        )
+        # Injecting then reverting a description leaves no trace: identical docs.
+        assert plain_spec.to_dict() == mutating_spec.to_dict()
+        assert self.TEMPORARY_DESCRIPTION not in str(plain_spec.to_dict())
+
+        # The caller's input is never mutated: no resolved refs nor descriptions.
+        for operations in (plain_operations, mutating_operations):
+            assert "description" not in operations["get"]
+            assert "$ref" not in str(operations)
+
+    @pytest.mark.parametrize("openapi_version", ("2.0", "3.0.0"))
+    def test_second_call_replaces_method_and_keeps_the_other(self, openapi_version):
+        call_log = []
+        spec = self.make_spec(openapi_version, False, call_log)
+        self.register_routes(spec)
+
+        paths = get_paths(spec)
+        # The stored path is the one resolved on that call, not the raw input.
+        assert list(paths) == [self.RESOLVED_PATH, self.OTHER_RESOLVED_PATH]
+        primary = paths[self.RESOLVED_PATH]
+        # The second merge replaced get while post, from the first call, survives.
+        assert set(primary) == {"get", "post"}
+
+        not_found_ref = build_ref(spec, "response", "NotFound")
+        created_ref = build_ref(spec, "response", "Created")
+        assert primary["get"]["responses"]["404"] == not_found_ref
+        assert primary["post"]["responses"]["201"] == created_ref
+
+        ok_response = primary["get"]["responses"]["200"]
+        if spec.openapi_version.major < 3:
+            assert ok_response["schema"] == build_ref(spec, "schema", "PetSchema")
+        else:
+            media = ok_response["content"]["application/json"]
+            assert media["schema"] == build_ref(spec, "schema", "PetSchema")
+            assert media["examples"]["ex"] == build_ref(spec, "example", "Example_1")
+
+        # The second route reuses the same input without inheriting any mutation.
+        secondary = paths[self.OTHER_RESOLVED_PATH]
+        assert secondary == {
+            "get": primary["get"],
+            "post": primary["post"],
+        }
+        # References point at the version-specific component locations.
+        if spec.openapi_version.major < 3:
+            assert not_found_ref == {"$ref": "#/responses/NotFound"}
+            assert created_ref == {"$ref": "#/responses/Created"}
+            assert primary["get"]["responses"]["200"]["schema"] == {
+                "$ref": "#/definitions/PetSchema"
+            }
+        else:
+            assert not_found_ref == {"$ref": "#/components/responses/NotFound"}
+            assert created_ref == {"$ref": "#/components/responses/Created"}
+            assert primary["get"]["responses"]["200"]["content"]["application/json"][
+                "schema"
+            ] == {"$ref": "#/components/schemas/PetSchema"}
+            assert primary["get"]["responses"]["200"]["content"]["application/json"][
+                "examples"
+            ]["ex"] == {"$ref": "#/components/examples/Example_1"}
