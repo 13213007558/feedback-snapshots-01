@@ -233,10 +233,23 @@ class Handler(ContextObject, metaclass=_HandlerType):
         This should not be used to signal error situations.  The default
         implementation always returns `True`.
         """
-        try:
-            self.emit(record)
-        except Exception:
-            self.handle_error(record, sys.exc_info())
+        if base.DispatchAudit._any_active():
+            probe = base._current_write_probe.get()
+            try:
+                self.emit(record)
+            except Exception:
+                exc_info = sys.exc_info()
+                if probe is not None:
+                    probe.failed(exc_info)
+                self.handle_error(record, exc_info)
+            else:
+                if probe is not None:
+                    probe.succeeded()
+        else:
+            try:
+                self.emit(record)
+            except Exception:
+                self.handle_error(record, sys.exc_info())
         return True
 
     def emit(self, record):

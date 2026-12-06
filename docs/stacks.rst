@@ -109,6 +109,34 @@ at any case when they are reached.  If you push a blackhole handler on top
 of an existing infrastructure you can build up a separate one without
 performance impact.
 
+Auditing the Dispatch
+~~~~~~~~~~~~~~~~~~~~~~~
+
+To find out which handlers a record really reached, and what happened at
+each of them, bind a :class:`~logbook.DispatchAudit`.  It reports the
+steps of the real dispatch while it is bound::
+
+    from logbook import DispatchAudit
+
+    audit = DispatchAudit()
+    with audit:
+        logger.warning("request finished")
+
+    for receipt in audit.receipts:
+        print(receipt.handler_id, receipt.handler_index, receipt.phase)
+
+Each handler produces one receipt per step.  The ``phase`` says whether it
+was ``'ineligible'`` (its level is too high), ``'filtered'``, ``'attempted'``,
+``'declined'``, ``'failed'``, ``'blackholed'``, ``'bubbled'`` or
+``'stopped'``.  Handlers with the same ``name`` are told apart by
+``handler_id``, and ``record_id`` ties the steps of one record together.
+Receipts never contain the record's message, so they can be handed to an
+audit log or a ticket.  An optional callback receives each receipt as it is
+made.
+
+The receipts describe what happened; they do not change which handlers
+write the record.
+
 Processor
 ---------
 

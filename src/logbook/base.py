@@ -14,13 +14,21 @@ import sys
 import traceback
 import warnings
 from collections import defaultdict
+from collections import namedtuple
+from contextvars import ContextVar
 from datetime import datetime, timezone
-from itertools import chain
+from itertools import chain, count
+from weakref import WeakKeyDictionary
 from weakref import ref as weakref
 
 from typing_extensions import deprecated
 
-from logbook.concurrency import greenlet_get_ident, thread_get_ident, thread_get_name
+from logbook.concurrency import (
+    _new_fine_grained_lock,
+    greenlet_get_ident,
+    thread_get_ident,
+    thread_get_name,
+)
 from logbook.helpers import (
     cached_property,
     datetime_utcnow,
@@ -514,6 +522,342 @@ def _create_log_record(cls, dict):
     return cls.from_dict(dict)
 
 
+DispatchReceipt = namedtuple(
+    "DispatchReceipt",
+    (
+        "record_id",
+        "handler_id",
+        "handler_index",
+        "handler_name",
+        "handler_type",
+        "scope",
+        "phase",
+        "written",
+        "bubble",
+        "error",
+        "dispatcher_name",
+        "channel",
+        "level",
+    ),
+)
+DispatchReceipt.__doc__ = """One step of a record's real dispatch.
+
+A receipt is emitted by :class:`DispatchAudit` for every handler the
+dispatcher actually considered, and says what happened at that handler.
+It does not contain the record's message, arguments or extra data.
+
+``record_id``
+    A token that is unique to the record this step belongs to, so all
+    receipts for one record can be correlated.
+
+``handler_id``
+    Identifies the handler instance. The same object keeps the same token
+    for its whole life. It is not a memory address.
+
+``handler_index``
+    The handler's position in the dispatch order. Handlers on the
+    dispatcher itself come first, then the scope stack from the innermost
+    handler outwards.
+
+``handler_name``
+    The handler's ``name`` attribute, or `None` if it does not have one.
+    Two handlers can share a name, so use ``handler_id`` to tell them
+    apart.
+
+``handler_type``
+    The handler's class name.
+
+``scope``
+    ``'dispatcher'`` for handlers attached to the dispatching logger,
+    ``'context'`` for handlers pushed with ``push_context`` or ``with
+    handler``, and ``'application'`` for handlers pushed with
+    ``push_application``.
+
+``phase``
+    The step taken at this handler. See :class:`DispatchAudit`.
+
+``written``
+    `True` only if the handler's ``emit`` returned without raising. It is
+    `False` for handlers that were filtered or declined.
+
+``bubble``
+    `True` if dispatch continued past this handler. `False` if it stopped
+    here, and `None` for steps that cannot pass the record on.
+
+``error``
+    The exception type name if emitting raised, otherwise `None`.
+
+``dispatcher_name``, ``channel``, ``level``
+    Identifying information of the record, without its contents.
+"""
+
+
+class DispatchAudit(ContextObject):
+    """Observes the handlers that take part in the real dispatch of a
+    record.
+
+    Push an instance on a stack to record what happens at every handler
+    while it is bound::
+
+        audit = DispatchAudit()
+        with audit:
+            log.warning("request finished")
+        assert audit.receipts
+
+    Each handler that is considered appends one or more
+    :class:`DispatchReceipt` objects to :attr:`receipts` and calls
+    :meth:`record` for each of them. Receipts do not contain message
+    text, so they can be handed to a ticket or an audit log.
+
+    The same handler object always gets the same ``handler_id``, and the
+    same record always has the same ``record_id`` in all of its receipts.
+    ``handler_index`` follows the real dispatch order, which also says in
+    which order the handlers saw the record.
+
+    A handler produces one of the following ``phase`` values:
+
+    ``'ineligible'``
+        :meth:`~logbook.Handler.should_handle` returned `False` (usually
+        the handler's level is too high). It was not offered the record.
+
+    ``'filtered'``
+        The handler was eligible but its filter rejected the record.
+
+    ``'attempted'``
+        The handler was about to emit the record.
+
+    ``'declined'``
+        The handler's ``handle`` returned `False`, so it did not write and
+        dispatch continued.
+
+    ``'failed'``
+        Emitting raised and :meth:`~logbook.Handler.handle_error` was
+        called. Dispatch continues as the error policy allows.
+
+    ``'blackholed'``
+        A blackhole handler such as :class:`~logbook.NullHandler` ended
+        dispatch without writing.
+
+    ``'bubbled'``
+        The handler wrote the record and its ``bubble`` flag let dispatch
+        continue.
+
+    ``'stopped'``
+        The handler wrote the record and dispatch ended because
+        ``bubble`` is `False`.
+
+    A record whose logger was disabled or below its level produces no
+    receipts at all.
+
+    Observing never changes which handlers write: exceptions raised by
+    :meth:`record` are ignored.
+
+    .. versionadded:: 1.11
+    """
+
+    stack_manager = ContextStackManager()
+
+    # Number of audits bound anywhere in the process. While it is zero, a
+    # dispatch takes the untouched fast path and handlers do not read the
+    # write probe. Only push and pop touch the counter, never a log call.
+    _active_count = 0
+    _active_lock = _new_fine_grained_lock()
+
+    def __init__(self, callback=None):
+        #: called with every :class:`DispatchReceipt`. Exceptions it raises
+        #: are ignored so that observation cannot break logging.
+        self.callback = callback
+        #: the receipts produced while this audit is bound.
+        self.receipts = []
+        self._lock = _new_fine_grained_lock()
+
+    @classmethod
+    def _any_active(cls):
+        return cls._active_count > 0
+
+    def _activate(self):
+        with DispatchAudit._active_lock:
+            DispatchAudit._active_count += 1
+
+    def _deactivate(self):
+        with DispatchAudit._active_lock:
+            DispatchAudit._active_count -= 1
+
+    def push_context(self):
+        ContextObject.push_context(self)
+        self._activate()
+
+    def pop_context(self):
+        ContextObject.pop_context(self)
+        self._deactivate()
+
+    def push_application(self):
+        ContextObject.push_application(self)
+        self._activate()
+
+    def pop_application(self):
+        ContextObject.pop_application(self)
+        self._deactivate()
+
+    def record(self, receipt):
+        """Called with each receipt. Add it to
+        :attr:`receipts`, then call :attr:`callback` if set.
+        """
+        with self._lock:
+            self.receipts.append(receipt)
+        if self.callback is not None:
+            try:
+                self.callback(receipt)
+            except Exception:
+                pass
+
+    def clear(self):
+        """Removes all receipts collected so far."""
+        with self._lock:
+            del self.receipts[:]
+
+
+class _WriteProbe:
+    """Receives the emit outcome of the handler currently being observed."""
+
+    __slots__ = ("error", "writes")
+
+    def __init__(self):
+        self.error = None
+        self.writes = 0
+
+    def succeeded(self):
+        # A handler that emits successfully wrote the record. An inner
+        # failure reported through its own handle_error is that inner
+        # handler's business, not this one's, so clear the error.
+        self.error = None
+        self.writes += 1
+
+    def failed(self, exc_info):
+        self.error = exc_info[0].__name__
+
+
+_current_write_probe = ContextVar("logbook_dispatch_write_probe", default=None)
+
+
+class _DispatchObserved:
+    """Bookkeeping for one record while :class:`DispatchAudit` is active."""
+
+    def __init__(self, record, dispatcher, dispatcher_count):
+        self.record = record
+        self.dispatcher = dispatcher
+        self.dispatcher_count = dispatcher_count
+        self.record_initialized = False
+        self.handler_index = 0
+        self.write_probe = _WriteProbe()
+        self._write_baseline = 0
+        self._write_token = None
+        record_id = record._dispatch_id
+        if record_id is None:
+            record_id = record._dispatch_id = f"r-{next(_dispatch_audit_seq)}"
+        self.record_id = record_id
+
+    def scope_for(self, handler, handler_index, application_ids):
+        # The merged dispatch order does not say which stack a handler came
+        # from. Dispatcher handlers fill the first slots; after that a
+        # handler on the application stack is application-bound, and
+        # everything else comes from the context.
+        if handler_index < self.dispatcher_count:
+            return "dispatcher"
+        return "application" if id(handler) in application_ids else "context"
+
+    def begin_attempt(self):
+        # The error can only describe the attempt being made now.
+        self.write_probe.error = None
+        self._write_baseline = self.write_probe.writes
+        self._write_token = _current_write_probe.set(self.write_probe)
+
+    def end_attempt(self):
+        if self._write_token is not None:
+            try:
+                _current_write_probe.reset(self._write_token)
+            except ValueError:
+                # The handler returned to a different context, for example
+                # from a worker thread. The probe still describes the
+                # attempt just made.
+                pass
+            self._write_token = None
+        return self.write_probe.writes != self._write_baseline, self.write_probe.error
+
+    def report(
+        self,
+        audits,
+        handler,
+        handler_index,
+        scope,
+        phase,
+        written=False,
+        bubble=None,
+        error=None,
+    ):
+        receipt = DispatchReceipt(
+            self.record_id,
+            _handler_token(handler),
+            handler_index,
+            getattr(handler, "name", None),
+            type(handler).__name__,
+            scope,
+            phase,
+            written,
+            bubble,
+            error,
+            self.dispatcher.name,
+            self.record.channel,
+            self.record.level,
+        )
+        for audit in audits:
+            audit.record(receipt)
+
+_dispatch_audit_seq = count(1)
+
+
+def _current_dispatch_audits():
+    # Audits are looked up when a dispatch starts. A log call that nobody
+    # observes pays just this one cached stack lookup, and no tuple is
+    # built when the audit stack is empty.
+    objects = DispatchAudit.stack_manager.iter_context_objects()
+    if not objects:
+        return ()
+    return tuple(objects)
+
+
+def _application_handlers():
+    # Returns the handler objects on the application stack, outermost
+    # first. Used only to label receipts.
+    try:
+        items = Handler.stack_manager._global
+    except AttributeError:  # pragma: no cover - defensive
+        return ()
+    return [obj for _, obj in items]
+
+
+_handler_tokens = WeakKeyDictionary()
+_handler_token_seq = count(1)
+_handler_token_lock = _new_fine_grained_lock()
+
+
+def _handler_token(handler):
+    """Returns a stable token for a handler instance, creating one if
+    needed. The token is not reused for another object in the same
+    process, and is not its memory address.
+    """
+    with _handler_token_lock:
+        try:
+            token = _handler_tokens.get(handler)
+        except TypeError:
+            # Objects without weak references (for example a __slots__
+            # class) still get an identity for this dispatch.
+            return f"h-{type(handler).__name__}-{id(handler)}"
+        if token is None:
+            token = f"h-{next(_handler_token_seq)}"
+            _handler_tokens[handler] = token
+        return token
+
 class LogRecord:
     """A LogRecord instance represents an event being logged.
 
@@ -611,6 +955,10 @@ class LogRecord:
         self.frame_correction = frame_correction
         #: the PID of the current process
         self.process = None
+        #: a token identifying this record in :class:`DispatchReceipt`\s.
+        #: It is created lazily, the first time a :class:`DispatchAudit`
+        #: observes the record, and is not part of exported record data.
+        self._dispatch_id = None
         if dispatcher is not None:
             dispatcher = weakref(dispatcher)
         self._dispatcher = dispatcher
@@ -701,6 +1049,7 @@ class LogRecord:
         instance in place.  Helpful for constructors.
         """
         self.__dict__.update(d)
+        self._dispatch_id = None
         for key in self._noned_on_close:
             setattr(self, key, None)
         self._information_pulled = True
@@ -1160,12 +1509,27 @@ class RecordDispatcher:
 
         Before the first handler is invoked, the record is processed
         (:meth:`process_record`).
+
+        When a :class:`DispatchAudit` is bound, the steps taken at every
+        handler are reported to it. It describes only what happened: the
+        handlers that write a record, and in which order, are the same
+        with and without an audit.
         """
         # for performance reasons records are only heavy initialized
         # and processed if at least one of the handlers has a higher
         # level than the record and that handler is not a black hole.
         record_initialized = False
 
+        if not DispatchAudit._any_active():
+            self._dispatch_handlers(record, record_initialized)
+            return
+        audits = _current_dispatch_audits()
+        if not audits:
+            self._dispatch_handlers(record, record_initialized)
+            return
+        self._dispatch_handlers_observed(record, audits)
+
+    def _dispatch_handlers(self, record, record_initialized):
         # Both logger attached handlers as well as context specific
         # handlers are handled one after another.  The latter also
         # include global handlers.
@@ -1210,6 +1574,111 @@ class RecordDispatcher:
             # the record is not bubbling we can abort now.
             if handler.handle(record) and not handler.bubble:
                 break
+
+    def _dispatch_handlers_observed(self, record, audits):
+        # Mirrors _dispatch_handlers branch for branch, and reports what
+        # happened at each handler. Keep the two in sync.
+        observed = _DispatchObserved(record, self, len(self.handlers))
+        application_ids = {id(h) for h in _application_handlers()}
+        audits = tuple(audits)
+
+        for handler in chain(
+            self.handlers, Handler.stack_manager.iter_context_objects()
+        ):
+            handler_index = observed.handler_index
+            observed.handler_index += 1
+            scope = observed.scope_for(handler, handler_index, application_ids)
+
+            if not handler.should_handle(record):
+                observed.report(audits, handler, handler_index, scope, "ineligible")
+                continue
+
+            if handler.filter is None and handler.blackhole:
+                observed.report(audits, handler, handler_index, scope, "blackholed")
+                break
+
+            if not observed.record_initialized:
+                record.heavy_init()
+                self.process_record(record)
+                observed.record_initialized = True
+
+            if handler.filter is not None and not handler.filter(record, handler):
+                observed.report(audits, handler, handler_index, scope, "filtered")
+                continue
+
+            if handler.blackhole:
+                observed.report(audits, handler, handler_index, scope, "blackholed")
+                break
+
+            observed.report(audits, handler, handler_index, scope, "attempted")
+            try:
+                observed.begin_attempt()
+                try:
+                    handled = handler.handle(record)
+                finally:
+                    written, error = observed.end_attempt()
+            except BaseException:
+                # handle_error re-raised, or the handler raised something
+                # else. A receipt is still produced, then the exception
+                # reaches its caller exactly as without observation.
+                if error is None:
+                    error = sys.exc_info()[0].__name__
+                observed.report(
+                    audits,
+                    handler,
+                    handler_index,
+                    scope,
+                    "failed",
+                    bubble=False,
+                    error=error,
+                )
+                raise
+            handled = bool(handled)
+
+            if error is not None:
+                # The handler followed the error policy and returned; the
+                # record was not written. Dispatch continues exactly as it
+                # would have without observation.
+                continues = handled and bool(handler.bubble)
+                observed.report(
+                    audits,
+                    handler,
+                    handler_index,
+                    scope,
+                    "failed",
+                    bubble=continues,
+                    error=error,
+                )
+                if not continues:
+                    break
+                continue
+
+            if handled:
+                if handler.bubble:
+                    observed.report(
+                        audits,
+                        handler,
+                        handler_index,
+                        scope,
+                        "bubbled",
+                        written=written,
+                        bubble=True,
+                    )
+                    continue
+                observed.report(
+                    audits,
+                    handler,
+                    handler_index,
+                    scope,
+                    "stopped",
+                    written=written,
+                    bubble=False,
+                )
+                break
+
+            observed.report(
+                audits, handler, handler_index, scope, "declined", written=written
+            )
 
     def process_record(self, record):
         """Processes the record with all context specific processors.  This

@@ -1,0 +1,5 @@
+:class:`~logbook.DispatchAudit` records which handlers a log record really reached
+while it is bound, including handlers that were ineligible or filtered, writes
+that succeeded or failed, and whether dispatch bubbled or stopped. Its
+:class:`~logbook.DispatchReceipt`\s carry stable record and handler identifiers
+but no message text, and observing never changes which handlers write.

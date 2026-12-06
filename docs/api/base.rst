@@ -26,6 +26,13 @@ format strings.
    :members:
    :inherited-members:
 
+.. autoclass:: DispatchAudit
+   :members: receipts, record, clear
+   :inherited-members:
+
+.. autoclass:: DispatchReceipt
+   :members:
+
 .. autofunction:: get_level_name
 
 .. autofunction:: lookup_level
