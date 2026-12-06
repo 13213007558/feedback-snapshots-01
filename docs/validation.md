@@ -74,6 +74,11 @@ for error in openapi.iter_request_errors(request):
         print(schema_error["message"], schema_error["path"])
 ```
 
+For composed schemas (`oneOf` / `anyOf`), the wrapped error also carries
+the branch selection under `__cause__.branch` and `details["branch"]`, so a
+`oneOf` failure can be told apart as "no branch matched" versus "several
+branches matched".
+
 Some high-level errors wrap detailed schema errors in `__cause__`. You can still access those low-level objects directly:
 
 ```python

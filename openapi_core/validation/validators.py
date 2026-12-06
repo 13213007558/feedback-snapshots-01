@@ -36,6 +36,7 @@ from openapi_core.templating.paths.finders import BasePathFinder
 from openapi_core.templating.paths.finders import WebhookPathFinder
 from openapi_core.templating.paths.types import PathFinderType
 from openapi_core.validation.schemas.datatypes import FormatValidatorsDict
+from openapi_core.validation.schemas.exceptions import InvalidSchemaValue
 from openapi_core.validation.schemas.factories import SchemaValidatorsFactory
 
 
@@ -300,8 +301,33 @@ class BaseValidator:
         )
         if schema is None:
             return deserialised, None
-        self._validate_schema(schema, deserialised)
+        self._validate_schema_with_branch(schema, deserialised)
         return deserialised, schema
+
+    def _validate_schema_with_branch(
+        self, schema: SchemaPath, value: Any
+    ) -> None:
+        """Validate while keeping the chosen schema branch available.
+
+        Validation still raises ``InvalidSchemaValue`` as before; when the
+        schema is composed, the exception also carries the branch
+        selection so callers can distinguish "no match" from "ambiguous".
+        """
+        validator = self.schema_validators_factory.create(
+            self.spec,
+            schema,
+            format_validators=self.format_validators,
+            extra_format_validators=self.extra_format_validators,
+            forbid_unspecified_additional_properties=self.forbid_unspecified_additional_properties,
+            enforce_properties_required=self.enforce_properties_required,
+        )
+        try:
+            validator.validate(value)
+        except InvalidSchemaValue as exc:
+            selection = validator.get_branch_selection_unchecked(value)
+            if selection is not None:
+                exc.branch = selection
+            raise
 
     def _get_media_type_value(
         self,

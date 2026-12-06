@@ -96,7 +96,16 @@ from openapi_core.validation.request.validators import (
 )
 from openapi_core.validation.request.validators import WebhookRequestValidator
 from openapi_core.validation.schemas.datatypes import FormatValidatorsDict
+from openapi_core.validation.schemas.datatypes import SchemaBranchSelection
 from openapi_core.validation.schemas.factories import SchemaValidatorsFactory
+
+
+def _branch_from_error(
+    error: BaseException,
+) -> Optional[SchemaBranchSelection]:
+    cause = getattr(error, "__cause__", None)
+    branch = getattr(cause, "branch", None)
+    return branch if isinstance(branch, SchemaBranchSelection) else None
 
 
 class BaseRequestUnmarshaller(BaseRequestValidator, BaseUnmarshaller):
@@ -165,6 +174,7 @@ class BaseRequestUnmarshaller(BaseRequestValidator, BaseUnmarshaller):
     def _unmarshal(
         self, request: BaseRequest, operation: SchemaPath, path: SchemaPath
     ) -> RequestUnmarshalResult:
+        self._reset_branch()
         try:
             security = self._get_security(request.parameters, operation)
         except SecurityValidationError as exc:
@@ -188,6 +198,7 @@ class BaseRequestUnmarshaller(BaseRequestValidator, BaseUnmarshaller):
         except RequestBodyValidationError as exc:
             body = None
             body_errors = [exc]
+            self._record_branch(_branch_from_error(exc))
         else:
             body_errors = []
 
@@ -197,11 +208,13 @@ class BaseRequestUnmarshaller(BaseRequestValidator, BaseUnmarshaller):
             body=body,
             parameters=params,
             security=security,
+            branch=self.branch_selection,
         )
 
     def _unmarshal_body(
         self, request: BaseRequest, operation: SchemaPath, path: SchemaPath
     ) -> RequestUnmarshalResult:
+        self._reset_branch()
         try:
             body = self._get_body(
                 request.body, request.content_type, operation
@@ -212,12 +225,14 @@ class BaseRequestUnmarshaller(BaseRequestValidator, BaseUnmarshaller):
         except RequestBodyValidationError as exc:
             body = None
             errors = [exc]
+            self._record_branch(_branch_from_error(exc))
         else:
             errors = []
 
         return RequestUnmarshalResult(
             errors=errors,
             body=body,
+            branch=self.branch_selection,
         )
 
     def _unmarshal_parameters(

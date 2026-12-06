@@ -15,10 +15,22 @@ from openapi_core.unmarshalling.schemas.datatypes import FormatUnmarshaller
 from openapi_core.unmarshalling.schemas.datatypes import (
     FormatUnmarshallersDict,
 )
+from openapi_core.unmarshalling.schemas.exceptions import FormatConversionError
 from openapi_core.validation.schemas.datatypes import ValidationState
 from openapi_core.validation.schemas.validators import SchemaValidator
 
 log = logging.getLogger(__name__)
+
+
+def _state_schemas(state: Optional[ValidationState]) -> tuple[SchemaPath, ...]:
+    if state is None:
+        return ()
+    schemas = [state.schema]
+    if state.one_of_state is not None:
+        schemas.append(state.one_of_state.schema)
+    schemas.extend(s.schema for s in state.any_of_states)
+    schemas.extend(s.schema for s in state.all_of_states)
+    return tuple(schemas)
 
 
 class PrimitiveUnmarshaller:
@@ -43,8 +55,8 @@ class ArrayUnmarshaller(PrimitiveUnmarshaller):
     def unmarshal_state(self, state: ValidationState) -> Optional[List[Any]]:
         if state.item_states:
             return [
-                self.items_unmarshaller.unmarshal_state(item_state)
-                for item_state in state.item_states
+                self._unmarshal_item_state(item_state, index)
+                for index, item_state in enumerate(state.item_states)
             ]
         # No per-item states means the item schema didn't need state
         # (predicate said so). The outer validate() has already covered
@@ -53,11 +65,17 @@ class ArrayUnmarshaller(PrimitiveUnmarshaller):
         items_unmarshaller = self.items_unmarshaller
         items_schema = items_unmarshaller.schema
         return [
-            items_unmarshaller.unmarshal_state(
-                ValidationState(schema=items_schema, value=item)
+            self._unmarshal_item_state(
+                ValidationState(schema=items_schema, value=item), index
             )
-            for item in state.value
+            for index, item in enumerate(state.value)
         ]
+
+    def _unmarshal_item_state(self, state: ValidationState, index: int) -> Any:
+        try:
+            return self.items_unmarshaller.unmarshal_state(state)
+        except FormatConversionError as exc:
+            raise exc.with_path((index,)) from exc
 
     @property
     def items_unmarshaller(self) -> "SchemaUnmarshaller":
@@ -86,6 +104,19 @@ class ObjectUnmarshaller(PrimitiveUnmarshaller):
     @property
     def object_class_factory(self) -> ModelPathFactory:
         return ModelPathFactory()
+
+    def _unmarshal_child_state(
+        self,
+        schema: SchemaPath,
+        state: ValidationState,
+        prop_name: str,
+    ) -> Any:
+        try:
+            return self.schema_unmarshaller.evolve(schema).unmarshal_state(
+                state
+            )
+        except FormatConversionError as exc:
+            raise exc.with_path((prop_name,)) from exc
 
     def evolve(self, schema: SchemaPath) -> "ObjectUnmarshaller":
         cls = self.__class__
@@ -197,9 +228,9 @@ class ObjectUnmarshaller(PrimitiveUnmarshaller):
         for prop_name, prop_schema in get_properties(self.schema).items():
             child_state = state.property_states.get(prop_name)
             if child_state is not None:
-                properties[prop_name] = self.schema_unmarshaller.evolve(
-                    prop_schema
-                ).unmarshal_state(child_state)
+                properties[prop_name] = self._unmarshal_child_state(
+                    prop_schema, child_state, prop_name
+                )
                 continue
 
             try:
@@ -216,10 +247,10 @@ class ObjectUnmarshaller(PrimitiveUnmarshaller):
                 continue
             # Present-but-state-skipped: validate() already covered it,
             # so a bare-state unmarshal_state avoids re-validation.
-            properties[prop_name] = self.schema_unmarshaller.evolve(
-                prop_schema
-            ).unmarshal_state(
-                ValidationState(schema=prop_schema, value=prop_value)
+            properties[prop_name] = self._unmarshal_child_state(
+                prop_schema,
+                ValidationState(schema=prop_schema, value=prop_value),
+                prop_name,
             )
 
         if schema_only:
@@ -233,27 +264,24 @@ class ObjectUnmarshaller(PrimitiveUnmarshaller):
                 )
             else:
                 additional_prop_schema = self.schema / "additionalProperties"
-            additional_prop_unmarshaler = self.schema_unmarshaller.evolve(
-                additional_prop_schema
-            )
             for prop_name, prop_value in value.items():
                 if prop_name in properties:
                     continue
                 child_state = state.additional_property_states.get(prop_name)
                 if child_state is not None:
-                    properties[prop_name] = (
-                        additional_prop_unmarshaler.unmarshal_state(
-                            child_state
-                        )
+                    properties[prop_name] = self._unmarshal_child_state(
+                        additional_prop_schema,
+                        child_state,
+                        prop_name,
                     )
                     continue
                 # State skipped for trivial child; validate() covered it.
-                properties[prop_name] = (
-                    additional_prop_unmarshaler.unmarshal_state(
-                        ValidationState(
-                            schema=additional_prop_schema, value=prop_value
-                        )
-                    )
+                properties[prop_name] = self._unmarshal_child_state(
+                    additional_prop_schema,
+                    ValidationState(
+                        schema=additional_prop_schema, value=prop_value
+                    ),
+                    prop_name,
                 )
 
         return properties
@@ -358,14 +386,30 @@ class FormatsUnmarshaller:
             extra_format_unmarshallers = {}
         self.extra_format_unmarshallers = extra_format_unmarshallers
 
+    # Legacy format conversion has always been best effort: when a
+    # converter cannot handle the value, the typed value is returned
+    # unchanged. That contract must hold for plain schemas, so keep it
+    # on the legacy ``unmarshal`` path and only surface failures from
+    # ``execute`` where callers can inspect them.
     def unmarshal(self, schema_format: str, value: Any) -> Any:
+        try:
+            return self.execute(schema_format, value)
+        except FormatConversionError:
+            return value
+
+    def execute(self, schema_format: str, value: Any) -> Any:
         format_unmarshaller = self.get_unmarshaller(schema_format)
         if format_unmarshaller is None:
             return value
         try:
             return format_unmarshaller(value)
-        except (AttributeError, ValueError, TypeError):
-            return value
+        except (AttributeError, ValueError, TypeError) as exc:
+            raise FormatConversionError(
+                value,
+                schema_format,
+                format_unmarshaller,
+                exc,
+            ) from exc
 
     def get_unmarshaller(
         self, schema_format: str
@@ -395,12 +439,19 @@ class SchemaUnmarshaller:
         schema_validator: SchemaValidator,
         types_unmarshaller: TypesUnmarshaller,
         formats_unmarshaller: FormatsUnmarshaller,
+        _selected_branch_mode: Optional[bool] = None,
     ):
         self.schema = schema
         self.schema_validator = schema_validator
 
         self.types_unmarshaller = types_unmarshaller
         self.formats_unmarshaller = formats_unmarshaller
+        # Only callers that explicitly unwrap a composed schema opt into
+        # observable conversion failures. Plain schemas, nested
+        # properties and ``oneOf`` schemas used directly all keep the
+        # historical best-effort conversion contract.
+        self._selected_branch_mode = bool(_selected_branch_mode)
+        self._conversion_state: Optional[ValidationState] = None
 
     def unmarshal(self, value: Any) -> Any:
         state = self.schema_validator.validate_state(value)
@@ -408,6 +459,7 @@ class SchemaUnmarshaller:
 
     def unmarshal_state(self, state: ValidationState) -> Any:
         value = state.value
+        self._conversion_state = state
 
         # skip unmarshalling for nullable in OpenAPI 3.0
         if value is None and (self.schema / "nullable").read_bool(
@@ -439,10 +491,23 @@ class SchemaUnmarshaller:
         format_unmarshaller = self.get_format_unmarshaller(schema_format)
         if format_unmarshaller is None:
             return typed
-        try:
-            return format_unmarshaller(typed)
-        except (AttributeError, ValueError, TypeError):
-            return typed
+        if self._selected_branch_mode:
+            try:
+                return self.formats_unmarshaller.execute(schema_format, typed)
+            except FormatConversionError:
+                # A composed branch may already have converted the value
+                # through its own type unmarshaller (oneOf/anyOf); an
+                # outer format re-applied to an already converted value
+                # is historical best-effort. Only the value at the
+                # selected branch's own level is a real conversion
+                # failure.
+                state_schemas = _state_schemas(self._conversion_state)
+                if not any(schema == self.schema for schema in state_schemas):
+                    return typed
+                if typed != value:
+                    return typed
+                raise
+        return self.formats_unmarshaller.unmarshal(schema_format, typed)
 
     def get_type_unmarshaller(
         self,
@@ -469,6 +534,7 @@ class SchemaUnmarshaller:
             self.schema_validator.evolve(schema),
             self.types_unmarshaller,
             self.formats_unmarshaller,
+            _selected_branch_mode=self._selected_branch_mode,
         )
 
     def find_format(

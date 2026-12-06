@@ -1,0 +1,151 @@
+openapi: 3.1.0
+info:
+  title: Partner Webhook Events
+  version: 1.0.0
+webhooks:
+  partnerEvent:
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PartnerEvent"
+      responses:
+        "200":
+          description: Event accepted
+  plainEvent:
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - kind
+                - legacy_id
+              properties:
+                kind:
+                  type: string
+                legacy_id:
+                  type: string
+      responses:
+        "200":
+          description: Event accepted
+  legacyOnlyEvent:
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StrictLegacy"
+      responses:
+        "200":
+          description: Event accepted
+  partnerEventInline:
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  x-model: LegacyEventA
+                  required:
+                    - kind
+                    - legacy_id
+                  properties:
+                    kind:
+                      type: string
+                    legacy_id:
+                      type: string
+                - type: object
+                  x-model: LegacyEventB
+                  required:
+                    - kind
+                    - legacy_id
+                    - legacy_note
+                  properties:
+                    kind:
+                      type: string
+                    legacy_id:
+                      type: string
+                    legacy_note:
+                      type: string
+                - type: object
+                  x-model: NewEvent
+                  required:
+                    - kind
+                    - base
+                    - occurred_at
+                  properties:
+                    kind:
+                      type: string
+                    event_class:
+                      type: string
+                    base:
+                      type: integer
+                    occurred_at:
+                      type: string
+                      format: date-time
+      responses:
+        "200":
+          description: Event accepted
+components:
+  schemas:
+    PartnerEvent:
+      oneOf:
+        - $ref: "#/components/schemas/LegacyEventA"
+        - $ref: "#/components/schemas/LegacyEventB"
+        - $ref: "#/components/schemas/NewEvent"
+    StrictLegacy:
+      oneOf:
+        - $ref: "#/components/schemas/LegacyEventA"
+        - $ref: "#/components/schemas/LegacyEventB"
+    LegacyEventA:
+      type: object
+      x-model: LegacyEventA
+      required:
+        - kind
+        - legacy_id
+      properties:
+        kind:
+          type: string
+        legacy_id:
+          type: string
+    LegacyEventB:
+      allOf:
+        - $ref: "#/components/schemas/LegacyEventA"
+      type: object
+      x-model: LegacyEventB
+      required:
+        - legacy_note
+      properties:
+        kind:
+          type: string
+        legacy_id:
+          type: string
+        legacy_note:
+          type: string
+    NewEvent:
+      type: object
+      x-model: NewEvent
+      required:
+        - kind
+        - event_class
+        - base
+        - occurred_at
+      properties:
+        kind:
+          type: string
+        event_class:
+          type: string
+          enum: [new]
+        base:
+          type: integer
+        occurred_at:
+          type: string
+          format: date-time

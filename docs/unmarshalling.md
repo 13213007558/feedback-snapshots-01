@@ -63,6 +63,29 @@ security = result.security
 
 You can also define your own request unmarshaller (See [Request Unmarshaller](configuration.md#request-unmarshaller)).
 
+### Schema branch results
+
+When the selected schema uses `oneOf` / `anyOf`, the result carries the
+branch that was actually chosen (or why no single branch could be chosen)
+in `result.branch`:
+
+```python
+branch = result.branch
+branch.status             # selected / no_match / ambiguous / conversion_failed
+branch.selected           # SchemaBranch chosen for "selected"/"conversion_failed"
+branch.selected.ref       # $ref text for a reference branch, None for inline
+branch.selected.x_model   # the branch's business model name
+branch.candidates         # every branch that matched, for "ambiguous"
+branch.object             # the downstream object built from that branch
+branch.converter          # the format converter that failed, when relevant
+branch.error / error_path # the original exception and its location
+```
+
+`SchemaBranchSelection` (and its `SchemaBranchStatus` values) can be
+imported from `openapi_core`. Branches that are references stay
+reported as references rather than being flattened to their target
+schema.
+
 ## Response unmarshalling
 
 Use the `unmarshal_response` method to validate and unmarshal response data against a given spec. By default, the OpenAPI spec version is detected:

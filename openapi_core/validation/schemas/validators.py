@@ -18,6 +18,8 @@ from openapi_core.validation.schemas.datatypes import (
     _EMPTY_STATES as _EMPTY_STATES_MAP,
 )
 from openapi_core.validation.schemas.datatypes import FormatValidator
+from openapi_core.validation.schemas.datatypes import SchemaBranch
+from openapi_core.validation.schemas.datatypes import SchemaBranchSelection
 from openapi_core.validation.schemas.datatypes import ValidationState
 from openapi_core.validation.schemas.exceptions import InvalidSchemaValue
 from openapi_core.validation.schemas.exceptions import ValidateError
@@ -193,6 +195,9 @@ class SchemaValidator:
             if built:
                 item_states = built
 
+        # Branch reporting is produced on demand through the public
+        # ``get_branch_selection`` helper, outside the cached state
+        # fast path.
         return ValidationState(
             self.schema,
             value,
@@ -282,6 +287,104 @@ class SchemaValidator:
             return schema_type
         # OpenAPI 3.0: None is not a primitive type so None value will not find any type
         return None
+
+    def get_branch_selection_unchecked(
+        self, value: Any
+    ) -> Optional["SchemaBranchSelection"]:
+        """Describe a composition branch for a value, including failures.
+
+        This does not reject invalid values; it only reports which
+        branches validate, so the same helper serves both successful
+        unmarshalling and error reporting (no match vs. several matches).
+        """
+        from dataclasses import replace
+
+        from openapi_core.validation.schemas.datatypes import (
+            SchemaBranchSelection,
+        )
+        from openapi_core.validation.schemas.datatypes import (
+            SchemaBranchStatus,
+        )
+        from openapi_core.validation.schemas.datatypes import get_schema_branch
+
+        keyword = None
+        for candidate_keyword in ("oneOf", "anyOf"):
+            if candidate_keyword in self.schema:
+                keyword = candidate_keyword
+                break
+        if keyword is None:
+            return None
+
+        branches = tuple(
+            get_schema_branch(subschema) for subschema in self.schema / keyword
+        )
+        candidates: list[SchemaBranch] = []
+        marked: list[SchemaBranch] = []
+        for subschema, branch in zip(self.schema / keyword, branches):
+            try:
+                self.evolve(subschema).validate(value)
+            except ValidateError:
+                matched = False
+            else:
+                matched = True
+            marked.append(replace(branch, matched=matched))
+            if matched:
+                candidates.append(marked[-1])
+        branches = tuple(marked)
+
+        if not candidates:
+            return SchemaBranchSelection(
+                status=SchemaBranchStatus.NO_MATCH,
+                schema=self.schema,
+                keyword=keyword,
+                branches=branches,
+                value=value,
+            )
+
+        # ``anyOf`` intentionally allows several matches; only ``oneOf``
+        # treats more than one match as an error.
+        if keyword == "oneOf" and len(candidates) > 1:
+            return SchemaBranchSelection(
+                status=SchemaBranchStatus.AMBIGUOUS,
+                schema=self.schema,
+                keyword=keyword,
+                branches=branches,
+                candidates=tuple(candidates),
+                value=value,
+            )
+        return SchemaBranchSelection(
+            status=SchemaBranchStatus.SELECTED,
+            schema=self.schema,
+            keyword=keyword,
+            branches=branches,
+            candidates=tuple(candidates),
+            selected=candidates[0],
+            value=value,
+        )
+
+    def get_branch_selection(
+        self, value: Any
+    ) -> Optional["SchemaBranchSelection"]:
+        """Describe which branch was chosen for a composed schema."""
+        return self.get_branch_selection_unchecked(value)
+
+    def get_branch_selections(
+        self, value: Any
+    ) -> tuple["SchemaBranchSelection", ...]:
+        """Collect branch selections on this schema and its branches."""
+        selections: list[SchemaBranchSelection] = []
+        own_selection = self.get_branch_selection(value)
+        if own_selection is not None:
+            selections.append(own_selection)
+
+        for keyword in ("oneOf", "anyOf", "allOf"):
+            if keyword not in self.schema:
+                continue
+            for subschema in self.schema / keyword:
+                selections.extend(
+                    self.evolve(subschema).get_branch_selections(value)
+                )
+        return tuple(selections)
 
     def iter_item_states(self, value: list[Any]) -> Iterator[ValidationState]:
         if "items" not in self.schema:

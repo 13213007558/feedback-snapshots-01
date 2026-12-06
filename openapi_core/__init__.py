@@ -34,6 +34,7 @@ from openapi_core.unmarshalling.response import V31ResponseUnmarshaller
 from openapi_core.unmarshalling.response import V31WebhookResponseUnmarshaller
 from openapi_core.unmarshalling.response import V32ResponseUnmarshaller
 from openapi_core.unmarshalling.response import V32WebhookResponseUnmarshaller
+from openapi_core.unmarshalling.schemas.exceptions import FormatConversionError
 from openapi_core.validation.request import V3RequestValidator
 from openapi_core.validation.request import V3WebhookRequestValidator
 from openapi_core.validation.request import V30RequestValidator
@@ -48,6 +49,9 @@ from openapi_core.validation.response import V31ResponseValidator
 from openapi_core.validation.response import V31WebhookResponseValidator
 from openapi_core.validation.response import V32ResponseValidator
 from openapi_core.validation.response import V32WebhookResponseValidator
+from openapi_core.validation.schemas.datatypes import SchemaBranch
+from openapi_core.validation.schemas.datatypes import SchemaBranchSelection
+from openapi_core.validation.schemas.datatypes import SchemaBranchStatus
 
 __author__ = "Artur Maciag"
 __email__ = "maciag.artur@gmail.com"
@@ -104,4 +108,8 @@ __all__ = [
     "V3ResponseValidator",
     "V3WebhookRequestValidator",
     "V3WebhookResponseValidator",
+    "SchemaBranch",
+    "SchemaBranchSelection",
+    "SchemaBranchStatus",
+    "FormatConversionError",
 ]

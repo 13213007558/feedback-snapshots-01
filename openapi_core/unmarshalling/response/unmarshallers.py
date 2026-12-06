@@ -69,12 +69,19 @@ from openapi_core.validation.response.validators import (
 )
 
 
+def _branch_from_error(error: BaseException):
+    cause = getattr(error, "__cause__", None)
+    branch = getattr(cause, "branch", None)
+    return branch
+
+
 class BaseResponseUnmarshaller(BaseResponseValidator, BaseUnmarshaller):
     def _unmarshal(
         self,
         response: Response,
         operation: SchemaPath,
     ) -> ResponseUnmarshalResult:
+        self._reset_branch()
         try:
             operation_response = self._find_operation_response(
                 response.status_code, operation
@@ -90,6 +97,7 @@ class BaseResponseUnmarshaller(BaseResponseValidator, BaseUnmarshaller):
         except DataValidationError as exc:
             validated_data = None
             data_errors = [exc]
+            self._record_branch(_branch_from_error(exc))
         else:
             data_errors = []
 
@@ -108,6 +116,7 @@ class BaseResponseUnmarshaller(BaseResponseValidator, BaseUnmarshaller):
             errors=errors,
             data=validated_data,
             headers=validated_headers,
+            branch=self.branch_selection,
         )
 
     def _unmarshal_data(
@@ -115,6 +124,7 @@ class BaseResponseUnmarshaller(BaseResponseValidator, BaseUnmarshaller):
         response: Response,
         operation: SchemaPath,
     ) -> ResponseUnmarshalResult:
+        self._reset_branch()
         try:
             operation_response = self._find_operation_response(
                 response.status_code, operation
@@ -130,12 +140,14 @@ class BaseResponseUnmarshaller(BaseResponseValidator, BaseUnmarshaller):
         except DataValidationError as exc:
             validated = None
             data_errors = [exc]
+            self._record_branch(_branch_from_error(exc))
         else:
             data_errors = []
 
         return ResponseUnmarshalResult(
             errors=data_errors,
             data=validated,
+            branch=self.branch_selection,
         )
 
     def _unmarshal_headers(

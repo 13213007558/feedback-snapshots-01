@@ -33,7 +33,7 @@ class ValidationError(OpenAPIError):
                     for schema_error in cause_schema_errors
                 ]
 
-        return {
+        details = {
             "message": str(self),
             "error_type": self.__class__.__name__,
             "cause_type": (
@@ -41,6 +41,10 @@ class ValidationError(OpenAPIError):
             ),
             "schema_errors": schema_errors,
         }
+        cause_branch = getattr(cause, "branch", None)
+        if cause_branch is not None:
+            details["branch"] = cause_branch.details()
+        return details
 
     def __str__(self) -> str:
         return f"{self.__class__.__name__}: {self.__cause__}"
