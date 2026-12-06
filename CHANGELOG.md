@@ -1,6 +1,13 @@
 4.7.0 - 2026-10-12
 ==================
 
+### Features
+- `pre-commit migrate-config --check` / `--against` compare the execution
+  plan (hooks, stages and the files each hook receives) before and after a
+  `stages` migration instead of only comparing the rewritten yaml.
+    The plan is resolved with the same manifest / explicit override /
+  `default_stages` precedence and file filters used by `pre-commit run`.
+
 ### Fixes
 - Fix `language: node` hooks during commit with `-a` or inside a submodule.
     - Regressed in 4.6.1.

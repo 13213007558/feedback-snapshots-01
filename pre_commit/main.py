@@ -176,27 +176,31 @@ def _adjust_args_and_chdir(args: argparse.Namespace) -> None:
     # `--config` was specified relative to the non-root working directory
     if os.path.exists(args.config):
         args.config = os.path.abspath(args.config)
-    if args.command in {'run', 'try-repo'}:
+    if args.command in {'run', 'try-repo', 'migrate-config'}:
         args.files = [os.path.abspath(filename) for filename in args.files]
-        if args.commit_msg_filename is not None:
+        if getattr(args, 'commit_msg_filename', None) is not None:
             args.commit_msg_filename = os.path.abspath(
                 args.commit_msg_filename,
             )
     if args.command == 'try-repo' and os.path.exists(args.repo):
         args.repo = os.path.abspath(args.repo)
+    if args.command == 'migrate-config' and args.against is not None:
+        args.against = os.path.abspath(args.against)
 
     toplevel = git.get_root()
     os.chdir(toplevel)
 
     args.config = os.path.relpath(args.config)
-    if args.command in {'run', 'try-repo'}:
+    if args.command in {'run', 'try-repo', 'migrate-config'}:
         args.files = [os.path.relpath(filename) for filename in args.files]
-        if args.commit_msg_filename is not None:
+        if getattr(args, 'commit_msg_filename', None) is not None:
             args.commit_msg_filename = os.path.relpath(
                 args.commit_msg_filename,
             )
     if args.command == 'try-repo' and os.path.exists(args.repo):
         args.repo = os.path.relpath(args.repo)
+    if args.command == 'migrate-config' and args.against is not None:
+        args.against = os.path.relpath(args.against)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -307,6 +311,37 @@ def main(argv: Sequence[str] | None = None) -> int:
         help='Migrate list configuration to new map configuration.',
     )
     _add_config_option(migrate_config_parser)
+    migrate_config_parser.add_argument(
+        '--check', action='store_true',
+        help=(
+            'Compare the execution plan (hooks, stages and received files) '
+            'before and after migration without writing the configuration.'
+        ),
+    )
+    migrate_config_parser.add_argument(
+        '--against',
+        help=(
+            'Compare the execution plan of --config against this reference '
+            'configuration file.'
+        ),
+    )
+    migrate_config_parser.add_argument(
+        '--files', nargs='*', default=[],
+        help='Filenames the execution plan should be computed against.',
+    )
+    migrate_config_parser.add_argument(
+        '--all-files', action='store_true',
+        help='Compute the execution plan against all tracked files.',
+    )
+    migrate_config_parser.add_argument(
+        '--hook-stage', dest='hook_stages', action='append',
+        choices=clientlib.STAGES, type=clientlib.transform_stage,
+        help='Only include this stage in the execution plan.',
+    )
+    migrate_config_parser.add_argument(
+        '--json', dest='use_json', action='store_true',
+        help='Write execution plan differences as JSON.',
+    )
 
     run_parser = _add_cmd('run', help='Run hooks.')
     _add_config_option(run_parser)
@@ -424,7 +459,16 @@ def main(argv: Sequence[str] | None = None) -> int:
         elif args.command == 'install-hooks':
             return install_hooks(args.config, store)
         elif args.command == 'migrate-config':
-            return migrate_config(args.config)
+            return migrate_config(
+                args.config,
+                check=args.check,
+                against=args.against,
+                files=args.files,
+                all_files=args.all_files,
+                hook_stages=args.hook_stages,
+                use_json=args.use_json,
+                store=store,
+            )
         elif args.command == 'run':
             return run(args.config, store, args)
         elif args.command == 'sample-config':

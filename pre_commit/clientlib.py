@@ -543,6 +543,27 @@ class InvalidConfigError(FatalError):
     pass
 
 
+def load_config_contents(
+        contents: str,
+        display_filename: str,
+) -> dict[str, Any]:
+    """Load and validate a configuration which is already in memory.
+
+    This mirrors ``load_config`` but avoids writing a temporary file.  It is
+    used by migration tooling which needs to compare the configuration before
+    and after a rewrite.
+    """
+    with cfgv.reraise_as(InvalidConfigError):
+        with cfgv.validate_context(f'File {display_filename}'):
+            try:
+                data = yaml_load(contents)
+            except Exception as e:
+                raise cfgv.ValidationError(str(e))
+
+            cfgv.validate(data, CONFIG_SCHEMA)
+            return cfgv.apply_defaults(data, CONFIG_SCHEMA)
+
+
 load_config = functools.partial(
     cfgv.load_from_filename,
     schema=CONFIG_SCHEMA,

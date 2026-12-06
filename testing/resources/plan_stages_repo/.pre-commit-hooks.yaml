@@ -1,0 +1,14 @@
+-   id: inherited-stages
+    name: inherited stages
+    entry: bin/record.sh
+    language: script
+    args: [inherited-stages]
+    stages: [commit, push]
+    files: ^src/.*\.py$
+    types: [python]
+-   id: explicit-override
+    name: explicit override
+    entry: bin/record.sh
+    language: script
+    args: [explicit-override]
+    files: ^src/.*\.md$
