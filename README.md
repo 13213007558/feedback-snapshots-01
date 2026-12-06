@@ -42,6 +42,36 @@ Note the length of the `evtx_dump.py` script: its only 20 lines.  Now, review th
 Working with python-evtx is really easy!
 
 
+Frozen event summaries (offline review)
+---------------------------------------
+
+A review program often selects an event and then releases the `Evtx` context (which closes the file and its mmap).  `Evtx.summary` adds an explicitly-scoped, offline `FrozenEventSummary` that keeps displaying the selected event afterwards.  Preview stays on-demand through `EventPreview.read` (the record XML is parsed only when a field is requested); `EventPreview.freeze` (or the `Evtx.freeze_summary` / `freeze_evtx_record` helpers) snapshots plain Python values and detaches the summary from the closed mapping.
+
+    import Evtx.Evtx as evtx
+
+    with evtx.Evtx("Security.evtx") as log:
+        summary = log.freeze_summary(
+            1,
+            ["EventID", "Channel", "Computer", "Provider@Name",
+             "TimeCreated@SystemTime", "Data:TargetUserName"],
+            label="selected event",
+        )
+
+    # the Evtx context and mmap are closed here; these still work:
+    print(summary.render())
+    print(summary.to_json())
+
+Each field in the frozen scope has one explicit state:
+
+- `read`: the value was actually extracted and frozen;
+- `missing`: the selector was in the declared scope and the record genuinely has no such field;
+- `unverified`: the field was outside the frozen scope, so it cannot be resolved offline; call `summary.verify(["FieldName"])` to reopen the recorded original and check it.
+
+Every summary records the actual source file (path as opened plus real path), a SHA-256 content fingerprint and `stat` identity, and the absolute record/chunk offsets (`RecordLocation`).  Two logs that share record numbers, or a path whose file is later replaced (filename reuse), are therefore never conflated: `SourceBook` indexes summaries by content fingerprint and record number, and `SourceIdentityMismatchError` is raised when reopening a summary whose path now holds different bytes.
+
+The command line exposes the same workflow via `evtx_freeze_summary` (for example `python -m evtx_scripts.evtx_freeze_summary Security.evtx --record 1 --fields EventID,Channel,Data:UtcTime --json`), and `python -m evtx_scripts.evtx_freeze_scenario` runs the cross-read / close / same-path-reuse acceptance scenario against the bundled test fixtures.
+
+
 Installation
 ------------
 Updates to python-evtx are pushed to PyPi, so you can install the module using `pip`.  For example:

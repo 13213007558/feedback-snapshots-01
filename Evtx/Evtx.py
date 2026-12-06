@@ -125,6 +125,48 @@ class Evtx(object):
         return self._fh.get_record(record_num)
 
     @ensure_contexted
+    def preview_record(self, record_num):
+        """
+        Get an on-demand :class:`Evtx.summary.EventPreview` for a record.
+
+        Field parsing stays lazy until :meth:`Evtx.summary.EventPreview.read`
+        is called.  The preview is only valid while this context is open;
+        call :meth:`freeze_summary` (or ``EventPreview.freeze``) to obtain a
+        detached offline summary.
+
+        @type record_num:  int
+        @param record_num: The record number of the the record to preview.
+        @rtype Evtx.summary.EventPreview
+        """
+        import Evtx.summary as e_summary
+
+        return e_summary.EventPreview.for_evtx_record(self, record_num)
+
+    @ensure_contexted
+    def freeze_summary(self, record_num, fields, label=None):
+        """
+        Freeze an explicit field scope from a record into an offline
+        :class:`Evtx.summary.FrozenEventSummary`.
+
+        The summary snapshots plain values, the source file identity and the
+        record location, and keeps no reference to this context's mmap; it
+        remains readable after the ``with Evtx(...)`` block exits.  Fields in
+        ``fields`` resolve to ``read`` or ``missing``; any other field later
+        accessed on the summary reports ``unverified``.
+
+        @type record_num:  int
+        @param record_num: The record number of the record to freeze.
+        @type fields:  list of str or (name, selector) tuples
+        @param fields: The explicit field selector scope to freeze.
+        @type label:  str
+        @param label: Optional human-readable label for the summary.
+        @rtype Evtx.summary.FrozenEventSummary
+        """
+        import Evtx.summary as e_summary
+
+        return e_summary.freeze_evtx_record(self, record_num, fields, label=label)
+
+    @ensure_contexted
     def get_file_header(self):
         return self._fh
 
