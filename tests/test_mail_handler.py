@@ -539,3 +539,65 @@ def test_mail_handler_timeout_none_disables_the_timeout():
         )
         handler.get_connection()
         mock_smtp.assert_called_once_with("server.example.com", 25, timeout=None)
+
+
+def test_buffered_mail_handler_retries_with_current_fields(logger):
+    now = [1_000.0]
+    archive = logbook.TestHandler(level=logbook.DEBUG)
+
+    class FakeBufferedMailHandler(logbook.BufferedMailHandler):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            self.mails = []
+            self.failing = set()
+
+        def deliver(self, msg, recipients):
+            payload = msg.get_payload()
+            for marker in list(self.failing):
+                if marker in payload:
+                    self.failing.remove(marker)
+                    raise RuntimeError("SMTP unavailable")
+            self.mails.append((self.from_addr, recipients, msg.as_string()))
+
+    handler = FakeBufferedMailHandler(
+        "foo@example.com",
+        ["bar@example.com"],
+        format_string="Subject: Alert\n\n{record.message}",
+        archive_handler=archive,
+        time_source=lambda: now[0],
+        level=logbook.ERROR,
+    )
+    handler.failing.add("bravo")
+
+    with handler, logbook.Flags(errors="raise"):
+        logger.error("alpha", extra={"mail_fields": {"ticket": ("INC-1", 2_000.0)}})
+        logger.error("bravo", extra={"mail_fields": {"ticket": ("INC-2", 2_000.0)}})
+        handler.flush()
+
+    # Only the first alert went out, while its annotation was still valid.
+    assert len(handler.mails) == 1
+    assert "alpha" in handler.mails[0][2]
+    assert "INC-1" in handler.mails[0][2]
+    assert [record.message for record in handler.delivered_records] == ["alpha"]
+    assert [record.message for record in handler.buffered_records] == ["bravo"]
+
+    # The archive kept both records with their original annotations.
+    assert [record.message for record in archive.records] == ["alpha", "bravo"]
+    assert archive.records[1].extra["mail_fields"]["ticket"] == ("INC-2", 2_000.0)
+
+    # After the retention deadline, retry through the same flush entry point.
+    now[0] = 3_000.0
+    with handler, logbook.Flags(errors="raise"):
+        handler.flush()
+
+    # The confirmed record was not resent, and the retried mail was
+    # regenerated at the current time without the expired annotation.
+    assert len(handler.mails) == 2
+    assert "alpha" not in handler.mails[1][2]
+    assert "bravo" in handler.mails[1][2]
+    assert "INC-2" not in handler.mails[1][2]
+    assert handler.buffered_records == []
+    assert [record.message for record in handler.delivered_records] == [
+        "alpha",
+        "bravo",
+    ]

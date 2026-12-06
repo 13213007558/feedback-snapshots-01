@@ -1,0 +1,5 @@
+Added :class:`~logbook.BufferedMailHandler`, a mail handler that buffers
+records for later delivery, archives the original records through an
+optional internal handler, appends only still-valid annotation fields
+when a mail is actually generated, and retries failed deliveries on the
+next :meth:`flush` without resending confirmed records.

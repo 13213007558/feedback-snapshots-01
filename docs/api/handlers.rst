@@ -57,6 +57,9 @@ Core Handlers
 .. autoclass:: GMailHandler
    :members:
 
+.. autoclass:: BufferedMailHandler
+   :members:
+
 .. autoclass:: SyslogHandler
    :members:
 

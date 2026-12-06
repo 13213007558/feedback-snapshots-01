@@ -34,6 +34,7 @@ from .base import (
 )
 from .handlers import (
     BrotliCompressionHandler,
+    BufferedMailHandler,
     FileHandler,
     FingersCrossedHandler,
     GMailHandler,
@@ -91,6 +92,7 @@ __all__ = (
     "TRACE",
     "WARNING",
     "BrotliCompressionHandler",
+    "BufferedMailHandler",
     "FileHandler",
     "FingersCrossedHandler",
     "Flags",

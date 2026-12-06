@@ -19,6 +19,7 @@ import re
 import socket
 import ssl
 import sys
+import time
 import traceback
 import warnings
 from collections import deque
@@ -1831,6 +1832,108 @@ class GMailHandler(MailHandler):
             credentials=(account_id, password),
             **kw,
         )
+
+
+class BufferedMailHandler(MailHandler):
+    """A mail handler that buffers records and delivers them when
+    :meth:`flush` is called.  This is useful for fault alerting where a
+    batch of records is collected first and mailed out later, and where a
+    failed delivery should be retried without losing the pending records.
+
+    Every emitted record is buffered for mail delivery and, if
+    `archive_handler` is given, also passed to that handler unchanged.
+    The archive therefore always keeps the original records, independent
+    of what is visible in the outgoing mails.
+
+    Records may carry outgoing-only annotation fields in
+    ``record.extra["mail_fields"]`` (the key is configurable through
+    :attr:`mail_fields_key`).  It maps a field name to a
+    ``(value, expires_at)`` pair, where `expires_at` is either `None` or
+    a point in time on the `time_source` clock.  When a mail is actually
+    generated -- on the first delivery attempt and on every retry alike --
+    only fields whose retention period is still valid at that moment are
+    appended to the mail body.  Expired fields are left out of the mail
+    but stay on the archived record.
+
+    If delivering one record fails, the remaining records are still
+    delivered.  Records that could not be delivered stay in
+    :attr:`buffered_records` and are retried by the next :meth:`flush`
+    call, which regenerates the mail body from the then-current time.
+    Records that were delivered are moved to :attr:`delivered_records`
+    and are never sent again.
+
+    `time_source` is a callable returning the current time and defaults
+    to :func:`time.time`.  Tests can inject a fixed clock.
+
+    .. versionadded:: 1.11
+    """
+
+    #: the key in ``record.extra`` that holds the outgoing-only
+    #: annotation fields with their retention periods.
+    mail_fields_key = "mail_fields"
+
+    def __init__(self, *args, archive_handler=None, time_source=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.archive_handler = archive_handler
+        self.time_source = time.time if time_source is None else time_source
+        #: the records still waiting to be delivered by mail.
+        self.buffered_records = []
+        #: the records for which delivery was confirmed, oldest first.
+        self.delivered_records = []
+
+    def emit(self, record):
+        if self.archive_handler is not None:
+            self.archive_handler.handle(record)
+        self.buffered_records.append(record)
+
+    def iter_valid_mail_fields(self, record, now):
+        """Yields the ``(name, value)`` annotation fields of `record`
+        whose retention period is still valid at `now`.
+        """
+        fields = record.extra.get(self.mail_fields_key)
+        if not fields:
+            return
+        for name, (value, expires_at) in fields.items():
+            if expires_at is None or expires_at > now:
+                yield name, value
+
+    def format_mail_fields(self, record, now):
+        """Formats the still-valid annotation fields of `record` for
+        inclusion in the mail body.
+        """
+        return "\r\n".join(
+            f"{name}: {value}"
+            for name, value in self.iter_valid_mail_fields(record, now)
+        )
+
+    def generate_mail(self, record, suppressed=0, now=None):
+        """Generates the mail for `record`, including only the
+        annotation fields that are still valid at `now` (defaults to
+        the current `time_source`).
+        """
+        if now is None:
+            now = self.time_source()
+        msg = super().generate_mail(record, suppressed)
+        annotations = self.format_mail_fields(record, now)
+        if annotations:
+            msg.set_payload(f"{msg.get_payload()}\r\n\r\n{annotations}", "UTF-8")
+        return msg
+
+    def flush(self):
+        """Delivers all buffered records.  Records whose delivery fails
+        stay buffered and are retried on the next call; the mail body is
+        regenerated each time so that expired annotation fields drop out.
+        """
+        now = self.time_source()
+        for record in list(self.buffered_records):
+            try:
+                self.deliver(
+                    self.generate_mail(record, now=now), self.get_recipients(record)
+                )
+            except Exception:
+                continue
+            self.buffered_records.remove(record)
+            self.delivered_records.append(record)
 
 
 class SyslogHandler(Handler, StringFormatterHandlerMixin):
