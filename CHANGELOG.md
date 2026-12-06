@@ -3,6 +3,15 @@ Detailed CHANGELOG
 
 olefile.py
 ----------
+* 2026-12-06 v0.48:
+    - added OleFileIO.export_metadata: read-only, authorized export of standard
+      and user-defined property sets into a shareable MetadataManifest. Callers
+      select standard property names and allowed user-defined names; entries keep
+      their source set, id, type and a public status. Text is decoded with the
+      code page of each property set, vectors are exported as lists, and binary
+      or unparseable values only expose a status without leaking raw bytes or
+      parser diagnostics. Existing get_metadata, getproperties and
+      get_userdefined_properties are unchanged for verifying the original data.
 * 2023-11-30 v0.47.dev6:
     - fixed issue #142: isOleFile has a new data parameter to handle files in memory properly
     - fixed issue #156: write_sect now correctly detects when data is larger than the sector size

@@ -412,6 +412,50 @@ containing user-defined properties.
             print('\t{} {}: {}'.format(index, variable['property_name'],variable['value']))
 
 
+Export an authorized, shareable manifest
+----------------------------------------
+
+:py:meth:`olefile.OleFileIO.export_metadata` builds a read-only manifest of
+properties that the caller explicitly authorizes. It is intended for archiving
+or sharing a subset of a document's metadata, and never writes to the file.
+
+Standard properties are selected by their :py:class:`olefile.OleMetadata`
+attribute names (for example ``'title'`` or ``'company'``); user-defined
+properties are selected by the names stored in the property dictionary. Both
+arguments default to ``None``, which exports nothing from that source::
+
+    manifest = ole.export_metadata(
+        standard_properties=['title', 'author'],
+        user_defined_properties=['Project'])
+
+The result is a :py:class:`olefile.MetadataManifest`: a tuple of immutable
+:py:class:`olefile.MetadataEntry` objects. Each entry records its source set
+(:py:data:`olefile.SOURCE_STANDARD` or
+:py:data:`olefile.SOURCE_USER_DEFINED`), its name, property id and type, a
+status, and - only when the status is :py:data:`olefile.EXPORT_OK` - a
+converted value::
+
+    for entry in manifest:
+        print(entry.source, entry.name, entry.status, entry.value)
+
+Text is decoded with the code page of each property set, and vector properties
+are returned as lists. A named property whose type is not shareable (for
+example a binary blob) or which cannot be parsed or decoded only exposes a
+status such as :py:data:`olefile.EXPORT_UNSUPPORTED_TYPE` or
+:py:data:`olefile.EXPORT_PARSE_ERROR`; its raw bytes and any parser diagnostic
+stay internal and never appear in the manifest, including its JSON form::
+
+    json_text = manifest.to_json(ensure_ascii=False)
+
+Because a failure in the user-defined set is contained per property, the
+standard entries can still be reviewed on their own. Use
+:py:meth:`olefile.OleFileIO.get_metadata`, :py:meth:`olefile.OleFileIO.getproperties`
+or :py:meth:`olefile.OleFileIO.get_userdefined_properties` to inspect the
+original, undecoded values.
+
+(new in v0.48)
+
+
 Close the OLE file
 ------------------
 

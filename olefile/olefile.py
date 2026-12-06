@@ -86,8 +86,8 @@ from __future__ import print_function   # This version of olefile requires Pytho
 # OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
 # PERFORMANCE OF THIS SOFTWARE.
 
-__date__    = "2023-12-01"
-__version__ = '0.47'
+__date__    = "2026-12-06"
+__version__ = '0.48'
 __author__  = "Philippe Lagadec"
 
 __all__ = ['isOleFile', 'OleFileIO', 'OleMetadata', 'enable_logging',
@@ -98,11 +98,17 @@ __all__ = ['isOleFile', 'OleFileIO', 'OleMetadata', 'enable_logging',
            'DEFECT_FATAL', 'DEFAULT_PATH_ENCODING',
            'MAXREGSECT', 'DIFSECT', 'FATSECT', 'ENDOFCHAIN', 'FREESECT',
            'MAXREGSID', 'NOSTREAM', 'UNKNOWN_SIZE', 'WORD_CLSID',
-           'OleFileIONotClosed'
-]
+           'OleFileIONotClosed',
+           'FMTID_SUMMARYINFORMATION_GUID', 'FMTID_DOCSUMMARYINFORMATION_GUID',
+           'FMTID_USERDEFINED_PROPERTIES_GUID',
+           'SOURCE_STANDARD', 'SOURCE_USER_DEFINED',
+           'EXPORT_OK', 'EXPORT_NOT_PRESENT', 'EXPORT_UNSUPPORTED_TYPE',
+           'EXPORT_PARSE_ERROR', 'MetadataEntry', 'MetadataManifest',
+           'decode_codepage_name']
 
 import io
 import sys
+import codecs
 import struct, array, os.path, datetime, logging, warnings, traceback
 
 #=== COMPATIBILITY WORKAROUNDS ================================================
@@ -250,6 +256,60 @@ for keyword, var in list(vars().items()):
 
 #
 # --------------------------------------------------------------------
+# Property set format identifiers (FMTID), stored as the raw GUID bytes used
+# in property set streams (compare them with _clsid() at use time).
+# Reference: [MS-OLEPS] https://msdn.microsoft.com/en-us/library/dd942421.aspx
+
+# FMTID_SummaryInformation: standard SummaryInformation property set
+FMTID_SUMMARYINFORMATION_GUID = (
+    b'\xE0\x85\x9F\xF2\xF9\x4F\x68\x10\xAB\x91\x08\x00\x2B\x27\xB3\xD9')
+# FMTID_DocSummaryInformation: standard DocumentSummaryInformation property set
+FMTID_DOCSUMMARYINFORMATION_GUID = (
+    b'\x02\xD5\xCD\xD5\x9C\x2E\x1B\x10\x93\x97\x08\x00\x2B\x2C\xF9\xAE')
+# FMTID_UserDefinedProperties: user-defined property set, usually embedded in
+# the DocumentSummaryInformation stream
+FMTID_USERDEFINED_PROPERTIES_GUID = (
+    b'\x05\xD5\xCD\xD5\x9C\x2E\x1B\x10\x93\x97\x08\x00\x2B\x2C\xF9\xAE')
+
+#
+# --------------------------------------------------------------------
+# Sources of an entry exported by OleFileIO.export_metadata().
+# Each entry keeps the property set it comes from, so that properties sharing
+# the same name in the standard and the user-defined sets stay distinguishable.
+
+#: entry comes from the standard SummaryInformation / DocumentSummaryInformation
+SOURCE_STANDARD = 'standard'
+#: entry comes from the named user-defined property set
+SOURCE_USER_DEFINED = 'user_defined'
+
+#
+# --------------------------------------------------------------------
+# Public statuses of an exported entry. These deliberately carry no parser
+# diagnostic: an entry whose value must stay internal only exposes a status,
+# never the original bytes or an exception message.
+
+#: entry was authorized and its value was converted to a shareable type
+EXPORT_OK = 'ok'
+#: entry was authorized but is absent from the property set
+EXPORT_NOT_PRESENT = 'not_present'
+#: entry was authorized and named, but its property type is not exported
+EXPORT_UNSUPPORTED_TYPE = 'unsupported_type'
+#: entry was authorized but its value could not be parsed or decoded safely
+EXPORT_PARSE_ERROR = 'parse_error'
+
+# Scalar property types that can be converted to shareable, non-binary values.
+# Binary blobs and clipboard data are intentionally excluded so that internal
+# raw bytes can never leave through the manifest.
+_EXPORT_SCALAR_TYPES = frozenset((
+    VT_I2, VT_UI2, VT_I4, VT_UI4, VT_INT, VT_UINT, VT_ERROR,
+    VT_I1, VT_UI1, VT_BOOL, VT_FILETIME, VT_CLSID,
+    VT_BSTR, VT_LPSTR, VT_LPWSTR,
+))
+# Text property types whose bytes are decoded with the section code page.
+_EXPORT_TEXT_TYPES = frozenset((VT_BSTR, VT_LPSTR, VT_LPWSTR))
+
+#
+# --------------------------------------------------------------------
 # Some common document types (root.clsid fields)
 
 WORD_CLSID = "00020900-0000-0000-C000-000000000046"
@@ -386,6 +446,132 @@ def filetime2datetime(filetime):
     _FILETIME_null_date = datetime.datetime(1601, 1, 1, 0, 0, 0)
     # log.debug('timedelta days=%d' % (filetime//(10*1000000*3600*24)))
     return _FILETIME_null_date + datetime.timedelta(microseconds=filetime//10)
+
+
+def decode_codepage_name(codepage):
+    """
+    Return the Python codec name matching a Windows code page number found in
+    the CodePage property (id 1) of a property set section.
+
+    :param codepage: integer code page (for example 1252 or 936)
+    :return: str codec name usable with bytes.decode()
+    :raises ValueError: if the code page number has no known Python codec
+    """
+    try:
+        codepage = int(codepage)
+    except (TypeError, ValueError):
+        raise ValueError('invalid code page: %r' % (codepage,))
+    # Windows code page 65001 is UTF-8 (cp65001 is not always a registered
+    # Python codec, so map it explicitly).
+    if codepage == 65001:
+        return 'utf-8'
+    codec = 'cp%d' % codepage
+    # validate the codec instead of assuming every cpNNNN exists:
+    try:
+        codecs.lookup(codec)
+    except LookupError:
+        raise ValueError('no Python codec for Windows code page %d' % codepage)
+    return codec
+
+
+def _json_default(value):
+    # JSON fallback for the shareable values of a manifest: datetimes are
+    # serialized as ISO 8601 strings, everything else raises TypeError.
+    if isinstance(value, datetime.datetime):
+        return value.isoformat()
+    raise TypeError('not JSON serializable: %r' % (value,))
+
+
+class MetadataEntry(tuple):
+    """
+    Read-only, shareable description of one authorized property.
+
+    Fields:
+
+    - ``source``: :data:`SOURCE_STANDARD` or :data:`SOURCE_USER_DEFINED`,
+      i.e. the property set the entry comes from.
+    - ``name``: property name. For the standard sets this is the corresponding
+      :class:`OleMetadata` attribute name (for example ``title``); for the
+      user-defined set it is the name stored in the property dictionary.
+    - ``property_id``: numeric property identifier within its section.
+    - ``property_type``: numeric OLE property type (VT_* constant), or None
+      when the entry is not present.
+    - ``status``: one of the EXPORT_* status constants. Only
+      :data:`EXPORT_OK` entries carry a value.
+    - ``value``: converted shareable value, or None for any non-OK status.
+      It never contains raw internal bytes or parser diagnostics.
+
+    New in version 0.48
+    """
+
+    __slots__ = ()
+
+    def __new__(cls, source, name, property_id, property_type, status,
+                value=None):
+        return tuple.__new__(cls, (source, name, property_id,
+                                   property_type, status, value))
+
+    source = property(lambda self: self[0])
+    name = property(lambda self: self[1])
+    property_id = property(lambda self: self[2])
+    property_type = property(lambda self: self[3])
+    status = property(lambda self: self[4])
+    value = property(lambda self: self[5])
+
+    def to_dict(self):
+        """Return a plain dictionary copy of the entry."""
+        return {
+            'source': self.source,
+            'name': self.name,
+            'property_id': self.property_id,
+            'property_type': self.property_type,
+            'status': self.status,
+            'value': self.value,
+        }
+
+    def __repr__(self):
+        return ('MetadataEntry(source=%r, name=%r, property_id=%r, '
+                'property_type=%r, status=%r, value=%r)' % self)
+
+
+class MetadataManifest(tuple):
+    """
+    Read-only manifest produced by :meth:`OleFileIO.export_metadata`.
+
+    It is a tuple of :class:`MetadataEntry` objects. It only contains entries
+    explicitly authorized by the caller, and never raises on a malformed
+    property: failures are reported through the entry status while the raw
+    value and parser diagnostics stay internal.
+
+    New in version 0.48
+    """
+
+    __slots__ = ()
+
+    def __new__(cls, entries=()):
+        return tuple.__new__(cls, tuple(entries))
+
+    def to_list(self):
+        """Return the manifest as a list of plain entry dictionaries."""
+        return [entry.to_dict() for entry in self]
+
+    def to_json(self, **kwargs):
+        """
+        Serialize the manifest to a JSON string. Datetime values are emitted
+        as ISO 8601 strings. Extra keyword arguments are passed to
+        :func:`json.dumps`.
+        """
+        import json
+        return json.dumps(self.to_list(), default=_json_default, **kwargs)
+
+    def get(self, source, name):
+        """
+        Return the first entry matching ``source`` and ``name``, or None.
+        """
+        for entry in self:
+            if entry.source == source and entry.name == name:
+                return entry
+        return None
 
 
 
@@ -2539,6 +2725,373 @@ class OleFileIO:
 
         return data
 
+    # ------------------------------------------------------------------
+    # Read-only, authorized export of property sets (new in v0.48)
+    # ------------------------------------------------------------------
+
+    def _read_property_sections(self, filename, convert_time=True):
+        """
+        Read every property set section of a property stream, without raising
+        for individual property failures.
+
+        :return: a list of section dictionaries. Each section has:
+
+            - ``fmtid``: the section format identifier (GUID string)
+            - ``properties``: mapping of property id to a dict with keys
+              ``type`` (int VT_* type, or None), ``value`` (parsed value or
+              None) and ``ok`` (True when parsing succeeded).
+            - ``dictionary``: mapping of property id to its name when the
+              section provides a property name dictionary, else empty.
+
+        Section payloads are prefixed with 4 placeholder bytes, exactly like
+        :meth:`get_userdefined_properties`, so values start at ``offset + 4``.
+        """
+        fp = self.openstream(filename)
+        sections = []
+        header = fp.read(28)
+        sections_count = i32(header, 24)
+        section_pointers = []
+        for _ in iterrange(sections_count):
+            descriptor = fp.read(20)
+            section_pointers.append(
+                (_clsid(descriptor[:16]), i32(descriptor, 16)))
+        for fmtid, file_pointer in section_pointers:
+            fp.seek(file_pointer)
+            payload = b"****" + fp.read(i32(fp.read(4)) - 4)
+            # only the user-defined property set carries a name dictionary;
+            # reading one from a standard section would reinterpret values.
+            expect_dictionary = (
+                fmtid == _clsid(FMTID_USERDEFINED_PROPERTIES_GUID))
+            sections.append(
+                self._parse_property_section(
+                    payload, fmtid, convert_time, expect_dictionary))
+        return sections
+
+    def _parse_property_section(self, section_data, fmtid, convert_time,
+                                expect_dictionary=False):
+        """
+        Parse one prefixed property set section. Never raises for an
+        individual property or a malformed name dictionary: the failure is
+        recorded on the property itself and raw bytes never propagate.
+        """
+        s = section_data
+        properties = {}
+        dictionary = {}
+        num_props = i32(s, 4)
+        # property name dictionary, located after the identifier table. It is
+        # only present in the user-defined property set.
+        index = 8 + 8 * num_props
+        if expect_dictionary:
+            try:
+                entry_count = i32(s, index)
+            except BaseException:
+                entry_count = 0
+            index += 4
+            for _ in iterrange(entry_count):
+                try:
+                    identifier = i32(s, index)
+                    str_size = i32(s, index + 4)
+                    string = s[index + 8:index + 8 + str_size].decode(
+                        'utf_8').strip('\0')
+                    dictionary[identifier] = string
+                    index = index + 8 + str_size
+                except BaseException:
+                    # a malformed dictionary must not block value parsing, and
+                    # its raw content must not propagate to the manifest
+                    break
+        # clamp num_props based on the data length
+        num_props = min(num_props, int(len(s) / 8))
+        for prop_index in iterrange(num_props):
+            property_id = 0
+            property_type = None
+            try:
+                property_id = i32(s, 8 + prop_index * 8)
+                offset = i32(s, 12 + prop_index * 8)
+                property_type = i32(s, offset)
+                value = self._parse_property(
+                    s, offset + 4, property_id, property_type,
+                    convert_time, [])
+                properties[property_id] = {
+                    'type': property_type, 'value': value, 'ok': True}
+            except BaseException:
+                # never propagate the exception message or raw bytes:
+                properties[property_id] = {
+                    'type': property_type, 'value': None, 'ok': False}
+        # the raw section is retained internally only, to re-parse typed
+        # vectors during export; it is never exposed on a manifest entry
+        return {'fmtid': fmtid, 'properties': properties,
+                'dictionary': dictionary, 'raw': s}
+
+    @staticmethod
+    def _standard_stream_maps():
+        """
+        Map each standard property stream to its id -> name table. Property ids
+        restart at 1 in every property set, so the two streams are kept apart
+        rather than merged into a single id space.
+        """
+        summary = {index + 1: name for index, name
+                   in enumerate(OleMetadata.SUMMARY_ATTRIBS)}
+        docsum = {index + 1: name for index, name
+                  in enumerate(OleMetadata.DOCSUM_ATTRIBS)}
+        return {
+            "\x05SummaryInformation": summary,
+            "\x05DocumentSummaryInformation": docsum,
+        }
+
+    def _decode_export_text(self, value, codec):
+        """
+        Decode raw text bytes with the section code page. Raises on failure so
+        the caller can turn it into a non-OK status instead of emitting
+        partially decoded internal text.
+        """
+        if isinstance(value, str):
+            # already decoded Unicode (VT_LPWSTR via _decode_utf16_str)
+            return value
+        if not isinstance(value, bytes):
+            return value
+        return value.decode(codec)
+
+    def _parse_export_variant_vector(self, s, offset, convert_time):
+        """
+        Parse a VT_VECTOR|VT_VARIANT value while keeping each element's own
+        type, which the generic parser discards. Returns a list of
+        ``(type, value)`` tuples. Used only by the authorized export so the
+        existing parsers stay unchanged. Raises on malformed data.
+        """
+        count = i32(s, offset)
+        elements = []
+        relative_offset = 4
+        for _ in iterrange(count):
+            element_type = i32(s, offset + relative_offset)
+            value, size = self._parse_property_basic(
+                s, offset + relative_offset + 4, 0, element_type,
+                convert_time, [])
+            elements.append((element_type, value))
+            relative_offset += size + 4
+        return elements
+
+    def _export_convert(self, value, property_type, codec):
+        """
+        Convert an already-parsed authorized value into shareable data.
+        Text types are decoded with the section code page; vectors are handled
+        recursively. Raises on any decoding problem.
+        """
+        if property_type & VT_VECTOR:
+            base_type = property_type & ~VT_VECTOR
+            return [self._export_convert(item, base_type, codec)
+                    for item in value]
+        if property_type in _EXPORT_TEXT_TYPES:
+            return self._decode_export_text(value, codec)
+        return value
+
+    def _export_entry(self, source, name, property_id, parsed, codec,
+                      raw_section=None):
+        """
+        Build a MetadataEntry for one authorized property, mapping every
+        internal failure to a public status without value or diagnostic.
+
+        ``raw_section`` is the prefixed section bytes and is only used to
+        re-parse a VT_VECTOR|VT_VARIANT while retaining each element type.
+        """
+        if parsed is None:
+            return MetadataEntry(source, name, property_id, None,
+                                 EXPORT_NOT_PRESENT)
+        if not parsed.get('ok'):
+            return MetadataEntry(source, name, property_id,
+                                 parsed.get('type'), EXPORT_PARSE_ERROR)
+        ptype = parsed.get('type')
+        if ptype == VT_VECTOR | VT_VARIANT:
+            return self._export_variant_vector(
+                source, name, property_id, ptype, raw_section, codec)
+        base_type = ptype & ~VT_VECTOR if ptype is not None else None
+        if base_type not in _EXPORT_SCALAR_TYPES:
+            return MetadataEntry(source, name, property_id, ptype,
+                                 EXPORT_UNSUPPORTED_TYPE)
+        try:
+            value = self._export_convert(parsed.get('value'), ptype, codec)
+        except BaseException:
+            # decoding failure: keep the original text internal
+            return MetadataEntry(source, name, property_id, ptype,
+                                 EXPORT_PARSE_ERROR)
+        return MetadataEntry(source, name, property_id, ptype,
+                             EXPORT_OK, value)
+
+    def _export_variant_vector(self, source, name, property_id, ptype,
+                               raw_section, codec):
+        """
+        Export a VT_VECTOR|VT_VARIANT element by element. A single element of
+        an unsupported type makes the whole named entry unsupported, and any
+        failure becomes a parse error, without exposing raw bytes or messages.
+        """
+        if raw_section is None:
+            return MetadataEntry(source, name, property_id, ptype,
+                                 EXPORT_UNSUPPORTED_TYPE)
+        try:
+            # locate the value again from the section identifier table
+            num_props = min(i32(raw_section, 4),
+                            int(len(raw_section) / 8))
+            value_offset = None
+            for prop_index in iterrange(num_props):
+                if i32(raw_section, 8 + prop_index * 8) == property_id:
+                    value_offset = i32(
+                        raw_section, 12 + prop_index * 8) + 4
+                    break
+            if value_offset is None:
+                return MetadataEntry(source, name, property_id, ptype,
+                                     EXPORT_PARSE_ERROR)
+            elements = self._parse_export_variant_vector(
+                raw_section, value_offset, True)
+            values = []
+            for element_type, element_value in elements:
+                if element_type not in _EXPORT_SCALAR_TYPES:
+                    return MetadataEntry(
+                        source, name, property_id, ptype,
+                        EXPORT_UNSUPPORTED_TYPE)
+                values.append(self._export_convert(
+                    element_value, element_type, codec))
+        except BaseException:
+            return MetadataEntry(source, name, property_id, ptype,
+                                 EXPORT_PARSE_ERROR)
+        return MetadataEntry(source, name, property_id, ptype,
+                             EXPORT_OK, values)
+
+    @staticmethod
+    def _section_codec(section, default='latin-1'):
+        """
+        Resolve the text codec of a section from its CodePage property (id 1).
+        Falls back to a safe default instead of raising.
+        """
+        codepage_prop = section.get('properties', {}).get(1)
+        if codepage_prop is not None and codepage_prop.get('ok'):
+            try:
+                return decode_codepage_name(codepage_prop.get('value'))
+            except ValueError:
+                return default
+        return default
+
+    def export_metadata(self, standard_properties=None,
+                        user_defined_properties=None, convert_time=True):
+        """
+        Build a read-only, shareable manifest of authorized OLE properties.
+
+        Only properties explicitly selected by the caller are exported. The
+        source property set is recorded on every entry, so a standard property
+        and a user-defined property sharing the same name remain separate.
+        Values are converted to shareable types (int, bool, str, datetime,
+        CLSID string, or a list of these). Raw binary data and parser
+        diagnostics are never included: a named property whose type is not
+        exportable, or which fails to parse or decode, only exposes a status.
+
+        :param standard_properties: None, or an iterable of standard property
+            names. Valid names are the :class:`OleMetadata` attribute names
+            (for example ``'title'``, ``'author'``, ``'company'``). None means
+            no standard property is exported.
+        :param user_defined_properties: None, or an iterable of user-defined
+            property names, matching the names stored in the property
+            dictionary of the user-defined set. None means no user-defined
+            property is exported.
+        :param convert_time: bool, if True FILETIME values become Python
+            datetime objects, else integers (seconds since 1601-01-01).
+        :returns: :class:`MetadataManifest`, a tuple of
+            :class:`MetadataEntry` objects.
+
+        New in version 0.48
+        """
+        selected_standard = [] if standard_properties is None \
+            else list(standard_properties)
+        selected_custom = [] if user_defined_properties is None \
+            else list(user_defined_properties)
+
+        stream_maps = self._standard_stream_maps()
+        # name -> (stream, property id) for standard property selection
+        standard_name_location = {}
+        for stream_name, id_map in stream_maps.items():
+            for prop_id, prop_name in id_map.items():
+                standard_name_location.setdefault(
+                    prop_name, (stream_name, prop_id))
+        entries = []
+
+        # ---- standard property sets ------------------------------------
+        if selected_standard:
+            # parsed properties and codec, kept separate per stream because
+            # property ids restart at 1 in each property set
+            parsed_by_stream = {}
+            codec_by_stream = {}
+            raw_by_stream = {}
+            for stream_name in stream_maps:
+                if not self.exists(stream_name):
+                    continue
+                try:
+                    sections = self._read_property_sections(
+                        stream_name, convert_time=convert_time)
+                except BaseException:
+                    # an unreadable stream contributes nothing; the raw
+                    # exception is never exposed through the manifest
+                    sections = []
+                merged = {}
+                codec = 'latin-1'
+                raw_sections = {}
+                for section in sections:
+                    for prop_id in section['properties']:
+                        raw_sections[prop_id] = section['raw']
+                    merged.update(section['properties'])
+                    codec = self._section_codec(section, codec)
+                parsed_by_stream[stream_name] = merged
+                codec_by_stream[stream_name] = codec
+                raw_by_stream[stream_name] = raw_sections
+            for name in selected_standard:
+                location = standard_name_location.get(name)
+                if location is None:
+                    # unknown standard name: report as absent rather than fail
+                    entries.append(MetadataEntry(
+                        SOURCE_STANDARD, name, None, None,
+                        EXPORT_NOT_PRESENT))
+                    continue
+                stream_name, prop_id = location
+                parsed = parsed_by_stream.get(stream_name, {}).get(prop_id)
+                raw_section = raw_by_stream.get(stream_name, {}).get(prop_id)
+                entries.append(self._export_entry(
+                    SOURCE_STANDARD, name, prop_id, parsed,
+                    codec_by_stream.get(stream_name, 'latin-1'),
+                    raw_section))
+
+        # ---- user-defined property set ---------------------------------
+        if selected_custom:
+            custom_parsed = {}
+            custom_names = {}
+            custom_codec = 'latin-1'
+            custom_raw = None
+            docsum = "\x05DocumentSummaryInformation"
+            if self.exists(docsum):
+                try:
+                    sections = self._read_property_sections(
+                        docsum, convert_time=convert_time)
+                except BaseException:
+                    sections = []
+                user_defined_fmtid = _clsid(
+                    FMTID_USERDEFINED_PROPERTIES_GUID)
+                for section in sections:
+                    if section['fmtid'] != user_defined_fmtid:
+                        continue
+                    custom_parsed = section['properties']
+                    custom_names = section['dictionary']
+                    custom_raw = section['raw']
+                    custom_codec = self._section_codec(section)
+            id_by_name = {}
+            for prop_id, prop_name in custom_names.items():
+                id_by_name.setdefault(prop_name, prop_id)
+            for name in selected_custom:
+                prop_id = id_by_name.get(name)
+                if prop_id is None:
+                    entries.append(MetadataEntry(
+                        SOURCE_USER_DEFINED, name, None, None,
+                        EXPORT_NOT_PRESENT))
+                    continue
+                entries.append(self._export_entry(
+                    SOURCE_USER_DEFINED, name, prop_id,
+                    custom_parsed.get(prop_id), custom_codec, custom_raw))
+
+        return MetadataManifest(entries)
 
 # --------------------------------------------------------------------
 # This script can be used to dump the directory of any OLE2 structured
