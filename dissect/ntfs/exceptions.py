@@ -37,5 +37,9 @@ class NotAReparsePointError(Error):
     pass
 
 
+class RestrictedReadError(Error, IOError):
+    pass
+
+
 class VolumeNotAvailableError(Error):
     pass

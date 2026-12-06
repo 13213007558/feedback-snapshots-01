@@ -6,6 +6,7 @@ from dissect.ntfs.index import Index, IndexEntry
 from dissect.ntfs.mft import Mft, MftRecord
 from dissect.ntfs.ntfs import NTFS
 from dissect.ntfs.secure import ACE, ACL, Secure, SecurityDescriptor
+from dissect.ntfs.stream import RestrictedStream
 from dissect.ntfs.usnjrnl import UsnJrnl, UsnRecord
 
 __all__ = [
@@ -21,6 +22,7 @@ __all__ = [
     "IndexEntry",
     "Mft",
     "MftRecord",
+    "RestrictedStream",
     "Secure",
     "SecurityDescriptor",
     "UsnJrnl",
