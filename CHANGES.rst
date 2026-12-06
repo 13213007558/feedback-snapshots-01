@@ -5,7 +5,19 @@
 5.2 (unreleased)
 ================
 
-- Nothing changed yet.
+- Fixed completion notification handling so that a failure raised by one
+  synchronizer's ``afterCompletion`` callback no longer prevents the other
+  synchronizers from being notified with the transaction's true terminal
+  status.  All callbacks are now invoked (each callback failure is captured
+  and reported), and when a resource fails during two-phase commit and a
+  completion callback also fails, the original resource failure (with the
+  commit phase in which it occurred) remains the exception propagated to the
+  caller while the callback failure is preserved as structured
+  ``CompletionCallbackError`` records attached to it.  A transaction whose
+  commit failed after cleanup and completion notifications are no longer
+  implicitly aborted a second time by ``TransactionManager.begin``, so the
+  same manager can immediately start an independent next transaction that
+  only receives its own notifications.
 
 
 5.1 (2026-03-17)

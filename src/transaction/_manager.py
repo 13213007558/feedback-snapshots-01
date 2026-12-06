@@ -73,7 +73,13 @@ class TransactionManager:
         if self._txn is not None:
             if self.explicit:
                 raise AlreadyInTransaction()
-            self._txn.abort()
+            # A transaction whose commit failed after resource cleanup and
+            # afterCompletion notifications already ran is terminally
+            # handled: drop it and start fresh instead of aborting it again,
+            # which would deliver duplicate completion notifications and
+            # could re-raise a callback failure from the old transaction.
+            if not getattr(self._txn, '_commit_terminal', False):
+                self._txn.abort()
         txn = self._txn = Transaction(self._synchs, self)
         _new_transaction(txn, self._synchs)
         return txn

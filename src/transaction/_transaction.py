@@ -67,6 +67,77 @@ class _NoSynchronizers:
         """Do nothing."""
 
 
+# Attribute on the primary failure recording the two-phase commit phase
+# (``tpc_begin``/``commit``/``tpc_vote``/``tpc_finish``) during which the
+# original failure occurred.
+_FAILURE_PHASE_ATTR = '_transaction_failure_phase'
+
+# Attribute on the primary failure holding a list of
+# :class:`CompletionCallbackError` records for completion callbacks that
+# failed while the primary transaction failure was being handled.
+_COMPLETION_ERRORS_ATTR = '_transaction_completion_errors'
+
+
+class CompletionCallbackError:
+    """A failure raised by a synchronizer completion callback.
+
+    A failing ``afterCompletion`` callback must not keep the other
+    synchronizers from being notified, nor mask the original transaction
+    failure.  Each callback failure is captured in one of these records
+    and attached to the primary failure propagated to the caller.
+
+    Attributes:
+        phase: The completion phase, currently ``"afterCompletion"``.
+        synchronizer: The synchronizer object whose callback raised.
+        error: The original exception instance raised by the callback.
+        traceback: The traceback of the callback failure.
+    """
+
+    __slots__ = ('phase', 'synchronizer', 'error', 'traceback')
+
+    def __init__(self, phase, synchronizer, error, traceback):
+        self.phase = phase
+        self.synchronizer = synchronizer
+        self.error = error
+        self.traceback = traceback
+
+    def __repr__(self):
+        return ('CompletionCallbackError(phase=%r, synchronizer=%r, error=%r)'
+                % (self.phase, self.synchronizer, self.error))
+
+
+def _attach_completion_errors(error, completion_errors, phase=None):
+    """Attach secondary completion failures to the primary failure.
+
+    The primary exception (the resource/two-phase-commit failure, or the
+    first callback failure when there is no earlier failure) remains the
+    exception propagated to the caller, so the original failure cause and
+    its traceback are preserved.  The additional callback failures are
+    kept as structured records and, on Python 3.11 and later, added as
+    exception notes so they stay visible in tracebacks.
+    """
+    if phase is not None:
+        try:
+            setattr(error, _FAILURE_PHASE_ATTR, phase)
+        except Exception:  # pragma: no cover - exception with __slots__
+            pass
+    if completion_errors:
+        try:
+            setattr(error, _COMPLETION_ERRORS_ATTR, list(completion_errors))
+        except Exception:  # pragma: no cover - exception with __slots__
+            pass
+        add_note = getattr(error, 'add_note', None)
+        if add_note is not None:
+            for record in completion_errors:
+                try:
+                    add_note(
+                        'Additional failure during %s notification of %r: %r'
+                        % (record.phase, record.synchronizer, record.error))
+                except Exception:  # pragma: no cover - defensive
+                    pass
+    return error
+
+
 @implementer(interfaces.ITransaction)
 class Transaction:
     """Default implementation of `~transaction.interfaces.ITransaction`."""
@@ -115,6 +186,12 @@ class Transaction:
         # If another attempt is made to commit, TransactionFailedError is
         # raised, incorporating this traceback.
         self._failure_traceback = None
+
+        # Set once a commit attempt has run its terminal failure handling
+        # (resource cleanup plus afterCompletion notifications).  The
+        # transaction manager's begin() uses this to drop the terminated
+        # transaction instead of aborting and notifying it a second time.
+        self._commit_terminal = False
 
         # List of (hook, args, kws) tuples added by addBeforeCommitHook().
         self._before_commit = []
@@ -279,13 +356,32 @@ class Transaction:
             try:
                 t, v, tb = self._saveAndGetCommitishError()
                 self._callAfterCommitHooks(status=False)
+                # _commitResources() already reverted the resources and ran
+                # the afterCompletion notifications for this failed commit.
+                # Mark the transaction as terminally handled so the manager
+                # can start a fresh transaction without re-aborting it (which
+                # would duplicate completion notifications).  The transaction
+                # stays in Status.COMMITFAILED and its abort hooks are kept
+                # for an explicit recovery abort, matching the established
+                # contract.
+                self._commit_terminal = True
+                completion_errors = getattr(
+                    v, _COMPLETION_ERRORS_ATTR, ())
+                self._log_completion_errors(completion_errors)
                 raise v.with_traceback(tb)
             finally:
                 del t, v, tb
         else:
-            self._synchronizers.map(lambda s: s.afterCompletion(self))
+            # Notify all synchronizers; a failure in one afterCompletion
+            # callback must not keep the others from the committed status.
+            completion_errors = self._notify_after_completion()
             self._callAfterCommitHooks(status=True)
+            # Always release the transaction, even when a completion
+            # callback raised, so the manager remains reusable and no
+            # stale transaction is reported as current.
             self._free()
+            if completion_errors:
+                self._raise_completion_errors(completion_errors)
         self.log.debug("commit")
 
     def _saveAndGetCommitishError(self):
@@ -418,21 +514,77 @@ class Transaction:
     def _callAfterAbortHooks(self):
         self._call_hooks(self._after_abort, clean=True)
 
+    def _notify_after_completion(self):
+        """Notify every synchronizer that the transaction completed.
+
+        Unlike a plain ``WeakSet.map`` call, a synchronizer raising in
+        ``afterCompletion`` is captured instead of aborting the loop:
+        every remaining synchronizer is still notified with the same
+        transaction object and its current terminal status.  Callback
+        failures are returned as a list of
+        :class:`CompletionCallbackError` records (empty when every
+        callback succeeded); callers decide how to surface them while
+        preserving the primary transaction failure.
+        """
+        completion_errors = []
+
+        def _notify(synchronizer):
+            try:
+                synchronizer.afterCompletion(self)
+            except Exception as exc:  # isolate a single broken synchronizer
+                completion_errors.append(
+                    CompletionCallbackError(
+                        phase='afterCompletion',
+                        synchronizer=synchronizer,
+                        error=exc,
+                        traceback=sys.exc_info()[2],
+                    ))
+
+        self._synchronizers.map(_notify)
+        return completion_errors
+
+    def _raise_completion_errors(self, completion_errors):
+        """Raise the first callback failure with its original traceback.
+
+        The other callback failures are attached to it so that no
+        notification failure is lost.  This always raises; it is only
+        called when there was no earlier primary failure to propagate.
+        """
+        primary = completion_errors[0]
+        _attach_completion_errors(primary.error, completion_errors)
+        raise primary.error.with_traceback(primary.traceback)
+
+    def _log_completion_errors(self, completion_errors):
+        """Log secondary completion failures attached to a primary error."""
+        for record in completion_errors:
+            self.log.error(
+                'Error in afterCompletion() on synchronizer %r',
+                record.synchronizer,
+                exc_info=(type(record.error), record.error,
+                          record.traceback))
+
     def _commitResources(self):
         # Execute the two-phase commit protocol.
 
         L = list(self._resources)
         L.sort(key=rm_key)
+        # The two-phase commit phase in progress when a resource failed;
+        # attached to the propagated error so the failure stage is retained.
+        commit_phase = None
         try:
+            commit_phase = 'tpc_begin'
             for rm in L:
                 rm.tpc_begin(self)
+            commit_phase = 'commit'
             for rm in L:
                 rm.commit(self)
                 self.log.debug("commit %r", rm)
+            commit_phase = 'tpc_vote'
             for rm in L:
                 rm.tpc_vote(self)
                 self._voted[id(rm)] = True
 
+            commit_phase = 'tpc_finish'
             try:
                 for rm in L:
                     rm.tpc_finish(self)
@@ -452,7 +604,16 @@ class Transaction:
                 try:
                     self._cleanup(L)
                 finally:
-                    self._synchronizers.map(lambda s: s.afterCompletion(self))
+                    # The commit did not succeed and the resources have
+                    # been rolled back; let completion observers see the
+                    # failed terminal status instead of "Committing".
+                    self.status = Status.COMMITFAILED
+                    # Notify every synchronizer.  A failure in one
+                    # afterCompletion callback is recorded instead of
+                    # stopping the loop or masking the resource error.
+                    completion_errors = self._notify_after_completion()
+                _attach_completion_errors(
+                    v, completion_errors, phase=commit_phase)
                 raise v.with_traceback(tb)
             finally:
                 del t, v, tb
@@ -562,9 +723,23 @@ class Transaction:
             # before.
             self._free_manager()
 
-            self._synchronizers.map(lambda s: s.afterCompletion(self))
+            # Notify all synchronizers, isolating a failing afterCompletion
+            # callback so the other synchronizers still learn the abort
+            # outcome and the original abort failure is not masked.
+            completion_errors = self._notify_after_completion()
 
             self.log.debug("abort")
+
+            if completion_errors and tb is None:
+                # No earlier failure: surface the first callback failure with
+                # its original traceback and keep the remaining ones attached.
+                self._raise_completion_errors(completion_errors)
+
+            if completion_errors:
+                # An earlier phase already failed; keep that original failure
+                # as the propagated cause and attach the callback failures.
+                _attach_completion_errors(v, completion_errors)
+                self._log_completion_errors(completion_errors)
 
             if tb is not None:
                 raise v.with_traceback(tb)

@@ -85,6 +85,21 @@ calls ``afterCompletion`` when a top-level transaction is committed or
 aborted. The methods are passed the current `ITransaction` as their only
 argument.
 
+All registered synchronizers are notified even if one of the
+``afterCompletion`` callbacks raises: the failing callback's exception is
+captured and the remaining synchronizers still receive the transaction with
+its terminal status (``Committed`` for a successful commit and
+``Commit failed`` after a commit that was rolled back). When a resource
+failure during two-phase commit is combined with an ``afterCompletion``
+failure, the original resource exception remains the one propagated to the
+caller; the phase of the resource failure (``tpc_begin``, ``commit``,
+``tpc_vote`` or ``tpc_finish``) is available as the
+``_transaction_failure_phase`` attribute and the callback failures are
+attached as ``_transaction_completion_errors`` records. A failed commit has
+already run resource cleanup and completion notifications, so starting a
+new transaction with the same manager no longer re-aborts the old one or
+re-delivers its completion notifications.
+
 Explicit vs implicit transactions
 =================================
 
