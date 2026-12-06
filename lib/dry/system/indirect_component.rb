@@ -37,6 +37,28 @@ module Dry
         false
       end
 
+      # Returns true, indicating that an indirect component is always admitted.
+      #
+      # Admission applies to components discovered from configured component dirs. An
+      # indirect component has no source file of its own; its definition location is
+      # established by whichever manifest file or imported container supplies it.
+      #
+      # @return [TrueClass]
+      #
+      # @api private
+      def admitted?
+        true
+      end
+
+      # Returns self, since indirect components are always admitted.
+      #
+      # @return [self]
+      #
+      # @api private
+      def assert_admitted!
+        self
+      end
+
       # Returns the component's unique key
       #
       # @return [String] the key

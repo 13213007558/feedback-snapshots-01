@@ -618,6 +618,12 @@ module Dry
 
           component = find_component(key)
 
+          # Check admission before starting any provider for the root key, so a
+          # rejected component cannot trigger provider lifecycle side effects.
+          if component.loadable? && !component.admitted?
+            raise ComponentNotAdmittedError, component
+          end
+
           providers[component.root_key]&.start
           return self if registered?(key)
 
@@ -639,6 +645,12 @@ module Dry
 
         def load_local_component(component)
           if component.auto_register?
+            # Check admission before registering, so a rejected component neither
+            # loads its source file nor leaves a registered key behind for later
+            # lookups (which could otherwise shadow an admitted component of the same
+            # key discovered from another component dir).
+            component.assert_admitted!
+
             register(component.identifier, memoize: component.memoize?) { component.instance }
           end
         end

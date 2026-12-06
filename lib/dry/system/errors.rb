@@ -90,6 +90,29 @@ module Dry
       end
     end
 
+    # Exception raised when a component is not admitted by the container's
+    # configured admission policy
+    #
+    # Admission is checked immediately before a component's source file is loaded,
+    # so a rejected component cannot produce any load-time side effects.
+    #
+    # @see Config::ComponentDir#admission
+    # @see Container.component_admission
+    #
+    # @api public
+    ComponentNotAdmittedError = Class.new(StandardError) do
+      # @api private
+      def initialize(component)
+        definition = component.respond_to?(:definition_path) ?
+          component.definition_path : component.file_path
+
+        super(
+          "Component '#{component.key}' is not admitted\n" \
+          "Definition: #{definition}"
+        )
+      end
+    end
+
     # Exception raised when auto-registerable component is not loadable
     #
     # @api public

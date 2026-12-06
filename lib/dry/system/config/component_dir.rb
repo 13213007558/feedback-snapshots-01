@@ -191,6 +191,43 @@ module Dry
         #   @api public
         setting :add_to_load_path, default: true
 
+        # @!method admission=(policy)
+        #
+        #   Sets the component admission policy for the component dir.
+        #
+        #   An admission policy decides whether a component may be assembled, judged by its
+        #   true definition location and its identifier. This may be a boolean to admit or
+        #   reject every component in the dir, or a callable accepting a
+        #   {Dry::System::Component} and returning a truthy or falsey value.
+        #
+        #   Admission is checked before the component's source file is loaded, so a
+        #   rejected component cannot produce any load-time side effects.
+        #
+        #   Defaults to `nil`, which admits every component.
+        #
+        #   @param policy [Boolean, #call, nil]
+        #   @return [Boolean, #call, nil]
+        #
+        #   @example
+        #     dir.admission = proc do |component|
+        #       component.identifier.start_with?("approved") ||
+        #         component.real_file_path.to_s.start_with?(approved_dir)
+        #     end
+        #
+        #   @see admission
+        #   @see Component#admitted?
+        #   @api public
+        #
+        # @!method admission
+        #
+        #   Returns the configured component admission policy.
+        #
+        #   @return [Boolean, #call, nil] the configured policy
+        #
+        #   @see admission=
+        #   @api public
+        setting :admission
+
         # @!endgroup
 
         # Returns the component dir path, relative to the configured container root

@@ -87,6 +87,19 @@ module Dry
         #
         #   @see add_to_load_path=
 
+        # @!method admission=(value)
+        #
+        #   Sets a default `admission` policy for all added component dirs
+        #
+        #   @see ComponentDir.admission=
+        #   @see admission
+        #
+        # @!method admission
+        #
+        #   Returns the configured default `admission`
+        #
+        #   @see admission=
+        #
         # @!endgroup
 
         # A ComponentDir for configuring the default values to apply to all added

@@ -31,6 +31,9 @@ module Dry
         component_dir.each_component do |component|
           next unless register_component?(component)
 
+          # Registration is deferred: the component's admission is checked immediately
+          # before its actual assembly (see {Component#instance}), so a rejected
+          # component produces no load-time side effects even when registered here.
           container.register(component.key, memoize: component.memoize?) { component.instance }
         end
       end

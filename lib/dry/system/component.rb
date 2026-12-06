@@ -58,13 +58,22 @@ module Dry
 
       # Returns the component's instance
       #
+      # Admission is verified before the instance is built, so a rejected component
+      # cannot produce load-time side effects.
+      #
       # @return [Object] component's class instance
       # @api public
       def instance(*args, **kwargs)
+        assert_admitted!
+
         options[:instance]&.call(self, *args, **kwargs) || loader.call(self, *args, **kwargs)
       end
 
-      # Returns the component's unique key
+      # Returns the component's key, suitable for resolving its instance from a
+      # container.
+      #
+      # Note the {#identifier} is preferred when registering components, since it
+      # retains identifier semantics alongside the true definition location.
       #
       # @return [String] the key
       #
@@ -148,6 +157,74 @@ module Dry
       # @api private
       def loader
         options.fetch(:loader)
+      end
+
+      # Returns the component's true definition location, with any symlinks resolved.
+      #
+      # This is the location that admission decisions should use, so that two component
+      # dirs referring to the same underlying file are judged consistently, and so that a
+      # component cannot pass admission by sharing only its key or file name with another
+      # known component.
+      #
+      # @return [Pathname] the real source file path
+      #
+      # @api public
+      def real_file_path
+        @real_file_path ||= begin
+          file_path.realpath
+        rescue SystemCallError
+          file_path.expand_path
+        end
+      end
+      alias_method :definition_path, :real_file_path
+
+      # Returns the admission policy configured for this component, which may be a
+      # boolean or an object responding to `#call(component)`.
+      #
+      # @return [Boolean, #call, nil]
+      #
+      # @api private
+      def admission_policy
+        options[:admission]
+      end
+
+      # Returns true when the component is admitted for assembly.
+      #
+      # A component is admitted when its configured policy returns a truthy value for
+      # this component, judged by its {#identifier} and {#real_file_path}.
+      #
+      # A policy proc must be pure: it is evaluated immediately before each load or
+      # instantiation, so its answer is current at the moment assembly begins.
+      #
+      # @return [Boolean]
+      #
+      # @api public
+      def admitted?
+        policy = admission_policy
+
+        if policy.respond_to?(:call)
+          !!policy.call(self)
+        elsif policy.nil?
+          true
+        else
+          !!policy
+        end
+      end
+
+      # Raises {ComponentNotAdmittedError} unless the component is admitted.
+      #
+      # This must be called before loading or instantiating the component, so a
+      # rejected component cannot produce load-time side effects.
+      #
+      # @return [self]
+      #
+      # @raise [ComponentNotAdmittedError]
+      #
+      # @api public
+      def assert_admitted!
+        raise ComponentNotAdmittedError, self unless admitted?
+
+        self
       end
 
       # @api private

@@ -28,8 +28,13 @@ module Dry
       class << self
         # Requires the component's source file
         #
+        # Admission is verified before requiring, so a rejected component cannot
+        # produce load-time side effects.
+        #
         # @api public
         def require!(component)
+          component.assert_admitted! if component.respond_to?(:assert_admitted?)
+
           require(component.require_path)
           self
         end
@@ -57,10 +62,15 @@ module Dry
 
         # Returns the component's class constant
         #
+        # Admission is verified before any constant lookup, so a rejected component
+        # cannot be autoloaded as a side effect of resolving its constant.
+        #
         # @return [Class]
         #
         # @api public
         def constant(component)
+          component.assert_admitted! if component.respond_to?(:assert_admitted?)
+
           inflector = component.inflector
           const_name = inflector.camelize(component.const_path)
           inflector.constantize(const_name)
