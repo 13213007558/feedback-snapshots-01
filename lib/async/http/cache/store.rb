@@ -3,6 +3,8 @@
 # Released under the MIT License.
 # Copyright, 2020-2025, by Samuel Williams.
 
+require_relative "store/ticket"
+require_relative "store/receipt"
 require_relative "store/memory"
 require_relative "store/vary"
 
