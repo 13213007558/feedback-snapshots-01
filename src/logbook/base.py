@@ -709,7 +709,14 @@ class LogRecord:
             utc = parse_iso8601(self.time).replace(tzinfo=timezone.utc)
             self.time = _record_time_from_utc(utc)
 
-        self.extra = defaultdict(str, self.extra)
+        # Exports are normally complete, but field-scoped handoff
+        # snapshots may only contain the approved fields.  Give the
+        # rebuilt record the same container defaults as a record created
+        # through ``__init__`` so lazy formatting and processors keep
+        # working with the frozen subset.
+        self.__dict__.setdefault("args", ())
+        self.__dict__.setdefault("kwargs", {})
+        self.extra = defaultdict(str, getattr(self, "extra", None) or ())
         return self
 
     def _format_message(self, msg, *args, **kwargs):

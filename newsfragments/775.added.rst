@@ -1,0 +1,10 @@
+``logbook.queues`` now supports a restricted public/internal handoff over
+the local :class:`multiprocessing` queue.  ``MultiProcessingHandler`` gains
+an optional ``allowed_fields`` scope of top-level and dotted nested field
+selectors; ``PublicMultiProcessingHandler``/
+``PublicMultiProcessingSubscriber`` publish and rebuild frozen
+approved-field snapshots with lazy consumer-side formatting, and
+``MultiProcessingHandoff`` fans the same record out to a full-fidelity
+internal queue and a restricted public queue.  The projection is detached
+at enqueue time, so later producer mutation cannot change the serialized
+queue representation or leak unapproved nested fields.

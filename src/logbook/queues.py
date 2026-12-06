@@ -14,14 +14,18 @@ import platform
 import sys
 import threading
 import warnings
+from collections.abc import Mapping
 from queue import Empty, Full
 from queue import Queue as ThreadQueue
 from threading import Lock, Thread
 from typing import Any
 
-from logbook.base import NOTSET, LogRecord, dispatch_record
+from logbook.base import NOTSET, LogRecord, _missing, dispatch_record
 from logbook.concurrency import _register_at_fork_reinit_lock
 from logbook.handlers import Handler, WrapperHandler
+from logbook.helpers import to_safe_json
+
+_MISSING = _missing
 
 
 def __getattr__(name: str) -> Any:
@@ -614,15 +618,47 @@ class MultiProcessingHandler(Handler):
         queue = Queue(-1)
         handler = MultiProcessingHandler(queue)
 
+    By default the complete exported record is put on the queue, exactly
+    as :meth:`LogRecord.to_dict` produces it.  Pass an iterable of
+    approved field selectors as `allowed_fields` to hand out a restricted
+    snapshot instead.  Selectors name top level fields (``"channel"``,
+    ``"msg"``, ``"kwargs"``, ...) or dotted paths into nested mappings
+    (``"extra.task.name"``).  The snapshot is projected and frozen while
+    the record is still in the producing thread, so the representation
+    on the queue never shares mutable nested data with the original
+    record and later changes by the producer cannot reach the consumer.
+
+    See :class:`PublicMultiProcessingHandler` and
+    :class:`MultiProcessingHandoff` for the paired public/internal
+    handoff.
     """
 
-    def __init__(self, queue, level=NOTSET, filter=None, bubble=False):
+    def __init__(
+        self, queue, level=NOTSET, filter=None, bubble=False, allowed_fields=None
+    ):
         Handler.__init__(self, level, filter, bubble)
         self.queue = queue
+        #: Optional approved handoff scope.  ``None`` keeps the full
+        #: record representation; otherwise only the named selectors are
+        #: exported as a frozen snapshot.
+        self.allowed_fields = (
+            tuple(allowed_fields) if allowed_fields is not None else None
+        )
         _fix_261_mplog()
 
+    def export_record(self, record):
+        """Exports the record into the dictionary put on the queue.
+
+        With no :attr:`allowed_fields` scope this is the full JSON-safe
+        record export.  With a scope it is the frozen approved snapshot
+        produced by :func:`freeze_record_snapshot`.
+        """
+        if self.allowed_fields is None:
+            return record.to_dict(json_safe=True)
+        return freeze_record_snapshot(record, self.allowed_fields)
+
     def emit(self, record):
-        self.queue.put_nowait(record.to_dict(json_safe=True))
+        self.queue.put_nowait(self.export_record(record))
 
 
 class MultiProcessingSubscriber(SubscriberBase):
@@ -682,6 +718,215 @@ class MultiProcessingSubscriber(SubscriberBase):
             except Empty:
                 return None
         return LogRecord.from_dict(rv)
+
+
+#: Fields approved for a public handoff when no explicit scope is given.
+#: These are the record identity and the raw formatting inputs, so the
+#: consuming side can format the message lazily from the frozen values.
+#: Computed presentation fields such as the cached ``message`` and
+#: frame-derived location data are deliberately excluded.  Nested task
+#: context is projected with dotted selectors, for example
+#: ``"extra.task.name"``.
+DEFAULT_PUBLIC_HANDOFF_FIELDS = (
+    "channel",
+    "level",
+    "msg",
+    "args",
+    "kwargs",
+    "time",
+)
+
+
+def _field_path(selector):
+    if not isinstance(selector, str) or not selector:
+        raise ValueError(
+            "handoff field selectors must be non-empty dotted strings, "
+            f"got {selector!r}"
+        )
+    return tuple(part for part in selector.split(".") if part)
+
+
+def freeze_record_snapshot(record, allowed_fields):
+    """Builds the frozen approved-field snapshot for a public queue.
+
+    The record is first exported with :meth:`LogRecord.to_dict` using
+    ``json_safe=True``.  That pulls cached information and rebuilds every
+    mapping and sequence into detached, JSON-safe values while the
+    producing thread still owns the record.  The scope then keeps only
+    the approved selectors: a selector is either a top level field name
+    (``"channel"``) or a dotted path into nested mappings
+    (``"extra.task.name"``).  Selectors sharing a prefix are merged into
+    nested mappings.
+
+    The returned mapping contains plain data only and shares no mutable
+    container with the original record.  It is therefore safe to hand to
+    a queue whose forwarding thread serializes asynchronously: a producer
+    mutating its context after enqueue can neither change the queued
+    representation nor leak unapproved nested fields.
+    """
+    exported = record.to_dict(json_safe=True)
+    snapshot = {}
+    for selector in allowed_fields:
+        path = _field_path(selector)
+        current = exported
+        for key in path:
+            if isinstance(current, Mapping) and key in current:
+                current = current[key]
+            elif len(path) == 1:
+                # Properties such as ``level_name`` are not part of the
+                # record __dict__ export; resolve them from the record.
+                try:
+                    current = getattr(record, key)
+                except AttributeError:
+                    current = _MISSING
+                if current is _MISSING:
+                    break
+                current = to_safe_json(current)
+            else:
+                current = _MISSING
+                break
+        if current is _MISSING:
+            continue
+        target = snapshot
+        for key in path[:-1]:
+            next_target = target.get(key)
+            if not isinstance(next_target, dict):
+                next_target = {}
+                target[key] = next_target
+            target = next_target
+        target[path[-1]] = current
+    return snapshot
+
+
+class PublicMultiProcessingHandler(MultiProcessingHandler):
+    """A queue publisher that only sends a frozen approved-field snapshot.
+
+    This is the public/trusted-boundary counterpart of
+    :class:`MultiProcessingHandler`.  The `allowed_fields` scope is fixed
+    at construction and applied while the record is exported in the
+    producing thread; the queue therefore never carries the full record
+    representation.  The snapshot keeps the raw message template and
+    format arguments (plus any approved nested context), so the public
+    subscriber can reconstruct a :class:`~logbook.LogRecord` and format
+    its message lazily in the consumer's own context.
+
+    Example::
+
+        from multiprocessing import Queue
+        from logbook.queues import PublicMultiProcessingHandler
+
+        public_queue = Queue(-1)
+        handler = PublicMultiProcessingHandler(
+            public_queue,
+            allowed_fields=("channel", "level", "msg", "kwargs",
+                            "extra.task.name", "extra.task.kind"),
+        )
+    """
+
+    def __init__(
+        self,
+        queue,
+        allowed_fields=DEFAULT_PUBLIC_HANDOFF_FIELDS,
+        level=NOTSET,
+        filter=None,
+        bubble=False,
+    ):
+        super().__init__(queue, level, filter, bubble, allowed_fields)
+
+
+class PublicMultiProcessingSubscriber(MultiProcessingSubscriber):
+    """Receives frozen approved-field snapshots from a public queue.
+
+    Works exactly like :class:`MultiProcessingSubscriber`: each payload is
+    rebuilt with :meth:`LogRecord.from_dict`.  Because the queued payload
+    already only contains the fields approved at enqueue time, the
+    rebuilt record cannot expose omitted internal fields through its lazy
+    properties (for example ``message`` or ``formatted_exception``) or
+    through processors attached on the consuming side.
+    """
+
+
+#: Symmetric aliases for the internal/full-fidelity lane.  The internal
+#: subscriber receives the complete exported representation produced by
+#: the default :class:`MultiProcessingHandler`.
+InternalMultiProcessingHandler = MultiProcessingHandler
+InternalMultiProcessingSubscriber = MultiProcessingSubscriber
+
+
+class MultiProcessingHandoff(Handler):
+    """A single handler that fans the same record out to an internal and a
+    public queue.
+
+    The internal lane keeps the original complete representation through
+    :class:`MultiProcessingHandler`; the public lane receives the frozen
+    approved snapshot through :class:`PublicMultiProcessingHandler`.
+    Both queues are local :class:`multiprocessing.Queue` objects and the
+    two subscribers consume them independently, in any order.
+
+    Because the handoff itself is a :class:`~logbook.Handler`, it can be
+    attached to a logger or pushed with a context manager like any other
+    handler::
+
+        handoff = MultiProcessingHandoff(
+            internal_queue=internal_queue,
+            public_queue=public_queue,
+            allowed_fields=("channel", "level", "msg", "kwargs",
+                            "extra.task.name"),
+        )
+        with handoff:
+            logger.info("task finished", task_id="T-A")
+
+    The queues and lane handlers can also be supplied directly, which is
+    useful when the internal and public subscribers live in other
+    processes.  :meth:`emit` can furthermore be called directly from
+    producer threads.
+    """
+
+    def __init__(
+        self,
+        internal_queue=None,
+        public_queue=None,
+        allowed_fields=DEFAULT_PUBLIC_HANDOFF_FIELDS,
+        level=NOTSET,
+        filter=None,
+        bubble=False,
+        *,
+        internal_handler=None,
+        public_handler=None,
+    ):
+        Handler.__init__(self, level, filter, bubble)
+        if internal_handler is None:
+            if internal_queue is None:
+                from multiprocessing import Queue
+
+                internal_queue = Queue(-1)
+            internal_handler = MultiProcessingHandler(internal_queue)
+        if public_handler is None:
+            if public_queue is None:
+                from multiprocessing import Queue
+
+                public_queue = Queue(-1)
+            public_handler = PublicMultiProcessingHandler(public_queue, allowed_fields)
+        self.internal_handler = internal_handler
+        self.public_handler = public_handler
+        self.internal_queue = getattr(internal_handler, "queue", internal_queue)
+        self.public_queue = getattr(public_handler, "queue", public_queue)
+
+    def emit(self, record):
+        """Sends the full representation to the internal lane and the
+        frozen approved snapshot to the public lane."""
+        self.internal_handler.emit(record)
+        self.public_handler.emit(record)
+
+    def close(self):
+        """Closes both underlying queues when they support closing."""
+        for queue in (self.internal_queue, self.public_queue):
+            close = getattr(queue, "close", None)
+            if close is not None:
+                close()
+            join_thread = getattr(queue, "join_thread", None)
+            if join_thread is not None:
+                join_thread()
 
 
 class ExecnetChannelHandler(Handler):

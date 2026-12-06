@@ -211,6 +211,59 @@ same way as the ZeroMQ equivalents but are connected through a
     handler = MultiProcessingHandler(queue)
     subscriber = MultiProcessingSubscriber(queue)
 
+Restricted public and internal handoff
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+When records cross a trust boundary to another group of processors, the
+public subscribers should only receive the fields they are approved to
+see, frozen at enqueue time, while an internal subscriber keeps the
+complete representation of the same record.  Give the queue handler an
+``allowed_fields`` scope; selectors are top level field names or dotted
+paths into nested mappings such as ``extra.task.name``:
+
+.. code-block:: python
+
+    from multiprocessing import Queue
+    from logbook.queues import (
+        MultiProcessingSubscriber,
+        PublicMultiProcessingSubscriber,
+        MultiProcessingHandoff,
+    )
+
+    internal_queue = Queue(-1)
+    public_queue = Queue(-1)
+
+    handoff = MultiProcessingHandoff(
+        internal_queue=internal_queue,
+        public_queue=public_queue,
+        allowed_fields=(
+            "channel", "level", "msg", "args", "kwargs", "time",
+            "extra.task.id", "extra.task.name", "extra.task.stage",
+        ),
+    )
+
+    # Attach the single handoff handler to a logger ...
+    logger = logbook.Logger("production")
+    logger.handlers.append(handoff)
+    # ... or call handoff.emit(record) directly from producer threads.
+
+    internal_record = MultiProcessingSubscriber(internal_queue).recv()
+    public_record = PublicMultiProcessingSubscriber(public_queue).recv()
+
+The public payload is projected and deep-frozen while the record is still
+in the producing thread, so mutating the producer's nested context after
+enqueue cannot change what the queue forwards.  The rebuilt public
+:class:`~logbook.LogRecord` keeps the raw template and approved context;
+its ``message`` (and any formatter referencing ``record.extra``) is
+therefore formatted lazily on the consuming side from the frozen values.
+Omitted fields are absent from the serialized queue payload itself, so
+consumer-side processors or lazy record attributes cannot bring them
+back.  :class:`~logbook.queues.PublicMultiProcessingHandler` and
+:class:`~logbook.queues.PublicMultiProcessingSubscriber` are the explicit
+single-lane versions, and
+:class:`~logbook.queues.MultiProcessingHandler` accepts the same
+``allowed_fields`` parameter directly.
+
 There is also the possibility to log into a Redis instance using the
 :class:`~logbook.queues.RedisHandler`. To do so, you just need to create an
 instance of this handler as follows:

@@ -57,6 +57,23 @@ MultiProcessing
    :members:
    :inherited-members:
 
+Restricted Public Handoff
+-------------------------
+
+.. autofunction:: freeze_record_snapshot
+
+.. autodata:: DEFAULT_PUBLIC_HANDOFF_FIELDS
+
+.. autoclass:: PublicMultiProcessingHandler
+   :members:
+
+.. autoclass:: PublicMultiProcessingSubscriber
+   :members:
+   :inherited-members:
+
+.. autoclass:: MultiProcessingHandoff
+   :members:
+
 Execnet
 -------
 
