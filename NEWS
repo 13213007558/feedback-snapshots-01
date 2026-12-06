@@ -1,4 +1,8 @@
 * Version 2.2.2 (unreleased)
+ ** Fido2Client: Add AssertionSelection.get_public_extension_results, providing an
+    optional JSON-compatible public view of approved extension outputs, bound to the
+    selected assertion. Full client extension results remain available via
+    get_response for authentication logic.
  ** Attestation: Use cryptography's certificate issuer verification when available,
     supporting additional signature algorithms while retaining the legacy fallback.
  ** MDS: Allow omitted userVerificationDetails and attachmentHint fields, as

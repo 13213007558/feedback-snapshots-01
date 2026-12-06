@@ -27,21 +27,31 @@
 # ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 
+import json
 import unittest
 from typing import Any, Mapping, cast
 from unittest import mock
 
 from fido2 import cbor
 from fido2.client import ClientError, DefaultClientDataCollector, Fido2Client
+from fido2.client import _Ctap2ClientAssertionSelection
 from fido2.ctap import CtapError
 from fido2.ctap1 import RegistrationData
 from fido2.ctap2 import AttestationResponse, Info
+from fido2.ctap2.extensions import (
+    AuthenticationExtensionProcessor,
+    Ctap2Extension,
+    RegistrationExtensionProcessor,
+)
+from fido2.ctap2.base import AssertionResponse
 from fido2.hid import CAPABILITY
-from fido2.utils import sha256
+from fido2.utils import sha256, websafe_encode
 from fido2.webauthn import (
     AttestationObject,
+    AuthenticatorData,
     CollectedClientData,
     PublicKeyCredentialCreationOptions,
+    PublicKeyCredentialRequestOptions,
 )
 
 APP_ID = "https://foo.example.com"
@@ -203,3 +213,194 @@ class TestFido2Client(unittest.TestCase):
         self.assertEqual(client_data.challenge, challenge)
 
         self.assertEqual(response.attestation_object.fmt, "fido-u2f")
+
+
+# An internal CTAP extension name shared by two different WebAuthn client extensions.
+INTERNAL_NAME = "sharedName"
+
+
+class _SharedNameExtension(Ctap2Extension):
+    """Test extension whose registration and authentication rules differ.
+
+    Both variants use the same internal authenticator field name, while the public
+    WebAuthn extension output name differs between registration and authentication.
+    """
+
+    def __init__(self, make_name, get_name, *, make_public=True, get_public=True):
+        self._make_name = make_name
+        self._get_name = get_name
+        self._make_public = make_public
+        self._get_public = get_public
+
+    def is_supported(self, ctap):
+        return True
+
+    def make_credential(self, ctap, options, pin_protocol):
+        if options.extensions is None or self._make_name not in options.extensions:
+            return None
+
+        class Processor(RegistrationExtensionProcessor):
+            def prepare_outputs(self_inner, response, pin_token):
+                return {
+                    self._make_name: {
+                        "registered": response.auth_data.extensions[INTERNAL_NAME]
+                    }
+                }
+
+        return Processor(public_name=self._make_name if self._make_public else None)
+
+    def get_assertion(self, ctap, options, pin_protocol):
+        if options.extensions is None or self._get_name not in options.extensions:
+            return None
+
+        class Processor(AuthenticationExtensionProcessor):
+            def prepare_outputs(self_inner, response, pin_token):
+                return {
+                    self._get_name: {
+                        "value": response.auth_data.extensions[INTERNAL_NAME]
+                    }
+                }
+
+        return Processor(public_name=self._get_name if self._get_public else None)
+
+
+def _assertion(credential_id: bytes, marker: bytes) -> AssertionResponse:
+    auth_data = AuthenticatorData.create(
+        sha256(rp["id"].encode()),
+        AuthenticatorData.FLAG.ED,
+        0,
+        extensions={INTERNAL_NAME: marker},
+    )
+    return AssertionResponse(
+        credential={"type": "public-key", "id": credential_id},
+        auth_data=auth_data,
+        signature=b"signature",
+    )
+
+
+def _attestation_response(marker: bytes) -> AttestationResponse:
+    auth_data = AuthenticatorData.create(
+        sha256(rp["id"].encode()),
+        AuthenticatorData.FLAG.ED,
+        0,
+        extensions={INTERNAL_NAME: marker},
+    )
+    return AttestationResponse(fmt="none", auth_data=auth_data, att_stmt={})
+
+
+_CLIENT_DATA = CollectedClientData.create(
+    CollectedClientData.TYPE.GET,
+    challenge,
+    APP_ID,
+)
+
+
+class TestPublicExtensionResults(unittest.TestCase):
+    def _selection(self, make_name, get_name, **kwargs):
+        extension = _SharedNameExtension(make_name, get_name, **kwargs)
+        options = PublicKeyCredentialRequestOptions(
+            challenge=challenge,
+            rp_id=rp["id"],
+            extensions={get_name: True},
+        )
+        processor = extension.get_assertion(mock.Mock(), options, None)
+        assertions = [
+            _assertion(b"credential-1", b"marker-one"),
+            _assertion(b"credential-2", b"marker-two"),
+        ]
+        return extension, _Ctap2ClientAssertionSelection(
+            _CLIENT_DATA, assertions, [processor], None
+        )
+
+    def test_public_outputs_bound_to_selected_assertion(self):
+        extension, selection = self._selection("acmeReg", "acmeAuth")
+
+        self.assertEqual(
+            selection.get_public_extension_results(1),
+            {"acmeAuth": {"value": websafe_encode(b"marker-two")}},
+        )
+        self.assertEqual(
+            selection.get_public_extension_results(0),
+            {"acmeAuth": {"value": websafe_encode(b"marker-one")}},
+        )
+
+    def test_public_outputs_are_json_serializable(self):
+        _, selection = self._selection("acmeReg", "acmeAuth")
+
+        public = selection.get_public_extension_results(1)
+        json.dumps(public)  # Raises if any internal/binary data remains
+        self.assertNotIn(b"marker-two", json.dumps(public).encode())
+
+    def test_full_client_extension_results_remain_complete(self):
+        _, selection = self._selection("acmeReg", "acmeAuth")
+
+        response = selection.get_response(1)
+        full = response.client_extension_results
+        # The full results retain the complete value for authentication logic.
+        self.assertEqual(full.acme_auth["value"], b"marker-two")
+        self.assertEqual(full["acmeAuth"]["value"], b"marker-two")
+        # The public view and the full view remain independent objects.
+        self.assertIsNot(
+            selection.get_public_extension_results(1),
+            selection.get_public_extension_results(1),
+        )
+
+    def test_unapproved_extension_excluded_from_public_outputs(self):
+        _, selection = self._selection(
+            "acmeReg", "acmeAuth", make_public=False, get_public=False
+        )
+
+        self.assertEqual(selection.get_public_extension_results(0), {})
+        # The full results used by authentication logic are untouched.
+        response = selection.get_response(0)
+        self.assertIn("acmeAuth", response.client_extension_results)
+
+    def test_registration_and_authentication_follow_separate_rules(self):
+        extension = _SharedNameExtension("acmeReg", "acmeAuth")
+        make_options = PublicKeyCredentialCreationOptions(
+            rp=rp,
+            user=user,
+            challenge=challenge,
+            pub_key_cred_params=[{"type": "public-key", "alg": -7}],
+            extensions={"acmeReg": True},
+        )
+        get_options = PublicKeyCredentialRequestOptions(
+            challenge=challenge,
+            rp_id=rp["id"],
+            extensions={"acmeAuth": True},
+        )
+
+        make_processor = extension.make_credential(mock.Mock(), make_options, None)
+        get_processor = extension.get_assertion(mock.Mock(), get_options, None)
+
+        self.assertEqual(make_processor.public_name, "acmeReg")
+        self.assertEqual(get_processor.public_name, "acmeAuth")
+
+        make_outputs = make_processor.prepare_outputs(
+            _attestation_response(b"registered-marker"), None
+        )
+        get_outputs = get_processor.prepare_outputs(
+            _assertion(b"credential", b"marker"), None
+        )
+        self.assertEqual(
+            list(make_processor.prepare_public_outputs(make_outputs)), ["acmeReg"]
+        )
+        self.assertEqual(
+            get_processor.prepare_public_outputs(get_outputs),
+            {"acmeAuth": {"value": b"marker"}},
+        )
+
+    def test_default_processor_has_no_public_outputs(self):
+        processor = AuthenticationExtensionProcessor(outputs={"credBlob": b"secret"})
+        outputs = processor.prepare_outputs(mock.Mock(), None)
+
+        self.assertEqual(processor.prepare_public_outputs(outputs), {})
+
+    def test_public_outputs_change_with_real_assertion_data(self):
+        _, selection = self._selection("acmeReg", "acmeAuth")
+        first = selection.get_public_extension_results(0)
+        second = selection.get_public_extension_results(1)
+
+        self.assertNotEqual(first, second)
+        self.assertEqual(first["acmeAuth"]["value"], websafe_encode(b"marker-one"))
+        self.assertEqual(second["acmeAuth"]["value"], websafe_encode(b"marker-two"))

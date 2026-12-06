@@ -61,10 +61,27 @@ class ExtensionProcessor(abc.ABC):
         permissions: ClientPin.PERMISSION = ClientPin.PERMISSION(0),
         inputs: dict[str, Any] | None = None,
         outputs: dict[str, Any] | None = None,
+        public_name: str | None = None,
     ):
         self.permissions = permissions
         self._inputs = inputs
         self._outputs = outputs
+        self.public_name = public_name
+
+    def prepare_public_outputs(self, outputs: Mapping[str, Any]) -> dict[str, Any]:
+        """Filter the full client extension outputs down to the public subset.
+
+        The full outputs produced by :meth:`prepare_outputs` are kept available to
+        authentication logic, while this method selects only the entry registered
+        under :attr:`public_name`, for use in support tickets and other records that
+        should only note the presence and status of an approved extension.
+        """
+        if self.public_name is None:
+            return {}
+        value = outputs.get(self.public_name)
+        if value is None:
+            return {}
+        return {self.public_name: value}
 
 
 class RegistrationExtensionProcessor(ExtensionProcessor):
@@ -76,6 +93,8 @@ class RegistrationExtensionProcessor(ExtensionProcessor):
     :param permissions: PinUvAuthToken permissions required by the extension.
     :param inputs: Default authenticator inputs, if prepare_inputs is not overridden.
     :param outputs: Default client outputs, if prepare_outputs is not overridden.
+    :param public_name: Name of the WebAuthn client extension output that is safe to
+        include in a public representation of the results, or None to exclude it.
     """
 
     def prepare_inputs(self, pin_token: bytes | None) -> dict[str, Any] | None:
@@ -100,6 +119,8 @@ class AuthenticationExtensionProcessor(ExtensionProcessor):
     :param permissions: PinUvAuthToken permissions required by the extension.
     :param inputs: Default authenticator inputs, if prepare_inputs is not overridden.
     :param outputs: Default client outputs, if prepare_outputs is not overridden.
+    :param public_name: Name of the WebAuthn client extension output that is safe to
+        include in a public representation of the results, or None to exclude it.
     """
 
     def prepare_inputs(
@@ -324,7 +345,7 @@ class HmacSecretExtension(Ctap2Extension):
                     )
                     return _hmac_format_outputs(enabled, decrypted, prf)
 
-            return Processor()
+            return Processor(public_name="prf" if prf else "hmacCreateSecret")
 
     def get_assertion(self, ctap, options, pin_protocol):
         inputs = options.extensions or {}
@@ -371,7 +392,7 @@ class HmacSecretExtension(Ctap2Extension):
                     )
                     return _hmac_format_outputs(None, decrypted, prf)
 
-            return Processing()
+            return Processing(public_name="prf" if prf else "hmacGetSecret")
 
 
 @dataclass(eq=False, frozen=True)
@@ -428,7 +449,7 @@ class LargeBlobExtension(Ctap2Extension):
                         )
                     }
 
-            return Processor()
+            return Processor(public_name="largeBlob")
 
     def get_assertion(self, ctap, options, pin_protocol):
         inputs = options.extensions or {}
@@ -470,6 +491,7 @@ class LargeBlobExtension(Ctap2Extension):
                     else ClientPin.PERMISSION(0)
                 ),
                 inputs={LargeBlobExtension.NAME: True},
+                public_name="largeBlob",
             )
 
 
@@ -602,7 +624,8 @@ class CredPropsExtension(Ctap2Extension):
             )
 
             return RegistrationExtensionProcessor(
-                outputs={self.NAME: CredentialPropertiesOutput(rk=rk)}
+                outputs={self.NAME: CredentialPropertiesOutput(rk=rk)},
+                public_name=self.NAME,
             )
 
 
@@ -769,7 +792,7 @@ class PreviewSignExtension(Ctap2Extension):
                     )
                 }
 
-        return Processor()
+        return Processor(public_name=self.NAME)
 
     def get_assertion(self, ctap, options, pin_protocol):
         inputs = options.extensions or {}
@@ -808,7 +831,7 @@ class PreviewSignExtension(Ctap2Extension):
                 if data:
                     return {PreviewSignExtension.NAME: _SignOutputs(signature=data[6])}
 
-        return Processor()
+        return Processor(public_name=self.NAME)
 
 
 _DEFAULT_EXTENSIONS = [

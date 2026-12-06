@@ -48,7 +48,7 @@ from ..ctap2.extensions import (
 from ..ctap2.pin import ClientPin, PinProtocol
 from ..hid import STATUS
 from ..rpid import verify_rp_id
-from ..utils import sha256
+from ..utils import sha256, websafe_encode
 from ..webauthn import (
     Aaguid,
     AttestationConveyancePreference,
@@ -166,6 +166,21 @@ def _call_polling(poll_delay, event, on_keepalive, func, *args, **kwargs):
     raise ClientError.ERR.TIMEOUT()
 
 
+def _public_json_value(value):
+    """Convert an extension output value into plain JSON-compatible data.
+
+    Rich types (such as _JsonDataObject instances) and bytes are converted, so that
+    no internal device data leaks into the public representation.
+    """
+    if isinstance(value, bytes):
+        return websafe_encode(value)
+    if isinstance(value, Mapping):
+        return {k: _public_json_value(v) for k, v in value.items()}
+    if isinstance(value, Sequence) and not isinstance(value, (str, bytes)):
+        return [_public_json_value(v) for v in value]
+    return value
+
+
 class AssertionSelection:
     """GetAssertion result holding one or more assertions.
 
@@ -189,6 +204,24 @@ class AssertionSelection:
 
     def _get_extension_results(self, assertion: AssertionResponse) -> Mapping[str, Any]:
         return self._extension_results
+
+    def _get_public_extension_results(
+        self, assertion: AssertionResponse
+    ) -> Mapping[str, Any]:
+        return {}
+
+    def get_public_extension_results(self, index: int) -> dict[str, Any]:
+        """Get a public, JSON-compatible view of the extension outputs for an assertion.
+
+        In contrast to the full :class:`AuthenticationExtensionsClientOutputs` available
+        via :meth:`get_response`, which retain every value needed by authentication
+        logic, this only includes the extensions explicitly approved for public
+        disclosure, along with their presence and status. The output is bound to the
+        specific assertion at the given index and contains plain JSON data only.
+        """
+        return _public_json_value(
+            dict(self._get_public_extension_results(self._assertions[index]))
+        )
 
     def get_response(self, index: int) -> AuthenticationResponse:
         """Get a single response."""
@@ -523,17 +556,30 @@ class _Ctap2ClientAssertionSelection(AssertionSelection):
         self._extensions = extensions
         self._pin_token = pin_token
 
-    def _get_extension_results(self, assertion):
-        # Process extension outputs
-        extension_outputs = {}
+    def _process_extension_outputs(self, assertion):
+        extension_outputs = []
         try:
             for ext in self._extensions:
                 output = ext.prepare_outputs(assertion, self._pin_token)
                 if output:
-                    extension_outputs.update(output)
+                    extension_outputs.append((ext, output))
         except ValueError as e:
             raise ClientError.ERR.CONFIGURATION_UNSUPPORTED(e)
         return extension_outputs
+
+    def _get_extension_results(self, assertion):
+        # Process extension outputs
+        extension_outputs = {}
+        for ext, output in self._process_extension_outputs(assertion):
+            extension_outputs.update(output)
+        return extension_outputs
+
+    def _get_public_extension_results(self, assertion):
+        # Only include outputs approved for public disclosure
+        public_outputs = {}
+        for ext, output in self._process_extension_outputs(assertion):
+            public_outputs.update(ext.prepare_public_outputs(output))
+        return public_outputs
 
 
 @overload
