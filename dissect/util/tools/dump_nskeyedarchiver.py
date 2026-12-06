@@ -9,6 +9,10 @@ from dissect.util.plist import NSKeyedArchiver, NSObject
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("file", type=argparse.FileType("rb"), help="NSKeyedArchiver plist file to dump")
+    parser.add_argument("--evidence", metavar="FILE", help="write a verifiable evidence package as JSON")
+    parser.add_argument("--root", action="append", dest="roots", help="top-level root to include (repeatable)")
+    parser.add_argument("--allow", action="append", dest="allowed", help="allowed traversal path (repeatable)")
+    parser.add_argument("--deny", action="append", dest="denied", help="denied traversal path (repeatable)")
     args = parser.parse_args()
 
     with args.file as fh:
@@ -16,6 +20,14 @@ def main() -> None:
             obj = NSKeyedArchiver(fh)
         except ValueError as e:
             parser.exit(str(e))
+
+        if args.evidence:
+            from dissect.util.nskeyed_evidence import EvidenceExporter
+
+            package = EvidenceExporter(obj, allowed_paths=args.allowed, denied_paths=args.denied).export(args.roots)
+            with open(args.evidence, "wb") as evidence_fh:
+                package.dump(evidence_fh)
+            return
 
         print(obj)
         print_object(obj.top)
@@ -55,6 +67,25 @@ def print_object(obj: Any, indent: int = 0, seen: set | None = None) -> None:
 
 def fmt(obj: Any, indent: int) -> str:
     return f"{' ' * (indent * 4)}{obj}"
+
+
+def verify_main() -> None:
+    parser = argparse.ArgumentParser(description="Verify an NSKeyedArchiver evidence package")
+    parser.add_argument("evidence", type=argparse.FileType("rb"), help="evidence package to verify")
+    args = parser.parse_args()
+
+    from dissect.util.nskeyed_evidence import EvidenceError, load
+
+    try:
+        package = load(args.evidence)
+    except EvidenceError as e:
+        parser.exit(1, f"{e}\n")
+
+    print(f"verified {len(package.objects)} objects with {len(package.unresolved)} unresolved references")
+    if package.forbidden:
+        print(f"{len(package.forbidden)} edges were not permitted")
+    if package.retained:
+        print(f"{len(package.retained)} relationship(s) retained but not expanded")
 
 
 if __name__ == "__main__":
