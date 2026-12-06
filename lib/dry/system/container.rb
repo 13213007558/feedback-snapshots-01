@@ -272,6 +272,45 @@ module Dry
           providers.register_provider(...)
         end
 
+        # Registers an observer to receive optional progress events for provider
+        # lifecycle steps.
+        #
+        # The observer is called with a {Dry::System::Provider::Event} whenever a
+        # provider begins or completes a lifecycle step (including `stop`), or when a
+        # step fails. Each event exposes the stable provider name, the step, the status,
+        # and the component keys that are actually resolvable from this container at that
+        # moment.
+        #
+        # Providers that have already completed a step do not emit that step again, so
+        # dependencies that stay available are not reported as re-started or re-stopped.
+        # When a step fails, any components it registered are rolled back before the
+        # `:failed` event is sent, so those components are never reported as available.
+        #
+        # Pass `nil` to remove the observer. When no observer is registered, provider
+        # lifecycle behavior is unchanged.
+        #
+        # @example
+        #   MyApp.observe_providers do |event|
+        #     case event.status
+        #     when :preparing, :prepared
+        #       # ...
+        #     when :failed
+        #       logger.error("provider failed", provider: event.provider, error: event.error)
+        #     end
+        #   end
+        #
+        # @param observer [#call, #update, nil] object receiving progress events
+        #
+        # @return [self]
+        #
+        # @see Dry::System::Provider::Event
+        #
+        # @api public
+        def observe_providers(observer = nil, &block)
+          providers.observe(block || observer)
+          self
+        end
+
         # Return if a container was finalized
         #
         # @return [TrueClass, FalseClass]
@@ -332,16 +371,25 @@ module Dry
         #
         # As a result, the provider's `prepare` and `start` lifecycle triggers are called
         #
+        # An optional observer may be given to receive progress events for this call only.
+        # It is notified in addition to the observer registered with
+        # {#observe_providers}, and is not used for later calls.
+        #
         # @example
         #   MyApp.start(:persistence)
+        #   MyApp.start(:persistence, observer: ->(event) { p event })
         #
         # @param name [Symbol] the name of a registered provider to start
+        # @param observer [#call, #update, nil] optional observer for this call
         #
         # @return [self]
         #
+        # @see #observe_providers
+        # @see Dry::System::Provider::Event
+        #
         # @api public
-        def start(name)
-          providers.start(name)
+        def start(name, observer: nil)
+          providers.start(name, observer: observer)
           self
         end
 
@@ -350,37 +398,61 @@ module Dry
         # Preparing (as opposed to starting) a provider is useful in places where some
         # aspects of a heavier dependency are needed, but its fully started environment
         #
+        # An optional observer may be given to receive progress events for this call only.
+        #
         # @example
         #   MyApp.prepare(:persistence)
+        #   MyApp.prepare(:persistence, observer: ->(event) { p event })
         #
         # @param name [Symbol] The name of the registered provider to prepare
+        # @param observer [#call, #update, nil] optional observer for this call
         #
         # @return [self]
         #
+        # @see #observe_providers
+        # @see Dry::System::Provider::Event
+        #
         # @api public
-        def prepare(name)
-          providers.prepare(name)
+        def prepare(name, observer: nil)
+          providers.prepare(name, observer: observer)
           self
         end
 
         # Stop a specific component but calls only `stop` lifecycle trigger
         #
+        # An optional observer may be given to receive progress events for this call only.
+        #
         # @example
         #   MyApp.stop(:persistence)
+        #   MyApp.stop(:persistence, observer: ->(event) { p event })
         #
         # @param name [Symbol] The name of a registered bootable component
+        # @param observer [#call, #update, nil] optional observer for this call
         #
         # @return [self]
         #
+        # @see #observe_providers
+        # @see Dry::System::Provider::Event
+        #
         # @api public
-        def stop(name)
-          providers.stop(name)
+        def stop(name, observer: nil)
+          providers.stop(name, observer: observer)
           self
         end
 
+        # Stops all started providers.
+        #
+        # An optional observer may be given to receive progress events for this call only.
+        #
+        # @param observer [#call, #update, nil] optional observer for this call
+        #
+        # @return [self]
+        #
+        # @see #observe_providers
+        #
         # @api public
-        def shutdown!
-          providers.shutdown
+        def shutdown!(observer: nil)
+          providers.shutdown(observer: observer)
           self
         end
 

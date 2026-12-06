@@ -126,16 +126,70 @@ module Dry
       # @api private
       attr_reader :source
 
+      # Statuses announced when a lifecycle step begins.
+      #
+      # @api private
+      BEGIN_STATUSES = {
+        prepare: :preparing,
+        start: :starting,
+        stop: :stopping
+      }.freeze
+
+      # Statuses announced when a lifecycle step completes successfully.
+      #
+      # @api private
+      END_STATUSES = {
+        prepare: :prepared,
+        start: :started,
+        stop: :stopped
+      }.freeze
+
+      # Returns the observer receiving progress events for this provider, if any.
+      #
+      # The observer is called with a {Dry::System::Provider::Event} for each lifecycle
+      # transition. It may be any object responding to `#call` (or `#update`).
+      #
+      # @see Dry::System::Container#observe_providers
+      # @see Dry::System::Provider::Event
+      #
+      # @return [#call, #update, nil]
+      #
+      # @api public
+      attr_reader :observer
+
+      # Assigns the observer receiving progress events for this provider.
+      #
+      # @param observer [#call, #update, nil]
+      #
+      # @raise [ArgumentError] if the observer does not respond to `#call` or `#update`
+      #
+      # @return [#call, #update, nil]
+      #
+      # @api public
+      def observer=(observer)
+        ObserverScope.validate!(observer)
+        @observer = observer
+      end
+
+      # Returns the registrar used to resolve a per-call observer scope, if any.
+      #
+      # @api private
+      attr_reader :observer_scope
+      private :observer_scope
+
       # @api private
       # rubocop:disable Style/KeywordParametersOrder
-      def initialize(name:, namespace: nil, target_container:, source_class:, source_options: {}, &)
+      def initialize(name:, namespace: nil, target_container:, source_class:, source_options: {}, observer_scope: nil, &)
         @name = name
         @namespace = namespace
         @target_container = target_container
+        @observer = nil
+        @observer_scope = observer_scope
 
         @provider_container = build_provider_container
         @statuses = []
         @step_running = nil
+        @applied_keys = []
 
         @source = source_class.new(
           **source_options,
@@ -230,15 +284,28 @@ module Dry
 
         @step_running = step_name
 
-        source.run_callback(:before, step_name)
-        source.public_send(step_name)
-        source.run_callback(:after, step_name)
+        provider_keys = provider_container.keys
+        applied_keys = @applied_keys.dup
 
-        statuses << step_name
+        notify(step_name, BEGIN_STATUSES.fetch(step_name))
 
-        apply
+        begin
+          source.run_callback(:before, step_name)
+          source.public_send(step_name)
+          source.run_callback(:after, step_name)
 
-        @step_running = nil
+          apply
+
+          statuses << step_name
+
+          notify(step_name, END_STATUSES.fetch(step_name))
+        rescue Exception => exception # rubocop:disable Lint/RescueException
+          rollback(provider_keys, applied_keys)
+          notify(step_name, :failed, error: exception)
+          raise
+        ensure
+          @step_running = nil
+        end
 
         self
       end
@@ -282,9 +349,96 @@ module Dry
           else
             target_container.register(key, item.item, **item.options)
           end
+
+          applied_keys << key.to_s
         end
 
         self
+      end
+
+      # Returns the component keys registered by this provider that can actually be
+      # resolved from the target container right now.
+      #
+      # Uses the raw container store so that checking reported components never triggers
+      # component loading as a side effect.
+      #
+      # @return [Array<String>]
+      #
+      # @api private
+      def resolvable_keys
+        @applied_keys.select { |key| target_container._container.key?(key) }.sort
+      end
+
+      # @api private
+      def applied_keys
+        @applied_keys
+      end
+
+      # Removes registrations made while a failed lifecycle step was running, so that
+      # a subsequent attempt can run the step afresh.
+      #
+      # Components applied by earlier, successful steps are preserved: they remain
+      # resolvable from the target container and are reported as such in the failure
+      # event.
+      #
+      # @api private
+      def rollback(provider_keys, applied_keys_before)
+        (provider_container.keys - provider_keys).each do |key|
+          provider_container._container.delete(key)
+        end
+
+        (applied_keys - applied_keys_before).each do |key|
+          target_container._container.delete(key)
+        end
+
+        applied_keys.replace(applied_keys_before)
+
+        self
+      end
+
+      # Sends a progress event to each observer in effect.
+      #
+      # A per-call observer for this provider's registrar is notified in addition to the
+      # provider's own observer, so an observer registered via
+      # {Dry::System::Container.observe_providers} never misses events for a lifecycle
+      # call that passes its own observer.
+      #
+      # Observer errors are contained so that they cannot affect the provider lifecycle
+      # or mask an original step failure.
+      #
+      # @api private
+      def notify(step_name, status, error: nil)
+        observers = []
+        scoped = ObserverScope.current(observer_scope)
+        observers << scoped if scoped
+        observers << self.observer if self.observer && !observers.include?(self.observer)
+        return self if observers.empty?
+
+        event = Event.new(
+          provider: name,
+          step: step_name,
+          status: status,
+          components: resolvable_keys,
+          error: error
+        )
+
+        observers.each { |observer| deliver(observer, event) }
+
+        self
+      end
+
+      # @api private
+      def deliver(observer, event)
+        if observer.respond_to?(:call)
+          observer.call(event)
+        elsif observer.respond_to?(:update)
+          observer.update(event)
+        else
+          raise ArgumentError,
+            "Provider observer must respond to #call or #update: #{observer.inspect}"
+        end
+      rescue StandardError
+        nil
       end
     end
   end

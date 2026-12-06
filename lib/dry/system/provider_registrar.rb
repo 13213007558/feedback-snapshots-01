@@ -22,6 +22,15 @@ module Dry
       # @api private
       attr_reader :container
 
+      # Returns the observer receiving progress events for every provider, if any.
+      #
+      # @see Dry::System::Container.observe_providers
+      #
+      # @return [#call, #update, nil]
+      #
+      # @api public
+      attr_reader :observer
+
       # Returns the container exposed to providers as `target_container`.
       #
       # @return [Dry::System::Container]
@@ -34,7 +43,27 @@ module Dry
       def initialize(container)
         @providers = {}
         @container = container
+        @observer = nil
         @loaded = Set.new
+      end
+
+      # Registers an observer to receive progress events for every provider managed by
+      # this registrar.
+      #
+      # Passing `nil` removes the observer. Existing providers are updated too.
+      #
+      # @param observer [#call, #update, nil]
+      #
+      # @return [self]
+      #
+      # @see Dry::System::Container.observe_providers
+      #
+      # @api public
+      def observe(observer)
+        Provider::ObserverScope.validate!(observer)
+        @observer = observer
+        providers.each_value { |provider| provider.observer = observer }
+        self
       end
 
       # @api private
@@ -78,6 +107,7 @@ module Dry
             )
           end
 
+        provider.observer = observer if observer
         providers[provider.name] = provider
 
         self
@@ -174,26 +204,34 @@ module Dry
       alias_method :finalized?, :frozen?
 
       # @api private
-      def shutdown
-        providers.each_value(&:stop)
+      def shutdown(observer: nil)
+        Provider::ObserverScope.with(self, observer) do
+          providers.each_value(&:stop)
+        end
         self
       end
 
       # @api private
-      def prepare(provider_name)
-        with_provider(provider_name, &:prepare)
+      def prepare(provider_name, observer: nil)
+        Provider::ObserverScope.with(self, observer) do
+          with_provider(provider_name, &:prepare)
+        end
         self
       end
 
       # @api private
-      def start(provider_name)
-        with_provider(provider_name, &:start)
+      def start(provider_name, observer: nil)
+        Provider::ObserverScope.with(self, observer) do
+          with_provider(provider_name, &:start)
+        end
         self
       end
 
       # @api private
-      def stop(provider_name)
-        with_provider(provider_name, &:stop)
+      def stop(provider_name, observer: nil)
+        Provider::ObserverScope.with(self, observer) do
+          with_provider(provider_name, &:stop)
+        end
         self
       end
 
@@ -233,7 +271,8 @@ module Dry
           name: name,
           target_container: target_container,
           source_class: source_class,
-          source_options: source_options
+          source_options: source_options,
+          observer_scope: self
         )
       end
 
@@ -254,6 +293,7 @@ module Dry
           target_container: target_container,
           source_class: provider_source.source,
           source_options: source_options,
+          observer_scope: self,
           &
         )
       end

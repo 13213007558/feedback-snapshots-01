@@ -8,7 +8,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Added
 
+- Optional provider progress events via `Container.observe_providers` (or the `observer:` option on `Container.prepare`, `start`, `stop` and `shutdown!`). Observers receive a `Dry::System::Provider::Event` with the stable provider name, the lifecycle step and status (`:preparing`, `:prepared`, `:starting`, `:started`, `:stopping`, `:stopped`, `:failed`), the component keys actually registered by that provider and resolvable from the container, and the error for failures. A per-call observer is notified in addition to any observer registered on the container. Providers that already completed a step do not emit it again, so long-lived dependencies are not re-announced as started or stopped. Without an observer, provider lifecycle behavior is unchanged.
+
 ### Changed
+
+- A provider step that raises now rolls back any components it registered before the step completes. Failed steps no longer leave `step_running` set, so the provider can be started again after a failure.
 
 ### Deprecated
 
