@@ -369,7 +369,12 @@ class WindowsHidDevice(base.HidDevice):
     # byte, which is the report id (which we don't care about).
     return list(bytearray(buf[1:]))
 
+  def Close(self):
+    """Closes the file handle to the device."""
+    if hasattr(self, 'dev') and self.dev is not None:
+      kernel32.CloseHandle(self.dev)
+      self.dev = None
+
   def __del__(self):
     """Closes the file handle when object is GC-ed."""
-    if hasattr(self, 'dev'):
-      kernel32.CloseHandle(self.dev)
+    self.Close()

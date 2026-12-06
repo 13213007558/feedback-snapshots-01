@@ -32,15 +32,22 @@ def HidUsageSelector(device):
   return False
 
 
-def DiscoverLocalHIDU2FDevices(selector=HidUsageSelector):
+def DiscoverLocalHIDU2FDevices(selector=HidUsageSelector, deadline=None):
   for d in hid.Enumerate():
+    CheckDeadline(deadline)
     if selector(d):
       try:
         dev = hid.Open(d['path'])
-        yield UsbHidTransport(dev)
+        yield UsbHidTransport(dev, deadline=deadline)
       except OSError:
         # Insufficient permissions to access device
         pass
+
+
+def CheckDeadline(deadline):
+  """Raises HardwareError when the absolute monotonic deadline has passed."""
+  if deadline is not None and time.monotonic() >= deadline:
+    raise errors.HardwareError('Timed out while waiting for the security key')
 
 
 class UsbHidTransport(object):
@@ -192,7 +199,7 @@ class UsbHidTransport(object):
       payload = ba[5:]
       return UsbHidTransport.ContPacket(packet_size, cid, seq, payload)
 
-  def __init__(self, hid_device, read_timeout_secs=3.0):
+  def __init__(self, hid_device, read_timeout_secs=3.0, deadline=None):
     self.hid_device = hid_device
 
     in_size = hid_device.GetInReportDataLength()
@@ -207,27 +214,34 @@ class UsbHidTransport(object):
     self.read_timeout_secs = read_timeout_secs
     self.logger = logging.getLogger('pyu2f.hidtransport')
 
-    self.InternalInit()
+    self.InternalInit(deadline)
 
-  def SendMsgBytes(self, msg):
-    r = self.InternalExchange(UsbHidTransport.U2FHID_MSG, msg)
+  def Close(self):
+    """Closes the underlying HID device. Safe to call more than once."""
+    hid_device = self.__dict__.pop('hid_device', None)
+    if hid_device is not None:
+      hid_device.Close()
+
+  def SendMsgBytes(self, msg, deadline=None):
+    r = self.InternalExchange(UsbHidTransport.U2FHID_MSG, msg, deadline)
     return r
 
-  def SendBlink(self, length):
+  def SendBlink(self, length, deadline=None):
     return self.InternalExchange(UsbHidTransport.U2FHID_PROMPT,
-                                 bytearray([length]))
+                                 bytearray([length]), deadline)
 
-  def SendWink(self):
-    return self.InternalExchange(UsbHidTransport.U2FHID_WINK, bytearray([]))
+  def SendWink(self, deadline=None):
+    return self.InternalExchange(UsbHidTransport.U2FHID_WINK,
+                                 bytearray([]), deadline)
 
-  def SendPing(self, data):
-    return self.InternalExchange(UsbHidTransport.U2FHID_PING, data)
+  def SendPing(self, data, deadline=None):
+    return self.InternalExchange(UsbHidTransport.U2FHID_PING, data, deadline)
 
-  def InternalInit(self):
+  def InternalInit(self, deadline=None):
     """Initializes the device and obtains channel id."""
     self.cid = UsbHidTransport.U2FHID_BROADCAST_CID
     nonce = bytearray(os.urandom(8))
-    r = self.InternalExchange(UsbHidTransport.U2FHID_INIT, nonce)
+    r = self.InternalExchange(UsbHidTransport.U2FHID_INIT, nonce, deadline)
     if len(r) < 17:
       raise errors.HidError('unexpected init reply len')
     if r[0:8] != nonce:
@@ -236,19 +250,36 @@ class UsbHidTransport(object):
 
     self.u2fhid_version = r[12]
 
-  def InternalExchange(self, cmd, payload_in):
-    """Sends and receives a message from the device."""
+  def InternalExchange(self, cmd, payload_in, deadline=None):
+    """Sends and receives a message from the device.
+
+    Args:
+      cmd: The U2FHID command to issue.
+      payload_in: bytearray holding the message payload.
+      deadline: Optional absolute monotonic deadline (as returned by
+          time.monotonic()) by which the exchange must complete. When set,
+          busy-retry backoff is bounded by the remaining budget and a
+          timeout is raised instead of an unbounded wait.
+    """
     # make a copy because we destroy it below
     self.logger.debug('payload: ' + str(list(payload_in)))
     payload = bytearray()
     payload[:] = payload_in
     for _ in range(2):
+      CheckDeadline(deadline)
       self.InternalSend(cmd, payload)
-      ret_cmd, ret_payload = self.InternalRecv()
+      ret_cmd, ret_payload = self.InternalRecv(deadline)
 
       if ret_cmd == UsbHidTransport.U2FHID_ERROR:
         if ret_payload == UsbHidTransport.ERR_CHANNEL_BUSY:
-          time.sleep(0.5)
+          if deadline is None:
+            time.sleep(0.5)
+          else:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+              raise errors.HardwareError(
+                  'Timed out while the security key was busy')
+            time.sleep(min(0.5, remaining))
           continue
         raise errors.HidError('Device error: %d' % int(ret_payload[0]))
       elif ret_cmd != cmd:
@@ -285,18 +316,19 @@ class UsbHidTransport(object):
     self.logger.debug('sending packet: ' + str(wire))
     self.hid_device.Write(wire)
 
-  def InternalReadFrame(self):
+  def InternalReadFrame(self, deadline=None):
         # TODO(gdasher): Figure out timeouts.  Today, this implementation
         # blocks forever at the HID level waiting for a response to a report.
         # This may not be reasonable behavior (though in practice in seems to be
         # OK on the set of devices and machines tested so far).
+    CheckDeadline(deadline)
     frame = self.hid_device.Read()
     self.logger.debug('recv: ' + str(frame))
     return frame
 
-  def InternalRecv(self):
+  def InternalRecv(self, deadline=None):
     """Receives a message from the device, including defragmenting it."""
-    first_read = self.InternalReadFrame()
+    first_read = self.InternalReadFrame(deadline)
     first_packet = UsbHidTransport.InitPacket.FromWireFormat(self.packet_size,
                                                              first_read)
 
@@ -305,7 +337,7 @@ class UsbHidTransport(object):
 
     seq = 0
     while to_read > 0:
-      next_read = self.InternalReadFrame()
+      next_read = self.InternalReadFrame(deadline)
       next_packet = UsbHidTransport.ContPacket.FromWireFormat(self.packet_size,
                                                               next_read)
       if self.cid != next_packet.cid:

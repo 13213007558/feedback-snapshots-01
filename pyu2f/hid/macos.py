@@ -173,6 +173,8 @@ if sys.platform.startswith('darwin'):
                                          CF_INDEX,
                                          ctypes.POINTER(ctypes.c_uint8),
                                          CF_INDEX]
+  iokit.IOHIDDeviceClose.restype = IO_RETURN
+  iokit.IOHIDDeviceClose.argtypes = [IO_HID_DEVICE_REF, ctypes.c_uint32]
 else:
   logger.warning('Not running on MacOS')
 
@@ -439,7 +441,15 @@ class MacOsHidDevice(base.HidDevice):
 
     return result
 
-  def __del__(self):
+  def Close(self):
+    """Closes the device and stops its read thread.
+
+    Safe to call more than once.
+    """
+    if getattr(self, '_closed', False):
+      return
+    self._closed = True
+
     # Unregister the callback
     if hasattr(self, 'in_report_buffer'):
         iokit.IOHIDDeviceRegisterInputReportCallback(
@@ -456,3 +466,10 @@ class MacOsHidDevice(base.HidDevice):
     # Wait for the read thread to exit
     if hasattr(self, 'read_thread'):
         self.read_thread.join()
+
+    # Release the device handle
+    if hasattr(self, 'device_handle'):
+        iokit.IOHIDDeviceClose(self.device_handle, 0)
+
+  def __del__(self):
+    self.Close()

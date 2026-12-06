@@ -124,6 +124,25 @@ class LinuxTest(unittest.TestCase):
         fake_dev_os.data_to_return = b'x' * 64
         self.assertEqual(dev.Read(), [120] * 64)  # chr(120) = 'x'
 
+  def testCallClose(self):
+    AddDevice(self.fs, 'hidraw1', 'Yubico U2F', 0x1050, 0x0407, YUBICO_RD)
+    fake_open = fake_filesystem.FakeFileOpen(self.fs)
+    with mock.patch.object(py_builtins, 'open', fake_open):
+      fake_dev_os = FakeDeviceOsModule()
+      closed_fds = []
+      fake_dev_os.close = closed_fds.append
+      with mock.patch.object(linux, 'os', fake_dev_os):
+        dev = linux.LinuxHidDevice('/dev/hidraw1')
+        self.assertEqual(dev.dev, 0)
+
+        dev.Close()
+        self.assertEqual(closed_fds, [0])
+        self.assertEqual(dev.dev, -1)
+
+        # Closing again must not attempt to close the fd a second time.
+        dev.Close()
+        self.assertEqual(closed_fds, [0])
+
 
 if __name__ == '__main__':
   unittest.main()

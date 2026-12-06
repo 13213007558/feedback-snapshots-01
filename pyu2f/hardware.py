@@ -35,7 +35,7 @@ class SecurityKey(object):
     self.use_legacy_format = False
     self.logger = logging.getLogger('pyu2f.hardware')
 
-  def CmdRegister(self, challenge_param, app_param):
+  def CmdRegister(self, challenge_param, app_param, deadline=None):
     """Register security key.
 
     Ask the security key to register with a particular origin & client.
@@ -63,7 +63,7 @@ class SecurityKey(object):
         apdu.CMD_REGISTER,
         0x03,  # Per the U2F reference code tests
         0x00,
-        body))
+        body), deadline)
     response.CheckSuccessOrRaise()
 
     return response.body
@@ -72,7 +72,8 @@ class SecurityKey(object):
                       challenge_param,
                       app_param,
                       key_handle,
-                      check_only=False):
+                      check_only=False,
+                      deadline=None):
     """Attempt to obtain an authentication signature.
 
     Ask the security key to sign a challenge for a particular key handle
@@ -106,12 +107,12 @@ class SecurityKey(object):
     body = bytearray(challenge_param + app_param +
                      bytearray([len(key_handle)]) + key_handle)
     response = self.InternalSendApdu(apdu.CommandApdu(
-        0, apdu.CMD_AUTH, control, 0x00, body))
+        0, apdu.CMD_AUTH, control, 0x00, body), deadline)
     response.CheckSuccessOrRaise()
 
     return response.body
 
-  def CmdVersion(self):
+  def CmdVersion(self, deadline=None):
     """Obtain the version of the device and test transport format.
 
     Obtains the version of the device and determines whether to use ISO
@@ -124,26 +125,26 @@ class SecurityKey(object):
     """
     self.logger.debug('CmdVersion')
     response = self.InternalSendApdu(apdu.CommandApdu(
-        0, apdu.CMD_VERSION, 0x00, 0x00))
+        0, apdu.CMD_VERSION, 0x00, 0x00), deadline)
 
     if not response.IsSuccess():
       raise errors.ApduError(response.sw1, response.sw2)
 
     return response.body
 
-  def CmdBlink(self, time):
+  def CmdBlink(self, time, deadline=None):
     self.logger.debug('CmdBlink')
-    self.transport.SendBlink(time)
+    self.transport.SendBlink(time, deadline)
 
-  def CmdWink(self):
+  def CmdWink(self, deadline=None):
     self.logger.debug('CmdWink')
-    self.transport.SendWink()
+    self.transport.SendWink(deadline)
 
-  def CmdPing(self, data):
+  def CmdPing(self, data, deadline=None):
     self.logger.debug('CmdPing')
-    return self.transport.SendPing(data)
+    return self.transport.SendPing(data, deadline)
 
-  def InternalSendApdu(self, apdu_to_send):
+  def InternalSendApdu(self, apdu_to_send, deadline=None):
     """Send an APDU to the device.
 
     Sends an APDU to the device, possibly falling back to the legacy
@@ -151,6 +152,8 @@ class SecurityKey(object):
 
     Args:
       apdu_to_send: The CommandApdu object to send
+      deadline: Optional absolute monotonic deadline by which the exchange
+        must complete.
 
     Returns:
       The ResponseApdu object constructed out of the devices reply.
@@ -158,13 +161,13 @@ class SecurityKey(object):
     response = None
     if not self.use_legacy_format:
       response = apdu.ResponseApdu(self.transport.SendMsgBytes(
-          apdu_to_send.ToByteArray()))
+          apdu_to_send.ToByteArray(), deadline))
       if response.sw1 == 0x67 and response.sw2 == 0x00:
         # If we failed using the standard format, retry with the
         # legacy format.
         self.use_legacy_format = True
-        return self.InternalSendApdu(apdu_to_send)
+        return self.InternalSendApdu(apdu_to_send, deadline)
     else:
       response = apdu.ResponseApdu(self.transport.SendMsgBytes(
-          apdu_to_send.ToLegacyU2FByteArray()))
+          apdu_to_send.ToLegacyU2FByteArray(), deadline))
     return response

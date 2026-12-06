@@ -48,12 +48,19 @@ class FakeHidDevice(base.HidDevice):
     self.seq = 0
     self.received_packets = []
     self.busy_count = 0
+    self.closed = False
+    self.close_count = 0
 
   def GetInReportDataLength(self):
     return 64
 
   def GetOutReportDataLength(self):
     return 64
+
+  def Close(self):
+    """Records that the device was closed. Idempotent."""
+    self.close_count += 1
+    self.closed = True
 
   def Write(self, data):
     """Write to the device.

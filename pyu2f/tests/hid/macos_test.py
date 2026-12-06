@@ -135,5 +135,25 @@ class MacOsTest(unittest.TestCase):
                      'data passed into the callback')
 
 
+  @mock.patch.object(macos.threading, 'Thread')
+  @mock.patch.multiple(macos, iokit=mock.DEFAULT, cf=mock.DEFAULT,
+                       GetDeviceIntProperty=mock.DEFAULT)
+  def testCallClose(self, thread, iokit, cf, GetDeviceIntProperty):  # pylint: disable=invalid-name
+    init_mock_iokit(iokit)
+    init_mock_cf(cf)
+    init_mock_get_int_property(GetDeviceIntProperty)
+
+    device = macos.MacOsHidDevice('fakepath')
+    self.assertFalse(getattr(device, '_closed', False))
+
+    device.Close()
+    self.assertTrue(device._closed)
+    iokit.IOHIDDeviceClose.assert_called_once_with('handle', 0)
+
+    # A second Close is a no-op so the handle is never released twice.
+    device.Close()
+    iokit.IOHIDDeviceClose.assert_called_once_with('handle', 0)
+
+
 if __name__ == '__main__':
   unittest.main()

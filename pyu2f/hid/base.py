@@ -79,6 +79,15 @@ class HidDevice(object):
     """
     pass
 
+  def Close(self):
+    """Closes the device and releases any underlying resources.
+
+    Releases the operating system handle or file descriptor backing the
+    device.  After Close() is called, no further Read() or Write() calls
+    are guaranteed to succeed.  Calling Close() more than once is safe.
+    """
+    pass
+
 
 class DeviceDescriptor(object):
   """Descriptor for basic attributes of the device."""

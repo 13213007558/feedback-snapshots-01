@@ -233,3 +233,12 @@ class LinuxHidDevice(base.HidDevice):
     raw_in = os.read(self.dev, self.GetInReportDataLength())
     decoded_in = list(bytearray(raw_in))
     return decoded_in
+
+  def Close(self):
+    """See base class."""
+    if self.dev >= 0:
+      os.close(self.dev)
+      self.dev = -1
+
+  def __del__(self):
+    self.Close()

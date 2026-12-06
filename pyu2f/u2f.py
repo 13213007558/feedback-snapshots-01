@@ -30,19 +30,61 @@ from pyu2f import hidtransport
 from pyu2f import model
 
 
-def GetLocalU2FInterface(origin=socket.gethostname()):
-  """Obtains a U2FInterface for the first valid local U2FHID device found."""
-  hid_transports = hidtransport.DiscoverLocalHIDU2FDevices()
+def GetLocalU2FInterface(origin=socket.gethostname(), deadline=None):
+  """Obtains a U2FInterface for the first valid local U2FHID device found.
+
+  When deadline is set, devices that are busy or that cannot complete their
+  initialization before the absolute monotonic deadline are skipped rather
+  than aborting the whole discovery. Every transport opened during the
+  search is closed before moving on or returning.
+  """
+  hid_transports = hidtransport.DiscoverLocalHIDU2FDevices(deadline=deadline)
   for t in hid_transports:
     try:
       return U2FInterface(security_key=hardware.SecurityKey(transport=t),
-                          origin=origin)
+                          origin=origin, deadline=deadline)
     except errors.UnsupportedVersionException:
       # Skip over devices that don't speak the proper version of the protocol.
-      pass
+      t.Close()
+    except (errors.HardwareError, errors.HidError):
+      # When a deadline is in effect, a busy device or an expired deadline
+      # must not prevent us from trying the remaining discovered devices.
+      if deadline is None:
+        raise
+      t.Close()
 
   # Unable to find a device
   raise errors.NoDeviceFoundError()
+
+
+def AuthenticationAttempts(max_attempts, deadline=None):
+  """Yields the attempt number for each allowed authentication retry.
+
+  The same absolute deadline governs every yielded attempt: the budget is
+  shared across keys and devices and is never reset by retrying. Without a
+  deadline, iteration is bounded only by max_attempts, preserving the
+  historical behavior.
+  """
+  for attempt in range(max_attempts):
+    if deadline is not None and time.monotonic() >= deadline:
+      return
+    yield attempt
+
+
+def WaitAfterTupRequired(security_key, deadline=None):
+  """Winks and backs off after a user-presence request.
+
+  With a deadline, the sleep is capped to the remaining budget so a later
+  attempt is never scheduled past the deadline.
+  """
+  security_key.CmdWink(deadline)
+  if deadline is None:
+    time.sleep(0.5)
+  else:
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+      return
+    time.sleep(min(0.5, remaining))
 
 
 class U2FInterface(object):
@@ -64,12 +106,19 @@ class U2FInterface(object):
   consequences of this more clearly.
   """
 
-  def __init__(self, security_key, origin=socket.gethostname()):
+  def __init__(self, security_key, origin=socket.gethostname(),
+               deadline=None):
     self.origin = origin
     self.security_key = security_key
 
-    if self.security_key.CmdVersion() != b'U2F_V2':
+    if self.security_key.CmdVersion(deadline) != b'U2F_V2':
       raise errors.UnsupportedVersionException()
+
+  def Close(self):
+    """Closes the transport backing this interface, if it is still open."""
+    transport = getattr(self.security_key, 'transport', None)
+    if transport is not None and hasattr(transport, 'Close'):
+      transport.Close()
 
   def Register(self, app_id, challenge, registered_keys):
     """Registers app_id with the security key.
@@ -128,15 +177,22 @@ class U2FInterface(object):
 
     raise errors.U2FError(errors.U2FError.TIMEOUT)
 
-  def Authenticate(self, app_id, challenge, registered_keys):
+  def Authenticate(self, app_id, challenge, registered_keys, deadline=None):
     """Authenticates app_id with the security key.
 
     Executes the U2F authentication/signature flow with the security key.
 
     Args:
       app_id: The app_id to register the security key against.
-      challenge: Server challenge passed to the security key as a bytes object.
-      registered_keys: List of keys already registered for this app_id+user.
+      challenge: Server challenge passed to the security key as a bytes
+        object.
+      registered_keys: List of keys already registered for this
+        app_id+user.
+      deadline: Optional absolute monotonic deadline (as returned by
+        time.monotonic()) by which the user must have confirmed presence.
+        The same deadline bounds every key attempt and retry; waiting for a
+        retry never resets the remaining budget. When None, the historical
+        fixed-retry behavior is preserved.
 
     Returns:
       SignResponse with client_data, key_handle, and signature_data.  The client
@@ -156,14 +212,15 @@ class U2FInterface(object):
       try:
         if key.version != u'U2F_V2':
           continue
-        for _ in range(30):
+        for _ in AuthenticationAttempts(30, deadline):
           try:
-            resp = self.security_key.CmdAuthenticate(challenge_param, app_param,
-                                                     key.key_handle)
+            resp = self.security_key.CmdAuthenticate(challenge_param,
+                                                     app_param,
+                                                     key.key_handle,
+                                                     deadline=deadline)
             return model.SignResponse(key.key_handle, resp, client_data)
           except errors.TUPRequiredError:
-            self.security_key.CmdWink()
-            time.sleep(0.5)
+            WaitAfterTupRequired(self.security_key, deadline)
       except errors.InvalidKeyHandleError:
         num_invalid_keys += 1
         continue

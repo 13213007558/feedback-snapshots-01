@@ -34,13 +34,13 @@ class HardwareTest(unittest.TestCase):
     sk = hardware.SecurityKey(mock_transport)
 
     sk.CmdBlink(5)
-    mock_transport.SendBlink.assert_called_once_with(5)
+    mock_transport.SendBlink.assert_called_once_with(5, None)
 
     sk.CmdWink()
-    mock_transport.SendWink.assert_called_once_with()
+    mock_transport.SendWink.assert_called_once_with(None)
 
     sk.CmdPing(bytearray(b'foo'))
-    mock_transport.SendPing.assert_called_once_with(bytearray(b'foo'))
+    mock_transport.SendPing.assert_called_once_with(bytearray(b'foo'), None)
 
   def testRegisterInvalidParams(self):
     mock_transport = mock.MagicMock()
@@ -62,7 +62,8 @@ class HardwareTest(unittest.TestCase):
     reply = sk.CmdRegister(challenge_param, app_param)
     self.assertEqual(reply, bytearray([0x01, 0x02]))
     self.assertEqual(mock_transport.SendMsgBytes.call_count, 1)
-    (sent_msg,), _ = mock_transport.SendMsgBytes.call_args
+    (sent_msg, deadline), _ = mock_transport.SendMsgBytes.call_args
+    self.assertIsNone(deadline)
     self.assertEqual(sent_msg[0:4], bytearray([0x00, 0x01, 0x03, 0x00]))
     self.assertEqual(sent_msg[7:-2], bytearray(challenge_param + app_param))
 
@@ -88,7 +89,8 @@ class HardwareTest(unittest.TestCase):
     reply = sk.CmdVersion()
     self.assertEqual(reply, bytearray(b'U2F_V2'))
     self.assertEqual(mock_transport.SendMsgBytes.call_count, 1)
-    (sent_msg,), _ = mock_transport.SendMsgBytes.call_args
+    (sent_msg, deadline), _ = mock_transport.SendMsgBytes.call_args
+    self.assertIsNone(deadline)
     self.assertEqual(sent_msg, bytearray(
         [0x00, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00]))
 
@@ -103,11 +105,13 @@ class HardwareTest(unittest.TestCase):
     reply = sk.CmdVersion()
     self.assertEqual(reply, bytearray(b'U2F_V2'))
     self.assertEqual(mock_transport.SendMsgBytes.call_count, 2)
-    (sent_msg,), _ = mock_transport.SendMsgBytes.call_args_list[0]
+    (sent_msg, deadline), _ = mock_transport.SendMsgBytes.call_args_list[0]
+    self.assertIsNone(deadline)
     self.assertEqual(len(sent_msg), 7)
     self.assertEqual(sent_msg[0:4], bytearray([0x00, 0x03, 0x00, 0x00]))
     self.assertEqual(sent_msg[4:7], bytearray([0x00, 0x00, 0x00]))  # Le
-    (sent_msg,), _ = mock_transport.SendMsgBytes.call_args_list[1]
+    (sent_msg, deadline), _ = mock_transport.SendMsgBytes.call_args_list[1]
+    self.assertIsNone(deadline)
     self.assertEqual(len(sent_msg), 9)
     self.assertEqual(sent_msg[0:4], bytearray([0x00, 0x03, 0x00, 0x00]))
     self.assertEqual(sent_msg[4:7], bytearray([0x00, 0x00, 0x00]))  # Lc
@@ -136,7 +140,8 @@ class HardwareTest(unittest.TestCase):
     reply = sk.CmdAuthenticate(challenge_param, app_param, key_handle)
     self.assertEqual(reply, bytearray([0x01, 0x02]))
     self.assertEqual(mock_transport.SendMsgBytes.call_count, 1)
-    (sent_msg,), _ = mock_transport.SendMsgBytes.call_args
+    (sent_msg, deadline), _ = mock_transport.SendMsgBytes.call_args
+    self.assertIsNone(deadline)
     self.assertEqual(sent_msg[0:4], bytearray([0x00, 0x02, 0x03, 0x00]))
     self.assertEqual(
         sent_msg[7:-2],
@@ -159,7 +164,8 @@ class HardwareTest(unittest.TestCase):
                                check_only=True)
     self.assertEqual(reply, bytearray([0x01, 0x02]))
     self.assertEqual(mock_transport.SendMsgBytes.call_count, 1)
-    (sent_msg,), _ = mock_transport.SendMsgBytes.call_args
+    (sent_msg, deadline), _ = mock_transport.SendMsgBytes.call_args
+    self.assertIsNone(deadline)
     self.assertEqual(sent_msg[0:4], bytearray([0x00, 0x02, 0x07, 0x00]))
     self.assertEqual(
         sent_msg[7:-2],

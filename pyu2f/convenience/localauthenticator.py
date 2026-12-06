@@ -15,6 +15,7 @@
 """Convenience class for U2F signing with local security keys."""
 import base64
 import sys
+import time
 
 from pyu2f import errors
 from pyu2f import u2f
@@ -28,40 +29,61 @@ class LocalAuthenticator(baseauthenticator.BaseAuthenticator):
     self.origin = origin
 
   def Authenticate(self, app_id, challenge_data,
-                   print_callback=sys.stderr.write):
-    """See base class."""
+                   print_callback=sys.stderr.write, timeout_seconds=None):
+    """See base class.
+
+    When timeout_seconds is provided, a single absolute deadline bounds the
+    entire flow: device discovery, attempts against every registered
+    credential, HID packet exchanges (including busy retries), and waiting
+    for the user to touch the key. Passing None (the default) preserves the
+    historical behavior with no overall time limit.
+    """
+    deadline = None
+    if timeout_seconds is not None:
+      deadline = time.monotonic() + timeout_seconds
+
     # If authenticator is not plugged in, prompt
     try:
-      device = u2f.GetLocalU2FInterface(origin=self.origin)
+      device = u2f.GetLocalU2FInterface(origin=self.origin,
+                                        deadline=deadline)
     except errors.NoDeviceFoundError:
       print_callback('Please insert your security key and press enter...')
       input()
-      device = u2f.GetLocalU2FInterface(origin=self.origin)
+      device = u2f.GetLocalU2FInterface(origin=self.origin,
+                                        deadline=deadline)
 
     print_callback('Please touch your security key.\n')
 
-    for challenge_item in challenge_data:
-      raw_challenge = challenge_item['challenge']
-      key = challenge_item['key']
+    try:
+      for challenge_item in challenge_data:
+        raw_challenge = challenge_item['challenge']
+        key = challenge_item['key']
 
-      try:
-        result = device.Authenticate(app_id, raw_challenge, [key])
-      except errors.U2FError as e:
-        if e.code == errors.U2FError.DEVICE_INELIGIBLE:
-          continue
-        else:
-          raise
+        try:
+          result = device.Authenticate(app_id, raw_challenge, [key],
+                                       deadline=deadline)
+        except errors.U2FError as e:
+          if e.code == errors.U2FError.DEVICE_INELIGIBLE:
+            continue
+          else:
+            raise
 
-      client_data = self._base64encode(result.client_data.GetJson().encode())
-      signature_data = self._base64encode(result.signature_data)
-      key_handle = self._base64encode(result.key_handle)
+        client_data = self._base64encode(result.client_data.GetJson().encode())
+        signature_data = self._base64encode(result.signature_data)
+        key_handle = self._base64encode(result.key_handle)
 
-      return {
-          'clientData': client_data,
-          'signatureData': signature_data,
-          'applicationId': app_id,
-          'keyHandle': key_handle,
-      }
+        return {
+            'clientData': client_data,
+            'signatureData': signature_data,
+            'applicationId': app_id,
+            'keyHandle': key_handle,
+        }
+    finally:
+      # Only manage the transport lifecycle explicitly when this call owns a
+      # deadline; without a new option the historical (GC-driven) behavior is
+      # left untouched.
+      if deadline is not None:
+        device.Close()
 
     raise errors.U2FError(errors.U2FError.DEVICE_INELIGIBLE)
 
