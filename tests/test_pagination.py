@@ -3,6 +3,8 @@ from __future__ import annotations
 import typing as t
 
 import pytest
+import sqlalchemy as sa
+import sqlalchemy.orm as sa_orm
 from flask import Flask
 from werkzeug.exceptions import NotFound
 
@@ -203,3 +205,227 @@ def test_no_items_404(db: SQLAlchemy, Todo: t.Any) -> None:
 
     with pytest.raises(NotFound):
         db.paginate(db.select(Todo), page=2)
+
+
+def _paginate_models(db: SQLAlchemy) -> tuple[t.Any, t.Any]:
+    if issubclass(db.Model, sa_orm.MappedAsDataclass):
+
+        class Customer(db.Model):
+            id: sa_orm.Mapped[int] = sa_orm.mapped_column(
+                sa.Integer, primary_key=True, init=False
+            )
+            name: sa_orm.Mapped[str] = sa_orm.mapped_column(sa.String, init=False)
+
+        class Event(db.Model):
+            id: sa_orm.Mapped[int] = sa_orm.mapped_column(
+                sa.Integer, primary_key=True, init=False
+            )
+            customer_id: sa_orm.Mapped[int] = sa_orm.mapped_column(
+                sa.ForeignKey(Customer.id), init=False
+            )
+            score: sa_orm.Mapped[int] = sa_orm.mapped_column(sa.Integer, init=False)
+            kind: sa_orm.Mapped[str] = sa_orm.mapped_column(sa.String, init=False)
+
+    elif issubclass(db.Model, (sa_orm.DeclarativeBase, sa_orm.DeclarativeBaseNoMeta)):
+
+        class Customer(db.Model):  # type: ignore[no-redef]
+            id: sa_orm.Mapped[int] = sa_orm.mapped_column(sa.Integer, primary_key=True)
+            name: sa_orm.Mapped[str] = sa_orm.mapped_column(sa.String)
+
+        class Event(db.Model):  # type: ignore[no-redef]
+            id: sa_orm.Mapped[int] = sa_orm.mapped_column(sa.Integer, primary_key=True)
+            customer_id: sa_orm.Mapped[int] = sa_orm.mapped_column(
+                sa.ForeignKey(Customer.id)
+            )
+            score: sa_orm.Mapped[int] = sa_orm.mapped_column(sa.Integer)
+            kind: sa_orm.Mapped[str] = sa_orm.mapped_column(sa.String)
+
+    else:
+
+        class Customer(db.Model):  # type: ignore[no-redef]
+            id = sa.Column(sa.Integer, primary_key=True)
+            name = sa.Column(sa.String)
+
+        class Event(db.Model):  # type: ignore[no-redef]
+            id = sa.Column(sa.Integer, primary_key=True)
+            customer_id = sa.Column(sa.Integer, sa.ForeignKey(Customer.id))
+            score = sa.Column(sa.Integer)
+            kind = sa.Column(sa.String)
+
+    return Customer, Event
+
+
+def _add(db: SQLAlchemy, model: t.Any, **values: t.Any) -> t.Any:
+    item = model()
+
+    for key, value in values.items():
+        setattr(item, key, value)
+
+    db.session.add(item)
+    return item
+
+
+@pytest.fixture
+def paginate_models(db: SQLAlchemy) -> tuple[t.Any, t.Any]:
+    Customer, Event = _paginate_models(db)
+    db.create_all()
+    _add(db, Customer, id=1, name="alpha")
+    _add(db, Customer, id=2, name="beta")
+    _add(db, Customer, id=3, name="gamma")
+    _add(db, Customer, id=4, name="delta")
+    _add(db, Customer, id=5, name="epsilon")
+    _add(db, Customer, id=6, name="zeta")
+    _add(db, Customer, id=7, name="eta")
+    _add(db, Event, id=11, customer_id=1, score=30, kind="kept")
+    _add(db, Event, id=12, customer_id=1, score=10, kind="kept")
+    _add(db, Event, id=21, customer_id=3, score=20, kind="kept")
+    _add(db, Event, id=22, customer_id=3, score=20, kind="kept")
+    _add(db, Event, id=31, customer_id=4, score=20, kind="kept")
+    _add(db, Event, id=41, customer_id=5, score=20, kind="kept")
+    _add(db, Event, id=51, customer_id=6, score=100, kind="blocked")
+    _add(db, Event, id=52, customer_id=7, score=40, kind="kept")
+    _add(db, Event, id=53, customer_id=7, score=15, kind="blocked")
+    db.session.commit()
+    return Customer, Event
+
+
+def _joined_select(
+    db: SQLAlchemy, Customer: t.Any, Event: t.Any, *, order_by: t.Any
+) -> sa.sql.Select[t.Any]:
+    blocked_customers = sa.select(Event.customer_id).where(Event.kind == "blocked")
+
+    return (  # type: ignore[no-any-return]
+        db.select(Customer)
+        .outerjoin(Event, Event.customer_id == Customer.id)
+        .where(Customer.id.notin_(blocked_customers))
+        .order_by(order_by)
+    )
+
+
+@pytest.mark.usefixtures("app_ctx")
+def test_paginate_per_entity_reads_joined_rows_by_entity(
+    db: SQLAlchemy, paginate_models: tuple[t.Any, t.Any]
+) -> None:
+    Customer, Event = paginate_models
+    select = _joined_select(
+        db, Customer, Event, order_by=Event.score.desc().nulls_last()
+    )
+
+    pages: list[int] = []
+    page = db.paginate(select, per_page=2, per_entity=True)
+    assert page.total == 5
+    assert page.pages == 3
+    assert page.first == 1
+    assert page.last == 2
+    assert [item.id for item in page.items] == [1, 3]
+    pages.extend(item.id for item in page.items)
+
+    page = page.next()
+    assert page.page == 2
+    assert page.total == 5
+    assert page.first == 3
+    assert page.last == 4
+    assert [item.id for item in page.items] == [4, 5]
+    pages.extend(item.id for item in page.items)
+
+    page = page.next()
+    assert page.page == 3
+    assert page.total == 5
+    assert not page.has_next
+    assert page.next_num is None
+    assert page.first == 5
+    assert page.last == 5
+    assert [item.id for item in page.items] == [2]
+    pages.extend(item.id for item in page.items)
+
+    assert pages == [1, 3, 4, 5, 2]
+    assert all(isinstance(item, Customer) for item in page.items)
+
+
+@pytest.mark.usefixtures("app_ctx")
+def test_paginate_per_entity_empty_page(
+    db: SQLAlchemy, paginate_models: tuple[t.Any, t.Any]
+) -> None:
+    Customer, Event = paginate_models
+    select = _joined_select(
+        db, Customer, Event, order_by=Event.score.desc().nulls_last()
+    )
+    page = db.paginate(select, page=4, per_page=2, per_entity=True, error_out=False)
+    assert page.total == 5
+    assert page.pages == 3
+    assert page.first == 0
+    assert page.last == 0
+    assert page.items == []
+
+
+@pytest.mark.usefixtures("app_ctx")
+def test_paginate_per_entity_keeps_tie_order_across_pages(
+    db: SQLAlchemy, paginate_models: tuple[t.Any, t.Any]
+) -> None:
+    Customer, Event = paginate_models
+    select = _joined_select(db, Customer, Event, order_by=Event.score.desc())
+
+    seen: list[int] = []
+
+    for page_number in range(1, 6):
+        page = db.paginate(
+            select, page=page_number, per_page=1, per_entity=True, error_out=False
+        )
+        seen.extend(item.id for item in page.items)
+
+    assert seen == [1, 3, 4, 5, 2]
+
+
+@pytest.mark.usefixtures("app_ctx")
+def test_paginate_per_entity_multiple_tie_breakers(
+    db: SQLAlchemy, paginate_models: tuple[t.Any, t.Any]
+) -> None:
+    Customer, Event = paginate_models
+    blocked_customers = sa.select(Event.customer_id).where(Event.kind == "blocked")
+    select = (
+        db.select(Customer)
+        .outerjoin(Event, Event.customer_id == Customer.id)
+        .where(Customer.id.notin_(blocked_customers))
+        .order_by(Event.score.desc(), Customer.name.desc())
+    )
+
+    seen: list[int] = []
+
+    for page_number in range(1, 6):
+        page = db.paginate(
+            select, page=page_number, per_page=1, per_entity=True, error_out=False
+        )
+        seen.extend(item.id for item in page.items)
+
+    assert seen == [1, 3, 5, 4, 2]
+
+
+@pytest.mark.usefixtures("app_ctx")
+def test_paginate_default_still_paginates_sql_rows(
+    db: SQLAlchemy, paginate_models: tuple[t.Any, t.Any]
+) -> None:
+    Customer, Event = paginate_models
+    select = _joined_select(db, Customer, Event, order_by=Customer.id)
+
+    page = db.paginate(select, per_page=3)
+
+    assert page.total == 7
+    assert page.pages == 3
+    assert [item.id for item in page.items] == [1, 2]
+
+
+@pytest.mark.usefixtures("app_ctx")
+def test_paginate_no_join_per_entity_matches_existing_behavior(
+    db: SQLAlchemy, Todo: t.Any
+) -> None:
+    db.session.add_all(Todo(title=f"task {index}") for index in range(5))
+    db.session.commit()
+    select = db.select(Todo).order_by(Todo.id)
+
+    plain = db.paginate(select, per_page=2)
+    by_entity = db.paginate(select, per_page=2, per_entity=True)
+
+    assert plain.total == by_entity.total == 5
+    assert plain.pages == by_entity.pages == 3
+    assert [item.id for item in plain.items] == [1, 2]
+    assert [item.id for item in by_entity.items] == [1, 2]

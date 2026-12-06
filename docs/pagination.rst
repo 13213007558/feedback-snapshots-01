@@ -19,6 +19,33 @@ per page.
     return render_template("user/list.html", page=page)
 
 
+Paginating by Entity
+--------------------
+
+A select statement that joins another table for ordering can return several rows for
+the same model. For example, sorting customers by their events joins every event, so a
+customer with many events occupies multiple rows. By default, pagination limits the
+SQL rows and then applies ``unique()``, which can produce short pages and a total that
+counts rows instead of entities.
+
+Pass ``per_entity=True`` to paginate the selected model instead. Each primary key is
+kept once before the page limit and offset are applied, and the same stable order is
+used for the items, the total, and the number of pages. Primary keys are added as a
+tie-breaker, so entities with equal sort values cannot move between pages.
+
+.. code-block:: python
+
+    select = (
+        db.select(Customer)
+        .outerjoin(Customer.events)
+        .order_by(Event.occurred.desc().nulls_last())
+    )
+    page = db.paginate(select, per_entity=True)
+
+The select must select a model class, as with the default behavior. Without
+``per_entity=True``, the original row-based pagination behavior is retained.
+
+
 Showing the Items
 -----------------
 

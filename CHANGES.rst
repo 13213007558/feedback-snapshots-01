@@ -2,6 +2,10 @@ Version 3.1.2
 -------------
 
 - Fix issue with calling ``repr()`` on ``SQLAlchemy`` instance with no default engine. :issue:`1295`
+-   Add a ``per_entity`` option to ``SQLAlchemy.paginate``. It paginates the selected
+    model by primary key before applying the limit, so a join that returns several
+    rows per entity gets a stable total, page count, and page contents. The original
+    row-based behavior remains the default.
 
 
 Version 3.1.1

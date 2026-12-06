@@ -810,13 +810,15 @@ class SQLAlchemy:
         max_per_page: int | None = None,
         error_out: bool = True,
         count: bool = True,
+        per_entity: bool = False,
     ) -> Pagination:
         """Apply an offset and limit to a select statment based on the current page and
         number of items per page, returning a :class:`.Pagination` object.
 
         The statement should select a model class, like ``select(User)``. This applies
         ``unique()`` and ``scalars()`` modifiers to the result, so compound selects will
-        not return the expected results.
+        not return the expected results. If ``per_entity`` is enabled, the first entity
+        of a compound select is paginated.
 
         :param select: The ``select`` statement to paginate.
         :param page: The current page, used to calculate the offset. Defaults to the
@@ -832,6 +834,14 @@ class SQLAlchemy:
         :param count: Calculate the total number of values by issuing an extra count
             query. For very complex queries this may be inaccurate or slow, so it can be
             disabled and set manually if necessary.
+        :param per_entity: Paginate by the selected model instead of by SQL result
+            rows. Keep the first row for each primary key before applying the page
+            limit and offset. This is useful when a join returns multiple rows for
+            the same entity, such as sorting customers by joined events. The original
+            ``order_by`` must be preserved, and primary keys are appended as a
+            tie-breaker so tied values do not move between pages. The select must
+            select a model class, as with the default behavior. Defaults to
+            ``False``, which retains the original row-based pagination.
 
         .. versionchanged:: 3.0
             The ``count`` query is more efficient.
@@ -846,6 +856,7 @@ class SQLAlchemy:
             max_per_page=max_per_page,
             error_out=error_out,
             count=count,
+            per_entity=per_entity,
         )
 
     def _call_for_binds(

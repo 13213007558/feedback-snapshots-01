@@ -7,6 +7,14 @@ import sqlalchemy as sa
 import sqlalchemy.orm as sa_orm
 from flask import abort
 from flask import request
+from sqlalchemy.sql import operators
+
+_ORDER_MODIFIERS = (
+    operators.desc_op,
+    operators.asc_op,
+    operators.nulls_first_op,
+    operators.nulls_last_op,
+)
 
 
 class Pagination:
@@ -329,21 +337,161 @@ class SelectPagination(Pagination):
     """Returned by :meth:`.SQLAlchemy.paginate`. Takes ``select`` and ``session``
     arguments in addition to the :class:`Pagination` arguments.
 
+    When ``per_entity`` is enabled, the select is expected to select a model
+    class. One row per primary key is kept before applying the page limit and
+    offset, so joined rows for the same entity do not create short pages or an
+    incorrect total.
+
     .. versionadded:: 3.0
     """
 
     def _query_items(self) -> list[t.Any]:
         select = self._query_args["select"]
-        select = select.limit(self.per_page).offset(self._query_offset)
         session = self._query_args["session"]
+
+        if self._query_args.get("per_entity", False):
+            select = self._entity_select(select)
+            select = select.limit(self.per_page).offset(self._query_offset)
+        else:
+            select = select.limit(self.per_page).offset(self._query_offset)
+
         return list(session.execute(select).unique().scalars())
 
     def _query_count(self) -> int:
         select = self._query_args["select"]
-        sub = select.options(sa_orm.lazyload("*")).order_by(None).subquery()
         session = self._query_args["session"]
-        out = session.execute(sa.select(sa.func.count()).select_from(sub)).scalar()
+
+        if self._query_args.get("per_entity", False):
+            count = self._entity_count(select)
+        else:
+            count = sa.select(sa.func.count()).select_from(
+                select.options(sa_orm.lazyload("*")).order_by(None).subquery()
+            )
+
+        out = session.execute(count).scalar()
         return out  # type: ignore[no-any-return]
+
+    def _entity_rows(
+        self, select: sa.sql.Select[t.Any]
+    ) -> tuple[
+        t.Any,
+        list[sa.ColumnElement[t.Any]],
+        list[str],
+        list[tuple[str, list[t.Any]]],
+        sa.sql.Subquery,
+    ]:
+        """Rank rows per entity and keep the first row for each primary key.
+
+        The statement ranks each entity's rows with the original ordering and
+        a primary key tie-breaker, then keeps one row per primary key. The
+        returned labels and modifiers let the item and count queries use the
+        same stable order.
+
+        :meta private:
+        """
+        entity: t.Any = select.column_descriptions[0]["entity"]
+        inspected = sa.inspect(entity)
+        primary_keys: list[sa.ColumnElement[t.Any]] = [
+            inspected.selectable.c[column.key]
+            for column in inspected.mapper.primary_key
+        ]
+        pk_labels = [f"_fsa_pk_{i}" for i in range(len(primary_keys))]
+        order_exprs = list(select._order_by_clauses)
+        sort_columns: list[sa.ColumnElement[t.Any]] = []
+        sort_order: list[tuple[str, list[t.Any]]] = []
+
+        for index, order_expr in enumerate(order_exprs):
+            expr, modifiers = _unwrap_order(order_expr)
+            label = f"_fsa_order_{index}"
+            sort_columns.append(expr.label(label))
+            sort_order.append((label, modifiers))
+
+        base = (
+            select.options(sa_orm.lazyload("*")).order_by(None).limit(None).offset(None)
+        )
+        rank = (
+            sa.func.row_number()
+            .over(
+                partition_by=primary_keys,
+                order_by=[*order_exprs, *[pk.asc() for pk in primary_keys]],
+            )
+            .label("_fsa_row_number")
+        )
+        ranked = base.with_only_columns(
+            *[pk.label(name) for pk, name in zip(primary_keys, pk_labels)],
+            *sort_columns,
+            rank,
+            maintain_column_froms=True,
+        ).subquery("_fsa_ranked")
+        deduped = (
+            sa.select(
+                *[ranked.c[name] for name in pk_labels],
+                *[ranked.c[name] for name, _ in sort_order],
+            )
+            .where(ranked.c._fsa_row_number == 1)
+            .subquery("_fsa_deduped")
+        )
+
+        return entity, primary_keys, pk_labels, sort_order, deduped
+
+    def _entity_select(self, select: sa.sql.Select[t.Any]) -> sa.sql.Select[t.Any]:
+        """Select full entities in the deduplicated, stable entity order.
+
+        :meta private:
+        """
+        entity, primary_keys, pk_labels, sort_order, deduped = self._entity_rows(select)
+        conditions = [
+            primary_key == deduped.c[name]
+            for primary_key, name in zip(primary_keys, pk_labels)
+        ]
+        out = sa.select(entity).join(deduped, sa.and_(*conditions))
+
+        for name, modifiers in sort_order:
+            out = out.order_by(_apply_order(deduped.c[name], modifiers))
+
+        for name in pk_labels:
+            out = out.order_by(deduped.c[name].asc())
+
+        return out
+
+    def _entity_count(self, select: sa.sql.Select[t.Any]) -> sa.sql.Select[t.Any]:
+        """Count the same deduplicated entity rows used for items.
+
+        :meta private:
+        """
+        _, _, _, _, deduped = self._entity_rows(select)
+        return sa.select(sa.func.count()).select_from(deduped)
+
+
+def _unwrap_order(
+    expr: sa.ColumnElement[t.Any],
+) -> tuple[sa.ColumnElement[t.Any], list[t.Any]]:
+    modifiers = []
+
+    while (
+        isinstance(expr, sa.sql.elements.UnaryExpression)
+        and expr.modifier in _ORDER_MODIFIERS
+    ):
+        modifiers.append(expr.modifier)
+        expr = expr.element
+
+    return expr, modifiers
+
+
+def _apply_order(
+    expr: sa.ColumnElement[t.Any], modifiers: list[t.Any]
+) -> sa.ColumnElement[t.Any]:
+    for modifier in reversed(modifiers):
+        if modifier is _ORDER_MODIFIERS[0]:
+            expr = expr.desc()
+        elif modifier is _ORDER_MODIFIERS[1]:
+            expr = expr.asc()
+        elif modifier is _ORDER_MODIFIERS[2]:
+            expr = expr.nulls_first()
+        elif modifier is _ORDER_MODIFIERS[3]:
+            expr = expr.nulls_last()
+
+    return expr
 
 
 class QueryPagination(Pagination):
