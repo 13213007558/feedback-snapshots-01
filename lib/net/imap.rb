@@ -1265,6 +1265,9 @@ module Net
       @tagno = 0
       @tagged_responses = {}
       @tagged_response_arrival = new_cond
+      # tag => Array<CommandObserver|CommandResponseCollector>
+      # Per-command observation subscribers, owned by their command's tag.
+      @command_observers = {}
       @continued_command_tag = nil
       @continuation_request_arrival = new_cond
       @continuation_request_exception = nil
@@ -2248,10 +2251,37 @@ module Net
     #
     # +MAILBOXID+ requires the server's capabilities to include +OBJECTID+
     # {[RFC8474]}[https://www.rfc-editor.org/rfc/rfc8474.html].
-    def status(mailbox, attr)
+    #
+    # ==== Observing the request
+    #
+    # The optional +observer:+ keyword accepts a {CommandObserver}, typically
+    # created with {CommandObserver.for_status}.  The observer is bound to this
+    # request's tag and receives only the +STATUS+ responses whose mailbox is
+    # exactly +mailbox+; interleaved +STATUS+ replies for other mailboxes and
+    # all other unsolicited responses keep flowing through
+    # {#add_response_handler} and {#responses}.  The observer's subscription
+    # can be canceled independently of this call; the returned status hash is
+    # always attributed to this request's own mailbox and tag.
+    #
+    # Because this method blocks until the tagged completion, pass an observer
+    # and run the call in another thread when the observation must be consumed
+    # concurrently:
+    #
+    #   observer = Net::IMAP::CommandObserver.for_status("Archive")
+    #   thread = Thread.new { imap.status("Archive", ["MESSAGES"], observer: observer) }
+    #   observer.each_event { |resp| ... }
+    #   observer.cancel # optional; the STATUS call still completes
+    #   thread.value    # => {"MESSAGES"=>42}
+    #
+    def status(mailbox, attr, observer: nil)
       synchronize do
-        send_command("STATUS", mailbox, attr)
-        clear_responses("STATUS").last&.attr
+        collector = CommandResponseCollector.new(mailbox: mailbox)
+        subscribers = [collector, observer].compact
+        send_command("STATUS", mailbox, attr, observers: subscribers)
+        collected = collector.status_data
+        recorded  = clear_responses("STATUS")
+        status_data = collected || recorded.last
+        status_data&.attr
       end
     end
 
@@ -3661,6 +3691,38 @@ module Net
       end
     end
 
+    # Creates an optional {CommandObserver} for a per-command observation.
+    #
+    # The returned observer is not active until it is passed to a command via
+    # the +observer:+ keyword (for example {#status}, or {#observe_command}),
+    # which binds it to that command's generated tag.  The observer's scope is
+    # limited by +mailbox+ (exact +STATUS+ mailbox match) or by a custom
+    # +matcher+ callable.  See {CommandObserver} for the full lifecycle and
+    # queue API.
+    #
+    # Related: CommandObserver.for_status, #observe_command, #add_response_handler
+    def command_observer(command = nil, mailbox: nil, matcher: nil, **options)
+      CommandObserver.new(
+        command: command, mailbox: mailbox, matcher: matcher, **options
+      )
+    end
+
+    # Sends +cmd+ with +args+ and attaches +observer+ (or +observers+) to the
+    # command's exact tag for the duration of the request.
+    #
+    # This is the generic form of the optional command observation interface;
+    # {#status} already forwards an +observer:+ keyword with a mailbox-scoped
+    # collector.  The tagged completion is still returned (or raises
+    # {NoResponseError}/{BadResponseError}) through the normal command path and
+    # is owned by this call.  The observer only receives scope-matched
+    # untagged responses; all responses continue to be delivered to
+    # {#response_handlers} and the unhandled responses store.
+    #
+    # Returns the {TaggedResponse} for the command.
+    def observe_command(cmd, *args, observer: nil, observers: nil, &block)
+      send_command(cmd, *args, observer: observer, observers: observers, &block)
+    end
+
     private
 
     CRLF = "\r\n"      # :nodoc:
@@ -3733,6 +3795,7 @@ module Net
         @receiver_thread_terminating = true
         @tagged_response_arrival.broadcast
         @continuation_request_arrival.broadcast
+        fail_all_command_observers(@exception || exception)
         if @idle_done_cond
           @idle_done_cond.signal
         end
@@ -3756,6 +3819,7 @@ module Net
         when TaggedResponse
           @tagged_responses[resp.tag] = resp
           @tagged_response_arrival.broadcast
+          complete_command_observers(resp.tag, resp)
           case resp.tag
           when @logout_command_tag
             state_logout!
@@ -3767,6 +3831,7 @@ module Net
           end
         when UntaggedResponse
           record_untagged_response(resp)
+          route_untagged_to_command_observers(resp)
           if resp.name == "BYE" && @logout_command_tag.nil?
             state_logout!
             @sock.close
@@ -3803,6 +3868,65 @@ module Net
       @responses[code.name] << code.data
     end
 
+    #############################
+    # per-command observation registry
+    #
+    # Observers are keyed by the exact tag of the command they were attached
+    # to.  Untagged responses have no tag, so every active subscriber is
+    # offered each untagged response and decides by its own stable scope
+    # (mailbox identity or matcher).  Tagged completions are routed only to the
+    # subscribers registered under that tag, which keeps completion ownership
+    # with the request that sent the tag.
+
+    def register_command_observers(subscribers, tag, command)
+      subscribers = Array(subscribers).compact
+      return if subscribers.empty?
+      list = (@command_observers[tag] ||= [])
+      subscribers.each do |subscriber|
+        subscriber.bind!(tag:, command: command)
+        list << subscriber
+      end
+    end
+
+    def route_untagged_to_command_observers(resp)
+      @command_observers.each_value do |subscribers|
+        subscribers.each do |subscriber|
+          begin
+            next unless subscriber.respond_to?(:matches?) &&
+                        subscriber.matches?(resp)
+            subscriber.deliver(resp)
+          rescue Exception => e
+            # An observer's matcher or queue must never break sibling
+            # observers, the shared receiver loop, or the existing
+            # response-handler channel.
+            subscriber.fail!(e) if subscriber.respond_to?(:fail!)
+          end
+        end
+      end
+    rescue Exception => e
+      # Routing is an additive tap; never let it disable response processing.
+      @exception ||= e
+    end
+
+    def complete_command_observers(tag, tagged_response)
+      subscribers = @command_observers.delete(tag) or return
+      subscribers.each do |subscriber|
+        subscriber.complete!(tagged_response) if subscriber.respond_to?(:complete!)
+      rescue Exception => e
+        subscriber.fail!(e) if subscriber.respond_to?(:fail!)
+      end
+    end
+
+    def fail_all_command_observers(error)
+      subscribers = @command_observers.values.flatten
+      @command_observers.clear
+      subscribers.each do |subscriber|
+        subscriber.fail!(error) if subscriber.respond_to?(:fail!)
+      rescue Exception
+        # best-effort teardown
+      end
+    end
+
     # NOTE: only call this for greeting, login, and authenticate
     def capabilities_from_resp_code(resp)
       return unless %w[PREAUTH OK].any? { _1.casecmp? resp.name }
@@ -3825,11 +3949,14 @@ module Net
       end
     end
 
-    def send_command(cmd, *args, &block)
+    def send_command(cmd, *args, observer: nil, observers: nil, &block)
       args.each do validate_data _1 end
       synchronize do
         tag = generate_tag
         command = Command[tag:, name: cmd]
+        subscribers = Array(observers)
+        subscribers << observer if observer
+        register_command_observers(subscribers, tag, cmd)
         put_string(tag + " " + cmd)
         args.each do |i|
           put_string(" ")
@@ -3843,6 +3970,10 @@ module Net
           get_tagged_response(tag, cmd)
         ensure
           remove_response_handler(block) if block
+          # The tagged-response dispatch normally removes the registry entry
+          # and completes the subscribers; this is a safety net for paths
+          # that leave the wait early (e.g. timeouts).  Tags are never reused.
+          @command_observers.delete(tag)
         end
       rescue InvalidResponseError
         disconnect
@@ -4227,6 +4358,7 @@ require_relative "imap/command_data"
 require_relative "imap/data_encoding"
 require_relative "imap/flags"
 require_relative "imap/response_data"
+require_relative "imap/command_observer"
 require_relative "imap/response_parser"
 require_relative "imap/authenticators"
 
