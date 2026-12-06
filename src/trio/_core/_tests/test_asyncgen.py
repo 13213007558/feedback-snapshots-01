@@ -1,19 +1,34 @@
 from __future__ import annotations
 
 import contextlib
+import contextvars
 import sys
 import weakref
 from math import inf
 from types import AsyncGeneratorType
-from typing import TYPE_CHECKING, NoReturn
+from typing import TYPE_CHECKING, NoReturn, TypedDict
 
 import pytest
+
+import trio
 
 from ... import _core
 from .tutil import gc_collect_harder, restore_unraisablehook
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator
+    from collections.abc import AsyncGenerator, Callable
+
+# Sentinel recorded when an async generator's cleanup cannot see the owner
+# ContextVar. Reclamation under trio.run() runs in a fresh context, while an
+# explicit aclose() re-enters the generator's own captured context.
+_MISSING_CONTEXT = "<contextvar not visible>"
+
+
+class _CleanupObservation(TypedDict):
+    label: str
+    context: str
+    deadline: float
+    task: str
 
 
 def test_asyncgen_basics() -> None:
@@ -341,3 +356,213 @@ def test_delegation_to_existing_hooks() -> None:
         finally:
             assert sys.get_asyncgen_hooks() == (my_firstiter, my_finalizer)
             sys.set_asyncgen_hooks(*old_hooks)
+
+
+def _make_tracked_resource(
+    owner_var: contextvars.ContextVar[str],
+    observations: list[_CleanupObservation],
+    cleanups: list[str],
+    fail: bool = False,
+) -> Callable[[str], AsyncGenerator[str, None]]:
+    async def tracked_resource(label: str) -> AsyncGenerator[str, None]:
+        # The value is stored on the generator's own captured context, so an
+        # explicit aclose() sees it but trio.run() reclamation (a fresh
+        # context) does not.
+        owner_var.set(f"ctx-{label}")
+        try:
+            yield f"item-{label}"  # noqa: ASYNC119
+        finally:
+            observations.append(
+                {
+                    "label": label,
+                    "context": owner_var.get(_MISSING_CONTEXT),
+                    "deadline": _core.current_effective_deadline(),
+                    "task": _core.current_task().name,
+                },
+            )
+            cleanups.append(label)
+            if fail:
+                # The surrounding scope is cancelled during run-end
+                # finalization; shielding keeps the expected error from being
+                # masked by a Cancelled raised at the checkpoint.
+                with _core.CancelScope(shield=True):
+                    await _core.checkpoint()
+                    raise RuntimeError(f"expected failure while cleaning {label}")
+
+    return tracked_resource
+
+
+def test_explicit_aclose_reclaims_in_generator_context_and_task() -> None:
+    # First reclamation entry point: a consumer takes the first item in one
+    # task, then explicitly closes the generator. Controlled events make the
+    # producer create it, the consumer consume and close it, and the producer
+    # give up its reference only after cleanup has happened.
+    owner_var: contextvars.ContextVar[str] = contextvars.ContextVar(
+        "explicit_owner",
+        default=_MISSING_CONTEXT,
+    )
+    observations: list[_CleanupObservation] = []
+    cleanups: list[str] = []
+    tracked_resource = _make_tracked_resource(owner_var, observations, cleanups)
+    holder: dict[str, AsyncGenerator[str, None]] = {}
+    created = trio.Event()
+    closed = trio.Event()
+
+    async def producer() -> None:
+        owner_var.set("producer-context")
+        holder["agen"] = tracked_resource("explicit")
+        created.set()
+        # Hold the only strong reference until the consumer is done with it.
+        await closed.wait()
+        del holder["agen"]
+
+    async def consumer() -> None:
+        await created.wait()
+        agen = holder["agen"]
+        assert await agen.asend(None) == "item-explicit"
+        # The nursery can exit without the generator being cleaned up, so do
+        # not treat scope exit as proof that the resource was returned.
+        assert cleanups == []
+        await agen.aclose()
+        assert cleanups == ["explicit"]
+        assert isinstance(agen, AsyncGeneratorType)
+        assert agen.ag_frame is None
+        closed.set()
+
+    async def async_main() -> None:
+        async with _core.open_nursery() as nursery:
+            nursery.start_soon(producer)
+            nursery.start_soon(consumer)
+
+    _core.run(async_main)
+
+    # Concrete proof of reclamation, rather than inference from nursery exit.
+    assert cleanups == ["explicit"]
+    (observation,) = observations
+    # Explicit aclose() resumes the generator inside its own captured context.
+    assert observation["context"] == "ctx-explicit"
+    # No cancellation is in effect, and the consumer task owns the cleanup.
+    assert observation["deadline"] == inf
+    assert "consumer" in observation["task"]
+
+    # A subsequent, unrelated run must still work and see a fresh context,
+    # showing the previous run left no dangling generator or context state.
+    async def later_run() -> None:
+        assert owner_var.get() == _MISSING_CONTEXT
+        await _core.checkpoint()
+
+    _core.run(later_run)
+
+
+def test_run_end_finalization_reclaims_all_abandoned_generators() -> None:
+    # Second reclamation entry point: tasks create and consume the first item
+    # from generators they then abandon. Nursery exit must not be treated as
+    # cleanup; trio.run() reclaims both once the run ends.
+    owner_var: contextvars.ContextVar[str] = contextvars.ContextVar(
+        "abandoned_owner",
+        default=_MISSING_CONTEXT,
+    )
+    observations: list[_CleanupObservation] = []
+    cleanups: list[str] = []
+    tracked_resource = _make_tracked_resource(owner_var, observations, cleanups)
+    abandoned: list[AsyncGenerator[str, None]] = []
+
+    async def use_then_abandon(label: str) -> None:
+        agen = tracked_resource(label)
+        abandoned.append(agen)
+        assert await agen.asend(None) == f"item-{label}"
+
+    async def async_main() -> None:
+        async with _core.open_nursery() as nursery:
+            nursery.start_soon(use_then_abandon, "abandoned-a")
+            nursery.start_soon(use_then_abandon, "abandoned-b")
+        # Both tasks are gone but neither generator has been closed yet.
+        assert cleanups == []
+
+    _core.run(async_main)
+
+    # Finalization order across the retained set is arbitrary, so compare as a
+    # set while requiring every resource to be returned exactly once.
+    assert sorted(cleanups) == ["abandoned-a", "abandoned-b"]
+    assert sorted(ob["label"] for ob in observations) == [
+        "abandoned-a",
+        "abandoned-b",
+    ]
+    for observation in observations:
+        # Run-end reclamation uses a fresh context that cannot see the
+        # generator's ContextVar value.
+        assert observation["context"] == _MISSING_CONTEXT
+        # It runs under a cancelled, shielded scope on the init task.
+        assert observation["deadline"] == -inf
+        assert observation["task"] == "<init>"
+    assert all(
+        isinstance(agen, AsyncGeneratorType) and agen.ag_frame is None
+        for agen in abandoned
+    )
+
+    # A fresh run after reclamation must behave normally.
+    async def later_run() -> None:
+        assert owner_var.get() == _MISSING_CONTEXT
+        await _core.checkpoint()
+
+    _core.run(later_run)
+
+
+def test_failing_finalizer_does_not_skip_other_generators(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    # One generator's cleanup reports an expected error inside a shielded
+    # section. Run-end reclamation must swallow it and still close the other
+    # generator, instead of letting one failure suppress the other cleanup.
+    owner_var: contextvars.ContextVar[str] = contextvars.ContextVar(
+        "failing_owner",
+        default=_MISSING_CONTEXT,
+    )
+    observations: list[_CleanupObservation] = []
+    cleanups: list[str] = []
+    good = _make_tracked_resource(owner_var, observations, cleanups)
+    bad = _make_tracked_resource(
+        owner_var,
+        observations,
+        cleanups,
+        fail=True,
+    )
+    held: list[AsyncGenerator[str, None]] = []
+
+    async def async_main() -> None:
+        good_gen = good("good")
+        bad_gen = bad("bad")
+        held.extend((good_gen, bad_gen))
+        assert await good_gen.asend(None) == "item-good"
+        assert await bad_gen.asend(None) == "item-bad"
+
+    _core.run(async_main)
+
+    # Both resources are returned even though one finalizer raised.
+    assert sorted(cleanups) == ["bad", "good"]
+    assert sorted(ob["label"] for ob in observations) == ["bad", "good"]
+    assert all(
+        isinstance(agen, AsyncGeneratorType) and agen.ag_frame is None for agen in held
+    )
+    for observation in observations:
+        assert observation["context"] == _MISSING_CONTEXT
+        assert observation["deadline"] == -inf
+        assert observation["task"] == "<init>"
+
+    # The expected error is reported rather than silently dropped.
+    finalization_records = [
+        record
+        for record in caplog.records
+        if record.name == _core._asyncgens.ASYNCGEN_LOGGER.name
+    ]
+    assert len(finalization_records) == 1
+    assert finalization_records[0].exc_info is not None
+    exc_type, exc_value, _traceback = finalization_records[0].exc_info
+    assert exc_type is RuntimeError
+    assert str(exc_value) == "expected failure while cleaning bad"
+
+    # The run remains usable after a failed finalization.
+    async def later_run() -> None:
+        await _core.checkpoint()
+
+    _core.run(later_run)
