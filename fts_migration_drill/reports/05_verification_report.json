@@ -1,0 +1,789 @@
+{
+  "ok": true,
+  "db_path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261207-0000/jobs/57374/workspace-002/fts_migration_drill/work/app.db",
+  "manifest": {
+    "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261207-0000/jobs/57374/workspace-002/fts_migration_drill/config/fts_authorization.json",
+    "sha256": "d0c8ba21e8903c79a4d4afe8a3aaf8e45408306bc8a6e099e2067016ff4be634",
+    "authorization_id": "FTS-COL-AUTH-2026-1206-01",
+    "approved_columns": [
+      "title",
+      "body",
+      "tags"
+    ],
+    "deauthorized_columns": [
+      "legacy_keywords"
+    ]
+  },
+  "sqlite_version": "3.50.4",
+  "checks": [
+    {
+      "id": "base-table",
+      "name": "内容表 articles 存在",
+      "ok": true,
+      "detail": "articles"
+    },
+    {
+      "id": "fts-entry",
+      "name": "规范搜索入口 articles_fts 存在",
+      "ok": true,
+      "detail": "articles_fts"
+    },
+    {
+      "id": "fts-columns",
+      "name": "FTS 虚表实际列与授权清单逐项一致",
+      "ok": true,
+      "detail": {
+        "actual": [
+          "title",
+          "body",
+          "tags"
+        ],
+        "approved": [
+          "title",
+          "body",
+          "tags"
+        ]
+      }
+    },
+    {
+      "id": "trigger-inventory",
+      "name": "同步触发器为 sqlite-utils 约定的 _ai/_ad/_au 三件套且无历史残留",
+      "ok": true,
+      "detail": {
+        "actual": [
+          "articles_ad",
+          "articles_ai",
+          "articles_au"
+        ],
+        "expected": [
+          "articles_ad",
+          "articles_ai",
+          "articles_au"
+        ]
+      }
+    },
+    {
+      "id": "trigger-columns-articles_ad",
+      "name": "触发器 articles_ad 的 NEW/OLD 引用恰好是获准列",
+      "ok": true,
+      "detail": {
+        "referenced": [
+          "body",
+          "tags",
+          "title"
+        ],
+        "approved": [
+          "title",
+          "body",
+          "tags"
+        ]
+      }
+    },
+    {
+      "id": "trigger-prefixed-deauth-articles_ad",
+      "name": "触发器 articles_ad 未通过 NEW./OLD. 引用失权列",
+      "ok": true,
+      "detail": {
+        "deauthorized_references": []
+      }
+    },
+    {
+      "id": "trigger-sql-deauth-articles_ad",
+      "name": "触发器 articles_ad 的 SQL 文本不包含任何失权列标识符",
+      "ok": true,
+      "detail": {
+        "deauthorized_mentions": []
+      }
+    },
+    {
+      "id": "trigger-columns-articles_ai",
+      "name": "触发器 articles_ai 的 NEW/OLD 引用恰好是获准列",
+      "ok": true,
+      "detail": {
+        "referenced": [
+          "body",
+          "tags",
+          "title"
+        ],
+        "approved": [
+          "title",
+          "body",
+          "tags"
+        ]
+      }
+    },
+    {
+      "id": "trigger-prefixed-deauth-articles_ai",
+      "name": "触发器 articles_ai 未通过 NEW./OLD. 引用失权列",
+      "ok": true,
+      "detail": {
+        "deauthorized_references": []
+      }
+    },
+    {
+      "id": "trigger-sql-deauth-articles_ai",
+      "name": "触发器 articles_ai 的 SQL 文本不包含任何失权列标识符",
+      "ok": true,
+      "detail": {
+        "deauthorized_mentions": []
+      }
+    },
+    {
+      "id": "trigger-columns-articles_au",
+      "name": "触发器 articles_au 的 NEW/OLD 引用恰好是获准列",
+      "ok": true,
+      "detail": {
+        "referenced": [
+          "body",
+          "tags",
+          "title"
+        ],
+        "approved": [
+          "title",
+          "body",
+          "tags"
+        ]
+      }
+    },
+    {
+      "id": "trigger-prefixed-deauth-articles_au",
+      "name": "触发器 articles_au 未通过 NEW./OLD. 引用失权列",
+      "ok": true,
+      "detail": {
+        "deauthorized_references": []
+      }
+    },
+    {
+      "id": "trigger-sql-deauth-articles_au",
+      "name": "触发器 articles_au 的 SQL 文本不包含任何失权列标识符",
+      "ok": true,
+      "detail": {
+        "deauthorized_mentions": []
+      }
+    },
+    {
+      "id": "no-staging-leftover",
+      "name": "切换后无 fts_new 暂存对象残留",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "id": "integrity-check",
+      "name": "PRAGMA integrity_check 返回 ok",
+      "ok": true,
+      "detail": "ok"
+    },
+    {
+      "id": "matrix-migration",
+      "name": "基线 MATCH 'migration' 与获准列 LIKE 预言一致",
+      "ok": true,
+      "detail": {
+        "match": [
+          1
+        ],
+        "oracle": [
+          1
+        ],
+        "error": null
+      }
+    },
+    {
+      "id": "matrix-governance",
+      "name": "基线 MATCH 'governance' 与获准列 LIKE 预言一致",
+      "ok": true,
+      "detail": {
+        "match": [
+          3
+        ],
+        "oracle": [
+          3
+        ],
+        "error": null
+      }
+    },
+    {
+      "id": "matrix-authorization",
+      "name": "基线 MATCH 'authorization' 与获准列 LIKE 预言一致",
+      "ok": true,
+      "detail": {
+        "match": [
+          3
+        ],
+        "oracle": [
+          3
+        ],
+        "error": null
+      }
+    },
+    {
+      "id": "matrix-triggers",
+      "name": "基线 MATCH 'triggers' 与获准列 LIKE 预言一致",
+      "ok": true,
+      "detail": {
+        "match": [
+          4
+        ],
+        "oracle": [
+          4
+        ],
+        "error": null
+      }
+    },
+    {
+      "id": "matrix-audit",
+      "name": "基线 MATCH 'audit' 与获准列 LIKE 预言一致",
+      "ok": true,
+      "detail": {
+        "match": [
+          4
+        ],
+        "oracle": [
+          4
+        ],
+        "error": null
+      }
+    },
+    {
+      "id": "matrix-scope",
+      "name": "基线 MATCH 'scope' 与获准列 LIKE 预言一致",
+      "ok": true,
+      "detail": {
+        "match": [
+          4
+        ],
+        "oracle": [
+          4
+        ],
+        "error": null
+      }
+    },
+    {
+      "id": "matrix-rollback",
+      "name": "基线 MATCH 'rollback' 与获准列 LIKE 预言一致",
+      "ok": true,
+      "detail": {
+        "match": [
+          5
+        ],
+        "oracle": [
+          5
+        ],
+        "error": null
+      }
+    },
+    {
+      "id": "matrix-drillabuildmarker",
+      "name": "基线 MATCH 'drillabuildmarker' 与获准列 LIKE 预言一致",
+      "ok": true,
+      "detail": {
+        "match": [
+          5
+        ],
+        "oracle": [
+          5
+        ],
+        "error": null
+      }
+    },
+    {
+      "id": "matrix-drillcutovermarker",
+      "name": "基线 MATCH 'drillcutovermarker' 与获准列 LIKE 预言一致",
+      "ok": true,
+      "detail": {
+        "match": [
+          4
+        ],
+        "oracle": [
+          4
+        ],
+        "error": null
+      }
+    },
+    {
+      "id": "matrix-officemarker",
+      "name": "基线 MATCH 'officemarker' 与获准列 LIKE 预言一致",
+      "ok": true,
+      "detail": {
+        "match": [
+          6
+        ],
+        "oracle": [
+          6
+        ],
+        "error": null
+      }
+    },
+    {
+      "id": "matrix-迁移指南",
+      "name": "基线 MATCH '迁移指南' 与获准列 LIKE 预言一致",
+      "ok": true,
+      "detail": {
+        "match": [
+          1
+        ],
+        "oracle": [
+          1
+        ],
+        "error": null
+      }
+    },
+    {
+      "id": "matrix-触发器",
+      "name": "基线 MATCH '触发器' 与获准列 LIKE 预言一致",
+      "ok": true,
+      "detail": {
+        "match": [
+          1,
+          5
+        ],
+        "oracle": [
+          1,
+          5
+        ],
+        "error": null
+      }
+    },
+    {
+      "id": "matrix-全文索引",
+      "name": "基线 MATCH '全文索引' 与获准列 LIKE 预言一致",
+      "ok": true,
+      "detail": {
+        "match": [
+          1
+        ],
+        "oracle": [
+          1
+        ],
+        "error": null
+      }
+    },
+    {
+      "id": "matrix-失败演练",
+      "name": "基线 MATCH '失败演练' 与获准列 LIKE 预言一致",
+      "ok": true,
+      "detail": {
+        "match": [
+          5
+        ],
+        "oracle": [
+          5
+        ],
+        "error": null
+      }
+    },
+    {
+      "id": "deauth-boundary-oldkeyword",
+      "name": "失权列词 'oldkeyword' 不进入新索引",
+      "ok": true,
+      "detail": {
+        "match": [],
+        "base_rows_with_term": []
+      }
+    },
+    {
+      "id": "deauth-boundary-legacygamma",
+      "name": "失权列词 'legacygamma' 不进入新索引",
+      "ok": true,
+      "detail": {
+        "match": [],
+        "base_rows_with_term": []
+      }
+    },
+    {
+      "id": "deauth-boundary-drilllegacywrite",
+      "name": "失权列词 'drilllegacywrite' 不进入新索引",
+      "ok": true,
+      "detail": {
+        "match": [],
+        "base_rows_with_term": []
+      }
+    },
+    {
+      "id": "baseline-office-row6",
+      "name": "删除前 officemarker 命中第 6 行",
+      "ok": true,
+      "detail": [
+        6
+      ]
+    },
+    {
+      "id": "write-update-hit",
+      "name": "修改获准列后新标记实际命中 id=2（_au 触发器生效）",
+      "ok": true,
+      "detail": {
+        "hits": [
+          2
+        ],
+        "error": null
+      }
+    },
+    {
+      "id": "write-update-no-duplicate",
+      "name": "更新后 FTS 中 rowid=2 仍只有一条索引记录（delete+insert 模式）",
+      "ok": true,
+      "detail": {
+        "fts_rows_for_rowid_2": 1
+      }
+    },
+    {
+      "id": "write-deauthorized-column-scope",
+      "name": "写失权列 legacy_keywords 不报错且不污染新索引（触发器范围=获准列）",
+      "ok": true,
+      "detail": {
+        "hits": [],
+        "error": null
+      }
+    },
+    {
+      "id": "write-approved-resync-still-correct",
+      "name": "同一 UPDATE 触发新 _au 后，获准列索引保持正确（governance -> [3]）",
+      "ok": true,
+      "detail": {
+        "hits": [
+          3
+        ],
+        "error": null
+      }
+    },
+    {
+      "id": "write-insert-hit",
+      "name": "第二连接插入新行后经 _ai 触发器立即命中",
+      "ok": true,
+      "detail": {
+        "new_id": 7,
+        "hits": [
+          7
+        ],
+        "error": null
+      }
+    },
+    {
+      "id": "write-delete-removes-index",
+      "name": "删除 id=6 后 _ad 触发器移除索引项，officemarker 不再命中",
+      "ok": true,
+      "detail": {
+        "before": [
+          6
+        ],
+        "after": [],
+        "fts_rowid_6": 0,
+        "base_row_6": 0,
+        "error": null
+      }
+    },
+    {
+      "id": "sqlite-utils-search-entry",
+      "name": "sqlite-utils .search() 仍指向迁移后的 articles_fts 且跨连接读到写入",
+      "ok": true,
+      "detail": {
+        "detect_fts": "articles_fts",
+        "verifyupdatemarker": [
+          2
+        ],
+        "governance": [
+          3
+        ],
+        "verifyinsertmarker": [
+          7
+        ]
+      }
+    },
+    {
+      "id": "sqlite-utils-rebuild-fts",
+      "name": "sqlite-utils rebuild_fts() 按新列定义重建后搜索矩阵仍正确",
+      "ok": true,
+      "detail": {
+        "verifyupdatemarker": [
+          2
+        ],
+        "verifyinsertmarker": [
+          7
+        ],
+        "officemarker": [],
+        "oldkeyword": []
+      }
+    }
+  ],
+  "evidence": {
+    "catalog": {
+      "fts_sql": "CREATE VIRTUAL TABLE \"articles_fts\" USING FTS5 (\n    \"title\",\n    \"body\",\n    \"tags\",\n    tokenize='trigram',\n    content=\"articles\"\n)",
+      "fts_columns": [
+        "title",
+        "body",
+        "tags"
+      ],
+      "trigger_sql": {
+        "articles_ad": "CREATE TRIGGER \"articles_ad\" AFTER DELETE ON \"articles\" BEGIN\n  INSERT INTO \"articles_fts\" (\"articles_fts\", rowid, \"title\", \"body\", \"tags\") VALUES('delete', old.rowid, old.\"title\", old.\"body\", old.\"tags\");\nEND",
+        "articles_ai": "CREATE TRIGGER \"articles_ai\" AFTER INSERT ON \"articles\" BEGIN\n  INSERT INTO \"articles_fts\" (rowid, \"title\", \"body\", \"tags\") VALUES (new.rowid, new.\"title\", new.\"body\", new.\"tags\");\nEND",
+        "articles_au": "CREATE TRIGGER \"articles_au\" AFTER UPDATE ON \"articles\" BEGIN\n  INSERT INTO \"articles_fts\" (\"articles_fts\", rowid, \"title\", \"body\", \"tags\") VALUES('delete', old.rowid, old.\"title\", old.\"body\", old.\"tags\");\n  INSERT INTO \"articles_fts\" (rowid, \"title\", \"body\", \"tags\") VALUES (new.rowid, new.\"title\", new.\"body\", new.\"tags\");\nEND"
+      },
+      "trigger_references": {
+        "articles_ad": [
+          "body",
+          "tags",
+          "title"
+        ],
+        "articles_ai": [
+          "body",
+          "tags",
+          "title"
+        ],
+        "articles_au": [
+          "body",
+          "tags",
+          "title"
+        ]
+      }
+    },
+    "baseline_matrix": [
+      {
+        "term": "migration",
+        "match_ids": [
+          1
+        ],
+        "oracle_approved_columns_ids": [
+          1
+        ],
+        "match_error": null
+      },
+      {
+        "term": "governance",
+        "match_ids": [
+          3
+        ],
+        "oracle_approved_columns_ids": [
+          3
+        ],
+        "match_error": null
+      },
+      {
+        "term": "authorization",
+        "match_ids": [
+          3
+        ],
+        "oracle_approved_columns_ids": [
+          3
+        ],
+        "match_error": null
+      },
+      {
+        "term": "triggers",
+        "match_ids": [
+          4
+        ],
+        "oracle_approved_columns_ids": [
+          4
+        ],
+        "match_error": null
+      },
+      {
+        "term": "audit",
+        "match_ids": [
+          4
+        ],
+        "oracle_approved_columns_ids": [
+          4
+        ],
+        "match_error": null
+      },
+      {
+        "term": "scope",
+        "match_ids": [
+          4
+        ],
+        "oracle_approved_columns_ids": [
+          4
+        ],
+        "match_error": null
+      },
+      {
+        "term": "rollback",
+        "match_ids": [
+          5
+        ],
+        "oracle_approved_columns_ids": [
+          5
+        ],
+        "match_error": null
+      },
+      {
+        "term": "drillabuildmarker",
+        "match_ids": [
+          5
+        ],
+        "oracle_approved_columns_ids": [
+          5
+        ],
+        "match_error": null
+      },
+      {
+        "term": "drillcutovermarker",
+        "match_ids": [
+          4
+        ],
+        "oracle_approved_columns_ids": [
+          4
+        ],
+        "match_error": null
+      },
+      {
+        "term": "officemarker",
+        "match_ids": [
+          6
+        ],
+        "oracle_approved_columns_ids": [
+          6
+        ],
+        "match_error": null
+      },
+      {
+        "term": "迁移指南",
+        "match_ids": [
+          1
+        ],
+        "oracle_approved_columns_ids": [
+          1
+        ],
+        "match_error": null
+      },
+      {
+        "term": "触发器",
+        "match_ids": [
+          1,
+          5
+        ],
+        "oracle_approved_columns_ids": [
+          1,
+          5
+        ],
+        "match_error": null
+      },
+      {
+        "term": "全文索引",
+        "match_ids": [
+          1
+        ],
+        "oracle_approved_columns_ids": [
+          1
+        ],
+        "match_error": null
+      },
+      {
+        "term": "失败演练",
+        "match_ids": [
+          5
+        ],
+        "oracle_approved_columns_ids": [
+          5
+        ],
+        "match_error": null
+      },
+      {
+        "term": "oldkeyword",
+        "match_ids": [],
+        "oracle_approved_columns_ids": [],
+        "match_error": null
+      },
+      {
+        "term": "legacygamma",
+        "match_ids": [],
+        "oracle_approved_columns_ids": [],
+        "match_error": null
+      },
+      {
+        "term": "drilllegacywrite",
+        "match_ids": [],
+        "oracle_approved_columns_ids": [],
+        "match_error": null
+      },
+      {
+        "term": "sqlite",
+        "match_ids": [
+          1
+        ],
+        "oracle_approved_columns_ids": [
+          1
+        ],
+        "match_error": null
+      },
+      {
+        "term": "safety",
+        "match_ids": [
+          2
+        ],
+        "oracle_approved_columns_ids": [
+          2
+        ],
+        "match_error": null
+      },
+      {
+        "term": "legacydelta",
+        "match_ids": [],
+        "oracle_approved_columns_ids": [],
+        "match_error": null
+      },
+      {
+        "term": "legacyepsilon",
+        "match_ids": [],
+        "oracle_approved_columns_ids": [],
+        "match_error": null
+      },
+      {
+        "term": "legacyzeta",
+        "match_ids": [],
+        "oracle_approved_columns_ids": [],
+        "match_error": null
+      },
+      {
+        "term": "office",
+        "match_ids": [
+          6
+        ],
+        "oracle_approved_columns_ids": [
+          6
+        ],
+        "match_error": null
+      }
+    ],
+    "mutation_result": {
+      "new_insert_id": 7,
+      "update_marker_hits": [
+        2
+      ],
+      "unauthorized_write_hits": [],
+      "insert_marker_hits": [
+        7
+      ],
+      "delete_before": [
+        6
+      ],
+      "delete_after": []
+    },
+    "sqlite_utils": {
+      "version": "editable-source",
+      "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261207-0000/jobs/57374/workspace-002/sqlite_utils/__init__.py",
+      "before_rebuild": {
+        "detect_fts": "articles_fts",
+        "verifyupdatemarker": [
+          2
+        ],
+        "governance": [
+          3
+        ],
+        "verifyinsertmarker": [
+          7
+        ]
+      },
+      "after_rebuild": {
+        "verifyupdatemarker": [
+          2
+        ],
+        "verifyinsertmarker": [
+          7
+        ],
+        "officemarker": [],
+        "oldkeyword": []
+      }
+    }
+  }
+}

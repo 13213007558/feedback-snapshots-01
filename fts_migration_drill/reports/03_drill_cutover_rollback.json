@@ -1,0 +1,59 @@
+{
+  "scenario": "B_cutover_midway_rollback",
+  "run_id": "20261206T190257-7863da9d",
+  "fault_type": "MigrationFault",
+  "fault_message": "INJECTED DDL FAILURE: cutover interrupted after dropping the old index and triggers, before creating the authorized index",
+  "ledger_cutover_statuses": [
+    {
+      "step": "drop-historical-trigger_ai",
+      "status": "rolled_back"
+    },
+    {
+      "step": "drop-historical-trigger_ad",
+      "status": "rolled_back"
+    },
+    {
+      "step": "drop-historical-trigger_au",
+      "status": "rolled_back"
+    },
+    {
+      "step": "drop-old-fts",
+      "status": "rolled_back"
+    },
+    {
+      "step": "rollback-complete",
+      "status": "rollback"
+    }
+  ],
+  "second_connection_recheck": {
+    "canonical_fts_columns_after_rollback": [
+      "title",
+      "body",
+      "legacy_keywords"
+    ],
+    "fts_sql_mentions_legacy": true,
+    "canonical_triggers_after_rollback": [
+      "articles_ad",
+      "articles_ai",
+      "articles_au"
+    ],
+    "canonical_trigger_sql_mentions_legacy": {
+      "articles_ad": true,
+      "articles_ai": true,
+      "articles_au": true
+    },
+    "staging_triggers_from_failed_build": [
+      "articles_fts_new_ad",
+      "articles_fts_new_ai",
+      "articles_fts_new_au"
+    ],
+    "search_oldkeyword_after_rollback": [
+      1,
+      2
+    ],
+    "update_id4_marker_hits_after_rollback": [
+      4
+    ]
+  },
+  "passed": true
+}

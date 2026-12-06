@@ -1,0 +1,162 @@
+{
+  "db_path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261207-0000/jobs/57374/workspace-002/fts_migration_drill/work/negative_control.db",
+  "steps": [
+    {
+      "action": "drop-only-old-fts",
+      "ok": true
+    },
+    {
+      "action": "create-new-fts-with-approved-columns",
+      "ok": true
+    },
+    {
+      "action": "backfill-new-fts",
+      "ok": true
+    },
+    {
+      "action": "write-insert",
+      "applied": false,
+      "error": "OperationalError: table articles_fts has no column named legacy_keywords",
+      "post_check_persisted_count": 0,
+      "post_check_expected_after_rollback": 0,
+      "rollback_verified": true
+    },
+    {
+      "action": "write-update",
+      "applied": false,
+      "error": "OperationalError: table articles_fts has no column named legacy_keywords",
+      "post_check_persisted_count": 0,
+      "post_check_expected_after_rollback": 0,
+      "rollback_verified": true
+    },
+    {
+      "action": "write-delete",
+      "applied": false,
+      "error": "OperationalError: table articles_fts has no column named legacy_keywords",
+      "post_check_persisted_count": 1,
+      "post_check_expected_after_rollback": 1,
+      "rollback_verified": true
+    }
+  ],
+  "initial_search_after_fts_only_switch": {
+    "governance_hits": [
+      3
+    ],
+    "governance_error": null,
+    "oldkeyword_hits": [],
+    "oldkeyword_error": null,
+    "note": "已有记录的搜索在回填后表面可用，这正是该反例的迷惑性所在"
+  },
+  "catalog_evaluation_ok": false,
+  "catalog_rejected_checks": [
+    {
+      "id": "trigger-columns-articles_ad",
+      "name": "触发器 articles_ad 的 NEW/OLD 引用恰好是获准列",
+      "detail": {
+        "referenced": [
+          "body",
+          "legacy_keywords",
+          "title"
+        ],
+        "approved": [
+          "title",
+          "body",
+          "tags"
+        ]
+      }
+    },
+    {
+      "id": "trigger-prefixed-deauth-articles_ad",
+      "name": "触发器 articles_ad 未通过 NEW./OLD. 引用失权列",
+      "detail": {
+        "deauthorized_references": [
+          "legacy_keywords"
+        ]
+      }
+    },
+    {
+      "id": "trigger-sql-deauth-articles_ad",
+      "name": "触发器 articles_ad 的 SQL 文本不包含任何失权列标识符",
+      "detail": {
+        "deauthorized_mentions": [
+          "legacy_keywords"
+        ]
+      }
+    },
+    {
+      "id": "trigger-columns-articles_ai",
+      "name": "触发器 articles_ai 的 NEW/OLD 引用恰好是获准列",
+      "detail": {
+        "referenced": [
+          "body",
+          "legacy_keywords",
+          "title"
+        ],
+        "approved": [
+          "title",
+          "body",
+          "tags"
+        ]
+      }
+    },
+    {
+      "id": "trigger-prefixed-deauth-articles_ai",
+      "name": "触发器 articles_ai 未通过 NEW./OLD. 引用失权列",
+      "detail": {
+        "deauthorized_references": [
+          "legacy_keywords"
+        ]
+      }
+    },
+    {
+      "id": "trigger-sql-deauth-articles_ai",
+      "name": "触发器 articles_ai 的 SQL 文本不包含任何失权列标识符",
+      "detail": {
+        "deauthorized_mentions": [
+          "legacy_keywords"
+        ]
+      }
+    },
+    {
+      "id": "trigger-columns-articles_au",
+      "name": "触发器 articles_au 的 NEW/OLD 引用恰好是获准列",
+      "detail": {
+        "referenced": [
+          "body",
+          "legacy_keywords",
+          "title"
+        ],
+        "approved": [
+          "title",
+          "body",
+          "tags"
+        ]
+      }
+    },
+    {
+      "id": "trigger-prefixed-deauth-articles_au",
+      "name": "触发器 articles_au 未通过 NEW./OLD. 引用失权列",
+      "detail": {
+        "deauthorized_references": [
+          "legacy_keywords"
+        ]
+      }
+    },
+    {
+      "id": "trigger-sql-deauth-articles_au",
+      "name": "触发器 articles_au 的 SQL 文本不包含任何失权列标识符",
+      "detail": {
+        "deauthorized_mentions": [
+          "legacy_keywords"
+        ]
+      }
+    }
+  ],
+  "trigger_sql": {
+    "articles_ad": "CREATE TRIGGER \"articles_ad\" AFTER DELETE ON \"articles\" BEGIN\n  INSERT INTO \"articles_fts\" (\"articles_fts\", rowid, \"title\", \"body\", \"legacy_keywords\") VALUES('delete', old.rowid, old.\"title\", old.\"body\", old.\"legacy_keywords\");\nEND",
+    "articles_ai": "CREATE TRIGGER \"articles_ai\" AFTER INSERT ON \"articles\" BEGIN\n  INSERT INTO \"articles_fts\" (rowid, \"title\", \"body\", \"legacy_keywords\") VALUES (new.rowid, new.\"title\", new.\"body\", new.\"legacy_keywords\");\nEND",
+    "articles_au": "CREATE TRIGGER \"articles_au\" AFTER UPDATE ON \"articles\" BEGIN\n  INSERT INTO \"articles_fts\" (\"articles_fts\", rowid, \"title\", \"body\", \"legacy_keywords\") VALUES('delete', old.rowid, old.\"title\", old.\"body\", old.\"legacy_keywords\");\n  INSERT INTO \"articles_fts\" (rowid, \"title\", \"body\", \"legacy_keywords\") VALUES (new.rowid, new.\"title\", new.\"body\", new.\"legacy_keywords\");\nEND"
+  },
+  "all_writes_broke": true,
+  "approach_rejected": true
+}

@@ -1,0 +1,52 @@
+{
+  "scenario": "A_build_after_rebuild_triggers_partial",
+  "run_id": "20261206T190257-60bc666f",
+  "fault_type": "MigrationFault",
+  "fault_message": "INJECTED DDL FAILURE: staging rebuild finished but trigger registration is incomplete (_ad/_au not created)",
+  "second_connection_recheck": {
+    "canonical_fts_columns": [
+      "title",
+      "body",
+      "legacy_keywords"
+    ],
+    "canonical_fts_sql": "CREATE VIRTUAL TABLE \"articles_fts\" USING FTS5 (\n    \"title\", \"body\", \"legacy_keywords\",\n    tokenize='trigram',\n    content=\"articles\"\n)",
+    "canonical_historical_triggers_present": [
+      "articles_ad",
+      "articles_ai",
+      "articles_au"
+    ],
+    "canonical_trigger_sql_mentions_legacy": {
+      "articles_ad": true,
+      "articles_ai": true,
+      "articles_au": true
+    },
+    "partial_staging_triggers_registered": [
+      "articles_fts_new_ai"
+    ],
+    "staging_leftovers": [
+      "articles_fts_new",
+      "articles_fts_new_ai",
+      "articles_fts_new_config",
+      "articles_fts_new_data",
+      "articles_fts_new_docsize",
+      "articles_fts_new_idx"
+    ],
+    "old_index_match_oldkeyword": [
+      1,
+      2
+    ],
+    "old_index_match_governance_before_auth_switch": [],
+    "update_id5_marker_hits_via_old_trigger": [
+      5
+    ],
+    "insert_temp_id": 7,
+    "insert_marker_hits_via_old_trigger": [
+      7
+    ],
+    "delete_temp_marker_hits_after_delete": [],
+    "old_trigger_still_syncs_deauthorized_column": [
+      3
+    ]
+  },
+  "passed": true
+}

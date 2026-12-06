@@ -1,0 +1,46 @@
+== verify /Users/apple/Documents/用户反馈项目/run-control/launch-20261207-0000/jobs/57374/workspace-002/fts_migration_drill/work/app.db with sqlite 3.50.4 ==
+[PASS] 内容表 articles 存在 :: "articles"
+[PASS] 规范搜索入口 articles_fts 存在 :: "articles_fts"
+[PASS] FTS 虚表实际列与授权清单逐项一致 :: {"actual": ["title", "body", "tags"], "approved": ["title", "body", "tags"]}
+[PASS] 同步触发器为 sqlite-utils 约定的 _ai/_ad/_au 三件套且无历史残留 :: {"actual": ["articles_ad", "articles_ai", "articles_au"], "expected": ["articles_ad", "articles_ai", "articles_au"]}
+[PASS] 触发器 articles_ad 的 NEW/OLD 引用恰好是获准列 :: {"referenced": ["body", "tags", "title"], "approved": ["title", "body", "tags"]}
+[PASS] 触发器 articles_ad 未通过 NEW./OLD. 引用失权列 :: {"deauthorized_references": []}
+[PASS] 触发器 articles_ad 的 SQL 文本不包含任何失权列标识符 :: {"deauthorized_mentions": []}
+[PASS] 触发器 articles_ai 的 NEW/OLD 引用恰好是获准列 :: {"referenced": ["body", "tags", "title"], "approved": ["title", "body", "tags"]}
+[PASS] 触发器 articles_ai 未通过 NEW./OLD. 引用失权列 :: {"deauthorized_references": []}
+[PASS] 触发器 articles_ai 的 SQL 文本不包含任何失权列标识符 :: {"deauthorized_mentions": []}
+[PASS] 触发器 articles_au 的 NEW/OLD 引用恰好是获准列 :: {"referenced": ["body", "tags", "title"], "approved": ["title", "body", "tags"]}
+[PASS] 触发器 articles_au 未通过 NEW./OLD. 引用失权列 :: {"deauthorized_references": []}
+[PASS] 触发器 articles_au 的 SQL 文本不包含任何失权列标识符 :: {"deauthorized_mentions": []}
+[PASS] 切换后无 fts_new 暂存对象残留 :: []
+[PASS] PRAGMA integrity_check 返回 ok :: "ok"
+[PASS] 基线 MATCH 'migration' 与获准列 LIKE 预言一致 :: {"match": [1], "oracle": [1], "error": null}
+[PASS] 基线 MATCH 'governance' 与获准列 LIKE 预言一致 :: {"match": [3], "oracle": [3], "error": null}
+[PASS] 基线 MATCH 'authorization' 与获准列 LIKE 预言一致 :: {"match": [3], "oracle": [3], "error": null}
+[PASS] 基线 MATCH 'triggers' 与获准列 LIKE 预言一致 :: {"match": [4], "oracle": [4], "error": null}
+[PASS] 基线 MATCH 'audit' 与获准列 LIKE 预言一致 :: {"match": [4], "oracle": [4], "error": null}
+[PASS] 基线 MATCH 'scope' 与获准列 LIKE 预言一致 :: {"match": [4], "oracle": [4], "error": null}
+[PASS] 基线 MATCH 'rollback' 与获准列 LIKE 预言一致 :: {"match": [5], "oracle": [5], "error": null}
+[PASS] 基线 MATCH 'drillabuildmarker' 与获准列 LIKE 预言一致 :: {"match": [5], "oracle": [5], "error": null}
+[PASS] 基线 MATCH 'drillcutovermarker' 与获准列 LIKE 预言一致 :: {"match": [4], "oracle": [4], "error": null}
+[PASS] 基线 MATCH 'officemarker' 与获准列 LIKE 预言一致 :: {"match": [6], "oracle": [6], "error": null}
+[PASS] 基线 MATCH '迁移指南' 与获准列 LIKE 预言一致 :: {"match": [1], "oracle": [1], "error": null}
+[PASS] 基线 MATCH '触发器' 与获准列 LIKE 预言一致 :: {"match": [1, 5], "oracle": [1, 5], "error": null}
+[PASS] 基线 MATCH '全文索引' 与获准列 LIKE 预言一致 :: {"match": [1], "oracle": [1], "error": null}
+[PASS] 基线 MATCH '失败演练' 与获准列 LIKE 预言一致 :: {"match": [5], "oracle": [5], "error": null}
+[PASS] 失权列词 'oldkeyword' 不进入新索引 :: {"match": [], "base_rows_with_term": []}
+[PASS] 失权列词 'legacygamma' 不进入新索引 :: {"match": [], "base_rows_with_term": []}
+[PASS] 失权列词 'drilllegacywrite' 不进入新索引 :: {"match": [], "base_rows_with_term": []}
+[PASS] 删除前 officemarker 命中第 6 行 :: [6]
+[PASS] 修改获准列后新标记实际命中 id=2（_au 触发器生效） :: {"hits": [2], "error": null}
+[PASS] 更新后 FTS 中 rowid=2 仍只有一条索引记录（delete+insert 模式） :: {"fts_rows_for_rowid_2": 1}
+[PASS] 写失权列 legacy_keywords 不报错且不污染新索引（触发器范围=获准列） :: {"hits": [], "error": null}
+[PASS] 同一 UPDATE 触发新 _au 后，获准列索引保持正确（governance -> [3]） :: {"hits": [3], "error": null}
+[PASS] 第二连接插入新行后经 _ai 触发器立即命中 :: {"new_id": 7, "hits": [7], "error": null}
+[PASS] 删除 id=6 后 _ad 触发器移除索引项，officemarker 不再命中 :: {"before": [6], "after": [], "fts_rowid_6": 0, "base_row_6": 0, "error": null}
+[PASS] sqlite-utils .search() 仍指向迁移后的 articles_fts 且跨连接读到写入 :: {"detect_fts": "articles_fts", "verifyupdatemarker": [2], "governance": [3], "verifyinsertmarker": [7]}
+[PASS] sqlite-utils rebuild_fts() 按新列定义重建后搜索矩阵仍正确 :: {"verifyupdatemarker": [2], "verifyinsertmarker": [7], "officemarker": [], "oldkeyword": []}
+
+JSON report: /Users/apple/Documents/用户反馈项目/run-control/launch-20261207-0000/jobs/57374/workspace-002/fts_migration_drill/reports/05_verification_report.json
+Markdown report: /Users/apple/Documents/用户反馈项目/run-control/launch-20261207-0000/jobs/57374/workspace-002/fts_migration_drill/reports/05_verification_report.md
+OVERALL: PASS (41/41)

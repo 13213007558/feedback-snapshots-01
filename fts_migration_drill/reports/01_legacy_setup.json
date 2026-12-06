@@ -1,0 +1,11 @@
+{
+  "db_path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261207-0000/jobs/57374/workspace-002/fts_migration_drill/work/app.db",
+  "seed_rows": 6,
+  "legacy_fts_columns": [
+    "title",
+    "body",
+    "legacy_keywords"
+  ],
+  "tokenize": "trigram",
+  "managed_by": "sqlite-utils /Users/apple/Documents/用户反馈项目/run-control/launch-20261207-0000/jobs/57374/workspace-002/sqlite_utils/__init__.py"
+}

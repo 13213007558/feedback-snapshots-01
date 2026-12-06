@@ -1,0 +1,25 @@
+{
+  "fts_sql": "CREATE VIRTUAL TABLE \"articles_fts\" USING FTS5 (\n    \"title\", \"body\", \"legacy_keywords\",\n    tokenize='trigram',\n    content=\"articles\"\n)",
+  "fts_columns": [
+    "title",
+    "body",
+    "legacy_keywords"
+  ],
+  "triggers": [
+    {
+      "name": "articles_ad",
+      "table": "articles",
+      "sql": "CREATE TRIGGER \"articles_ad\" AFTER DELETE ON \"articles\" BEGIN\n  INSERT INTO \"articles_fts\" (\"articles_fts\", rowid, \"title\", \"body\", \"legacy_keywords\") VALUES('delete', old.rowid, old.\"title\", old.\"body\", old.\"legacy_keywords\");\nEND"
+    },
+    {
+      "name": "articles_ai",
+      "table": "articles",
+      "sql": "CREATE TRIGGER \"articles_ai\" AFTER INSERT ON \"articles\" BEGIN\n  INSERT INTO \"articles_fts\" (rowid, \"title\", \"body\", \"legacy_keywords\") VALUES (new.rowid, new.\"title\", new.\"body\", new.\"legacy_keywords\");\nEND"
+    },
+    {
+      "name": "articles_au",
+      "table": "articles",
+      "sql": "CREATE TRIGGER \"articles_au\" AFTER UPDATE ON \"articles\" BEGIN\n  INSERT INTO \"articles_fts\" (\"articles_fts\", rowid, \"title\", \"body\", \"legacy_keywords\") VALUES('delete', old.rowid, old.\"title\", old.\"body\", old.\"legacy_keywords\");\n  INSERT INTO \"articles_fts\" (rowid, \"title\", \"body\", \"legacy_keywords\") VALUES (new.rowid, new.\"title\", new.\"body\", new.\"legacy_keywords\");\nEND"
+    }
+  ]
+}

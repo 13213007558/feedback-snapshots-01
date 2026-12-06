@@ -1,0 +1,16 @@
+{
+  "ok": true,
+  "checks": {
+    "A_build_phase_failure_original_entry_survives": true,
+    "B_cutover_midway_rollback_restores_entry": true,
+    "C_normal_migration_catalog_audit": true,
+    "D_fts_only_negative_control_rejected": true,
+    "E_second_connection_behavioral_verification": true
+  },
+  "artifacts": {
+    "database": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261207-0000/jobs/57374/workspace-002/fts_migration_drill/work/app.db",
+    "reports_dir": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261207-0000/jobs/57374/workspace-002/fts_migration_drill/reports",
+    "plan": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261207-0000/jobs/57374/workspace-002/fts_migration_drill/PLAN.md",
+    "rendered_sql": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261207-0000/jobs/57374/workspace-002/fts_migration_drill/sql/rendered_migration.sql"
+  }
+}

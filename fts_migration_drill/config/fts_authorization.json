@@ -1,0 +1,17 @@
+{
+  "authorization_id": "FTS-COL-AUTH-2026-1206-01",
+  "approved_at": "2026-12-06",
+  "approved_by": "数据治理组 / data-governance",
+  "change_title": "articles 内容表 FTS5 索引列授权切换",
+  "table": "articles",
+  "primary_key": "id",
+  "fts_entry": "articles_fts",
+  "fts_version": "FTS5",
+  "tokenize": "trigram",
+  "content_table": "articles",
+  "legacy_columns": ["title", "body", "legacy_keywords"],
+  "approved_columns": ["title", "body", "tags"],
+  "deauthorized_columns": ["legacy_keywords"],
+  "trigger_convention": "sqlite-utils 4.2.x: <table>_ai / <table>_ad / <table>_au",
+  "rationale": "新列 tags 经授权纳入 FTS5；历史字段 legacy_keywords 退出列授权范围但基表列保留。索引定义与全部同步触发器必须在同一次切换中只引用 approved_columns。"
+}
