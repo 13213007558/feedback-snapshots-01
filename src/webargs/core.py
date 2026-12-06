@@ -55,6 +55,32 @@ _UNKNOWN_DEFAULT_PARAM = "_default"
 
 DEFAULT_VALIDATION_STATUS: int = 422
 
+#: Policy for repeated values supplied to scalar fields in a multidict
+#: location. The framework's own collapse behavior is retained by default.
+#: Parsers and parse calls may opt into rejecting such repeats instead.
+DUPLICATE_SCALAR_IGNORE: str = "ignore"
+DUPLICATE_SCALAR_RAISE: str = "raise"
+DUPLICATE_SCALAR_POLICIES: tuple[str, ...] = (
+    DUPLICATE_SCALAR_IGNORE,
+    DUPLICATE_SCALAR_RAISE,
+)
+
+
+def _resolve_duplicate_scalar_policy(
+    policy: str | None, default: str = DUPLICATE_SCALAR_IGNORE
+) -> str:
+    resolved = default if policy is None else policy
+    if resolved not in DUPLICATE_SCALAR_POLICIES:
+        raise ValueError(
+            f"Invalid duplicate_scalar value: {resolved!r}. "
+            f"Expected one of {DUPLICATE_SCALAR_POLICIES}."
+        )
+    return resolved
+
+
+def _duplicate_scalar_message(values: list[typing.Any]) -> str:
+    return f"Repeated values are not allowed for this field. Got {len(values)} values."
+
 
 def _record_arg_name(f: typing.Callable[..., typing.Any], argname: str | None) -> None:
     if argname is None:
@@ -142,6 +168,10 @@ class Parser(typing.Generic[Request]):
         schema's ``load`` method. Defaults to ``marshmallow.EXCLUDE`` for non-body
         locations and ``marshmallow.RAISE`` for request bodies. Pass ``None`` to use the
         schema's setting instead.
+    :param str duplicate_scalar: Default handling for repeated scalar arguments
+        in multidict locations. ``"ignore"`` (the default) keeps the
+        framework's existing collapse behavior; ``"raise"`` rejects repeats
+        with a validation error. List and tuple fields always keep all values.
     :param callable error_handler: Custom error handler function.
     """
 
@@ -161,6 +191,8 @@ class Parser(typing.Generic[Request]):
     }
     #: The marshmallow Schema class to use when creating new schemas
     DEFAULT_SCHEMA_CLASS: type[ma.Schema] = ma.Schema
+    #: Default handling for repeated scalar arguments in multidict locations
+    DEFAULT_DUPLICATE_SCALAR: str = DUPLICATE_SCALAR_IGNORE
     #: Default status code to return for validation errors
     DEFAULT_VALIDATION_STATUS: int = DEFAULT_VALIDATION_STATUS
     #: Default error message for validation errors
@@ -188,6 +220,7 @@ class Parser(typing.Generic[Request]):
         location: str | None = None,
         *,
         unknown: str | None = _UNKNOWN_DEFAULT_PARAM,
+        duplicate_scalar: str | None = None,
         error_handler: ErrorHandler | None = None,
         schema_class: type[ma.Schema] | None = None,
     ) -> None:
@@ -195,6 +228,11 @@ class Parser(typing.Generic[Request]):
         self.error_callback: ErrorHandler | None = _callable_or_raise(error_handler)
         self.schema_class = schema_class or self.DEFAULT_SCHEMA_CLASS
         self.unknown = unknown
+        self.duplicate_scalar = (
+            _resolve_duplicate_scalar_policy(duplicate_scalar)
+            if duplicate_scalar is not None
+            else None
+        )
 
     def _makeproxy(
         self,
@@ -246,6 +284,39 @@ class Parser(typing.Generic[Request]):
             return await data
 
         return data
+
+    def _resolve_duplicate_scalar(self, duplicate_scalar: str | None) -> str:
+        # precedence order: parse-call setting, instance setting, class default
+        policy = (
+            duplicate_scalar
+            if duplicate_scalar is not None
+            else (
+                self.duplicate_scalar
+                if self.duplicate_scalar is not None
+                else self.DEFAULT_DUPLICATE_SCALAR
+            )
+        )
+        return _resolve_duplicate_scalar_policy(policy)
+
+    def _check_duplicate_scalars(
+        self,
+        location_data: typing.Any,
+        *,
+        duplicate_scalar: str | None,
+    ) -> None:
+        """Reject repeated scalar arguments before the framework collapses them."""
+        if duplicate_scalar != DUPLICATE_SCALAR_RAISE:
+            return
+        duplicate_keys = getattr(location_data, "duplicate_scalar_keys", None)
+        if duplicate_keys is None:
+            return
+        duplicates = duplicate_keys()
+        if duplicates:
+            messages = {
+                key: [_duplicate_scalar_message(values)]
+                for key, values in duplicates.items()
+            }
+            raise ValidationError(messages, data=location_data)
 
     def _on_validation_error(
         self,
@@ -344,7 +415,8 @@ class Parser(typing.Generic[Request]):
         location: str | None = None,
         unknown: str | None = _UNKNOWN_DEFAULT_PARAM,
         validate: ValidateArg = None,
-    ) -> tuple[None, Request, str, CallableList, ma.Schema]:
+        duplicate_scalar: str | None = None,
+    ) -> tuple[None, Request, str, CallableList, ma.Schema, str]:
         # validate parse() arguments and handle defaults
         # (shared between sync and async variants)
         req = req if req is not None else self.get_default_request()
@@ -353,7 +425,8 @@ class Parser(typing.Generic[Request]):
         location = location or self.location
         validators = _ensure_list_of_callables(validate)
         schema = self._get_schema(argmap, req)
-        return (None, req, location, validators, schema)
+        policy = self._resolve_duplicate_scalar(duplicate_scalar)
+        return (None, req, location, validators, schema, policy)
 
     def _process_location_data(
         self,
@@ -402,6 +475,7 @@ class Parser(typing.Generic[Request]):
         validate: ValidateArg = None,
         error_status_code: int | None = None,
         error_headers: typing.Mapping[str, str] | None = None,
+        duplicate_scalar: str | None = None,
     ) -> typing.Any:
         """Main request parsing method.
 
@@ -424,15 +498,25 @@ class Parser(typing.Generic[Request]):
             a `ValidationError` is raised.
         :param dict error_headers: Headers passed to error handler functions when a
             a `ValidationError` is raised.
+        :param str duplicate_scalar: Handling for repeated scalar arguments in
+            multidict locations. ``"ignore"`` (the default) retains the
+            framework's collapse behavior; ``"raise"`` produces a validation
+            error keyed by the field's external name. List and tuple fields
+            always retain all values.
 
          :return: A dictionary of parsed arguments
         """
-        data, req, location, validators, schema = self._prepare_for_parse(
-            argmap, req, location, unknown, validate
+        data, req, location, validators, schema, duplicate_scalar = (
+            self._prepare_for_parse(
+                argmap, req, location, unknown, validate, duplicate_scalar
+            )
         )
         try:
             location_data = self._load_location_data(
                 schema=schema, req=req, location=location
+            )
+            self._check_duplicate_scalars(
+                location_data, duplicate_scalar=duplicate_scalar
             )
             data = self._process_location_data(
                 location_data, schema, req, location, unknown, validators
@@ -461,17 +545,23 @@ class Parser(typing.Generic[Request]):
         validate: ValidateArg = None,
         error_status_code: int | None = None,
         error_headers: typing.Mapping[str, str] | None = None,
+        duplicate_scalar: str | None = None,
     ) -> typing.Any:
         """Coroutine variant of `webargs.core.Parser.parse`.
 
         Receives the same arguments as `webargs.core.Parser.parse`.
         """
-        data, req, location, validators, schema = self._prepare_for_parse(
-            argmap, req, location, unknown, validate
+        data, req, location, validators, schema, duplicate_scalar = (
+            self._prepare_for_parse(
+                argmap, req, location, unknown, validate, duplicate_scalar
+            )
         )
         try:
             location_data = await self._async_load_location_data(
                 schema=schema, req=req, location=location
+            )
+            self._check_duplicate_scalars(
+                location_data, duplicate_scalar=duplicate_scalar
             )
             data = self._process_location_data(
                 location_data, schema, req, location, unknown, validators
@@ -548,6 +638,7 @@ class Parser(typing.Generic[Request]):
         validate: ValidateArg = None,
         error_status_code: int | None = None,
         error_headers: typing.Mapping[str, str] | None = None,
+        duplicate_scalar: str | None = None,
     ) -> typing.Callable[..., typing.Callable]:
         """Decorator that injects parsed arguments into a view function or method.
 
@@ -574,6 +665,10 @@ class Parser(typing.Generic[Request]):
             a `ValidationError` is raised.
         :param dict error_headers: Headers passed to error handler functions when a
             a `ValidationError` is raised.
+        :param str duplicate_scalar: Per-route handling for repeated scalar
+            arguments. ``"raise"`` rejects them; ``"ignore"`` keeps the
+            framework's existing collapse behavior. List and tuple fields are
+            unaffected.
         """
         location = location or self.location
         request_obj = req
@@ -622,6 +717,7 @@ class Parser(typing.Generic[Request]):
                         validate=validate,
                         error_status_code=error_status_code,
                         error_headers=error_headers,
+                        duplicate_scalar=duplicate_scalar,
                     )
                     args, kwargs = self._update_args_kwargs(
                         args, kwargs, parsed_args, as_kwargs, arg_name
@@ -645,6 +741,7 @@ class Parser(typing.Generic[Request]):
                         validate=validate,
                         error_status_code=error_status_code,
                         error_headers=error_headers,
+                        duplicate_scalar=duplicate_scalar,
                     )
                     args, kwargs = self._update_args_kwargs(
                         args, kwargs, parsed_args, as_kwargs, arg_name
@@ -667,6 +764,7 @@ class Parser(typing.Generic[Request]):
         validate: ValidateArg = None,
         error_status_code: int | None = None,
         error_headers: typing.Mapping[str, str] | None = None,
+        duplicate_scalar: str | None = None,
     ) -> typing.Callable[..., typing.Callable]:
         """Decorator that injects parsed arguments into a view function or method
         as keyword arguments.
@@ -691,6 +789,7 @@ class Parser(typing.Generic[Request]):
             validate=validate,
             error_status_code=error_status_code,
             error_headers=error_headers,
+            duplicate_scalar=duplicate_scalar,
         )
 
     def get_default_arg_name(self, location: str, schema: ArgMap[Request]) -> str:

@@ -623,6 +623,47 @@ be detected as a list when unpacking query string data:
     def show_foos(foo): ...
 
 
+Duplicate Values for Scalar Fields
+----------------------------------
+
+Frameworks differ in how they collapse repeated query parameters to a single
+value: Flask's ``request.args`` keeps the first occurrence while other
+multidicts may keep the last. If a scalar field must not be supplied more than
+once, pass ``duplicate_scalar="raise"`` to ``use_args``, ``use_kwargs``, or
+``parse``::
+
+    from webargs import fields
+    from webargs.flaskparser import use_args
+
+    report_args = {
+        "report": fields.Str(data_key="report-id", load_default="daily"),
+        "tags": fields.List(fields.Str(), data_key="tag"),
+    }
+
+
+    @app.route("/reports/strict")
+    @use_args(report_args, location="query", duplicate_scalar="raise")
+    def strict_report(args): ...
+
+
+    @app.route("/reports/compat")
+    @use_args(report_args, location="query")
+    def compat_report(args): ...
+
+The default policy, ``"ignore"``, retains the framework's existing behavior. In
+both cases repeated ``List`` and ``Tuple`` fields keep every value in order:
+
+- ``?report-id=a&report-id=b`` fails the strict route with a validation error
+  keyed by the external name ``report-id`` (HTTP 422 for Flask).
+- ``?tag=x&tag=y`` is accepted on both routes and produces ``["x", "y"]``.
+
+The check runs on the raw multidict after the location loader returns and
+before ``Schema.load``; it therefore sees repeats that the framework has
+already collapsed and never treats repeated collection values as errors. The
+policy can also be set at the parser level, e.g.
+``FlaskParser(duplicate_scalar="raise")``; a per-call or per-route setting
+takes precedence.
+
 Mixing Locations
 ----------------
 

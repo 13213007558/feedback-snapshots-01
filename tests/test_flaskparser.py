@@ -66,6 +66,47 @@ class TestFlaskParser(CommonTestCase):
         assert "headers" in res.json
         assert "X-Unexpected" in set(res.json["headers"].keys())
 
+    def test_duplicate_scalar_query_raises_on_strict_route(self, testapp):
+        res = testapp.get(
+            "/report_strict?report-id=a&report-id=b&tag=x&tag=y&pair=1&pair=2",
+            expect_errors=True,
+        )
+        assert res.status_code == 422
+        assert res.json == {
+            "query": {
+                "report-id": [
+                    "Repeated values are not allowed for this field. Got 2 values."
+                ]
+            }
+        }
+
+    def test_duplicate_scalar_query_strict_route_accepts_single_values(self, testapp):
+        res = testapp.get("/report_strict?report-id=a&tag=x&tag=y&pair=1&pair=2")
+        assert res.json == {
+            "report": "a",
+            "tags": ["x", "y"],
+            "segment": ["1", "2"],
+        }
+
+    def test_duplicate_scalar_query_strict_route_uses_default_when_missing(
+        self, testapp
+    ):
+        res = testapp.get("/report_strict?tag=x&tag=y&pair=1&pair=2")
+        assert res.json == {
+            "report": "daily",
+            "tags": ["x", "y"],
+            "segment": ["1", "2"],
+        }
+
+    def test_duplicate_scalar_query_compat_route_keeps_framework_behavior(
+        self, testapp
+    ):
+        res = testapp.get("/report_compat?report-id=a&report-id=b&tag=x&tag=y")
+        assert res.json == {"report": "a", "tags": ["x", "y"]}
+
+        res = testapp.get("/report_compat?tag=x&tag=y")
+        assert res.json == {"report": "daily", "tags": ["x", "y"]}
+
 
 class TestFlaskAsyncParser(CommonTestCase):
     def create_app(self):

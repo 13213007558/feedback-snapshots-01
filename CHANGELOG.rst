@@ -6,6 +6,13 @@ Changelog
 
 Features:
 
+* Add an optional ``duplicate_scalar`` policy for parsers, ``parse``,
+  ``async_parse``, ``use_args``, and ``use_kwargs``. Setting it to ``"raise"``
+  rejects repeated values supplied to scalar fields in multidict locations
+  with a validation error keyed by the field's external name. The default,
+  ``"ignore"``, keeps the framework's existing collapse behavior. Repeated
+  ``List`` and ``Tuple`` fields continue to receive all values in order.
+
 * *Backwards-incompatible*: Remove ``__version__``, ``__parsed_version__``, and
   ``__version_info__`` constants from ``__init__.py`` file. Users should use
   ``importlib.metadata`` instead (:pr:`1024`).

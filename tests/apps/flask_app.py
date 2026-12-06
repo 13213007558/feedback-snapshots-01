@@ -26,6 +26,12 @@ class HelloSchema(ma.Schema):
 
 hello_many_schema = HelloSchema(many=True)
 
+report_schema = {
+    "report": fields.Str(data_key="report-id", load_default="daily"),
+    "tags": fields.List(fields.Str(), data_key="tag"),
+    "segment": fields.Tuple((fields.Str(), fields.Str()), data_key="pair"),
+}
+
 app = Flask(__name__)
 app.config.from_object(TestAppConfig)
 
@@ -97,6 +103,18 @@ def multi_json():
 def many_nested():
     arguments = parser.parse(hello_many_schema)
     return Response(json.dumps(arguments), content_type="application/json")
+
+
+@app.route("/report_strict", methods=["GET"])
+@use_args(report_schema, location="query", duplicate_scalar="raise")
+def report_strict(args):
+    return J(args)
+
+
+@app.route("/report_compat", methods=["GET"])
+@use_args(report_schema, location="query")
+def report_compat(args):
+    return J(args)
 
 
 @app.route("/echo_use_args_with_path_param/<name>")

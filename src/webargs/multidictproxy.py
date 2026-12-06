@@ -14,6 +14,11 @@ class MultiDictProxy(MutableMapping):
     the data should be loaded as a list or tuple.
 
     In all other cases, __getitem__ proxies directly to the input multidict.
+
+    The ``duplicate_scalar_keys`` helper inspects the raw multidict before
+    scalar values are collapsed by the framework. This lets parsers decide
+    whether repeated scalar arguments are accepted without disturbing list or
+    tuple fields, which continue to receive the complete sequence of values.
     """
 
     def __init__(
@@ -28,6 +33,7 @@ class MultiDictProxy(MutableMapping):
         self.data = multidict
         self.known_multi_fields = known_multi_fields
         self.multiple_keys = self._collect_multiple_keys(schema)
+        self.scalar_keys = self._collect_scalar_keys(schema)
 
     def _is_multiple(self, field: ma.fields.Field) -> bool:
         """Return whether or not `field` handles repeated/multi-value arguments."""
@@ -45,6 +51,49 @@ class MultiDictProxy(MutableMapping):
                 continue
             result.add(field.data_key if field.data_key is not None else name)
         return result
+
+    def _collect_scalar_keys(self, schema: ma.Schema) -> set[str]:
+        """Collect external names of fields which only accept one value."""
+        result = set()
+        for name, field in schema.fields.items():
+            if self._is_multiple(field):
+                continue
+            result.add(field.data_key if field.data_key is not None else name)
+        return result
+
+    def _getall(self, key: str) -> list[typing.Any] | None:
+        """Return every raw value for ``key`` if the underlying object supports it."""
+        if hasattr(self.data, "getlist"):
+            values = self.data.getlist(key)
+        elif hasattr(self.data, "getall"):
+            # ``getall`` on some multidicts raises for absent keys, while
+            # ``getlist`` returns an empty list, so mirror the latter.
+            if key not in self.data and self.data.get(key, ma.missing) is ma.missing:
+                return None
+            values = self.data.getall(key)
+        else:
+            val = self.data.get(key, ma.missing)
+            if val is ma.missing:
+                return None
+            if isinstance(val, list | tuple):
+                return list(val)
+            return [val]
+        return list(values)
+
+    def duplicate_scalar_keys(self) -> dict[str, list[typing.Any]]:
+        """Return repeated scalar arguments keyed by their external names.
+
+        The raw multidict is inspected, rather than the values returned by
+        ``__getitem__``, so repeated scalars are visible even when the
+        framework has already collapsed them to a single value. List and
+        tuple fields are intentionally excluded.
+        """
+        duplicates: dict[str, list[typing.Any]] = {}
+        for key in sorted(self.scalar_keys):
+            values = self._getall(key)
+            if values is not None and len(values) > 1:
+                duplicates[key] = values
+        return duplicates
 
     def __getitem__(self, key: str) -> typing.Any:
         val = self.data.get(key, ma.missing)
