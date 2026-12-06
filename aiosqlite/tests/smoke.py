@@ -15,6 +15,173 @@ import aiosqlite
 from .helpers import setup_logger
 
 
+class ProjectionTest(IsolatedAsyncioTestCase):
+    async def test_projection_fetch_paths(self):
+        async with aiosqlite.connect(":memory:") as db:
+            await db.execute("create table report (id integer, secret text, comp text)")
+            await db.executemany(
+                "insert into report values (?, ?, ?)",
+                [(1, "s1", "c1"), (2, "s2", "c2"), (3, "s3", "c3")],
+            )
+
+            cursor = await db.execute(
+                'select id as "id", comp as "id", secret as "secret" from report',
+                projection=["id"],
+            )
+            self.assertEqual([column[0] for column in cursor.description], ["id", "id"])
+
+            first = await cursor.fetchone()
+            self.assertEqual(first, (1, "c1"))
+            second = await cursor.fetchmany(1)
+            self.assertEqual(second, [(2, "c2")])
+            remaining = [tuple(row) async for row in cursor]
+            self.assertEqual(remaining, [(3, "c3")])
+
+    async def test_projection_row_factory_sees_public_shape(self):
+        async with aiosqlite.connect(":memory:") as db:
+            await db.execute("create table report (id integer, secret text)")
+            await db.executemany(
+                "insert into report values (?, ?)", [(1, "s1"), (2, "s2")]
+            )
+
+            cursor = await db.execute(
+                'select id as "id", id as "id", secret as "secret" from report'
+            )
+            cursor.row_factory = sqlite3.Row
+            cursor.projection = ["id"]
+
+            row = await cursor.fetchone()
+            self.assertIsInstance(row, sqlite3.Row)
+            self.assertEqual(row.keys(), ["id", "id"])
+            self.assertEqual(row["id"], 1)
+            self.assertEqual(tuple(row), (1, 1))
+
+            rows = [row async for row in cursor]
+            self.assertEqual([tuple(row) for row in rows], [(2, 2)])
+
+    async def test_projection_custom_factory_input_shape(self):
+        async with aiosqlite.connect(":memory:") as db:
+            await db.execute("create table report (id integer, comp text, secret text)")
+            await db.executemany(
+                "insert into report values (?, ?, ?)",
+                [(1, "c1", "s1"), (2, "c2", "s2"), (3, "c3", "s3")],
+            )
+
+            seen = []
+
+            def dict_factory(cursor, row):
+                labels = [column[0] for column in cursor.description]
+                seen.append((labels, tuple(row)))
+                return dict(zip(labels, row))
+
+            cursor = await db.execute(
+                'select id as "pub", comp as "pub", secret as "secret" from report'
+            )
+            cursor.row_factory = dict_factory
+            cursor.projection = "pub"
+
+            self.assertEqual(await cursor.fetchone(), {"pub": "c1"})
+            self.assertEqual(await cursor.fetchmany(1), [{"pub": "c2"}])
+            rest = [row async for row in cursor]
+            self.assertEqual(rest, [{"pub": "c3"}])
+
+            self.assertEqual(
+                seen,
+                [
+                    (["pub", "pub"], (1, "c1")),
+                    (["pub", "pub"], (2, "c2")),
+                    (["pub", "pub"], (3, "c3")),
+                ],
+            )
+
+    async def test_projection_does_not_pollute_other_cursor(self):
+        async with aiosqlite.connect(":memory:") as db:
+            await db.execute("create table report (id integer, secret text, comp text)")
+            await db.executemany(
+                "insert into report values (?, ?, ?)",
+                [(1, "s1", "c1"), (2, "s2", "c2"), (3, "s3", "c3")],
+            )
+
+            partner = await db.execute(
+                'select id as "pub", comp as "pub", secret as "secret" from report'
+            )
+            partner.row_factory = sqlite3.Row
+            partner.projection = ["pub"]
+
+            self.assertEqual(tuple(await partner.fetchone()), (1, "c1"))
+
+            internal = await db.execute("select * from report")
+            self.assertIsNone(internal.row_factory)
+            self.assertEqual(await internal.fetchone(), (1, "s1", "c1"))
+
+            self.assertEqual(
+                [tuple(row) for row in await partner.fetchmany(1)], [(2, "c2")]
+            )
+            self.assertEqual(await internal.fetchmany(1), [(2, "s2", "c2")])
+            self.assertEqual(
+                [tuple(row) for row in await partner.fetchall()], [(3, "c3")]
+            )
+            self.assertEqual(await internal.fetchall(), [(3, "s3", "c3")])
+
+            self.assertEqual(
+                [column[0] for column in internal.description],
+                ["id", "secret", "comp"],
+            )
+            self.assertEqual(
+                [column[0] for column in partner.description], ["pub", "pub"]
+            )
+
+    async def test_projection_metadata_and_errors(self):
+        async with aiosqlite.connect(":memory:") as db:
+            await db.execute("create table report (id integer, secret text)")
+
+            cursor = await db.execute(
+                "select id, secret from report", projection=["secret"]
+            )
+            self.assertEqual([column[0] for column in cursor.description], ["secret"])
+            self.assertEqual(await cursor.fetchall(), [])
+
+            with self.assertRaises(sqlite3.ProgrammingError) as raised:
+                (
+                    await db.execute("select id from report", projection=["missing"])
+                ).description
+            self.assertNotIn("secret", str(raised.exception))
+
+            cursor = await db.execute("select id, secret from report")
+            cursor.projection = ["missing"]
+            with self.assertRaises(sqlite3.ProgrammingError) as raised:
+                await cursor.fetchone()
+            self.assertNotIn("secret", str(raised.exception))
+            self.assertNotIn("id", str(raised.exception).replace("missing", ""))
+
+            with self.assertRaises(sqlite3.ProgrammingError):
+                cursor = await db.execute(
+                    "create table other (id integer)", projection=["id"]
+                )
+                await cursor.fetchone()
+
+    async def test_projection_shape_lifecycle(self):
+        async with aiosqlite.connect(":memory:") as db:
+            await db.execute("create table report (id integer, secret text)")
+            await db.executemany(
+                "insert into report values (?, ?)", [(1, "s1"), (2, "s2")]
+            )
+
+            cursor = await db.execute(
+                'select id as "pub", id as "pub", secret as "secret" from report'
+            )
+            cursor.row_factory = sqlite3.Row
+            cursor.projection = ["pub"]
+
+            self.assertEqual(tuple(await cursor.fetchone()), (1, 1))
+
+            cursor.projection = ["secret"]
+            self.assertEqual([column[0] for column in cursor.description], ["secret"])
+            self.assertEqual([tuple(row) for row in await cursor.fetchall()], [("s2",)])
+
+            await cursor.close()
+
+
 class SmokeTest(IsolatedAsyncioTestCase):
     @classmethod
     def setUpClass(cls):

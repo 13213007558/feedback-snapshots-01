@@ -215,13 +215,20 @@ class Connection:
 
     @contextmanager
     async def execute(
-        self, sql: str, parameters: Optional[Iterable[Any]] = None
+        self,
+        sql: str,
+        parameters: Optional[Iterable[Any]] = None,
+        *,
+        projection: Optional[Iterable[str]] = None,
     ) -> Cursor:
         """Helper to create a cursor and execute the given query."""
         if parameters is None:
             parameters = []
         cursor = await self._execute(self._conn.execute, sql, parameters)
-        return Cursor(self, cursor)
+        result = Cursor(self, cursor)
+        if projection is not None:
+            result.projection = projection
+        return result
 
     @contextmanager
     async def execute_insert(
