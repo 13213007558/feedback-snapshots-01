@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Added
 
+- Optional `Dry::Monads::Result::Contract` boundary for fixed-type (`Dry::Monads::Result(error)`) service contracts. `Contract.enforce!(result, constraint)` validates the *terminal* Result of a composition: `Success` always passes (intermediate foreign Failures may have been recovered through `bind`/`or`), a conforming terminal `Failure` is returned as the same object, and an out-of-contract final `Failure` raises `InvalidFailureTypeError` carrying `#location` anchored at the Failure's construction site (e.g. an `alt_map` call). `Result::Contract::Boundary` wraps a service base's `#call` (and every subclass via `inherited`) using the constraint registered with `include Dry::Monads::Result(error)`; services without a registered constraint stay unchecked. The fixed mixin now exposes the registered constraint as the `result_failure_constraint` singleton method on the including service class. See `examples/result_contract_boundary/contract_rehearsal.rb` for the two-service recovery/violation drill.
+
 ### Changed
 
 ### Deprecated

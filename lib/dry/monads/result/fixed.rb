@@ -13,6 +13,8 @@ module Dry
         def initialize(error, **)
           super()
 
+          @error = error
+
           @mod = ::Module.new do
             define_method(:Failure) do |value|
               if error === value
@@ -36,6 +38,12 @@ module Dry
           super
 
           base.include(@mod)
+
+          # Exposes the constraint registered at this call site so that
+          # {Dry::Monads::Result::Contract::Boundary} can enforce the same
+          # contract on the terminal Result produced by a composition.
+          constraint = @error
+          base.define_singleton_method(:result_failure_constraint) { constraint }
         end
       end
     end
