@@ -67,6 +67,38 @@ Advanced users who wish to study the structure of the Windows
 Registry may find the `Registry.RegistryParse` module useful.
 This module implements all known structures of the Windows Registry.
 
+RegMultiSZ source-range reports
+-------------------------------
+
+`RegistryValue.value()` keeps its historical return shape for
+`RegMultiSZ`: a list of strings from `decode("utf16").split("\\x00")`.
+For review workflows that must return from the decoded strings to the
+original bytes, `RegistryValue.multistring_source_report()` (and the
+low-level `RegistryParse.VKRecord.multistring_source_report()`) return a
+`MultiStringSourceReport` with absolute hive-file ranges for every
+element's content and terminator, the list terminator, unused trailing
+padding, and the backing storage (`inline` VK field, one `cell`, or
+`large_data` `db`/DBIndirect segments). An element may span several
+segments (for example a surrogate pair split at a segment boundary);
+concatenating the bytes of its listed `ranges` reproduces its exact
+on-disk encoding. Valid empty elements are reported as
+`kind="empty_element"`, the final double-NUL framing as
+`list_terminator_ranges`, and truncated/unresolvable sources as
+`complete=False` with `truncated_element` entries and `issues`.
+
+    report = value.multistring_source_report()
+    for element in report.elements:
+        encoded = b"".join(hive_bytes[r.start:r.end] for r in element.ranges)
+        print(element.index, element.kind, element.text, encoded.hex())
+    print(report.render())          # human-readable offset listing
+    print(json.dumps(report.to_dict()))
+
+A command-line reporter is available at
+`samples/multistring_source_report.py`; the deterministic acceptance
+fixture and its offset map live under
+`testing/reg_samples/multistring_sources/` with coverage in
+`tests/test_multistring_sources.py`.
+
 Wanted
 ------
   - Bug reports.

@@ -225,6 +225,16 @@ class RegistryValue(object):
     def value(self, overrun=0):
         return self._vkrecord.data(overrun)
 
+    def multistring_source_report(self):
+        """
+        Return the source-range provenance report for a RegMultiSZ value.
+
+        See ``RegistryParse.VKRecord.multistring_source_report`` for the
+        report shape.  ``value()`` keeps its historical list-of-strings
+        return shape; this method is the optional byte-range evidence entry.
+        """
+        return self._vkrecord.multistring_source_report()
+
     def raw_data(self, overrun=0):
         return self._vkrecord.raw_data(overrun)
 

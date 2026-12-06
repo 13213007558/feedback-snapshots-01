@@ -812,6 +812,556 @@ def decode_utf16le(s):
     return s
 
 
+# ---------------------------------------------------------------------------
+# REG_MULTI_SZ source provenance
+#
+# The regular ``VKRecord.data()`` decoding keeps its historical shape (a list
+# of strings produced by ``decode("utf16").split("\x00")``).  The helpers below
+# instead map every logical multi-string element back to the exact byte spans in
+# the hive image, including the storage path that produced them:
+#
+#   * ``inline``    - the (up to four) data bytes stored in the VK data-offset
+#                     field when the data length has the 0x80000000 marker (or
+#                     is shorter than five bytes);
+#   * ``cell``      - one HBIN data cell reached through the VK data pointer;
+#   * ``large_data``- a ``db`` DBRecord -> DBIndirectBlock -> several data
+#                     cells, whose payloads are concatenated in table order.
+#
+# Offsets in every range are absolute offsets into the hive buffer passed to
+# the parser (the same ``buf`` that backs the ``Registry`` object).  Segment
+# cell headers (the four-byte cell size) and bytes after the list terminator
+# are reported separately and never part of an element's content ranges.
+# ---------------------------------------------------------------------------
+
+MULTI_STRING_STORAGE_INLINE = "inline"
+MULTI_STRING_STORAGE_CELL = "cell"
+MULTI_STRING_STORAGE_LARGE_DATA = "large_data"
+
+MULTI_STRING_ELEMENT = "element"
+MULTI_STRING_EMPTY_ELEMENT = "empty_element"
+MULTI_STRING_TRUNCATED_ELEMENT = "truncated_element"
+
+MULTI_STRING_RANGE_CONTENT = "content"
+MULTI_STRING_RANGE_TERMINATOR = "terminator"
+MULTI_STRING_RANGE_LIST_TERMINATOR = "list_terminator"
+MULTI_STRING_RANGE_PADDING = "padding"
+MULTI_STRING_RANGE_CELL_HEADER = "cell_header"
+MULTI_STRING_RANGE_CELL_SLACK = "cell_slack"
+MULTI_STRING_RANGE_FRAGMENT = "fragment"
+
+MULTI_STRING_INLINE_MARKER = 0x80000000
+MULTI_STRING_MAX_INLINE_BYTES = 4
+MULTI_STRING_SEGMENT_LIMIT = 0x3FD8
+
+
+class SourceRange(namedtuple('SourceRange', ['start', 'end', 'kind', 'segment'])):
+    """
+    A half-open byte span ``[start, end)`` in the hive image.
+
+    ``kind`` describes what the span contains (one of the
+    ``MULTI_STRING_RANGE_*`` constants) and ``segment`` is the zero-based
+    large-data segment index, or ``None`` for inline/single-cell storage.
+    """
+    __slots__ = ()
+
+    @property
+    def length(self):
+        return self.end - self.start
+
+    def read(self, buf):
+        """Return the exact original bytes covered by this range."""
+        return bytes(buf[self.start:self.end])
+
+    def to_dict(self):
+        return {'start': self.start, 'end': self.end, 'length': self.length,
+                'kind': self.kind, 'segment': self.segment}
+
+
+class SourceFragment(namedtuple('SourceFragment', [
+        'start', 'end', 'logical_start', 'logical_end', 'segment', 'cell_offset'])):
+    """
+    One contiguous physical chunk backing the reassembled multi-string stream.
+
+    ``[logical_start, logical_end)`` are coordinates in the logical byte
+    stream (the concatenation of all fragments in order); ``[start, end)``
+    are the corresponding absolute offsets in the hive buffer.
+    """
+    __slots__ = ()
+
+    @property
+    def length(self):
+        return self.end - self.start
+
+    def to_dict(self):
+        return {'start': self.start, 'end': self.end, 'length': self.length,
+                'logical_start': self.logical_start, 'logical_end': self.logical_end,
+                'segment': self.segment, 'cell_offset': self.cell_offset}
+
+
+class MultiStringSegment(namedtuple('MultiStringSegment', [
+        'index', 'cell_offset', 'header', 'data_start', 'content',
+        'payload_end', 'slack'])):
+    """
+    Physical bookkeeping for one backing HBIN cell.
+
+    ``header`` is the four-byte cell size field (never content); ``content``
+    is the exact span consumed from this cell while reassembling the value;
+    ``payload_end`` is the end of the cell's allocated payload according to
+    its size field; ``slack`` is the unused tail inside the cell, if any.
+    """
+    __slots__ = ()
+
+    def to_dict(self):
+        return {'index': self.index, 'cell_offset': self.cell_offset,
+                'header': self.header.to_dict(), 'data_start': self.data_start,
+                'content': self.content.to_dict(),
+                'payload_end': self.payload_end,
+                'slack': self.slack.to_dict() if self.slack is not None else None}
+
+
+class MultiStringElement(namedtuple('MultiStringElement', [
+        'index', 'text', 'kind', 'content_ranges', 'terminator_ranges',
+        'ranges', 'encoding', 'complete'])):
+    """
+    One logical REG_MULTI_SZ element.
+
+    ``text`` is the decoded element text (surrogate pairs are preserved).
+    ``kind`` is ``MULTI_STRING_ELEMENT`` for a normal element,
+    ``MULTI_STRING_EMPTY_ELEMENT`` for a valid zero-length element that still
+    has its own terminator, or ``MULTI_STRING_TRUNCATED_ELEMENT`` when the
+    source does not contain the complete element/terminator.
+
+    ``content_ranges`` list the original fragments holding the element bytes
+    (an element may span several large-data segments); ``terminator_ranges``
+    list its ``00 00`` terminator; ``ranges`` is their ordered union.
+    ``encoding`` is the element's on-disk UTF-16LE encoding (content plus
+    terminator when available), reconstructed solely from the listed ranges.
+    """
+    __slots__ = ()
+
+    @property
+    def is_empty(self):
+        return self.kind == MULTI_STRING_EMPTY_ELEMENT
+
+    @property
+    def is_truncated(self):
+        return self.kind == MULTI_STRING_TRUNCATED_ELEMENT
+
+    def to_dict(self):
+        return {'index': self.index, 'text': self.text, 'kind': self.kind,
+                'empty': self.is_empty, 'truncated': self.is_truncated,
+                'complete': self.complete,
+                'content_ranges': [r.to_dict() for r in self.content_ranges],
+                'terminator_ranges': [r.to_dict() for r in self.terminator_ranges],
+                'ranges': [r.to_dict() for r in self.ranges],
+                'encoding_hex': self.encoding.hex()}
+
+
+class MultiStringSourceReport(namedtuple('MultiStringSourceReport', [
+        'value_offset', 'storage', 'length_field', 'declared_length',
+        'available_length', 'source_complete', 'grammar_complete',
+        'complete', 'elements', 'list_terminator_ranges', 'padding_ranges',
+        'fragments', 'segments', 'issues'])):
+    """
+    Provenance report for a REG_MULTI_SZ value.
+
+    ``complete`` is True only when every declared byte resolves to in-buffer
+    source ranges (``source_complete``) and the framing contains the list
+    terminator (``grammar_complete``).  ``issues`` holds machine-readable
+    reasons for any incompleteness.
+    """
+    __slots__ = ()
+
+    @property
+    def list_terminator_range(self):
+        """The (single) list-terminator span, or None when unavailable."""
+        return self.list_terminator_ranges[0] if self.list_terminator_ranges else None
+
+    @property
+    def empty_elements(self):
+        return tuple(e for e in self.elements if e.is_empty)
+
+    @property
+    def truncated_elements(self):
+        return tuple(e for e in self.elements if e.is_truncated)
+
+    def to_dict(self):
+        return {
+            'value_offset': self.value_offset,
+            'storage': self.storage,
+            'length_field': self.length_field,
+            'declared_length': self.declared_length,
+            'available_length': self.available_length,
+            'source_complete': self.source_complete,
+            'grammar_complete': self.grammar_complete,
+            'complete': self.complete,
+            'elements': [e.to_dict() for e in self.elements],
+            'list_terminator_ranges': [r.to_dict() for r in self.list_terminator_ranges],
+            'padding_ranges': [r.to_dict() for r in self.padding_ranges],
+            'fragments': [f.to_dict() for f in self.fragments],
+            'segments': [s.to_dict() for s in self.segments],
+            'issues': list(self.issues),
+        }
+
+    def render(self):
+        """Return a human-readable forensic report listing every source span."""
+        lines = []
+        lines.append("REG_MULTI_SZ source report at hive offset 0x%x" % self.value_offset)
+        lines.append("  storage: %s; length field: 0x%x; declared: %d bytes; "
+                     "available: %d bytes" % (self.storage, self.length_field or 0,
+                                              self.declared_length or 0,
+                                              self.available_length))
+        lines.append("  source_complete: %s; grammar_complete: %s; complete: %s" %
+                     (self.source_complete, self.grammar_complete, self.complete))
+        if self.issues:
+            lines.append("  issues:")
+            for issue in self.issues:
+                lines.append("    - %s" % issue)
+        for segment in self.segments:
+            lines.append("  segment %d cell@0x%x header=[0x%x,0x%x) "
+                         "content=[0x%x,0x%x)" %
+                         (segment.index, segment.cell_offset,
+                          segment.header.start, segment.header.end,
+                          segment.content.start, segment.content.end))
+            if segment.slack is not None:
+                lines.append("    unused cell slack=[0x%x,0x%x) (%d bytes)" %
+                             (segment.slack.start, segment.slack.end, segment.slack.length))
+        for element in self.elements:
+            label = element.kind
+            text = element.text
+            if len(text) > 48:
+                text = text[:48] + "..."
+            lines.append("  element[%d] %s text=%r" % (element.index, label, text))
+            for rng in element.content_ranges:
+                lines.append("    content   [0x%x,0x%x) (%d bytes, segment %s)" %
+                             (rng.start, rng.end, rng.length, rng.segment))
+            for rng in element.terminator_ranges:
+                lines.append("    terminator [0x%x,0x%x) (%d bytes, segment %s)" %
+                             (rng.start, rng.end, rng.length, rng.segment))
+            lines.append("    encoding_hex=%s" % element.encoding.hex())
+        for rng in self.list_terminator_ranges:
+            lines.append("  list terminator [0x%x,0x%x) (%d bytes)" %
+                         (rng.start, rng.end, rng.length))
+        for rng in self.padding_ranges:
+            lines.append("  trailing padding [0x%x,0x%x) (%d bytes)" %
+                         (rng.start, rng.end, rng.length))
+        return "\n".join(lines)
+
+
+def _safe_cell_size(buf, cell_offset):
+    """Return (abs(signed size), signed size) for an HBIN cell, or (None, None)."""
+    try:
+        signed = struct.unpack_from(str("<i"), buf, cell_offset)[0]
+        return abs(signed), signed
+    except struct.error:
+        return None, None
+
+
+def _map_logical_ranges(fragments, log_start, log_end, kind):
+    """Map a logical interval onto physical SourceRange pieces."""
+    ranges = []
+    for fragment in fragments:
+        if log_end <= fragment.logical_start or log_start >= fragment.logical_end:
+            continue
+        piece_start = max(log_start, fragment.logical_start) - fragment.logical_start
+        piece_end = min(log_end, fragment.logical_end) - fragment.logical_start
+        if piece_end <= piece_start:
+            continue
+        ranges.append(SourceRange(fragment.start + piece_start,
+                                 fragment.start + piece_end,
+                                 kind, fragment.segment))
+    return tuple(ranges)
+
+
+def _nul_code_unit_positions(stream):
+    """Positions (byte offsets) of aligned UTF-16LE NUL code units."""
+    return [pos for pos in range(0, len(stream) - 1, 2)
+            if stream[pos] == 0 and stream[pos + 1] == 0]
+
+
+def _build_multi_string_report(vk):
+    """
+    Build a :class:`MultiStringSourceReport` for a RegMultiSZ VKRecord.
+
+    This never raises for malformed/truncated inputs: structural problems are
+    collected in ``issues`` and reflected in ``complete`` so a reviewer can
+    still inspect whatever source ranges are resolvable.
+    """
+    buf = vk._buf
+    vk_offset = vk.offset()
+    raw_length = vk.raw_data_length()
+    issues = []
+    fragments = []
+    segments = []
+    stream = bytearray()
+    storage = MULTI_STRING_STORAGE_CELL
+    declared_length = raw_length
+    length_field = raw_length
+    source_complete = True
+
+    def add_fragment(phys_start, phys_end, segment_index, cell_offset):
+        phys_start = max(0, phys_start)
+        phys_end = max(phys_start, min(phys_end, len(buf)))
+        mapped = phys_end - phys_start
+        logical_start = len(stream)
+        if mapped > 0:
+            stream.extend(buf[phys_start:phys_end])
+        fragment = SourceFragment(phys_start, phys_end, logical_start,
+                                  logical_start + mapped, segment_index, cell_offset)
+        fragments.append(fragment)
+        return fragment
+
+    def make_segment(index, cell_offset, content_start, content_end):
+        size_magnitude, _ = _safe_cell_size(buf, cell_offset)
+        if cell_offset is None or cell_offset >= len(buf):
+            # The referenced cell lies outside the hive image: keep the
+            # requested offsets as evidence but emit only empty ranges.
+            header = SourceRange(cell_offset or 0, cell_offset or 0,
+                                 MULTI_STRING_RANGE_CELL_HEADER, index)
+            content = SourceRange(content_start, content_end,
+                                 MULTI_STRING_RANGE_FRAGMENT, index)
+            return MultiStringSegment(index, cell_offset, header,
+                                      cell_offset + 4 if cell_offset is not None else None,
+                                      content, None, None)
+        header_end = min(cell_offset + 4, len(buf))
+        header = SourceRange(cell_offset, header_end,
+                             MULTI_STRING_RANGE_CELL_HEADER, index)
+        payload_end = None
+        slack = None
+        if size_magnitude is not None:
+            payload_end = min(cell_offset + size_magnitude, len(buf))
+            if payload_end > content_end:
+                slack = SourceRange(content_end, payload_end,
+                                    MULTI_STRING_RANGE_CELL_SLACK, index)
+        content = SourceRange(content_start, content_end,
+                             MULTI_STRING_RANGE_FRAGMENT, index)
+        return MultiStringSegment(index, cell_offset, header, cell_offset + 4,
+                                  content, payload_end, slack)
+
+    if raw_length >= MULTI_STRING_INLINE_MARKER:
+        # Inline data lives in the four bytes of the VK data-offset field.
+        storage = MULTI_STRING_STORAGE_INLINE
+        declared_length = raw_length & 0x7FFFFFFF
+        field_offset = vk.absolute_offset(0x8)
+        if declared_length > MULTI_STRING_MAX_INLINE_BYTES:
+            issues.append("inline length 0x%x exceeds the four-byte data field" %
+                          declared_length)
+            take = MULTI_STRING_MAX_INLINE_BYTES
+            source_complete = False
+        elif declared_length == 0:
+            take = 0
+        else:
+            take = declared_length
+        add_fragment(field_offset, field_offset + take, None, None)
+        if field_offset + take > len(buf):
+            issues.append("inline source range exceeds end of hive image")
+            source_complete = False
+    elif raw_length < 5:
+        # Small unmarked lengths also use the inline data-offset field.
+        storage = MULTI_STRING_STORAGE_INLINE
+        declared_length = raw_length
+        field_offset = vk.absolute_offset(0x8)
+        add_fragment(field_offset, field_offset + raw_length, None, None)
+        if field_offset + raw_length > len(buf):
+            issues.append("inline source range exceeds end of hive image")
+            source_complete = False
+    else:
+        try:
+            pointer = vk.unpack_dword(0x8)
+            cell_offset = vk.abs_offset_from_hbin_offset(pointer)
+        except (struct.error, IndexError, ParseException) as exc:
+            issues.append("cannot resolve value data cell pointer: %s" % exc)
+            cell_offset = None
+            source_complete = False
+
+        is_large = raw_length > MULTI_STRING_SEGMENT_LIMIT
+
+        if cell_offset is not None:
+            try:
+                data_cell = HBINCell(buf, cell_offset, vk)
+                data_id = data_cell.data_id()
+            except (struct.error, IndexError, ParseException,
+                    RegistryStructureDoesNotExist) as exc:
+                data_id = None
+                issues.append("cannot read value data cell at 0x%x: %s" %
+                              (cell_offset, exc))
+                source_complete = False
+
+            if is_large and data_id == b"db":
+                storage = MULTI_STRING_STORAGE_LARGE_DATA
+                remaining = raw_length
+                segment_index = 0
+                try:
+                    db_record = DBRecord(buf, data_cell.data_offset(), data_cell)
+                    dbi_pointer = db_record.unpack_dword(0x4)
+                    dbi_cell_offset = db_record.abs_offset_from_hbin_offset(dbi_pointer)
+                    dbi_cell = HBINCell(buf, dbi_cell_offset, db_record)
+                    dbi = DBIndirectBlock(buf, dbi_cell.data_offset(), dbi_cell)
+                except (struct.error, IndexError, ParseException,
+                        RegistryStructureDoesNotExist) as exc:
+                    issues.append("cannot resolve DB indirect block: %s" % exc)
+                    source_complete = False
+                    dbi = None
+
+                while remaining > 0 and dbi is not None:
+                    try:
+                        segment_pointer = dbi.unpack_dword(4 * segment_index)
+                        segment_cell_offset = dbi.abs_offset_from_hbin_offset(segment_pointer)
+                    except (struct.error, IndexError, ParseException) as exc:
+                        issues.append("missing DB segment offset %d: %s" %
+                                      (segment_index, exc))
+                        source_complete = False
+                        break
+                    segment_length = min(MULTI_STRING_SEGMENT_LIMIT, remaining)
+                    content_start = segment_cell_offset + 4
+                    content_end_requested = content_start + segment_length
+                    fragment = add_fragment(content_start, content_end_requested,
+                                            segment_index, segment_cell_offset)
+                    segments.append(make_segment(segment_index, segment_cell_offset,
+                                                 fragment.start, fragment.end))
+                    if fragment.length < segment_length:
+                        issues.append("DB segment %d at 0x%x is truncated: "
+                                      "needed %d bytes, available %d" %
+                                      (segment_index, segment_cell_offset,
+                                       segment_length, fragment.length))
+                        source_complete = False
+                    remaining -= segment_length
+                    segment_index += 1
+                if remaining > 0:
+                    issues.append("DB indirect table ended before declared length; "
+                                  "%d byte(s) missing" % remaining)
+                    source_complete = False
+            else:
+                # A single data cell (ordinary inline-cell value, or an
+                # oversized cell that is not a db indirect block).
+                storage = MULTI_STRING_STORAGE_CELL
+                content_start = cell_offset + 4
+                content_end_requested = content_start + raw_length
+                fragment = add_fragment(content_start, content_end_requested, 0, cell_offset)
+                segments.append(make_segment(0, cell_offset,
+                                             fragment.start, fragment.end))
+                if fragment.length < raw_length:
+                    issues.append("data cell at 0x%x is truncated: needed %d bytes, "
+                                  "available %d" %
+                                  (cell_offset, raw_length, fragment.length))
+                    source_complete = False
+
+    available_length = len(stream)
+    if available_length < declared_length and source_complete:
+        source_complete = False
+        issues.append("reassembled stream is shorter than declared length: "
+                      "%d < %d" % (available_length, declared_length))
+
+    elements = []
+    list_terminator_ranges = []
+    padding_ranges = []
+    grammar_complete = False
+
+    nul_positions = _nul_code_unit_positions(stream)
+    odd_trailing = len(stream) % 2 == 1
+    if odd_trailing:
+        issues.append("stream ends with an odd byte; trailing UTF-16 code unit is incomplete")
+
+    if source_complete:
+        # Full source available: the last NUL code unit is the list
+        # terminator; every preceding NUL terminates an element (a NUL with
+        # zero content is a valid empty element).  Bytes after the list
+        # terminator are unused padding.
+        if not nul_positions:
+            if stream:
+                content_end = len(stream) - (1 if odd_trailing else 0)
+                content_ranges = _map_logical_ranges(fragments, 0, content_end,
+                                                     MULTI_STRING_RANGE_CONTENT)
+                encoding = b''.join(r.read(buf) for r in content_ranges)
+                elements.append(MultiStringElement(
+                    0, encoding.decode('utf-16-le', errors='surrogatepass'),
+                    MULTI_STRING_TRUNCATED_ELEMENT, content_ranges, (),
+                    content_ranges, encoding, False))
+                issues.append("multi-string stream has no terminating NUL code unit")
+            grammar_complete = False
+        else:
+            list_pos = nul_positions[-1]
+            list_terminator_ranges = _map_logical_ranges(
+                fragments, list_pos, list_pos + 2,
+                MULTI_STRING_RANGE_LIST_TERMINATOR)
+            element_terminator_positions = nul_positions[:-1]
+            cursor = 0
+            for index, terminator_pos in enumerate(element_terminator_positions):
+                content_log = (cursor, terminator_pos)
+                term_log = (terminator_pos, terminator_pos + 2)
+                kind = (MULTI_STRING_EMPTY_ELEMENT if terminator_pos == cursor
+                        else MULTI_STRING_ELEMENT)
+                content_ranges = _map_logical_ranges(
+                    fragments, content_log[0], content_log[1],
+                    MULTI_STRING_RANGE_CONTENT)
+                terminator_ranges = _map_logical_ranges(
+                    fragments, term_log[0], term_log[1],
+                    MULTI_STRING_RANGE_TERMINATOR)
+                ranges = tuple(content_ranges) + tuple(terminator_ranges)
+                encoding = b''.join(r.read(buf) for r in ranges)
+                content_bytes = b''.join(r.read(buf) for r in content_ranges)
+                text = content_bytes.decode('utf-16-le', errors='surrogatepass')
+                elements.append(MultiStringElement(
+                    index, text, kind, tuple(content_ranges),
+                    tuple(terminator_ranges), tuple(ranges), encoding, True))
+                cursor = terminator_pos + 2
+            padding_log_start = list_pos + 2
+            if padding_log_start < len(stream):
+                padding_ranges = _map_logical_ranges(
+                    fragments, padding_log_start, len(stream),
+                    MULTI_STRING_RANGE_PADDING)
+            grammar_complete = True
+    else:
+        # Incomplete source: parse what is available greedily and expose the
+        # unterminated tail as a truncated element instead of guessing a list
+        # terminator or calling it padding.
+        position = 0
+        index = 0
+        nul_index = 0
+        even_length = len(stream) - (1 if odd_trailing else 0)
+        while position + 2 <= even_length:
+            while nul_index < len(nul_positions) and nul_positions[nul_index] < position:
+                nul_index += 1
+            if nul_index >= len(nul_positions):
+                break
+            terminator_pos = nul_positions[nul_index]
+            if terminator_pos > even_length - 2:
+                break
+            content_ranges = _map_logical_ranges(
+                fragments, position, terminator_pos, MULTI_STRING_RANGE_CONTENT)
+            terminator_ranges = _map_logical_ranges(
+                fragments, terminator_pos, terminator_pos + 2,
+                MULTI_STRING_RANGE_TERMINATOR)
+            kind = (MULTI_STRING_EMPTY_ELEMENT if terminator_pos == position
+                    else MULTI_STRING_ELEMENT)
+            ranges = tuple(content_ranges) + tuple(terminator_ranges)
+            encoding = b''.join(r.read(buf) for r in ranges)
+            content_bytes = b''.join(r.read(buf) for r in content_ranges)
+            elements.append(MultiStringElement(
+                index, content_bytes.decode('utf-16-le', errors='surrogatepass'),
+                kind, tuple(content_ranges), tuple(terminator_ranges),
+                tuple(ranges), encoding, True))
+            index += 1
+            position = terminator_pos + 2
+            nul_index += 1
+        if position < even_length:
+            content_ranges = _map_logical_ranges(
+                fragments, position, even_length, MULTI_STRING_RANGE_CONTENT)
+            encoding = b''.join(r.read(buf) for r in content_ranges)
+            elements.append(MultiStringElement(
+                index, encoding.decode('utf-16-le', errors='surrogatepass'),
+                MULTI_STRING_TRUNCATED_ELEMENT, tuple(content_ranges), (),
+                tuple(content_ranges), encoding, False))
+        issues.append("source ranges are incomplete; list terminator not verified")
+
+    complete = source_complete and grammar_complete
+    return MultiStringSourceReport(
+        vk_offset, storage, length_field, declared_length, available_length,
+        source_complete, grammar_complete, complete, tuple(elements),
+        tuple(list_terminator_ranges), tuple(padding_ranges),
+        tuple(fragments), tuple(segments), tuple(issues))
+
+
 class VKRecord(Record):
     """
     The VKRecord holds one name-value pair.  The data may be one of many types,
@@ -1219,6 +1769,22 @@ class VKRecord(Record):
             return struct.unpack_from(str("<I"), d, 0)[0]
         else:
             raise UnknownTypeException("Unknown VK Record type 0x%x at 0x%x" % (data_type, self.offset()))
+
+    def multistring_source_report(self):
+        """
+        Return a :class:`MultiStringSourceReport` for a ``RegMultiSZ`` value.
+
+        The report maps each decoded element, its terminator, the list
+        terminator and any unused trailing padding back to absolute byte
+        ranges in the hive image, covering inline values, a single data cell
+        and ``db``/DBIndirectBlock large-value segmented storage.
+
+        The existing :meth:`data` return shape (a list of strings) is
+        unchanged; this is the optional provenance entry point.  Calling it
+        on a non-``RegMultiSZ`` value still returns a best-effort report built
+        from the raw bytes, so callers should check ``data_type()`` first.
+        """
+        return _build_multi_string_report(self)
 
 
 class SKRecord(Record):
