@@ -1,0 +1,51 @@
+{
+  "plan_id": "up-20261206T174824Z-6d278bec",
+  "status": "rejected",
+  "started_at": "2026-12-06T17:48:24Z",
+  "finished_at": "2026-12-06T17:48:24Z",
+  "pid": 86455,
+  "storage_path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261207-0000/jobs/57368/workspace/undo-plan-evidence/02-conflicting-commit/Data.fs",
+  "preflight": {
+    "checked_related_oids": [
+      "0000000000000001"
+    ],
+    "steps_checked": 1,
+    "current_heads": {
+      "0000000000000001": {
+        "tid": "040d856c67f71a77",
+        "sha256": "6c2b9c66455285e71addebe114a4a2934b7d4bb8d7e45bd38f6ff69aa52ed7a4",
+        "size": 114
+      }
+    },
+    "new_transactions_since_plan": [
+      {
+        "tid": "040d856c67f71a77",
+        "description": "alpha-conflict-commit",
+        "user_name": "/undo-lab connection-2"
+      }
+    ],
+    "plan_storage_last_tid": "040d856c67f51c77"
+  },
+  "rejections": [
+    {
+      "code": "related-object-new-commit",
+      "message": "related object 0000000000000001 received a new commit after plan up-20261206T174824Z-6d278bec: 040d856c67f50199 -> 040d856c67f71a77; the whole plan is rejected",
+      "details": {
+        "oid": "0000000000000001",
+        "expected_tid": "040d856c67f50199",
+        "actual_tid": "040d856c67f71a77",
+        "new_versions": [
+          {
+            "tid": "040d856c67f71a77",
+            "time": "1796579304.3668547",
+            "user_name": "/undo-lab connection-2",
+            "description": "alpha-conflict-commit"
+          }
+        ]
+      }
+    }
+  ],
+  "undo_tid": null,
+  "applied": [],
+  "error": null
+}

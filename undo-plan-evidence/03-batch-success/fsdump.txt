@@ -1,0 +1,24 @@
+Trans #00000 tid=040d856c68ab4a11 size=154 time=2026-12-06 17:48:24.531820 offset=52
+    status=' ' user=b'' description=b'initial database creation'
+  data #00000 oid=0000000000000000 size=64 class=persistent.mapping.PersistentMapping
+Trans #00001 tid=040d856c68ab8b77 size=534 time=2026-12-06 17:48:24.532054 offset=213
+    status=' ' user=b'/undo-lab maintainer' description=b'init'
+  data #00000 oid=0000000000000000 size=158 class=persistent.mapping.PersistentMapping
+  data #00001 oid=0000000000000002 size=101 class=undo_plan_lab.labmodel.LabRecord
+  data #00002 oid=0000000000000001 size=102 class=undo_plan_lab.labmodel.LabRecord
+Trans #00002 tid=040d856c68abbb00 size=195 time=2026-12-06 17:48:24.532224 offset=759
+    status=' ' user=b'/undo-lab maintainer' description=b'alpha-v1'
+  data #00000 oid=0000000000000001 size=102 class=undo_plan_lab.labmodel.LabRecord
+Trans #00003 tid=040d856c68abd5dd size=193 time=2026-12-06 17:48:24.532320 offset=961
+    status=' ' user=b'/undo-lab maintainer' description=b'beta-v1'
+  data #00000 oid=0000000000000002 size=101 class=undo_plan_lab.labmodel.LabRecord
+Trans #00004 tid=040d856c68abeccc size=197 time=2026-12-06 17:48:24.532402 offset=1164
+    status=' ' user=b'/undo-lab maintainer' description=b'alpha-bad'
+  data #00000 oid=0000000000000001 size=103 class=undo_plan_lab.labmodel.LabRecord
+Trans #00005 tid=040d856c68ac0377 size=195 time=2026-12-06 17:48:24.532483 offset=1368
+    status=' ' user=b'/undo-lab maintainer' description=b'beta-bad'
+  data #00000 oid=0000000000000002 size=102 class=undo_plan_lab.labmodel.LabRecord
+Trans #00006 tid=040d856c69051011 size=244 time=2026-12-06 17:48:24.614010 offset=1664
+    status=' ' user=b'/undo-plan undo-plan-executor' description=b'undo-plan up-20261206T174824Z-e9a7ad00 steps=2 source-tids=040d856c68abeccc,040d856c68ac0377'
+  data #00000 oid=0000000000000001 size=102 class=undo_plan_lab.labmodel.LabRecord bp=040d856c68abbb00
+  data #00001 oid=0000000000000002 size=101 class=undo_plan_lab.labmodel.LabRecord bp=040d856c68abd5dd

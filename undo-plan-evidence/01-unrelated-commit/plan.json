@@ -1,0 +1,42 @@
+{
+  "schema": "zodb-undo-plan/1",
+  "plan_id": "up-20261206T174824Z-ffde093e",
+  "created_at": "2026-12-06T17:48:24Z",
+  "created_by": "maintainer@local",
+  "note": "matrix 01-unrelated-commit",
+  "storage": {
+    "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261207-0000/jobs/57368/workspace/undo-plan-evidence/01-unrelated-commit/Data.fs",
+    "last_tid": "040d856c67467344",
+    "size_bytes": 1520
+  },
+  "steps": [
+    {
+      "index": 0,
+      "undo_id": "BA2FbGdGWO4=",
+      "source_tid": "040d856c674658ee",
+      "time": 1796579304.20503,
+      "user_name": "/undo-lab maintainer",
+      "description": "alpha-bad",
+      "objects": [
+        {
+          "oid": "0000000000000001",
+          "record_tid": "040d856c674658ee",
+          "previous_tid": "040d856c67462777",
+          "version_sha256": "18d97580a2fb1751357ed473084ac92be904dd3f62ff3c3c23ff1b15ca39e877",
+          "op": "modify"
+        }
+      ]
+    }
+  ],
+  "baseline_heads": {
+    "0000000000000001": {
+      "oid": "0000000000000001",
+      "tid": "040d856c674658ee",
+      "sha256": "18d97580a2fb1751357ed473084ac92be904dd3f62ff3c3c23ff1b15ca39e877",
+      "size_bytes": 103
+    }
+  },
+  "related_oids": [
+    "0000000000000001"
+  ]
+}

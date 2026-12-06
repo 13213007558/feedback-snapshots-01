@@ -1,0 +1,170 @@
+{
+  "act_id": "01-unrelated-commit",
+  "title": "Unrelated commit on the other object is tolerated",
+  "scenario": "Two history-bearing objects alpha/beta and two connections; after the alpha-only plan is selected, connection 2 commits an independent change to beta before background execution.",
+  "passed": true,
+  "checks": [
+    {
+      "name": "plan uses schema zodb-undo-plan/1",
+      "passed": true,
+      "detail": "zodb-undo-plan/1"
+    },
+    {
+      "name": "plan document is JSON and travels via file",
+      "passed": true,
+      "detail": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261207-0000/jobs/57368/workspace/undo-plan-evidence/01-unrelated-commit/plan.json"
+    },
+    {
+      "name": "executor is a separate background process (new connection)",
+      "passed": true,
+      "detail": "worker_pid=86453 runner_pid=86450"
+    },
+    {
+      "name": "worker wrote a result document",
+      "passed": true,
+      "detail": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261207-0000/jobs/57368/workspace/undo-plan-evidence/01-unrelated-commit/result.json"
+    },
+    {
+      "name": "executor exit code is 0",
+      "passed": true,
+      "detail": "rc=0"
+    },
+    {
+      "name": "plan result status is committed",
+      "passed": true,
+      "detail": "committed"
+    },
+    {
+      "name": "preflight recorded the unrelated new transaction",
+      "passed": true,
+      "detail": "['beta-unrelated-commit']"
+    },
+    {
+      "name": "preflight has no rejections",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "exactly one undo transaction was written",
+      "passed": true,
+      "detail": "count=1"
+    },
+    {
+      "name": "result undo_tid matches the newest undo-history entry",
+      "passed": true,
+      "detail": "result=040d856c67985611 history_top=040d856c67985611"
+    },
+    {
+      "name": "reopened alpha is restored to A-v1",
+      "passed": true,
+      "detail": "A-v1"
+    },
+    {
+      "name": "reopened beta keeps the independent unrelated commit",
+      "passed": true,
+      "detail": "B-UNRELATED-COMMIT"
+    },
+    {
+      "name": "undo transaction records touch only the related alpha oid",
+      "passed": true,
+      "detail": "['0000000000000001']"
+    },
+    {
+      "name": "undo record points back to the preserved alpha-v1 version",
+      "passed": true,
+      "detail": "previous_tid=040d856c67462777 alpha-v1-tid=040d856c67462777"
+    },
+    {
+      "name": "actual transaction retained in history: initial database creation",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "actual transaction retained in history: init",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "actual transaction retained in history: alpha-v1",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "actual transaction retained in history: beta-v1",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "actual transaction retained in history: alpha-bad",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "actual transaction retained in history: beta-bad",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "actual transaction retained in history: beta-unrelated-commit",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "raw fsdump evidence captured",
+      "passed": true,
+      "detail": ""
+    }
+  ],
+  "phases": {
+    "world": {
+      "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261207-0000/jobs/57368/workspace/undo-plan-evidence/01-unrelated-commit/Data.fs",
+      "alpha_oid": "0000000000000001",
+      "beta_oid": "0000000000000002",
+      "alpha_bad_tid": "040d856c674658ee",
+      "beta_bad_tid": "040d856c67467344"
+    },
+    "plan": {
+      "plan_id": "up-20261206T174824Z-ffde093e",
+      "plan_path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261207-0000/jobs/57368/workspace/undo-plan-evidence/01-unrelated-commit/plan.json",
+      "selectors": [
+        "alpha-bad"
+      ],
+      "before_values": {
+        "alpha": "A-BAD",
+        "beta": "B-BAD"
+      },
+      "baseline_heads": {
+        "0000000000000001": {
+          "oid": "0000000000000001",
+          "tid": "040d856c674658ee",
+          "sha256": "18d97580a2fb1751357ed473084ac92be904dd3f62ff3c3c23ff1b15ca39e877",
+          "size_bytes": 103
+        }
+      }
+    },
+    "injection": {
+      "object": "beta",
+      "oid": "0000000000000002",
+      "value": "B-UNRELATED-COMMIT",
+      "description": "beta-unrelated-commit",
+      "user": "connection-2",
+      "committed_tid": "040d856c674839dd"
+    },
+    "worker": {
+      "returncode": 0,
+      "pid": 86453,
+      "result_path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261207-0000/jobs/57368/workspace/undo-plan-evidence/01-unrelated-commit/result.json",
+      "stderr_tail": ""
+    }
+  },
+  "artifacts": [
+    "/Users/apple/Documents/用户反馈项目/run-control/launch-20261207-0000/jobs/57368/workspace/undo-plan-evidence/01-unrelated-commit/Data.fs",
+    "/Users/apple/Documents/用户反馈项目/run-control/launch-20261207-0000/jobs/57368/workspace/undo-plan-evidence/01-unrelated-commit/plan.json",
+    "/Users/apple/Documents/用户反馈项目/run-control/launch-20261207-0000/jobs/57368/workspace/undo-plan-evidence/01-unrelated-commit/result.json",
+    "/Users/apple/Documents/用户反馈项目/run-control/launch-20261207-0000/jobs/57368/workspace/undo-plan-evidence/01-unrelated-commit/executor.stdout.log",
+    "/Users/apple/Documents/用户反馈项目/run-control/launch-20261207-0000/jobs/57368/workspace/undo-plan-evidence/01-unrelated-commit/executor.stderr.log",
+    "/Users/apple/Documents/用户反馈项目/run-control/launch-20261207-0000/jobs/57368/workspace/undo-plan-evidence/01-unrelated-commit/verification.json",
+    "/Users/apple/Documents/用户反馈项目/run-control/launch-20261207-0000/jobs/57368/workspace/undo-plan-evidence/01-unrelated-commit/fsdump.txt"
+  ],
+  "error": null
+}

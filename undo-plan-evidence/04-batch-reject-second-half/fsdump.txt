@@ -1,0 +1,23 @@
+Trans #00000 tid=040d856c696a3211 size=154 time=2026-12-06 17:48:24.706600 offset=52
+    status=' ' user=b'' description=b'initial database creation'
+  data #00000 oid=0000000000000000 size=64 class=persistent.mapping.PersistentMapping
+Trans #00001 tid=040d856c696a68dd size=534 time=2026-12-06 17:48:24.706796 offset=213
+    status=' ' user=b'/undo-lab maintainer' description=b'init'
+  data #00000 oid=0000000000000000 size=158 class=persistent.mapping.PersistentMapping
+  data #00001 oid=0000000000000002 size=101 class=undo_plan_lab.labmodel.LabRecord
+  data #00002 oid=0000000000000001 size=102 class=undo_plan_lab.labmodel.LabRecord
+Trans #00002 tid=040d856c696a9244 size=195 time=2026-12-06 17:48:24.706944 offset=759
+    status=' ' user=b'/undo-lab maintainer' description=b'alpha-v1'
+  data #00000 oid=0000000000000001 size=102 class=undo_plan_lab.labmodel.LabRecord
+Trans #00003 tid=040d856c696ab155 size=193 time=2026-12-06 17:48:24.707055 offset=961
+    status=' ' user=b'/undo-lab maintainer' description=b'beta-v1'
+  data #00000 oid=0000000000000002 size=101 class=undo_plan_lab.labmodel.LabRecord
+Trans #00004 tid=040d856c696ac888 size=197 time=2026-12-06 17:48:24.707138 offset=1164
+    status=' ' user=b'/undo-lab maintainer' description=b'alpha-bad'
+  data #00000 oid=0000000000000001 size=103 class=undo_plan_lab.labmodel.LabRecord
+Trans #00005 tid=040d856c696add33 size=195 time=2026-12-06 17:48:24.707212 offset=1368
+    status=' ' user=b'/undo-lab maintainer' description=b'beta-bad'
+  data #00000 oid=0000000000000002 size=102 class=undo_plan_lab.labmodel.LabRecord
+Trans #00006 tid=040d856c696ca544 size=225 time=2026-12-06 17:48:24.708843 offset=1584
+    status=' ' user=b'/undo-lab connection-2' description=b'beta-batch-conflict'
+  data #00000 oid=0000000000000002 size=119 class=undo_plan_lab.labmodel.LabRecord

@@ -1,0 +1,60 @@
+{
+  "act_id": "05-storage-midbatch-rollback",
+  "title": "ZODB TPC rollback when the second undo step fails",
+  "scenario": "Raw DB.undoMultiple([alpha-bad, beta-bad]) after a conflicting beta commit; the first undo stages successfully but the second raises MultipleUndoErrors inside one TPC transaction.",
+  "passed": true,
+  "checks": [
+    {
+      "name": "second undo step fails with UndoError/MultipleUndoErrors",
+      "passed": true,
+      "detail": "ZODB.POSException.MultipleUndoErrors: Undo error 0x02: Undo error 0x02: Some data were modified by a later transaction"
+    },
+    {
+      "name": "failure names the conflicting beta oid 0x02 (alpha 0x01 passed)",
+      "passed": true,
+      "detail": "ZODB.POSException.MultipleUndoErrors: Undo error 0x02: Undo error 0x02: Some data were modified by a later transaction"
+    },
+    {
+      "name": "storage last TID unchanged after aborted batch",
+      "passed": true,
+      "detail": "last=040d856c6a27eb44 rival=040d856c6a27eb44"
+    },
+    {
+      "name": "no undo transaction for the aborted batch was appended",
+      "passed": true,
+      "detail": "matching=0"
+    },
+    {
+      "name": "reopened alpha still A-BAD (first-half undo rolled back)",
+      "passed": true,
+      "detail": "A-BAD"
+    },
+    {
+      "name": "reopened beta keeps the storage conflict commit",
+      "passed": true,
+      "detail": "B-STORAGE-CONFLICT"
+    },
+    {
+      "name": "transaction count = 7 (6 seed + conflict only)",
+      "passed": true,
+      "detail": "count=7"
+    }
+  ],
+  "phases": {
+    "injection": {
+      "object": "beta",
+      "oid": "0000000000000002",
+      "value": "B-STORAGE-CONFLICT",
+      "description": "beta-storage-conflict",
+      "user": "connection-2",
+      "committed_tid": "040d856c6a27eb44"
+    },
+    "failure": "ZODB.POSException.MultipleUndoErrors: Undo error 0x02: Undo error 0x02: Some data were modified by a later transaction"
+  },
+  "artifacts": [
+    "/Users/apple/Documents/用户反馈项目/run-control/launch-20261207-0000/jobs/57368/workspace/undo-plan-evidence/05-storage-midbatch-rollback/Data.fs",
+    "/Users/apple/Documents/用户反馈项目/run-control/launch-20261207-0000/jobs/57368/workspace/undo-plan-evidence/05-storage-midbatch-rollback/verification.json",
+    "/Users/apple/Documents/用户反馈项目/run-control/launch-20261207-0000/jobs/57368/workspace/undo-plan-evidence/05-storage-midbatch-rollback/fsdump.txt"
+  ],
+  "error": null
+}

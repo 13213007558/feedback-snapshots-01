@@ -1,0 +1,127 @@
+{
+  "act_id": "04-batch-reject-second-half",
+  "title": "Second-half conflict rejects batch; first undo never lands",
+  "scenario": "Batch [alpha-bad, beta-bad] is planned; connection 2 advances beta (the second step's object) before execution. Preflight must reject all steps atomically.",
+  "passed": true,
+  "checks": [
+    {
+      "name": "plan uses schema zodb-undo-plan/1",
+      "passed": true,
+      "detail": "zodb-undo-plan/1"
+    },
+    {
+      "name": "plan document is JSON and travels via file",
+      "passed": true,
+      "detail": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261207-0000/jobs/57368/workspace/undo-plan-evidence/04-batch-reject-second-half/plan.json"
+    },
+    {
+      "name": "executor is a separate background process (new connection)",
+      "passed": true,
+      "detail": "worker_pid=86468 runner_pid=86450"
+    },
+    {
+      "name": "worker wrote a result document",
+      "passed": true,
+      "detail": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261207-0000/jobs/57368/workspace/undo-plan-evidence/04-batch-reject-second-half/result.json"
+    },
+    {
+      "name": "executor exit code is 2 (plan rejected)",
+      "passed": true,
+      "detail": "rc=2"
+    },
+    {
+      "name": "result status rejected",
+      "passed": true,
+      "detail": "rejected"
+    },
+    {
+      "name": "rejection targets the second-half beta oid",
+      "passed": true,
+      "detail": "[{\"code\": \"related-object-new-commit\", \"message\": \"related object 0000000000000002 received a new commit after plan up-20261206T174824Z-e2d5877e: 040d856c696add33 -> 040d856c696ca544; the whole plan is rejected\", \"details\": {\"oid\": \"0000000000000002\", \"expected_tid\": \"040d856c696add33\", \"actual_tid\": \"040d856c696ca544\", \"new_versions\": [{\"tid\": \"040d856c696ca544\", \"time\": \"1796579304.7088428\", \"us"
+    },
+    {
+      "name": "no undo transaction for either batch half",
+      "passed": true,
+      "detail": "undo_count=0"
+    },
+    {
+      "name": "alpha (first half) remains A-BAD: its undo was not persisted",
+      "passed": true,
+      "detail": "A-BAD"
+    },
+    {
+      "name": "beta keeps the second-half conflicting commit",
+      "passed": true,
+      "detail": "B-RIVAL-BATCH-CONFLICT"
+    },
+    {
+      "name": "last transaction is the beta conflict; storage not appended",
+      "passed": true,
+      "detail": "last=040d856c696ca544"
+    },
+    {
+      "name": "transaction count = 7 (6 seed + conflict, no undo)",
+      "passed": true,
+      "detail": "count=7"
+    }
+  ],
+  "phases": {
+    "world": {
+      "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261207-0000/jobs/57368/workspace/undo-plan-evidence/04-batch-reject-second-half/Data.fs",
+      "alpha_oid": "0000000000000001",
+      "beta_oid": "0000000000000002",
+      "alpha_bad_tid": "040d856c696ac888",
+      "beta_bad_tid": "040d856c696add33"
+    },
+    "plan": {
+      "plan_id": "up-20261206T174824Z-e2d5877e",
+      "plan_path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261207-0000/jobs/57368/workspace/undo-plan-evidence/04-batch-reject-second-half/plan.json",
+      "selectors": [
+        "alpha-bad",
+        "beta-bad"
+      ],
+      "before_values": {
+        "alpha": "A-BAD",
+        "beta": "B-BAD"
+      },
+      "baseline_heads": {
+        "0000000000000001": {
+          "oid": "0000000000000001",
+          "tid": "040d856c696ac888",
+          "sha256": "18d97580a2fb1751357ed473084ac92be904dd3f62ff3c3c23ff1b15ca39e877",
+          "size_bytes": 103
+        },
+        "0000000000000002": {
+          "oid": "0000000000000002",
+          "tid": "040d856c696add33",
+          "sha256": "b1dac8e2b37b423ecf96db6e6de84e82077d0d6e8d3ac7f099c2b641e8ee6ba9",
+          "size_bytes": 102
+        }
+      }
+    },
+    "injection": {
+      "object": "beta",
+      "oid": "0000000000000002",
+      "value": "B-RIVAL-BATCH-CONFLICT",
+      "description": "beta-batch-conflict",
+      "user": "connection-2",
+      "committed_tid": "040d856c696ca544"
+    },
+    "worker": {
+      "returncode": 2,
+      "pid": 86468,
+      "result_path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261207-0000/jobs/57368/workspace/undo-plan-evidence/04-batch-reject-second-half/result.json",
+      "stderr_tail": ""
+    }
+  },
+  "artifacts": [
+    "/Users/apple/Documents/用户反馈项目/run-control/launch-20261207-0000/jobs/57368/workspace/undo-plan-evidence/04-batch-reject-second-half/Data.fs",
+    "/Users/apple/Documents/用户反馈项目/run-control/launch-20261207-0000/jobs/57368/workspace/undo-plan-evidence/04-batch-reject-second-half/plan.json",
+    "/Users/apple/Documents/用户反馈项目/run-control/launch-20261207-0000/jobs/57368/workspace/undo-plan-evidence/04-batch-reject-second-half/result.json",
+    "/Users/apple/Documents/用户反馈项目/run-control/launch-20261207-0000/jobs/57368/workspace/undo-plan-evidence/04-batch-reject-second-half/executor.stdout.log",
+    "/Users/apple/Documents/用户反馈项目/run-control/launch-20261207-0000/jobs/57368/workspace/undo-plan-evidence/04-batch-reject-second-half/executor.stderr.log",
+    "/Users/apple/Documents/用户反馈项目/run-control/launch-20261207-0000/jobs/57368/workspace/undo-plan-evidence/04-batch-reject-second-half/verification.json",
+    "/Users/apple/Documents/用户反馈项目/run-control/launch-20261207-0000/jobs/57368/workspace/undo-plan-evidence/04-batch-reject-second-half/fsdump.txt"
+  ],
+  "error": null
+}

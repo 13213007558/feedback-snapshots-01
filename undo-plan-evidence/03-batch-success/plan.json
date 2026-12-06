@@ -1,0 +1,66 @@
+{
+  "schema": "zodb-undo-plan/1",
+  "plan_id": "up-20261206T174824Z-e9a7ad00",
+  "created_at": "2026-12-06T17:48:24Z",
+  "created_by": "maintainer@local",
+  "note": "matrix 03-batch-success",
+  "storage": {
+    "path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261207-0000/jobs/57368/workspace/undo-plan-evidence/03-batch-success/Data.fs",
+    "last_tid": "040d856c68ac0377",
+    "size_bytes": 1520
+  },
+  "steps": [
+    {
+      "index": 0,
+      "undo_id": "BA2FbGir7Mw=",
+      "source_tid": "040d856c68abeccc",
+      "time": 1796579304.532402,
+      "user_name": "/undo-lab maintainer",
+      "description": "alpha-bad",
+      "objects": [
+        {
+          "oid": "0000000000000001",
+          "record_tid": "040d856c68abeccc",
+          "previous_tid": "040d856c68abbb00",
+          "version_sha256": "18d97580a2fb1751357ed473084ac92be904dd3f62ff3c3c23ff1b15ca39e877",
+          "op": "modify"
+        }
+      ]
+    },
+    {
+      "index": 1,
+      "undo_id": "BA2FbGisA3c=",
+      "source_tid": "040d856c68ac0377",
+      "time": 1796579304.532483,
+      "user_name": "/undo-lab maintainer",
+      "description": "beta-bad",
+      "objects": [
+        {
+          "oid": "0000000000000002",
+          "record_tid": "040d856c68ac0377",
+          "previous_tid": "040d856c68abd5dd",
+          "version_sha256": "b1dac8e2b37b423ecf96db6e6de84e82077d0d6e8d3ac7f099c2b641e8ee6ba9",
+          "op": "modify"
+        }
+      ]
+    }
+  ],
+  "baseline_heads": {
+    "0000000000000001": {
+      "oid": "0000000000000001",
+      "tid": "040d856c68abeccc",
+      "sha256": "18d97580a2fb1751357ed473084ac92be904dd3f62ff3c3c23ff1b15ca39e877",
+      "size_bytes": 103
+    },
+    "0000000000000002": {
+      "oid": "0000000000000002",
+      "tid": "040d856c68ac0377",
+      "sha256": "b1dac8e2b37b423ecf96db6e6de84e82077d0d6e8d3ac7f099c2b641e8ee6ba9",
+      "size_bytes": 102
+    }
+  },
+  "related_oids": [
+    "0000000000000001",
+    "0000000000000002"
+  ]
+}

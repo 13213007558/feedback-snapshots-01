@@ -1,0 +1,214 @@
+{
+  "objects_reopened": {
+    "alpha": {
+      "oid": "0000000000000001",
+      "value": "A-BAD",
+      "label": "alpha initial"
+    },
+    "beta": {
+      "oid": "0000000000000002",
+      "value": "B-STORAGE-CONFLICT",
+      "label": "beta initial"
+    }
+  },
+  "history": {
+    "storage_path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261207-0000/jobs/57368/workspace/undo-plan-evidence/05-storage-midbatch-rollback/Data.fs",
+    "last_tid": "040d856c6a27eb44",
+    "undo_info": [
+      {
+        "undo_id": "BA2FbGon60Q=",
+        "tid": "040d856c6a27eb44",
+        "time": 1796579304.8802967,
+        "user_name": "/undo-lab connection-2",
+        "description": "beta-storage-conflict",
+        "size": 223
+      },
+      {
+        "undo_id": "BA2FbGomw2Y=",
+        "tid": "040d856c6a26c366",
+        "time": 1796579304.8792386,
+        "user_name": "/undo-lab maintainer",
+        "description": "beta-bad",
+        "size": 195
+      },
+      {
+        "undo_id": "BA2FbGomre4=",
+        "tid": "040d856c6a26adee",
+        "time": 1796579304.8791618,
+        "user_name": "/undo-lab maintainer",
+        "description": "alpha-bad",
+        "size": 197
+      },
+      {
+        "undo_id": "BA2FbGoml0Q=",
+        "tid": "040d856c6a269744",
+        "time": 1796579304.8790808,
+        "user_name": "/undo-lab maintainer",
+        "description": "beta-v1",
+        "size": 193
+      },
+      {
+        "undo_id": "BA2FbGome90=",
+        "tid": "040d856c6a267bdd",
+        "time": 1796579304.878983,
+        "user_name": "/undo-lab maintainer",
+        "description": "alpha-v1",
+        "size": 195
+      },
+      {
+        "undo_id": "BA2FbGomSqo=",
+        "tid": "040d856c6a264aaa",
+        "time": 1796579304.878807,
+        "user_name": "/undo-lab maintainer",
+        "description": "init",
+        "size": 534
+      },
+      {
+        "undo_id": "BA2FbGol/yI=",
+        "tid": "040d856c6a25ff22",
+        "time": 1796579304.8785367,
+        "user_name": "",
+        "description": "initial database creation",
+        "size": 154
+      }
+    ],
+    "transactions": [
+      {
+        "tid": "040d856c6a25ff22",
+        "status": " ",
+        "user_name": "",
+        "description": "initial database creation",
+        "records": [
+          {
+            "oid": "0000000000000000",
+            "tid": "040d856c6a25ff22",
+            "previous_tid": null,
+            "version_sha256": "1a4cf8e9d2297ceacd21ad389e3dc6d66c6510b1c2679f21d194e536242c16ff",
+            "data_present": true
+          }
+        ]
+      },
+      {
+        "tid": "040d856c6a264aaa",
+        "status": " ",
+        "user_name": "/undo-lab maintainer",
+        "description": "init",
+        "records": [
+          {
+            "oid": "0000000000000000",
+            "tid": "040d856c6a264aaa",
+            "previous_tid": null,
+            "version_sha256": "9bebe73558b7f5945d696e6182f6001fc4cd57187cced4d0200fda6b7415ec0e",
+            "data_present": true
+          },
+          {
+            "oid": "0000000000000002",
+            "tid": "040d856c6a264aaa",
+            "previous_tid": null,
+            "version_sha256": "1f612fdf7d22a77bb9e85d25183db04b32785ad81487df3f90e195505267f368",
+            "data_present": true
+          },
+          {
+            "oid": "0000000000000001",
+            "tid": "040d856c6a264aaa",
+            "previous_tid": null,
+            "version_sha256": "9ce7c77af41a343c35e097824efcb3e5c4fdaa4369f3509ab04905a3d2b3c585",
+            "data_present": true
+          }
+        ]
+      },
+      {
+        "tid": "040d856c6a267bdd",
+        "status": " ",
+        "user_name": "/undo-lab maintainer",
+        "description": "alpha-v1",
+        "records": [
+          {
+            "oid": "0000000000000001",
+            "tid": "040d856c6a267bdd",
+            "previous_tid": null,
+            "version_sha256": "568a4eae17f90578eeb9cb9f519794cb7912aa950c5fdef41aedb319ccea6b86",
+            "data_present": true
+          }
+        ]
+      },
+      {
+        "tid": "040d856c6a269744",
+        "status": " ",
+        "user_name": "/undo-lab maintainer",
+        "description": "beta-v1",
+        "records": [
+          {
+            "oid": "0000000000000002",
+            "tid": "040d856c6a269744",
+            "previous_tid": null,
+            "version_sha256": "b6cf2788a4e5f89b719559994903f4a79f5f68bc979c7c0f0aad1e5d97e0cc32",
+            "data_present": true
+          }
+        ]
+      },
+      {
+        "tid": "040d856c6a26adee",
+        "status": " ",
+        "user_name": "/undo-lab maintainer",
+        "description": "alpha-bad",
+        "records": [
+          {
+            "oid": "0000000000000001",
+            "tid": "040d856c6a26adee",
+            "previous_tid": null,
+            "version_sha256": "18d97580a2fb1751357ed473084ac92be904dd3f62ff3c3c23ff1b15ca39e877",
+            "data_present": true
+          }
+        ]
+      },
+      {
+        "tid": "040d856c6a26c366",
+        "status": " ",
+        "user_name": "/undo-lab maintainer",
+        "description": "beta-bad",
+        "records": [
+          {
+            "oid": "0000000000000002",
+            "tid": "040d856c6a26c366",
+            "previous_tid": null,
+            "version_sha256": "b1dac8e2b37b423ecf96db6e6de84e82077d0d6e8d3ac7f099c2b641e8ee6ba9",
+            "data_present": true
+          }
+        ]
+      },
+      {
+        "tid": "040d856c6a27eb44",
+        "status": " ",
+        "user_name": "/undo-lab connection-2",
+        "description": "beta-storage-conflict",
+        "records": [
+          {
+            "oid": "0000000000000002",
+            "tid": "040d856c6a27eb44",
+            "previous_tid": null,
+            "version_sha256": "3cbc4c74ed64c72ceb29ab45b35296a1bd062c22084805b0cd246ea1b54e9ac0",
+            "data_present": true
+          }
+        ]
+      }
+    ],
+    "heads": {
+      "0000000000000000": {
+        "tid": "040d856c6a264aaa",
+        "sha256": "9bebe73558b7f5945d696e6182f6001fc4cd57187cced4d0200fda6b7415ec0e",
+        "size": 158
+      },
+      "0000000000000001": {
+        "tid": "040d856c6a26adee",
+        "sha256": "18d97580a2fb1751357ed473084ac92be904dd3f62ff3c3c23ff1b15ca39e877",
+        "size": 103
+      },
+      "0000000000000002": {
+        "tid": "040d856c6a27eb44",
+        "sha256": "3cbc4c74ed64c72ceb29ab45b35296a1bd062c22084805b0cd246ea1b54e9ac0",
+        "size": 115
+      }
+    }
+  }
+}

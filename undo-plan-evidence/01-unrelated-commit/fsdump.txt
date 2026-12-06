@@ -1,0 +1,26 @@
+Trans #00000 tid=040d856c67459922 size=154 time=2026-12-06 17:48:24.204344 offset=52
+    status=' ' user=b'' description=b'initial database creation'
+  data #00000 oid=0000000000000000 size=64 class=persistent.mapping.PersistentMapping
+Trans #00001 tid=040d856c6745db66 size=534 time=2026-12-06 17:48:24.204581 offset=213
+    status=' ' user=b'/undo-lab maintainer' description=b'init'
+  data #00000 oid=0000000000000000 size=158 class=persistent.mapping.PersistentMapping
+  data #00001 oid=0000000000000002 size=101 class=undo_plan_lab.labmodel.LabRecord
+  data #00002 oid=0000000000000001 size=102 class=undo_plan_lab.labmodel.LabRecord
+Trans #00002 tid=040d856c67462777 size=195 time=2026-12-06 17:48:24.204853 offset=759
+    status=' ' user=b'/undo-lab maintainer' description=b'alpha-v1'
+  data #00000 oid=0000000000000001 size=102 class=undo_plan_lab.labmodel.LabRecord
+Trans #00003 tid=040d856c674641bb size=193 time=2026-12-06 17:48:24.204947 offset=961
+    status=' ' user=b'/undo-lab maintainer' description=b'beta-v1'
+  data #00000 oid=0000000000000002 size=101 class=undo_plan_lab.labmodel.LabRecord
+Trans #00004 tid=040d856c674658ee size=197 time=2026-12-06 17:48:24.205030 offset=1164
+    status=' ' user=b'/undo-lab maintainer' description=b'alpha-bad'
+  data #00000 oid=0000000000000001 size=103 class=undo_plan_lab.labmodel.LabRecord
+Trans #00005 tid=040d856c67467344 size=195 time=2026-12-06 17:48:24.205124 offset=1368
+    status=' ' user=b'/undo-lab maintainer' description=b'beta-bad'
+  data #00000 oid=0000000000000002 size=102 class=undo_plan_lab.labmodel.LabRecord
+Trans #00006 tid=040d856c674839dd size=223 time=2026-12-06 17:48:24.206750 offset=1586
+    status=' ' user=b'/undo-lab connection-2' description=b'beta-unrelated-commit'
+  data #00000 oid=0000000000000002 size=115 class=undo_plan_lab.labmodel.LabRecord
+Trans #00007 tid=040d856c67985611 size=177 time=2026-12-06 17:48:24.280093 offset=1878
+    status=' ' user=b'/undo-plan undo-plan-executor' description=b'undo-plan up-20261206T174824Z-ffde093e steps=1 source-tids=040d856c674658ee'
+  data #00000 oid=0000000000000001 size=102 class=undo_plan_lab.labmodel.LabRecord bp=040d856c67462777

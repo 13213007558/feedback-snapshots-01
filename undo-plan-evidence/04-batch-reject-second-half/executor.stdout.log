@@ -1,0 +1,57 @@
+{
+  "plan_id": "up-20261206T174824Z-e2d5877e",
+  "status": "rejected",
+  "started_at": "2026-12-06T17:48:24Z",
+  "finished_at": "2026-12-06T17:48:24Z",
+  "pid": 86468,
+  "storage_path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261207-0000/jobs/57368/workspace/undo-plan-evidence/04-batch-reject-second-half/Data.fs",
+  "preflight": {
+    "checked_related_oids": [
+      "0000000000000001",
+      "0000000000000002"
+    ],
+    "steps_checked": 2,
+    "current_heads": {
+      "0000000000000001": {
+        "tid": "040d856c696ac888",
+        "sha256": "18d97580a2fb1751357ed473084ac92be904dd3f62ff3c3c23ff1b15ca39e877",
+        "size": 103
+      },
+      "0000000000000002": {
+        "tid": "040d856c696ca544",
+        "sha256": "da916f8d8c3b0bdd10247f03166b65ef69bee3e621cd83aef0dfea846f27820f",
+        "size": 119
+      }
+    },
+    "new_transactions_since_plan": [
+      {
+        "tid": "040d856c696ca544",
+        "description": "beta-batch-conflict",
+        "user_name": "/undo-lab connection-2"
+      }
+    ],
+    "plan_storage_last_tid": "040d856c696add33"
+  },
+  "rejections": [
+    {
+      "code": "related-object-new-commit",
+      "message": "related object 0000000000000002 received a new commit after plan up-20261206T174824Z-e2d5877e: 040d856c696add33 -> 040d856c696ca544; the whole plan is rejected",
+      "details": {
+        "oid": "0000000000000002",
+        "expected_tid": "040d856c696add33",
+        "actual_tid": "040d856c696ca544",
+        "new_versions": [
+          {
+            "tid": "040d856c696ca544",
+            "time": "1796579304.7088428",
+            "user_name": "/undo-lab connection-2",
+            "description": "beta-batch-conflict"
+          }
+        ]
+      }
+    }
+  ],
+  "undo_tid": null,
+  "applied": [],
+  "error": null
+}
