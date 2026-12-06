@@ -25,3 +25,16 @@ object has the following attributes:
 ``location``
     A string description of where in your application code the query was executed. This
     may be unknown in certain cases.
+``error``
+    If the query failed, a string describing the phase and exception that caused the
+    failure. ``None`` if the query succeeded.
+
+Queries are attributed to the app context that started them. If a query starts in one
+app context and finishes while a nested app context is active, it is still recorded
+against the context that started it.
+
+Use :func:`.get_query_report` to get a shareable report for the current app context.
+The report only exposes the query count, durations, and failure phases, not parameters
+or code locations, so it is safe to pass to external support tooling. It remains valid
+after its context is popped, and later requests and contexts get their own report
+rather than appending to it.

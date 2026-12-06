@@ -1,3 +1,17 @@
+Version 3.2.0
+-------------
+
+Unreleased
+
+-   Attribute recorded queries to the app context that started them, even if the
+    query finishes while a nested app context is active.
+-   Record failed queries, with an ``error`` attribute describing the failure phase
+    and exception.
+-   Add ``record_queries.get_query_report``, returning a shareable per-context
+    ``QueryReport`` with query count, durations, and failures. It remains valid
+    after its context exits and is not appended to by later requests.
+
+
 Version 3.1.2
 -------------
 

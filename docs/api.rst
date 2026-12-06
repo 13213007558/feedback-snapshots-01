@@ -105,6 +105,14 @@ Record Queries
 
 .. autofunction:: get_recorded_queries
 
+.. autofunction:: get_query_report
+
+.. autoclass:: QueryReport
+    :members:
+
+.. autoclass:: QuerySummary
+    :members:
+
 
 Track Modifications
 -------------------
