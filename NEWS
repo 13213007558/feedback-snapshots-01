@@ -3,6 +3,17 @@
 History
 -------
 
+1.13.0 (unreleased)
+~~~~~~~~~~~~~~~~~~~
+
+* Added optional source records: pass ``track_source=True`` to
+  :class:`~parsel.selector.Selector` and read ``.source`` on each result or
+  ``.sources`` on a :class:`~parsel.selector.SelectorList`. The records
+  distinguish elements, text nodes, tail text, attributes without a single
+  owning node, and computed values, retain the query path across nested
+  selections, and group by the actual source node. Values and the default API
+  are unchanged; tracking is off by default.
+
 1.12.1 (2026-09-28)
 ~~~~~~~~~~~~~~~~~~~
 

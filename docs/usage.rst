@@ -591,6 +591,60 @@ point to text or to an attribute value, such as those from
 ``//title/text()`` or ``a::attr(href)``, ``root`` is a string, and there is no
 element to locate.
 
+.. _selector-source-records:
+
+Recording where values came from
+--------------------------------
+
+When a value is extracted through several steps, ``root`` alone may not be
+enough to review it: two attributes, a text node, and the text of a following
+sibling can all show the same string. Pass ``track_source=True`` to keep an
+optional :class:`~parsel.source.SourceRecord` for every returned item, and
+across the items of a :class:`~parsel.selector.SelectorList`:
+
+.. code-block:: python
+
+    selector = Selector(text=doc, track_source=True)
+    cards = selector.css('div.card')
+    labels = cards.xpath('.//span[@class="label"]/text()')
+    labels.getall()                  # values are unchanged
+    [label.source.kind for label in labels]
+
+``SourceRecord`` tells apart:
+
+- ``kind``: ``"element"``, ``"text"``, ``"tail"``, ``"attribute"``,
+  ``"computed"``, or ``"node"``;
+- ``node``: the owning element (``None`` for computed values);
+- ``node_path``: a namespace-independent absolute XPath that can be
+  re-evaluated on the same document;
+- ``attribute``: the attribute name for attribute values;
+- ``parent`` and ``query_path``: the previous step and the effective queries
+  of every step, including the translated XPath for a CSS query (``css``
+  keeps the original CSS query);
+- ``namespaces``: the mapping that this step actually used. A later step does
+  not reuse an earlier card's mapping after you pass different ``namespaces``
+  to it.
+
+Values are unchanged: text and attribute selectors still return plain strings
+and ``get()``/``getall()`` return the same text. Source tracking is off by
+default, so ordinary strings do not retain a document object.
+
+To review the values of a list, use its aligned ``sources`` list or group the
+items by their final source:
+
+.. code-block:: python
+
+    groups = labels.group_by_source()
+    [(key, items.getall()) for key, items in groups]
+
+Grouping by source keeps repeated hits of one node together and keeps equal
+text from different nodes or attributes apart. ``replay()`` re-evaluates a
+record's ``node_path`` on a root selector or on an lxml element:
+
+.. code-block:: python
+
+    [str(value) for value in labels[0].source.replay(selector)]
+
 
 Removing elements
 -----------------

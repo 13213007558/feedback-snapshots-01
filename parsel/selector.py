@@ -25,6 +25,12 @@ import jmespath
 from lxml import etree, html
 
 from .csstranslator import GenericTranslator, HTMLTranslator
+from .source import (
+    SourceRecord,
+    group_records,
+    make_computed_record,
+    make_record,
+)
 from .utils import extract_regex, flatten, iflatten, shorten
 
 if TYPE_CHECKING:
@@ -187,6 +193,30 @@ class SelectorList(list[_SelectorType]):
 
     def __getstate__(self) -> None:
         raise TypeError("can't pickle SelectorList objects")
+
+    def _source_aligned(self) -> list[Any]:
+        """Return one source record per item, aligned with the list.
+
+        Slices keep the same alignment.  Items that were not tracked map to
+        ``None``; using a positional list (rather than a dict keyed by the
+        value) keeps equal strings from different items distinct.
+        """
+        return [getattr(item, "source", None) for item in self]
+
+    @property
+    def sources(self) -> list[Any]:
+        """Return the source record of each item, in returned order."""
+        return self._source_aligned()
+
+    def group_by_source(self) -> list[tuple[list[Any], SelectorList[_SelectorType]]]:
+        """Group items by their full source chain, preserving item order.
+
+        Unlike grouping by the final string, items sharing the same text but
+        coming from different nodes are kept apart.  Repeated hits from the
+        same source node (e.g. through overlapping queries) land in one group.
+        """
+        groups = group_records(self)
+        return [(key, self.__class__(values)) for key, values in groups]
 
     def jmespath(self, query: str, **kwargs: Any) -> SelectorList[_SelectorType]:
         """
@@ -556,7 +586,9 @@ class Selector:
         "__weakref__",
         "_expr",
         "_huge_tree",
+        "_source",
         "_text",
+        "_track_source",
         "body",
         "namespaces",
         "root",
@@ -587,6 +619,8 @@ class Selector:
         base_url: str | None = None,
         _expr: str | None = None,
         huge_tree: bool = True,
+        *,
+        track_source: bool = False,
     ) -> None:
         self.root: Any
         if type not in ("html", "json", "text", "xml", None):
@@ -636,9 +670,30 @@ class Selector:
         self._expr = _expr
         self._huge_tree = huge_tree
         self._text = text
+        self._track_source = track_source
+        self._source: SourceRecord | None = None
 
     def __getstate__(self) -> Any:
         raise TypeError("can't pickle Selector objects")
+
+    @property
+    def source(self) -> SourceRecord | None:
+        """The optional source record of this selector, if tracking is on.
+
+        The record points at the element, text node, tail, or attribute that
+        produced this value, and links to the records of the earlier query
+        steps.  It is ``None`` by default: ordinary selectors and values keep
+        their existing shape and do not retain the document beyond ``root``.
+        """
+        return self._source
+
+    def enable_source_tracking(self) -> None:
+        """Start recording sources for queries run on this selector."""
+        self._track_source = True
+
+    def disable_source_tracking(self) -> None:
+        """Stop recording sources for future queries on this selector."""
+        self._track_source = False
 
     def _get_root(
         self,
@@ -667,10 +722,31 @@ class Selector:
         return _load_json_or_none(self.root.text)
 
     def _json_selector_list(self, values: Any, query: str) -> SelectorList[Self]:
-        def make_selector(x: Any) -> Selector:  # closure function
+        def make_selector(x: Any) -> Selector:
             if isinstance(x, str):
-                return self.__class__(text=x, _expr=query, type="text")
-            return self.__class__(root=x, _expr=query)
+                child = self.__class__(
+                    text=x,
+                    _expr=query,
+                    type="text",
+                    track_source=self._track_source,
+                )
+            else:
+                child = self.__class__(
+                    root=x,
+                    _expr=query,
+                    track_source=self._track_source,
+                )
+            if self._track_source:
+                parent = self._source if self._source is not None else None
+                child._source = make_computed_record(
+                    query=query,
+                    css=None,
+                    namespaces=self.namespaces,
+                    parent=parent,
+                    value_type=type(x).__name__,
+                    value=x,
+                )
+            return child
 
         return typing.cast(
             "SelectorList[Self]",
@@ -762,6 +838,8 @@ class Selector:
         query: str,
         namespaces: Mapping[str, str] | None,
         kwargs: dict[str, Any],
+        *,
+        css: str | None = None,
     ) -> SelectorList[Self]:
         if self.type not in ("html", "xml", "text"):
             raise ValueError(f"Cannot use xpath on a Selector of type {self.type!r}")
@@ -769,18 +847,18 @@ class Selector:
             root = self.root
             if not hasattr(root, "xpath"):
                 if isinstance(root, str) and query.strip() == ".":
+                    child = self.__class__(
+                        root=self.root,
+                        _expr=query,
+                        namespaces=self.namespaces,
+                        type=self.type,
+                        track_source=self._track_source,
+                    )
+                    if self._track_source:
+                        child._source = self._source
                     return typing.cast(
                         "SelectorList[Self]",
-                        self.selectorlist_cls(
-                            [
-                                self.__class__(
-                                    root=self.root,
-                                    _expr=query,
-                                    namespaces=self.namespaces,
-                                    type=self.type,
-                                )
-                            ]
-                        ),
+                        self.selectorlist_cls([child]),
                     )
                 return typing.cast("SelectorList[Self]", self.selectorlist_cls([]))
         else:
@@ -789,8 +867,13 @@ class Selector:
         nsp = dict(self.namespaces)
         if namespaces is not None:
             nsp.update(namespaces)
+        tracking = self._track_source
         try:
-            xpathev = _get_xpath_evaluator(query, nsp, self._lxml_smart_strings)
+            xpathev = _get_xpath_evaluator(
+                query,
+                nsp,
+                self._lxml_smart_strings or tracking,
+            )
             result = xpathev(root, **kwargs)
         except etree.XPathError as exc:
             raise ValueError(f"XPath error: {exc} in {query}")
@@ -798,16 +881,52 @@ class Selector:
         if not isinstance(result, list):
             result = [result]
 
-        result = [
-            self.__class__(
-                root=x,
+        parent = self._source
+        items = []
+        for value in result:
+            child = self.__class__(
+                root=value,
                 _expr=query,
                 namespaces=self.namespaces,
                 type=_xml_or_html(self.type),
+                track_source=tracking,
             )
-            for x in result
-        ]
-        return typing.cast("SelectorList[Self]", self.selectorlist_cls(result))
+            if tracking:
+                if isinstance(value, bytes) or (
+                    isinstance(value, str) and self._is_computed_result(value)
+                ):
+                    child._source = make_computed_record(
+                        query=query,
+                        css=css,
+                        namespaces=nsp,
+                        parent=parent,
+                        value_type=type(value).__name__,
+                        value=value,
+                    )
+                else:
+                    child._source = make_record(
+                        value,
+                        query=query,
+                        css=css,
+                        namespaces=nsp,
+                        parent=parent,
+                    )
+            items.append(child)
+        return typing.cast(
+            "SelectorList[Self]",
+            self.selectorlist_cls(items),
+        )
+
+    def _is_computed_result(self, value: str) -> bool:
+        """Whether a string result has no single originating document node.
+
+        With source tracking lxml returns smart strings, so text, tail, and
+        attribute results all expose a parent.  A parent-less string is a
+        computed value such as ``string(...)``, ``count(...)``, or ``name(...)``
+        and must not be attributed to one node.
+        """
+        getparent = getattr(value, "getparent", None)
+        return getparent is None or getparent() is None
 
     def css(self, query: str) -> SelectorList[Self]:
         """
@@ -822,7 +941,7 @@ class Selector:
         """
         if self.type not in ("html", "xml", "text"):
             raise ValueError(f"Cannot use css on a Selector of type {self.type!r}")
-        return self.xpath(self._css2xpath(query))
+        return self._xpath(self._css2xpath(query), None, {}, css=query)
 
     def _css2xpath(self, query: str) -> str:
         type_ = _xml_or_html(self.type)

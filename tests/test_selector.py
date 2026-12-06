@@ -1407,6 +1407,8 @@ class SelectorBytesInput(Selector):
         base_url: str | None = None,
         _expr: str | None = None,
         huge_tree: bool = True,
+        *,
+        track_source: bool = False,
     ) -> None:
         if text:
             body = bytes(text, encoding=encoding)
@@ -1421,6 +1423,7 @@ class SelectorBytesInput(Selector):
             base_url=base_url,
             _expr=_expr,
             huge_tree=huge_tree,
+            track_source=track_source,
         )
 
 
