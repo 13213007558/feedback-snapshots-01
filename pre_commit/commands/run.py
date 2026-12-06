@@ -442,7 +442,12 @@ def run(
         ]
         install_hook_envs(to_install, store)
 
-        return _run_hooks(config, hooks, skips, args)
+        # keep an in-flight lease on the environment directories for the whole
+        # duration of hook execution -- garbage collection must wait until the
+        # running hooks have exited before reclaiming them
+        env_paths = tuple({hook.prefix.prefix_dir for hook in to_install})
+        with store.env_references(env_paths):
+            return _run_hooks(config, hooks, skips, args)
 
     # https://github.com/python/mypy/issues/7726
     raise AssertionError('unreachable')

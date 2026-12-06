@@ -2,9 +2,11 @@ from __future__ import annotations
 
 import contextlib
 import logging
+import os
 import os.path
 import sqlite3
 import tempfile
+import uuid
 from collections.abc import Callable
 from collections.abc import Generator
 from collections.abc import Sequence
@@ -17,9 +19,17 @@ from pre_commit.util import CalledProcessError
 from pre_commit.util import clean_path_on_failure
 from pre_commit.util import cmd_output_b
 from pre_commit.util import resource_text
+from pre_commit.util import rmtree
 
 
 logger = logging.getLogger('pre_commit')
+
+# marker written into an environment directory while it is being reclaimed --
+# its presence means the directory is no longer tracked and must be fully
+# rebuilt before it can be reused
+RECLAIMED_MARKER = '.pre-commit-reclaimed'
+# name of the directory which holds the per-process in-flight leases
+LEASES_DIR = 'in-flight'
 
 
 def _get_default_directory() -> str:
@@ -62,6 +72,7 @@ class Store:
     def __init__(self, directory: str | None = None) -> None:
         self.directory = directory or Store.get_default_directory()
         self.db_path = os.path.join(self.directory, 'db.db')
+        self.leases_path = os.path.join(self.directory, LEASES_DIR)
         self.readonly = (
             os.path.exists(self.directory) and
             not os.access(self.directory, os.W_OK)
@@ -122,6 +133,97 @@ class Store:
             with db:
                 yield db
 
+    @contextlib.contextmanager
+    def env_lease(self, path: str) -> Generator[None]:
+        """Hold an in-flight lease on an environment directory.
+
+        A lease is an empty file living inside the shared store.  Garbage
+        collection will not reclaim a directory while any lease exists, even
+        once its database reference is gone -- this protects a hook which is
+        actively executing against that directory.
+        """
+        os.makedirs(self.leases_path, exist_ok=True)
+        lease = os.path.join(
+            self.leases_path, f'{uuid.uuid4().hex}-{os.path.basename(path)}',
+        )
+        with open(lease, 'w'):
+            pass
+        try:
+            yield
+        finally:
+            with contextlib.suppress(FileNotFoundError):
+                os.remove(lease)
+
+    def _leases_for(self, path: str) -> list[str]:
+        if not os.path.exists(self.leases_path):
+            return []
+        suffix = f'-{os.path.basename(path)}'
+        return [
+            os.path.join(self.leases_path, name)
+            for name in os.listdir(self.leases_path)
+            if name.endswith(suffix)
+        ]
+
+    def env_in_use(self, path: str) -> bool:
+        """Whether an environment directory still has an in-flight lease."""
+        return bool(self._leases_for(path))
+
+    @contextlib.contextmanager
+    def env_references(self, paths: Sequence[str]) -> Generator[None]:
+        """Acquire an in-flight lease for every environment in ``paths``.
+
+        This wraps the lifetime of hook installation and execution so that a
+        concurrent garbage collection can never reclaim a directory that is
+        still needed, regardless of what happens to its database rows.
+        """
+        with contextlib.ExitStack() as stack:
+            for path in paths:
+                stack.enter_context(self.env_lease(path))
+            yield
+
+    def reclaim_repo(self, path: str) -> bool:
+        """Reclaim a single unused environment directory.
+
+        The directory is only removed when it has no in-flight leases.  When it
+        is still busy, a reclaim marker is written instead: the marker makes
+        the directory un-reusable (so the next caller rebuilds a complete
+        environment) while leaving the on-disk files intact until the running
+        hook exits and a later collection can remove them.
+
+        Returns ``True`` when the directory was removed, ``False`` when it was
+        merely marked because it was still in use.
+        """
+        if self.env_in_use(path):
+            marker = os.path.join(path, RECLAIMED_MARKER)
+            with contextlib.suppress(FileNotFoundError):
+                open(marker, 'a+').close()
+            return False
+
+        if os.path.exists(path):
+            rmtree(path)
+        return True
+
+    def sweep_leased_repos(self) -> int:
+        """Remove directories whose only remaining state is a reclaim marker.
+
+        This is called at the start of a garbage collection run to finish
+        reclaiming environments that were marked while a hook was running but
+        have since become idle.  Returns the number of directories removed.
+        """
+        if not os.path.exists(self.directory):
+            return 0
+
+        removed = 0
+        for name in os.listdir(self.directory):
+            if not name.startswith('repo'):
+                continue
+            path = os.path.join(self.directory, name)
+            marker = os.path.join(path, RECLAIMED_MARKER)
+            if os.path.exists(marker) and not self.env_in_use(path):
+                rmtree(path)
+                removed += 1
+        return removed
+
     @classmethod
     def db_repo_name(cls, repo: str, deps: Sequence[str]) -> str:
         if deps:
@@ -146,7 +248,9 @@ class Store:
                     'SELECT path FROM repos WHERE repo = ? AND ref = ?',
                     (repo, ref),
                 ).fetchone()
-                return result[0] if result else None
+                if result and self._repo_healthy(result[0]):
+                    return result[0]
+                return None
 
         result = _get_result()
         if result:
@@ -159,9 +263,28 @@ class Store:
 
             logger.info(f'Initializing environment for {repo}.')
 
+            # a row may still point at an environment that garbage collection
+            # marked for reclamation while a hook was running -- drop the stale
+            # row so we can record the freshly built replacement below
+            with self.connect() as db:
+                stale = db.execute(
+                    'SELECT path FROM repos WHERE repo = ? AND ref = ?',
+                    (repo, ref),
+                ).fetchone()
+                if stale is not None:
+                    db.execute(
+                        'DELETE FROM repos WHERE repo = ? AND ref = ?',
+                        (repo, ref),
+                    )
+
             directory = tempfile.mkdtemp(prefix='repo', dir=self.directory)
             with clean_path_on_failure(directory):
                 make_strategy(directory)
+
+            # remove the marked, no-longer-usable directory if it is still on
+            # disk (a hook that was holding it has since released its lease)
+            if stale is not None and os.path.exists(stale[0]):
+                rmtree(stale[0])
 
             # Update our db with the created repo
             with self.connect() as db:
@@ -173,6 +296,14 @@ class Store:
             clientlib.warn_for_stages_on_repo_init(original_repo, directory)
 
         return directory
+
+    def _repo_healthy(self, path: str) -> bool:
+        """An environment is only reusable while it has not been marked for
+        reclamation.  A directory carrying the reclaim marker was torn down (or
+        is about to be) by a garbage collection run, so it must be rebuilt
+        rather than handed back to a caller.
+        """
+        return not os.path.exists(os.path.join(path, RECLAIMED_MARKER))
 
     def _complete_clone(self, ref: str, git_cmd: Callable[..., None]) -> None:
         """Perform a complete clone of a repository and its submodules """

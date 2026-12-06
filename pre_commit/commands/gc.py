@@ -12,7 +12,6 @@ from pre_commit.clientlib import load_manifest
 from pre_commit.clientlib import LOCAL
 from pre_commit.clientlib import META
 from pre_commit.store import Store
-from pre_commit.util import rmtree
 
 
 def _mark_used_repos(
@@ -60,6 +59,10 @@ def _mark_used_repos(
 
 def _gc(store: Store) -> int:
     with store.exclusive_lock(), store.connect() as db:
+        # first finish reclaiming environments that were marked busy on a
+        # previous run but whose in-flight hooks have now exited
+        reclaimed = store.sweep_leased_repos()
+
         store._create_configs_table(db)
 
         repos = db.execute('SELECT repo, ref, path FROM repos').fetchall()
@@ -87,10 +90,12 @@ def _gc(store: Store) -> int:
             'DELETE FROM repos WHERE repo = ? and ref = ?',
             sorted(unused_repos),
         )
-        for k in unused_repos:
-            rmtree(all_repos[k])
+        removed = 0
+        for key in unused_repos:
+            if store.reclaim_repo(all_repos[key]):
+                removed += 1
 
-        return len(unused_repos)
+        return reclaimed + removed
 
 
 def gc(store: Store) -> int:

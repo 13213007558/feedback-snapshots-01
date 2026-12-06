@@ -14,6 +14,7 @@ import pre_commit.constants as C
 from pre_commit import git
 from pre_commit.store import _get_default_directory
 from pre_commit.store import _LOCAL_RESOURCES
+from pre_commit.store import RECLAIMED_MARKER
 from pre_commit.store import Store
 from pre_commit.util import CalledProcessError
 from pre_commit.util import cmd_output
@@ -341,3 +342,89 @@ def test_clone_with_recursive_submodules(store, tmp_path):
     assert os.path.exists(ret)
     assert os.path.exists(os.path.join(ret, str(repo), 'repository'))
     assert os.path.exists(os.path.join(ret, str(sub), 'submodule'))
+
+
+def _make_env(store: Store, name: str = 'repoenv') -> str:
+    path = os.path.join(store.directory, name)
+    os.makedirs(path)
+    return path
+
+
+def test_env_lease_tracks_in_flight_directory(store):
+    path = _make_env(store)
+    assert store.env_in_use(path) is False
+
+    with store.env_lease(path):
+        assert store.env_in_use(path) is True
+        assert os.listdir(os.path.join(store.directory, 'in-flight'))
+
+    assert store.env_in_use(path) is False
+
+
+def test_env_references_leases_each_path(store):
+    first = _make_env(store, 'repoone')
+    second = _make_env(store, 'repotwo')
+
+    with store.env_references((first, second)):
+        assert store.env_in_use(first) is True
+        assert store.env_in_use(second) is True
+
+    assert store.env_in_use(first) is False
+    assert store.env_in_use(second) is False
+
+
+def test_reclaim_repo_removes_idle_directory(store):
+    path = _make_env(store)
+
+    assert store.reclaim_repo(path) is True
+    assert not os.path.exists(path)
+
+
+def test_reclaim_repo_marks_busy_directory_instead_of_removing(store):
+    path = _make_env(store)
+
+    with store.env_lease(path):
+        assert store.reclaim_repo(path) is False
+        # the running hook keeps using the directory, only marked
+        assert os.path.exists(path)
+        assert os.path.exists(os.path.join(path, RECLAIMED_MARKER))
+
+    # once idle the marker makes the directory un-reusable
+    assert store._repo_healthy(path) is False
+
+
+def test_sweep_removes_marked_idle_directories(store):
+    busy = _make_env(store, 'repobusy')
+    idle = _make_env(store, 'repoidle')
+    open(os.path.join(busy, RECLAIMED_MARKER), 'a+').close()
+    open(os.path.join(idle, RECLAIMED_MARKER), 'a+').close()
+
+    with store.env_lease(busy):
+        removed = store.sweep_leased_repos()
+
+    assert removed == 1
+    assert os.path.exists(busy)
+    assert not os.path.exists(idle)
+
+
+def test_marked_environment_is_rebuilt_instead_of_reused(store):
+    # a database row pointing at a directory that gc marked while busy
+    marked = _make_env(store, 'repomarked')
+    open(os.path.join(marked, RECLAIMED_MARKER), 'a+').close()
+    with store.connect() as db:
+        db.execute(
+            'INSERT INTO repos (repo, ref, path) VALUES (?, ?, ?)',
+            ('repo', 'ref', marked),
+        )
+
+    def make_strategy(directory: str) -> None:
+        os.makedirs(os.path.join(directory, 'complete'))
+
+    rebuilt = store._new_repo('repo', 'ref', (), make_strategy)
+
+    assert rebuilt != marked
+    assert os.path.exists(os.path.join(rebuilt, 'complete'))
+    assert not os.path.exists(os.path.join(rebuilt, RECLAIMED_MARKER))
+    # the stale marked directory is gone and the row points at the rebuild
+    assert not os.path.exists(marked)
+    assert _select_all_repos(store) == [('repo', 'ref', rebuilt)]

@@ -43,7 +43,7 @@ def _read_state(venv: str) -> object | None:
             return json.load(f)
 
 
-def _hook_installed(hook: Hook) -> bool:
+def _hook_installed(hook: Hook, store: Store) -> bool:
     lang = languages[hook.language]
     if lang.ENVIRONMENT_DIR is None:
         return True
@@ -53,6 +53,10 @@ def _hook_installed(hook: Hook) -> bool:
         lang.ENVIRONMENT_DIR,
         hook.language_version,
     )
+    # an environment that garbage collection has marked for reclamation must be
+    # rebuilt rather than reused, even if its files are still on disk
+    if not store._repo_healthy(hook.prefix.prefix_dir):
+        return False
     return (
         (
             os.path.exists(_state_filename_v2(venv)) or
@@ -216,14 +220,20 @@ def install_hook_envs(hooks: Sequence[Hook], store: Store) -> None:
         seen: set[tuple[Prefix, str, str, tuple[str, ...]]] = set()
         ret = []
         for hook in hooks:
-            if hook.install_key not in seen and not _hook_installed(hook):
+            if (
+                    hook.install_key not in seen and
+                    not _hook_installed(hook, store)
+            ):
                 ret.append(hook)
             seen.add(hook.install_key)
         return ret
 
     if not _need_installed():
         return
-    with store.exclusive_lock():
+    # hold an in-flight lease on every environment directory so a concurrent
+    # garbage collection cannot reclaim one while it is being (re)built
+    prefixes = {hook.prefix.prefix_dir for hook in hooks}
+    with store.exclusive_lock(), store.env_references(tuple(prefixes)):
         # Another process may have already completed this work
         for hook in _need_installed():
             _hook_install(hook)
