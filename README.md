@@ -116,6 +116,43 @@ client = InsecureClient(
 )
 ```
 
+### Per-RPC business metadata policy
+
+The channel credentials (for example the bearer token from
+`bearer_token_credentials`) authenticate the connection independently of the
+business metadata you attach to individual RPC calls with the standard
+`metadata=[("name", "value")]` keyword. To apply least-privilege labels per
+real RPC method, pass a `MetadataPolicy` (or a plain method-to-keys mapping) to
+`Client`, `SyncClient` or `AsyncClient`:
+
+```py
+from authzed.api.v1 import AsyncClient, MetadataPolicy
+from grpcutil import bearer_token_credentials
+
+policy = MetadataPolicy({
+    # Full gRPC path, "PermissionsService/CheckPermission" or bare "CheckPermission"
+    "/authzed.api.v1.PermissionsService/CheckPermission": ["x-tenant", "x-trace"],
+    # The streaming Watch operation may only forward the public label set.
+    "/authzed.api.v1.WatchService/Watch": ["x-public-field"],
+})
+
+client = AsyncClient(
+    "grpc.authzed.com:443",
+    bearer_token_credentials("t_your_token_here_1234567deadbeef"),
+    metadata_policy=policy,
+)
+```
+
+Enforcement runs at the channel call boundary against the real method path.
+Allowed metadata is forwarded unchanged, so repeated keys keep their order and
+`-bin` entries keep their `bytes` values (declaring `x-trace` also permits the
+binary `x-trace-bin` form). A label that the method's rule does not allow raises
+`MetadataPolicyError` (a `grpc.RpcError` with `PERMISSION_DENIED`) before the
+call enters the channel, so the channel records no invocation. Methods absent
+from the policy are left unconstrained. The same option is accepted by
+`SyncClient` and the auto-detecting `Client`; a prebuilt channel (including a
+local fake channel) can be supplied with `channel=...` for offline tests.
+
 ## Materialize API
 
 The authzed-py supports Authzed Materialize API.
