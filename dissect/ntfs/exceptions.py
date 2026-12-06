@@ -37,5 +37,16 @@ class NotAReparsePointError(Error):
     pass
 
 
+class UsnJournalGenerationError(Error):
+    """Raised when a USN journal cursor does not match the identity of the journal being read."""
+
+    def __init__(self, cursor_source: object, source: object):
+        self.cursor_source = cursor_source
+        self.source = source
+        super().__init__(
+            f"USN journal source mismatch: cursor was created for {cursor_source!r}, current journal is {source!r}"
+        )
+
+
 class VolumeNotAvailableError(Error):
     pass
