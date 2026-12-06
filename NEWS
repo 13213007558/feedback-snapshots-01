@@ -3,6 +3,10 @@
     supporting additional signature algorithms while retaining the legacy fallback.
  ** MDS: Allow omitted userVerificationDetails and attachmentHint fields, as
     specified in Metadata Statement 3.1.1.
+ ** LargeBlobs: Add a managed optimistic read-modify-write (read_baseline and
+    update_blob) that only changes a single credential's entry, detects a stale
+    baseline after a concurrent write or reconnect, and reports an unconfirmed
+    multi-fragment write instead of silently assuming its outcome.
 
 * Version 2.2.1 (released 2026-06-29)
  ** Server example: Migrate build tool from poetry to uv.
