@@ -231,6 +231,78 @@ the spec and instead defined in-line.
     working with circular-referencing schemas in order to avoid infinite
     recursion.
 
+Direction-specific Request and Response Components
+**************************************************
+
+By default a marshmallow ``Schema`` used both as a request body and as a
+response is published as a single component (its ``load_only`` and
+``dump_only`` fields are annotated with ``writeOnly``/``readOnly``). Pass
+``direction_aware=True`` to ``MarshmallowPlugin`` to publish separate
+components per usage direction:
+
+* the **load** direction (request bodies and body parameters) keeps the
+  writable fields — fields flagged ``dump_only=True`` are omitted;
+* the **dump** direction (responses and response headers) keeps the public
+  fields — fields flagged ``load_only=True`` are omitted.
+
+The default names are ``"<ResolvedName>Load"`` and ``"<ResolvedName>Dump"``
+(for example ``Node`` -> ``NodeLoad`` and ``NodeDump``). Pass a
+``direction_name_resolver`` callable receiving the schema and the normalized
+direction (``"load"`` or ``"dump"``) to customize the names.
+
+Nested and recursive references are generated with the same direction as
+their parent: a recursive ``NodeLoad`` references ``NodeLoad`` for its
+children and ``NodeDump`` references ``NodeDump``. Each direction is cached
+independently, so registering the response interface before the request
+interface (or generating the OpenAPI 2 and 3 documents in different orders)
+cannot make one direction reuse the other direction's definition, and
+repeated use of the same-direction model keeps a stable reference identity.
+
+Schemas registered explicitly with
+``spec.components.schema("Name", schema=Schema)`` keep their manual name and
+definition and are shared by every direction; direction-aware generation
+never renames or splits them.
+
+.. code-block:: python
+
+    from apispec import APISpec
+    from apispec.ext.marshmallow import MarshmallowPlugin
+    from marshmallow import Schema, fields
+
+
+    class NodeSchema(Schema):
+        id = fields.Int(dump_only=True)
+        name = fields.Str(required=True)
+        secret = fields.Str(load_only=True)
+        children = fields.List(fields.Nested(lambda: NodeSchema()))
+
+
+    plugin = MarshmallowPlugin(direction_aware=True)
+    spec = APISpec(
+        title="Tree API", version="1.0", openapi_version="3.0.3", plugins=[plugin]
+    )
+    spec.path(
+        "/nodes",
+        operations={
+            "post": {
+                "requestBody": {
+                    "content": {"application/json": {"schema": NodeSchema}}
+                },
+                "responses": {
+                    "201": {
+                        "content": {"application/json": {"schema": NodeSchema}}
+                    }
+                },
+            }
+        },
+    )
+    # components.schemas now contains "NodeLoad" (name, secret, children)
+    # and "NodeDump" (id, name, children), with recursive refs pointing at
+    # the same direction's component.
+
+The feature is opt-in: without ``direction_aware=True`` the plugin keeps the
+historical single-component behavior.
+
 Schema Modifiers
 ****************
 

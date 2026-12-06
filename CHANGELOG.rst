@@ -1,6 +1,23 @@
 Changelog
 ---------
 
+Unreleased
+**********
+
+Features:
+
+- ``MarshmallowPlugin``: Add optional direction-aware component generation
+  via ``direction_aware=True`` (and ``direction_name_resolver``). The same
+  marshmallow model used for both requests and responses can now publish
+  separate ``"<Name>Load"`` (request/write fields, excluding ``dump_only``)
+  and ``"<Name>Dump"`` (response/public fields, excluding ``load_only``)
+  components. Nested and recursive references keep the same direction, each
+  direction cache has stable identity regardless of interface registration
+  order or OpenAPI version, and schemas explicitly registered with
+  ``spec.components.schema(..., schema=...)`` keep their manual name and
+  are shared across directions. The default (``direction_aware=False``)
+  keeps the historical single-component behavior.
+
 6.10.1 (2026-11-03)
 *******************
 

@@ -13,6 +13,61 @@ from apispec.core import Components
 
 MODIFIERS = ["only", "exclude", "load_only", "dump_only", "partial"]
 
+#: Direction of a schema usage. ``"load"`` is the request/write side
+#: (marshmallow deserialization) and ``"dump"`` is the response/public
+#: side (marshmallow serialization).
+DIRECTION_LOAD = "load"
+DIRECTION_DUMP = "dump"
+
+_DIRECTION_ALIASES = {
+    "request": DIRECTION_LOAD,
+    "requests": DIRECTION_LOAD,
+    "write": DIRECTION_LOAD,
+    "writes": DIRECTION_LOAD,
+    "input": DIRECTION_LOAD,
+    "in": DIRECTION_LOAD,
+    "response": DIRECTION_DUMP,
+    "responses": DIRECTION_DUMP,
+    "read": DIRECTION_DUMP,
+    "reads": DIRECTION_DUMP,
+    "output": DIRECTION_DUMP,
+    "out": DIRECTION_DUMP,
+}
+
+#: Suffix appended to the resolved base name when generating
+#: direction-specific components.
+DIRECTION_NAME_SUFFIX = {
+    DIRECTION_LOAD: "Load",
+    DIRECTION_DUMP: "Dump",
+}
+
+
+def normalize_direction(direction: str | None) -> str | None:
+    """Normalize a schema direction to ``"load"`` or ``"dump"``.
+
+    ``None`` means the legacy, direction-neutral behavior in which a single
+    component is generated for a schema regardless of where it is used.
+
+    Common aliases such as ``"request"``/``"response"`` are accepted.
+
+    :raises ValueError: if ``direction`` is not a recognized direction.
+    """
+    if direction is None:
+        return None
+    if not isinstance(direction, str):
+        raise TypeError(
+            "Schema direction must be a string ('load' or 'dump') or None, "
+            f"got {type(direction).__name__!r}."
+        )
+    normalized = direction.strip().lower()
+    normalized = _DIRECTION_ALIASES.get(normalized, normalized)
+    if normalized not in DIRECTION_NAME_SUFFIX:
+        raise ValueError(
+            f"Unknown schema direction {direction!r}. Expected 'load' (request "
+            "side) or 'dump' (response side)."
+        )
+    return normalized
+
 
 def resolve_schema_instance(
     schema: type[marshmallow.Schema] | marshmallow.Schema | str,
@@ -48,11 +103,15 @@ def get_fields(
     schema: type[marshmallow.Schema] | marshmallow.Schema,
     *,
     exclude_dump_only: bool = False,
+    exclude_load_only: bool = False,
 ) -> dict[str, fields.Field]:
     """Return fields from schema.
 
     :param Schema schema: A marshmallow Schema instance or a class object
     :param bool exclude_dump_only: whether to filter fields in Meta.dump_only
+        and fields flagged ``dump_only=True`` (used for the request/load side)
+    :param bool exclude_load_only: whether to filter fields in Meta.load_only
+        and fields flagged ``load_only=True`` (used for the response/dump side)
     :rtype: dict, of field name field object pairs
     """
     if isinstance(schema, marshmallow.Schema):
@@ -63,7 +122,12 @@ def get_fields(
         raise ValueError(f"{schema!r} is neither a Schema class nor a Schema instance.")
     Meta = getattr(schema, "Meta", None)
     warn_if_fields_defined_in_meta(fields, Meta)
-    return filter_excluded_fields(fields, Meta, exclude_dump_only=exclude_dump_only)
+    return filter_excluded_fields(
+        fields,
+        Meta,
+        exclude_dump_only=exclude_dump_only,
+        exclude_load_only=exclude_load_only,
+    )
 
 
 def warn_if_fields_defined_in_meta(fields: dict[str, fields.Field], Meta):
@@ -87,22 +151,33 @@ def warn_if_fields_defined_in_meta(fields: dict[str, fields.Field], Meta):
 
 
 def filter_excluded_fields(
-    fields: dict[str, fields.Field], Meta, *, exclude_dump_only: bool
+    fields: dict[str, fields.Field],
+    Meta,
+    *,
+    exclude_dump_only: bool,
+    exclude_load_only: bool = False,
 ) -> dict[str, fields.Field]:
     """Filter fields that should be ignored in the OpenAPI spec.
 
     :param dict fields: A dictionary of fields name field object pairs
     :param Meta: the schema's Meta class
     :param bool exclude_dump_only: whether to filter dump_only fields
+        (fields only meant for serialization, e.g. read-only identifiers)
+    :param bool exclude_load_only: whether to filter load_only fields
+        (fields only meant for deserialization, e.g. write-only secrets)
     """
     exclude = set(getattr(Meta, "exclude", []))
     if exclude_dump_only:
         exclude.update(getattr(Meta, "dump_only", []))
+    if exclude_load_only:
+        exclude.update(getattr(Meta, "load_only", []))
 
     filtered_fields = {
         key: value
         for key, value in fields.items()
-        if key not in exclude and not (exclude_dump_only and value.dump_only)
+        if key not in exclude
+        and not (exclude_dump_only and value.dump_only)
+        and not (exclude_load_only and value.load_only)
     }
 
     return filtered_fields

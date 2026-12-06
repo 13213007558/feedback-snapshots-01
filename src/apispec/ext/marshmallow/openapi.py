@@ -20,9 +20,13 @@ from apispec import APISpec
 from apispec.exceptions import APISpecError
 
 from .common import (
+    DIRECTION_DUMP,
+    DIRECTION_LOAD,
+    DIRECTION_NAME_SUFFIX,
     get_fields,
     get_unique_schema_name,
     make_schema_key,
+    normalize_direction,
     resolve_schema_instance,
 )
 from .field_converter import FieldConverterMixin
@@ -49,6 +53,12 @@ class OpenAPIConverter(FieldConverterMixin):
         the generated spec. When working with circular referencing this function
         must must not return `None` for schemas in a circular reference chain.
     :param APISpec spec: An initialized spec. Nested schemas will be added to the spec
+    :param callable|None direction_name_resolver: Optional callable used to name
+        direction-specific components. Receives the `Schema` (class, instance or
+        registry name) and the normalized direction (``"load"`` for request
+        side or ``"dump"`` for response side) and returns the component name.
+        When omitted, the name returned by ``schema_name_resolver`` is suffixed
+        with ``"Load"`` or ``"Dump"``.
     """
 
     def __init__(
@@ -56,6 +66,7 @@ class OpenAPIConverter(FieldConverterMixin):
         openapi_version: Version | str,
         schema_name_resolver,
         spec: APISpec,
+        direction_name_resolver: typing.Callable[..., str] | None = None,
     ) -> None:
         self.openapi_version = (
             Version(openapi_version)
@@ -63,11 +74,47 @@ class OpenAPIConverter(FieldConverterMixin):
             else openapi_version
         )
         self.schema_name_resolver = schema_name_resolver
+        self.direction_name_resolver = direction_name_resolver
         self.spec = spec
         self.init_attribute_functions()
         self.init_parameter_attribute_functions()
-        # Schema references
+        # Schema references for the direction-neutral (default) generation.
+        # This also records schemas explicitly registered through
+        # ``spec.components.schema(..., schema=...)`` so their manual names
+        # keep being used.
         self.refs: dict = {}
+        # Direction-specific schema references, mapping direction ("load" or
+        # "dump") to ``{make_schema_key(schema_instance): component_name}``.
+        # Each direction gets an independent cache so that generating the
+        # request side can never overwrite or be reused by the response side.
+        self.direction_refs: dict[str, dict] = {
+            DIRECTION_LOAD: {},
+            DIRECTION_DUMP: {},
+        }
+        # Stack of directions active while a schema's properties are
+        # converted. Nested fields inherit the direction of their parent so
+        # that recursive references stay within the same direction.
+        self._direction_stack: list[str | None] = []
+
+    def _direction_refs_map(self, direction: str | None) -> dict:
+        """Return the refs cache for ``direction`` (``None`` = neutral)."""
+        if direction is None:
+            return self.refs
+        return self.direction_refs[direction]
+
+    def _current_direction(self) -> str | None:
+        """Direction of the schema currently being converted, if any."""
+        return self._direction_stack[-1] if self._direction_stack else None
+
+    def _resolve_direction_name(self, schema, direction: str) -> str | None:
+        """Build the component name for a direction-specific schema."""
+        if self.direction_name_resolver is not None:
+            return self.direction_name_resolver(schema, direction)
+        base_name = self.schema_name_resolver(schema)
+        if not base_name:
+            return None
+        suffix = DIRECTION_NAME_SUFFIX[direction]
+        return f"{base_name}{suffix}"
 
     def init_parameter_attribute_functions(self) -> None:
         self.parameter_attribute_functions = [
@@ -96,7 +143,7 @@ class OpenAPIConverter(FieldConverterMixin):
         setattr(self, func.__name__, bound_func)
         self.parameter_attribute_functions.append(bound_func)
 
-    def resolve_nested_schema(self, schema):
+    def resolve_nested_schema(self, schema, direction: str | None = None):
         """Return the OpenAPI representation of a marshmallow Schema.
 
         Adds the schema to the spec if it isn't already present.
@@ -107,7 +154,18 @@ class OpenAPIConverter(FieldConverterMixin):
         representation of the schema.
 
         :param schema: schema to add to the spec
+        :param str|None direction: Optional generation direction, either
+            ``"load"`` (request/write side) or ``"dump"`` (response/public
+            side). When omitted, the direction currently active while
+            converting a parent schema is inherited; otherwise the
+            direction-neutral (legacy) behavior is used. Each direction keeps
+            its own component cache and naming, and nested schemas resolved
+            while generating a direction-specific schema reuse that same
+            direction. A schema explicitly registered with
+            ``spec.components.schema(..., schema=...)`` always keeps its
+            manual component and is shared by every direction.
         """
+        direction = normalize_direction(direction or self._current_direction())
         try:
             schema_instance = resolve_schema_instance(schema)
         # If schema is a string and is not found in registry,
@@ -115,11 +173,24 @@ class OpenAPIConverter(FieldConverterMixin):
         except marshmallow.exceptions.RegistryError:
             return schema
         schema_key = make_schema_key(schema_instance)
-        if schema_key not in self.refs:
-            name = self.schema_name_resolver(schema)
+
+        # Manually registered components are explicit contracts: their name
+        # and definition must not be split or renamed by direction-aware
+        # generation. Honor the neutral registration for every direction.
+        if direction is not None and schema_key in self.refs:
+            return self.get_ref_dict(schema_instance, None)
+
+        refs = self._direction_refs_map(direction)
+        if schema_key not in refs:
+            if direction is None:
+                name = self.schema_name_resolver(schema)
+            else:
+                name = self._resolve_direction_name(schema, direction)
             if not name:
                 try:
-                    json_schema = self.schema2jsonschema(schema_instance)
+                    json_schema = self.schema2jsonschema(
+                        schema_instance, direction=direction
+                    )
                 except RuntimeError as exc:
                     raise APISpecError(
                         f"Name resolver returned None for schema {schema} which is "
@@ -132,8 +203,10 @@ class OpenAPIConverter(FieldConverterMixin):
                     return {"type": "array", "items": json_schema}
                 return json_schema
             name = get_unique_schema_name(self.spec.components, name)
-            self.spec.components.schema(name, schema=schema)
-        return self.get_ref_dict(schema_instance)
+            self.spec.components.schema(
+                name, schema=schema, direction=direction
+            )
+        return self.get_ref_dict(schema_instance, direction)
 
     def schema2parameters(
         self,
@@ -143,6 +216,7 @@ class OpenAPIConverter(FieldConverterMixin):
         name: str = "body",
         required: bool = False,
         description: str | None = None,
+        direction: str | None = None,
     ):
         """Return an array of OpenAPI parameters given a given marshmallow
         :class:`Schema <marshmallow.Schema>`. If `location` is "body", then return an array
@@ -154,6 +228,7 @@ class OpenAPIConverter(FieldConverterMixin):
 
         https://github.com/OAI/OpenAPI-Specification/blob/master/versions/3.0.2.md#parameterObject
         """
+        direction = normalize_direction(direction)
         location = __location_map__.get(location, location)
         # OAS 2 body parameter
         if location == "body":
@@ -161,7 +236,7 @@ class OpenAPIConverter(FieldConverterMixin):
                 "in": location,
                 "required": required,
                 "name": name,
-                "schema": self.resolve_nested_schema(schema),
+                "schema": self.resolve_nested_schema(schema, direction=direction),
             }
             if description:
                 param["description"] = description
@@ -171,7 +246,11 @@ class OpenAPIConverter(FieldConverterMixin):
             "Schemas with many=True are only supported for 'json' location (aka 'in: body')"
         )
 
-        fields = get_fields(schema, exclude_dump_only=True)
+        fields = get_fields(
+            schema,
+            exclude_dump_only=True,
+            exclude_load_only=direction == DIRECTION_DUMP,
+        )
 
         return [
             self._field2parameter(
@@ -238,7 +317,7 @@ class OpenAPIConverter(FieldConverterMixin):
                 ret["style"] = "form"
         return ret
 
-    def schema2jsonschema(self, schema):
+    def schema2jsonschema(self, schema, direction: str | None = None):
         """Return the JSON Schema Object for a given marshmallow
         :class:`Schema <marshmallow.Schema>`. Schema may optionally
         provide the ``title`` and ``description`` class Meta options.
@@ -246,13 +325,29 @@ class OpenAPIConverter(FieldConverterMixin):
         https://github.com/OAI/OpenAPI-Specification/blob/master/versions/3.0.2.md#schemaObject
 
         :param Schema schema: A marshmallow Schema instance
+        :param str|None direction: Optional ``"load"``/``"dump"`` direction.
+            When given, fields that are not part of that direction are
+            omitted (``dump_only`` fields for ``"load"``, ``load_only``
+            fields for ``"dump"``) and nested schemas are generated with the
+            same direction.
         :rtype: dict, a JSON Schema Object
         """
-        fields = get_fields(schema)
+        direction = normalize_direction(direction)
+        fields = get_fields(
+            schema,
+            exclude_dump_only=direction == DIRECTION_LOAD,
+            exclude_load_only=direction == DIRECTION_DUMP,
+        )
         Meta = getattr(schema, "Meta", None)
         partial = getattr(schema, "partial", None)
 
-        jsonschema = self.fields2jsonschema(fields, partial=partial)
+        self._direction_stack.append(direction)
+        try:
+            jsonschema = self.fields2jsonschema(
+                fields, partial=partial, direction=direction
+            )
+        finally:
+            self._direction_stack.pop()
 
         schema_instance = resolve_schema_instance(schema)
 
@@ -267,7 +362,7 @@ class OpenAPIConverter(FieldConverterMixin):
 
         return jsonschema
 
-    def fields2jsonschema(self, fields, *, partial=None):
+    def fields2jsonschema(self, fields, *, partial=None, direction: str | None = None):
         """Return the JSON Schema Object given a mapping between field names and
         :class:`Field <marshmallow.Field>` objects.
 
@@ -275,6 +370,9 @@ class OpenAPIConverter(FieldConverterMixin):
         :param bool|tuple partial: Whether to override a field's required flag.
             If `True` no fields will be set as required. If an iterable fields
             in the iterable will not be marked as required.
+        :param str|None direction: Optional generation direction (see
+            :meth:`schema2jsonschema`). Nested fields inherit the active
+            direction from the converter's direction stack.
         :rtype: dict, a JSON Schema Object
         """
         jsonschema = {"type": "object", "properties": {}}
@@ -295,12 +393,18 @@ class OpenAPIConverter(FieldConverterMixin):
 
         return jsonschema
 
-    def get_ref_dict(self, schema):
+    def get_ref_dict(self, schema, direction: str | None = None):
         """Method to create a dictionary containing a JSON reference to the
         schema in the spec
+
+        :param str|None direction: Direction cache to look the name up in.
+            ``None`` (the default) uses the direction-neutral cache, which
+            also holds explicitly registered components.
         """
+        direction = normalize_direction(direction)
         schema_key = make_schema_key(schema)
-        ref_schema = self.spec.components.get_ref("schema", self.refs[schema_key])
+        ref_name = self._direction_refs_map(direction)[schema_key]
+        ref_schema = self.spec.components.get_ref("schema", ref_name)
         if getattr(schema, "many", False):
             return {"type": "array", "items": ref_schema}
         return ref_schema
