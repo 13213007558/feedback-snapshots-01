@@ -1,4 +1,7 @@
 * Version 2.2.2 (unreleased)
+ ** Config: Add set_always_uv() for verified alwaysUv migration. The toggle is
+    never blindly re-sent; the result distinguishes explicit rejection, unknown
+    outcome, already-at-target state, and device change.
  ** Attestation: Use cryptography's certificate issuer verification when available,
     supporting additional signature algorithms while retaining the legacy fallback.
  ** MDS: Allow omitted userVerificationDetails and attachmentHint fields, as

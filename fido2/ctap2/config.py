@@ -27,13 +27,18 @@
 
 from __future__ import annotations
 
+import logging
 import struct
-from enum import IntEnum, unique
-from typing import Any
+from dataclasses import dataclass
+from enum import Enum, IntEnum, unique
+from typing import Any, Callable
 
 from .. import cbor
+from ..ctap import CtapError
 from .base import Ctap2, Info
 from .pin import PinProtocol, _PinUv
+
+logger = logging.getLogger(__name__)
 
 
 class Config:
@@ -57,6 +62,28 @@ class Config:
         MIN_PIN_LENGTH_RPIDS = 0x02
         FORCE_CHANGE_PIN = 0x03
         PIN_COMPLEXITY_POLICY = 0x04
+
+    @unique
+    class MigrationStatus(Enum):
+        """Outcome of a verified alwaysUv migration attempt."""
+
+        COMPLETED = "completed"
+        ALREADY_SET = "already_set"
+        REJECTED = "rejected"
+        UNKNOWN = "unknown"
+        DEVICE_CHANGED = "device_changed"
+
+    @dataclass(frozen=True)
+    class MigrationResult:
+        """Verifiable outcome of a single alwaysUv migration attempt.
+
+        :param status: The outcome of the attempt.
+        :param info: The most recent GetInfo response the outcome was
+            verified against, or None if no GetInfo response was received.
+        """
+
+        status: Config.MigrationStatus
+        info: Info | None
 
     @staticmethod
     def is_supported(info: Info) -> bool:
@@ -105,8 +132,89 @@ class Config:
         """Toggle the alwaysUV setting.
 
         When true, the Authenticator always requires UV for credential assertion.
+
+        Note that this command is a toggle: if confirmation of the outcome is
+        lost, re-sending it would flip the setting back. Use
+        :func:`set_always_uv` for a verified migration to a known state.
         """
         self._call(Config.CMD.TOGGLE_ALWAYS_UV)
+
+    def _check_device(
+        self,
+        verify_device: Callable[[Ctap2], bool] | None,
+        info: Info,
+    ) -> Config.MigrationResult | None:
+        """Verify the connected device, returning a result if it cannot be confirmed."""
+        if verify_device is None:
+            return None
+        try:
+            same_device = verify_device(self.ctap)
+        except Exception:
+            logger.debug("Device verification failed", exc_info=True)
+            return Config.MigrationResult(Config.MigrationStatus.UNKNOWN, info)
+        if not same_device:
+            return Config.MigrationResult(Config.MigrationStatus.DEVICE_CHANGED, info)
+        return None
+
+    def set_always_uv(
+        self,
+        enabled: bool,
+        verify_device: Callable[[Ctap2], bool] | None = None,
+    ) -> Config.MigrationResult:
+        """Migrate the alwaysUv setting to the requested state, with verification.
+
+        The CTAP alwaysUv command is a toggle: re-sending it after a lost
+        confirmation would flip the setting back. This method therefore never
+        blindly re-sends the toggle. Instead it reads GetInfo to learn the
+        current state before and after sending, and reports a verifiable
+        result. It is safe to call again (on a re-established connection)
+        until COMPLETED or ALREADY_SET is returned.
+
+        :param enabled: The target state of the alwaysUv setting.
+        :param verify_device: Optional callback receiving the Ctap2 instance,
+            returning True only if the connected authenticator is the
+            registered device the migration was started on (e.g. by asserting
+            a locally enrolled credential). Errors raised by the callback are
+            treated as an unverifiable connection.
+        :return: A MigrationResult. COMPLETED or ALREADY_SET is only reported
+            once the registered device has been re-read in the target state.
+        """
+        try:
+            info = self.ctap.get_info()
+        except Exception:
+            logger.debug("GetInfo failed before migration", exc_info=True)
+            return Config.MigrationResult(Config.MigrationStatus.UNKNOWN, None)
+
+        result = self._check_device(verify_device, info)
+        if result is not None:
+            return result
+
+        if info.options.get("alwaysUv", False) == enabled:
+            return Config.MigrationResult(Config.MigrationStatus.ALREADY_SET, info)
+
+        try:
+            self._call(Config.CMD.TOGGLE_ALWAYS_UV)
+        except CtapError:
+            # The device explicitly refused the toggle.
+            return Config.MigrationResult(Config.MigrationStatus.REJECTED, info)
+        except Exception:
+            # The outcome of the toggle is unknown; confirm by re-reading
+            # GetInfo below instead of blindly re-sending the toggle.
+            logger.debug("alwaysUv toggle outcome unknown, verifying", exc_info=True)
+
+        try:
+            info = self.ctap.get_info()
+        except Exception:
+            logger.debug("GetInfo failed after toggle", exc_info=True)
+            return Config.MigrationResult(Config.MigrationStatus.UNKNOWN, None)
+
+        result = self._check_device(verify_device, info)
+        if result is not None:
+            return result
+
+        if info.options.get("alwaysUv", False) == enabled:
+            return Config.MigrationResult(Config.MigrationStatus.COMPLETED, info)
+        return Config.MigrationResult(Config.MigrationStatus.UNKNOWN, info)
 
     def set_min_pin_length(
         self,
