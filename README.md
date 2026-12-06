@@ -44,6 +44,26 @@ uri.fragment  #=> "time=1305298413"
 uri.to_s      #=> "http://foo.com/posts?id=30&limit=5#time=1305298413"
 ```
 
+### Empty query and fragment
+
+`query` and `fragment` are three-valued: `nil` means the delimiter was
+absent, `""` means it was present with nothing after it, and a non-empty
+string means content. The distinction survives `parse`, `build`, `dup`,
+and `merge`, and `to_s` emits the bare `?`/`#` so `URI.parse(uri.to_s)`
+reports the same state.
+
+```ruby
+URI.parse("http://foo.com/a?").query   #=> ""
+URI.parse("http://foo.com/a").query    #=> nil
+URI.parse("http://foo.com/a?#").to_s   #=> "http://foo.com/a?#"
+```
+
+In `merge`, a reference without a query or fragment inherits the base
+values; a reference with an empty one (`"?"`, `"child?"`) overrides
+them. Characters that cannot appear literally in a component are
+percent-encoded, so `%3F`/`%23` in a path and a literal `#` in a
+fragment are both read back unchanged.
+
 ## Development
 
 After checking out the repo, run `bin/setup` to install dependencies. Then, run `rake test` to run the tests. You can also run `bin/console` for an interactive prompt that will allow you to experiment.

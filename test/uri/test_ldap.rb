@@ -96,4 +96,19 @@ class URI::TestLDAP < Test::Unit::TestCase
   def test_parse_invalid_uri
     assert_raise(URI::InvalidURIError) {URI.parse("ldap:https://example.com")}
   end
+
+  def test_build_missing_query_is_not_empty
+    # A missing LDAP query and an explicitly empty one are different states:
+    # nil (no '?') and '' (bare '?').
+    u = URI::LDAP.build(host: 'ldap.example.test', dn: '/dc=x')
+    assert_nil u.query
+    assert_equal 'ldap://ldap.example.test/dc=x', u.to_s
+    assert_equal u.to_s, URI.parse(u.to_s).to_s
+    assert_nil URI.parse(u.to_s).query
+
+    u = URI::LDAP.build(host: 'ldap.example.test', dn: '/dc=x', attributes: '')
+    assert_equal '', u.query
+    assert_equal 'ldap://ldap.example.test/dc=x?', u.to_s
+    assert_equal '', URI.parse(u.to_s).query
+  end
 end

@@ -263,6 +263,14 @@ module URI
     #
     #   URI("http://foo/bar/baz?search=FooBar").query #=> "search=FooBar"
     #
+    # The return value distinguishes three states:
+    #
+    # * nil -- no '?' was present, so the query is undefined;
+    # * ""  -- a bare '?' was present, an explicitly empty query;
+    # * a non-empty String -- the query has content.
+    #
+    # Keep the distinction when copying or merging: see #dup and #merge.
+    #
     attr_reader :query
 
     # Returns the opaque part of the URI.
@@ -279,6 +287,11 @@ module URI
     # Returns the fragment component of the URI.
     #
     #   URI("http://foo/bar/baz?search=FooBar#ponies").fragment #=> "ponies"
+    #
+    # As with #query, nil means no '#' was present and "" means a bare
+    # '#' was present. Characters outside the RFC 3986 fragment set,
+    # including a literal '#', are percent-escaped, so #to_s can be parsed
+    # back without changing the fragment.
     #
     attr_reader :fragment
 
@@ -949,7 +962,10 @@ module URI
       v.encode!(Encoding::UTF_8) rescue nil
       v.delete!("\t\r\n")
       v.force_encoding(Encoding::ASCII_8BIT)
-      v.gsub!(/(?!%\h\h|[!-~])./n){'%%%02X' % $&.ord}
+      # Only the RFC 3986 fragment character set may be emitted verbatim.
+      # Otherwise a literal '#', '%', or other mismatch makes #to_s produce
+      # a string this parser cannot read back.
+      v.gsub!(/(?!%\h\h|[!$&-.0-9:;=@A-Z_a-z~\/?])./n){'%%%02X' % $&.ord}
       v.force_encoding(Encoding::US_ASCII)
       @fragment = v
     end
@@ -1125,6 +1141,21 @@ module URI
     #
     # Merges two URIs.
     #
+    # Component presence is resolved per RFC 3986 section 5.2:
+    #
+    # * A relative reference with no query and no fragment (`""`,
+    #   `"child"`, or another URI whose #query and #fragment are nil)
+    #   leaves the base query and fragment untouched.
+    # * A reference that *has* a query -- even an empty one (`"?"`, `"child?"`)
+    #   -- replaces the base query; a nil reference query does not. Such a
+    #   reference also has no fragment of its own, so the result has none
+    #   instead of inheriting the base fragment.
+    # * A reference that has a fragment replaces the base fragment.
+    #
+    # Consequently nil ("no '?'/'#'") and "" ("bare '?'/'#'") stay
+    # distinguishable through #merge and #dup, and through #to_s: a base
+    # URI ending in '?' or '#' keeps that marker in the result.
+    #
     # == Usage
     #
     #   require 'uri'
@@ -1132,6 +1163,9 @@ module URI
     #   uri = URI.parse("http://my.example.com")
     #   uri.merge("/main.rbx?page=1")
     #   # => "http://my.example.com/main.rbx?page=1"
+    #
+    #   URI.parse("http://my.example.com/a?").merge("?").to_s
+    #   # => "http://my.example.com/a?"
     #
     def merge(oth)
       rel = parser.__send__(:convert_to_uri, oth)

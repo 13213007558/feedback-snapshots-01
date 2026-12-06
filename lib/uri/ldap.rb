@@ -78,13 +78,17 @@ module URI
         tmp[:path] = tmp[:dn]
       end
 
+      # Keep the distinction between a missing query and an empty one.
+      # Absent attributes, scope, filter and extensions must leave `query`
+      # undefined (nil) so `to_s` does not append a bare '?'; an explicitly
+      # empty component is meaningful and is joined just like a value.
       query = []
-      [:extensions, :filter, :scope, :attributes].collect do |x|
-        next if !tmp[x] && query.size == 0
+      [:extensions, :filter, :scope, :attributes].each do |x|
+        next if !tmp[x] && query.empty?
         query.unshift(tmp[x])
       end
 
-      tmp[:query] = query.join('?')
+      tmp[:query] = query.empty? ? nil : query.join('?')
 
       return super(tmp)
     end

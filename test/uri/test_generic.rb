@@ -16,6 +16,188 @@ class URI::TestGeneric < Test::Unit::TestCase
     uri.class.component.collect {|c| uri.send(c)}
   end
 
+  # Three-valued view of a component as an application can observe it:
+  # :absent  -- no delimiter was present (nil);
+  # :empty   -- a delimiter was present with nothing after it ("");
+  # :value   -- a non-empty string.
+  def component_state(value)
+    if value.nil?
+      :absent
+    elsif value.empty?
+      :empty
+    else
+      :value
+    end
+  end
+
+  def query_fragment_state(uri)
+    [component_state(uri.query), component_state(uri.fragment)]
+  end
+
+  # The component-fidelity contract exercised below:
+  #
+  # * parse: URI.parse("...?") / URI.parse("...#") must expose "" rather
+  #   than nil for the explicitly empty component.
+  # * build: a Hash or Array entry of "" is an empty component, absent/nil
+  #   means no component.
+  # * dup: copies must keep the same three-valued state; mutating the
+  #   original must not change the copy (strings are copied, not shared).
+  # * merge: an empty query/fragment in the reference overrides the base
+  #   one; a missing (nil) one leaves the base value in place; a base with
+  #   a trailing '?'/'#' keeps it when the reference does not override.
+  # * to_s/parse round-trip: plain URIs, empty-query/fragment URIs and
+  #   literal encoded delimiters (%3F, %23) must all come back identical.
+  #
+  # When a value cannot survive the round trip, the loss is made explicit
+  # by the escaped value instead of a silent structural change.
+  def test_parse_empty_query_and_fragment
+    {
+      'http://example.test/short'   => [:absent, :absent],
+      'http://example.test/short?'  => [:empty,  :absent],
+      'http://example.test/short#'  => [:absent, :empty],
+      'http://example.test/short?#' => [:empty,  :empty],
+    }.each do |str, states|
+      uri = URI.parse(str)
+      assert_equal states, query_fragment_state(uri), "state of #{str.inspect}"
+      assert_equal str, uri.to_s, "to_s of #{str.inspect}"
+      assert_equal states, query_fragment_state(URI.parse(uri.to_s)),
+                   "round-trip state of #{str.inspect}"
+    end
+  end
+
+  def test_build_empty_query_and_fragment
+    {
+      [nil, nil] => [:absent, :absent],
+      ['',  nil] => [:empty,  :absent],
+      [nil, '']  => [:absent, :empty],
+      ['',  '']  => [:empty,  :empty],
+    }.each do |(q, f), states|
+      hash_uri = URI::HTTP.build(host: 'example.test', path: '/short',
+                                 query: q, fragment: f)
+      array_uri = URI::HTTP.build([nil, 'example.test', nil, '/short', q, f])
+      assert_equal states, query_fragment_state(hash_uri),
+                   "Hash build query=#{q.inspect} fragment=#{f.inspect}"
+      assert_equal states, query_fragment_state(array_uri),
+                   "Array build query=#{q.inspect} fragment=#{f.inspect}"
+      assert_equal hash_uri.to_s, array_uri.to_s
+
+      # A query key left out of the Hash is the same as nil: absent.
+      missing = URI::HTTP.build(host: 'example.test', path: '/short')
+      assert_nil missing.query
+      assert_nil missing.fragment
+    end
+  end
+
+  def test_dup_preserves_empty_query_and_fragment
+    [
+      'http://example.test/short',
+      'http://example.test/short?',
+      'http://example.test/short#',
+      'http://example.test/short?#',
+    ].each do |str|
+      uri = URI.parse(str)
+      copy = uri.dup
+      assert_equal query_fragment_state(uri), query_fragment_state(copy),
+                   "dup state of #{str.inspect}"
+      assert_equal uri.to_s, copy.to_s, "dup to_s of #{str.inspect}"
+    end
+
+    # Mutating one object must not change the other's state or string.
+    original = URI.parse('http://example.test/short?')
+    copy = original.dup
+    copy.query = nil
+    assert_equal :empty, component_state(original.query)
+    assert_equal 'http://example.test/short?', original.to_s
+    assert_nil copy.query
+
+    original = URI.parse('http://example.test/short#')
+    copy = original.dup
+    copy.fragment = nil
+    assert_equal :empty, component_state(original.fragment)
+    assert_equal 'http://example.test/short#', original.to_s
+    assert_nil copy.fragment
+  end
+
+  def test_merge_preserves_empty_query_and_fragment
+    # Empty reference components override; missing ones inherit the base.
+    base = URI.parse('http://example.test/short?a=1#f')
+    {
+      ''   => [:value, :value],
+      '?'  => [:empty, :absent],
+      '#'  => [:value, :empty],
+      '?#' => [:empty, :empty],
+    }.each do |ref, states|
+      merged = base.merge(ref)
+      assert_equal states, query_fragment_state(merged), "merge #{ref.inspect}"
+      assert_equal states, query_fragment_state(URI.parse(merged.to_s)),
+                   "round-trip merge #{ref.inspect}"
+    end
+
+    # A path-bearing reference resolves query/fragment from itself only.
+    {
+      'child'  => [:absent, :absent],
+      'child?' => [:empty,  :absent],
+      'child#' => [:absent, :empty],
+      'child?#' => [:empty, :empty],
+    }.each do |ref, states|
+      merged = URI.parse('http://example.test/base').merge(ref)
+      assert_equal states, query_fragment_state(merged), "merge #{ref.inspect}"
+      assert_equal "http://example.test/#{ref}", merged.to_s
+      assert_equal states, query_fragment_state(URI.parse(merged.to_s)),
+                   "round-trip merge #{ref.inspect}"
+    end
+
+    # An empty query on the base survives a reference without a query.
+    assert_equal 'http://example.test/short?', URI.parse('http://example.test/short?').merge('').to_s
+    assert_equal 'http://example.test/short#', URI.parse('http://example.test/short#').merge('').to_s
+    assert_equal 'http://example.test/short?#', URI.parse('http://example.test/short?#').merge('').to_s
+  end
+
+  def test_literal_encoded_delimiters_round_trip
+    [
+      'http://example.test/a%3Fb%23c',
+      'http://example.test/short?q=a%3Db%26c',
+      'http://example.test/short?q=a%3Db%26c#f%23g',
+    ].each do |str|
+      uri = URI.parse(str)
+      copy = URI.parse(uri.to_s)
+      assert_equal uri.to_s, copy.to_s, "round-trip of #{str.inspect}"
+      assert_equal uri.path, copy.path, "path of #{str.inspect}"
+      assert_equal uri.query, copy.query, "query of #{str.inspect}"
+      assert_equal uri.fragment, copy.fragment, "fragment of #{str.inspect}"
+    end
+
+    # A '?' inside the query is data, not a second delimiter.
+    uri = URI.parse('http://example.test/short?a=b?c')
+    assert_equal 'a=b?c', uri.query
+    assert_equal 'http://example.test/short?a=b?c', URI.parse(uri.to_s).to_s
+
+    # The fragment setter escapes a literal '#'; a bare '#' is an
+    # empty fragment, not a second delimiter.
+    uri = URI::HTTP.build(host: 'example.test', path: '/short', fragment: '#')
+    assert_equal '%23', uri.fragment
+    assert_equal 'http://example.test/short#%23', uri.to_s
+    assert_equal '%23', URI.parse(uri.to_s).fragment
+  end
+
+  def test_plain_uri_still_round_trips
+    plain = 'http://example.test/short'
+    uri = URI.parse(plain)
+    assert_equal plain, uri.to_s
+    assert_equal [:absent, :absent], query_fragment_state(uri)
+
+    [
+      'http://example.test/short?a=1',
+      'http://example.test/short#frag',
+      'http://example.test/short?a=1#frag',
+      'http://example.test/a/b/c?x=1&y=2#z',
+    ].each do |str|
+      uri = URI.parse(str)
+      assert_equal str, uri.to_s, "to_s of #{str.inspect}"
+      assert_equal uri.to_s, URI.parse(uri.to_s).to_s, "round-trip of #{str.inspect}"
+    end
+  end
+
   def test_to_s
     exp = 'http://example.com/'.freeze
     str = URI(exp).to_s
