@@ -5,6 +5,7 @@ module Net
     autoload :ESearchResult,    "#{__dir__}/esearch_result"
     autoload :FetchData,        "#{__dir__}/fetch_data"
     autoload :UIDFetchData,     "#{__dir__}/fetch_data"
+    autoload :FetchReceipt,     "#{__dir__}/fetch_receipt"
     autoload :SearchResult,     "#{__dir__}/search_result"
     autoload :AppendUIDData,    "#{__dir__}/uidplus_data"
     autoload :CopyUIDData,      "#{__dir__}/uidplus_data"

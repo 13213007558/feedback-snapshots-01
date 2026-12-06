@@ -2842,7 +2842,7 @@ module Net
     end
 
     # :call-seq:
-    #   fetch(set, attr, changedsince: nil) -> array of FetchData
+    #   fetch(set, attr, changedsince: nil, receipt: nil) -> array of FetchData
     #
     # Sends a {FETCH command [IMAP4rev1 §6.4.5]}[https://www.rfc-editor.org/rfc/rfc3501#section-6.4.5]
     # to retrieve data associated with a message in the mailbox.
@@ -2863,6 +2863,11 @@ module Net
     #
     # +changedsince+ is an optional integer mod-sequence.  It limits results to
     # messages with a mod-sequence greater than +changedsince+.
+    #
+    # +receipt+ is an optional FetchReceipt.  When given, each parsed result is
+    # recorded in it.  The receipt is grouped by the selected mailbox's
+    # +UIDVALIDITY+, the message UID, and the fetched section.  It stores only
+    # intervals and field delivery states, never values.
     #
     # The return value is an array of FetchData.
     #
@@ -2903,7 +2908,7 @@ module Net
     end
 
     # :call-seq:
-    #   uid_fetch(set, attr, changedsince: nil, partial: nil) -> array of FetchData (or UIDFetchData)
+    #   uid_fetch(set, attr, changedsince: nil, partial: nil, receipt: nil) -> array of FetchData (or UIDFetchData)
     #
     # Sends a {UID FETCH command [IMAP4rev1 §6.4.8]}[https://www.rfc-editor.org/rfc/rfc3501#section-6.4.8]
     # to retrieve data associated with a message in the mailbox.
@@ -2920,6 +2925,11 @@ module Net
     #   whether a +UID+ was specified as a message data item to the +FETCH+.
     #
     # +changedsince+ (optional) behaves the same as with #fetch.
+    #
+    # +receipt+ is an optional FetchReceipt.  When given, each parsed result is
+    # recorded in it.  The receipt is grouped by the selected mailbox's
+    # +UIDVALIDITY+, the message UID, and the fetched section.  The return
+    # value is unchanged, and remains an array of FetchData (or UIDFetchData).
     #
     # +partial+ is an optional range to limit the number of results returned.
     # It's useful when +set+ contains an unknown number of messages.
@@ -4041,7 +4051,8 @@ module Net
       end
     end
 
-    def fetch_internal(cmd, set, attr, mod = nil, partial: nil, changedsince: nil)
+    def fetch_internal(cmd, set, attr, mod = nil, partial: nil, changedsince: nil,
+                       receipt: nil)
       if partial && !cmd.start_with?("UID ")
         raise ArgumentError, "partial can only be used with uid_fetch"
       end
@@ -4057,6 +4068,7 @@ module Net
         mod ||= []
         mod << "CHANGEDSINCE" << Integer(changedsince)
       end
+      requested_attr = attr
       case attr
       when String then
         attr = RawData.new(attr)
@@ -4068,7 +4080,45 @@ module Net
 
       args = [cmd, set, attr]
       args << mod if mod
-      send_command_returning_fetch_results(*args)
+      results = send_command_returning_fetch_results(*args)
+      if receipt
+        fetch_receipt = fetch_receipt_for(receipt)
+        uidvalidity   = selected_uidvalidity
+        fetched_attr  = attr_for_receipt(requested_attr)
+        results.each do |fetch_data|
+          fetch_receipt.record_response(fetch_data, attr: fetched_attr,
+                                        uidvalidity: uidvalidity)
+        end
+        if receipt == true
+          return FetchReceipt::Result.new(results, receipt: fetch_receipt)
+        end
+      end
+      results
+    end
+
+    def fetch_receipt_for(receipt)
+      case receipt
+      when true then FetchReceipt.new
+      when FetchReceipt then receipt
+      else
+        receipt.respond_to?(:record_response) or
+          raise TypeError, "receipt must respond to #record_response"
+        receipt
+      end
+    end
+
+    def selected_uidvalidity
+      synchronize { @responses["UIDVALIDITY"].last }
+    end
+
+    def attr_for_receipt(attr)
+      case attr
+      when String then attr
+      when Array then
+        attr.select { String === _1 || _1.is_a?(RawData) }
+      else
+        attr
+      end
     end
 
     def store_internal(cmd, set, attr, flags, unchangedsince: nil)

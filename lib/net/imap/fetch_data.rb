@@ -511,6 +511,11 @@ module Net
     end
 
     # Net::IMAP::FetchData represents the contents of a +FETCH+ response.
+    #
+    # To record which body intervals were actually delivered, pass a
+    # FetchReceipt to Net::IMAP#fetch or Net::IMAP#uid_fetch.  FetchData itself
+    # keeps the values from the server, unchanged.
+    #
     # Net::IMAP#fetch, Net::IMAP#uid_fetch, Net::IMAP#store, and
     # Net::IMAP#uid_store all return arrays of FetchData objects, except when
     # the +UIDONLY+ extension is enabled.
