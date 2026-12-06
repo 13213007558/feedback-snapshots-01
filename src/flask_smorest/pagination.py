@@ -210,6 +210,15 @@ class PaginationMixin:
                             stacklevel=2,
                         )
                     else:
+                        # Copy the headers before adding pagination metadata so
+                        # that a headers dict shared between requests (the view
+                        # function may return the same dict every time) is not
+                        # mutated. Pagination metadata is only added to the
+                        # response actually returned for the current request.
+                        # If no headers were passed, leave None for
+                        # _set_pagination_metadata to create a new dict.
+                        if headers is not None:
+                            headers = headers.copy()
                         result, headers = self._set_pagination_metadata(
                             page_params, result, headers
                         )

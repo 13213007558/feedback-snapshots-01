@@ -9,7 +9,9 @@ import pytest
 
 from flask.views import MethodView
 
-from flask_smorest import Api, Blueprint, Page
+import marshmallow as ma
+
+from flask_smorest import Api, Blueprint, Page, abort
 from flask_smorest.pagination import PaginationParameters
 
 from .utils import build_ref, get_schemas
@@ -666,3 +668,99 @@ class TestPagination:
         assert response.headers["X-Pagination"] == (
             '{"total": 2, "total_pages": 1, "first_page": 1, "last_page": 1, "page": 1}'
         )
+
+    @pytest.mark.parametrize("post_pagination", (True, False))
+    def test_pagination_does_not_mutate_shared_headers(self, app, post_pagination):
+        """Pagination metadata must not leak into a shared headers dict
+
+        A resource may reuse the same headers dict across requests. Pagination
+        metadata belongs to the response actually returned for the current
+        request, so it must not be written to the shared dict. If the response
+        is replaced by an error response (schema dump failure), no stale
+        pagination metadata should be delivered.
+        """
+        # Unset TESTING to let Flask return the error handler response
+        app.config["TESTING"] = False
+        api = Api(app)
+        shared_headers = {"X-Custom": "custom"}
+        items = [{"item_id": item_id} for item_id in range(1, 31)]
+
+        class BurstSchema(ma.Schema):
+            item_id = ma.fields.Int()
+
+            @ma.pre_dump
+            def dump_may_fail(self, data, **kwargs):
+                if data["item_id"] == 12:
+                    abort(
+                        422,
+                        message="Cannot serialize.",
+                        headers=shared_headers,
+                    )
+                return data
+
+        blp = Blueprint("test", __name__, url_prefix="/test")
+
+        if post_pagination:
+
+            @blp.route("/")
+            @blp.response(200, BurstSchema(many=True))
+            @blp.paginate(Page)
+            def func():
+                return items, 200, shared_headers
+
+        else:
+
+            @blp.route("/")
+            @blp.response(200, BurstSchema(many=True))
+            @blp.paginate()
+            def func(pagination_parameters):
+                pagination_parameters.item_count = len(items)
+                return (
+                    items[
+                        pagination_parameters.first_item : pagination_parameters.last_item
+                        + 1
+                    ],
+                    200,
+                    shared_headers,
+                )
+
+        api.register_blueprint(blp)
+        client = app.test_client()
+
+        # First page: success, its own pagination header
+        response = client.get("/test/", query_string={"page": 1, "page_size": 10})
+        assert response.status_code == 200
+        assert response.json == items[:10]
+        assert response.headers["X-Custom"] == "custom"
+        assert json.loads(response.headers["X-Pagination"]) == {
+            "total": 30,
+            "total_pages": 3,
+            "first_page": 1,
+            "last_page": 3,
+            "page": 1,
+            "next_page": 2,
+        }
+
+        # Second page: dump fails, error response must not carry pagination
+        response = client.get("/test/", query_string={"page": 2, "page_size": 10})
+        assert response.status_code == 422
+        assert response.json["code"] == 422
+        assert "X-Pagination" not in response.headers
+        assert response.headers["X-Custom"] == "custom"
+
+        # Third page: success, fresh pagination header for the current page
+        response = client.get("/test/", query_string={"page": 3, "page_size": 10})
+        assert response.status_code == 200
+        assert response.json == items[20:]
+        assert response.headers["X-Custom"] == "custom"
+        assert json.loads(response.headers["X-Pagination"]) == {
+            "total": 30,
+            "total_pages": 3,
+            "first_page": 1,
+            "last_page": 3,
+            "page": 3,
+            "previous_page": 2,
+        }
+
+        # The shared dict is left untouched: no pagination metadata at all
+        assert shared_headers == {"X-Custom": "custom"}
