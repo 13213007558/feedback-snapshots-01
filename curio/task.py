@@ -335,7 +335,7 @@ class TaskGroup(object):
              ...
              await t1.join()        # removes t1 from the group
 
-    Normally, a task group is used as a context manager.  This 
+    Normally, a task group is used as a context manager.  This
     doesn't have to be the case.  You could write code like this:
 
         g = TaskGroup()
@@ -345,13 +345,13 @@ class TaskGroup(object):
             ...
         finally:
             await g.join()
- 
-    This might be more useful for more persistent or long-lived 
+
+    This might be more useful for more persistent or long-lived
     task groups.
 
-    If any managed task exits with an error, all remaining tasks 
+    If any managed task exits with an error, all remaining tasks
     are cancelled.  The handling of task-related errors takes place when
-    the resultof a task group is analyzed.  For example:
+    the result of a task group is analyzed.  For example:
 
         async with TaskGroup(wait=any) as g:
             await g.spawn(coro1)
@@ -361,14 +361,24 @@ class TaskGroup(object):
             result = g.result      # Errors reported here
         except Exception as e:
             print("FAILED:", e)
+
+    Each group is assigned a process-unique ``gid`` and an optional
+    human-readable ``name``.  These provide a stable public identity
+    for correlating task instances with their owning group in monitor
+    snapshots (see :func:`curio.monitor.snapshot`).
     '''
-    def __init__(self, tasks=(), *, wait=all):
+    _lastgid = 0
+
+    def __init__(self, tasks=(), *, wait=all, name=None):
+        TaskGroup._lastgid += 1
+        self.gid = TaskGroup._lastgid   # Stable numeric identity of this group
+        self.name = name if name is not None else f'task-group-{self.gid}'
         self._running = set()        # All running tasks
         self._finished = deque()     # All finished tasks
         self._daemonic = set()       # All running daemon tasks
         self._tasks = set()          # Set of all tasks tracked by the group
         self._joined = False
-        self._wait = wait            # Wait policy 
+        self._wait = wait            # Wait policy
         self.completed = None        # First completed task
         for task in tasks:
             assert not task.taskgroup,  "Task already assigned to a task group"

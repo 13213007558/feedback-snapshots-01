@@ -114,6 +114,40 @@ Use the ``where`` command to get a stack trace::
         await curio.sleep(1000)
     curio >
 
+The ``jobs`` command provides a minimal, ticket-friendly view that
+correlates each *actual task instance* with the ``TaskGroup`` that
+owns it::
+
+    curio > jobs
+    Task   Name                       Status    State        Group   Group name
+    ------ -------------------------- --------- ------------ ------- ------------------------
+    3      duty_job                   running   EVENT_WAIT   1       group-alpha
+    5      duty_job                   running   EVENT_WAIT   2       group-bravo
+    Snapshot: 3 task(s) at monotonic 171332.918147
+
+Rows are keyed by the kernel task instance id (and the group's stable
+``gid``), not by the task name: two instances running the same
+coroutine have identical names but distinct ids and group
+attributions.  The same data is available programmatically as an
+immutable snapshot::
+
+    from curio.monitor import snapshot, format_snapshot
+
+    snap = snapshot(kernel)          # frozen MonitorSnapshot
+    print(format_snapshot(snap))      # text table
+    payload = snap.as_dict()          # JSON-serializable ticket payload
+    old = snap.get(task_id)           # TaskView for one instance
+
+A snapshot copies scalar attributes (id, name, scheduler state,
+coarse status, group id/name, parent id, observation timestamp) at one
+instant.  It never calls ``send()``/``throw()`` on the observed
+coroutines, so collection cannot advance the jobs, and the frozen
+records keep the attribution from read time even after a same-named
+task exits and a replacement appears in another group.  Terminal
+outcomes (normal exit or crash) are reported by scheduler activations
+(``Activation.terminated``); the live stack for any task remains
+available through the existing ``where`` command.
+
 A timeout can be applied to any operation and tasks can be cancelled. Change the program as follows::
 
     async def parent():
