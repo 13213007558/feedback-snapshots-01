@@ -1,0 +1,16 @@
+openapi: 3.1.0
+info:
+  title: Ambiguous override service
+  version: 1.0.0
+servers:
+  - url: https://root.example.com/api
+paths:
+  /things:
+    $ref: paths.yaml
+    servers:
+      - url: https://sibling.example.com/api
+    get:
+      operationId: listThings
+      responses:
+        '200':
+          description: A list of things

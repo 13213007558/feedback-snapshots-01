@@ -1,0 +1,14 @@
+servers:
+  - url: https://path.v1.example.com/api
+get:
+  operationId: listThings
+  responses:
+    '200':
+      description: A list of things
+post:
+  operationId: createThing
+  servers:
+    - url: https://op.v1.example.com/things
+  responses:
+    '201':
+      description: Thing created

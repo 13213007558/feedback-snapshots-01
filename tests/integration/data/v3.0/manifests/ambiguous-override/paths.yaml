@@ -1,0 +1,7 @@
+servers:
+  - url: https://referenced.example.com/api
+get:
+  operationId: listThings
+  responses:
+    '200':
+      description: A list of things

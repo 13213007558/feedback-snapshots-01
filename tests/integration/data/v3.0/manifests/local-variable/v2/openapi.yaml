@@ -1,0 +1,9 @@
+openapi: 3.0.0
+info:
+  title: Local variable service
+  version: 2.0.0
+servers:
+  - url: https://root.example.com/base
+paths:
+  /regions:
+    $ref: paths.yaml

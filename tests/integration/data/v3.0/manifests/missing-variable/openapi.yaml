@@ -1,0 +1,14 @@
+openapi: 3.0.0
+info:
+  title: Missing variable service
+  version: 1.0.0
+servers:
+  - url: https://{tenant}.example.com/api
+  - url: https://stable.example.com/api
+paths:
+  /tenants:
+    get:
+      operationId: listTenants
+      responses:
+        '200':
+          description: A list of tenants

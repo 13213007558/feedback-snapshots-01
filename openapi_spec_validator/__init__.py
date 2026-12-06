@@ -1,5 +1,7 @@
 """OpenAPI spec validator module."""
 
+from openapi_spec_validator.manifests import build_deployment_manifest
+from openapi_spec_validator.manifests import compare_deployment_manifests
 from openapi_spec_validator.shortcuts import validate
 from openapi_spec_validator.shortcuts import validate_spec
 from openapi_spec_validator.shortcuts import validate_spec_url
@@ -32,6 +34,8 @@ __all__ = [
     "OpenAPIV30SpecValidator",
     "OpenAPIV31SpecValidator",
     "OpenAPIV32SpecValidator",
+    "build_deployment_manifest",
+    "compare_deployment_manifests",
     "validate",
     "validate_url",
     "validate_spec",

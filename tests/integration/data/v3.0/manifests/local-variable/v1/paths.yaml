@@ -1,0 +1,13 @@
+servers:
+  - url: https://{region}.example.com/api
+    variables:
+      region:
+        default: us-east
+        enum:
+          - us-east
+          - eu-west
+get:
+  operationId: listRegions
+  responses:
+    '200':
+      description: A regional list
