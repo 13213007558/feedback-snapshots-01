@@ -1,3 +1,8 @@
+Unreleased
+  - add RegistryExport, a read-only typed export surface that binds records to
+    snapshot identity, full key paths, value names, and actual data types; it
+    preserves unknown value bytes and emits sanitized error records
+
 1.2.0
   - [DEPRECATED] records() in HBINBlock, use the more correct cells() instead, by @NiKiZe
   - fix bug in parsing of resident values with length zero, reported and patched by @BridgeyTheGeek

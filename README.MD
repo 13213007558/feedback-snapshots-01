@@ -63,6 +63,31 @@ Find a key and print all string values
         print "%s: %s" % (value.name(), value.value())
 
 
+Typed, read-only export
+----------------------
+
+For workflows that hand selected values to another team, use
+`Registry.RegistryExport`. It keeps each record bound to a snapshot
+identity (source basename and SHA-256), the complete key path, the value
+name, and the actual data type. Unknown types are preserved as raw bytes,
+and failures are returned as sanitized error records rather than leaking
+hive content.
+
+    from Registry import RegistryExport
+
+    snapshot, data = RegistryExport.load_snapshot("/evidence/SYSTEM",
+                                                  source="evidence-17")
+    rule = RegistryExport.ExportRule(snapshot, "ControlSet001\\Control",
+                                    "Current", data=data)
+    [record] = RegistryExport.export_rules([rule])
+    payload = record.as_dict()
+
+`snapshot_text` and `snapshot_binary` examples under `tests/` exercise
+default values, same-key named values, type changes across snapshots,
+and unknown types. Existing `RegistryValue.value()` and
+`RegistryValue.raw_data()` reads remain available on the same bytes in
+parallel.
+
 Advanced users who wish to study the structure of the Windows
 Registry may find the `Registry.RegistryParse` module useful.
 This module implements all known structures of the Windows Registry.

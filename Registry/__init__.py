@@ -19,6 +19,7 @@ _version_ = '1.3.1'
 
 __all__ = [
     'Registry',
+    'RegistryExport',
     'RegistryParse',
     'RegistryLog',
     'SettingsParse'
