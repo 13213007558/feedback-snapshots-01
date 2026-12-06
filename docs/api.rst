@@ -45,6 +45,20 @@ then these mixins are automatically applied to the ``Model`` class.
 .. autoclass:: NameMetaMixin
 
 
+Shell Catalog
+-------------
+
+.. module:: flask_sqlalchemy.shell
+
+.. autoclass:: ShellCatalog
+    :members:
+
+.. autoclass:: ShellModel
+    :members:
+
+.. autofunction:: build_shell_catalog
+
+
 Session
 -------
 

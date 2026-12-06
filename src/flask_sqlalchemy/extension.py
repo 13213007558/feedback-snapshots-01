@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import functools
 import os
 import types
 import typing as t
@@ -26,6 +27,9 @@ from .pagination import SelectPagination
 from .query import Query
 from .session import _app_ctx_id
 from .session import Session
+from .shell import _Fields as _ShellFields
+from .shell import build_shell_catalog
+from .shell import ShellCatalog
 from .table import _Table
 
 _O = t.TypeVar("_O", bound=object)  # Based on sqlalchemy.orm._typing.py
@@ -96,7 +100,16 @@ class SQLAlchemy:
         lower precedence than application config. See :func:`sqlalchemy.create_engine`
         for a list of arguments.
     :param add_models_to_shell: Add the ``db`` instance and all model classes to
-        ``flask shell``.
+        ``flask shell``. This is ignored for an application that enables the
+        restricted shell catalog described by ``shell_catalog_models``.
+    :param shell_catalog_models: Enable the restricted shell delivery mode. This is
+        a map of approved model fully qualified names (``module:qualname``) to the
+        column names approved for display. See :class:`~.shell.ShellCatalog`.
+
+    .. versionchanged:: 3.2
+        Added the ``shell_catalog_models`` parameter. When it is configured for an
+        application, that application's ``flask shell`` only adds the approved
+        catalog and finder instead of the ``db`` instance and models.
 
     .. versionchanged:: 3.1.0
         The ``metadata`` parameter can still be used with SQLAlchemy 1.x classes,
@@ -171,6 +184,7 @@ class SQLAlchemy:
         model_class: _FSA_MCT = Model,  # type: ignore[assignment]
         engine_options: dict[str, t.Any] | None = None,
         add_models_to_shell: bool = True,
+        shell_catalog_models: t.Mapping[str, _ShellFields] | None = None,
         disable_autonaming: bool = False,
     ):
         if session_options is None:
@@ -273,6 +287,13 @@ class SQLAlchemy:
         self._app_engines: WeakKeyDictionary[Flask, dict[str | None, sa.engine.Engine]]
         self._app_engines = WeakKeyDictionary()
         self._add_models_to_shell = add_models_to_shell
+        self._shell_catalog_models = shell_catalog_models
+        self._app_shell_catalog_settings: WeakKeyDictionary[
+            Flask, tuple[dict[str, dict[str, str]], bool]
+        ] = WeakKeyDictionary()
+        self._app_shell_catalogs: WeakKeyDictionary[Flask, ShellCatalog] = (
+            WeakKeyDictionary()
+        )
 
         if app is not None:
             self.init_app(app)
@@ -307,6 +328,7 @@ class SQLAlchemy:
         - :data:`.SQLALCHEMY_BINDS`
         - :data:`.SQLALCHEMY_RECORD_QUERIES`
         - :data:`.SQLALCHEMY_TRACK_MODIFICATIONS`
+        - :data:`.SQLALCHEMY_SHELL_CATALOG`
 
         :param app: The Flask application to initialize.
         """
@@ -318,8 +340,25 @@ class SQLAlchemy:
 
         app.extensions["sqlalchemy"] = self
         app.teardown_appcontext(self._teardown_session)
+        shell_catalog = app.config.get("SQLALCHEMY_SHELL_CATALOG")
+        strict = shell_catalog is not None
 
-        if self._add_models_to_shell:
+        if shell_catalog is None:
+            shell_catalog = self._shell_catalog_models
+
+        if shell_catalog is not None:
+            from .cli import add_shell_catalog
+            from .shell import _normalize_fields
+
+            approved = {
+                name: _normalize_fields(fields)
+                for name, fields in dict(shell_catalog).items()
+            }
+            app.shell_context_processor(
+                functools.partial(add_shell_catalog, approved=approved, strict=strict)
+            )
+            self._app_shell_catalog_settings[app] = (approved, strict)
+        elif self._add_models_to_shell:
             from .cli import add_models_to_shell
 
             app.shell_context_processor(add_models_to_shell)
@@ -847,6 +886,57 @@ class SQLAlchemy:
             error_out=error_out,
             count=count,
         )
+
+    def shell_catalog(self) -> ShellCatalog:
+        """Get the restricted shell catalog for the current application.
+
+        The catalog is built at ``flask shell`` startup from the approved names
+        configured with the ``shell_catalog_models`` parameter or
+        :data:`.SQLALCHEMY_SHELL_CATALOG` config. It only exposes models whose
+        fully qualified name (``module:qualname``) was approved, and each approved
+        model only returns the approved columns.
+
+        A catalog is cached per application. Calling this again in the same
+        application context returns the same instance.
+
+        This requires that a Flask application context is active.
+
+        .. versionadded:: 3.2
+        """
+        app = current_app._get_current_object()  # type: ignore[attr-defined]
+
+        if app not in self._app_engines:
+            raise RuntimeError(
+                "The current Flask app is not registered with this 'SQLAlchemy'"
+                " instance. Did you forget to call 'init_app', or did you create"
+                " multiple 'SQLAlchemy' instances?"
+            )
+
+        if app not in self._app_shell_catalog_settings:
+            raise RuntimeError(
+                "The restricted shell catalog is not enabled for the current"
+                " application. Set the 'shell_catalog_models' parameter or"
+                " 'SQLALCHEMY_SHELL_CATALOG' config."
+            )
+
+        approved, strict = self._app_shell_catalog_settings[app]
+        return self._get_shell_catalog(approved, strict)
+
+    def _get_shell_catalog(
+        self, approved: dict[str, dict[str, str]], strict: bool
+    ) -> ShellCatalog:
+        """Build or get the cached catalog for the current application.
+
+        :meta private:
+        """
+        app = current_app._get_current_object()  # type: ignore[attr-defined]
+
+        if app not in self._app_shell_catalogs:
+            self._app_shell_catalogs[app] = build_shell_catalog(
+                app, self, approved, strict=strict
+            )
+
+        return self._app_shell_catalogs[app]
 
     def _call_for_binds(
         self, bind_key: str | None | list[str | None], op_name: str

@@ -33,6 +33,7 @@ User Guide
     pagination
     contexts
     binds
+    shell
     record-queries
     track-modifications
     customizing

@@ -1,3 +1,13 @@
+Version 3.2.0
+-------------
+
+-   Add the restricted shell catalog mode. Set ``shell_catalog_models`` or
+    :data:`SQLALCHEMY_SHELL_CATALOG` to a map of approved fully qualified model names to
+    approved columns. An application using this mode adds the approved read-only entries,
+    catalog, and finder to ``flask shell``; ordinary shells still include ``db`` and all
+    models.
+
+
 Version 3.1.2
 -------------
 

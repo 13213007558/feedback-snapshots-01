@@ -55,6 +55,24 @@ must happen before initializing the application.
     .. versionchanged:: 3.0
         Sets ``echo_pool`` in addition to ``echo``.
 
+.. data:: SQLALCHEMY_SHELL_CATALOG
+
+    If set, enables the restricted shell catalogue for this application. The value
+    is a map of approved model fully qualified names (``module:qualname``) to the
+    columns approved for display. Each approved model is added to ``flask shell``
+    as a read-only entry that can only return the approved columns.
+
+    When this is set, the application's shell only adds the approved catalogue and
+    its ``find`` helper. The ``db`` instance and all model classes are not added.
+    Applications that do not set this, or that set it to ``None``, keep the normal
+    shell and see ``db`` and every model class.
+
+    The ``shell_catalog_models`` parameter to :class:`SQLAlchemy` sets a default
+    for every application, but this config takes precedence for an individual
+    application.
+
+    .. versionadded:: 3.2
+
 .. data:: SQLALCHEMY_RECORD_QUERIES
 
     If enabled, information about each query during a request will be recorded. Use
