@@ -18,8 +18,25 @@ from warnings import warn
 
 from .context import contextmanager
 from .cursor import Cursor
+from .schema import (
+    ALLOWED,
+    NO_DEFAULT,
+    REDACTED,
+    RESTRICTED,
+    ColumnSchema,
+    build_column_schema,
+)
 
-__all__ = ["connect", "Connection", "Cursor"]
+__all__ = [
+    "connect",
+    "Connection",
+    "Cursor",
+    "ColumnSchema",
+    "ALLOWED",
+    "RESTRICTED",
+    "NO_DEFAULT",
+    "REDACTED",
+]
 
 AuthorizerCallback = Callable[[int, str, str, str, str], int]
 
@@ -43,6 +60,11 @@ def set_exception(fut: asyncio.Future, e: BaseException) -> None:
 
 _STOP_RUNNING_SENTINEL = object()
 _TxQueue = SimpleQueue[tuple[Optional[asyncio.Future], Callable[[], Any]]]
+
+
+def _quote_identifier(identifier: str) -> str:
+    """Quote a SQLite identifier by doubling any embedded double quotes."""
+    return '"' + identifier.replace('"', '""') + '"'
 
 
 def _connection_worker_thread(tx: _TxQueue):
@@ -412,6 +434,77 @@ class Connection:
                 await asyncio.sleep(0.01)
 
         await task
+
+    async def iter_schema(
+        self,
+        *,
+        chunk_size: Optional[int] = None,
+        restricted: Optional[Iterable[str]] = None,
+    ) -> AsyncIterator[list[ColumnSchema]]:
+        """
+        Yield the database structure in chunks, without reading any table rows.
+
+        Only catalog metadata (``sqlite_master`` and ``PRAGMA table_info``) is
+        inspected, so record contents never appear in the output.  Each yielded
+        item is a list of :class:`ColumnSchema` describing up to ``chunk_size``
+        columns; break out of the ``async for`` loop at any boundary to stop
+        early.  Because every query is awaited to completion before yielding,
+        breaking early leaves the connection usable for the next query.
+
+        Column defaults are classified once, using the same rule for the whole
+        call: ``allowed`` defaults are returned verbatim, ``restricted``
+        defaults are replaced by the :data:`REDACTED` placeholder, and columns
+        without a default are marked ``none``.  Pass column names in
+        ``restricted`` to treat additional columns as internal configuration;
+        names containing sensitive markers (e.g. ``secret``, ``token``) are
+        restricted automatically.
+
+        Example::
+
+            async for columns in db.iter_schema(chunk_size=64):
+                for column in columns:
+                    share(column.as_dict())
+        """
+        if chunk_size is None:
+            chunk_size = self._iter_chunk_size
+        if chunk_size <= 0:
+            raise ValueError("chunk_size must be a positive integer")
+
+        restricted_list = list(restricted) if restricted else None
+
+        tables: list[str] = await self._execute(
+            self._list_user_tables,
+        )
+
+        chunk: list[ColumnSchema] = []
+        for table in tables:
+            rows = await self._execute(self._table_info, table)
+            for row in rows:
+                chunk.append(build_column_schema(table, row, restricted_list))
+                if len(chunk) >= chunk_size:
+                    yield chunk
+                    chunk = []
+
+        if chunk:
+            yield chunk
+
+    def _list_user_tables(self) -> list[str]:
+        cursor = self._conn.execute(
+            "SELECT name FROM sqlite_master "
+            "WHERE type = 'table' AND name NOT LIKE 'sqlite_%' "
+            "ORDER BY name"
+        )
+        try:
+            return [row[0] for row in cursor.fetchall()]
+        finally:
+            cursor.close()
+
+    def _table_info(self, table: str) -> list[tuple]:
+        cursor = self._conn.execute(f"PRAGMA table_info({_quote_identifier(table)})")
+        try:
+            return list(cursor.fetchall())
+        finally:
+            cursor.close()
 
     async def backup(
         self,

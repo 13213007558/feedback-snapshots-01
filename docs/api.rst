@@ -18,6 +18,28 @@ Cursors
 .. autoclass:: aiosqlite.cursor.Cursor
     :special-members: __aiter__, __anext__, __aenter__, __aexit__
 
+Schema
+------
+
+Structure-only descriptions of a database. Use
+:meth:`Connection.iter_schema` to share a table structure without exposing any
+row data or internal configuration held in restricted default values.
+
+.. autoclass:: aiosqlite.schema.ColumnSchema
+    :members:
+
+.. autofunction:: aiosqlite.schema.classify_default
+
+.. autofunction:: aiosqlite.schema.is_restricted_column
+
+.. autodata:: aiosqlite.ALLOWED
+
+.. autodata:: aiosqlite.RESTRICTED
+
+.. autodata:: aiosqlite.NO_DEFAULT
+
+.. autodata:: aiosqlite.REDACTED
+
 Errors
 ------
 

@@ -426,6 +426,98 @@ class SmokeTest(IsolatedAsyncioTestCase):
                 ],
             )
 
+    async def test_iter_schema_classifies_and_redacts(self):
+        secret = "s3cr3t-internal-token"
+        async with aiosqlite.connect(":memory:") as db:
+            await db.execute(
+                "create table app_config ("
+                " id integer primary key,"
+                " retries integer not null default 3,"
+                f" api_token text not null default '{secret}')"
+            )
+            await db.execute(
+                "insert into app_config (api_token) values (?)", ("row-secret",)
+            )
+            await db.commit()
+
+            columns = [
+                column
+                async for chunk in db.iter_schema(restricted=["api_token"])
+                for column in chunk
+            ]
+
+            by_name = {column.name: column for column in columns}
+            self.assertEqual(by_name["id"].classification, aiosqlite.NO_DEFAULT)
+            self.assertIsNone(by_name["id"].default)
+
+            self.assertEqual(by_name["retries"].classification, aiosqlite.ALLOWED)
+            self.assertEqual(by_name["retries"].default, "3")
+
+            self.assertEqual(by_name["api_token"].classification, aiosqlite.RESTRICTED)
+            self.assertEqual(by_name["api_token"].default, aiosqlite.REDACTED)
+
+            serialized = repr([column.as_dict() for column in columns])
+            self.assertNotIn(secret, serialized)
+            self.assertNotIn("row-secret", serialized)
+            self.assertNotIn("INSERT", serialized)
+
+    async def test_iter_schema_auto_markers_and_chunking(self):
+        async with aiosqlite.connect(":memory:") as db:
+            await db.execute(
+                "create table marked ("
+                " id integer primary key,"
+                " session_token text default 'auto-secret')"
+            )
+
+            chunks = [chunk async for chunk in db.iter_schema(chunk_size=1)]
+
+            self.assertEqual(len(chunks), 2)
+            for chunk in chunks:
+                self.assertLessEqual(len(chunk), 1)
+
+            columns = [column for chunk in chunks for column in chunk]
+            by_name = {column.name: column for column in columns}
+            self.assertEqual(
+                by_name["session_token"].classification, aiosqlite.RESTRICTED
+            )
+            self.assertEqual(by_name["session_token"].default, aiosqlite.REDACTED)
+
+    async def test_iter_schema_early_exit_keeps_connection_usable(self):
+        secret = "s3cr3t-internal-token"
+        async with aiosqlite.connect(":memory:") as db:
+            await db.execute(
+                "create table app_config ("
+                " id integer primary key,"
+                " retries integer not null default 3,"
+                f" api_token text not null default '{secret}')"
+            )
+            await db.execute(
+                "insert into app_config (api_token) values (?)", ("row-secret",)
+            )
+            await db.commit()
+
+            seen = []
+            async for chunk in db.iter_schema(chunk_size=1, restricted=["api_token"]):
+                seen.extend(chunk)
+                break
+
+            self.assertEqual(len(seen), 1)
+            self.assertEqual(seen[0].name, "id")
+
+            async with db.execute("select id, retries from app_config") as cursor:
+                rows = await cursor.fetchall()
+            self.assertEqual(rows, [(1, 3)])
+
+            async with db.execute("select count(*) from app_config") as cursor:
+                count = (await cursor.fetchone())[0]
+            self.assertEqual(count, 1)
+
+    async def test_iter_schema_rejects_bad_chunk_size(self):
+        async with aiosqlite.connect(":memory:") as db:
+            with self.assertRaisesRegex(ValueError, "chunk_size"):
+                async for _ in db.iter_schema(chunk_size=0):
+                    self.fail("should not yield anything")
+
     async def test_cursor_on_closed_connection(self):
         db = await aiosqlite.connect(self.db)
 
