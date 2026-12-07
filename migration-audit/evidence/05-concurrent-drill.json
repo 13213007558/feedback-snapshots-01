@@ -1,0 +1,135 @@
+{
+  "expected_historical_counter": 2,
+  "historical_reads_stable_across_all_rounds": true,
+  "historical_tid_used": "040d8ae7a712ca11",
+  "observations": [
+    {
+      "current_counter": 3,
+      "event": "read",
+      "historical_counter_at_040d8ae7a712ca11": 2,
+      "reader": "reviewer-A",
+      "round": 0
+    },
+    {
+      "current_counter": 3,
+      "event": "read",
+      "historical_counter_at_040d8ae7a712ca11": 2,
+      "reader": "reviewer-B",
+      "round": 0
+    },
+    {
+      "event": "write",
+      "seq": 1,
+      "tid": "040d8ae7adf6af11"
+    },
+    {
+      "current_counter": 3,
+      "event": "read",
+      "historical_counter_at_040d8ae7a712ca11": 2,
+      "reader": "reviewer-A",
+      "round": 1
+    },
+    {
+      "current_counter": 3,
+      "event": "read",
+      "historical_counter_at_040d8ae7a712ca11": 2,
+      "reader": "reviewer-B",
+      "round": 1
+    },
+    {
+      "event": "write",
+      "seq": 2,
+      "tid": "040d8ae7aea2dc33"
+    },
+    {
+      "current_counter": 3,
+      "event": "read",
+      "historical_counter_at_040d8ae7a712ca11": 2,
+      "reader": "reviewer-A",
+      "round": 2
+    },
+    {
+      "current_counter": 3,
+      "event": "read",
+      "historical_counter_at_040d8ae7a712ca11": 2,
+      "reader": "reviewer-B",
+      "round": 2
+    },
+    {
+      "event": "write",
+      "seq": 3,
+      "tid": "040d8ae7af520e33"
+    },
+    {
+      "current_counter": 3,
+      "event": "read",
+      "historical_counter_at_040d8ae7a712ca11": 2,
+      "reader": "reviewer-A",
+      "round": 3
+    },
+    {
+      "current_counter": 3,
+      "event": "read",
+      "historical_counter_at_040d8ae7a712ca11": 2,
+      "reader": "reviewer-B",
+      "round": 3
+    },
+    {
+      "current_counter": 3,
+      "event": "read",
+      "historical_counter_at_040d8ae7a712ca11": 2,
+      "reader": "reviewer-B",
+      "round": 4
+    },
+    {
+      "current_counter": 3,
+      "event": "read",
+      "historical_counter_at_040d8ae7a712ca11": 2,
+      "reader": "reviewer-A",
+      "round": 4
+    },
+    {
+      "event": "write",
+      "seq": 4,
+      "tid": "040d8ae7b00148cc"
+    },
+    {
+      "current_counter": 3,
+      "event": "read",
+      "historical_counter_at_040d8ae7a712ca11": 2,
+      "reader": "reviewer-A",
+      "round": 5
+    },
+    {
+      "current_counter": 3,
+      "event": "read",
+      "historical_counter_at_040d8ae7a712ca11": 2,
+      "reader": "reviewer-B",
+      "round": 5
+    },
+    {
+      "event": "write",
+      "seq": 5,
+      "tid": "040d8ae7b0ab5588"
+    }
+  ],
+  "reader_observations": 12,
+  "source_after": {
+    "mtime_utc": "2026-12-07T17:11:40.208882Z",
+    "path": "stores/source.fs",
+    "sha256": "c9b1339af2c180a0c1b1353062ea3215c497c1574aa671e9735fd7ae979a646f",
+    "size_bytes": 1834
+  },
+  "source_baseline_sha256": "c9b1339af2c180a0c1b1353062ea3215c497c1574aa671e9735fd7ae979a646f",
+  "source_before": {
+    "mtime_utc": "2026-12-07T17:11:40.208882Z",
+    "path": "stores/source.fs",
+    "sha256": "c9b1339af2c180a0c1b1353062ea3215c497c1574aa671e9735fd7ae979a646f",
+    "size_bytes": 1834
+  },
+  "source_byte_identical_before_and_after": true,
+  "working_copy_final_counter": 8,
+  "working_copy_final_object_count": 11,
+  "working_copy_final_transaction_count": 9,
+  "writer_commits": 5
+}

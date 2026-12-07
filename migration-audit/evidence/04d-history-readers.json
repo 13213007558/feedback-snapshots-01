@@ -1,0 +1,239 @@
+{
+  "boundary_snapshots": {
+    "per_boundary": [
+      {
+        "before_tid": "040d8ae7a2929b77",
+        "source_snapshot": {},
+        "source_target_snapshot_identical": true,
+        "target_snapshot": {},
+        "visible_oid_count": 0
+      },
+      {
+        "before_tid": "040d8ae7a293e266",
+        "source_snapshot": {
+          "0000000000000000": {
+            "pickle_sha256": "1a4cf8e9d2297ceacd21ad389e3dc6d66c6510b1c2679f21d194e536242c16ff",
+            "serial": "040d8ae7a2929b77"
+          }
+        },
+        "source_target_snapshot_identical": true,
+        "target_snapshot": {
+          "0000000000000000": {
+            "pickle_sha256": "1a4cf8e9d2297ceacd21ad389e3dc6d66c6510b1c2679f21d194e536242c16ff",
+            "serial": "040d8ae7a2929b77"
+          }
+        },
+        "visible_oid_count": 1
+      },
+      {
+        "before_tid": "040d8ae7a712ca11",
+        "source_snapshot": {
+          "0000000000000000": {
+            "pickle_sha256": "7b5cc4adbf97b4b6bf9b7ef0945df2d17c568862da9d79a4642d8088512cc555",
+            "serial": "040d8ae7a293e266"
+          },
+          "0000000000000001": {
+            "pickle_sha256": "984b7a41264de34491273cf5beb49dde55c773a6c48ec277023d152ff5ea2d8a",
+            "serial": "040d8ae7a293e266"
+          },
+          "0000000000000002": {
+            "pickle_sha256": "a470063037714cb614ac6f3137c8810f6e0e6f9e1deb226eb5877f5c21b5bae0",
+            "serial": "040d8ae7a293e266"
+          },
+          "0000000000000003": {
+            "pickle_sha256": "f8bf2ada44d090de50fb7f7ec6778ee133cc8115f8296a978842652c228fbdc8",
+            "serial": "040d8ae7a293e266"
+          }
+        },
+        "source_target_snapshot_identical": true,
+        "target_snapshot": {
+          "0000000000000000": {
+            "pickle_sha256": "7b5cc4adbf97b4b6bf9b7ef0945df2d17c568862da9d79a4642d8088512cc555",
+            "serial": "040d8ae7a293e266"
+          },
+          "0000000000000001": {
+            "pickle_sha256": "984b7a41264de34491273cf5beb49dde55c773a6c48ec277023d152ff5ea2d8a",
+            "serial": "040d8ae7a293e266"
+          },
+          "0000000000000002": {
+            "pickle_sha256": "a470063037714cb614ac6f3137c8810f6e0e6f9e1deb226eb5877f5c21b5bae0",
+            "serial": "040d8ae7a293e266"
+          },
+          "0000000000000003": {
+            "pickle_sha256": "f8bf2ada44d090de50fb7f7ec6778ee133cc8115f8296a978842652c228fbdc8",
+            "serial": "040d8ae7a293e266"
+          }
+        },
+        "visible_oid_count": 4
+      },
+      {
+        "before_tid": "040d8ae7ab8eafee",
+        "source_snapshot": {
+          "0000000000000000": {
+            "pickle_sha256": "7b5cc4adbf97b4b6bf9b7ef0945df2d17c568862da9d79a4642d8088512cc555",
+            "serial": "040d8ae7a293e266"
+          },
+          "0000000000000001": {
+            "pickle_sha256": "fd1113e30eff486f9c70051d3ad11ceaba5b0584596e588726f1cb013bdb7617",
+            "serial": "040d8ae7a712ca11"
+          },
+          "0000000000000002": {
+            "pickle_sha256": "8f4fecd7a87ab3a180068fee9d99b382bbd11fccb36373cd2d12659061a28d27",
+            "serial": "040d8ae7a712ca11"
+          },
+          "0000000000000003": {
+            "pickle_sha256": "f8bf2ada44d090de50fb7f7ec6778ee133cc8115f8296a978842652c228fbdc8",
+            "serial": "040d8ae7a293e266"
+          },
+          "0000000000000004": {
+            "pickle_sha256": "b7544e2f6ee5ff9e9ac72ba3aaf518ae66506006258e194e847eb7d2931739ff",
+            "serial": "040d8ae7a712ca11"
+          }
+        },
+        "source_target_snapshot_identical": true,
+        "target_snapshot": {
+          "0000000000000000": {
+            "pickle_sha256": "7b5cc4adbf97b4b6bf9b7ef0945df2d17c568862da9d79a4642d8088512cc555",
+            "serial": "040d8ae7a293e266"
+          },
+          "0000000000000001": {
+            "pickle_sha256": "fd1113e30eff486f9c70051d3ad11ceaba5b0584596e588726f1cb013bdb7617",
+            "serial": "040d8ae7a712ca11"
+          },
+          "0000000000000002": {
+            "pickle_sha256": "8f4fecd7a87ab3a180068fee9d99b382bbd11fccb36373cd2d12659061a28d27",
+            "serial": "040d8ae7a712ca11"
+          },
+          "0000000000000003": {
+            "pickle_sha256": "f8bf2ada44d090de50fb7f7ec6778ee133cc8115f8296a978842652c228fbdc8",
+            "serial": "040d8ae7a293e266"
+          },
+          "0000000000000004": {
+            "pickle_sha256": "b7544e2f6ee5ff9e9ac72ba3aaf518ae66506006258e194e847eb7d2931739ff",
+            "serial": "040d8ae7a712ca11"
+          }
+        },
+        "visible_oid_count": 5
+      }
+    ],
+    "source_tids": [
+      "040d8ae7a2929b77",
+      "040d8ae7a293e266",
+      "040d8ae7a712ca11",
+      "040d8ae7ab8eafee"
+    ],
+    "target_tids": [
+      "040d8ae7a2929b77",
+      "040d8ae7a293e266",
+      "040d8ae7a712ca11",
+      "040d8ae7ab8eafee"
+    ],
+    "tid_sequences_identical": true
+  },
+  "historical_connections": {
+    "all_equal": true,
+    "per_connection": [
+      {
+        "at_tid": "040d8ae7a293e266",
+        "equal": true,
+        "source": {
+          "connection_read_only": true,
+          "counter": 1,
+          "entry_seqs": [
+            1
+          ],
+          "title": "archive-ledger"
+        },
+        "target": {
+          "connection_read_only": true,
+          "counter": 1,
+          "entry_seqs": [
+            1
+          ],
+          "title": "archive-ledger"
+        }
+      },
+      {
+        "at_tid": "040d8ae7a712ca11",
+        "equal": true,
+        "source": {
+          "connection_read_only": true,
+          "counter": 2,
+          "entry_seqs": [
+            1,
+            2
+          ],
+          "title": "archive-ledger"
+        },
+        "target": {
+          "connection_read_only": true,
+          "counter": 2,
+          "entry_seqs": [
+            1,
+            2
+          ],
+          "title": "archive-ledger"
+        }
+      },
+      {
+        "at_tid": "040d8ae7ab8eafee",
+        "equal": true,
+        "source": {
+          "connection_read_only": true,
+          "counter": 3,
+          "entry_seqs": [
+            1,
+            2,
+            3
+          ],
+          "title": "archive-ledger-v2"
+        },
+        "target": {
+          "connection_read_only": true,
+          "counter": 3,
+          "entry_seqs": [
+            1,
+            2,
+            3
+          ],
+          "title": "archive-ledger-v2"
+        }
+      }
+    ]
+  },
+  "negative_control": {
+    "attempts": [
+      {
+        "before_tid": "040d8ae7a712ca11",
+        "control_returns": "None (historical revision garbage collected)",
+        "method": "storage.loadBefore",
+        "oid": "0000000000000001",
+        "source_historical_revision_lost_in_control": true,
+        "source_returns_serial": "040d8ae7a293e266"
+      }
+    ],
+    "control_transaction_count": 3,
+    "historical_connection_values": {
+      "control": {
+        "at_tid": "040d8ae7a712ca11",
+        "error_type": "POSKeyError",
+        "message": "0x01",
+        "outcome": "object-unavailable"
+      },
+      "source": {
+        "at_tid": "040d8ae7a712ca11",
+        "counter": 2,
+        "outcome": "ok",
+        "title": "archive-ledger"
+      }
+    },
+    "history_removed_as_documented": true,
+    "old_boundary_oid_counts": {
+      "control_visible_oids": 2,
+      "snapshots_equal": false,
+      "source_visible_oids": 4
+    },
+    "source_reader_works_control_reader_fails": true,
+    "source_transaction_count": 4
+  }
+}

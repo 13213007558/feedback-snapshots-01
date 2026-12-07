@@ -1,0 +1,60 @@
+{
+  "checks": [
+    {
+      "detail": {
+        "control": "fsrefs stores/control-current-only.fs",
+        "source": "fsrefs stores/source.fs",
+        "target": "fsrefs stores/target.fs"
+      },
+      "evidence_file": "04a-openability.json",
+      "id": "P1-open",
+      "status": "PASS",
+      "title": "all three stores open read-only with intact references"
+    },
+    {
+      "detail": {
+        "control": "ReadOnlyError",
+        "source": "ReadOnlyError",
+        "target": "ReadOnlyError"
+      },
+      "evidence_file": "04b-read-only-enforced.json",
+      "id": "P1-readonly",
+      "status": "PASS",
+      "title": "writes are rejected on every read-only store"
+    },
+    {
+      "detail": {
+        "oid_counts": [
+          6,
+          6,
+          6
+        ]
+      },
+      "evidence_file": "04c-current-values.json",
+      "id": "P2-current",
+      "status": "PASS",
+      "title": "current object values and serials match across source/target/control"
+    },
+    {
+      "detail": {
+        "boundaries_checked": 4,
+        "historical_connections_checked": 3
+      },
+      "evidence_file": "04d-history-readers.json",
+      "id": "P3-history",
+      "status": "PASS",
+      "title": "every transaction boundary returns identical revisions; control cannot"
+    },
+    {
+      "detail": {
+        "baseline": "02-source-baseline.json"
+      },
+      "evidence_file": "04a-openability.json",
+      "id": "P2-digest",
+      "status": "PASS",
+      "title": "target canonical transaction/record digest equals frozen source baseline"
+    }
+  ],
+  "generated_utc": "2026-12-07T17:11:40.690938Z",
+  "overall": "PASS"
+}

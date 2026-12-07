@@ -1,0 +1,44 @@
+{
+  "control": {
+    "db_commit_attempt": {
+      "message": "",
+      "type": "ReadOnlyError"
+    },
+    "expected_error_types": [
+      "ReadOnlyError"
+    ],
+    "storage_store_attempt": {
+      "message": "",
+      "type": "ReadOnlyError"
+    },
+    "writes_rejected": true
+  },
+  "source": {
+    "db_commit_attempt": {
+      "message": "",
+      "type": "ReadOnlyError"
+    },
+    "expected_error_types": [
+      "ReadOnlyError"
+    ],
+    "storage_store_attempt": {
+      "message": "",
+      "type": "ReadOnlyError"
+    },
+    "writes_rejected": true
+  },
+  "target": {
+    "db_commit_attempt": {
+      "message": "",
+      "type": "ReadOnlyError"
+    },
+    "expected_error_types": [
+      "ReadOnlyError"
+    ],
+    "storage_store_attempt": {
+      "message": "",
+      "type": "ReadOnlyError"
+    },
+    "writes_rejected": true
+  }
+}

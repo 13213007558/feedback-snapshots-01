@@ -1,0 +1,27 @@
+{
+  "commits": [
+    {
+      "expected_counter": 1,
+      "label": "commit-1",
+      "tid": "040d8ae7a293e266"
+    },
+    {
+      "expected_counter": 2,
+      "label": "commit-2",
+      "tid": "040d8ae7a712ca11"
+    },
+    {
+      "expected_counter": 3,
+      "label": "commit-3",
+      "tid": "040d8ae7ab8eafee"
+    }
+  ],
+  "file": {
+    "mtime_utc": "2026-12-07T17:11:40.208882Z",
+    "path": "stores/source.fs",
+    "sha256": "c9b1339af2c180a0c1b1353062ea3215c497c1574aa671e9735fd7ae979a646f",
+    "size_bytes": 1834
+  },
+  "plain_commit_count": 3,
+  "store": "source.fs"
+}

@@ -1,0 +1,171 @@
+{
+  "control": {
+    "canonical_digest": {
+      "data_record_chain_sha256": "e688a1230d717233568ae96d25c9af407fa3a19dd506f2c7664dd886cff007e8",
+      "data_record_count": 6,
+      "transaction_chain_sha256": "53a569d7457136be8bc94d7a12509cb1b5a26acfe136d550447fec20a6c34e55",
+      "transaction_count": 3,
+      "transactions": [
+        {
+          "description": "commit-1 ledger created",
+          "records": [
+            {
+              "oid": "0000000000000000",
+              "record_sha256": "670f786305050c9f6b753a8bd2496ada934d86728d058630bc77294b9fa72ee1"
+            },
+            {
+              "oid": "0000000000000003",
+              "record_sha256": "a4702986afa6aa9d6b6e61259ff5387b2f016608963c95f5372f7d77bcccdd43"
+            }
+          ],
+          "status": "p",
+          "tid": "040d8ae7a293e266",
+          "txn_sha256": "44ed271ffeaaadd8674ac3c392272289e352ff95f6c6c6df500de5b3f0fd779f"
+        },
+        {
+          "description": "commit-2 deposit",
+          "records": [
+            {
+              "oid": "0000000000000004",
+              "record_sha256": "498017d4e8a81e0a5394aa079a047a679bafb7535024b529b0f36ee5c4d052a4"
+            }
+          ],
+          "status": "p",
+          "tid": "040d8ae7a712ca11",
+          "txn_sha256": "a06497417ce6bc50ce3b9b2f22137692b57b4cbb71834ef4ad63f3daa4c915f4"
+        },
+        {
+          "description": "commit-3 adjustment and rename",
+          "records": [
+            {
+              "oid": "0000000000000001",
+              "record_sha256": "3fac2d50ccd240a2ad8e0b55895479769121813fc962df933cdf8ad02e909a13"
+            },
+            {
+              "oid": "0000000000000002",
+              "record_sha256": "cc4a21411dc19c27066cfd09ea5b5094ce034cc5e3fb5dd82b6a1082bb571fc5"
+            },
+            {
+              "oid": "0000000000000005",
+              "record_sha256": "b36853d50bf388a5df9d04a2b8f6309135ac2deef2bd25a79b22d7eb47065db6"
+            }
+          ],
+          "status": "p",
+          "tid": "040d8ae7ab8eafee",
+          "txn_sha256": "88bcecc5aa6488cef3b55556b36e21b6856fbbd48531240bee085c559b985642"
+        }
+      ]
+    },
+    "file": {
+      "mtime_utc": "2026-12-07T17:11:40.366538Z",
+      "path": "stores/control-current-only.fs",
+      "sha256": "9b2760b35a814038d70ad1830a9dffb5326e2531d6230718dc76742d57682f2d",
+      "size_bytes": 1053
+    },
+    "last_tid": "040d8ae7ab8eafee",
+    "object_count": 6
+  },
+  "control_before_pack_note": "control was a byte copy of target, then packed with stop=now, gc default",
+  "source": {
+    "mtime_utc": "2026-12-07T17:11:40.208882Z",
+    "path": "stores/source.fs",
+    "sha256": "c9b1339af2c180a0c1b1353062ea3215c497c1574aa671e9735fd7ae979a646f",
+    "size_bytes": 1834
+  },
+  "target": {
+    "canonical_digest": {
+      "data_record_chain_sha256": "3294a3d8b2bdae36688f98801a8d0abbb1b6c93009d339efe6178e3b224a7d9c",
+      "data_record_count": 11,
+      "transaction_chain_sha256": "4b9b90d2aaa596076629bb65d857671b5989d48e5cb83e3563a1d653ab24389c",
+      "transaction_count": 4,
+      "transactions": [
+        {
+          "description": "initial database creation",
+          "records": [
+            {
+              "oid": "0000000000000000",
+              "record_sha256": "0b2971956b8a3ffd6c6a3c852130f0a084ae0823471dfd9fea06823117fd91a7"
+            }
+          ],
+          "status": " ",
+          "tid": "040d8ae7a2929b77",
+          "txn_sha256": "9892d9b877940eddf8c196f86506d6647504edd47ee441f1fe4043de5dee421c"
+        },
+        {
+          "description": "commit-1 ledger created",
+          "records": [
+            {
+              "oid": "0000000000000000",
+              "record_sha256": "670f786305050c9f6b753a8bd2496ada934d86728d058630bc77294b9fa72ee1"
+            },
+            {
+              "oid": "0000000000000001",
+              "record_sha256": "bbf452353d5f023ba967444c5f8ffb1969830c65a87b5bebeee801091b1e126c"
+            },
+            {
+              "oid": "0000000000000002",
+              "record_sha256": "63fee8efd81c4eee75f8b5062701a912227d776670c3d33c105d803c805f1910"
+            },
+            {
+              "oid": "0000000000000003",
+              "record_sha256": "a4702986afa6aa9d6b6e61259ff5387b2f016608963c95f5372f7d77bcccdd43"
+            }
+          ],
+          "status": " ",
+          "tid": "040d8ae7a293e266",
+          "txn_sha256": "d209461a7e9bce89a7c49e805b571cae8436070024701d7f202326717bffe661"
+        },
+        {
+          "description": "commit-2 deposit",
+          "records": [
+            {
+              "oid": "0000000000000001",
+              "record_sha256": "a7690ae93db439cd390fded58b5af1cc6eb9c0100617d9370059561302e05d4b"
+            },
+            {
+              "oid": "0000000000000002",
+              "record_sha256": "190e784d57ce58d8de0bcbd2a5d6b9c72174355ce6aa716c63f0b2d47d896ec1"
+            },
+            {
+              "oid": "0000000000000004",
+              "record_sha256": "498017d4e8a81e0a5394aa079a047a679bafb7535024b529b0f36ee5c4d052a4"
+            }
+          ],
+          "status": " ",
+          "tid": "040d8ae7a712ca11",
+          "txn_sha256": "cb622baf489f25da5407931def76d48bbbcfcfd2483c887610f018307c23a560"
+        },
+        {
+          "description": "commit-3 adjustment and rename",
+          "records": [
+            {
+              "oid": "0000000000000001",
+              "record_sha256": "3fac2d50ccd240a2ad8e0b55895479769121813fc962df933cdf8ad02e909a13"
+            },
+            {
+              "oid": "0000000000000002",
+              "record_sha256": "cc4a21411dc19c27066cfd09ea5b5094ce034cc5e3fb5dd82b6a1082bb571fc5"
+            },
+            {
+              "oid": "0000000000000005",
+              "record_sha256": "b36853d50bf388a5df9d04a2b8f6309135ac2deef2bd25a79b22d7eb47065db6"
+            }
+          ],
+          "status": " ",
+          "tid": "040d8ae7ab8eafee",
+          "txn_sha256": "f95012fe1507d021f6036c45f3f746178e6425336ab38e6038b2035d3cd86c9f"
+        }
+      ]
+    },
+    "file": {
+      "mtime_utc": "2026-12-07T17:11:40.364679Z",
+      "path": "stores/target.fs",
+      "sha256": "c9b1339af2c180a0c1b1353062ea3215c497c1574aa671e9735fd7ae979a646f",
+      "size_bytes": 1834
+    },
+    "last_tid": "040d8ae7ab8eafee",
+    "object_count": 6
+  },
+  "target_byte_identical_to_source": true,
+  "target_record_digest_matches_source_note": "compared in 04_verify.py against 02-source-baseline.json"
+}

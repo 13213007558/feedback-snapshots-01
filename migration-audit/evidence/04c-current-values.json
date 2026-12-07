@@ -1,0 +1,151 @@
+{
+  "control": {
+    "0000000000000000": {
+      "pickle_sha256": "7b5cc4adbf97b4b6bf9b7ef0945df2d17c568862da9d79a4642d8088512cc555",
+      "serial": "040d8ae7a293e266"
+    },
+    "0000000000000001": {
+      "pickle_sha256": "7a16c36ad2b27eee2db9a5c2b6d07425d08862593ed484cead83d7f9517fb945",
+      "serial": "040d8ae7ab8eafee"
+    },
+    "0000000000000002": {
+      "pickle_sha256": "3096344d0249aba52b32b85ebf997b9ab4b600f507e4078848acb717900fab12",
+      "serial": "040d8ae7ab8eafee"
+    },
+    "0000000000000003": {
+      "pickle_sha256": "f8bf2ada44d090de50fb7f7ec6778ee133cc8115f8296a978842652c228fbdc8",
+      "serial": "040d8ae7a293e266"
+    },
+    "0000000000000004": {
+      "pickle_sha256": "b7544e2f6ee5ff9e9ac72ba3aaf518ae66506006258e194e847eb7d2931739ff",
+      "serial": "040d8ae7a712ca11"
+    },
+    "0000000000000005": {
+      "pickle_sha256": "686ee604058c2682cafd79c57f7db445e9b0c887c0b15bf9beec941273785ee8",
+      "serial": "040d8ae7ab8eafee"
+    }
+  },
+  "control_oid_count": 6,
+  "semantic_all_equal": true,
+  "semantic_root_ledger": {
+    "control": {
+      "counter": 3,
+      "entries": [
+        {
+          "amount": 100,
+          "note": "initial-balance",
+          "seq": 1
+        },
+        {
+          "amount": 25,
+          "note": "deposit",
+          "seq": 2
+        },
+        {
+          "amount": -7,
+          "note": "adjustment",
+          "seq": 3
+        }
+      ],
+      "title": "archive-ledger-v2"
+    },
+    "source": {
+      "counter": 3,
+      "entries": [
+        {
+          "amount": 100,
+          "note": "initial-balance",
+          "seq": 1
+        },
+        {
+          "amount": 25,
+          "note": "deposit",
+          "seq": 2
+        },
+        {
+          "amount": -7,
+          "note": "adjustment",
+          "seq": 3
+        }
+      ],
+      "title": "archive-ledger-v2"
+    },
+    "target": {
+      "counter": 3,
+      "entries": [
+        {
+          "amount": 100,
+          "note": "initial-balance",
+          "seq": 1
+        },
+        {
+          "amount": 25,
+          "note": "deposit",
+          "seq": 2
+        },
+        {
+          "amount": -7,
+          "note": "adjustment",
+          "seq": 3
+        }
+      ],
+      "title": "archive-ledger-v2"
+    }
+  },
+  "source": {
+    "0000000000000000": {
+      "pickle_sha256": "7b5cc4adbf97b4b6bf9b7ef0945df2d17c568862da9d79a4642d8088512cc555",
+      "serial": "040d8ae7a293e266"
+    },
+    "0000000000000001": {
+      "pickle_sha256": "7a16c36ad2b27eee2db9a5c2b6d07425d08862593ed484cead83d7f9517fb945",
+      "serial": "040d8ae7ab8eafee"
+    },
+    "0000000000000002": {
+      "pickle_sha256": "3096344d0249aba52b32b85ebf997b9ab4b600f507e4078848acb717900fab12",
+      "serial": "040d8ae7ab8eafee"
+    },
+    "0000000000000003": {
+      "pickle_sha256": "f8bf2ada44d090de50fb7f7ec6778ee133cc8115f8296a978842652c228fbdc8",
+      "serial": "040d8ae7a293e266"
+    },
+    "0000000000000004": {
+      "pickle_sha256": "b7544e2f6ee5ff9e9ac72ba3aaf518ae66506006258e194e847eb7d2931739ff",
+      "serial": "040d8ae7a712ca11"
+    },
+    "0000000000000005": {
+      "pickle_sha256": "686ee604058c2682cafd79c57f7db445e9b0c887c0b15bf9beec941273785ee8",
+      "serial": "040d8ae7ab8eafee"
+    }
+  },
+  "source_equals_control": true,
+  "source_equals_target": true,
+  "source_oid_count": 6,
+  "target": {
+    "0000000000000000": {
+      "pickle_sha256": "7b5cc4adbf97b4b6bf9b7ef0945df2d17c568862da9d79a4642d8088512cc555",
+      "serial": "040d8ae7a293e266"
+    },
+    "0000000000000001": {
+      "pickle_sha256": "7a16c36ad2b27eee2db9a5c2b6d07425d08862593ed484cead83d7f9517fb945",
+      "serial": "040d8ae7ab8eafee"
+    },
+    "0000000000000002": {
+      "pickle_sha256": "3096344d0249aba52b32b85ebf997b9ab4b600f507e4078848acb717900fab12",
+      "serial": "040d8ae7ab8eafee"
+    },
+    "0000000000000003": {
+      "pickle_sha256": "f8bf2ada44d090de50fb7f7ec6778ee133cc8115f8296a978842652c228fbdc8",
+      "serial": "040d8ae7a293e266"
+    },
+    "0000000000000004": {
+      "pickle_sha256": "b7544e2f6ee5ff9e9ac72ba3aaf518ae66506006258e194e847eb7d2931739ff",
+      "serial": "040d8ae7a712ca11"
+    },
+    "0000000000000005": {
+      "pickle_sha256": "686ee604058c2682cafd79c57f7db445e9b0c887c0b15bf9beec941273785ee8",
+      "serial": "040d8ae7ab8eafee"
+    }
+  },
+  "target_oid_count": 6
+}
