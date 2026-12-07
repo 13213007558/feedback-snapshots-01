@@ -32,6 +32,37 @@ launch one with :func:`~open_process`:
 
 See the API documentation of :class:`~.abc.Process` for more information.
 
+Approved launches with a frozen directory and environment
+---------------------------------------------------------
+
+Both entries above pass ``cwd`` and ``env`` straight through to the operating
+system launch call. A service that may only start a conversion process from the
+configuration that was reviewed can use :class:`~anyio.ManagedProcessLauncher`.
+When an approval is prepared with :meth:`~anyio.ManagedProcessLauncher.prepare`,
+the launcher resolves the directory that will actually be used (the per-request
+``cwd`` or the service-wide ``default_cwd``) and builds the effective
+environment from a small allowlist of entries inherited from the environment
+source plus the request's explicit overrides. Both are copied into an immutable
+:class:`~anyio.ProcessApproval`.
+
+Mutating the inherited environment source or the caller's override mapping
+after preparation therefore cannot change an already approved launch, and
+changing the launcher's :attr:`~anyio.ManagedProcessLauncher.default_cwd` only
+affects approvals prepared afterwards. Every managed launch goes through
+:func:`~anyio.run_process` or :func:`~anyio.open_process` with the approval's
+frozen parameters, and any ``cwd`` or ``env`` passed to the launch call is
+replaced by the approved copy.
+
+An approval can be withdrawn with :meth:`~anyio.ProcessApproval.revoke`. A
+revoked approval raises :class:`~anyio.ProcessApprovalRevoked` at the launch
+boundary, including when its launch is still queued behind another delivery, so
+a revoked grant never reaches the subprocess backend. The original
+:func:`~anyio.run_process` and :func:`~anyio.open_process` entries are
+unchanged: calling them with ``env=None`` still inherits the complete parent
+environment.
+
+.. literalinclude:: snippets/subprocesses/approved_process.py
+
 .. _RunInProcess:
 
 Running functions in worker processes

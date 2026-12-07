@@ -188,6 +188,10 @@ Subprocesses
 .. autofunction:: anyio.run_process
 .. autofunction:: anyio.open_process
 
+.. autoclass:: anyio.ManagedProcessLauncher
+.. autoclass:: anyio.ProcessApproval
+.. autoclass:: anyio.ProcessApprovalRevoked
+
 .. autoclass:: anyio.abc.Process
 
 Synchronization
