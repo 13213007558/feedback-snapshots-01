@@ -5,6 +5,8 @@
 
 require 'optparse'
 require 'fileutils'
+require 'securerandom'
+require 'time'
 
 require 'rack/builder'
 require 'rack/common_logger'
@@ -20,6 +22,108 @@ require_relative 'handler'
 
 module Rackup
   class Server
+    # The contents of a PID file.
+    #
+    # The first line is the process ID, so that it remains compatible with
+    # tools which only read the PID. Additional lines identify the launch, so
+    # that a process can tell whether the file it wrote is still its own.
+    class PidFile
+      attr_reader :pid, :started_at, :token
+
+      def self.read(path)
+        content = ::File.binread(path)
+      rescue Errno::ENOENT
+        nil
+      else
+        parse(content)
+      end
+
+      def self.parse(content)
+        pid = content.lines.first.to_s.strip.to_i
+        attributes = {}
+
+        content.lines.drop(1).each do |line|
+          key, value = line.strip.split('=', 2)
+          attributes[key] = value if value
+        end
+
+        started_at = attributes['started_at']
+        if started_at
+          begin
+            started_at = Time.iso8601(started_at)
+          rescue ArgumentError
+            started_at = nil
+          end
+        end
+
+        new(pid: pid, started_at: started_at, token: attributes['token'])
+      end
+
+      def initialize(pid:, started_at: nil, token: nil)
+        @pid = pid.to_i
+        @started_at = started_at
+        @token = token
+      end
+
+      def write(path)
+        temporary = "#{path}.tmp-#{Process.pid}-#{SecureRandom.hex(4)}"
+
+        begin
+          ::File.open(temporary, ::File::CREAT | ::File::EXCL | ::File::WRONLY, 0644) do |file|
+            file.write(to_s)
+          end
+
+          ::File.rename(temporary, path)
+        ensure
+          ::FileUtils.rm_f(temporary)
+        end
+      end
+
+      def running?
+        return false if @pid <= 0
+
+        Process.kill(0, @pid)
+        true
+      rescue Errno::ESRCH
+        false
+      rescue Errno::EPERM
+        true
+      end
+
+      # Whether the file at +path+ still describes this launch.
+      def owns?(path)
+        current = self.class.read(path)
+
+        current && current.pid == @pid && current.token == @token
+      end
+
+      # Remove the file at +path+ only if it still describes this launch.
+      #
+      # This protects a newer launch which has taken over the file while the
+      # older process was shutting down.
+      def remove(path)
+        return false unless owns?(path)
+
+        ::File.delete(path)
+        true
+      rescue Errno::ENOENT
+        false
+      end
+
+      def to_s
+        lines = [@pid.to_s]
+        lines << "started_at=#{format_started_at}" if @started_at
+        lines << "token=#{@token}" if @token
+        lines.join("\n") << "\n"
+      end
+
+      private
+
+      def format_started_at
+        @started_at.respond_to?(:iso8601) ? @started_at.iso8601(6) : @started_at
+      end
+    end
+
     class Options
       def parse!(args)
         options = {}
@@ -204,7 +308,9 @@ module Rackup
     #     if truthy, the server will daemonize itself (fork, detach, etc)
     #     if :noclose, the server will not close STDOUT/STDERR
     # * :pid
-    #     path to write a pid file after daemonize
+    #     path to write a pid file after daemonize. The file contains the
+    #     process ID on the first line, followed by `started_at` and `token`
+    #     lines which identify the launch.
     # * :Host
     #     the host address to bind to (used by supporting Rackup::Handler)
     # * :Port
@@ -432,29 +538,65 @@ module Rackup
       end
 
       def write_pid
-        ::File.open(options[:pid], ::File::CREAT | ::File::EXCL | ::File::WRONLY ){ |f| f.write("#{Process.pid}") }
-        at_exit { ::FileUtils.rm_f(options[:pid]) }
-      rescue Errno::EEXIST
-        check_pid!
-        retry
+        with_pid_file_lock do
+          check_pid_file!
+
+          @pid_file = PidFile.new(pid: Process.pid, started_at: Time.now, token: SecureRandom.hex(16))
+          @pid_file.write(options[:pid])
+        end
+
+        at_exit { remove_pid_file }
       end
 
       def check_pid!
-        return unless ::File.exist?(options[:pid])
-
-        pid = ::File.read(options[:pid]).to_i
-        raise Errno::ESRCH if pid == 0
-
-        Process.kill(0, pid)
-        exit_with_pid(pid)
-      rescue Errno::ESRCH
-        ::File.delete(options[:pid])
-      rescue Errno::EPERM
-        exit_with_pid(pid)
+        with_pid_file_lock do
+          check_pid_file!
+        end
       end
 
-      def exit_with_pid(pid)
-        $stderr.puts "A server is already running (pid: #{pid}, file: #{options[:pid]})."
+      def check_pid_file!
+        return unless ::File.exist?(options[:pid])
+
+        pid_file = PidFile.read(options[:pid])
+        return unless pid_file
+
+        if pid_file.pid <= 0
+          # An empty or malformed file is stale.
+          ::File.delete(options[:pid])
+          return
+        end
+
+        exit_with_pid(pid_file) if pid_file.running?
+
+        ::File.delete(options[:pid])
+      rescue Errno::ENOENT
+        # Another process removed a stale file first.
+      end
+
+      def remove_pid_file
+        return unless @pid_file
+
+        with_pid_file_lock do
+          # Only remove the file if it still describes this launch. A newer
+          # instance may have taken it over while this one was shutting down.
+          @pid_file.remove(options[:pid])
+        end
+      rescue SystemCallError
+        # If the lock or file is no longer accessible during shutdown, leave
+        # the record alone: a stale record is safer than an exception at exit.
+      end
+
+      def with_pid_file_lock
+        lock_path = "#{options[:pid]}.lock"
+
+        ::File.open(lock_path, ::File::CREAT | ::File::RDWR, 0644) do |lock|
+          lock.flock(::File::LOCK_EX)
+          yield
+        end
+      end
+
+      def exit_with_pid(pid_file)
+        $stderr.puts "A server is already running (pid: #{pid_file.pid}, file: #{options[:pid]})."
         exit(1)
       end
   end

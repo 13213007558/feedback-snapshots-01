@@ -7,6 +7,7 @@ require_relative 'helper'
 
 require 'tempfile'
 require 'socket'
+require 'tmpdir'
 require 'webrick'
 require 'open-uri'
 require 'net/http'
@@ -490,7 +491,7 @@ describe Rackup::Server do
 
     Process.kill(:INT, $$)
     t.join
-    open(pidfile.path) { |f| f.read.must_equal $$.to_s }
+    open(pidfile.path) { |f| f.read.lines.first.strip.must_equal $$.to_s }
   end
 
   it "run a secure server" do
@@ -525,7 +526,7 @@ describe Rackup::Server do
 
     Process.kill(:INT, $$)
     t.join
-    File.open(pidfile.path) { |f| f.read.must_equal $$.to_s }
+    File.open(pidfile.path) { |f| f.read.lines.first.strip.must_equal $$.to_s }
   end if RUBY_VERSION >= "2.6" && RUBY_ENGINE == "ruby"
 
   it "check pid file presence and running process" do
@@ -597,6 +598,171 @@ describe Rackup::Server do
       output = err.read
       output.must_match(/already running \(pid: 1, file: #{pidfile}\)/)
     end
+  end
+
+  it "records the launch identity in a pid file while keeping the pid on the first line" do
+    pidfile = Tempfile.open('pidfile') { |f| break f }.path
+    ::File.delete(pidfile)
+    server = Rackup::Server.new(pid: pidfile)
+    server.send(:write_pid)
+
+    record = Rackup::Server::PidFile.read(pidfile)
+
+    ::File.read(pidfile).lines.first.strip.must_equal $$.to_s
+    record.pid.must_equal $$
+    record.token.wont_be_nil
+    record.started_at.must_be_kind_of Time
+
+    server.send(:remove_pid_file)
+  end
+
+  it "removes a stale pid file left by a previous launch" do
+    pidfile = Tempfile.open('pidfile') { |f| break f }.path
+    dead_pid = `echo $$`.to_i
+    old_record = Rackup::Server::PidFile.new(pid: dead_pid, started_at: Time.now, token: 'old')
+    old_record.write(pidfile)
+
+    server = Rackup::Server.new(pid: pidfile)
+    server.send(:check_pid!)
+
+    ::File.exist?(pidfile).must_equal false
+  end
+
+  it "can be demonstrated in a temporary directory with interleaved launches" do
+    report = []
+    events = []
+
+    ::Dir.mktmpdir('rackup-pid-') do |dir|
+      pidfile = ::File.join(dir, 'server.pid')
+      report << "directory: #{dir}"
+      report << "pid file: #{pidfile}"
+
+      describe = lambda do
+        record = Rackup::Server::PidFile.read(pidfile)
+        next 'missing' unless record
+
+        "pid=#{record.pid} started_at=#{record.started_at.iso8601(6)} token=#{record.token[0, 8]} running=#{record.running?}"
+      end
+
+      # A launch which has already exited leaves a record behind.
+      dead_pid = `echo $$`.to_i
+      old_record = Rackup::Server::PidFile.new(pid: dead_pid, started_at: Time.now, token: 'old')
+      old_record.write(pidfile)
+
+      old_server = Rackup::Server.new(pid: pidfile)
+      old_server.instance_variable_set(:@pid_file, old_record)
+      events << [:old_record, describe.call]
+
+      # The next launch takes the file over.
+      new_server = Rackup::Server.new(pid: pidfile)
+      new_server.send(:write_pid)
+      new_record = new_server.instance_variable_get(:@pid_file)
+      events << [:new_launch, describe.call]
+
+      # The old launch finishes its own cleanup after the takeover.
+      old_server.send(:remove_pid_file)
+      events << [:old_cleanup, describe.call]
+
+      # A later launch must see the new instance as still running.
+      third = Rackup::Server.new(pid: pidfile)
+      with_stderr do |err|
+        lambda { third.send(:check_pid!) }.must_raise SystemExit
+        err.rewind
+        err.read.must_match(/already running \(pid: #{$$}, file: #{pidfile}\)/)
+      end
+      events << [:blocked, 'exit 1']
+
+      new_server.send(:remove_pid_file)
+      events << [:new_shutdown, describe.call]
+    end
+
+    # These are the observable checkpoints for the demonstration.
+    events.map(&:first).must_equal [:old_record, :new_launch, :old_cleanup, :blocked, :new_shutdown]
+    events[0][1].must_match(/running=false/)
+    events[1][1].must_match(/pid=#{$$} .* running=true/)
+    events[2][1].must_equal events[1][1]
+    events[3][1].must_equal 'exit 1'
+    events[4][1].must_equal 'missing'
+    report.length.must_equal 2
+  end
+
+  it "only removes the pid file while it still belongs to the launching process" do
+    pidfile = Tempfile.open('pidfile') { |f| break f }.path
+    dead_pid = `echo $$`.to_i
+
+    first = Rackup::Server.new(pid: pidfile)
+    old_record = Rackup::Server::PidFile.new(pid: dead_pid, started_at: Time.now, token: 'old')
+    first.instance_variable_set(:@pid_file, old_record)
+    old_record.write(pidfile)
+
+    second = Rackup::Server.new(pid: pidfile)
+    new_record = Rackup::Server::PidFile.new(pid: $$, started_at: Time.now, token: 'new')
+    second.instance_variable_set(:@pid_file, new_record)
+    new_record.write(pidfile)
+
+    first.send(:remove_pid_file)
+
+    remaining = Rackup::Server::PidFile.read(pidfile)
+    remaining.wont_be_nil
+    remaining.pid.must_equal $$
+    remaining.token.must_equal 'new'
+  end
+
+  it "keeps the new instance's pid file when the old instance exits after takeover" do
+    pidfile = Tempfile.open('pidfile') { |f| break f }.path
+    dead_pid = `echo $$`.to_i
+
+    # The first launch left a record behind, but is no longer running.
+    first = Rackup::Server.new(pid: pidfile)
+    old_record = Rackup::Server::PidFile.new(pid: dead_pid, started_at: Time.now, token: 'old')
+    first.instance_variable_set(:@pid_file, old_record)
+    old_record.write(pidfile)
+
+    # A second launch starts while the first is finishing up.
+    second = Rackup::Server.new(pid: pidfile)
+    second.send(:write_pid)
+    second_record = second.instance_variable_get(:@pid_file)
+    Rackup::Server::PidFile.read(pidfile).token.must_equal second_record.token
+
+    # The old instance's at_exit cleanup must not remove the new record.
+    first.send(:remove_pid_file)
+    Rackup::Server::PidFile.read(pidfile).token.must_equal second_record.token
+
+    # A subsequent launch checks the file and finds the new instance.
+    third = Rackup::Server.new(pid: pidfile)
+    with_stderr do |err|
+      lambda { third.send(:check_pid!) }.must_raise SystemExit
+      err.rewind
+      err.read.must_match(/already running \(pid: #{$$}, file: #{pidfile}\)/)
+    end
+
+    second.send(:remove_pid_file)
+    ::File.exist?(pidfile).must_equal false
+  end
+
+  it "reports the launch identity when a live pid file blocks a new launch" do
+    pidfile = Tempfile.open('pidfile') { |f| break f }.path
+    record = Rackup::Server::PidFile.new(pid: $$, started_at: Time.now, token: 'running')
+    record.write(pidfile)
+
+    server = Rackup::Server.new(pid: pidfile)
+    with_stderr do |err|
+      lambda { server.send(:write_pid) }.must_raise SystemExit
+      err.rewind
+      output = err.read
+      output.must_match(/already running \(pid: #{$$}, file: #{pidfile}\)/)
+    end
+  end
+
+  it "leaves a file alone when it has been replaced by another launch" do
+    pidfile = Tempfile.open('pidfile') { |f| break f }.path
+
+    current = Rackup::Server::PidFile.new(pid: $$, started_at: Time.now, token: 'current')
+    current.write(pidfile)
+
+    foreign = Rackup::Server::PidFile.new(pid: $$, started_at: Time.now, token: 'foreign')
+    foreign.remove(pidfile).must_equal false
+    Rackup::Server::PidFile.read(pidfile).token.must_equal 'current'
   end
 
 end
