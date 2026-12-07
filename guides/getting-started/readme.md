@@ -64,6 +64,53 @@ Async::WebSocket::Client.connect(endpoint) do ...
 
 You may want to use this if the server advertises `HTTP/2` but doesn't support `HTTP/2` for WebSocket connections.
 
+## Temporary Receive Handoff (Diagnostics)
+
+Sometimes a diagnostic tool needs to read from an already established WebSocket session for a short period, after which the original application continues the same conversation. `Connection#receive_handoff` temporarily transfers the receive read right to a `ReceiveLease` for the duration of a block:
+
+~~~ ruby
+Async::WebSocket::Client.connect(endpoint) do |connection|
+	while message = connection.read
+		if needs_diagnosis?(message)
+			# The diagnostic becomes the sole reader for this block.
+			connection.receive_handoff do |diagnostic|
+				sample = diagnostic.read
+				diagnose(sample)
+				# The diagnostic returns early after reading what it needs.
+			end
+			# The lease is returned automatically; `connection` resumes reading
+			# the same session. No close or pool release has happened.
+		else
+			handle(message)
+		end
+	end
+end
+~~~
+
+The handoff lifecycle provides these guarantees:
+
+- **One reader at a time**: while a lease is active, `Connection#read` raises `Async::WebSocket::ReadershipError` and a second handoff is rejected.
+- **Control frames stay protocol-correct**: lease reads pass through the normal frame dispatch, so incoming pings are answered with pongs and a peer close is processed as the end of the session.
+- **Only the read right changes hands**: `ReceiveLease` exposes `read` and `closed?` only. It cannot send frames, close the connection, or return the pooled HTTP connection.
+- **Teardown stays with the owner**: `Connection#close` ends the underlying connection and, for the client stack, closes the pool-aware framer and releases the pooled connection exactly once, exactly as in ordinary usage.
+
+For explicit lifecycle control, create and return the lease yourself:
+
+~~~ ruby
+lease = connection.receive_handoff
+begin
+	message = lease.read
+ensure
+	lease.return!
+end
+~~~
+
+A runnable acceptance check that uses an in-memory connection with real frames and pool records is included at `examples/receive_handoff/verify.rb`:
+
+~~~ bash
+$ sh .feedback/ruby-env.sh ruby examples/receive_handoff/verify.rb
+~~~
+
 ## Server Side with Rack & Falcon
 
 ~~~ ruby
