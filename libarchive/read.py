@@ -64,7 +64,18 @@ def new_archive_read(format_name='all', filter_name='all', passphrase=None):
                 )
         ffi.get_read_filter_function(filter_name)(archive_p)
         ffi.get_read_format_function(format_name)(archive_p)
-        yield archive_p
+        try:
+            yield archive_p
+        except BaseException as original_error:
+            # The reading code failed: native resources must still be
+            # released, but the first error is the one that propagates.
+            try:
+                ffi.read_close(archive_p)
+            except Exception as close_error:
+                original_error.__context__ = close_error
+            raise
+        else:
+            ffi.read_close(archive_p)
     finally:
         ffi.read_free(archive_p)
 
@@ -81,10 +92,9 @@ def custom_reader(
     open_cb = OPEN_CALLBACK(open_func) if open_func else NO_OPEN_CB
     read_cb = READ_CALLBACK(read_func)
     close_cb = CLOSE_CALLBACK(close_func) if close_func else NO_CLOSE_CB
-    seek_cb = SEEK_CALLBACK(seek_func)
     with new_archive_read(format_name, filter_name, passphrase) as archive_p:
         if seek_func:
-            ffi.read_set_seek_callback(archive_p, seek_cb)
+            ffi.read_set_seek_callback(archive_p, SEEK_CALLBACK(seek_func))
         ffi.read_open(archive_p, None, open_cb, read_cb, close_cb)
         yield archive_read_class(archive_p, header_codec)
 
