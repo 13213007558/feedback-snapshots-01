@@ -3,6 +3,9 @@ import sys
 collect_ignore = [
     # this module fails mypy tests because 'setup.py' matches './setup.py'
     'tests/data/sources/example/setup.py',
+    # source-view acceptance fixtures are data, exercised via
+    # tests/test_source_view.py rather than collected as modules
+    'tests/data/source_view',
 ]
 
 

@@ -22,12 +22,12 @@ import re
 import sys
 import textwrap
 import types
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import suppress
 from importlib import import_module
 from importlib.abc import MetaPathFinder
 from itertools import starmap
-from typing import Any, TypeVar
+from typing import Any, NamedTuple, TypeVar
 
 from ._collections import FreezableDefaultDict, Pair
 from ._compat import (
@@ -82,19 +82,26 @@ with lazy_importer():
 __all__ = [
     'Distribution',
     'DistributionFinder',
+    'DistributionSource',
     'IDistribution',
     'IPackagePath',
     'MetadataNotFound',
     'PackageMetadata',
     'PackageNotFoundError',
     'PackagePath',
+    'PackageSource',
+    'PackageSourceReport',
     'SimplePath',
+    'SOURCE_DECLARED',
+    'SOURCE_INFERRED',
+    'SOURCE_MISSING',
     'distribution',
     'distributions',
     'entry_points',
     'files',
     'metadata',
     'packages_distributions',
+    'packages_distributions_sources',
     'requires',
     'version',
 ]
@@ -1269,7 +1276,9 @@ def requires(distribution_name: str) -> list[str] | None:
     return distribution(distribution_name).requires
 
 
-def packages_distributions() -> Mapping[str, list[str]]:
+def packages_distributions(
+    *, sources: bool = False
+) -> Mapping[str, list[str]] | PackageSourceReport:
     """
     Return a mapping of top-level packages to their
     distributions.
@@ -1278,7 +1287,21 @@ def packages_distributions() -> Mapping[str, list[str]]:
     >>> pkgs = packages_distributions()
     >>> all(isinstance(dist, collections.abc.Sequence) for dist in pkgs.values())
     True
+
+    The mapping preserves every distribution that contributes a top-level
+    name, including several distributions sharing one namespace.  The
+    evidence behind each association is not part of the mapping: pass
+    ``sources=True`` to receive a :class:`PackageSourceReport` that keeps
+    the same mapping while recording whether each name was explicitly
+    registered in ``top_level.txt`` (``declared``), inferred from the
+    distribution's file listing (``inferred``), or cannot be proven from
+    the available metadata (``missing``).  Use
+    :func:`packages_distributions_sources` to scope the view to explicit
+    search paths.
     """
+    if sources:
+        return packages_distributions_sources()
+
     pkg_to_dist = collections.defaultdict(list)
     for dist in distributions():
         for pkg in _top_level_declared(dist) or _top_level_inferred(dist):
@@ -1326,6 +1349,447 @@ def _top_level_inferred(dist):
         return '.' not in name
 
     return filter(importable_name, opt_names)
+
+
+SOURCE_DECLARED = 'declared'
+"""
+The top-level name was explicitly registered in the distribution's
+``top_level.txt``.
+"""
+
+SOURCE_INFERRED = 'inferred'
+"""
+The top-level name was inferred from a file listed by the distribution's
+manifest (``RECORD``, ``installed-files.txt`` or ``SOURCES.txt``) that is
+present on disk or inside the distribution archive.
+"""
+
+SOURCE_MISSING = 'missing'
+"""
+No metadata evidence proves the distribution's top-level modules: there
+is no non-empty ``top_level.txt`` and no usable file listing (for
+example an editable install without ``RECORD``).  Names are never guessed
+from the containing directory or the metadata directory name.
+"""
+
+SOURCE_ORIGIN_DIRECTORY = 'directory'
+"""The candidate metadata was found in a directory on the search path."""
+
+SOURCE_ORIGIN_ARCHIVE = 'archive'
+"""The candidate metadata was found inside a zip/egg/wheel archive."""
+
+SOURCE_ORIGIN_UNKNOWN = 'unknown'
+"""The candidate's physical origin could not be determined."""
+
+
+class PackageSource(NamedTuple):
+    """
+    One evidenced association between a top-level package and a
+    distribution.
+
+    ``evidence`` is one of :data:`SOURCE_DECLARED`,
+    :data:`SOURCE_INFERRED` or :data:`SOURCE_MISSING`.  Only evidenced
+    associations are represented; a distribution with
+    :data:`SOURCE_MISSING` evidence appears as a
+    :class:`DistributionSource` with an empty ``packages`` tuple.
+
+    ``files`` lists the concrete locations that substantiate the name:
+    the ``top_level.txt`` member for declared names, or the manifest
+    files (resolved on the file system or inside the archive) that
+    yielded an inferred name.
+    """
+
+    package: str
+    distribution: str
+    evidence: str
+    origin: str
+    origin_kind: str
+    location: str
+    files: tuple[str, ...]
+    order: int
+
+
+class DistributionSource(NamedTuple):
+    """
+    A discovered distribution candidate and the top-level names its
+    metadata can evidence.
+
+    ``evidence`` is the channel adopted for the inventory mapping,
+    matching the selection rule of :func:`packages_distributions`: a
+    non-empty ``top_level.txt`` wins, otherwise manifest inference is
+    used, otherwise the candidate is :data:`SOURCE_MISSING`.  ``declared``
+    and ``inferred`` retain the raw name lists for review even when one
+    channel was not adopted.
+    """
+
+    order: int
+    distribution: str
+    normalized_name: str
+    evidence: str
+    origin: str
+    origin_kind: str
+    location: str
+    declared: tuple[str, ...]
+    inferred: tuple[str, ...]
+    packages: tuple[PackageSource, ...]
+    error: str | None
+
+
+class PackageSourceReport(Mapping[str, list[str]]):
+    """
+    The optional source view returned by
+    :func:`packages_distributions_sources` and by
+    ``packages_distributions(sources=True)``.
+
+    The report is itself a mapping with the same shape as
+    :func:`packages_distributions` -- top-level package names mapped to
+    the distribution names contributing them in discovery order -- so
+    existing consumers keep working unchanged.  ``candidates`` and
+    ``entries`` expose the evidence behind each association, including
+    candidates that cannot prove any module.
+    """
+
+    def __init__(
+        self,
+        mapping: Mapping[str, list[str]],
+        candidates: Iterable[DistributionSource],
+        paths: Sequence[str] | None = None,
+    ) -> None:
+        self._mapping = dict(mapping)
+        self.candidates = tuple(candidates)
+        self.paths: tuple[str, ...] | None = tuple(paths) if paths is not None else None
+
+    def __getitem__(self, key: str) -> list[str]:
+        return self._mapping[key]
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(self._mapping)
+
+    def __len__(self) -> int:
+        return len(self._mapping)
+
+    @property
+    def mapping(self) -> dict[str, list[str]]:
+        """The plain ``package -> [distribution, ...]`` inventory map."""
+        return self._mapping
+
+    @property
+    def entries(self) -> tuple[PackageSource, ...]:
+        """Every evidenced package/distribution association, in order."""
+        return tuple(
+            entry for candidate in self.candidates for entry in candidate.packages
+        )
+
+    @property
+    def missing(self) -> tuple[DistributionSource, ...]:
+        """Candidates that provide no provable top-level package names."""
+        return tuple(
+            candidate
+            for candidate in self.candidates
+            if candidate.evidence == SOURCE_MISSING
+        )
+
+    def sources_for(self, package: str) -> tuple[PackageSource, ...]:
+        """Return the evidence records for one top-level package."""
+        return tuple(entry for entry in self.entries if entry.package == package)
+
+    def to_dict(self) -> dict[str, Any]:
+        """Return a JSON-compatible, fully serializable view."""
+        return {
+            'paths': list(self.paths) if self.paths is not None else None,
+            'mapping': {
+                package: list(distributions)
+                for package, distributions in self._mapping.items()
+            },
+            'candidates': [
+                {
+                    **candidate._asdict(),
+                    'packages': [entry._asdict() for entry in candidate.packages],
+                }
+                for candidate in self.candidates
+            ],
+        }
+
+    def to_json(self, *, indent: int | None = 2) -> str:
+        """Serialize the report as JSON."""
+        return json.dumps(self.to_dict(), indent=indent, ensure_ascii=False)
+
+    def format(self) -> str:
+        """Render a human-readable forensic report."""
+        return '\n'.join(self._format_lines())
+
+    def _format_lines(self) -> list[str]:
+        lines = ['Package source inventory', '=========================']
+        lines.extend(self._format_paths())
+        lines.extend(self._format_mapping())
+        lines.extend(self._format_missing())
+        lines.extend(self._format_errors())
+        return lines
+
+    def _format_paths(self) -> list[str]:
+        if self.paths is None:
+            return []
+        return [
+            'Search paths (in discovery order):',
+            *(f'  {index + 1}. {path}' for index, path in enumerate(self.paths)),
+            '',
+        ]
+
+    def _format_mapping(self) -> list[str]:
+        lines = ['Package -> distributions (adopted evidence):']
+        if not self._mapping:
+            lines.append('  (no top-level packages evidenced)')
+            return lines
+        for package in self._mapping:
+            lines.append(f'  {package}')
+            for source in self.sources_for(package):
+                lines.append(
+                    f'    - {source.distribution:<24} '
+                    f'{source.evidence:<9} {source.origin_kind:<9} {source.location}'
+                )
+                lines.extend(f'        evidence file: {file}' for file in source.files)
+        return lines
+
+    def _format_missing(self) -> list[str]:
+        missing = self.missing
+        if not missing:
+            return []
+        lines = ['', 'Candidates without module evidence (no names claimed):']
+        for candidate in missing:
+            lines.append(
+                f'  - {candidate.distribution} [{candidate.evidence}] '
+                f'{candidate.origin_kind}: {candidate.location}'
+            )
+            if candidate.error:
+                lines.append(f'      metadata error: {candidate.error}')
+        return lines
+
+    def _format_errors(self) -> list[str]:
+        if self.missing:
+            return []
+        errors = [
+            candidate for candidate in self.candidates if candidate.error is not None
+        ]
+        if not errors:
+            return []
+        lines = ['', 'Candidates with metadata errors:']
+        lines.extend(
+            f'  - {candidate.location}: {candidate.error}' for candidate in errors
+        )
+        return lines
+
+    def __str__(self) -> str:
+        return self.format()
+
+
+def packages_distributions_sources(
+    paths: Iterable[str | os.PathLike[str]] | None = None,
+) -> PackageSourceReport:
+    """
+    Return the package inventory with provenance for every association.
+
+    The returned :class:`PackageSourceReport` is a mapping with the same
+    contents as :func:`packages_distributions` for the same scope, plus
+    per-association evidence:
+
+    * ``declared`` -- the top-level name comes from ``top_level.txt``;
+    * ``inferred`` -- the name is derived from files in the
+      distribution manifest that actually resolve;
+    * ``missing`` -- the distribution has neither registration nor a
+      usable file list, so no module names are attributed to it.
+
+    :param paths: Optional ordered search locations (directories and/or
+        zip/egg/wheel archives), equivalent to the ``path`` context of
+        :meth:`Distribution.discover`.  When omitted, the current
+        environment is searched exactly as for
+        :func:`packages_distributions`.  Directory order is preserved
+        in discovery order and therefore in the ordering of the
+        mapping lists.
+
+    The inventory only reads metadata and manifest files; it never
+    imports the packages it lists and never derives module names from
+    directory names when evidence is absent.
+
+    >>> report = packages_distributions_sources()
+    >>> isinstance(report, Mapping)
+    True
+    >>> all(
+    ...     source.evidence in {'declared', 'inferred', 'missing'}
+    ...     for candidate in report.candidates
+    ...     for source in candidate.packages
+    ... )
+    True
+    """
+    if paths is None:
+        distributions_found = list(distributions())
+        search_paths: list[str] | None = None
+    else:
+        search_paths = [os.fspath(path) for path in paths]
+        distributions_found = list(Distribution.discover(path=search_paths))
+
+    candidates = [
+        _distribution_source(dist, order)
+        for order, dist in enumerate(distributions_found)
+    ]
+
+    pkg_to_dist = collections.defaultdict(list)
+    for candidate in candidates:
+        for source in candidate.packages:
+            pkg_to_dist[source.package].append(source.distribution)
+
+    return PackageSourceReport(pkg_to_dist, candidates, search_paths)
+
+
+def _distribution_source(dist: IDistribution, order: int) -> DistributionSource:
+    location = _distribution_location(dist)
+    origin, origin_kind = _distribution_origin(dist, location)
+
+    error: str | None = None
+    try:
+        distribution_name = dist.metadata['Name']
+    except Exception as exc:  # noqa: BLE001 - an invalid candidate must stay reviewable
+        distribution_name = location
+        error = f'{type(exc).__name__}: {exc}'
+
+    normalized_name = (
+        Prepared.normalize(distribution_name)
+        if error is None
+        else _location_normalized_name(location)
+    )
+
+    declared_names = _safe_top_level_declared(dist)
+    inferred_sources = _inferred_top_level_sources(dist)
+    inferred_names = tuple(package for package, _files in inferred_sources)
+
+    if declared_names:
+        evidence = SOURCE_DECLARED
+        declared_file = _metadata_member_location(dist, 'top_level.txt')
+        packages = tuple(
+            PackageSource(
+                package=package,
+                distribution=distribution_name,
+                evidence=SOURCE_DECLARED,
+                origin=origin,
+                origin_kind=origin_kind,
+                location=location,
+                files=(declared_file,),
+                order=order,
+            )
+            for package in declared_names
+        )
+    elif inferred_sources:
+        evidence = SOURCE_INFERRED
+        packages = tuple(
+            PackageSource(
+                package=package,
+                distribution=distribution_name,
+                evidence=SOURCE_INFERRED,
+                origin=origin,
+                origin_kind=origin_kind,
+                location=location,
+                files=files,
+                order=order,
+            )
+            for package, files in inferred_sources
+        )
+    else:
+        evidence = SOURCE_MISSING
+        packages = ()
+
+    return DistributionSource(
+        order=order,
+        distribution=distribution_name,
+        normalized_name=normalized_name,
+        evidence=evidence,
+        origin=origin,
+        origin_kind=origin_kind,
+        location=location,
+        declared=tuple(declared_names),
+        inferred=inferred_names,
+        packages=packages,
+        error=error,
+    )
+
+
+def _safe_top_level_declared(dist: IDistribution) -> list[str]:
+    with suppress(Exception):
+        return _top_level_declared(dist)
+    return []
+
+
+def _inferred_top_level_sources(
+    dist: IDistribution,
+) -> list[tuple[str, tuple[str, ...]]]:
+    """
+    Return ``(top-level name, concrete evidence locations)`` pairs
+    inferred from the distribution's resolvable manifest files.
+    """
+    try:
+        package_paths = dist.files
+    except Exception:  # noqa: BLE001 - an unreadable file list is simply no inference
+        return []
+
+    if package_paths is None:
+        return []
+
+    evidence: dict[str, list[str]] = {}
+    for package_path in package_paths:
+        try:
+            package = _get_toplevel_name(package_path)
+        except Exception:  # noqa: BLE001 - one unreadable entry must not abort the view
+            continue
+        if '.' in package:
+            continue
+        evidence.setdefault(package, []).append(_package_path_location(package_path))
+
+    return [
+        (package, tuple(dict.fromkeys(locations)))
+        for package, locations in evidence.items()
+    ]
+
+
+def _package_path_location(package_path: IPackagePath) -> str:
+    with suppress(Exception):
+        return str(package_path.locate())
+    return str(package_path)
+
+
+def _metadata_member_location(dist: IDistribution, filename: str) -> str:
+    metadata_path = getattr(dist, '_path', None)
+    if metadata_path is not None:
+        with suppress(Exception):
+            return str(metadata_path.joinpath(filename))
+    with suppress(Exception):
+        return str(dist.locate_file(filename))
+    return filename
+
+
+def _distribution_location(dist: IDistribution) -> str:
+    return str(dist)
+
+
+def _distribution_origin(dist: IDistribution, location: str) -> tuple[str, str]:
+    metadata_path = getattr(dist, '_path', None)
+    if metadata_path is None:
+        return location, SOURCE_ORIGIN_UNKNOWN
+
+    archive = getattr(getattr(metadata_path, 'root', None), 'filename', None)
+    if archive:
+        return os.fspath(archive), SOURCE_ORIGIN_ARCHIVE
+
+    if isinstance(metadata_path, pathlib.Path):
+        return str(metadata_path.parent), SOURCE_ORIGIN_DIRECTORY
+
+    parent = getattr(metadata_path, 'parent', None)
+    if parent is not None:
+        return str(parent), SOURCE_ORIGIN_UNKNOWN
+    return location, SOURCE_ORIGIN_UNKNOWN
+
+
+def _location_normalized_name(location: str) -> str:
+    stem = os.path.basename(location.rstrip('/'))
+    name = PathDistribution._name_from_stem(stem)
+    return Prepared.normalize(name) if name else Prepared.normalize(stem)
 
 
 install(MetadataPathFinder)
