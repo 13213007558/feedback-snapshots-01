@@ -1,3 +1,16 @@
+Unreleased
+----------
+
+* ``Local`` gains an opt-in ``managed=True`` mode. The first read of an
+  attribute within a context shallow-copies the stored value and re-homes
+  the copy into that context, so in-place mutations of a stored mutable
+  (such as trimming entries from a dict) stay scoped to the reading
+  context and its descendants. Parent contexts, sibling tasks and
+  concurrent requests keep their own view, while code the context is
+  explicitly carried to across ``sync_to_async`` / ``async_to_sync`` still
+  sees the same snapshot. ``managed`` cannot be combined with
+  ``thread_critical``.
+
 3.13.0 (2026-10-23)
 -------------------
 

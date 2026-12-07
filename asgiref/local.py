@@ -1,5 +1,6 @@
 import asyncio
 import contextvars
+import copy
 import threading
 from typing import Any, final
 
@@ -102,19 +103,31 @@ class Local:
     code (such as DB handles) to be kept strictly to their initial thread and
     disable the sharing across `sync_to_async` and `async_to_sync` wrapped calls.
 
+    If `managed` is True, then values read back from the local are managed
+    snapshots: the first read of an attribute within a context shallow-copies
+    the stored value and re-homes the copy into that context, so in-place
+    mutations (such as removing entries from a stored dict) stay scoped to
+    the reading context and its descendants. The parent context, sibling
+    tasks and concurrent requests keep their own view of the value, while
+    code the context is explicitly carried to across `sync_to_async` /
+    `async_to_sync` still sees the same snapshot. Managed values must be
+    shallow-copyable. `managed` cannot be combined with `thread_critical`.
+
     Unlike plain `contextvars` objects, this utility is threadsafe.
     """
 
-    def __new__(cls, thread_critical: bool = False) -> "Local":
+    def __new__(cls, thread_critical: bool = False, managed: bool = False) -> "Local":
         if cls is not Local:
             raise TypeError("asgiref.local.Local cannot be subclassed")
+        if managed and thread_critical:
+            raise ValueError("managed cannot be combined with thread_critical")
         # Make `Local(...)` actually instantiate either of the specialized subclasses.
         if thread_critical:
             return object.__new__(_ThreadCriticalLocal)
         return object.__new__(_DefaultLocal)
 
-    def __init__(self, thread_critical: bool = False) -> None:
-        # `thread_critical` is not really used here;
+    def __init__(self, thread_critical: bool = False, managed: bool = False) -> None:
+        # `thread_critical` and `managed` are not really used here;
         # this just marks the __init__ interface for
         # the concrete specialized subclasses.
         pass
@@ -132,16 +145,34 @@ class Local:
 class _DefaultLocal(Local):  # type: ignore[misc]
     """Local with thread_critical=False: CVar storage protected by a lock."""
 
-    def __init__(self, thread_critical: bool = False) -> None:
+    def __init__(self, thread_critical: bool = False, managed: bool = False) -> None:
         super().__init__(thread_critical)
         storage = _CVar()
         _object_setattr(self, "_lock", threading.RLock())
         _object_setattr(self, "_storage", storage)
+        _object_setattr(self, "_managed", managed)
+        if managed:
+            # Per-context snapshots of managed values, keyed by attribute.
+            # Stored in a second _CVar so snapshots follow the context across
+            # sync_to_async / async_to_sync exactly like the baseline values,
+            # and stay invisible to unrelated threads.
+            _object_setattr(self, "_copies", _CVar())
 
     def __getattr__(self, key):
         # Lock acquisition inlined here for performance reasons.
         self._lock.acquire()
         try:
+            if self._managed:
+                try:
+                    # This context already owns a snapshot of the value.
+                    return getattr(self._copies, key)
+                except AttributeError:
+                    pass
+                # First read in this context: snapshot the baseline value so
+                # in-place mutations stay scoped to this context.
+                value = copy.copy(getattr(self._storage, key))
+                setattr(self._copies, key, value)
+                return value
             return getattr(self._storage, key)
         finally:
             self._lock.release()
@@ -151,6 +182,13 @@ class _DefaultLocal(Local):  # type: ignore[misc]
         self._lock.acquire()
         try:
             setattr(self._storage, key, value)
+            if self._managed:
+                # The explicitly set value becomes the new baseline; discard
+                # any snapshot so the next read re-snapshots it.
+                try:
+                    delattr(self._copies, key)
+                except AttributeError:
+                    pass
         finally:
             self._lock.release()
 
@@ -159,6 +197,11 @@ class _DefaultLocal(Local):  # type: ignore[misc]
         self._lock.acquire()
         try:
             delattr(self._storage, key)
+            if self._managed:
+                try:
+                    delattr(self._copies, key)
+                except AttributeError:
+                    pass
         finally:
             self._lock.release()
 
@@ -166,7 +209,7 @@ class _DefaultLocal(Local):  # type: ignore[misc]
 class _ThreadCriticalLocal(Local):  # type: ignore[misc]
     """Local with thread_critical=True: thread-local storage, CVar in async."""
 
-    def __init__(self, thread_critical: bool = False) -> None:
+    def __init__(self, thread_critical: bool = False, managed: bool = False) -> None:
         super().__init__(thread_critical)
         _object_setattr(self, "_storage", threading.local())
 

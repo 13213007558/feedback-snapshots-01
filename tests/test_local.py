@@ -465,3 +465,155 @@ def test_local_cannot_be_subclassed() -> None:
 
     with pytest.raises(TypeError, match="cannot be subclassed"):
         MyLocal()
+
+
+def test_local_managed_thread_critical_mutually_exclusive() -> None:
+    with pytest.raises(ValueError, match="managed"):
+        Local(thread_critical=True, managed=True)
+
+
+def test_local_managed_value_is_copied_per_context() -> None:
+    """
+    Managed values are snapshotted on first read within a context: mutating
+    the returned object affects neither the stored baseline nor other
+    contexts, and re-reads in the same context return the same snapshot.
+    """
+    test_local = Local(managed=True)
+    baseline = {"a": 1}
+    test_local.data = baseline
+
+    snapshot = test_local.data
+    assert snapshot == baseline
+    assert snapshot is not baseline
+
+    snapshot["b"] = 2
+    assert test_local.data is snapshot
+    assert baseline == {"a": 1}
+
+
+def test_local_managed_reset_and_delete() -> None:
+    """
+    Explicitly setting a managed attribute replaces the baseline and
+    discards the context's snapshot; deleting removes both.
+    """
+    test_local = Local(managed=True)
+    test_local.data = {"a": 1}
+    test_local.data["b"] = 2
+    assert test_local.data == {"a": 1, "b": 2}
+
+    test_local.data = {"c": 3}
+    assert test_local.data == {"c": 3}
+
+    del test_local.data
+    with pytest.raises(AttributeError):
+        test_local.data
+    with pytest.raises(AttributeError):
+        del test_local.data
+
+
+@pytest.mark.asyncio
+async def test_local_unmanaged_mutation_shared_by_default() -> None:
+    """
+    Without managed=True, in-place mutation of a stored mutable is shared
+    with the parent context, as with plain contextvars.
+    """
+    test_local = Local()
+    test_local.data = {"a": 1}
+
+    async def child() -> None:
+        test_local.data["b"] = 2
+
+    await asyncio.create_task(child())
+    assert test_local.data == {"a": 1, "b": 2}
+
+
+@pytest.mark.asyncio
+async def test_local_managed_capabilities_scenario() -> None:
+    """
+    A mutable role-capability table in a managed Local: a sibling task
+    trims permissions inside its own scope, the concurrent sibling and the
+    parent caller keep the full table, the trimmed snapshot crosses an
+    explicit sync_to_async bridge, and a fresh native thread inherits
+    nothing.
+    """
+    caps_local = Local(managed=True)
+    baseline = {"invoice:read", "invoice:write", "ledger:delete"}
+    caps_local.capabilities = baseline
+
+    trimmed = asyncio.Event()
+
+    async def restrictor() -> set:
+        # First read snapshots the table into this task's scope.
+        table = caps_local.capabilities
+        table.discard("ledger:delete")
+        table.discard("invoice:write")
+        assert caps_local.capabilities == {"invoice:read"}
+
+        # The same request explicitly crosses the sync bridge; the sync
+        # callback must see the snapshot this scope actually carries.
+        def sync_authorize() -> tuple:
+            return (
+                "invoice:read" in caps_local.capabilities,
+                "ledger:delete" in caps_local.capabilities,
+            )
+
+        allowed_read, allowed_delete = await sync_to_async(sync_authorize)()
+        assert allowed_read is True
+        assert allowed_delete is False
+
+        # A fresh native thread is not intentionally re-homed, so the
+        # material must not be transferred to it.
+        outcome = []
+
+        def thread_probe() -> None:
+            try:
+                caps_local.capabilities
+            except AttributeError:
+                outcome.append("isolated")
+            else:
+                outcome.append("leaked")
+
+        probe = threading.Thread(target=thread_probe)
+        probe.start()
+        probe.join()
+        assert outcome == ["isolated"]
+
+        trimmed.set()
+        return set(caps_local.capabilities)
+
+    async def auditor() -> set:
+        # Concurrent sibling reading through the original accessor only
+        # ever sees the common initial configuration.
+        await trimmed.wait()
+        return set(caps_local.capabilities)
+
+    restricted_view, auditor_view = await asyncio.gather(restrictor(), auditor())
+    assert restricted_view == {"invoice:read"}
+    assert auditor_view == baseline
+
+    # Back in the parent call, the table is intact and the baseline object
+    # itself was never mutated.
+    assert caps_local.capabilities == baseline
+    assert caps_local.capabilities is not baseline
+    assert baseline == {"invoice:read", "invoice:write", "ledger:delete"}
+
+
+def test_local_managed_thread_to_async() -> None:
+    """
+    Managed snapshots follow the context across async_to_sync: the async
+    child reads and trims its own snapshot, and that snapshot is carried
+    back to the sync caller (mirroring how plain attribute sets propagate
+    back), while the originally stored object is never mutated.
+    """
+    test_local = Local(managed=True)
+    baseline = {"read", "write"}
+    test_local.caps = baseline
+
+    async def async_function() -> None:
+        assert test_local.caps == {"read", "write"}
+        test_local.caps.discard("write")
+        assert test_local.caps == {"read"}
+
+    async_to_sync(async_function)()
+    assert test_local.caps == {"read"}
+    assert baseline == {"read", "write"}
