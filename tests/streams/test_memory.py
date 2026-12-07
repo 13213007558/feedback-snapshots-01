@@ -169,6 +169,89 @@ async def test_close_send_clone_while_sending() -> None:
             assert await receive.receive() == "hello"
 
 
+@pytest.mark.parametrize("max_buffer_size", [0, 1])
+async def test_closing_send_clone_keeps_buffered_items_until_last_send_closes(
+    max_buffer_size: int,
+) -> None:
+    send1, receive1 = create_memory_object_stream[str](max_buffer_size)
+    send2 = send1.clone()
+    receive2 = receive1.clone()
+    with send1, send2, receive1, receive2:
+        # The first send clone closes after an item already accepted into the
+        # buffer (a zero-sized buffer cannot hold one, so nothing is buffered).
+        if max_buffer_size:
+            send1.send_nowait("buffered")
+        send1.close()
+
+        # One send stream is still open, so the stream must not end yet and any
+        # already accepted item stays available for the surviving receivers.
+        assert receive1.statistics().open_send_streams == 1
+        assert receive1.statistics().current_buffer_used == max_buffer_size
+        if max_buffer_size:
+            assert receive2.receive_nowait() == "buffered"
+            assert receive1.statistics().current_buffer_used == 0
+        with pytest.raises(WouldBlock):
+            receive1.receive_nowait()
+        assert receive1.statistics().open_send_streams == 1
+
+        # The last send clone hands over another item and then closes; only then,
+        # once the buffer has been drained, does a receiver observe end of stream.
+        async with create_task_group() as tg:
+            tg.start_soon(send2.send, "final")
+            assert await receive2.receive() == "final"
+            send2.close()
+
+        with pytest.raises(EndOfStream):
+            receive1.receive_nowait()
+
+
+@pytest.mark.parametrize("max_buffer_size", [0, 1])
+async def test_closing_receive_clone_keeps_pending_send_until_last_receive_closes(
+    max_buffer_size: int,
+) -> None:
+    send, receive1 = create_memory_object_stream[str](max_buffer_size)
+    receive2 = receive1.clone()
+    received: list[str] = []
+    send_outcome: BaseException | None = None
+    with send, receive1, receive2:
+        # Fill the buffer so the further send has to wait for a receiver. With a
+        # zero-sized buffer every send has to wait, so nothing is buffered there.
+        if max_buffer_size:
+            send.send_nowait("buffered")
+
+        async def suspended_sender() -> None:
+            nonlocal send_outcome
+            try:
+                await send.send("undelivered")
+            except BaseException as exc:
+                send_outcome = exc
+
+        async with create_task_group() as tg:
+            tg.start_soon(suspended_sender)
+            await wait_all_tasks_blocked()
+            assert send.statistics().tasks_waiting_send == 1
+
+            # Closing one receive clone leaves a valid peer, so the pending send is
+            # neither resumed nor rejected and no item has been delivered.
+            receive1.close()
+            await wait_all_tasks_blocked()
+            assert send_outcome is None
+            assert send.statistics().open_receive_streams == 1
+            assert send.statistics().tasks_waiting_send == 1
+            assert received == []
+
+            # Closing the last receive clone breaks the stream and the blocked send
+            # fails explicitly, reporting that its item was never delivered.
+            receive2.close()
+
+        assert isinstance(send_outcome, BrokenResourceError)
+        stats = send.statistics()
+        assert stats.open_receive_streams == 0
+        assert stats.tasks_waiting_send == 0
+        assert stats.current_buffer_used == max_buffer_size
+        assert received == []
+
+
 async def test_cancel_receive() -> None:
     send, receive = create_memory_object_stream[str]()
     with send, receive:
