@@ -80,8 +80,58 @@ module Async::HTTP::Cache
 						expect(response.read).to be == user_agent
 					end
 				end
-				
+
 				expect(store.index.size).to be == 2
+			end
+		end
+
+		with "varied response decision" do
+			let(:app) do
+				Protocol::HTTP::Middleware.for do |request|
+					language = request.headers["accept-language"]&.first || "en"
+
+					Protocol::HTTP::Response[200, [
+						["cache-control", "max-age=60, public"],
+						["vary", "accept-language"]
+					], ["hello-#{language}"]]
+				end
+			end
+
+			let(:internal_field) {Async::HTTP::Cache::Store::INTERNAL_FIELD}
+
+			it "serves the full variant for two requests with different internal markers" do
+				# Warm up the cache with the English variant:
+				response = client.get("/", {"accept-language" => "en", internal_field => "marker-a"})
+				expect(response.read).to be == "hello-en"
+
+				# A second normal request with the same language but a different internal marker:
+				response = client.get("/", {"accept-language" => "en", internal_field => "marker-b"})
+
+				# Normal requests still receive the complete, selected response:
+				expect(response.read).to be == "hello-en"
+				expect(response.headers["x-cache"]).to be == ["hit"]
+
+				decision = cache.last_decision
+				expect(decision).to be(:hit?)
+				expect(decision.fields).to be == {"accept-language" => ["en"]}
+				expect(decision.internal_field).to be == {"name" => internal_field, "participated" => false}
+				expect(decision.summary.to_s).not.to be(:include?, "marker-b")
+			end
+
+			it "reports a miss for a language without a matching variant" do
+				# Warm up the cache with the English variant:
+				response = client.get("/", {"accept-language" => "en"})
+				expect(response.read).to be == "hello-en"
+
+				# French was never stored, so this cannot be served from the cache:
+				response = client.get("/", {"accept-language" => "fr", internal_field => "marker-a"})
+				expect(response.read).to be == "hello-fr"
+				expect(response.headers).not.to be(:include?, "x-cache")
+
+				decision = cache.last_decision
+				expect(decision).to be(:miss?)
+				expect(decision.fields).to be == {"accept-language" => ["fr"]}
+				expect(decision.internal_field["participated"]).to be == false
 			end
 		end
 		

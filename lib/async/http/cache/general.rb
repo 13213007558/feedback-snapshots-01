@@ -42,14 +42,18 @@ module Async
 				# @parameter store [Store] The cache store to use for persistence.
 				def initialize(app, store: Store.default)
 					super(app)
-					
+
 					@count = 0
-					
+
 					@store = store
+					@last_decision = nil
 				end
-				
+
 				attr :count
 				attr :store
+
+				# @returns [Store::Decision, nil] The decision from the most recent lookup, useful for support tickets.
+				attr :last_decision
 				
 				# Close the cache and clean up resources.
 				def close
@@ -186,11 +190,12 @@ module Async
 					
 					unless cache_control&.no_cache?
 						key = self.key(request)
-						
-						if response = @store.lookup(key, request)
+
+						@last_decision = @store.lookup_decision(key, request)
+						if response = @last_decision.response
 							Console.logger.debug(self, key: key) {"Cache hit!"}
 							@count += 1
-							
+
 							# Return the cached response:
 							return response
 						end

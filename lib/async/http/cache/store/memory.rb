@@ -62,28 +62,62 @@ module Async
 					# @parameter request [Protocol::HTTP::Request] The HTTP request.
 					# @returns [Protocol::HTTP::Response, nil] The cached response or nil if not found/expired.
 					def lookup(key, request)
+						lookup_decision(key, request).response
+					end
+
+					# Look up a cached response and explain the decision.
+					#
+					# The outcome is one of:
+					# - +:hit+ when a fresh stored representation matches,
+					# - +:revalidate+ when a representation matches but has expired,
+					# - +:miss+ when no stored representation matches the key.
+					#
+					# @parameter key [Array] The cache key to look up.
+					# @parameter request [Protocol::HTTP::Request] The HTTP request.
+					# @returns [Decision] The decision describing the lookup and its response.
+					def lookup_decision(key, request)
 						if response = @index[key]
 							if response.expired?
 								@index.delete(key)
-								
+
 								@pruned += 1
-								
-								return nil
+
+								return Decision.new(
+									outcome: Decision::REVALIDATE,
+									selected_key: key,
+									reason: "Stored representation is stale and requires revalidation."
+								)
 							end
-							
+
 							if etags = request.headers[IF_NONE_MATCH]
 								if etags.include?(response.etag)
-									return NOT_MODIFIED
+									@hit += 1
+
+									return Decision.new(
+										outcome: Decision::HIT,
+										selected_key: key,
+										reason: "ETag matched the conditional request.",
+										response: NOT_MODIFIED
+									)
 								end
 							end
-							
+
 							@hit += 1
-							
-							return response.dup
+
+							return Decision.new(
+								outcome: Decision::HIT,
+								selected_key: key,
+								reason: "A fresh stored representation matched the selected variant.",
+								response: response.dup
+							)
 						else
 							@miss += 1
-							
-							return nil
+
+							return Decision.new(
+								outcome: Decision::MISS,
+								selected_key: key,
+								reason: "No stored representation matched the selected variant."
+							)
 						end
 					end
 					

@@ -68,6 +68,36 @@ The cache middleware automatically handles:
 
 The `vary` header creates a headache for proxy implementations, because it creates a combinatorial explosion of cache keys, even if the content is the same. Try to avoid it unless absolutely necessary.
 
+## Explaining a Cache Decision
+
+When supporting a request that was served from the cache, use {Async::HTTP::Cache::Store::Vary#lookup_decision} (or {Async::HTTP::Cache::General#last_decision} after a request) to obtain a tiered explanation.
+
+The decision separates public, ticket-safe information from internal markers:
+
+- The original request header values that selected the variant are retained verbatim under `fields`.
+- An internal marker (`Async::HTTP::Cache::Store::INTERNAL_FIELD`) is never part of public negotiation. Its value is discarded and only a boolean `participated` is reported.
+
+```ruby
+decision = cache.last_decision
+
+decision.outcome   # :hit, :revalidate, or :miss
+decision.hit?      # a stored representation matched the selected variant
+decision.revalidate? # a representation matched but is stale and needs revalidation
+decision.miss?     # no stored representation matched
+decision.response  # the complete cached response, or nil for revalidate/miss
+
+decision.summary
+# {
+#   "outcome" => "hit",
+#   "reason" => "A fresh stored representation matched the selected variant.",
+#   "vary" => ["accept-language"],
+#   "fields" => {"accept-language" => ["en"]},
+#   "internal_field" => {"name" => "x-internal-marker", "participated" => false}
+# }
+```
+
+Two normal requests that share the same negotiated language but carry different internal markers therefore select the same variant and each receive the complete cached response, while a language that was never stored produces a `:miss` that falls back to the origin.
+
 ## Custom Cache Stores
 
 By default, the cache uses an in-memory store, but you can provide custom storage backends:
