@@ -157,7 +157,7 @@ module Protocol
 							# SECURITY: Trailers join the headers unmarked. This is not a smuggling vector: `trailer: true` admits only fields whose policy permits trailers, and position does not change what those fields mean.
 							@headers.add(match[1], match[2], trailer: true)
 						else
-							raise BadHeader, "Could not parse header: #{line.inspect}"
+							raise BadHeader, "Could not parse header: #{@connection.diagnostic.redact_header_line(line).inspect}"
 						end
 					end
 				end

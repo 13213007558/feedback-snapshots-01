@@ -11,6 +11,7 @@ require "protocol/http/headers"
 require "protocol/http/status"
 
 require_relative "error"
+require_relative "diagnostic"
 require_relative "body"
 
 require "protocol/http/body/head"
@@ -63,19 +64,36 @@ module Protocol
 			# @parameter stream [IO] the stream to read and write data from.
 			# @parameter persistent [Boolean] whether the connection is persistent.
 			# @parameter state [Symbol] the initial state of the connection, typically idle.
-			def initialize(stream, persistent: true, state: :idle, maximum_line_length: DEFAULT_MAXIMUM_LINE_LENGTH)
+			# @parameter diagnostic [Protocol::HTTP1::Diagnostic | Nil] the shared rule used by
+			#   this connection's tracing, logs and error diagnostics. The business read and
+			#   write paths always keep the original header values.
+			def initialize(stream, persistent: true, state: :idle, maximum_line_length: DEFAULT_MAXIMUM_LINE_LENGTH, diagnostic: nil)
 				@stream = stream
-				
+
 				@persistent = persistent
 				@state = state
-				
+
 				@count = 0
-				
+
 				@maximum_line_length = maximum_line_length
+
+				@diagnostic = diagnostic || Diagnostic.default
+
+				yield self if block_given?
 			end
-			
+
 			# The underlying IO stream.
 			attr :stream
+
+			# The shared diagnostic rule for this connection.
+			#
+			# The rule projects header fields only at shared observability egress
+			# (trace attributes and error messages). It never changes the headers or
+			# body returned to the caller. Assign a {Diagnostic} to enable a shared
+			# field rule on a production connection, including after construction.
+			#
+			# @attribute [Protocol::HTTP1::Diagnostic]
+			attr_accessor :diagnostic
 			
 			# @attribute [Boolean] true if the connection is persistent.
 			#
@@ -348,7 +366,10 @@ module Protocol
 				end
 				
 				unless value.match?(VALID_FIELD_VALUE)
-					raise BadHeader, "Invalid header value for #{name}: #{value.inspect}"
+					# Route the diagnostic through the shared rule so a protected
+					# value cannot reach an error message or shared log:
+					redacted_value = @diagnostic.redact_value(name, value)
+					raise BadHeader, "Invalid header value for #{name}: #{redacted_value.inspect}"
 				end
 				
 				# Write it:
@@ -538,7 +559,7 @@ module Protocol
 					if match = line.match(HEADER)
 						fields << [match[1], match[2] || ""]
 					else
-						raise BadHeader, "Could not parse header: #{line.inspect}"
+						raise BadHeader, "Could not parse header: #{@diagnostic.redact_header_line(line).inspect}"
 					end
 				end
 				
@@ -920,7 +941,7 @@ module Protocol
 					if content_length =~ VALID_CONTENT_LENGTH
 						yield Integer(content_length, 10)
 					else
-						raise BadRequest, "Invalid content length: #{content_length.inspect}"
+						raise BadRequest, "Invalid content length: #{@diagnostic.sanitize(content_length).inspect}"
 					end
 				end
 			end

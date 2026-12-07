@@ -26,6 +26,33 @@ Please see the [project documentation](https://socketry.github.io/protocol-http1
 
   - [Getting Started](https://socketry.github.io/protocol-http1/guides/getting-started/index) - This guide explains how to get started with `protocol-http1`, a low-level implementation of the HTTP/1 protocol for building HTTP clients and servers.
 
+## Shared Diagnostic Rules
+
+When HTTP/1 troubleshooting records (trace events, logs, and error messages) are shared with another team, header fields that carry internal values can be projected through one shared `Protocol::HTTP1::Diagnostic` rule. The rule is attached to a connection and applied only at the diagnostic and tracing egress; the headers and trailers returned to the calling application always keep their original values.
+
+``` ruby
+rule = Protocol::HTTP1::Diagnostic.new(
+  name: "billing-proxy.http1-response", # unified name for the same logical read
+  fields: ["x-billing-internal-no"],     # matched case-insensitively
+  replacement: "[REDACTED]"
+)
+
+connection = Protocol::HTTP1::Connection.new(io, diagnostic: rule)
+# The rule can also be assigned on a production connection later:
+connection.diagnostic = rule
+
+version, status, reason, headers, body = connection.read_response("GET")
+headers["x-billing-internal-no"] # => the original internal value for the caller
+```
+
+The same rule (and therefore the same `read.name` in trace attributes) is used for a complete response and for an application-terminated read. The trace provider (`lib/traces/provider/protocol/http1/connection.rb`) projects request/response/trailer attributes and sanitizes error annotations through the rule, and header parse or validation errors embed only the projected text. A process-wide default can be replaced with `Protocol::HTTP1::Diagnostic.default = rule`.
+
+A runnable in-memory comparison of a complete response versus an early-terminated read (business fields, trace events, and exception explanations) is provided at `examples/http1/shared_diagnostics.rb`:
+
+``` shell
+sh .feedback/ruby-env.sh ruby -Ilib examples/http1/shared_diagnostics.rb
+```
+
 ## Releases
 
 Please see the [project releases](https://socketry.github.io/protocol-http1/releases/index) for all releases.
