@@ -505,6 +505,76 @@ As explained in the previous section, the starting
 deadline is *misfire grace time*
 affects the newly queued job.
 
+Isolating mutable arguments with snapshots
+-----------------------------------------
+
+The ``args`` and ``kwargs`` passed to :meth:`~Scheduler.add_schedule`,
+:meth:`~Scheduler.add_job` and :meth:`~Scheduler.run_job` are normally stored and
+delivered as the very objects you supplied (after shallow tuple/dict normalization).
+This is the most efficient behavior and keeps working with any objects, including ones
+that cannot be copied. It also means that a reusable configuration object containing
+nested mutable slots (dicts, lists, user-defined objects) is shared between the
+registration, the jobs derived from it and the task callable running in a worker
+thread: mutating the original object after registration, or mutating the arguments
+inside the task, can then be observed by another run of the same schedule or by
+another job registered from the same object.
+
+When you want every registered delivery to own an isolated generation of its
+arguments, pass ``snapshot_arguments=True`` explicitly. A deep copy of the arguments is
+taken:
+
+* at registration, so later mutations of the caller's object cannot reach the stored
+  schedule or job;
+* when a schedule materializes each new job, so every fire gets its own copy; and
+* right before the job is handed to the executor, so mutations made by the task in a
+  worker thread stay inside that execution and cannot affect the schedule's next run,
+  a retry within the same delivery or a sibling job.
+
+The option is stored on the :class:`~Schedule` and :class:`~Job` records, so it keeps
+working after the records are serialized to a persistent data store and the scheduler
+is restarted. The default (``False``) leaves the historical pass-through behavior
+unchanged. If an argument cannot be deep-copied, registration fails immediately with
+:class:`~apscheduler.ArgumentSnapshotError` instead of silently sharing the object.
+
+.. code-block:: python
+
+    from dataclasses import dataclass, field
+
+    from apscheduler import Scheduler
+    from apscheduler.triggers.interval import IntervalTrigger
+
+
+    @dataclass
+    class Config:
+        tenant: str
+        slots: dict[str, str] = field(default_factory=dict)
+        tags: list[str] = field(default_factory=list)
+
+
+    def process(config: Config) -> None:
+        # Mutating the received nested slots is safe: with snapshot_arguments=True
+        # this is a private copy for this execution.
+        config.slots["last_worker"] = "this run"
+        config.tags.append("processed")
+
+
+    config = Config(tenant="acme", slots={"region": "cn"}, tags=["initial"])
+
+    with Scheduler() as scheduler:
+        scheduler.add_schedule(
+            process,
+            IntervalTrigger(seconds=60),
+            id="process-config",
+            kwargs={"config": config},
+            snapshot_arguments=True,  # explicit opt-in
+        )
+        scheduler.run_until_stopped()
+
+A runnable end-to-end demonstration with a counting executor, a controllable clock,
+two schedules sharing one nested configuration object, an SQLite restart and recorded
+per-call parameters/retry results lives at
+``examples/standalone/argument_snapshot_isolation.py``.
+
 Running tasks without scheduling
 ================================
 

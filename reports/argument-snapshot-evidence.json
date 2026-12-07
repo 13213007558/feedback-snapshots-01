@@ -1,0 +1,1779 @@
+{
+  "question_id": "FB-20261208-WORK-57435",
+  "generated_at_real": "2026-12-07T18:32:15.392832+00:00",
+  "apscheduler_version": "0.0.post1349",
+  "controlled_clock_start": "2026-12-07T12:00:00+00:00",
+  "snapshot_option": "snapshot_arguments=True (explicit opt-in; default False)",
+  "scenes": [
+    {
+      "backend": "memory",
+      "mode": "MemoryDataStore -> counting executor (in-process delivery)",
+      "restart": false,
+      "external_mutations": [
+        {
+          "offset_s": 2,
+          "note": "original config revised to r1 before the second registration",
+          "thread_id": 8480365952,
+          "config_view": {
+            "tenant": "acme",
+            "revision": "r1",
+            "slot": {
+              "value": "slot-external-r1",
+              "path": "nested.slot"
+            },
+            "tags": [
+              "alpha",
+              "beta"
+            ]
+          },
+          "clock_time": "2026-12-07T12:00:00+00:00"
+        },
+        {
+          "offset_s": 5,
+          "note": "original config revised to r2 after both registrations",
+          "thread_id": 8480365952,
+          "config_view": {
+            "tenant": "acme",
+            "revision": "r2",
+            "slot": {
+              "value": "slot-external-r2",
+              "path": "nested.slot"
+            },
+            "tags": [
+              "alpha",
+              "beta",
+              "gamma"
+            ]
+          },
+          "clock_time": "2026-12-07T12:00:00+00:00"
+        },
+        {
+          "offset_s": 11,
+          "note": "original config mutated right after the first job ran",
+          "thread_id": 8480365952,
+          "config_view": {
+            "tenant": "acme",
+            "revision": "r3",
+            "slot": {
+              "value": "slot-external-r3",
+              "path": "nested.slot"
+            },
+            "tags": [
+              "alpha",
+              "beta",
+              "gamma",
+              "delta"
+            ]
+          },
+          "clock_time": "2026-12-07T12:00:10+00:00"
+        },
+        {
+          "offset_s": 18,
+          "note": "original config mutated before the first schedule's second run",
+          "thread_id": 8480365952,
+          "config_view": {
+            "tenant": "acme",
+            "revision": "r4",
+            "slot": {
+              "value": "slot-external-r4",
+              "path": "nested.slot"
+            },
+            "tags": [
+              "alpha",
+              "beta",
+              "gamma",
+              "delta",
+              "epsilon"
+            ]
+          },
+          "clock_time": "2026-12-07T12:00:12+00:00"
+        }
+      ],
+      "deliveries": [
+        {
+          "seq": 1,
+          "job_id": "2ed8cb17-0da4-4357-864d-a9a96a13d34f",
+          "schedule_id": "scene-one",
+          "scheduled_fire_time": "2026-12-07T12:00:10+00:00",
+          "executor": "counting",
+          "snapshot_arguments": true,
+          "args_view": [],
+          "kwargs_view": {
+            "config": {
+              "tenant": "acme",
+              "revision": "r0",
+              "slot": {
+                "value": "slot-v0",
+                "path": "nested.slot"
+              },
+              "tags": [
+                "alpha"
+              ]
+            },
+            "run_label": "one"
+          },
+          "delivered_config_id": 4495924016,
+          "clock_time": "2026-12-07T12:00:10+00:00"
+        },
+        {
+          "seq": 2,
+          "job_id": "656bc897-06e8-4517-b05e-57f14bcbac1d",
+          "schedule_id": "scene-two",
+          "scheduled_fire_time": "2026-12-07T12:00:12+00:00",
+          "executor": "counting",
+          "snapshot_arguments": true,
+          "args_view": [],
+          "kwargs_view": {
+            "config": {
+              "tenant": "acme",
+              "revision": "r1",
+              "slot": {
+                "value": "slot-external-r1",
+                "path": "nested.slot"
+              },
+              "tags": [
+                "alpha",
+                "beta"
+              ]
+            },
+            "run_label": "two"
+          },
+          "delivered_config_id": 4495925376,
+          "clock_time": "2026-12-07T12:00:12+00:00"
+        },
+        {
+          "seq": 3,
+          "job_id": "ed32af32-95c1-446a-903b-84ff6c564136",
+          "schedule_id": "scene-one",
+          "scheduled_fire_time": "2026-12-07T12:00:20+00:00",
+          "executor": "counting",
+          "snapshot_arguments": true,
+          "args_view": [],
+          "kwargs_view": {
+            "config": {
+              "tenant": "acme",
+              "revision": "r0",
+              "slot": {
+                "value": "slot-v0",
+                "path": "nested.slot"
+              },
+              "tags": [
+                "alpha"
+              ]
+            },
+            "run_label": "one"
+          },
+          "delivered_config_id": 4495926096,
+          "clock_time": "2026-12-07T12:00:20+00:00"
+        }
+      ],
+      "attempts": [
+        {
+          "call_seq": 1,
+          "run_label": "one",
+          "schedule_id": "scene-one",
+          "run_key": "one@2026-12-07T12:00:10+00:00",
+          "attempt": 1,
+          "phase": "entry",
+          "thread_id": 6108672000,
+          "params": {
+            "tenant": "acme",
+            "revision": "r0",
+            "slot": {
+              "value": "slot-v0",
+              "path": "nested.slot"
+            },
+            "tags": [
+              "alpha"
+            ]
+          }
+        },
+        {
+          "call_seq": 1,
+          "run_label": "one",
+          "schedule_id": "scene-one",
+          "run_key": "one@2026-12-07T12:00:10+00:00",
+          "attempt": 1,
+          "phase": "after_worker_mutation",
+          "thread_id": 6108672000,
+          "params": {
+            "tenant": "acme",
+            "revision": "worker-one-a1",
+            "slot": {
+              "value": "worker-value-one-1",
+              "path": "nested.slot"
+            },
+            "tags": [
+              "alpha",
+              "worker-tag-one-1"
+            ]
+          }
+        },
+        {
+          "call_seq": 1,
+          "run_label": "one",
+          "schedule_id": "scene-one",
+          "run_key": "one@2026-12-07T12:00:10+00:00",
+          "attempt": 2,
+          "phase": "entry",
+          "thread_id": 6108672000,
+          "params": {
+            "tenant": "acme",
+            "revision": "worker-one-a1",
+            "slot": {
+              "value": "worker-value-one-1",
+              "path": "nested.slot"
+            },
+            "tags": [
+              "alpha",
+              "worker-tag-one-1"
+            ]
+          }
+        },
+        {
+          "call_seq": 1,
+          "run_label": "one",
+          "schedule_id": "scene-one",
+          "run_key": "one@2026-12-07T12:00:10+00:00",
+          "attempt": 2,
+          "phase": "after_worker_mutation",
+          "thread_id": 6108672000,
+          "params": {
+            "tenant": "acme",
+            "revision": "worker-one-a2",
+            "slot": {
+              "value": "worker-value-one-2",
+              "path": "nested.slot"
+            },
+            "tags": [
+              "alpha",
+              "worker-tag-one-1",
+              "worker-tag-one-2"
+            ]
+          }
+        },
+        {
+          "call_seq": 2,
+          "run_label": "two",
+          "schedule_id": "scene-two",
+          "run_key": "two@2026-12-07T12:00:12+00:00",
+          "attempt": 1,
+          "phase": "entry",
+          "thread_id": 6108672000,
+          "params": {
+            "tenant": "acme",
+            "revision": "r1",
+            "slot": {
+              "value": "slot-external-r1",
+              "path": "nested.slot"
+            },
+            "tags": [
+              "alpha",
+              "beta"
+            ]
+          }
+        },
+        {
+          "call_seq": 2,
+          "run_label": "two",
+          "schedule_id": "scene-two",
+          "run_key": "two@2026-12-07T12:00:12+00:00",
+          "attempt": 1,
+          "phase": "after_worker_mutation",
+          "thread_id": 6108672000,
+          "params": {
+            "tenant": "acme",
+            "revision": "worker-two-a1",
+            "slot": {
+              "value": "worker-value-two-1",
+              "path": "nested.slot"
+            },
+            "tags": [
+              "alpha",
+              "beta",
+              "worker-tag-two-1"
+            ]
+          }
+        },
+        {
+          "call_seq": 3,
+          "run_label": "one",
+          "schedule_id": "scene-one",
+          "run_key": "one@2026-12-07T12:00:20+00:00",
+          "attempt": 1,
+          "phase": "entry",
+          "thread_id": 6108672000,
+          "params": {
+            "tenant": "acme",
+            "revision": "r0",
+            "slot": {
+              "value": "slot-v0",
+              "path": "nested.slot"
+            },
+            "tags": [
+              "alpha"
+            ]
+          }
+        },
+        {
+          "call_seq": 3,
+          "run_label": "one",
+          "schedule_id": "scene-one",
+          "run_key": "one@2026-12-07T12:00:20+00:00",
+          "attempt": 1,
+          "phase": "after_worker_mutation",
+          "thread_id": 6108672000,
+          "params": {
+            "tenant": "acme",
+            "revision": "worker-one-a1",
+            "slot": {
+              "value": "worker-value-one-1",
+              "path": "nested.slot"
+            },
+            "tags": [
+              "alpha",
+              "worker-tag-one-1"
+            ]
+          }
+        }
+      ],
+      "retry_results": [
+        {
+          "call_seq": 1,
+          "run_key": "one@2026-12-07T12:00:10+00:00",
+          "attempt": 1,
+          "result": "retry",
+          "error": "RuntimeError: simulated transient failure before retry",
+          "params_at_failure": {
+            "tenant": "acme",
+            "revision": "worker-one-a1",
+            "slot": {
+              "value": "worker-value-one-1",
+              "path": "nested.slot"
+            },
+            "tags": [
+              "alpha",
+              "worker-tag-one-1"
+            ]
+          }
+        },
+        {
+          "call_seq": 1,
+          "run_key": "one@2026-12-07T12:00:10+00:00",
+          "attempt": 2,
+          "result": "success",
+          "error": null,
+          "params_at_success": {
+            "tenant": "acme",
+            "revision": "worker-one-a2",
+            "slot": {
+              "value": "worker-value-one-2",
+              "path": "nested.slot"
+            },
+            "tags": [
+              "alpha",
+              "worker-tag-one-1",
+              "worker-tag-one-2"
+            ]
+          }
+        },
+        {
+          "call_seq": 2,
+          "run_key": "two@2026-12-07T12:00:12+00:00",
+          "attempt": 1,
+          "result": "success",
+          "error": null,
+          "params_at_success": {
+            "tenant": "acme",
+            "revision": "worker-two-a1",
+            "slot": {
+              "value": "worker-value-two-1",
+              "path": "nested.slot"
+            },
+            "tags": [
+              "alpha",
+              "beta",
+              "worker-tag-two-1"
+            ]
+          }
+        },
+        {
+          "call_seq": 3,
+          "run_key": "one@2026-12-07T12:00:20+00:00",
+          "attempt": 1,
+          "result": "success",
+          "error": null,
+          "params_at_success": {
+            "tenant": "acme",
+            "revision": "worker-one-a1",
+            "slot": {
+              "value": "worker-value-one-1",
+              "path": "nested.slot"
+            },
+            "tags": [
+              "alpha",
+              "worker-tag-one-1"
+            ]
+          }
+        }
+      ],
+      "scheduler_outcomes": [
+        {
+          "job_id": "2ed8cb17-0da4-4357-864d-a9a96a13d34f",
+          "schedule_id": "scene-one",
+          "scheduled_start": "2026-12-07T12:00:10+00:00",
+          "outcome": "success",
+          "exception_type": null,
+          "exception_message": null
+        },
+        {
+          "job_id": "656bc897-06e8-4517-b05e-57f14bcbac1d",
+          "schedule_id": "scene-two",
+          "scheduled_start": "2026-12-07T12:00:12+00:00",
+          "outcome": "success",
+          "exception_type": null,
+          "exception_message": null
+        },
+        {
+          "job_id": "ed32af32-95c1-446a-903b-84ff6c564136",
+          "schedule_id": "scene-one",
+          "scheduled_start": "2026-12-07T12:00:20+00:00",
+          "outcome": "success",
+          "exception_type": null,
+          "exception_message": null
+        }
+      ],
+      "schedule_readback": {
+        "scene-one": {
+          "snapshot_arguments": true,
+          "next_fire_time": null,
+          "config_view": {
+            "tenant": "acme",
+            "revision": "r0",
+            "slot": {
+              "value": "slot-v0",
+              "path": "nested.slot"
+            },
+            "tags": [
+              "alpha"
+            ]
+          },
+          "config_id": 4495922016
+        },
+        "scene-two": {
+          "snapshot_arguments": true,
+          "next_fire_time": null,
+          "config_view": {
+            "tenant": "acme",
+            "revision": "r1",
+            "slot": {
+              "value": "slot-external-r1",
+              "path": "nested.slot"
+            },
+            "tags": [
+              "alpha",
+              "beta"
+            ]
+          },
+          "config_id": 4495923216
+        }
+      },
+      "invariants": [
+        {
+          "id": "delivery-count",
+          "description": "three deliveries were recorded (one twice, two once)",
+          "passed": true,
+          "detail": [
+            {
+              "seq": 1,
+              "schedule_id": "scene-one",
+              "fire": "2026-12-07T12:00:10+00:00"
+            },
+            {
+              "seq": 2,
+              "schedule_id": "scene-two",
+              "fire": "2026-12-07T12:00:12+00:00"
+            },
+            {
+              "seq": 3,
+              "schedule_id": "scene-one",
+              "fire": "2026-12-07T12:00:20+00:00"
+            }
+          ]
+        },
+        {
+          "id": "delivery-order",
+          "description": "deliveries occur in the controlled clock order",
+          "passed": true,
+          "detail": [
+            {
+              "seq": 1,
+              "expected": "scene-one@10s",
+              "actual": "scene-one@2026-12-07T12:00:10+00:00",
+              "ok": true
+            },
+            {
+              "seq": 2,
+              "expected": "scene-two@12s",
+              "actual": "scene-two@2026-12-07T12:00:12+00:00",
+              "ok": true
+            },
+            {
+              "seq": 3,
+              "expected": "scene-one@20s",
+              "actual": "scene-one@2026-12-07T12:00:20+00:00",
+              "ok": true
+            }
+          ]
+        },
+        {
+          "id": "one-generation-r0",
+          "description": "both runs of scene-one receive the registration-time r0 snapshot despite later external and worker mutations",
+          "passed": true,
+          "detail": {
+            "run1": {
+              "tenant": "acme",
+              "revision": "r0",
+              "slot": {
+                "value": "slot-v0",
+                "path": "nested.slot"
+              },
+              "tags": [
+                "alpha"
+              ]
+            },
+            "run2": {
+              "tenant": "acme",
+              "revision": "r0",
+              "slot": {
+                "value": "slot-v0",
+                "path": "nested.slot"
+              },
+              "tags": [
+                "alpha"
+              ]
+            }
+          }
+        },
+        {
+          "id": "two-generation-r1",
+          "description": "scene-two receives the r1 generation captured at its later registration",
+          "passed": true,
+          "detail": {
+            "tenant": "acme",
+            "revision": "r1",
+            "slot": {
+              "value": "slot-external-r1",
+              "path": "nested.slot"
+            },
+            "tags": [
+              "alpha",
+              "beta"
+            ]
+          }
+        },
+        {
+          "id": "private-delivery-copies",
+          "description": "each execution receives its own nested object copy (distinct identities)",
+          "passed": true,
+          "detail": [
+            4495924016,
+            4495925376,
+            4495926096
+          ]
+        },
+        {
+          "id": "schedule-readback-stable",
+          "description": "schedules still store their original snapshot generations after all runs",
+          "passed": true,
+          "detail": {
+            "scene-one": {
+              "snapshot_arguments": true,
+              "next_fire_time": null,
+              "config_view": {
+                "tenant": "acme",
+                "revision": "r0",
+                "slot": {
+                  "value": "slot-v0",
+                  "path": "nested.slot"
+                },
+                "tags": [
+                  "alpha"
+                ]
+              },
+              "config_id": 4495922016
+            },
+            "scene-two": {
+              "snapshot_arguments": true,
+              "next_fire_time": null,
+              "config_view": {
+                "tenant": "acme",
+                "revision": "r1",
+                "slot": {
+                  "value": "slot-external-r1",
+                  "path": "nested.slot"
+                },
+                "tags": [
+                  "alpha",
+                  "beta"
+                ]
+              },
+              "config_id": 4495923216
+            }
+          }
+        },
+        {
+          "id": "retry-recorded",
+          "description": "the delayed first job records one transient failure, one retry and success; the other two deliveries succeed on their first attempt",
+          "passed": true,
+          "detail": {
+            "1": [
+              {
+                "call_seq": 1,
+                "run_key": "one@2026-12-07T12:00:10+00:00",
+                "attempt": 1,
+                "result": "retry",
+                "error": "RuntimeError: simulated transient failure before retry",
+                "params_at_failure": {
+                  "tenant": "acme",
+                  "revision": "worker-one-a1",
+                  "slot": {
+                    "value": "worker-value-one-1",
+                    "path": "nested.slot"
+                  },
+                  "tags": [
+                    "alpha",
+                    "worker-tag-one-1"
+                  ]
+                }
+              },
+              {
+                "call_seq": 1,
+                "run_key": "one@2026-12-07T12:00:10+00:00",
+                "attempt": 2,
+                "result": "success",
+                "error": null,
+                "params_at_success": {
+                  "tenant": "acme",
+                  "revision": "worker-one-a2",
+                  "slot": {
+                    "value": "worker-value-one-2",
+                    "path": "nested.slot"
+                  },
+                  "tags": [
+                    "alpha",
+                    "worker-tag-one-1",
+                    "worker-tag-one-2"
+                  ]
+                }
+              }
+            ],
+            "2": [
+              {
+                "call_seq": 2,
+                "run_key": "two@2026-12-07T12:00:12+00:00",
+                "attempt": 1,
+                "result": "success",
+                "error": null,
+                "params_at_success": {
+                  "tenant": "acme",
+                  "revision": "worker-two-a1",
+                  "slot": {
+                    "value": "worker-value-two-1",
+                    "path": "nested.slot"
+                  },
+                  "tags": [
+                    "alpha",
+                    "beta",
+                    "worker-tag-two-1"
+                  ]
+                }
+              }
+            ],
+            "3": [
+              {
+                "call_seq": 3,
+                "run_key": "one@2026-12-07T12:00:20+00:00",
+                "attempt": 1,
+                "result": "success",
+                "error": null,
+                "params_at_success": {
+                  "tenant": "acme",
+                  "revision": "worker-one-a1",
+                  "slot": {
+                    "value": "worker-value-one-1",
+                    "path": "nested.slot"
+                  },
+                  "tags": [
+                    "alpha",
+                    "worker-tag-one-1"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "scheduler-outcomes-success",
+          "description": "all three scheduler-level job outcomes are success (retries resolved inside task)",
+          "passed": true,
+          "detail": [
+            {
+              "job_id": "2ed8cb17-0da4-4357-864d-a9a96a13d34f",
+              "schedule_id": "scene-one",
+              "scheduled_start": "2026-12-07T12:00:10+00:00",
+              "outcome": "success",
+              "exception_type": null,
+              "exception_message": null
+            },
+            {
+              "job_id": "656bc897-06e8-4517-b05e-57f14bcbac1d",
+              "schedule_id": "scene-two",
+              "scheduled_start": "2026-12-07T12:00:12+00:00",
+              "outcome": "success",
+              "exception_type": null,
+              "exception_message": null
+            },
+            {
+              "job_id": "ed32af32-95c1-446a-903b-84ff6c564136",
+              "schedule_id": "scene-one",
+              "scheduled_start": "2026-12-07T12:00:20+00:00",
+              "outcome": "success",
+              "exception_type": null,
+              "exception_message": null
+            }
+          ]
+        },
+        {
+          "id": "worker-mutation-contained",
+          "description": "worker mutations are visible in attempt records but never in later deliveries",
+          "passed": true,
+          "detail": [
+            {
+              "call_seq": 1,
+              "attempt": 1,
+              "phase": "entry",
+              "revision": "r0",
+              "slot_value": "slot-v0",
+              "tags": [
+                "alpha"
+              ]
+            },
+            {
+              "call_seq": 1,
+              "attempt": 1,
+              "phase": "after_worker_mutation",
+              "revision": "worker-one-a1",
+              "slot_value": "worker-value-one-1",
+              "tags": [
+                "alpha",
+                "worker-tag-one-1"
+              ]
+            },
+            {
+              "call_seq": 1,
+              "attempt": 2,
+              "phase": "entry",
+              "revision": "worker-one-a1",
+              "slot_value": "worker-value-one-1",
+              "tags": [
+                "alpha",
+                "worker-tag-one-1"
+              ]
+            },
+            {
+              "call_seq": 1,
+              "attempt": 2,
+              "phase": "after_worker_mutation",
+              "revision": "worker-one-a2",
+              "slot_value": "worker-value-one-2",
+              "tags": [
+                "alpha",
+                "worker-tag-one-1",
+                "worker-tag-one-2"
+              ]
+            },
+            {
+              "call_seq": 3,
+              "attempt": 1,
+              "phase": "entry",
+              "revision": "r0",
+              "slot_value": "slot-v0",
+              "tags": [
+                "alpha"
+              ]
+            },
+            {
+              "call_seq": 3,
+              "attempt": 1,
+              "phase": "after_worker_mutation",
+              "revision": "worker-one-a1",
+              "slot_value": "worker-value-one-1",
+              "tags": [
+                "alpha",
+                "worker-tag-one-1"
+              ]
+            }
+          ]
+        }
+      ],
+      "all_passed": true,
+      "executor_submissions": 3
+    },
+    {
+      "backend": "sqlite",
+      "mode": "SQLAlchemyDataStore (sqlite+aiosqlite), scheduler restarted on same file",
+      "restart": true,
+      "db_path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261208-0000/jobs/57435/workspace/reports/argument-snapshot-demo.sqlite3",
+      "phase_a_unexpected_deliveries": 0,
+      "recovery_after_restart": {
+        "scene-one": {
+          "present": true,
+          "snapshot_arguments": true,
+          "next_fire_time": "2026-12-07T12:00:10+00:00"
+        },
+        "scene-two": {
+          "present": true,
+          "snapshot_arguments": true,
+          "next_fire_time": "2026-12-07T12:00:12+00:00"
+        }
+      },
+      "external_mutations": [
+        {
+          "offset_s": 2,
+          "note": "phase A: original revised to r1 before second registration",
+          "thread_id": 8480365952,
+          "config_view": {
+            "tenant": "acme",
+            "revision": "r1",
+            "slot": {
+              "value": "slot-external-r1",
+              "path": "nested.slot"
+            },
+            "tags": [
+              "alpha",
+              "beta"
+            ]
+          },
+          "clock_time": "2026-12-07T12:00:00+00:00"
+        },
+        {
+          "offset_s": 5,
+          "note": "phase A: original revised to r2 before shutdown",
+          "thread_id": 8480365952,
+          "config_view": {
+            "tenant": "acme",
+            "revision": "r2",
+            "slot": {
+              "value": "slot-external-r2",
+              "path": "nested.slot"
+            },
+            "tags": [
+              "alpha",
+              "beta",
+              "gamma"
+            ]
+          },
+          "clock_time": "2026-12-07T12:00:00+00:00"
+        },
+        {
+          "offset_s": 11,
+          "note": "phase B: original object mutated after restarted first job ran",
+          "thread_id": 8480365952,
+          "config_view": {
+            "tenant": "acme",
+            "revision": "r3",
+            "slot": {
+              "value": "slot-external-r3",
+              "path": "nested.slot"
+            },
+            "tags": [
+              "alpha",
+              "beta",
+              "gamma",
+              "delta"
+            ]
+          },
+          "clock_time": "2026-12-07T12:00:10+00:00"
+        },
+        {
+          "offset_s": 18,
+          "note": "phase B: original mutated before the delayed schedule's second run",
+          "thread_id": 8480365952,
+          "config_view": {
+            "tenant": "acme",
+            "revision": "r4",
+            "slot": {
+              "value": "slot-external-r4",
+              "path": "nested.slot"
+            },
+            "tags": [
+              "alpha",
+              "beta",
+              "gamma",
+              "delta",
+              "epsilon"
+            ]
+          },
+          "clock_time": "2026-12-07T12:00:12+00:00"
+        }
+      ],
+      "deliveries": [
+        {
+          "seq": 1,
+          "job_id": "68e2ce99-b889-4596-9282-dd240bf34afd",
+          "schedule_id": "scene-one",
+          "scheduled_fire_time": "2026-12-07T12:00:10+00:00",
+          "executor": "counting",
+          "snapshot_arguments": true,
+          "args_view": [],
+          "kwargs_view": {
+            "config": {
+              "tenant": "acme",
+              "revision": "r0",
+              "slot": {
+                "value": "slot-v0",
+                "path": "nested.slot"
+              },
+              "tags": [
+                "alpha"
+              ]
+            },
+            "run_label": "one"
+          },
+          "delivered_config_id": 4497502960,
+          "clock_time": "2026-12-07T12:00:10+00:00"
+        },
+        {
+          "seq": 2,
+          "job_id": "adf17bb4-96a8-422b-a601-7a400197a6d3",
+          "schedule_id": "scene-two",
+          "scheduled_fire_time": "2026-12-07T12:00:12+00:00",
+          "executor": "counting",
+          "snapshot_arguments": true,
+          "args_view": [],
+          "kwargs_view": {
+            "config": {
+              "tenant": "acme",
+              "revision": "r1",
+              "slot": {
+                "value": "slot-external-r1",
+                "path": "nested.slot"
+              },
+              "tags": [
+                "alpha",
+                "beta"
+              ]
+            },
+            "run_label": "two"
+          },
+          "delivered_config_id": 4497639216,
+          "clock_time": "2026-12-07T12:00:12+00:00"
+        },
+        {
+          "seq": 3,
+          "job_id": "83b6ef6d-a4a9-403e-9d2f-d07f76d9c0ad",
+          "schedule_id": "scene-one",
+          "scheduled_fire_time": "2026-12-07T12:00:20+00:00",
+          "executor": "counting",
+          "snapshot_arguments": true,
+          "args_view": [],
+          "kwargs_view": {
+            "config": {
+              "tenant": "acme",
+              "revision": "r0",
+              "slot": {
+                "value": "slot-v0",
+                "path": "nested.slot"
+              },
+              "tags": [
+                "alpha"
+              ]
+            },
+            "run_label": "one"
+          },
+          "delivered_config_id": 4497650496,
+          "clock_time": "2026-12-07T12:00:20+00:00"
+        }
+      ],
+      "attempts": [
+        {
+          "call_seq": 1,
+          "run_label": "one",
+          "schedule_id": "scene-one",
+          "run_key": "one@2026-12-07T12:00:10+00:00",
+          "attempt": 1,
+          "phase": "entry",
+          "thread_id": 6108672000,
+          "params": {
+            "tenant": "acme",
+            "revision": "r0",
+            "slot": {
+              "value": "slot-v0",
+              "path": "nested.slot"
+            },
+            "tags": [
+              "alpha"
+            ]
+          }
+        },
+        {
+          "call_seq": 1,
+          "run_label": "one",
+          "schedule_id": "scene-one",
+          "run_key": "one@2026-12-07T12:00:10+00:00",
+          "attempt": 1,
+          "phase": "after_worker_mutation",
+          "thread_id": 6108672000,
+          "params": {
+            "tenant": "acme",
+            "revision": "worker-one-a1",
+            "slot": {
+              "value": "worker-value-one-1",
+              "path": "nested.slot"
+            },
+            "tags": [
+              "alpha",
+              "worker-tag-one-1"
+            ]
+          }
+        },
+        {
+          "call_seq": 1,
+          "run_label": "one",
+          "schedule_id": "scene-one",
+          "run_key": "one@2026-12-07T12:00:10+00:00",
+          "attempt": 2,
+          "phase": "entry",
+          "thread_id": 6108672000,
+          "params": {
+            "tenant": "acme",
+            "revision": "worker-one-a1",
+            "slot": {
+              "value": "worker-value-one-1",
+              "path": "nested.slot"
+            },
+            "tags": [
+              "alpha",
+              "worker-tag-one-1"
+            ]
+          }
+        },
+        {
+          "call_seq": 1,
+          "run_label": "one",
+          "schedule_id": "scene-one",
+          "run_key": "one@2026-12-07T12:00:10+00:00",
+          "attempt": 2,
+          "phase": "after_worker_mutation",
+          "thread_id": 6108672000,
+          "params": {
+            "tenant": "acme",
+            "revision": "worker-one-a2",
+            "slot": {
+              "value": "worker-value-one-2",
+              "path": "nested.slot"
+            },
+            "tags": [
+              "alpha",
+              "worker-tag-one-1",
+              "worker-tag-one-2"
+            ]
+          }
+        },
+        {
+          "call_seq": 2,
+          "run_label": "two",
+          "schedule_id": "scene-two",
+          "run_key": "two@2026-12-07T12:00:12+00:00",
+          "attempt": 1,
+          "phase": "entry",
+          "thread_id": 6108672000,
+          "params": {
+            "tenant": "acme",
+            "revision": "r1",
+            "slot": {
+              "value": "slot-external-r1",
+              "path": "nested.slot"
+            },
+            "tags": [
+              "alpha",
+              "beta"
+            ]
+          }
+        },
+        {
+          "call_seq": 2,
+          "run_label": "two",
+          "schedule_id": "scene-two",
+          "run_key": "two@2026-12-07T12:00:12+00:00",
+          "attempt": 1,
+          "phase": "after_worker_mutation",
+          "thread_id": 6108672000,
+          "params": {
+            "tenant": "acme",
+            "revision": "worker-two-a1",
+            "slot": {
+              "value": "worker-value-two-1",
+              "path": "nested.slot"
+            },
+            "tags": [
+              "alpha",
+              "beta",
+              "worker-tag-two-1"
+            ]
+          }
+        },
+        {
+          "call_seq": 3,
+          "run_label": "one",
+          "schedule_id": "scene-one",
+          "run_key": "one@2026-12-07T12:00:20+00:00",
+          "attempt": 1,
+          "phase": "entry",
+          "thread_id": 6108672000,
+          "params": {
+            "tenant": "acme",
+            "revision": "r0",
+            "slot": {
+              "value": "slot-v0",
+              "path": "nested.slot"
+            },
+            "tags": [
+              "alpha"
+            ]
+          }
+        },
+        {
+          "call_seq": 3,
+          "run_label": "one",
+          "schedule_id": "scene-one",
+          "run_key": "one@2026-12-07T12:00:20+00:00",
+          "attempt": 1,
+          "phase": "after_worker_mutation",
+          "thread_id": 6108672000,
+          "params": {
+            "tenant": "acme",
+            "revision": "worker-one-a1",
+            "slot": {
+              "value": "worker-value-one-1",
+              "path": "nested.slot"
+            },
+            "tags": [
+              "alpha",
+              "worker-tag-one-1"
+            ]
+          }
+        }
+      ],
+      "retry_results": [
+        {
+          "call_seq": 1,
+          "run_key": "one@2026-12-07T12:00:10+00:00",
+          "attempt": 1,
+          "result": "retry",
+          "error": "RuntimeError: simulated transient failure before retry",
+          "params_at_failure": {
+            "tenant": "acme",
+            "revision": "worker-one-a1",
+            "slot": {
+              "value": "worker-value-one-1",
+              "path": "nested.slot"
+            },
+            "tags": [
+              "alpha",
+              "worker-tag-one-1"
+            ]
+          }
+        },
+        {
+          "call_seq": 1,
+          "run_key": "one@2026-12-07T12:00:10+00:00",
+          "attempt": 2,
+          "result": "success",
+          "error": null,
+          "params_at_success": {
+            "tenant": "acme",
+            "revision": "worker-one-a2",
+            "slot": {
+              "value": "worker-value-one-2",
+              "path": "nested.slot"
+            },
+            "tags": [
+              "alpha",
+              "worker-tag-one-1",
+              "worker-tag-one-2"
+            ]
+          }
+        },
+        {
+          "call_seq": 2,
+          "run_key": "two@2026-12-07T12:00:12+00:00",
+          "attempt": 1,
+          "result": "success",
+          "error": null,
+          "params_at_success": {
+            "tenant": "acme",
+            "revision": "worker-two-a1",
+            "slot": {
+              "value": "worker-value-two-1",
+              "path": "nested.slot"
+            },
+            "tags": [
+              "alpha",
+              "beta",
+              "worker-tag-two-1"
+            ]
+          }
+        },
+        {
+          "call_seq": 3,
+          "run_key": "one@2026-12-07T12:00:20+00:00",
+          "attempt": 1,
+          "result": "success",
+          "error": null,
+          "params_at_success": {
+            "tenant": "acme",
+            "revision": "worker-one-a1",
+            "slot": {
+              "value": "worker-value-one-1",
+              "path": "nested.slot"
+            },
+            "tags": [
+              "alpha",
+              "worker-tag-one-1"
+            ]
+          }
+        }
+      ],
+      "scheduler_outcomes": [
+        {
+          "job_id": "68e2ce99-b889-4596-9282-dd240bf34afd",
+          "schedule_id": "scene-one",
+          "scheduled_start": "2026-12-07T12:00:10+00:00",
+          "outcome": "success",
+          "exception_type": null,
+          "exception_message": null
+        },
+        {
+          "job_id": "adf17bb4-96a8-422b-a601-7a400197a6d3",
+          "schedule_id": "scene-two",
+          "scheduled_start": "2026-12-07T12:00:12+00:00",
+          "outcome": "success",
+          "exception_type": null,
+          "exception_message": null
+        },
+        {
+          "job_id": "83b6ef6d-a4a9-403e-9d2f-d07f76d9c0ad",
+          "schedule_id": "scene-one",
+          "scheduled_start": "2026-12-07T12:00:20+00:00",
+          "outcome": "success",
+          "exception_type": null,
+          "exception_message": null
+        }
+      ],
+      "schedule_readback": {
+        "scene-one": {
+          "snapshot_arguments": true,
+          "next_fire_time": null,
+          "config_view": {
+            "tenant": "acme",
+            "revision": "r0",
+            "slot": {
+              "value": "slot-v0",
+              "path": "nested.slot"
+            },
+            "tags": [
+              "alpha"
+            ]
+          },
+          "config_id": 4497643456
+        },
+        "scene-two": {
+          "snapshot_arguments": true,
+          "next_fire_time": null,
+          "config_view": {
+            "tenant": "acme",
+            "revision": "r1",
+            "slot": {
+              "value": "slot-external-r1",
+              "path": "nested.slot"
+            },
+            "tags": [
+              "alpha",
+              "beta"
+            ]
+          },
+          "config_id": 4497653296
+        }
+      },
+      "sqlite_flags": [
+        {
+          "id": "scene-one",
+          "snapshot_arguments": 1
+        },
+        {
+          "id": "scene-two",
+          "snapshot_arguments": 1
+        }
+      ],
+      "invariants": [
+        {
+          "id": "delivery-count",
+          "description": "three deliveries were recorded (one twice, two once)",
+          "passed": true,
+          "detail": [
+            {
+              "seq": 1,
+              "schedule_id": "scene-one",
+              "fire": "2026-12-07T12:00:10+00:00"
+            },
+            {
+              "seq": 2,
+              "schedule_id": "scene-two",
+              "fire": "2026-12-07T12:00:12+00:00"
+            },
+            {
+              "seq": 3,
+              "schedule_id": "scene-one",
+              "fire": "2026-12-07T12:00:20+00:00"
+            }
+          ]
+        },
+        {
+          "id": "delivery-order",
+          "description": "deliveries occur in the controlled clock order",
+          "passed": true,
+          "detail": [
+            {
+              "seq": 1,
+              "expected": "scene-one@10s",
+              "actual": "scene-one@2026-12-07T12:00:10+00:00",
+              "ok": true
+            },
+            {
+              "seq": 2,
+              "expected": "scene-two@12s",
+              "actual": "scene-two@2026-12-07T12:00:12+00:00",
+              "ok": true
+            },
+            {
+              "seq": 3,
+              "expected": "scene-one@20s",
+              "actual": "scene-one@2026-12-07T12:00:20+00:00",
+              "ok": true
+            }
+          ]
+        },
+        {
+          "id": "one-generation-r0",
+          "description": "both runs of scene-one receive the registration-time r0 snapshot despite later external and worker mutations",
+          "passed": true,
+          "detail": {
+            "run1": {
+              "tenant": "acme",
+              "revision": "r0",
+              "slot": {
+                "value": "slot-v0",
+                "path": "nested.slot"
+              },
+              "tags": [
+                "alpha"
+              ]
+            },
+            "run2": {
+              "tenant": "acme",
+              "revision": "r0",
+              "slot": {
+                "value": "slot-v0",
+                "path": "nested.slot"
+              },
+              "tags": [
+                "alpha"
+              ]
+            }
+          }
+        },
+        {
+          "id": "two-generation-r1",
+          "description": "scene-two receives the r1 generation captured at its later registration",
+          "passed": true,
+          "detail": {
+            "tenant": "acme",
+            "revision": "r1",
+            "slot": {
+              "value": "slot-external-r1",
+              "path": "nested.slot"
+            },
+            "tags": [
+              "alpha",
+              "beta"
+            ]
+          }
+        },
+        {
+          "id": "private-delivery-copies",
+          "description": "each execution receives its own nested object copy (distinct identities)",
+          "passed": true,
+          "detail": [
+            4497502960,
+            4497639216,
+            4497650496
+          ]
+        },
+        {
+          "id": "schedule-readback-stable",
+          "description": "schedules still store their original snapshot generations after all runs",
+          "passed": true,
+          "detail": {
+            "scene-one": {
+              "snapshot_arguments": true,
+              "next_fire_time": null,
+              "config_view": {
+                "tenant": "acme",
+                "revision": "r0",
+                "slot": {
+                  "value": "slot-v0",
+                  "path": "nested.slot"
+                },
+                "tags": [
+                  "alpha"
+                ]
+              },
+              "config_id": 4497643456
+            },
+            "scene-two": {
+              "snapshot_arguments": true,
+              "next_fire_time": null,
+              "config_view": {
+                "tenant": "acme",
+                "revision": "r1",
+                "slot": {
+                  "value": "slot-external-r1",
+                  "path": "nested.slot"
+                },
+                "tags": [
+                  "alpha",
+                  "beta"
+                ]
+              },
+              "config_id": 4497653296
+            }
+          }
+        },
+        {
+          "id": "retry-recorded",
+          "description": "the delayed first job records one transient failure, one retry and success; the other two deliveries succeed on their first attempt",
+          "passed": true,
+          "detail": {
+            "1": [
+              {
+                "call_seq": 1,
+                "run_key": "one@2026-12-07T12:00:10+00:00",
+                "attempt": 1,
+                "result": "retry",
+                "error": "RuntimeError: simulated transient failure before retry",
+                "params_at_failure": {
+                  "tenant": "acme",
+                  "revision": "worker-one-a1",
+                  "slot": {
+                    "value": "worker-value-one-1",
+                    "path": "nested.slot"
+                  },
+                  "tags": [
+                    "alpha",
+                    "worker-tag-one-1"
+                  ]
+                }
+              },
+              {
+                "call_seq": 1,
+                "run_key": "one@2026-12-07T12:00:10+00:00",
+                "attempt": 2,
+                "result": "success",
+                "error": null,
+                "params_at_success": {
+                  "tenant": "acme",
+                  "revision": "worker-one-a2",
+                  "slot": {
+                    "value": "worker-value-one-2",
+                    "path": "nested.slot"
+                  },
+                  "tags": [
+                    "alpha",
+                    "worker-tag-one-1",
+                    "worker-tag-one-2"
+                  ]
+                }
+              }
+            ],
+            "2": [
+              {
+                "call_seq": 2,
+                "run_key": "two@2026-12-07T12:00:12+00:00",
+                "attempt": 1,
+                "result": "success",
+                "error": null,
+                "params_at_success": {
+                  "tenant": "acme",
+                  "revision": "worker-two-a1",
+                  "slot": {
+                    "value": "worker-value-two-1",
+                    "path": "nested.slot"
+                  },
+                  "tags": [
+                    "alpha",
+                    "beta",
+                    "worker-tag-two-1"
+                  ]
+                }
+              }
+            ],
+            "3": [
+              {
+                "call_seq": 3,
+                "run_key": "one@2026-12-07T12:00:20+00:00",
+                "attempt": 1,
+                "result": "success",
+                "error": null,
+                "params_at_success": {
+                  "tenant": "acme",
+                  "revision": "worker-one-a1",
+                  "slot": {
+                    "value": "worker-value-one-1",
+                    "path": "nested.slot"
+                  },
+                  "tags": [
+                    "alpha",
+                    "worker-tag-one-1"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "scheduler-outcomes-success",
+          "description": "all three scheduler-level job outcomes are success (retries resolved inside task)",
+          "passed": true,
+          "detail": [
+            {
+              "job_id": "68e2ce99-b889-4596-9282-dd240bf34afd",
+              "schedule_id": "scene-one",
+              "scheduled_start": "2026-12-07T12:00:10+00:00",
+              "outcome": "success",
+              "exception_type": null,
+              "exception_message": null
+            },
+            {
+              "job_id": "adf17bb4-96a8-422b-a601-7a400197a6d3",
+              "schedule_id": "scene-two",
+              "scheduled_start": "2026-12-07T12:00:12+00:00",
+              "outcome": "success",
+              "exception_type": null,
+              "exception_message": null
+            },
+            {
+              "job_id": "83b6ef6d-a4a9-403e-9d2f-d07f76d9c0ad",
+              "schedule_id": "scene-one",
+              "scheduled_start": "2026-12-07T12:00:20+00:00",
+              "outcome": "success",
+              "exception_type": null,
+              "exception_message": null
+            }
+          ]
+        },
+        {
+          "id": "worker-mutation-contained",
+          "description": "worker mutations are visible in attempt records but never in later deliveries",
+          "passed": true,
+          "detail": [
+            {
+              "call_seq": 1,
+              "attempt": 1,
+              "phase": "entry",
+              "revision": "r0",
+              "slot_value": "slot-v0",
+              "tags": [
+                "alpha"
+              ]
+            },
+            {
+              "call_seq": 1,
+              "attempt": 1,
+              "phase": "after_worker_mutation",
+              "revision": "worker-one-a1",
+              "slot_value": "worker-value-one-1",
+              "tags": [
+                "alpha",
+                "worker-tag-one-1"
+              ]
+            },
+            {
+              "call_seq": 1,
+              "attempt": 2,
+              "phase": "entry",
+              "revision": "worker-one-a1",
+              "slot_value": "worker-value-one-1",
+              "tags": [
+                "alpha",
+                "worker-tag-one-1"
+              ]
+            },
+            {
+              "call_seq": 1,
+              "attempt": 2,
+              "phase": "after_worker_mutation",
+              "revision": "worker-one-a2",
+              "slot_value": "worker-value-one-2",
+              "tags": [
+                "alpha",
+                "worker-tag-one-1",
+                "worker-tag-one-2"
+              ]
+            },
+            {
+              "call_seq": 3,
+              "attempt": 1,
+              "phase": "entry",
+              "revision": "r0",
+              "slot_value": "slot-v0",
+              "tags": [
+                "alpha"
+              ]
+            },
+            {
+              "call_seq": 3,
+              "attempt": 1,
+              "phase": "after_worker_mutation",
+              "revision": "worker-one-a1",
+              "slot_value": "worker-value-one-1",
+              "tags": [
+                "alpha",
+                "worker-tag-one-1"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "restart-recovery",
+          "description": "both schedules were recovered from the local SQLite store after restart",
+          "passed": true,
+          "detail": [
+            {
+              "id": "scene-one",
+              "snapshot_arguments": 1
+            },
+            {
+              "id": "scene-two",
+              "snapshot_arguments": 1
+            }
+          ]
+        }
+      ],
+      "all_passed": true,
+      "executor_submissions": 3
+    }
+  ],
+  "legacy": {
+    "backend": "legacy-default",
+    "mode": "add_job without snapshot_arguments (historical pass-through)",
+    "restart": false,
+    "return_value": {
+      "tenant": "legacy",
+      "revision": "legacy-worker",
+      "slot": {
+        "value": "legacy-worker-value",
+        "path": "nested.slot"
+      },
+      "tags": [
+        "legacy-alpha",
+        "legacy-worker-tag"
+      ]
+    },
+    "deliveries": [
+      {
+        "seq": 1,
+        "job_id": "52384be2-8eb2-45c7-97aa-5d60ba5b4770",
+        "schedule_id": null,
+        "scheduled_fire_time": null,
+        "executor": "counting",
+        "snapshot_arguments": false,
+        "args_view": [],
+        "kwargs_view": {
+          "config": {
+            "tenant": "legacy",
+            "revision": "r0",
+            "slot": {
+              "value": "legacy-v0",
+              "path": "nested.slot"
+            },
+            "tags": [
+              "legacy-alpha"
+            ]
+          }
+        },
+        "delivered_config_id": 4496566032,
+        "clock_time": "2026-12-07T12:00:20+00:00"
+      }
+    ],
+    "completed": [
+      {
+        "seq": 1,
+        "job_id": "52384be2-8eb2-45c7-97aa-5d60ba5b4770",
+        "outcome": "success",
+        "return_value": {
+          "tenant": "legacy",
+          "revision": "legacy-worker",
+          "slot": {
+            "value": "legacy-worker-value",
+            "path": "nested.slot"
+          },
+          "tags": [
+            "legacy-alpha",
+            "legacy-worker-tag"
+          ]
+        }
+      }
+    ],
+    "invariants": [
+      {
+        "id": "legacy-runs",
+        "description": "non-snapshot registration still executes and records its parameters",
+        "passed": true,
+        "detail": {
+          "seq": 1,
+          "job_id": "52384be2-8eb2-45c7-97aa-5d60ba5b4770",
+          "schedule_id": null,
+          "scheduled_fire_time": null,
+          "executor": "counting",
+          "snapshot_arguments": false,
+          "args_view": [],
+          "kwargs_view": {
+            "config": {
+              "tenant": "legacy",
+              "revision": "r0",
+              "slot": {
+                "value": "legacy-v0",
+                "path": "nested.slot"
+              },
+              "tags": [
+                "legacy-alpha"
+              ]
+            }
+          },
+          "delivered_config_id": 4496566032,
+          "clock_time": "2026-12-07T12:00:20+00:00"
+        }
+      },
+      {
+        "id": "legacy-flag-off",
+        "description": "the default integration keeps snapshot_arguments disabled",
+        "passed": true,
+        "detail": false
+      }
+    ],
+    "all_passed": true
+  },
+  "all_passed": true
+}

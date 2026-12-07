@@ -137,6 +137,10 @@ class Schedule:
     :var ~datetime.timedelta job_result_expiration_time: minimum time to keep the job
         results in storage from the jobs created by this schedule
     :var metadata: key-value pairs for storing JSON compatible custom information
+    :var bool snapshot_arguments: whether deep, isolated copies of ``args`` and
+        ``kwargs`` are taken at registration, when each job is materialized from this
+        schedule and right before the job is handed to an executor. When ``False``
+        (the default), the argument objects are passed through exactly as supplied
     :var ~datetime.datetime next_fire_time: the next time the task will be run
     :var ~datetime.datetime | None last_fire_time: the last time the task was scheduled
         to run
@@ -183,6 +187,7 @@ class Schedule:
         on_setattr=frozen,
     )
     metadata: MetadataType = attrs.field(validator=valid_metadata, factory=dict)
+    snapshot_arguments: bool = attrs.field(default=False, on_setattr=frozen)
     next_fire_time: datetime | None = attrs.field(
         converter=as_aware_datetime,
         default=None,
@@ -278,6 +283,11 @@ class Job:
     :var ~datetime.timedelta result_expiration_time: minimum amount of time to keep the
         result available for fetching in the data store
     :var metadata: key-value pairs for storing JSON compatible custom information
+    :var bool snapshot_arguments: whether the arguments handed to the executor are a
+        private deep copy of the job's ``args`` and ``kwargs`` so that mutations made
+        by the running task cannot affect the stored job or another delivery. This is
+        set from the corresponding schedule/registration option and travels through
+        serialization and restart
     :var ~datetime.datetime created_at: the time at which the job was created
     :var str | None acquired_by: the unique identifier of the scheduler that has
         acquired the job for execution
@@ -308,6 +318,7 @@ class Job:
         converter=as_timedelta, default=timedelta(), repr=False, on_setattr=frozen
     )
     metadata: MetadataType = attrs.field(validator=valid_metadata, factory=dict)
+    snapshot_arguments: bool = attrs.field(default=False, on_setattr=frozen)
     created_at: datetime = attrs.field(
         converter=as_aware_datetime,
         factory=partial(datetime.now, UTC),

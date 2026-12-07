@@ -143,7 +143,13 @@ Exceptions
 .. autoexception:: apscheduler.ConflictingIdError
 .. autoexception:: apscheduler.SerializationError
 .. autoexception:: apscheduler.DeserializationError
+.. autoexception:: apscheduler.ArgumentSnapshotError
 .. autoexception:: apscheduler.MaxIterationsReached
+
+Argument snapshots
+-----------------
+
+.. autofunction:: apscheduler.snapshot_arguments
 
 Support classes for retrying failures
 -------------------------------------

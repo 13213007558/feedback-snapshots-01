@@ -273,6 +273,7 @@ class Scheduler:
         metadata: MetadataType | UnsetValue = unset,
         max_jitter: float | timedelta | None = None,
         job_result_expiration_time: float | timedelta = 0,
+        snapshot_arguments: bool = False,
         conflict_policy: ConflictPolicy = ConflictPolicy.do_nothing,
     ) -> str:
         portal = self._ensure_services_ready()
@@ -291,6 +292,7 @@ class Scheduler:
                 max_jitter=max_jitter,
                 job_result_expiration_time=job_result_expiration_time,
                 metadata=metadata,
+                snapshot_arguments=snapshot_arguments,
                 conflict_policy=conflict_policy,
             )
         )
@@ -335,6 +337,7 @@ class Scheduler:
         job_executor: str | UnsetValue = unset,
         metadata: MetadataType | UnsetValue = unset,
         result_expiration_time: timedelta | float = 0,
+        snapshot_arguments: bool = False,
     ) -> UUID:
         portal = self._ensure_services_ready()
         return portal.call(
@@ -346,6 +349,7 @@ class Scheduler:
                 job_executor=job_executor,
                 metadata=metadata,
                 result_expiration_time=result_expiration_time,
+                snapshot_arguments=snapshot_arguments,
             )
         )
 
@@ -367,6 +371,7 @@ class Scheduler:
         kwargs: Mapping[str, Any] | None = None,
         job_executor: str | UnsetValue = unset,
         metadata: MetadataType | UnsetValue = unset,
+        snapshot_arguments: bool = False,
     ) -> Any:
         portal = self._ensure_services_ready()
         return portal.call(
@@ -377,6 +382,7 @@ class Scheduler:
                 kwargs=kwargs,
                 job_executor=job_executor,
                 metadata=metadata,
+                snapshot_arguments=snapshot_arguments,
             )
         )
 

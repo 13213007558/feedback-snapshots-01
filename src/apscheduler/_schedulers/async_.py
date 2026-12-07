@@ -49,6 +49,8 @@ from .._exceptions import (
     ScheduleLookupError,
 )
 from .._marshalling import callable_from_ref, callable_to_ref
+from .._snapshots import snapshot_arguments as take_argument_snapshot
+from .._snapshots import snapshot_job_arguments
 from .._structures import (
     Job,
     JobResult,
@@ -475,6 +477,7 @@ class AsyncScheduler:
         metadata: MetadataType | UnsetValue = unset,
         max_jitter: float | timedelta | None = None,
         job_result_expiration_time: float | timedelta = 0,
+        snapshot_arguments: bool = False,
         conflict_policy: ConflictPolicy = ConflictPolicy.do_nothing,
     ) -> str:
         """
@@ -499,6 +502,15 @@ class AsyncScheduler:
             to the scheduled time for each job created from this schedule
         :param job_result_expiration_time: minimum time (in seconds, or as a timedelta)
             to keep the job results in storage from the jobs created by this schedule
+        :param snapshot_arguments: if ``True``, take a deep, isolated snapshot of
+            ``args`` and ``kwargs`` at registration and repeat the snapshot for every
+            job materialized from this schedule and for the arguments handed to the
+            executor. Mutating the original objects after registration, or mutating
+            the arguments inside the running task, then cannot affect this schedule's
+            other runs or other jobs sharing the same original object. The option is
+            recorded with the schedule and survives persistence and scheduler restart.
+            Defaults to ``False``, which preserves the historical pass-through
+            behavior
         :param conflict_policy: determines what to do if a schedule with the same ID
             already exists in the data store
         :return: the ID of the newly added schedule
@@ -529,6 +541,10 @@ class AsyncScheduler:
             method_class = type(func_or_task_id.__self__)
             func_or_task_id = getattr(method_class, func_or_task_id.__name__)
 
+        # Take an explicit deep snapshot before the arguments reach the data store
+        if snapshot_arguments:
+            args, kwargs = take_argument_snapshot(args, kwargs)
+
         task = await self.configure_task(func_or_task_id)
         schedule = Schedule(
             id=schedule_id,
@@ -547,6 +563,7 @@ class AsyncScheduler:
             max_jitter=max_jitter,
             job_executor=task.job_executor if job_executor is unset else job_executor,
             job_result_expiration_time=job_result_expiration_time,
+            snapshot_arguments=snapshot_arguments,
         )
         schedule.next_fire_time = trigger.next()
         await self.data_store.add_schedule(schedule, conflict_policy)
@@ -654,6 +671,7 @@ class AsyncScheduler:
         job_executor: str | UnsetValue = unset,
         metadata: MetadataType | UnsetValue = unset,
         result_expiration_time: timedelta | float = 0,
+        snapshot_arguments: bool = False,
     ) -> UUID:
         """
         Add a job to the data store.
@@ -670,6 +688,11 @@ class AsyncScheduler:
         :param result_expiration_time: the minimum time (as seconds, or timedelta) to
             keep the result of the job available for fetching (the result won't be
             saved at all if that time is 0)
+        :param snapshot_arguments: if ``True``, store a deep, isolated snapshot of
+            ``args`` and ``kwargs`` and hand a further private copy to the executor.
+            Later mutations of the caller's objects or of the arguments inside the
+            running task cannot affect the stored job or another delivery. Defaults to
+            ``False``, which preserves the historical pass-through behavior
         :return: the ID of the newly created job
 
         """
@@ -697,6 +720,10 @@ class AsyncScheduler:
             method_class = type(func_or_task_id.__self__)
             func_or_task_id = getattr(method_class, func_or_task_id.__name__)
 
+        # Take an explicit deep snapshot before the arguments reach the data store
+        if snapshot_arguments:
+            args, kwargs = take_argument_snapshot(args, kwargs)
+
         task = await self.configure_task(func_or_task_id)
         job = Job(
             task_id=task.id,
@@ -705,6 +732,7 @@ class AsyncScheduler:
             executor=task.job_executor if job_executor is unset else job_executor,
             result_expiration_time=result_expiration_time,
             metadata=merge_metadata(task.metadata, metadata),
+            snapshot_arguments=snapshot_arguments,
         )
         await self.data_store.add_job(job)
         return job.id
@@ -758,6 +786,7 @@ class AsyncScheduler:
         kwargs: Mapping[str, Any] | None = None,
         job_executor: str | UnsetValue = unset,
         metadata: MetadataType | UnsetValue = unset,
+        snapshot_arguments: bool = False,
     ) -> Any:
         """
         Convenience method to add a job and then return its result.
@@ -771,6 +800,9 @@ class AsyncScheduler:
         :param job_executor: name of the job executor to run the task with
             (overrides the executor in the task definition, if any)
         :param metadata: key-value pairs for storing JSON compatible custom information
+        :param snapshot_arguments: if ``True``, isolate the arguments with deep
+            snapshots from registration through execution (see
+            :meth:`add_job` for details)
         :returns: the return value of the task function
 
         """
@@ -790,6 +822,7 @@ class AsyncScheduler:
                 job_executor=job_executor,
                 metadata=metadata,
                 result_expiration_time=timedelta(minutes=15),
+                snapshot_arguments=snapshot_arguments,
             )
             await job_complete_event.wait()
 
@@ -1033,10 +1066,21 @@ class AsyncScheduler:
                             else:
                                 start_deadline = fire_time + schedule.misfire_grace_time
 
+                            # Give each materialized delivery its own generation of
+                            # the registered arguments when snapshots are enabled, so
+                            # one fire (or one execution mutating its inputs) can never
+                            # reach the schedule's next fire or a sibling job
+                            job_args = schedule.args
+                            job_kwargs = schedule.kwargs
+                            if schedule.snapshot_arguments:
+                                job_args, job_kwargs = take_argument_snapshot(
+                                    schedule.args, schedule.kwargs
+                                )
+
                             job = Job(
                                 task_id=schedule.task_id,
-                                args=schedule.args,
-                                kwargs=schedule.kwargs,
+                                args=job_args,
+                                kwargs=job_kwargs,
                                 schedule_id=schedule.id,
                                 scheduled_fire_time=fire_time,
                                 jitter=jitter,
@@ -1044,6 +1088,7 @@ class AsyncScheduler:
                                 executor=schedule.job_executor,
                                 result_expiration_time=schedule.job_result_expiration_time,
                                 metadata=schedule.metadata.copy(),
+                                snapshot_arguments=schedule.snapshot_arguments,
                             )
                             await self.data_store.add_job(job)
 
@@ -1187,9 +1232,19 @@ class AsyncScheduler:
             except KeyError:
                 return
 
-            token = current_job.set(job)
+            # Hand the executor (and therefore the task callable running in a worker
+            # thread) a private argument generation when snapshots are enabled.
+            # Mutations made to the arguments inside the task then stay inside this
+            # execution and cannot touch the stored job, its schedule's next run or a
+            # sibling delivery. The data store and result accounting keep using the
+            # original acquired job.
+            execution_job = (
+                snapshot_job_arguments(job) if job.snapshot_arguments else job
+            )
+
+            token = current_job.set(execution_job)
             try:
-                retval = await job_executor.run_job(func, job)
+                retval = await job_executor.run_job(func, execution_job)
             except get_cancelled_exc_class():
                 self.logger.info("Job %s was cancelled", job.id)
                 with CancelScope(shield=True):

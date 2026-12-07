@@ -69,6 +69,16 @@ class SerializationError(Exception):
     """Raised when a serializer fails to serialize the given object."""
 
 
+class ArgumentSnapshotError(TypeError):
+    """
+    Raised when an explicitly requested ``snapshot_arguments`` registration cannot
+    create an isolated deep copy of one or more arguments.
+
+    The registration is rejected at call time rather than silently sharing the
+    caller's mutable objects.
+    """
+
+
 class DeserializationError(Exception):
     """Raised when a serializer fails to deserialize the given object."""
 

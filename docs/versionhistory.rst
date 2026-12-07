@@ -6,6 +6,18 @@ APScheduler, see the :doc:`migration section <migration>`.
 
 **UNRELEASED**
 
+- Added an explicit ``snapshot_arguments=True`` option to
+  :meth:`~apscheduler.AsyncScheduler.add_schedule`,
+  :meth:`~apscheduler.AsyncScheduler.add_job` and
+  :meth:`~apscheduler.AsyncScheduler.run_job` (and the synchronous
+  :class:`~apscheduler.Scheduler` wrappers) that takes deep snapshots of ``args`` and
+  ``kwargs`` at registration, when a schedule materializes each job and right before
+  executor dispatch. Nested mutable configuration objects are then isolated across
+  runs of the same schedule, across jobs sharing one object and from mutations made
+  inside worker-thread tasks; the option is persisted with schedules/jobs and survives
+  restart. The default ``False`` keeps the historical pass-through behavior, and
+  :class:`~apscheduler.ArgumentSnapshotError` is raised at registration when an
+  argument cannot be deep-copied
 - **BREAKING** Switched the MongoDB data store to use the asynchronous API in
   ``pymongo`` and bumped the minimum ``pymongo`` version to v4.13.0
 - Bumped up the CBOR serializer's ``cbor2`` dependency to v6.0+
