@@ -44,6 +44,7 @@ from django.utils.translation import gettext_lazy as _
 from rest_framework import exceptions, fields, mixins, serializers, versioning
 from rest_framework.compat import unicode_http_header
 from rest_framework.fields import empty
+from rest_framework.reverse import reverse
 from rest_framework.settings import api_settings
 from rest_framework.test import APIRequestFactory
 from rest_framework.utils.encoders import JSONEncoder
@@ -1313,6 +1314,24 @@ def get_relative_url(url: str) -> str:
     url = str(url)  # Force evaluation of reverse_lazy urls
     scheme, netloc, path, params, query, fragment = urllib.parse.urlparse(url)
     return urllib.parse.urlunparse(('', '', path, params, query, fragment))
+
+
+def get_relative_schema_url(request, url: Optional[str], url_name: str) -> str:
+    """
+    Build the relative URL of the schema document that belongs to the same
+    deployment as the requesting UI entry point. A deployment mounted under a
+    WSGI ``SCRIPT_NAME`` prefix must keep that prefix so the browser never
+    reaches across into another deployment, regardless of whether the schema
+    location is given explicitly or obtained via ``reverse``.
+    """
+    if url:
+        schema_url = get_relative_url(url)
+    else:
+        schema_url = get_relative_url(reverse(url_name, request=request))
+    prefix = request.META.get('SCRIPT_NAME', '').rstrip('/')
+    if prefix and not schema_url.startswith(prefix + '/'):
+        schema_url = prefix + schema_url
+    return schema_url
 
 
 def _get_type_hint_origin(hint):

@@ -10,12 +10,11 @@ from django.utils.translation import gettext_lazy as _
 from django.views.generic import RedirectView
 from rest_framework.renderers import TemplateHTMLRenderer
 from rest_framework.response import Response
-from rest_framework.reverse import reverse
 from rest_framework.settings import api_settings
 from rest_framework.views import APIView
 
 from drf_spectacular.generators import SchemaGenerator
-from drf_spectacular.plumbing import get_relative_url, set_query_parameters
+from drf_spectacular.plumbing import get_relative_schema_url, set_query_parameters
 from drf_spectacular.renderers import (
     OpenApiJsonRenderer, OpenApiJsonRenderer2, OpenApiYamlRenderer, OpenApiYamlRenderer2,
 )
@@ -128,37 +127,38 @@ class SpectacularSwaggerView(APIView):
     template_name: str = 'drf_spectacular/swagger_ui.html'
     template_name_js: str = 'drf_spectacular/swagger_ui.js'
     title: str = spectacular_settings.TITLE
+    custom_settings: Optional[Dict[str, Any]] = None
 
     @extend_schema(exclude=True)
     def get(self, request, *args, **kwargs):
-        return Response(
-            data={
-                'title': self.title,
-                'swagger_ui_css': self._swagger_ui_resource('swagger-ui.css'),
-                'swagger_ui_bundle': self._swagger_ui_resource('swagger-ui-bundle.js'),
-                'swagger_ui_standalone': self._swagger_ui_resource('swagger-ui-standalone-preset.js'),
-                'favicon_href': self._swagger_ui_favicon(),
-                'schema_url': self._get_schema_url(request),
-                'settings': self._dump(spectacular_settings.SWAGGER_UI_SETTINGS),
-                'oauth2_config': self._dump(spectacular_settings.SWAGGER_UI_OAUTH2_CONFIG),
-                'template_name_js': self.template_name_js,
-                'script_url': None,
-                'csrf_header_name': self._get_csrf_header_name(),
-                'schema_auth_names': self._dump(self._get_schema_auth_names()),
-            },
-            template_name=self.template_name,
-            headers={
-                "Cross-Origin-Opener-Policy": "unsafe-none",
-            }
-        )
+        with patched_settings(self.custom_settings):
+            return Response(
+                data={
+                    'title': self.title,
+                    'swagger_ui_css': self._swagger_ui_resource('swagger-ui.css'),
+                    'swagger_ui_bundle': self._swagger_ui_resource('swagger-ui-bundle.js'),
+                    'swagger_ui_standalone': self._swagger_ui_resource('swagger-ui-standalone-preset.js'),
+                    'favicon_href': self._swagger_ui_favicon(),
+                    'schema_url': self._get_schema_url(request),
+                    'settings': self._dump(spectacular_settings.SWAGGER_UI_SETTINGS),
+                    'oauth2_config': self._dump(spectacular_settings.SWAGGER_UI_OAUTH2_CONFIG),
+                    'template_name_js': self.template_name_js,
+                    'script_url': None,
+                    'csrf_header_name': self._get_csrf_header_name(),
+                    'schema_auth_names': self._dump(self._get_schema_auth_names()),
+                },
+                template_name=self.template_name,
+                headers={
+                    "Cross-Origin-Opener-Policy": "unsafe-none",
+                }
+            )
 
     def _dump(self, data):
         return data if isinstance(data, str) else json.dumps(data, indent=2)
 
     def _get_schema_url(self, request):
-        schema_url = self.url or get_relative_url(reverse(self.url_name, request=request))
         return set_query_parameters(
-            url=schema_url,
+            url=get_relative_schema_url(request, self.url, self.url_name),
             lang=request.GET.get('lang'),
             version=request.GET.get('version')
         )
@@ -201,35 +201,36 @@ class SpectacularSwaggerSplitView(SpectacularSwaggerView):
 
     @extend_schema(exclude=True)
     def get(self, request, *args, **kwargs):
-        if request.GET.get('script') is not None:
-            return Response(
-                data={
-                    'schema_url': self._get_schema_url(request),
-                    'settings': self._dump(spectacular_settings.SWAGGER_UI_SETTINGS),
-                    'oauth2_config': self._dump(spectacular_settings.SWAGGER_UI_OAUTH2_CONFIG),
-                    'csrf_header_name': self._get_csrf_header_name(),
-                    'schema_auth_names': self._dump(self._get_schema_auth_names()),
-                },
-                template_name=self.template_name_js,
-                content_type='application/javascript',
-            )
-        else:
-            script_url = self.url_self or request.get_full_path()
-            return Response(
-                data={
-                    'title': self.title,
-                    'swagger_ui_css': self._swagger_ui_resource('swagger-ui.css'),
-                    'swagger_ui_bundle': self._swagger_ui_resource('swagger-ui-bundle.js'),
-                    'swagger_ui_standalone': self._swagger_ui_resource('swagger-ui-standalone-preset.js'),
-                    'favicon_href': self._swagger_ui_favicon(),
-                    'script_url': set_query_parameters(
-                        url=script_url,
-                        lang=request.GET.get('lang'),
-                        script=''  # signal to deliver init script
-                    )
-                },
-                template_name=self.template_name,
-            )
+        with patched_settings(self.custom_settings):
+            if request.GET.get('script') is not None:
+                return Response(
+                    data={
+                        'schema_url': self._get_schema_url(request),
+                        'settings': self._dump(spectacular_settings.SWAGGER_UI_SETTINGS),
+                        'oauth2_config': self._dump(spectacular_settings.SWAGGER_UI_OAUTH2_CONFIG),
+                        'csrf_header_name': self._get_csrf_header_name(),
+                        'schema_auth_names': self._dump(self._get_schema_auth_names()),
+                    },
+                    template_name=self.template_name_js,
+                    content_type='application/javascript',
+                )
+            else:
+                script_url = self.url_self or request.get_full_path()
+                return Response(
+                    data={
+                        'title': self.title,
+                        'swagger_ui_css': self._swagger_ui_resource('swagger-ui.css'),
+                        'swagger_ui_bundle': self._swagger_ui_resource('swagger-ui-bundle.js'),
+                        'swagger_ui_standalone': self._swagger_ui_resource('swagger-ui-standalone-preset.js'),
+                        'favicon_href': self._swagger_ui_favicon(),
+                        'script_url': set_query_parameters(
+                            url=script_url,
+                            lang=request.GET.get('lang'),
+                            script=''  # signal to deliver init script
+                        )
+                    },
+                    template_name=self.template_name,
+                )
 
 
 class SpectacularRedocView(APIView):
@@ -268,9 +269,8 @@ class SpectacularRedocView(APIView):
         return f'{spectacular_settings.REDOC_DIST}/bundles/redoc.standalone.js'
 
     def _get_schema_url(self, request):
-        schema_url = self.url or get_relative_url(reverse(self.url_name, request=request))
         return set_query_parameters(
-            url=schema_url,
+            url=get_relative_schema_url(request, self.url, self.url_name),
             lang=request.GET.get('lang'),
             version=request.GET.get('version')
         )
