@@ -295,20 +295,26 @@ describe Async::Pool::Controller do
 			expect(pool.available).to be(:empty?)
 		end
 		
-		it "can acquire resource during close" do
+		it "rejects borrows attempted from a close hook while shutting down" do
 			resource = pool.acquire
-			
+
 			mock(resource) do |mock|
 				mock.replace(:close) do
-					pool.acquire{}
+					# Once close has started the pool stops accepting new work,
+					# even when the borrow is triggered re-entrantly from a
+					# resource's close callback during drain:
+					expect do
+						pool.acquire{}
+					end.to raise_exception(Async::Pool::ClosedError)
 				end
 			end
-			
+
 			pool.release(resource)
-			
+
 			pool.close
-			
+
 			expect(pool).not.to be(:active?)
+			expect(pool).to be(:closed?)
 		end
 		
 		it "waits for connection to be released" do

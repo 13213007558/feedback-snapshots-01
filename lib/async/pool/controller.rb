@@ -17,6 +17,13 @@ require "thread"
 
 module Async
 	module Pool
+		# Raised when a borrow is attempted after the pool has stopped accepting
+		# new work. This covers both the `:closing` phase (shutdown has started and
+		# the pool is draining in-flight resources) and the `:closed` phase (every
+		# resource has been retired).
+		class ClosedError < RuntimeError
+		end
+
 		# A resource pool controller.
 		class Controller
 			# Create a new resource pool, using the given block to create new resources.
@@ -52,6 +59,11 @@ module Async
 				# Used to signal when a resource has been released:
 				@mutex = Thread::Mutex.new
 				@condition = Thread::ConditionVariable.new
+
+				# Shutdown state machine: `:open` accepts borrows, `:closing` has
+				# stopped accepting new borrows and is draining, `:closed` has
+				# retired every resource. Transitions are one-way and idempotent.
+				@state = :open
 			end
 			
 			# @attribute [Proc] The constructor used to create new resources.
@@ -151,13 +163,39 @@ module Async
 			def empty?
 				@resources.empty?
 			end
+
+			# Whether the pool is still accepting new borrows.
+			def accepting?
+				@state == :open
+			end
+
+			# Whether shutdown has started: the pool no longer accepts new borrows,
+			# but idle resources may already be closed while borrowed resources
+			# are still held by their users.
+			def closing?
+				@state == :closing
+			end
+
+			# Whether shutdown has completed and every tracked resource has been
+			# retired and closed.
+			def closed?
+				@state == :closed
+			end
 			
 			# Acquire a resource from the pool. If a block is provided, the resource will be released after the block has been executed.
+			#
+			# Once {#close} has started the pool stops accepting new borrows and
+			# raises {ClosedError}; a borrow parked in {#wait_for_resource} is
+			# failed with {ClosedError} as soon as the shutdown state is observed.
 			def acquire
+				unless accepting?
+					raise ClosedError, "Pool is not accepting new resources (state: #{@state})."
+				end
+
 				resource = wait_for_resource
-				
+
 				return resource unless block_given?
-				
+
 				begin
 					yield resource
 				ensure
@@ -205,11 +243,28 @@ module Async
 			end
 			
 			# Drain the pool, clear all resources, and stop the gardener.
+			#
+			# Shutdown is a one-way, idempotent transition. The first call moves
+			# the pool to `:closing` so new borrows are rejected, drains every
+			# resource (including resources still held by borrowers, by waiting
+			# for their release), clears the availability set, stops the gardener,
+			# and finally moves the pool to `:closed`. Repeated calls, or re-entrant
+			# calls from the gardener's ensure block, return immediately: the first
+			# shutdown owns teardown and each resource is retired at most once.
 			def close
+				return unless @state == :open
+
+				@state = :closing
+
 				self.drain
-				
+
 				@available.clear
 				@gardener&.stop
+
+				@state = :closed
+				@mutex.synchronize{@condition.broadcast}
+
+				return true
 			end
 			
 			# Retire (and close) all unused resources. If a block is provided, it should implement the desired functionality for unused resources.
@@ -300,11 +355,20 @@ module Async
 			
 			def wait_for_resource
 				# If we fail to create a resource (below), we will end up waiting for one to become resources.
-				until resource = available_resource
+				loop do
+					# Shutdown wins over queued borrows: never select or allocate a
+					# resource once the pool has stopped accepting new work.
+					unless accepting?
+						raise ClosedError, "Pool is not accepting new resources (state: #{@state})."
+					end
+
+					if resource = available_resource
+						# Be careful not to context switch or fail here.
+						return resource
+					end
+
 					@mutex.synchronize{@condition.wait(@mutex)}
 				end
-				# Be careful not to context switch or fail here.
-				return resource
 			end
 			
 			# @returns [Object] A new resource in a "used" state.
