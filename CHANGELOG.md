@@ -8,6 +8,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Added
 
+- The `:json` extension now serializes `Result` monads and offers a restricted coder for handing JSON to readers without access to Failure business objects. `Dry::Monads.json_coder` writes Success/Failure in full and rebuilds them on load, while `Dry::Monads.restricted_json_coder(allowed_fields:)` replaces every Failure with a `Dry::Monads::RestrictedFailure` envelope naming the payload class and only the registered fields. A restricted file read by the full coder stays a plain Hash instead of silently turning back into a Failure.
+
+  ```ruby
+  Dry::Monads.load_extensions(:json)
+
+  # trusted boundary: restores the Failure business object
+  full_coder = Dry::Monads.json_coder
+
+  # support handoff: shares only the fields registered per payload class
+  shared_coder = Dry::Monads.restricted_json_coder(
+    allowed_fields: {PaymentError => %i[code]}
+  )
+  ```
+
 ### Changed
 
 ### Deprecated
