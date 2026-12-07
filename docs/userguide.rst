@@ -253,7 +253,43 @@ There are two ways to explicitly configure tasks:
 #. Call the :meth:`~Scheduler.configure_task` scheduler method
 #. Decorate your target function with :func:`@task <task>`
 
-.. seealso:: :ref:`settings_inheritance`
+.. seealso:: :ref:`settings_inheritance`, :ref:`transferable_tasks`
+
+.. _transferable_tasks:
+
+Publishing transferable tasks to a shared plan
+==============================================
+
+When several schedulers share a *persistent data store*, a task registered by one
+process may be picked up and run by another. This is only safe when the task's callable
+has a stable, persistable reference (``package.module:qualname``) that resolves back to
+the same callable in the receiving process. A same-named local implementation, a
+:func:`~functools.partial`, a lambda, a nested function or an instance method cannot be
+transferred.
+
+APScheduler therefore distinguishes two kinds of task:
+
+* **Transferable** tasks are published to the shared data store. Before publication,
+  ``configure_task()`` verifies that the callable has a persistable reference which
+  resolves to the same callable, and that no existing approved reference is being
+  replaced by a same-named local one. A shared job always resolves the approved
+  reference rather than a local callable cached under the same task ID.
+* **Local-only** tasks are kept in the registering scheduler's process-local plan.
+  Their schedules and jobs never enter the shared data store, are never announced
+  through a shared event broker, and are run only by that scheduler process.
+
+By default the decision is inferred: a callable with a verified reference is treated as
+transferable, while one without such a reference is kept local. Pass
+``transferable=True`` to require transferability (a callable without a verified
+reference raises :class:`~apscheduler.TaskNotTransferableError` before anything is
+written to the shared store), or ``transferable=False`` to keep the task local even if
+its callable could be referenced. The same option is available on
+:meth:`~Scheduler.add_schedule` and :meth:`~Scheduler.add_job` for a single
+registration.
+
+.. note:: A local-only registration under an ID that already exists in the shared store
+   shadows that registration for the local scheduler. The shared registration itself
+   remains available to other schedulers.
 
 Limiting the number of concurrently executing instances of a job
 ----------------------------------------------------------------

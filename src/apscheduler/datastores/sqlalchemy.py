@@ -340,6 +340,7 @@ class SQLAlchemyDataStore(BaseExternalDataStore):
             Column("max_running_jobs", Integer),
             Column("misfire_grace_time", interval_type),
             Column("metadata", json_type, nullable=False),
+            Column("transferable", Boolean, nullable=False, server_default=literal(True)),
             Column("running_jobs", Integer, nullable=False, server_default=literal(0)),
         )
         Table(
@@ -491,6 +492,7 @@ class SQLAlchemyDataStore(BaseExternalDataStore):
             max_running_jobs=task.max_running_jobs,
             misfire_grace_time=task.misfire_grace_time,
             metadata=task.metadata,
+            transferable=task.transferable,
         )
         try:
             async for attempt in self._retry():
@@ -506,6 +508,7 @@ class SQLAlchemyDataStore(BaseExternalDataStore):
                     max_running_jobs=task.max_running_jobs,
                     misfire_grace_time=task.misfire_grace_time,
                     metadata=task.metadata,
+                    transferable=task.transferable,
                 )
                 .where(self._t_tasks.c.id == task.id)
             )

@@ -143,6 +143,7 @@ Exceptions
 .. autoexception:: apscheduler.ConflictingIdError
 .. autoexception:: apscheduler.SerializationError
 .. autoexception:: apscheduler.DeserializationError
+.. autoexception:: apscheduler.TaskNotTransferableError
 .. autoexception:: apscheduler.MaxIterationsReached
 
 Support classes for retrying failures

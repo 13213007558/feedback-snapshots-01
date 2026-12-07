@@ -26,29 +26,35 @@ from anyio import (
 from anyio.abc import TaskGroup, TaskStatus
 from attr.validators import instance_of, optional
 
-from .. import JobAdded, SerializationError, TaskLookupError
+from .. import JobAdded, TaskLookupError
 from .._context import current_async_scheduler, current_job
 from .._converters import as_enum, as_timedelta
 from .._decorators import TaskParameters, get_task_params
 from .._enums import CoalescePolicy, ConflictPolicy, JobOutcome, RunState, SchedulerRole
 from .._events import (
     Event,
+    JobAcquired,
     JobReleased,
     ScheduleAdded,
+    ScheduleRemoved,
     SchedulerStarted,
     SchedulerStopped,
     ScheduleUpdated,
     T_Event,
+    TaskAdded,
+    TaskUpdated,
 )
 from .._exceptions import (
     CallableLookupError,
+    ConflictingIdError,
     DeserializationError,
     JobCancelled,
     JobDeadlineMissed,
     JobLookupError,
     ScheduleLookupError,
+    TaskNotTransferableError,
 )
-from .._marshalling import callable_from_ref, callable_to_ref
+from .._marshalling import callable_to_ref
 from .._structures import (
     Job,
     JobResult,
@@ -57,6 +63,13 @@ from .._structures import (
     ScheduleResult,
     Task,
     TaskDefaults,
+)
+from .._transfer import (
+    callable_is_transferable,
+    callable_to_reference,
+    resolve_reference,
+    verify_registered_reference,
+    verify_transferable_callable,
 )
 from .._utils import UnsetValue, create_repr, merge_metadata, unset
 from .._validators import non_negative_number
@@ -136,6 +149,11 @@ class AsyncScheduler:
     _scheduler_cancel_scope: CancelScope | None = attrs.field(init=False, default=None)
     _running_jobs: set[Job] = attrs.field(init=False, factory=set)
     _task_callables: dict[str, Callable] = attrs.field(init=False, factory=dict)
+    _referenced_callables: dict[str, Callable] = attrs.field(init=False, factory=dict)
+    _local_tasks: dict[str, Task] = attrs.field(init=False, factory=dict)
+    _local_schedules: dict[str, Schedule] = attrs.field(init=False, factory=dict)
+    _local_jobs: dict[UUID, Job] = attrs.field(init=False, factory=dict)
+    _local_job_results: dict[UUID, JobResult] = attrs.field(init=False, factory=dict)
 
     def __attrs_post_init__(self) -> None:
         if not self.identity:
@@ -222,6 +240,33 @@ class AsyncScheduler:
     async def cleanup(self) -> None:
         """Clean up expired job results and finished schedules."""
         await self.data_store.cleanup()
+
+        # Clean up process-local results and finished local schedules
+        now = datetime.now(UTC)
+        expired_local_results = [
+            job_id
+            for job_id, result in self._local_job_results.items()
+            if result.expires_at <= now
+        ]
+        for job_id in expired_local_results:
+            del self._local_job_results[job_id]
+
+        finished_local_schedules = [
+            schedule_id
+            for schedule_id, schedule in self._local_schedules.items()
+            if schedule.next_fire_time is None
+            and not any(
+                job.schedule_id == schedule_id for job in self._local_jobs.values()
+            )
+        ]
+        for schedule_id in finished_local_schedules:
+            task_id = self._local_schedules.pop(schedule_id).task_id
+            await self._publish_local_event(
+                ScheduleRemoved(
+                    schedule_id=schedule_id, task_id=task_id, finished=True
+                )
+            )
+
         self.logger.info("Cleaned up expired job results and finished schedules")
 
     @overload
@@ -312,6 +357,7 @@ class AsyncScheduler:
         misfire_grace_time: float | timedelta | None | UnsetValue = unset,
         max_running_jobs: int | None | UnsetValue = unset,
         metadata: MetadataType | UnsetValue = unset,
+        transferable: bool | UnsetValue = unset,
     ) -> Task:
         """
         Add or update a :ref:`task <task>` definition.
@@ -337,50 +383,36 @@ class AsyncScheduler:
         :param max_running_jobs: maximum number of instances of the task that are
             allowed to run concurrently
         :param metadata: key-value pairs for storing JSON compatible custom information
+        :param transferable: explicitly states whether this task may be published to a
+            shared data store and run by another process. ``True`` requires a
+            persistable callable reference that resolves back to the same callable, and
+            rejects a same-named local override of an approved reference. ``False``
+            keeps the task and its schedules/jobs in this scheduler's process-local
+            plan. If omitted, the existing registration's decision is kept, or the
+            local callable is classified on its capability
         :raises TypeError: if ``func_or_task_id`` is neither a task, task ID or a
             callable
+        :raises TaskNotTransferableError: if ``transferable=True`` but the callable
+            reference cannot be verified
         :return: the created or updated task definition
 
         """
-        func_ref: str | None = None
-        task: Task | None = None
-        if callable(func_or_task_id):
-            task_params = get_task_params(func_or_task_id)
-            if task_params.id is unset:
-                task_params.id = callable_to_ref(func_or_task_id)
-
-            if func is unset:
-                func = func_or_task_id
-        elif isinstance(func_or_task_id, Task):
-            func_ref = func_or_task_id.func
-            task_params = TaskParameters(
-                id=func_or_task_id.id,
-                job_executor=func_or_task_id.job_executor,
-                max_running_jobs=func_or_task_id.max_running_jobs,
-                misfire_grace_time=func_or_task_id.misfire_grace_time,
-                metadata=func_or_task_id.metadata,
-            )
-        elif isinstance(func_or_task_id, str) and func_or_task_id:
-            try:
-                task = await self.data_store.get_task(func_or_task_id)
-                task_params = TaskParameters(
-                    id=task.id,
-                    job_executor=task.job_executor,
-                    max_running_jobs=task.max_running_jobs,
-                    misfire_grace_time=task.misfire_grace_time,
-                    metadata=task.metadata,
-                )
-            except TaskLookupError:
-                task_params = (
-                    get_task_params(func) if callable(func) else TaskParameters()
-                )
-                task_params.id = func_or_task_id
-        else:
-            raise TypeError(
-                "func_or_task_id must be either a task, its identifier or a callable"
-            )
-
+        task_params, task, func = await self._resolve_task_parameters(
+            func_or_task_id, func
+        )
         assert task_params.id
+        task_id = cast(str, task_params.id)
+
+        local_task = self._local_tasks.get(task_id)
+        if task is None and isinstance(func_or_task_id, str):
+            try:
+                task = await self.data_store.get_task(task_id)
+            except TaskLookupError:
+                task = None
+
+        # A local-only registration shadows the shared one for this process.
+        registered_task = local_task or task
+        is_new = registered_task is None
 
         # Apply any settings passed directly to this function as arguments
         if job_executor is not unset:
@@ -390,7 +422,14 @@ class AsyncScheduler:
         if misfire_grace_time is not unset:
             task_params.misfire_grace_time = misfire_grace_time
 
-        # Fill in unset values with the defaults
+        # Fill in unset values from the existing registration, then the defaults
+        if task_params.job_executor is unset and not is_new:
+            task_params.job_executor = registered_task.job_executor
+        if task_params.max_running_jobs is unset and not is_new:
+            task_params.max_running_jobs = registered_task.max_running_jobs
+        if task_params.misfire_grace_time is unset and not is_new:
+            task_params.misfire_grace_time = registered_task.misfire_grace_time
+
         if task_params.job_executor is unset:
             task_params.job_executor = self.task_defaults.job_executor
         if task_params.max_running_jobs is unset:
@@ -404,30 +443,179 @@ class AsyncScheduler:
             self.task_defaults.metadata, task_params.metadata, metadata
         )
 
+        explicit_transferability = transferable is not unset
+        if explicit_transferability:
+            publish_shared = bool(transferable)
+        elif isinstance(func_or_task_id, Task):
+            publish_shared = func_or_task_id.transferable
+        elif callable(func):
+            func_ref = callable_to_reference(func)
+            publish_shared = func_ref is not None and (
+                registered_task is None
+                or (
+                    registered_task.transferable
+                    and registered_task.func == func_ref
+                )
+            )
+        elif registered_task is not None:
+            publish_shared = registered_task.transferable
+        else:
+            publish_shared = False
+
+        if not publish_shared:
+            if callable(func):
+                func_ref: str | None = callable_to_reference(func)
+            elif isinstance(func_or_task_id, Task):
+                func_ref = func_or_task_id.func
+            elif registered_task is not None:
+                func_ref = registered_task.func
+            else:
+                func_ref = None
+
+            return await self._store_local_task(
+                task_id, local_task, func_ref, task_params, func
+            )
+
+        # A transferable registration may still have a local-only shadow in this
+        # process. Promote or replace it only after the reference is verified.
         if callable(func):
-            self._task_callables[task_params.id] = func
+            self._task_callables[task_id] = func
+
+        try:
+            new_task = await self._store_transferable_task(
+                task_id,
+                task,
+                local_task,
+                func,
+                task_params,
+                func_or_task_id,
+            )
+        except TaskNotTransferableError:
+            if explicit_transferability or not callable(func):
+                raise
+
+            # An implicitly classified override could not be verified as the
+            # registered action. Keep it local rather than publishing an action that
+            # another process would not reproduce.
+            if callable(func):
+                func_ref = callable_to_reference(func)
+            else:
+                func_ref = None
+
+            return await self._store_local_task(
+                task_id, local_task, func_ref, task_params, func
+            )
+
+        self._local_tasks.pop(task_id, None)
+        return new_task
+
+    async def _resolve_task_parameters(
+        self,
+        func_or_task_id: TaskType,
+        func: Callable[..., Any] | UnsetValue,
+    ) -> tuple[TaskParameters, Task | None, Callable[..., Any] | UnsetValue]:
+        if callable(func_or_task_id):
+            task_params = get_task_params(func_or_task_id)
+            if task_params.id is unset:
+                task_params.id = callable_to_ref(func_or_task_id)
+
+            if func is unset:
+                func = func_or_task_id
+        elif isinstance(func_or_task_id, Task):
+            task_params = TaskParameters(
+                id=func_or_task_id.id,
+                job_executor=func_or_task_id.job_executor,
+                max_running_jobs=func_or_task_id.max_running_jobs,
+                misfire_grace_time=func_or_task_id.misfire_grace_time,
+                metadata=func_or_task_id.metadata,
+            )
+        elif isinstance(func_or_task_id, str) and func_or_task_id:
+            local_task = self._local_tasks.get(func_or_task_id)
+            if local_task is not None:
+                task_params = TaskParameters(
+                    id=local_task.id,
+                    job_executor=local_task.job_executor,
+                    max_running_jobs=local_task.max_running_jobs,
+                    misfire_grace_time=local_task.misfire_grace_time,
+                    metadata=local_task.metadata,
+                )
+                return task_params, None, func
+
             try:
-                func_ref = callable_to_ref(func)
-            except SerializationError:
-                pass
+                task = await self.data_store.get_task(func_or_task_id)
+                task_params = TaskParameters(
+                    id=task.id,
+                    job_executor=task.job_executor,
+                    max_running_jobs=task.max_running_jobs,
+                    misfire_grace_time=task.misfire_grace_time,
+                    metadata=task.metadata,
+                )
+                return task_params, task, func
+            except TaskLookupError:
+                task_params = (
+                    get_task_params(func) if callable(func) else TaskParameters()
+                )
+                task_params.id = func_or_task_id
+        else:
+            raise TypeError(
+                "func_or_task_id must be either a task, its identifier or a callable"
+            )
+
+        return task_params, None, func
+
+    async def _store_transferable_task(
+        self,
+        task_id: str,
+        task: Task | None,
+        local_task: Task | None,
+        func: Callable[..., Any] | UnsetValue,
+        task_params: TaskParameters,
+        func_or_task_id: TaskType,
+    ) -> Task:
+        # Resolve the already registered reference, if any, so a same-named local
+        # callable cannot silently replace an approved action.
+        if task is not None:
+            registered_ref = task.func
+        elif local_task is not None:
+            registered_ref = local_task.func
+        elif isinstance(func_or_task_id, Task):
+            registered_ref = func_or_task_id.func
+        else:
+            registered_ref = None
+
+        if callable(func):
+            func_ref = verify_transferable_callable(
+                func, task_id=task_id, registered_ref=registered_ref
+            )
+        else:
+            func_ref = verify_registered_reference(task_id, registered_ref)
+
+        # Keep the exact verified callable for execution in this process; a worker
+        # in another process resolves the same reference when it first runs the task.
+        if callable(func):
+            self._referenced_callables[task_id] = func
+        else:
+            self._referenced_callables[task_id] = resolve_reference(func_ref)
 
         modified = False
-        try:
-            task = task or await self.data_store.get_task(cast(str, task_params.id))
-        except TaskLookupError:
+        if task is None:
             task = Task(
-                id=task_params.id,
+                id=task_id,
                 func=func_ref,
-                job_executor=task_params.job_executor,
+                job_executor=cast(str, task_params.job_executor),
                 max_running_jobs=task_params.max_running_jobs,
                 misfire_grace_time=task_params.misfire_grace_time,
                 metadata=task_params.metadata,
+                transferable=True,
             )
             modified = True
         else:
             changes: dict[str, Any] = {}
-            if func is not unset and task.func != func_ref:
+            if task.func != func_ref:
                 changes["func"] = func_ref
+
+            if task.transferable is not True:
+                changes["transferable"] = True
 
             if task_params.job_executor != task.job_executor:
                 changes["job_executor"] = task_params.job_executor
@@ -450,6 +638,46 @@ class AsyncScheduler:
 
         return task
 
+    async def _store_local_task(
+        self,
+        task_id: str,
+        local_task: Task | None,
+        func_ref: str | None,
+        task_params: TaskParameters,
+        func: Callable[..., Any] | UnsetValue,
+    ) -> Task:
+        if callable(func):
+            self._task_callables[task_id] = func
+
+        if local_task is None:
+            task = Task(
+                id=task_id,
+                func=func_ref,
+                job_executor=cast(str, task_params.job_executor),
+                max_running_jobs=task_params.max_running_jobs,
+                misfire_grace_time=task_params.misfire_grace_time,
+                metadata=task_params.metadata,
+                transferable=False,
+            )
+        else:
+            task = attrs.evolve(
+                local_task,
+                func=func_ref,
+                job_executor=cast(str, task_params.job_executor),
+                max_running_jobs=task_params.max_running_jobs,
+                misfire_grace_time=task_params.misfire_grace_time,
+                metadata=task_params.metadata,
+                transferable=False,
+            )
+
+        self._local_tasks[task_id] = task
+        if local_task is None:
+            await self._publish_local_event(TaskAdded(task_id=task_id))
+        elif local_task != task:
+            await self._publish_local_event(TaskUpdated(task_id=task_id))
+
+        return task
+
     async def get_tasks(self) -> Sequence[Task]:
         """
         Retrieve all currently defined tasks.
@@ -458,7 +686,10 @@ class AsyncScheduler:
 
         """
         self._check_initialized()
-        return await self.data_store.get_tasks()
+        tasks_by_id = {task.id: task for task in await self.data_store.get_tasks()}
+        # A local-only registration shadows the shared one in this process.
+        tasks_by_id.update(self._local_tasks)
+        return sorted(tasks_by_id.values())
 
     async def add_schedule(
         self,
@@ -476,6 +707,7 @@ class AsyncScheduler:
         max_jitter: float | timedelta | None = None,
         job_result_expiration_time: float | timedelta = 0,
         conflict_policy: ConflictPolicy = ConflictPolicy.do_nothing,
+        transferable: bool | UnsetValue = unset,
     ) -> str:
         """
         Schedule a task to be run one or more times in the future.
@@ -501,6 +733,9 @@ class AsyncScheduler:
             to keep the job results in storage from the jobs created by this schedule
         :param conflict_policy: determines what to do if a schedule with the same ID
             already exists in the data store
+        :param transferable: overrides the task's transferability decision for this
+            registration. A local-only (``False``) schedule is kept in this scheduler's
+            process-local plan and never enters the shared store
         :return: the ID of the newly added schedule
 
         """
@@ -529,7 +764,7 @@ class AsyncScheduler:
             method_class = type(func_or_task_id.__self__)
             func_or_task_id = getattr(method_class, func_or_task_id.__name__)
 
-        task = await self.configure_task(func_or_task_id)
+        task = await self.configure_task(func_or_task_id, transferable=transferable)
         schedule = Schedule(
             id=schedule_id,
             task_id=task.id,
@@ -549,14 +784,66 @@ class AsyncScheduler:
             job_result_expiration_time=job_result_expiration_time,
         )
         schedule.next_fire_time = trigger.next()
-        await self.data_store.add_schedule(schedule, conflict_policy)
+
+        if not task.transferable:
+            await self._add_local_schedule(schedule, conflict_policy)
+        else:
+            await self.data_store.add_schedule(schedule, conflict_policy)
+
         self.logger.info(
-            "Added new schedule (task=%r, trigger=%r); next run time at %s",
+            "Added new schedule (task=%r, trigger=%r, transferable=%s); next run "
+            "time at %s",
             task.id,
             trigger,
+            task.transferable,
             schedule.next_fire_time,
         )
         return schedule.id
+
+    async def _add_local_schedule(
+        self, schedule: Schedule, conflict_policy: ConflictPolicy
+    ) -> None:
+        old_schedule = self._local_schedules.get(schedule.id)
+        shared_schedules = await self.data_store.get_schedules({schedule.id})
+        if shared_schedules:
+            if conflict_policy is ConflictPolicy.do_nothing:
+                return
+
+            if conflict_policy is ConflictPolicy.exception:
+                raise ConflictingIdError(schedule.id)
+
+            # Replace a same-ID shared schedule only after the local registration has
+            # been accepted.
+            await self.data_store.remove_schedules({schedule.id})
+
+        if old_schedule is not None:
+            if conflict_policy is ConflictPolicy.do_nothing:
+                return
+
+            if conflict_policy is ConflictPolicy.exception:
+                raise ConflictingIdError(schedule.id)
+
+            del self._local_schedules[old_schedule.id]
+
+        self._local_schedules[schedule.id] = schedule
+        if old_schedule is not None:
+            event: Event = ScheduleUpdated(
+                schedule_id=schedule.id,
+                task_id=schedule.task_id,
+                next_fire_time=schedule.next_fire_time,
+            )
+        else:
+            event = ScheduleAdded(
+                schedule_id=schedule.id,
+                task_id=schedule.task_id,
+                next_fire_time=schedule.next_fire_time,
+            )
+
+        # Local-only work must not be announced through a shared event broker
+        await self._publish_local_event(event)
+
+    async def _publish_local_event(self, event: Event) -> None:
+        await self.event_broker.publish_local(event)
 
     async def get_schedule(self, id: str) -> Schedule:
         """
@@ -567,6 +854,9 @@ class AsyncScheduler:
 
         """
         self._check_initialized()
+        if id in self._local_schedules:
+            return self._local_schedules[id]
+
         schedules = await self.data_store.get_schedules({id})
         if schedules:
             return schedules[0]
@@ -581,7 +871,7 @@ class AsyncScheduler:
 
         """
         self._check_initialized()
-        return await self.data_store.get_schedules()
+        return [*await self.data_store.get_schedules(), *self._local_schedules.values()]
 
     async def remove_schedule(self, id: str) -> None:
         """
@@ -591,15 +881,33 @@ class AsyncScheduler:
 
         """
         self._check_initialized()
+        if id in self._local_schedules:
+            task_id = self._local_schedules[id].task_id
+            del self._local_schedules[id]
+            await self._publish_local_event(
+                ScheduleRemoved(schedule_id=id, task_id=task_id, finished=False)
+            )
+            return
+
         await self.data_store.remove_schedules({id})
 
     async def pause_schedule(self, id: str) -> None:
         """Pause the specified schedule."""
         self._check_initialized()
-        await self.data_store.add_schedule(
-            schedule=attrs.evolve(await self.get_schedule(id), paused=True),
-            conflict_policy=ConflictPolicy.replace,
-        )
+        schedule = attrs.evolve(await self.get_schedule(id), paused=True)
+        if id in self._local_schedules:
+            self._local_schedules[id] = schedule
+            await self._publish_local_event(
+                ScheduleUpdated(
+                    schedule_id=schedule.id,
+                    task_id=schedule.task_id,
+                    next_fire_time=schedule.next_fire_time,
+                )
+            )
+        else:
+            await self.data_store.add_schedule(
+                schedule=schedule, conflict_policy=ConflictPolicy.replace
+            )
 
     async def unpause_schedule(
         self,
@@ -636,14 +944,27 @@ class AsyncScheduler:
                 if next_fire_time is None or next_fire_time >= resume_from:
                     break
 
-        await self.data_store.add_schedule(
-            schedule=attrs.evolve(
-                schedule,
-                paused=False,
-                next_fire_time=next_fire_time,
-            ),
-            conflict_policy=ConflictPolicy.replace,
-        )
+        if id in self._local_schedules:
+            local_schedule = attrs.evolve(
+                self._local_schedules[id], paused=False, next_fire_time=next_fire_time
+            )
+            self._local_schedules[id] = local_schedule
+            await self._publish_local_event(
+                ScheduleUpdated(
+                    schedule_id=local_schedule.id,
+                    task_id=local_schedule.task_id,
+                    next_fire_time=local_schedule.next_fire_time,
+                )
+            )
+        else:
+            await self.data_store.add_schedule(
+                schedule=attrs.evolve(
+                    schedule,
+                    paused=False,
+                    next_fire_time=next_fire_time,
+                ),
+                conflict_policy=ConflictPolicy.replace,
+            )
 
     async def add_job(
         self,
@@ -654,6 +975,7 @@ class AsyncScheduler:
         job_executor: str | UnsetValue = unset,
         metadata: MetadataType | UnsetValue = unset,
         result_expiration_time: timedelta | float = 0,
+        transferable: bool | UnsetValue = unset,
     ) -> UUID:
         """
         Add a job to the data store.
@@ -670,6 +992,9 @@ class AsyncScheduler:
         :param result_expiration_time: the minimum time (as seconds, or timedelta) to
             keep the result of the job available for fetching (the result won't be
             saved at all if that time is 0)
+        :param transferable: overrides the task's transferability decision for this
+            job. A local-only (``False``) job is kept in this scheduler's process-local
+            plan and never enters the shared store
         :return: the ID of the newly created job
 
         """
@@ -697,7 +1022,7 @@ class AsyncScheduler:
             method_class = type(func_or_task_id.__self__)
             func_or_task_id = getattr(method_class, func_or_task_id.__name__)
 
-        task = await self.configure_task(func_or_task_id)
+        task = await self.configure_task(func_or_task_id, transferable=transferable)
         job = Job(
             task_id=task.id,
             args=args or (),
@@ -706,13 +1031,23 @@ class AsyncScheduler:
             result_expiration_time=result_expiration_time,
             metadata=merge_metadata(task.metadata, metadata),
         )
-        await self.data_store.add_job(job)
+        if not task.transferable:
+            await self._add_local_job(job)
+        else:
+            await self.data_store.add_job(job)
+
         return job.id
+
+    async def _add_local_job(self, job: Job) -> None:
+        self._local_jobs[job.id] = job
+        await self._publish_local_event(
+            JobAdded(job_id=job.id, task_id=job.task_id, schedule_id=job.schedule_id)
+        )
 
     async def get_jobs(self) -> Sequence[Job]:
         """Retrieve all jobs from the data store."""
         self._check_initialized()
-        return await self.data_store.get_jobs()
+        return [*await self.data_store.get_jobs(), *self._local_jobs.values()]
 
     async def get_job_result(
         self, job_id: UUID, *, wait: bool = True
@@ -732,6 +1067,9 @@ class AsyncScheduler:
 
         """
         self._check_initialized()
+        if result := self._local_job_results.pop(job_id, None):
+            return result
+
         wait_event = anyio.Event()
 
         def listener(event: JobReleased) -> None:
@@ -739,7 +1077,10 @@ class AsyncScheduler:
                 wait_event.set()
 
         with self.event_broker.subscribe(listener, {JobReleased}):
-            job_exists = bool(await self.data_store.get_jobs([job_id]))
+            job_exists = bool(
+                job_id in self._local_jobs
+                or await self.data_store.get_jobs([job_id])
+            )
             if result := await self.data_store.get_job_result(job_id):
                 return result
 
@@ -748,7 +1089,11 @@ class AsyncScheduler:
             else:
                 raise JobLookupError(job_id)
 
-        return await self.data_store.get_job_result(job_id)
+        result = await self.data_store.get_job_result(job_id)
+        if result is None:
+            result = self._local_job_results.pop(job_id, None)
+
+        return result
 
     async def run_job(
         self,
@@ -758,6 +1103,7 @@ class AsyncScheduler:
         kwargs: Mapping[str, Any] | None = None,
         job_executor: str | UnsetValue = unset,
         metadata: MetadataType | UnsetValue = unset,
+        transferable: bool | UnsetValue = unset,
     ) -> Any:
         """
         Convenience method to add a job and then return its result.
@@ -771,6 +1117,8 @@ class AsyncScheduler:
         :param job_executor: name of the job executor to run the task with
             (overrides the executor in the task definition, if any)
         :param metadata: key-value pairs for storing JSON compatible custom information
+        :param transferable: overrides the task's transferability decision (see
+            :meth:`add_job`)
         :returns: the return value of the task function
 
         """
@@ -790,6 +1138,7 @@ class AsyncScheduler:
                 job_executor=job_executor,
                 metadata=metadata,
                 result_expiration_time=timedelta(minutes=15),
+                transferable=transferable,
             )
             await job_complete_event.wait()
 
@@ -949,7 +1298,11 @@ class AsyncScheduler:
             task_status.started()
             await self.get_next_event(SchedulerStarted)
 
+            # Process local-only schedules in the same loop iteration as shared ones
+            await self._process_local_schedules()
+
             while self._state is RunState.started:
+                await self._process_local_schedules()
                 schedules = await self.data_store.acquire_schedules(
                     self.identity, self.lease_duration, 100
                 )
@@ -1060,12 +1413,26 @@ class AsyncScheduler:
                 # Update the schedules (and release the scheduler's claim on them)
                 await self.data_store.release_schedules(self.identity, results)
 
+                # Process local-only schedules in this scheduler process
+                await self._process_local_schedules()
+
                 # If we received fewer schedules than the maximum amount, sleep
                 # until the next schedule is due or the scheduler is explicitly
                 # woken up
                 wait_time = None
                 if len(schedules) < 100:
                     wakeup_deadline = await self.data_store.get_next_schedule_run_time()
+                    local_deadlines = [
+                        schedule.next_fire_time
+                        for schedule in self._local_schedules.values()
+                        if schedule.next_fire_time is not None and not schedule.paused
+                    ]
+                    local_deadline = min(local_deadlines, default=None)
+                    if local_deadline is not None and (
+                        wakeup_deadline is None or local_deadline < wakeup_deadline
+                    ):
+                        wakeup_deadline = local_deadline
+
                     if wakeup_deadline:
                         wait_time = (
                             wakeup_deadline - datetime.now(UTC)
@@ -1084,27 +1451,242 @@ class AsyncScheduler:
                 else:
                     self.logger.debug("Processing more schedules on the next iteration")
 
-    def _get_task_callable(self, task: Task) -> Callable:
+    async def _release_job(self, job: Job, result: JobResult) -> None:
+        if job.id in self._local_jobs:
+            del self._local_jobs[job.id]
+            if result.expires_at > result.finished_at:
+                self._local_job_results[result.job_id] = result
+
+            await self._publish_local_event(
+                JobReleased.from_result(
+                    result,
+                    self.identity,
+                    job.task_id,
+                    job.schedule_id,
+                    job.scheduled_fire_time,
+                )
+            )
+        else:
+            await self.data_store.release_job(self.identity, job, result)
+
+    async def _run_local_jobs(
+        self, task_group: TaskGroup, wakeup_event: anyio.Event
+    ) -> None:
+        limit = self.max_concurrent_jobs - len(self._running_jobs)
+        while limit > 0:
+            running_per_task = {
+                task_id: sum(
+                    1
+                    for running_job in self._running_jobs
+                    if running_job.task_id == task_id
+                )
+                for task_id in {job.task_id for job in self._local_jobs.values()}
+            }
+            job = next(
+                (
+                    pending
+                    for pending in self._local_jobs.values()
+                    if pending not in self._running_jobs
+                    and (
+                        (task := self._local_tasks.get(pending.task_id)) is not None
+                        and (
+                            task.max_running_jobs is None
+                            or running_per_task[pending.task_id]
+                            < task.max_running_jobs
+                        )
+                    )
+                ),
+                None,
+            )
+            if job is None:
+                break
+
+            task = self._local_tasks.get(job.task_id)
+            if task is None:
+                self.logger.error(
+                    "Local job %s has no matching local task; dropping it", job.id
+                )
+                del self._local_jobs[job.id]
+                continue
+
+            try:
+                func = self._get_task_callable(task, local=True)
+            except CallableLookupError:
+                self.logger.exception(
+                    "Local task %r has no process-local callable; failing job %s",
+                    task.id,
+                    job.id,
+                )
+                self._running_jobs.add(job)
+                task_group.start_soon(
+                    self._fail_local_job,
+                    job,
+                    name=f"Scheduler {self.identity!r} local job {job.id} (failed)",
+                )
+                limit -= 1
+                continue
+
+            self._running_jobs.add(job)
+            await self._publish_local_event(
+                JobAcquired.from_job(job, scheduler_id=self.identity)
+            )
+            task_group.start_soon(
+                self._run_job,
+                job,
+                func,
+                job.executor,
+                name=(
+                    f"Scheduler {self.identity!r} local job {job.id} "
+                    f"({job.executor!r})"
+                ),
+            )
+            limit -= 1
+
+    async def _fail_local_job(self, job: Job) -> None:
         try:
-            return self._task_callables[task.id]
-        except KeyError as exc:
-            if task.func:
+            exception = CallableLookupError(
+                f"Local task {job.task_id!r} has no process-local callable"
+            )
+            result = JobResult.from_job(job, JobOutcome.error, exception=exception)
+            await self._release_job(job, result)
+        finally:
+            self._running_jobs.remove(job)
+
+    async def _process_local_schedules(self) -> None:
+        now = datetime.now(UTC)
+        for schedule in list(self._local_schedules.values()):
+            if schedule.next_fire_time is None or schedule.next_fire_time > now:
+                continue
+
+            if schedule.paused:
+                continue
+
+            fire_times = [schedule.next_fire_time]
+            next_fire_time: datetime | None = None
+            calculate_next = schedule.trigger.next
+            while True:
                 try:
-                    func = self._task_callables[task.id] = callable_from_ref(task.func)
-                except DeserializationError as exc:
-                    raise CallableLookupError(
-                        f"Error looking up the callable ({task.func!r}) for task "
-                        f"{task.id!r}"
-                    ) from exc
+                    fire_time = calculate_next()
+                except Exception:
+                    self.logger.exception(
+                        "Error computing next fire time for local schedule %r of "
+                        "task %r – removing schedule",
+                        schedule.id,
+                        schedule.task_id,
+                    )
+                    break
 
-                return func
+                if fire_time is None or fire_time > now:
+                    next_fire_time = fire_time
+                    break
 
-            raise CallableLookupError(
-                f"Task {task.id} requires a locally defined callable to be run, but no "
-                f"such callable has been defined. Call "
-                f"scheduler.configure_task({task.id!r}, func=...) to define the local "
-                f"callable."
-            ) from exc
+                if schedule.coalesce is CoalescePolicy.all:
+                    fire_times.append(fire_time)
+                elif schedule.coalesce is CoalescePolicy.latest:
+                    fire_times[0] = fire_time
+
+            max_jitter = (
+                schedule.max_jitter.total_seconds() if schedule.max_jitter else 0
+            )
+            for i, fire_time in enumerate(fire_times):
+                jitter = _zero_timedelta
+                if max_jitter:
+                    if i + 1 < len(fire_times):
+                        following_fire_time = fire_times[i + 1]
+                    else:
+                        following_fire_time = next_fire_time
+
+                    if following_fire_time is not None:
+                        max_jitter = min(
+                            [
+                                max_jitter,
+                                (
+                                    following_fire_time
+                                    - fire_time
+                                    - _microsecond_delta
+                                ).total_seconds(),
+                            ]
+                        )
+
+                    jitter = timedelta(seconds=random.uniform(0, max_jitter))
+                    fire_time += jitter
+
+                if schedule.misfire_grace_time is None:
+                    start_deadline: datetime | None = None
+                else:
+                    start_deadline = fire_time + schedule.misfire_grace_time
+
+                job = Job(
+                    task_id=schedule.task_id,
+                    args=schedule.args,
+                    kwargs=schedule.kwargs,
+                    schedule_id=schedule.id,
+                    scheduled_fire_time=fire_time,
+                    jitter=jitter,
+                    start_deadline=start_deadline,
+                    executor=schedule.job_executor,
+                    result_expiration_time=schedule.job_result_expiration_time,
+                    metadata=schedule.metadata.copy(),
+                )
+                await self._add_local_job(job)
+
+            self._local_schedules[schedule.id] = attrs.evolve(
+                schedule,
+                last_fire_time=fire_times[-1],
+                next_fire_time=next_fire_time,
+            )
+            await self._publish_local_event(
+                ScheduleUpdated(
+                    schedule_id=schedule.id,
+                    task_id=schedule.task_id,
+                    next_fire_time=next_fire_time,
+                )
+            )
+
+    def _get_task_callable(self, task: Task, *, local: bool = False) -> Callable:
+        if local:
+            try:
+                return self._task_callables[task.id]
+            except KeyError as exc:
+                if task.func:
+                    try:
+                        func = resolve_reference(task.func)
+                    except TaskNotTransferableError:
+                        pass
+                    else:
+                        self._task_callables[task.id] = func
+                        return func
+
+                raise CallableLookupError(
+                    f"Local task {task.id} has no process-local callable registered. "
+                    f"Call scheduler.configure_task({task.id!r}, func=..., "
+                    f"transferable=False) in this scheduler process."
+                ) from exc
+
+        # Shared tasks must resolve the approved reference, never a same-named local
+        # override registered in this process under the same task ID.
+        if task.func:
+            try:
+                return self._referenced_callables[task.id]
+            except KeyError:
+                pass
+
+            try:
+                func = resolve_reference(task.func)
+            except TaskNotTransferableError as exc:
+                raise CallableLookupError(
+                    f"Error looking up the callable ({task.func!r}) for task "
+                    f"{task.id!r}"
+                ) from exc
+
+            self._referenced_callables[task.id] = func
+            return func
+
+        raise CallableLookupError(
+            f"Task {task.id} has no persistent callable reference and cannot be "
+            f"run from a shared plan. Register it with transferable=False to keep "
+            f"it in this scheduler's process-local plan."
+        )
 
     async def _process_jobs(self, *, task_status: TaskStatus[None]) -> None:
         wakeup_event = anyio.Event()
@@ -1146,8 +1728,10 @@ class AsyncScheduler:
             # Signal that we are ready, and wait for the scheduler start event
             task_status.started()
             await self.get_next_event(SchedulerStarted)
+            await self._run_local_jobs(task_group, wakeup_event)
 
             while self._state is RunState.started:
+                await self._run_local_jobs(task_group, wakeup_event)
                 limit = self.max_concurrent_jobs - len(self._running_jobs)
                 if limit > 0:
                     jobs = await self.data_store.acquire_jobs(
@@ -1179,7 +1763,7 @@ class AsyncScheduler:
                 result = JobResult.from_job(
                     job, JobOutcome.missed_start_deadline, finished_at=start_time
                 )
-                await self.data_store.release_job(self.identity, job, result)
+                await self._release_job(job, result)
                 return
 
             try:
@@ -1196,7 +1780,7 @@ class AsyncScheduler:
                     result = JobResult.from_job(
                         job, JobOutcome.cancelled, started_at=start_time
                     )
-                    await self.data_store.release_job(self.identity, job, result)
+                    await self._release_job(job, result)
             except BaseException as exc:
                 if isinstance(exc, Exception):
                     self.logger.exception("Job %s raised an exception", job.id)
@@ -1211,7 +1795,7 @@ class AsyncScheduler:
                     started_at=start_time,
                     exception=exc,
                 )
-                await self.data_store.release_job(self.identity, job, result)
+                await self._release_job(job, result)
                 if not isinstance(exc, Exception):
                     raise
             else:
@@ -1222,7 +1806,7 @@ class AsyncScheduler:
                     started_at=start_time,
                     return_value=retval,
                 )
-                await self.data_store.release_job(self.identity, job, result)
+                await self._release_job(job, result)
             finally:
                 current_job.reset(token)
         finally:

@@ -240,6 +240,7 @@ class Scheduler:
         misfire_grace_time: float | timedelta | None | UnsetValue = unset,
         max_running_jobs: int | None | UnsetValue = unset,
         metadata: MetadataType | UnsetValue = unset,
+        transferable: bool | UnsetValue = unset,
     ) -> Task:
         portal = self._ensure_services_ready()
         return portal.call(
@@ -251,6 +252,7 @@ class Scheduler:
                 misfire_grace_time=misfire_grace_time,
                 max_running_jobs=max_running_jobs,
                 metadata=metadata,
+                transferable=transferable,
             )
         )
 
@@ -274,6 +276,7 @@ class Scheduler:
         max_jitter: float | timedelta | None = None,
         job_result_expiration_time: float | timedelta = 0,
         conflict_policy: ConflictPolicy = ConflictPolicy.do_nothing,
+        transferable: bool | UnsetValue = unset,
     ) -> str:
         portal = self._ensure_services_ready()
         return portal.call(
@@ -292,6 +295,7 @@ class Scheduler:
                 job_result_expiration_time=job_result_expiration_time,
                 metadata=metadata,
                 conflict_policy=conflict_policy,
+                transferable=transferable,
             )
         )
 
@@ -335,6 +339,7 @@ class Scheduler:
         job_executor: str | UnsetValue = unset,
         metadata: MetadataType | UnsetValue = unset,
         result_expiration_time: timedelta | float = 0,
+        transferable: bool | UnsetValue = unset,
     ) -> UUID:
         portal = self._ensure_services_ready()
         return portal.call(
@@ -346,6 +351,7 @@ class Scheduler:
                 job_executor=job_executor,
                 metadata=metadata,
                 result_expiration_time=result_expiration_time,
+                transferable=transferable,
             )
         )
 
@@ -367,6 +373,7 @@ class Scheduler:
         kwargs: Mapping[str, Any] | None = None,
         job_executor: str | UnsetValue = unset,
         metadata: MetadataType | UnsetValue = unset,
+        transferable: bool | UnsetValue = unset,
     ) -> Any:
         portal = self._ensure_services_ready()
         return portal.call(
@@ -377,6 +384,7 @@ class Scheduler:
                 kwargs=kwargs,
                 job_executor=job_executor,
                 metadata=metadata,
+                transferable=transferable,
             )
         )
 

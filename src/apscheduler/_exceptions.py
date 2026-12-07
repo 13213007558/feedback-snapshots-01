@@ -69,6 +69,24 @@ class SerializationError(Exception):
     """Raised when a serializer fails to serialize the given object."""
 
 
+class TaskNotTransferableError(TypeError):
+    """
+    Raised when a task is explicitly requested to be transferable to other processes,
+    but its callable cannot be confirmed as safe to hand off.
+
+    Transferable tasks are published to a shared data store and may be picked up and
+    executed by a scheduler in a different process. Their callable must therefore have
+    a persistable reference that resolves back to the very same callable, and an
+    existing transferable registration must not be silently shadowed by a same-named
+    local implementation.
+    """
+
+    def __init__(self, task_id: str, reason: str):
+        self.task_id = task_id
+        self.reason = reason
+        super().__init__(f"Task {task_id!r} is not transferable: {reason}")
+
+
 class DeserializationError(Exception):
     """Raised when a serializer fails to deserialize the given object."""
 

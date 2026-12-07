@@ -6,6 +6,13 @@ APScheduler, see the :doc:`migration section <migration>`.
 
 **UNRELEASED**
 
+- Added explicit ``transferable`` handling to tasks, schedules and jobs: a
+  ``transferable=True`` registration verifies that the callable has a persistable
+  reference that resolves to the same callable (rejecting same-named local overrides of
+  an already approved reference) before anything is written to a shared data store.
+  ``transferable=False`` registrations, and callables without a persistable reference,
+  are kept in the registering scheduler's process-local plan and never enter the shared
+  data store. The decision is persisted with tasks and survives restart
 - **BREAKING** Switched the MongoDB data store to use the asynchronous API in
   ``pymongo`` and bumped the minimum ``pymongo`` version to v4.13.0
 - Bumped up the CBOR serializer's ``cbor2`` dependency to v6.0+

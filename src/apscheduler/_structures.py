@@ -42,6 +42,11 @@ class Task:
         run time of jobs created for this task are allowed to be late, compared to the
         scheduled run time
     :var metadata: key-value pairs for storing JSON compatible custom information
+    :var bool transferable: whether this task may be published to a shared data store
+        and picked up by another scheduler process. Transferable tasks must have a
+        persistable function reference that resolves back to the same callable. Tasks
+        with ``transferable=False`` are kept in the registering scheduler's process
+        local plan and are never written to the shared data store
     """
 
     id: str = attrs.field(validator=[instance_of(str), min_len(1)], on_setattr=frozen)
@@ -62,6 +67,9 @@ class Task:
         on_setattr=frozen,
     )
     metadata: MetadataType = attrs.field(validator=valid_metadata, factory=dict)
+    transferable: bool = attrs.field(
+        default=True, validator=instance_of(bool), on_setattr=frozen
+    )
     running_jobs: int = attrs.field(default=0)
 
     def marshal(self, serializer: Serializer) -> dict[str, Any]:
