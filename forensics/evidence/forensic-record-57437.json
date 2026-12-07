@@ -1,0 +1,151 @@
+{
+  "record_type": "read_only_forensic_evidence",
+  "case_id": "FB-20261208-WORK-57437",
+  "task_uid": "57437",
+  "plan_ref": "forensics/PLAN.md#plan-v1",
+  "report_path": "forensics/AUDIT_REPORT.md",
+  "sealed_at_real_utc": "2026-12-07T18:18:43.446112+00:00",
+  "fixed_clock_R": "2026-12-08T00:00:00+00:00",
+  "policy_comparison": {
+    "earliest_retained": "2026-12-07T21:07:00+00:00",
+    "latest_retained": "2026-12-07T23:07:00+00:00",
+    "next_fire_time": "2026-12-08T00:07:00+00:00",
+    "blocked_point": "T1",
+    "blocked_reason": "start_deadline D1 expired before R -> missed_start_deadline"
+  },
+  "checks_passed": true,
+  "checks_total": 39,
+  "point_ledger": [
+    {
+      "point": "T1",
+      "label": "最早触发",
+      "original_time": "2026-12-07T21:07:00+00:00",
+      "jitter_seconds": 17.5,
+      "executable_time": "2026-12-07T21:07:17.500000+00:00",
+      "start_deadline": "2026-12-07T23:07:17.500000+00:00",
+      "deadline_state_at_R": "expired_before_recovery",
+      "deadline_delta_seconds_at_R": 3162.5,
+      "all_control": {
+        "retained": true,
+        "queue_job_id": "5b010d38-7e48-47a3-8144-88a9f15b268b",
+        "release_outcome": "missed_start_deadline",
+        "started_at": null,
+        "acquired": false,
+        "archive_executed": false
+      },
+      "earliest_policy": {
+        "disposition": "retained",
+        "queue_job_id": "fba6f555-c27d-485e-bf47-12ab39674b4a",
+        "release_outcome": "missed_start_deadline",
+        "started_at": null
+      },
+      "latest_policy": {
+        "disposition": "omitted",
+        "queue_job_id": null,
+        "release_outcome": null,
+        "started_at": null
+      }
+    },
+    {
+      "point": "T2",
+      "label": "中间触发",
+      "original_time": "2026-12-07T22:07:00+00:00",
+      "jitter_seconds": 17.5,
+      "executable_time": "2026-12-07T22:07:17.500000+00:00",
+      "start_deadline": "2026-12-08T00:07:17.500000+00:00",
+      "deadline_state_at_R": "open_at_recovery",
+      "deadline_delta_seconds_at_R": -437.5,
+      "all_control": {
+        "retained": true,
+        "queue_job_id": "2b58296b-fdf4-4526-9afa-20106fc3d8f8",
+        "release_outcome": "success",
+        "started_at": "2026-12-08T00:00:00+00:00",
+        "acquired": false,
+        "archive_executed": true
+      },
+      "earliest_policy": {
+        "disposition": "omitted",
+        "queue_job_id": null,
+        "release_outcome": null,
+        "started_at": null
+      },
+      "latest_policy": {
+        "disposition": "omitted",
+        "queue_job_id": null,
+        "release_outcome": null,
+        "started_at": null
+      }
+    },
+    {
+      "point": "T3",
+      "label": "最晚触发",
+      "original_time": "2026-12-07T23:07:00+00:00",
+      "jitter_seconds": 17.5,
+      "executable_time": "2026-12-07T23:07:17.500000+00:00",
+      "start_deadline": "2026-12-08T01:07:17.500000+00:00",
+      "deadline_state_at_R": "open_at_recovery",
+      "deadline_delta_seconds_at_R": -4037.5,
+      "all_control": {
+        "retained": true,
+        "queue_job_id": "d34d4718-64b3-4429-a82e-ce840ece0df0",
+        "release_outcome": "success",
+        "started_at": "2026-12-08T00:00:00+00:00",
+        "acquired": false,
+        "archive_executed": true
+      },
+      "earliest_policy": {
+        "disposition": "omitted",
+        "queue_job_id": null,
+        "release_outcome": null,
+        "started_at": null
+      },
+      "latest_policy": {
+        "disposition": "retained",
+        "queue_job_id": "b5f65bc4-9f64-4469-9f40-7d41ee43bc29",
+        "release_outcome": "success",
+        "started_at": "2026-12-08T00:00:00+00:00"
+      }
+    }
+  ],
+  "canonical_triage": [
+    {
+      "status": "未确认（起始期限阻断）",
+      "point": "T1 2026-12-07T21:07:00Z",
+      "anchor_run": "exec-earliest（并见 exec-all）",
+      "basis": "earliest 策略保留的作业 fba6f555-c27d-485e-bf47-12ab39674b4a（原时间 T1，可执行 2026-12-07T21:07:17.500000+00:00，start_deadline 2026-12-07T23:07:17.500000+00:00）在 R=2026-12-08T00:00:00+00:00 时已过期；事件 JobReleased(5b9e8f83) outcome=missed_start_deadline、started_at=None、无 JobAcquired；依据 src/apscheduler/datastores/memory.py:253-261 的截止丢弃分支与 src/apscheduler/_enums.py:67-70 的结局定义；归档函数零执行。"
+    },
+    {
+      "status": "合并省略",
+      "point": "T2 2026-12-07T22:07:00Z",
+      "anchor_run": "merge-earliest 与 merge-latest（并由 merge-all 对照证实）",
+      "basis": "恢复枚举确实算出 T2：all 对照队列中存在作业 2b58296b-fdf4-4526-9afa-20106fc3d8f8（original_scheduled_time=2026-12-07T22:07:00+00:00）；但 earliest 运行队列仅含 T1 作业、latest 运行队列仅含 T3 作业，二者均无 T2 的 JobAdded；依据 src/apscheduler/_schedulers/async_.py:992-995 的合并分支（all 追加 / latest 覆盖；earliest 无保留分支、种子 fire_times[0]=T1）。"
+    },
+    {
+      "status": "合并保留",
+      "point": "T3 2026-12-07T23:07:00Z",
+      "anchor_run": "merge-latest + exec-latest（批准计划采用仓默认 latest）",
+      "basis": "latest 策略把 fire_times[0] 最终覆盖为 T3，队列作业 b5f65bc4-9f64-4469-9f40-7d41ee43bc29 的 original_scheduled_time=2026-12-07T23:07:00+00:00、scheduled_fire_time（含 +17.5s 抖动）=2026-12-07T23:07:17.500000+00:00、start_deadline=2026-12-08T01:07:17.500000+00:00 晚于 R；JobReleased 9bc8cd59 outcome=success、started_at=2026-12-08T00:00:00+00:00；归档函数执行记录原时点=T3。"
+    }
+  ],
+  "source_sha256": {
+    "src/apscheduler/_enums.py": "bfeab80f838f618bb22e82706b3ff80097d89018ec40ced0e9889858a75217d2",
+    "src/apscheduler/_structures.py": "43670be718d86e6a99f7ef98e3880a9d9ed347caf225a1503e0953c22985be2d",
+    "src/apscheduler/triggers/interval.py": "ca0ae1acc16e59d7f7c910e0d666129bd5028041f2ea79b573bbde1acd7076ed",
+    "src/apscheduler/_schedulers/async_.py": "d44dfe1c833f0b6f768294d7ee5984c3cceba12f31ce49ca2db40fd0533d604e",
+    "src/apscheduler/datastores/memory.py": "2e8e925d54fee45a550729528c55f9172dcc12ce5759e86e9b5abd723b26f054",
+    "tests/test_schedulers.py": "1b97e50c9d9999f6f01ac776440193f814efbc4db498ba4d779585b700417808"
+  },
+  "artifact_sha256": {
+    "PLAN.md": "7e577c8fe4d09c70a85b66bc3a969850988f65f5a875c0cb3f8a77de6c2c6542",
+    "README.md": "0ff454eb6d4a23c5148607ba18b01f90a86959474fa41783497ea3fc44b1052b",
+    "AUDIT_REPORT.md": "c11d1cec4b308b48689530388ccd3e296bdaba3f254499185bcfb3ed6dbc991e",
+    "reproduce.py": "8b0a3ac70ce1a8cd0c9cdf4781ef8806555582920fef5b7cfcb8585f61d20a00",
+    "fixed_clock.py": "3753fd8a52e2a64cda7fcc7a126b68092f7c51cfeb2f8407c848dc4d6d203315",
+    "archive_job.py": "af0eae221dcba3c97857c637e6e85cf10a6faf8d556edcbc691fd126c8adcefe",
+    "out/evidence-bundle.json": "f63de987669383c22f70721b9cefe603cf6ae10fa0cd751d27b62a4605165f5b",
+    "out/event-ledger.jsonl": "42aa0605b9b03b592635e93f26134aae7e11fa288a347aeae62ec25af5ab13d3"
+  },
+  "manifest": "forensics/evidence/MANIFEST.sha256",
+  "event_ledger": "forensics/out/event-ledger.jsonl",
+  "evidence_bundle": "forensics/out/evidence-bundle.json"
+}
