@@ -11,6 +11,7 @@ from pre_commit import clientlib
 from pre_commit import git
 from pre_commit.color import add_color_option
 from pre_commit.commands import hazmat
+from pre_commit.commands.approve_hooks import approve_hooks
 from pre_commit.commands.autoupdate import autoupdate
 from pre_commit.commands.clean import clean
 from pre_commit.commands.gc import gc
@@ -217,6 +218,16 @@ def main(argv: Sequence[str] | None = None) -> int:
         add_color_option(parser)
         return parser
 
+    approve_hooks_parser = _add_cmd(
+        'approve-hooks',
+        help=(
+            'Record the hook definitions approved for this project.  '
+            'Projects with a recorded approval are checked against it '
+            'before hook environments are installed.'
+        ),
+    )
+    _add_config_option(approve_hooks_parser)
+
     autoupdate_parser = _add_cmd(
         'autoupdate',
         help="Auto-update pre-commit config to the latest repos' versions.",
@@ -383,7 +394,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             _adjust_args_and_chdir(args)
             store.mark_config_used(args.config)
 
-        if args.command == 'autoupdate':
+        if args.command == 'approve-hooks':
+            return approve_hooks(args.config, store)
+        elif args.command == 'autoupdate':
             return autoupdate(
                 args.config,
                 tags_only=not args.bleeding_edge,

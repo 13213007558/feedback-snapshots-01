@@ -10,6 +10,7 @@ from pre_commit import git
 from pre_commit import output
 from pre_commit.clientlib import InvalidConfigError
 from pre_commit.clientlib import load_config
+from pre_commit.commands.approve_hooks import approval_still_applies
 from pre_commit.repository import all_hooks
 from pre_commit.repository import install_hook_envs
 from pre_commit.store import Store
@@ -142,7 +143,11 @@ def install(
 
 
 def install_hooks(config_file: str, store: Store) -> int:
-    install_hook_envs(all_hooks(load_config(config_file), store), store)
+    config = load_config(config_file)
+    hooks = all_hooks(config, store)
+    if not approval_still_applies(config_file, config, store):
+        return 1
+    install_hook_envs(hooks, store)
     return 0
 
 
