@@ -25,8 +25,11 @@ from anyio import (
     Event,
     TaskCancelled,
     TaskFailed,
+    TaskFailurePhase,
+    TaskGroupDiagnostics,
     TaskHandle,
     TaskNotFinished,
+    TaskOutcome,
     create_task_group,
     current_effective_deadline,
     current_time,
@@ -40,6 +43,7 @@ from anyio import (
     sleep_forever,
     wait_all_tasks_blocked,
 )
+from anyio._core._eventloop import current_async_library
 from anyio.lowlevel import checkpoint
 
 from .conftest import asyncio_params, no_other_refs
@@ -2556,3 +2560,192 @@ async def test_nan_deadline_setter_rejected() -> None:
     """Assigning a NaN deadline raises ValueError on all backends."""
     with pytest.raises(ValueError, match="deadline must not be NaN"):
         CancelScope().deadline = math.nan
+
+
+class TestTaskGroupDiagnostics:
+    @staticmethod
+    def _leaf_exceptions(
+        exception: BaseException,
+    ) -> list[BaseException]:
+        if isinstance(exception, BaseExceptionGroup):
+            leaves: list[BaseException] = []
+            for nested in exception.exceptions:
+                leaves.extend(TestTaskGroupDiagnostics._leaf_exceptions(nested))
+
+            return leaves
+
+        return [exception]
+
+    async def test_failure_phase_and_group_attribution(self) -> None:
+        diagnostics = TaskGroupDiagnostics()
+        groups: dict[str, TaskGroup] = {}
+        handles: dict[str, TaskHandle[Any]] = {}
+
+        async def fail_business(name: str) -> NoReturn:
+            await wait_all_tasks_blocked()
+            raise RuntimeError(f"business {name}")
+
+        async def fail_during_cleanup() -> NoReturn:
+            try:
+                await sleep_forever()
+            finally:
+                raise ValueError("cleanup failure")
+
+        async def subgroup_a() -> None:
+            async with create_task_group(diagnostics) as tg:
+                groups["a"] = tg
+                handles["a1"] = tg.start_soon(fail_business, "a1")
+
+        async def subgroup_b() -> None:
+            async with create_task_group(diagnostics) as tg:
+                groups["b"] = tg
+                handles["b1"] = tg.start_soon(fail_business, "b1")
+                handles["cleanup"] = tg.start_soon(fail_during_cleanup)
+
+        with pytest.raises(BaseExceptionGroup) as exc_info:
+            async with create_task_group(diagnostics) as parent:
+                groups["parent"] = parent
+                handles["sub_a"] = parent.start_soon(subgroup_a)
+                handles["sub_b"] = parent.start_soon(subgroup_b)
+
+        leaves = self._leaf_exceptions(exc_info.value)
+        assert any(isinstance(exc, ValueError) for exc in leaves)
+        assert any(
+            isinstance(exc, RuntimeError) and str(exc) == "business b1"
+            for exc in leaves
+        )
+
+        records_by_handle = {
+            record.handle: record for record in diagnostics.records
+        }
+        assert set(records_by_handle) == set(handles.values())
+        assert len(diagnostics.records) == len(handles)
+
+        b1_record = records_by_handle[handles["b1"]]
+        assert b1_record.outcome is TaskOutcome.FAILED
+        assert b1_record.failure_phase is TaskFailurePhase.ORIGINAL
+        assert isinstance(b1_record.exception, RuntimeError)
+        assert b1_record.task_group is groups["b"]
+
+        cleanup_record = records_by_handle[handles["cleanup"]]
+        assert cleanup_record.outcome is TaskOutcome.FAILED
+        assert cleanup_record.failure_phase is TaskFailurePhase.CLEANUP
+        assert cleanup_record.task_group is groups["b"]
+        assert isinstance(cleanup_record.exception, ValueError)
+        assert isinstance(
+            cleanup_record.exception.__context__, get_cancelled_exc_class()
+        )
+
+        a1_record = records_by_handle[handles["a1"]]
+        assert a1_record.task_group is groups["a"]
+        sub_a_record = records_by_handle[handles["sub_a"]]
+        if current_async_library() == "trio":
+            # Trio keeps the original failure alive through the nested groups
+            assert a1_record.outcome is TaskOutcome.FAILED
+            assert a1_record.failure_phase is TaskFailurePhase.ORIGINAL
+            assert isinstance(a1_record.exception, RuntimeError)
+            assert sub_a_record.outcome is TaskOutcome.FAILED
+        else:
+            # On asyncio the parent cancellation overtakes the subgroup and its cancel
+            # scope suppresses the original exception; the diagnostic records the
+            # cancellation that actually terminated the task instead of inventing a
+            # business failure
+            assert a1_record.outcome is TaskOutcome.CANCELLED
+            assert isinstance(a1_record.exception, get_cancelled_exc_class())
+            assert sub_a_record.outcome is TaskOutcome.CANCELLED
+
+        assert all(
+            record.failure_phase is not TaskFailurePhase.CLEANUP
+            for record in diagnostics.records
+            if record is not cleanup_record
+        )
+        assert diagnostics.cancelled_tasks == tuple(
+            record
+            for record in diagnostics.records
+            if record.outcome is TaskOutcome.CANCELLED
+        )
+
+    async def test_parent_cancellation_records_cancelled_not_failed(self) -> None:
+        diagnostics = TaskGroupDiagnostics()
+
+        async def wait_forever() -> None:
+            await sleep_forever()
+
+        async def subgroup() -> None:
+            async with create_task_group(diagnostics) as tg:
+                tg.start_soon(wait_forever)
+                tg.start_soon(wait_forever)
+
+        async with create_task_group(diagnostics) as parent:
+            parent.start_soon(subgroup)
+            parent.start_soon(subgroup)
+            await wait_all_tasks_blocked()
+            parent.cancel_scope.cancel()
+
+        assert diagnostics.failures == ()
+        assert diagnostics.completed_tasks == ()
+        assert len(diagnostics.cancelled_tasks) == 6
+        assert all(
+            record.outcome is TaskOutcome.CANCELLED
+            for record in diagnostics.records
+        )
+        assert all(
+            isinstance(record.exception, get_cancelled_exc_class())
+            for record in diagnostics.cancelled_tasks
+        )
+
+    async def test_handled_cancellation_is_not_a_failure(self) -> None:
+        diagnostics = TaskGroupDiagnostics()
+
+        async def swallow_cancellation() -> None:
+            try:
+                await sleep_forever()
+            except get_cancelled_exc_class():
+                return
+
+        async with create_task_group(diagnostics) as tg:
+            tg.start_soon(swallow_cancellation)
+            await wait_all_tasks_blocked()
+            tg.cancel_scope.cancel()
+
+        assert len(diagnostics.records) == 1
+        record = diagnostics.records[0]
+        assert record.outcome is TaskOutcome.COMPLETED
+        assert record.failure_phase is None
+        assert record.exception is None
+        assert diagnostics.failures == ()
+        assert diagnostics.cancelled_tasks == ()
+
+    async def test_each_task_recorded_once(self) -> None:
+        diagnostics = TaskGroupDiagnostics()
+
+        async def noop() -> None:
+            pass
+
+        async with create_task_group(diagnostics) as tg:
+            first = tg.start_soon(noop)
+            tg.start_soon(noop)
+
+        assert len(diagnostics.records) == 2
+        assert len({id(record.handle) for record in diagnostics.records}) == 2
+        assert all(
+            record.outcome is TaskOutcome.COMPLETED for record in diagnostics.records
+        )
+        assert first in (record.handle for record in diagnostics.records)
+
+    async def test_start_task_is_recorded(self) -> None:
+        diagnostics = TaskGroupDiagnostics()
+
+        async def startup(task_status: TaskStatus[str]) -> str:
+            await checkpoint()
+            task_status.started("value")
+            return "done"
+
+        async with create_task_group(diagnostics) as tg:
+            handle = await tg.start(startup, return_handle=True)
+
+        assert len(diagnostics.records) == 1
+        record = diagnostics.records[0]
+        assert record.handle is handle
+        assert record.task_group is tg
+        assert record.outcome is TaskOutcome.COMPLETED

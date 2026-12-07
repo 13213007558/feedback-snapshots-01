@@ -30,6 +30,7 @@ from typing import (
 if TYPE_CHECKING:
     from _typeshed import FileDescriptorLike
 
+    from .._core._diagnostics import TaskGroupDiagnostics
     from .._core._synchronization import CapacityLimiter, Event, Lock, Semaphore
     from .._core._tasks import CancelScope
     from .._core._testing import TaskInfo
@@ -166,7 +167,9 @@ class AsyncBackend(metaclass=ABCMeta):
 
     @classmethod
     @abstractmethod
-    def create_task_group(cls) -> TaskGroup:
+    def create_task_group(
+        cls, diagnostics: TaskGroupDiagnostics | None = None
+    ) -> TaskGroup:
         pass
 
     @classmethod

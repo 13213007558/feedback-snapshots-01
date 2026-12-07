@@ -16,6 +16,10 @@ if TYPE_CHECKING or not install_lazy_importer():
         AsyncContextManagerMixin as AsyncContextManagerMixin,
     )
     from ._core._contextmanagers import ContextManagerMixin as ContextManagerMixin
+    from ._core._diagnostics import TaskDiagnostic as TaskDiagnostic
+    from ._core._diagnostics import TaskFailurePhase as TaskFailurePhase
+    from ._core._diagnostics import TaskGroupDiagnostics as TaskGroupDiagnostics
+    from ._core._diagnostics import TaskOutcome as TaskOutcome
     from ._core._eventloop import current_time as current_time
     from ._core._eventloop import get_all_backends as get_all_backends
     from ._core._eventloop import get_available_backends as get_available_backends

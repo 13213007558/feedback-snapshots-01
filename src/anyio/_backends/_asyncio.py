@@ -65,6 +65,7 @@ from .. import (
     TaskInfo,
     abc,
 )
+from .._core._diagnostics import TaskGroupDiagnostics
 from .._core._eventloop import (
     claim_worker_thread,
     set_current_async_library,
@@ -616,12 +617,13 @@ else:
 
 
 class TaskGroup(abc.TaskGroup):
-    def __init__(self) -> None:
+    def __init__(self, diagnostics: TaskGroupDiagnostics | None = None) -> None:
         self.cancel_scope: CancelScope = CancelScope()
         self._entered = False
         self._exceptions: list[BaseException] = []
         self._tasks: set[asyncio.Task] = set()
         self._on_completed_fut: asyncio.Future[None] | None = None
+        self._diagnostics = diagnostics
 
     async def __aenter__(self) -> Self:
         if self._entered:
@@ -702,7 +704,7 @@ class TaskGroup(abc.TaskGroup):
     ) -> TaskHandle[T_co]:
         task_status_future = task_status._future if task_status is not None else None
 
-        def task_done(_task: asyncio.Task) -> None:
+        def task_done(_task: asyncio.Task, handle: TaskHandle[T_co]) -> None:
             if sys.version_info >= (3, 14) and self.cancel_scope._host_task is not None:
                 asyncio.future_discard_from_awaited_by(
                     _task, self.cancel_scope._host_task
@@ -728,6 +730,9 @@ class TaskGroup(abc.TaskGroup):
                     e = e.__context__
 
                 exc = e
+
+            if self._diagnostics is not None:
+                self._diagnostics.record(handle, self, CancelledError)
 
             if exc is not None:
                 # The future can only be in the cancelled state if the host task was
@@ -793,7 +798,7 @@ class TaskGroup(abc.TaskGroup):
         if sys.version_info >= (3, 14) and self.cancel_scope._host_task is not None:
             asyncio.future_add_to_awaited_by(task, self.cancel_scope._host_task)
 
-        task.add_done_callback(task_done)
+        task.add_done_callback(partial(task_done, handle=handle))
         return handle
 
     def create_task(
@@ -2594,8 +2599,10 @@ class AsyncIOBackend(AsyncBackend):
         return deadline
 
     @classmethod
-    def create_task_group(cls) -> abc.TaskGroup:
-        return TaskGroup()
+    def create_task_group(
+        cls, diagnostics: TaskGroupDiagnostics | None = None
+    ) -> abc.TaskGroup:
+        return TaskGroup(diagnostics)
 
     @classmethod
     def create_event(cls) -> BaseEvent:

@@ -10,11 +10,14 @@ from contextlib import contextmanager
 from enum import Enum, auto
 from inspect import iscoroutine
 from types import TracebackType
-from typing import Any, Generic, final
+from typing import Any, Generic, TYPE_CHECKING, final
 
 from ..abc import TaskGroup, TaskStatus
 from ._eventloop import get_async_backend, get_cancelled_exc_class
 from ._exceptions import TaskCancelled, TaskFailed, TaskNotFinished
+
+if TYPE_CHECKING:
+    from ._diagnostics import TaskGroupDiagnostics
 
 if sys.version_info >= (3, 13):
     from typing import TypeVar
@@ -232,16 +235,21 @@ def current_effective_deadline() -> float:
     return get_async_backend().current_effective_deadline()
 
 
-def create_task_group() -> TaskGroup:
+def create_task_group(
+    diagnostics: TaskGroupDiagnostics | None = None,
+) -> TaskGroup:
     """
     Create a task group.
 
+    :param diagnostics: optional diagnostics collector that records how each task
+        spawned by this group (and by any nested task groups created within its tasks)
+        terminates
     :return: a task group
     :raises NoEventLoopError: if no supported asynchronous event loop is running in the
         current thread
 
     """
-    return get_async_backend().create_task_group()
+    return get_async_backend().create_task_group(diagnostics)
 
 
 @final

@@ -114,6 +114,30 @@ syntax to catch multiple exceptions::
         for exc in excgroup.exceptions:
             ...  # handle each KeyError
 
+Diagnosing how tasks terminated
+-------------------------------
+
+When nested task groups shut down after a failure, the exception group that reaches the
+caller only describes what was propagated: sibling tasks may have been cancelled, and a
+task reacting to that cancellation may raise another exception in its exit cleanup.
+Pass a :class:`~anyio.TaskGroupDiagnostics` instance to :func:`create_task_group` to
+also get an opt-in diagnostic view that records, for every task spawned by the group and
+by any nested groups created within its tasks:
+
+* the :class:`~anyio.TaskGroup` the task was spawned in
+* its :class:`~anyio.TaskOutcome` — completed normally, cancelled, or failed
+* for failed tasks, the :class:`~anyio.TaskFailurePhase` in which the final exception
+  was raised: ``ORIGINAL`` while the task was running normally, or ``CLEANUP`` while it
+  was reacting to a cancellation in an exception handler or a ``finally`` block
+* the final exception itself
+
+A task that completes after handling its cancellation is recorded as
+:attr:`~anyio.TaskOutcome.COMPLETED`, never as a failure, and each task is recorded
+exactly once. The diagnostics do not change exception propagation or cancellation
+semantics; they only observe what happened.
+
+.. literalinclude:: snippets/tasks/diagnostics.py
+
 Context propagation
 -------------------
 

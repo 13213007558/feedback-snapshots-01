@@ -61,6 +61,7 @@ from .. import (
     WouldBlock,
     abc,
 )
+from .._core._diagnostics import TaskGroupDiagnostics
 from .._core._eventloop import claim_worker_thread
 from .._core._exceptions import (
     BrokenResourceError,
@@ -212,11 +213,23 @@ class _TrioTaskStatus(abc.TaskStatus[T_contra], Generic[T_contra]):
             self.real_task_status.started(value)
 
 
+async def _run_with_diagnostics(
+    handle: TaskHandle[Any],
+    task_group: TaskGroup,
+    diagnostics: TaskGroupDiagnostics,
+) -> None:
+    try:
+        await handle._run_coro()
+    finally:
+        diagnostics.record(handle, task_group, trio.Cancelled)
+
+
 class TaskGroup(abc.TaskGroup):
-    def __init__(self) -> None:
+    def __init__(self, diagnostics: TaskGroupDiagnostics | None = None) -> None:
         self._entered = False
         self._active = False
         self._nursery_manager = trio.open_nursery(strict_exception_groups=True)
+        self._diagnostics = diagnostics
         self.cancel_scope = None  # type: ignore[assignment]
 
     async def __aenter__(self) -> Self:
@@ -269,12 +282,20 @@ class TaskGroup(abc.TaskGroup):
         self._check_active(coro)
         final_name = get_coro_name(coro, name)
         handle = TaskHandle(coro, final_name)
-        if context is not None:
-            context.run(
-                partial(self._nursery.start_soon, handle._run_coro, name=handle.name)
+        runner: Callable[[], Awaitable[Any]]
+        if self._diagnostics is not None:
+            runner = partial(
+                _run_with_diagnostics, handle, self, self._diagnostics
             )
         else:
-            self._nursery.start_soon(handle._run_coro, name=handle.name)
+            runner = handle._run_coro
+
+        if context is not None:
+            context.run(
+                partial(self._nursery.start_soon, runner, name=handle.name)
+            )
+        else:
+            self._nursery.start_soon(runner, name=handle.name)
 
         return handle
 
@@ -299,7 +320,13 @@ class TaskGroup(abc.TaskGroup):
                 wrapper_task_status.real_task_status = task_status
 
             handle = TaskHandle(coro, final_name)
-            await handle._run_coro()
+            if self._diagnostics is not None:
+                try:
+                    await handle._run_coro()
+                finally:
+                    self._diagnostics.record(handle, self, trio.Cancelled)
+            else:
+                await handle._run_coro()
 
         self._check_active()
         final_name = get_callable_name(func, name)
@@ -1124,8 +1151,10 @@ class TrioBackend(AsyncBackend):
         return trio.current_effective_deadline()
 
     @classmethod
-    def create_task_group(cls) -> abc.TaskGroup:
-        return TaskGroup()
+    def create_task_group(
+        cls, diagnostics: TaskGroupDiagnostics | None = None
+    ) -> abc.TaskGroup:
+        return TaskGroup(diagnostics)
 
     @classmethod
     def create_event(cls) -> BaseEvent:
