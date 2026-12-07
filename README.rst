@@ -137,6 +137,41 @@ A different codec can be specified through the ``header_codec`` arguments of the
 In addition to file paths (``pathname`` and ``linkpath``), the specified codec is
 used to encode and decode user and group names (``uname`` and ``gname``).
 
+Handing archives over to another site
+-------------------------------------
+
+When an archive is handed over to another host, its numeric ``uid``/``gid`` and
+its ``uname``/``gname`` may map to different accounts there. The
+``libarchive.handoff`` module audits an archive against the identities and
+modes explicitly approved for the receiver before any distributable copy is
+generated::
+
+    from libarchive.handoff import HandoffPolicy, audit_archive, transfer_archive
+
+    policy = HandoffPolicy(
+        uid_to_user={1001: 'receiver-alice'},
+        uname_to_user={'alice': 'receiver-alice'},
+        gid_to_group={2001: 'receiver-archive'},
+        gname_to_group={'archivegrp': 'receiver-archive'},
+        allowed_mode_mask=0o770,  # no world bits, no setuid/setgid/sticky
+    )
+
+    report = audit_archive('handover.tar', policy)
+    if not report.approved:
+        # review report.findings / report.objects before doing anything else
+        ...
+    else:
+        transfer_archive('handover.tar', 'released.tar', policy)
+
+Each member's numeric and textual identity sources must converge on one
+approved receiver; otherwise the report records an ``identity_conflict``, a
+``target_not_approved`` or a ``mode_out_of_range`` finding with a reviewable
+detail message. Hard links are grouped under the member they point to, so a
+file and all of its links are checked against the same physical object, and
+identity or mode drift between links is reported as well.
+``transfer_archive`` raises ``HandoffRejected`` (and writes nothing) whenever
+the audit does not pass.
+
 License
 =======
 
