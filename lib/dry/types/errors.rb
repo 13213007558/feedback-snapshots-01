@@ -84,6 +84,24 @@ module Dry
 
     MapError = ::Class.new(CoercionError)
 
+    # Raised when managed settings coming from different sources
+    # claim the same final key and the configured conflict rule
+    # does not resolve the collision.
+    #
+    # @see Dry::Types::Map::Conflict
+    #
+    # @api public
+    class MapConflictError < CoercionError
+      # @return [Array<Dry::Types::Map::Conflict>]
+      attr_reader :conflicts
+
+      # @param [Array<Dry::Types::Map::Conflict>] conflicts
+      def initialize(conflicts)
+        @conflicts = conflicts
+        super(conflicts.map(&:message).join(", "))
+      end
+    end
+
     SchemaKeyError = ::Class.new(CoercionError)
     private_constant(:SchemaKeyError)
 

@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Added
 
+- `Dry::Types::Map` gains an optional `on_conflict` rule (`:reject`, `:coalesce`, or a custom callable) together with `Map#merge` and `Map#try_merge` for combining labeled sources. Collisions are detected on the coerced keys and resolved independently of input order; an unresolved conflict fails the whole call atomically instead of returning a partially built hash. `Dry::Types::MapConflictError` and `Dry::Types::Map::Conflict` expose the colliding field, sources and values.
+
 ### Changed
 
 ### Deprecated
