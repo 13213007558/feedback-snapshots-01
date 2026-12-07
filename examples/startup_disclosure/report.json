@@ -1,0 +1,789 @@
+{
+  "scenario": "dry-system startup notification disclosure isolation",
+  "generated_at": "2026-12-07T16:43:52Z",
+  "ruby": "ruby 3.3.12 (2026-07-16 revision 0581089df9) [arm64-darwin25]",
+  "public_setting_keys": [
+    "service_name",
+    "region",
+    "support_channel"
+  ],
+  "internal_setting_keys": [
+    "service_name",
+    "region",
+    "support_channel",
+    "api_key",
+    "signing_secret",
+    "internal_endpoint"
+  ],
+  "runs": [
+    {
+      "order": "support_first",
+      "provider": "normal",
+      "registration_order": [
+        "support_group",
+        "internal_diagnostics"
+      ],
+      "outcome": {
+        "status": "succeeded",
+        "raised_class": null,
+        "failure_category": null,
+        "message": null
+      },
+      "subscribers": {
+        "support_group": {
+          "audience": "public",
+          "public_setting_keys": [
+            "service_name",
+            "region",
+            "support_channel"
+          ],
+          "event_count": 4,
+          "stages": [
+            "preparing",
+            "prepared",
+            "starting",
+            "started"
+          ],
+          "events": [
+            {
+              "name": "billing",
+              "stage": "preparing",
+              "settings": {
+                "service_name": "billing-gateway",
+                "region": "cn-east-1",
+                "support_channel": "#billing-support"
+              },
+              "failure_category": null
+            },
+            {
+              "name": "billing",
+              "stage": "prepared",
+              "settings": {
+                "service_name": "billing-gateway",
+                "region": "cn-east-1",
+                "support_channel": "#billing-support"
+              },
+              "failure_category": null
+            },
+            {
+              "name": "billing",
+              "stage": "starting",
+              "settings": {
+                "service_name": "billing-gateway",
+                "region": "cn-east-1",
+                "support_channel": "#billing-support"
+              },
+              "failure_category": null
+            },
+            {
+              "name": "billing",
+              "stage": "started",
+              "settings": {
+                "service_name": "billing-gateway",
+                "region": "cn-east-1",
+                "support_channel": "#billing-support"
+              },
+              "failure_category": null
+            }
+          ]
+        },
+        "internal_diagnostics": {
+          "audience": "internal",
+          "event_count": 4,
+          "stages": [
+            "preparing",
+            "prepared",
+            "starting",
+            "started"
+          ],
+          "events": [
+            {
+              "name": "billing",
+              "stage": "preparing",
+              "step": "prepare",
+              "settings": {
+                "service_name": "billing-gateway",
+                "region": "cn-east-1",
+                "support_channel": "#billing-support",
+                "api_key": "sk-live-8f3a9c2e-secret",
+                "signing_secret": "sign-91f7b2c4-internal",
+                "internal_endpoint": "https://internal-billing.example.local"
+              },
+              "failure_category": null,
+              "error_class": null,
+              "message": null,
+              "backtrace": null,
+              "occurred_at": "2026-12-07T16:43:52Z"
+            },
+            {
+              "name": "billing",
+              "stage": "prepared",
+              "step": "prepare",
+              "settings": {
+                "service_name": "billing-gateway",
+                "region": "cn-east-1",
+                "support_channel": "#billing-support",
+                "api_key": "sk-live-8f3a9c2e-secret",
+                "signing_secret": "sign-91f7b2c4-internal",
+                "internal_endpoint": "https://internal-billing.example.local"
+              },
+              "failure_category": null,
+              "error_class": null,
+              "message": null,
+              "backtrace": null,
+              "occurred_at": "2026-12-07T16:43:52Z"
+            },
+            {
+              "name": "billing",
+              "stage": "starting",
+              "step": "start",
+              "settings": {
+                "service_name": "billing-gateway",
+                "region": "cn-east-1",
+                "support_channel": "#billing-support",
+                "api_key": "sk-live-8f3a9c2e-secret",
+                "signing_secret": "sign-91f7b2c4-internal",
+                "internal_endpoint": "https://internal-billing.example.local"
+              },
+              "failure_category": null,
+              "error_class": null,
+              "message": null,
+              "backtrace": null,
+              "occurred_at": "2026-12-07T16:43:52Z"
+            },
+            {
+              "name": "billing",
+              "stage": "started",
+              "step": "start",
+              "settings": {
+                "service_name": "billing-gateway",
+                "region": "cn-east-1",
+                "support_channel": "#billing-support",
+                "api_key": "sk-live-8f3a9c2e-secret",
+                "signing_secret": "sign-91f7b2c4-internal",
+                "internal_endpoint": "https://internal-billing.example.local"
+              },
+              "failure_category": null,
+              "error_class": null,
+              "message": null,
+              "backtrace": null,
+              "occurred_at": "2026-12-07T16:43:52Z"
+            }
+          ]
+        }
+      },
+      "final_components": [
+        {
+          "key": "client",
+          "registered": true,
+          "resolvable": true,
+          "value_class": "StartupDisclosureDemo::BillingClient",
+          "preview": {
+            "type": "billing_client",
+            "service_name": "billing-gateway"
+          }
+        },
+        {
+          "key": "settings",
+          "registered": true,
+          "resolvable": true,
+          "value_class": "Hash",
+          "preview": {
+            "type": "hash",
+            "setting_keys": [
+              "service_name",
+              "region",
+              "support_channel",
+              "api_key",
+              "signing_secret",
+              "internal_endpoint"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "order": "support_first",
+      "provider": "controllable_failure",
+      "registration_order": [
+        "support_group",
+        "internal_diagnostics"
+      ],
+      "outcome": {
+        "status": "failed",
+        "raised_class": "StartupDisclosureDemo::ControlledProviderFailure",
+        "failure_category": "controlled_failure",
+        "message": "controlled provider failure during start: upstream token=sk-controlled-failure-token"
+      },
+      "subscribers": {
+        "support_group": {
+          "audience": "public",
+          "public_setting_keys": [
+            "service_name",
+            "region",
+            "support_channel"
+          ],
+          "event_count": 4,
+          "stages": [
+            "preparing",
+            "prepared",
+            "starting",
+            "failed"
+          ],
+          "events": [
+            {
+              "name": "billing",
+              "stage": "preparing",
+              "settings": {
+                "service_name": "billing-gateway",
+                "region": "cn-east-1",
+                "support_channel": "#billing-support"
+              },
+              "failure_category": null
+            },
+            {
+              "name": "billing",
+              "stage": "prepared",
+              "settings": {
+                "service_name": "billing-gateway",
+                "region": "cn-east-1",
+                "support_channel": "#billing-support"
+              },
+              "failure_category": null
+            },
+            {
+              "name": "billing",
+              "stage": "starting",
+              "settings": {
+                "service_name": "billing-gateway",
+                "region": "cn-east-1",
+                "support_channel": "#billing-support"
+              },
+              "failure_category": null
+            },
+            {
+              "name": "billing",
+              "stage": "failed",
+              "settings": {
+                "service_name": "billing-gateway",
+                "region": "cn-east-1",
+                "support_channel": "#billing-support"
+              },
+              "failure_category": "controlled_failure"
+            }
+          ]
+        },
+        "internal_diagnostics": {
+          "audience": "internal",
+          "event_count": 4,
+          "stages": [
+            "preparing",
+            "prepared",
+            "starting",
+            "failed"
+          ],
+          "events": [
+            {
+              "name": "billing",
+              "stage": "preparing",
+              "step": "prepare",
+              "settings": {
+                "service_name": "billing-gateway",
+                "region": "cn-east-1",
+                "support_channel": "#billing-support",
+                "api_key": "sk-live-8f3a9c2e-secret",
+                "signing_secret": "sign-91f7b2c4-internal",
+                "internal_endpoint": "https://internal-billing.example.local"
+              },
+              "failure_category": null,
+              "error_class": null,
+              "message": null,
+              "backtrace": null,
+              "occurred_at": "2026-12-07T16:43:52Z"
+            },
+            {
+              "name": "billing",
+              "stage": "prepared",
+              "step": "prepare",
+              "settings": {
+                "service_name": "billing-gateway",
+                "region": "cn-east-1",
+                "support_channel": "#billing-support",
+                "api_key": "sk-live-8f3a9c2e-secret",
+                "signing_secret": "sign-91f7b2c4-internal",
+                "internal_endpoint": "https://internal-billing.example.local"
+              },
+              "failure_category": null,
+              "error_class": null,
+              "message": null,
+              "backtrace": null,
+              "occurred_at": "2026-12-07T16:43:52Z"
+            },
+            {
+              "name": "billing",
+              "stage": "starting",
+              "step": "start",
+              "settings": {
+                "service_name": "billing-gateway",
+                "region": "cn-east-1",
+                "support_channel": "#billing-support",
+                "api_key": "sk-live-8f3a9c2e-secret",
+                "signing_secret": "sign-91f7b2c4-internal",
+                "internal_endpoint": "https://internal-billing.example.local"
+              },
+              "failure_category": null,
+              "error_class": null,
+              "message": null,
+              "backtrace": null,
+              "occurred_at": "2026-12-07T16:43:52Z"
+            },
+            {
+              "name": "billing",
+              "stage": "failed",
+              "step": "start",
+              "settings": {
+                "service_name": "billing-gateway",
+                "region": "cn-east-1",
+                "support_channel": "#billing-support",
+                "api_key": "sk-live-8f3a9c2e-secret",
+                "signing_secret": "sign-91f7b2c4-internal",
+                "internal_endpoint": "https://internal-billing.example.local"
+              },
+              "failure_category": "controlled_failure",
+              "error_class": "StartupDisclosureDemo::ControlledProviderFailure",
+              "message": "controlled provider failure during start: upstream token=sk-controlled-failure-token",
+              "backtrace": [
+                "examples/startup_disclosure/run.rb:191:in `block (2 levels) in run_provider'",
+                "/Users/apple/Documents/用户反馈项目/run-control/launch-20261208-0000/jobs/57395/workspace/lib/dry/system/provider.rb:259:in `public_send'",
+                "/Users/apple/Documents/用户反馈项目/run-control/launch-20261208-0000/jobs/57395/workspace/lib/dry/system/provider.rb:259:in `run_step'",
+                "/Users/apple/Documents/用户反馈项目/run-control/launch-20261208-0000/jobs/57395/workspace/lib/dry/system/provider.rb:193:in `start'",
+                "/Users/apple/Documents/用户反馈项目/run-control/launch-20261208-0000/jobs/57395/workspace/lib/dry/system/provider_registrar.rb:270:in `with_provider'",
+                "/Users/apple/Documents/用户反馈项目/run-control/launch-20261208-0000/jobs/57395/workspace/lib/dry/system/provider_registrar.rb:192:in `start'",
+                "/Users/apple/Documents/用户反馈项目/run-control/launch-20261208-0000/jobs/57395/workspace/lib/dry/system/container.rb:344:in `start'",
+                "examples/startup_disclosure/run.rb:203:in `run_provider'",
+                "examples/startup_disclosure/run.rb:258:in `run_cell'",
+                "examples/startup_disclosure/run.rb:545:in `block (2 levels) in main'",
+                "examples/startup_disclosure/run.rb:545:in `map'",
+                "examples/startup_disclosure/run.rb:545:in `block in main'",
+                "examples/startup_disclosure/run.rb:544:in `each'",
+                "examples/startup_disclosure/run.rb:544:in `flat_map'",
+                "examples/startup_disclosure/run.rb:544:in `main'",
+                "examples/startup_disclosure/run.rb:583:in `<main>'"
+              ],
+              "occurred_at": "2026-12-07T16:43:52Z"
+            }
+          ]
+        }
+      },
+      "final_components": [
+        {
+          "key": "settings",
+          "registered": true,
+          "resolvable": true,
+          "value_class": "Hash",
+          "preview": {
+            "type": "hash",
+            "setting_keys": [
+              "service_name",
+              "region",
+              "support_channel",
+              "api_key",
+              "signing_secret",
+              "internal_endpoint"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "order": "internal_first",
+      "provider": "normal",
+      "registration_order": [
+        "internal_diagnostics",
+        "support_group"
+      ],
+      "outcome": {
+        "status": "succeeded",
+        "raised_class": null,
+        "failure_category": null,
+        "message": null
+      },
+      "subscribers": {
+        "support_group": {
+          "audience": "public",
+          "public_setting_keys": [
+            "service_name",
+            "region",
+            "support_channel"
+          ],
+          "event_count": 4,
+          "stages": [
+            "preparing",
+            "prepared",
+            "starting",
+            "started"
+          ],
+          "events": [
+            {
+              "name": "billing",
+              "stage": "preparing",
+              "settings": {
+                "service_name": "billing-gateway",
+                "region": "cn-east-1",
+                "support_channel": "#billing-support"
+              },
+              "failure_category": null
+            },
+            {
+              "name": "billing",
+              "stage": "prepared",
+              "settings": {
+                "service_name": "billing-gateway",
+                "region": "cn-east-1",
+                "support_channel": "#billing-support"
+              },
+              "failure_category": null
+            },
+            {
+              "name": "billing",
+              "stage": "starting",
+              "settings": {
+                "service_name": "billing-gateway",
+                "region": "cn-east-1",
+                "support_channel": "#billing-support"
+              },
+              "failure_category": null
+            },
+            {
+              "name": "billing",
+              "stage": "started",
+              "settings": {
+                "service_name": "billing-gateway",
+                "region": "cn-east-1",
+                "support_channel": "#billing-support"
+              },
+              "failure_category": null
+            }
+          ]
+        },
+        "internal_diagnostics": {
+          "audience": "internal",
+          "event_count": 4,
+          "stages": [
+            "preparing",
+            "prepared",
+            "starting",
+            "started"
+          ],
+          "events": [
+            {
+              "name": "billing",
+              "stage": "preparing",
+              "step": "prepare",
+              "settings": {
+                "service_name": "billing-gateway",
+                "region": "cn-east-1",
+                "support_channel": "#billing-support",
+                "api_key": "sk-live-8f3a9c2e-secret",
+                "signing_secret": "sign-91f7b2c4-internal",
+                "internal_endpoint": "https://internal-billing.example.local"
+              },
+              "failure_category": null,
+              "error_class": null,
+              "message": null,
+              "backtrace": null,
+              "occurred_at": "2026-12-07T16:43:52Z"
+            },
+            {
+              "name": "billing",
+              "stage": "prepared",
+              "step": "prepare",
+              "settings": {
+                "service_name": "billing-gateway",
+                "region": "cn-east-1",
+                "support_channel": "#billing-support",
+                "api_key": "sk-live-8f3a9c2e-secret",
+                "signing_secret": "sign-91f7b2c4-internal",
+                "internal_endpoint": "https://internal-billing.example.local"
+              },
+              "failure_category": null,
+              "error_class": null,
+              "message": null,
+              "backtrace": null,
+              "occurred_at": "2026-12-07T16:43:52Z"
+            },
+            {
+              "name": "billing",
+              "stage": "starting",
+              "step": "start",
+              "settings": {
+                "service_name": "billing-gateway",
+                "region": "cn-east-1",
+                "support_channel": "#billing-support",
+                "api_key": "sk-live-8f3a9c2e-secret",
+                "signing_secret": "sign-91f7b2c4-internal",
+                "internal_endpoint": "https://internal-billing.example.local"
+              },
+              "failure_category": null,
+              "error_class": null,
+              "message": null,
+              "backtrace": null,
+              "occurred_at": "2026-12-07T16:43:52Z"
+            },
+            {
+              "name": "billing",
+              "stage": "started",
+              "step": "start",
+              "settings": {
+                "service_name": "billing-gateway",
+                "region": "cn-east-1",
+                "support_channel": "#billing-support",
+                "api_key": "sk-live-8f3a9c2e-secret",
+                "signing_secret": "sign-91f7b2c4-internal",
+                "internal_endpoint": "https://internal-billing.example.local"
+              },
+              "failure_category": null,
+              "error_class": null,
+              "message": null,
+              "backtrace": null,
+              "occurred_at": "2026-12-07T16:43:52Z"
+            }
+          ]
+        }
+      },
+      "final_components": [
+        {
+          "key": "client",
+          "registered": true,
+          "resolvable": true,
+          "value_class": "StartupDisclosureDemo::BillingClient",
+          "preview": {
+            "type": "billing_client",
+            "service_name": "billing-gateway"
+          }
+        },
+        {
+          "key": "settings",
+          "registered": true,
+          "resolvable": true,
+          "value_class": "Hash",
+          "preview": {
+            "type": "hash",
+            "setting_keys": [
+              "service_name",
+              "region",
+              "support_channel",
+              "api_key",
+              "signing_secret",
+              "internal_endpoint"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "order": "internal_first",
+      "provider": "controllable_failure",
+      "registration_order": [
+        "internal_diagnostics",
+        "support_group"
+      ],
+      "outcome": {
+        "status": "failed",
+        "raised_class": "StartupDisclosureDemo::ControlledProviderFailure",
+        "failure_category": "controlled_failure",
+        "message": "controlled provider failure during start: upstream token=sk-controlled-failure-token"
+      },
+      "subscribers": {
+        "support_group": {
+          "audience": "public",
+          "public_setting_keys": [
+            "service_name",
+            "region",
+            "support_channel"
+          ],
+          "event_count": 4,
+          "stages": [
+            "preparing",
+            "prepared",
+            "starting",
+            "failed"
+          ],
+          "events": [
+            {
+              "name": "billing",
+              "stage": "preparing",
+              "settings": {
+                "service_name": "billing-gateway",
+                "region": "cn-east-1",
+                "support_channel": "#billing-support"
+              },
+              "failure_category": null
+            },
+            {
+              "name": "billing",
+              "stage": "prepared",
+              "settings": {
+                "service_name": "billing-gateway",
+                "region": "cn-east-1",
+                "support_channel": "#billing-support"
+              },
+              "failure_category": null
+            },
+            {
+              "name": "billing",
+              "stage": "starting",
+              "settings": {
+                "service_name": "billing-gateway",
+                "region": "cn-east-1",
+                "support_channel": "#billing-support"
+              },
+              "failure_category": null
+            },
+            {
+              "name": "billing",
+              "stage": "failed",
+              "settings": {
+                "service_name": "billing-gateway",
+                "region": "cn-east-1",
+                "support_channel": "#billing-support"
+              },
+              "failure_category": "controlled_failure"
+            }
+          ]
+        },
+        "internal_diagnostics": {
+          "audience": "internal",
+          "event_count": 4,
+          "stages": [
+            "preparing",
+            "prepared",
+            "starting",
+            "failed"
+          ],
+          "events": [
+            {
+              "name": "billing",
+              "stage": "preparing",
+              "step": "prepare",
+              "settings": {
+                "service_name": "billing-gateway",
+                "region": "cn-east-1",
+                "support_channel": "#billing-support",
+                "api_key": "sk-live-8f3a9c2e-secret",
+                "signing_secret": "sign-91f7b2c4-internal",
+                "internal_endpoint": "https://internal-billing.example.local"
+              },
+              "failure_category": null,
+              "error_class": null,
+              "message": null,
+              "backtrace": null,
+              "occurred_at": "2026-12-07T16:43:52Z"
+            },
+            {
+              "name": "billing",
+              "stage": "prepared",
+              "step": "prepare",
+              "settings": {
+                "service_name": "billing-gateway",
+                "region": "cn-east-1",
+                "support_channel": "#billing-support",
+                "api_key": "sk-live-8f3a9c2e-secret",
+                "signing_secret": "sign-91f7b2c4-internal",
+                "internal_endpoint": "https://internal-billing.example.local"
+              },
+              "failure_category": null,
+              "error_class": null,
+              "message": null,
+              "backtrace": null,
+              "occurred_at": "2026-12-07T16:43:52Z"
+            },
+            {
+              "name": "billing",
+              "stage": "starting",
+              "step": "start",
+              "settings": {
+                "service_name": "billing-gateway",
+                "region": "cn-east-1",
+                "support_channel": "#billing-support",
+                "api_key": "sk-live-8f3a9c2e-secret",
+                "signing_secret": "sign-91f7b2c4-internal",
+                "internal_endpoint": "https://internal-billing.example.local"
+              },
+              "failure_category": null,
+              "error_class": null,
+              "message": null,
+              "backtrace": null,
+              "occurred_at": "2026-12-07T16:43:52Z"
+            },
+            {
+              "name": "billing",
+              "stage": "failed",
+              "step": "start",
+              "settings": {
+                "service_name": "billing-gateway",
+                "region": "cn-east-1",
+                "support_channel": "#billing-support",
+                "api_key": "sk-live-8f3a9c2e-secret",
+                "signing_secret": "sign-91f7b2c4-internal",
+                "internal_endpoint": "https://internal-billing.example.local"
+              },
+              "failure_category": "controlled_failure",
+              "error_class": "StartupDisclosureDemo::ControlledProviderFailure",
+              "message": "controlled provider failure during start: upstream token=sk-controlled-failure-token",
+              "backtrace": [
+                "examples/startup_disclosure/run.rb:191:in `block (2 levels) in run_provider'",
+                "/Users/apple/Documents/用户反馈项目/run-control/launch-20261208-0000/jobs/57395/workspace/lib/dry/system/provider.rb:259:in `public_send'",
+                "/Users/apple/Documents/用户反馈项目/run-control/launch-20261208-0000/jobs/57395/workspace/lib/dry/system/provider.rb:259:in `run_step'",
+                "/Users/apple/Documents/用户反馈项目/run-control/launch-20261208-0000/jobs/57395/workspace/lib/dry/system/provider.rb:193:in `start'",
+                "/Users/apple/Documents/用户反馈项目/run-control/launch-20261208-0000/jobs/57395/workspace/lib/dry/system/provider_registrar.rb:270:in `with_provider'",
+                "/Users/apple/Documents/用户反馈项目/run-control/launch-20261208-0000/jobs/57395/workspace/lib/dry/system/provider_registrar.rb:192:in `start'",
+                "/Users/apple/Documents/用户反馈项目/run-control/launch-20261208-0000/jobs/57395/workspace/lib/dry/system/container.rb:344:in `start'",
+                "examples/startup_disclosure/run.rb:203:in `run_provider'",
+                "examples/startup_disclosure/run.rb:258:in `run_cell'",
+                "examples/startup_disclosure/run.rb:545:in `block (2 levels) in main'",
+                "examples/startup_disclosure/run.rb:545:in `map'",
+                "examples/startup_disclosure/run.rb:545:in `block in main'",
+                "examples/startup_disclosure/run.rb:544:in `each'",
+                "examples/startup_disclosure/run.rb:544:in `flat_map'",
+                "examples/startup_disclosure/run.rb:544:in `main'",
+                "examples/startup_disclosure/run.rb:583:in `<main>'"
+              ],
+              "occurred_at": "2026-12-07T16:43:52Z"
+            }
+          ]
+        }
+      },
+      "final_components": [
+        {
+          "key": "settings",
+          "registered": true,
+          "resolvable": true,
+          "value_class": "Hash",
+          "preview": {
+            "type": "hash",
+            "setting_keys": [
+              "service_name",
+              "region",
+              "support_channel",
+              "api_key",
+              "signing_secret",
+              "internal_endpoint"
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "probes": {
+    "mutation_isolation": "verified",
+    "snapshot_isolation": "verified",
+    "sink_fault_isolation": "verified"
+  },
+  "checks_passed": 136,
+  "checks_failed": 0,
+  "failures": [
+
+  ],
+  "report_file": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261208-0000/jobs/57395/workspace/examples/startup_disclosure/report.json"
+}

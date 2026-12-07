@@ -531,6 +531,60 @@ module Dry
           @providers ||= config.provider_registrar.new(self)
         end
 
+        # Returns the disclosure-aware startup notification hub for this container.
+        #
+        # Provider lifecycle transitions are published to this hub. Subscriptions choose
+        # an audience: `:public` (the support/shared group) receives only the provider
+        # registration name, the lifecycle stage and the settings fields listed in
+        # `public_settings`, plus a coarse failure category; `:internal` receives the
+        # complete settings snapshot and full exception details for troubleshooting.
+        #
+        # Each subscription receives its own projected record, so registration order
+        # and subscriber mutation cannot change the disclosure decision or leak
+        # private settings.
+        #
+        # @example
+        #   App.startup_notifications.subscribe(
+        #     support_subscriber,
+        #     audience: :public,
+        #     name: :support,
+        #     public_settings: %i[service_name region]
+        #   )
+        #
+        # @return [Dry::System::StartupNotifications::Hub]
+        #
+        # @see Dry::System::StartupNotifications
+        #
+        # @api public
+        def startup_notifications
+          @startup_notification_hub ||= StartupNotifications::Hub.new
+        end
+
+        # Subscribes a sink to this container's disclosure-aware startup notifications.
+        #
+        # @param sink [#call, #update, Proc, nil] in-memory subscriber or block
+        # @param audience [Symbol] `:public` or `:internal`
+        # @param name [Symbol, String, nil] stable subscription label
+        # @param public_settings [Array<Symbol, String>, nil] settings fields exposed to
+        #   a `:public` subscription
+        # @param block [Proc] optional block sink
+        #
+        # @return [Dry::System::StartupNotifications::Subscription]
+        #
+        # @see #startup_notifications
+        #
+        # @api public
+        def subscribe_startup_notifications(sink = nil, audience: :internal, name: nil,
+                                            public_settings: nil, &block)
+          startup_notifications.subscribe(
+            sink,
+            audience: audience,
+            name: name,
+            public_settings: public_settings,
+            &block
+          )
+        end
+
         # @api private
         def auto_registrar
           @auto_registrar ||= config.auto_registrar.new(self)

@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Added
 
+- Disclosure-aware startup notifications via `Dry::System::StartupNotifications` and `Container#startup_notifications` / `Container#subscribe_startup_notifications`. The provider lifecycle now publishes `preparing`/`prepared`/`starting`/`started`/`stopping`/`stopped` and `failed` stages with the provider registration name and a settings snapshot. Subscriptions choose an audience: `:public` (the support/shared group) receives only the name, stage, the explicitly whitelisted public settings fields and a coarse failure category, while `:internal` receives a complete independent record with every setting and the original exception class, message and backtrace. Each subscription gets its own projected, deep-copied record, so registration order and subscriber mutation cannot change the disclosure decision or leak private settings; the same projection is applied on the success and failure paths. See `examples/startup_disclosure/run.rb` for the two in-memory subscribers, reversed registration orders and normal/controlled-failure provider matrix.
+
 ### Changed
 
 ### Deprecated
@@ -17,6 +19,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 ### Fixed
 
 ### Security
+
+- Startup notification payloads are projected per subscription at delivery time instead of sharing one mutable event object. The `:public` audience can no longer reach private settings values, raw exception messages or backtraces (including on failed provider steps); failures are disclosed to that audience only as a stable category such as `:controlled_failure` or `:provider_step_failed`.
 
 [Unreleased]: https://github.com/dry-rb/dry-system/compare/v1.3.0...main
 

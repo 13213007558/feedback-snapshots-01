@@ -60,6 +60,8 @@ module Dry
 
         return self unless binding.local_variable_get(:if)
 
+        provider_options[:notification_hub] ||= container.startup_notifications
+
         provider =
           if from
             build_provider_from_source(

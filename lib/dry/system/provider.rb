@@ -126,9 +126,28 @@ module Dry
       # @api private
       attr_reader :source
 
+      # Stage announced when a lifecycle step begins.
+      #
+      # @api private
+      NOTIFICATION_BEGIN_STAGES = {
+        prepare: :preparing,
+        start: :starting,
+        stop: :stopping
+      }.freeze
+
+      # Stage announced when a lifecycle step completes successfully.
+      #
+      # @api private
+      NOTIFICATION_END_STAGES = {
+        prepare: :prepared,
+        start: :started,
+        stop: :stopped
+      }.freeze
+
       # @api private
       # rubocop:disable Style/KeywordParametersOrder
-      def initialize(name:, namespace: nil, target_container:, source_class:, source_options: {}, &)
+      def initialize(name:, namespace: nil, target_container:, source_class:, source_options: {},
+                     notification_hub: nil, notification_settings: nil, &)
         @name = name
         @namespace = namespace
         @target_container = target_container
@@ -136,6 +155,9 @@ module Dry
         @provider_container = build_provider_container
         @statuses = []
         @step_running = nil
+
+        @notification_hub = notification_hub
+        @notification_settings = notification_settings
 
         @source = source_class.new(
           **source_options,
@@ -230,15 +252,24 @@ module Dry
 
         @step_running = step_name
 
-        source.run_callback(:before, step_name)
-        source.public_send(step_name)
-        source.run_callback(:after, step_name)
+        emit_startup_notification(NOTIFICATION_BEGIN_STAGES.fetch(step_name), step_name)
 
-        statuses << step_name
+        begin
+          source.run_callback(:before, step_name)
+          source.public_send(step_name)
+          source.run_callback(:after, step_name)
 
-        apply
+          statuses << step_name
 
-        @step_running = nil
+          apply
+
+          emit_startup_notification(NOTIFICATION_END_STAGES.fetch(step_name), step_name)
+        rescue StandardError => error
+          emit_startup_notification(:failed, step_name, error: error)
+          raise
+        ensure
+          @step_running = nil
+        end
 
         self
       end
@@ -285,6 +316,63 @@ module Dry
         end
 
         self
+      end
+
+      # Publishes a startup notification for the current lifecycle transition.
+      #
+      # The notification is built as a complete event and the hub applies the
+      # per-subscription disclosure decision. Notification errors are contained so that
+      # observability can never mask or replace an original provider step failure.
+      #
+      # @param stage [Symbol] the stage transition to announce
+      # @param step_name [Symbol] the lifecycle step being run
+      # @param error [Exception, nil] the error that failed the step, if any
+      #
+      # @return [self]
+      #
+      # @api private
+      def emit_startup_notification(stage, step_name, error: nil)
+        hub = @notification_hub
+        return self if hub.nil?
+
+        event = StartupNotifications::Event.new(
+          name: name,
+          stage: stage,
+          step: step_name,
+          settings: startup_notification_settings,
+          error: error
+        )
+        hub.publish(event)
+
+        self
+      rescue StandardError
+        self
+      end
+
+      # Returns the settings snapshot attached to startup notifications.
+      #
+      # An explicit `notification_settings:` registration option (a hash, object with
+      # `#to_h`, or callable) takes precedence. Otherwise a source may expose
+      # `#startup_notification_settings`. The event copies the result, so settings may
+      # continue to change after emission without altering recorded events.
+      #
+      # @return [Hash]
+      #
+      # @api private
+      def startup_notification_settings
+        raw = @notification_settings
+        raw = raw.call if raw.respond_to?(:call)
+
+        if raw.nil? && source.respond_to?(:startup_notification_settings)
+          raw = source.startup_notification_settings
+        end
+
+        case raw
+        when Hash then raw
+        when nil then {}
+        else
+          raw.respond_to?(:to_h) ? raw.to_h : { settings: raw }
+        end
       end
     end
   end
