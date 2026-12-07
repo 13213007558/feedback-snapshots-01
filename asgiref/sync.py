@@ -299,6 +299,9 @@ class AsyncToSync(Generic[_P, _R]):
         # Wrapping context in list so it can be reassigned from within
         # `main_wrap`.
         context = [contextvars.copy_context()]
+        # A failed call that had to use a new loop must not leak its context
+        # into the caller. Leave the caller's context untouched in that case.
+        used_main_loop = False
 
         # Get task context so that parent task knows which task to propagate
         # an asyncio.CancelledError to.
@@ -330,16 +333,33 @@ class AsyncToSync(Generic[_P, _R]):
                     del self.loop_thread_executors[loop]
 
             if main_event_loop is not None:
+                # Only schedule onto a loop in this process that is actually
+                # running. A stopped loop accepts call_soon_threadsafe() but
+                # never runs the callback, so the sync caller would wait
+                # forever. A closed loop raises RuntimeError, which also means
+                # it cannot run the work. In both cases, fall back to a new
+                # loop in a new thread.
                 try:
-                    main_event_loop.call_soon_threadsafe(
-                        main_event_loop.create_task, awaitable
+                    loop_available = (
+                        not main_event_loop.is_closed() and main_event_loop.is_running()
                     )
                 except RuntimeError:
-                    running_in_main_event_loop = False
+                    loop_available = False
+
+                if loop_available:
+                    try:
+                        main_event_loop.call_soon_threadsafe(
+                            main_event_loop.create_task, awaitable
+                        )
+                    except RuntimeError:
+                        running_in_main_event_loop = False
+                    else:
+                        running_in_main_event_loop = True
+                        used_main_loop = True
+                        # Run the CurrentThreadExecutor until the future is done.
+                        current_executor.run_until_future(call_result)
                 else:
-                    running_in_main_event_loop = True
-                    # Run the CurrentThreadExecutor until the future is done.
-                    current_executor.run_until_future(call_result)
+                    running_in_main_event_loop = False
             else:
                 running_in_main_event_loop = False
 
@@ -368,7 +388,12 @@ class AsyncToSync(Generic[_P, _R]):
                 # Wait for future and/or allow for exception propagation
                 loop_future.result()
         finally:
-            _restore_context(context[0])
+            if used_main_loop or not call_result.exception():
+                # Propagate context changes on success, as before. If a loop
+                # local to this call failed, the fallback loop is discarded, so
+                # its changes must not reach the next call through the same
+                # sync entry point.
+                _restore_context(context[0])
             # Restore old current thread executor state
             self.executors.current = old_executor
 
