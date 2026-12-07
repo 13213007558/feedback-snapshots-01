@@ -30,9 +30,14 @@ module Protocol
 			# Creates a new adapter instance for the given Rack application.
 			# 
 			# @parameter app [Interface(:call)] A Rack application that responds to `call`.
+			# @parameter options [Hash] Options forwarded to the version-specific adapter.
+			# @option options [SourcePolicy | Nil] :source_policy An optional opt-in source
+			#   declaration that records the trusted origin of server-provided authorization
+			#   attributes in the Rack environment. Defaults to `nil`, which preserves the
+			#   standard environment without any additional keys.
 			# @returns [Protocol::HTTP::Middleware] An adapter that can handle HTTP requests.
-			def self.new(app)
-				IMPLEMENTATION.wrap(app)
+			def self.new(app, **options)
+				IMPLEMENTATION.wrap(app, **options)
 			end
 			
 			# Converts a Rack response into a {Protocol::HTTP::Response}.

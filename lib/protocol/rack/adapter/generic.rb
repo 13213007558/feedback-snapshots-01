@@ -9,6 +9,7 @@ require_relative "../constants"
 require_relative "../input"
 require_relative "../response"
 require_relative "../rewindable"
+require_relative "../source_policy"
 
 module Protocol
 	module Rack
@@ -20,9 +21,14 @@ module Protocol
 				# Wraps the adapter in a {Rewindable} instance to ensure request body can be read multiple times, which is required for Rack < 3.
 				# 
 				# @parameter app [Interface(:call)] A Rack application.
+				# @parameter options [Hash] Adapter options.
+				# @option options [SourcePolicy | Nil] :source_policy An optional opt-in source
+				#   declaration that records the provenance of server-provided authorization
+				#   attributes in the Rack environment. When omitted, the environment is built
+				#   exactly as before.
 				# @returns [Rewindable] A rewindable adapter instance.
-				def self.wrap(app)
-					Rewindable.new(self.new(app))
+				def self.wrap(app, **options)
+					Rewindable.new(self.new(app, **options))
 				end
 				
 				# Parses a Rackup file and returns the application.
@@ -35,14 +41,20 @@ module Protocol
 				end
 				
 				# Initialize the Rack adapter middleware.
-				# 
+				#
 				# @parameter app [Interface(:call)] The Rack middleware.
+				# @parameter source_policy [SourcePolicy | Nil] An optional opt-in source
+				#   declaration for server-provided authorization attributes.
 				# @raises [ArgumentError] If the app does not respond to `call`.
-				def initialize(app)
+				def initialize(app, source_policy: nil)
 					@app = app
-					
+					@source_policy = source_policy
+
 					raise ArgumentError, "App must be callable!" unless @app.respond_to?(:call)
 				end
+
+				# @attribute [SourcePolicy | Nil] The optional source declaration applied to each environment.
+				attr_reader :source_policy
 				
 				# Rack does not define an application lifecycle hook, so there is nothing to close.
 				def close
@@ -91,6 +103,8 @@ module Protocol
 				# - Set the `env['HTTP_HOST']` header to the request authority.
 				# - Set the `env['HTTP_X_FORWARDED_PROTO']` header to the request scheme.
 				# - Set `env['REMOTE_ADDR']` to the request remote address.
+				# - Apply the optional {SourcePolicy}, recording the connection-source
+				#   provenance and authorization grant in `env['protocol.rack.*']`.
 				#
 				# @parameter request [Protocol::HTTP::Request] The incoming request.
 				# @parameter env [Hash] The rack `env`.
@@ -128,6 +142,11 @@ module Protocol
 					if peer = request.peer
 						env[CGI::REMOTE_ADDR] = peer.ip_address
 					end
+
+					# When an opt-in source policy is configured, record the provenance of
+					# the server-provided connection source and any authorization grant.
+					# The policy only inspects `request.peer`, never request-supplied fields.
+					@source_policy&.apply(request, env)
 				end
 				
 				# Create a base environment hash for the request.

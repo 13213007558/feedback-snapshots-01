@@ -17,11 +17,12 @@ module Protocol
 			class Rack3 < Generic
 				# Creates a new adapter instance for the given Rack application.
 				# Unlike Rack 2, this adapter doesn't require a {Rewindable} wrapper.
-				# 
+				#
 				# @parameter app [Interface(:call)] A Rack application.
+				# @parameter options [Hash] Options forwarded to {Generic#initialize}.
 				# @returns [Rack3] A new adapter instance.
-				def self.wrap(app)
-					self.new(app)
+				def self.wrap(app, **options)
+					self.new(app, **options)
 				end
 				
 				# Parses a Rackup file and returns the application.

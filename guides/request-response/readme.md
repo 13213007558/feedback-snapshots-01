@@ -251,3 +251,46 @@ response = Protocol::HTTP::Response[
 	["Body"]
 ]
 ```
+
+## Trusted Connection Sources for Internal Operations
+
+A small number of Rack routes need to decide whether an internal operation is allowed based on a property provided by the server: the connection peer (`request.peer`), which the adapter already exposes through the standard `REMOTE_ADDR` environment variable. A request may also carry an ordinary business field with the same name or display value (for example an `X-Internal-Source` header or a `source` query parameter). Such client-supplied data is ordinary request data and must never be treated as proof of the connection origin.
+
+The adapter accepts an optional **source policy** (`Protocol::Rack::SourcePolicy`) that declares the locally registered connection sources. When the option is omitted, the Rack environment is built exactly as before and no additional keys are added.
+
+```ruby
+require "protocol/rack"
+
+# Declare the connection sources that are locally registered and trusted
+# to back an internal-authorization attribute.
+policy = Protocol::Rack::SourcePolicy.new(
+	sources: ["127.0.0.1", "::1", "10.0.0.0/8"]
+)
+
+app = lambda do |env|
+	# The application keeps reading the standard Rack env. The grant object
+	# lets it confirm where the authorization attribute came from.
+	if env[Protocol::Rack::RACK_AUTHORIZATION]&.granted?
+		InternalOperations.run!
+		[200, {}, ["internal operation allowed from #{env["REMOTE_ADDR"]}"]]
+	else
+		[403, {}, ["internal operation denied"]]
+	end
+end
+
+adapter = Protocol::Rack::Adapter.new(app, source_policy: policy)
+```
+
+For every request the policy inspects only `request.peer` — never headers, parameters or the body — and records:
+
+- `env[Protocol::Rack::RACK_SOURCE]` — a `Protocol::Rack::Source` provenance record with `origin` (`"connection"` or `"none"`), `address`, `registered?` and the matched registration.
+- `env[Protocol::Rack::RACK_AUTHORIZATION]` — a `Protocol::Rack::Authorization` grant exposing `granted?` and `value`, present only when the peer matches a registered source.
+- `env[Protocol::Rack::RACK_AUTHORIZATION_SOURCE]` — a plain marker: `"registered_connection"`, `"connection"` for an observed but unregistered peer, or `"none"` when no server peer is available.
+
+The standard `REMOTE_ADDR` key and every other Rack key keep their existing meaning; the added keys let the application verify the authorization attribute's origin before performing a restricted operation. Registrations accept IP literals and CIDR strings, `IPAddr`, `Addrinfo`, `Protocol::HTTP::Peer` objects, or callables that receive the peer. `Protocol::Rack::SourcePolicy.local` registers the loopback addresses (`127.0.0.1` and `::1`).
+
+An offline acceptance check constructs two in-memory requests with the same displayed source value — only one backed by a peer present in the local registry — and verifies the environment actually seen by the application together with the restricted operation that actually runs, plus the unchanged default entry point:
+
+``` sh
+sh .feedback/ruby-env.sh ruby examples/source_policy/verify.rb
+```

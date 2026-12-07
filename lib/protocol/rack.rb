@@ -5,6 +5,7 @@
 
 require_relative "rack/version"
 require_relative "rack/adapter"
+require_relative "rack/source_policy"
 require_relative "rack/request"
 require_relative "rack/response"
 

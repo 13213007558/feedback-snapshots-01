@@ -8,6 +8,7 @@ Provides abstractions for working with the Rack specification on top of [`Protoc
 
   - Supports Rack v2 and Rack v3 application adapters.
   - Supports Rack environment to `Protocol::HTTP::Request` adapter.
+  - Optional `SourcePolicy` adapter option records the server-observed connection source behind internal-authorization attributes, with verifiable env provenance and a local source registry (disabled by default).
 
 ## Usage
 

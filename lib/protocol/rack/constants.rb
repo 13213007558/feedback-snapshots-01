@@ -38,7 +38,21 @@ module Protocol
 		RACK_URL_SCHEME = "rack.url_scheme"
 		RACK_PROTOCOL = "rack.protocol"
 		RACK_RESPONSE_FINISHED = "rack.response_finished"
-		
+
+		# The observed, server-provided connection source for the current request.
+		# The value is a {Protocol::Rack::Source} provenance record produced by an
+		# opt-in {Protocol::Rack::SourcePolicy}; it is never derived from request headers or parameters.
+		RACK_SOURCE = "protocol.rack.source"
+
+		# The authorization grant derived from a registered server connection source.
+		# The value is a {Protocol::Rack::Authorization} object; it is only present when
+		# the adapter's source policy recognizes the request peer as a registered local source.
+		RACK_AUTHORIZATION = "protocol.rack.authorization"
+
+		# A plain-string marker naming the origin of the authorization attribute,
+		# e.g. `"registered_connection"`, `"connection"` or `"none"`.
+		RACK_AUTHORIZATION_SOURCE = "protocol.rack.authorization.source"
+
 		# Rack hijack support keys.
 		RACK_IS_HIJACK = "rack.hijack?"
 		RACK_HIJACK = "rack.hijack"
