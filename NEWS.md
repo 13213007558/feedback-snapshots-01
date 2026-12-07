@@ -1,5 +1,15 @@
 # News
 
+## Unreleased
+
+### Improvements
+
+  * Added an optional write receipt (`receipt: true`). `CSV#receipt` reports the
+    columns written completely, the number of complete data records and whether
+    the last write completed, without exposing field values. A record that was
+    only partially written, and data prepared but not fully written after an
+    error, are never counted.
+
 ## 3.3.7 - 2026-10-28
 
 ### Improvements

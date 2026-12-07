@@ -1,0 +1,29 @@
+====== Option +receipt+
+
+Specifies whether the writer keeps a receipt describing the data
+that was written completely. The receipt is retrieved with CSV#receipt.
+
+Default value:
+  CSV::DEFAULT_OPTIONS.fetch(:receipt) # => false
+
+The receipt only carries structural metadata, never field values:
+- +columns+: the column names that were written completely, or +nil+
+  until a header is written. When the first input row is used as the
+  header (+headers: true+), it becomes +columns+ and is not counted
+  as a data record.
+- +complete_records+: the number of data records written completely.
+  A record that was only partially delivered is never counted.
+- +last_write_complete+: whether the most recent write completed
+  (+true+ or +false+), or +nil+ before any write.
+
+When +receipt+ is +false+ (the default), CSV#receipt returns +nil+ and
+write failures raise an exception as usual.
+
+With the option:
+  output = StringIO.new
+  csv = CSV.new(output, headers: ["name"], write_headers: true, receipt: true)
+  csv << ["Alice"]
+  receipt = csv.receipt
+  receipt.columns             # => ["name"]
+  receipt.complete_records    # => 1
+  receipt.last_write_complete # => true

@@ -10,6 +10,21 @@ class CSV
     # A CSV::Writer receives an output, prepares the header, format and output.
     # It allows us to write new rows in the object and rewind it.
     #
+    # When +:receipt+ is enabled, a CSV::Writer::Receipt is kept for the lifetime
+    # of the writer. It only reports structural facts about the data that was
+    # written completely: the column names, how many complete records were
+    # delivered and whether the last write completed. Field values never leave
+    # the output, they stay in the generated CSV.
+    #
+    Receipt = Struct.new(:columns, :complete_records, :last_write_complete,
+                         keyword_init: true) do
+      def initialize(*)
+        super
+        self.columns ||= nil
+        self.complete_records ||= 0
+      end
+    end
+
     attr_reader :lineno
     attr_reader :headers
 
@@ -18,11 +33,35 @@ class CSV
       @options = options
       @lineno = 0
       @fields_converter = nil
+      @receipt_enabled = options[:receipt] == true
+      if @receipt_enabled
+        @receipt_columns = nil
+        @complete_records = 0
+        @last_write_complete = nil
+      end
+      @writing_header = false
       prepare
       if @options[:write_headers] and @headers
-        self << @headers
+        @writing_header = true
+        write_row(@headers)
+        @writing_header = false
       end
       @fields_converter = @options[:fields_converter]
+    end
+
+    #
+    # Returns a frozen snapshot of what the output side can confirm was written
+    # completely. Returns +nil+ when the writer was created without +:receipt+.
+    #
+    def receipt
+      return nil unless @receipt_enabled
+
+      columns = @receipt_columns&.collect do |column|
+        column.is_a?(String) ? column.dup.freeze : column
+      end
+      Receipt.new(columns: columns&.freeze,
+                  complete_records: @complete_records,
+                  last_write_complete: @last_write_complete).freeze
     end
 
     #
@@ -36,6 +75,7 @@ class CSV
         row = @headers.collect {|header| row[header]}
       end
 
+      became_headers = @use_headers && @headers.nil?
       @headers ||= row if @use_headers
       @lineno += 1
 
@@ -43,16 +83,7 @@ class CSV
         row = @fields_converter.convert(row, nil, lineno)
       end
 
-      i = -1
-      converted_row = row.collect do |field|
-        i += 1
-        quote(field, i)
-      end
-      line = converted_row.join(@column_separator) + @row_separator
-      if @output_encoding
-        line = line.encode(@output_encoding)
-      end
-      @output << line
+      write_row(row, became_headers)
 
       self
     end
@@ -66,6 +97,49 @@ class CSV
     end
 
     private
+    def write_row(row, became_headers = false)
+      header_row = @writing_header || became_headers
+      i = -1
+      converted_row = row.collect do |field|
+        i += 1
+        quote(field, i)
+      end
+      line = converted_row.join(@column_separator) + @row_separator
+      if @output_encoding
+        line = line.encode(@output_encoding)
+      end
+
+      begin
+        @output << line
+      rescue StandardError
+        fail_write
+        raise unless @receipt_enabled
+      else
+        commit_write(header_row, row)
+      end
+
+      line
+    end
+
+    def commit_write(header_row, row)
+      return unless @receipt_enabled
+
+      if header_row
+        @receipt_columns = row.collect do |column|
+          column.is_a?(String) ? column.dup.freeze : column
+        end
+      else
+        @complete_records += 1
+      end
+      @last_write_complete = true
+    end
+
+    def fail_write
+      return unless @receipt_enabled
+
+      @last_write_complete = false
+    end
+
     def prepare
       @encoding = @options[:encoding]
 

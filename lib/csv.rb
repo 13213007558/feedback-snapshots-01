@@ -339,6 +339,7 @@ require_relative "csv/writer"
 #     write_converters:   nil,
 #     write_nil_value:    nil,
 #     write_empty_value:  "",
+#     receipt:            false,
 #   }
 #
 # ==== Options for Parsing
@@ -410,6 +411,7 @@ require_relative "csv/writer"
 # - +write_converters+: Specifies the field converters to be used in writing.
 # - +write_nil_value+: Specifies the object that is to be substituted for each +nil+-valued field.
 # - +write_empty_value+: Specifies the object that is to be substituted for each empty field.
+# - +receipt+: Specifies whether a write receipt is kept; see CSV#receipt.
 #
 # :include: ../doc/csv/options/common/row_sep.rdoc
 #
@@ -428,6 +430,8 @@ require_relative "csv/writer"
 # :include: ../doc/csv/options/generating/write_nil_value.rdoc
 #
 # :include: ../doc/csv/options/generating/write_empty_value.rdoc
+#
+# :include: ../doc/csv/options/generating/receipt.rdoc
 #
 # === \CSV with Headers
 #
@@ -979,6 +983,7 @@ class CSV
     write_converters:   nil,
     write_nil_value:    nil,
     write_empty_value:  "",
+    receipt:            false,
   }.freeze
 
   class << self
@@ -2058,7 +2063,8 @@ class CSV
                  quote_empty: true,
                  write_converters: nil,
                  write_nil_value: nil,
-                 write_empty_value: "")
+                 write_empty_value: "",
+                 receipt: false)
     raise ArgumentError.new("Cannot parse nil as CSV") if data.nil?
 
     if data.is_a?(String)
@@ -2123,6 +2129,7 @@ class CSV
       row_separator: row_sep,
       quote_character: quote_char,
       quote_empty: quote_empty,
+      receipt: receipt,
     }
 
     @writer = nil
@@ -2361,6 +2368,31 @@ class CSV
     else
       parser.lineno
     end
+  end
+
+  # :call-seq:
+  #   csv.receipt -> CSV::Writer::Receipt or nil
+  #
+  # Returns a frozen receipt describing what the output side can confirm was
+  # written completely, or +nil+ when the writer was not created with
+  # <tt>receipt: true</tt>.
+  #
+  # The receipt only carries structural metadata:
+  # - +columns+ (array of column names or +nil+):
+  #   the header that was written completely. When the first input row is used
+  #   as the header (<tt>headers: true</tt>), it is reported as columns rather
+  #   than counted as a data record.
+  # - +complete_records+ (integer):
+  #   how many complete data records were written completely. A record that was
+  #   only partially delivered is never counted.
+  # - +last_write_complete+ (+true+, +false+, or +nil+):
+  #   whether the most recent write completed. It is +nil+ before any write,
+  #   including when writing the header fails during initialization.
+  #
+  # Field values are not part of the receipt; they remain only in the CSV
+  # written to the output.
+  def receipt
+    @writer&.receipt
   end
 
   # :call-seq:
