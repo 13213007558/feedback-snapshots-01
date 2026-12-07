@@ -95,6 +95,13 @@ The -S option dumps the schema cache for all tables in the database, which can s
 
   sequel -S /path/to/schema_cache.db postgres://host/database
 
+The schema cache written by -S is the complete internal schema cache, and includes database-specific defaults and type names.  It should not be given to another party.  To write a public schema projection for a handoff, use the schema_caching extension in application code:
+
+  DB.extension :schema_caching
+  DB.dump_public_schema_cache('/path/to/public_schema.db')
+
+The public projection includes only PUBLIC_SCHEMA_CACHE_FIELDS by default, and the file it writes is marked so that load_schema_cache will refuse to install it as the internal schema cache.
+
 === Copy Databases
 
 Using the -C option, Sequel can copy the contents of one database to another, even between different database types.  Using this option, you provide two connection strings on the command line:
