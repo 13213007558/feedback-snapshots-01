@@ -3,10 +3,10 @@ from __future__ import annotations
 import asyncio
 import math
 import threading
-from collections.abc import AsyncGenerator, Callable, Coroutine
+from collections.abc import AsyncGenerator, Callable, Coroutine, Iterator
 from concurrent import futures
 from concurrent.futures import CancelledError, Future, ThreadPoolExecutor
-from contextlib import asynccontextmanager, suppress
+from contextlib import asynccontextmanager, contextmanager, suppress
 from contextvars import ContextVar
 from typing import TYPE_CHECKING, Any, Literal, NoReturn, TypeVar
 from unittest.mock import Mock
@@ -33,6 +33,7 @@ from anyio import (
 from anyio._core._eventloop import current_async_library
 from anyio.from_thread import (
     BlockingPortal,
+    BlockingPortalLease,
     BlockingPortalProvider,
     start_blocking_portal,
 )
@@ -1075,6 +1076,45 @@ class TestBlockingPortal:
                 await portal.stop(cancel_remaining=True)
 
 
+class _RecordingReconciliationService:
+    """Async reconciliation service that records every call entering the loop."""
+
+    def __init__(self) -> None:
+        self.operations: list[tuple[str, int, str]] = []
+        self.portal_threads: set[threading.Thread] = set()
+        self._lock = threading.Lock()
+
+    async def reconcile(self, plugin: str, generation: int, operation: str) -> str:
+        with self._lock:
+            self.operations.append((plugin, generation, operation))
+            self.portal_threads.add(threading.current_thread())
+
+        return f"reconciled:{operation}"
+
+
+class _ReconciliationPlugin:
+    """Synchronous reconciliation plugin submitting approved ops via a provider."""
+
+    def __init__(
+        self,
+        name: str,
+        provider: BlockingPortalProvider,
+        service: _RecordingReconciliationService,
+    ) -> None:
+        self.name = name
+        self._provider = provider
+        self._service = service
+        self.last_lease: BlockingPortalLease | None = None
+
+    def reconcile(self, operation: str) -> str:
+        with self._provider as lease:
+            # A normal callback keeps this reference after the borrow returns.
+            self.last_lease = lease
+            return lease.call(
+                self._service.reconcile, self.name, lease.generation, operation
+            )
+
+
 class TestBlockingPortalProvider:
     def test_exception_passed_to_portal_cm(
         self, anyio_backend_name: str, anyio_backend_options: dict[str, Any]
@@ -1087,3 +1127,187 @@ class TestBlockingPortalProvider:
                 raise RuntimeError("boom")
 
         assert future.cancelled()
+
+    def test_lease_revocation_contrasts_old_and_reborrowed_reference(
+        self, anyio_backend_name: str, anyio_backend_options: dict[str, Any]
+    ) -> None:
+        service = _RecordingReconciliationService()
+        provider = BlockingPortalProvider(
+            backend=anyio_backend_name, backend_options=anyio_backend_options
+        )
+        plugin = _ReconciliationPlugin("recon-plugin", provider, service)
+
+        assert plugin.reconcile("match-opening") == "reconciled:match-opening"
+        old_lease = plugin.last_lease
+        assert old_lease is not None
+        assert old_lease.active is False
+        assert service.operations == [
+            ("recon-plugin", old_lease.generation, "match-opening")
+        ]
+
+        # An ordinary callback still holding the old reference cannot submit new
+        # work under the previous borrow's identity once the borrow is returned.
+        with pytest.raises(RuntimeError, match="returned to its provider"):
+            old_lease.call(
+                service.reconcile,
+                "recon-plugin",
+                old_lease.generation,
+                "match-stale",
+            )
+
+        assert service.operations == [
+            ("recon-plugin", old_lease.generation, "match-opening")
+        ]
+
+        # Re-borrowing gives the same plugin a fresh authorization generation
+        # whose approved operation really enters the asynchronous side.
+        assert plugin.reconcile("match-closing") == "reconciled:match-closing"
+        new_lease = plugin.last_lease
+        assert new_lease is not None
+        assert new_lease is not old_lease
+        assert new_lease.generation > old_lease.generation
+        assert service.operations[-1] == (
+            "recon-plugin",
+            new_lease.generation,
+            "match-closing",
+        )
+        assert all(operation != "match-stale" for _, _, operation in service.operations)
+
+    def test_interleaved_threads_revoke_independently_and_stop_portal_once(
+        self,
+        anyio_backend_name: str,
+        anyio_backend_options: dict[str, Any],
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        service = _RecordingReconciliationService()
+        provider = BlockingPortalProvider(
+            backend=anyio_backend_name, backend_options=anyio_backend_options
+        )
+
+        starts = 0
+        exits = 0
+        real_start_blocking_portal = start_blocking_portal
+
+        @contextmanager
+        def counting_start_blocking_portal(
+            *args: Any, **kwargs: Any
+        ) -> Iterator[BlockingPortal]:
+            nonlocal starts, exits
+            starts += 1
+            with real_start_blocking_portal(*args, **kwargs) as portal:
+                yield portal
+
+            exits += 1
+
+        monkeypatch.setattr(
+            from_thread, "start_blocking_portal", counting_start_blocking_portal
+        )
+
+        a_inside = threading.Event()
+        b_inside = threading.Event()
+        a_may_exit = threading.Event()
+        b_may_submit = threading.Event()
+        a_done = threading.Event()
+        b_done = threading.Event()
+        old_leases: list[BlockingPortalLease] = []
+        b_results: list[str] = []
+        errors: list[BaseException] = []
+
+        def worker_a() -> None:
+            try:
+                plugin_a = _ReconciliationPlugin("plugin-a", provider, service)
+                with provider as lease:
+                    lease.call(
+                        service.reconcile, plugin_a.name, lease.generation, "approve-a1"
+                    )
+                    # Simulate an ordinary callback retaining the old reference.
+                    old_leases.append(lease)
+                    a_inside.set()
+                    if not a_may_exit.wait(timeout=10):
+                        raise RuntimeError("thread A timed out waiting to exit")
+
+                a_done.set()
+            except BaseException as exc:  # pragma: no cover - reported via assertion
+                errors.append(exc)
+                a_done.set()
+
+        def worker_b() -> None:
+            try:
+                plugin_b = _ReconciliationPlugin("plugin-b", provider, service)
+                with provider as lease:
+                    b_inside.set()
+                    if not b_may_submit.wait(timeout=10):
+                        raise RuntimeError("thread B timed out waiting to submit")
+
+                    b_results.append(
+                        lease.call(
+                            service.reconcile,
+                            plugin_b.name,
+                            lease.generation,
+                            "approve-b",
+                        )
+                    )
+
+                b_done.set()
+            except BaseException as exc:  # pragma: no cover - reported via assertion
+                errors.append(exc)
+                b_done.set()
+
+        thread_a = threading.Thread(target=worker_a, name="reconcile-thread-a")
+        thread_b = threading.Thread(target=worker_b, name="reconcile-thread-b")
+        thread_a.start()
+        assert a_inside.wait(timeout=10)
+        thread_b.start()
+        assert b_inside.wait(timeout=10)
+
+        # Both threads have borrowed the same provider; the facade is shared.
+        assert starts == 1
+
+        # The first borrower returns and its lease is reclaimed while the second
+        # borrower is still inside its own borrow scope.
+        a_may_exit.set()
+        assert a_done.wait(timeout=10)
+        assert not errors
+
+        old_lease_a = old_leases[0]
+        assert old_lease_a.active is False
+
+        # The retained old reference can no longer submit under its old identity.
+        with pytest.raises(RuntimeError, match="returned to its provider"):
+            old_lease_a.call(
+                service.reconcile, "plugin-a", old_lease_a.generation, "stale-a"
+            )
+
+        assert (
+            "plugin-a",
+            old_lease_a.generation,
+            "stale-a",
+        ) not in service.operations
+
+        # The other borrower's lease remains valid and completes its approved work.
+        b_may_submit.set()
+        assert b_done.wait(timeout=10)
+        thread_a.join(timeout=10)
+        thread_b.join(timeout=10)
+        assert not thread_a.is_alive()
+        assert not thread_b.is_alive()
+        assert not errors
+        assert b_results == ["reconciled:approve-b"]
+
+        # Exactly the two approved operations reached the async side, both on the
+        # single shared portal thread; the rejected stale call left no record.
+        assert [operation for _, _, operation in service.operations] == [
+            "approve-a1",
+            "approve-b",
+        ]
+        assert {plugin for plugin, _, _ in service.operations} == {
+            "plugin-a",
+            "plugin-b",
+        }
+        assert len(service.portal_threads) == 1
+        portal_thread = next(iter(service.portal_threads))
+        assert not portal_thread.is_alive()
+
+        # The shared facade was started once and stopped once for the episode.
+        assert starts == 1
+        assert exits == 1

@@ -154,6 +154,21 @@ at the same time, the same blocking portal will be used to handle the async call
 inside. It's easy to see that this is much more efficient than having each call spawn
 its own blocking portal.
 
+Borrow-scoped leases and revocation
++++++++++++++++++++++++++++++++++++
+
+Each entry into a :class:`~.from_thread.BlockingPortalProvider` context manager returns a
+distinct :class:`~.from_thread.BlockingPortalLease` identified by a monotonically
+increasing ``generation``. A lease may submit work through the shared portal only for
+the duration of its own ``with`` block; when that block exits, the lease is revoked and
+any later use of the retained reference raises ``RuntimeError``, even if an ordinary
+callback or another thread still holds it. Returning one lease therefore does not stop
+the shared portal while another borrow is active: the portal has its own reference
+count and is shut down exactly once, when the last lease is returned. Borrowing again
+hands the same plugin a fresh lease with a new generation:
+
+.. literalinclude:: snippets/threads/blocking_portal_provider_lease_revocation.py
+
 Context propagation
 -------------------
 

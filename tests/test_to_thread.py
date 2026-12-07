@@ -712,12 +712,22 @@ class TestBlockingPortalProvider:
 
         with provider as portal1:
             with provider as portal2:
-                assert portal1 is portal2
+                assert portal1 is not portal2
+                assert portal1.generation < portal2.generation
                 portal2.call(check_thread)
 
+            # Returning the inner borrow revokes only its own lease...
+            with pytest.raises(RuntimeError, match="returned to its provider"):
+                portal2.call(check_thread)
+
+            # ...the outer lease stays valid and keeps using the shared portal.
             portal1.call(check_thread)
 
         assert len(threads) == 1
+
+        # The outer lease is revoked as well once its scope ends.
+        with pytest.raises(RuntimeError, match="returned to its provider"):
+            portal1.call(check_thread)
 
     def test_multiple_threads(
         self, provider: BlockingPortalProvider, anyio_backend_name: str

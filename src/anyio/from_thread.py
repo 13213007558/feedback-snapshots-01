@@ -2,6 +2,7 @@ from __future__ import annotations
 
 __all__ = (
     "BlockingPortal",
+    "BlockingPortalLease",
     "BlockingPortalProvider",
     "check_cancelled",
     "run",
@@ -549,6 +550,167 @@ class BlockingPortal:
         return _BlockingAsyncContextManager(cm, self)
 
 
+class BlockingPortalLease:
+    """
+    A scoped, revocable handle to a shared :class:`BlockingPortal`.
+
+    A :class:`BlockingPortalProvider` returns a fresh lease every time its context
+    manager is entered. The lease authorizes its holder to submit work to the
+    underlying portal only for the duration of the corresponding ``with`` block,
+    and each borrow is identified by a monotonically increasing ``generation``.
+
+    When the ``with`` block exits, the lease is revoked. Any subsequent call to one
+    of its submission methods (``call()``, ``start_task_soon()`` or
+    ``start_task()``) raises ``RuntimeError`` without reaching the portal's event
+    loop, even if another thread or an ordinary callback still holds the lease
+    reference. A lease therefore never outlives the borrow that created it.
+
+    The lease does not own the lifetime of the portal: as long as at least one
+    lease from the same provider is active, the shared portal keeps running, and
+    the portal is shut down exactly once when the last active lease is returned.
+
+    Instances are created by :class:`BlockingPortalProvider`; they are not meant to
+    be instantiated directly.
+
+    :param portal: the shared blocking portal backing this lease
+    :param generation: the provider-wide ordinal of the borrow that created it
+
+    .. versionadded:: 4.17.0
+    """
+
+    __slots__ = ("_portal", "_generation", "_lock", "_active")
+
+    def __init__(self, portal: BlockingPortal, generation: int) -> None:
+        self._portal = portal
+        self._generation = generation
+        self._lock = Lock()
+        self._active = True
+
+    @property
+    def generation(self) -> int:
+        """The provider-wide ordinal of the borrow that created this lease."""
+        return self._generation
+
+    @property
+    def active(self) -> bool:
+        """
+        ``True`` if the lease's borrow scope is still open and work may be
+        submitted through it, ``False`` once the lease has been returned.
+        """
+        return self._active
+
+    def _require_active(self) -> BlockingPortal:
+        with self._lock:
+            if not self._active:
+                raise RuntimeError(
+                    f"BlockingPortal lease (generation {self._generation}) has been "
+                    "returned to its provider and can no longer submit new work"
+                )
+
+            return self._portal
+
+    def _revoke(self) -> None:
+        with self._lock:
+            self._active = False
+
+    @overload
+    def call(
+        self,
+        func: Callable[[Unpack[PosArgsT]], Awaitable[T_Retval]],
+        *args: *PosArgsT,
+    ) -> T_Retval: ...
+
+    @overload
+    def call(
+        self,
+        func: Callable[[Unpack[PosArgsT]], T_Retval],
+        *args: *PosArgsT,
+    ) -> T_Retval: ...
+
+    def call(
+        self,
+        func: Callable[[Unpack[PosArgsT]], Awaitable[T_Retval] | T_Retval],
+        *args: *PosArgsT,
+    ) -> T_Retval:
+        """
+        Call the given function in the leased portal's event loop thread.
+
+        See :meth:`BlockingPortal.call` for details.
+
+        :raises RuntimeError: if the lease has been returned or the portal is not
+            running
+        """
+        portal = self._require_active()
+        return cast(T_Retval, portal.start_task_soon(func, *args).result())
+
+    @overload
+    def start_task_soon(
+        self,
+        func: Callable[[Unpack[PosArgsT]], Awaitable[T_Retval]],
+        *args: *PosArgsT,
+        name: object = None,
+    ) -> Future[T_Retval]: ...
+
+    @overload
+    def start_task_soon(
+        self,
+        func: Callable[[Unpack[PosArgsT]], T_Retval],
+        *args: *PosArgsT,
+        name: object = None,
+    ) -> Future[T_Retval]: ...
+
+    def start_task_soon(
+        self,
+        func: Callable[[Unpack[PosArgsT]], Awaitable[T_Retval] | T_Retval],
+        *args: *PosArgsT,
+        name: object = None,
+    ) -> Future[T_Retval]:
+        """
+        Start a task in the leased portal's task group.
+
+        See :meth:`BlockingPortal.start_task_soon` for details.
+
+        :raises RuntimeError: if the lease has been returned or the portal is not
+            running
+        """
+        portal = self._require_active()
+        return portal.start_task_soon(cast(Any, func), *args, name=name)
+
+    def start_task(
+        self,
+        func: Callable[..., Awaitable[T_Retval]],
+        *args: object,
+        name: object = None,
+    ) -> tuple[Future[T_Retval], Any]:
+        """
+        Start a task in the leased portal's task group and wait for readiness.
+
+        See :meth:`BlockingPortal.start_task` for details.
+
+        :raises RuntimeError: if the lease has been returned or the portal is not
+            running
+        """
+        portal = self._require_active()
+        return portal.start_task(func, *args, name=name)
+
+    def wrap_async_context_manager(
+        self, cm: AbstractAsyncContextManager[T_co]
+    ) -> AbstractContextManager[T_co]:
+        """
+        Wrap an async context manager as a synchronous one via the leased portal.
+
+        See :meth:`BlockingPortal.wrap_async_context_manager` for details.
+
+        :raises RuntimeError: if the lease has been returned
+        """
+        portal = self._require_active()
+        return portal.wrap_async_context_manager(cm)
+
+    def __repr__(self) -> str:
+        state = "active" if self._active else "revoked"
+        return f"<BlockingPortalLease generation={self._generation} {state}>"
+
+
 @dataclass
 class BlockingPortalProvider:
     """
@@ -558,24 +720,46 @@ class BlockingPortalProvider:
     there will be exactly one blocking portal running in this context as long as at
     least one thread has entered this context manager.
 
+    Each entry into the context manager returns a distinct
+    :class:`BlockingPortalLease` bound to that particular borrow. A lease remains
+    usable only within its own ``with`` block and is revoked when the block exits,
+    so a reference retained by a callback afterwards cannot submit new work under
+    the old borrow's identity. Concurrent or nested borrows are independent: returning
+    one lease neither revokes the leases of other threads nor shuts down the shared
+    portal while another lease is active. The portal itself is stopped exactly once,
+    when the last lease is returned.
+
     The parameters are the same as for :func:`~anyio.run`.
 
     :param backend: name of the backend
     :param backend_options: backend options
 
     .. versionadded:: 4.4
+
+    .. versionchanged:: 4.17.0
+        ``__enter__()`` now returns a :class:`BlockingPortalLease` (a revocable,
+        per-borrow handle) instead of the shared :class:`BlockingPortal` itself.
+        The lease exposes the same submission methods (``call()``,
+        ``start_task_soon()``, ``start_task()`` and
+        ``wrap_async_context_manager()``), so existing ``with provider as portal:
+        portal.call(...)`` usage is unchanged. Handles retained after their ``with``
+        block exits are revoked and raise ``RuntimeError`` on use.
     """
 
     backend: str = "asyncio"
     backend_options: dict[str, Any] | None = None
     _lock: Lock = field(init=False, default_factory=Lock)
     _leases: int = field(init=False, default=0)
+    _generation: int = field(init=False, default=0)
     _portal: BlockingPortal = field(init=False)
     _portal_cm: AbstractContextManager[BlockingPortal] | None = field(
         init=False, default=None
     )
+    _lease_stacks: dict[int, list[BlockingPortalLease]] = field(
+        init=False, default_factory=dict
+    )
 
-    def __enter__(self) -> BlockingPortal:
+    def __enter__(self) -> BlockingPortalLease:
         with self._lock:
             if self._portal_cm is None:
                 portal_cm = start_blocking_portal(self.backend, self.backend_options)
@@ -584,7 +768,10 @@ class BlockingPortalProvider:
                 self._portal = portal
 
             self._leases += 1
-            return self._portal
+            self._generation += 1
+            lease = BlockingPortalLease(self._portal, self._generation)
+            self._lease_stacks.setdefault(get_ident(), []).append(lease)
+            return lease
 
     def __exit__(
         self,
@@ -597,6 +784,15 @@ class BlockingPortalProvider:
             assert self._portal_cm
             assert self._leases > 0
             self._leases -= 1
+
+            stack = self._lease_stacks.get(get_ident())
+            lease = stack.pop() if stack else None
+            if stack is not None and not stack:
+                del self._lease_stacks[get_ident()]
+
+            if lease is not None:
+                lease._revoke()
+
             if not self._leases:
                 portal_cm = self._portal_cm
                 self._portal_cm = None
