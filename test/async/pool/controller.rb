@@ -532,4 +532,194 @@ describe Async::Pool::Controller do
 			expect(gardener.wait).to be_nil
 		end
 	end
+
+	with "grouped waiting limits" do
+		let(:pool) {subject.new(Async::Pool::Resource, limit: 1, waiting_limits: {"batch" => 2, "online" => 1})}
+
+		it "rejects a request when its group has exhausted its waiting limit" do
+			resource = pool.acquire
+
+			waiters = 2.times.map do
+				Async do
+					pool.acquire(group: "batch")
+				end
+			end
+
+			expect(pool.waiting_count(group: "batch")).to be == 2
+
+			expect do
+				pool.acquire(group: "batch")
+			end.to raise_exception(Async::Pool::Controller::WaitLimitError, message: be =~ /waiting limit of 2/)
+
+			# The rejection does not consume a slot, nor does it disturb existing waiters:
+			expect(pool.waiting_count(group: "batch")).to be == 2
+
+			# A different group has its own limit and can still wait:
+			online = Async do
+				pool.acquire(group: "online")
+			end
+
+			expect(pool.waiting_count(group: "online")).to be == 1
+
+			expect do
+				pool.acquire(group: "online")
+			end.to raise_exception(Async::Pool::Controller::WaitLimitError, message: be =~ /waiting limit of 1/)
+
+			# The rejection only affects the group which exceeded its limit:
+			expect(pool.waiting_count).to be == 3
+
+			# Cancelling a waiting request returns its slot, so the group can accept another waiter:
+			waiters.first.cancel
+			expect(pool.waiting_count(group: "batch")).to be == 1
+
+			replacement = Async do
+				pool.acquire(group: "batch")
+			end
+
+			expect(pool.waiting_count(group: "batch")).to be == 2
+
+			waiters.last.cancel
+			replacement.cancel
+			online.cancel
+			pool.release(resource)
+		end
+
+		it "serves different groups in the order in which they started waiting" do
+			held = pool.acquire
+			order = []
+
+			batch = Async do
+				pool.acquire(group: "batch").tap{|resource| order << [:batch, resource]}
+			end
+
+			online = Async do
+				pool.acquire(group: "online").tap{|resource| order << [:online, resource]}
+			end
+
+			expect(pool.waiting_count).to be == 2
+
+			pool.release(held)
+			reactor.yield
+
+			expect(order).to be == [[:batch, held]]
+
+			batch.wait
+			pool.release(held)
+			reactor.yield
+
+			expect(order).to be == [[:batch, held], [:online, held]]
+
+			online.wait
+			pool.release(held)
+		end
+
+		it "gives a woken request's resource to the next request when it is cancelled before acquiring" do
+			held = pool.acquire
+			order = []
+
+			batch = Async do
+				resource = pool.acquire(group: "batch")
+				order << [:batch, resource]
+			end
+
+			online = Async do
+				resource = pool.acquire(group: "online")
+				order << [:online, resource]
+			end
+
+			expect(pool.waiting_count).to be == 2
+
+			# Wake the first waiter (batch) and then cancel it before it accepts the resource:
+			pool.release(held)
+			batch.cancel
+
+			begin
+				batch.wait
+			rescue Async::Cancel
+			end
+
+			# The resource must be handed to the next request, not lost:
+			online.wait
+
+			expect(order).to be == [[:online, held]]
+			expect(pool).to be(:busy?)
+			expect(pool.waiting_count).to be == 0
+
+			pool.release(held)
+
+			expect(pool).not.to be(:busy?)
+			expect(pool.resources.keys).to be == [held]
+		end
+	end
+
+	with "grouped waiting limits and resource construction failures" do
+		let(:calls) {[]}
+
+		let(:retiring_resource) do
+			Class.new(Async::Pool::Resource) do
+				def reusable?
+					false
+				end
+			end.new
+		end
+
+		let(:constructor) do
+			lambda do
+				calls << :create
+
+				case calls.size
+				when 1
+					retiring_resource
+				when 2
+					raise IOError, "Failed to connect"
+				else
+					Async::Pool::Resource.new
+				end
+			end
+		end
+
+		let(:pool) {subject.new(constructor, limit: 1, waiting_limits: {"batch" => 1, "online" => 1})}
+
+		it "does not let one group's construction failure exhaust another group's capacity" do
+			held = pool.acquire
+			expect(held).to be_a(Async::Pool::Resource)
+
+			batch_failure = nil
+			batch = Async do
+				begin
+					pool.acquire(group: "batch")
+				rescue IOError => error
+					batch_failure = error
+				end
+			end
+
+			online_resource = nil
+			online = Async do
+				online_resource = pool.acquire(group: "online")
+			end
+
+			expect(pool.waiting_count(group: "batch")).to be == 1
+			expect(pool.waiting_count(group: "online")).to be == 1
+
+			# Releasing retires the only resource, so the first waiter (batch) must construct a new one:
+			pool.release(held)
+			expect(pool.size).to be == 0
+
+			batch.wait
+			expect(batch_failure).to be_a(IOError)
+			expect(pool.waiting_count(group: "batch")).to be == 0
+
+			# The next group can still borrow the capacity which batch failed to construct:
+			online.wait
+			expect(pool.waiting_count).to be == 0
+			expect(pool.size).to be == 1
+			expect(online_resource).to be_a(Async::Pool::Resource)
+			expect(pool).to be(:busy?)
+			expect(pool.resources[online_resource]).to be == 1
+
+			pool.release(online_resource)
+			expect(pool).not.to be(:busy?)
+			expect(pool).to be(:available?)
+		end
+	end
 end
