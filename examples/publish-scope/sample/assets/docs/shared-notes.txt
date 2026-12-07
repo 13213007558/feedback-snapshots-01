@@ -1,0 +1,5 @@
+[SHARED-ATTACHMENT] 发布说明（内部与公开构建共用）
+marker: SHARED-NOTES-CANONICAL-v1
+scope: shared
+规范源只有这一份；internal 与 public 两次生成都从本文件复制，
+公开步骤处理的是公开清单中的这份规范源副本，而不是输出目录里的旧副本。

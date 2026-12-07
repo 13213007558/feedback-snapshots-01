@@ -1,0 +1,5 @@
+[INTERNAL-ONLY] 内部应急运行手册（受限附件，禁止外发）
+marker: INTERNAL-RUNBOOK-SECRET-v1
+scope: internal
+包含内部值班、回滚与联系人信息。第一次 internal 生成会复制到输出目录；
+切换到 public 范围后，publish.rb 的镜像清理必须删除这份旧副本。

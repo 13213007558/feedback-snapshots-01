@@ -1,0 +1,25 @@
+[publish:public] 配置文件：/Users/apple/Documents/用户反馈项目/run-control/launch-20261208-0000/jobs/57417/workspace/examples/publish-scope/publish.yml
+[publish:public] 发布范围：public（公开外发发布（第二次生成，范围已收紧））
+[publish:public] 调用 YARD：ruby yardoc --charset UTF-8 --title Acme 发布范围演示 --readme sample/README.rdoc --output-dir build/public --no-save --no-private sample/lib/acme_publish_demo.rb
+Files:           1
+Modules:         1 (    0 undocumented)
+Classes:         1 (    0 undocumented)
+Constants:       0 (    0 undocumented)
+Attributes:      0 (    0 undocumented)
+Methods:         1 (    0 undocumented)
+ 100.00% documented
+[publish:public] 附件复制 [public] sample/assets/images/public-diagram.png -> attachments/images/public-diagram.png
+[publish:public] 附件复制 [public] sample/assets/docs/public-deploy.txt -> attachments/docs/public-deploy.txt
+[publish:public] 附件复制 [public] sample/assets/styles/extra.css -> attachments/styles/extra.css
+[publish:public] 附件复制 [shared] sample/assets/images/shared-banner.png -> attachments/images/shared-banner.png
+[publish:public] 附件复制 [shared] sample/assets/docs/shared-notes.txt -> attachments/docs/shared-notes.txt
+[publish:public] 附件同步完成：5 个（scope=public，受管前缀 attachments/）
+[publish:public] 引用治理：相对路径归一化 3 处；移除范围外引用元素 5 个（strip=true）
+[publish:public] 镜像发布：当前范围文件 21 个，其中复制/更新 9 个到 site/
+[publish:public] 镜像清理：删除 3 个不属于当前范围的旧副本：
+[publish:public]   [removed] Acme/InternalAudit.html
+[publish:public]   [removed] attachments/docs/internal-runbook.txt
+[publish:public]   [removed] attachments/images/internal-console.png
+[publish:public] ----------------------------------------
+[publish:public] 结果：scope=public，附件 5 个，引用归一化 3 处，移除越权元素 5 个，镜像删除旧文件 3 个。
+[publish:public] DONE scope=public

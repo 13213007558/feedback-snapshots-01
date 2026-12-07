@@ -1,0 +1,108 @@
+# =============================================================================
+# YARD 发布范围配置（可重跑示例）
+#
+# 一份配置同时声明两件事：
+#   1. 每个发布范围允许外发哪些“附件分组”（文件复制白名单）；
+#   2. 页面里指向受管附件的引用如何治理（按深度归一化 + 越权引用移除）。
+#
+# 两次生成共用同一个对外输出目录 site/：
+#   - scope=internal：全量内部发布（保留 @private 对象页 + internal 附件）；
+#   - scope=public ：收紧为公开外发（YARD 加 --no-private，只复制
+#                    public/shared 分组，并移除页面中指向 internal 附件的引用）。
+# 驱动 publish.rb 用“暂存生成 + 清单镜像”把 site/ 收敛到当前范围，
+# 因此上一次 internal 写出的受限副本（附件与旧页面）会被可靠删除。
+# =============================================================================
+
+yard:
+  # 仓库内 YARD 可执行文件由 publish.rb 按自身位置定位（<repo>/bin/yardoc）。
+  title: "Acme 发布范围演示"
+  charset: "UTF-8"
+  readme: "sample/README.rdoc"
+  # 相对本配置文件目录的 Ruby 源码 glob，交给 YARD 解析。
+  source_globs:
+    - "sample/lib/**/*.rb"
+  # 两次生成最终核对的对外输出目录（相对本配置文件目录）。
+  output_dir: "site"
+  # 每次范围生成使用的干净暂存目录（相对本配置文件目录）。
+  stage_dir: "build"
+  # 发布清单状态目录（在输出目录之外，不会被发布出去）。
+  state_dir: "state"
+
+# 受管附件在输出目录中的统一命名空间；页面引用判定与路径归一化都以此为根。
+managed_prefix: "attachments"
+
+scopes:
+  internal:
+    label: "内部全量发布（第一次生成）"
+    # true  -> 不传 --no-private，@private 内部对象页面照常生成。
+    hide_private_objects: false
+    # 允许复制的附件分组（顺序无意义，合并为当前范围的期望集合）。
+    groups: ["public", "shared", "internal"]
+    # 内部范围保留全部页面引用，不做越权移除（仅做相对路径归一化）。
+    strip_out_of_scope_references: false
+
+  public:
+    label: "公开外发发布（第二次生成，范围已收紧）"
+    # false -> 追加 --no-private，@private 对象（Acme::InternalAudit）不生成页面。
+    hide_private_objects: true
+    # 公开范围只包含可外发分组；internal 分组的附件不得进入最终目录。
+    groups: ["public", "shared"]
+    # 对仍然生成的页面（如 README、Acme::PublicCatalog）执行引用治理：
+    # 移除指向 internal 分组附件的 <a>/<img>，保证“页面引用”与“目录清单”一致。
+    strip_out_of_scope_references: true
+
+# 附件分组：source 是规范源（唯一可信来源），dest 是输出目录内的相对路径。
+# shared 分组被 internal 与 public 两个范围同时使用——它们指向同一个规范源文件。
+asset_groups:
+  public:
+    - source: "sample/assets/images/public-diagram.png"
+      dest: "attachments/images/public-diagram.png"
+    - source: "sample/assets/docs/public-deploy.txt"
+      dest: "attachments/docs/public-deploy.txt"
+    - source: "sample/assets/styles/extra.css"
+      dest: "attachments/styles/extra.css"
+
+  internal:
+    - source: "sample/assets/images/internal-console.png"
+      dest: "attachments/images/internal-console.png"
+    - source: "sample/assets/docs/internal-runbook.txt"
+      dest: "attachments/docs/internal-runbook.txt"
+
+  shared:
+    - source: "sample/assets/images/shared-banner.png"
+      dest: "attachments/images/shared-banner.png"
+    - source: "sample/assets/docs/shared-notes.txt"
+      dest: "attachments/docs/shared-notes.txt"
+
+# verify.rb 的最终核对期望（针对第二次 public 生成后的 site/）。
+verify:
+  must_exist:
+    - "index.html"
+    - "css/style.css"                 # YARD 自带普通样式，两次生成都应可用
+    - "attachments/images/public-diagram.png"
+    - "attachments/images/shared-banner.png"
+    - "attachments/docs/public-deploy.txt"
+    - "attachments/docs/shared-notes.txt"
+    - "attachments/styles/extra.css"
+  must_absent:
+    - "Acme/InternalAudit.html"       # @private 内部对象页（--no-private）
+    - "attachments/images/internal-console.png"
+    - "attachments/docs/internal-runbook.txt"
+  # 这些字符串不允许出现在最终 site/ 的任何 HTML 中（对象页、附件文件与引用三重清除）。
+  forbidden_html_text:
+    - "internal-runbook"
+    - "internal-console"
+    - "InternalAudit"
+  # 最终公开页面中受管附件引用的总数（根页面 2 个 × 5 个允许引用 +
+  # Acme/PublicCatalog.html 深度 1 归一化后的 3 个 = 13）。
+  expected_managed_reference_count: 13
+  # 逐页引用核对：指定页面必须包含（归一化后的）引用 URL。
+  required_page_references:
+    - {page: "index.html", url: "attachments/images/public-diagram.png"}
+    - {page: "index.html", url: "attachments/docs/public-deploy.txt"}
+    - {page: "index.html", url: "attachments/docs/shared-notes.txt"}
+    - {page: "index.html", url: "attachments/images/shared-banner.png"}
+    - {page: "file.README.html", url: "attachments/styles/extra.css"}
+    - {page: "Acme/PublicCatalog.html", url: "../attachments/images/public-diagram.png"}
+    - {page: "Acme/PublicCatalog.html", url: "../attachments/docs/public-deploy.txt"}
+    - {page: "Acme/PublicCatalog.html", url: "../attachments/images/shared-banner.png"}

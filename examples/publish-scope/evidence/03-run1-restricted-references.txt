@@ -1,0 +1,8 @@
+# 第 1 次生成后，页面中对受限附件标记的引用（预期：有命中）
+site/index.html:79:<p><a href="attachments/docs/internal-runbook.txt">内部应急运行手册</a></p>
+site/index.html:80:<p><img src="attachments/images/internal-console.png" alt="内部控制台截图" /></p></div></div>
+site/Acme/PublicCatalog.html:116:<p><a href="../attachments/docs/internal-runbook.txt">内部运行手册</a></p>
+site/Acme/InternalAudit.html:111:<p><img src="../attachments/images/internal-console.png" alt="内部控制台" /></p>
+site/Acme/InternalAudit.html:112:<p>完整运行手册：<a href="../attachments/docs/internal-runbook.txt">内部应急运行手册</a></p>
+site/file.README.html:79:<p><a href="attachments/docs/internal-runbook.txt">内部应急运行手册</a></p>
+site/file.README.html:80:<p><img src="attachments/images/internal-console.png" alt="内部控制台截图" /></p></div></div>

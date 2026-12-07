@@ -1,0 +1,3 @@
+/* 额外公开样式表（普通样式，public 范围照常发布） */
+body { font-family: -apple-system, "Segoe UI", sans-serif; }
+.publish-scope-demo { color: #1d4ed8; }

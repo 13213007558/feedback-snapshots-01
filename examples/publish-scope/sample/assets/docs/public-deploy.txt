@@ -1,0 +1,4 @@
+[PUBLIC-ATTACHMENT] 公开部署指南
+marker: PUBLIC-DEPLOY-GUIDE-v1
+scope: public
+本文件是可随公开 YARD 文档外发的普通文本附件。

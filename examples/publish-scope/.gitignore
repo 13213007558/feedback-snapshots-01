@@ -1,0 +1,6 @@
+# 演示运行产物（可由 run_demo.sh 随时重建）
+/site/
+/build/
+/state/
+# YARD 可能在工作目录写入的数据库
+/.yardoc/

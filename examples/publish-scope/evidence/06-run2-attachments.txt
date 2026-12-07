@@ -1,0 +1,5 @@
+site/attachments/docs/public-deploy.txt
+site/attachments/docs/shared-notes.txt
+site/attachments/images/public-diagram.png
+site/attachments/images/shared-banner.png
+site/attachments/styles/extra.css

@@ -1,0 +1,24 @@
+[publish:internal] 配置文件：/Users/apple/Documents/用户反馈项目/run-control/launch-20261208-0000/jobs/57417/workspace/examples/publish-scope/publish.yml
+[publish:internal] 发布范围：internal（内部全量发布（第一次生成））
+[publish:internal] 调用 YARD：ruby yardoc --charset UTF-8 --title Acme 发布范围演示 --readme sample/README.rdoc --output-dir build/internal --no-save sample/lib/acme_publish_demo.rb
+Files:           1
+Modules:         1 (    0 undocumented)
+Classes:         2 (    0 undocumented)
+Constants:       0 (    0 undocumented)
+Attributes:      0 (    0 undocumented)
+Methods:         2 (    0 undocumented)
+ 100.00% documented
+[publish:internal] 附件复制 [public] sample/assets/images/public-diagram.png -> attachments/images/public-diagram.png
+[publish:internal] 附件复制 [public] sample/assets/docs/public-deploy.txt -> attachments/docs/public-deploy.txt
+[publish:internal] 附件复制 [public] sample/assets/styles/extra.css -> attachments/styles/extra.css
+[publish:internal] 附件复制 [internal] sample/assets/images/internal-console.png -> attachments/images/internal-console.png
+[publish:internal] 附件复制 [internal] sample/assets/docs/internal-runbook.txt -> attachments/docs/internal-runbook.txt
+[publish:internal] 附件复制 [shared] sample/assets/images/shared-banner.png -> attachments/images/shared-banner.png
+[publish:internal] 附件复制 [shared] sample/assets/docs/shared-notes.txt -> attachments/docs/shared-notes.txt
+[publish:internal] 附件同步完成：7 个（scope=internal，受管前缀 attachments/）
+[publish:internal] 引用治理：相对路径归一化 6 处；移除范围外引用元素 0 个（strip=false）
+[publish:internal] 镜像发布：当前范围文件 24 个，其中复制/更新 24 个到 site/
+[publish:internal] 镜像清理：未发现陈旧文件
+[publish:internal] ----------------------------------------
+[publish:internal] 结果：scope=internal，附件 7 个，引用归一化 6 处，移除越权元素 0 个，镜像删除旧文件 0 个。
+[publish:internal] DONE scope=internal

@@ -1,0 +1,46 @@
+========================================================================
+YARD 发布范围核对（最终 public 目录）
+配置：/Users/apple/Documents/用户反馈项目/run-control/launch-20261208-0000/jobs/57417/workspace/examples/publish-scope/publish.yml
+输出目录：/Users/apple/Documents/用户反馈项目/run-control/launch-20261208-0000/jobs/57417/workspace/examples/publish-scope/site
+========================================================================
+[PASS] 输出目录存在
+[PASS] 必须存在: index.html —— 2735 bytes
+[PASS] 必须存在: css/style.css —— 21629 bytes
+[PASS] 必须存在: attachments/images/public-diagram.png —— 104 bytes
+[PASS] 必须存在: attachments/images/shared-banner.png —— 104 bytes
+[PASS] 必须存在: attachments/docs/public-deploy.txt —— 151 bytes
+[PASS] 必须存在: attachments/docs/shared-notes.txt —— 304 bytes
+[PASS] 必须存在: attachments/styles/extra.css —— 175 bytes
+[PASS] 必须不存在（受限副本已处置）: Acme/InternalAudit.html —— 已清除
+[PASS] 必须不存在（受限副本已处置）: attachments/images/internal-console.png —— 已清除
+[PASS] 必须不存在（受限副本已处置）: attachments/docs/internal-runbook.txt —— 已清除
+------------------------------------------------------------------------
+附件副本溯源（规范源 -> 最终 site/ 副本，sha256 一致性）
+[PASS] 公开附件一致 [public] attachments/images/public-diagram.png —— sha256=ed0a805c65ab6595… 与规范源相同
+[PASS] 公开附件一致 [public] attachments/docs/public-deploy.txt —— sha256=e469bb0cfebc7f7c… 与规范源相同
+[PASS] 公开附件一致 [public] attachments/styles/extra.css —— sha256=0a2c973a8b6dbd15… 与规范源相同
+[PASS] 公开附件一致 [shared] attachments/images/shared-banner.png —— sha256=cd413ae10f756f30… 与规范源相同
+[PASS] 公开附件一致 [shared] attachments/docs/shared-notes.txt —— sha256=b8aa0060003710c0… 与规范源相同
+------------------------------------------------------------------------
+受限附件目录级清除
+[PASS] internal 附件不在公开目录: attachments/images/internal-console.png —— 已删除
+[PASS] internal 附件不在公开目录: attachments/docs/internal-runbook.txt —— 已删除
+------------------------------------------------------------------------
+页面引用核对（扫描 10 个 HTML）
+[PASS] HTML 中无受限标记 'internal-runbook' —— 零引用
+[PASS] HTML 中无受限标记 'internal-console' —— 零引用
+[PASS] HTML 中无受限标记 'InternalAudit' —— 零引用
+[PASS] 受管附件引用全部可解析（13 处） —— 目录清单与页面引用匹配
+[PASS] 受管引用总数符合配置预期（13） —— 实际 13 处
+[PASS] 逐页引用: index.html 含 attachments/images/public-diagram.png —— 命中
+[PASS] 逐页引用: index.html 含 attachments/docs/public-deploy.txt —— 命中
+[PASS] 逐页引用: index.html 含 attachments/docs/shared-notes.txt —— 命中
+[PASS] 逐页引用: index.html 含 attachments/images/shared-banner.png —— 命中
+[PASS] 逐页引用: file.README.html 含 attachments/styles/extra.css —— 命中
+[PASS] 逐页引用: Acme/PublicCatalog.html 含 ../attachments/images/public-diagram.png —— 命中
+[PASS] 逐页引用: Acme/PublicCatalog.html 含 ../attachments/docs/public-deploy.txt —— 命中
+[PASS] 逐页引用: Acme/PublicCatalog.html 含 ../attachments/images/shared-banner.png —— 命中
+[PASS] YARD 普通样式仍被页面引用（css/style.css） —— 5 个页面引用
+[PASS] 公开图片引用保留（public-diagram.png） —— 3 个 <img> 引用
+========================================================================
+VERIFY RESULT: PASS（33 项全部通过）

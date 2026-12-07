@@ -1,0 +1,27 @@
+= Acme 发布范围演示
+
+本页是被 YARD 当作首页（README）渲染的额外文档页。它和 Ruby 源码文档一起，
+演示 `publish.yml` 这一种发布配置如何**同时**约束附件文件与页面引用。
+
+== 公开资源（internal 与 public 两个范围都发布）
+
+* 公开部署指南：{公开部署指南}[attachments/docs/public-deploy.txt]
+* 额外样式表：{extra.css}[attachments/styles/extra.css]
+
+公开架构图（普通公开图片，两次生成后都应可正常访问）：
+
+![公开架构图](attachments/images/public-diagram.png)
+
+== 共用资源（同一规范源，被内部与公开构建共同使用）
+
+* {共用发布说明}[attachments/docs/shared-notes.txt]
+
+共用横幅：
+
+![共用横幅](attachments/images/shared-banner.png)
+
+== 内部资源（仅 internal 范围允许；public 范围必须删除文件并移除引用）
+
+{内部应急运行手册}[attachments/docs/internal-runbook.txt]
+
+![内部控制台截图](attachments/images/internal-console.png)
