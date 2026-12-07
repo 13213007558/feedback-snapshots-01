@@ -804,6 +804,89 @@ Parsel also simplifies adding your own XPath extensions.
 
 .. autofunction:: parsel.xpathfuncs.set_xpathfunc
 
+Scoped XPath extensions
+~~~~~~~~~~~~~~~~~~~~~~~
+
+``set_xpathfunc`` registers an extension function in the process-global
+XPath function namespace: the function is visible to every
+:class:`~parsel.Selector` in the process until it is removed with
+``set_xpathfunc(name, None)``. That is convenient for a built-in extension
+such as ``has-class``, but in a long-running report process different
+departments may need the *same* function name with different rules and
+independent availability windows.
+
+For that case, attach a :class:`~parsel.xpathfuncs.XPathFuncScope` to a
+selector with :meth:`~parsel.Selector.xpathfunc_scope` and register the
+function on the scope instead:
+
+.. code-block:: python
+
+    from parsel import Selector
+
+    selector = Selector(text=report_html)
+    scope = selector.xpathfunc_scope()
+    scope.register("dept_accept", department_rule)
+
+    selector.xpath("//li[dept_accept()]/text()")
+
+    # When the department's registration window ends:
+    scope.close()
+
+Functions registered in a scope are passed to lxml as per-evaluator
+``extensions``; they are never written to the process-global XPath function
+namespace. The scope is shared by every selector derived from the selector
+through :meth:`~parsel.Selector.xpath` and :meth:`~parsel.Selector.css`, so
+the approved function keeps working in derived selection results. Two
+selectors (for example two departments parsing two documents) may register
+functions under the same name with completely different implementations,
+and calls are isolated between the scopes. Closing the scope, or using it
+as a context manager, exits all of its registrations. A single registration
+can be exited early through the handle returned by
+:meth:`~parsel.Selector.register_xpathfunc`, or through the
+:meth:`~parsel.Selector.xpath_extensions` context manager::
+
+    >>> from parsel import Selector
+    >>> doc = """
+    ... <ul>
+    ...   <li data-amount="1200">Northwind</li>
+    ...   <li data-amount="80">Contoso</li>
+    ...   <li data-amount="5000">Fabrikam</li>
+    ... </ul>
+    ... """
+    >>> def sales_rule(context):
+    ...     return float(context.context_node.get("data-amount", "0")) >= 1000
+    ...
+    >>> selector = Selector(text=doc)
+    >>> with selector.xpath_extensions({"dept_accept": sales_rule}):
+    ...     selector.xpath("//li[dept_accept()]/text()").getall()
+    ['Northwind', 'Fabrikam']
+    >>> selector.xpath("//li[dept_accept()]/text()")
+    Traceback (most recent call last):
+    ...
+    ValueError: XPath error: Unregistered function in //li[dept_accept()]/text()
+
+The built-in ``has-class`` function and CSS class matching do not depend on
+any scoped registration and keep working while scopes are opened and closed.
+A complete interleaved example with two small HTML documents, two
+departments sharing the name ``dept_accept``, and a staggered scope exit is
+available in the source tree at ``examples/scoped_xpath_funcs.py``; it also
+prints the process-global function namespace to show that no global
+registration is needed for the scoped functions.
+
+.. autoclass:: parsel.xpathfuncs.XPathFuncScope
+    :members:
+    :show-inheritance:
+
+.. autoclass:: parsel.xpathfuncs.XPathFuncRegistration
+    :members:
+    :show-inheritance:
+
+.. automethod:: parsel.Selector.xpathfunc_scope
+
+.. automethod:: parsel.Selector.register_xpathfunc
+
+.. automethod:: parsel.Selector.xpath_extensions
+
 
 
 Some XPath tips

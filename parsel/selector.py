@@ -8,6 +8,7 @@ import json
 import re
 import typing
 import warnings
+from contextlib import contextmanager
 from functools import lru_cache
 from io import BytesIO
 from typing import (
@@ -28,8 +29,10 @@ from .csstranslator import GenericTranslator, HTMLTranslator
 from .utils import extract_regex, flatten, iflatten, shorten
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Callable, Iterator, Mapping
     from re import Pattern
+
+    from .xpathfuncs import XPathFuncRegistration, XPathFuncScope
 
 
 _SelectorType = TypeVar("_SelectorType", bound="Selector")
@@ -424,7 +427,10 @@ def _compile_xpath(
 
 
 def _get_xpath_evaluator(
-    query: str, namespaces: dict[str, str], smart_strings: bool
+    query: str,
+    namespaces: dict[str, str],
+    smart_strings: bool,
+    extensions: Mapping[tuple[str | None, str], Callable[..., Any]] | None = None,
 ) -> etree.XPath:
     namespaces = {
         prefix: uri
@@ -433,6 +439,17 @@ def _get_xpath_evaluator(
         or not isinstance(query, str)
         or f"{prefix}:" in query
     }
+    if extensions:
+        # Scoped extension functions are bound to this evaluator only. They
+        # cannot be represented by the shared compilation cache key, and a
+        # cached evaluator would keep the functions (and their closure state)
+        # alive after the scope exits.
+        return etree.XPath(
+            query,
+            namespaces=namespaces,
+            smart_strings=smart_strings,
+            extensions=dict(extensions),
+        )
     if _EXSLT_NAMESPACES.intersection(namespaces.values()):
         return etree.XPath(query, namespaces=namespaces, smart_strings=smart_strings)
     return _compile_xpath(query, tuple(sorted(namespaces.items())), smart_strings)
@@ -557,6 +574,7 @@ class Selector:
         "_expr",
         "_huge_tree",
         "_text",
+        "_xpath_scope",
         "body",
         "namespaces",
         "root",
@@ -587,6 +605,7 @@ class Selector:
         base_url: str | None = None,
         _expr: str | None = None,
         huge_tree: bool = True,
+        _xpath_scope: XPathFuncScope | None = None,
     ) -> None:
         self.root: Any
         if type not in ("html", "json", "text", "xml", None):
@@ -636,6 +655,7 @@ class Selector:
         self._expr = _expr
         self._huge_tree = huge_tree
         self._text = text
+        self._xpath_scope = _xpath_scope
 
     def __getstate__(self) -> Any:
         raise TypeError("can't pickle Selector objects")
@@ -669,8 +689,11 @@ class Selector:
     def _json_selector_list(self, values: Any, query: str) -> SelectorList[Self]:
         def make_selector(x: Any) -> Selector:  # closure function
             if isinstance(x, str):
-                return self.__class__(text=x, _expr=query, type="text")
-            return self.__class__(root=x, _expr=query)
+                selector = self.__class__(text=x, _expr=query, type="text")
+            else:
+                selector = self.__class__(root=x, _expr=query)
+            selector._xpath_scope = self._xpath_scope
+            return selector
 
         return typing.cast(
             "SelectorList[Self]",
@@ -769,18 +792,18 @@ class Selector:
             root = self.root
             if not hasattr(root, "xpath"):
                 if isinstance(root, str) and query.strip() == ".":
+                    fallback = self.__class__(
+                        root=self.root,
+                        _expr=query,
+                        namespaces=self.namespaces,
+                        type=self.type,
+                    )
+                    # Assign after construction so Selector subclasses with
+                    # their own __init__ signature keep working.
+                    fallback._xpath_scope = self._xpath_scope
                     return typing.cast(
                         "SelectorList[Self]",
-                        self.selectorlist_cls(
-                            [
-                                self.__class__(
-                                    root=self.root,
-                                    _expr=query,
-                                    namespaces=self.namespaces,
-                                    type=self.type,
-                                )
-                            ]
-                        ),
+                        self.selectorlist_cls([fallback]),
                     )
                 return typing.cast("SelectorList[Self]", self.selectorlist_cls([]))
         else:
@@ -789,8 +812,13 @@ class Selector:
         nsp = dict(self.namespaces)
         if namespaces is not None:
             nsp.update(namespaces)
+        extensions = (
+            self._xpath_scope.extensions() if self._xpath_scope is not None else None
+        )
         try:
-            xpathev = _get_xpath_evaluator(query, nsp, self._lxml_smart_strings)
+            xpathev = _get_xpath_evaluator(
+                query, nsp, self._lxml_smart_strings, extensions=extensions
+            )
             result = xpathev(root, **kwargs)
         except etree.XPathError as exc:
             raise ValueError(f"XPath error: {exc} in {query}")
@@ -807,6 +835,11 @@ class Selector:
             )
             for x in result
         ]
+        if self._xpath_scope is not None:
+            # Propagate the scope to derived selectors after construction,
+            # so subclasses with a custom __init__ signature are unaffected.
+            for child in result:
+                child._xpath_scope = self._xpath_scope
         return typing.cast("SelectorList[Self]", self.selectorlist_cls(result))
 
     def css(self, query: str) -> SelectorList[Self]:
@@ -939,6 +972,74 @@ class Selector:
                     el.attrib[an.split("}", 1)[1]] = el.attrib.pop(an)
         # remove namespace declarations
         etree.cleanup_namespaces(self.root)
+
+    def xpathfunc_scope(self) -> XPathFuncScope:
+        """Return the :class:`~parsel.xpathfuncs.XPathFuncScope` of this selector.
+
+        The scope is created on first call and shared by every selector
+        derived from this one through :meth:`xpath` or :meth:`css`. Functions
+        registered in it are available to this selector and those derived
+        results, but they are passed to lxml as per-evaluator extensions and
+        never registered in the process-global XPath function namespace.
+
+        Use :meth:`parsel.xpathfuncs.XPathFuncScope.register` to approve a
+        function and :meth:`parsel.xpathfuncs.XPathFuncScope.close` (or the
+        scope as a context manager) to exit the whole registration window.
+        """
+        from .xpathfuncs import XPathFuncScope  # noqa: PLC0415
+
+        if self._xpath_scope is None:
+            self._xpath_scope = XPathFuncScope()
+        return self._xpath_scope
+
+    #: Alias for :meth:`xpathfunc_scope`.
+    xpath_scope = xpathfunc_scope
+
+    def register_xpathfunc(
+        self, name: str, func: Callable[..., Any]
+    ) -> XPathFuncRegistration:
+        """Register an XPath extension function in this selector's scope.
+
+        The function is only effective for this selector and the selectors
+        derived from it. The returned
+        :class:`~parsel.xpathfuncs.XPathFuncRegistration` handle can be used
+        as a context manager or via its ``unregister()`` method to exit just
+        this registration.
+
+        This is the scoped counterpart of
+        :func:`parsel.xpathfuncs.set_xpathfunc` and does not modify the
+        process-global XPath function namespace.
+        """
+        return self.xpathfunc_scope().register(name, func)
+
+    #: Alias for :meth:`register_xpathfunc`.
+    register_xpath_function = register_xpathfunc
+
+    @contextmanager
+    def xpath_extensions(
+        self,
+        functions: Mapping[str, Callable[..., Any]] | None = None,
+        **keyword_functions: Callable[..., Any],
+    ) -> Iterator[XPathFuncScope]:
+        """Register scoped XPath extension functions for the duration of a block.
+
+        ``functions`` is a ``name -> callable`` mapping; additional functions
+        may be passed as keyword arguments. Registrations made by the block
+        are exited when the ``with`` block ends; a function of the same name
+        already registered in the scope is restored afterwards. The
+        underlying scope and any registrations made outside the block remain
+        available.
+
+        Example::
+
+            with selector.xpath_extensions({"dept_accept": rule}):
+                selector.xpath("//li[dept_accept()]/text()")
+        """
+        scope = self.xpathfunc_scope()
+        with scope.registered(
+            {**(functions or {}), **keyword_functions}
+        ) as active_scope:
+            yield active_scope
 
     def drop(self) -> None:
         """
