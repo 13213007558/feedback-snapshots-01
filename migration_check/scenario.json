@@ -1,0 +1,301 @@
+{
+  "scenario_id": "PROXY-CAT-MIGRATION-DEMO-2026-12",
+  "title": "代理资产目录分类规则更换：旧审批复用离线核对场景",
+  "description": "用回环、RFC1918 私网与 RFC5737/RFC3849 文档示例地址安排宽/窄前缀；旧许可只覆盖宽前缀的一部分，新规则再从旧许可内部排除更小范围。",
+  "policy": {
+    "active": {
+      "policy_id": "APPR-POL-2026-11-R1",
+      "title": "代理审批迁移策略（现行版）",
+      "version": "R1",
+      "ipv4_mapped_ipv6_equivalence": {
+        "status": "not_declared",
+        "explicitly_equates_families": false,
+        "clause_reference": "审批策略 §4.2 地址族条款（现行）",
+        "clause_text": "IPv4-mapped IPv6 地址（::ffff:a.b.c.d）在审批迁移核对中仍按 IPv6 地址族登记；本策略未明确将其与 IPv4 许可视为同一地址族，不得仅凭嵌入的 IPv4 数字直接迁移 IPv4 旧许可。"
+      }
+    },
+    "explicit_amendment": {
+      "policy_id": "APPR-POL-2026-12-AMEND-01",
+      "title": "审批策略修订草案（管理员明确签批的同家族条款）",
+      "version": "AMEND-01",
+      "ipv4_mapped_ipv6_equivalence": {
+        "status": "explicit",
+        "explicitly_equates_families": true,
+        "clause_reference": "审批策略修订 §4.2-a（管理员签批，示例）",
+        "clause_text": "自本修订生效起，IPv4-mapped IPv6 地址 ::ffff:a.b.c.d 与其嵌入的 IPv4 地址 a.b.c.d 在代理审批迁移中明确视为同一地址族；可投影为嵌入 IPv4 区间后，按旧许可与新规则范围核对迁移。"
+      }
+    }
+  },
+  "new_rules": [
+    {
+      "id": "NR-040",
+      "action": "include",
+      "cidr": "127.0.0.0/8",
+      "category": "proxy-catalog-v2/loopback-management",
+      "reason": "回环代理（本机代理监听）继续归入回环管理类，宽前缀整体纳入新分类。"
+    },
+    {
+      "id": "NR-050",
+      "action": "include",
+      "cidr": "::1/128",
+      "category": "proxy-catalog-v2/loopback-management",
+      "reason": "IPv6 回环地址继续归入回环管理类。"
+    },
+    {
+      "id": "NR-010",
+      "action": "include",
+      "cidr": "10.0.0.0/8",
+      "category": "proxy-catalog-v2/private-pool",
+      "reason": "新分类把整个 RFC1918 10/8 作为内网代理池宽前缀纳入。"
+    },
+    {
+      "id": "NR-020",
+      "action": "exclude",
+      "cidr": "10.10.5.0/24",
+      "category": "proxy-catalog-v2/private-pool",
+      "reason": "新规则从 10/8（且落在旧许可 LIC-101 的 10.10/16 内部）排除 10.10.5.0/24：该段改划为临时实验区，不享受旧审批自动沿用。"
+    },
+    {
+      "id": "NR-030",
+      "action": "include",
+      "cidr": "192.168.0.0/16",
+      "category": "proxy-catalog-v2/private-pool",
+      "reason": "RFC1918 192.168/16 纳入内网代理池宽前缀。"
+    },
+    {
+      "id": "NR-060",
+      "action": "include",
+      "cidr": "192.0.2.0/24",
+      "category": "proxy-catalog-v2/documentation-example",
+      "reason": "RFC5737 TEST-NET-1 文档示例段作为演练代理目录纳入新分类。"
+    },
+    {
+      "id": "NR-070",
+      "action": "include",
+      "cidr": "203.0.113.0/24",
+      "category": "proxy-catalog-v2/documentation-example",
+      "reason": "RFC5737 TEST-NET-3 文档示例段整体纳入。"
+    },
+    {
+      "id": "NR-080",
+      "action": "exclude",
+      "cidr": "203.0.113.16/28",
+      "category": "proxy-catalog-v2/documentation-example",
+      "reason": "新规则从 203.0.113.0/24 内部排除 203.0.113.16/28，作为示例中的待重审窄段。"
+    },
+    {
+      "id": "NR-090",
+      "action": "include",
+      "cidr": "2001:db8::/32",
+      "category": "proxy-catalog-v2/ipv6-documentation",
+      "reason": "RFC3849 文档 IPv6 宽前缀 2001:db8::/32 纳入。"
+    },
+    {
+      "id": "NR-100",
+      "action": "exclude",
+      "cidr": "2001:db8:abcd:ef00::/56",
+      "category": "proxy-catalog-v2/ipv6-documentation",
+      "reason": "新规则从 2001:db8:abcd::/48（旧许可范围）内部排除更小的 /56 段。"
+    }
+  ],
+  "old_licenses": [
+    {
+      "id": "LIC-LOOP-01",
+      "approval_ref": "APPR-OLD-LOOP-2024-0001",
+      "status": "active",
+      "declared_family": "IPv4",
+      "cidr": "127.0.0.0/8",
+      "note": "回环代理旧审批，范围与新规则回环包含段一致。"
+    },
+    {
+      "id": "LIC-LOOP6-01",
+      "approval_ref": "APPR-OLD-LOOP6-2024-0002",
+      "status": "active",
+      "declared_family": "IPv6",
+      "cidr": "::1/128",
+      "note": "IPv6 回环旧审批。"
+    },
+    {
+      "id": "LIC-101",
+      "approval_ref": "APPR-OLD-NET-2024-101",
+      "status": "active",
+      "declared_family": "IPv4",
+      "cidr": "10.10.0.0/16",
+      "note": "旧许可只覆盖新宽前缀 10.0.0.0/8 的一部分（10.10/16）；新排除段 10.10.5.0/24 位于其中。"
+    },
+    {
+      "id": "LIC-192-01",
+      "approval_ref": "APPR-OLD-NET-2024-192",
+      "status": "active",
+      "declared_family": "IPv4",
+      "cidr": "192.168.10.0/24",
+      "note": "192.168/16 宽前缀内的窄旧许可。"
+    },
+    {
+      "id": "LIC-DOC-01",
+      "approval_ref": "APPR-OLD-DOC-2024-001",
+      "status": "active",
+      "declared_family": "IPv4",
+      "cidr": "192.0.2.0/24",
+      "note": "TEST-NET-1 文档示例段旧许可。"
+    },
+    {
+      "id": "LIC-DOC-77",
+      "approval_ref": "APPR-OLD-DOC-2024-077",
+      "status": "active",
+      "declared_family": "IPv4",
+      "cidr": "203.0.113.0/24",
+      "note": "TEST-NET-3 旧许可；新规则在其内部排除 203.0.113.16/28。"
+    },
+    {
+      "id": "LIC-V6-DOC",
+      "approval_ref": "APPR-OLD-V6DOC-2024-009",
+      "status": "active",
+      "declared_family": "IPv6",
+      "cidr": "2001:db8:abcd::/48",
+      "note": "2001:db8::/32 文档宽前缀内的 /48 旧许可；新排除其内部 /56。"
+    }
+  ],
+  "assets": [
+    {
+      "id": "A-LOOP-V4-WIDE",
+      "name": "回环代理池-IPv4宽前缀",
+      "zone": "loopback",
+      "input": "127.0.0.0/8",
+      "note": "资产目录中的回环宽前缀行，与 LIC-LOOP-01 同范围。"
+    },
+    {
+      "id": "A-LOOP-V4-HOST",
+      "name": "本机回环代理端点",
+      "zone": "loopback",
+      "input": "127.0.0.1",
+      "note": "裸地址按 /32 处理。"
+    },
+    {
+      "id": "A-LOOP-V6",
+      "name": "IPv6 回环代理端点",
+      "zone": "loopback",
+      "input": "::1",
+      "note": "IPv6 回环。"
+    },
+    {
+      "id": "A-PRIV-WIDE-ROW",
+      "name": "内网代理池-旧许可宽行",
+      "zone": "private-rfc1918",
+      "input": "10.10.0.0/16",
+      "note": "资产行范围等于 LIC-101；本行同时含可沿用部分与被新规则排除的 /24。"
+    },
+    {
+      "id": "A-PRIV-CORE",
+      "name": "内网核心代理 10.10.1.10",
+      "zone": "private-rfc1918",
+      "input": "10.10.1.10",
+      "note": "位于旧许可内、新排除段之外。"
+    },
+    {
+      "id": "A-PRIV-EDGE",
+      "name": "内网边缘代理 10.10.9.9",
+      "zone": "private-rfc1918",
+      "input": "10.10.9.9",
+      "note": "位于旧许可内、新排除段之外。"
+    },
+    {
+      "id": "A-PRIV-CARVE-HOST",
+      "name": "实验区代理 10.10.5.20",
+      "zone": "private-rfc1918",
+      "input": "10.10.5.20",
+      "note": "位于新规则排除的 10.10.5.0/24 内。"
+    },
+    {
+      "id": "A-PRIV-OUTSIDE-LIC",
+      "name": "宽前缀内无旧许可资产 10.20.0.1",
+      "zone": "private-rfc1918",
+      "input": "10.20.0.1",
+      "note": "在新宽前缀 10/8 内，但在旧许可 10.10/16 之外。"
+    },
+    {
+      "id": "A-PRIV-192-HOST",
+      "name": "192.168.10.10 代理",
+      "zone": "private-rfc1918",
+      "input": "192.168.10.10",
+      "note": "位于 LIC-192-01 的 /24 内。"
+    },
+    {
+      "id": "A-DOC-1-HOST",
+      "name": "TEST-NET-1 示例代理 192.0.2.10",
+      "zone": "documentation-rfc5737",
+      "input": "192.0.2.10",
+      "note": "文档示例地址，旧许可与新规则均覆盖。"
+    },
+    {
+      "id": "A-DOC-2-WIDE",
+      "name": "TEST-NET-3 示例前缀行",
+      "zone": "documentation-rfc5737",
+      "input": "203.0.113.0/24",
+      "note": "等于 LIC-DOC-77；新规则排除其中 203.0.113.16/28。"
+    },
+    {
+      "id": "A-DOC-2-CARVE-HOST",
+      "name": "TEST-NET-3 被排除窄段主机",
+      "zone": "documentation-rfc5737",
+      "input": "203.0.113.20",
+      "note": "位于 203.0.113.16/28 内。"
+    },
+    {
+      "id": "A-DOC-V6-WIDE",
+      "name": "IPv6 文档示例 /48 前缀行",
+      "zone": "documentation-rfc3849",
+      "input": "2001:db8:abcd::/48",
+      "note": "等于 LIC-V6-DOC；新规则排除其中 2001:db8:abcd:ef00::/56。"
+    },
+    {
+      "id": "A-DOC-V6-HOST",
+      "name": "IPv6 文档示例主机",
+      "zone": "documentation-rfc3849",
+      "input": "2001:db8:abcd:1::1",
+      "note": "位于旧许可与新有效覆盖内。"
+    },
+    {
+      "id": "A-MAP-CORE",
+      "name": "映射IPv6核心代理 ::ffff:10.10.1.10",
+      "zone": "ipv4-mapped-ipv6",
+      "input": "::ffff:10.10.1.10",
+      "note": "IPv4-mapped IPv6；嵌入地址落在 LIC-101 可沿用部分，但现行策略未明确同族。"
+    },
+    {
+      "id": "A-MAP-CARVE",
+      "name": "映射IPv6实验区代理 ::ffff:10.10.5.20",
+      "zone": "ipv4-mapped-ipv6",
+      "input": "::ffff:10.10.5.20",
+      "note": "嵌入地址落在新排除段；现行策略下先被地址族证据闸门拦截。"
+    },
+    {
+      "id": "A-MAP-DOC",
+      "name": "映射IPv6文档示例 ::ffff:192.0.2.10",
+      "zone": "ipv4-mapped-ipv6",
+      "input": "::ffff:192.0.2.10",
+      "note": "嵌入地址落在 LIC-DOC-01 内；同样缺少显式同族条款。"
+    },
+    {
+      "id": "A-MAP-UNLICENSED",
+      "name": "映射IPv6无许可示例 ::ffff:172.31.9.9",
+      "zone": "ipv4-mapped-ipv6",
+      "input": "::ffff:172.31.9.9",
+      "note": "嵌入 172.31.9.9 位于 172.16/12 但无旧许可；用于观察闸门与许可两层判定。"
+    },
+    {
+      "id": "A-BAD-V4-PREFIX",
+      "name": "掩码越界资产行（IPv4 /33）",
+      "zone": "data-quality",
+      "input": "10.20.0.0/33",
+      "note": "故意安排的无效掩码，留证 IPAddr 报错。"
+    },
+    {
+      "id": "A-BAD-V6-PREFIX",
+      "name": "掩码越界资产行（IPv6 /129）",
+      "zone": "data-quality",
+      "input": "2001:db8::/129",
+      "note": "故意安排的无效掩码，留证 IPAddr 报错。"
+    }
+  ]
+}

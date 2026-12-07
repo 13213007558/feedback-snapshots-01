@@ -1,0 +1,568 @@
+==============================================================================
+代理资产目录分类规则更换 · 审批复用离线核对报告
+场景 PROXY-CAT-MIGRATION-DEMO-2026-12｜代理资产目录分类规则更换：旧审批复用离线核对场景
+原型 ProxyMigration 1.0.0｜Ruby 4.0.7｜IPAddr 1.2.8
+IPAddr 加载位置：/opt/homebrew/Cellar/ruby/4.0.7/lib/ruby/4.0.0/ipaddr.rb
+主判定策略：APPR-POL-2026-11-R1 代理审批迁移策略（现行版）（族等同条款：not_declared）
+==============================================================================
+
+一、核对方法（区间集合代数，结果可重算）
+  - 每个原始输入先用 Ruby IPAddr 解析，分别记录地址族（ipv4/ipv6）、前缀长度、掩码有效性、库确认的网络/广播整数区间，并用 IPAddr#include? 做端点自检；非法掩码原样留错。
+  - IPAddr#include? 要求双方 family 相同；IPv4-mapped IPv6（::ffff:a.b.c.d）被库判为 IPv6，库本身不会把它与 IPv4 网段做包含判断（实测返回 false）。
+  - 映射地址是否投影为嵌入 IPv4 完全由批准策略的显式条款布尔闸门决定；未明确等同一律判为“地址族证据不足”，只给数值推演，不作迁移结论。
+  - 新规则实际覆盖按集合语义计算：有效覆盖 = 全部 include 区间之并 − 全部 exclude 区间之并；规则列表顺序不赋予优先级。
+  - 放行族内对每个资产/许可做三向分区：可沿用 = 区间 ∩ 旧许可并 ∩ 新有效覆盖；必须重审 = 区间 ∩ 旧许可并 − 新有效覆盖（再分“新规则排除”与“新规则未纳入”）；无旧许可 = 区间 − 旧许可并。
+  - 区间以 [start_int, end_int] 规范化后求交/并/差，并贪心分解为最小 CIDR；报告同时给出点分端点、整数端点、地址数与 CIDR 列表，可用 IPAddr 重新解析复算。
+  - 所有输出集合按 ID/起点排序；OrderCheck 对规则、资产、许可做反转与固定种子洗牌，规范化 JSON 的 SHA256 必须完全一致。
+
+二、地址族 / 有效掩码 / 库可确认范围 留证索引（每个原始输入一条）
+  [输入] 10.0.0.0/8
+      地址族=ipv4（Socket::AF_INET=2）；IPAddr#ipv4?=true，IPAddr#ipv6?=false
+      掩码：输入=8 → prefix=8（合法范围 0..32），mask_valid=true，netmask=255.0.0.0
+      库确认区间：10.0.0.0 .. 10.255.255.255
+                整数 [167772160, 184549375]；规范 CIDR 10.0.0.0/8
+      IPAddr#include? 自检（true=库确认该判定成立）：含网络地址=true，含广播地址=true，网前地址被排除=true，播后地址被排除=true
+  [输入] 10.10.0.0/16
+      地址族=ipv4（Socket::AF_INET=2）；IPAddr#ipv4?=true，IPAddr#ipv6?=false
+      掩码：输入=16 → prefix=16（合法范围 0..32），mask_valid=true，netmask=255.255.0.0
+      库确认区间：10.10.0.0 .. 10.10.255.255
+                整数 [168427520, 168493055]；规范 CIDR 10.10.0.0/16
+      IPAddr#include? 自检（true=库确认该判定成立）：含网络地址=true，含广播地址=true，网前地址被排除=true，播后地址被排除=true
+  [输入] 10.10.1.10
+      地址族=ipv4（Socket::AF_INET=2）；IPAddr#ipv4?=true，IPAddr#ipv6?=false
+      掩码：输入=裸地址(按主机前缀) → prefix=32（合法范围 0..32），mask_valid=true，netmask=255.255.255.255
+      库确认区间：10.10.1.10 .. 10.10.1.10
+                整数 [168427786, 168427786]；规范 CIDR 10.10.1.10/32
+      IPAddr#include? 自检（true=库确认该判定成立）：含网络地址=true，含广播地址=true，网前地址被排除=true，播后地址被排除=true
+  [输入] 10.10.5.0/24
+      地址族=ipv4（Socket::AF_INET=2）；IPAddr#ipv4?=true，IPAddr#ipv6?=false
+      掩码：输入=24 → prefix=24（合法范围 0..32），mask_valid=true，netmask=255.255.255.0
+      库确认区间：10.10.5.0 .. 10.10.5.255
+                整数 [168428800, 168429055]；规范 CIDR 10.10.5.0/24
+      IPAddr#include? 自检（true=库确认该判定成立）：含网络地址=true，含广播地址=true，网前地址被排除=true，播后地址被排除=true
+  [输入] 10.10.5.20
+      地址族=ipv4（Socket::AF_INET=2）；IPAddr#ipv4?=true，IPAddr#ipv6?=false
+      掩码：输入=裸地址(按主机前缀) → prefix=32（合法范围 0..32），mask_valid=true，netmask=255.255.255.255
+      库确认区间：10.10.5.20 .. 10.10.5.20
+                整数 [168428820, 168428820]；规范 CIDR 10.10.5.20/32
+      IPAddr#include? 自检（true=库确认该判定成立）：含网络地址=true，含广播地址=true，网前地址被排除=true，播后地址被排除=true
+  [输入] 10.10.9.9
+      地址族=ipv4（Socket::AF_INET=2）；IPAddr#ipv4?=true，IPAddr#ipv6?=false
+      掩码：输入=裸地址(按主机前缀) → prefix=32（合法范围 0..32），mask_valid=true，netmask=255.255.255.255
+      库确认区间：10.10.9.9 .. 10.10.9.9
+                整数 [168429833, 168429833]；规范 CIDR 10.10.9.9/32
+      IPAddr#include? 自检（true=库确认该判定成立）：含网络地址=true，含广播地址=true，网前地址被排除=true，播后地址被排除=true
+  [输入] 10.20.0.0/33
+      解析失败：IPAddr::InvalidPrefixError —— invalid length
+  [输入] 10.20.0.1
+      地址族=ipv4（Socket::AF_INET=2）；IPAddr#ipv4?=true，IPAddr#ipv6?=false
+      掩码：输入=裸地址(按主机前缀) → prefix=32（合法范围 0..32），mask_valid=true，netmask=255.255.255.255
+      库确认区间：10.20.0.1 .. 10.20.0.1
+                整数 [169082881, 169082881]；规范 CIDR 10.20.0.1/32
+      IPAddr#include? 自检（true=库确认该判定成立）：含网络地址=true，含广播地址=true，网前地址被排除=true，播后地址被排除=true
+  [输入] 127.0.0.0/8
+      地址族=ipv4（Socket::AF_INET=2）；IPAddr#ipv4?=true，IPAddr#ipv6?=false
+      掩码：输入=8 → prefix=8（合法范围 0..32），mask_valid=true，netmask=255.0.0.0
+      库确认区间：127.0.0.0 .. 127.255.255.255
+                整数 [2130706432, 2147483647]；规范 CIDR 127.0.0.0/8
+      IPAddr#include? 自检（true=库确认该判定成立）：含网络地址=true，含广播地址=true，网前地址被排除=true，播后地址被排除=true
+  [输入] 127.0.0.1
+      地址族=ipv4（Socket::AF_INET=2）；IPAddr#ipv4?=true，IPAddr#ipv6?=false
+      掩码：输入=裸地址(按主机前缀) → prefix=32（合法范围 0..32），mask_valid=true，netmask=255.255.255.255
+      库确认区间：127.0.0.1 .. 127.0.0.1
+                整数 [2130706433, 2130706433]；规范 CIDR 127.0.0.1/32
+      IPAddr#include? 自检（true=库确认该判定成立）：含网络地址=true，含广播地址=true，网前地址被排除=true，播后地址被排除=true
+  [输入] 192.0.2.0/24
+      地址族=ipv4（Socket::AF_INET=2）；IPAddr#ipv4?=true，IPAddr#ipv6?=false
+      掩码：输入=24 → prefix=24（合法范围 0..32），mask_valid=true，netmask=255.255.255.0
+      库确认区间：192.0.2.0 .. 192.0.2.255
+                整数 [3221225984, 3221226239]；规范 CIDR 192.0.2.0/24
+      IPAddr#include? 自检（true=库确认该判定成立）：含网络地址=true，含广播地址=true，网前地址被排除=true，播后地址被排除=true
+  [输入] 192.0.2.10
+      地址族=ipv4（Socket::AF_INET=2）；IPAddr#ipv4?=true，IPAddr#ipv6?=false
+      掩码：输入=裸地址(按主机前缀) → prefix=32（合法范围 0..32），mask_valid=true，netmask=255.255.255.255
+      库确认区间：192.0.2.10 .. 192.0.2.10
+                整数 [3221225994, 3221225994]；规范 CIDR 192.0.2.10/32
+      IPAddr#include? 自检（true=库确认该判定成立）：含网络地址=true，含广播地址=true，网前地址被排除=true，播后地址被排除=true
+  [输入] 192.168.0.0/16
+      地址族=ipv4（Socket::AF_INET=2）；IPAddr#ipv4?=true，IPAddr#ipv6?=false
+      掩码：输入=16 → prefix=16（合法范围 0..32），mask_valid=true，netmask=255.255.0.0
+      库确认区间：192.168.0.0 .. 192.168.255.255
+                整数 [3232235520, 3232301055]；规范 CIDR 192.168.0.0/16
+      IPAddr#include? 自检（true=库确认该判定成立）：含网络地址=true，含广播地址=true，网前地址被排除=true，播后地址被排除=true
+  [输入] 192.168.10.0/24
+      地址族=ipv4（Socket::AF_INET=2）；IPAddr#ipv4?=true，IPAddr#ipv6?=false
+      掩码：输入=24 → prefix=24（合法范围 0..32），mask_valid=true，netmask=255.255.255.0
+      库确认区间：192.168.10.0 .. 192.168.10.255
+                整数 [3232238080, 3232238335]；规范 CIDR 192.168.10.0/24
+      IPAddr#include? 自检（true=库确认该判定成立）：含网络地址=true，含广播地址=true，网前地址被排除=true，播后地址被排除=true
+  [输入] 192.168.10.10
+      地址族=ipv4（Socket::AF_INET=2）；IPAddr#ipv4?=true，IPAddr#ipv6?=false
+      掩码：输入=裸地址(按主机前缀) → prefix=32（合法范围 0..32），mask_valid=true，netmask=255.255.255.255
+      库确认区间：192.168.10.10 .. 192.168.10.10
+                整数 [3232238090, 3232238090]；规范 CIDR 192.168.10.10/32
+      IPAddr#include? 自检（true=库确认该判定成立）：含网络地址=true，含广播地址=true，网前地址被排除=true，播后地址被排除=true
+  [输入] 2001:db8::/129
+      解析失败：IPAddr::InvalidPrefixError —— invalid length
+  [输入] 2001:db8::/32
+      地址族=ipv6（Socket::AF_INET6=30）；IPAddr#ipv4?=false，IPAddr#ipv6?=true
+      掩码：输入=32 → prefix=32（合法范围 0..128），mask_valid=true，netmask=ffff:ffff:0000:0000:0000:0000:0000:0000
+      库确认区间：2001:db8:: .. 2001:db8:ffff:ffff:ffff:ffff:ffff:ffff
+                整数 [42540766411282592856903984951653826560, 42540766490510755371168322545197776895]；规范 CIDR 2001:db8::/32
+      IPAddr#include? 自检（true=库确认该判定成立）：含网络地址=true，含广播地址=true，网前地址被排除=true，播后地址被排除=true
+  [输入] 2001:db8:abcd:1::1
+      地址族=ipv6（Socket::AF_INET6=30）；IPAddr#ipv4?=false，IPAddr#ipv6?=true
+      掩码：输入=裸地址(按主机前缀) → prefix=128（合法范围 0..128），mask_valid=true，netmask=ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff
+      库确认区间：2001:db8:abcd:1::1 .. 2001:db8:abcd:1::1
+                整数 [42540766464452359347821734758115704833, 42540766464452359347821734758115704833]；规范 CIDR 2001:db8:abcd:1::1/128
+      IPAddr#include? 自检（true=库确认该判定成立）：含网络地址=true，含广播地址=true，网前地址被排除=true，播后地址被排除=true
+  [输入] 2001:db8:abcd::/48
+      地址族=ipv6（Socket::AF_INET6=30）；IPAddr#ipv4?=false，IPAddr#ipv6?=true
+      掩码：输入=48 → prefix=48（合法范围 0..128），mask_valid=true，netmask=ffff:ffff:ffff:0000:0000:0000:0000:0000
+      库确认区间：2001:db8:abcd:: .. 2001:db8:abcd:ffff:ffff:ffff:ffff:ffff
+                整数 [42540766464452359329374990684406153216, 42540766464453568255194605313580859391]；规范 CIDR 2001:db8:abcd::/48
+      IPAddr#include? 自检（true=库确认该判定成立）：含网络地址=true，含广播地址=true，网前地址被排除=true，播后地址被排除=true
+  [输入] 2001:db8:abcd:ef00::/56
+      地址族=ipv6（Socket::AF_INET6=30）；IPAddr#ipv4?=false，IPAddr#ipv6?=true
+      掩码：输入=56 → prefix=56（合法范围 0..128），mask_valid=true，netmask=ffff:ffff:ffff:ff00:0000:0000:0000:0000
+      库确认区间：2001:db8:abcd:ef00:: .. 2001:db8:abcd:efff:ffff:ffff:ffff:ffff
+                整数 [42540766464453487974964396529612226560, 42540766464453492697330879399257440255]；规范 CIDR 2001:db8:abcd:ef00::/56
+      IPAddr#include? 自检（true=库确认该判定成立）：含网络地址=true，含广播地址=true，网前地址被排除=true，播后地址被排除=true
+  [输入] 203.0.113.0/24
+      地址族=ipv4（Socket::AF_INET=2）；IPAddr#ipv4?=true，IPAddr#ipv6?=false
+      掩码：输入=24 → prefix=24（合法范围 0..32），mask_valid=true，netmask=255.255.255.0
+      库确认区间：203.0.113.0 .. 203.0.113.255
+                整数 [3405803776, 3405804031]；规范 CIDR 203.0.113.0/24
+      IPAddr#include? 自检（true=库确认该判定成立）：含网络地址=true，含广播地址=true，网前地址被排除=true，播后地址被排除=true
+  [输入] 203.0.113.16/28
+      地址族=ipv4（Socket::AF_INET=2）；IPAddr#ipv4?=true，IPAddr#ipv6?=false
+      掩码：输入=28 → prefix=28（合法范围 0..32），mask_valid=true，netmask=255.255.255.240
+      库确认区间：203.0.113.16 .. 203.0.113.31
+                整数 [3405803792, 3405803807]；规范 CIDR 203.0.113.16/28
+      IPAddr#include? 自检（true=库确认该判定成立）：含网络地址=true，含广播地址=true，网前地址被排除=true，播后地址被排除=true
+  [输入] 203.0.113.20
+      地址族=ipv4（Socket::AF_INET=2）；IPAddr#ipv4?=true，IPAddr#ipv6?=false
+      掩码：输入=裸地址(按主机前缀) → prefix=32（合法范围 0..32），mask_valid=true，netmask=255.255.255.255
+      库确认区间：203.0.113.20 .. 203.0.113.20
+                整数 [3405803796, 3405803796]；规范 CIDR 203.0.113.20/32
+      IPAddr#include? 自检（true=库确认该判定成立）：含网络地址=true，含广播地址=true，网前地址被排除=true，播后地址被排除=true
+  [输入] ::1
+      地址族=ipv6（Socket::AF_INET6=30）；IPAddr#ipv4?=false，IPAddr#ipv6?=true
+      掩码：输入=裸地址(按主机前缀) → prefix=128（合法范围 0..128），mask_valid=true，netmask=ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff
+      库确认区间：::1 .. ::1
+                整数 [1, 1]；规范 CIDR ::1/128
+      IPAddr#include? 自检（true=库确认该判定成立）：含网络地址=true，含广播地址=true，网前地址被排除=true，播后地址被排除=true
+  [输入] ::1/128
+      地址族=ipv6（Socket::AF_INET6=30）；IPAddr#ipv4?=false，IPAddr#ipv6?=true
+      掩码：输入=128 → prefix=128（合法范围 0..128），mask_valid=true，netmask=ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff
+      库确认区间：::1 .. ::1
+                整数 [1, 1]；规范 CIDR ::1/128
+      IPAddr#include? 自检（true=库确认该判定成立）：含网络地址=true，含广播地址=true，网前地址被排除=true，播后地址被排除=true
+  [输入] ::ffff:10.10.1.10
+      地址族=ipv6（Socket::AF_INET6=30）；IPAddr#ipv4?=false，IPAddr#ipv6?=true
+      掩码：输入=裸地址(按主机前缀) → prefix=128（合法范围 0..128），mask_valid=true，netmask=ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff
+      库确认区间：::ffff:10.10.1.10 .. ::ffff:10.10.1.10
+                整数 [281470850171146, 281470850171146]；规范 CIDR ::ffff:10.10.1.10/128
+      IPAddr#include? 自检（true=库确认该判定成立）：含网络地址=true，含广播地址=true，网前地址被排除=true，播后地址被排除=true
+      IPv4-mapped 证据：是；映射前缀 ::ffff:0:0/96；IPAddr#native 得嵌入 IPv4=10.10.1.10（嵌入前缀 /32）
+  [输入] ::ffff:10.10.5.20
+      地址族=ipv6（Socket::AF_INET6=30）；IPAddr#ipv4?=false，IPAddr#ipv6?=true
+      掩码：输入=裸地址(按主机前缀) → prefix=128（合法范围 0..128），mask_valid=true，netmask=ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff
+      库确认区间：::ffff:10.10.5.20 .. ::ffff:10.10.5.20
+                整数 [281470850172180, 281470850172180]；规范 CIDR ::ffff:10.10.5.20/128
+      IPAddr#include? 自检（true=库确认该判定成立）：含网络地址=true，含广播地址=true，网前地址被排除=true，播后地址被排除=true
+      IPv4-mapped 证据：是；映射前缀 ::ffff:0:0/96；IPAddr#native 得嵌入 IPv4=10.10.5.20（嵌入前缀 /32）
+  [输入] ::ffff:172.31.9.9
+      地址族=ipv6（Socket::AF_INET6=30）；IPAddr#ipv4?=false，IPAddr#ipv6?=true
+      掩码：输入=裸地址(按主机前缀) → prefix=128（合法范围 0..128），mask_valid=true，netmask=ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff
+      库确认区间：::ffff:172.31.9.9 .. ::ffff:172.31.9.9
+                整数 [281473569458441, 281473569458441]；规范 CIDR ::ffff:172.31.9.9/128
+      IPAddr#include? 自检（true=库确认该判定成立）：含网络地址=true，含广播地址=true，网前地址被排除=true，播后地址被排除=true
+      IPv4-mapped 证据：是；映射前缀 ::ffff:0:0/96；IPAddr#native 得嵌入 IPv4=172.31.9.9（嵌入前缀 /32）
+  [输入] ::ffff:192.0.2.10
+      地址族=ipv6（Socket::AF_INET6=30）；IPAddr#ipv4?=false，IPAddr#ipv6?=true
+      掩码：输入=裸地址(按主机前缀) → prefix=128（合法范围 0..128），mask_valid=true，netmask=ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff
+      库确认区间：::ffff:192.0.2.10 .. ::ffff:192.0.2.10
+                整数 [281473902969354, 281473902969354]；规范 CIDR ::ffff:192.0.2.10/128
+      IPAddr#include? 自检（true=库确认该判定成立）：含网络地址=true，含广播地址=true，网前地址被排除=true，播后地址被排除=true
+      IPv4-mapped 证据：是；映射前缀 ::ffff:0:0/96；IPAddr#native 得嵌入 IPv4=192.0.2.10（嵌入前缀 /32）
+
+三、新旧规则的实际覆盖（集合语义，与书写顺序无关）
+  NR-010 include 10.0.0.0/8 ipv4  [proxy-catalog-v2/private-pool]
+      规则理由：新分类把整个 RFC1918 10/8 作为内网代理池宽前缀纳入。
+  NR-020 exclude 10.10.5.0/24 ipv4  [proxy-catalog-v2/private-pool]
+      规则理由：新规则从 10/8（且落在旧许可 LIC-101 的 10.10/16 内部）排除 10.10.5.0/24：该段改划为临时实验区，不享受旧审批自动沿用。
+  NR-030 include 192.168.0.0/16 ipv4  [proxy-catalog-v2/private-pool]
+      规则理由：RFC1918 192.168/16 纳入内网代理池宽前缀。
+  NR-040 include 127.0.0.0/8 ipv4  [proxy-catalog-v2/loopback-management]
+      规则理由：回环代理（本机代理监听）继续归入回环管理类，宽前缀整体纳入新分类。
+  NR-050 include ::1/128 ipv6  [proxy-catalog-v2/loopback-management]
+      规则理由：IPv6 回环地址继续归入回环管理类。
+  NR-060 include 192.0.2.0/24 ipv4  [proxy-catalog-v2/documentation-example]
+      规则理由：RFC5737 TEST-NET-1 文档示例段作为演练代理目录纳入新分类。
+  NR-070 include 203.0.113.0/24 ipv4  [proxy-catalog-v2/documentation-example]
+      规则理由：RFC5737 TEST-NET-3 文档示例段整体纳入。
+  NR-080 exclude 203.0.113.16/28 ipv4  [proxy-catalog-v2/documentation-example]
+      规则理由：新规则从 203.0.113.0/24 内部排除 203.0.113.16/28，作为示例中的待重审窄段。
+  NR-090 include 2001:db8::/32 ipv6  [proxy-catalog-v2/ipv6-documentation]
+      规则理由：RFC3849 文档 IPv6 宽前缀 2001:db8::/32 纳入。
+  NR-100 exclude 2001:db8:abcd:ef00::/56 ipv6  [proxy-catalog-v2/ipv6-documentation]
+      规则理由：新规则从 2001:db8:abcd::/48（旧许可范围）内部排除更小的 /56 段。
+  [ipv4] 包含并集 33620480 地址：10.0.0.0/8, 127.0.0.0/8, 192.0.2.0/24, 192.168.0.0/16, 203.0.113.0/24
+  [ipv4] 排除并集 272 地址：10.10.5.0/24, 203.0.113.16/28
+  [ipv4] 新规则有效覆盖 33620208 地址：10.0.0.0/13, 10.8.0.0/15, 10.10.0.0/22, 10.10.4.0/24, 10.10.6.0/23, 10.10.8.0/21, 10.10.16.0/20, 10.10.32.0/19, 10.10.64.0/18, 10.10.128.0/17, 10.11.0.0/16, 10.12.0.0/14, 10.16.0.0/12, 10.32.0.0/11, 10.64.0.0/10, 10.128.0.0/9, 127.0.0.0/8, 192.0.2.0/24, 192.168.0.0/16, 203.0.113.0/28, 203.0.113.32/27, 203.0.113.64/26, 203.0.113.128/25
+  [ipv6] 包含并集 79228162514264337593543950337 地址：::1/128, 2001:db8::/32
+  [ipv6] 排除并集 4722366482869645213696 地址：2001:db8:abcd:ef00::/56
+  [ipv6] 新规则有效覆盖 79228157791897854723898736641 地址：::1/128, 2001:db8::/33, 2001:db8:8000::/35, 2001:db8:a000::/37, 2001:db8:a800::/39, 2001:db8:aa00::/40, 2001:db8:ab00::/41, 2001:db8:ab80::/42, 2001:db8:abc0::/45, 2001:db8:abc8::/46, 2001:db8:abcc::/48, 2001:db8:abcd::/49, 2001:db8:abcd:8000::/50, 2001:db8:abcd:c000::/51, 2001:db8:abcd:e000::/53, 2001:db8:abcd:e800::/54, 2001:db8:abcd:ec00::/55, 2001:db8:abcd:ee00::/56, 2001:db8:abcd:f000::/52, 2001:db8:abce::/47, 2001:db8:abd0::/44, 2001:db8:abe0::/43, 2001:db8:ac00::/38, 2001:db8:b000::/36, 2001:db8:c000::/34
+
+四、旧许可台账：可沿用 / 必须重审 的互斥区间与原因（权威迁移口径）
+  ◆ LIC-101（APPR-OLD-NET-2024-101，状态 active，申报族 IPv4）10.10.0.0/16
+      说明：旧许可只覆盖新宽前缀 10.0.0.0/8 的一部分（10.10/16）；新排除段 10.10.5.0/24 位于其中。
+      许可范围：10.10.0.0/16（共 65536 地址；分区对账 65536=65280+256，一致=true）
+      · [carry_over] 可沿用：旧许可仍覆盖，且落在新规则有效覆盖内（地址族策略放行）
+        原因码：FAMILY_MATCHED:ipv4 OLD_LICENSE:LIC-101 NEW_RULE_INCLUDE:NR-010
+        原因：在 ipv4 地址族比较空间内：被旧许可 LIC-101 覆盖；被新规则包含项 NR-010 覆盖，且未命中任何新排除规则，因此可沿用现有审批。
+        区间 10.10.0.0 .. 10.10.4.255 整数[168427520, 168428799] 地址数=1280
+          可重算 CIDR：10.10.0.0/22 , 10.10.4.0/24
+        区间 10.10.6.0 .. 10.10.255.255 整数[168429056, 168493055] 地址数=64000
+          可重算 CIDR：10.10.6.0/23 , 10.10.8.0/21 , 10.10.16.0/20 , 10.10.32.0/19 , 10.10.64.0/18 , 10.10.128.0/17
+        合计地址数（ipv4 族）：65280
+      · [re_review] 范围变化必须重审：旧许可覆盖，但新规则已排除或未纳入
+        原因码：SCOPE_CHANGED_MUST_REREVIEW OLD_LICENSE:LIC-101 NEW_RULE_EXCLUDE:NR-020
+        原因：旧许可 LIC-101 原覆盖该段，但新规则排除项 NR-020 把更小范围从有效覆盖中剔除，许可实际范围缩小，必须按新分类重新审批。
+        区间 10.10.5.0 .. 10.10.5.255 整数[168428800, 168429055] 地址数=256
+          可重算 CIDR：10.10.5.0/24
+        合计地址数（ipv4 族）：256
+  ◆ LIC-192-01（APPR-OLD-NET-2024-192，状态 active，申报族 IPv4）192.168.10.0/24
+      说明：192.168/16 宽前缀内的窄旧许可。
+      许可范围：192.168.10.0/24（共 256 地址；分区对账 256=256+0，一致=true）
+      · [carry_over] 可沿用：旧许可仍覆盖，且落在新规则有效覆盖内（地址族策略放行）
+        原因码：FAMILY_MATCHED:ipv4 OLD_LICENSE:LIC-192-01 NEW_RULE_INCLUDE:NR-030
+        原因：在 ipv4 地址族比较空间内：被旧许可 LIC-192-01 覆盖；被新规则包含项 NR-030 覆盖，且未命中任何新排除规则，因此可沿用现有审批。
+        区间 192.168.10.0 .. 192.168.10.255 整数[3232238080, 3232238335] 地址数=256
+          可重算 CIDR：192.168.10.0/24
+        合计地址数（ipv4 族）：256
+  ◆ LIC-DOC-01（APPR-OLD-DOC-2024-001，状态 active，申报族 IPv4）192.0.2.0/24
+      说明：TEST-NET-1 文档示例段旧许可。
+      许可范围：192.0.2.0/24（共 256 地址；分区对账 256=256+0，一致=true）
+      · [carry_over] 可沿用：旧许可仍覆盖，且落在新规则有效覆盖内（地址族策略放行）
+        原因码：FAMILY_MATCHED:ipv4 OLD_LICENSE:LIC-DOC-01 NEW_RULE_INCLUDE:NR-060
+        原因：在 ipv4 地址族比较空间内：被旧许可 LIC-DOC-01 覆盖；被新规则包含项 NR-060 覆盖，且未命中任何新排除规则，因此可沿用现有审批。
+        区间 192.0.2.0 .. 192.0.2.255 整数[3221225984, 3221226239] 地址数=256
+          可重算 CIDR：192.0.2.0/24
+        合计地址数（ipv4 族）：256
+  ◆ LIC-DOC-77（APPR-OLD-DOC-2024-077，状态 active，申报族 IPv4）203.0.113.0/24
+      说明：TEST-NET-3 旧许可；新规则在其内部排除 203.0.113.16/28。
+      许可范围：203.0.113.0/24（共 256 地址；分区对账 256=240+16，一致=true）
+      · [carry_over] 可沿用：旧许可仍覆盖，且落在新规则有效覆盖内（地址族策略放行）
+        原因码：FAMILY_MATCHED:ipv4 OLD_LICENSE:LIC-DOC-77 NEW_RULE_INCLUDE:NR-070
+        原因：在 ipv4 地址族比较空间内：被旧许可 LIC-DOC-77 覆盖；被新规则包含项 NR-070 覆盖，且未命中任何新排除规则，因此可沿用现有审批。
+        区间 203.0.113.0 .. 203.0.113.15 整数[3405803776, 3405803791] 地址数=16
+          可重算 CIDR：203.0.113.0/28
+        区间 203.0.113.32 .. 203.0.113.255 整数[3405803808, 3405804031] 地址数=224
+          可重算 CIDR：203.0.113.32/27 , 203.0.113.64/26 , 203.0.113.128/25
+        合计地址数（ipv4 族）：240
+      · [re_review] 范围变化必须重审：旧许可覆盖，但新规则已排除或未纳入
+        原因码：SCOPE_CHANGED_MUST_REREVIEW OLD_LICENSE:LIC-DOC-77 NEW_RULE_EXCLUDE:NR-080
+        原因：旧许可 LIC-DOC-77 原覆盖该段，但新规则排除项 NR-080 把更小范围从有效覆盖中剔除，许可实际范围缩小，必须按新分类重新审批。
+        区间 203.0.113.16 .. 203.0.113.31 整数[3405803792, 3405803807] 地址数=16
+          可重算 CIDR：203.0.113.16/28
+        合计地址数（ipv4 族）：16
+  ◆ LIC-LOOP-01（APPR-OLD-LOOP-2024-0001，状态 active，申报族 IPv4）127.0.0.0/8
+      说明：回环代理旧审批，范围与新规则回环包含段一致。
+      许可范围：127.0.0.0/8（共 16777216 地址；分区对账 16777216=16777216+0，一致=true）
+      · [carry_over] 可沿用：旧许可仍覆盖，且落在新规则有效覆盖内（地址族策略放行）
+        原因码：FAMILY_MATCHED:ipv4 OLD_LICENSE:LIC-LOOP-01 NEW_RULE_INCLUDE:NR-040
+        原因：在 ipv4 地址族比较空间内：被旧许可 LIC-LOOP-01 覆盖；被新规则包含项 NR-040 覆盖，且未命中任何新排除规则，因此可沿用现有审批。
+        区间 127.0.0.0 .. 127.255.255.255 整数[2130706432, 2147483647] 地址数=16777216
+          可重算 CIDR：127.0.0.0/8
+        合计地址数（ipv4 族）：16777216
+  ◆ LIC-LOOP6-01（APPR-OLD-LOOP6-2024-0002，状态 active，申报族 IPv6）::1/128
+      说明：IPv6 回环旧审批。
+      许可范围：::1/128（共 1 地址；分区对账 1=1+0，一致=true）
+      · [carry_over] 可沿用：旧许可仍覆盖，且落在新规则有效覆盖内（地址族策略放行）
+        原因码：FAMILY_MATCHED:ipv6 OLD_LICENSE:LIC-LOOP6-01 NEW_RULE_INCLUDE:NR-050
+        原因：在 ipv6 地址族比较空间内：被旧许可 LIC-LOOP6-01 覆盖；被新规则包含项 NR-050 覆盖，且未命中任何新排除规则，因此可沿用现有审批。
+        区间 ::1 .. ::1 整数[1, 1] 地址数=1
+          可重算 CIDR：::1/128
+        合计地址数（ipv6 族）：1
+  ◆ LIC-V6-DOC（APPR-OLD-V6DOC-2024-009，状态 active，申报族 IPv6）2001:db8:abcd::/48
+      说明：2001:db8::/32 文档宽前缀内的 /48 旧许可；新排除其内部 /56。
+      许可范围：2001:db8:abcd::/48（共 1208925819614629174706176 地址；分区对账 1208925819614629174706176=1204203453131759529492480+4722366482869645213696，一致=true）
+      · [carry_over] 可沿用：旧许可仍覆盖，且落在新规则有效覆盖内（地址族策略放行）
+        原因码：FAMILY_MATCHED:ipv6 OLD_LICENSE:LIC-V6-DOC NEW_RULE_INCLUDE:NR-090
+        原因：在 ipv6 地址族比较空间内：被旧许可 LIC-V6-DOC 覆盖；被新规则包含项 NR-090 覆盖，且未命中任何新排除规则，因此可沿用现有审批。
+        区间 2001:db8:abcd:: .. 2001:db8:abcd:eeff:ffff:ffff:ffff:ffff 整数[42540766464452359329374990684406153216, 42540766464453487974964396529612226559] 地址数=1128645589405845206073344
+          可重算 CIDR：2001:db8:abcd::/49 , 2001:db8:abcd:8000::/50 , 2001:db8:abcd:c000::/51 , 2001:db8:abcd:e000::/53 , 2001:db8:abcd:e800::/54 , 2001:db8:abcd:ec00::/55 , 2001:db8:abcd:ee00::/56
+        区间 2001:db8:abcd:f000:: .. 2001:db8:abcd:ffff:ffff:ffff:ffff:ffff 整数[42540766464453492697330879399257440256, 42540766464453568255194605313580859391] 地址数=75557863725914323419136
+          可重算 CIDR：2001:db8:abcd:f000::/52
+        合计地址数（ipv6 族）：1204203453131759529492480
+      · [re_review] 范围变化必须重审：旧许可覆盖，但新规则已排除或未纳入
+        原因码：SCOPE_CHANGED_MUST_REREVIEW OLD_LICENSE:LIC-V6-DOC NEW_RULE_EXCLUDE:NR-100
+        原因：旧许可 LIC-V6-DOC 原覆盖该段，但新规则排除项 NR-100 把更小范围从有效覆盖中剔除，许可实际范围缩小，必须按新分类重新审批。
+        区间 2001:db8:abcd:ef00:: .. 2001:db8:abcd:efff:ffff:ffff:ffff:ffff 整数[42540766464453487974964396529612226560, 42540766464453492697330879399257440255] 地址数=4722366482869645213696
+          可重算 CIDR：2001:db8:abcd:ef00::/56
+        合计地址数（ipv6 族）：4722366482869645213696
+
+五、资产行逐行判定（行级视角；主机行与前缀行可能重叠）
+  ■ A-BAD-V4-PREFIX 掩码越界资产行（IPv4 /33） <data-quality> 输入 10.20.0.0/33
+      备注：故意安排的无效掩码，留证 IPAddr 报错。
+      族闸门：not_applicable_invalid_input
+      · [invalid_input] 输入无效：地址或掩码无法被 IPAddr 确认，需先修正数据
+        原因码：INPUT_PARSE_ERROR:IPAddr::InvalidPrefixError
+        原因：IPAddr 无法确认该输入：IPAddr::InvalidPrefixError：invalid length；需先修正地址或掩码后重跑核对。
+        区间：（无）
+  ■ A-BAD-V6-PREFIX 掩码越界资产行（IPv6 /129） <data-quality> 输入 2001:db8::/129
+      备注：故意安排的无效掩码，留证 IPAddr 报错。
+      族闸门：not_applicable_invalid_input
+      · [invalid_input] 输入无效：地址或掩码无法被 IPAddr 确认，需先修正数据
+        原因码：INPUT_PARSE_ERROR:IPAddr::InvalidPrefixError
+        原因：IPAddr 无法确认该输入：IPAddr::InvalidPrefixError：invalid length；需先修正地址或掩码后重跑核对。
+        区间：（无）
+  ■ A-DOC-1-HOST TEST-NET-1 示例代理 192.0.2.10 <documentation-rfc5737> 输入 192.0.2.10
+      备注：文档示例地址，旧许可与新规则均覆盖。
+      族闸门：passed_native_family → 比较族 ipv4
+      · [carry_over] 可沿用：旧许可仍覆盖，且落在新规则有效覆盖内（地址族策略放行）
+        原因码：FAMILY_MATCHED:ipv4 OLD_LICENSE:LIC-DOC-01 NEW_RULE_INCLUDE:NR-060
+        原因：在 ipv4 地址族比较空间内：被旧许可 LIC-DOC-01 覆盖；被新规则包含项 NR-060 覆盖，且未命中任何新排除规则，因此可沿用现有审批。
+        区间 192.0.2.10 .. 192.0.2.10 整数[3221225994, 3221225994] 地址数=1
+          可重算 CIDR：192.0.2.10/32
+        合计地址数（ipv4 族）：1
+  ■ A-DOC-2-CARVE-HOST TEST-NET-3 被排除窄段主机 <documentation-rfc5737> 输入 203.0.113.20
+      备注：位于 203.0.113.16/28 内。
+      族闸门：passed_native_family → 比较族 ipv4
+      · [re_review] 范围变化必须重审：旧许可覆盖，但新规则已排除或未纳入
+        原因码：SCOPE_CHANGED_MUST_REREVIEW OLD_LICENSE:LIC-DOC-77 NEW_RULE_EXCLUDE:NR-080
+        原因：旧许可 LIC-DOC-77 原覆盖该段，但新规则排除项 NR-080 把更小范围从有效覆盖中剔除，许可实际范围缩小，必须按新分类重新审批。
+        区间 203.0.113.20 .. 203.0.113.20 整数[3405803796, 3405803796] 地址数=1
+          可重算 CIDR：203.0.113.20/32
+        合计地址数（ipv4 族）：1
+  ■ A-DOC-2-WIDE TEST-NET-3 示例前缀行 <documentation-rfc5737> 输入 203.0.113.0/24
+      备注：等于 LIC-DOC-77；新规则排除其中 203.0.113.16/28。
+      族闸门：passed_native_family → 比较族 ipv4
+      · [carry_over] 可沿用：旧许可仍覆盖，且落在新规则有效覆盖内（地址族策略放行）
+        原因码：FAMILY_MATCHED:ipv4 OLD_LICENSE:LIC-DOC-77 NEW_RULE_INCLUDE:NR-070
+        原因：在 ipv4 地址族比较空间内：被旧许可 LIC-DOC-77 覆盖；被新规则包含项 NR-070 覆盖，且未命中任何新排除规则，因此可沿用现有审批。
+        区间 203.0.113.0 .. 203.0.113.15 整数[3405803776, 3405803791] 地址数=16
+          可重算 CIDR：203.0.113.0/28
+        区间 203.0.113.32 .. 203.0.113.255 整数[3405803808, 3405804031] 地址数=224
+          可重算 CIDR：203.0.113.32/27 , 203.0.113.64/26 , 203.0.113.128/25
+        合计地址数（ipv4 族）：240
+      · [re_review] 范围变化必须重审：旧许可覆盖，但新规则已排除或未纳入
+        原因码：SCOPE_CHANGED_MUST_REREVIEW OLD_LICENSE:LIC-DOC-77 NEW_RULE_EXCLUDE:NR-080
+        原因：旧许可 LIC-DOC-77 原覆盖该段，但新规则排除项 NR-080 把更小范围从有效覆盖中剔除，许可实际范围缩小，必须按新分类重新审批。
+        区间 203.0.113.16 .. 203.0.113.31 整数[3405803792, 3405803807] 地址数=16
+          可重算 CIDR：203.0.113.16/28
+        合计地址数（ipv4 族）：16
+  ■ A-DOC-V6-HOST IPv6 文档示例主机 <documentation-rfc3849> 输入 2001:db8:abcd:1::1
+      备注：位于旧许可与新有效覆盖内。
+      族闸门：passed_native_family → 比较族 ipv6
+      · [carry_over] 可沿用：旧许可仍覆盖，且落在新规则有效覆盖内（地址族策略放行）
+        原因码：FAMILY_MATCHED:ipv6 OLD_LICENSE:LIC-V6-DOC NEW_RULE_INCLUDE:NR-090
+        原因：在 ipv6 地址族比较空间内：被旧许可 LIC-V6-DOC 覆盖；被新规则包含项 NR-090 覆盖，且未命中任何新排除规则，因此可沿用现有审批。
+        区间 2001:db8:abcd:1::1 .. 2001:db8:abcd:1::1 整数[42540766464452359347821734758115704833, 42540766464452359347821734758115704833] 地址数=1
+          可重算 CIDR：2001:db8:abcd:1::1/128
+        合计地址数（ipv6 族）：1
+  ■ A-DOC-V6-WIDE IPv6 文档示例 /48 前缀行 <documentation-rfc3849> 输入 2001:db8:abcd::/48
+      备注：等于 LIC-V6-DOC；新规则排除其中 2001:db8:abcd:ef00::/56。
+      族闸门：passed_native_family → 比较族 ipv6
+      · [carry_over] 可沿用：旧许可仍覆盖，且落在新规则有效覆盖内（地址族策略放行）
+        原因码：FAMILY_MATCHED:ipv6 OLD_LICENSE:LIC-V6-DOC NEW_RULE_INCLUDE:NR-090
+        原因：在 ipv6 地址族比较空间内：被旧许可 LIC-V6-DOC 覆盖；被新规则包含项 NR-090 覆盖，且未命中任何新排除规则，因此可沿用现有审批。
+        区间 2001:db8:abcd:: .. 2001:db8:abcd:eeff:ffff:ffff:ffff:ffff 整数[42540766464452359329374990684406153216, 42540766464453487974964396529612226559] 地址数=1128645589405845206073344
+          可重算 CIDR：2001:db8:abcd::/49 , 2001:db8:abcd:8000::/50 , 2001:db8:abcd:c000::/51 , 2001:db8:abcd:e000::/53 , 2001:db8:abcd:e800::/54 , 2001:db8:abcd:ec00::/55 , 2001:db8:abcd:ee00::/56
+        区间 2001:db8:abcd:f000:: .. 2001:db8:abcd:ffff:ffff:ffff:ffff:ffff 整数[42540766464453492697330879399257440256, 42540766464453568255194605313580859391] 地址数=75557863725914323419136
+          可重算 CIDR：2001:db8:abcd:f000::/52
+        合计地址数（ipv6 族）：1204203453131759529492480
+      · [re_review] 范围变化必须重审：旧许可覆盖，但新规则已排除或未纳入
+        原因码：SCOPE_CHANGED_MUST_REREVIEW OLD_LICENSE:LIC-V6-DOC NEW_RULE_EXCLUDE:NR-100
+        原因：旧许可 LIC-V6-DOC 原覆盖该段，但新规则排除项 NR-100 把更小范围从有效覆盖中剔除，许可实际范围缩小，必须按新分类重新审批。
+        区间 2001:db8:abcd:ef00:: .. 2001:db8:abcd:efff:ffff:ffff:ffff:ffff 整数[42540766464453487974964396529612226560, 42540766464453492697330879399257440255] 地址数=4722366482869645213696
+          可重算 CIDR：2001:db8:abcd:ef00::/56
+        合计地址数（ipv6 族）：4722366482869645213696
+  ■ A-LOOP-V4-HOST 本机回环代理端点 <loopback> 输入 127.0.0.1
+      备注：裸地址按 /32 处理。
+      族闸门：passed_native_family → 比较族 ipv4
+      · [carry_over] 可沿用：旧许可仍覆盖，且落在新规则有效覆盖内（地址族策略放行）
+        原因码：FAMILY_MATCHED:ipv4 OLD_LICENSE:LIC-LOOP-01 NEW_RULE_INCLUDE:NR-040
+        原因：在 ipv4 地址族比较空间内：被旧许可 LIC-LOOP-01 覆盖；被新规则包含项 NR-040 覆盖，且未命中任何新排除规则，因此可沿用现有审批。
+        区间 127.0.0.1 .. 127.0.0.1 整数[2130706433, 2130706433] 地址数=1
+          可重算 CIDR：127.0.0.1/32
+        合计地址数（ipv4 族）：1
+  ■ A-LOOP-V4-WIDE 回环代理池-IPv4宽前缀 <loopback> 输入 127.0.0.0/8
+      备注：资产目录中的回环宽前缀行，与 LIC-LOOP-01 同范围。
+      族闸门：passed_native_family → 比较族 ipv4
+      · [carry_over] 可沿用：旧许可仍覆盖，且落在新规则有效覆盖内（地址族策略放行）
+        原因码：FAMILY_MATCHED:ipv4 OLD_LICENSE:LIC-LOOP-01 NEW_RULE_INCLUDE:NR-040
+        原因：在 ipv4 地址族比较空间内：被旧许可 LIC-LOOP-01 覆盖；被新规则包含项 NR-040 覆盖，且未命中任何新排除规则，因此可沿用现有审批。
+        区间 127.0.0.0 .. 127.255.255.255 整数[2130706432, 2147483647] 地址数=16777216
+          可重算 CIDR：127.0.0.0/8
+        合计地址数（ipv4 族）：16777216
+  ■ A-LOOP-V6 IPv6 回环代理端点 <loopback> 输入 ::1
+      备注：IPv6 回环。
+      族闸门：passed_native_family → 比较族 ipv6
+      · [carry_over] 可沿用：旧许可仍覆盖，且落在新规则有效覆盖内（地址族策略放行）
+        原因码：FAMILY_MATCHED:ipv6 OLD_LICENSE:LIC-LOOP6-01 NEW_RULE_INCLUDE:NR-050
+        原因：在 ipv6 地址族比较空间内：被旧许可 LIC-LOOP6-01 覆盖；被新规则包含项 NR-050 覆盖，且未命中任何新排除规则，因此可沿用现有审批。
+        区间 ::1 .. ::1 整数[1, 1] 地址数=1
+          可重算 CIDR：::1/128
+        合计地址数（ipv6 族）：1
+  ■ A-MAP-CARVE 映射IPv6实验区代理 ::ffff:10.10.5.20 <ipv4-mapped-ipv6> 输入 ::ffff:10.10.5.20
+      备注：嵌入地址落在新排除段；现行策略下先被地址族证据闸门拦截。
+      族闸门：blocked_family_evidence_insufficient
+      策略条款：APPR-POL-2026-11-R1 / 审批策略 §4.2 地址族条款（现行）
+      条款原文：IPv4-mapped IPv6 地址（::ffff:a.b.c.d）在审批迁移核对中仍按 IPv6 地址族登记；本策略未明确将其与 IPv4 许可视为同一地址族，不得仅凭嵌入的 IPv4 数字直接迁移 IPv4 旧许可。
+      库事实：IPAddr 族=ipv6，ipv6?=true，ipv4_mapped?=true，嵌入=10.10.5.20
+      跨族包含实测：v4(10.10.5.20).include?(mapped)=false；mapped.include?(v4)=false
+      · [family_insufficient] 地址族证据不足：IPv4-mapped IPv6 未获策略明确视作同一地址族
+        原因码：FAMILY_GATE:MAPPED_IPV6 POLICY_CLAUSE:NOT_EXPLICITLY_EQUATED LIBRARY_FAMILY:IPv6
+        原因：IPAddr 确认该输入原生属于 IPv6 族的 IPv4-mapped 地址（嵌入 10.10.5.20）；现行策略 APPR-POL-2026-11-R1（审批策略 §4.2 地址族条款（现行））未明确将映射 IPv6 与 IPv4 视为同一地址族。即使数字上落入 IPv4 旧许可范围，也不得迁移，整段登记为地址族证据不足。
+        区间 ::ffff:10.10.5.20 .. ::ffff:10.10.5.20 整数[281470850172180, 281470850172180] 地址数=1
+          可重算 CIDR：::ffff:10.10.5.20/128
+        合计地址数（ipv6 族）：1
+      〔数值推演·非现行判定〕若策略明确等同，投影后分区为：
+        · re_review/new_exclusion：10.10.5.20/32｜SCOPE_CHANGED_MUST_REREVIEW OLD_LICENSE:LIC-101 NEW_RULE_EXCLUDE:NR-020
+  ■ A-MAP-CORE 映射IPv6核心代理 ::ffff:10.10.1.10 <ipv4-mapped-ipv6> 输入 ::ffff:10.10.1.10
+      备注：IPv4-mapped IPv6；嵌入地址落在 LIC-101 可沿用部分，但现行策略未明确同族。
+      族闸门：blocked_family_evidence_insufficient
+      策略条款：APPR-POL-2026-11-R1 / 审批策略 §4.2 地址族条款（现行）
+      条款原文：IPv4-mapped IPv6 地址（::ffff:a.b.c.d）在审批迁移核对中仍按 IPv6 地址族登记；本策略未明确将其与 IPv4 许可视为同一地址族，不得仅凭嵌入的 IPv4 数字直接迁移 IPv4 旧许可。
+      库事实：IPAddr 族=ipv6，ipv6?=true，ipv4_mapped?=true，嵌入=10.10.1.10
+      跨族包含实测：v4(10.10.1.10).include?(mapped)=false；mapped.include?(v4)=false
+      · [family_insufficient] 地址族证据不足：IPv4-mapped IPv6 未获策略明确视作同一地址族
+        原因码：FAMILY_GATE:MAPPED_IPV6 POLICY_CLAUSE:NOT_EXPLICITLY_EQUATED LIBRARY_FAMILY:IPv6
+        原因：IPAddr 确认该输入原生属于 IPv6 族的 IPv4-mapped 地址（嵌入 10.10.1.10）；现行策略 APPR-POL-2026-11-R1（审批策略 §4.2 地址族条款（现行））未明确将映射 IPv6 与 IPv4 视为同一地址族。即使数字上落入 IPv4 旧许可范围，也不得迁移，整段登记为地址族证据不足。
+        区间 ::ffff:10.10.1.10 .. ::ffff:10.10.1.10 整数[281470850171146, 281470850171146] 地址数=1
+          可重算 CIDR：::ffff:10.10.1.10/128
+        合计地址数（ipv6 族）：1
+      〔数值推演·非现行判定〕若策略明确等同，投影后分区为：
+        · carry_over/still_effective：10.10.1.10/32｜FAMILY_MATCHED:ipv4 OLD_LICENSE:LIC-101 NEW_RULE_INCLUDE:NR-010
+  ■ A-MAP-DOC 映射IPv6文档示例 ::ffff:192.0.2.10 <ipv4-mapped-ipv6> 输入 ::ffff:192.0.2.10
+      备注：嵌入地址落在 LIC-DOC-01 内；同样缺少显式同族条款。
+      族闸门：blocked_family_evidence_insufficient
+      策略条款：APPR-POL-2026-11-R1 / 审批策略 §4.2 地址族条款（现行）
+      条款原文：IPv4-mapped IPv6 地址（::ffff:a.b.c.d）在审批迁移核对中仍按 IPv6 地址族登记；本策略未明确将其与 IPv4 许可视为同一地址族，不得仅凭嵌入的 IPv4 数字直接迁移 IPv4 旧许可。
+      库事实：IPAddr 族=ipv6，ipv6?=true，ipv4_mapped?=true，嵌入=192.0.2.10
+      跨族包含实测：v4(192.0.2.10).include?(mapped)=false；mapped.include?(v4)=false
+      · [family_insufficient] 地址族证据不足：IPv4-mapped IPv6 未获策略明确视作同一地址族
+        原因码：FAMILY_GATE:MAPPED_IPV6 POLICY_CLAUSE:NOT_EXPLICITLY_EQUATED LIBRARY_FAMILY:IPv6
+        原因：IPAddr 确认该输入原生属于 IPv6 族的 IPv4-mapped 地址（嵌入 192.0.2.10）；现行策略 APPR-POL-2026-11-R1（审批策略 §4.2 地址族条款（现行））未明确将映射 IPv6 与 IPv4 视为同一地址族。即使数字上落入 IPv4 旧许可范围，也不得迁移，整段登记为地址族证据不足。
+        区间 ::ffff:192.0.2.10 .. ::ffff:192.0.2.10 整数[281473902969354, 281473902969354] 地址数=1
+          可重算 CIDR：::ffff:192.0.2.10/128
+        合计地址数（ipv6 族）：1
+      〔数值推演·非现行判定〕若策略明确等同，投影后分区为：
+        · carry_over/still_effective：192.0.2.10/32｜FAMILY_MATCHED:ipv4 OLD_LICENSE:LIC-DOC-01 NEW_RULE_INCLUDE:NR-060
+  ■ A-MAP-UNLICENSED 映射IPv6无许可示例 ::ffff:172.31.9.9 <ipv4-mapped-ipv6> 输入 ::ffff:172.31.9.9
+      备注：嵌入 172.31.9.9 位于 172.16/12 但无旧许可；用于观察闸门与许可两层判定。
+      族闸门：blocked_family_evidence_insufficient
+      策略条款：APPR-POL-2026-11-R1 / 审批策略 §4.2 地址族条款（现行）
+      条款原文：IPv4-mapped IPv6 地址（::ffff:a.b.c.d）在审批迁移核对中仍按 IPv6 地址族登记；本策略未明确将其与 IPv4 许可视为同一地址族，不得仅凭嵌入的 IPv4 数字直接迁移 IPv4 旧许可。
+      库事实：IPAddr 族=ipv6，ipv6?=true，ipv4_mapped?=true，嵌入=172.31.9.9
+      跨族包含实测：v4(172.31.9.9).include?(mapped)=false；mapped.include?(v4)=false
+      · [family_insufficient] 地址族证据不足：IPv4-mapped IPv6 未获策略明确视作同一地址族
+        原因码：FAMILY_GATE:MAPPED_IPV6 POLICY_CLAUSE:NOT_EXPLICITLY_EQUATED LIBRARY_FAMILY:IPv6
+        原因：IPAddr 确认该输入原生属于 IPv6 族的 IPv4-mapped 地址（嵌入 172.31.9.9）；现行策略 APPR-POL-2026-11-R1（审批策略 §4.2 地址族条款（现行））未明确将映射 IPv6 与 IPv4 视为同一地址族。即使数字上落入 IPv4 旧许可范围，也不得迁移，整段登记为地址族证据不足。
+        区间 ::ffff:172.31.9.9 .. ::ffff:172.31.9.9 整数[281473569458441, 281473569458441] 地址数=1
+          可重算 CIDR：::ffff:172.31.9.9/128
+        合计地址数（ipv6 族）：1
+      〔数值推演·非现行判定〕若策略明确等同，投影后分区为：
+        · no_existing_approval/outside_old_licenses：172.31.9.9/32｜NO_OLD_LICENSE
+  ■ A-PRIV-192-HOST 192.168.10.10 代理 <private-rfc1918> 输入 192.168.10.10
+      备注：位于 LIC-192-01 的 /24 内。
+      族闸门：passed_native_family → 比较族 ipv4
+      · [carry_over] 可沿用：旧许可仍覆盖，且落在新规则有效覆盖内（地址族策略放行）
+        原因码：FAMILY_MATCHED:ipv4 OLD_LICENSE:LIC-192-01 NEW_RULE_INCLUDE:NR-030
+        原因：在 ipv4 地址族比较空间内：被旧许可 LIC-192-01 覆盖；被新规则包含项 NR-030 覆盖，且未命中任何新排除规则，因此可沿用现有审批。
+        区间 192.168.10.10 .. 192.168.10.10 整数[3232238090, 3232238090] 地址数=1
+          可重算 CIDR：192.168.10.10/32
+        合计地址数（ipv4 族）：1
+  ■ A-PRIV-CARVE-HOST 实验区代理 10.10.5.20 <private-rfc1918> 输入 10.10.5.20
+      备注：位于新规则排除的 10.10.5.0/24 内。
+      族闸门：passed_native_family → 比较族 ipv4
+      · [re_review] 范围变化必须重审：旧许可覆盖，但新规则已排除或未纳入
+        原因码：SCOPE_CHANGED_MUST_REREVIEW OLD_LICENSE:LIC-101 NEW_RULE_EXCLUDE:NR-020
+        原因：旧许可 LIC-101 原覆盖该段，但新规则排除项 NR-020 把更小范围从有效覆盖中剔除，许可实际范围缩小，必须按新分类重新审批。
+        区间 10.10.5.20 .. 10.10.5.20 整数[168428820, 168428820] 地址数=1
+          可重算 CIDR：10.10.5.20/32
+        合计地址数（ipv4 族）：1
+  ■ A-PRIV-CORE 内网核心代理 10.10.1.10 <private-rfc1918> 输入 10.10.1.10
+      备注：位于旧许可内、新排除段之外。
+      族闸门：passed_native_family → 比较族 ipv4
+      · [carry_over] 可沿用：旧许可仍覆盖，且落在新规则有效覆盖内（地址族策略放行）
+        原因码：FAMILY_MATCHED:ipv4 OLD_LICENSE:LIC-101 NEW_RULE_INCLUDE:NR-010
+        原因：在 ipv4 地址族比较空间内：被旧许可 LIC-101 覆盖；被新规则包含项 NR-010 覆盖，且未命中任何新排除规则，因此可沿用现有审批。
+        区间 10.10.1.10 .. 10.10.1.10 整数[168427786, 168427786] 地址数=1
+          可重算 CIDR：10.10.1.10/32
+        合计地址数（ipv4 族）：1
+  ■ A-PRIV-EDGE 内网边缘代理 10.10.9.9 <private-rfc1918> 输入 10.10.9.9
+      备注：位于旧许可内、新排除段之外。
+      族闸门：passed_native_family → 比较族 ipv4
+      · [carry_over] 可沿用：旧许可仍覆盖，且落在新规则有效覆盖内（地址族策略放行）
+        原因码：FAMILY_MATCHED:ipv4 OLD_LICENSE:LIC-101 NEW_RULE_INCLUDE:NR-010
+        原因：在 ipv4 地址族比较空间内：被旧许可 LIC-101 覆盖；被新规则包含项 NR-010 覆盖，且未命中任何新排除规则，因此可沿用现有审批。
+        区间 10.10.9.9 .. 10.10.9.9 整数[168429833, 168429833] 地址数=1
+          可重算 CIDR：10.10.9.9/32
+        合计地址数（ipv4 族）：1
+  ■ A-PRIV-OUTSIDE-LIC 宽前缀内无旧许可资产 10.20.0.1 <private-rfc1918> 输入 10.20.0.1
+      备注：在新宽前缀 10/8 内，但在旧许可 10.10/16 之外。
+      族闸门：passed_native_family → 比较族 ipv4
+      · [no_existing_approval] 无旧许可覆盖：不属于审批迁移，需另行申请
+        原因码：NO_OLD_LICENSE NEW_RULE_INCLUDE:NR-010
+        原因：该段不在任何有效旧许可范围内；虽被新规则包含项 NR-010 覆盖，不存在可复用的现有审批，需按新目录另行申请。
+        区间 10.20.0.1 .. 10.20.0.1 整数[169082881, 169082881] 地址数=1
+          可重算 CIDR：10.20.0.1/32
+        合计地址数（ipv4 族）：1
+  ■ A-PRIV-WIDE-ROW 内网代理池-旧许可宽行 <private-rfc1918> 输入 10.10.0.0/16
+      备注：资产行范围等于 LIC-101；本行同时含可沿用部分与被新规则排除的 /24。
+      族闸门：passed_native_family → 比较族 ipv4
+      · [carry_over] 可沿用：旧许可仍覆盖，且落在新规则有效覆盖内（地址族策略放行）
+        原因码：FAMILY_MATCHED:ipv4 OLD_LICENSE:LIC-101 NEW_RULE_INCLUDE:NR-010
+        原因：在 ipv4 地址族比较空间内：被旧许可 LIC-101 覆盖；被新规则包含项 NR-010 覆盖，且未命中任何新排除规则，因此可沿用现有审批。
+        区间 10.10.0.0 .. 10.10.4.255 整数[168427520, 168428799] 地址数=1280
+          可重算 CIDR：10.10.0.0/22 , 10.10.4.0/24
+        区间 10.10.6.0 .. 10.10.255.255 整数[168429056, 168493055] 地址数=64000
+          可重算 CIDR：10.10.6.0/23 , 10.10.8.0/21 , 10.10.16.0/20 , 10.10.32.0/19 , 10.10.64.0/18 , 10.10.128.0/17
+        合计地址数（ipv4 族）：65280
+      · [re_review] 范围变化必须重审：旧许可覆盖，但新规则已排除或未纳入
+        原因码：SCOPE_CHANGED_MUST_REREVIEW OLD_LICENSE:LIC-101 NEW_RULE_EXCLUDE:NR-020
+        原因：旧许可 LIC-101 原覆盖该段，但新规则排除项 NR-020 把更小范围从有效覆盖中剔除，许可实际范围缩小，必须按新分类重新审批。
+        区间 10.10.5.0 .. 10.10.5.255 整数[168428800, 168429055] 地址数=256
+          可重算 CIDR：10.10.5.0/24
+        合计地址数（ipv4 族）：256
+
+六、地址族策略对照：现行策略 vs 明确等同修订（仅映射地址行）
+  现行 APPR-POL-2026-11-R1：
+    - A-MAP-CARVE ::ffff:10.10.5.20 闸门=blocked_family_evidence_insufficient
+      family_insufficient(mapped_ipv6_without_explicit_equivalence_clause)=::ffff:10.10.5.20/128 [FAMILY_GATE:MAPPED_IPV6;POLICY_CLAUSE:NOT_EXPLICITLY_EQUATED;LIBRARY_FAMILY:IPv6]
+    - A-MAP-CORE ::ffff:10.10.1.10 闸门=blocked_family_evidence_insufficient
+      family_insufficient(mapped_ipv6_without_explicit_equivalence_clause)=::ffff:10.10.1.10/128 [FAMILY_GATE:MAPPED_IPV6;POLICY_CLAUSE:NOT_EXPLICITLY_EQUATED;LIBRARY_FAMILY:IPv6]
+    - A-MAP-DOC ::ffff:192.0.2.10 闸门=blocked_family_evidence_insufficient
+      family_insufficient(mapped_ipv6_without_explicit_equivalence_clause)=::ffff:192.0.2.10/128 [FAMILY_GATE:MAPPED_IPV6;POLICY_CLAUSE:NOT_EXPLICITLY_EQUATED;LIBRARY_FAMILY:IPv6]
+    - A-MAP-UNLICENSED ::ffff:172.31.9.9 闸门=blocked_family_evidence_insufficient
+      family_insufficient(mapped_ipv6_without_explicit_equivalence_clause)=::ffff:172.31.9.9/128 [FAMILY_GATE:MAPPED_IPV6;POLICY_CLAUSE:NOT_EXPLICITLY_EQUATED;LIBRARY_FAMILY:IPv6]
+  修订 APPR-POL-2026-12-AMEND-01：
+    - A-MAP-CARVE ::ffff:10.10.5.20 闸门=passed_explicit_equivalence
+      re_review(new_exclusion)=10.10.5.20/32 [SCOPE_CHANGED_MUST_REREVIEW;OLD_LICENSE:LIC-101;NEW_RULE_EXCLUDE:NR-020]
+    - A-MAP-CORE ::ffff:10.10.1.10 闸门=passed_explicit_equivalence
+      carry_over(still_effective)=10.10.1.10/32 [FAMILY_MATCHED:ipv4;OLD_LICENSE:LIC-101;NEW_RULE_INCLUDE:NR-010]
+    - A-MAP-DOC ::ffff:192.0.2.10 闸门=passed_explicit_equivalence
+      carry_over(still_effective)=192.0.2.10/32 [FAMILY_MATCHED:ipv4;OLD_LICENSE:LIC-DOC-01;NEW_RULE_INCLUDE:NR-060]
+    - A-MAP-UNLICENSED ::ffff:172.31.9.9 闸门=passed_explicit_equivalence
+      no_existing_approval(outside_old_licenses)=172.31.9.9/32 [NO_OLD_LICENSE]
+
+七、规则/资产行顺序交换一致性（规范化 JSON SHA256）
+  identity                           76de0de9692c9d44…
+  rules_reversed                     76de0de9692c9d44…
+  assets_reversed                    76de0de9692c9d44…
+  licenses_reversed                  76de0de9692c9d44…
+  rules_and_assets_reversed          76de0de9692c9d44…
+  rules_shuffled_seed_20261207       76de0de9692c9d44…
+  assets_shuffled_seed_20261207      76de0de9692c9d44…
+  all_shuffled_seed_20261207         76de0de9692c9d44…
+  结论：一致：八种顺序排列的许可范围与原因完全相同
+
+八、重算与复现
+  ruby migration_check/migration_check.rb run          # 生成 out/migration-report.json 与 .txt
+  ruby migration_check/migration_check.rb selftest     # 内置断言、穷举预言机与顺序校验
+  ruby migration_check/migration_check.rb check-order  # 单独跑顺序交换一致性
+  也可在 irb 中 require 'ipaddr'，用报告里的 CIDR/整数区间自行重算交集、差集与 IPAddr#include?。

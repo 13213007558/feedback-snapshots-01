@@ -1,0 +1,6092 @@
+{
+  "asset_findings": [
+    {
+      "asset_id": "A-BAD-V4-PREFIX",
+      "input_evidence": {
+        "error": {
+          "class": "IPAddr::InvalidPrefixError",
+          "message": "invalid length"
+        },
+        "library": {
+          "loaded_from": "/opt/homebrew/Cellar/ruby/4.0.7/lib/ruby/4.0.0/ipaddr.rb",
+          "name": "Ruby IPAddr",
+          "version": "1.2.8"
+        },
+        "mask_valid": false,
+        "parse_ok": false,
+        "raw": "10.20.0.0/33"
+      },
+      "matched_license_ids": [],
+      "name": "掩码越界资产行（IPv4 /33）",
+      "note": "故意安排的无效掩码，留证 IPAddr 报错。",
+      "policy_gate": {
+        "status": "not_applicable_invalid_input"
+      },
+      "raw_input": "10.20.0.0/33",
+      "segments": [
+        {
+          "address_count": 0,
+          "address_family": null,
+          "cause": "parse_or_mask_error",
+          "ranges": [],
+          "reason_codes": [
+            "INPUT_PARSE_ERROR:IPAddr::InvalidPrefixError"
+          ],
+          "reason_text": "IPAddr 无法确认该输入：IPAddr::InvalidPrefixError：invalid length；需先修正地址或掩码后重跑核对。",
+          "verdict": "invalid_input",
+          "verdict_label": "输入无效：地址或掩码无法被 IPAddr 确认，需先修正数据"
+        }
+      ],
+      "summary": [
+        {
+          "address_count": 0,
+          "address_family": null,
+          "verdict": "invalid_input"
+        }
+      ],
+      "zone": "data-quality"
+    },
+    {
+      "asset_id": "A-BAD-V6-PREFIX",
+      "input_evidence": {
+        "error": {
+          "class": "IPAddr::InvalidPrefixError",
+          "message": "invalid length"
+        },
+        "library": {
+          "loaded_from": "/opt/homebrew/Cellar/ruby/4.0.7/lib/ruby/4.0.0/ipaddr.rb",
+          "name": "Ruby IPAddr",
+          "version": "1.2.8"
+        },
+        "mask_valid": false,
+        "parse_ok": false,
+        "raw": "2001:db8::/129"
+      },
+      "matched_license_ids": [],
+      "name": "掩码越界资产行（IPv6 /129）",
+      "note": "故意安排的无效掩码，留证 IPAddr 报错。",
+      "policy_gate": {
+        "status": "not_applicable_invalid_input"
+      },
+      "raw_input": "2001:db8::/129",
+      "segments": [
+        {
+          "address_count": 0,
+          "address_family": null,
+          "cause": "parse_or_mask_error",
+          "ranges": [],
+          "reason_codes": [
+            "INPUT_PARSE_ERROR:IPAddr::InvalidPrefixError"
+          ],
+          "reason_text": "IPAddr 无法确认该输入：IPAddr::InvalidPrefixError：invalid length；需先修正地址或掩码后重跑核对。",
+          "verdict": "invalid_input",
+          "verdict_label": "输入无效：地址或掩码无法被 IPAddr 确认，需先修正数据"
+        }
+      ],
+      "summary": [
+        {
+          "address_count": 0,
+          "address_family": null,
+          "verdict": "invalid_input"
+        }
+      ],
+      "zone": "data-quality"
+    },
+    {
+      "asset_id": "A-DOC-1-HOST",
+      "input_evidence": {
+        "address_family": "ipv4",
+        "cidrs": [
+          "192.0.2.10/32"
+        ],
+        "family_evidence": {
+          "canonical_address": "192.0.2.10",
+          "family_constant": "Socket::AF_INET=2",
+          "ipaddr_inspect": "#<IPAddr: IPv4:192.0.2.10/255.255.255.255>",
+          "ipaddr_ipv4_question": true,
+          "ipaddr_ipv6_question": false
+        },
+        "intervals": [
+          [
+            3221225994,
+            3221225994
+          ]
+        ],
+        "ipv4_mapped_evidence": {
+          "is_ipv4_mapped_ipv6": false
+        },
+        "library": {
+          "loaded_from": "/opt/homebrew/Cellar/ruby/4.0.7/lib/ruby/4.0.0/ipaddr.rb",
+          "name": "Ruby IPAddr",
+          "version": "1.2.8"
+        },
+        "library_confirmed_range": {
+          "broadcast": "192.0.2.10",
+          "broadcast_int": 3221225994,
+          "canonical_cidr": "192.0.2.10/32",
+          "interval": [
+            3221225994,
+            3221225994
+          ],
+          "ipaddr_include_checks": {
+            "ipaddr_exclude_after_broadcast": true,
+            "ipaddr_exclude_before_network": true,
+            "ipaddr_include_broadcast": true,
+            "ipaddr_include_network": true
+          },
+          "network": "192.0.2.10",
+          "network_int": 3221225994
+        },
+        "mask_evidence": {
+          "netmask": "255.255.255.255",
+          "prefix_length": 32,
+          "supplied_prefix_text": null,
+          "valid_prefix_range": "0..32"
+        },
+        "mask_valid": true,
+        "parse_ok": true,
+        "raw": "192.0.2.10"
+      },
+      "matched_license_ids": [
+        "LIC-DOC-01"
+      ],
+      "name": "TEST-NET-1 示例代理 192.0.2.10",
+      "note": "文档示例地址，旧许可与新规则均覆盖。",
+      "policy_gate": {
+        "clause_reference": null,
+        "clause_text": null,
+        "decision_family": "ipv4",
+        "policy_id": "APPR-POL-2026-11-R1",
+        "status": "passed_native_family"
+      },
+      "raw_input": "192.0.2.10",
+      "segments": [
+        {
+          "address_count": 1,
+          "address_family": "ipv4",
+          "cause": "still_effective",
+          "ranges": [
+            {
+              "address_count": 1,
+              "cidrs": [
+                "192.0.2.10/32"
+              ],
+              "end": "192.0.2.10",
+              "end_int": 3221225994,
+              "start": "192.0.2.10",
+              "start_int": 3221225994
+            }
+          ],
+          "reason_codes": [
+            "FAMILY_MATCHED:ipv4",
+            "OLD_LICENSE:LIC-DOC-01",
+            "NEW_RULE_INCLUDE:NR-060"
+          ],
+          "reason_text": "在 ipv4 地址族比较空间内：被旧许可 LIC-DOC-01 覆盖；被新规则包含项 NR-060 覆盖，且未命中任何新排除规则，因此可沿用现有审批。",
+          "verdict": "carry_over",
+          "verdict_label": "可沿用：旧许可仍覆盖，且落在新规则有效覆盖内（地址族策略放行）"
+        }
+      ],
+      "summary": [
+        {
+          "address_count": 1,
+          "address_family": "ipv4",
+          "verdict": "carry_over"
+        }
+      ],
+      "zone": "documentation-rfc5737"
+    },
+    {
+      "asset_id": "A-DOC-2-CARVE-HOST",
+      "input_evidence": {
+        "address_family": "ipv4",
+        "cidrs": [
+          "203.0.113.20/32"
+        ],
+        "family_evidence": {
+          "canonical_address": "203.0.113.20",
+          "family_constant": "Socket::AF_INET=2",
+          "ipaddr_inspect": "#<IPAddr: IPv4:203.0.113.20/255.255.255.255>",
+          "ipaddr_ipv4_question": true,
+          "ipaddr_ipv6_question": false
+        },
+        "intervals": [
+          [
+            3405803796,
+            3405803796
+          ]
+        ],
+        "ipv4_mapped_evidence": {
+          "is_ipv4_mapped_ipv6": false
+        },
+        "library": {
+          "loaded_from": "/opt/homebrew/Cellar/ruby/4.0.7/lib/ruby/4.0.0/ipaddr.rb",
+          "name": "Ruby IPAddr",
+          "version": "1.2.8"
+        },
+        "library_confirmed_range": {
+          "broadcast": "203.0.113.20",
+          "broadcast_int": 3405803796,
+          "canonical_cidr": "203.0.113.20/32",
+          "interval": [
+            3405803796,
+            3405803796
+          ],
+          "ipaddr_include_checks": {
+            "ipaddr_exclude_after_broadcast": true,
+            "ipaddr_exclude_before_network": true,
+            "ipaddr_include_broadcast": true,
+            "ipaddr_include_network": true
+          },
+          "network": "203.0.113.20",
+          "network_int": 3405803796
+        },
+        "mask_evidence": {
+          "netmask": "255.255.255.255",
+          "prefix_length": 32,
+          "supplied_prefix_text": null,
+          "valid_prefix_range": "0..32"
+        },
+        "mask_valid": true,
+        "parse_ok": true,
+        "raw": "203.0.113.20"
+      },
+      "matched_license_ids": [
+        "LIC-DOC-77"
+      ],
+      "name": "TEST-NET-3 被排除窄段主机",
+      "note": "位于 203.0.113.16/28 内。",
+      "policy_gate": {
+        "clause_reference": null,
+        "clause_text": null,
+        "decision_family": "ipv4",
+        "policy_id": "APPR-POL-2026-11-R1",
+        "status": "passed_native_family"
+      },
+      "raw_input": "203.0.113.20",
+      "segments": [
+        {
+          "address_count": 1,
+          "address_family": "ipv4",
+          "cause": "new_exclusion",
+          "ranges": [
+            {
+              "address_count": 1,
+              "cidrs": [
+                "203.0.113.20/32"
+              ],
+              "end": "203.0.113.20",
+              "end_int": 3405803796,
+              "start": "203.0.113.20",
+              "start_int": 3405803796
+            }
+          ],
+          "reason_codes": [
+            "SCOPE_CHANGED_MUST_REREVIEW",
+            "OLD_LICENSE:LIC-DOC-77",
+            "NEW_RULE_EXCLUDE:NR-080"
+          ],
+          "reason_text": "旧许可 LIC-DOC-77 原覆盖该段，但新规则排除项 NR-080 把更小范围从有效覆盖中剔除，许可实际范围缩小，必须按新分类重新审批。",
+          "verdict": "re_review",
+          "verdict_label": "范围变化必须重审：旧许可覆盖，但新规则已排除或未纳入"
+        }
+      ],
+      "summary": [
+        {
+          "address_count": 1,
+          "address_family": "ipv4",
+          "verdict": "re_review"
+        }
+      ],
+      "zone": "documentation-rfc5737"
+    },
+    {
+      "asset_id": "A-DOC-2-WIDE",
+      "input_evidence": {
+        "address_family": "ipv4",
+        "cidrs": [
+          "203.0.113.0/24"
+        ],
+        "family_evidence": {
+          "canonical_address": "203.0.113.0",
+          "family_constant": "Socket::AF_INET=2",
+          "ipaddr_inspect": "#<IPAddr: IPv4:203.0.113.0/255.255.255.0>",
+          "ipaddr_ipv4_question": true,
+          "ipaddr_ipv6_question": false
+        },
+        "intervals": [
+          [
+            3405803776,
+            3405804031
+          ]
+        ],
+        "ipv4_mapped_evidence": {
+          "is_ipv4_mapped_ipv6": false
+        },
+        "library": {
+          "loaded_from": "/opt/homebrew/Cellar/ruby/4.0.7/lib/ruby/4.0.0/ipaddr.rb",
+          "name": "Ruby IPAddr",
+          "version": "1.2.8"
+        },
+        "library_confirmed_range": {
+          "broadcast": "203.0.113.255",
+          "broadcast_int": 3405804031,
+          "canonical_cidr": "203.0.113.0/24",
+          "interval": [
+            3405803776,
+            3405804031
+          ],
+          "ipaddr_include_checks": {
+            "ipaddr_exclude_after_broadcast": true,
+            "ipaddr_exclude_before_network": true,
+            "ipaddr_include_broadcast": true,
+            "ipaddr_include_network": true
+          },
+          "network": "203.0.113.0",
+          "network_int": 3405803776
+        },
+        "mask_evidence": {
+          "netmask": "255.255.255.0",
+          "prefix_length": 24,
+          "supplied_prefix_text": "24",
+          "valid_prefix_range": "0..32"
+        },
+        "mask_valid": true,
+        "parse_ok": true,
+        "raw": "203.0.113.0/24"
+      },
+      "matched_license_ids": [
+        "LIC-DOC-77"
+      ],
+      "name": "TEST-NET-3 示例前缀行",
+      "note": "等于 LIC-DOC-77；新规则排除其中 203.0.113.16/28。",
+      "policy_gate": {
+        "clause_reference": null,
+        "clause_text": null,
+        "decision_family": "ipv4",
+        "policy_id": "APPR-POL-2026-11-R1",
+        "status": "passed_native_family"
+      },
+      "raw_input": "203.0.113.0/24",
+      "segments": [
+        {
+          "address_count": 240,
+          "address_family": "ipv4",
+          "cause": "still_effective",
+          "ranges": [
+            {
+              "address_count": 16,
+              "cidrs": [
+                "203.0.113.0/28"
+              ],
+              "end": "203.0.113.15",
+              "end_int": 3405803791,
+              "start": "203.0.113.0",
+              "start_int": 3405803776
+            },
+            {
+              "address_count": 224,
+              "cidrs": [
+                "203.0.113.32/27",
+                "203.0.113.64/26",
+                "203.0.113.128/25"
+              ],
+              "end": "203.0.113.255",
+              "end_int": 3405804031,
+              "start": "203.0.113.32",
+              "start_int": 3405803808
+            }
+          ],
+          "reason_codes": [
+            "FAMILY_MATCHED:ipv4",
+            "OLD_LICENSE:LIC-DOC-77",
+            "NEW_RULE_INCLUDE:NR-070"
+          ],
+          "reason_text": "在 ipv4 地址族比较空间内：被旧许可 LIC-DOC-77 覆盖；被新规则包含项 NR-070 覆盖，且未命中任何新排除规则，因此可沿用现有审批。",
+          "verdict": "carry_over",
+          "verdict_label": "可沿用：旧许可仍覆盖，且落在新规则有效覆盖内（地址族策略放行）"
+        },
+        {
+          "address_count": 16,
+          "address_family": "ipv4",
+          "cause": "new_exclusion",
+          "ranges": [
+            {
+              "address_count": 16,
+              "cidrs": [
+                "203.0.113.16/28"
+              ],
+              "end": "203.0.113.31",
+              "end_int": 3405803807,
+              "start": "203.0.113.16",
+              "start_int": 3405803792
+            }
+          ],
+          "reason_codes": [
+            "SCOPE_CHANGED_MUST_REREVIEW",
+            "OLD_LICENSE:LIC-DOC-77",
+            "NEW_RULE_EXCLUDE:NR-080"
+          ],
+          "reason_text": "旧许可 LIC-DOC-77 原覆盖该段，但新规则排除项 NR-080 把更小范围从有效覆盖中剔除，许可实际范围缩小，必须按新分类重新审批。",
+          "verdict": "re_review",
+          "verdict_label": "范围变化必须重审：旧许可覆盖，但新规则已排除或未纳入"
+        }
+      ],
+      "summary": [
+        {
+          "address_count": 240,
+          "address_family": "ipv4",
+          "verdict": "carry_over"
+        },
+        {
+          "address_count": 16,
+          "address_family": "ipv4",
+          "verdict": "re_review"
+        }
+      ],
+      "zone": "documentation-rfc5737"
+    },
+    {
+      "asset_id": "A-DOC-V6-HOST",
+      "input_evidence": {
+        "address_family": "ipv6",
+        "cidrs": [
+          "2001:db8:abcd:1::1/128"
+        ],
+        "family_evidence": {
+          "canonical_address": "2001:db8:abcd:1::1",
+          "family_constant": "Socket::AF_INET6=30",
+          "ipaddr_inspect": "#<IPAddr: IPv6:2001:0db8:abcd:0001:0000:0000:0000:0001/ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff>",
+          "ipaddr_ipv4_question": false,
+          "ipaddr_ipv6_question": true
+        },
+        "intervals": [
+          [
+            42540766464452359347821734758115704833,
+            42540766464452359347821734758115704833
+          ]
+        ],
+        "ipv4_mapped_evidence": {
+          "is_ipv4_mapped_ipv6": false
+        },
+        "library": {
+          "loaded_from": "/opt/homebrew/Cellar/ruby/4.0.7/lib/ruby/4.0.0/ipaddr.rb",
+          "name": "Ruby IPAddr",
+          "version": "1.2.8"
+        },
+        "library_confirmed_range": {
+          "broadcast": "2001:db8:abcd:1::1",
+          "broadcast_int": 42540766464452359347821734758115704833,
+          "canonical_cidr": "2001:db8:abcd:1::1/128",
+          "interval": [
+            42540766464452359347821734758115704833,
+            42540766464452359347821734758115704833
+          ],
+          "ipaddr_include_checks": {
+            "ipaddr_exclude_after_broadcast": true,
+            "ipaddr_exclude_before_network": true,
+            "ipaddr_include_broadcast": true,
+            "ipaddr_include_network": true
+          },
+          "network": "2001:db8:abcd:1::1",
+          "network_int": 42540766464452359347821734758115704833
+        },
+        "mask_evidence": {
+          "netmask": "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff",
+          "prefix_length": 128,
+          "supplied_prefix_text": null,
+          "valid_prefix_range": "0..128"
+        },
+        "mask_valid": true,
+        "parse_ok": true,
+        "raw": "2001:db8:abcd:1::1"
+      },
+      "matched_license_ids": [
+        "LIC-V6-DOC"
+      ],
+      "name": "IPv6 文档示例主机",
+      "note": "位于旧许可与新有效覆盖内。",
+      "policy_gate": {
+        "clause_reference": null,
+        "clause_text": null,
+        "decision_family": "ipv6",
+        "policy_id": "APPR-POL-2026-11-R1",
+        "status": "passed_native_family"
+      },
+      "raw_input": "2001:db8:abcd:1::1",
+      "segments": [
+        {
+          "address_count": 1,
+          "address_family": "ipv6",
+          "cause": "still_effective",
+          "ranges": [
+            {
+              "address_count": 1,
+              "cidrs": [
+                "2001:db8:abcd:1::1/128"
+              ],
+              "end": "2001:db8:abcd:1::1",
+              "end_int": 42540766464452359347821734758115704833,
+              "start": "2001:db8:abcd:1::1",
+              "start_int": 42540766464452359347821734758115704833
+            }
+          ],
+          "reason_codes": [
+            "FAMILY_MATCHED:ipv6",
+            "OLD_LICENSE:LIC-V6-DOC",
+            "NEW_RULE_INCLUDE:NR-090"
+          ],
+          "reason_text": "在 ipv6 地址族比较空间内：被旧许可 LIC-V6-DOC 覆盖；被新规则包含项 NR-090 覆盖，且未命中任何新排除规则，因此可沿用现有审批。",
+          "verdict": "carry_over",
+          "verdict_label": "可沿用：旧许可仍覆盖，且落在新规则有效覆盖内（地址族策略放行）"
+        }
+      ],
+      "summary": [
+        {
+          "address_count": 1,
+          "address_family": "ipv6",
+          "verdict": "carry_over"
+        }
+      ],
+      "zone": "documentation-rfc3849"
+    },
+    {
+      "asset_id": "A-DOC-V6-WIDE",
+      "input_evidence": {
+        "address_family": "ipv6",
+        "cidrs": [
+          "2001:db8:abcd::/48"
+        ],
+        "family_evidence": {
+          "canonical_address": "2001:db8:abcd::",
+          "family_constant": "Socket::AF_INET6=30",
+          "ipaddr_inspect": "#<IPAddr: IPv6:2001:0db8:abcd:0000:0000:0000:0000:0000/ffff:ffff:ffff:0000:0000:0000:0000:0000>",
+          "ipaddr_ipv4_question": false,
+          "ipaddr_ipv6_question": true
+        },
+        "intervals": [
+          [
+            42540766464452359329374990684406153216,
+            42540766464453568255194605313580859391
+          ]
+        ],
+        "ipv4_mapped_evidence": {
+          "is_ipv4_mapped_ipv6": false
+        },
+        "library": {
+          "loaded_from": "/opt/homebrew/Cellar/ruby/4.0.7/lib/ruby/4.0.0/ipaddr.rb",
+          "name": "Ruby IPAddr",
+          "version": "1.2.8"
+        },
+        "library_confirmed_range": {
+          "broadcast": "2001:db8:abcd:ffff:ffff:ffff:ffff:ffff",
+          "broadcast_int": 42540766464453568255194605313580859391,
+          "canonical_cidr": "2001:db8:abcd::/48",
+          "interval": [
+            42540766464452359329374990684406153216,
+            42540766464453568255194605313580859391
+          ],
+          "ipaddr_include_checks": {
+            "ipaddr_exclude_after_broadcast": true,
+            "ipaddr_exclude_before_network": true,
+            "ipaddr_include_broadcast": true,
+            "ipaddr_include_network": true
+          },
+          "network": "2001:db8:abcd::",
+          "network_int": 42540766464452359329374990684406153216
+        },
+        "mask_evidence": {
+          "netmask": "ffff:ffff:ffff:0000:0000:0000:0000:0000",
+          "prefix_length": 48,
+          "supplied_prefix_text": "48",
+          "valid_prefix_range": "0..128"
+        },
+        "mask_valid": true,
+        "parse_ok": true,
+        "raw": "2001:db8:abcd::/48"
+      },
+      "matched_license_ids": [
+        "LIC-V6-DOC"
+      ],
+      "name": "IPv6 文档示例 /48 前缀行",
+      "note": "等于 LIC-V6-DOC；新规则排除其中 2001:db8:abcd:ef00::/56。",
+      "policy_gate": {
+        "clause_reference": null,
+        "clause_text": null,
+        "decision_family": "ipv6",
+        "policy_id": "APPR-POL-2026-11-R1",
+        "status": "passed_native_family"
+      },
+      "raw_input": "2001:db8:abcd::/48",
+      "segments": [
+        {
+          "address_count": 1204203453131759529492480,
+          "address_family": "ipv6",
+          "cause": "still_effective",
+          "ranges": [
+            {
+              "address_count": 1128645589405845206073344,
+              "cidrs": [
+                "2001:db8:abcd::/49",
+                "2001:db8:abcd:8000::/50",
+                "2001:db8:abcd:c000::/51",
+                "2001:db8:abcd:e000::/53",
+                "2001:db8:abcd:e800::/54",
+                "2001:db8:abcd:ec00::/55",
+                "2001:db8:abcd:ee00::/56"
+              ],
+              "end": "2001:db8:abcd:eeff:ffff:ffff:ffff:ffff",
+              "end_int": 42540766464453487974964396529612226559,
+              "start": "2001:db8:abcd::",
+              "start_int": 42540766464452359329374990684406153216
+            },
+            {
+              "address_count": 75557863725914323419136,
+              "cidrs": [
+                "2001:db8:abcd:f000::/52"
+              ],
+              "end": "2001:db8:abcd:ffff:ffff:ffff:ffff:ffff",
+              "end_int": 42540766464453568255194605313580859391,
+              "start": "2001:db8:abcd:f000::",
+              "start_int": 42540766464453492697330879399257440256
+            }
+          ],
+          "reason_codes": [
+            "FAMILY_MATCHED:ipv6",
+            "OLD_LICENSE:LIC-V6-DOC",
+            "NEW_RULE_INCLUDE:NR-090"
+          ],
+          "reason_text": "在 ipv6 地址族比较空间内：被旧许可 LIC-V6-DOC 覆盖；被新规则包含项 NR-090 覆盖，且未命中任何新排除规则，因此可沿用现有审批。",
+          "verdict": "carry_over",
+          "verdict_label": "可沿用：旧许可仍覆盖，且落在新规则有效覆盖内（地址族策略放行）"
+        },
+        {
+          "address_count": 4722366482869645213696,
+          "address_family": "ipv6",
+          "cause": "new_exclusion",
+          "ranges": [
+            {
+              "address_count": 4722366482869645213696,
+              "cidrs": [
+                "2001:db8:abcd:ef00::/56"
+              ],
+              "end": "2001:db8:abcd:efff:ffff:ffff:ffff:ffff",
+              "end_int": 42540766464453492697330879399257440255,
+              "start": "2001:db8:abcd:ef00::",
+              "start_int": 42540766464453487974964396529612226560
+            }
+          ],
+          "reason_codes": [
+            "SCOPE_CHANGED_MUST_REREVIEW",
+            "OLD_LICENSE:LIC-V6-DOC",
+            "NEW_RULE_EXCLUDE:NR-100"
+          ],
+          "reason_text": "旧许可 LIC-V6-DOC 原覆盖该段，但新规则排除项 NR-100 把更小范围从有效覆盖中剔除，许可实际范围缩小，必须按新分类重新审批。",
+          "verdict": "re_review",
+          "verdict_label": "范围变化必须重审：旧许可覆盖，但新规则已排除或未纳入"
+        }
+      ],
+      "summary": [
+        {
+          "address_count": 1204203453131759529492480,
+          "address_family": "ipv6",
+          "verdict": "carry_over"
+        },
+        {
+          "address_count": 4722366482869645213696,
+          "address_family": "ipv6",
+          "verdict": "re_review"
+        }
+      ],
+      "zone": "documentation-rfc3849"
+    },
+    {
+      "asset_id": "A-LOOP-V4-HOST",
+      "input_evidence": {
+        "address_family": "ipv4",
+        "cidrs": [
+          "127.0.0.1/32"
+        ],
+        "family_evidence": {
+          "canonical_address": "127.0.0.1",
+          "family_constant": "Socket::AF_INET=2",
+          "ipaddr_inspect": "#<IPAddr: IPv4:127.0.0.1/255.255.255.255>",
+          "ipaddr_ipv4_question": true,
+          "ipaddr_ipv6_question": false
+        },
+        "intervals": [
+          [
+            2130706433,
+            2130706433
+          ]
+        ],
+        "ipv4_mapped_evidence": {
+          "is_ipv4_mapped_ipv6": false
+        },
+        "library": {
+          "loaded_from": "/opt/homebrew/Cellar/ruby/4.0.7/lib/ruby/4.0.0/ipaddr.rb",
+          "name": "Ruby IPAddr",
+          "version": "1.2.8"
+        },
+        "library_confirmed_range": {
+          "broadcast": "127.0.0.1",
+          "broadcast_int": 2130706433,
+          "canonical_cidr": "127.0.0.1/32",
+          "interval": [
+            2130706433,
+            2130706433
+          ],
+          "ipaddr_include_checks": {
+            "ipaddr_exclude_after_broadcast": true,
+            "ipaddr_exclude_before_network": true,
+            "ipaddr_include_broadcast": true,
+            "ipaddr_include_network": true
+          },
+          "network": "127.0.0.1",
+          "network_int": 2130706433
+        },
+        "mask_evidence": {
+          "netmask": "255.255.255.255",
+          "prefix_length": 32,
+          "supplied_prefix_text": null,
+          "valid_prefix_range": "0..32"
+        },
+        "mask_valid": true,
+        "parse_ok": true,
+        "raw": "127.0.0.1"
+      },
+      "matched_license_ids": [
+        "LIC-LOOP-01"
+      ],
+      "name": "本机回环代理端点",
+      "note": "裸地址按 /32 处理。",
+      "policy_gate": {
+        "clause_reference": null,
+        "clause_text": null,
+        "decision_family": "ipv4",
+        "policy_id": "APPR-POL-2026-11-R1",
+        "status": "passed_native_family"
+      },
+      "raw_input": "127.0.0.1",
+      "segments": [
+        {
+          "address_count": 1,
+          "address_family": "ipv4",
+          "cause": "still_effective",
+          "ranges": [
+            {
+              "address_count": 1,
+              "cidrs": [
+                "127.0.0.1/32"
+              ],
+              "end": "127.0.0.1",
+              "end_int": 2130706433,
+              "start": "127.0.0.1",
+              "start_int": 2130706433
+            }
+          ],
+          "reason_codes": [
+            "FAMILY_MATCHED:ipv4",
+            "OLD_LICENSE:LIC-LOOP-01",
+            "NEW_RULE_INCLUDE:NR-040"
+          ],
+          "reason_text": "在 ipv4 地址族比较空间内：被旧许可 LIC-LOOP-01 覆盖；被新规则包含项 NR-040 覆盖，且未命中任何新排除规则，因此可沿用现有审批。",
+          "verdict": "carry_over",
+          "verdict_label": "可沿用：旧许可仍覆盖，且落在新规则有效覆盖内（地址族策略放行）"
+        }
+      ],
+      "summary": [
+        {
+          "address_count": 1,
+          "address_family": "ipv4",
+          "verdict": "carry_over"
+        }
+      ],
+      "zone": "loopback"
+    },
+    {
+      "asset_id": "A-LOOP-V4-WIDE",
+      "input_evidence": {
+        "address_family": "ipv4",
+        "cidrs": [
+          "127.0.0.0/8"
+        ],
+        "family_evidence": {
+          "canonical_address": "127.0.0.0",
+          "family_constant": "Socket::AF_INET=2",
+          "ipaddr_inspect": "#<IPAddr: IPv4:127.0.0.0/255.0.0.0>",
+          "ipaddr_ipv4_question": true,
+          "ipaddr_ipv6_question": false
+        },
+        "intervals": [
+          [
+            2130706432,
+            2147483647
+          ]
+        ],
+        "ipv4_mapped_evidence": {
+          "is_ipv4_mapped_ipv6": false
+        },
+        "library": {
+          "loaded_from": "/opt/homebrew/Cellar/ruby/4.0.7/lib/ruby/4.0.0/ipaddr.rb",
+          "name": "Ruby IPAddr",
+          "version": "1.2.8"
+        },
+        "library_confirmed_range": {
+          "broadcast": "127.255.255.255",
+          "broadcast_int": 2147483647,
+          "canonical_cidr": "127.0.0.0/8",
+          "interval": [
+            2130706432,
+            2147483647
+          ],
+          "ipaddr_include_checks": {
+            "ipaddr_exclude_after_broadcast": true,
+            "ipaddr_exclude_before_network": true,
+            "ipaddr_include_broadcast": true,
+            "ipaddr_include_network": true
+          },
+          "network": "127.0.0.0",
+          "network_int": 2130706432
+        },
+        "mask_evidence": {
+          "netmask": "255.0.0.0",
+          "prefix_length": 8,
+          "supplied_prefix_text": "8",
+          "valid_prefix_range": "0..32"
+        },
+        "mask_valid": true,
+        "parse_ok": true,
+        "raw": "127.0.0.0/8"
+      },
+      "matched_license_ids": [
+        "LIC-LOOP-01"
+      ],
+      "name": "回环代理池-IPv4宽前缀",
+      "note": "资产目录中的回环宽前缀行，与 LIC-LOOP-01 同范围。",
+      "policy_gate": {
+        "clause_reference": null,
+        "clause_text": null,
+        "decision_family": "ipv4",
+        "policy_id": "APPR-POL-2026-11-R1",
+        "status": "passed_native_family"
+      },
+      "raw_input": "127.0.0.0/8",
+      "segments": [
+        {
+          "address_count": 16777216,
+          "address_family": "ipv4",
+          "cause": "still_effective",
+          "ranges": [
+            {
+              "address_count": 16777216,
+              "cidrs": [
+                "127.0.0.0/8"
+              ],
+              "end": "127.255.255.255",
+              "end_int": 2147483647,
+              "start": "127.0.0.0",
+              "start_int": 2130706432
+            }
+          ],
+          "reason_codes": [
+            "FAMILY_MATCHED:ipv4",
+            "OLD_LICENSE:LIC-LOOP-01",
+            "NEW_RULE_INCLUDE:NR-040"
+          ],
+          "reason_text": "在 ipv4 地址族比较空间内：被旧许可 LIC-LOOP-01 覆盖；被新规则包含项 NR-040 覆盖，且未命中任何新排除规则，因此可沿用现有审批。",
+          "verdict": "carry_over",
+          "verdict_label": "可沿用：旧许可仍覆盖，且落在新规则有效覆盖内（地址族策略放行）"
+        }
+      ],
+      "summary": [
+        {
+          "address_count": 16777216,
+          "address_family": "ipv4",
+          "verdict": "carry_over"
+        }
+      ],
+      "zone": "loopback"
+    },
+    {
+      "asset_id": "A-LOOP-V6",
+      "input_evidence": {
+        "address_family": "ipv6",
+        "cidrs": [
+          "::1/128"
+        ],
+        "family_evidence": {
+          "canonical_address": "::1",
+          "family_constant": "Socket::AF_INET6=30",
+          "ipaddr_inspect": "#<IPAddr: IPv6:0000:0000:0000:0000:0000:0000:0000:0001/ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff>",
+          "ipaddr_ipv4_question": false,
+          "ipaddr_ipv6_question": true
+        },
+        "intervals": [
+          [
+            1,
+            1
+          ]
+        ],
+        "ipv4_mapped_evidence": {
+          "is_ipv4_mapped_ipv6": false
+        },
+        "library": {
+          "loaded_from": "/opt/homebrew/Cellar/ruby/4.0.7/lib/ruby/4.0.0/ipaddr.rb",
+          "name": "Ruby IPAddr",
+          "version": "1.2.8"
+        },
+        "library_confirmed_range": {
+          "broadcast": "::1",
+          "broadcast_int": 1,
+          "canonical_cidr": "::1/128",
+          "interval": [
+            1,
+            1
+          ],
+          "ipaddr_include_checks": {
+            "ipaddr_exclude_after_broadcast": true,
+            "ipaddr_exclude_before_network": true,
+            "ipaddr_include_broadcast": true,
+            "ipaddr_include_network": true
+          },
+          "network": "::1",
+          "network_int": 1
+        },
+        "mask_evidence": {
+          "netmask": "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff",
+          "prefix_length": 128,
+          "supplied_prefix_text": null,
+          "valid_prefix_range": "0..128"
+        },
+        "mask_valid": true,
+        "parse_ok": true,
+        "raw": "::1"
+      },
+      "matched_license_ids": [
+        "LIC-LOOP6-01"
+      ],
+      "name": "IPv6 回环代理端点",
+      "note": "IPv6 回环。",
+      "policy_gate": {
+        "clause_reference": null,
+        "clause_text": null,
+        "decision_family": "ipv6",
+        "policy_id": "APPR-POL-2026-11-R1",
+        "status": "passed_native_family"
+      },
+      "raw_input": "::1",
+      "segments": [
+        {
+          "address_count": 1,
+          "address_family": "ipv6",
+          "cause": "still_effective",
+          "ranges": [
+            {
+              "address_count": 1,
+              "cidrs": [
+                "::1/128"
+              ],
+              "end": "::1",
+              "end_int": 1,
+              "start": "::1",
+              "start_int": 1
+            }
+          ],
+          "reason_codes": [
+            "FAMILY_MATCHED:ipv6",
+            "OLD_LICENSE:LIC-LOOP6-01",
+            "NEW_RULE_INCLUDE:NR-050"
+          ],
+          "reason_text": "在 ipv6 地址族比较空间内：被旧许可 LIC-LOOP6-01 覆盖；被新规则包含项 NR-050 覆盖，且未命中任何新排除规则，因此可沿用现有审批。",
+          "verdict": "carry_over",
+          "verdict_label": "可沿用：旧许可仍覆盖，且落在新规则有效覆盖内（地址族策略放行）"
+        }
+      ],
+      "summary": [
+        {
+          "address_count": 1,
+          "address_family": "ipv6",
+          "verdict": "carry_over"
+        }
+      ],
+      "zone": "loopback"
+    },
+    {
+      "asset_id": "A-MAP-CARVE",
+      "input_evidence": {
+        "address_family": "ipv6",
+        "cidrs": [
+          "::ffff:10.10.5.20/128"
+        ],
+        "family_evidence": {
+          "canonical_address": "::ffff:10.10.5.20",
+          "family_constant": "Socket::AF_INET6=30",
+          "ipaddr_inspect": "#<IPAddr: IPv6:0000:0000:0000:0000:0000:ffff:0a0a:0514/ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff>",
+          "ipaddr_ipv4_question": false,
+          "ipaddr_ipv6_question": true
+        },
+        "intervals": [
+          [
+            281470850172180,
+            281470850172180
+          ]
+        ],
+        "ipv4_mapped_evidence": {
+          "embedded_ipv4": "10.10.5.20",
+          "embedded_ipv4_int": 168428820,
+          "embedded_prefix_length": 32,
+          "ipaddr_native_family": "ipv4",
+          "is_ipv4_mapped_ipv6": true,
+          "mapping_prefix": "::ffff:0:0/96"
+        },
+        "library": {
+          "loaded_from": "/opt/homebrew/Cellar/ruby/4.0.7/lib/ruby/4.0.0/ipaddr.rb",
+          "name": "Ruby IPAddr",
+          "version": "1.2.8"
+        },
+        "library_confirmed_range": {
+          "broadcast": "::ffff:10.10.5.20",
+          "broadcast_int": 281470850172180,
+          "canonical_cidr": "::ffff:10.10.5.20/128",
+          "interval": [
+            281470850172180,
+            281470850172180
+          ],
+          "ipaddr_include_checks": {
+            "ipaddr_exclude_after_broadcast": true,
+            "ipaddr_exclude_before_network": true,
+            "ipaddr_include_broadcast": true,
+            "ipaddr_include_network": true
+          },
+          "network": "::ffff:10.10.5.20",
+          "network_int": 281470850172180
+        },
+        "mask_evidence": {
+          "netmask": "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff",
+          "prefix_length": 128,
+          "supplied_prefix_text": null,
+          "valid_prefix_range": "0..128"
+        },
+        "mask_valid": true,
+        "parse_ok": true,
+        "raw": "::ffff:10.10.5.20"
+      },
+      "matched_license_ids": [],
+      "name": "映射IPv6实验区代理 ::ffff:10.10.5.20",
+      "note": "嵌入地址落在新排除段；现行策略下先被地址族证据闸门拦截。",
+      "numeric_hypothesis_if_equated": {
+        "note": "仅按嵌入 IPv4 做的数值推演，不构成现行策略下的迁移判定；正式对照见报告 family_policy_comparison。",
+        "projection": {
+          "embedded_ipv4": "10.10.5.20",
+          "embedded_prefix_length": 32,
+          "from_family": "ipv6",
+          "mapping_prefix": "::ffff:0:0/96",
+          "projected_cidrs": [
+            "10.10.5.20/32"
+          ],
+          "to_family": "ipv4"
+        },
+        "segments": [
+          {
+            "address_count": 1,
+            "address_family": "ipv4",
+            "cause": "new_exclusion",
+            "ranges": [
+              {
+                "address_count": 1,
+                "cidrs": [
+                  "10.10.5.20/32"
+                ],
+                "end": "10.10.5.20",
+                "end_int": 168428820,
+                "start": "10.10.5.20",
+                "start_int": 168428820
+              }
+            ],
+            "reason_codes": [
+              "SCOPE_CHANGED_MUST_REREVIEW",
+              "OLD_LICENSE:LIC-101",
+              "NEW_RULE_EXCLUDE:NR-020"
+            ],
+            "reason_text": "旧许可 LIC-101 原覆盖该段，但新规则排除项 NR-020 把更小范围从有效覆盖中剔除，许可实际范围缩小，必须按新分类重新审批。",
+            "verdict": "re_review",
+            "verdict_label": "范围变化必须重审：旧许可覆盖，但新规则已排除或未纳入"
+          }
+        ]
+      },
+      "policy_gate": {
+        "clause_reference": "审批策略 §4.2 地址族条款（现行）",
+        "clause_text": "IPv4-mapped IPv6 地址（::ffff:a.b.c.d）在审批迁移核对中仍按 IPv6 地址族登记；本策略未明确将其与 IPv4 许可视为同一地址族，不得仅凭嵌入的 IPv4 数字直接迁移 IPv4 旧许可。",
+        "decision_family": null,
+        "library_facts": {
+          "cross_family_include_check": {
+            "conclusion": "IPAddr#include? 先比较 family，族不同直接返回 false：库不跨族确认包含，族等同只能来自策略条款。",
+            "mapped_ipv6_include_v4_host": false,
+            "v4_network_include_mapped_ipv6": false
+          },
+          "embedded_ipv4": "10.10.5.20",
+          "ipaddr_ipv4_question": false,
+          "ipaddr_ipv6_question": true,
+          "ipaddr_native_method_family": "ipv4",
+          "ipaddr_reported_family": "ipv6",
+          "ipv4_mapped_question": true
+        },
+        "policy_id": "APPR-POL-2026-11-R1",
+        "status": "blocked_family_evidence_insufficient"
+      },
+      "raw_input": "::ffff:10.10.5.20",
+      "segments": [
+        {
+          "address_count": 1,
+          "address_family": "ipv6",
+          "cause": "mapped_ipv6_without_explicit_equivalence_clause",
+          "ranges": [
+            {
+              "address_count": 1,
+              "cidrs": [
+                "::ffff:10.10.5.20/128"
+              ],
+              "end": "::ffff:10.10.5.20",
+              "end_int": 281470850172180,
+              "start": "::ffff:10.10.5.20",
+              "start_int": 281470850172180
+            }
+          ],
+          "reason_codes": [
+            "FAMILY_GATE:MAPPED_IPV6",
+            "POLICY_CLAUSE:NOT_EXPLICITLY_EQUATED",
+            "LIBRARY_FAMILY:IPv6"
+          ],
+          "reason_text": "IPAddr 确认该输入原生属于 IPv6 族的 IPv4-mapped 地址（嵌入 10.10.5.20）；现行策略 APPR-POL-2026-11-R1（审批策略 §4.2 地址族条款（现行））未明确将映射 IPv6 与 IPv4 视为同一地址族。即使数字上落入 IPv4 旧许可范围，也不得迁移，整段登记为地址族证据不足。",
+          "verdict": "family_insufficient",
+          "verdict_label": "地址族证据不足：IPv4-mapped IPv6 未获策略明确视作同一地址族"
+        }
+      ],
+      "summary": [
+        {
+          "address_count": 1,
+          "address_family": "ipv6",
+          "verdict": "family_insufficient"
+        }
+      ],
+      "zone": "ipv4-mapped-ipv6"
+    },
+    {
+      "asset_id": "A-MAP-CORE",
+      "input_evidence": {
+        "address_family": "ipv6",
+        "cidrs": [
+          "::ffff:10.10.1.10/128"
+        ],
+        "family_evidence": {
+          "canonical_address": "::ffff:10.10.1.10",
+          "family_constant": "Socket::AF_INET6=30",
+          "ipaddr_inspect": "#<IPAddr: IPv6:0000:0000:0000:0000:0000:ffff:0a0a:010a/ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff>",
+          "ipaddr_ipv4_question": false,
+          "ipaddr_ipv6_question": true
+        },
+        "intervals": [
+          [
+            281470850171146,
+            281470850171146
+          ]
+        ],
+        "ipv4_mapped_evidence": {
+          "embedded_ipv4": "10.10.1.10",
+          "embedded_ipv4_int": 168427786,
+          "embedded_prefix_length": 32,
+          "ipaddr_native_family": "ipv4",
+          "is_ipv4_mapped_ipv6": true,
+          "mapping_prefix": "::ffff:0:0/96"
+        },
+        "library": {
+          "loaded_from": "/opt/homebrew/Cellar/ruby/4.0.7/lib/ruby/4.0.0/ipaddr.rb",
+          "name": "Ruby IPAddr",
+          "version": "1.2.8"
+        },
+        "library_confirmed_range": {
+          "broadcast": "::ffff:10.10.1.10",
+          "broadcast_int": 281470850171146,
+          "canonical_cidr": "::ffff:10.10.1.10/128",
+          "interval": [
+            281470850171146,
+            281470850171146
+          ],
+          "ipaddr_include_checks": {
+            "ipaddr_exclude_after_broadcast": true,
+            "ipaddr_exclude_before_network": true,
+            "ipaddr_include_broadcast": true,
+            "ipaddr_include_network": true
+          },
+          "network": "::ffff:10.10.1.10",
+          "network_int": 281470850171146
+        },
+        "mask_evidence": {
+          "netmask": "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff",
+          "prefix_length": 128,
+          "supplied_prefix_text": null,
+          "valid_prefix_range": "0..128"
+        },
+        "mask_valid": true,
+        "parse_ok": true,
+        "raw": "::ffff:10.10.1.10"
+      },
+      "matched_license_ids": [],
+      "name": "映射IPv6核心代理 ::ffff:10.10.1.10",
+      "note": "IPv4-mapped IPv6；嵌入地址落在 LIC-101 可沿用部分，但现行策略未明确同族。",
+      "numeric_hypothesis_if_equated": {
+        "note": "仅按嵌入 IPv4 做的数值推演，不构成现行策略下的迁移判定；正式对照见报告 family_policy_comparison。",
+        "projection": {
+          "embedded_ipv4": "10.10.1.10",
+          "embedded_prefix_length": 32,
+          "from_family": "ipv6",
+          "mapping_prefix": "::ffff:0:0/96",
+          "projected_cidrs": [
+            "10.10.1.10/32"
+          ],
+          "to_family": "ipv4"
+        },
+        "segments": [
+          {
+            "address_count": 1,
+            "address_family": "ipv4",
+            "cause": "still_effective",
+            "ranges": [
+              {
+                "address_count": 1,
+                "cidrs": [
+                  "10.10.1.10/32"
+                ],
+                "end": "10.10.1.10",
+                "end_int": 168427786,
+                "start": "10.10.1.10",
+                "start_int": 168427786
+              }
+            ],
+            "reason_codes": [
+              "FAMILY_MATCHED:ipv4",
+              "OLD_LICENSE:LIC-101",
+              "NEW_RULE_INCLUDE:NR-010"
+            ],
+            "reason_text": "在 ipv4 地址族比较空间内：被旧许可 LIC-101 覆盖；被新规则包含项 NR-010 覆盖，且未命中任何新排除规则，因此可沿用现有审批。",
+            "verdict": "carry_over",
+            "verdict_label": "可沿用：旧许可仍覆盖，且落在新规则有效覆盖内（地址族策略放行）"
+          }
+        ]
+      },
+      "policy_gate": {
+        "clause_reference": "审批策略 §4.2 地址族条款（现行）",
+        "clause_text": "IPv4-mapped IPv6 地址（::ffff:a.b.c.d）在审批迁移核对中仍按 IPv6 地址族登记；本策略未明确将其与 IPv4 许可视为同一地址族，不得仅凭嵌入的 IPv4 数字直接迁移 IPv4 旧许可。",
+        "decision_family": null,
+        "library_facts": {
+          "cross_family_include_check": {
+            "conclusion": "IPAddr#include? 先比较 family，族不同直接返回 false：库不跨族确认包含，族等同只能来自策略条款。",
+            "mapped_ipv6_include_v4_host": false,
+            "v4_network_include_mapped_ipv6": false
+          },
+          "embedded_ipv4": "10.10.1.10",
+          "ipaddr_ipv4_question": false,
+          "ipaddr_ipv6_question": true,
+          "ipaddr_native_method_family": "ipv4",
+          "ipaddr_reported_family": "ipv6",
+          "ipv4_mapped_question": true
+        },
+        "policy_id": "APPR-POL-2026-11-R1",
+        "status": "blocked_family_evidence_insufficient"
+      },
+      "raw_input": "::ffff:10.10.1.10",
+      "segments": [
+        {
+          "address_count": 1,
+          "address_family": "ipv6",
+          "cause": "mapped_ipv6_without_explicit_equivalence_clause",
+          "ranges": [
+            {
+              "address_count": 1,
+              "cidrs": [
+                "::ffff:10.10.1.10/128"
+              ],
+              "end": "::ffff:10.10.1.10",
+              "end_int": 281470850171146,
+              "start": "::ffff:10.10.1.10",
+              "start_int": 281470850171146
+            }
+          ],
+          "reason_codes": [
+            "FAMILY_GATE:MAPPED_IPV6",
+            "POLICY_CLAUSE:NOT_EXPLICITLY_EQUATED",
+            "LIBRARY_FAMILY:IPv6"
+          ],
+          "reason_text": "IPAddr 确认该输入原生属于 IPv6 族的 IPv4-mapped 地址（嵌入 10.10.1.10）；现行策略 APPR-POL-2026-11-R1（审批策略 §4.2 地址族条款（现行））未明确将映射 IPv6 与 IPv4 视为同一地址族。即使数字上落入 IPv4 旧许可范围，也不得迁移，整段登记为地址族证据不足。",
+          "verdict": "family_insufficient",
+          "verdict_label": "地址族证据不足：IPv4-mapped IPv6 未获策略明确视作同一地址族"
+        }
+      ],
+      "summary": [
+        {
+          "address_count": 1,
+          "address_family": "ipv6",
+          "verdict": "family_insufficient"
+        }
+      ],
+      "zone": "ipv4-mapped-ipv6"
+    },
+    {
+      "asset_id": "A-MAP-DOC",
+      "input_evidence": {
+        "address_family": "ipv6",
+        "cidrs": [
+          "::ffff:192.0.2.10/128"
+        ],
+        "family_evidence": {
+          "canonical_address": "::ffff:192.0.2.10",
+          "family_constant": "Socket::AF_INET6=30",
+          "ipaddr_inspect": "#<IPAddr: IPv6:0000:0000:0000:0000:0000:ffff:c000:020a/ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff>",
+          "ipaddr_ipv4_question": false,
+          "ipaddr_ipv6_question": true
+        },
+        "intervals": [
+          [
+            281473902969354,
+            281473902969354
+          ]
+        ],
+        "ipv4_mapped_evidence": {
+          "embedded_ipv4": "192.0.2.10",
+          "embedded_ipv4_int": 3221225994,
+          "embedded_prefix_length": 32,
+          "ipaddr_native_family": "ipv4",
+          "is_ipv4_mapped_ipv6": true,
+          "mapping_prefix": "::ffff:0:0/96"
+        },
+        "library": {
+          "loaded_from": "/opt/homebrew/Cellar/ruby/4.0.7/lib/ruby/4.0.0/ipaddr.rb",
+          "name": "Ruby IPAddr",
+          "version": "1.2.8"
+        },
+        "library_confirmed_range": {
+          "broadcast": "::ffff:192.0.2.10",
+          "broadcast_int": 281473902969354,
+          "canonical_cidr": "::ffff:192.0.2.10/128",
+          "interval": [
+            281473902969354,
+            281473902969354
+          ],
+          "ipaddr_include_checks": {
+            "ipaddr_exclude_after_broadcast": true,
+            "ipaddr_exclude_before_network": true,
+            "ipaddr_include_broadcast": true,
+            "ipaddr_include_network": true
+          },
+          "network": "::ffff:192.0.2.10",
+          "network_int": 281473902969354
+        },
+        "mask_evidence": {
+          "netmask": "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff",
+          "prefix_length": 128,
+          "supplied_prefix_text": null,
+          "valid_prefix_range": "0..128"
+        },
+        "mask_valid": true,
+        "parse_ok": true,
+        "raw": "::ffff:192.0.2.10"
+      },
+      "matched_license_ids": [],
+      "name": "映射IPv6文档示例 ::ffff:192.0.2.10",
+      "note": "嵌入地址落在 LIC-DOC-01 内；同样缺少显式同族条款。",
+      "numeric_hypothesis_if_equated": {
+        "note": "仅按嵌入 IPv4 做的数值推演，不构成现行策略下的迁移判定；正式对照见报告 family_policy_comparison。",
+        "projection": {
+          "embedded_ipv4": "192.0.2.10",
+          "embedded_prefix_length": 32,
+          "from_family": "ipv6",
+          "mapping_prefix": "::ffff:0:0/96",
+          "projected_cidrs": [
+            "192.0.2.10/32"
+          ],
+          "to_family": "ipv4"
+        },
+        "segments": [
+          {
+            "address_count": 1,
+            "address_family": "ipv4",
+            "cause": "still_effective",
+            "ranges": [
+              {
+                "address_count": 1,
+                "cidrs": [
+                  "192.0.2.10/32"
+                ],
+                "end": "192.0.2.10",
+                "end_int": 3221225994,
+                "start": "192.0.2.10",
+                "start_int": 3221225994
+              }
+            ],
+            "reason_codes": [
+              "FAMILY_MATCHED:ipv4",
+              "OLD_LICENSE:LIC-DOC-01",
+              "NEW_RULE_INCLUDE:NR-060"
+            ],
+            "reason_text": "在 ipv4 地址族比较空间内：被旧许可 LIC-DOC-01 覆盖；被新规则包含项 NR-060 覆盖，且未命中任何新排除规则，因此可沿用现有审批。",
+            "verdict": "carry_over",
+            "verdict_label": "可沿用：旧许可仍覆盖，且落在新规则有效覆盖内（地址族策略放行）"
+          }
+        ]
+      },
+      "policy_gate": {
+        "clause_reference": "审批策略 §4.2 地址族条款（现行）",
+        "clause_text": "IPv4-mapped IPv6 地址（::ffff:a.b.c.d）在审批迁移核对中仍按 IPv6 地址族登记；本策略未明确将其与 IPv4 许可视为同一地址族，不得仅凭嵌入的 IPv4 数字直接迁移 IPv4 旧许可。",
+        "decision_family": null,
+        "library_facts": {
+          "cross_family_include_check": {
+            "conclusion": "IPAddr#include? 先比较 family，族不同直接返回 false：库不跨族确认包含，族等同只能来自策略条款。",
+            "mapped_ipv6_include_v4_host": false,
+            "v4_network_include_mapped_ipv6": false
+          },
+          "embedded_ipv4": "192.0.2.10",
+          "ipaddr_ipv4_question": false,
+          "ipaddr_ipv6_question": true,
+          "ipaddr_native_method_family": "ipv4",
+          "ipaddr_reported_family": "ipv6",
+          "ipv4_mapped_question": true
+        },
+        "policy_id": "APPR-POL-2026-11-R1",
+        "status": "blocked_family_evidence_insufficient"
+      },
+      "raw_input": "::ffff:192.0.2.10",
+      "segments": [
+        {
+          "address_count": 1,
+          "address_family": "ipv6",
+          "cause": "mapped_ipv6_without_explicit_equivalence_clause",
+          "ranges": [
+            {
+              "address_count": 1,
+              "cidrs": [
+                "::ffff:192.0.2.10/128"
+              ],
+              "end": "::ffff:192.0.2.10",
+              "end_int": 281473902969354,
+              "start": "::ffff:192.0.2.10",
+              "start_int": 281473902969354
+            }
+          ],
+          "reason_codes": [
+            "FAMILY_GATE:MAPPED_IPV6",
+            "POLICY_CLAUSE:NOT_EXPLICITLY_EQUATED",
+            "LIBRARY_FAMILY:IPv6"
+          ],
+          "reason_text": "IPAddr 确认该输入原生属于 IPv6 族的 IPv4-mapped 地址（嵌入 192.0.2.10）；现行策略 APPR-POL-2026-11-R1（审批策略 §4.2 地址族条款（现行））未明确将映射 IPv6 与 IPv4 视为同一地址族。即使数字上落入 IPv4 旧许可范围，也不得迁移，整段登记为地址族证据不足。",
+          "verdict": "family_insufficient",
+          "verdict_label": "地址族证据不足：IPv4-mapped IPv6 未获策略明确视作同一地址族"
+        }
+      ],
+      "summary": [
+        {
+          "address_count": 1,
+          "address_family": "ipv6",
+          "verdict": "family_insufficient"
+        }
+      ],
+      "zone": "ipv4-mapped-ipv6"
+    },
+    {
+      "asset_id": "A-MAP-UNLICENSED",
+      "input_evidence": {
+        "address_family": "ipv6",
+        "cidrs": [
+          "::ffff:172.31.9.9/128"
+        ],
+        "family_evidence": {
+          "canonical_address": "::ffff:172.31.9.9",
+          "family_constant": "Socket::AF_INET6=30",
+          "ipaddr_inspect": "#<IPAddr: IPv6:0000:0000:0000:0000:0000:ffff:ac1f:0909/ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff>",
+          "ipaddr_ipv4_question": false,
+          "ipaddr_ipv6_question": true
+        },
+        "intervals": [
+          [
+            281473569458441,
+            281473569458441
+          ]
+        ],
+        "ipv4_mapped_evidence": {
+          "embedded_ipv4": "172.31.9.9",
+          "embedded_ipv4_int": 2887715081,
+          "embedded_prefix_length": 32,
+          "ipaddr_native_family": "ipv4",
+          "is_ipv4_mapped_ipv6": true,
+          "mapping_prefix": "::ffff:0:0/96"
+        },
+        "library": {
+          "loaded_from": "/opt/homebrew/Cellar/ruby/4.0.7/lib/ruby/4.0.0/ipaddr.rb",
+          "name": "Ruby IPAddr",
+          "version": "1.2.8"
+        },
+        "library_confirmed_range": {
+          "broadcast": "::ffff:172.31.9.9",
+          "broadcast_int": 281473569458441,
+          "canonical_cidr": "::ffff:172.31.9.9/128",
+          "interval": [
+            281473569458441,
+            281473569458441
+          ],
+          "ipaddr_include_checks": {
+            "ipaddr_exclude_after_broadcast": true,
+            "ipaddr_exclude_before_network": true,
+            "ipaddr_include_broadcast": true,
+            "ipaddr_include_network": true
+          },
+          "network": "::ffff:172.31.9.9",
+          "network_int": 281473569458441
+        },
+        "mask_evidence": {
+          "netmask": "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff",
+          "prefix_length": 128,
+          "supplied_prefix_text": null,
+          "valid_prefix_range": "0..128"
+        },
+        "mask_valid": true,
+        "parse_ok": true,
+        "raw": "::ffff:172.31.9.9"
+      },
+      "matched_license_ids": [],
+      "name": "映射IPv6无许可示例 ::ffff:172.31.9.9",
+      "note": "嵌入 172.31.9.9 位于 172.16/12 但无旧许可；用于观察闸门与许可两层判定。",
+      "numeric_hypothesis_if_equated": {
+        "note": "仅按嵌入 IPv4 做的数值推演，不构成现行策略下的迁移判定；正式对照见报告 family_policy_comparison。",
+        "projection": {
+          "embedded_ipv4": "172.31.9.9",
+          "embedded_prefix_length": 32,
+          "from_family": "ipv6",
+          "mapping_prefix": "::ffff:0:0/96",
+          "projected_cidrs": [
+            "172.31.9.9/32"
+          ],
+          "to_family": "ipv4"
+        },
+        "segments": [
+          {
+            "address_count": 1,
+            "address_family": "ipv4",
+            "cause": "outside_old_licenses",
+            "ranges": [
+              {
+                "address_count": 1,
+                "cidrs": [
+                  "172.31.9.9/32"
+                ],
+                "end": "172.31.9.9",
+                "end_int": 2887715081,
+                "start": "172.31.9.9",
+                "start_int": 2887715081
+              }
+            ],
+            "reason_codes": [
+              "NO_OLD_LICENSE"
+            ],
+            "reason_text": "该段不在任何有效旧许可范围内；且未被新规则包含，不存在可复用的现有审批，需按新目录另行申请。",
+            "verdict": "no_existing_approval",
+            "verdict_label": "无旧许可覆盖：不属于审批迁移，需另行申请"
+          }
+        ]
+      },
+      "policy_gate": {
+        "clause_reference": "审批策略 §4.2 地址族条款（现行）",
+        "clause_text": "IPv4-mapped IPv6 地址（::ffff:a.b.c.d）在审批迁移核对中仍按 IPv6 地址族登记；本策略未明确将其与 IPv4 许可视为同一地址族，不得仅凭嵌入的 IPv4 数字直接迁移 IPv4 旧许可。",
+        "decision_family": null,
+        "library_facts": {
+          "cross_family_include_check": {
+            "conclusion": "IPAddr#include? 先比较 family，族不同直接返回 false：库不跨族确认包含，族等同只能来自策略条款。",
+            "mapped_ipv6_include_v4_host": false,
+            "v4_network_include_mapped_ipv6": false
+          },
+          "embedded_ipv4": "172.31.9.9",
+          "ipaddr_ipv4_question": false,
+          "ipaddr_ipv6_question": true,
+          "ipaddr_native_method_family": "ipv4",
+          "ipaddr_reported_family": "ipv6",
+          "ipv4_mapped_question": true
+        },
+        "policy_id": "APPR-POL-2026-11-R1",
+        "status": "blocked_family_evidence_insufficient"
+      },
+      "raw_input": "::ffff:172.31.9.9",
+      "segments": [
+        {
+          "address_count": 1,
+          "address_family": "ipv6",
+          "cause": "mapped_ipv6_without_explicit_equivalence_clause",
+          "ranges": [
+            {
+              "address_count": 1,
+              "cidrs": [
+                "::ffff:172.31.9.9/128"
+              ],
+              "end": "::ffff:172.31.9.9",
+              "end_int": 281473569458441,
+              "start": "::ffff:172.31.9.9",
+              "start_int": 281473569458441
+            }
+          ],
+          "reason_codes": [
+            "FAMILY_GATE:MAPPED_IPV6",
+            "POLICY_CLAUSE:NOT_EXPLICITLY_EQUATED",
+            "LIBRARY_FAMILY:IPv6"
+          ],
+          "reason_text": "IPAddr 确认该输入原生属于 IPv6 族的 IPv4-mapped 地址（嵌入 172.31.9.9）；现行策略 APPR-POL-2026-11-R1（审批策略 §4.2 地址族条款（现行））未明确将映射 IPv6 与 IPv4 视为同一地址族。即使数字上落入 IPv4 旧许可范围，也不得迁移，整段登记为地址族证据不足。",
+          "verdict": "family_insufficient",
+          "verdict_label": "地址族证据不足：IPv4-mapped IPv6 未获策略明确视作同一地址族"
+        }
+      ],
+      "summary": [
+        {
+          "address_count": 1,
+          "address_family": "ipv6",
+          "verdict": "family_insufficient"
+        }
+      ],
+      "zone": "ipv4-mapped-ipv6"
+    },
+    {
+      "asset_id": "A-PRIV-192-HOST",
+      "input_evidence": {
+        "address_family": "ipv4",
+        "cidrs": [
+          "192.168.10.10/32"
+        ],
+        "family_evidence": {
+          "canonical_address": "192.168.10.10",
+          "family_constant": "Socket::AF_INET=2",
+          "ipaddr_inspect": "#<IPAddr: IPv4:192.168.10.10/255.255.255.255>",
+          "ipaddr_ipv4_question": true,
+          "ipaddr_ipv6_question": false
+        },
+        "intervals": [
+          [
+            3232238090,
+            3232238090
+          ]
+        ],
+        "ipv4_mapped_evidence": {
+          "is_ipv4_mapped_ipv6": false
+        },
+        "library": {
+          "loaded_from": "/opt/homebrew/Cellar/ruby/4.0.7/lib/ruby/4.0.0/ipaddr.rb",
+          "name": "Ruby IPAddr",
+          "version": "1.2.8"
+        },
+        "library_confirmed_range": {
+          "broadcast": "192.168.10.10",
+          "broadcast_int": 3232238090,
+          "canonical_cidr": "192.168.10.10/32",
+          "interval": [
+            3232238090,
+            3232238090
+          ],
+          "ipaddr_include_checks": {
+            "ipaddr_exclude_after_broadcast": true,
+            "ipaddr_exclude_before_network": true,
+            "ipaddr_include_broadcast": true,
+            "ipaddr_include_network": true
+          },
+          "network": "192.168.10.10",
+          "network_int": 3232238090
+        },
+        "mask_evidence": {
+          "netmask": "255.255.255.255",
+          "prefix_length": 32,
+          "supplied_prefix_text": null,
+          "valid_prefix_range": "0..32"
+        },
+        "mask_valid": true,
+        "parse_ok": true,
+        "raw": "192.168.10.10"
+      },
+      "matched_license_ids": [
+        "LIC-192-01"
+      ],
+      "name": "192.168.10.10 代理",
+      "note": "位于 LIC-192-01 的 /24 内。",
+      "policy_gate": {
+        "clause_reference": null,
+        "clause_text": null,
+        "decision_family": "ipv4",
+        "policy_id": "APPR-POL-2026-11-R1",
+        "status": "passed_native_family"
+      },
+      "raw_input": "192.168.10.10",
+      "segments": [
+        {
+          "address_count": 1,
+          "address_family": "ipv4",
+          "cause": "still_effective",
+          "ranges": [
+            {
+              "address_count": 1,
+              "cidrs": [
+                "192.168.10.10/32"
+              ],
+              "end": "192.168.10.10",
+              "end_int": 3232238090,
+              "start": "192.168.10.10",
+              "start_int": 3232238090
+            }
+          ],
+          "reason_codes": [
+            "FAMILY_MATCHED:ipv4",
+            "OLD_LICENSE:LIC-192-01",
+            "NEW_RULE_INCLUDE:NR-030"
+          ],
+          "reason_text": "在 ipv4 地址族比较空间内：被旧许可 LIC-192-01 覆盖；被新规则包含项 NR-030 覆盖，且未命中任何新排除规则，因此可沿用现有审批。",
+          "verdict": "carry_over",
+          "verdict_label": "可沿用：旧许可仍覆盖，且落在新规则有效覆盖内（地址族策略放行）"
+        }
+      ],
+      "summary": [
+        {
+          "address_count": 1,
+          "address_family": "ipv4",
+          "verdict": "carry_over"
+        }
+      ],
+      "zone": "private-rfc1918"
+    },
+    {
+      "asset_id": "A-PRIV-CARVE-HOST",
+      "input_evidence": {
+        "address_family": "ipv4",
+        "cidrs": [
+          "10.10.5.20/32"
+        ],
+        "family_evidence": {
+          "canonical_address": "10.10.5.20",
+          "family_constant": "Socket::AF_INET=2",
+          "ipaddr_inspect": "#<IPAddr: IPv4:10.10.5.20/255.255.255.255>",
+          "ipaddr_ipv4_question": true,
+          "ipaddr_ipv6_question": false
+        },
+        "intervals": [
+          [
+            168428820,
+            168428820
+          ]
+        ],
+        "ipv4_mapped_evidence": {
+          "is_ipv4_mapped_ipv6": false
+        },
+        "library": {
+          "loaded_from": "/opt/homebrew/Cellar/ruby/4.0.7/lib/ruby/4.0.0/ipaddr.rb",
+          "name": "Ruby IPAddr",
+          "version": "1.2.8"
+        },
+        "library_confirmed_range": {
+          "broadcast": "10.10.5.20",
+          "broadcast_int": 168428820,
+          "canonical_cidr": "10.10.5.20/32",
+          "interval": [
+            168428820,
+            168428820
+          ],
+          "ipaddr_include_checks": {
+            "ipaddr_exclude_after_broadcast": true,
+            "ipaddr_exclude_before_network": true,
+            "ipaddr_include_broadcast": true,
+            "ipaddr_include_network": true
+          },
+          "network": "10.10.5.20",
+          "network_int": 168428820
+        },
+        "mask_evidence": {
+          "netmask": "255.255.255.255",
+          "prefix_length": 32,
+          "supplied_prefix_text": null,
+          "valid_prefix_range": "0..32"
+        },
+        "mask_valid": true,
+        "parse_ok": true,
+        "raw": "10.10.5.20"
+      },
+      "matched_license_ids": [
+        "LIC-101"
+      ],
+      "name": "实验区代理 10.10.5.20",
+      "note": "位于新规则排除的 10.10.5.0/24 内。",
+      "policy_gate": {
+        "clause_reference": null,
+        "clause_text": null,
+        "decision_family": "ipv4",
+        "policy_id": "APPR-POL-2026-11-R1",
+        "status": "passed_native_family"
+      },
+      "raw_input": "10.10.5.20",
+      "segments": [
+        {
+          "address_count": 1,
+          "address_family": "ipv4",
+          "cause": "new_exclusion",
+          "ranges": [
+            {
+              "address_count": 1,
+              "cidrs": [
+                "10.10.5.20/32"
+              ],
+              "end": "10.10.5.20",
+              "end_int": 168428820,
+              "start": "10.10.5.20",
+              "start_int": 168428820
+            }
+          ],
+          "reason_codes": [
+            "SCOPE_CHANGED_MUST_REREVIEW",
+            "OLD_LICENSE:LIC-101",
+            "NEW_RULE_EXCLUDE:NR-020"
+          ],
+          "reason_text": "旧许可 LIC-101 原覆盖该段，但新规则排除项 NR-020 把更小范围从有效覆盖中剔除，许可实际范围缩小，必须按新分类重新审批。",
+          "verdict": "re_review",
+          "verdict_label": "范围变化必须重审：旧许可覆盖，但新规则已排除或未纳入"
+        }
+      ],
+      "summary": [
+        {
+          "address_count": 1,
+          "address_family": "ipv4",
+          "verdict": "re_review"
+        }
+      ],
+      "zone": "private-rfc1918"
+    },
+    {
+      "asset_id": "A-PRIV-CORE",
+      "input_evidence": {
+        "address_family": "ipv4",
+        "cidrs": [
+          "10.10.1.10/32"
+        ],
+        "family_evidence": {
+          "canonical_address": "10.10.1.10",
+          "family_constant": "Socket::AF_INET=2",
+          "ipaddr_inspect": "#<IPAddr: IPv4:10.10.1.10/255.255.255.255>",
+          "ipaddr_ipv4_question": true,
+          "ipaddr_ipv6_question": false
+        },
+        "intervals": [
+          [
+            168427786,
+            168427786
+          ]
+        ],
+        "ipv4_mapped_evidence": {
+          "is_ipv4_mapped_ipv6": false
+        },
+        "library": {
+          "loaded_from": "/opt/homebrew/Cellar/ruby/4.0.7/lib/ruby/4.0.0/ipaddr.rb",
+          "name": "Ruby IPAddr",
+          "version": "1.2.8"
+        },
+        "library_confirmed_range": {
+          "broadcast": "10.10.1.10",
+          "broadcast_int": 168427786,
+          "canonical_cidr": "10.10.1.10/32",
+          "interval": [
+            168427786,
+            168427786
+          ],
+          "ipaddr_include_checks": {
+            "ipaddr_exclude_after_broadcast": true,
+            "ipaddr_exclude_before_network": true,
+            "ipaddr_include_broadcast": true,
+            "ipaddr_include_network": true
+          },
+          "network": "10.10.1.10",
+          "network_int": 168427786
+        },
+        "mask_evidence": {
+          "netmask": "255.255.255.255",
+          "prefix_length": 32,
+          "supplied_prefix_text": null,
+          "valid_prefix_range": "0..32"
+        },
+        "mask_valid": true,
+        "parse_ok": true,
+        "raw": "10.10.1.10"
+      },
+      "matched_license_ids": [
+        "LIC-101"
+      ],
+      "name": "内网核心代理 10.10.1.10",
+      "note": "位于旧许可内、新排除段之外。",
+      "policy_gate": {
+        "clause_reference": null,
+        "clause_text": null,
+        "decision_family": "ipv4",
+        "policy_id": "APPR-POL-2026-11-R1",
+        "status": "passed_native_family"
+      },
+      "raw_input": "10.10.1.10",
+      "segments": [
+        {
+          "address_count": 1,
+          "address_family": "ipv4",
+          "cause": "still_effective",
+          "ranges": [
+            {
+              "address_count": 1,
+              "cidrs": [
+                "10.10.1.10/32"
+              ],
+              "end": "10.10.1.10",
+              "end_int": 168427786,
+              "start": "10.10.1.10",
+              "start_int": 168427786
+            }
+          ],
+          "reason_codes": [
+            "FAMILY_MATCHED:ipv4",
+            "OLD_LICENSE:LIC-101",
+            "NEW_RULE_INCLUDE:NR-010"
+          ],
+          "reason_text": "在 ipv4 地址族比较空间内：被旧许可 LIC-101 覆盖；被新规则包含项 NR-010 覆盖，且未命中任何新排除规则，因此可沿用现有审批。",
+          "verdict": "carry_over",
+          "verdict_label": "可沿用：旧许可仍覆盖，且落在新规则有效覆盖内（地址族策略放行）"
+        }
+      ],
+      "summary": [
+        {
+          "address_count": 1,
+          "address_family": "ipv4",
+          "verdict": "carry_over"
+        }
+      ],
+      "zone": "private-rfc1918"
+    },
+    {
+      "asset_id": "A-PRIV-EDGE",
+      "input_evidence": {
+        "address_family": "ipv4",
+        "cidrs": [
+          "10.10.9.9/32"
+        ],
+        "family_evidence": {
+          "canonical_address": "10.10.9.9",
+          "family_constant": "Socket::AF_INET=2",
+          "ipaddr_inspect": "#<IPAddr: IPv4:10.10.9.9/255.255.255.255>",
+          "ipaddr_ipv4_question": true,
+          "ipaddr_ipv6_question": false
+        },
+        "intervals": [
+          [
+            168429833,
+            168429833
+          ]
+        ],
+        "ipv4_mapped_evidence": {
+          "is_ipv4_mapped_ipv6": false
+        },
+        "library": {
+          "loaded_from": "/opt/homebrew/Cellar/ruby/4.0.7/lib/ruby/4.0.0/ipaddr.rb",
+          "name": "Ruby IPAddr",
+          "version": "1.2.8"
+        },
+        "library_confirmed_range": {
+          "broadcast": "10.10.9.9",
+          "broadcast_int": 168429833,
+          "canonical_cidr": "10.10.9.9/32",
+          "interval": [
+            168429833,
+            168429833
+          ],
+          "ipaddr_include_checks": {
+            "ipaddr_exclude_after_broadcast": true,
+            "ipaddr_exclude_before_network": true,
+            "ipaddr_include_broadcast": true,
+            "ipaddr_include_network": true
+          },
+          "network": "10.10.9.9",
+          "network_int": 168429833
+        },
+        "mask_evidence": {
+          "netmask": "255.255.255.255",
+          "prefix_length": 32,
+          "supplied_prefix_text": null,
+          "valid_prefix_range": "0..32"
+        },
+        "mask_valid": true,
+        "parse_ok": true,
+        "raw": "10.10.9.9"
+      },
+      "matched_license_ids": [
+        "LIC-101"
+      ],
+      "name": "内网边缘代理 10.10.9.9",
+      "note": "位于旧许可内、新排除段之外。",
+      "policy_gate": {
+        "clause_reference": null,
+        "clause_text": null,
+        "decision_family": "ipv4",
+        "policy_id": "APPR-POL-2026-11-R1",
+        "status": "passed_native_family"
+      },
+      "raw_input": "10.10.9.9",
+      "segments": [
+        {
+          "address_count": 1,
+          "address_family": "ipv4",
+          "cause": "still_effective",
+          "ranges": [
+            {
+              "address_count": 1,
+              "cidrs": [
+                "10.10.9.9/32"
+              ],
+              "end": "10.10.9.9",
+              "end_int": 168429833,
+              "start": "10.10.9.9",
+              "start_int": 168429833
+            }
+          ],
+          "reason_codes": [
+            "FAMILY_MATCHED:ipv4",
+            "OLD_LICENSE:LIC-101",
+            "NEW_RULE_INCLUDE:NR-010"
+          ],
+          "reason_text": "在 ipv4 地址族比较空间内：被旧许可 LIC-101 覆盖；被新规则包含项 NR-010 覆盖，且未命中任何新排除规则，因此可沿用现有审批。",
+          "verdict": "carry_over",
+          "verdict_label": "可沿用：旧许可仍覆盖，且落在新规则有效覆盖内（地址族策略放行）"
+        }
+      ],
+      "summary": [
+        {
+          "address_count": 1,
+          "address_family": "ipv4",
+          "verdict": "carry_over"
+        }
+      ],
+      "zone": "private-rfc1918"
+    },
+    {
+      "asset_id": "A-PRIV-OUTSIDE-LIC",
+      "input_evidence": {
+        "address_family": "ipv4",
+        "cidrs": [
+          "10.20.0.1/32"
+        ],
+        "family_evidence": {
+          "canonical_address": "10.20.0.1",
+          "family_constant": "Socket::AF_INET=2",
+          "ipaddr_inspect": "#<IPAddr: IPv4:10.20.0.1/255.255.255.255>",
+          "ipaddr_ipv4_question": true,
+          "ipaddr_ipv6_question": false
+        },
+        "intervals": [
+          [
+            169082881,
+            169082881
+          ]
+        ],
+        "ipv4_mapped_evidence": {
+          "is_ipv4_mapped_ipv6": false
+        },
+        "library": {
+          "loaded_from": "/opt/homebrew/Cellar/ruby/4.0.7/lib/ruby/4.0.0/ipaddr.rb",
+          "name": "Ruby IPAddr",
+          "version": "1.2.8"
+        },
+        "library_confirmed_range": {
+          "broadcast": "10.20.0.1",
+          "broadcast_int": 169082881,
+          "canonical_cidr": "10.20.0.1/32",
+          "interval": [
+            169082881,
+            169082881
+          ],
+          "ipaddr_include_checks": {
+            "ipaddr_exclude_after_broadcast": true,
+            "ipaddr_exclude_before_network": true,
+            "ipaddr_include_broadcast": true,
+            "ipaddr_include_network": true
+          },
+          "network": "10.20.0.1",
+          "network_int": 169082881
+        },
+        "mask_evidence": {
+          "netmask": "255.255.255.255",
+          "prefix_length": 32,
+          "supplied_prefix_text": null,
+          "valid_prefix_range": "0..32"
+        },
+        "mask_valid": true,
+        "parse_ok": true,
+        "raw": "10.20.0.1"
+      },
+      "matched_license_ids": [],
+      "name": "宽前缀内无旧许可资产 10.20.0.1",
+      "note": "在新宽前缀 10/8 内，但在旧许可 10.10/16 之外。",
+      "policy_gate": {
+        "clause_reference": null,
+        "clause_text": null,
+        "decision_family": "ipv4",
+        "policy_id": "APPR-POL-2026-11-R1",
+        "status": "passed_native_family"
+      },
+      "raw_input": "10.20.0.1",
+      "segments": [
+        {
+          "address_count": 1,
+          "address_family": "ipv4",
+          "cause": "outside_old_licenses",
+          "ranges": [
+            {
+              "address_count": 1,
+              "cidrs": [
+                "10.20.0.1/32"
+              ],
+              "end": "10.20.0.1",
+              "end_int": 169082881,
+              "start": "10.20.0.1",
+              "start_int": 169082881
+            }
+          ],
+          "reason_codes": [
+            "NO_OLD_LICENSE",
+            "NEW_RULE_INCLUDE:NR-010"
+          ],
+          "reason_text": "该段不在任何有效旧许可范围内；虽被新规则包含项 NR-010 覆盖，不存在可复用的现有审批，需按新目录另行申请。",
+          "verdict": "no_existing_approval",
+          "verdict_label": "无旧许可覆盖：不属于审批迁移，需另行申请"
+        }
+      ],
+      "summary": [
+        {
+          "address_count": 1,
+          "address_family": "ipv4",
+          "verdict": "no_existing_approval"
+        }
+      ],
+      "zone": "private-rfc1918"
+    },
+    {
+      "asset_id": "A-PRIV-WIDE-ROW",
+      "input_evidence": {
+        "address_family": "ipv4",
+        "cidrs": [
+          "10.10.0.0/16"
+        ],
+        "family_evidence": {
+          "canonical_address": "10.10.0.0",
+          "family_constant": "Socket::AF_INET=2",
+          "ipaddr_inspect": "#<IPAddr: IPv4:10.10.0.0/255.255.0.0>",
+          "ipaddr_ipv4_question": true,
+          "ipaddr_ipv6_question": false
+        },
+        "intervals": [
+          [
+            168427520,
+            168493055
+          ]
+        ],
+        "ipv4_mapped_evidence": {
+          "is_ipv4_mapped_ipv6": false
+        },
+        "library": {
+          "loaded_from": "/opt/homebrew/Cellar/ruby/4.0.7/lib/ruby/4.0.0/ipaddr.rb",
+          "name": "Ruby IPAddr",
+          "version": "1.2.8"
+        },
+        "library_confirmed_range": {
+          "broadcast": "10.10.255.255",
+          "broadcast_int": 168493055,
+          "canonical_cidr": "10.10.0.0/16",
+          "interval": [
+            168427520,
+            168493055
+          ],
+          "ipaddr_include_checks": {
+            "ipaddr_exclude_after_broadcast": true,
+            "ipaddr_exclude_before_network": true,
+            "ipaddr_include_broadcast": true,
+            "ipaddr_include_network": true
+          },
+          "network": "10.10.0.0",
+          "network_int": 168427520
+        },
+        "mask_evidence": {
+          "netmask": "255.255.0.0",
+          "prefix_length": 16,
+          "supplied_prefix_text": "16",
+          "valid_prefix_range": "0..32"
+        },
+        "mask_valid": true,
+        "parse_ok": true,
+        "raw": "10.10.0.0/16"
+      },
+      "matched_license_ids": [
+        "LIC-101"
+      ],
+      "name": "内网代理池-旧许可宽行",
+      "note": "资产行范围等于 LIC-101；本行同时含可沿用部分与被新规则排除的 /24。",
+      "policy_gate": {
+        "clause_reference": null,
+        "clause_text": null,
+        "decision_family": "ipv4",
+        "policy_id": "APPR-POL-2026-11-R1",
+        "status": "passed_native_family"
+      },
+      "raw_input": "10.10.0.0/16",
+      "segments": [
+        {
+          "address_count": 65280,
+          "address_family": "ipv4",
+          "cause": "still_effective",
+          "ranges": [
+            {
+              "address_count": 1280,
+              "cidrs": [
+                "10.10.0.0/22",
+                "10.10.4.0/24"
+              ],
+              "end": "10.10.4.255",
+              "end_int": 168428799,
+              "start": "10.10.0.0",
+              "start_int": 168427520
+            },
+            {
+              "address_count": 64000,
+              "cidrs": [
+                "10.10.6.0/23",
+                "10.10.8.0/21",
+                "10.10.16.0/20",
+                "10.10.32.0/19",
+                "10.10.64.0/18",
+                "10.10.128.0/17"
+              ],
+              "end": "10.10.255.255",
+              "end_int": 168493055,
+              "start": "10.10.6.0",
+              "start_int": 168429056
+            }
+          ],
+          "reason_codes": [
+            "FAMILY_MATCHED:ipv4",
+            "OLD_LICENSE:LIC-101",
+            "NEW_RULE_INCLUDE:NR-010"
+          ],
+          "reason_text": "在 ipv4 地址族比较空间内：被旧许可 LIC-101 覆盖；被新规则包含项 NR-010 覆盖，且未命中任何新排除规则，因此可沿用现有审批。",
+          "verdict": "carry_over",
+          "verdict_label": "可沿用：旧许可仍覆盖，且落在新规则有效覆盖内（地址族策略放行）"
+        },
+        {
+          "address_count": 256,
+          "address_family": "ipv4",
+          "cause": "new_exclusion",
+          "ranges": [
+            {
+              "address_count": 256,
+              "cidrs": [
+                "10.10.5.0/24"
+              ],
+              "end": "10.10.5.255",
+              "end_int": 168429055,
+              "start": "10.10.5.0",
+              "start_int": 168428800
+            }
+          ],
+          "reason_codes": [
+            "SCOPE_CHANGED_MUST_REREVIEW",
+            "OLD_LICENSE:LIC-101",
+            "NEW_RULE_EXCLUDE:NR-020"
+          ],
+          "reason_text": "旧许可 LIC-101 原覆盖该段，但新规则排除项 NR-020 把更小范围从有效覆盖中剔除，许可实际范围缩小，必须按新分类重新审批。",
+          "verdict": "re_review",
+          "verdict_label": "范围变化必须重审：旧许可覆盖，但新规则已排除或未纳入"
+        }
+      ],
+      "summary": [
+        {
+          "address_count": 65280,
+          "address_family": "ipv4",
+          "verdict": "carry_over"
+        },
+        {
+          "address_count": 256,
+          "address_family": "ipv4",
+          "verdict": "re_review"
+        }
+      ],
+      "zone": "private-rfc1918"
+    }
+  ],
+  "coverage_evidence": {
+    "aggregate_by_family": [
+      {
+        "address_family": "ipv4",
+        "effective_address_count": 33620208,
+        "effective_ranges": [
+          {
+            "address_count": 656640,
+            "cidrs": [
+              "10.0.0.0/13",
+              "10.8.0.0/15",
+              "10.10.0.0/22",
+              "10.10.4.0/24"
+            ],
+            "end": "10.10.4.255",
+            "end_int": 168428799,
+            "start": "10.0.0.0",
+            "start_int": 167772160
+          },
+          {
+            "address_count": 16120320,
+            "cidrs": [
+              "10.10.6.0/23",
+              "10.10.8.0/21",
+              "10.10.16.0/20",
+              "10.10.32.0/19",
+              "10.10.64.0/18",
+              "10.10.128.0/17",
+              "10.11.0.0/16",
+              "10.12.0.0/14",
+              "10.16.0.0/12",
+              "10.32.0.0/11",
+              "10.64.0.0/10",
+              "10.128.0.0/9"
+            ],
+            "end": "10.255.255.255",
+            "end_int": 184549375,
+            "start": "10.10.6.0",
+            "start_int": 168429056
+          },
+          {
+            "address_count": 16777216,
+            "cidrs": [
+              "127.0.0.0/8"
+            ],
+            "end": "127.255.255.255",
+            "end_int": 2147483647,
+            "start": "127.0.0.0",
+            "start_int": 2130706432
+          },
+          {
+            "address_count": 256,
+            "cidrs": [
+              "192.0.2.0/24"
+            ],
+            "end": "192.0.2.255",
+            "end_int": 3221226239,
+            "start": "192.0.2.0",
+            "start_int": 3221225984
+          },
+          {
+            "address_count": 65536,
+            "cidrs": [
+              "192.168.0.0/16"
+            ],
+            "end": "192.168.255.255",
+            "end_int": 3232301055,
+            "start": "192.168.0.0",
+            "start_int": 3232235520
+          },
+          {
+            "address_count": 16,
+            "cidrs": [
+              "203.0.113.0/28"
+            ],
+            "end": "203.0.113.15",
+            "end_int": 3405803791,
+            "start": "203.0.113.0",
+            "start_int": 3405803776
+          },
+          {
+            "address_count": 224,
+            "cidrs": [
+              "203.0.113.32/27",
+              "203.0.113.64/26",
+              "203.0.113.128/25"
+            ],
+            "end": "203.0.113.255",
+            "end_int": 3405804031,
+            "start": "203.0.113.32",
+            "start_int": 3405803808
+          }
+        ],
+        "exclude_address_count": 272,
+        "exclude_ranges": [
+          {
+            "address_count": 256,
+            "cidrs": [
+              "10.10.5.0/24"
+            ],
+            "end": "10.10.5.255",
+            "end_int": 168429055,
+            "start": "10.10.5.0",
+            "start_int": 168428800
+          },
+          {
+            "address_count": 16,
+            "cidrs": [
+              "203.0.113.16/28"
+            ],
+            "end": "203.0.113.31",
+            "end_int": 3405803807,
+            "start": "203.0.113.16",
+            "start_int": 3405803792
+          }
+        ],
+        "include_address_count": 33620480,
+        "include_ranges": [
+          {
+            "address_count": 16777216,
+            "cidrs": [
+              "10.0.0.0/8"
+            ],
+            "end": "10.255.255.255",
+            "end_int": 184549375,
+            "start": "10.0.0.0",
+            "start_int": 167772160
+          },
+          {
+            "address_count": 16777216,
+            "cidrs": [
+              "127.0.0.0/8"
+            ],
+            "end": "127.255.255.255",
+            "end_int": 2147483647,
+            "start": "127.0.0.0",
+            "start_int": 2130706432
+          },
+          {
+            "address_count": 256,
+            "cidrs": [
+              "192.0.2.0/24"
+            ],
+            "end": "192.0.2.255",
+            "end_int": 3221226239,
+            "start": "192.0.2.0",
+            "start_int": 3221225984
+          },
+          {
+            "address_count": 65536,
+            "cidrs": [
+              "192.168.0.0/16"
+            ],
+            "end": "192.168.255.255",
+            "end_int": 3232301055,
+            "start": "192.168.0.0",
+            "start_int": 3232235520
+          },
+          {
+            "address_count": 256,
+            "cidrs": [
+              "203.0.113.0/24"
+            ],
+            "end": "203.0.113.255",
+            "end_int": 3405804031,
+            "start": "203.0.113.0",
+            "start_int": 3405803776
+          }
+        ]
+      },
+      {
+        "address_family": "ipv6",
+        "effective_address_count": 79228157791897854723898736641,
+        "effective_ranges": [
+          {
+            "address_count": 1,
+            "cidrs": [
+              "::1/128"
+            ],
+            "end": "::1",
+            "end_int": 1,
+            "start": "::1",
+            "start_int": 1
+          },
+          {
+            "address_count": 53170895118060411577958400000,
+            "cidrs": [
+              "2001:db8::/33",
+              "2001:db8:8000::/35",
+              "2001:db8:a000::/37",
+              "2001:db8:a800::/39",
+              "2001:db8:aa00::/40",
+              "2001:db8:ab00::/41",
+              "2001:db8:ab80::/42",
+              "2001:db8:abc0::/45",
+              "2001:db8:abc8::/46",
+              "2001:db8:abcc::/48",
+              "2001:db8:abcd::/49",
+              "2001:db8:abcd:8000::/50",
+              "2001:db8:abcd:c000::/51",
+              "2001:db8:abcd:e000::/53",
+              "2001:db8:abcd:e800::/54",
+              "2001:db8:abcd:ec00::/55",
+              "2001:db8:abcd:ee00::/56"
+            ],
+            "end": "2001:db8:abcd:eeff:ffff:ffff:ffff:ffff",
+            "end_int": 42540766464453487974964396529612226559,
+            "start": "2001:db8::",
+            "start_int": 42540766411282592856903984951653826560
+          },
+          {
+            "address_count": 26057262673837443145940336640,
+            "cidrs": [
+              "2001:db8:abcd:f000::/52",
+              "2001:db8:abce::/47",
+              "2001:db8:abd0::/44",
+              "2001:db8:abe0::/43",
+              "2001:db8:ac00::/38",
+              "2001:db8:b000::/36",
+              "2001:db8:c000::/34"
+            ],
+            "end": "2001:db8:ffff:ffff:ffff:ffff:ffff:ffff",
+            "end_int": 42540766490510755371168322545197776895,
+            "start": "2001:db8:abcd:f000::",
+            "start_int": 42540766464453492697330879399257440256
+          }
+        ],
+        "exclude_address_count": 4722366482869645213696,
+        "exclude_ranges": [
+          {
+            "address_count": 4722366482869645213696,
+            "cidrs": [
+              "2001:db8:abcd:ef00::/56"
+            ],
+            "end": "2001:db8:abcd:efff:ffff:ffff:ffff:ffff",
+            "end_int": 42540766464453492697330879399257440255,
+            "start": "2001:db8:abcd:ef00::",
+            "start_int": 42540766464453487974964396529612226560
+          }
+        ],
+        "include_address_count": 79228162514264337593543950337,
+        "include_ranges": [
+          {
+            "address_count": 1,
+            "cidrs": [
+              "::1/128"
+            ],
+            "end": "::1",
+            "end_int": 1,
+            "start": "::1",
+            "start_int": 1
+          },
+          {
+            "address_count": 79228162514264337593543950336,
+            "cidrs": [
+              "2001:db8::/32"
+            ],
+            "end": "2001:db8:ffff:ffff:ffff:ffff:ffff:ffff",
+            "end_int": 42540766490510755371168322545197776895,
+            "start": "2001:db8::",
+            "start_int": 42540766411282592856903984951653826560
+          }
+        ]
+      }
+    ],
+    "rules": [
+      {
+        "action": "include",
+        "category": "proxy-catalog-v2/private-pool",
+        "confirmed_ranges": [
+          {
+            "address_count": 16777216,
+            "cidrs": [
+              "10.0.0.0/8"
+            ],
+            "end": "10.255.255.255",
+            "end_int": 184549375,
+            "start": "10.0.0.0",
+            "start_int": 167772160
+          }
+        ],
+        "input_evidence": {
+          "address_family": "ipv4",
+          "cidrs": [
+            "10.0.0.0/8"
+          ],
+          "family_evidence": {
+            "canonical_address": "10.0.0.0",
+            "family_constant": "Socket::AF_INET=2",
+            "ipaddr_inspect": "#<IPAddr: IPv4:10.0.0.0/255.0.0.0>",
+            "ipaddr_ipv4_question": true,
+            "ipaddr_ipv6_question": false
+          },
+          "intervals": [
+            [
+              167772160,
+              184549375
+            ]
+          ],
+          "ipv4_mapped_evidence": {
+            "is_ipv4_mapped_ipv6": false
+          },
+          "library": {
+            "loaded_from": "/opt/homebrew/Cellar/ruby/4.0.7/lib/ruby/4.0.0/ipaddr.rb",
+            "name": "Ruby IPAddr",
+            "version": "1.2.8"
+          },
+          "library_confirmed_range": {
+            "broadcast": "10.255.255.255",
+            "broadcast_int": 184549375,
+            "canonical_cidr": "10.0.0.0/8",
+            "interval": [
+              167772160,
+              184549375
+            ],
+            "ipaddr_include_checks": {
+              "ipaddr_exclude_after_broadcast": true,
+              "ipaddr_exclude_before_network": true,
+              "ipaddr_include_broadcast": true,
+              "ipaddr_include_network": true
+            },
+            "network": "10.0.0.0",
+            "network_int": 167772160
+          },
+          "mask_evidence": {
+            "netmask": "255.0.0.0",
+            "prefix_length": 8,
+            "supplied_prefix_text": "8",
+            "valid_prefix_range": "0..32"
+          },
+          "mask_valid": true,
+          "parse_ok": true,
+          "raw": "10.0.0.0/8"
+        },
+        "reason": "新分类把整个 RFC1918 10/8 作为内网代理池宽前缀纳入。",
+        "rule_id": "NR-010"
+      },
+      {
+        "action": "exclude",
+        "category": "proxy-catalog-v2/private-pool",
+        "confirmed_ranges": [
+          {
+            "address_count": 256,
+            "cidrs": [
+              "10.10.5.0/24"
+            ],
+            "end": "10.10.5.255",
+            "end_int": 168429055,
+            "start": "10.10.5.0",
+            "start_int": 168428800
+          }
+        ],
+        "input_evidence": {
+          "address_family": "ipv4",
+          "cidrs": [
+            "10.10.5.0/24"
+          ],
+          "family_evidence": {
+            "canonical_address": "10.10.5.0",
+            "family_constant": "Socket::AF_INET=2",
+            "ipaddr_inspect": "#<IPAddr: IPv4:10.10.5.0/255.255.255.0>",
+            "ipaddr_ipv4_question": true,
+            "ipaddr_ipv6_question": false
+          },
+          "intervals": [
+            [
+              168428800,
+              168429055
+            ]
+          ],
+          "ipv4_mapped_evidence": {
+            "is_ipv4_mapped_ipv6": false
+          },
+          "library": {
+            "loaded_from": "/opt/homebrew/Cellar/ruby/4.0.7/lib/ruby/4.0.0/ipaddr.rb",
+            "name": "Ruby IPAddr",
+            "version": "1.2.8"
+          },
+          "library_confirmed_range": {
+            "broadcast": "10.10.5.255",
+            "broadcast_int": 168429055,
+            "canonical_cidr": "10.10.5.0/24",
+            "interval": [
+              168428800,
+              168429055
+            ],
+            "ipaddr_include_checks": {
+              "ipaddr_exclude_after_broadcast": true,
+              "ipaddr_exclude_before_network": true,
+              "ipaddr_include_broadcast": true,
+              "ipaddr_include_network": true
+            },
+            "network": "10.10.5.0",
+            "network_int": 168428800
+          },
+          "mask_evidence": {
+            "netmask": "255.255.255.0",
+            "prefix_length": 24,
+            "supplied_prefix_text": "24",
+            "valid_prefix_range": "0..32"
+          },
+          "mask_valid": true,
+          "parse_ok": true,
+          "raw": "10.10.5.0/24"
+        },
+        "reason": "新规则从 10/8（且落在旧许可 LIC-101 的 10.10/16 内部）排除 10.10.5.0/24：该段改划为临时实验区，不享受旧审批自动沿用。",
+        "rule_id": "NR-020"
+      },
+      {
+        "action": "include",
+        "category": "proxy-catalog-v2/private-pool",
+        "confirmed_ranges": [
+          {
+            "address_count": 65536,
+            "cidrs": [
+              "192.168.0.0/16"
+            ],
+            "end": "192.168.255.255",
+            "end_int": 3232301055,
+            "start": "192.168.0.0",
+            "start_int": 3232235520
+          }
+        ],
+        "input_evidence": {
+          "address_family": "ipv4",
+          "cidrs": [
+            "192.168.0.0/16"
+          ],
+          "family_evidence": {
+            "canonical_address": "192.168.0.0",
+            "family_constant": "Socket::AF_INET=2",
+            "ipaddr_inspect": "#<IPAddr: IPv4:192.168.0.0/255.255.0.0>",
+            "ipaddr_ipv4_question": true,
+            "ipaddr_ipv6_question": false
+          },
+          "intervals": [
+            [
+              3232235520,
+              3232301055
+            ]
+          ],
+          "ipv4_mapped_evidence": {
+            "is_ipv4_mapped_ipv6": false
+          },
+          "library": {
+            "loaded_from": "/opt/homebrew/Cellar/ruby/4.0.7/lib/ruby/4.0.0/ipaddr.rb",
+            "name": "Ruby IPAddr",
+            "version": "1.2.8"
+          },
+          "library_confirmed_range": {
+            "broadcast": "192.168.255.255",
+            "broadcast_int": 3232301055,
+            "canonical_cidr": "192.168.0.0/16",
+            "interval": [
+              3232235520,
+              3232301055
+            ],
+            "ipaddr_include_checks": {
+              "ipaddr_exclude_after_broadcast": true,
+              "ipaddr_exclude_before_network": true,
+              "ipaddr_include_broadcast": true,
+              "ipaddr_include_network": true
+            },
+            "network": "192.168.0.0",
+            "network_int": 3232235520
+          },
+          "mask_evidence": {
+            "netmask": "255.255.0.0",
+            "prefix_length": 16,
+            "supplied_prefix_text": "16",
+            "valid_prefix_range": "0..32"
+          },
+          "mask_valid": true,
+          "parse_ok": true,
+          "raw": "192.168.0.0/16"
+        },
+        "reason": "RFC1918 192.168/16 纳入内网代理池宽前缀。",
+        "rule_id": "NR-030"
+      },
+      {
+        "action": "include",
+        "category": "proxy-catalog-v2/loopback-management",
+        "confirmed_ranges": [
+          {
+            "address_count": 16777216,
+            "cidrs": [
+              "127.0.0.0/8"
+            ],
+            "end": "127.255.255.255",
+            "end_int": 2147483647,
+            "start": "127.0.0.0",
+            "start_int": 2130706432
+          }
+        ],
+        "input_evidence": {
+          "address_family": "ipv4",
+          "cidrs": [
+            "127.0.0.0/8"
+          ],
+          "family_evidence": {
+            "canonical_address": "127.0.0.0",
+            "family_constant": "Socket::AF_INET=2",
+            "ipaddr_inspect": "#<IPAddr: IPv4:127.0.0.0/255.0.0.0>",
+            "ipaddr_ipv4_question": true,
+            "ipaddr_ipv6_question": false
+          },
+          "intervals": [
+            [
+              2130706432,
+              2147483647
+            ]
+          ],
+          "ipv4_mapped_evidence": {
+            "is_ipv4_mapped_ipv6": false
+          },
+          "library": {
+            "loaded_from": "/opt/homebrew/Cellar/ruby/4.0.7/lib/ruby/4.0.0/ipaddr.rb",
+            "name": "Ruby IPAddr",
+            "version": "1.2.8"
+          },
+          "library_confirmed_range": {
+            "broadcast": "127.255.255.255",
+            "broadcast_int": 2147483647,
+            "canonical_cidr": "127.0.0.0/8",
+            "interval": [
+              2130706432,
+              2147483647
+            ],
+            "ipaddr_include_checks": {
+              "ipaddr_exclude_after_broadcast": true,
+              "ipaddr_exclude_before_network": true,
+              "ipaddr_include_broadcast": true,
+              "ipaddr_include_network": true
+            },
+            "network": "127.0.0.0",
+            "network_int": 2130706432
+          },
+          "mask_evidence": {
+            "netmask": "255.0.0.0",
+            "prefix_length": 8,
+            "supplied_prefix_text": "8",
+            "valid_prefix_range": "0..32"
+          },
+          "mask_valid": true,
+          "parse_ok": true,
+          "raw": "127.0.0.0/8"
+        },
+        "reason": "回环代理（本机代理监听）继续归入回环管理类，宽前缀整体纳入新分类。",
+        "rule_id": "NR-040"
+      },
+      {
+        "action": "include",
+        "category": "proxy-catalog-v2/loopback-management",
+        "confirmed_ranges": [
+          {
+            "address_count": 1,
+            "cidrs": [
+              "::1/128"
+            ],
+            "end": "::1",
+            "end_int": 1,
+            "start": "::1",
+            "start_int": 1
+          }
+        ],
+        "input_evidence": {
+          "address_family": "ipv6",
+          "cidrs": [
+            "::1/128"
+          ],
+          "family_evidence": {
+            "canonical_address": "::1",
+            "family_constant": "Socket::AF_INET6=30",
+            "ipaddr_inspect": "#<IPAddr: IPv6:0000:0000:0000:0000:0000:0000:0000:0001/ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff>",
+            "ipaddr_ipv4_question": false,
+            "ipaddr_ipv6_question": true
+          },
+          "intervals": [
+            [
+              1,
+              1
+            ]
+          ],
+          "ipv4_mapped_evidence": {
+            "is_ipv4_mapped_ipv6": false
+          },
+          "library": {
+            "loaded_from": "/opt/homebrew/Cellar/ruby/4.0.7/lib/ruby/4.0.0/ipaddr.rb",
+            "name": "Ruby IPAddr",
+            "version": "1.2.8"
+          },
+          "library_confirmed_range": {
+            "broadcast": "::1",
+            "broadcast_int": 1,
+            "canonical_cidr": "::1/128",
+            "interval": [
+              1,
+              1
+            ],
+            "ipaddr_include_checks": {
+              "ipaddr_exclude_after_broadcast": true,
+              "ipaddr_exclude_before_network": true,
+              "ipaddr_include_broadcast": true,
+              "ipaddr_include_network": true
+            },
+            "network": "::1",
+            "network_int": 1
+          },
+          "mask_evidence": {
+            "netmask": "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff",
+            "prefix_length": 128,
+            "supplied_prefix_text": "128",
+            "valid_prefix_range": "0..128"
+          },
+          "mask_valid": true,
+          "parse_ok": true,
+          "raw": "::1/128"
+        },
+        "reason": "IPv6 回环地址继续归入回环管理类。",
+        "rule_id": "NR-050"
+      },
+      {
+        "action": "include",
+        "category": "proxy-catalog-v2/documentation-example",
+        "confirmed_ranges": [
+          {
+            "address_count": 256,
+            "cidrs": [
+              "192.0.2.0/24"
+            ],
+            "end": "192.0.2.255",
+            "end_int": 3221226239,
+            "start": "192.0.2.0",
+            "start_int": 3221225984
+          }
+        ],
+        "input_evidence": {
+          "address_family": "ipv4",
+          "cidrs": [
+            "192.0.2.0/24"
+          ],
+          "family_evidence": {
+            "canonical_address": "192.0.2.0",
+            "family_constant": "Socket::AF_INET=2",
+            "ipaddr_inspect": "#<IPAddr: IPv4:192.0.2.0/255.255.255.0>",
+            "ipaddr_ipv4_question": true,
+            "ipaddr_ipv6_question": false
+          },
+          "intervals": [
+            [
+              3221225984,
+              3221226239
+            ]
+          ],
+          "ipv4_mapped_evidence": {
+            "is_ipv4_mapped_ipv6": false
+          },
+          "library": {
+            "loaded_from": "/opt/homebrew/Cellar/ruby/4.0.7/lib/ruby/4.0.0/ipaddr.rb",
+            "name": "Ruby IPAddr",
+            "version": "1.2.8"
+          },
+          "library_confirmed_range": {
+            "broadcast": "192.0.2.255",
+            "broadcast_int": 3221226239,
+            "canonical_cidr": "192.0.2.0/24",
+            "interval": [
+              3221225984,
+              3221226239
+            ],
+            "ipaddr_include_checks": {
+              "ipaddr_exclude_after_broadcast": true,
+              "ipaddr_exclude_before_network": true,
+              "ipaddr_include_broadcast": true,
+              "ipaddr_include_network": true
+            },
+            "network": "192.0.2.0",
+            "network_int": 3221225984
+          },
+          "mask_evidence": {
+            "netmask": "255.255.255.0",
+            "prefix_length": 24,
+            "supplied_prefix_text": "24",
+            "valid_prefix_range": "0..32"
+          },
+          "mask_valid": true,
+          "parse_ok": true,
+          "raw": "192.0.2.0/24"
+        },
+        "reason": "RFC5737 TEST-NET-1 文档示例段作为演练代理目录纳入新分类。",
+        "rule_id": "NR-060"
+      },
+      {
+        "action": "include",
+        "category": "proxy-catalog-v2/documentation-example",
+        "confirmed_ranges": [
+          {
+            "address_count": 256,
+            "cidrs": [
+              "203.0.113.0/24"
+            ],
+            "end": "203.0.113.255",
+            "end_int": 3405804031,
+            "start": "203.0.113.0",
+            "start_int": 3405803776
+          }
+        ],
+        "input_evidence": {
+          "address_family": "ipv4",
+          "cidrs": [
+            "203.0.113.0/24"
+          ],
+          "family_evidence": {
+            "canonical_address": "203.0.113.0",
+            "family_constant": "Socket::AF_INET=2",
+            "ipaddr_inspect": "#<IPAddr: IPv4:203.0.113.0/255.255.255.0>",
+            "ipaddr_ipv4_question": true,
+            "ipaddr_ipv6_question": false
+          },
+          "intervals": [
+            [
+              3405803776,
+              3405804031
+            ]
+          ],
+          "ipv4_mapped_evidence": {
+            "is_ipv4_mapped_ipv6": false
+          },
+          "library": {
+            "loaded_from": "/opt/homebrew/Cellar/ruby/4.0.7/lib/ruby/4.0.0/ipaddr.rb",
+            "name": "Ruby IPAddr",
+            "version": "1.2.8"
+          },
+          "library_confirmed_range": {
+            "broadcast": "203.0.113.255",
+            "broadcast_int": 3405804031,
+            "canonical_cidr": "203.0.113.0/24",
+            "interval": [
+              3405803776,
+              3405804031
+            ],
+            "ipaddr_include_checks": {
+              "ipaddr_exclude_after_broadcast": true,
+              "ipaddr_exclude_before_network": true,
+              "ipaddr_include_broadcast": true,
+              "ipaddr_include_network": true
+            },
+            "network": "203.0.113.0",
+            "network_int": 3405803776
+          },
+          "mask_evidence": {
+            "netmask": "255.255.255.0",
+            "prefix_length": 24,
+            "supplied_prefix_text": "24",
+            "valid_prefix_range": "0..32"
+          },
+          "mask_valid": true,
+          "parse_ok": true,
+          "raw": "203.0.113.0/24"
+        },
+        "reason": "RFC5737 TEST-NET-3 文档示例段整体纳入。",
+        "rule_id": "NR-070"
+      },
+      {
+        "action": "exclude",
+        "category": "proxy-catalog-v2/documentation-example",
+        "confirmed_ranges": [
+          {
+            "address_count": 16,
+            "cidrs": [
+              "203.0.113.16/28"
+            ],
+            "end": "203.0.113.31",
+            "end_int": 3405803807,
+            "start": "203.0.113.16",
+            "start_int": 3405803792
+          }
+        ],
+        "input_evidence": {
+          "address_family": "ipv4",
+          "cidrs": [
+            "203.0.113.16/28"
+          ],
+          "family_evidence": {
+            "canonical_address": "203.0.113.16",
+            "family_constant": "Socket::AF_INET=2",
+            "ipaddr_inspect": "#<IPAddr: IPv4:203.0.113.16/255.255.255.240>",
+            "ipaddr_ipv4_question": true,
+            "ipaddr_ipv6_question": false
+          },
+          "intervals": [
+            [
+              3405803792,
+              3405803807
+            ]
+          ],
+          "ipv4_mapped_evidence": {
+            "is_ipv4_mapped_ipv6": false
+          },
+          "library": {
+            "loaded_from": "/opt/homebrew/Cellar/ruby/4.0.7/lib/ruby/4.0.0/ipaddr.rb",
+            "name": "Ruby IPAddr",
+            "version": "1.2.8"
+          },
+          "library_confirmed_range": {
+            "broadcast": "203.0.113.31",
+            "broadcast_int": 3405803807,
+            "canonical_cidr": "203.0.113.16/28",
+            "interval": [
+              3405803792,
+              3405803807
+            ],
+            "ipaddr_include_checks": {
+              "ipaddr_exclude_after_broadcast": true,
+              "ipaddr_exclude_before_network": true,
+              "ipaddr_include_broadcast": true,
+              "ipaddr_include_network": true
+            },
+            "network": "203.0.113.16",
+            "network_int": 3405803792
+          },
+          "mask_evidence": {
+            "netmask": "255.255.255.240",
+            "prefix_length": 28,
+            "supplied_prefix_text": "28",
+            "valid_prefix_range": "0..32"
+          },
+          "mask_valid": true,
+          "parse_ok": true,
+          "raw": "203.0.113.16/28"
+        },
+        "reason": "新规则从 203.0.113.0/24 内部排除 203.0.113.16/28，作为示例中的待重审窄段。",
+        "rule_id": "NR-080"
+      },
+      {
+        "action": "include",
+        "category": "proxy-catalog-v2/ipv6-documentation",
+        "confirmed_ranges": [
+          {
+            "address_count": 79228162514264337593543950336,
+            "cidrs": [
+              "2001:db8::/32"
+            ],
+            "end": "2001:db8:ffff:ffff:ffff:ffff:ffff:ffff",
+            "end_int": 42540766490510755371168322545197776895,
+            "start": "2001:db8::",
+            "start_int": 42540766411282592856903984951653826560
+          }
+        ],
+        "input_evidence": {
+          "address_family": "ipv6",
+          "cidrs": [
+            "2001:db8::/32"
+          ],
+          "family_evidence": {
+            "canonical_address": "2001:db8::",
+            "family_constant": "Socket::AF_INET6=30",
+            "ipaddr_inspect": "#<IPAddr: IPv6:2001:0db8:0000:0000:0000:0000:0000:0000/ffff:ffff:0000:0000:0000:0000:0000:0000>",
+            "ipaddr_ipv4_question": false,
+            "ipaddr_ipv6_question": true
+          },
+          "intervals": [
+            [
+              42540766411282592856903984951653826560,
+              42540766490510755371168322545197776895
+            ]
+          ],
+          "ipv4_mapped_evidence": {
+            "is_ipv4_mapped_ipv6": false
+          },
+          "library": {
+            "loaded_from": "/opt/homebrew/Cellar/ruby/4.0.7/lib/ruby/4.0.0/ipaddr.rb",
+            "name": "Ruby IPAddr",
+            "version": "1.2.8"
+          },
+          "library_confirmed_range": {
+            "broadcast": "2001:db8:ffff:ffff:ffff:ffff:ffff:ffff",
+            "broadcast_int": 42540766490510755371168322545197776895,
+            "canonical_cidr": "2001:db8::/32",
+            "interval": [
+              42540766411282592856903984951653826560,
+              42540766490510755371168322545197776895
+            ],
+            "ipaddr_include_checks": {
+              "ipaddr_exclude_after_broadcast": true,
+              "ipaddr_exclude_before_network": true,
+              "ipaddr_include_broadcast": true,
+              "ipaddr_include_network": true
+            },
+            "network": "2001:db8::",
+            "network_int": 42540766411282592856903984951653826560
+          },
+          "mask_evidence": {
+            "netmask": "ffff:ffff:0000:0000:0000:0000:0000:0000",
+            "prefix_length": 32,
+            "supplied_prefix_text": "32",
+            "valid_prefix_range": "0..128"
+          },
+          "mask_valid": true,
+          "parse_ok": true,
+          "raw": "2001:db8::/32"
+        },
+        "reason": "RFC3849 文档 IPv6 宽前缀 2001:db8::/32 纳入。",
+        "rule_id": "NR-090"
+      },
+      {
+        "action": "exclude",
+        "category": "proxy-catalog-v2/ipv6-documentation",
+        "confirmed_ranges": [
+          {
+            "address_count": 4722366482869645213696,
+            "cidrs": [
+              "2001:db8:abcd:ef00::/56"
+            ],
+            "end": "2001:db8:abcd:efff:ffff:ffff:ffff:ffff",
+            "end_int": 42540766464453492697330879399257440255,
+            "start": "2001:db8:abcd:ef00::",
+            "start_int": 42540766464453487974964396529612226560
+          }
+        ],
+        "input_evidence": {
+          "address_family": "ipv6",
+          "cidrs": [
+            "2001:db8:abcd:ef00::/56"
+          ],
+          "family_evidence": {
+            "canonical_address": "2001:db8:abcd:ef00::",
+            "family_constant": "Socket::AF_INET6=30",
+            "ipaddr_inspect": "#<IPAddr: IPv6:2001:0db8:abcd:ef00:0000:0000:0000:0000/ffff:ffff:ffff:ff00:0000:0000:0000:0000>",
+            "ipaddr_ipv4_question": false,
+            "ipaddr_ipv6_question": true
+          },
+          "intervals": [
+            [
+              42540766464453487974964396529612226560,
+              42540766464453492697330879399257440255
+            ]
+          ],
+          "ipv4_mapped_evidence": {
+            "is_ipv4_mapped_ipv6": false
+          },
+          "library": {
+            "loaded_from": "/opt/homebrew/Cellar/ruby/4.0.7/lib/ruby/4.0.0/ipaddr.rb",
+            "name": "Ruby IPAddr",
+            "version": "1.2.8"
+          },
+          "library_confirmed_range": {
+            "broadcast": "2001:db8:abcd:efff:ffff:ffff:ffff:ffff",
+            "broadcast_int": 42540766464453492697330879399257440255,
+            "canonical_cidr": "2001:db8:abcd:ef00::/56",
+            "interval": [
+              42540766464453487974964396529612226560,
+              42540766464453492697330879399257440255
+            ],
+            "ipaddr_include_checks": {
+              "ipaddr_exclude_after_broadcast": true,
+              "ipaddr_exclude_before_network": true,
+              "ipaddr_include_broadcast": true,
+              "ipaddr_include_network": true
+            },
+            "network": "2001:db8:abcd:ef00::",
+            "network_int": 42540766464453487974964396529612226560
+          },
+          "mask_evidence": {
+            "netmask": "ffff:ffff:ffff:ff00:0000:0000:0000:0000",
+            "prefix_length": 56,
+            "supplied_prefix_text": "56",
+            "valid_prefix_range": "0..128"
+          },
+          "mask_valid": true,
+          "parse_ok": true,
+          "raw": "2001:db8:abcd:ef00::/56"
+        },
+        "reason": "新规则从 2001:db8:abcd::/48（旧许可范围）内部排除更小的 /56 段。",
+        "rule_id": "NR-100"
+      }
+    ]
+  },
+  "evaluation_policy_key": "active",
+  "evidence_index": {
+    "10.0.0.0/8": {
+      "address_family": "ipv4",
+      "cidrs": [
+        "10.0.0.0/8"
+      ],
+      "family_evidence": {
+        "canonical_address": "10.0.0.0",
+        "family_constant": "Socket::AF_INET=2",
+        "ipaddr_inspect": "#<IPAddr: IPv4:10.0.0.0/255.0.0.0>",
+        "ipaddr_ipv4_question": true,
+        "ipaddr_ipv6_question": false
+      },
+      "intervals": [
+        [
+          167772160,
+          184549375
+        ]
+      ],
+      "ipv4_mapped_evidence": {
+        "is_ipv4_mapped_ipv6": false
+      },
+      "library": {
+        "loaded_from": "/opt/homebrew/Cellar/ruby/4.0.7/lib/ruby/4.0.0/ipaddr.rb",
+        "name": "Ruby IPAddr",
+        "version": "1.2.8"
+      },
+      "library_confirmed_range": {
+        "broadcast": "10.255.255.255",
+        "broadcast_int": 184549375,
+        "canonical_cidr": "10.0.0.0/8",
+        "interval": [
+          167772160,
+          184549375
+        ],
+        "ipaddr_include_checks": {
+          "ipaddr_exclude_after_broadcast": true,
+          "ipaddr_exclude_before_network": true,
+          "ipaddr_include_broadcast": true,
+          "ipaddr_include_network": true
+        },
+        "network": "10.0.0.0",
+        "network_int": 167772160
+      },
+      "mask_evidence": {
+        "netmask": "255.0.0.0",
+        "prefix_length": 8,
+        "supplied_prefix_text": "8",
+        "valid_prefix_range": "0..32"
+      },
+      "mask_valid": true,
+      "parse_ok": true,
+      "raw": "10.0.0.0/8"
+    },
+    "10.10.0.0/16": {
+      "address_family": "ipv4",
+      "cidrs": [
+        "10.10.0.0/16"
+      ],
+      "family_evidence": {
+        "canonical_address": "10.10.0.0",
+        "family_constant": "Socket::AF_INET=2",
+        "ipaddr_inspect": "#<IPAddr: IPv4:10.10.0.0/255.255.0.0>",
+        "ipaddr_ipv4_question": true,
+        "ipaddr_ipv6_question": false
+      },
+      "intervals": [
+        [
+          168427520,
+          168493055
+        ]
+      ],
+      "ipv4_mapped_evidence": {
+        "is_ipv4_mapped_ipv6": false
+      },
+      "library": {
+        "loaded_from": "/opt/homebrew/Cellar/ruby/4.0.7/lib/ruby/4.0.0/ipaddr.rb",
+        "name": "Ruby IPAddr",
+        "version": "1.2.8"
+      },
+      "library_confirmed_range": {
+        "broadcast": "10.10.255.255",
+        "broadcast_int": 168493055,
+        "canonical_cidr": "10.10.0.0/16",
+        "interval": [
+          168427520,
+          168493055
+        ],
+        "ipaddr_include_checks": {
+          "ipaddr_exclude_after_broadcast": true,
+          "ipaddr_exclude_before_network": true,
+          "ipaddr_include_broadcast": true,
+          "ipaddr_include_network": true
+        },
+        "network": "10.10.0.0",
+        "network_int": 168427520
+      },
+      "mask_evidence": {
+        "netmask": "255.255.0.0",
+        "prefix_length": 16,
+        "supplied_prefix_text": "16",
+        "valid_prefix_range": "0..32"
+      },
+      "mask_valid": true,
+      "parse_ok": true,
+      "raw": "10.10.0.0/16"
+    },
+    "10.10.1.10": {
+      "address_family": "ipv4",
+      "cidrs": [
+        "10.10.1.10/32"
+      ],
+      "family_evidence": {
+        "canonical_address": "10.10.1.10",
+        "family_constant": "Socket::AF_INET=2",
+        "ipaddr_inspect": "#<IPAddr: IPv4:10.10.1.10/255.255.255.255>",
+        "ipaddr_ipv4_question": true,
+        "ipaddr_ipv6_question": false
+      },
+      "intervals": [
+        [
+          168427786,
+          168427786
+        ]
+      ],
+      "ipv4_mapped_evidence": {
+        "is_ipv4_mapped_ipv6": false
+      },
+      "library": {
+        "loaded_from": "/opt/homebrew/Cellar/ruby/4.0.7/lib/ruby/4.0.0/ipaddr.rb",
+        "name": "Ruby IPAddr",
+        "version": "1.2.8"
+      },
+      "library_confirmed_range": {
+        "broadcast": "10.10.1.10",
+        "broadcast_int": 168427786,
+        "canonical_cidr": "10.10.1.10/32",
+        "interval": [
+          168427786,
+          168427786
+        ],
+        "ipaddr_include_checks": {
+          "ipaddr_exclude_after_broadcast": true,
+          "ipaddr_exclude_before_network": true,
+          "ipaddr_include_broadcast": true,
+          "ipaddr_include_network": true
+        },
+        "network": "10.10.1.10",
+        "network_int": 168427786
+      },
+      "mask_evidence": {
+        "netmask": "255.255.255.255",
+        "prefix_length": 32,
+        "supplied_prefix_text": null,
+        "valid_prefix_range": "0..32"
+      },
+      "mask_valid": true,
+      "parse_ok": true,
+      "raw": "10.10.1.10"
+    },
+    "10.10.5.0/24": {
+      "address_family": "ipv4",
+      "cidrs": [
+        "10.10.5.0/24"
+      ],
+      "family_evidence": {
+        "canonical_address": "10.10.5.0",
+        "family_constant": "Socket::AF_INET=2",
+        "ipaddr_inspect": "#<IPAddr: IPv4:10.10.5.0/255.255.255.0>",
+        "ipaddr_ipv4_question": true,
+        "ipaddr_ipv6_question": false
+      },
+      "intervals": [
+        [
+          168428800,
+          168429055
+        ]
+      ],
+      "ipv4_mapped_evidence": {
+        "is_ipv4_mapped_ipv6": false
+      },
+      "library": {
+        "loaded_from": "/opt/homebrew/Cellar/ruby/4.0.7/lib/ruby/4.0.0/ipaddr.rb",
+        "name": "Ruby IPAddr",
+        "version": "1.2.8"
+      },
+      "library_confirmed_range": {
+        "broadcast": "10.10.5.255",
+        "broadcast_int": 168429055,
+        "canonical_cidr": "10.10.5.0/24",
+        "interval": [
+          168428800,
+          168429055
+        ],
+        "ipaddr_include_checks": {
+          "ipaddr_exclude_after_broadcast": true,
+          "ipaddr_exclude_before_network": true,
+          "ipaddr_include_broadcast": true,
+          "ipaddr_include_network": true
+        },
+        "network": "10.10.5.0",
+        "network_int": 168428800
+      },
+      "mask_evidence": {
+        "netmask": "255.255.255.0",
+        "prefix_length": 24,
+        "supplied_prefix_text": "24",
+        "valid_prefix_range": "0..32"
+      },
+      "mask_valid": true,
+      "parse_ok": true,
+      "raw": "10.10.5.0/24"
+    },
+    "10.10.5.20": {
+      "address_family": "ipv4",
+      "cidrs": [
+        "10.10.5.20/32"
+      ],
+      "family_evidence": {
+        "canonical_address": "10.10.5.20",
+        "family_constant": "Socket::AF_INET=2",
+        "ipaddr_inspect": "#<IPAddr: IPv4:10.10.5.20/255.255.255.255>",
+        "ipaddr_ipv4_question": true,
+        "ipaddr_ipv6_question": false
+      },
+      "intervals": [
+        [
+          168428820,
+          168428820
+        ]
+      ],
+      "ipv4_mapped_evidence": {
+        "is_ipv4_mapped_ipv6": false
+      },
+      "library": {
+        "loaded_from": "/opt/homebrew/Cellar/ruby/4.0.7/lib/ruby/4.0.0/ipaddr.rb",
+        "name": "Ruby IPAddr",
+        "version": "1.2.8"
+      },
+      "library_confirmed_range": {
+        "broadcast": "10.10.5.20",
+        "broadcast_int": 168428820,
+        "canonical_cidr": "10.10.5.20/32",
+        "interval": [
+          168428820,
+          168428820
+        ],
+        "ipaddr_include_checks": {
+          "ipaddr_exclude_after_broadcast": true,
+          "ipaddr_exclude_before_network": true,
+          "ipaddr_include_broadcast": true,
+          "ipaddr_include_network": true
+        },
+        "network": "10.10.5.20",
+        "network_int": 168428820
+      },
+      "mask_evidence": {
+        "netmask": "255.255.255.255",
+        "prefix_length": 32,
+        "supplied_prefix_text": null,
+        "valid_prefix_range": "0..32"
+      },
+      "mask_valid": true,
+      "parse_ok": true,
+      "raw": "10.10.5.20"
+    },
+    "10.10.9.9": {
+      "address_family": "ipv4",
+      "cidrs": [
+        "10.10.9.9/32"
+      ],
+      "family_evidence": {
+        "canonical_address": "10.10.9.9",
+        "family_constant": "Socket::AF_INET=2",
+        "ipaddr_inspect": "#<IPAddr: IPv4:10.10.9.9/255.255.255.255>",
+        "ipaddr_ipv4_question": true,
+        "ipaddr_ipv6_question": false
+      },
+      "intervals": [
+        [
+          168429833,
+          168429833
+        ]
+      ],
+      "ipv4_mapped_evidence": {
+        "is_ipv4_mapped_ipv6": false
+      },
+      "library": {
+        "loaded_from": "/opt/homebrew/Cellar/ruby/4.0.7/lib/ruby/4.0.0/ipaddr.rb",
+        "name": "Ruby IPAddr",
+        "version": "1.2.8"
+      },
+      "library_confirmed_range": {
+        "broadcast": "10.10.9.9",
+        "broadcast_int": 168429833,
+        "canonical_cidr": "10.10.9.9/32",
+        "interval": [
+          168429833,
+          168429833
+        ],
+        "ipaddr_include_checks": {
+          "ipaddr_exclude_after_broadcast": true,
+          "ipaddr_exclude_before_network": true,
+          "ipaddr_include_broadcast": true,
+          "ipaddr_include_network": true
+        },
+        "network": "10.10.9.9",
+        "network_int": 168429833
+      },
+      "mask_evidence": {
+        "netmask": "255.255.255.255",
+        "prefix_length": 32,
+        "supplied_prefix_text": null,
+        "valid_prefix_range": "0..32"
+      },
+      "mask_valid": true,
+      "parse_ok": true,
+      "raw": "10.10.9.9"
+    },
+    "10.20.0.0/33": {
+      "error": {
+        "class": "IPAddr::InvalidPrefixError",
+        "message": "invalid length"
+      },
+      "library": {
+        "loaded_from": "/opt/homebrew/Cellar/ruby/4.0.7/lib/ruby/4.0.0/ipaddr.rb",
+        "name": "Ruby IPAddr",
+        "version": "1.2.8"
+      },
+      "mask_valid": false,
+      "parse_ok": false,
+      "raw": "10.20.0.0/33"
+    },
+    "10.20.0.1": {
+      "address_family": "ipv4",
+      "cidrs": [
+        "10.20.0.1/32"
+      ],
+      "family_evidence": {
+        "canonical_address": "10.20.0.1",
+        "family_constant": "Socket::AF_INET=2",
+        "ipaddr_inspect": "#<IPAddr: IPv4:10.20.0.1/255.255.255.255>",
+        "ipaddr_ipv4_question": true,
+        "ipaddr_ipv6_question": false
+      },
+      "intervals": [
+        [
+          169082881,
+          169082881
+        ]
+      ],
+      "ipv4_mapped_evidence": {
+        "is_ipv4_mapped_ipv6": false
+      },
+      "library": {
+        "loaded_from": "/opt/homebrew/Cellar/ruby/4.0.7/lib/ruby/4.0.0/ipaddr.rb",
+        "name": "Ruby IPAddr",
+        "version": "1.2.8"
+      },
+      "library_confirmed_range": {
+        "broadcast": "10.20.0.1",
+        "broadcast_int": 169082881,
+        "canonical_cidr": "10.20.0.1/32",
+        "interval": [
+          169082881,
+          169082881
+        ],
+        "ipaddr_include_checks": {
+          "ipaddr_exclude_after_broadcast": true,
+          "ipaddr_exclude_before_network": true,
+          "ipaddr_include_broadcast": true,
+          "ipaddr_include_network": true
+        },
+        "network": "10.20.0.1",
+        "network_int": 169082881
+      },
+      "mask_evidence": {
+        "netmask": "255.255.255.255",
+        "prefix_length": 32,
+        "supplied_prefix_text": null,
+        "valid_prefix_range": "0..32"
+      },
+      "mask_valid": true,
+      "parse_ok": true,
+      "raw": "10.20.0.1"
+    },
+    "127.0.0.0/8": {
+      "address_family": "ipv4",
+      "cidrs": [
+        "127.0.0.0/8"
+      ],
+      "family_evidence": {
+        "canonical_address": "127.0.0.0",
+        "family_constant": "Socket::AF_INET=2",
+        "ipaddr_inspect": "#<IPAddr: IPv4:127.0.0.0/255.0.0.0>",
+        "ipaddr_ipv4_question": true,
+        "ipaddr_ipv6_question": false
+      },
+      "intervals": [
+        [
+          2130706432,
+          2147483647
+        ]
+      ],
+      "ipv4_mapped_evidence": {
+        "is_ipv4_mapped_ipv6": false
+      },
+      "library": {
+        "loaded_from": "/opt/homebrew/Cellar/ruby/4.0.7/lib/ruby/4.0.0/ipaddr.rb",
+        "name": "Ruby IPAddr",
+        "version": "1.2.8"
+      },
+      "library_confirmed_range": {
+        "broadcast": "127.255.255.255",
+        "broadcast_int": 2147483647,
+        "canonical_cidr": "127.0.0.0/8",
+        "interval": [
+          2130706432,
+          2147483647
+        ],
+        "ipaddr_include_checks": {
+          "ipaddr_exclude_after_broadcast": true,
+          "ipaddr_exclude_before_network": true,
+          "ipaddr_include_broadcast": true,
+          "ipaddr_include_network": true
+        },
+        "network": "127.0.0.0",
+        "network_int": 2130706432
+      },
+      "mask_evidence": {
+        "netmask": "255.0.0.0",
+        "prefix_length": 8,
+        "supplied_prefix_text": "8",
+        "valid_prefix_range": "0..32"
+      },
+      "mask_valid": true,
+      "parse_ok": true,
+      "raw": "127.0.0.0/8"
+    },
+    "127.0.0.1": {
+      "address_family": "ipv4",
+      "cidrs": [
+        "127.0.0.1/32"
+      ],
+      "family_evidence": {
+        "canonical_address": "127.0.0.1",
+        "family_constant": "Socket::AF_INET=2",
+        "ipaddr_inspect": "#<IPAddr: IPv4:127.0.0.1/255.255.255.255>",
+        "ipaddr_ipv4_question": true,
+        "ipaddr_ipv6_question": false
+      },
+      "intervals": [
+        [
+          2130706433,
+          2130706433
+        ]
+      ],
+      "ipv4_mapped_evidence": {
+        "is_ipv4_mapped_ipv6": false
+      },
+      "library": {
+        "loaded_from": "/opt/homebrew/Cellar/ruby/4.0.7/lib/ruby/4.0.0/ipaddr.rb",
+        "name": "Ruby IPAddr",
+        "version": "1.2.8"
+      },
+      "library_confirmed_range": {
+        "broadcast": "127.0.0.1",
+        "broadcast_int": 2130706433,
+        "canonical_cidr": "127.0.0.1/32",
+        "interval": [
+          2130706433,
+          2130706433
+        ],
+        "ipaddr_include_checks": {
+          "ipaddr_exclude_after_broadcast": true,
+          "ipaddr_exclude_before_network": true,
+          "ipaddr_include_broadcast": true,
+          "ipaddr_include_network": true
+        },
+        "network": "127.0.0.1",
+        "network_int": 2130706433
+      },
+      "mask_evidence": {
+        "netmask": "255.255.255.255",
+        "prefix_length": 32,
+        "supplied_prefix_text": null,
+        "valid_prefix_range": "0..32"
+      },
+      "mask_valid": true,
+      "parse_ok": true,
+      "raw": "127.0.0.1"
+    },
+    "192.0.2.0/24": {
+      "address_family": "ipv4",
+      "cidrs": [
+        "192.0.2.0/24"
+      ],
+      "family_evidence": {
+        "canonical_address": "192.0.2.0",
+        "family_constant": "Socket::AF_INET=2",
+        "ipaddr_inspect": "#<IPAddr: IPv4:192.0.2.0/255.255.255.0>",
+        "ipaddr_ipv4_question": true,
+        "ipaddr_ipv6_question": false
+      },
+      "intervals": [
+        [
+          3221225984,
+          3221226239
+        ]
+      ],
+      "ipv4_mapped_evidence": {
+        "is_ipv4_mapped_ipv6": false
+      },
+      "library": {
+        "loaded_from": "/opt/homebrew/Cellar/ruby/4.0.7/lib/ruby/4.0.0/ipaddr.rb",
+        "name": "Ruby IPAddr",
+        "version": "1.2.8"
+      },
+      "library_confirmed_range": {
+        "broadcast": "192.0.2.255",
+        "broadcast_int": 3221226239,
+        "canonical_cidr": "192.0.2.0/24",
+        "interval": [
+          3221225984,
+          3221226239
+        ],
+        "ipaddr_include_checks": {
+          "ipaddr_exclude_after_broadcast": true,
+          "ipaddr_exclude_before_network": true,
+          "ipaddr_include_broadcast": true,
+          "ipaddr_include_network": true
+        },
+        "network": "192.0.2.0",
+        "network_int": 3221225984
+      },
+      "mask_evidence": {
+        "netmask": "255.255.255.0",
+        "prefix_length": 24,
+        "supplied_prefix_text": "24",
+        "valid_prefix_range": "0..32"
+      },
+      "mask_valid": true,
+      "parse_ok": true,
+      "raw": "192.0.2.0/24"
+    },
+    "192.0.2.10": {
+      "address_family": "ipv4",
+      "cidrs": [
+        "192.0.2.10/32"
+      ],
+      "family_evidence": {
+        "canonical_address": "192.0.2.10",
+        "family_constant": "Socket::AF_INET=2",
+        "ipaddr_inspect": "#<IPAddr: IPv4:192.0.2.10/255.255.255.255>",
+        "ipaddr_ipv4_question": true,
+        "ipaddr_ipv6_question": false
+      },
+      "intervals": [
+        [
+          3221225994,
+          3221225994
+        ]
+      ],
+      "ipv4_mapped_evidence": {
+        "is_ipv4_mapped_ipv6": false
+      },
+      "library": {
+        "loaded_from": "/opt/homebrew/Cellar/ruby/4.0.7/lib/ruby/4.0.0/ipaddr.rb",
+        "name": "Ruby IPAddr",
+        "version": "1.2.8"
+      },
+      "library_confirmed_range": {
+        "broadcast": "192.0.2.10",
+        "broadcast_int": 3221225994,
+        "canonical_cidr": "192.0.2.10/32",
+        "interval": [
+          3221225994,
+          3221225994
+        ],
+        "ipaddr_include_checks": {
+          "ipaddr_exclude_after_broadcast": true,
+          "ipaddr_exclude_before_network": true,
+          "ipaddr_include_broadcast": true,
+          "ipaddr_include_network": true
+        },
+        "network": "192.0.2.10",
+        "network_int": 3221225994
+      },
+      "mask_evidence": {
+        "netmask": "255.255.255.255",
+        "prefix_length": 32,
+        "supplied_prefix_text": null,
+        "valid_prefix_range": "0..32"
+      },
+      "mask_valid": true,
+      "parse_ok": true,
+      "raw": "192.0.2.10"
+    },
+    "192.168.0.0/16": {
+      "address_family": "ipv4",
+      "cidrs": [
+        "192.168.0.0/16"
+      ],
+      "family_evidence": {
+        "canonical_address": "192.168.0.0",
+        "family_constant": "Socket::AF_INET=2",
+        "ipaddr_inspect": "#<IPAddr: IPv4:192.168.0.0/255.255.0.0>",
+        "ipaddr_ipv4_question": true,
+        "ipaddr_ipv6_question": false
+      },
+      "intervals": [
+        [
+          3232235520,
+          3232301055
+        ]
+      ],
+      "ipv4_mapped_evidence": {
+        "is_ipv4_mapped_ipv6": false
+      },
+      "library": {
+        "loaded_from": "/opt/homebrew/Cellar/ruby/4.0.7/lib/ruby/4.0.0/ipaddr.rb",
+        "name": "Ruby IPAddr",
+        "version": "1.2.8"
+      },
+      "library_confirmed_range": {
+        "broadcast": "192.168.255.255",
+        "broadcast_int": 3232301055,
+        "canonical_cidr": "192.168.0.0/16",
+        "interval": [
+          3232235520,
+          3232301055
+        ],
+        "ipaddr_include_checks": {
+          "ipaddr_exclude_after_broadcast": true,
+          "ipaddr_exclude_before_network": true,
+          "ipaddr_include_broadcast": true,
+          "ipaddr_include_network": true
+        },
+        "network": "192.168.0.0",
+        "network_int": 3232235520
+      },
+      "mask_evidence": {
+        "netmask": "255.255.0.0",
+        "prefix_length": 16,
+        "supplied_prefix_text": "16",
+        "valid_prefix_range": "0..32"
+      },
+      "mask_valid": true,
+      "parse_ok": true,
+      "raw": "192.168.0.0/16"
+    },
+    "192.168.10.0/24": {
+      "address_family": "ipv4",
+      "cidrs": [
+        "192.168.10.0/24"
+      ],
+      "family_evidence": {
+        "canonical_address": "192.168.10.0",
+        "family_constant": "Socket::AF_INET=2",
+        "ipaddr_inspect": "#<IPAddr: IPv4:192.168.10.0/255.255.255.0>",
+        "ipaddr_ipv4_question": true,
+        "ipaddr_ipv6_question": false
+      },
+      "intervals": [
+        [
+          3232238080,
+          3232238335
+        ]
+      ],
+      "ipv4_mapped_evidence": {
+        "is_ipv4_mapped_ipv6": false
+      },
+      "library": {
+        "loaded_from": "/opt/homebrew/Cellar/ruby/4.0.7/lib/ruby/4.0.0/ipaddr.rb",
+        "name": "Ruby IPAddr",
+        "version": "1.2.8"
+      },
+      "library_confirmed_range": {
+        "broadcast": "192.168.10.255",
+        "broadcast_int": 3232238335,
+        "canonical_cidr": "192.168.10.0/24",
+        "interval": [
+          3232238080,
+          3232238335
+        ],
+        "ipaddr_include_checks": {
+          "ipaddr_exclude_after_broadcast": true,
+          "ipaddr_exclude_before_network": true,
+          "ipaddr_include_broadcast": true,
+          "ipaddr_include_network": true
+        },
+        "network": "192.168.10.0",
+        "network_int": 3232238080
+      },
+      "mask_evidence": {
+        "netmask": "255.255.255.0",
+        "prefix_length": 24,
+        "supplied_prefix_text": "24",
+        "valid_prefix_range": "0..32"
+      },
+      "mask_valid": true,
+      "parse_ok": true,
+      "raw": "192.168.10.0/24"
+    },
+    "192.168.10.10": {
+      "address_family": "ipv4",
+      "cidrs": [
+        "192.168.10.10/32"
+      ],
+      "family_evidence": {
+        "canonical_address": "192.168.10.10",
+        "family_constant": "Socket::AF_INET=2",
+        "ipaddr_inspect": "#<IPAddr: IPv4:192.168.10.10/255.255.255.255>",
+        "ipaddr_ipv4_question": true,
+        "ipaddr_ipv6_question": false
+      },
+      "intervals": [
+        [
+          3232238090,
+          3232238090
+        ]
+      ],
+      "ipv4_mapped_evidence": {
+        "is_ipv4_mapped_ipv6": false
+      },
+      "library": {
+        "loaded_from": "/opt/homebrew/Cellar/ruby/4.0.7/lib/ruby/4.0.0/ipaddr.rb",
+        "name": "Ruby IPAddr",
+        "version": "1.2.8"
+      },
+      "library_confirmed_range": {
+        "broadcast": "192.168.10.10",
+        "broadcast_int": 3232238090,
+        "canonical_cidr": "192.168.10.10/32",
+        "interval": [
+          3232238090,
+          3232238090
+        ],
+        "ipaddr_include_checks": {
+          "ipaddr_exclude_after_broadcast": true,
+          "ipaddr_exclude_before_network": true,
+          "ipaddr_include_broadcast": true,
+          "ipaddr_include_network": true
+        },
+        "network": "192.168.10.10",
+        "network_int": 3232238090
+      },
+      "mask_evidence": {
+        "netmask": "255.255.255.255",
+        "prefix_length": 32,
+        "supplied_prefix_text": null,
+        "valid_prefix_range": "0..32"
+      },
+      "mask_valid": true,
+      "parse_ok": true,
+      "raw": "192.168.10.10"
+    },
+    "2001:db8::/129": {
+      "error": {
+        "class": "IPAddr::InvalidPrefixError",
+        "message": "invalid length"
+      },
+      "library": {
+        "loaded_from": "/opt/homebrew/Cellar/ruby/4.0.7/lib/ruby/4.0.0/ipaddr.rb",
+        "name": "Ruby IPAddr",
+        "version": "1.2.8"
+      },
+      "mask_valid": false,
+      "parse_ok": false,
+      "raw": "2001:db8::/129"
+    },
+    "2001:db8::/32": {
+      "address_family": "ipv6",
+      "cidrs": [
+        "2001:db8::/32"
+      ],
+      "family_evidence": {
+        "canonical_address": "2001:db8::",
+        "family_constant": "Socket::AF_INET6=30",
+        "ipaddr_inspect": "#<IPAddr: IPv6:2001:0db8:0000:0000:0000:0000:0000:0000/ffff:ffff:0000:0000:0000:0000:0000:0000>",
+        "ipaddr_ipv4_question": false,
+        "ipaddr_ipv6_question": true
+      },
+      "intervals": [
+        [
+          42540766411282592856903984951653826560,
+          42540766490510755371168322545197776895
+        ]
+      ],
+      "ipv4_mapped_evidence": {
+        "is_ipv4_mapped_ipv6": false
+      },
+      "library": {
+        "loaded_from": "/opt/homebrew/Cellar/ruby/4.0.7/lib/ruby/4.0.0/ipaddr.rb",
+        "name": "Ruby IPAddr",
+        "version": "1.2.8"
+      },
+      "library_confirmed_range": {
+        "broadcast": "2001:db8:ffff:ffff:ffff:ffff:ffff:ffff",
+        "broadcast_int": 42540766490510755371168322545197776895,
+        "canonical_cidr": "2001:db8::/32",
+        "interval": [
+          42540766411282592856903984951653826560,
+          42540766490510755371168322545197776895
+        ],
+        "ipaddr_include_checks": {
+          "ipaddr_exclude_after_broadcast": true,
+          "ipaddr_exclude_before_network": true,
+          "ipaddr_include_broadcast": true,
+          "ipaddr_include_network": true
+        },
+        "network": "2001:db8::",
+        "network_int": 42540766411282592856903984951653826560
+      },
+      "mask_evidence": {
+        "netmask": "ffff:ffff:0000:0000:0000:0000:0000:0000",
+        "prefix_length": 32,
+        "supplied_prefix_text": "32",
+        "valid_prefix_range": "0..128"
+      },
+      "mask_valid": true,
+      "parse_ok": true,
+      "raw": "2001:db8::/32"
+    },
+    "2001:db8:abcd:1::1": {
+      "address_family": "ipv6",
+      "cidrs": [
+        "2001:db8:abcd:1::1/128"
+      ],
+      "family_evidence": {
+        "canonical_address": "2001:db8:abcd:1::1",
+        "family_constant": "Socket::AF_INET6=30",
+        "ipaddr_inspect": "#<IPAddr: IPv6:2001:0db8:abcd:0001:0000:0000:0000:0001/ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff>",
+        "ipaddr_ipv4_question": false,
+        "ipaddr_ipv6_question": true
+      },
+      "intervals": [
+        [
+          42540766464452359347821734758115704833,
+          42540766464452359347821734758115704833
+        ]
+      ],
+      "ipv4_mapped_evidence": {
+        "is_ipv4_mapped_ipv6": false
+      },
+      "library": {
+        "loaded_from": "/opt/homebrew/Cellar/ruby/4.0.7/lib/ruby/4.0.0/ipaddr.rb",
+        "name": "Ruby IPAddr",
+        "version": "1.2.8"
+      },
+      "library_confirmed_range": {
+        "broadcast": "2001:db8:abcd:1::1",
+        "broadcast_int": 42540766464452359347821734758115704833,
+        "canonical_cidr": "2001:db8:abcd:1::1/128",
+        "interval": [
+          42540766464452359347821734758115704833,
+          42540766464452359347821734758115704833
+        ],
+        "ipaddr_include_checks": {
+          "ipaddr_exclude_after_broadcast": true,
+          "ipaddr_exclude_before_network": true,
+          "ipaddr_include_broadcast": true,
+          "ipaddr_include_network": true
+        },
+        "network": "2001:db8:abcd:1::1",
+        "network_int": 42540766464452359347821734758115704833
+      },
+      "mask_evidence": {
+        "netmask": "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff",
+        "prefix_length": 128,
+        "supplied_prefix_text": null,
+        "valid_prefix_range": "0..128"
+      },
+      "mask_valid": true,
+      "parse_ok": true,
+      "raw": "2001:db8:abcd:1::1"
+    },
+    "2001:db8:abcd::/48": {
+      "address_family": "ipv6",
+      "cidrs": [
+        "2001:db8:abcd::/48"
+      ],
+      "family_evidence": {
+        "canonical_address": "2001:db8:abcd::",
+        "family_constant": "Socket::AF_INET6=30",
+        "ipaddr_inspect": "#<IPAddr: IPv6:2001:0db8:abcd:0000:0000:0000:0000:0000/ffff:ffff:ffff:0000:0000:0000:0000:0000>",
+        "ipaddr_ipv4_question": false,
+        "ipaddr_ipv6_question": true
+      },
+      "intervals": [
+        [
+          42540766464452359329374990684406153216,
+          42540766464453568255194605313580859391
+        ]
+      ],
+      "ipv4_mapped_evidence": {
+        "is_ipv4_mapped_ipv6": false
+      },
+      "library": {
+        "loaded_from": "/opt/homebrew/Cellar/ruby/4.0.7/lib/ruby/4.0.0/ipaddr.rb",
+        "name": "Ruby IPAddr",
+        "version": "1.2.8"
+      },
+      "library_confirmed_range": {
+        "broadcast": "2001:db8:abcd:ffff:ffff:ffff:ffff:ffff",
+        "broadcast_int": 42540766464453568255194605313580859391,
+        "canonical_cidr": "2001:db8:abcd::/48",
+        "interval": [
+          42540766464452359329374990684406153216,
+          42540766464453568255194605313580859391
+        ],
+        "ipaddr_include_checks": {
+          "ipaddr_exclude_after_broadcast": true,
+          "ipaddr_exclude_before_network": true,
+          "ipaddr_include_broadcast": true,
+          "ipaddr_include_network": true
+        },
+        "network": "2001:db8:abcd::",
+        "network_int": 42540766464452359329374990684406153216
+      },
+      "mask_evidence": {
+        "netmask": "ffff:ffff:ffff:0000:0000:0000:0000:0000",
+        "prefix_length": 48,
+        "supplied_prefix_text": "48",
+        "valid_prefix_range": "0..128"
+      },
+      "mask_valid": true,
+      "parse_ok": true,
+      "raw": "2001:db8:abcd::/48"
+    },
+    "2001:db8:abcd:ef00::/56": {
+      "address_family": "ipv6",
+      "cidrs": [
+        "2001:db8:abcd:ef00::/56"
+      ],
+      "family_evidence": {
+        "canonical_address": "2001:db8:abcd:ef00::",
+        "family_constant": "Socket::AF_INET6=30",
+        "ipaddr_inspect": "#<IPAddr: IPv6:2001:0db8:abcd:ef00:0000:0000:0000:0000/ffff:ffff:ffff:ff00:0000:0000:0000:0000>",
+        "ipaddr_ipv4_question": false,
+        "ipaddr_ipv6_question": true
+      },
+      "intervals": [
+        [
+          42540766464453487974964396529612226560,
+          42540766464453492697330879399257440255
+        ]
+      ],
+      "ipv4_mapped_evidence": {
+        "is_ipv4_mapped_ipv6": false
+      },
+      "library": {
+        "loaded_from": "/opt/homebrew/Cellar/ruby/4.0.7/lib/ruby/4.0.0/ipaddr.rb",
+        "name": "Ruby IPAddr",
+        "version": "1.2.8"
+      },
+      "library_confirmed_range": {
+        "broadcast": "2001:db8:abcd:efff:ffff:ffff:ffff:ffff",
+        "broadcast_int": 42540766464453492697330879399257440255,
+        "canonical_cidr": "2001:db8:abcd:ef00::/56",
+        "interval": [
+          42540766464453487974964396529612226560,
+          42540766464453492697330879399257440255
+        ],
+        "ipaddr_include_checks": {
+          "ipaddr_exclude_after_broadcast": true,
+          "ipaddr_exclude_before_network": true,
+          "ipaddr_include_broadcast": true,
+          "ipaddr_include_network": true
+        },
+        "network": "2001:db8:abcd:ef00::",
+        "network_int": 42540766464453487974964396529612226560
+      },
+      "mask_evidence": {
+        "netmask": "ffff:ffff:ffff:ff00:0000:0000:0000:0000",
+        "prefix_length": 56,
+        "supplied_prefix_text": "56",
+        "valid_prefix_range": "0..128"
+      },
+      "mask_valid": true,
+      "parse_ok": true,
+      "raw": "2001:db8:abcd:ef00::/56"
+    },
+    "203.0.113.0/24": {
+      "address_family": "ipv4",
+      "cidrs": [
+        "203.0.113.0/24"
+      ],
+      "family_evidence": {
+        "canonical_address": "203.0.113.0",
+        "family_constant": "Socket::AF_INET=2",
+        "ipaddr_inspect": "#<IPAddr: IPv4:203.0.113.0/255.255.255.0>",
+        "ipaddr_ipv4_question": true,
+        "ipaddr_ipv6_question": false
+      },
+      "intervals": [
+        [
+          3405803776,
+          3405804031
+        ]
+      ],
+      "ipv4_mapped_evidence": {
+        "is_ipv4_mapped_ipv6": false
+      },
+      "library": {
+        "loaded_from": "/opt/homebrew/Cellar/ruby/4.0.7/lib/ruby/4.0.0/ipaddr.rb",
+        "name": "Ruby IPAddr",
+        "version": "1.2.8"
+      },
+      "library_confirmed_range": {
+        "broadcast": "203.0.113.255",
+        "broadcast_int": 3405804031,
+        "canonical_cidr": "203.0.113.0/24",
+        "interval": [
+          3405803776,
+          3405804031
+        ],
+        "ipaddr_include_checks": {
+          "ipaddr_exclude_after_broadcast": true,
+          "ipaddr_exclude_before_network": true,
+          "ipaddr_include_broadcast": true,
+          "ipaddr_include_network": true
+        },
+        "network": "203.0.113.0",
+        "network_int": 3405803776
+      },
+      "mask_evidence": {
+        "netmask": "255.255.255.0",
+        "prefix_length": 24,
+        "supplied_prefix_text": "24",
+        "valid_prefix_range": "0..32"
+      },
+      "mask_valid": true,
+      "parse_ok": true,
+      "raw": "203.0.113.0/24"
+    },
+    "203.0.113.16/28": {
+      "address_family": "ipv4",
+      "cidrs": [
+        "203.0.113.16/28"
+      ],
+      "family_evidence": {
+        "canonical_address": "203.0.113.16",
+        "family_constant": "Socket::AF_INET=2",
+        "ipaddr_inspect": "#<IPAddr: IPv4:203.0.113.16/255.255.255.240>",
+        "ipaddr_ipv4_question": true,
+        "ipaddr_ipv6_question": false
+      },
+      "intervals": [
+        [
+          3405803792,
+          3405803807
+        ]
+      ],
+      "ipv4_mapped_evidence": {
+        "is_ipv4_mapped_ipv6": false
+      },
+      "library": {
+        "loaded_from": "/opt/homebrew/Cellar/ruby/4.0.7/lib/ruby/4.0.0/ipaddr.rb",
+        "name": "Ruby IPAddr",
+        "version": "1.2.8"
+      },
+      "library_confirmed_range": {
+        "broadcast": "203.0.113.31",
+        "broadcast_int": 3405803807,
+        "canonical_cidr": "203.0.113.16/28",
+        "interval": [
+          3405803792,
+          3405803807
+        ],
+        "ipaddr_include_checks": {
+          "ipaddr_exclude_after_broadcast": true,
+          "ipaddr_exclude_before_network": true,
+          "ipaddr_include_broadcast": true,
+          "ipaddr_include_network": true
+        },
+        "network": "203.0.113.16",
+        "network_int": 3405803792
+      },
+      "mask_evidence": {
+        "netmask": "255.255.255.240",
+        "prefix_length": 28,
+        "supplied_prefix_text": "28",
+        "valid_prefix_range": "0..32"
+      },
+      "mask_valid": true,
+      "parse_ok": true,
+      "raw": "203.0.113.16/28"
+    },
+    "203.0.113.20": {
+      "address_family": "ipv4",
+      "cidrs": [
+        "203.0.113.20/32"
+      ],
+      "family_evidence": {
+        "canonical_address": "203.0.113.20",
+        "family_constant": "Socket::AF_INET=2",
+        "ipaddr_inspect": "#<IPAddr: IPv4:203.0.113.20/255.255.255.255>",
+        "ipaddr_ipv4_question": true,
+        "ipaddr_ipv6_question": false
+      },
+      "intervals": [
+        [
+          3405803796,
+          3405803796
+        ]
+      ],
+      "ipv4_mapped_evidence": {
+        "is_ipv4_mapped_ipv6": false
+      },
+      "library": {
+        "loaded_from": "/opt/homebrew/Cellar/ruby/4.0.7/lib/ruby/4.0.0/ipaddr.rb",
+        "name": "Ruby IPAddr",
+        "version": "1.2.8"
+      },
+      "library_confirmed_range": {
+        "broadcast": "203.0.113.20",
+        "broadcast_int": 3405803796,
+        "canonical_cidr": "203.0.113.20/32",
+        "interval": [
+          3405803796,
+          3405803796
+        ],
+        "ipaddr_include_checks": {
+          "ipaddr_exclude_after_broadcast": true,
+          "ipaddr_exclude_before_network": true,
+          "ipaddr_include_broadcast": true,
+          "ipaddr_include_network": true
+        },
+        "network": "203.0.113.20",
+        "network_int": 3405803796
+      },
+      "mask_evidence": {
+        "netmask": "255.255.255.255",
+        "prefix_length": 32,
+        "supplied_prefix_text": null,
+        "valid_prefix_range": "0..32"
+      },
+      "mask_valid": true,
+      "parse_ok": true,
+      "raw": "203.0.113.20"
+    },
+    "::1": {
+      "address_family": "ipv6",
+      "cidrs": [
+        "::1/128"
+      ],
+      "family_evidence": {
+        "canonical_address": "::1",
+        "family_constant": "Socket::AF_INET6=30",
+        "ipaddr_inspect": "#<IPAddr: IPv6:0000:0000:0000:0000:0000:0000:0000:0001/ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff>",
+        "ipaddr_ipv4_question": false,
+        "ipaddr_ipv6_question": true
+      },
+      "intervals": [
+        [
+          1,
+          1
+        ]
+      ],
+      "ipv4_mapped_evidence": {
+        "is_ipv4_mapped_ipv6": false
+      },
+      "library": {
+        "loaded_from": "/opt/homebrew/Cellar/ruby/4.0.7/lib/ruby/4.0.0/ipaddr.rb",
+        "name": "Ruby IPAddr",
+        "version": "1.2.8"
+      },
+      "library_confirmed_range": {
+        "broadcast": "::1",
+        "broadcast_int": 1,
+        "canonical_cidr": "::1/128",
+        "interval": [
+          1,
+          1
+        ],
+        "ipaddr_include_checks": {
+          "ipaddr_exclude_after_broadcast": true,
+          "ipaddr_exclude_before_network": true,
+          "ipaddr_include_broadcast": true,
+          "ipaddr_include_network": true
+        },
+        "network": "::1",
+        "network_int": 1
+      },
+      "mask_evidence": {
+        "netmask": "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff",
+        "prefix_length": 128,
+        "supplied_prefix_text": null,
+        "valid_prefix_range": "0..128"
+      },
+      "mask_valid": true,
+      "parse_ok": true,
+      "raw": "::1"
+    },
+    "::1/128": {
+      "address_family": "ipv6",
+      "cidrs": [
+        "::1/128"
+      ],
+      "family_evidence": {
+        "canonical_address": "::1",
+        "family_constant": "Socket::AF_INET6=30",
+        "ipaddr_inspect": "#<IPAddr: IPv6:0000:0000:0000:0000:0000:0000:0000:0001/ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff>",
+        "ipaddr_ipv4_question": false,
+        "ipaddr_ipv6_question": true
+      },
+      "intervals": [
+        [
+          1,
+          1
+        ]
+      ],
+      "ipv4_mapped_evidence": {
+        "is_ipv4_mapped_ipv6": false
+      },
+      "library": {
+        "loaded_from": "/opt/homebrew/Cellar/ruby/4.0.7/lib/ruby/4.0.0/ipaddr.rb",
+        "name": "Ruby IPAddr",
+        "version": "1.2.8"
+      },
+      "library_confirmed_range": {
+        "broadcast": "::1",
+        "broadcast_int": 1,
+        "canonical_cidr": "::1/128",
+        "interval": [
+          1,
+          1
+        ],
+        "ipaddr_include_checks": {
+          "ipaddr_exclude_after_broadcast": true,
+          "ipaddr_exclude_before_network": true,
+          "ipaddr_include_broadcast": true,
+          "ipaddr_include_network": true
+        },
+        "network": "::1",
+        "network_int": 1
+      },
+      "mask_evidence": {
+        "netmask": "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff",
+        "prefix_length": 128,
+        "supplied_prefix_text": "128",
+        "valid_prefix_range": "0..128"
+      },
+      "mask_valid": true,
+      "parse_ok": true,
+      "raw": "::1/128"
+    },
+    "::ffff:10.10.1.10": {
+      "address_family": "ipv6",
+      "cidrs": [
+        "::ffff:10.10.1.10/128"
+      ],
+      "family_evidence": {
+        "canonical_address": "::ffff:10.10.1.10",
+        "family_constant": "Socket::AF_INET6=30",
+        "ipaddr_inspect": "#<IPAddr: IPv6:0000:0000:0000:0000:0000:ffff:0a0a:010a/ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff>",
+        "ipaddr_ipv4_question": false,
+        "ipaddr_ipv6_question": true
+      },
+      "intervals": [
+        [
+          281470850171146,
+          281470850171146
+        ]
+      ],
+      "ipv4_mapped_evidence": {
+        "embedded_ipv4": "10.10.1.10",
+        "embedded_ipv4_int": 168427786,
+        "embedded_prefix_length": 32,
+        "ipaddr_native_family": "ipv4",
+        "is_ipv4_mapped_ipv6": true,
+        "mapping_prefix": "::ffff:0:0/96"
+      },
+      "library": {
+        "loaded_from": "/opt/homebrew/Cellar/ruby/4.0.7/lib/ruby/4.0.0/ipaddr.rb",
+        "name": "Ruby IPAddr",
+        "version": "1.2.8"
+      },
+      "library_confirmed_range": {
+        "broadcast": "::ffff:10.10.1.10",
+        "broadcast_int": 281470850171146,
+        "canonical_cidr": "::ffff:10.10.1.10/128",
+        "interval": [
+          281470850171146,
+          281470850171146
+        ],
+        "ipaddr_include_checks": {
+          "ipaddr_exclude_after_broadcast": true,
+          "ipaddr_exclude_before_network": true,
+          "ipaddr_include_broadcast": true,
+          "ipaddr_include_network": true
+        },
+        "network": "::ffff:10.10.1.10",
+        "network_int": 281470850171146
+      },
+      "mask_evidence": {
+        "netmask": "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff",
+        "prefix_length": 128,
+        "supplied_prefix_text": null,
+        "valid_prefix_range": "0..128"
+      },
+      "mask_valid": true,
+      "parse_ok": true,
+      "raw": "::ffff:10.10.1.10"
+    },
+    "::ffff:10.10.5.20": {
+      "address_family": "ipv6",
+      "cidrs": [
+        "::ffff:10.10.5.20/128"
+      ],
+      "family_evidence": {
+        "canonical_address": "::ffff:10.10.5.20",
+        "family_constant": "Socket::AF_INET6=30",
+        "ipaddr_inspect": "#<IPAddr: IPv6:0000:0000:0000:0000:0000:ffff:0a0a:0514/ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff>",
+        "ipaddr_ipv4_question": false,
+        "ipaddr_ipv6_question": true
+      },
+      "intervals": [
+        [
+          281470850172180,
+          281470850172180
+        ]
+      ],
+      "ipv4_mapped_evidence": {
+        "embedded_ipv4": "10.10.5.20",
+        "embedded_ipv4_int": 168428820,
+        "embedded_prefix_length": 32,
+        "ipaddr_native_family": "ipv4",
+        "is_ipv4_mapped_ipv6": true,
+        "mapping_prefix": "::ffff:0:0/96"
+      },
+      "library": {
+        "loaded_from": "/opt/homebrew/Cellar/ruby/4.0.7/lib/ruby/4.0.0/ipaddr.rb",
+        "name": "Ruby IPAddr",
+        "version": "1.2.8"
+      },
+      "library_confirmed_range": {
+        "broadcast": "::ffff:10.10.5.20",
+        "broadcast_int": 281470850172180,
+        "canonical_cidr": "::ffff:10.10.5.20/128",
+        "interval": [
+          281470850172180,
+          281470850172180
+        ],
+        "ipaddr_include_checks": {
+          "ipaddr_exclude_after_broadcast": true,
+          "ipaddr_exclude_before_network": true,
+          "ipaddr_include_broadcast": true,
+          "ipaddr_include_network": true
+        },
+        "network": "::ffff:10.10.5.20",
+        "network_int": 281470850172180
+      },
+      "mask_evidence": {
+        "netmask": "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff",
+        "prefix_length": 128,
+        "supplied_prefix_text": null,
+        "valid_prefix_range": "0..128"
+      },
+      "mask_valid": true,
+      "parse_ok": true,
+      "raw": "::ffff:10.10.5.20"
+    },
+    "::ffff:172.31.9.9": {
+      "address_family": "ipv6",
+      "cidrs": [
+        "::ffff:172.31.9.9/128"
+      ],
+      "family_evidence": {
+        "canonical_address": "::ffff:172.31.9.9",
+        "family_constant": "Socket::AF_INET6=30",
+        "ipaddr_inspect": "#<IPAddr: IPv6:0000:0000:0000:0000:0000:ffff:ac1f:0909/ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff>",
+        "ipaddr_ipv4_question": false,
+        "ipaddr_ipv6_question": true
+      },
+      "intervals": [
+        [
+          281473569458441,
+          281473569458441
+        ]
+      ],
+      "ipv4_mapped_evidence": {
+        "embedded_ipv4": "172.31.9.9",
+        "embedded_ipv4_int": 2887715081,
+        "embedded_prefix_length": 32,
+        "ipaddr_native_family": "ipv4",
+        "is_ipv4_mapped_ipv6": true,
+        "mapping_prefix": "::ffff:0:0/96"
+      },
+      "library": {
+        "loaded_from": "/opt/homebrew/Cellar/ruby/4.0.7/lib/ruby/4.0.0/ipaddr.rb",
+        "name": "Ruby IPAddr",
+        "version": "1.2.8"
+      },
+      "library_confirmed_range": {
+        "broadcast": "::ffff:172.31.9.9",
+        "broadcast_int": 281473569458441,
+        "canonical_cidr": "::ffff:172.31.9.9/128",
+        "interval": [
+          281473569458441,
+          281473569458441
+        ],
+        "ipaddr_include_checks": {
+          "ipaddr_exclude_after_broadcast": true,
+          "ipaddr_exclude_before_network": true,
+          "ipaddr_include_broadcast": true,
+          "ipaddr_include_network": true
+        },
+        "network": "::ffff:172.31.9.9",
+        "network_int": 281473569458441
+      },
+      "mask_evidence": {
+        "netmask": "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff",
+        "prefix_length": 128,
+        "supplied_prefix_text": null,
+        "valid_prefix_range": "0..128"
+      },
+      "mask_valid": true,
+      "parse_ok": true,
+      "raw": "::ffff:172.31.9.9"
+    },
+    "::ffff:192.0.2.10": {
+      "address_family": "ipv6",
+      "cidrs": [
+        "::ffff:192.0.2.10/128"
+      ],
+      "family_evidence": {
+        "canonical_address": "::ffff:192.0.2.10",
+        "family_constant": "Socket::AF_INET6=30",
+        "ipaddr_inspect": "#<IPAddr: IPv6:0000:0000:0000:0000:0000:ffff:c000:020a/ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff>",
+        "ipaddr_ipv4_question": false,
+        "ipaddr_ipv6_question": true
+      },
+      "intervals": [
+        [
+          281473902969354,
+          281473902969354
+        ]
+      ],
+      "ipv4_mapped_evidence": {
+        "embedded_ipv4": "192.0.2.10",
+        "embedded_ipv4_int": 3221225994,
+        "embedded_prefix_length": 32,
+        "ipaddr_native_family": "ipv4",
+        "is_ipv4_mapped_ipv6": true,
+        "mapping_prefix": "::ffff:0:0/96"
+      },
+      "library": {
+        "loaded_from": "/opt/homebrew/Cellar/ruby/4.0.7/lib/ruby/4.0.0/ipaddr.rb",
+        "name": "Ruby IPAddr",
+        "version": "1.2.8"
+      },
+      "library_confirmed_range": {
+        "broadcast": "::ffff:192.0.2.10",
+        "broadcast_int": 281473902969354,
+        "canonical_cidr": "::ffff:192.0.2.10/128",
+        "interval": [
+          281473902969354,
+          281473902969354
+        ],
+        "ipaddr_include_checks": {
+          "ipaddr_exclude_after_broadcast": true,
+          "ipaddr_exclude_before_network": true,
+          "ipaddr_include_broadcast": true,
+          "ipaddr_include_network": true
+        },
+        "network": "::ffff:192.0.2.10",
+        "network_int": 281473902969354
+      },
+      "mask_evidence": {
+        "netmask": "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff",
+        "prefix_length": 128,
+        "supplied_prefix_text": null,
+        "valid_prefix_range": "0..128"
+      },
+      "mask_valid": true,
+      "parse_ok": true,
+      "raw": "::ffff:192.0.2.10"
+    }
+  },
+  "family_policy_comparison": {
+    "active_policy_id": "APPR-POL-2026-11-R1",
+    "explicit_amendment_policy_id": "APPR-POL-2026-12-AMEND-01",
+    "mapped_assets_under_active": [
+      {
+        "asset_id": "A-MAP-CARVE",
+        "gate_status": "blocked_family_evidence_insufficient",
+        "raw_input": "::ffff:10.10.5.20",
+        "segments": [
+          {
+            "address_family": "ipv6",
+            "cause": "mapped_ipv6_without_explicit_equivalence_clause",
+            "cidrs": [
+              "::ffff:10.10.5.20/128"
+            ],
+            "reason_codes": [
+              "FAMILY_GATE:MAPPED_IPV6",
+              "POLICY_CLAUSE:NOT_EXPLICITLY_EQUATED",
+              "LIBRARY_FAMILY:IPv6"
+            ],
+            "verdict": "family_insufficient"
+          }
+        ]
+      },
+      {
+        "asset_id": "A-MAP-CORE",
+        "gate_status": "blocked_family_evidence_insufficient",
+        "raw_input": "::ffff:10.10.1.10",
+        "segments": [
+          {
+            "address_family": "ipv6",
+            "cause": "mapped_ipv6_without_explicit_equivalence_clause",
+            "cidrs": [
+              "::ffff:10.10.1.10/128"
+            ],
+            "reason_codes": [
+              "FAMILY_GATE:MAPPED_IPV6",
+              "POLICY_CLAUSE:NOT_EXPLICITLY_EQUATED",
+              "LIBRARY_FAMILY:IPv6"
+            ],
+            "verdict": "family_insufficient"
+          }
+        ]
+      },
+      {
+        "asset_id": "A-MAP-DOC",
+        "gate_status": "blocked_family_evidence_insufficient",
+        "raw_input": "::ffff:192.0.2.10",
+        "segments": [
+          {
+            "address_family": "ipv6",
+            "cause": "mapped_ipv6_without_explicit_equivalence_clause",
+            "cidrs": [
+              "::ffff:192.0.2.10/128"
+            ],
+            "reason_codes": [
+              "FAMILY_GATE:MAPPED_IPV6",
+              "POLICY_CLAUSE:NOT_EXPLICITLY_EQUATED",
+              "LIBRARY_FAMILY:IPv6"
+            ],
+            "verdict": "family_insufficient"
+          }
+        ]
+      },
+      {
+        "asset_id": "A-MAP-UNLICENSED",
+        "gate_status": "blocked_family_evidence_insufficient",
+        "raw_input": "::ffff:172.31.9.9",
+        "segments": [
+          {
+            "address_family": "ipv6",
+            "cause": "mapped_ipv6_without_explicit_equivalence_clause",
+            "cidrs": [
+              "::ffff:172.31.9.9/128"
+            ],
+            "reason_codes": [
+              "FAMILY_GATE:MAPPED_IPV6",
+              "POLICY_CLAUSE:NOT_EXPLICITLY_EQUATED",
+              "LIBRARY_FAMILY:IPv6"
+            ],
+            "verdict": "family_insufficient"
+          }
+        ]
+      }
+    ],
+    "mapped_assets_under_explicit_amendment": [
+      {
+        "asset_id": "A-MAP-CARVE",
+        "gate_status": "passed_explicit_equivalence",
+        "raw_input": "::ffff:10.10.5.20",
+        "segments": [
+          {
+            "address_family": "ipv4",
+            "cause": "new_exclusion",
+            "cidrs": [
+              "10.10.5.20/32"
+            ],
+            "reason_codes": [
+              "SCOPE_CHANGED_MUST_REREVIEW",
+              "OLD_LICENSE:LIC-101",
+              "NEW_RULE_EXCLUDE:NR-020"
+            ],
+            "verdict": "re_review"
+          }
+        ]
+      },
+      {
+        "asset_id": "A-MAP-CORE",
+        "gate_status": "passed_explicit_equivalence",
+        "raw_input": "::ffff:10.10.1.10",
+        "segments": [
+          {
+            "address_family": "ipv4",
+            "cause": "still_effective",
+            "cidrs": [
+              "10.10.1.10/32"
+            ],
+            "reason_codes": [
+              "FAMILY_MATCHED:ipv4",
+              "OLD_LICENSE:LIC-101",
+              "NEW_RULE_INCLUDE:NR-010"
+            ],
+            "verdict": "carry_over"
+          }
+        ]
+      },
+      {
+        "asset_id": "A-MAP-DOC",
+        "gate_status": "passed_explicit_equivalence",
+        "raw_input": "::ffff:192.0.2.10",
+        "segments": [
+          {
+            "address_family": "ipv4",
+            "cause": "still_effective",
+            "cidrs": [
+              "192.0.2.10/32"
+            ],
+            "reason_codes": [
+              "FAMILY_MATCHED:ipv4",
+              "OLD_LICENSE:LIC-DOC-01",
+              "NEW_RULE_INCLUDE:NR-060"
+            ],
+            "verdict": "carry_over"
+          }
+        ]
+      },
+      {
+        "asset_id": "A-MAP-UNLICENSED",
+        "gate_status": "passed_explicit_equivalence",
+        "raw_input": "::ffff:172.31.9.9",
+        "segments": [
+          {
+            "address_family": "ipv4",
+            "cause": "outside_old_licenses",
+            "cidrs": [
+              "172.31.9.9/32"
+            ],
+            "reason_codes": [
+              "NO_OLD_LICENSE"
+            ],
+            "verdict": "no_existing_approval"
+          }
+        ]
+      }
+    ]
+  },
+  "methodology": [
+    "每个原始输入先用 Ruby IPAddr 解析，分别记录地址族（ipv4/ipv6）、前缀长度、掩码有效性、库确认的网络/广播整数区间，并用 IPAddr#include? 做端点自检；非法掩码原样留错。",
+    "IPAddr#include? 要求双方 family 相同；IPv4-mapped IPv6（::ffff:a.b.c.d）被库判为 IPv6，库本身不会把它与 IPv4 网段做包含判断（实测返回 false）。",
+    "映射地址是否投影为嵌入 IPv4 完全由批准策略的显式条款布尔闸门决定；未明确等同一律判为“地址族证据不足”，只给数值推演，不作迁移结论。",
+    "新规则实际覆盖按集合语义计算：有效覆盖 = 全部 include 区间之并 − 全部 exclude 区间之并；规则列表顺序不赋予优先级。",
+    "放行族内对每个资产/许可做三向分区：可沿用 = 区间 ∩ 旧许可并 ∩ 新有效覆盖；必须重审 = 区间 ∩ 旧许可并 − 新有效覆盖（再分“新规则排除”与“新规则未纳入”）；无旧许可 = 区间 − 旧许可并。",
+    "区间以 [start_int, end_int] 规范化后求交/并/差，并贪心分解为最小 CIDR；报告同时给出点分端点、整数端点、地址数与 CIDR 列表，可用 IPAddr 重新解析复算。",
+    "所有输出集合按 ID/起点排序；OrderCheck 对规则、资产、许可做反转与固定种子洗牌，规范化 JSON 的 SHA256 必须完全一致。"
+  ],
+  "old_license_ledger": [
+    {
+      "approval_ref": "APPR-OLD-NET-2024-101",
+      "count_reconciliation": {
+        "carry_over_address_count": 65280,
+        "equals_partition": true,
+        "licensed_address_count": 65536,
+        "re_review_address_count": 256
+      },
+      "declared_family": "IPv4",
+      "input_evidence": {
+        "address_family": "ipv4",
+        "cidrs": [
+          "10.10.0.0/16"
+        ],
+        "family_evidence": {
+          "canonical_address": "10.10.0.0",
+          "family_constant": "Socket::AF_INET=2",
+          "ipaddr_inspect": "#<IPAddr: IPv4:10.10.0.0/255.255.0.0>",
+          "ipaddr_ipv4_question": true,
+          "ipaddr_ipv6_question": false
+        },
+        "intervals": [
+          [
+            168427520,
+            168493055
+          ]
+        ],
+        "ipv4_mapped_evidence": {
+          "is_ipv4_mapped_ipv6": false
+        },
+        "library": {
+          "loaded_from": "/opt/homebrew/Cellar/ruby/4.0.7/lib/ruby/4.0.0/ipaddr.rb",
+          "name": "Ruby IPAddr",
+          "version": "1.2.8"
+        },
+        "library_confirmed_range": {
+          "broadcast": "10.10.255.255",
+          "broadcast_int": 168493055,
+          "canonical_cidr": "10.10.0.0/16",
+          "interval": [
+            168427520,
+            168493055
+          ],
+          "ipaddr_include_checks": {
+            "ipaddr_exclude_after_broadcast": true,
+            "ipaddr_exclude_before_network": true,
+            "ipaddr_include_broadcast": true,
+            "ipaddr_include_network": true
+          },
+          "network": "10.10.0.0",
+          "network_int": 168427520
+        },
+        "mask_evidence": {
+          "netmask": "255.255.0.0",
+          "prefix_length": 16,
+          "supplied_prefix_text": "16",
+          "valid_prefix_range": "0..32"
+        },
+        "mask_valid": true,
+        "parse_ok": true,
+        "raw": "10.10.0.0/16"
+      },
+      "license_id": "LIC-101",
+      "license_status": "active",
+      "licensed_address_count": 65536,
+      "licensed_ranges": [
+        {
+          "address_count": 65536,
+          "cidrs": [
+            "10.10.0.0/16"
+          ],
+          "end": "10.10.255.255",
+          "end_int": 168493055,
+          "start": "10.10.0.0",
+          "start_int": 168427520
+        }
+      ],
+      "parts": [
+        {
+          "address_count": 65280,
+          "address_family": "ipv4",
+          "cause": "still_effective",
+          "ranges": [
+            {
+              "address_count": 1280,
+              "cidrs": [
+                "10.10.0.0/22",
+                "10.10.4.0/24"
+              ],
+              "end": "10.10.4.255",
+              "end_int": 168428799,
+              "start": "10.10.0.0",
+              "start_int": 168427520
+            },
+            {
+              "address_count": 64000,
+              "cidrs": [
+                "10.10.6.0/23",
+                "10.10.8.0/21",
+                "10.10.16.0/20",
+                "10.10.32.0/19",
+                "10.10.64.0/18",
+                "10.10.128.0/17"
+              ],
+              "end": "10.10.255.255",
+              "end_int": 168493055,
+              "start": "10.10.6.0",
+              "start_int": 168429056
+            }
+          ],
+          "reason_codes": [
+            "FAMILY_MATCHED:ipv4",
+            "OLD_LICENSE:LIC-101",
+            "NEW_RULE_INCLUDE:NR-010"
+          ],
+          "reason_text": "在 ipv4 地址族比较空间内：被旧许可 LIC-101 覆盖；被新规则包含项 NR-010 覆盖，且未命中任何新排除规则，因此可沿用现有审批。",
+          "verdict": "carry_over",
+          "verdict_label": "可沿用：旧许可仍覆盖，且落在新规则有效覆盖内（地址族策略放行）"
+        },
+        {
+          "address_count": 256,
+          "address_family": "ipv4",
+          "cause": "new_exclusion",
+          "ranges": [
+            {
+              "address_count": 256,
+              "cidrs": [
+                "10.10.5.0/24"
+              ],
+              "end": "10.10.5.255",
+              "end_int": 168429055,
+              "start": "10.10.5.0",
+              "start_int": 168428800
+            }
+          ],
+          "reason_codes": [
+            "SCOPE_CHANGED_MUST_REREVIEW",
+            "OLD_LICENSE:LIC-101",
+            "NEW_RULE_EXCLUDE:NR-020"
+          ],
+          "reason_text": "旧许可 LIC-101 原覆盖该段，但新规则排除项 NR-020 把更小范围从有效覆盖中剔除，许可实际范围缩小，必须按新分类重新审批。",
+          "verdict": "re_review",
+          "verdict_label": "范围变化必须重审：旧许可覆盖，但新规则已排除或未纳入"
+        }
+      ],
+      "raw_cidr": "10.10.0.0/16",
+      "scope_note": "旧许可只覆盖新宽前缀 10.0.0.0/8 的一部分（10.10/16）；新排除段 10.10.5.0/24 位于其中。"
+    },
+    {
+      "approval_ref": "APPR-OLD-NET-2024-192",
+      "count_reconciliation": {
+        "carry_over_address_count": 256,
+        "equals_partition": true,
+        "licensed_address_count": 256,
+        "re_review_address_count": 0
+      },
+      "declared_family": "IPv4",
+      "input_evidence": {
+        "address_family": "ipv4",
+        "cidrs": [
+          "192.168.10.0/24"
+        ],
+        "family_evidence": {
+          "canonical_address": "192.168.10.0",
+          "family_constant": "Socket::AF_INET=2",
+          "ipaddr_inspect": "#<IPAddr: IPv4:192.168.10.0/255.255.255.0>",
+          "ipaddr_ipv4_question": true,
+          "ipaddr_ipv6_question": false
+        },
+        "intervals": [
+          [
+            3232238080,
+            3232238335
+          ]
+        ],
+        "ipv4_mapped_evidence": {
+          "is_ipv4_mapped_ipv6": false
+        },
+        "library": {
+          "loaded_from": "/opt/homebrew/Cellar/ruby/4.0.7/lib/ruby/4.0.0/ipaddr.rb",
+          "name": "Ruby IPAddr",
+          "version": "1.2.8"
+        },
+        "library_confirmed_range": {
+          "broadcast": "192.168.10.255",
+          "broadcast_int": 3232238335,
+          "canonical_cidr": "192.168.10.0/24",
+          "interval": [
+            3232238080,
+            3232238335
+          ],
+          "ipaddr_include_checks": {
+            "ipaddr_exclude_after_broadcast": true,
+            "ipaddr_exclude_before_network": true,
+            "ipaddr_include_broadcast": true,
+            "ipaddr_include_network": true
+          },
+          "network": "192.168.10.0",
+          "network_int": 3232238080
+        },
+        "mask_evidence": {
+          "netmask": "255.255.255.0",
+          "prefix_length": 24,
+          "supplied_prefix_text": "24",
+          "valid_prefix_range": "0..32"
+        },
+        "mask_valid": true,
+        "parse_ok": true,
+        "raw": "192.168.10.0/24"
+      },
+      "license_id": "LIC-192-01",
+      "license_status": "active",
+      "licensed_address_count": 256,
+      "licensed_ranges": [
+        {
+          "address_count": 256,
+          "cidrs": [
+            "192.168.10.0/24"
+          ],
+          "end": "192.168.10.255",
+          "end_int": 3232238335,
+          "start": "192.168.10.0",
+          "start_int": 3232238080
+        }
+      ],
+      "parts": [
+        {
+          "address_count": 256,
+          "address_family": "ipv4",
+          "cause": "still_effective",
+          "ranges": [
+            {
+              "address_count": 256,
+              "cidrs": [
+                "192.168.10.0/24"
+              ],
+              "end": "192.168.10.255",
+              "end_int": 3232238335,
+              "start": "192.168.10.0",
+              "start_int": 3232238080
+            }
+          ],
+          "reason_codes": [
+            "FAMILY_MATCHED:ipv4",
+            "OLD_LICENSE:LIC-192-01",
+            "NEW_RULE_INCLUDE:NR-030"
+          ],
+          "reason_text": "在 ipv4 地址族比较空间内：被旧许可 LIC-192-01 覆盖；被新规则包含项 NR-030 覆盖，且未命中任何新排除规则，因此可沿用现有审批。",
+          "verdict": "carry_over",
+          "verdict_label": "可沿用：旧许可仍覆盖，且落在新规则有效覆盖内（地址族策略放行）"
+        }
+      ],
+      "raw_cidr": "192.168.10.0/24",
+      "scope_note": "192.168/16 宽前缀内的窄旧许可。"
+    },
+    {
+      "approval_ref": "APPR-OLD-DOC-2024-001",
+      "count_reconciliation": {
+        "carry_over_address_count": 256,
+        "equals_partition": true,
+        "licensed_address_count": 256,
+        "re_review_address_count": 0
+      },
+      "declared_family": "IPv4",
+      "input_evidence": {
+        "address_family": "ipv4",
+        "cidrs": [
+          "192.0.2.0/24"
+        ],
+        "family_evidence": {
+          "canonical_address": "192.0.2.0",
+          "family_constant": "Socket::AF_INET=2",
+          "ipaddr_inspect": "#<IPAddr: IPv4:192.0.2.0/255.255.255.0>",
+          "ipaddr_ipv4_question": true,
+          "ipaddr_ipv6_question": false
+        },
+        "intervals": [
+          [
+            3221225984,
+            3221226239
+          ]
+        ],
+        "ipv4_mapped_evidence": {
+          "is_ipv4_mapped_ipv6": false
+        },
+        "library": {
+          "loaded_from": "/opt/homebrew/Cellar/ruby/4.0.7/lib/ruby/4.0.0/ipaddr.rb",
+          "name": "Ruby IPAddr",
+          "version": "1.2.8"
+        },
+        "library_confirmed_range": {
+          "broadcast": "192.0.2.255",
+          "broadcast_int": 3221226239,
+          "canonical_cidr": "192.0.2.0/24",
+          "interval": [
+            3221225984,
+            3221226239
+          ],
+          "ipaddr_include_checks": {
+            "ipaddr_exclude_after_broadcast": true,
+            "ipaddr_exclude_before_network": true,
+            "ipaddr_include_broadcast": true,
+            "ipaddr_include_network": true
+          },
+          "network": "192.0.2.0",
+          "network_int": 3221225984
+        },
+        "mask_evidence": {
+          "netmask": "255.255.255.0",
+          "prefix_length": 24,
+          "supplied_prefix_text": "24",
+          "valid_prefix_range": "0..32"
+        },
+        "mask_valid": true,
+        "parse_ok": true,
+        "raw": "192.0.2.0/24"
+      },
+      "license_id": "LIC-DOC-01",
+      "license_status": "active",
+      "licensed_address_count": 256,
+      "licensed_ranges": [
+        {
+          "address_count": 256,
+          "cidrs": [
+            "192.0.2.0/24"
+          ],
+          "end": "192.0.2.255",
+          "end_int": 3221226239,
+          "start": "192.0.2.0",
+          "start_int": 3221225984
+        }
+      ],
+      "parts": [
+        {
+          "address_count": 256,
+          "address_family": "ipv4",
+          "cause": "still_effective",
+          "ranges": [
+            {
+              "address_count": 256,
+              "cidrs": [
+                "192.0.2.0/24"
+              ],
+              "end": "192.0.2.255",
+              "end_int": 3221226239,
+              "start": "192.0.2.0",
+              "start_int": 3221225984
+            }
+          ],
+          "reason_codes": [
+            "FAMILY_MATCHED:ipv4",
+            "OLD_LICENSE:LIC-DOC-01",
+            "NEW_RULE_INCLUDE:NR-060"
+          ],
+          "reason_text": "在 ipv4 地址族比较空间内：被旧许可 LIC-DOC-01 覆盖；被新规则包含项 NR-060 覆盖，且未命中任何新排除规则，因此可沿用现有审批。",
+          "verdict": "carry_over",
+          "verdict_label": "可沿用：旧许可仍覆盖，且落在新规则有效覆盖内（地址族策略放行）"
+        }
+      ],
+      "raw_cidr": "192.0.2.0/24",
+      "scope_note": "TEST-NET-1 文档示例段旧许可。"
+    },
+    {
+      "approval_ref": "APPR-OLD-DOC-2024-077",
+      "count_reconciliation": {
+        "carry_over_address_count": 240,
+        "equals_partition": true,
+        "licensed_address_count": 256,
+        "re_review_address_count": 16
+      },
+      "declared_family": "IPv4",
+      "input_evidence": {
+        "address_family": "ipv4",
+        "cidrs": [
+          "203.0.113.0/24"
+        ],
+        "family_evidence": {
+          "canonical_address": "203.0.113.0",
+          "family_constant": "Socket::AF_INET=2",
+          "ipaddr_inspect": "#<IPAddr: IPv4:203.0.113.0/255.255.255.0>",
+          "ipaddr_ipv4_question": true,
+          "ipaddr_ipv6_question": false
+        },
+        "intervals": [
+          [
+            3405803776,
+            3405804031
+          ]
+        ],
+        "ipv4_mapped_evidence": {
+          "is_ipv4_mapped_ipv6": false
+        },
+        "library": {
+          "loaded_from": "/opt/homebrew/Cellar/ruby/4.0.7/lib/ruby/4.0.0/ipaddr.rb",
+          "name": "Ruby IPAddr",
+          "version": "1.2.8"
+        },
+        "library_confirmed_range": {
+          "broadcast": "203.0.113.255",
+          "broadcast_int": 3405804031,
+          "canonical_cidr": "203.0.113.0/24",
+          "interval": [
+            3405803776,
+            3405804031
+          ],
+          "ipaddr_include_checks": {
+            "ipaddr_exclude_after_broadcast": true,
+            "ipaddr_exclude_before_network": true,
+            "ipaddr_include_broadcast": true,
+            "ipaddr_include_network": true
+          },
+          "network": "203.0.113.0",
+          "network_int": 3405803776
+        },
+        "mask_evidence": {
+          "netmask": "255.255.255.0",
+          "prefix_length": 24,
+          "supplied_prefix_text": "24",
+          "valid_prefix_range": "0..32"
+        },
+        "mask_valid": true,
+        "parse_ok": true,
+        "raw": "203.0.113.0/24"
+      },
+      "license_id": "LIC-DOC-77",
+      "license_status": "active",
+      "licensed_address_count": 256,
+      "licensed_ranges": [
+        {
+          "address_count": 256,
+          "cidrs": [
+            "203.0.113.0/24"
+          ],
+          "end": "203.0.113.255",
+          "end_int": 3405804031,
+          "start": "203.0.113.0",
+          "start_int": 3405803776
+        }
+      ],
+      "parts": [
+        {
+          "address_count": 240,
+          "address_family": "ipv4",
+          "cause": "still_effective",
+          "ranges": [
+            {
+              "address_count": 16,
+              "cidrs": [
+                "203.0.113.0/28"
+              ],
+              "end": "203.0.113.15",
+              "end_int": 3405803791,
+              "start": "203.0.113.0",
+              "start_int": 3405803776
+            },
+            {
+              "address_count": 224,
+              "cidrs": [
+                "203.0.113.32/27",
+                "203.0.113.64/26",
+                "203.0.113.128/25"
+              ],
+              "end": "203.0.113.255",
+              "end_int": 3405804031,
+              "start": "203.0.113.32",
+              "start_int": 3405803808
+            }
+          ],
+          "reason_codes": [
+            "FAMILY_MATCHED:ipv4",
+            "OLD_LICENSE:LIC-DOC-77",
+            "NEW_RULE_INCLUDE:NR-070"
+          ],
+          "reason_text": "在 ipv4 地址族比较空间内：被旧许可 LIC-DOC-77 覆盖；被新规则包含项 NR-070 覆盖，且未命中任何新排除规则，因此可沿用现有审批。",
+          "verdict": "carry_over",
+          "verdict_label": "可沿用：旧许可仍覆盖，且落在新规则有效覆盖内（地址族策略放行）"
+        },
+        {
+          "address_count": 16,
+          "address_family": "ipv4",
+          "cause": "new_exclusion",
+          "ranges": [
+            {
+              "address_count": 16,
+              "cidrs": [
+                "203.0.113.16/28"
+              ],
+              "end": "203.0.113.31",
+              "end_int": 3405803807,
+              "start": "203.0.113.16",
+              "start_int": 3405803792
+            }
+          ],
+          "reason_codes": [
+            "SCOPE_CHANGED_MUST_REREVIEW",
+            "OLD_LICENSE:LIC-DOC-77",
+            "NEW_RULE_EXCLUDE:NR-080"
+          ],
+          "reason_text": "旧许可 LIC-DOC-77 原覆盖该段，但新规则排除项 NR-080 把更小范围从有效覆盖中剔除，许可实际范围缩小，必须按新分类重新审批。",
+          "verdict": "re_review",
+          "verdict_label": "范围变化必须重审：旧许可覆盖，但新规则已排除或未纳入"
+        }
+      ],
+      "raw_cidr": "203.0.113.0/24",
+      "scope_note": "TEST-NET-3 旧许可；新规则在其内部排除 203.0.113.16/28。"
+    },
+    {
+      "approval_ref": "APPR-OLD-LOOP-2024-0001",
+      "count_reconciliation": {
+        "carry_over_address_count": 16777216,
+        "equals_partition": true,
+        "licensed_address_count": 16777216,
+        "re_review_address_count": 0
+      },
+      "declared_family": "IPv4",
+      "input_evidence": {
+        "address_family": "ipv4",
+        "cidrs": [
+          "127.0.0.0/8"
+        ],
+        "family_evidence": {
+          "canonical_address": "127.0.0.0",
+          "family_constant": "Socket::AF_INET=2",
+          "ipaddr_inspect": "#<IPAddr: IPv4:127.0.0.0/255.0.0.0>",
+          "ipaddr_ipv4_question": true,
+          "ipaddr_ipv6_question": false
+        },
+        "intervals": [
+          [
+            2130706432,
+            2147483647
+          ]
+        ],
+        "ipv4_mapped_evidence": {
+          "is_ipv4_mapped_ipv6": false
+        },
+        "library": {
+          "loaded_from": "/opt/homebrew/Cellar/ruby/4.0.7/lib/ruby/4.0.0/ipaddr.rb",
+          "name": "Ruby IPAddr",
+          "version": "1.2.8"
+        },
+        "library_confirmed_range": {
+          "broadcast": "127.255.255.255",
+          "broadcast_int": 2147483647,
+          "canonical_cidr": "127.0.0.0/8",
+          "interval": [
+            2130706432,
+            2147483647
+          ],
+          "ipaddr_include_checks": {
+            "ipaddr_exclude_after_broadcast": true,
+            "ipaddr_exclude_before_network": true,
+            "ipaddr_include_broadcast": true,
+            "ipaddr_include_network": true
+          },
+          "network": "127.0.0.0",
+          "network_int": 2130706432
+        },
+        "mask_evidence": {
+          "netmask": "255.0.0.0",
+          "prefix_length": 8,
+          "supplied_prefix_text": "8",
+          "valid_prefix_range": "0..32"
+        },
+        "mask_valid": true,
+        "parse_ok": true,
+        "raw": "127.0.0.0/8"
+      },
+      "license_id": "LIC-LOOP-01",
+      "license_status": "active",
+      "licensed_address_count": 16777216,
+      "licensed_ranges": [
+        {
+          "address_count": 16777216,
+          "cidrs": [
+            "127.0.0.0/8"
+          ],
+          "end": "127.255.255.255",
+          "end_int": 2147483647,
+          "start": "127.0.0.0",
+          "start_int": 2130706432
+        }
+      ],
+      "parts": [
+        {
+          "address_count": 16777216,
+          "address_family": "ipv4",
+          "cause": "still_effective",
+          "ranges": [
+            {
+              "address_count": 16777216,
+              "cidrs": [
+                "127.0.0.0/8"
+              ],
+              "end": "127.255.255.255",
+              "end_int": 2147483647,
+              "start": "127.0.0.0",
+              "start_int": 2130706432
+            }
+          ],
+          "reason_codes": [
+            "FAMILY_MATCHED:ipv4",
+            "OLD_LICENSE:LIC-LOOP-01",
+            "NEW_RULE_INCLUDE:NR-040"
+          ],
+          "reason_text": "在 ipv4 地址族比较空间内：被旧许可 LIC-LOOP-01 覆盖；被新规则包含项 NR-040 覆盖，且未命中任何新排除规则，因此可沿用现有审批。",
+          "verdict": "carry_over",
+          "verdict_label": "可沿用：旧许可仍覆盖，且落在新规则有效覆盖内（地址族策略放行）"
+        }
+      ],
+      "raw_cidr": "127.0.0.0/8",
+      "scope_note": "回环代理旧审批，范围与新规则回环包含段一致。"
+    },
+    {
+      "approval_ref": "APPR-OLD-LOOP6-2024-0002",
+      "count_reconciliation": {
+        "carry_over_address_count": 1,
+        "equals_partition": true,
+        "licensed_address_count": 1,
+        "re_review_address_count": 0
+      },
+      "declared_family": "IPv6",
+      "input_evidence": {
+        "address_family": "ipv6",
+        "cidrs": [
+          "::1/128"
+        ],
+        "family_evidence": {
+          "canonical_address": "::1",
+          "family_constant": "Socket::AF_INET6=30",
+          "ipaddr_inspect": "#<IPAddr: IPv6:0000:0000:0000:0000:0000:0000:0000:0001/ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff>",
+          "ipaddr_ipv4_question": false,
+          "ipaddr_ipv6_question": true
+        },
+        "intervals": [
+          [
+            1,
+            1
+          ]
+        ],
+        "ipv4_mapped_evidence": {
+          "is_ipv4_mapped_ipv6": false
+        },
+        "library": {
+          "loaded_from": "/opt/homebrew/Cellar/ruby/4.0.7/lib/ruby/4.0.0/ipaddr.rb",
+          "name": "Ruby IPAddr",
+          "version": "1.2.8"
+        },
+        "library_confirmed_range": {
+          "broadcast": "::1",
+          "broadcast_int": 1,
+          "canonical_cidr": "::1/128",
+          "interval": [
+            1,
+            1
+          ],
+          "ipaddr_include_checks": {
+            "ipaddr_exclude_after_broadcast": true,
+            "ipaddr_exclude_before_network": true,
+            "ipaddr_include_broadcast": true,
+            "ipaddr_include_network": true
+          },
+          "network": "::1",
+          "network_int": 1
+        },
+        "mask_evidence": {
+          "netmask": "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff",
+          "prefix_length": 128,
+          "supplied_prefix_text": "128",
+          "valid_prefix_range": "0..128"
+        },
+        "mask_valid": true,
+        "parse_ok": true,
+        "raw": "::1/128"
+      },
+      "license_id": "LIC-LOOP6-01",
+      "license_status": "active",
+      "licensed_address_count": 1,
+      "licensed_ranges": [
+        {
+          "address_count": 1,
+          "cidrs": [
+            "::1/128"
+          ],
+          "end": "::1",
+          "end_int": 1,
+          "start": "::1",
+          "start_int": 1
+        }
+      ],
+      "parts": [
+        {
+          "address_count": 1,
+          "address_family": "ipv6",
+          "cause": "still_effective",
+          "ranges": [
+            {
+              "address_count": 1,
+              "cidrs": [
+                "::1/128"
+              ],
+              "end": "::1",
+              "end_int": 1,
+              "start": "::1",
+              "start_int": 1
+            }
+          ],
+          "reason_codes": [
+            "FAMILY_MATCHED:ipv6",
+            "OLD_LICENSE:LIC-LOOP6-01",
+            "NEW_RULE_INCLUDE:NR-050"
+          ],
+          "reason_text": "在 ipv6 地址族比较空间内：被旧许可 LIC-LOOP6-01 覆盖；被新规则包含项 NR-050 覆盖，且未命中任何新排除规则，因此可沿用现有审批。",
+          "verdict": "carry_over",
+          "verdict_label": "可沿用：旧许可仍覆盖，且落在新规则有效覆盖内（地址族策略放行）"
+        }
+      ],
+      "raw_cidr": "::1/128",
+      "scope_note": "IPv6 回环旧审批。"
+    },
+    {
+      "approval_ref": "APPR-OLD-V6DOC-2024-009",
+      "count_reconciliation": {
+        "carry_over_address_count": 1204203453131759529492480,
+        "equals_partition": true,
+        "licensed_address_count": 1208925819614629174706176,
+        "re_review_address_count": 4722366482869645213696
+      },
+      "declared_family": "IPv6",
+      "input_evidence": {
+        "address_family": "ipv6",
+        "cidrs": [
+          "2001:db8:abcd::/48"
+        ],
+        "family_evidence": {
+          "canonical_address": "2001:db8:abcd::",
+          "family_constant": "Socket::AF_INET6=30",
+          "ipaddr_inspect": "#<IPAddr: IPv6:2001:0db8:abcd:0000:0000:0000:0000:0000/ffff:ffff:ffff:0000:0000:0000:0000:0000>",
+          "ipaddr_ipv4_question": false,
+          "ipaddr_ipv6_question": true
+        },
+        "intervals": [
+          [
+            42540766464452359329374990684406153216,
+            42540766464453568255194605313580859391
+          ]
+        ],
+        "ipv4_mapped_evidence": {
+          "is_ipv4_mapped_ipv6": false
+        },
+        "library": {
+          "loaded_from": "/opt/homebrew/Cellar/ruby/4.0.7/lib/ruby/4.0.0/ipaddr.rb",
+          "name": "Ruby IPAddr",
+          "version": "1.2.8"
+        },
+        "library_confirmed_range": {
+          "broadcast": "2001:db8:abcd:ffff:ffff:ffff:ffff:ffff",
+          "broadcast_int": 42540766464453568255194605313580859391,
+          "canonical_cidr": "2001:db8:abcd::/48",
+          "interval": [
+            42540766464452359329374990684406153216,
+            42540766464453568255194605313580859391
+          ],
+          "ipaddr_include_checks": {
+            "ipaddr_exclude_after_broadcast": true,
+            "ipaddr_exclude_before_network": true,
+            "ipaddr_include_broadcast": true,
+            "ipaddr_include_network": true
+          },
+          "network": "2001:db8:abcd::",
+          "network_int": 42540766464452359329374990684406153216
+        },
+        "mask_evidence": {
+          "netmask": "ffff:ffff:ffff:0000:0000:0000:0000:0000",
+          "prefix_length": 48,
+          "supplied_prefix_text": "48",
+          "valid_prefix_range": "0..128"
+        },
+        "mask_valid": true,
+        "parse_ok": true,
+        "raw": "2001:db8:abcd::/48"
+      },
+      "license_id": "LIC-V6-DOC",
+      "license_status": "active",
+      "licensed_address_count": 1208925819614629174706176,
+      "licensed_ranges": [
+        {
+          "address_count": 1208925819614629174706176,
+          "cidrs": [
+            "2001:db8:abcd::/48"
+          ],
+          "end": "2001:db8:abcd:ffff:ffff:ffff:ffff:ffff",
+          "end_int": 42540766464453568255194605313580859391,
+          "start": "2001:db8:abcd::",
+          "start_int": 42540766464452359329374990684406153216
+        }
+      ],
+      "parts": [
+        {
+          "address_count": 1204203453131759529492480,
+          "address_family": "ipv6",
+          "cause": "still_effective",
+          "ranges": [
+            {
+              "address_count": 1128645589405845206073344,
+              "cidrs": [
+                "2001:db8:abcd::/49",
+                "2001:db8:abcd:8000::/50",
+                "2001:db8:abcd:c000::/51",
+                "2001:db8:abcd:e000::/53",
+                "2001:db8:abcd:e800::/54",
+                "2001:db8:abcd:ec00::/55",
+                "2001:db8:abcd:ee00::/56"
+              ],
+              "end": "2001:db8:abcd:eeff:ffff:ffff:ffff:ffff",
+              "end_int": 42540766464453487974964396529612226559,
+              "start": "2001:db8:abcd::",
+              "start_int": 42540766464452359329374990684406153216
+            },
+            {
+              "address_count": 75557863725914323419136,
+              "cidrs": [
+                "2001:db8:abcd:f000::/52"
+              ],
+              "end": "2001:db8:abcd:ffff:ffff:ffff:ffff:ffff",
+              "end_int": 42540766464453568255194605313580859391,
+              "start": "2001:db8:abcd:f000::",
+              "start_int": 42540766464453492697330879399257440256
+            }
+          ],
+          "reason_codes": [
+            "FAMILY_MATCHED:ipv6",
+            "OLD_LICENSE:LIC-V6-DOC",
+            "NEW_RULE_INCLUDE:NR-090"
+          ],
+          "reason_text": "在 ipv6 地址族比较空间内：被旧许可 LIC-V6-DOC 覆盖；被新规则包含项 NR-090 覆盖，且未命中任何新排除规则，因此可沿用现有审批。",
+          "verdict": "carry_over",
+          "verdict_label": "可沿用：旧许可仍覆盖，且落在新规则有效覆盖内（地址族策略放行）"
+        },
+        {
+          "address_count": 4722366482869645213696,
+          "address_family": "ipv6",
+          "cause": "new_exclusion",
+          "ranges": [
+            {
+              "address_count": 4722366482869645213696,
+              "cidrs": [
+                "2001:db8:abcd:ef00::/56"
+              ],
+              "end": "2001:db8:abcd:efff:ffff:ffff:ffff:ffff",
+              "end_int": 42540766464453492697330879399257440255,
+              "start": "2001:db8:abcd:ef00::",
+              "start_int": 42540766464453487974964396529612226560
+            }
+          ],
+          "reason_codes": [
+            "SCOPE_CHANGED_MUST_REREVIEW",
+            "OLD_LICENSE:LIC-V6-DOC",
+            "NEW_RULE_EXCLUDE:NR-100"
+          ],
+          "reason_text": "旧许可 LIC-V6-DOC 原覆盖该段，但新规则排除项 NR-100 把更小范围从有效覆盖中剔除，许可实际范围缩小，必须按新分类重新审批。",
+          "verdict": "re_review",
+          "verdict_label": "范围变化必须重审：旧许可覆盖，但新规则已排除或未纳入"
+        }
+      ],
+      "raw_cidr": "2001:db8:abcd::/48",
+      "scope_note": "2001:db8::/32 文档宽前缀内的 /48 旧许可；新排除其内部 /56。"
+    }
+  ],
+  "order_invariance": {
+    "canonical_digest_by_permutation": {
+      "all_shuffled_seed_20261207": "76de0de9692c9d44e6d4dd785bf389799c0887bbb6f096c878e25b9401efdc6d",
+      "assets_reversed": "76de0de9692c9d44e6d4dd785bf389799c0887bbb6f096c878e25b9401efdc6d",
+      "assets_shuffled_seed_20261207": "76de0de9692c9d44e6d4dd785bf389799c0887bbb6f096c878e25b9401efdc6d",
+      "identity": "76de0de9692c9d44e6d4dd785bf389799c0887bbb6f096c878e25b9401efdc6d",
+      "licenses_reversed": "76de0de9692c9d44e6d4dd785bf389799c0887bbb6f096c878e25b9401efdc6d",
+      "rules_and_assets_reversed": "76de0de9692c9d44e6d4dd785bf389799c0887bbb6f096c878e25b9401efdc6d",
+      "rules_reversed": "76de0de9692c9d44e6d4dd785bf389799c0887bbb6f096c878e25b9401efdc6d",
+      "rules_shuffled_seed_20261207": "76de0de9692c9d44e6d4dd785bf389799c0887bbb6f096c878e25b9401efdc6d"
+    },
+    "digest_consistent": true,
+    "license_ledger_fingerprint": {
+      "LIC-101": [
+        [
+          "carry_over",
+          "still_effective",
+          [
+            "10.10.0.0/22",
+            "10.10.128.0/17",
+            "10.10.16.0/20",
+            "10.10.32.0/19",
+            "10.10.4.0/24",
+            "10.10.6.0/23",
+            "10.10.64.0/18",
+            "10.10.8.0/21"
+          ],
+          [
+            "FAMILY_MATCHED:ipv4",
+            "NEW_RULE_INCLUDE:NR-010",
+            "OLD_LICENSE:LIC-101"
+          ]
+        ],
+        [
+          "re_review",
+          "new_exclusion",
+          [
+            "10.10.5.0/24"
+          ],
+          [
+            "NEW_RULE_EXCLUDE:NR-020",
+            "OLD_LICENSE:LIC-101",
+            "SCOPE_CHANGED_MUST_REREVIEW"
+          ]
+        ]
+      ],
+      "LIC-192-01": [
+        [
+          "carry_over",
+          "still_effective",
+          [
+            "192.168.10.0/24"
+          ],
+          [
+            "FAMILY_MATCHED:ipv4",
+            "NEW_RULE_INCLUDE:NR-030",
+            "OLD_LICENSE:LIC-192-01"
+          ]
+        ]
+      ],
+      "LIC-DOC-01": [
+        [
+          "carry_over",
+          "still_effective",
+          [
+            "192.0.2.0/24"
+          ],
+          [
+            "FAMILY_MATCHED:ipv4",
+            "NEW_RULE_INCLUDE:NR-060",
+            "OLD_LICENSE:LIC-DOC-01"
+          ]
+        ]
+      ],
+      "LIC-DOC-77": [
+        [
+          "carry_over",
+          "still_effective",
+          [
+            "203.0.113.0/28",
+            "203.0.113.128/25",
+            "203.0.113.32/27",
+            "203.0.113.64/26"
+          ],
+          [
+            "FAMILY_MATCHED:ipv4",
+            "NEW_RULE_INCLUDE:NR-070",
+            "OLD_LICENSE:LIC-DOC-77"
+          ]
+        ],
+        [
+          "re_review",
+          "new_exclusion",
+          [
+            "203.0.113.16/28"
+          ],
+          [
+            "NEW_RULE_EXCLUDE:NR-080",
+            "OLD_LICENSE:LIC-DOC-77",
+            "SCOPE_CHANGED_MUST_REREVIEW"
+          ]
+        ]
+      ],
+      "LIC-LOOP-01": [
+        [
+          "carry_over",
+          "still_effective",
+          [
+            "127.0.0.0/8"
+          ],
+          [
+            "FAMILY_MATCHED:ipv4",
+            "NEW_RULE_INCLUDE:NR-040",
+            "OLD_LICENSE:LIC-LOOP-01"
+          ]
+        ]
+      ],
+      "LIC-LOOP6-01": [
+        [
+          "carry_over",
+          "still_effective",
+          [
+            "::1/128"
+          ],
+          [
+            "FAMILY_MATCHED:ipv6",
+            "NEW_RULE_INCLUDE:NR-050",
+            "OLD_LICENSE:LIC-LOOP6-01"
+          ]
+        ]
+      ],
+      "LIC-V6-DOC": [
+        [
+          "carry_over",
+          "still_effective",
+          [
+            "2001:db8:abcd:8000::/50",
+            "2001:db8:abcd::/49",
+            "2001:db8:abcd:c000::/51",
+            "2001:db8:abcd:e000::/53",
+            "2001:db8:abcd:e800::/54",
+            "2001:db8:abcd:ec00::/55",
+            "2001:db8:abcd:ee00::/56",
+            "2001:db8:abcd:f000::/52"
+          ],
+          [
+            "FAMILY_MATCHED:ipv6",
+            "NEW_RULE_INCLUDE:NR-090",
+            "OLD_LICENSE:LIC-V6-DOC"
+          ]
+        ],
+        [
+          "re_review",
+          "new_exclusion",
+          [
+            "2001:db8:abcd:ef00::/56"
+          ],
+          [
+            "NEW_RULE_EXCLUDE:NR-100",
+            "OLD_LICENSE:LIC-V6-DOC",
+            "SCOPE_CHANGED_MUST_REREVIEW"
+          ]
+        ]
+      ]
+    },
+    "permutations": [
+      "identity",
+      "rules_reversed",
+      "assets_reversed",
+      "licenses_reversed",
+      "rules_and_assets_reversed",
+      "rules_shuffled_seed_20261207",
+      "assets_shuffled_seed_20261207",
+      "all_shuffled_seed_20261207"
+    ]
+  },
+  "policy": {
+    "ipv4_mapped_ipv6_equivalence": {
+      "clause_reference": "审批策略 §4.2 地址族条款（现行）",
+      "clause_text": "IPv4-mapped IPv6 地址（::ffff:a.b.c.d）在审批迁移核对中仍按 IPv6 地址族登记；本策略未明确将其与 IPv4 许可视为同一地址族，不得仅凭嵌入的 IPv4 数字直接迁移 IPv4 旧许可。",
+      "explicitly_equates_families": false,
+      "status": "not_declared"
+    },
+    "policy_id": "APPR-POL-2026-11-R1",
+    "title": "代理审批迁移策略（现行版）",
+    "version": "R1"
+  },
+  "prototype": {
+    "ipaddr_loaded_from": "/opt/homebrew/Cellar/ruby/4.0.7/lib/ruby/4.0.0/ipaddr.rb",
+    "ipaddr_version": "1.2.8",
+    "name": "proxy-asset-approval-migration-offline-check",
+    "ruby_version": "4.0.7",
+    "version": "1.0.0"
+  },
+  "scenario_id": "PROXY-CAT-MIGRATION-DEMO-2026-12",
+  "title": "代理资产目录分类规则更换：旧审批复用离线核对场景",
+  "verdict_rollup": {
+    "asset_segment_groups": {
+      "carry_over/ipv4": {
+        "address_count": 16842741,
+        "segment_count": 8
+      },
+      "carry_over/ipv6": {
+        "address_count": 1204203453131759529492482,
+        "segment_count": 3
+      },
+      "family_insufficient/ipv6": {
+        "address_count": 4,
+        "segment_count": 4
+      },
+      "invalid_input/unknown-family": {
+        "address_count": 0,
+        "asset_count": 2,
+        "segment_count": 2
+      },
+      "no_existing_approval/ipv4": {
+        "address_count": 1,
+        "segment_count": 1
+      },
+      "re_review/ipv4": {
+        "address_count": 274,
+        "segment_count": 4
+      },
+      "re_review/ipv6": {
+        "address_count": 4722366482869645213696,
+        "segment_count": 1
+      }
+    },
+    "count_note": "资产行之间存在主机行/前缀行包含关系，行级地址计数不可跨资产相加；许可台账按许可范围互斥切分，是迁移范围与原因的权威口径。",
+    "license_ledger_groups": {
+      "carry_over/still_effective/ipv4": {
+        "address_count": 16843248,
+        "license_ids": [
+          "LIC-101",
+          "LIC-192-01",
+          "LIC-DOC-01",
+          "LIC-DOC-77",
+          "LIC-LOOP-01"
+        ],
+        "partition_count": 5
+      },
+      "carry_over/still_effective/ipv6": {
+        "address_count": 1204203453131759529492481,
+        "license_ids": [
+          "LIC-LOOP6-01",
+          "LIC-V6-DOC"
+        ],
+        "partition_count": 2
+      },
+      "re_review/new_exclusion/ipv4": {
+        "address_count": 272,
+        "license_ids": [
+          "LIC-101",
+          "LIC-DOC-77"
+        ],
+        "partition_count": 2
+      },
+      "re_review/new_exclusion/ipv6": {
+        "address_count": 4722366482869645213696,
+        "license_ids": [
+          "LIC-V6-DOC"
+        ],
+        "partition_count": 1
+      }
+    }
+  }
+}
