@@ -131,34 +131,78 @@ describe Rackup::Server do
   end
 
   if test_profile
-    it "#profiles to temp file if :profile_mode option is given and :profile_file option is not given" do
-      server = Rackup::Server.new(app: proc{[200, {}, []]}, server: :cgi, profile_mode: :cpu)
-      output = String.new
-      server.define_singleton_method(:puts){|str| output << str}
-      def server.exit
-        throw :foo, :bar
-      end
-      catch(:foo){server.start}.must_equal :bar
-      filename = output.split.last
-      File.file?(filename).must_equal true
-      File.size(filename).must_be :>, 0
-      File.delete(filename)
-    end
-
-    it "#profiles to given file if :profile_mode and :profile_file options are given" do
+    it "#profiles to a private artifact in :profile_directory when :profile_file is not given" do
       Dir.mktmpdir('test-rack-') do |dir|
-        filename = File.join(dir, 'profile')
-        server = Rackup::Server.new(app: proc{[200, {}, []]}, server: :cgi, profile_mode: :cpu, profile_file: filename)
+        directory = File.join(dir, 'artifacts')
+        server = Rackup::Server.new(app: proc{[200, {}, []]}, server: :cgi, profile_mode: :cpu, profile_directory: directory)
         output = String.new
         server.define_singleton_method(:puts){|str| output << str}
         def server.exit
           throw :foo, :bar
         end
         catch(:foo){server.start}.must_equal :bar
-        output.split.last.must_include 'profile'
-        File.file?(filename).must_equal true
+        output.must_equal "Profile diagnostic artifact: available\n"
+        files = Dir.entries(directory) - ['.', '..']
+        files.size.must_equal 1
+        filename = File.join(directory, files.first)
+        (File.stat(directory).mode & 0o777).must_equal 0o700
+        (File.stat(filename).mode & 0o777).must_equal 0o600
         File.size(filename).must_be :>, 0
-        File.delete(filename)
+      end
+    end
+
+    it "#profiles to a relative file inside :profile_directory" do
+      Dir.mktmpdir('test-rack-') do |dir|
+        server = Rackup::Server.new(app: proc{[200, {}, []]}, server: :cgi, profile_mode: :cpu, profile_file: 'profile', profile_directory: dir)
+        output = String.new
+        server.define_singleton_method(:puts){|str| output << str}
+        def server.exit
+          throw :foo, :bar
+        end
+        catch(:foo){server.start}.must_equal :bar
+        output.must_equal "Profile diagnostic artifact: available\n"
+        filename = File.join(dir, 'profile')
+        (File.stat(dir).mode & 0o777).must_equal 0o700
+        (File.stat(filename).mode & 0o777).must_equal 0o600
+        File.size(filename).must_be :>, 0
+      end
+    end
+
+    it "refuses to write an absolute :profile_file outside :profile_directory" do
+      Dir.mktmpdir('test-rack-') do |dir|
+        server = Rackup::Server.new(
+          app: proc{[200, {}, []]}, server: :cgi, profile_mode: :cpu,
+          profile_file: File.join(dir, 'outside', 'profile'), profile_directory: File.join(dir, 'artifacts')
+        )
+        lambda { server.start }.must_raise ArgumentError
+      end
+    end
+
+    it "removes an unfinished artifact when profiling is interrupted" do
+      Dir.mktmpdir('test-rack-') do |dir|
+        server = Rackup::Server.new(app: proc{[200, {}, []]}, server: :cgi)
+        server.send(:prepare_artifact_directory, dir)
+        lambda do
+          server.send(:write_artifact, dir, nil, 'profile.dump') do |file|
+            file.write("partial")
+            raise Interrupt
+          end
+        end.must_raise Interrupt
+        (Dir.entries(dir) - ['.', '..']).must_be_empty
+      end
+    end
+
+    it "reports only whether the artifact is available, without the path" do
+      Dir.mktmpdir('test-rack-') do |dir|
+        server = Rackup::Server.new(app: proc{[200, {}, []]}, server: :cgi, profile_mode: :cpu, profile_directory: dir)
+        output = String.new
+        server.define_singleton_method(:puts){|str| output << str}
+        def server.exit
+          throw :foo, :bar
+        end
+        catch(:foo){server.start}.must_equal :bar
+        output.must_equal "Profile diagnostic artifact: available\n"
+        output.wont_include dir
       end
     end
   end
@@ -415,24 +459,21 @@ describe Rackup::Server do
       rescue LoadError
       else
         begin
-          argv.replace(['-scgi', '--profile-mode', 'cpu', '-E', 'production', '-b', 'run ->(env){[200, {}, []]}'])
-          server = Rackup::Server.new
-          def (server.server).run(*) end
-          filename = nil
-          server.define_singleton_method(:make_profile_name) do |fname, &block|
-            super(fname) do |fn|
-              filename = fn
-              block.call(filename)
+          Dir.mktmpdir('test-rack-') do |dir|
+            argv.replace(['-scgi', '--profile-mode', 'cpu', '--profile-directory', dir, '-E', 'production', '-b', 'run ->(env){[200, {}, []]}'])
+            server = Rackup::Server.new
+            def (server.server).run(*) end
+            output = String.new
+            server.define_singleton_method(:puts){|str| output << str}
+            def server.exit; throw :exit end
+            catch :exit do
+              server.start
             end
+            output.must_equal "Profile diagnostic artifact: available\n"
+            files = Dir.entries(dir) - ['.', '..']
+            files.size.must_equal 1
+            File.file?(File.join(dir, files.first)).must_equal true
           end
-          def server.puts(*) end
-          def server.exit; throw :exit end
-          catch :exit do
-            server.start
-          end
-          File.file?(filename).must_equal true
-        ensure
-          File.delete filename
         end
       end
     end

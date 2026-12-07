@@ -5,6 +5,7 @@
 
 require 'optparse'
 require 'fileutils'
+require 'tmpdir'
 
 require 'rack/builder'
 require 'rack/common_logger'
@@ -20,6 +21,11 @@ require_relative 'handler'
 
 module Rackup
   class Server
+    # Profiling artifacts are written in a directory which is only readable by
+    # the user running the server, with each artifact likewise restricted.
+    PROFILE_ARTIFACT_DIRECTORY_MODE = 0o700
+    PROFILE_ARTIFACT_FILE_MODE = 0o600
+
     class Options
       def parse!(args)
         options = {}
@@ -102,7 +108,7 @@ module Rackup
             options[:heapfile] = e
           end
 
-          opts.on("--profile PROFILE", "Dump CPU or Memory profile to PROFILE (defaults to a tempfile)") do |e|
+          opts.on("--profile PROFILE", "Dump CPU or Memory profile to PROFILE (defaults to a private tempfile)") do |e|
             options[:profile_file] = e
           end
 
@@ -111,6 +117,10 @@ module Rackup
               raise OptionParser::InvalidOption, "unknown profile mode: #{e}"
             end
             options[:profile_mode] = e.to_sym
+          end
+
+          opts.on("--profile-directory DIR", "Write profiling artifacts into DIR (created with private permissions)") do |directory|
+            options[:profile_directory] = directory
           end
 
           opts.separator ""
@@ -227,6 +237,10 @@ module Rackup
     #     location for CPU/Memory (StackProf) profile output (defaults to a tempfile)
     # * :profile_mode
     #     StackProf profile mode (cpu|wall|object)
+    # * :profile_directory
+    #     directory for profiling artifacts, which is created (or tightened) so
+    #     that only the current user can read it. Artifacts written without an
+    #     absolute :profile_file/:heapfile path are placed here.
     def initialize(options = nil)
       @ignore_options = []
 
@@ -322,7 +336,7 @@ module Rackup
 
       # Touch the wrapped app, so that the config.ru is loaded before
       # daemonization (i.e. before chdir, etc).
-      handle_profiling(options[:heapfile], options[:profile_mode], options[:profile_file]) do
+      handle_profiling(options[:heapfile], options[:profile_mode], options[:profile_file], options[:profile_directory]) do
         wrapped_app
       end
 
@@ -354,40 +368,183 @@ module Rackup
         return Rack::Builder.parse_file(self.options[:config])
       end
 
-      def handle_profiling(heapfile, profile_mode, filename)
-        if heapfile
-          require "objspace"
-          ObjectSpace.trace_object_allocations_start
-          yield
-          GC.start
-          ::File.open(heapfile, "w") { |f| ObjectSpace.dump_all(output: f) }
-          exit
-        end
+      def handle_profiling(heapfile, profile_mode, filename, directory)
+        if heapfile || profile_mode
+          with_artifact_cleanup do
+            if heapfile
+              require "objspace"
+              ObjectSpace.trace_object_allocations_start
+              yield
+              GC.start
 
-        if profile_mode
-          require "stackprof"
-          require "tempfile"
-
-          make_profile_name(filename) do |filename|
-            ::File.open(filename, "w") do |f|
-              StackProf.run(mode: profile_mode, out: f) do
-                yield
+              @active_artifact_kind = "Heap diagnostic"
+              artifact = write_artifact(directory, heapfile, "heap-#{artifact_timestamp}.dump") do |file|
+                ObjectSpace.dump_all(output: file)
               end
-              puts "Profile written to: #{filename}"
+              @active_artifact_kind = nil
+
+              report_artifact("Heap diagnostic", artifact)
+              exit
+            end
+
+            if profile_mode
+              require "stackprof"
+
+              @active_artifact_kind = "Profile diagnostic"
+              artifact = write_artifact(directory, filename, "profile-#{artifact_timestamp}.dump") do |file|
+                StackProf.run(mode: profile_mode, out: file) do
+                  yield
+                end
+              end
+              @active_artifact_kind = nil
+
+              report_artifact("Profile diagnostic", artifact)
+              exit
             end
           end
-          exit
+        else
+          yield
         end
-
-        yield
       end
 
-      def make_profile_name(filename)
-        if filename
-          yield filename
+      # Profiling artifacts are written as temporary files first, then renamed
+      # into place. Only the final artifact is left behind after a successful
+      # run; an interrupted run removes its temporary file and reports no
+      # finished artifact.
+      def write_artifact(directory, filename, default_filename)
+        path = artifact_path(directory, filename, default_filename)
+        temporary = "#{path}.#{Process.pid}.#{format('%06x', rand(1 << 24))}.tmp"
+
+        register_temporary_artifact(temporary)
+        begin
+          ::File.open(temporary, ::File::WRONLY | ::File::CREAT | ::File::EXCL, PROFILE_ARTIFACT_FILE_MODE) do |file|
+            yield file
+          end
+          ::File.chmod(PROFILE_ARTIFACT_FILE_MODE, temporary)
+          ::File.rename(temporary, path)
+          path
+        ensure
+          if ::File.exist?(temporary)
+            ::File.delete(temporary)
+          end
+          unregister_temporary_artifact(temporary)
+        end
+      end
+
+      def artifact_path(directory, filename, default_filename)
+        if directory
+          root = prepare_artifact_directory(directory)
+        elsif filename && ::File.expand_path(filename) == filename
+          # Backwards compatibility: an explicit absolute path is used as-is,
+          # but the artifact itself is still restricted to the current user.
+          return ::File.expand_path(filename)
         else
-          ::Dir::Tmpname.create("profile.dump") do |tmpname, _, _|
-            yield tmpname
+          root = prepare_artifact_directory(nil)
+
+          if filename
+            return ::File.join(root, filename)
+          end
+        end
+
+        if filename && ::File.expand_path(filename) == filename
+          path = ::File.expand_path(filename)
+        elsif filename
+          path = ::File.join(root, filename)
+        else
+          path = ::File.join(root, default_filename)
+        end
+
+        if directory && !artifact_within?(path, root)
+          raise ArgumentError, "profiling artifact must be written inside the configured profile directory: #{path}"
+        end
+
+        path
+      end
+
+      def artifact_within?(path, directory)
+        path == directory || path.start_with?(directory + ::File::SEPARATOR)
+      end
+
+      def prepare_artifact_directory(directory)
+        if directory
+          directory = ::File.expand_path(directory)
+
+          begin
+            stat = ::File.lstat(directory)
+          rescue Errno::ENOENT
+            ::FileUtils.mkdir_p(directory)
+          else
+            raise ArgumentError, "profile directory is a symbolic link: #{directory}" if stat.symlink?
+            raise ArgumentError, "profile directory is not a directory: #{directory}" unless stat.directory?
+          end
+
+          ::File.chmod(PROFILE_ARTIFACT_DIRECTORY_MODE, directory)
+          directory
+        else
+          directory = ::Dir.mktmpdir("rackup-profile-")
+          ::File.chmod(PROFILE_ARTIFACT_DIRECTORY_MODE, directory)
+          directory
+        end
+      end
+
+      def artifact_timestamp
+        Time.now.utc.strftime("%Y%m%d-%H%M%S")
+      end
+
+      def report_artifact(kind, path)
+        available = ::File.file?(path) && ::File.size(path) > 0
+        puts "#{kind} artifact: #{available ? 'available' : 'unavailable'}"
+        available
+      end
+
+      def register_temporary_artifact(path)
+        (@temporary_artifacts ||= []) << path
+      end
+
+      def unregister_temporary_artifact(path)
+        @temporary_artifacts&.delete(path)
+      end
+
+      def cleanup_temporary_artifacts
+        Array(@temporary_artifacts).each do |path|
+          begin
+            ::File.delete(path) if ::File.exist?(path)
+          rescue SystemCallError
+            # Best effort: the temporary artifact is already private, so leaving
+            # it behind still keeps the artifact directory private.
+          end
+        end
+        @temporary_artifacts&.clear
+      end
+
+      def with_artifact_cleanup
+        handlers = {}
+
+        [:INT, :TERM, :HUP].each do |signal|
+          begin
+            handlers[signal] = Signal.trap(signal) do
+              cleanup_temporary_artifacts
+              if kind = @active_artifact_kind
+                puts "#{kind} artifact: unavailable"
+              end
+              exit(128 + Signal.list.fetch(signal.to_s))
+            end
+          rescue ArgumentError
+            # Signal is not supported on this platform.
+          end
+        end
+
+        begin
+          yield
+        ensure
+          @active_artifact_kind = nil
+          cleanup_temporary_artifacts
+          handlers.each do |signal, handler|
+            begin
+              Signal.trap(signal, handler || "DEFAULT")
+            rescue ArgumentError
+              # Signal is not supported on this platform.
+            end
           end
         end
       end

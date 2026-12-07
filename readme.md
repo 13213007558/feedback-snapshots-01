@@ -42,6 +42,26 @@ handler.run(app, **options)
 
 Do not require specific handlers or assume they will exist/work. Instead, use the `default` method to get the best available handler.
 
+### Profiling artifacts
+
+Startup diagnostics can be written to an explicitly configured, private
+directory which only the current user can read:
+
+``` bash
+$ rackup --profile-mode cpu --profile-directory ./tmp/profile
+```
+
+The directory is created (or tightened) to mode `0700`, and each artifact is
+written with mode `0600`. Relative `--profile`/`--heap` paths are placed inside
+this directory; an absolute path outside it is rejected. The artifact is staged
+as a temporary file and only renamed into place once complete. If the run is
+interrupted, the temporary file is removed.
+
+The public status line reports only whether a finished artifact exists, for
+example `Profile diagnostic artifact: available`. It never includes the path or
+the artifact contents. Without `--profile-directory`, artifacts go to a private
+temporary directory.
+
 ## (Soft) Deprecation
 
 For a long time, `rackup` (the executable and implementation) was part of `rack`, and `webrick` was the default server, included with Ruby. It made it easy to run a Rack application without having to worry about the details of the server - great for documentation and demos.
