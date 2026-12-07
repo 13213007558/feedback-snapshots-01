@@ -569,6 +569,7 @@ class TestComponents(RefsSchemaTestMixin):
         assert "Param_1" in params
         assert "Param_2" not in params
         spec.path("/path", operations={"get": {"parameters": ["Param_1", "Param_2"]}})
+        params = get_parameters(spec)
         assert "Param_2" in params
 
     # Referenced headers are only supported in OAS 3.x
@@ -586,6 +587,7 @@ class TestComponents(RefsSchemaTestMixin):
                 "get": {"responses": {"200": {"headers": {"header_2": "Header_2"}}}}
             },
         )
+        headers = get_headers(spec)
         assert "Header_2" in headers
 
     # Referenced examples are only supported in OAS 3.x
@@ -612,6 +614,7 @@ class TestComponents(RefsSchemaTestMixin):
                 }
             },
         )
+        examples = get_examples(spec)
         assert "Example_2" in examples
 
     @pytest.mark.parametrize("spec", ("3.0.0",), indirect=True)

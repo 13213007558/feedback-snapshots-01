@@ -478,22 +478,29 @@ class APISpec:
             plugin.init_spec(self)
 
     def to_dict(self) -> dict[str, typing.Any]:
+        # Return a deep-copied document: the generated object is handed to
+        # consumers (sign-off tool, compatibility tooling, ...) that may mutate
+        # it. Copying the registered state here keeps each returned document
+        # independent, so consumer edits never leak into the stored paths,
+        # components or extension dictionaries and do not affect later exports.
         ret: dict[str, typing.Any] = {
-            "paths": self._paths,
+            "paths": deepcopy(self._paths),
             "info": {"title": self.title, "version": self.version},
         }
         if self._tags:
-            ret["tags"] = self._tags
+            ret["tags"] = deepcopy(self._tags)
         if self.openapi_version.major < 3:
             ret["swagger"] = str(self.openapi_version)
-            ret.update(self.components.to_dict())
+            ret.update(deepcopy(self.components.to_dict()))
         else:
             ret["openapi"] = str(self.openapi_version)
             components_dict = self.components.to_dict()
             if components_dict:
-                ret["components"] = components_dict
-        ret = deepupdate(ret, self.options)
-        return ret
+                ret["components"] = deepcopy(components_dict)
+        # Merge registered top-level options/extensions with user keys keeping
+        # precedence. Merge into a copy so the stored ``self.options`` mapping
+        # is not mutated by generation.
+        return deepupdate(ret, deepcopy(self.options))
 
     def to_yaml(self, yaml_dump_kwargs: typing.Any | None = None) -> str:
         """Render the spec to YAML. Requires PyYAML to be installed.
