@@ -5,6 +5,14 @@ import grpc
 import grpc.aio
 from grpc_interceptor import ClientCallDetails, ClientInterceptor
 
+from authzed.api.v1.consistency import (
+    MissingWriteTokenError,
+    Strictness,
+    WriteReceipt,
+    strict_consistency,
+    strict_request,
+    write_receipt,
+)
 from authzed.api.v1.core_pb2 import (
     AlgebraicSubjectSet,
     ContextualizedCaveat,
@@ -195,6 +203,13 @@ __all__ = [
     "RelationshipUpdate",
     "SubjectReference",
     "ZedToken",
+    # Optional read-your-writes helpers for write responses
+    "MissingWriteTokenError",
+    "Strictness",
+    "WriteReceipt",
+    "strict_consistency",
+    "strict_request",
+    "write_receipt",
     # Error Reason
     "ErrorReason",
     # Permission Service

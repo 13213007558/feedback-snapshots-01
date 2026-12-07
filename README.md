@@ -99,6 +99,39 @@ resp = client.CheckPermission(CheckPermissionRequest(
 assert resp.permissionship == CheckPermissionResponse.PERMISSIONSHIP_HAS_PERMISSION
 ```
 
+### Read-your-writes for parallel writes
+Every write response carries the revision it was written at
+(`written_at` on `WriteRelationships`/`WriteSchema`, `deleted_at` on
+`DeleteRelationships`). When writes run concurrently, response ordering does not
+match request ordering, so a shared "last write token" can pin a read to the
+wrong write.
+
+Keep the token with the response that produced it and pass it only to reads
+that must observe that write:
+
+```py
+from authzed.api.v1 import CheckPermissionRequest, WriteReceipt
+
+write_response = client.WriteRelationships(request)
+receipt = WriteReceipt.from_response(write_response)  # or write_receipt(write_response)
+
+# Strict read: sees this write, even if another write finished later.
+check_response = client.CheckPermission(receipt.strict_request(
+    CheckPermissionRequest(resource=post, permission="reader", subject=emilia),
+))
+
+# Normal read: unchanged, keeps whatever consistency policy (if any) the request had.
+client.CheckPermission(CheckPermissionRequest(resource=post, permission="reader", subject=emilia))
+```
+
+`WriteReceipt.from_response(..., field_name="deleted_at")` handles deletes.
+Use `strictness="at_exact_snapshot"` when the exact snapshot is required
+instead of the default `at_least_as_fresh`.
+
+If a write response has no revision token, building a strict read raises
+`MissingWriteTokenError` instead of silently falling back to a weaker
+consistency policy; normal reads can still be issued as before.
+
 ### Insecure Client Usage
 When running in a context like `docker compose`, because of Docker's virtual networking,
 the gRPC client sees the SpiceDB container as "remote." It has built-in safeguards to prevent
