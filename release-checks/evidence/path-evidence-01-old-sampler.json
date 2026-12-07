@@ -1,0 +1,140 @@
+{
+  "evidence_id": "PATH-EVIDENCE-01-OLD-SAMPLER",
+  "title": "证据一：旧采样器已经实际使用过的接收地址",
+  "generated_at_utc": "2026-12-07T17:39:30.378Z",
+  "run_id": "20261207T173922-65b5eb9e",
+  "gate": "PASS",
+  "capture_mode": "in-process-seams",
+  "capture_mode_note": "Local TCP/UDP binding is denied in this execution sandbox (EPERM). Falling back to in-process transport-seam capture, which drives the same real SDK resolution and serialization. For the canonical UDP/TCP double evidence, run ./release-checks/run.sh in a normal shell or enable sandbox.network.allowLocalBinding in the harness settings.",
+  "capture_mode_note_zh": "当前执行沙箱禁止本地 TCP/UDP 端口绑定（bind/connect/sendto 返回 EPERM），因此自动降级为进程内传输缝记录：仍由真实 SDK 完成地址解析、botocore 请求序列化、采样规则加载与片段序列化，仅在 socket 边界记录实际目的地并用内存采样规则应答。在普通发布 shell 中运行 ./release-checks/run.sh（或开启 sandbox.network.allowLocalBinding）即得到真实 TCP+UDP 替身采集的证据。",
+  "headline": {
+    "old_sampler_sampling_request_address": "http://127.0.0.1:29100/GetSamplingRules",
+    "old_sampling_role": "sampling-control / TCP HTTP (DaemonConfig.tcp_*) -- GetSamplingRules、GetSamplingTargets 经 daemon TCP 代理签名转发",
+    "old_segment_address": "127.0.0.1:29101 (UDP)",
+    "old_segment_role": "segment-emission / UDP datagram (DaemonConfig.udp_*) -- 片段与子片段文档",
+    "env_configuration": "tcp:127.0.0.1:29100 udp:127.0.0.1:29101"
+  },
+  "process_hygiene": {
+    "configuration_channel": "AWS_XRAY_DAEMON_ADDRESS provided in the fresh probe process environment only",
+    "secrets_persisted": false,
+    "redaction": "Authorization / X-Amz-Security-Token / Cookie headers are redacted in captured records"
+  },
+  "sdk_resolved_destinations": {
+    "env_daemon_address": "tcp:127.0.0.1:29100 udp:127.0.0.1:29101",
+    "daemon_config": {
+      "udp_ip": "127.0.0.1",
+      "udp_port": 29101,
+      "tcp_ip": "127.0.0.1",
+      "tcp_port": 29100
+    },
+    "emitter": {
+      "ip": "127.0.0.1",
+      "port": 29101
+    },
+    "sampling_client": {
+      "endpoint_url": "http://127.0.0.1:29100",
+      "region_name": "us-west-2",
+      "signature_version": "unsigned"
+    }
+  },
+  "sampling_rules_loaded": {
+    "loaded": true,
+    "rule_names": [
+      "release-acceptance-in-memory-v1"
+    ],
+    "last_updated": 1796665164,
+    "wait_seconds": 0.0
+  },
+  "realized_request": {
+    "name": "release-old-sampler",
+    "segment_trace_id": "1-6b16ef4c-9e30ac5ba9764d96881e39eb",
+    "segment_id": "10bf443d212db050",
+    "segment_sampled": true
+  },
+  "observed_sampling_requests": [
+    {
+      "observed_at_utc": "2026-12-07T17:39:24.551Z",
+      "capture": "in-process-http-seam",
+      "receiver_id": "in-process-http-seam",
+      "method": "POST",
+      "path": "/GetSamplingRules",
+      "url": "http://127.0.0.1:29100/GetSamplingRules",
+      "destination": {
+        "ip": "127.0.0.1",
+        "port": 29100
+      },
+      "action": "GetSamplingRules",
+      "request_body": {},
+      "response_status": 200,
+      "response_rule_names": [
+        "release-acceptance-in-memory-v1"
+      ],
+      "peer": null
+    }
+  ],
+  "observed_segment_datagrams": [
+    {
+      "observed_at_utc": "2026-12-07T17:39:24.552Z",
+      "capture": "in-process-udp-seam",
+      "receiver_id": "in-process-udp-seam",
+      "destination": {
+        "ip": "127.0.0.1",
+        "port": 29101
+      },
+      "source": {
+        "ip": "in-process",
+        "port": null
+      },
+      "bytes": 417,
+      "sha256": "a98245b35b635984acc5b59a6af6d72b2353691948c088c61d10b735773536a4",
+      "protocol_header": {
+        "format": "json",
+        "version": 1
+      },
+      "segment_name": "release-old-sampler",
+      "trace_id": "1-6b16ef4c-9e30ac5ba9764d96881e39eb",
+      "segment_id": "10bf443d212db050",
+      "sampled": true,
+      "recorder_sampled": true,
+      "annotations": null
+    }
+  ],
+  "matrix_row_old_stage": {
+    "sampling-tcp-old": 1,
+    "segment-udp-approved": 1,
+    "sampling-tcp-new": 0,
+    "segment-udp-new": 0
+  },
+  "reproduction": {
+    "command": "./release-checks/run.sh",
+    "note": "在允许本地绑定的发布/验收机上运行时自动使用真实 TCP+UDP 替身；本证据生成于禁止 socket 系统调用的沙箱，故为传输缝记录模式，地址解析与 SDK 调用路径完全相同。"
+  },
+  "code_references": [
+    {
+      "file": "aws_xray_sdk/core/daemon_config.py",
+      "lines": "20-31",
+      "fact": "AWS_XRAY_DAEMON_ADDRESS is read from the process environment; tcp:/udp: two-role form parsed into tcp_ip/tcp_port and udp_ip/udp_port."
+    },
+    {
+      "file": "aws_xray_sdk/core/emitters/udp_emitter.py",
+      "lines": "45-63",
+      "fact": "UDPEmitter resolves the UDP address and sends the X-Ray protocol header + serialized segment via socket.sendto to (udp_ip, udp_port)."
+    },
+    {
+      "file": "aws_xray_sdk/core/sampling/connector.py",
+      "lines": "101-156",
+      "fact": "ServiceConnector builds the botocore X-Ray client with endpoint_url=http://<tcp_ip>:<tcp_port> (unsigned; the daemon TCP role signs/proxies GetSamplingRules/GetSamplingTargets)."
+    },
+    {
+      "file": "aws_xray_sdk/core/sampling/sampler.py",
+      "lines": "83-96",
+      "fact": "DefaultSampler.load_settings wires the connector client to DaemonConfig.tcp_ip/tcp_port; pollers issue sampling requests through it."
+    },
+    {
+      "file": "aws_xray_sdk/core/recorder.py",
+      "lines": "153-184",
+      "fact": "configure() pushes the daemon address to both the UDP emitter and the DefaultSampler connector; the environment variable wins over arguments."
+    }
+  ],
+  "raw_stage_record": "evidence/raw/01-old-sampler-baseline.json"
+}

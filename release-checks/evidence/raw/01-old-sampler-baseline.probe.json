@@ -1,0 +1,122 @@
+{
+  "schema": "xray-path-check/phase-record/v1",
+  "phase_id": "01-old-sampler-baseline",
+  "capture": "seam",
+  "pid": 6748,
+  "started_at_utc": "2026-12-07T17:39:22.405Z",
+  "finished_at_utc": "2026-12-07T17:39:24.715Z",
+  "versions": {
+    "python": "3.12.11",
+    "aws_xray_sdk": "2.16.0",
+    "aws_xray_sdk_file": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261208-0000/jobs/57422/workspace/aws_xray_sdk/__init__.py",
+    "botocore": "1.44.14"
+  },
+  "sampler_kind": "DefaultSampler",
+  "rules_status": {
+    "loaded": true,
+    "rule_names": [
+      "release-acceptance-in-memory-v1"
+    ],
+    "last_updated": 1796665164,
+    "wait_seconds": 0.0
+  },
+  "resolved": {
+    "env_daemon_address": "tcp:127.0.0.1:29100 udp:127.0.0.1:29101",
+    "daemon_config": {
+      "udp_ip": "127.0.0.1",
+      "udp_port": 29101,
+      "tcp_ip": "127.0.0.1",
+      "tcp_port": 29100
+    },
+    "emitter": {
+      "ip": "127.0.0.1",
+      "port": 29101
+    },
+    "sampling_client": {
+      "endpoint_url": "http://127.0.0.1:29100",
+      "region_name": "us-west-2",
+      "signature_version": "unsigned"
+    }
+  },
+  "realized_request": {
+    "name": "release-old-sampler",
+    "segment_trace_id": "1-6b16ef4c-9e30ac5ba9764d96881e39eb",
+    "segment_id": "10bf443d212db050",
+    "segment_sampled": true
+  },
+  "next_request_decision": {
+    "request": {
+      "service": "release-next-request",
+      "host": "release.example.internal",
+      "method": "GET",
+      "path": "/healthz"
+    },
+    "decision": "release-acceptance-in-memory-v1",
+    "sampled": true,
+    "matched_rule": "release-acceptance-in-memory-v1"
+  },
+  "sampling_requests": [
+    {
+      "observed_at_utc": "2026-12-07T17:39:24.551Z",
+      "seq": 1,
+      "kind": "sampling-request",
+      "capture": "in-process-http-seam",
+      "role": "sampling-control",
+      "receiver_id": "in-process-http-seam",
+      "destination": {
+        "ip": "127.0.0.1",
+        "port": 29100
+      },
+      "url": "http://127.0.0.1:29100/GetSamplingRules",
+      "method": "POST",
+      "path": "/GetSamplingRules",
+      "headers": {
+        "Content-Type": "b'application/json'",
+        "User-Agent": "b'Botocore/1.44.14 ua/2.1 os/macos#25.5.0 md/arch#arm64 lang/python#3.12.11 md/pyimpl#CPython m/E,Z,N,b cfg/retry-mode#standard'",
+        "amz-sdk-invocation-id": "b'cc762992-a8f3-4a88-ad26-67c3edbd728a'",
+        "amz-sdk-request": "b'attempt=1; max=3'",
+        "Content-Length": "2"
+      },
+      "request_body": {},
+      "response_status": 200,
+      "response_rule_names": [
+        "release-acceptance-in-memory-v1"
+      ]
+    }
+  ],
+  "segment_datagrams": [
+    {
+      "observed_at_utc": "2026-12-07T17:39:24.552Z",
+      "seq": 1,
+      "kind": "segment-datagram",
+      "capture": "in-process-udp-seam",
+      "role": "segment-emission",
+      "receiver_id": "in-process-udp-seam",
+      "destination": {
+        "ip": "127.0.0.1",
+        "port": 29101
+      },
+      "source": {
+        "ip": "in-process",
+        "port": null
+      },
+      "bytes": 417,
+      "sha256": "a98245b35b635984acc5b59a6af6d72b2353691948c088c61d10b735773536a4",
+      "protocol_header": {
+        "format": "json",
+        "version": 1
+      },
+      "segment": {
+        "name": "release-old-sampler",
+        "trace_id": "1-6b16ef4c-9e30ac5ba9764d96881e39eb",
+        "id": "10bf443d212db050",
+        "service": {
+          "runtime": "CPython",
+          "runtime_version": "3.12.11"
+        }
+      },
+      "recorder_sampled": true
+    }
+  ],
+  "errors": []
+}

@@ -1,0 +1,332 @@
+{
+  "stage_id": "01-old-sampler-baseline",
+  "title": "旧采样器基线：变更前获准的双端地址",
+  "description": "用变更前的获准配置启动一个全新 SDK 进程：采样请求指向旧 TCP 接收端，追踪片段指向获准的 UDP 接收端。替身记录旧采样器实际使用过的地址。",
+  "env_address": "tcp:127.0.0.1:29100 udp:127.0.0.1:29101",
+  "changed_end": null,
+  "request_name": "release-old-sampler",
+  "expected_receivers": {
+    "sampling-control": "sampling-tcp-old",
+    "segment-emission": "segment-udp-approved"
+  },
+  "probe_meta": {
+    "returncode": 0,
+    "stdout": "{\"ok\": true, \"phase_id\": \"01-old-sampler-baseline\", \"record_out\": \"/Users/apple/Documents/用户反馈项目/run-control/launch-20261208-0000/jobs/57422/workspace/release-checks/evidence/raw/01-old-sampler-baseline.probe.json\", \"rules\": [\"release-acceptance-in-memory-v1\"], \"realized_sampled\": true, \"next_decision\": \"release-acceptance-in-memory-v1\", \"errors\": []}\n",
+    "stderr": "ignoring annnotation with unsupported characters in key: 'release_check.phase'.\nignoring annnotation with unsupported characters in key: 'release_check.capture'.\n",
+    "duration_seconds": 2.805,
+    "probe_record_path": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261208-0000/jobs/57422/workspace/release-checks/evidence/raw/01-old-sampler-baseline.probe.json"
+  },
+  "probe": {
+    "schema": "xray-path-check/phase-record/v1",
+    "phase_id": "01-old-sampler-baseline",
+    "capture": "seam",
+    "pid": 6748,
+    "started_at_utc": "2026-12-07T17:39:22.405Z",
+    "finished_at_utc": "2026-12-07T17:39:24.715Z",
+    "versions": {
+      "python": "3.12.11",
+      "aws_xray_sdk": "2.16.0",
+      "aws_xray_sdk_file": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261208-0000/jobs/57422/workspace/aws_xray_sdk/__init__.py",
+      "botocore": "1.44.14"
+    },
+    "sampler_kind": "DefaultSampler",
+    "rules_status": {
+      "loaded": true,
+      "rule_names": [
+        "release-acceptance-in-memory-v1"
+      ],
+      "last_updated": 1796665164,
+      "wait_seconds": 0.0
+    },
+    "resolved": {
+      "env_daemon_address": "tcp:127.0.0.1:29100 udp:127.0.0.1:29101",
+      "daemon_config": {
+        "udp_ip": "127.0.0.1",
+        "udp_port": 29101,
+        "tcp_ip": "127.0.0.1",
+        "tcp_port": 29100
+      },
+      "emitter": {
+        "ip": "127.0.0.1",
+        "port": 29101
+      },
+      "sampling_client": {
+        "endpoint_url": "http://127.0.0.1:29100",
+        "region_name": "us-west-2",
+        "signature_version": "unsigned"
+      }
+    },
+    "realized_request": {
+      "name": "release-old-sampler",
+      "segment_trace_id": "1-6b16ef4c-9e30ac5ba9764d96881e39eb",
+      "segment_id": "10bf443d212db050",
+      "segment_sampled": true
+    },
+    "next_request_decision": {
+      "request": {
+        "service": "release-next-request",
+        "host": "release.example.internal",
+        "method": "GET",
+        "path": "/healthz"
+      },
+      "decision": "release-acceptance-in-memory-v1",
+      "sampled": true,
+      "matched_rule": "release-acceptance-in-memory-v1"
+    },
+    "sampling_requests": [
+      {
+        "observed_at_utc": "2026-12-07T17:39:24.551Z",
+        "seq": 1,
+        "kind": "sampling-request",
+        "capture": "in-process-http-seam",
+        "role": "sampling-control",
+        "receiver_id": "in-process-http-seam",
+        "destination": {
+          "ip": "127.0.0.1",
+          "port": 29100
+        },
+        "url": "http://127.0.0.1:29100/GetSamplingRules",
+        "method": "POST",
+        "path": "/GetSamplingRules",
+        "headers": {
+          "Content-Type": "b'application/json'",
+          "User-Agent": "b'Botocore/1.44.14 ua/2.1 os/macos#25.5.0 md/arch#arm64 lang/python#3.12.11 md/pyimpl#CPython m/E,Z,N,b cfg/retry-mode#standard'",
+          "amz-sdk-invocation-id": "b'cc762992-a8f3-4a88-ad26-67c3edbd728a'",
+          "amz-sdk-request": "b'attempt=1; max=3'",
+          "Content-Length": "2"
+        },
+        "request_body": {},
+        "response_status": 200,
+        "response_rule_names": [
+          "release-acceptance-in-memory-v1"
+        ]
+      }
+    ],
+    "segment_datagrams": [
+      {
+        "observed_at_utc": "2026-12-07T17:39:24.552Z",
+        "seq": 1,
+        "kind": "segment-datagram",
+        "capture": "in-process-udp-seam",
+        "role": "segment-emission",
+        "receiver_id": "in-process-udp-seam",
+        "destination": {
+          "ip": "127.0.0.1",
+          "port": 29101
+        },
+        "source": {
+          "ip": "in-process",
+          "port": null
+        },
+        "bytes": 417,
+        "sha256": "a98245b35b635984acc5b59a6af6d72b2353691948c088c61d10b735773536a4",
+        "protocol_header": {
+          "format": "json",
+          "version": 1
+        },
+        "segment": {
+          "name": "release-old-sampler",
+          "trace_id": "1-6b16ef4c-9e30ac5ba9764d96881e39eb",
+          "id": "10bf443d212db050",
+          "service": {
+            "runtime": "CPython",
+            "runtime_version": "3.12.11"
+          }
+        },
+        "recorder_sampled": true
+      }
+    ],
+    "errors": []
+  },
+  "traffic": [
+    {
+      "observed_at_utc": "2026-12-07T17:39:24.551Z",
+      "seq": 1,
+      "kind": "sampling-request",
+      "capture": "in-process-http-seam",
+      "role": "sampling-control",
+      "receiver_id": "in-process-http-seam",
+      "destination": {
+        "ip": "127.0.0.1",
+        "port": 29100
+      },
+      "url": "http://127.0.0.1:29100/GetSamplingRules",
+      "method": "POST",
+      "path": "/GetSamplingRules",
+      "headers": {
+        "Content-Type": "b'application/json'",
+        "User-Agent": "b'Botocore/1.44.14 ua/2.1 os/macos#25.5.0 md/arch#arm64 lang/python#3.12.11 md/pyimpl#CPython m/E,Z,N,b cfg/retry-mode#standard'",
+        "amz-sdk-invocation-id": "b'cc762992-a8f3-4a88-ad26-67c3edbd728a'",
+        "amz-sdk-request": "b'attempt=1; max=3'",
+        "Content-Length": "2"
+      },
+      "request_body": {},
+      "response_status": 200,
+      "response_rule_names": [
+        "release-acceptance-in-memory-v1"
+      ]
+    },
+    {
+      "observed_at_utc": "2026-12-07T17:39:24.552Z",
+      "seq": 1,
+      "kind": "segment-datagram",
+      "capture": "in-process-udp-seam",
+      "role": "segment-emission",
+      "receiver_id": "in-process-udp-seam",
+      "destination": {
+        "ip": "127.0.0.1",
+        "port": 29101
+      },
+      "source": {
+        "ip": "in-process",
+        "port": null
+      },
+      "bytes": 417,
+      "sha256": "a98245b35b635984acc5b59a6af6d72b2353691948c088c61d10b735773536a4",
+      "protocol_header": {
+        "format": "json",
+        "version": 1
+      },
+      "segment": {
+        "name": "release-old-sampler",
+        "trace_id": "1-6b16ef4c-9e30ac5ba9764d96881e39eb",
+        "id": "10bf443d212db050",
+        "service": {
+          "runtime": "CPython",
+          "runtime_version": "3.12.11"
+        }
+      },
+      "recorder_sampled": true
+    }
+  ],
+  "matrix_row": {
+    "sampling-tcp-old": 1,
+    "segment-udp-approved": 1,
+    "sampling-tcp-new": 0,
+    "segment-udp-new": 0
+  },
+  "route_observation": {
+    "sampling-control": {
+      "expected_receiver": "sampling-tcp-old",
+      "expected_address": "127.0.0.1:29100",
+      "event_count": 1,
+      "actions": [
+        "GetSamplingRules"
+      ]
+    },
+    "segment-emission": {
+      "expected_receiver": "segment-udp-approved",
+      "expected_address": "127.0.0.1:29101",
+      "event_count": 1,
+      "segment_names": [
+        "release-old-sampler"
+      ]
+    }
+  },
+  "checks": [
+    {
+      "id": "01-old-sampler-baseline:env",
+      "stage": "01-old-sampler-baseline",
+      "check": "子进程环境变量 AWS_XRAY_DAEMON_ADDRESS 与阶段计划一致",
+      "expected": "tcp:127.0.0.1:29100 udp:127.0.0.1:29101",
+      "observed": "tcp:127.0.0.1:29100 udp:127.0.0.1:29101",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "01-old-sampler-baseline:daemon-tcp",
+      "stage": "01-old-sampler-baseline",
+      "check": "DaemonConfig 解析出的 TCP 采样地址",
+      "expected": "127.0.0.1:29100",
+      "observed": "127.0.0.1:29100",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "01-old-sampler-baseline:daemon-udp",
+      "stage": "01-old-sampler-baseline",
+      "check": "DaemonConfig 解析出的 UDP 片段地址",
+      "expected": "127.0.0.1:29101",
+      "observed": "127.0.0.1:29101",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "01-old-sampler-baseline:emitter-address",
+      "stage": "01-old-sampler-baseline",
+      "check": "UDPEmitter 实际持有的发送地址",
+      "expected": "127.0.0.1:29101",
+      "observed": "127.0.0.1:29101",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "01-old-sampler-baseline:sampling-client-endpoint",
+      "stage": "01-old-sampler-baseline",
+      "check": "ServiceConnector botocore 客户端 endpoint_url",
+      "expected": "http://127.0.0.1:29100",
+      "observed": "http://127.0.0.1:29100",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "01-old-sampler-baseline:sampling-request-arrived",
+      "stage": "01-old-sampler-baseline",
+      "check": "至少一条 GetSamplingRules 采样请求实际到达本阶段期望的 TCP 接收端，且内存规则被真实加载",
+      "expected": "GET/POST GetSamplingRules -> http://127.0.0.1:29100",
+      "observed": {
+        "sampling_events_at_expected": 1,
+        "get_sampling_rules": 1,
+        "loaded_rules": [
+          "release-acceptance-in-memory-v1"
+        ]
+      },
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "01-old-sampler-baseline:segment-datagram-arrived",
+      "stage": "01-old-sampler-baseline",
+      "check": "至少一条与本阶段请求同名、已采样的 X-Ray 片段数据报实际到达期望 UDP 接收端",
+      "expected": "segment release-old-sampler sampled -> 127.0.0.1:29101",
+      "observed": {
+        "segment_events_at_expected": 1,
+        "matching_named": 1,
+        "probe_reports_sampled": true
+      },
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "01-old-sampler-baseline:no-cross-traffic",
+      "stage": "01-old-sampler-baseline",
+      "check": "本阶段所有流量只落在计划内的两个角色接收端（单端变更纪律）",
+      "expected": [
+        "sampling-tcp-old",
+        "segment-udp-approved"
+      ],
+      "observed": [
+        "sampling-tcp-old",
+        "segment-udp-approved"
+      ],
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "01-old-sampler-baseline:probe-clean",
+      "stage": "01-old-sampler-baseline",
+      "check": "探针进程退出码为 0 且无内部错误",
+      "expected": {
+        "returncode": 0,
+        "errors": []
+      },
+      "observed": {
+        "returncode": 0,
+        "errors": []
+      },
+      "pass": true,
+      "detail": "ignoring annnotation with unsupported characters in key: 'release_check.phase'.\nignoring annnotation with unsupported characters in key: 'release_check.capture'.\n"
+    }
+  ],
+  "pass": true
+}
