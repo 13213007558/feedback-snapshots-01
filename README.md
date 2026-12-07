@@ -59,6 +59,10 @@ pop.finish                                           # (3)
 
 After checking out the repo, run `bin/setup` to install dependencies. Then, run `rake test` to run the tests. You can also run `bin/console` for an interactive prompt that will allow you to experiment.
 
+### Byte-level POP read acceptance
+
+`test/net/pop/test_pop_byte_acceptance.rb` plus the scripted loopback endpoint in `test/lib/pop_byte_harness.rb` lock the byte-level behavior of the three read entries — `POPMail#pop` (whole-string accumulation), `POPMail#pop` with a block (per-chunk delivery), and `POPMail#top`/`#header` (header preview). The endpoint sends one fixed message containing blank lines and every dot-stuffing shape through several deterministic write-segmentation schedules (whole response, per line, one byte, fixed 3/7-byte cuts, seeded boundaries), then serves a second recognizable message on the next command so the exact message range and the response boundary are verified. A separate group aborts a response before its `.\r\n` terminator to assert the transport error is distinguishable from a complete read. The suite binds a real loopback TCP port and runs as part of `rake test`, or directly with `ruby -Ilib test/net/pop/test_pop_byte_acceptance.rb`.
+
 To install this gem onto your local machine, run `bundle exec rake install`. To release a new version, update the version number in `version.rb`, and then run `bundle exec rake release`, which will create a git tag for the version, push git commits and tags, and push the `.gem` file to [rubygems.org](https://rubygems.org).
 
 ## Contributing
