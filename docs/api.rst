@@ -97,6 +97,7 @@ Temporary files and directories
 .. autoclass:: anyio.TemporaryFile
 .. autoclass:: anyio.NamedTemporaryFile
 .. autoclass:: anyio.SpooledTemporaryFile
+.. autoclass:: anyio.RolloverRejected
 .. autoclass:: anyio.TemporaryDirectory
 
 Context manager mix-in classes

@@ -105,6 +105,7 @@ if TYPE_CHECKING or not install_lazy_importer():
     from ._core._tasks import move_on_after as move_on_after
     from ._core._tasks import move_on_at as move_on_at
     from ._core._tempfile import NamedTemporaryFile as NamedTemporaryFile
+    from ._core._tempfile import RolloverRejected as RolloverRejected
     from ._core._tempfile import SpooledTemporaryFile as SpooledTemporaryFile
     from ._core._tempfile import TemporaryDirectory as TemporaryDirectory
     from ._core._tempfile import TemporaryFile as TemporaryFile

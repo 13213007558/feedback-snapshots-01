@@ -3,7 +3,7 @@ from __future__ import annotations
 import os
 import sys
 import tempfile
-from collections.abc import Iterable
+from collections.abc import Awaitable, Callable, Iterable
 from io import BytesIO, TextIOWrapper
 from types import TracebackType
 from typing import (
@@ -218,6 +218,15 @@ class NamedTemporaryFile(Generic[AnyStr]):
         await self._async_file.aclose()
 
 
+class RolloverRejected(RuntimeError):
+    """
+    Raised when a rollover is refused by the rollover guard.
+
+    The contents that were held in memory are left untouched and the spooled temporary
+    file keeps operating in memory when this exception is raised.
+    """
+
+
 class SpooledTemporaryFile(AsyncFile[AnyStr]):
     """
     An asynchronous spooled temporary file that starts in memory and is spooled to disk.
@@ -236,6 +245,12 @@ class SpooledTemporaryFile(AsyncFile[AnyStr]):
     :param prefix: The prefix for the temporary file name.
     :param dir: The directory in which the temporary file is created.
     :param errors: The error handling scheme used for encoding/decoding errors.
+    :param rollover_guard: An optional asynchronous callable that is awaited before
+        every rollover to disk, whether triggered manually by :meth:`rollover` or
+        automatically by a write exceeding ``max_size``. Returning ``False`` (or a
+        falsey value) refuses the rollover and raises :class:`RolloverRejected`,
+        leaving the buffered contents in memory. If the callable raises, the rollover
+        is likewise aborted without touching the in-memory buffer.
     """
 
     _rolled: bool = False
@@ -253,6 +268,7 @@ class SpooledTemporaryFile(AsyncFile[AnyStr]):
         dir: str | None = ...,
         *,
         errors: str | None = ...,
+        rollover_guard: Callable[[], Awaitable[bool]] | None = ...,
     ): ...
     @overload
     def __init__(
@@ -267,6 +283,7 @@ class SpooledTemporaryFile(AsyncFile[AnyStr]):
         dir: str | None = ...,
         *,
         errors: str | None = ...,
+        rollover_guard: Callable[[], Awaitable[bool]] | None = ...,
     ): ...
 
     def __init__(
@@ -281,6 +298,7 @@ class SpooledTemporaryFile(AsyncFile[AnyStr]):
         dir: str | None = None,
         *,
         errors: str | None = None,
+        rollover_guard: Callable[[], Awaitable[bool]] | None = None,
     ) -> None:
         self._tempfile_params: dict[str, Any] = {
             "mode": mode,
@@ -293,6 +311,7 @@ class SpooledTemporaryFile(AsyncFile[AnyStr]):
             "errors": errors,
         }
         self._max_size = max_size
+        self._rollover_guard = rollover_guard
         if "b" in mode:
             super().__init__(BytesIO())  # type: ignore[arg-type]
         else:
@@ -317,24 +336,37 @@ class SpooledTemporaryFile(AsyncFile[AnyStr]):
         if self._rolled or not self._max_size or self._fp.tell() <= self._max_size:
             return
 
-        await self.rollover()
+        try:
+            await self.rollover()
+        except RolloverRejected:
+            pass
 
     async def rollover(self) -> None:
         if self._rolled:
             return
 
         await checkpoint_if_cancelled()
+        if self._rollover_guard is not None and not await self._rollover_guard():
+            raise RolloverRejected
+
+        buffer = self._fp
+        position = buffer.tell()
         with CancelScope(shield=True):
             self._rolled = True
-            buffer = self._fp
-            position = buffer.tell()
             buffer.seek(0)
-            self._fp = await to_thread.run_sync(
-                lambda: tempfile.TemporaryFile(**self._tempfile_params)
-            )
-            await self.write(buffer.read())
-            await self.seek(position)
-            buffer.close()
+            try:
+                self._fp = await to_thread.run_sync(
+                    lambda: tempfile.TemporaryFile(**self._tempfile_params)
+                )
+                await self.write(buffer.read())
+                await self.seek(position)
+            except BaseException:
+                self._rolled = False
+                self._fp = buffer
+                buffer.seek(position)
+                raise
+            else:
+                buffer.close()
 
     @property
     def closed(self) -> bool:

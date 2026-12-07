@@ -33,6 +33,18 @@ Spooled Temporary File
 
 .. literalinclude:: snippets/tempfile/spooled_temporary_file.py
 
+Pass ``rollover_guard`` to control when the buffered contents may be moved to disk. The
+callable is awaited before every rollover, whether it is triggered manually with
+:meth:`~SpooledTemporaryFile.rollover` or automatically when a write exceeds
+``max_size``. Returning ``False`` refuses the rollover and raises
+:class:`RolloverRejected`; the contents stay in memory and the file remains usable.
+This lets you keep protected material out of any medium that has not been explicitly
+approved.
+
+**Example:**
+
+.. literalinclude:: snippets/tempfile/spooled_temporary_file_guard.py
+
 Temporary Directory
 -------------------
 

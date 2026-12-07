@@ -12,6 +12,7 @@ import pytest
 from anyio import (
     CancelScope,
     NamedTemporaryFile,
+    RolloverRejected,
     SpooledTemporaryFile,
     TemporaryDirectory,
     TemporaryFile,
@@ -168,6 +169,83 @@ class TestSpooledTemporaryFile:
             buf = bytearray(5)
             assert await stf.readinto1(buf) == 5
             assert bytes(buf) == b"hello"
+
+    async def test_guard_allows_rollover(self) -> None:
+        async def guard() -> bool:
+            return True
+
+        created: list[Any] = []
+        original = tempfile.TemporaryFile
+
+        def create(**kwargs: Any) -> Any:
+            fp = original(**kwargs)
+            created.append(fp)
+            return fp
+
+        async with SpooledTemporaryFile(max_size=10, rollover_guard=guard) as stf:
+            with patch("anyio._core._tempfile.tempfile.TemporaryFile", create):
+                written = await stf.write(b"ordinary content beyond threshold")
+
+            assert written == 33
+            assert stf._rolled
+            assert len(created) == 1
+            assert await stf.tell() == 33
+            await stf.seek(0)
+            assert await stf.read() == b"ordinary content beyond threshold"
+            assert created[0].tell() == 33
+
+    async def test_guard_rejects_write_triggered_rollover(self) -> None:
+        async def guard() -> bool:
+            return False
+
+        created: list[Any] = []
+        original = tempfile.TemporaryFile
+
+        def create(**kwargs: Any) -> Any:
+            fp = original(**kwargs)
+            created.append(fp)
+            return fp
+
+        async with SpooledTemporaryFile(max_size=10, rollover_guard=guard) as stf:
+            with patch("anyio._core._tempfile.tempfile.TemporaryFile", create):
+                written = await stf.write(b"protected unapproved append")
+
+            assert written == 27
+            assert not stf._rolled
+            assert created == []
+            assert await stf.tell() == 27
+            await stf.seek(0)
+            assert await stf.read() == b"protected unapproved append"
+
+            with pytest.raises(RolloverRejected):
+                await stf.rollover()
+
+            assert not stf._rolled
+            assert created == []
+
+    async def test_guard_allows_but_creation_fails(self) -> None:
+        async def guard() -> bool:
+            return True
+
+        def create(**kwargs: Any) -> Any:
+            raise OSError("approved media is unavailable")
+
+        async with SpooledTemporaryFile(max_size=10, rollover_guard=guard) as stf:
+            await stf.write(b"in memory")
+            position = await stf.tell()
+            assert not stf._rolled
+            with patch("anyio._core._tempfile.tempfile.TemporaryFile", create):
+                with pytest.raises(OSError, match="approved media is unavailable"):
+                    await stf.rollover()
+
+            assert not stf._rolled
+            assert await stf.tell() == position
+            await stf.seek(0)
+            assert await stf.read() == b"in memory"
+
+            await stf.write(b" still works")
+            await stf.seek(0)
+            assert await stf.read() == b"in memory still works"
 
 
 class TestTemporaryDirectory:
