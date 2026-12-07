@@ -20,7 +20,8 @@ This module contains the primary implementations of
 :class:`zope.security.interfaces.IProxyFactory` (:func:`ProxyFactory`).
 
 It also defines helpers for permission checking (:func:`canAccess`,
-:func:`canWrite`) and getting checkers
+:func:`canWrite`) and side-effect free permission previews
+(:func:`previewAccess`, :func:`previewPermissions`) and getting checkers
 (:func:`getCheckerForInstancesOf`, :func:`selectChecker`).
 
 This module is accelerated with a C implementation on CPython by
@@ -58,8 +59,11 @@ API
 .. autofunction:: selectChecker
 """
 import abc
+import dataclasses
 import datetime
 import decimal
+import enum
+import inspect
 import io
 import os
 import sys
@@ -86,6 +90,7 @@ from zope.security.interfaces import ISecurityProxyFactory
 from zope.security.interfaces import Unauthorized
 from zope.security.proxy import Proxy
 from zope.security.proxy import getChecker
+from zope.security.proxy import getObject
 
 
 try:
@@ -193,6 +198,376 @@ def canAccess(obj, name):
     # if it is Forbidden (or anything else), let it be raised: it probably
     # indicates a programming or configuration error
     return True
+
+
+class PreviewStatus(str, enum.Enum):
+    """
+    The outcome of a single, side-effect free permission preview.
+
+    The members compare equal to their wire values, so callers may use
+    either ``PreviewStatus.ALLOWED`` or ``'allowed'``.
+
+    .. versionadded:: 8.6
+    """
+
+    #: The current interaction and the checker in effect allow the access.
+    ALLOWED = 'allowed'
+
+    #: The access is explicitly denied (``Unauthorized`` or
+    #: ``ForbiddenAttribute``), including accesses attempted after the
+    #: interaction that granted them has ended.
+    DENIED = 'denied'
+
+    #: The decision cannot be made statically: the value (and therefore
+    #: the checker that would govern a returned child object) has not
+    #: been read.  The preview deliberately does not read it.
+    DEFERRED = 'deferred'
+
+
+@dataclasses.dataclass(frozen=True)
+class PermissionPreview:
+    """
+    Result of :func:`~zope.security.preview.previewAccess`.
+
+    The result never holds a reference to the business object or to a
+    security proxy; only the checked name, the permission id reported by
+    the checker and a parent-relative attribute path are retained.
+
+    .. versionadded:: 8.6
+    """
+
+    status: PreviewStatus
+    name: str
+    permission: object = None
+    reason: str = ''
+    path: tuple = ()
+    #: True when the checked name is a derived value (child object) rather
+    #: than a directly allowed attribute.  A derived value that was not
+    #: obtained is always reported with this flag and is never reported as
+    #: allowed; an allow whose value would still need its own checker is
+    #: reported as deferred with this flag set.
+    derived: bool = False
+
+    @property
+    def allowed(self):
+        """True only for a direct, fully decided allow."""
+        return self.status is PreviewStatus.ALLOWED
+
+    @property
+    def denied(self):
+        return self.status is PreviewStatus.DENIED
+
+    @property
+    def deferred(self):
+        return self.status is PreviewStatus.DEFERRED
+
+    @property
+    def readable(self):
+        """True when the name may be read and the result is fully decided."""
+        return self.allowed and not self.derived
+
+    def __bool__(self):
+        return self.allowed
+
+    def as_dict(self):
+        """Return a JSON-friendly mapping (no business values included)."""
+        return {
+            'status': self.status.value,
+            'name': self.name,
+            'permission': self.permission,
+            'reason': self.reason,
+            'path': list(self.path),
+            'derived': self.derived,
+        }
+
+
+def _preview_permission(checker, name, write):
+    """Return the permission id a name-based checker reports, if any."""
+    if write and hasattr(checker, 'setattr_permission_id'):
+        permission = checker.setattr_permission_id(name)
+    elif hasattr(checker, 'permission_id'):
+        permission = checker.permission_id(name)
+    else:
+        permission = None
+    return permission
+
+
+def _preview_static_has_attr(target, name):
+    """Look for *name* without running a getter or ``__getattr__``."""
+    try:
+        inspect.getattr_static(target, name)
+    except AttributeError:
+        return False
+    return True
+
+
+def _preview_has_business_getattr(target):
+    try:
+        inspect.getattr_static(type(target), '__getattr__')
+    except AttributeError:
+        return False
+    return True
+
+
+def _preview_check(checker, target, name, write):
+    """Classify a checker's decision without reading the attribute.
+
+    The checker is called exactly as the security proxy would call it for
+    a real attribute access (with the proxied object, not the proxy), so
+    the current interaction's ``checkPermission`` sees the same object.
+    """
+    if not write and name == '__iter__':
+        # ``Checker`` falls back to ``hasattr(object, '__iter__')`` for
+        # iteration access when there is no permission mapping.  A preview
+        # must not run a business getter while answering, so inspect the
+        # object's static attributes instead and defer when a custom
+        # ``__getattr__`` could still produce a value.
+        permission = _preview_permission(checker, name, write=False)
+        if permission is not None:
+            return _preview_run_check(checker, target, name, write=False)
+        if name in _available_by_default or _preview_static_has_attr(
+                target, name):
+            return PreviewStatus.ALLOWED
+        if _preview_has_business_getattr(target):
+            return PreviewStatus.DEFERRED
+        return PreviewStatus.DENIED
+    return _preview_run_check(checker, target, name, write=write)
+
+
+def _preview_run_check(checker, target, name, write):
+    try:
+        if write:
+            checker.check_setattr(target, name)
+        else:
+            checker.check_getattr(target, name)
+    except (Unauthorized, ForbiddenAttribute):
+        return PreviewStatus.DENIED
+    except AttributeError:
+        # The checkers call ``thread_local.interaction.checkPermission``;
+        # with no interaction the reference and accelerated implementations
+        # raise a plain AttributeError.  After an interaction ends the same
+        # proxy must report a denial rather than an internal error.
+        if _preview_no_interaction():
+            return PreviewStatus.DENIED
+        raise
+    return PreviewStatus.ALLOWED
+
+
+def _preview_no_interaction():
+    from zope.security.management import queryInteraction
+    return queryInteraction() is None
+
+
+def _preview_target(obj):
+    """Return ``(checker, target)`` for *obj* without running getters.
+
+    An existing security proxy supplies the checker it actually uses.  For
+    an unwrapped object the checker is resolved from the instance
+    ``__dict__``, the type, or the registered type checker; an instance
+    ``__Security_checker__`` attribute is looked up statically so a
+    business ``__getattr__`` cannot run during preview.
+    """
+    if isinstance(obj, Proxy):
+        return getChecker(obj), getObject(obj)
+    checker = None
+    try:
+        namespace = object.__getattribute__(obj, '__dict__')
+    except (TypeError, AttributeError):  # objects without a __dict__
+        namespace = {}
+    checker = namespace.get('__Security_checker__')
+    if checker is None:
+        checker = getattr(type(obj), '__Security_checker__', None)
+    if checker is None:
+        checker = selectChecker(obj)
+    return checker, obj
+
+
+_PREVIEW_DESCRIPTOR_TYPES = (property, types.FunctionType,
+                             types.MethodDescriptorType,
+                             types.WrapperDescriptorType)
+
+
+def _preview_declared_child(target, name):
+    """Return True when *name* is declared to return a separately checked value.
+
+    Properties and other descriptors are never invoked, so a business
+    getter is not run.  A stored security proxy, or a plain stored object
+    that selects its own checker, is evidence that a real read would return
+    a child object governed by another checker.  Its permission therefore
+    cannot be confirmed now and the preview must not report an allow.
+    """
+    try:
+        value = inspect.getattr_static(target, name)
+    except AttributeError:
+        return False
+    if isinstance(value, _PREVIEW_DESCRIPTOR_TYPES):
+        return False
+    if isinstance(value, Proxy):
+        return True
+    if isinstance(value, (str, bytes, int, float, bool, type(None))):
+        return False
+    return selectChecker(value) is not None
+
+
+def _preview_one(checker, target, name, write, path, child=False):
+    status = _preview_check(checker, target, name, write)
+    permission = _preview_permission(checker, name, write)
+    if status is PreviewStatus.ALLOWED:
+        if not write and (child or _preview_declared_child(target, name)):
+            return PermissionPreview(
+                PreviewStatus.DEFERRED, name, permission,
+                'value is a child governed by its own checker', path,
+                derived=True)
+        return PermissionPreview(
+            PreviewStatus.ALLOWED, name, permission, '', path,
+            derived=False)
+    if status is PreviewStatus.DENIED:
+        return PermissionPreview(
+            PreviewStatus.DENIED, name, permission,
+            'attribute is not permitted', path, derived=False)
+    return PermissionPreview(
+        PreviewStatus.DEFERRED, name, permission,
+        'existence not statically knowable', path, derived=True)
+
+
+def previewAccess(obj, name, *, write=False, child=False):
+    """
+    Preview reading (default) or writing *name* on *obj*.
+
+    The check follows the checker attached to the proxy (or resolved for
+    the object) and the current interaction.  No attribute getter, business
+    traversal or object modification is performed.
+
+    Returns a :class:`PermissionPreview` whose ``status`` is one of
+    :attr:`PreviewStatus.ALLOWED`, :attr:`PreviewStatus.DENIED` or
+    :attr:`PreviewStatus.DEFERRED`.
+
+    The name's own decision is what this single-attribute preview reports.
+    A returned value that is a security proxy (or a plain stored object
+    that selects its own checker) cannot be attributed to this decision
+    and is reported as :attr:`PreviewStatus.DEFERRED` instead.
+
+    Pass ``child=True`` when the attribute is known to return a child
+    object even though nothing is stored on the instance (for example a
+    property).  A would-be allow is then downgraded to
+    :attr:`PreviewStatus.DEFERRED`, because the child's own checker is
+    chosen only after the value is read and must not be assumed allowed.
+
+    .. versionadded:: 8.6
+    """
+    checker, target = _preview_target(obj)
+    if checker is None:
+        # Without a checker the proxy factory would not wrap the object,
+        # so the access is not restricted and there is no policy to ask.
+        return PermissionPreview(
+            PreviewStatus.ALLOWED, name, None, 'object is unrestricted',
+            (name,), derived=False)
+    return _preview_one(checker, target, name, write, (name,), child=child)
+
+
+def previewPath(obj, path, *, write=False):
+    """
+    Preview a dotted/sequence attribute path without reading values.
+
+    The first segment is checked against the object's own checker.  A
+    denial at any observed segment is returned with that segment's path.
+    If a segment is allowed but further segments remain, the intermediate
+    value would have to be read to know the child's checker, so the next
+    segment is reported as :attr:`PreviewStatus.DEFERRED`; it is never
+    upgraded to an allow merely because its parent was allowed.
+
+    .. versionadded:: 8.6
+    """
+    if isinstance(path, str):
+        path = path.split('.')
+    path = tuple(path)
+    if not path:
+        raise ValueError('path must contain at least one name')
+    checker, target = _preview_target(obj)
+    if checker is None:
+        if len(path) == 1:
+            return PermissionPreview(
+                PreviewStatus.ALLOWED, path[0], None,
+                'object is unrestricted', path, derived=False)
+        return PermissionPreview(
+            PreviewStatus.DEFERRED, path[1], None,
+            'object is unrestricted but child not obtained', path[:1],
+            derived=True)
+    for index, name in enumerate(path):
+        prefix = path[:index + 1]
+        result = _preview_one(checker, target, name, write, prefix,
+                              child=index < len(path) - 1)
+        if result.denied:
+            return result
+        if index == len(path) - 1:
+            return result
+        return PermissionPreview(
+            PreviewStatus.DEFERRED, path[index + 1], None,
+            'child object not obtained', prefix, derived=True)
+    raise AssertionError('unreachable')  # pragma: no cover
+
+
+def previewAttributes(obj, names, *, write=False):
+    """
+    Preview several attribute names at once.
+
+    Every name gets its own :class:`PermissionPreview`; a deferred or
+    denied name does not affect the others.
+
+    .. versionadded:: 8.6
+    """
+    return [previewAccess(obj, name, write=write) for name in names]
+
+
+def _checker_names(checker, write):
+    names = set()
+    for candidate in _checker_chain(checker):
+        mapping = getattr(candidate, 'set_permissions' if write
+                          else 'get_permissions', None)
+        if isinstance(mapping, dict):
+            names.update(mapping)
+    return sorted(names)
+
+
+def _checker_chain(checker):
+    """Yield a checker and any combined checker it delegates to."""
+    pending = [checker]
+    seen = set()
+    while pending:
+        candidate = pending.pop()
+        if id(candidate) in seen:
+            continue
+        seen.add(id(candidate))
+        yield candidate
+        other = getattr(candidate, '_checker2', None)
+        if other is not None:
+            pending.append(other)
+
+
+def previewPermissions(obj, names=None, *, write=False):
+    """
+    Preview all requested names, or every name declared in the checker.
+
+    Returns an ordered mapping of ``name`` to :class:`PermissionPreview`.
+    This is the convenience entry point for a management panel that shows
+    a whole permission table without touching business getters.
+
+    .. versionadded:: 8.6
+    """
+    checker, target = _preview_target(obj)
+    if checker is None:
+        if names is None:
+            return {}
+        return {name: previewAccess(obj, name, write=write)
+                for name in names}
+    if names is None:
+        names = _checker_names(checker, write)
+    return {name: _preview_one(checker, target, name, write, (name,))
+            for name in names}
+
+
+# ``previewAttribute`` is the historical name for the single-name preview.
+previewAttribute = previewAccess
 
 
 @implementer(INameBasedChecker)

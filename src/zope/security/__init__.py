@@ -20,4 +20,7 @@
 import zope.security.decorator
 from zope.security.checker import canAccess
 from zope.security.checker import canWrite
+from zope.security.checker import previewAccess
+from zope.security.checker import previewPermissions
+from zope.security.checker import PreviewStatus
 from zope.security.management import checkPermission

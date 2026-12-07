@@ -4,7 +4,15 @@ Change log
 8.6 (unreleased)
 ----------------
 
-- Nothing changed yet.
+- Add side-effect free permission previews:
+  :func:`zope.security.preview.previewAccess`,
+  :func:`~zope.security.preview.previewPath`,
+  :func:`~zope.security.preview.previewAttributes` and
+  :func:`~zope.security.preview.previewPermissions`.  A preview follows the
+  checker a proxy actually uses and the current interaction, and reports
+  ``allowed``, ``denied`` or ``deferred`` without running a getter, walking a
+  business traversal or modifying the object.  An attribute that returns a
+  child governed by its own checker is deferred rather than assumed allowed.
 
 
 8.5 (2026-10-27)

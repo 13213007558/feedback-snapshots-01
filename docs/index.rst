@@ -30,6 +30,7 @@ API Reference
    api/decorator
    api/management
    api/permission
+   api/preview
    api/protectclass
    api/proxy
    api/simplepolicies
