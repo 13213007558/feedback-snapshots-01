@@ -4,6 +4,7 @@ require 'shellwords'
 
 require 'net/ssh'
 require 'net/scp/errors'
+require 'net/scp/time_policy'
 require 'net/scp/upload'
 require 'net/scp/download'
 
@@ -281,6 +282,36 @@ module Net
     #   appliances); never use it with untrusted input. A callable is given
     #   +remote+ and returns the string to send.
     #
+    # == Time disclosure rules
+    #
+    # In addition to the boolean +:preserve+ shorthand (which sends the local
+    # file's own atime/mtime, exactly like <tt>scp -p</tt>), the time records
+    # written to the channel can be declared explicitly for each direction.
+    #
+    # * :upload_time_rule (aliases :upload_times, :upload_time_policy,
+    #   :upload_time, :upload_policy) - the rule for the T directive sent on
+    #   upload. Use +:none+/:ignore to send no time record (the peer stamps
+    #   the received file itself), +:preserve+/:source to send the source
+    #   file's real times, or a fixed declaration to disclose only approved
+    #   fictional times: a +Time+, a <tt>[mtime, atime]</tt> pair of Times or
+    #   integer epochs, or <tt>{ :mtime => t, :atime => t }</tt>. A fixed rule
+    #   makes the T directive carry exactly those values, so the real build and
+    #   access times never leave the machine.
+    # * :time_policy (alias :time_rules) - a Net::SCP::TimePolicy or a hash
+    #   such as <tt>{ :upload => upload_rule, :download => download_rule }</tt>
+    #   carrying both directions' approved rules. Direction-specific options
+    #   take precedence over it; legacy +:preserve+ still means :preserve for
+    #   both directions when no explicit rule is given.
+    #
+    # A declared fixed rule missing its times, or a :time_policy that does not
+    # cover the direction being transferred, raises Net::SCP::TimePolicyError
+    # (a Net::SCP::Error subclass) with a stable +code+ before any channel is
+    # opened, so the caller can recognize an incomplete approval scope.
+    #
+    # The executable bit (and the rest of the permission mode) is always taken
+    # from the file's mode in the C/D directive and is independent of the time
+    # rule.
+    #
     # This method will return immediately, returning the Net::SSH::Connection::Channel
     # object that will support the upload. To wait for the upload to finish,
     # you can either call the #wait method on the channel, or otherwise run
@@ -315,6 +346,31 @@ module Net
     # * :limit - the bandwidth limit in Kbit/s (see #upload).
     # * :quote - how +remote+ is quoted for the remote shell (see #upload).
     #
+    # == Time rules for received files
+    #
+    # Beyond +:preserve+ (which asks the peer for T records with <tt>scp -p</tt>
+    # and writes them to the final file), the local policy decides what happens
+    # with ordinary remote times even when a T directive arrives without the
+    # transfer having requested preservation:
+    #
+    # * :download_time_rule (aliases :download_times,
+    #   :download_time_policy, :download_time, :download_policy) -
+    #   +:preserve+/:remote/:apply writes the peer's T times to the downloaded
+    #   file (the historical +:preserve+ behavior); +:none+/:ignore parses and
+    #   acknowledges the T record but leaves the locally created file's times
+    #   untouched; a fixed declaration (+Time+, <tt>[mtime, atime]</tt> or
+    #   <tt>{ :mtime => t, :atime => t }</tt>) writes the caller-approved pair
+    #   after the file is complete instead of the remote values.
+    # * :time_policy - a Net::SCP::TimePolicy or
+    #   <tt>{ :upload => rule, :download => rule }</tt> shared with an upload
+    #   workflow. A policy that does not cover the download direction raises
+    #   Net::SCP::TimePolicyError with +:incomplete_scope+ before the channel
+    #   opens; a fixed rule without times raises with +:missing_declared_times+.
+    #
+    # The permission mode announced in the C/D directive (special setuid/
+    # setgid/sticky bits stripped) is applied independently of the time rule, so
+    # an executable artifact keeps its execute bit under every time policy.
+    #
     # This method will return immediately, returning the Net::SSH::Connection::Channel
     # object that will support the download. To wait for the download to finish,
     # you can either call the #wait method on the channel, or otherwise run
@@ -347,14 +403,28 @@ module Net
 
       # Constructs the scp command line needed to initiate and SCP session
       # for the given +mode+ (:upload or :download) and with the given options
-      # (:verbose, :recursive, :preserve, :limit). Returns the command-line as a
-      # string, ready to execute.
+      # (:verbose, :recursive, :preserve, :limit and the explicit time rules).
+      # Returns the command-line as a string, ready to execute.
       def scp_command(mode, options)
+        direction = mode == :upload ? :upload : :download
+        time_rule = Net::SCP::TimePolicy.resolve(options, direction)
+
         command = +"scp "
         command << (mode == :upload ? "-t" : "-f")
         command << " -v" if options[:verbose]
         command << " -r" if options[:recursive]
-        command << " -p" if options[:preserve]
+        # -p asks the remote scp peer to exchange T records. For upload the
+        # local state machine emits T whenever the resolved rule carries
+        # times; for download it only asks for them when remote times are to
+        # be applied. The legacy :preserve shorthand resolves to the :preserve
+        # rule, so this keeps the historical command line identical.
+        preserve_flag =
+          if mode == :upload
+            time_rule.emit_times?
+          else
+            time_rule.request_remote_times?
+          end
+        command << " -p" if preserve_flag
         limit = options[:limit]
         unless limit.nil?
           raise ArgumentError, ":limit must be a positive Integer" unless limit.is_a?(Integer) && limit > 0

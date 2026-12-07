@@ -158,16 +158,26 @@ module Net; class SCP
       raise Net::SCP::Error, "upload incomplete, skipped broken symlinks: #{skipped.map(&:inspect).join(', ')}"
     end
 
-    # If the :preserve option is set, send a 'T' directive and wait for the
-    # server to respond before proceeding to either #upload_file_state or
-    # #upload_directory_state, depending on what is being uploaded.
+    # Returns the resolved upload time rule for this transfer. The option hash
+    # may have had the legacy :preserve key removed for caller-owned IOs by
+    # #upload_start_state, which preserves the historical "IO uploads do not
+    # announce source times" behavior.
+    def upload_time_rule(channel)
+      Net::SCP::TimePolicy.resolve(channel[:options], :upload)
+    end
+
+    # If the resolved upload time rule carries times, send a 'T' directive
+    # built from either the item's own stat (:preserve) or the caller-declared
+    # pair (:fixed), and wait for the server to respond before proceeding to
+    # either #upload_file_state or #upload_directory_state. Returns false while
+    # the T handshake is pending and true once the next C/D directive may go.
     def preserve_attributes_if_requested(channel)
-      if channel[:options][:preserve] && !channel[:preserved]
+      rule = upload_time_rule(channel)
+      if rule.emit_times? && !channel[:preserved]
         channel[:preserved] = true
-        stat = channel[:stat]
-        directive = "T%d %d %d %d\n" % [stat.mtime.to_i, stat.mtime.usec, stat.atime.to_i, stat.atime.usec]
+        directive = rule.wire_directive(channel[:stat])
         channel.send_data(directive)
-        type = stat.directory? ? :directory : :file
+        type = channel[:stat].respond_to?(:directory?) && channel[:stat].directory? ? :directory : :file
         await_response(channel, "upload_#{type}")
         return false
       else

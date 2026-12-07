@@ -17,8 +17,10 @@ module Net; class SCP
     def download_start_state(channel)
       if channel[:local].respond_to?(:write) && channel[:options][:recursive]
         raise Net::SCP::Error, "cannot recursively download to an in-memory location"
-      elsif channel[:local].respond_to?(:write) && channel[:options][:preserve]
-        lwarn { ":preserve option is ignored when downloading to an in-memory buffer" }
+      elsif channel[:local].respond_to?(:write) &&
+            (channel[:options][:preserve] ||
+             Net::SCP::TimePolicy.resolve(channel[:options], :download).stamps_download_file?)
+        lwarn { "time rule is ignored when downloading to an in-memory buffer" }
         channel[:options].delete(:preserve)
       elsif channel[:options][:recursive] && !File.exist?(channel[:local])
         Dir.mkdir(channel[:local])
@@ -51,9 +53,7 @@ module Net; class SCP
         read_file(channel, directive)
       when :end
         directory = channel[:stack].pop
-        if channel[:options][:preserve] && directory && directory[:times]
-          File.utime(directory[:times][:atime], directory[:times][:mtime], channel[:local])
-        end
+        apply_directory_times(channel, directory)
         channel[:local] = File.dirname(channel[:local])
         channel[:state] = :finish if channel[:stack].empty?
       end
@@ -87,21 +87,57 @@ module Net; class SCP
       end
     end
 
-    # Finishes off the read, sets the times for the file (if any), and then
-    # jumps to either #finish_state (for single-file downloads) or
+    # Finishes off the read, applies the time rule chosen by the local policy
+    # (received T times, caller-declared times, or none), and then jumps to
+    # either #finish_state (for single-file downloads) or
     # #read_directive_state (for recursive downloads). A 0-byte is sent to the
     # server to indicate that the file was received successfully.
     def finish_read_state(channel)
       channel[:io].close unless channel[:io] == channel[:local]
 
-      if channel[:options][:preserve] && channel[:file][:times]
-        File.utime(channel[:file][:times][:atime],
-          channel[:file][:times][:mtime], channel[:file][:name])
-      end
+      apply_file_times(channel, channel[:file])
 
       channel[:file] = nil
       channel[:state] = channel[:stack].empty? ? :finish : :read_directive
       channel.send_data("\0")
+    end
+
+    # Resolves the download time rule for this transfer.
+    def download_time_rule(channel)
+      Net::SCP::TimePolicy.resolve(channel[:options], :download)
+    end
+
+    # Writes the final file's times according to the resolved local policy.
+    # A T record received from the peer is only written when the rule is
+    # :preserve; :fixed writes the caller-approved pair instead; :none leaves
+    # the locally created file's times alone. Downloads into a caller-supplied
+    # IO have no path to stamp, and the legacy :preserve option is removed for
+    # those sinks in #download_start_state.
+    def apply_file_times(channel, file)
+      # A caller-supplied IO sink has no filesystem path to stamp; the
+      # historical :preserve option is removed for it in #download_start_state.
+      return if channel[:local].respond_to?(:write)
+
+      rule = download_time_rule(channel)
+      path = file[:name]
+
+      if rule.apply_received_times? && file[:times]
+        File.utime(file[:times][:atime], file[:times][:mtime], path)
+      elsif rule.apply_declared_times?
+        File.utime(rule.atime, rule.mtime, path)
+      end
+    end
+
+    # Applies the policy to a directory when its E directive closes it.
+    def apply_directory_times(channel, directory)
+      rule = download_time_rule(channel)
+      path = channel[:local]
+
+      if rule.apply_received_times? && directory && directory[:times]
+        File.utime(directory[:times][:atime], directory[:times][:mtime], path)
+      elsif rule.apply_declared_times? && !channel[:local].respond_to?(:write)
+        File.utime(rule.atime, rule.mtime, path)
+      end
     end
 
     # Parses the given +text+ to extract which SCP directive it contains. It

@@ -92,6 +92,67 @@ scp.download! "flash/backup.rsc", "/local/backup.rsc", quote: :none
 scp.upload! "/local/path", remote, quote: ->(path) { "'#{path}'" }
 ```
 
+## Controlling preserved file times
+
+`:preserve => true` keeps the file's own atime/mtime on upload and applies the
+times the peer sends on download (the usual `scp -p` behavior). When the real
+build and access times must stay internal, declare an explicit time rule per
+direction with `:time_policy` (a `Net::SCP::TimePolicy` or a hash) or with the
+direction-specific `:upload_time_rule` / `:download_time_rule` options (aliases
+`:upload_times`, `:download_times`, `:upload_time_policy`,
+`:download_time_policy`).
+
+```ruby
+require 'net/scp'
+
+# Only these approved, fictional times may be disclosed to the external archive.
+disclosed = { mtime: Time.utc(2026, 1, 1), atime: Time.utc(2026, 1, 1) }
+policy = Net::SCP::TimePolicy.new(
+  upload:   disclosed,          # send a T record carrying exactly these times
+  download: :ignore             # never write ordinary remote T times locally
+)
+
+Net::SCP.start("archive.example", "archive", :ssh => { :key => "~/.ssh/id" }) do |scp|
+  # The executable bit (mode 0755) is announced in the C directive and kept
+  # regardless of the time rule; the artifact's real build times are not sent.
+  scp.upload! "build/artifact.sh", "releases/artifact.sh", time_policy: policy
+
+  # On a later pull-back, a peer that still sends ordinary T times is ignored
+  # by the local :ignore rule; the downloaded file keeps its creation times and
+  # its execute mode.
+  scp.download! "releases/artifact.sh", "local/artifact.sh", time_policy: policy
+
+  # Choose the download rule independently per call:
+  scp.download! "releases/artifact.sh", "local/keep-remote.sh",
+                download_times: :preserve              # apply the peer's T times
+  scp.download! "releases/artifact.sh", "local/approved.sh",
+                download_times: { mtime: Time.utc(2026, 7, 1),
+                                  atime: Time.utc(2026, 7, 1) }  # approved override
+end
+```
+
+Rule specs accept `:none`/`:ignore`/`:discard` (no times), `:preserve`/
+`:source`/`:remote` (the file's own or the peer's times), a `Time`, a
+`[mtime, atime]` pair (Times or integer epochs; a four-element T-order array
+`[m_s, m_us, a_s, a_us]` also works), or a `{ mtime:, atime: }` hash (string
+keys and `:modified`/`:accessed` aliases are accepted).
+
+An incomplete approval scope is rejected before any channel opens with
+`Net::SCP::TimePolicyError` (a `Net::SCP::Error` subclass) carrying a stable
+`code`: `:missing_declared_times` for a fixed rule without its times, or
+`:incomplete_scope` (with `missing: [:upload]`/`[:download]`) when a shared
+`:time_policy` does not cover the direction being transferred.
+
+A dependency-free local-channel-substitute end-to-end check (socket pair plus
+an in-process SCP peer, an executable fixture with fictional times, wire T
+records, downloaded mode/times and peer ACKs) lives at
+`test/local_channel_time_acceptance.rb` and runs with the bundled Ruby 3.3
+environment:
+
+```sh
+sh .feedback/ruby-env.sh ruby test/local_channel_time_acceptance.rb
+```
+
 For more information, see Net::SCP.
 
 ## REQUIREMENTS:
