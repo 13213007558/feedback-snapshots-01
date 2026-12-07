@@ -1,0 +1,32 @@
+openapi: "3.0.0"
+info:
+  title: Order service OpenAPI specification
+  version: "1.0"
+servers:
+  - url: http://orders.example.com/v1
+paths:
+  /orders:
+    post:
+      summary: Create an order
+      operationId: createOrder
+      security:
+        - partner_key: []
+          partner_basic: []
+        - service_bearer: []
+      responses:
+        "201":
+          description: Order created
+        default:
+          description: Unexpected error
+components:
+  securitySchemes:
+    partner_key:
+      type: apiKey
+      in: header
+      name: X-Partner-Key
+    partner_basic:
+      type: http
+      scheme: basic
+    service_bearer:
+      type: http
+      scheme: bearer
