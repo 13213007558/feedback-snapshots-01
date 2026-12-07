@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `cstruct-stubgen` can generate stubs at a declaration release level. Pass `--levels` with a JSON file mapping declaration names (and `"<Structure>.<field>"` names for individual fields) to levels (`"public"` or `"internal"`) and select the output with `--target`. Declarations above the target level are reduced to an empty class that keeps the name and base class, so references to them stay traceable while their members, fields and constants are withheld from the stub.
 - Declarative syntax for structures and unions in `dissect.cstruct.declarative`, using classes with type annotations.
 - `asdict()` returns the field values of a structure or union as a dict, with nested structures as dicts and arrays as lists. `asjson()` returns them as a JSON string, with bytes as base64 and enum members as numbers. `JSONEncoder` encodes structures as part of other data with `json.dumps()`.
 - `sizeof` and `offsetof` in expressions accept a type name like the type of a field, e.g. `sizeof(struct header *[4])`. An argument that isn't a type name raises an `ExpressionParserError` when the expression is created.

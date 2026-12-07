@@ -3,10 +3,12 @@ from __future__ import annotations
 import argparse
 import importlib
 import importlib.util
+import json
 import logging
 import textwrap
+from enum import IntEnum
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TypeAlias
 
 from dissect.cstruct import types
 from dissect.cstruct.cstruct import cstruct
@@ -15,6 +17,51 @@ if TYPE_CHECKING:
     from types import ModuleType
 
 log = logging.getLogger(__name__)
+
+
+class Level(IntEnum):
+    """Release level of a declaration.
+
+    Declarations at or below the target level are emitted in full. Declarations above the target level are
+    stripped down to a traceable placeholder, so references to them keep resolving without leaking internals.
+    """
+
+    PUBLIC = 0
+    INTERNAL = 1
+
+
+LevelMap: TypeAlias = dict[str, "Level | int"]
+"""Mapping of declaration names to their release level.
+
+Top-level declarations (constants, types, enums, flags and structures) are keyed by their name. Individual
+structure fields can be marked with a ``"<Structure>.<field>"`` key. Names absent from the mapping default to
+:attr:`Level.PUBLIC`.
+"""
+
+
+def _coerce_level(level: Level | int | str) -> Level:
+    if isinstance(level, Level):
+        return level
+    if isinstance(level, str):
+        try:
+            return Level[level.upper()]
+        except KeyError:
+            pass
+        try:
+            return Level(int(level))
+        except ValueError:
+            raise ValueError(f"Unknown level: {level!r}") from None
+    return Level(level)
+
+
+def _level_of(levels: LevelMap | None, key: str) -> Level:
+    if not levels or key not in levels:
+        return Level.PUBLIC
+    return _coerce_level(levels[key])
+
+
+def _is_visible(levels: LevelMap | None, key: str, target: Level) -> bool:
+    return _level_of(levels, key) <= target
 
 
 def load_module(path: Path, base: Path) -> ModuleType | None:
@@ -32,7 +79,12 @@ def load_module(path: Path, base: Path) -> ModuleType | None:
     return module
 
 
-def generate_file_stub(path: Path, base: Path) -> str:
+def generate_file_stub(
+    path: Path,
+    base: Path,
+    levels: LevelMap | None = None,
+    target: Level = Level.INTERNAL,
+) -> str:
     tmp_module = load_module(path, base)
     if tmp_module is None or not hasattr(tmp_module, "cstruct"):
         return ""
@@ -47,7 +99,13 @@ def generate_file_stub(path: Path, base: Path) -> str:
 
     for name, obj in tmp_module.__dict__.items():
         if isinstance(obj, cstruct):
-            stub = generate_cstruct_stub(obj, module_prefix="__cs__.", cls_name=f"_{name}")
+            stub = generate_cstruct_stub(
+                obj,
+                module_prefix="__cs__.",
+                cls_name=f"_{name}",
+                levels=levels,
+                target=target,
+            )
             body.append(stub)
 
             if body[-1][-1] != "\n":
@@ -63,7 +121,13 @@ def generate_file_stub(path: Path, base: Path) -> str:
     return "\n".join([*header, "", "\n".join(body)])
 
 
-def generate_cstruct_stub(cs: cstruct, module_prefix: str = "", cls_name: str = "cstruct") -> str:
+def generate_cstruct_stub(
+    cs: cstruct,
+    module_prefix: str = "",
+    cls_name: str = "cstruct",
+    levels: LevelMap | None = None,
+    target: Level = Level.INTERNAL,
+) -> str:
     empty_cs = cstruct()
 
     cs_prefix = f"{cls_name}."
@@ -75,6 +139,8 @@ def generate_cstruct_stub(cs: cstruct, module_prefix: str = "", cls_name: str = 
     for name, value in cs.consts.items():
         if name in empty_cs.consts:
             continue
+        if not _is_visible(levels, name, target):
+            continue
         body.append(textwrap.indent(f"{name}: Literal[{value!r}] = ...", prefix=indent))
 
     defined_names = set()
@@ -84,18 +150,29 @@ def generate_cstruct_stub(cs: cstruct, module_prefix: str = "", cls_name: str = 
         if name in empty_cs.types:
             continue
 
-        if type_.__name__ in empty_cs.types:
+        if not _is_visible(levels, name, target):
+            if type_.__name__ in defined_names or issubclass(type_, (types.Pointer, types.BaseArray)):
+                # A restricted alias to a declaration that is already emitted under its own name, or a derived
+                # pointer/array type. References use the underlying declaration directly, so the alias name can be
+                # withheld without leaving dangling references.
+                continue
+            stub = generate_placeholder_stub(type_, cs_prefix=cs_prefix, module_prefix=module_prefix)
+        elif type_.__name__ in empty_cs.types:
             stub = f"{name}: TypeAlias = {cs_prefix}{type_.__name__}"
         elif type_.__name__ in defined_names:
             # Create an alias to the type if we have already seen it before.
             stub = f"{name}: TypeAlias = {type_.__name__}"
         elif issubclass(type_, (types.Enum, types.Flag)):
-            stub = generate_enum_stub(type_, cs_prefix=cs_prefix, module_prefix=module_prefix)
+            stub = generate_enum_stub(
+                type_, cs_prefix=cs_prefix, module_prefix=module_prefix, levels=levels, target=target
+            )
         elif issubclass(type_, types.Pointer):
             typehint = generate_typehint(type_, prefix=cs_prefix, module_prefix=module_prefix)
             stub = f"{name}: TypeAlias = {typehint}"
         elif issubclass(type_, types.Structure):
-            stub = generate_structure_stub(type_, cs_prefix=cs_prefix, module_prefix=module_prefix)
+            stub = generate_structure_stub(
+                type_, cs_prefix=cs_prefix, module_prefix=module_prefix, levels=levels, target=target
+            )
         elif issubclass(type_, types.BaseType):
             stub = generate_generic_stub(type_, cs_prefix=cs_prefix, module_prefix=module_prefix)
         else:
@@ -136,14 +213,33 @@ def generate_generic_stub(
     return f"class {name_prefix}{type_.__name__}({module_prefix}{type_.__base__.__name__}): ...\n"
 
 
+def generate_placeholder_stub(
+    type_: type[types.BaseType],
+    name_prefix: str = "",
+    cs_prefix: str = "",
+    module_prefix: str = "",
+) -> str:
+    """Render a declaration whose details are not released.
+
+    The declaration keeps its name and its public base class, so every reference to it still points at a real
+    definition, while its members, fields and constructors are reduced to an ellipsis.
+    """
+    return f"class {name_prefix}{type_.__name__}({module_prefix}{type_.__base__.__name__}): ...\n"
+
+
 def generate_enum_stub(
     enum: type[types.Enum | types.Flag],
     name_prefix: str = "",
     cs_prefix: str = "",
     module_prefix: str = "",
+    levels: LevelMap | None = None,
+    target: Level = Level.INTERNAL,
 ) -> str:
     result = [f"class {name_prefix}{enum.__name__}({module_prefix}{enum.__base__.__name__}):"]
-    result.extend(f"    {key} = ..." for key in enum.__members__)
+    if _is_visible(levels, enum.__name__, target):
+        result.extend(f"    {key} = ..." for key in enum.__members__)
+    else:
+        result.append("    ...")
     result.append("")
 
     return "\n".join(result)
@@ -154,17 +250,31 @@ def generate_structure_stub(
     name_prefix: str = "",
     cs_prefix: str = "",
     module_prefix: str = "",
+    levels: LevelMap | None = None,
+    target: Level = Level.INTERNAL,
 ) -> str:
     result = [f"class {name_prefix}{structure.__name__}({module_prefix}{structure.__base__.__name__}):"]
     indent = " " * 4
+
+    # A restricted structure only exposes its name, never its layout
+    if not _is_visible(levels, structure.__name__, target):
+        result.append(textwrap.indent("...", prefix=indent))
+        result.append("")
+        return "\n".join(result)
 
     # Fields can be named self, so prefix until there's no longer a clash
     instance = "self"
     while instance in structure.__members__:
         instance = f"_{instance}"
 
+    visible_fields = [
+        (field_name, field)
+        for field_name, field in structure.__members__.items()
+        if _is_visible(levels, f"{structure.__name__}.{field_name}", target)
+    ]
+
     args = [instance, "/"]
-    for field_name, field in structure.__members__.items():
+    for field_name, field in visible_fields:
         inlined = False
 
         # If it's a structure and not globally defined, add an inline stub for it
@@ -174,7 +284,9 @@ def generate_structure_stub(
 
         if issubclass(nested_type, types.Structure) and nested_type.__name__ not in structure.__cs__.types:
             inlined = True
-            inline_stub = generate_structure_stub(nested_type, cs_prefix=cs_prefix, module_prefix=module_prefix)
+            inline_stub = generate_structure_stub(
+                nested_type, cs_prefix=cs_prefix, module_prefix=module_prefix, levels=levels, target=target
+            )
 
             result.append(textwrap.indent(inline_stub, prefix=indent))
 
@@ -182,6 +294,9 @@ def generate_structure_stub(
         result.append(f"    {field_name}: {type_hint}")
 
         args.append(f"{field_name}: {type_hint} | None = ...")
+
+    if not visible_fields:
+        result.append(textwrap.indent("...", prefix=indent))
 
     result.append(textwrap.indent("@overload", prefix=indent))
     result.append(textwrap.indent(f"def __init__({', '.join(args)}): ...", prefix=indent))
@@ -210,15 +325,29 @@ def main() -> None:
         epilog="NOTE: This tool will only generate stubs for the cstruct definitions in a file, not any other Python code. Manual fixups may be required.",  # noqa: E501
     )
     parser.add_argument("path", type=Path, help="path to the file or directory to create stubs for")
+    parser.add_argument(
+        "--levels",
+        type=Path,
+        help="JSON file mapping declaration names (and '<Structure>.<field>' names) to release levels",
+    )
+    parser.add_argument(
+        "--target",
+        choices=[level.name.lower() for level in Level],
+        default=Level.INTERNAL.name.lower(),
+        help="release level to generate: declarations above this level are reduced to placeholders",
+    )
     parser.add_argument("-v", "--verbose", action="count", default=0)
     args = parser.parse_args()
 
     setup_logger(args.verbose)
 
+    levels = json.loads(args.levels.read_text()) if args.levels else None
+    target = Level[args.target.upper()]
+
     path: Path = args.path
     for file in path.rglob("*.py") if path.is_dir() else [path]:
         if file.is_file() and file.suffix == ".py":
-            stub = generate_file_stub(file, path)
+            stub = generate_file_stub(file, path, levels=levels, target=target)
             if not stub:
                 continue
 

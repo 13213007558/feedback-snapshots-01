@@ -1,16 +1,45 @@
 from __future__ import annotations
 
+import ast
+import json
 import textwrap
 from typing import TYPE_CHECKING
 
 import pytest
 
+from dissect.cstruct.cstruct import cstruct
 from dissect.cstruct.tools import stubgen
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from dissect.cstruct.cstruct import cstruct
+RESTRICTED_CDEF = """
+#define SECRET_TOKEN 0xdeadbeef
+
+enum Color : uint16 {
+    RED = 1,
+    GREEN = 2,
+    BLUE = 4,
+};
+
+struct Header {
+    Color kind;
+    uint32 length;
+    uint32 RED;
+    uint32 secret;
+};
+
+struct Packet {
+    Color kind;
+    uint8 payload;
+};
+"""
+
+RESTRICTED_LEVELS = {
+    "SECRET_TOKEN": stubgen.Level.INTERNAL,
+    "Color": stubgen.Level.INTERNAL,
+    "Header.secret": stubgen.Level.INTERNAL,
+}
 
 
 @pytest.mark.parametrize(
@@ -495,3 +524,256 @@ def test_generate_file_stub(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cap
         stubgen.main()
         assert stubgen.generate_file_stub(test_file, tmp_path) == stub_file.read_text()
         assert caplog.text == ""
+
+
+def test_generate_enum_stub_restricted(cs: cstruct) -> None:
+    cs.load(
+        """
+        enum Color : uint16 {
+            RED = 1,
+            GREEN = 2,
+        };
+        """
+    )
+
+    internal = stubgen.generate_enum_stub(
+        cs.Color, levels={"Color": stubgen.Level.INTERNAL}, target=stubgen.Level.INTERNAL
+    )
+    assert (
+        internal
+        == textwrap.dedent(
+            """
+        class Color(Enum):
+            RED = ...
+            GREEN = ...
+
+        """
+        ).lstrip()[:-1]
+    )
+
+    public = stubgen.generate_enum_stub(cs.Color, levels={"Color": stubgen.Level.INTERNAL}, target=stubgen.Level.PUBLIC)
+    assert public == "class Color(Enum):\n    ...\n"
+    compile(public, "<stub>", "exec")
+    assert "RED" not in public and "GREEN" not in public
+
+
+def test_generate_structure_stub_restricted(cs: cstruct) -> None:
+    cs.load(
+        """
+        enum Color {
+            RED = 1,
+            GREEN = 2,
+        };
+
+        struct Header {
+            Color kind;
+            uint32 length;
+            uint32 RED;
+            uint32 secret;
+        };
+        """
+    )
+    levels = {"Color": stubgen.Level.INTERNAL, "Header.secret": stubgen.Level.INTERNAL}
+
+    public = stubgen.generate_structure_stub(cs.Header, levels=levels, target=stubgen.Level.PUBLIC)
+    expected = """
+        class Header(Structure):
+            kind: Color
+            length: uint32
+            RED: uint32
+            @overload
+            def __init__(self, /, kind: Color | None = ..., length: uint32 | None = ..., RED: uint32 | None = ...): ...
+            @overload
+            def __init__(self, fh: bytes | memoryview | bytearray | BinaryIO, /): ...
+
+    """
+    assert public == textwrap.dedent(expected).lstrip()[:-1]
+    compile(public, "<stub>", "exec")
+    # The restricted field is gone, but the ordinary field that shares a name with an enum member stays
+    assert "secret" not in public
+    assert "RED: uint32" in public
+
+    # A fully restricted structure is reduced to a bare placeholder
+    cs.load(
+        """
+        struct Hidden {
+            uint32 secret;
+        };
+        """
+    )
+    hidden = stubgen.generate_structure_stub(
+        cs.Hidden, levels={"Hidden": stubgen.Level.INTERNAL}, target=stubgen.Level.PUBLIC
+    )
+    assert hidden == "class Hidden(Structure):\n    ...\n"
+    compile(hidden, "<stub>", "exec")
+
+
+def test_generate_cstruct_stub_restricted_aliases(cs: cstruct) -> None:
+    cs.load(
+        """
+        typedef struct _Test {
+            uint8 a;
+        } Test, Hidden, *pTest;
+        """
+    )
+    levels = {"Hidden": stubgen.Level.INTERNAL, "pTest": stubgen.Level.INTERNAL}
+
+    public = stubgen.generate_cstruct_stub(cs, levels=levels, target=stubgen.Level.PUBLIC)
+    compile(public, "<stub>", "exec")
+    # Restricted aliases are withheld, but the underlying declaration and its public alias remain
+    assert "class _Test(Structure):" in public
+    assert "Test: TypeAlias = _Test" in public
+    assert "Hidden" not in public and "pTest" not in public
+
+    internal = stubgen.generate_cstruct_stub(cs, levels=levels, target=stubgen.Level.INTERNAL)
+    assert "Hidden: TypeAlias = _Test" in internal
+    assert "pTest: TypeAlias = Pointer[cstruct._Test]" in internal
+
+
+def test_generate_cstruct_stub_levels(cs: cstruct) -> None:
+    cs.load(RESTRICTED_CDEF)
+
+    internal = stubgen.generate_cstruct_stub(cs, levels=RESTRICTED_LEVELS, target=stubgen.Level.INTERNAL)
+    # The internal target is equivalent to the unrestricted output
+    assert internal == stubgen.generate_cstruct_stub(cs)
+    for internal_detail in ("RED = ...", "GREEN = ...", "BLUE = ...", "secret: cstruct.uint32", "SECRET_TOKEN"):
+        assert internal_detail in internal
+
+    public = stubgen.generate_cstruct_stub(cs, levels=RESTRICTED_LEVELS, target=stubgen.Level.PUBLIC)
+    expected = """
+        class cstruct(cstruct):
+            class Color(Enum): ...
+
+            class Header(Structure):
+                kind: cstruct.Color
+                length: cstruct.uint32
+                RED: cstruct.uint32
+                @overload
+                def __init__(self, /, kind: cstruct.Color | None = ..., length: cstruct.uint32 | None = ..., RED: cstruct.uint32 | None = ...): ...
+                @overload
+                def __init__(self, fh: bytes | memoryview | bytearray | BinaryIO, /): ...
+
+            class Packet(Structure):
+                kind: cstruct.Color
+                payload: cstruct.uint8
+                @overload
+                def __init__(self, /, kind: cstruct.Color | None = ..., payload: cstruct.uint8 | None = ...): ...
+                @overload
+                def __init__(self, fh: bytes | memoryview | bytearray | BinaryIO, /): ...
+
+    """  # noqa: E501
+    assert public == textwrap.dedent(expected).lstrip()[:-1]
+    compile(public, "<stub>", "exec")
+
+    # Both structures keep pointing at the same traceable placeholder declaration
+    assert public.count("cstruct.Color") == 4
+    for leaked in ("RED = ...", "GREEN", "BLUE", "secret", "SECRET_TOKEN"):
+        assert leaked not in public
+    # The ordinary field that happens to share an enum member name is not stripped
+    assert "RED: cstruct.uint32" in public
+
+
+def _wrapper_class_definitions(stub: str, wrapper_name: str) -> tuple[ast.ClassDef, set[str]]:
+    tree = ast.parse(stub)
+    wrapper = next(node for node in ast.walk(tree) if isinstance(node, ast.ClassDef) and node.name == wrapper_name)
+    defined = {node.name for node in wrapper.body if isinstance(node, (ast.ClassDef, ast.AnnAssign))}
+    return wrapper, defined
+
+
+def test_generate_file_stub_levels(tmp_path: Path) -> None:
+    test_content = """
+        from dissect.cstruct import cstruct
+
+        cdef = '''
+        #define SECRET_TOKEN 0xdeadbeef
+
+        enum Color : uint16 {
+            RED = 1,
+            GREEN = 2,
+            BLUE = 4,
+        };
+
+        struct Header {
+            Color kind;
+            uint32 length;
+            uint32 RED;
+            uint32 secret;
+        };
+
+        struct Packet {
+            Color kind;
+            uint8 payload;
+        };
+        '''
+
+        protocol = cstruct().load(cdef)
+    """
+    test_file = tmp_path.joinpath("protocol.py")
+    test_file.write_text(textwrap.dedent(test_content).strip())
+
+    for target_name, target in (
+        ("internal", stubgen.Level.INTERNAL),
+        ("public", stubgen.Level.PUBLIC),
+    ):
+        stub = stubgen.generate_file_stub(test_file, tmp_path, levels=RESTRICTED_LEVELS, target=target)
+        stub_file = tmp_path.joinpath(f"protocol_{target_name}.pyi")
+        stub_file.write_text(stub)
+
+        # Read the artifact back from disk and run the Python syntax check on that content
+        read_back = stub_file.read_text()
+        assert read_back == stub
+        compile(read_back, str(stub_file), "exec")
+
+    public = tmp_path.joinpath("protocol_public.pyi").read_text()
+    internal = tmp_path.joinpath("protocol_internal.pyi").read_text()
+
+    # Every reference into the wrapper class resolves to a definition in the same wrapper class
+    wrapper, defined = _wrapper_class_definitions(public, "_protocol")
+    builtin = set(cstruct().__dict__)
+    referenced = {
+        node.attr
+        for node in ast.walk(wrapper)
+        if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id == "_protocol"
+    }
+    assert referenced <= defined | builtin
+
+    for leaked in ("RED = ...", "GREEN", "BLUE", "secret", "SECRET_TOKEN"):
+        assert leaked not in public
+        assert leaked in internal
+
+    # Only the two standard, non-revealing header comments are emitted
+    comments = [line.strip() for line in public.splitlines() if line.lstrip().startswith("#")]
+    assert comments == [
+        "# Generated by cstruct-stubgen",
+        "# Technically `protocol` is an instance of `_protocol`, but then we can't use it in type hints",
+    ]
+
+
+def test_main_levels(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    test_file = tmp_path.joinpath("protocol.py")
+    test_file.write_text(
+        textwrap.dedent(
+            """
+            from dissect.cstruct import cstruct
+
+            protocol = cstruct().load('''
+                enum Color { RED = 1, GREEN = 2 };
+                struct Header { Color kind; uint32 secret; };
+            ''')
+            """
+        ).strip()
+    )
+    levels_file = tmp_path.joinpath("levels.json")
+    levels_file.write_text(json.dumps({"Color": 1, "Header.secret": 1}))
+
+    monkeypatch.setattr(
+        "sys.argv",
+        ["cstruct-stubgen", str(test_file), "--levels", str(levels_file), "--target", "public"],
+    )
+    stubgen.main()
+
+    stub = test_file.with_suffix(".pyi").read_text()
+    assert "class Color(__cs__.Enum): ..." in stub
+    assert "kind: _protocol.Color" in stub
+    assert "secret" not in stub and "RED" not in stub and "GREEN" not in stub
+    compile(stub, str(test_file.with_suffix(".pyi")), "exec")
