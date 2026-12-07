@@ -14,6 +14,7 @@ from ._abc import (
     HostnameResolver as HostnameResolver,
     Instrument as Instrument,
     Listener as Listener,
+    Observer as Observer,
     ReceiveChannel as ReceiveChannel,
     ReceiveStream as ReceiveStream,
     SendChannel as SendChannel,

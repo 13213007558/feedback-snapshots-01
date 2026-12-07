@@ -160,6 +160,66 @@ The tutorial has a :ref:`fully-worked example
 Trio's internal scheduling decisions.
 
 
+.. _observers:
+
+Observer API
+------------
+
+Instruments are powerful but privileged: their callbacks receive the
+live :class:`~trio.lowlevel.Task` objects, including
+:attr:`~trio.lowlevel.Task.name`. That is convenient for internal
+diagnostics, but a task name can contain sensitive data such as a
+customer code, so it is not something you want to forward to an
+external on-call group.
+
+The observer API is a parallel, sanitized view designed for sharing.
+An :class:`trio.abc.Observer` never sees a :class:`~trio.lowlevel.Task`
+or a task name. Instead, every callback receives value objects:
+
+* a :class:`RunIdentity`, shared by all observers of the same run, and
+* a :class:`TaskIdentity`, a stable identifier for one task that carries
+  only an agreed :class:`TaskCategory` -- never the task's name.
+
+Because the same :class:`TaskIdentity` is delivered to the spawn,
+schedule, step, and exit callbacks, a consumer can still correlate the
+whole lifetime of a task and join the streams from several observers,
+without ever receiving the underlying task.
+
+Observers are attached through an :class:`ObserverRegistry`, which is
+itself an ordinary :class:`~trio.abc.Instrument`. Pass it to
+:func:`trio.run` like any other instrument; your existing instruments
+keep working unchanged alongside it.
+
+.. autoclass:: ObserverRegistry
+   :members:
+
+.. autoclass:: RunIdentity
+   :members:
+
+.. autoclass:: TaskIdentity
+   :members:
+
+.. autoclass:: TaskCategory
+   :members:
+
+.. autoclass:: ObserverError
+   :members:
+
+The interface to implement is :class:`trio.abc.Observer`:
+
+.. autoclass:: trio.abc.Observer
+   :members:
+
+If an observer raises from a callback, the exception is swallowed and
+that observer is detached so it cannot silence the others. The
+remaining observers that define
+:meth:`~trio.abc.Observer.observer_failed` then receive an
+:class:`ObserverError` with a fixed, task-free message. Neither the
+original exception nor its message -- which might quote a task name --
+is ever forwarded to another observer, and the registry itself stays
+active for the rest of the run.
+
+
 Low-level process spawning
 ==========================
 

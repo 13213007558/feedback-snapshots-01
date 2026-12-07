@@ -12,6 +12,11 @@ if TYPE_CHECKING:
     from typing_extensions import Self
 
     # both of these introduce circular imports if outside a TYPE_CHECKING guard
+    from ._core._observers import (
+        ObserverError,
+        RunIdentity,
+        TaskIdentity,
+    )
     from ._socket import SocketType
     from .lowlevel import Task
 
@@ -148,6 +153,113 @@ class Instrument(ABC):  # noqa: B024  # conceptually is ABC
             timeout (float): The number of seconds we were willing to
                 wait. This much time may or may not have elapsed, depending on
                 whether any I/O was ready.
+
+        """
+        return
+
+
+class Observer:  # noqa: B024  # conceptually is ABC
+    """The interface for the shared, sanitized observation view.
+
+    This is intentionally separate from :class:`Instrument`. Instruments
+    remain the privileged, internal diagnostic interface and receive live
+    :class:`~trio.lowlevel.Task` objects (whose names may contain sensitive
+    data such as customer codes). Observers only ever receive value objects --
+    a :class:`~trio.lowlevel.RunIdentity` and a
+    :class:`~trio.lowlevel.TaskIdentity` -- that expose an opaque run
+    identifier and an agreed task category, but never the task itself or its
+    name. This makes the observer stream safe to share with an external
+    on-call group.
+
+    Observers are attached through
+    :class:`~trio.lowlevel.ObserverRegistry`, which adapts this interface onto
+    the internal instrument machinery. All of the methods are optional.
+
+    """
+
+    __slots__ = ()
+
+    def before_run(self, run: RunIdentity) -> None:
+        """Called once at the start of the run.
+
+        Args:
+            run (trio.lowlevel.RunIdentity): Identifies the run that is
+                starting. The same value is delivered to every observer of the
+                run.
+
+        """
+        return
+
+    def after_run(self, run: RunIdentity) -> None:
+        """Called once just before the run returns.
+
+        Args:
+            run (trio.lowlevel.RunIdentity): Identifies the run that is ending.
+
+        """
+        return
+
+    def task_spawned(self, task: TaskIdentity) -> None:
+        """Called when a task is created.
+
+        Args:
+            task (trio.lowlevel.TaskIdentity): The new task's stable identity.
+
+        """
+        return
+
+    def task_scheduled(self, task: TaskIdentity) -> None:
+        """Called when a task becomes runnable.
+
+        Args:
+            task (trio.lowlevel.TaskIdentity): The identity of the task that
+                became runnable.
+
+        """
+        return
+
+    def before_task_step(self, task: TaskIdentity) -> None:
+        """Called immediately before a task is resumed.
+
+        Args:
+            task (trio.lowlevel.TaskIdentity): The identity of the task that
+                is about to run.
+
+        """
+        return
+
+    def after_task_step(self, task: TaskIdentity) -> None:
+        """Called immediately after a task yields back to the run loop.
+
+        Args:
+            task (trio.lowlevel.TaskIdentity): The identity of the task that
+                just ran.
+
+        """
+        return
+
+    def task_exited(self, task: TaskIdentity) -> None:
+        """Called when a task finishes.
+
+        Args:
+            task (trio.lowlevel.TaskIdentity): The identity of the finished
+                task. The same identity was reported to the earlier callbacks,
+                so the task's lifetime can be correlated across them.
+
+        """
+        return
+
+    def observer_failed(self, error: ObserverError) -> None:
+        """Called when another observer raised from a callback.
+
+        The faulty observer has already been detached, and ``error`` is a
+        sanitized :class:`~trio.lowlevel.ObserverError` that carries no task
+        data, so a customer code embedded in the original exception cannot
+        reach the shared view. This callback is itself best-effort: if it
+        raises, the recipient is detached without further notification.
+
+        Args:
+            error (trio.lowlevel.ObserverError): The sanitized failure signal.
 
         """
         return

@@ -21,6 +21,13 @@ from ._exceptions import (
 from ._ki import currently_ki_protected, disable_ki_protection, enable_ki_protection
 from ._local import RunVar, RunVarToken
 from ._mock_clock import MockClock
+from ._observers import (
+    ObserverError,
+    ObserverRegistry,
+    RunIdentity,
+    TaskCategory,
+    TaskIdentity,
+)
 from ._parking_lot import (
     ParkingLot,
     ParkingLotStatistics,

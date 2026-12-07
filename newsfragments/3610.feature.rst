@@ -1,0 +1,10 @@
+Added a sanitized observation interface for sharing scheduling metrics with
+outside consumers. A :class:`trio.abc.Observer` attached through
+:class:`trio.lowlevel.ObserverRegistry` only ever receives opaque
+:class:`trio.lowlevel.RunIdentity` and :class:`trio.lowlevel.TaskIdentity`
+value objects with an agreed :class:`trio.lowlevel.TaskCategory`. It never
+sees a live :class:`trio.lowlevel.Task` or a task name (which may contain a
+customer code), and a failing observer is detached and replaced with a
+code-free :class:`trio.lowlevel.ObserverError` instead of disabling the whole
+registry. The existing :class:`trio.abc.Instrument` interface is unchanged and
+remains available for internal diagnostics.
