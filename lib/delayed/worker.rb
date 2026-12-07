@@ -20,10 +20,44 @@ module Delayed
     DEFAULT_QUEUE_ATTRIBUTES = HashWithIndifferentAccess.new.freeze
     DEFAULT_READ_AHEAD       = 5
 
+    QUEUES_CONTEXT_KEY = :delayed_job_worker_queues
+
     cattr_accessor :min_priority, :max_priority, :max_attempts, :max_run_time,
                    :default_priority, :sleep_delay, :logger, :delay_jobs, :queues,
                    :read_ahead, :plugins, :destroy_failed_jobs, :exit_on_complete,
                    :default_log_level
+
+    class << self
+      # The class-level queue list is the default for workers that do not
+      # configure their own queues. Backends read Worker.queues while
+      # reserving; the thread-local scope lets a backend see the queues of
+      # the worker that is currently reserving without changing the backend
+      # interface.
+      def queues
+        Thread.current[QUEUES_CONTEXT_KEY] || @@queues || [] # rubocop:disable ClassVars
+      end
+
+      def queues=(queues)
+        @@queues = queues # rubocop:disable ClassVars
+      end
+
+      def with_queues(queues)
+        previous = Thread.current[QUEUES_CONTEXT_KEY]
+        Thread.current[QUEUES_CONTEXT_KEY] = queues || []
+        yield
+      ensure
+        Thread.current[QUEUES_CONTEXT_KEY] = previous
+      end
+
+      # Whether a job from +queue+ may be worked by a worker restricted to
+      # +queues+. An empty list means every queue is allowed.
+      def queue_allowed?(queues, queue)
+        queues = queues || []
+        return true if queues.empty?
+
+        queues.any? { |allowed| allowed.nil? ? queue.nil? : allowed.to_s == queue.to_s }
+      end
+    end
 
     # Named queue into which jobs are enqueued by default
     cattr_accessor :default_queue_name
@@ -43,6 +77,7 @@ module Delayed
       self.queues            = DEFAULT_QUEUES
       self.queue_attributes  = DEFAULT_QUEUE_ATTRIBUTES
       self.read_ahead        = DEFAULT_READ_AHEAD
+      Thread.current[QUEUES_CONTEXT_KEY] = nil
       @lifecycle             = nil
     end
 
@@ -132,13 +167,32 @@ module Delayed
       @quiet = options.key?(:quiet) ? options[:quiet] : true
       @failed_reserve_count = 0
 
-      [:min_priority, :max_priority, :sleep_delay, :read_ahead, :queues, :exit_on_complete].each do |option|
+      [:min_priority, :max_priority, :sleep_delay, :read_ahead, :exit_on_complete].each do |option|
         self.class.send("#{option}=", options[option]) if options.key?(option)
       end
+
+      @queues = options[:queues] if options.key?(:queues)
 
       # Reset lifecycle on the offhand chance that something lazily
       # triggered its creation before all plugins had been registered.
       self.class.setup_lifecycle
+    end
+
+    # Queues this worker is allowed to reserve jobs from. An empty list
+    # means every queue. A worker's queues take precedence over the
+    # class-level Delayed::Worker.queues default and never leak into other
+    # workers in the same process.
+    attr_writer :queues
+
+    def queues
+      return @queues if defined?(@queues) && !@queues.nil?
+      self.class.queues
+    end
+
+    # Whether this worker may run a job from the given queue. An empty queue
+    # list means the worker may run every queue.
+    def authorized_for_queue?(queue)
+      self.class.queue_allowed?(queues, queue)
     end
 
     # Every worker has a unique name which by default is the pid of the process. There are some

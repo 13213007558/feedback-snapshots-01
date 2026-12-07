@@ -24,8 +24,29 @@ module Delayed
         def reserve(worker, max_run_time = Worker.max_run_time)
           # We get up to 5 jobs from the db. In case we cannot get exclusive access to a job we try the next.
           # this leads to a more even distribution of jobs across the worker processes
-          find_available(worker.name, worker.read_ahead, max_run_time).detect do |job|
-            job.lock_exclusively!(max_run_time, worker.name)
+          candidates = Worker.with_queues(worker.queues) do
+            find_available(worker.name, worker.read_ahead, max_run_time)
+          end
+
+          candidates.detect do |job|
+            next false unless worker.authorized_for_queue?(job.queue)
+
+            if job.lock_exclusively!(max_run_time, worker.name)
+              # The queue can change between the filtered read and the lock.
+              # Re-read the locked record so a stale candidate cannot hand an
+              # unauthorized job to this worker.
+              job.reload if job.respond_to?(:reload)
+
+              next true if worker.authorized_for_queue?(job.queue)
+
+              # Release the lock without running the job. The attempt counter
+              # and run_at stay untouched, so an authorized worker can still
+              # pick the job up and the rejected claim is not counted as a
+              # failed attempt.
+              job.unlock
+              job.save!
+              false
+            end
           end
         end
 

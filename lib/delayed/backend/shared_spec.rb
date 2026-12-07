@@ -425,6 +425,63 @@ shared_examples_for 'a delayed_job backend' do
         expect(SimpleJob.runs).to eq(3)
       end
     end
+
+    context 'when two workers reserve from different queues in one process' do
+      before(:each) do
+        Delayed::Worker.queues = []
+      end
+
+      it 'gives each worker only the lock on its own queue' do
+        first = Delayed::Worker.new(:queues => ['large'])
+        first.name = 'first-worker'
+        second = Delayed::Worker.new(:queues => ['small'])
+        second.name = 'second-worker'
+
+        large = create_job(:queue => 'large')
+        small = create_job(:queue => 'small')
+
+        expect(described_class.reserve(first)).to eq(large)
+        expect(large.locked_by).to eq('first-worker')
+        expect(small.locked_by).to be_nil
+
+        expect(described_class.reserve(second)).to eq(small)
+        expect(small.locked_by).to eq('second-worker')
+
+        first.work_off
+        second.work_off
+        expect(SimpleJob.runs).to eq(2)
+      end
+    end
+
+    context 'when a job changes queue between selection and locking' do
+      before(:each) do
+        Delayed::Worker.queues = []
+      end
+
+      it 'does not run or lock it for a worker that lost authorization' do
+        worker.queues = ['large']
+        worker.name = 'large-worker'
+        other_worker = Delayed::Worker.new(:queues => ['small'])
+        other_worker.name = 'small-worker'
+
+        job = create_job(:queue => 'large')
+        allow(job).to receive(:lock_exclusively!).and_wrap_original do |original, *args|
+          job.queue = 'small'
+          original.call(*args)
+        end
+
+        expect(described_class.reserve(worker)).to be_nil
+        expect(job.locked_by).to be_nil
+        expect(job.attempts).to eq(0)
+        expect(SimpleJob.runs).to eq(0)
+
+        expect(described_class.reserve(other_worker)).to eq(job)
+        expect(job.locked_by).to eq('small-worker')
+
+        other_worker.work_off
+        expect(SimpleJob.runs).to eq(1)
+      end
+    end
   end
 
   context 'max_attempts' do

@@ -227,6 +227,18 @@ from **any** queue. To effectively have a process that runs jobs where a queue i
 specified, set a default queue name with `Delayed::Worker.default_queue_name` and
 have the processes run that queue.
 
+Workers built in the same process can each carry their own queue filter:
+
+```ruby
+maintenance = Delayed::Worker.new(:queues => ['maintenance'])
+reports = Delayed::Worker.new(:queues => ['reports'])
+```
+
+The filter is checked again after the job is locked. If a job's queue changes
+between the candidate read and the lock, the worker releases the lock without
+running the job or incrementing `attempts`, so a worker authorized for the new
+queue can pick it up normally.
+
 Running Jobs
 ============
 `script/delayed_job` can be used to manage a background process which will
