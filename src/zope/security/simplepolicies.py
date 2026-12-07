@@ -25,6 +25,7 @@ from zope.security._definitions import system_user
 from zope.security.checker import CheckerPublic
 from zope.security.interfaces import IInteraction
 from zope.security.interfaces import ISecurityPolicy
+from zope.security.lifetime import InteractionLifetime
 
 
 @zope.interface.implementer(IInteraction)
@@ -40,8 +41,14 @@ class ParanoidSecurityPolicy:
 
     def __init__(self, *participations):
         self.participations = []
+        #: The explicit lifetime that security proxies can bind to.
+        self.lifetime = InteractionLifetime(self)
         for participation in participations:
             self.add(participation)
+
+    def _record_participations(self):
+        self.lifetime.record_participations(
+            [getattr(p, 'principal', None) for p in self.participations])
 
     def add(self, participation):
         if participation.interaction is not None:
@@ -49,6 +56,7 @@ class ParanoidSecurityPolicy:
                              % participation)
         participation.interaction = self
         self.participations.append(participation)
+        self._record_participations()
 
     def remove(self, participation):
         if participation.interaction is not self:
@@ -56,6 +64,13 @@ class ParanoidSecurityPolicy:
                              % participation)
         self.participations.remove(participation)
         participation.interaction = None
+        self._record_participations()
+
+    def is_live(self):
+        return self.lifetime.is_live
+
+    def ensure_live(self):
+        self.lifetime.raise_if_ended()
 
     def checkPermission(self, permission, object):
         if permission is CheckerPublic:

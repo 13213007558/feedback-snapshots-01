@@ -81,6 +81,38 @@ class ParanoidSecurityPolicyTests(unittest.TestCase,
         self.assertIsNone(p2.interaction)
         self.assertIs(p3.interaction, policy)
 
+    def test_ctor_has_live_lifetime(self):
+        from zope.security.interfaces import IInteractionLifetime
+        policy = self._makeOne()
+        self.assertTrue(IInteractionLifetime.providedBy(policy.lifetime))
+        self.assertTrue(policy.is_live())
+        policy.ensure_live()
+
+    def test_participations_are_recorded_on_lifetime(self):
+        from zope.security._definitions import system_user
+        from zope.security.interfaces import InteractionEnded
+
+        class Participation:
+            interaction = None
+            principal = system_user
+        policy = self._makeOne()
+        participation = Participation()
+        policy.add(participation)
+        self.assertEqual((system_user,), policy.lifetime.participations)
+        policy.remove(participation)
+        self.assertEqual((), policy.lifetime.participations)
+        policy.lifetime.end()
+        self.assertFalse(policy.is_live())
+        self.assertRaises(InteractionEnded, policy.ensure_live)
+
+    def test_checkPermission_unaffected_by_lifetime(self):
+        from zope.security.checker import CheckerPublic
+        policy = self._makeOne()
+        target = object()
+        self.assertTrue(policy.checkPermission(CheckerPublic, target))
+        policy.lifetime.end()
+        self.assertTrue(policy.checkPermission(CheckerPublic, target))
+
     def test_checkPermission_w_public(self):
         from zope.security.checker import CheckerPublic
         policy = self._makeOne()
@@ -121,6 +153,41 @@ class PermissiveSecurityPolicyTests(unittest.TestCase,
     def _getTargetClass(self):
         from zope.security.simplepolicies import PermissiveSecurityPolicy
         return PermissiveSecurityPolicy
+
+    def test_ctor_has_live_lifetime(self):
+        from zope.security.interfaces import IInteractionLifetime
+        policy = self._makeOne()
+        self.assertTrue(IInteractionLifetime.providedBy(policy.lifetime))
+        self.assertTrue(policy.is_live())
+        policy.ensure_live()
+
+    def test_participations_are_recorded_on_lifetime(self):
+        from zope.security._definitions import system_user
+        from zope.security.interfaces import InteractionEnded
+
+        class Participation:
+            interaction = None
+            principal = system_user
+        policy = self._makeOne()
+        participation = Participation()
+        policy.add(participation)
+        self.assertEqual((system_user,), policy.lifetime.participations)
+        policy.remove(participation)
+        self.assertEqual((), policy.lifetime.participations)
+        policy.lifetime.end()
+        self.assertFalse(policy.is_live())
+        with self.assertRaises(InteractionEnded) as caught:
+            policy.ensure_live()
+        self.assertIs(caught.exception.interaction, policy)
+        self.assertEqual((), caught.exception.participations)
+
+    def test_checkPermission_unaffected_by_lifetime(self):
+        from zope.security.checker import CheckerPublic
+        policy = self._makeOne()
+        target = object()
+        self.assertTrue(policy.checkPermission(CheckerPublic, target))
+        policy.lifetime.end()
+        self.assertTrue(policy.checkPermission(CheckerPublic, target))
 
     def test_checkPermission_w_public(self):
         policy = self._makeOne()

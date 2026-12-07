@@ -171,6 +171,107 @@ class Test(unittest.TestCase):
         self.assertEqual(checkPermission(None, obj), True)
         self.assertEqual(checkPermission(CheckerPublic, obj), True)
 
+    def test_newInteraction_gets_explicit_lifetime(self):
+        from zope.security.interfaces import IInteractionLifetime
+        from zope.security.management import newInteraction
+        from zope.security.management import queryInteraction
+
+        newInteraction()
+        interaction = queryInteraction()
+        self.assertTrue(IInteractionLifetime.providedBy(interaction.lifetime))
+        self.assertFalse(interaction.lifetime.ended)
+
+    def test_endInteraction_ends_lifetime(self):
+        from zope.security.management import endInteraction
+        from zope.security.management import newInteraction
+        from zope.security.management import queryInteraction
+
+        newInteraction()
+        interaction = queryInteraction()
+        endInteraction()
+        self.assertTrue(interaction.lifetime.ended)
+        self.assertEqual(interaction.lifetime.revision, 1)
+
+    def test_restoreInteraction_does_not_revive_lifetime(self):
+        from zope.security.management import endInteraction
+        from zope.security.management import newInteraction
+        from zope.security.management import queryInteraction
+        from zope.security.management import restoreInteraction
+
+        newInteraction()
+        interaction = queryInteraction()
+        endInteraction()
+        restoreInteraction()
+        self.assertIs(queryInteraction(), interaction)
+        self.assertTrue(interaction.lifetime.ended)
+
+    def test_custom_policy_gets_a_lifetime(self):
+        from zope.security.interfaces import IInteractionLifetime
+        from zope.security.management import newInteraction
+        from zope.security.management import queryInteraction
+        from zope.security.management import setSecurityPolicy
+
+        class PolicyStub:
+            def __init__(self, *participations):
+                self.participations = list(participations)
+
+            def checkPermission(self, permission, object):
+                return True
+
+        old = setSecurityPolicy(PolicyStub)
+        try:
+            newInteraction()
+            interaction = queryInteraction()
+            self.assertTrue(
+                IInteractionLifetime.providedBy(interaction.lifetime))
+            self.assertFalse(interaction.lifetime.ended)
+            self.assertIs(interaction.lifetime.interaction, interaction)
+        finally:
+            setSecurityPolicy(old)
+
+    def test_custom_policy_gets_lifetime_even_without_checkPermission(self):
+        from zope.security.management import endInteraction
+        from zope.security.management import newInteraction
+        from zope.security.management import queryInteraction
+        from zope.security.management import setSecurityPolicy
+
+        class PolicyStub:
+            def __init__(self, *participations):
+                self.participations = list(participations)
+
+        old = setSecurityPolicy(PolicyStub)
+        try:
+            newInteraction()
+            interaction = queryInteraction()
+            self.assertFalse(interaction.lifetime.ended)
+            endInteraction()
+            self.assertTrue(interaction.lifetime.ended)
+        finally:
+            setSecurityPolicy(old)
+
+    def test_endInteraction_when_interaction_has_no_lifetime(self):
+        from zope.security._definitions import thread_local
+        from zope.security.management import endInteraction
+        from zope.security.management import queryInteraction
+
+        try:
+            del thread_local.interaction
+        except AttributeError:
+            pass
+        thread_local.interaction = object()
+        try:
+            endInteraction()
+            self.assertIsNone(queryInteraction())
+        finally:
+            try:
+                del thread_local.interaction
+            except AttributeError:
+                pass
+            try:
+                del thread_local.previous_interaction
+            except AttributeError:
+                pass
+
     def test_system_user(self):
         from zope.interface.verify import verifyObject
 

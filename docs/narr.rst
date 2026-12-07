@@ -114,6 +114,59 @@ Stores information about a single principal :class:`participating
 <zope.security.interfaces.IParticipation>` in the :class:`interaction
 <zope.security.interfaces.IInteraction>`.
 
+Explicit Interaction Lifetimes
+------------------------------
+
+Interactions created by :func:`zope.security.management.newInteraction`
+carry an explicit lifetime, available as ``interaction.lifetime`` and
+described by :class:`~zope.security.interfaces.IInteractionLifetime`.
+:func:`zope.security.management.endInteraction` ends it, so it can be
+observed (``lifetime.ended``, ``lifetime.revision``) and used to revoke
+security proxies.
+
+Use :func:`zope.security.checker.securityProxy` with that lifetime when a
+proxy outlives the code that created it::
+
+    from zope.security.checker import securityProxy
+    from zope.security.management import getInteraction
+
+    lifetime = getInteraction().lifetime
+    proxy = securityProxy(obj, checker, lifetime=lifetime)
+
+The same keyword is accepted by
+:func:`zope.security.checker.ProxyFactory` and by
+:func:`zope.security.proxy.securityProxyFactory`.
+
+Once the interaction ends, every access through such a proxy raises
+:class:`~zope.security.interfaces.InteractionEnded`.  This is deliberately
+distinct from :class:`~zope.security.interfaces.Unauthorized`: the proxy is
+stale, not merely denied, and it does not start working again if a later
+interaction with the same principal is entered.  The exception records the
+ended ``interaction`` and the ``participations`` that lost authority.
+
+Proxies created by plain :func:`~zope.security.checker.ProxyFactory` keep
+their historical behaviour, as do principals checked through the
+``system_user`` rules of the configured security policy.
+
+Temporary Review Handoff
+------------------------
+
+A temporary reviewing tool can hand a set of proxies to another processor
+and revoke them explicitly with
+:class:`~zope.security.adapter.ReviewHandoff`::
+
+    from zope.security.adapter import temporaryReview
+
+    handoff = temporaryReview(checker)
+    handed_off = handoff.proxy(obj)
+    ...
+    handoff.revoke()
+
+After ``revoke()`` the handed-off proxies raise ``InteractionEnded``, while
+proxies that were not revoked keep working.  Passing
+``lifetime=interaction.lifetime`` to :func:`temporaryReview` ties the
+handoff to an interaction's lifetime instead of creating a separate one.
+
 Security Policy
 ---------------
 

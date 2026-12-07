@@ -134,3 +134,67 @@ class LocatingUntrustedAdapterFactory:
     def __call__(self, *args):
         adapter = self.factory(*args)
         return assertLocation(adapter, args[0])
+
+
+class ReviewHandoff:
+    """A temporary holder for security proxies with an explicit lifetime.
+
+    This models a temporary reviewing tool that first obtains a set of
+    security proxies and hands them to another processor.  The proxies are
+    bound to the handoff's lifetime: while it is live they work normally;
+    once :meth:`revoke` is called, every previously handed-off proxy raises
+    :class:`~zope.security.interfaces.InteractionEnded`, even if a new
+    interaction with the same principal is entered later.
+
+    Handoff does not change authorization rules.  In particular
+    ``system_user`` keeps whatever access the current security policy gives
+    it, because the underlying checkers and policy are untouched.
+    """
+
+    def __init__(self, checker=None, lifetime=None):
+        from zope.security.lifetime import Lifetime
+        if lifetime is None:
+            lifetime = Lifetime()
+        self.checker = checker
+        #: The explicit lifetime shared by every proxy issued here.
+        self.lifetime = lifetime
+        self._proxies = []
+
+    def __iter__(self):
+        return iter(self._proxies)
+
+    def __len__(self):
+        return len(self._proxies)
+
+    def proxy(self, value):
+        """Return *value* as a security proxy bound to this handoff."""
+        from zope.security.checker import securityProxy
+        self.lifetime.raise_if_ended()
+        result = securityProxy(value, self.checker, lifetime=self.lifetime)
+        self._proxies.append(result)
+        return result
+
+    def __call__(self, value):
+        return self.proxy(value)
+
+    def revoke(self):
+        """End this handoff's lifetime.
+
+        Returns whether this call ended it.  Proxies already handed off
+        remain referenced but can only raise :class:`InteractionEnded`.
+        """
+        return self.lifetime.end()
+
+
+def temporaryReview(checker=None, lifetime=None):
+    """Return a :class:`ReviewHandoff` with an explicit lifetime.
+
+    If *lifetime* is omitted a fresh one is created.  Passing an interaction's
+    lifetime ties the handoff (and therefore revocation) to that interaction.
+    """
+    return ReviewHandoff(checker, lifetime)
+
+
+def revokeReview(handoff):
+    """End a handoff returned by :func:`temporaryReview`."""
+    return handoff.revoke()

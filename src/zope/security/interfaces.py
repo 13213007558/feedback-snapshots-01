@@ -299,10 +299,46 @@ class ISecurityPolicy(Interface):
         """
 
 
+class IInteractionLifetime(Interface):
+    """The explicit lifetime of an interaction.
+
+    Implementations are normally also usable as the ``lifetime`` argument
+    of :func:`zope.security.checker.securityProxy`.
+    """
+
+    ended = Attribute(
+        """Whether this lifetime has ended.  Once True it stays True.""")
+
+    revision = Attribute(
+        """A token that changes exactly when the lifetime ends.""")
+
+    interaction = Attribute("""The interaction this lifetime belongs to.""")
+
+    participations = Attribute(
+        """A snapshot of the principals authorized in this lifetime.""")
+
+    def end_lifetime():
+        """End the lifetime.  Returns whether this call ended it."""
+
+    def raise_if_ended():
+        """Raise :class:`InteractionEnded` if the lifetime has ended."""
+
+    def add_lifetime_observer(wakeup):
+        """Call *wakeup* once when the lifetime ends."""
+
+
 class IInteraction(Interface):
     """
     A representation of an interaction between some actors and the
     system.
+
+    Interactions created by :meth:`~IInteractionManagement.newInteraction`
+    may expose an explicit :class:`IInteractionLifetime` as their
+    ``lifetime`` attribute.  Security proxies created by
+    :func:`zope.security.checker.securityProxy` with that lifetime refuse
+    all access after the interaction ends, rather than silently acting
+    under whatever interaction is current at the time of use.  Custom
+    interactions without a ``lifetime`` keep their historical behaviour.
     """
 
     participations = Attribute("""An iterable of participations.""")
@@ -335,6 +371,22 @@ class IParticipation(Interface):
 class NoInteraction(Exception):
     """No interaction started
     """
+
+
+class InteractionEnded(Exception):
+    """A security proxy was used after its interaction's lifetime ended.
+
+    This is deliberately *not* an :class:`Unauthorized`: an ended proxy
+    must be distinguishable from a live participant whose permission was
+    merely denied.  :attr:`interaction` and :attr:`participations` record
+    exactly which interaction ended and which principals lost authority.
+    """
+
+    def __init__(self, interaction=None, participations=()):
+        self.interaction = interaction
+        self.participations = tuple(participations)
+        super().__init__(
+            "security proxy used after its interaction ended")
 
 
 class IInteractionManagement(Interface):

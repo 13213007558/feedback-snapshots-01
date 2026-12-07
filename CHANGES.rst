@@ -4,7 +4,17 @@ Change log
 8.6 (unreleased)
 ----------------
 
-- Nothing changed yet.
+- Add explicit interaction lifetimes.  Interactions created by
+  ``newInteraction`` expose ``lifetime`` (``IInteractionLifetime``), ended
+  by ``endInteraction``.  Security proxies created with
+  ``zope.security.checker.securityProxy(..., lifetime=...)`` raise the new
+  ``InteractionEnded`` exception after the lifetime ends and do not silently
+  start working under a later interaction.  ``system_user`` authorization
+  rules are unchanged.
+
+- Add ``zope.security.adapter.ReviewHandoff`` (``temporaryReview`` /
+  ``revokeReview``) to hand off security proxies explicitly and revoke them
+  later.
 
 
 8.5 (2026-10-27)

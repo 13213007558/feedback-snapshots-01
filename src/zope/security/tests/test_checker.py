@@ -116,6 +116,183 @@ class Test_ProxyFactory(unittest.TestCase):
             _clear()
 
 
+class Test_securityProxy(unittest.TestCase):
+
+    def _callFUT(self, obj, checker=None, lifetime=None):
+        from zope.security.checker import securityProxy
+        return securityProxy(obj, checker, lifetime=lifetime)
+
+    def _makeLifetime(self):
+        from zope.security.lifetime import Lifetime
+        return Lifetime()
+
+    def test_without_lifetime_delegates_to_ProxyFactory(self):
+        from zope.security.checker import ProxyFactory
+        from zope.security.interfaces import ISecurityProxyFactory
+        from zope.security.proxy import Proxy
+        from zope.security.proxy import getChecker
+
+        class Obj:
+            pass
+        checker = object()
+        returned = self._callFUT(Obj(), checker)
+        self.assertIs(type(returned), Proxy)
+        self.assertIs(getChecker(returned), checker)
+        self.assertTrue(ISecurityProxyFactory.providedBy(ProxyFactory))
+
+    def test_ProxyFactory_lifetime_kwarg(self):
+        from zope.security.checker import ProxyFactory
+        from zope.security.lifetime import LifetimeChecker
+        from zope.security.proxy import getChecker
+
+        class Obj:
+            pass
+        checker = object()
+        lifetime = self._makeLifetime()
+        returned = ProxyFactory(Obj(), checker, lifetime=lifetime)
+        wrapped = getChecker(returned)
+        self.assertIsInstance(wrapped, LifetimeChecker)
+        self.assertIs(wrapped.checker, checker)
+        self.assertIs(wrapped.lifetime, lifetime)
+
+    def test_with_lifetime_wraps_checker(self):
+        from zope.security.lifetime import LifetimeChecker
+        from zope.security.proxy import Proxy
+        from zope.security.proxy import getChecker
+
+        class Obj:
+            pass
+        checker = object()
+        lifetime = self._makeLifetime()
+        returned = self._callFUT(Obj(), checker, lifetime)
+        self.assertIs(type(returned), Proxy)
+        wrapped = getChecker(returned)
+        self.assertIsInstance(wrapped, LifetimeChecker)
+        self.assertIs(wrapped.checker, checker)
+        self.assertIs(wrapped.lifetime, lifetime)
+
+    def test_rebinds_existing_proxy(self):
+        from zope.security.checker import ProxyFactory
+        from zope.security.lifetime import LifetimeChecker
+        from zope.security.proxy import getChecker
+        from zope.security.proxy import getObject
+
+        class Obj:
+            pass
+        obj = Obj()
+        checker = object()
+        original = ProxyFactory(obj, checker)
+        lifetime = self._makeLifetime()
+        returned = self._callFUT(original, lifetime=lifetime)
+        self.assertIsNot(returned, original)
+        self.assertIs(getObject(returned), obj)
+        wrapped = getChecker(returned)
+        self.assertIsInstance(wrapped, LifetimeChecker)
+        self.assertIs(wrapped.checker, checker)
+
+    def test_existing_proxy_with_explicit_checker(self):
+        from zope.security.checker import ProxyFactory
+        from zope.security.lifetime import LifetimeChecker
+        from zope.security.proxy import getChecker
+        from zope.security.proxy import getObject
+
+        class Obj:
+            pass
+        obj = Obj()
+        first = object()
+        second = object()
+        original = ProxyFactory(obj, first)
+        lifetime = self._makeLifetime()
+        returned = self._callFUT(original, second, lifetime)
+        self.assertIs(getObject(returned), obj)
+        self.assertIs(getChecker(returned).checker, second)
+        self.assertIsInstance(getChecker(returned), LifetimeChecker)
+
+    def test_existing_lifetime_checker_is_unwrapped_once(self):
+        from zope.security.checker import ProxyFactory
+        from zope.security.lifetime import LifetimeChecker
+        from zope.security.proxy import getChecker
+
+        class Obj:
+            pass
+        checker = object()
+        first = self._makeLifetime()
+        nested = ProxyFactory(Obj(), checker)
+        once = self._callFUT(nested, lifetime=first)
+        second = self._makeLifetime()
+        twice = self._callFUT(once, lifetime=second)
+        wrapped = getChecker(twice)
+        self.assertIsInstance(wrapped, LifetimeChecker)
+        self.assertIs(wrapped.lifetime, second)
+        self.assertIs(wrapped.checker, checker)
+
+    def test_lifetime_checker_argument_is_unwrapped(self):
+        from zope.security.lifetime import LifetimeChecker
+        from zope.security.proxy import getChecker
+
+        class Obj:
+            pass
+        base = object()
+        inner = LifetimeChecker(self._makeLifetime(), base)
+        lifetime = self._makeLifetime()
+        returned = self._callFUT(Obj(), inner, lifetime)
+        self.assertIs(getChecker(returned).checker, base)
+        self.assertIs(getChecker(returned).lifetime, lifetime)
+
+    def test_object_checker_attribute_used(self):
+        from zope.security.lifetime import LifetimeChecker
+        from zope.security.proxy import getChecker
+
+        class Obj:
+            __Security_checker__ = object()
+        base = Obj.__Security_checker__
+        lifetime = self._makeLifetime()
+        returned = self._callFUT(Obj(), lifetime=lifetime)
+        self.assertIs(getChecker(returned).checker, base)
+        self.assertIsInstance(getChecker(returned), LifetimeChecker)
+
+    def test_public_checker_returns_proxy(self):
+        from zope.security.checker import CheckerPublic
+        from zope.security.lifetime import LifetimeChecker
+        from zope.security.proxy import Proxy
+        from zope.security.proxy import getChecker
+        lifetime = self._makeLifetime()
+        returned = self._callFUT(CheckerPublic, lifetime=lifetime)
+        self.assertIs(type(returned), Proxy)
+        wrapped = getChecker(returned)
+        self.assertIsInstance(wrapped, LifetimeChecker)
+        self.assertIsNotNone(wrapped.checker)
+
+    def test_no_checker_uses_default_checker(self):
+        from zope.security.checker import _defaultChecker
+        from zope.security.lifetime import LifetimeChecker
+        from zope.security.proxy import getChecker
+
+        class Obj:
+            pass
+        lifetime = self._makeLifetime()
+        returned = self._callFUT(Obj(), lifetime=lifetime)
+        wrapped = getChecker(returned)
+        self.assertIsInstance(wrapped, LifetimeChecker)
+        self.assertIs(wrapped.checker, _defaultChecker)
+        self.assertIs(wrapped.lifetime, lifetime)
+
+    def test_no_proxy_object_is_returned_unchanged(self):
+        from zope.security.checker import NoProxy
+        from zope.security.checker import _checkers
+        from zope.security.checker import _clear
+
+        class Obj:
+            __Security_checker__ = None
+        _checkers[Obj] = NoProxy
+        try:
+            obj = Obj()
+            lifetime = self._makeLifetime()
+            self.assertIs(self._callFUT(obj, lifetime=lifetime), obj)
+        finally:
+            _clear()
+
+
 class Test_canWrite(unittest.TestCase):
 
     def _callFUT(self, obj, name):

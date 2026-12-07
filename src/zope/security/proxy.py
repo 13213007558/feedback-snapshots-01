@@ -369,6 +369,17 @@ if _c_available:  # pragma: no cover
 removeSecurityProxy = getObject
 
 
+def securityProxyFactory(object, checker=None, lifetime=None):
+    """Create a security proxy with an explicit interaction lifetime.
+
+    This is a thin re-export of
+    :func:`zope.security.checker.securityProxy`, placed here so that callers
+    importing proxy utilities find it where the other proxy helpers live.
+    """
+    from zope.security.checker import securityProxy
+    return securityProxy(object, checker, lifetime=lifetime)
+
+
 def getTestProxyItems(proxy):
     """Return a sorted sequence of checker names and permissions for testing
     """

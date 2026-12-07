@@ -84,8 +84,10 @@ from zope.security.interfaces import IChecker
 from zope.security.interfaces import INameBasedChecker
 from zope.security.interfaces import ISecurityProxyFactory
 from zope.security.interfaces import Unauthorized
+from zope.security.lifetime import LifetimeChecker
 from zope.security.proxy import Proxy
 from zope.security.proxy import getChecker
+from zope.security.proxy import getObject
 
 
 try:
@@ -103,11 +105,8 @@ if os.environ.get('ZOPE_WATCH_CHECKERS'):  # pragma: no cover
         WATCH_CHECKERS = 1
 
 
-def ProxyFactory(object, checker=None):
-    """Factory function that creates a proxy for an object
-
-    The proxy checker is looked up if not provided.
-    """
+def _proxy_factory(object, checker=None):
+    """The lifetime-free proxy factory used by :func:`ProxyFactory`."""
     if isinstance(object, Proxy):
         if checker is None or checker is getChecker(object):
             return object
@@ -130,6 +129,52 @@ def ProxyFactory(object, checker=None):
                 return object
 
     return Proxy(object, checker)
+
+
+def ProxyFactory(object, checker=None, lifetime=None):
+    """Factory function that creates a proxy for an object
+
+    The proxy checker is looked up if not provided.
+
+    If *lifetime* is given, the proxy is bound to that explicit lifetime;
+    see :func:`securityProxy`.
+    """
+    if lifetime is not None:
+        return securityProxy(object, checker, lifetime=lifetime)
+    return _proxy_factory(object, checker)
+
+
+def securityProxy(object, checker=None, lifetime=None):
+    """Create a security proxy whose authority has an explicit lifetime.
+
+    :param object: The object to protect.  An existing security proxy is
+        unwrapped first so that the returned proxy is bound to *lifetime*.
+    :param checker: An optional :class:`IChecker`; looked up when omitted.
+    :param lifetime: An object providing
+        :class:`zope.security.interfaces.IInteractionLifetime`.  When given,
+        every access through the proxy after the lifetime ends raises
+        :class:`~zope.security.interfaces.InteractionEnded`.  Without a
+        lifetime this behaves like :func:`ProxyFactory`.
+    """
+    if lifetime is None:
+        return _proxy_factory(object, checker)
+    if isinstance(object, Proxy):
+        existing = getChecker(object)
+        if isinstance(existing, LifetimeChecker):
+            # Never re-authorize a proxy whose own window has closed.
+            existing.lifetime.raise_if_ended()
+        if checker is None:
+            checker = existing
+        object = getObject(object)
+    if checker is None:
+        checker = getattr(object, '__Security_checker__', None)
+        if checker is None:
+            checker = selectChecker(object)
+            if checker is None:
+                return object
+    if isinstance(checker, LifetimeChecker):
+        checker = checker.checker
+    return Proxy(object, LifetimeChecker(lifetime, checker))
 
 
 directlyProvides(ProxyFactory, ISecurityProxyFactory)

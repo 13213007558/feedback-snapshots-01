@@ -26,6 +26,7 @@ from zope.security.checker import CheckerPublic
 from zope.security.interfaces import IInteractionManagement
 from zope.security.interfaces import ISecurityManagement
 from zope.security.interfaces import NoInteraction
+from zope.security.lifetime import InteractionLifetime
 from zope.security.simplepolicies import ParanoidSecurityPolicy
 
 
@@ -103,11 +104,21 @@ def newInteraction(*participations):
     if queryInteraction() is not None:
         raise ExistingInteraction("newInteraction called"
                                   " while another interaction is active.")
-    thread_local.interaction = getSecurityPolicy()(*participations)
+    interaction = getSecurityPolicy()(*participations)
+    if not hasattr(interaction, 'lifetime'):
+        # Custom policies may not know about explicit lifetimes yet.  Give
+        # them one so that proxies can still be bound to this interaction.
+        interaction.lifetime = InteractionLifetime(interaction)
+    thread_local.interaction = interaction
 
 
 def endInteraction():
-    """End the current interaction."""
+    """End the current interaction.
+
+    This also ends the interaction's explicit lifetime, so security proxies
+    issued with ``securityProxy(..., lifetime=interaction.lifetime)`` fail
+    with :class:`InteractionEnded` afterwards.
+    """
 
     try:
         thread_local.previous_interaction = thread_local.interaction
@@ -120,6 +131,10 @@ def endInteraction():
         except AttributeError:
             pass
     else:
+        interaction = thread_local.interaction
+        lifetime = getattr(interaction, 'lifetime', None)
+        if lifetime is not None:
+            lifetime.end()
         del thread_local.interaction
 
 

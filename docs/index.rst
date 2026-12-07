@@ -25,6 +25,7 @@ API Reference
    :maxdepth: 2
 
    api/interfaces
+   api/lifetime
    api/adapter
    api/checker
    api/decorator
