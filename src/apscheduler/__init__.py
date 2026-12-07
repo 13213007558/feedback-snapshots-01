@@ -31,6 +31,7 @@ from ._events import TaskUpdated as TaskUpdated
 from ._exceptions import CallableLookupError as CallableLookupError
 from ._exceptions import ConflictingIdError as ConflictingIdError
 from ._exceptions import DeserializationError as DeserializationError
+from ._exceptions import ExecutorNotPermittedError as ExecutorNotPermittedError
 from ._exceptions import JobCancelled as JobCancelled
 from ._exceptions import JobDeadlineMissed as JobDeadlineMissed
 from ._exceptions import JobLookupError as JobLookupError
@@ -39,6 +40,7 @@ from ._exceptions import MaxIterationsReached as MaxIterationsReached
 from ._exceptions import ScheduleLookupError as ScheduleLookupError
 from ._exceptions import SerializationError as SerializationError
 from ._exceptions import TaskLookupError as TaskLookupError
+from ._managed import ManagedExecutorPolicy as ManagedExecutorPolicy
 from ._retry import RetryMixin as RetryMixin
 from ._retry import RetrySettings as RetrySettings
 from ._schedulers.async_ import AsyncScheduler as AsyncScheduler

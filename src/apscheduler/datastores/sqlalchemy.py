@@ -34,8 +34,10 @@ from sqlalchemy import (
     bindparam,
     create_engine,
     false,
+    inspect,
     or_,
     select,
+    text,
 )
 from sqlalchemy.engine import URL, Dialect, Result
 from sqlalchemy.exc import (
@@ -272,6 +274,41 @@ class SQLAlchemyDataStore(BaseExternalDataStore):
 
         return InterfaceError, OSError
 
+    async def _column_exists(
+        self, conn: Connection | AsyncConnection, table_name: str, column_name: str
+    ) -> bool:
+        def get_columns(sync_conn: Connection) -> set[str]:
+            inspector = inspect(sync_conn)
+            return {
+                column["name"]
+                for column in inspector.get_columns(table_name, schema=self.schema)
+            }
+
+        if isinstance(conn, AsyncConnection):
+            columns = await conn.run_sync(get_columns)
+        else:
+            columns = get_columns(conn)
+
+        return column_name in columns
+
+    async def _add_managed_schedule_columns(
+        self, conn: Connection | AsyncConnection
+    ) -> None:
+        table_name = f"{self.schema}.schedules" if self.schema else "schedules"
+        for column in ("managed_by", "managed_executor_override"):
+            if await self._column_exists(conn, table_name, column):
+                continue
+
+            statement = f"ALTER TABLE {table_name} ADD COLUMN {column} VARCHAR(500)"
+
+            def execute(sync_conn: Connection, sql: str = statement) -> None:
+                sync_conn.execute(text(sql))
+
+            if isinstance(conn, AsyncConnection):
+                await conn.run_sync(execute)
+            else:
+                execute(conn)
+
     def _convert_incoming_fire_times(self, data: dict[str, Any]) -> dict[str, Any]:
         for field in ("last_fire_time", "next_fire_time"):
             if not self._supports_tzaware_timestamps:
@@ -357,6 +394,8 @@ class SQLAlchemyDataStore(BaseExternalDataStore):
             Column("job_executor", Unicode(500), nullable=False),
             Column("job_result_expiration_time", interval_type),
             Column("metadata", json_type, nullable=False),
+            Column("managed_by", Unicode(500)),
+            Column("managed_executor_override", Unicode(500)),
             *last_fire_time_tzoffset_columns,
             *next_fire_time_tzoffset_columns,
             Column("acquired_by", Unicode(500), index=True),
@@ -376,6 +415,7 @@ class SQLAlchemyDataStore(BaseExternalDataStore):
             Column("start_deadline", timestamp_type),
             Column("result_expiration_time", interval_type),
             Column("metadata", json_type, nullable=False),
+            Column("managed_by", Unicode(500)),
             Column("created_at", timestamp_type, nullable=False, index=True),
             Column("acquired_by", Unicode(500), index=True),
             Column("acquired_until", timestamp_type),
@@ -437,6 +477,11 @@ class SQLAlchemyDataStore(BaseExternalDataStore):
                             f"only version 1 is supported by this version of "
                             f"APScheduler"
                         )
+
+                    # Older schemas predate managed scheduling. Add the new
+                    # columns in place, since create_all() does not alter existing
+                    # tables.
+                    await self._add_managed_schedule_columns(conn)
 
         # Find out if the dialect supports UPDATE...RETURNING
         async for attempt in self._retry():

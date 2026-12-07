@@ -18,6 +18,7 @@ from anyio.from_thread import BlockingPortal, start_blocking_portal
 from .. import current_scheduler
 from .._enums import CoalescePolicy, ConflictPolicy, RunState, SchedulerRole
 from .._events import Event, T_Event
+from .._managed import ManagedExecutorPolicy
 from .._structures import Job, JobResult, MetadataType, Schedule, Task, TaskDefaults
 from .._utils import UnsetValue, create_repr, unset
 from ..abc import DataStore, EventBroker, JobExecutor, Subscription, Trigger
@@ -54,6 +55,7 @@ class Scheduler:
         lease_duration: timedelta = timedelta(seconds=30),
         job_executors: MutableMapping[str, JobExecutor] | None = None,
         task_defaults: TaskDefaults | None = None,
+        managed_executor_policy: ManagedExecutorPolicy | None = None,
         logger: Logger | None = None,
     ):
         kwargs: dict[str, Any] = {}
@@ -78,6 +80,7 @@ class Scheduler:
             task_defaults=task_defaults,
             max_concurrent_jobs=max_concurrent_jobs,
             job_executors=job_executors or {},
+            managed_executor_policy=managed_executor_policy,
             cleanup_interval=cleanup_interval,
             lease_duration=lease_duration,
             **kwargs,
@@ -123,6 +126,10 @@ class Scheduler:
     @property
     def task_defaults(self) -> TaskDefaults:
         return self._async_scheduler.task_defaults
+
+    @property
+    def managed_executor_policy(self) -> ManagedExecutorPolicy | None:
+        return self._async_scheduler.managed_executor_policy
 
     @property
     def state(self) -> RunState:
@@ -295,6 +302,45 @@ class Scheduler:
             )
         )
 
+    def add_managed_schedule(
+        self,
+        func_or_task_id: TaskType,
+        trigger: Trigger,
+        *,
+        managed_entry: str,
+        id: str | None = None,
+        args: Iterable[Any] | None = None,
+        kwargs: Mapping[str, Any] | None = None,
+        paused: bool = False,
+        coalesce: CoalescePolicy = CoalescePolicy.latest,
+        job_executor: str | UnsetValue = unset,
+        misfire_grace_time: float | timedelta | None | UnsetValue = unset,
+        metadata: MetadataType | UnsetValue = unset,
+        max_jitter: float | timedelta | None = None,
+        job_result_expiration_time: float | timedelta = 0,
+        conflict_policy: ConflictPolicy = ConflictPolicy.do_nothing,
+    ) -> str:
+        portal = self._ensure_services_ready()
+        return portal.call(
+            partial(
+                self._async_scheduler.add_managed_schedule,
+                func_or_task_id,
+                trigger,
+                managed_entry=managed_entry,
+                id=id,
+                args=args,
+                kwargs=kwargs,
+                paused=paused,
+                job_executor=job_executor,
+                coalesce=coalesce,
+                misfire_grace_time=misfire_grace_time,
+                max_jitter=max_jitter,
+                job_result_expiration_time=job_result_expiration_time,
+                metadata=metadata,
+                conflict_policy=conflict_policy,
+            )
+        )
+
     def get_schedule(self, id: str) -> Schedule:
         portal = self._ensure_services_ready()
         return portal.call(self._async_scheduler.get_schedule, id)
@@ -341,6 +387,31 @@ class Scheduler:
             partial(
                 self._async_scheduler.add_job,
                 func_or_task_id,
+                args=args,
+                kwargs=kwargs,
+                job_executor=job_executor,
+                metadata=metadata,
+                result_expiration_time=result_expiration_time,
+            )
+        )
+
+    def add_managed_job(
+        self,
+        func_or_task_id: TaskType,
+        *,
+        managed_entry: str,
+        args: Iterable[Any] | None = None,
+        kwargs: Mapping[str, Any] | None = None,
+        job_executor: str | UnsetValue = unset,
+        metadata: MetadataType | UnsetValue = unset,
+        result_expiration_time: timedelta | float = 0,
+    ) -> UUID:
+        portal = self._ensure_services_ready()
+        return portal.call(
+            partial(
+                self._async_scheduler.add_managed_job,
+                func_or_task_id,
+                managed_entry=managed_entry,
                 args=args,
                 kwargs=kwargs,
                 job_executor=job_executor,

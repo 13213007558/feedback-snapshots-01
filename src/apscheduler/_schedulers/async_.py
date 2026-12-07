@@ -49,6 +49,7 @@ from .._exceptions import (
     ScheduleLookupError,
 )
 from .._marshalling import callable_from_ref, callable_to_ref
+from .._managed import ManagedExecutorPolicy, resolve_managed_executor
 from .._structures import (
     Job,
     JobResult,
@@ -95,6 +96,8 @@ class AsyncScheduler:
     :param max_concurrent_jobs: Maximum number of jobs the scheduler will run at once
     :param job_executors: a mutable mapping of executor names to executor instances
     :param task_defaults: default settings for newly configured tasks
+    :param managed_executor_policy: if set, managed entry points may only use the job
+        executors permitted by this policy; ordinary entries are unaffected
     :param cleanup_interval: interval (as seconds or timedelta) between automatic
         calls to :meth:`cleanup` – ``None`` to disable automatic clean-up
     :param lease_duration: maximum amount of time (as seconds or timedelta) that
@@ -119,6 +122,11 @@ class AsyncScheduler:
     )
     job_executors: MutableMapping[str, JobExecutor] = attrs.field(
         kw_only=True, validator=instance_of(MutableMapping), factory=dict
+    )
+    managed_executor_policy: ManagedExecutorPolicy | None = attrs.field(
+        kw_only=True,
+        validator=optional(instance_of(ManagedExecutorPolicy)),
+        default=None,
     )
     cleanup_interval: timedelta | None = attrs.field(
         kw_only=True,
@@ -162,6 +170,21 @@ class AsyncScheduler:
 
         if self.task_defaults.misfire_grace_time is unset:
             self.task_defaults.misfire_grace_time = None
+
+        if self.managed_executor_policy is not None:
+            policy = self.managed_executor_policy
+            allowed = policy.allowed_executors
+            for executors in policy.owner_executors.values():
+                allowed = allowed | executors
+
+            unknown = allowed - set(self.job_executors)
+            if unknown:
+                valid_executors = ", ".join(self.job_executors)
+                raise ValueError(
+                    f"the managed executor policy names unknown job executors "
+                    f"({', '.join(sorted(unknown))}); valid executors: "
+                    f"{valid_executors}"
+                )
 
     async def __aenter__(self) -> Self:
         async with AsyncExitStack() as exit_stack:
@@ -505,6 +528,105 @@ class AsyncScheduler:
 
         """
         self._check_initialized()
+        return await self._add_schedule(
+            func_or_task_id,
+            trigger,
+            id=id,
+            args=args,
+            kwargs=kwargs,
+            paused=paused,
+            coalesce=coalesce,
+            job_executor=job_executor,
+            misfire_grace_time=misfire_grace_time,
+            metadata=metadata,
+            max_jitter=max_jitter,
+            job_result_expiration_time=job_result_expiration_time,
+            conflict_policy=conflict_policy,
+        )
+
+    async def add_managed_schedule(
+        self,
+        func_or_task_id: TaskType,
+        trigger: Trigger,
+        *,
+        managed_entry: str,
+        id: str | None = None,
+        args: Iterable[Any] | None = None,
+        kwargs: Mapping[str, Any] | None = None,
+        paused: bool = False,
+        coalesce: CoalescePolicy = CoalescePolicy.latest,
+        job_executor: str | UnsetValue = unset,
+        misfire_grace_time: float | timedelta | None | UnsetValue = unset,
+        metadata: MetadataType | UnsetValue = unset,
+        max_jitter: float | timedelta | None = None,
+        job_result_expiration_time: float | timedelta = 0,
+        conflict_policy: ConflictPolicy = ConflictPolicy.do_nothing,
+    ) -> str:
+        """
+        Add a schedule whose jobs must pass the managed executor policy.
+
+        This accepts the same arguments as :meth:`add_schedule`, but marks the
+        schedule as managed. Every time the scheduler materializes a job from this
+        schedule, it re-reads the current task definition and checks the effective
+        task/executor combination against
+        :attr:`managed_executor_policy` before the job is written to the data store.
+        A rejected combination therefore never creates an acquirable job.
+
+        Ordinary schedules added via :meth:`add_schedule` are unaffected.
+
+        :param managed_entry: name of the managed consumer (for example, ``"archive"``
+            or ``"seal"``) that is requesting the schedule; used to look up the
+            appropriate permissions in the managed executor policy
+        :raises ExecutorNotPermittedError: if the resolved task/executor combination
+            is not permitted by the scheduler's managed executor policy
+        :raises RuntimeError: if the scheduler has no managed executor policy
+        :return: the ID of the newly added schedule
+
+        """
+        self._check_initialized()
+        self._require_managed_executor_policy()
+        return await self._add_schedule(
+            func_or_task_id,
+            trigger,
+            id=id,
+            args=args,
+            kwargs=kwargs,
+            paused=paused,
+            coalesce=coalesce,
+            job_executor=job_executor,
+            misfire_grace_time=misfire_grace_time,
+            metadata=metadata,
+            max_jitter=max_jitter,
+            job_result_expiration_time=job_result_expiration_time,
+            conflict_policy=conflict_policy,
+            managed_by=managed_entry,
+        )
+
+    def _require_managed_executor_policy(self) -> None:
+        if self.managed_executor_policy is None:
+            raise RuntimeError(
+                "managed entry points require the scheduler to be configured with "
+                "a managed_executor_policy"
+            )
+
+    async def _add_schedule(
+        self,
+        func_or_task_id: TaskType,
+        trigger: Trigger,
+        *,
+        id: str | None = None,
+        args: Iterable[Any] | None = None,
+        kwargs: Mapping[str, Any] | None = None,
+        paused: bool = False,
+        coalesce: CoalescePolicy = CoalescePolicy.latest,
+        job_executor: str | UnsetValue = unset,
+        misfire_grace_time: float | timedelta | None | UnsetValue = unset,
+        metadata: MetadataType | UnsetValue = unset,
+        max_jitter: float | timedelta | None = None,
+        job_result_expiration_time: float | timedelta = 0,
+        conflict_policy: ConflictPolicy = ConflictPolicy.do_nothing,
+        managed_by: str | None = None,
+    ) -> str:
         schedule_id = id or str(uuid4())
         args = tuple(args or ())
         kwargs = dict(kwargs or {})
@@ -530,6 +652,10 @@ class AsyncScheduler:
             func_or_task_id = getattr(method_class, func_or_task_id.__name__)
 
         task = await self.configure_task(func_or_task_id)
+        effective_executor = (
+            task.job_executor if job_executor is unset else job_executor
+        )
+
         schedule = Schedule(
             id=schedule_id,
             task_id=task.id,
@@ -545,13 +671,20 @@ class AsyncScheduler:
             if metadata is unset
             else merge_metadata(task.metadata, metadata),
             max_jitter=max_jitter,
-            job_executor=task.job_executor if job_executor is unset else job_executor,
+            job_executor=effective_executor,
             job_result_expiration_time=job_result_expiration_time,
+            managed_by=managed_by,
+            managed_executor_override=(
+                None
+                if managed_by is None or job_executor is unset
+                else effective_executor
+            ),
         )
         schedule.next_fire_time = trigger.next()
         await self.data_store.add_schedule(schedule, conflict_policy)
         self.logger.info(
-            "Added new schedule (task=%r, trigger=%r); next run time at %s",
+            "Added new %sschedule (task=%r, trigger=%r); next run time at %s",
+            "managed " if managed_by is not None else "",
             task.id,
             trigger,
             schedule.next_fire_time,
@@ -674,6 +807,65 @@ class AsyncScheduler:
 
         """
         self._check_initialized()
+        return await self._add_job(
+            func_or_task_id,
+            args=args,
+            kwargs=kwargs,
+            job_executor=job_executor,
+            metadata=metadata,
+            result_expiration_time=result_expiration_time,
+        )
+
+    async def add_managed_job(
+        self,
+        func_or_task_id: TaskType,
+        *,
+        managed_entry: str,
+        args: Iterable[Any] | None = None,
+        kwargs: Mapping[str, Any] | None = None,
+        job_executor: str | UnsetValue = unset,
+        metadata: MetadataType | UnsetValue = unset,
+        result_expiration_time: timedelta | float = 0,
+    ) -> UUID:
+        """
+        Add a job whose resolved task/executor combination must be permitted.
+
+        This accepts the same arguments as :meth:`add_job`, but checks the effective
+        task/executor combination against :attr:`managed_executor_policy` before the
+        job is written to the data store.
+
+        :param managed_entry: name of the managed consumer (for example, ``"archive"``
+            or ``"seal"``) that is requesting the job; used to look up the appropriate
+            permissions in the managed executor policy
+        :raises ExecutorNotPermittedError: if the resolved task/executor combination
+            is not permitted by the scheduler's managed executor policy
+        :raises RuntimeError: if the scheduler has no managed executor policy
+        :return: the ID of the newly created job
+
+        """
+        self._check_initialized()
+        self._require_managed_executor_policy()
+        return await self._add_job(
+            func_or_task_id,
+            args=args,
+            kwargs=kwargs,
+            job_executor=job_executor,
+            metadata=metadata,
+            result_expiration_time=result_expiration_time,
+            managed_by=managed_entry,
+        )
+
+    async def _add_job(
+        self,
+        func_or_task_id: TaskType,
+        *,
+        args: Iterable[Any] | None = None,
+        kwargs: Mapping[str, Any] | None = None,
+        job_executor: str | UnsetValue = unset,
+        metadata: MetadataType | UnsetValue = unset,
+        result_expiration_time: timedelta | float = 0,
+        managed_by: str | None = None,
+    ) -> UUID:
         args = tuple(args or ())
         kwargs = dict(kwargs or {})
 
@@ -698,13 +890,22 @@ class AsyncScheduler:
             func_or_task_id = getattr(method_class, func_or_task_id.__name__)
 
         task = await self.configure_task(func_or_task_id)
+        effective_executor = (
+            task.job_executor if job_executor is unset else job_executor
+        )
+        if managed_by is not None and self.managed_executor_policy is not None:
+            self.managed_executor_policy.check(
+                task, effective_executor, managed_by
+            )
+
         job = Job(
             task_id=task.id,
             args=args or (),
             kwargs=kwargs or {},
-            executor=task.job_executor if job_executor is unset else job_executor,
+            executor=effective_executor,
             result_expiration_time=result_expiration_time,
             metadata=merge_metadata(task.metadata, metadata),
+            managed_by=managed_by,
         )
         await self.data_store.add_job(job)
         return job.id
@@ -967,6 +1168,46 @@ class AsyncScheduler:
                     now = datetime.now(UTC)
                     results: list[ScheduleResult] = []
                     for schedule in schedules:
+                        # Managed schedules are re-authorized against the current
+                        # task definition at enqueue time. If the policy rejects the
+                        # combination, advance and release the schedule without
+                        # creating any job so nothing acquirable is left behind.
+                        enqueue_permitted = True
+                        effective_executor = schedule.job_executor
+                        if schedule.managed_by is not None:
+                            try:
+                                managed_task = await self.data_store.get_task(
+                                    schedule.task_id
+                                )
+                            except TaskLookupError:
+                                enqueue_permitted = False
+                            else:
+                                effective_executor = resolve_managed_executor(
+                                    managed_task, schedule
+                                )
+                                if self.managed_executor_policy is None:
+                                    # Fail closed: a managed schedule without a
+                                    # policy must never produce a job.
+                                    enqueue_permitted = False
+                                else:
+                                    enqueue_permitted = (
+                                        self.managed_executor_policy.is_permitted(
+                                            managed_task,
+                                            effective_executor,
+                                            schedule.managed_by,
+                                        )
+                                    )
+
+                            if not enqueue_permitted:
+                                self.logger.warning(
+                                    "Refusing to enqueue managed schedule %r "
+                                    "(task %r) for executor %r requested by %r",
+                                    schedule.id,
+                                    schedule.task_id,
+                                    effective_executor,
+                                    schedule.managed_by,
+                                )
+
                         # Calculate a next fire time for the schedule, if possible
                         fire_times = [schedule.next_fire_time]
                         next_fire_time: datetime | None = None
@@ -994,13 +1235,18 @@ class AsyncScheduler:
                             elif schedule.coalesce is CoalescePolicy.latest:
                                 fire_times[0] = fire_time
 
-                        # Add one or more jobs to the job queue
+                        # Add one or more jobs to the job queue, unless the managed
+                        # entrance check rejected this combination. A rejected
+                        # schedule is still advanced and released, but no job is
+                        # created for it.
                         max_jitter = (
                             schedule.max_jitter.total_seconds()
                             if schedule.max_jitter
                             else 0
                         )
-                        for i, fire_time in enumerate(fire_times):
+                        for i, fire_time in enumerate(
+                            fire_times if enqueue_permitted else ()
+                        ):
                             # Calculate a jitter if max_jitter > 0
                             jitter = _zero_timedelta
                             if max_jitter:
@@ -1041,9 +1287,12 @@ class AsyncScheduler:
                                 scheduled_fire_time=fire_time,
                                 jitter=jitter,
                                 start_deadline=start_deadline,
-                                executor=schedule.job_executor,
-                                result_expiration_time=schedule.job_result_expiration_time,
+                                executor=effective_executor,
+                                result_expiration_time=(
+                                    schedule.job_result_expiration_time
+                                ),
                                 metadata=schedule.metadata.copy(),
+                                managed_by=schedule.managed_by,
                             )
                             await self.data_store.add_job(job)
 

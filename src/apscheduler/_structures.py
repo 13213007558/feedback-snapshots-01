@@ -137,6 +137,13 @@ class Schedule:
     :var ~datetime.timedelta job_result_expiration_time: minimum time to keep the job
         results in storage from the jobs created by this schedule
     :var metadata: key-value pairs for storing JSON compatible custom information
+    :var str | None managed_by: the identity of the managed entry point that
+        registered this schedule, or ``None`` for an ordinary schedule. Managed
+        schedules are re-authorized against the scheduler's managed executor policy
+        immediately before a job is enqueued for them
+    :var str | None managed_executor_override: the explicitly requested executor for
+        a managed schedule, or ``None`` when the schedule defers to the task's
+        current ``job_executor`` at enqueue time
     :var ~datetime.datetime next_fire_time: the next time the task will be run
     :var ~datetime.datetime | None last_fire_time: the last time the task was scheduled
         to run
@@ -183,6 +190,12 @@ class Schedule:
         on_setattr=frozen,
     )
     metadata: MetadataType = attrs.field(validator=valid_metadata, factory=dict)
+    managed_by: str | None = attrs.field(
+        validator=optional(instance_of(str)), default=None, on_setattr=frozen
+    )
+    managed_executor_override: str | None = attrs.field(
+        validator=optional(instance_of(str)), default=None, on_setattr=frozen
+    )
     next_fire_time: datetime | None = attrs.field(
         converter=as_aware_datetime,
         default=None,
@@ -278,6 +291,9 @@ class Job:
     :var ~datetime.timedelta result_expiration_time: minimum amount of time to keep the
         result available for fetching in the data store
     :var metadata: key-value pairs for storing JSON compatible custom information
+    :var str | None managed_by: the identity of the managed entry point that requested
+        this job, or ``None`` for an ordinary job. This marker only records provenance;
+        the executor permission check happens before the job is created
     :var ~datetime.datetime created_at: the time at which the job was created
     :var str | None acquired_by: the unique identifier of the scheduler that has
         acquired the job for execution
@@ -308,6 +324,9 @@ class Job:
         converter=as_timedelta, default=timedelta(), repr=False, on_setattr=frozen
     )
     metadata: MetadataType = attrs.field(validator=valid_metadata, factory=dict)
+    managed_by: str | None = attrs.field(
+        validator=optional(instance_of(str)), default=None, on_setattr=frozen
+    )
     created_at: datetime = attrs.field(
         converter=as_aware_datetime,
         factory=partial(datetime.now, UTC),

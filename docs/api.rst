@@ -6,6 +6,7 @@ Data structures
 
 .. autoclass:: apscheduler.Task
 .. autoclass:: apscheduler.TaskDefaults
+.. autoclass:: apscheduler.ManagedExecutorPolicy
 .. autoclass:: apscheduler.Schedule
 .. autoclass:: apscheduler.ScheduleResult
 .. autoclass:: apscheduler.Job
@@ -106,6 +107,8 @@ Enumerated types
 
 .. autoclass:: apscheduler.ConflictPolicy()
     :show-inheritance:
+
+.. autoclass:: apscheduler.ExecutorNotPermittedError
 
 .. autoclass:: apscheduler.CoalescePolicy()
     :show-inheritance:

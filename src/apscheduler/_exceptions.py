@@ -24,6 +24,28 @@ class JobLookupError(LookupError):
         super().__init__(f"No job by the id of {job_id} was found")
 
 
+class ExecutorNotPermittedError(PermissionError):
+    """
+    Raised when a managed admission request resolves to a task/executor
+    combination that the scheduler's managed executor policy does not permit.
+
+    The error is raised before a job is written to the data store, so no
+    acquirable job exists for the rejected combination.
+    """
+
+    def __init__(
+        self, task_id: str, job_executor: str, allowed_executors: frozenset[str]
+    ):
+        self.task_id = task_id
+        self.job_executor = job_executor
+        self.allowed_executors = allowed_executors
+        allowed = ", ".join(sorted(allowed_executors)) or "(none)"
+        super().__init__(
+            f"Task {task_id!r} resolves to the job executor {job_executor!r}, "
+            f"which is not permitted for managed entries (allowed: {allowed})"
+        )
+
+
 class CallableLookupError(LookupError):
     """Raised when the target callable for a job could not be found."""
 

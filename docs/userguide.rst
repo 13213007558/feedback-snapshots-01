@@ -505,6 +505,54 @@ As explained in the previous section, the starting
 deadline is *misfire grace time*
 affects the newly queued job.
 
+Managed executor admission
+==========================
+
+**Option**: ``managed_executor_policy``
+
+If you expose task registration to more than one component, you can restrict
+which job executors those components are allowed to use. Construct a
+:class:`~apscheduler.ManagedExecutorPolicy` with a global allowlist, or with
+allowlists scoped to named managed consumers, and pass it to the scheduler::
+
+    from apscheduler import AsyncScheduler, ManagedExecutorPolicy
+
+    policy = ManagedExecutorPolicy(
+        owner_executors={
+            "archive": {"threadpool"},
+            "seal": {"async"},
+        }
+    )
+    scheduler = AsyncScheduler(managed_executor_policy=policy)
+
+Managed schedules are created with
+:meth:`~AsyncScheduler.add_managed_schedule`, which takes the same arguments as
+:meth:`~AsyncScheduler.add_schedule` plus the name of the requesting consumer::
+
+    await scheduler.add_managed_schedule(
+        "shared-task", trigger, managed_entry="archive", job_executor="threadpool"
+    )
+
+Directly submitted managed jobs use
+:meth:`~AsyncScheduler.add_managed_job` in the same way.
+
+The decisive check happens immediately before a job is written to the data
+store, using the task as it is defined at that moment and the executor the job
+will actually use. An executor explicitly overridden on the managed schedule
+wins; otherwise the task's current ``job_executor`` is used. This means that
+reconfiguring a task after its schedule has been registered is still subject to
+the check. If the combination is not permitted, the schedule is advanced and
+released without creating a job, so no acquirable job is left for the rejected
+combination. A one-shot schedule therefore simply finishes without running.
+Tasks with the same ID registered by different consumers are checked
+independently.
+
+Managed entry points fail closed: calling ``add_managed_schedule()`` or
+``add_managed_job()`` on a scheduler without a policy raises a ``RuntimeError``.
+The ordinary ``add_schedule()`` / ``add_job()`` paths are never affected by the
+policy. Managed schedules carry a ``managed_by`` marker, which is persisted
+along with the schedule.
+
 Running tasks without scheduling
 ================================
 

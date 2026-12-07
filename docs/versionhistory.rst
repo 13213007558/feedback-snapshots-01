@@ -6,6 +6,11 @@ APScheduler, see the :doc:`migration section <migration>`.
 
 **UNRELEASED**
 
+- Added ``ManagedExecutorPolicy`` and the managed entry points
+  ``add_managed_schedule()`` / ``add_managed_job()``. Managed schedules are
+  re-authorized against the current task and the executor that will actually run
+  the job immediately before a job is enqueued; rejected combinations do not
+  create an acquirable job, and ordinary task configuration is unaffected
 - **BREAKING** Switched the MongoDB data store to use the asynchronous API in
   ``pymongo`` and bumped the minimum ``pymongo`` version to v4.13.0
 - Bumped up the CBOR serializer's ``cbor2`` dependency to v6.0+
