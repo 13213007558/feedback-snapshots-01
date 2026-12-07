@@ -1195,17 +1195,23 @@ The following methods are used to establish a connection on a :class:`Channel` i
    :widths: 50 50
    :header-rows: 0
 
-   * - ``await ch.accept(*, authkey=None)``
+   * - ``await ch.accept(*, authkey=None, purpose_authorizer=None, audit=None)``
      - Wait for an incoming connection and return a
        :class:`Connection` instance.  *authkey* is an optional
-       authentication key.
-   * - ``await ch.connect(*, authkey=None)``
-     - Make an outgoing connection and return a :class:`Connection` instance. 
-       *authkey* is an optional authentication key.
+       authentication key (first check).  *purpose_authorizer* is an
+       optional async callable used for the second, service-purpose
+       check after authentication succeeds; *audit* is an optional
+       :class:`AccessLedger` recording both checks and each
+       connection's final state.
+   * - ``await ch.connect(*, authkey=None, purpose=None, request=None, client_id=None, client_kind='')``
+     - Make an outgoing connection and return a :class:`Connection` instance.
+       *authkey* is an optional authentication key.  Pass *purpose* (or a
+       full :class:`PurposeRequest` via *request*) to run the optional
+       second-stage purpose exchange after authentication.
    * - ``ch.bind()``
      - Performs the address binding step of the ``accept()`` method.
        Use this to have the host operating system to assign a port
-       number.  For example, use an address of ``('localhost', socket.INADDR_ANY)`` and call ``bind()``. 
+       number.  For example, use an address of ``('localhost', socket.INADDR_ANY)`` and call ``bind()``.
        Afterwards,  ``ch.address`` contains the assigned address.
    * - ``await ch.close()``
      - Close the channel.
@@ -1243,6 +1249,91 @@ An instance ``c`` of :class:`Connection` supports the following methods:
      - Authenticate client endpoint.
 
 A :class:`Connection` instance may also be used as a context manager.
+
+Two-stage access: authentication then service purpose
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A Channel connection carries two independent access decisions.  The first
+is the existing ``authkey`` challenge/response handshake (``authenticate_server``
+/ ``authenticate_client``); a failure there raises
+:class:`AuthenticationError` and the accept loop closes the connection at
+the authentication segment.  The second, optional decision confirms the
+*service purpose* the authenticated client wants to use -- for example
+whether a client class is licensed for an archive service.  It is enabled by
+passing ``purpose_authorizer`` to ``accept()``:
+
+.. code:: python
+
+    from curio.channel import (
+        Channel, PurposeRequest, PurposeDenied, LicenseQueryUnavailable,
+        AccessLedger,
+    )
+
+    ledger = AccessLedger()
+
+    async def license_authorizer(request: PurposeRequest):
+        # Your license/entitlement query; may raise
+        # LicenseQueryUnavailable when the query backend is down.
+        return await license_service.check(request.client_kind, request.purpose)
+
+    ch = Channel(('localhost', 30000))
+    async def archive_server():
+        while True:
+            # Both checks run inside this entry point.  The returned
+            # connection has passed authentication AND purpose confirmation;
+            # closing it is now the service handler's responsibility.
+            c = await ch.accept(
+                authkey=b'shared-test-authkey',
+                purpose_authorizer=license_authorizer,
+                audit=ledger,
+            )
+            async with c:
+                await handle_archive_job(c)
+
+On the client side, pass the requested purpose to ``connect()`` or call
+``Connection.request_service()`` after ``connect(authkey=...)``:
+
+.. code:: python
+
+    request = PurposeRequest(
+        client_id='archive-collector-01',
+        purpose='archive',
+        client_kind='archive-worker',
+    )
+    c = await ch.connect(authkey=b'shared-test-authkey', request=request)
+
+The second stage uses tagged length-prefixed messages
+(``#PURPOSE#`` / ``#PURPOSE_OK#`` / ``#PURPOSE_DENIED#`` /
+``#PURPOSE_UNAVAILABLE#``).  Rejections are reported with distinct
+exceptions and outcome labels so an on-call operator can tell which segment
+refused the connection:
+
+- :class:`AuthenticationError` / ``authentication_failed`` /
+  ``authentication_timeout`` -- the identity handshake failed.  The Channel
+  gate closes the connection (``closed_by=channel_gate``).
+- :class:`PurposeDenied` / ``purpose_denied`` -- the authenticated client
+  is not entitled to the requested purpose.  The gate sends the denial
+  verdict and closes the connection.
+- :class:`LicenseQueryUnavailable` / ``license_unavailable`` -- the license
+  query could not be completed; the gate fails closed and closes the
+  connection.
+- :class:`PurposeProtocolError` / ``purpose_protocol_error`` -- the purpose
+  exchange was malformed.
+
+An :class:`AccessLedger` (``audit=``) records one :class:`AccessRecord` per
+connection attempt with the stage, outcome, client identity, reason, who
+closed the connection, the terminal ``final_state`` and the actual
+:class:`Connection` object delivered to the service.  Its
+``served_connections()`` returns exactly the connections the service
+function received and ``report()`` renders a stage-tagged summary for logs.
+The original ``accept(authkey=...)`` / ``connect(authkey=...)`` calling
+convention is unchanged when the new optional arguments are omitted.
+
+A complete reproducible scenario with two local client pairs (one allowed
+archive client, one authenticated-but-refused catalog client), a simulated
+license-query outage and recovery, and a JSON connection ledger is provided
+in ``examples/archive_service_gate.py``; the executable acceptance tests
+live in ``tests/test_channel_access.py``.
 
 Here is an example of a producer program using channels::
 

@@ -320,6 +320,21 @@ def test_connection_send_timeout(kernel, conns):
 
 @pytest.fixture
 def chs():
+    # Local TCP binding is blocked in some sandboxes (EPERM on bind());
+    # skip the real-socket Channel tests there instead of erroring.  The
+    # socketpair-based Connection tests above and tests/test_channel_access.py
+    # still exercise the Channel gate logic in that environment.
+    probe = socket(AF_INET, SOCK_STREAM)
+    try:
+        probe.bind(('127.0.0.1', 0))
+    except PermissionError as exc:
+        probe.close()
+        pytest.skip(f'local TCP bind unavailable in this environment: {exc}')
+    finally:
+        try:
+            probe.close()
+        except OSError:
+            pass
     ch1 = Channel(('localhost', 0))
     ch1.bind()
     ch2 = copy.deepcopy(ch1)

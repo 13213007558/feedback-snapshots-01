@@ -1,0 +1,218 @@
+{
+  "scenario": "curio-channel-archive-service-purpose-gate",
+  "question_id": "FB-20261208-WORK-57410",
+  "generated_at_utc": "2026-12-07T17:30:28.520370+00:00",
+  "transport": "socketpair",
+  "test_credentials": {
+    "authkey": "curio-channel-test-authkey-57410",
+    "note": "fixed test-only shared Channel authkey; test values only"
+  },
+  "client_classes": [
+    {
+      "client_id": "archive-collector-test-01",
+      "client_kind": "archive-worker",
+      "expected": "authenticated and licensed for archive"
+    },
+    {
+      "client_id": "catalog-reader-test-01",
+      "client_kind": "catalog-reader",
+      "expected": "authenticated but refused at purpose/license check"
+    }
+  ],
+  "license_service": {
+    "entitlements": {
+      "archive-worker": {
+        "archive": true
+      },
+      "catalog-reader": {
+        "archive": false
+      }
+    },
+    "outage_simulated_during_session_3": true,
+    "queries": 4
+  },
+  "client_results": [
+    {
+      "client_id": "archive-collector-test-01",
+      "client_kind": "archive-worker",
+      "purpose": "archive",
+      "transport": "socketpair",
+      "authenticated": true,
+      "admitted": true,
+      "receipt": {
+        "ok": true,
+        "receipt": "archive-receipt-1",
+        "stored": 1,
+        "record": "archive-record-001"
+      }
+    },
+    {
+      "client_id": "catalog-reader-test-01",
+      "client_kind": "catalog-reader",
+      "purpose": "archive",
+      "transport": "socketpair",
+      "authenticated": true,
+      "admitted": false,
+      "rejected_stage": "purpose",
+      "outcome": "purpose_denied",
+      "reason": "license entitlement missing"
+    },
+    {
+      "client_id": "archive-collector-test-02",
+      "client_kind": "archive-worker",
+      "purpose": "archive",
+      "transport": "socketpair",
+      "authenticated": true,
+      "admitted": false,
+      "rejected_stage": "purpose",
+      "outcome": "license_unavailable",
+      "reason": "test license query is temporarily unavailable (simulated)"
+    },
+    {
+      "client_id": "archive-collector-test-03",
+      "client_kind": "archive-worker",
+      "purpose": "archive",
+      "transport": "socketpair",
+      "authenticated": true,
+      "admitted": true,
+      "receipt": {
+        "ok": true,
+        "receipt": "archive-receipt-2",
+        "stored": 2,
+        "record": "archive-record-002"
+      }
+    }
+  ],
+  "gate_summary": {
+    "attempts": 4,
+    "delivered_to_service": 2,
+    "outcomes": {
+      "purpose_granted": 2,
+      "purpose_denied": 1,
+      "license_unavailable": 1
+    }
+  },
+  "gate_records": [
+    {
+      "seq": 1,
+      "connection_id": "conn-001",
+      "peer": "socketpair:0",
+      "stage": "service",
+      "outcome": "purpose_granted",
+      "client_id": "archive-collector-test-01",
+      "client_kind": "archive-worker",
+      "purpose": "archive",
+      "reason": null,
+      "closed_by": "service",
+      "final_state": "closed_by_service",
+      "delivered_to_service": true,
+      "started_at": 1796664628.2146292,
+      "ended_at": 1796664628.214985,
+      "business_result": null,
+      "connection_repr": "<curio.channel.Connection object at 0x105e31760>"
+    },
+    {
+      "seq": 2,
+      "connection_id": "conn-002",
+      "peer": "socketpair:0",
+      "stage": "purpose",
+      "outcome": "purpose_denied",
+      "client_id": "catalog-reader-test-01",
+      "client_kind": "catalog-reader",
+      "purpose": "archive",
+      "reason": "license entitlement missing",
+      "closed_by": "channel_gate",
+      "final_state": "purpose_denied",
+      "delivered_to_service": false,
+      "started_at": 1796664628.215071,
+      "ended_at": 1796664628.215272,
+      "business_result": null,
+      "connection_repr": null
+    },
+    {
+      "seq": 3,
+      "connection_id": "conn-003",
+      "peer": "socketpair:0",
+      "stage": "purpose",
+      "outcome": "license_unavailable",
+      "client_id": "archive-collector-test-02",
+      "client_kind": "archive-worker",
+      "purpose": "archive",
+      "reason": "test license query is temporarily unavailable (simulated)",
+      "closed_by": "channel_gate",
+      "final_state": "license_unavailable",
+      "delivered_to_service": false,
+      "started_at": 1796664628.215343,
+      "ended_at": 1796664628.215461,
+      "business_result": null,
+      "connection_repr": null
+    },
+    {
+      "seq": 4,
+      "connection_id": "conn-004",
+      "peer": "socketpair:0",
+      "stage": "service",
+      "outcome": "purpose_granted",
+      "client_id": "archive-collector-test-03",
+      "client_kind": "archive-worker",
+      "purpose": "archive",
+      "reason": null,
+      "closed_by": "service",
+      "final_state": "closed_by_service",
+      "delivered_to_service": true,
+      "started_at": 1796664628.215523,
+      "ended_at": 1796664628.2156491,
+      "business_result": null,
+      "connection_repr": "<curio.channel.Connection object at 0x105e31a00>"
+    }
+  ],
+  "service_received_connections": [
+    {
+      "connection_id": "conn-001",
+      "client_id": "archive-collector-test-01",
+      "client_kind": "archive-worker",
+      "purpose": "archive",
+      "peer": "socketpair:0",
+      "final_state": "closed_by_service",
+      "closed_by": "service"
+    },
+    {
+      "connection_id": "conn-004",
+      "client_id": "archive-collector-test-03",
+      "client_kind": "archive-worker",
+      "purpose": "archive",
+      "peer": "socketpair:0",
+      "final_state": "closed_by_service",
+      "closed_by": "service"
+    }
+  ],
+  "archive_store": [
+    "archive-record-001",
+    "archive-record-002"
+  ],
+  "legacy_compatibility": {
+    "entry": "Channel.accept(authkey=...) and Channel.connect(authkey=...)",
+    "exchange": {
+      "client_received": "legacy-channel-hello",
+      "server_received": "legacy-channel-ping"
+    },
+    "ok": true
+  },
+  "checks": {
+    "all_four_sessions_passed_authentication": true,
+    "archive_pair_allowed_and_served": true,
+    "catalog_pair_rejected_at_purpose_segment": true,
+    "license_outage_reported_distinctly": true,
+    "archive_retry_after_recovery_allowed": true,
+    "service_function_received_exactly_two_connections": true,
+    "served_connections_match_ledger_objects": true,
+    "every_connection_has_final_state": true,
+    "delivered_connections_closed_by_service": true,
+    "rejected_connections_closed_by_gate": true,
+    "rejection_outcomes_are_distinct_segments": true,
+    "archive_store_received_only_allowed_records": true,
+    "license_query_was_used_for_every_purpose": true,
+    "legacy_call_style_still_works": true
+  },
+  "all_checks_passed": true
+}

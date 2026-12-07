@@ -1,0 +1,29 @@
+Channel access ledger: 4 attempt(s), 2 delivered to service
+  #001 conn-001 peer=socketpair:0 stage=service outcome=purpose_granted client=archive-collector-test-01 kind=archive-worker purpose=archive delivered=True closed_by=service final_state=closed_by_service
+  #002 conn-002 peer=socketpair:0 stage=purpose outcome=purpose_denied client=catalog-reader-test-01 kind=catalog-reader purpose=archive delivered=False closed_by=channel_gate final_state=purpose_denied
+        reason: license entitlement missing
+  #003 conn-003 peer=socketpair:0 stage=purpose outcome=license_unavailable client=archive-collector-test-02 kind=archive-worker purpose=archive delivered=False closed_by=channel_gate final_state=license_unavailable
+        reason: test license query is temporarily unavailable (simulated)
+  #004 conn-004 peer=socketpair:0 stage=service outcome=purpose_granted client=archive-collector-test-03 kind=archive-worker purpose=archive delivered=True closed_by=service final_state=closed_by_service
+
+Client results:
+  - {"admitted": true, "authenticated": true, "client_id": "archive-collector-test-01", "client_kind": "archive-worker", "purpose": "archive", "receipt": {"ok": true, "receipt": "archive-receipt-1", "record": "archive-record-001", "stored": 1}, "transport": "socketpair"}
+  - {"admitted": false, "authenticated": true, "client_id": "catalog-reader-test-01", "client_kind": "catalog-reader", "outcome": "purpose_denied", "purpose": "archive", "reason": "license entitlement missing", "rejected_stage": "purpose", "transport": "socketpair"}
+  - {"admitted": false, "authenticated": true, "client_id": "archive-collector-test-02", "client_kind": "archive-worker", "outcome": "license_unavailable", "purpose": "archive", "reason": "test license query is temporarily unavailable (simulated)", "rejected_stage": "purpose", "transport": "socketpair"}
+  - {"admitted": true, "authenticated": true, "client_id": "archive-collector-test-03", "client_kind": "archive-worker", "purpose": "archive", "receipt": {"ok": true, "receipt": "archive-receipt-2", "record": "archive-record-002", "stored": 2}, "transport": "socketpair"}
+
+Checks:
+  [PASS] all_four_sessions_passed_authentication
+  [PASS] archive_pair_allowed_and_served
+  [PASS] catalog_pair_rejected_at_purpose_segment
+  [PASS] license_outage_reported_distinctly
+  [PASS] archive_retry_after_recovery_allowed
+  [PASS] service_function_received_exactly_two_connections
+  [PASS] served_connections_match_ledger_objects
+  [PASS] every_connection_has_final_state
+  [PASS] delivered_connections_closed_by_service
+  [PASS] rejected_connections_closed_by_gate
+  [PASS] rejection_outcomes_are_distinct_segments
+  [PASS] archive_store_received_only_allowed_records
+  [PASS] license_query_was_used_for_every_purpose
+  [PASS] legacy_call_style_still_works
