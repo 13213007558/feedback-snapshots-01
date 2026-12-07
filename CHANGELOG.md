@@ -1,5 +1,7 @@
 # Unreleased
 
+- Add a managed logical-database lock via `permitted_dbs:`. When set, `db` is mandatory and must be allowlisted; `RedisClient#select_db` and `SELECT` commands are restricted to the allowlist, and the same check is re-applied on reconnect. Missing and unapproved databases raise `RedisClient::MissingDBError` and `RedisClient::DBNotPermittedError` (both `RedisClient::ConfigError`, final and non-retriable).
+
 # 0.31.0
 
 - Improved the Ruby driver buffering logic, should trigger GC less, particularly for large response and when using SSL.

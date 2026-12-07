@@ -218,6 +218,24 @@ class RedisClient
   OutOfMemoryError = Class.new(CommandError)
   NoScriptError = Class.new(CommandError)
 
+  # Raised when a managed configuration rejects the requested logical database.
+  # These are configuration problems rather than server responses, so they are
+  # never retried and never attempt a reconnect.
+  class ConfigError < Error
+    include Final
+
+    def self.with_config(message, config = nil)
+      error = new(message)
+      error._set_config(config)
+      error
+    end
+  end
+  # Raised when the managed lock is enabled but no logical database was provided.
+  MissingDBError = Class.new(ConfigError)
+
+  # Raised when a logical database is not part of the managed allowlist.
+  DBNotPermittedError = Class.new(ConfigError)
+
   ReadOnlyError = Class.new(ConnectionError)
   ReadOnlyError.include(HasCommand)
   ReadOnlyError.include(HasCode)
@@ -299,6 +317,22 @@ class RedisClient
     config.db
   end
 
+  # Explicitly switch the connection to another logical database.
+  #
+  # Under a managed configuration (permitted_dbs) the target database must be
+  # part of the allowlist, otherwise DBNotPermittedError is raised before any
+  # command is sent. On success the configuration is updated so that an
+  # automatic reconnect re-issues the same SELECT.
+  def select_db(database)
+    target = Integer(database)
+    config.validate_db!(target)
+    call("SELECT", target.to_s)
+    config.db = target
+    target
+  rescue ConfigError => error
+    raise error.class.with_config(error.message, config)
+  end
+
   def host
     config.host unless config.path
   end
@@ -345,7 +379,8 @@ class RedisClient
   end
 
   def pubsub
-    sub = PubSub.new(ensure_connected, @command_builder)
+    ensure_db_permitted!
+    sub = PubSub.new(ensure_connected, @command_builder, config)
     @raw_connection = nil
     sub
   end
@@ -360,6 +395,7 @@ class RedisClient
 
   def call(*command, **kwargs)
     command = @command_builder.generate(command, kwargs)
+    ensure_db_permitted!(command)
     result = ensure_connected do |connection|
       @middlewares.call(command, config) do
         connection.call(command, nil)
@@ -375,6 +411,7 @@ class RedisClient
 
   def call_v(command)
     command = @command_builder.generate(command)
+    ensure_db_permitted!(command)
     result = ensure_connected do |connection|
       @middlewares.call(command, config) do
         connection.call(command, nil)
@@ -390,6 +427,7 @@ class RedisClient
 
   def call_once(*command, **kwargs)
     command = @command_builder.generate(command, kwargs)
+    ensure_db_permitted!(command)
     result = ensure_connected(retryable: false) do |connection|
       @middlewares.call(command, config) do
         connection.call(command, nil)
@@ -405,6 +443,7 @@ class RedisClient
 
   def call_once_v(command)
     command = @command_builder.generate(command)
+    ensure_db_permitted!(command)
     result = ensure_connected(retryable: false) do |connection|
       @middlewares.call(command, config) do
         connection.call(command, nil)
@@ -420,6 +459,7 @@ class RedisClient
 
   def blocking_call(timeout, *command, **kwargs)
     command = @command_builder.generate(command, kwargs)
+    ensure_db_permitted!(command)
     error = nil
     result = ensure_connected do |connection|
       @middlewares.call(command, config) do
@@ -440,6 +480,7 @@ class RedisClient
 
   def blocking_call_v(timeout, command)
     command = @command_builder.generate(command)
+    ensure_db_permitted!(command)
     error = nil
     result = ensure_connected do |connection|
       @middlewares.call(command, config) do
@@ -464,6 +505,7 @@ class RedisClient
     end
 
     args = @command_builder.generate(["SCAN", 0] + args, kwargs)
+    ensure_db_permitted!(args)
     scan_list(1, args, &block)
   end
 
@@ -473,6 +515,7 @@ class RedisClient
     end
 
     args = @command_builder.generate(["SSCAN", key, 0] + args, kwargs)
+    ensure_db_permitted!(args)
     scan_list(2, args, &block)
   end
 
@@ -482,6 +525,7 @@ class RedisClient
     end
 
     args = @command_builder.generate(["HSCAN", key, 0] + args, kwargs)
+    ensure_db_permitted!(args)
     scan_pairs(2, args, &block)
   end
 
@@ -491,6 +535,7 @@ class RedisClient
     end
 
     args = @command_builder.generate(["ZSCAN", key, 0] + args, kwargs)
+    ensure_db_permitted!(args)
     scan_pairs(2, args, &block)
   end
 
@@ -514,8 +559,9 @@ class RedisClient
     if pipeline._size == 0
       []
     else
+      commands = pipeline._commands
+      ensure_commands_permitted!(commands)
       results = ensure_connected(retryable: pipeline._retryable?) do |connection|
-        commands = pipeline._commands
         @middlewares.call_pipelined(commands, config) do
           connection.call_pipelined(commands, pipeline._timeouts, exception: exception)
         end
@@ -536,6 +582,7 @@ class RedisClient
         begin
           if transaction = build_transaction(&block)
             commands = transaction._commands
+            ensure_commands_permitted!(commands)
             results = @middlewares.call_pipelined(commands, config) do
               connection.call_pipelined(commands, nil)
             end.last
@@ -553,8 +600,9 @@ class RedisClient
       if transaction._empty?
         []
       else
+        commands = transaction._commands
+        ensure_commands_permitted!(commands)
         ensure_connected(retryable: transaction._retryable?) do |connection|
-          commands = transaction._commands
           @middlewares.call_pipelined(commands, config) do
             connection.call_pipelined(commands, nil)
           end.last
@@ -570,18 +618,23 @@ class RedisClient
   end
 
   class PubSub
-    def initialize(raw_connection, command_builder)
+    def initialize(raw_connection, command_builder, config)
       @raw_connection = raw_connection
       @command_builder = command_builder
+      @config = config
     end
 
     def call(*command, **kwargs)
-      raw_connection.write(@command_builder.generate(command, kwargs))
+      command = @command_builder.generate(command, kwargs)
+      ensure_db_permitted!(command)
+      raw_connection.write(command)
       nil
     end
 
     def call_v(command)
-      raw_connection.write(@command_builder.generate(command))
+      command = @command_builder.generate(command)
+      ensure_db_permitted!(command)
+      raw_connection.write(command)
       nil
     end
 
@@ -604,6 +657,24 @@ class RedisClient
     private
 
     attr_reader :raw_connection
+
+    def ensure_db_permitted!(command = nil)
+      return unless @config.db_lock?
+
+      if command && command.first == "SELECT"
+        target = command[1]
+        database = begin
+          Integer(target)
+        rescue ArgumentError, TypeError
+          target
+        end
+        @config.validate_db!(database)
+      else
+        @config.validate_db!(@config.db)
+      end
+    rescue ConfigError => error
+      raise error.class.with_config(error.message, @config)
+    end
   end
 
   class Multi
@@ -731,6 +802,32 @@ class RedisClient
   end
 
   private
+
+  # Enforce the managed logical-database lock on user-issued commands.
+  # Returns nil for unmanaged configurations so the check stays a no-op.
+  def ensure_db_permitted!(command = nil)
+    return unless config.db_lock?
+
+    if command && command.first == "SELECT"
+      target = command[1]
+      database = begin
+        Integer(target)
+      rescue ArgumentError, TypeError
+        target
+      end
+      config.validate_db!(database)
+    else
+      config.validate_db!(config.db)
+    end
+  rescue ConfigError => error
+    raise error.class.with_config(error.message, config)
+  end
+
+  def ensure_commands_permitted!(commands)
+    return unless config.db_lock?
+
+    commands.each { |command| ensure_db_permitted!(command) }
+  end
 
   def build_transaction
     transaction = Multi.new(@command_builder)

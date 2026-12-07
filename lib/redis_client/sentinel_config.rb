@@ -74,6 +74,9 @@ class RedisClient
       # Only remove SSL from sentinel config if it was derived from URL,
       # not if explicitly set by user.
       @sentinel_client_config.delete(:ssl) unless ssl_explicitly_set
+      # The managed db lock applies to the data node, not to the sentinel
+      # control connections which always operate on their default db.
+      @sentinel_client_config.delete(:permitted_dbs)
       super(**client_config)
       @sentinel_configs = sentinels_to_configs(sentinels)
     end

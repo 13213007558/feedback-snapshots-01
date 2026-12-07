@@ -76,6 +76,7 @@ redis.call("GET", "mykey")
   - `key`: The path to the client key (e.g. `client.key`).
   - `ca_file`: The certificate authority to use, useful for self-signed certificates (e.g. `ca.crt`),
 - `db`: The database to select after connecting, defaults to `0`.
+- `permitted_dbs`: An optional allowlist of logical databases (`Integer`s) the client is allowed to use. When set, the configuration is managed: `db` becomes mandatory and must be part of the allowlist, `RedisClient#select_db` and any `SELECT` command are restricted to the allowlist, and the same check is re-applied on every (re)connection. Missing `db` raises `RedisClient::MissingDBError`; an out-of-allowlist database raises `RedisClient::DBNotPermittedError`. Both inherit from `RedisClient::ConfigError` and are final, so they are never retried. Defaults to `nil`, which leaves the client unmanaged.
 - `id` ID for the client connection, assigns name to current connection by sending `CLIENT SETNAME`.
 - `username` Username to authenticate against server, defaults to `"default"`.
 - `password` Password to authenticate against server. Can either be a String or a callable that recieve `username` as argument and return a passowrd as a String.
@@ -569,6 +570,25 @@ This configuration is generally used when the Redis server is expected to failov
 that it's not really possible to continue without issuing the command.
 
 When the Redis server is used as an ephemeral cache, circuit breakers are generally preferred.
+
+### Managed logical databases
+
+When several jobs share a Redis service address but keep their data in separate logical databases, you can lock a
+client to an allowlist of databases with `permitted_dbs`. The same validation is applied when the connection is
+established, when calling `#select_db`, and again after every automatic reconnect.
+
+```ruby
+jobs_config    = RedisClient.config(host: "shared.redis", db: 1, permitted_dbs: [1, 2])
+metrics_config = RedisClient.config(host: "shared.redis", db: 2, permitted_dbs: [1, 2])
+
+jobs = jobs_config.new_client
+jobs.select_db(2) # switches the live connection and remembers db 2 for reconnects
+jobs.select_db(9) # raises RedisClient::DBNotPermittedError before sending anything
+```
+
+With the lock enabled, omitting `db` raises `RedisClient::MissingDBError`, and a database outside the allowlist
+raises `RedisClient::DBNotPermittedError`. Both are `RedisClient::ConfigError`s and are final, so they never trigger
+a retry or a reconnect. A connection that cannot be established still raises the usual `RedisClient::CannotConnectError`.
 
 ### Circuit Breaker
 

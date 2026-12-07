@@ -15,7 +15,8 @@ class RedisClient
     module Common
       attr_reader :db, :id, :ssl, :ssl_params, :command_builder, :inherit_socket,
         :connect_timeout, :read_timeout, :write_timeout, :driver, :protocol,
-        :middlewares_stack, :custom, :circuit_breaker, :driver_info, :idle_timeout
+        :middlewares_stack, :custom, :circuit_breaker, :driver_info, :idle_timeout,
+        :permitted_dbs
 
       alias_method :ssl?, :ssl
 
@@ -40,15 +41,20 @@ class RedisClient
         reconnect_attempts: false,
         middlewares: false,
         circuit_breaker: nil,
-        driver_info: nil
+        driver_info: nil,
+        permitted_dbs: nil
       )
         @username = username
         @password = password && !password.respond_to?(:call) ? ->(_) { password } : password
+        @db_explicitly_set = !db.nil?
         @db = begin
           Integer(db || DEFAULT_DB)
         rescue ArgumentError
           raise ArgumentError, "db: must be an Integer, got: #{db.inspect}"
         end
+
+        @permitted_dbs = normalize_permitted_dbs(permitted_dbs)
+        validate_locked_db!
 
         @id = id
         @ssl = ssl || false
@@ -136,6 +142,35 @@ class RedisClient
         @username || DEFAULT_USERNAME
       end
 
+      # Whether the logical database is locked to an allowlist of permitted dbs.
+      def db_lock?
+        !!@permitted_dbs
+      end
+
+      # Validate that +database+ is allowed by the managed lock.
+      #
+      # Raises MissingDBError when the lock is enabled and the configuration
+      # carries no explicit database, and DBNotPermittedError when the database
+      # is not part of the allowlist. Returns the validated database otherwise.
+      def validate_db!(database)
+        return database unless db_lock?
+
+        unless @db_explicitly_set
+          raise RedisClient::MissingDBError,
+            "managed Redis configuration requires an explicit logical database (db)"
+        end
+
+        ensure_db_permitted(database)
+      end
+
+      # Switch the managed connection to +database+, enforcing the same allowlist
+      # used when the connection was established.
+      def db=(database)
+        database = Integer(database)
+        validate_db!(database)
+        @db = database
+      end
+
       # Build the library name for CLIENT SETINFO LIB-NAME.
       #
       # @param driver_info [String, Array<String>, nil] Upstream driver info
@@ -213,6 +248,46 @@ class RedisClient
           end
         end
         url
+      end
+
+      private
+
+      def normalize_permitted_dbs(permitted_dbs)
+        return nil if permitted_dbs.nil?
+
+        dbs = Array(permitted_dbs).map do |database|
+          begin
+            Integer(database)
+          rescue ArgumentError
+            raise ArgumentError, "permitted_dbs: must contain Integers, got: #{database.inspect}"
+          end
+        end
+
+        if dbs.empty?
+          raise ArgumentError, "permitted_dbs: must contain at least one database"
+        end
+
+        dbs.uniq.freeze
+      end
+
+      def validate_locked_db!
+        return unless db_lock?
+
+        unless @db_explicitly_set
+          raise RedisClient::MissingDBError,
+            "managed Redis configuration requires an explicit logical database (db)"
+        end
+
+        ensure_db_permitted(@db)
+      end
+
+      def ensure_db_permitted(database)
+        unless @permitted_dbs.include?(database)
+          raise RedisClient::DBNotPermittedError,
+            "logical database #{database.inspect} is not permitted; allowed dbs: #{@permitted_dbs.inspect}"
+        end
+
+        database
       end
     end
 
