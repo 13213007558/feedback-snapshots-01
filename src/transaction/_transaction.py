@@ -22,6 +22,11 @@ from io import StringIO
 from zope.interface import implementer
 
 from transaction import interfaces
+from transaction._extension import ExtensionField
+from transaction._extension import ExtensionMarker
+from transaction._extension import ExtensionOwnershipRegistry
+from transaction._extension import OwnedExtensionDict
+from transaction._extension import OwnerExtensionView
 from transaction.interfaces import TransactionFailedError
 from transaction.weakset import WeakSet
 
@@ -106,7 +111,14 @@ class Transaction:
 
         # The user, description, and extension attributes are accessed
         # directly by storages, leading underscore notwithstanding.
-        self.extension = {}
+        #
+        # The extension mapping is an enforcing dict backed by a field
+        # ownership registry: every write entry (including the legacy
+        # ``extension[name] = ...`` and ``_extension = {...}`` forms) is
+        # adjudicated against the declared owners and archival
+        # classifications.
+        self._extension_ownership = ExtensionOwnershipRegistry()
+        self.extension = OwnedExtensionDict(self._extension_ownership)
 
         self.log = _makeLogger()
         self.log.debug("new transaction")
@@ -127,6 +139,35 @@ class Transaction:
 
         # List of (hook, args, kws) tuples added by addAfterAbortHook().
         self._after_abort = []
+
+    @property
+    def extension(self):
+        # The enforcing extension mapping, or None after _free().
+        return self._extension_data
+
+    @extension.setter
+    def extension(self, value):
+        if value is None:
+            self._extension_data = None
+            return
+
+        if isinstance(value, OwnedExtensionDict):
+            # Keep the transaction's registry as the single ownership
+            # authority even if an enforcing mapping from elsewhere is
+            # assigned directly.
+            value._ownership_registry = self._extension_ownership
+            self._extension_data = value
+            return
+
+        # Legacy bulk entry (``txn.extension = {...}`` and the
+        # back-compat ``txn._extension = {...}`` used by ZEO and
+        # friends).  Copy every pair through the enforcing mapping so
+        # pre-existing dictionary entries are adopted as legacy markers
+        # or rejected when they try to take over a declared field.
+        extension = OwnedExtensionDict(self._extension_ownership)
+        for name, item in value.items():
+            extension[name] = item
+        self._extension_data = extension
 
     @property
     def _extension(self):
@@ -585,9 +626,86 @@ class Transaction:
         """See `~transaction.interfaces.ITransaction`."""
         self.user = f"{text_or_warn(path)} {text_or_warn(user_name)}"
 
-    def setExtendedInfo(self, name, value):
+    def setExtendedInfo(self, name, value, owner=None):
         """See `~transaction.interfaces.ITransaction`."""
-        self.extension[name] = value
+        if owner is None:
+            # Unattributed legacy write: go through the enforcing mapping
+            # so writes to names already declared by a party are rejected.
+            self.extension[name] = value
+            return
+        self.extension.set_owned(name, value, owner)
+
+    def getExtendedInfo(self, name, default=None):
+        """See `~transaction.interfaces.ITransaction`."""
+        try:
+            return self.extension[name]
+        except KeyError:
+            return default
+
+    def declareExtensionField(self, name, owner, archivable=False):
+        """See `~transaction.interfaces.ITransaction`."""
+        return self._extension_ownership.declare(
+            name, owner, archivable=archivable
+        )
+
+    def extensionFieldInfo(self, name):
+        """Return the `~transaction._extension.ExtensionField` for *name*.
+
+        Declared fields return their ownership record; an undeclared key
+        present in the extension dictionary is reported as a legacy
+        (unclaimed, non-archivable) field.  Return ``None`` if the name
+        is unknown.
+        """
+        record = self._extension_ownership.get(name)
+        if record is not None:
+            return record
+        if self.extension is not None and name in self.extension:
+            return ExtensionField(
+                name, None, archivable=False, source="legacy-dict"
+            )
+        return None
+
+    def queryExtensionMarkers(self, owner=None, archivable=None):
+        """See `~transaction.interfaces.ITransaction`."""
+        markers = []
+        extension = self.extension or {}
+        for name, value in extension.items():
+            marker_owner, is_archivable, source = (
+                self._extension_ownership.classify(name)
+            )
+            if owner is not None and marker_owner != owner:
+                continue
+            if archivable is not None and is_archivable != archivable:
+                continue
+            markers.append(
+                ExtensionMarker(
+                    name=name,
+                    value=value,
+                    owner=marker_owner,
+                    archivable=is_archivable,
+                    source=source,
+                )
+            )
+        return markers
+
+    def approvedExtensionMarkers(self):
+        """See `~transaction.interfaces.ITransaction`."""
+        return self.queryExtensionMarkers(archivable=True)
+
+    def archivableExtension(self):
+        """See `~transaction.interfaces.ITransaction`."""
+        return {
+            marker.name: marker.value
+            for marker in self.approvedExtensionMarkers()
+        }
+
+    def extensionView(self, owner):
+        """See `~transaction.interfaces.ITransaction`."""
+        return OwnerExtensionView(self, owner)
+
+    def _deleteExtendedInfo(self, name, owner):
+        # Owner-scoped deletion used by OwnerExtensionView.
+        self.extension.delete_owned(name, owner)
 
     def isRetryableError(self, error):
         return self._manager._retryable(type(error), error)

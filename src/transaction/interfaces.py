@@ -276,6 +276,89 @@ class ITransaction(Interface):
         A storage may impose a limit on the size of extension data; behavior
         is undefined if such a limit is exceeded (for example, a storage may
         raise an exception, or remove `<name, value>` pairs).
+
+        If *owner* is given, the write is attributed to that party and is
+        only accepted when the name has been declared for the same owner via
+        `declareExtensionField`.  Writes without *owner* use the legacy
+        dictionary entry and are rejected for names already declared by a
+        party; see `ExtensionOwnershipError`.
+        """
+
+    def declareExtensionField(name, owner, archivable=False):
+        """Declare ownership of an extension field *name* by party *owner*.
+
+        A party is identified by an arbitrary string (for example
+        ``"application"`` or a data manager name).  The declaration is the
+        ownership decision for the name:
+
+        - The first declaration wins.  Declaring the same name for a
+          different owner raises `ExtensionFieldConflict`; a name already
+          claimed by one party cannot be taken over by another.
+        - Re-declaring the same name by the same owner is idempotent and
+          updates the *archivable* classification.
+        - If the name already has a value in the legacy extension
+          dictionary (a plain ``extension[name] = ...`` entry), the
+          declaration adopts that entry under the declaring owner.
+        - When *archivable* is true, the field is approved to be included
+          in the archival projection returned by `archivableExtension`
+          and `approvedExtensionMarkers`.  When false (the default), the
+          field is local to the current application/transaction and is
+          never handed to an archiver.
+        """
+
+    def getExtendedInfo(name, default=None):
+        """Return the current value of extension field *name*.
+
+        Return *default* (``None`` by default) if the name is not present
+        in the extension dictionary.
+        """
+
+    def queryExtensionMarkers(owner=None, archivable=None):
+        """Return the extension markers currently held by the transaction.
+
+        Each marker is an `~transaction._extension.ExtensionMarker`
+        named tuple with ``name``, ``value``, ``owner``, ``archivable``
+        and ``source`` fields.
+
+        When *owner* is given, only markers declared by that party are
+        returned.  When *archivable* is ``True``/``False``, only markers
+        with that archival classification are returned.  Legacy dictionary
+        entries that were never declared are reported with ``owner=None``
+        and ``archivable=False``.
+
+        The returned markers reflect the extension state at call time, so
+        a before-commit hook's reads and writes are visible.
+        """
+
+    def approvedExtensionMarkers():
+        """Return the markers approved for archival.
+
+        This is the subset of `queryExtensionMarkers` with
+        ``archivable=True``: the explicitly classified, queryable markers
+        that may appear in an archive written by a data manager.
+        """
+
+    def archivableExtension():
+        """Return a plain ``{name: value}`` snapshot for an archiver.
+
+        The mapping contains exactly the `approvedExtensionMarkers`
+        (declared with ``archivable=True``), with their current values.
+        It is a copy: later changes to the transaction's extension
+        dictionary do not affect the returned snapshot.  A data manager
+        that archives transaction markers should persist this mapping
+        rather than the unrestricted ``transaction.extension`` dict, so
+        application-local and unclaimed legacy fields never reach the
+        archive.
+        """
+
+    def extensionView(owner):
+        """Return an owner-scoped mapping view of the extension dictionary.
+
+        Writes through the returned view are attributed to *owner* and
+        enforced against the ownership declaration (see
+        `declareExtensionField`).  This is the intended write surface for
+        a data manager or application party that prefers dictionary-style
+        access over `setExtendedInfo`.
         """
 
     def addBeforeCommitHook(hook, args=(), kws=None):
@@ -622,6 +705,25 @@ class ISynchronizer(Interface):
 
 class TransactionError(Exception):
     """An error occurred due to normal transaction processing."""
+
+
+class ExtensionOwnershipError(TransactionError):
+    """A transaction extension field ownership rule was violated.
+
+    Raised when an unattributed legacy dictionary write or an
+    owner-scoped write targets a field that the writing party does not
+    own, or when a legacy dictionary entry is used to mutate a declared
+    field.  The offending write is rejected and the extension state is
+    left unchanged.
+    """
+
+
+class ExtensionFieldConflict(ExtensionOwnershipError):
+    """An extension field name was declared by two different parties.
+
+    The first party to declare a name owns it; a later declaration by a
+    different party is a takeover attempt and is rejected.
+    """
 
 
 class TransactionFailedError(TransactionError):

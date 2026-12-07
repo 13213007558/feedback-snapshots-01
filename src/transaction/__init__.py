@@ -25,6 +25,21 @@ from transaction._transaction import Savepoint  # noqa: F401 unused import
 from transaction._manager import TransactionManager  # noqa: F401 unused import
 #: A thread-safe `~ITransactionManager`
 from transaction._manager import ThreadTransactionManager
+#: Extension field ownership primitives
+from transaction._extension import ExtensionField  # noqa: F401 unused import
+from transaction._extension import ExtensionMarker  # noqa: F401 unused import
+from transaction._extension import (  # noqa: F401 unused import
+    ExtensionOwnershipRegistry,
+)
+from transaction._extension import (  # noqa: F401 unused import
+    OwnedExtensionDict,
+)
+from transaction.interfaces import (  # noqa: F401 unused import
+    ExtensionFieldConflict,
+)
+from transaction.interfaces import (  # noqa: F401 unused import
+    ExtensionOwnershipError,
+)
 
 # NB: "with transaction:" does not work because they worked
 # really hard to break looking up special methods like __enter__ and __exit__

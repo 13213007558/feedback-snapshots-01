@@ -25,6 +25,7 @@ transaction automatically if an error occurs. It's also not difficult to create 
    doom
    savepoint
    hooks
+   extension_ownership
    datamanager
    integrations
    sqlalchemy

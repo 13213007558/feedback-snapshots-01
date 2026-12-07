@@ -5,7 +5,23 @@
 5.2 (unreleased)
 ================
 
-- Nothing changed yet.
+- Add field ownership for transaction extension metadata.  ``Transaction``
+  now records the party that declared each extension field name and its
+  archival classification via ``declareExtensionField``; a name already
+  declared by one party cannot be declared or written by another
+  (``ExtensionFieldConflict`` / ``ExtensionOwnershipError``).  New query
+  and export API (``getExtendedInfo``, ``queryExtensionMarkers``,
+  ``approvedExtensionMarkers``, ``archivableExtension``,
+  ``extensionView``) lets an archiver data manager persist exactly the
+  approved markers, while ``setExtendedInfo`` accepts an attributed
+  ``owner``.  The ``extension`` mapping is now an enforcing ``dict``
+  subclass that brings every legacy write entry
+  (``extension[name] = value``, ``update``, ``setdefault``, deletion and
+  ``_extension = {...}`` replacement) into the same ownership decision;
+  pre-existing dictionary entries are treated as unclaimed legacy markers
+  that default to non-archivable until adopted by a declaration.  See
+  ``docs/extension_ownership.rst`` and the executable scenario
+  ``python -m transaction.tests.extension_ownership_scenario``.
 
 
 5.1 (2026-03-17)

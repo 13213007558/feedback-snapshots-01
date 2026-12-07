@@ -40,6 +40,30 @@ Exceptions
 
 .. autoclass:: AlreadyInTransaction
 
+.. autoclass:: ExtensionOwnershipError
+
+.. autoclass:: ExtensionFieldConflict
+
+Extension Field Ownership
+-------------------------
+
+.. module:: transaction._extension
+
+.. autoclass:: ExtensionOwnershipRegistry
+   :members:
+
+.. autoclass:: OwnedExtensionDict
+   :members:
+
+.. autoclass:: ExtensionField
+   :members:
+
+.. autoclass:: ExtensionMarker
+   :members:
+
+.. autoclass:: OwnerExtensionView
+   :members:
+
 API Objects
 ===========
 
