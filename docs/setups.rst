@@ -211,6 +211,25 @@ same way as the ZeroMQ equivalents but are connected through a
     handler = MultiProcessingHandler(queue)
     subscriber = MultiProcessingSubscriber(queue)
 
+A subscriber can limit what it delivers.  Give it a
+:class:`~logbook.queues.SubscriptionSettings` that declares which channels
+each handler may receive.  The setting is applied when a record is taken
+off the queue, so records that are already queued follow the policy in
+force at dequeue time::
+
+    from logbook.queues import SubscriptionSettings
+
+    settings = SubscriptionSettings()
+    settings.allow(archive, "*", retain=True)
+    settings.allow(partner, "delivery")
+
+    subscriber = MultiProcessingSubscriber(queue, policy=settings)
+    subscriber.dispatch_once()
+
+:class:`~logbook.queues.MemorySubscriber` and
+:class:`~logbook.queues.MemoryHandler` connect the same way without an
+external service, which is useful for tests and small demonstrations.
+
 There is also the possibility to log into a Redis instance using the
 :class:`~logbook.queues.RedisHandler`. To do so, you just need to create an
 instance of this handler as follows:

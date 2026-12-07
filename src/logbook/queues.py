@@ -14,13 +14,14 @@ import platform
 import sys
 import threading
 import warnings
+from collections.abc import Mapping
 from queue import Empty, Full
 from queue import Queue as ThreadQueue
 from threading import Lock, Thread
 from typing import Any
 
 from logbook.base import NOTSET, LogRecord, dispatch_record
-from logbook.concurrency import _register_at_fork_reinit_lock
+from logbook.concurrency import _new_fine_grained_lock, _register_at_fork_reinit_lock
 from logbook.handlers import Handler, WrapperHandler
 
 
@@ -351,6 +352,285 @@ class ZeroMQHandler(Handler):
             self.close(linger=100)
 
 
+class SubscriptionSettings:
+    """Declares which channels may be delivered to which handlers.
+
+    A policy maps a :class:`~logbook.Handler` to the channels that may reach
+    that handler.  The mapping is checked when a subscriber takes a record
+    off its queue, not when the record enters it.  Changing the policy
+    therefore affects records that are already queued: a record queued
+    before a channel or handler was revoked is dropped when it is dequeued
+    under the new policy.
+
+    ``'*'`` grants every channel, and a handler missing from the policy
+    receives nothing.  ``retain=True`` marks a handler as an internal
+    archive: it receives the original record object so it can keep frame
+    and traceback information.  All other handlers receive a copy without
+    the interpreter frame and traceback, which is enough for delivery.
+
+    Both delivery and retention are decided when a record is dequeued.  A
+    record waiting on the queue is kept open so a handler that is granted
+    ``retain`` after the record was queued still receives the original
+    object.  Handlers that are granted only delivery receive a copy.
+
+    ::
+
+        policy = SubscriptionSettings()
+        policy.allow(archive, "*", retain=True)
+        policy.allow(partner, "delivery")
+
+    Settings are kept by reference: a subscriber given a settings object
+    sees later changes on its next dequeue.  :class:`SubscriptionPolicy`
+    is an alias.  Policies are thread safe; a change is atomic with
+    respect to a concurrent delivery decision.
+    """
+
+    def __init__(self, rules=None):
+        self._lock = _new_fine_grained_lock()
+        self._rules = {}
+        _register_at_fork_reinit_lock(self._lock)
+        if rules is None:
+            return
+        if isinstance(rules, Mapping):
+            for handler, channels in rules.items():
+                self.allow(handler, channels)
+            return
+        for handler, channels, retain in rules:
+            self.allow(handler, channels, retain=retain)
+
+    def allow(self, handler, channels, retain=False):
+        """Allow the given channels to be delivered to `handler`.
+
+        `channels` is a channel name or an iterable of channel names.
+        Use ``'*'`` for every channel.  With `retain` the handler receives
+        the original record instead of a copy.
+        """
+        if isinstance(channels, str):
+            channels = (channels,)
+        normalized = frozenset(channels)
+        if not normalized:
+            raise ValueError("channels must contain at least one channel")
+        with self._lock:
+            self._rules[handler] = (normalized, retain)
+
+    def revoke(self, handler, channels=None):
+        """Revoke channels from `handler`.
+
+        Without `channels` the handler is removed from the policy and
+        receives nothing.  Otherwise only the given channels are removed;
+        if none remain, the handler is removed entirely.  Individual
+        channels cannot be revoked from a ``'*'`` grant, because that grant
+        covers every channel; replace it with :meth:`allow` instead.
+        """
+        with self._lock:
+            rule = self._rules.get(handler)
+            if rule is None:
+                return
+            if channels is None:
+                del self._rules[handler]
+                return
+            if isinstance(channels, str):
+                channels = (channels,)
+            channels = frozenset(channels)
+            allowed, retain = rule
+            if "*" in channels:
+                del self._rules[handler]
+                return
+            if "*" in allowed:
+                raise ValueError(
+                    "cannot revoke individual channels from a wildcard grant; "
+                    "call revoke(handler) to remove the handler or "
+                    "allow(handler, channels) to replace the grant"
+                )
+            remaining = allowed - channels
+            if not remaining:
+                del self._rules[handler]
+            else:
+                self._rules[handler] = (remaining, retain)
+
+    def copy(self):
+        """Return an independent copy of this policy."""
+        rv = type(self)()
+        with self._lock:
+            rv._rules = dict(self._rules)
+        return rv
+
+    def decision(self, handler, record):
+        """Return ``(allowed, retain)`` for delivering `record` to
+        `handler` under the current policy.
+
+        Both values are read under one lock so a concurrent change cannot
+        produce a decision from a mixture of old and new rules.
+        """
+        channel = record.channel
+        with self._lock:
+            rule = self._rules.get(handler)
+            if rule is None:
+                return False, False
+            channels, retain = rule
+            return "*" in channels or channel in channels, retain
+
+    def allowed_handlers(self, record):
+        """Return ``[(handler, retain), ...]`` for the handlers that may
+        receive `record`, in the order they were added to the policy.
+        """
+        return self.route(record)[0]
+
+    def route(self, record):
+        """Return ``(allowed, denied)`` for `record`.
+
+        `allowed` is ``[(handler, retain), ...]`` in policy order.  `denied`
+        lists the remaining handlers in the policy.  The whole decision is
+        taken under one lock.
+        """
+        with self._lock:
+            rules = list(self._rules.items())
+        allowed = []
+        denied = []
+        channel = record.channel
+        for handler, (channels, retain) in rules:
+            if "*" in channels or channel in channels:
+                allowed.append((handler, retain))
+            else:
+                denied.append(handler)
+        return allowed, denied
+
+    def snapshot(self):
+        """Return ``{handler: (channels, retain)}`` for inspection."""
+        with self._lock:
+            return dict(self._rules)
+
+
+#: An alias for :class:`SubscriptionSettings`, for callers that prefer the
+#: policy terminology.
+SubscriptionPolicy = SubscriptionSettings
+
+
+class DispatchResult:
+    """The outcome of passing a received record to the subscription policy.
+
+    An instance is available as :attr:`SubscriberBase.last_result` after
+    every :meth:`SubscriberBase.dispatch_once` call.  `delivered_to` and
+    `retained_by` name the handlers that handled the record.  `denied`
+    names handlers in the policy that did not allow the record's channel.
+    `dropped` is `True` when no handler was allowed to take the record.
+
+    A record that reaches a ``retain`` handler is delivered even when no
+    other handler is allowed, because the internal archive still keeps it.
+    `delivered_to` is empty in that case and `retained_by` names the
+    archive.
+
+    Records that are already queued are judged with the policy in force
+    when they are taken off the queue.  A record can therefore reach the
+    partner before a policy change and be withheld afterwards.
+    """
+
+    __slots__ = (
+        "record",
+        "delivered_to",
+        "retained_by",
+        "denied",
+        "status",
+    )
+
+    def __init__(
+        self,
+        record,
+        delivered_to=(),
+        retained_by=(),
+        denied=(),
+        status="delivered",
+    ):
+        self.record = record
+        self.delivered_to = list(delivered_to)
+        self.retained_by = list(retained_by)
+        self.denied = list(denied)
+        self.status = status
+
+    @property
+    def delivered(self):
+        """`True` if at least one handler received the record."""
+        return self.status == "delivered"
+
+    @property
+    def dropped(self):
+        """`True` if the policy allowed no handler to receive the record."""
+        return self.status == "dropped"
+
+    def __repr__(self):
+        return (
+            f"<DispatchResult status={self.status!r} "
+            f"delivered_to={self.delivered_to!r} denied={self.denied!r}>"
+        )
+
+
+def _delivery_copy(record):
+    """Return a record copy safe for an external handler.
+
+    The copy keeps the channel, message and metadata needed for delivery
+    but does not expose the original interpreter frame or traceback.
+    """
+    data = record.to_dict(json_safe=True)
+    for key in ("exc_info", "frame", "calling_frame", "formatted_exception"):
+        data.pop(key, None)
+    return LogRecord.from_dict(data)
+
+
+class _PolicyHandler(Handler):
+    """A handler that delivers only records its policy allows.
+
+    This is the internal target used by :class:`SubscriberGroup` and
+    :class:`MemorySubscriber` to route received records.  It is not pushed
+    onto the Logbook stack; it is called directly with the record taken off
+    the queue.
+    """
+
+    def __init__(self, policy):
+        Handler.__init__(self)
+        self.policy = policy
+
+    def should_handle(self, record):
+        return bool(self.policy.route(record)[0])
+
+    def dispatch(self, record):
+        """Route `record` and return a :class:`DispatchResult`."""
+        allowed, denied = self.policy.route(record)
+        delivered_to = []
+        retained_by = []
+        try:
+            for target, retain in allowed:
+                if retain:
+                    retained_by.append(target)
+                    target.handle(record)
+                else:
+                    delivered_to.append(target)
+                    target.handle(_delivery_copy(record))
+        finally:
+            if not retained_by:
+                record.close()
+        status = "delivered" if allowed else "dropped"
+        return DispatchResult(record, delivered_to, retained_by, denied, status)
+
+    def handle(self, record):
+        return self.dispatch(record).delivered
+
+    def enqueue(self, record):
+        """Take ownership of a record that will be queued for delivery.
+
+        The record is kept open until it is dequeued.  The decision, and
+        possibly a ``retain`` grant, is made at dequeue time, so the
+        original object must still be intact then.
+        """
+        record.pull_information()
+        record.keep_open = True
+        return record
+
+    def close(self):
+        """Close every handler declared in the policy."""
+        for target, _ in self.policy.snapshot().items():
+            target.close()
+
+
 class ThreadController:
     """A helper class used by queue subscribers to control the background
     thread.  This is usually created and started in one go by
@@ -392,7 +672,43 @@ class ThreadController:
 
 
 class SubscriberBase:
-    """Baseclass for all subscribers."""
+    """Baseclass for all subscribers.
+
+    If `policy` is given, :meth:`dispatch_once` routes received records
+    through that :class:`SubscriptionSettings` instead of dispatching them
+    to the handlers on the Logbook stack.  Only handlers declared in the
+    settings receive records, and the decision is made when the record is
+    taken off the queue.
+    """
+
+    def __init__(self, policy=None):
+        self._policy = None
+        self.policy = policy
+        self._last_result = None
+
+    @property
+    def last_result(self):
+        """The :class:`DispatchResult` of the most recent dequeued record,
+        or `None` before the first dispatch.
+
+        This is how a caller inspects what the actual handlers received,
+        as opposed to what the settings say should happen.
+        """
+        return self._last_result
+
+    @last_result.setter
+    def last_result(self, value):
+        self._last_result = value
+
+    @property
+    def policy(self):
+        """The :class:`SubscriptionSettings` used for dequeued records."""
+        return self._policy
+
+    @policy.setter
+    def policy(self, policy):
+        self._policy = policy
+        self._policy_handler = _PolicyHandler(policy) if policy is not None else None
 
     def recv(self, timeout=None):
         """Receives a single record from the socket.  Timeout of 0 means
@@ -404,14 +720,31 @@ class SubscriberBase:
         raise NotImplementedError()
 
     def dispatch_once(self, timeout=None):
-        """Receives one record from the socket, loads it and dispatches it.  Returns
-        `True` if something was dispatched or `False` if it timed out.
+        """Receives one record and dispatches it.  Returns `True` if a
+        record was taken off the queue (even if the policy dropped it) or
+        `False` if it timed out.
+
+        With a policy, :attr:`last_result` records which handlers received
+        the record and which were denied.  Without one, the record is
+        passed to the handlers on the Logbook stack.
         """
         rv = self.recv(timeout)
-        if rv is not None:
+        if rv is None:
+            return False
+        handler = getattr(self, "_policy_handler", None)
+        if handler is None:
             dispatch_record(rv)
-            return True
-        return False
+        else:
+            self.last_result = handler.dispatch(rv)
+        return True
+
+    def set_policy(self, policy):
+        """Replace the subscription policy used for future dequeued records.
+
+        Records already on the queue are judged by the new policy when they
+        are taken off it.
+        """
+        self.policy = policy
 
     def dispatch_forever(self):
         """Starts a loop that dispatches log records forever."""
@@ -430,6 +763,63 @@ class SubscriberBase:
         controller = ThreadController(self, setup)
         controller.start()
         return controller
+
+
+class MemorySubscriber(SubscriberBase):
+    """An in-memory subscriber useful for demonstrations and tests.
+
+    Records are put on a :class:`queue.Queue` and taken off again by
+    :meth:`recv` or :meth:`dispatch_once`.  Pair it with a
+    :class:`MemoryHandler` to deliver local records, or call :meth:`put`
+    directly with a :class:`~logbook.LogRecord`::
+
+        subscriber = MemorySubscriber(policy)
+        handler = MemoryHandler(subscriber)
+
+    Because the queue outlives a policy change, the policy is applied
+    when a record is dequeued, not when it is put on the queue.
+    """
+
+    def __init__(self, policy=None, queue=None):
+        SubscriberBase.__init__(self, policy)
+        self.queue = queue if queue is not None else ThreadQueue()
+
+    def put(self, record):
+        """Put a record on the in-memory queue."""
+        self.queue.put(record)
+
+    def recv(self, timeout=None):
+        try:
+            if timeout is None:
+                return self.queue.get()
+            return self.queue.get(timeout=timeout)
+        except Empty:
+            return None
+
+    @property
+    def pending(self):
+        """The number of records still waiting on the queue."""
+        return self.queue.qsize()
+
+
+class MemoryHandler(Handler):
+    """A handler that puts records on a :class:`MemorySubscriber`.
+
+    This is the publishing counterpart of :class:`MemorySubscriber` and
+    makes it possible to demonstrate queue delivery in one process.
+    """
+
+    def __init__(self, subscriber, level=NOTSET, filter=None, bubble=False):
+        Handler.__init__(self, level, filter, bubble)
+        self.subscriber = subscriber
+
+    def emit(self, record):
+        handler = getattr(self.subscriber, "_policy_handler", None)
+        if handler is not None:
+            record = handler.enqueue(record)
+        else:
+            record.pull_information()
+        self.subscriber.put(record)
 
 
 class MessageQueueSubscriber(SubscriberBase):
@@ -461,7 +851,8 @@ class MessageQueueSubscriber(SubscriberBase):
         controller.stop()
     """
 
-    def __init__(self, uri=None, queue="logging"):
+    def __init__(self, uri=None, queue="logging", policy=None):
+        SubscriberBase.__init__(self, policy)
         try:
             import kombu
         except ImportError:
@@ -535,7 +926,8 @@ class ZeroMQSubscriber(SubscriberBase):
     single subscriber to dispatch multiple handlers.
     """
 
-    def __init__(self, uri=None, context=None, multi=False):
+    def __init__(self, uri=None, context=None, multi=False, policy=None):
+        SubscriberBase.__init__(self, policy)
         try:
             import zmq
         except ImportError:
@@ -665,7 +1057,8 @@ class MultiProcessingSubscriber(SubscriberBase):
         handler = MultiProcessingHandler(subscriber.queue)
     """
 
-    def __init__(self, queue=None):
+    def __init__(self, queue=None, policy=None):
+        SubscriberBase.__init__(self, policy)
         if queue is None:
             from multiprocessing import Queue
 
@@ -700,7 +1093,8 @@ class ExecnetChannelHandler(Handler):
 class ExecnetChannelSubscriber(SubscriberBase):
     """subscribes to a execnet channel"""
 
-    def __init__(self, channel):
+    def __init__(self, channel, policy=None):
+        SubscriberBase.__init__(self, policy)
         self.channel = channel
 
     def recv(self, timeout=None):
@@ -860,7 +1254,8 @@ class SubscriberGroup(SubscriberBase):
             subscribers.dispatch_forever()
     """
 
-    def __init__(self, subscribers=None, queue_limit=10):
+    def __init__(self, subscribers=None, queue_limit=10, policy=None):
+        SubscriberBase.__init__(self, policy)
         self.members = []
         self.queue = ThreadQueue(queue_limit)
         for subscriber in subscribers or []:

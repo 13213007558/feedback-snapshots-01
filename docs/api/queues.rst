@@ -67,6 +67,50 @@ Execnet
    :members:
    :inherited-members:
 
+Subscription Permissions
+------------------------
+
+A subscriber can be given a :class:`SubscriptionSettings` that declares
+which channels may reach which handlers.  Without settings, subscribers
+keep dispatching to the handlers on the Logbook stack.  With settings,
+only declared handlers receive records, and ``retain=True`` keeps the
+original record for an internal handler while other handlers receive a
+copy without a frame or traceback.
+
+The permission is checked when a record is taken off the queue, so a
+queued record that was allowed when it entered the queue is dropped if its
+channel or handler is revoked before it is dequeued.  Revoking a handler
+removes its rule; send a fresh :meth:`SubscriptionSettings.allow` to add
+it back.
+
+.. code-block:: python
+
+    from logbook.queues import SubscriptionSettings
+
+    settings = SubscriptionSettings()
+    settings.allow(archive, "*", retain=True)
+    settings.allow(partner, "delivery")
+
+    subscriber = MultiProcessingSubscriber(queue, policy=settings)
+    subscriber.dispatch_once()
+
+:attr:`SubscriberBase.last_result` reports which handlers received the
+record, which retained it, and which were denied.
+
+.. autoclass:: SubscriptionSettings
+   :members:
+
+``SubscriptionPolicy`` is an alias for ``SubscriptionSettings``.
+
+.. autoclass:: DispatchResult
+   :members:
+
+.. autoclass:: MemoryHandler
+   :members:
+
+.. autoclass:: MemorySubscriber
+   :members:
+
 Other
 -----
 

@@ -58,6 +58,16 @@ from .handlers import (
     create_syshandler,
 )
 
+# Queue APIs stay importable from logbook.queues, but the permission
+# settings are common enough to expose at the package root too.
+from .queues import (  # noqa: F401  (re-exported below)
+    DispatchResult,
+    MemoryHandler,
+    MemorySubscriber,
+    SubscriptionPolicy,
+    SubscriptionSettings,
+)
+
 # create an anonymous default logger and provide all important
 # methods of that logger as global functions
 _default_logger = Logger("Generic")
@@ -91,6 +101,7 @@ __all__ = (
     "TRACE",
     "WARNING",
     "BrotliCompressionHandler",
+    "DispatchResult",
     "FileHandler",
     "FingersCrossedHandler",
     "Flags",
@@ -104,6 +115,8 @@ __all__ = (
     "Logger",
     "LoggerGroup",
     "MailHandler",
+    "MemoryHandler",
+    "MemorySubscriber",
     "MonitoringFileHandler",
     "NTEventLogHandler",
     "NestedSetup",
@@ -114,6 +127,8 @@ __all__ = (
     "StreamHandler",
     "StringFormatter",
     "StringFormatterHandlerMixin",
+    "SubscriptionPolicy",
+    "SubscriptionSettings",
     "SyslogHandler",
     "TestHandler",
     "TimedRotatingFileHandler",

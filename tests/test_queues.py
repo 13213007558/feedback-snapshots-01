@@ -921,3 +921,342 @@ def handlers_subscriber(multi):
 @pytest.fixture(params=[True, False], ids=["multi", "nomulti"])
 def multi(request):
     return request.param
+
+
+def _traceback_first_line(record):
+    """Return the first line of a record's traceback if it still has one."""
+    formatted = record.formatted_exception or ""
+    return formatted.splitlines()[0] if formatted else None
+
+
+def _record(channel, message="message"):
+    return logbook.LogRecord(channel, logbook.INFO, message)
+
+
+def _publish(logger, handler, channel, message="message", **kwargs):
+    channel_logger = logbook.Logger(channel)
+    with handler:
+        channel_logger.info(message, **kwargs)
+
+
+def test_subscription_settings_declares_handler_channels():
+    from logbook.queues import MemorySubscriber, SubscriptionSettings
+
+    archive = logbook.TestHandler()
+    partner = logbook.TestHandler()
+    settings = SubscriptionSettings()
+    settings.allow(archive, "*", retain=True)
+    settings.allow(partner, "delivery")
+
+    record = _record("delivery")
+    subscriber = MemorySubscriber(settings)
+    subscriber.put(record)
+
+    assert subscriber.dispatch_once(0) is True
+    assert subscriber.last_result.delivered_to == [partner]
+    assert subscriber.last_result.retained_by == [archive]
+    assert [r.message for r in archive.records] == ["message"]
+    assert [r.message for r in partner.records] == ["message"]
+
+    subscriber.put(_record("internal"))
+    assert subscriber.dispatch_once(0) is True
+    result = subscriber.last_result
+    assert result.delivered_to == []
+    assert result.retained_by == [archive]
+    assert result.denied == [partner]
+    assert [r.channel for r in partner.records] == ["delivery"]
+
+
+def test_policy_change_applies_to_already_queued_record(logger):
+    """A record queued while a channel was allowed is withheld after it is
+    revoked, because the decision happens when it is dequeued.
+    """
+    from logbook.queues import (
+        MemoryHandler,
+        MemorySubscriber,
+        SubscriptionSettings,
+    )
+
+    archive = logbook.TestHandler()
+    partner = logbook.TestHandler()
+    settings = SubscriptionSettings()
+    settings.allow(archive, "*", retain=True)
+    settings.allow(partner, "delivery")
+
+    subscriber = MemorySubscriber(settings)
+    publisher = MemoryHandler(subscriber)
+    _publish(logger, publisher, "delivery", "before revocation")
+
+    assert subscriber.pending == 1
+    settings.revoke(partner, "delivery")
+    assert subscriber.dispatch_once(0) is True
+    assert subscriber.last_result.delivered_to == []
+    assert subscriber.last_result.dropped is False
+    assert [r.message for r in partner.records] == []
+    assert [r.message for r in archive.records] == ["before revocation"]
+
+    _publish(logger, publisher, "delivery", "after revocation")
+    assert subscriber.pending == 1
+    assert subscriber.dispatch_once(0) is True
+    assert subscriber.last_result.retained_by == [archive]
+    assert [r.message for r in partner.records] == []
+    assert [r.message for r in archive.records] == [
+        "before revocation",
+        "after revocation",
+    ]
+
+
+def test_revoked_handler_receives_nothing_and_archive_keeps_record(logger):
+    from logbook.queues import (
+        MemoryHandler,
+        MemorySubscriber,
+        SubscriptionSettings,
+    )
+
+    archive = logbook.TestHandler()
+    partner = logbook.TestHandler()
+    settings = SubscriptionSettings()
+    settings.allow(archive, "*", retain=True)
+    settings.allow(partner, "delivery")
+
+    subscriber = MemorySubscriber(settings)
+    publisher = MemoryHandler(subscriber)
+    _publish(logger, publisher, "delivery", "allowed delivery")
+    _publish(logger, publisher, "internal", "ordinary alert")
+
+    settings.revoke(partner)
+    while subscriber.pending:
+        subscriber.dispatch_once(0)
+    assert [r.message for r in partner.records] == []
+    assert [r.message for r in archive.records] == [
+        "allowed delivery",
+        "ordinary alert",
+    ]
+
+    settings.revoke(archive)
+    _publish(logger, publisher, "internal", "nobody left")
+    assert subscriber.pending == 1
+    subscriber.dispatch_once(0)
+    assert subscriber.last_result.dropped is True
+
+
+def test_retain_gives_original_record_and_delivery_gets_copy(logger):
+    """The internal handler keeps the exact record, the external handler
+    receives a copy that has no frame or traceback.
+    """
+    from logbook.queues import (
+        MemoryHandler,
+        MemorySubscriber,
+        SubscriptionSettings,
+    )
+
+    archive = logbook.TestHandler()
+    partner = logbook.TestHandler()
+    settings = SubscriptionSettings()
+    settings.allow(archive, "*", retain=True)
+    settings.allow(partner, "delivery")
+    subscriber = MemorySubscriber(settings)
+    publisher = MemoryHandler(subscriber)
+
+    try:
+        raise ValueError("delivery failure")
+    except ValueError:
+        _publish(logger, publisher, "delivery", "with exception", exc_info=True)
+
+    assert subscriber.dispatch_once(0) is True
+    [archived] = archive.records
+    [delivered] = partner.records
+    assert archived is subscriber.last_result.record
+    assert delivered is not archived
+    assert _traceback_first_line(archived).startswith("Traceback")
+    assert delivered.formatted_exception is None
+    assert delivered.exc_info is None
+    assert delivered.frame is None
+
+
+def test_subscription_settings_mapping_and_overrides():
+    from logbook.queues import SubscriptionSettings
+
+    first = logbook.TestHandler()
+    second = logbook.TestHandler()
+    settings = SubscriptionSettings({first: "a"})
+    settings.allow(second, ("a", "b"))
+
+    assert settings.decision(first, _record("a")) == (True, False)
+    assert settings.decision(first, _record("b")) == (False, False)
+    assert settings.decision(second, _record("b")) == (True, False)
+    assert settings.decision(second, _record("c")) == (False, False)
+
+
+def test_allow_replaces_channels_for_handler():
+    from logbook.queues import SubscriptionSettings
+
+    handler = logbook.TestHandler()
+    settings = SubscriptionSettings()
+    settings.allow(handler, "*")
+    settings.allow(handler, "delivery")
+    assert settings.decision(handler, _record("delivery")) == (True, False)
+    assert settings.decision(handler, _record("other")) == (False, False)
+
+
+def test_revoked_handler_is_removed_from_policy():
+    from logbook.queues import SubscriptionSettings
+
+    handler = logbook.TestHandler()
+    settings = SubscriptionSettings()
+    settings.allow(handler, "delivery")
+    settings.revoke(handler)
+
+    allowed, denied = settings.route(_record("delivery"))
+    assert allowed == []
+    assert denied == []
+    assert settings.snapshot() == {}
+    assert settings.decision(handler, _record("delivery")) == (False, False)
+
+
+def test_dispatch_result_status_and_helpers():
+    from logbook.queues import DispatchResult
+
+    record = _record("delivery")
+    result = DispatchResult(record)
+    assert result.delivered is True
+    assert result.dropped is False
+    dropped = DispatchResult(record, status="dropped")
+    assert dropped.delivered is False
+    assert dropped.dropped is True
+    assert "status='dropped'" in repr(dropped)
+
+
+def test_memory_publisher_without_policy_pushes_to_stack(logger):
+    from logbook.queues import MemoryHandler, MemorySubscriber
+
+    subscriber = MemorySubscriber()
+    publisher = MemoryHandler(subscriber)
+    dispatch = logbook.TestHandler()
+    _publish(logger, publisher, "delivery", "no policy")
+
+    assert subscriber.pending == 1
+    with dispatch:
+        assert subscriber.dispatch_once(0) is True
+    assert dispatch.has_info("no policy")
+
+
+def test_policy_constructor_argument_is_used_by_backends():
+    from logbook.queues import MemorySubscriber, SubscriptionSettings
+
+    handler = logbook.TestHandler()
+    settings = SubscriptionSettings()
+    settings.allow(handler, "delivery")
+    subscriber = MemorySubscriber(policy=settings)
+    subscriber.put(_record("delivery"))
+    assert subscriber.dispatch_once(0) is True
+    assert [r.message for r in handler.records] == ["message"]
+
+
+def test_policy_change_is_atomic_with_dispatch():
+    """A concurrent change must produce either the old or the new decision,
+    never a decision assembled from half the old and half the new rules.
+    """
+    from logbook.queues import MemorySubscriber, SubscriptionSettings
+
+    archive = logbook.TestHandler()
+    partner = logbook.TestHandler()
+    settings = SubscriptionSettings()
+    settings.allow(archive, "*", retain=True)
+    settings.allow(partner, "delivery")
+    subscriber = MemorySubscriber(settings)
+    stop = threading.Event()
+
+    def toggle():
+        while not stop.is_set():
+            settings.revoke(partner, "delivery")
+            settings.allow(partner, "delivery")
+
+    thread = threading.Thread(target=toggle)
+    delivered = 0
+    thread.start()
+    try:
+        for count in range(1, 201):
+            subscriber.put(_record("delivery"))
+            assert subscriber.dispatch_once(0) is True
+            result = subscriber.last_result
+            # The archive is always allowed.  The partner is either allowed
+            # or denied; a record never reaches it without the archive.
+            assert result.retained_by == [archive]
+            assert len(archive.records) == count
+            if result.delivered_to:
+                assert result.delivered_to == [partner]
+                delivered += 1
+                assert len(partner.records) == delivered
+            else:
+                assert len(partner.records) == delivered
+    finally:
+        stop.set()
+        thread.join()
+
+
+def test_subscriber_set_policy_applies_to_queue():
+    from logbook.queues import MemorySubscriber, SubscriptionSettings
+
+    first = logbook.TestHandler()
+    second = logbook.TestHandler()
+    settings = SubscriptionSettings()
+    settings.allow(first, "delivery")
+    subscriber = MemorySubscriber(settings)
+    subscriber.put(_record("delivery"))
+
+    replacement = SubscriptionSettings()
+    replacement.allow(second, "delivery")
+    subscriber.set_policy(replacement)
+    subscriber.dispatch_once(0)
+    assert [r.message for r in first.records] == []
+    assert [r.message for r in second.records] == ["message"]
+
+
+def test_retain_granted_after_queueing_receives_original(logger):
+    """Retention is decided on dequeue, like delivery.  A record queued
+    while the handler only had delivery still reaches the internal archive
+    as the original object.
+    """
+    from logbook.queues import (
+        MemoryHandler,
+        MemorySubscriber,
+        SubscriptionSettings,
+    )
+
+    partner = logbook.TestHandler()
+    archive = logbook.TestHandler()
+    settings = SubscriptionSettings()
+    settings.allow(partner, "delivery")
+    subscriber = MemorySubscriber(settings)
+    publisher = MemoryHandler(subscriber)
+    _publish(logger, publisher, "delivery", "retained later")
+    assert subscriber.pending == 1
+
+    settings.allow(archive, "*", retain=True)
+    archive_record = None
+
+    class CapturingArchive(logbook.TestHandler):
+        def emit(self, record):
+            nonlocal archive_record
+            archive_record = record
+            super().emit(record)
+
+    capturing = CapturingArchive()
+    settings.allow(capturing, "*", retain=True)
+    settings.revoke(archive)
+    assert subscriber.dispatch_once(0) is True
+    assert archive_record is subscriber.last_result.record
+    assert [r.message for r in partner.records] == ["retained later"]
+    assert [r.message for r in capturing.records] == ["retained later"]
+
+
+def test_revoke_specific_channel_from_wildcard_is_an_error():
+    from logbook.queues import SubscriptionSettings
+
+    handler = logbook.TestHandler()
+    settings = SubscriptionSettings()
+    settings.allow(handler, "*")
+    with pytest.raises(ValueError):
+        settings.revoke(handler, "delivery")
+    assert settings.decision(handler, _record("delivery")) == (True, False)
