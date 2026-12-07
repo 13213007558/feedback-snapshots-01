@@ -37,6 +37,21 @@ module URI
     #
     #  Within mailto URLs, the characters "?", "=", "&" are reserved.
 
+    # Decodes one header (or recipient) value exactly once.
+    #
+    # In a mailto header value a plus is ordinary text, and only percent
+    # escapes denote special characters.  A '%' that does not begin a valid
+    # two-hex-digit escape is kept literally, as it can appear in older
+    # links.  The input string is never modified, and the result is not fed
+    # into a second decoding pass.
+    def self.decode_header_value(value)
+      string = value.to_s
+      return string.dup if string.empty?
+
+      string.gsub(/%\h\h/) { |escape| URI::TBLDECWWWCOMP_[escape] }.force_encoding(Encoding::UTF_8)
+    end
+    # :startdoc:
+
     # ; RFC 6068
     # hfields      = "?" hfield *( "&" hfield )
     # hfield       = hfname "=" hfvalue
@@ -100,14 +115,14 @@ module URI
           when Array
             tmp[:headers].collect { |x|
               if x.kind_of?(Array)
-                x[0] + '=' + x[1..-1].join
+                encode_header(x[0], x[1..-1].join)
               else
                 x.to_s
               end
             }.join('&')
           when Hash
             tmp[:headers].collect { |h,v|
-              h + '=' + v
+              encode_header(h, v)
             }.join('&')
           else
             tmp[:headers].to_s
@@ -266,18 +281,18 @@ module URI
     #   # => "To: ruby-list@ruby-lang.org\nSubject: subscribe\nCc: myaddr\n\n\n"
     #
     def to_mailtext
-      to = URI.decode_www_form_component(@to)
+      to = self.class.decode_header_value(@to)
       head = ''
       body = ''
       @headers.each do |x|
         case x[0]
         when 'body'
-          body = URI.decode_www_form_component(x[1])
+          body = self.class.decode_header_value(x[1])
         when 'to'
-          to << ', ' + URI.decode_www_form_component(x[1])
+          to << ', ' + self.class.decode_header_value(x[1])
         else
-          head << URI.decode_www_form_component(x[0]).capitalize + ': ' +
-            URI.decode_www_form_component(x[1])  + "\n"
+          head << self.class.decode_header_value(x[0]).capitalize + ': ' +
+            self.class.decode_header_value(x[1])  + "\n"
         end
       end
 
@@ -287,6 +302,112 @@ module URI
 "
     end
     alias to_rfc822text to_mailtext
+
+    # Returns an array of e-mail headers, derived from the URL, as an Array
+    # of Arrays whose values are decoded once with {.decode_header_value}.
+    #
+    # Header names are returned as registered, so callers that need
+    # case-insensitive matching (as e-mail does) can apply it themselves.
+    # This does not modify the URI.
+    def mailto_headers
+      @headers.collect { |name, value| [name.dup, self.class.decode_header_value(value)] }
+    end
+
+    #
+    # == Description
+    #
+    # Returns an optional outbound representation of this mailto URL, suitable
+    # for a status page, as a Hash:
+    #
+    # * +subject+ -- the one approved subject value, decoded once, or +nil+
+    #   when no approved header is present or when the values conflict;
+    # * +ambiguous+ -- true when more than one distinct subject value was
+    #   registered, so no single value can be published;
+    # * +subject_names+ -- the registered header names that supplied a
+    #   subject, in their original order;
+    # * +mailto+ -- a re-parseable mailto string carrying just that approved
+    #   subject, or +nil+ when no single subject can be published.
+    #
+    # The approved header name defaults to "subject" and is matched
+    # case-insensitively: "Subject", "SUBJECT" and "subject" are the same
+    # header, as they are in e-mail.  Several entries with the same decoded
+    # value approve that value regardless of construction order.  Several
+    # entries with different values make the result ambiguous; the value is
+    # withheld instead of choosing the first one.
+    #
+    # The hash never includes the contacts, the body, or any other header.
+    # It is computed from decoded copies, so reading it does not modify this
+    # URI and can be repeated.  The original object keeps serializing the
+    # complete mail through #to_s and #to_mailtext.
+    #
+    # The outbound string contains no recipient and no body, so parsing it
+    # returns only the approved subject.  It is percent-encoded for a
+    # mailto header value, and therefore decodes to the same value on a
+    # second read without treating that text as another field.
+    #
+    def outbound_view(approved_name = 'subject')
+      approved = approved_name.to_s
+      names = []
+      values = []
+
+      @headers.each do |name, value|
+        if name.to_s.casecmp?(approved)
+          names << name.dup
+          values << self.class.decode_header_value(value)
+        end
+      end
+
+      if names.empty?
+        return {:subject => nil, :ambiguous => false,
+                :subject_names => [], :mailto => nil}
+      end
+
+      if values.uniq.size > 1
+        {:subject => nil, :ambiguous => true,
+         :subject_names => names, :mailto => nil}
+      else
+        subject = values.first
+        {:subject => subject, :ambiguous => false,
+         :subject_names => names,
+         :mailto => 'mailto:?' + self.class.encode_outbound_header(approved, subject)}
+      end
+    end
+
+    # Returns the outbound representation (see {#outbound_view}) as a
+    # re-parseable mailto string, or +nil+ when no single approved subject
+    # can be published.
+    def to_outbound_s(approved_name = 'subject')
+      outbound_view(approved_name)[:mailto]
+    end
+
+    # Encodes a header name/value pair supplied as components.
+    #
+    # Component values may be plain text or already percent-encoded text.  A
+    # valid existing percent escape is kept as an escape; every other byte
+    # outside the header literal set is escaped.  A literal percent that is
+    # not a valid escape is therefore kept as text rather than re-read.
+    def self.encode_header(name, value)
+      "#{escape_header_text(name.to_s, true)}=#{escape_header_text(value.to_s, true)}"
+    end
+
+    # Encodes a header name/value pair for an outbound link.  The value is
+    # decoded text, so every percent sign is escaped and the result cannot
+    # be mistaken for a further escape or another field.
+    def self.encode_outbound_header(name, value)
+      "#{escape_header_text(name.to_s, false)}=#{escape_header_text(value.to_s, false)}"
+    end
+
+    def self.escape_header_text(text, keep_escapes = false)
+      regexp = if keep_escapes
+                 /(?:%(?!\h\h)|[^!$'()*+,\-.0-9:;@A-Z_a-z~%])/n
+               else
+                 /[^!$'()*+,\-.0-9:;@A-Z_a-z~]/n
+               end
+      text.b.gsub(regexp) do |char|
+        char.bytes.map { |byte| '%%%02X' % byte }.join
+      end.force_encoding(Encoding::US_ASCII)
+    end
+    private_class_method :escape_header_text
   end
 
   register_scheme 'MAILTO', MailTo
