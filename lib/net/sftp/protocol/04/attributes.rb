@@ -65,6 +65,13 @@ module Net; module SFTP; module Protocol; module V04
 
       private
 
+        # Version 4 encodes owner/group as strings (F_OWNERGROUP). The
+        # inherited uid/gid accessors translate numeric ids to names while
+        # serializing, so :uid/:gid remain accepted input aliases.
+        def writable_aliases
+          %i[uid gid]
+        end
+
         # A helper method for parsing the ACL entry in an Attributes struct.
         def parse_acl(buffer)
           acl_buf = Net::SSH::Buffer.new(buffer.read_string)

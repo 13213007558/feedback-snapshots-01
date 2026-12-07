@@ -1,0 +1,88 @@
+
+=== SFTP protocol v4: AttributePolicy acceptance ===
+  PASS  path time update allowed
+  PASS  path time update allowed: exactly one server operation
+  PASS  path time update allowed: recorded as FXP_SETSTAT
+  PASS  path time update allowed: target path preserved
+  PASS  path time update allowed: server decoded atime
+  PASS  path time update allowed: server decoded mtime
+  PASS  handle time update allowed: open returned a handle
+  PASS  handle time update allowed
+  PASS  handle time update allowed: exactly one server operation
+  PASS  handle time update allowed: recorded as FXP_FSETSTAT
+  PASS  handle time update allowed: target is the open handle
+  PASS  handle time update allowed: server decoded handle atime
+  PASS  handle time update allowed: server decoded handle mtime
+  PASS  handle time update allowed: handle close acknowledged
+  PASS  mixed request with unapproved owner/permissions rejected atomically
+  PASS  mixed request with unapproved owner/permissions rejected atomically: error class is AttributePolicyRejected
+  PASS  mixed request with unapproved owner/permissions rejected atomically: reports whole change unsubmitted
+  PASS  mixed request with unapproved owner/permissions rejected atomically: gated fields are owner+permissions
+  PASS  mixed request with unapproved owner/permissions rejected atomically: allowed time field classified separately
+  PASS  mixed request with unapproved owner/permissions rejected atomically: review is attached and queryable
+  PASS  mixed request with unapproved owner/permissions rejected atomically: fake server received zero attribute operations
+  PASS  mixed request with unapproved owner/permissions rejected atomically: no SFTP frame was emitted for the rejected call
+  PASS  unsupported protocol field is distinguishable from approval rejection (v4)
+  PASS  unsupported protocol field is distinguishable from approval rejection: reports the unsupported field
+  PASS  unsupported protocol field is distinguishable from approval rejection: capability error is not an approval rejection
+  PASS  unsupported protocol field is distinguishable from approval rejection: protocol version recorded
+  PASS  unsupported protocol field is distinguishable from approval rejection: nothing submitted
+  PASS  combined unapproved + version-unsupported request is held back with both dispositions
+  PASS  combined unapproved + version-unsupported request is held back with both dispositions: unsupported field classified
+  PASS  combined unapproved + version-unsupported request is held back with both dispositions: unapproved permission still visible in review
+  PASS  combined unapproved + version-unsupported request is held back with both dispositions: server received zero ops
+  PASS  explicit approval grants owner/permissions change
+  PASS  explicit approval grants owner/permissions change: one server operation
+  PASS  explicit approval grants owner/permissions change: permissions decoded as 0644
+  PASS  explicit approval grants owner/permissions change: owner decoded
+  PASS  explicit approval grants owner/permissions change: group decoded
+  PASS  explicit approval grants owner/permissions change: approved mtime decoded
+
+=== SFTP protocol v6: AttributePolicy acceptance ===
+  PASS  path time update allowed
+  PASS  path time update allowed: exactly one server operation
+  PASS  path time update allowed: recorded as FXP_SETSTAT
+  PASS  path time update allowed: target path preserved
+  PASS  path time update allowed: server decoded atime
+  PASS  path time update allowed: server decoded mtime
+  PASS  handle time update allowed: open returned a handle
+  PASS  handle time update allowed
+  PASS  handle time update allowed: exactly one server operation
+  PASS  handle time update allowed: recorded as FXP_FSETSTAT
+  PASS  handle time update allowed: target is the open handle
+  PASS  handle time update allowed: server decoded handle atime
+  PASS  handle time update allowed: server decoded handle mtime
+  PASS  handle time update allowed: handle close acknowledged
+  PASS  mixed request with unapproved owner/permissions rejected atomically
+  PASS  mixed request with unapproved owner/permissions rejected atomically: error class is AttributePolicyRejected
+  PASS  mixed request with unapproved owner/permissions rejected atomically: reports whole change unsubmitted
+  PASS  mixed request with unapproved owner/permissions rejected atomically: gated fields are owner+permissions
+  PASS  mixed request with unapproved owner/permissions rejected atomically: allowed time field classified separately
+  PASS  mixed request with unapproved owner/permissions rejected atomically: review is attached and queryable
+  PASS  mixed request with unapproved owner/permissions rejected atomically: fake server received zero attribute operations
+  PASS  mixed request with unapproved owner/permissions rejected atomically: no SFTP frame was emitted for the rejected call
+  PASS  unsupported protocol field is distinguishable from approval rejection (v6)
+  PASS  unsupported protocol field is distinguishable from approval rejection: reports the unsupported field
+  PASS  unsupported protocol field is distinguishable from approval rejection: capability error is not an approval rejection
+  PASS  unsupported protocol field is distinguishable from approval rejection: protocol version recorded
+  PASS  unsupported protocol field is distinguishable from approval rejection: nothing submitted
+  PASS  v6 mime_type is codec-supported but approval-gated
+  PASS  combined unapproved + version-unsupported request is held back with both dispositions
+  PASS  combined unapproved + version-unsupported request is held back with both dispositions: unsupported field classified
+  PASS  combined unapproved + version-unsupported request is held back with both dispositions: unapproved permission still visible in review
+  PASS  combined unapproved + version-unsupported request is held back with both dispositions: server received zero ops
+  PASS  explicit approval grants owner/permissions change
+  PASS  explicit approval grants owner/permissions change: one server operation
+  PASS  explicit approval grants owner/permissions change: permissions decoded as 0644
+  PASS  explicit approval grants owner/permissions change: owner decoded
+  PASS  explicit approval grants owner/permissions change: group decoded
+  PASS  explicit approval grants owner/permissions change: approved mtime decoded
+
+--- evidence ---
+received operations JSONL: /Users/apple/Documents/用户反馈项目/run-control/launch-20261208-0000/jobs/57398/workspace/acceptance/artifacts/received-operations.jsonl
+report JSON:              /Users/apple/Documents/用户反馈项目/run-control/launch-20261208-0000/jobs/57398/workspace/acceptance/artifacts/acceptance-report.json
+server received 6 attribute operation(s) total
+  v4: 3 recorded op(s) {"setstat"=>2, "fsetstat"=>1}; scenarios=6
+  v6: 3 recorded op(s) {"setstat"=>2, "fsetstat"=>1}; scenarios=6
+
+ACCEPTANCE PASSED (75 checks)

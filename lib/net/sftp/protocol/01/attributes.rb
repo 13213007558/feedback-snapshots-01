@@ -57,6 +57,21 @@ module Net; module SFTP; module Protocol; module V01
         ]
       end
 
+      # The attribute hash keys this protocol version accepts when building a
+      # SETSTAT/FSETSTAT (or OPEN/MKDIR) attributes blob. Element names are
+      # encoded directly; #writable_aliases lists extra input keys that the
+      # accessors translate while serializing (for example :owner/:group on
+      # version 1 are resolved to :uid/:gid).
+      def writable_keys
+        @writable_keys ||= (elements.map { |name, _type, _condition| name } + writable_aliases).uniq
+      end
+
+      # Input keys that are not structure elements but are translated into
+      # encoded fields during serialization. Subclasses override as needed.
+      def writable_aliases
+        %i[owner group]
+      end
+
       # Parses the given buffer and returns an Attributes object compsed from
       # the data extracted from it.
       def from_buffer(buffer)

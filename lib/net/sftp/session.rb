@@ -1,6 +1,7 @@
 require 'net/ssh'
 require 'net/sftp/constants'
 require 'net/sftp/errors'
+require 'net/sftp/attribute_policy'
 require 'net/sftp/protocol'
 require 'net/sftp/request'
 require 'net/sftp/operations/dir'
@@ -72,6 +73,24 @@ module Net; module SFTP
     # hash of name => data (e.g. "posix-rename@openssh.com" => "1").
     attr_reader :extensions
 
+    # The optional AttributePolicy enforcing per-field authorization for
+    # #setstat (by path) and #fsetstat (by handle). When +nil+, attribute
+    # changes are not gated by a rule (the protocol-capability check still
+    # runs before submission). May be assigned after the session is created.
+    attr_accessor :attribute_policy
+
+    # Every AttributeReview produced for a SETSTAT/FSETSTAT attempt on this
+    # session, in call order. Reviews for requests that were rejected are
+    # recorded too, so the business can query the approval and capability
+    # dispositions separately for each protocol version.
+    attr_reader :attribute_reviews
+
+    # Short alias for #attribute_policy.
+    alias_method :policy, :attribute_policy
+
+    # Short alias for #attribute_policy= .
+    alias_method :policy=, :attribute_policy=
+
     # Creates a new Net::SFTP instance atop the given Net::SSH connection.
     # This will return immediately, before the SFTP connection has been properly
     # initialized. Once the connection is ready, the given block will be called.
@@ -79,7 +98,11 @@ module Net; module SFTP
     #
     #   sftp = Net::SFTP::Session.new(ssh)
     #   sftp.loop { sftp.opening? }
-    def initialize(session, version = nil, &block)
+    #
+    # The optional +attribute_policy+ (or +policy+) is an
+    # Net::SFTP::AttributePolicy applied to every #setstat and #fsetstat call
+    # on this session. It may also be set later via #attribute_policy= .
+    def initialize(session, version = nil, attribute_policy: nil, policy: nil, &block)
       @session    = session
       @version    = version
       @input      = Net::SSH::Buffer.new
@@ -87,6 +110,8 @@ module Net; module SFTP
       @state      = :closed
       @extensions = {}
       @pending_requests = {}
+      @attribute_policy = attribute_policy || policy
+      @attribute_reviews = []
 
       connect(&block)
     end
@@ -349,54 +374,87 @@ module Net; module SFTP
       end
 
       # :call-seq:
-      #    setstat(path, attrs) -> request
-      #    setstat(path, attrs) { |response| ... } -> request
+      #    setstat(path, attrs, options=nil) -> request
+      #    setstat(path, attrs, options=nil) { |response| ... } -> request
       #
       # This method may be used to set file metadata (such as permissions, or
-      # user/group information) on a remote file. The exact metadata that may
-      # be tweaked is dependent on the SFTP protocol version in use, but in
-      # general you may set at least the permissions, user, and group. (See
-      # Protocol::V01::Attributes, Protocol::V04::Attributes, and Protocol::V06::Attributes
-      # for the full lists of attributes that may be set for the different
-      # protocols.)
+      # user/group information) on a remote file by path. The exact metadata
+      # that may be tweaked is dependent on the SFTP protocol version in use,
+      # but in general you may set at least the permissions, user, and group.
+      # (See Protocol::V01::Attributes, Protocol::V04::Attributes, and
+      # Protocol::V06::Attributes for the full lists of attributes that may be
+      # set for the different protocols.)
       #
       # The +attrs+ parameter is a hash, where the keys are symbols identifying
-      # the attributes to set.
+      # the attributes to set. Attribute pairs may also be passed directly as
+      # keyword arguments (e.g. <tt>setstat(path, :mtime => t, :permissions => 0644)</tt>).
       #
-      # The method returns immediately with a Request object. If a block is given,
-      # it will be invoked when the server responds.
+      # If the session was configured with an AttributePolicy (see
+      # #attribute_policy), or an +:attribute_policy+/+:policy+ option (or a
+      # bare AttributePolicy as +options+) is given for this call, every field
+      # in +attrs+ is checked against the rule and the negotiated protocol
+      # version's attribute codec BEFORE any packet is sent. A field the
+      # protocol version cannot encode raises
+      # Net::SFTP::UnsupportedAttributeError; a field the rule does not approve
+      # raises Net::SFTP::AttributePolicyRejected. Both errors carry an
+      # AttributeReview classifying every field and report
+      # +submitted? == false+: the complete attribute hash travels in a single
+      # FXP_SETSTAT packet, so a rejection means the whole change was not
+      # submitted (no partial per-field requests are ever sent). An
+      # +:approval+ option (an AttributeApproval or hash) presents the
+      # out-of-band approval covering gated fields.
+      #
+      # The method returns immediately with a Request object when the change is
+      # accepted. If a block is given, it will be invoked when the server
+      # responds. A rule rejection is raised at call time (there is no server
+      # request for it).
       #
       #   request = sftp.setstat("/path/to/file", :permissions => 0644)
       #   request.wait
       #   puts "success: #{request.response.ok?}"
-      def setstat(path, attrs, &callback)
+      #
+      #   policy = Net::SFTP::AttributePolicy.maintenance_window
+      #   sftp.setstat!("/path/to/file", { :mtime => t }, attribute_policy: policy)
+      def setstat(path, attrs = nil, options = nil, **kwargs, &callback)
+        attrs, options = normalize_attribute_arguments(attrs, options, kwargs)
+        review_attribute_change(:setstat, path, attrs, options)
         request :setstat, path, attrs, &callback
       end
 
       # Identical to the #setstat method, but blocks until the server responds.
-      # It will raise a StatusException if the request was unsuccessful.
-      # Otherwise, it will return the Response object for the request.
+      # It will raise a StatusException if the request was unsuccessful, or an
+      # Net::SFTP::AttributeOperationError when the optional rule or protocol
+      # capability check refuses the change before submission. Otherwise it
+      # will return the Response object for the request.
       #
       #   sftp.setstat!("/path/to/file", :permissions => 0644)
-      def setstat!(path, attrs, &callback)
-        wait_for(setstat(path, attrs, &callback))
+      def setstat!(path, attrs = nil, options = nil, **kwargs, &callback)
+        wait_for(setstat(path, attrs, options, **kwargs, &callback))
       end
 
       # The fsetstat method is identical to the #setstat method, with the
       # exception that it takes a +handle+ as the first parameter, such as
-      # would be obtained via the #open or #opendir methods. (See the
-      # #setstat method for full documentation.)
-      def fsetstat(handle, attrs, &callback)
+      # would be obtained via the #open or #opendir methods (or
+      # Operations::File#handle). (See the #setstat method for full
+      # documentation, including the optional AttributePolicy enforcement and
+      # the distinct unsupported-field versus approval-rejection errors.) The
+      # same rule guards this handle entry point, so path-based and
+      # handle-based attribute changes obey one rule and one atomic check.
+      def fsetstat(handle, attrs = nil, options = nil, **kwargs, &callback)
+        attrs, options = normalize_attribute_arguments(attrs, options, kwargs)
+        review_attribute_change(:fsetstat, handle, attrs, options)
         request :fsetstat, handle, attrs, &callback
       end
 
       # Identical to the #fsetstat method, but blocks until the server responds.
-      # It will raise a StatusException if the request was unsuccessful.
-      # Otherwise, it will return the Response object for the request.
+      # It will raise a StatusException if the request was unsuccessful, or an
+      # Net::SFTP::AttributeOperationError when the optional rule or protocol
+      # capability check refuses the change before submission. Otherwise it
+      # will return the Response object for the request.
       #
       #   sftp.fsetstat!(handle, :permissions => 0644)
-      def fsetstat!(handle, attrs, &callback)
-        wait_for(fsetstat(handle, attrs, &callback))
+      def fsetstat!(handle, attrs = nil, options = nil, **kwargs, &callback)
+        wait_for(fsetstat(handle, attrs, options, **kwargs, &callback))
       end
 
       # :call-seq:
@@ -835,6 +893,80 @@ module Net; module SFTP
 
       # The input buffer used to accumulate packet data
       def input; @input; end
+
+      # Keyword keys that carry rule/approval options rather than attribute
+      # fields when setstat/fsetstat is called with bare attribute pairs.
+      ATTRIBUTE_OPTION_KEYS = %i[attribute_policy policy approval attribute_approval].freeze
+
+      # Normalizes the many accepted call shapes into an attribute hash and an
+      # options value:
+      #
+      # * setstat(path, attrs_hash)
+      # * setstat(path, :mtime => t, :permissions => 0644)  (bare pairs)
+      # * setstat(path, attrs_hash, attribute_policy: policy, approval: grant)
+      # * setstat(path, attrs_hash, { :attribute_policy => policy })
+      # * setstat(path, attrs_hash, policy)                 (bare policy)
+      def normalize_attribute_arguments(attrs, options, kwargs)
+        option_kwargs = {}
+        attribute_kwargs = {}
+        kwargs.each do |key, value|
+          normalized_key = key.to_sym
+          if ATTRIBUTE_OPTION_KEYS.include?(normalized_key)
+            option_kwargs[normalized_key] = value
+          else
+            attribute_kwargs[normalized_key] = value
+          end
+        end
+
+        resolved_options = options
+        if options.is_a?(Hash)
+          resolved_options = options.dup
+          option_kwargs.each { |key, value| resolved_options[key] = value }
+        elsif option_kwargs.any?
+          resolved_options = option_kwargs
+        end
+
+        resolved_attrs = attrs
+        if attribute_kwargs.any?
+          resolved_attrs = if resolved_attrs.is_a?(Hash)
+                             resolved_attrs.dup.merge(attribute_kwargs)
+                           else
+                             attribute_kwargs
+                           end
+        end
+        resolved_attrs ||= {}
+
+        [resolved_attrs, resolved_options]
+      end
+
+      # Validates a SETSTAT/FSETSTAT attribute hash against the negotiated
+      # protocol's field capability and the resolved AttributePolicy, before
+      # the request is created or any packet is sent. Records the review on
+      # the session and lets AttributeReview#enforce! raise the distinct
+      # capability/approval errors. Returns the review when the change may be
+      # submitted as one atomic packet.
+      def review_attribute_change(operation, target, attrs, options)
+        policy, approval = attribute_authorization(options)
+        review = AttributeReview.build(protocol, operation, target, attrs,
+                                       policy: policy, approval: approval)
+        @attribute_reviews << review
+        review.enforce!
+        review
+      end
+
+      # Resolves the per-call policy and approval from the normalized options
+      # (a Hash of +:attribute_policy/+:policy and +:approval/
+      # +:attribute_approval+, or a bare AttributePolicy), falling back to the
+      # session-wide #attribute_policy.
+      def attribute_authorization(options)
+        opts = options.is_a?(Hash) ? options : {}
+        policy = opts[:attribute_policy] || opts[:policy]
+        policy ||= options if options.is_a?(AttributePolicy)
+        policy ||= @attribute_policy
+
+        approval = opts[:approval] || opts[:attribute_approval]
+        [policy, approval]
+      end
 
       # Create and enqueue a new SFTP request of the given type, with the
       # given arguments. Returns a new Request instance that encapsulates the

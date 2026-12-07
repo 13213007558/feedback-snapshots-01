@@ -192,6 +192,24 @@ module Net; module SFTP; module Operations
       sftp.fstat!(handle)
     end
 
+    # Applies the given +attrs+ hash to the remote file through this open
+    # handle via FXP_FSETSTAT and blocks until the server acknowledges it.
+    #
+    # This is the handle-based attribute entry point for callers using
+    # Operations::File (usually obtained from Net::SFTP::Session#file). It
+    # delegates to Net::SFTP::Session#fsetstat!, so the session's optional
+    # Net::SFTP::AttributePolicy (and any per-call +attribute_policy+ or
+    # +approval+ option) is enforced exactly as for a direct
+    # +sftp.fsetstat!+ call. A rule or capability refusal raises
+    # Net::SFTP::AttributeOperationError before the packet is sent.
+    #
+    #   file = sftp.file.open("/path/to/file")
+    #   file.setstat(:mtime => time, :atime => time)
+    #   file.close
+    def setstat(attrs = nil, options = nil, **kwargs)
+      sftp.fsetstat!(handle, attrs, options, **kwargs)
+    end
+
     private
 
       def write_puts_item(item, recursion)

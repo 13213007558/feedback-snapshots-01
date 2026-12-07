@@ -16,6 +16,14 @@ module Net; module SFTP; module Protocol
     # The SFTP session object that acts as client to this protocol instance
     attr_reader :session
 
+    # The Attributes class used by this protocol version to encode and decode
+    # file attributes (e.g. Net::SFTP::Protocol::V04::Attributes). Exposed so
+    # higher layers can determine which attribute fields the version supports
+    # before building a SETSTAT/FSETSTAT request.
+    def attributes_class
+      attribute_factory
+    end
+
     # Create a new instance of a protocol driver, servicing the given session.
     def initialize(session)
       @session = session

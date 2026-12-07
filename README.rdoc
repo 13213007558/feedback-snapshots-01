@@ -62,6 +62,42 @@ In a nutshell:
 
 For the full documentation, start with Net::SFTP::Session. Also see Net::SFTP::Operations::Upload, Net::SFTP::Operations::Download, Net::SFTP::Operations::FileFactory, Net::SFTP::Operations::File, and Net::SFTP::Operations::Dir.
 
+== ATTRIBUTE OPERATION RULES:
+
+SETSTAT (by path, `sftp.setstat`) and FSETSTAT (by open handle, `sftp.fsetstat`) send the whole attribute hash in one packet. An optional `Net::SFTP::AttributePolicy` lets a client enforce a per-field rule before that packet is sent, so path-based and handle-based changes obey the same authorization and a rejected mixed request is never partially submitted.
+
+The maintenance-window preset allows timestamp fields and gates owner/group and permission changes behind a separate approval:
+
+  require 'net/sftp'
+
+  policy = Net::SFTP::AttributePolicy.maintenance_window
+
+  Net::SFTP.start('host', 'ops', { :password => 'password' },
+                  { :attribute_policy => policy }) do |sftp|
+    # Allowed during the maintenance window: update times by path ...
+    sftp.setstat!('/srv/app/current.log', :atime => Time.now.to_i, :mtime => Time.now.to_i)
+
+    # ... and by open handle, through the same rule.
+    handle = sftp.open!('/srv/app/current.log', 'r+')
+    sftp.fsetstat!(handle, :mtime => Time.now.to_i)
+    sftp.close!(handle)
+
+    # Mixing an unapproved owner/permission field with an allowed time field
+    # raises Net::SFTP::AttributePolicyRejected before any packet is sent;
+    # error.review classifies every field and error.submitted? is false.
+    begin
+      sftp.setstat!('/srv/app/current.log', :mtime => Time.now.to_i, :permissions => 0600)
+    rescue Net::SFTP::AttributePolicyRejected => e
+      warn "whole change withheld: #{e.approval_required_fields.inspect}"
+    end
+
+    # A field the negotiated protocol version cannot encode is reported with a
+    # distinct error, Net::SFTP::UnsupportedAttributeError (e.g. :mime_type on
+    # SFTP v4, which only became encodable in v6).
+  end
+
+The policy can also be attached to a session (`Net::SFTP::Session.new(ssh, 6, :attribute_policy => policy)`), assigned later (`sftp.attribute_policy = policy`), or passed per call (`sftp.setstat!(path, attrs, attribute_policy: policy)`). An out-of-band approval is passed as `approval: Net::SFTP::AttributeApproval.new(fields: [:permissions, :owner], reference: 'CHG-1')`; a custom rule is built with `Net::SFTP::AttributePolicy.new(allow: [...], require_approval: [...], deny: [...], default: :deny)` or a decider block. Every check produces a `Net::SFTP::AttributeReview` (also appended to `sftp.attribute_reviews`) with separate `allowed_fields`, `approval_required_fields`, `denied_fields`, and `unsupported_fields` buckets. See `acceptance/attribute_policy_acceptance.rb` for a runnable v4/v6 evidence harness that records the operations the fake server actually received.
+
 == REQUIREMENTS:
 
 * Net::SSH 2

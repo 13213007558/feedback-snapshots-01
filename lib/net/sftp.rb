@@ -30,15 +30,21 @@ module Net
     #
     # Extra parameters can be passed:
     # - The Net::SSH connection options (see Net::SSH for more information)
-    # - The Net::SFTP connection options (only :version is supported, to let you 
-    #   set the SFTP protocol version to be used)
+    # - The Net::SFTP connection options (only :version is supported, to let you
+    #   set the SFTP protocol version to be used; :attribute_policy/:policy
+    #   accepts a Net::SFTP::AttributePolicy governing setstat/fsetstat)
     def self.start(host, user, ssh_options={}, sftp_options={}, &block)
       session = Net::SSH.start(host, user, ssh_options)
       begin
         # We only use a single option here, but this leaves room for more later
         # without breaking the external API.
         version = sftp_options.fetch(:version, nil)
-        sftp = Net::SFTP::Session.new(session, version, &block).connect!
+        attribute_policy = sftp_options[:attribute_policy] || sftp_options[:policy]
+        sftp = if attribute_policy
+                 Net::SFTP::Session.new(session, version, attribute_policy: attribute_policy, &block).connect!
+               else
+                 Net::SFTP::Session.new(session, version, &block).connect!
+               end
 
         if block_given?
           sftp.loop

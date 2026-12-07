@@ -1,0 +1,695 @@
+{
+  "acceptance": "net-sftp optional attribute operation rule",
+  "generated_at": "2026-12-07T16:54:44Z",
+  "ruby_version": "3.3.12",
+  "library_version": "4.2.0",
+  "mechanism": "real Net::SFTP::Session over a recording fake SFTP peer; server decodes SETSTAT/FSETSTAT with the negotiated protocol Attributes codec",
+  "headline_requirements": [
+    "path time update passes (v4 and v6)",
+    "handle time update passes after open (v4 and v6)",
+    "one request with an unapproved attribute is rejected and the server receives nothing",
+    "protocol-unsupported fields are reported separately from approval rejection",
+    "v4 and v6 codec evidence and business approval results are recorded per version"
+  ],
+  "checks_total": 75,
+  "checks_failed": 0,
+  "failures": [
+
+  ],
+  "server_received_operations_total": 6,
+  "versions": {
+    "4": {
+      "protocol_version": 4,
+      "policy": {
+        "name": "maintenance-window",
+        "allow": [
+          "atime",
+          "mtime",
+          "atime_nseconds",
+          "mtime_nseconds"
+        ],
+        "require_approval": [
+          "uid",
+          "gid",
+          "owner",
+          "group",
+          "permissions"
+        ],
+        "deny": [
+
+        ],
+        "default_decision": "approval_required",
+        "decider": false
+      },
+      "scenarios": {
+        "path_time_update": {
+          "sequence": "1-path",
+          "call": "sftp.setstat!(path, { atime:, mtime: })",
+          "expect": "submitted",
+          "disposition": "submitted",
+          "response_ok": true,
+          "review": {
+            "operation": "setstat",
+            "target": "/maint/window-file.log",
+            "protocol_version": 4,
+            "policy": "maintenance-window",
+            "approval": null,
+            "attributes": {
+              "atime": 1700000000,
+              "mtime": 1700000060
+            },
+            "decisions": {
+              "atime": "allowed",
+              "mtime": "allowed"
+            },
+            "allowed_fields": [
+              "atime",
+              "mtime"
+            ],
+            "approval_required_fields": [
+
+            ],
+            "denied_fields": [
+
+            ],
+            "unsupported_fields": [
+
+            ],
+            "submittable": true
+          },
+          "received_operation_seq": 1
+        },
+        "handle_time_update": {
+          "sequence": "2-handle",
+          "call": "sftp.open! + sftp.fsetstat!(handle, atime:, mtime:) + close!",
+          "expect": "submitted",
+          "disposition": "submitted",
+          "handle": "fake-handle-4-1",
+          "response_ok": true,
+          "review": {
+            "operation": "fsetstat",
+            "target": "fake-handle-4-1",
+            "protocol_version": 4,
+            "policy": "maintenance-window",
+            "approval": null,
+            "attributes": {
+              "atime": 1700000100,
+              "mtime": 1700000200
+            },
+            "decisions": {
+              "atime": "allowed",
+              "mtime": "allowed"
+            },
+            "allowed_fields": [
+              "atime",
+              "mtime"
+            ],
+            "approval_required_fields": [
+
+            ],
+            "denied_fields": [
+
+            ],
+            "unsupported_fields": [
+
+            ],
+            "submittable": true
+          },
+          "received_operation_seq": 2
+        },
+        "mixed_unapproved_one_request": {
+          "sequence": "3-mixed-unapproved",
+          "call": "sftp.setstat!(path, { mtime:, permissions: 0600, owner: 'ops' })",
+          "expect": "AttributePolicyRejected; zero server attribute ops",
+          "disposition": "approval_rejected",
+          "error_class": "Net::SFTP::AttributePolicyRejected",
+          "error_message": "attribute change rejected by attribute policy \"maintenance-window\" for field(s) :permissions, :owner; the entire change was not submitted (no SETSTAT/FSETSTAT packet sent)",
+          "submitted": false,
+          "denied_fields": [
+
+          ],
+          "approval_required_fields": [
+            "permissions",
+            "owner"
+          ],
+          "review": {
+            "operation": "setstat",
+            "target": "/maint/window-file.log",
+            "protocol_version": 4,
+            "policy": "maintenance-window",
+            "approval": null,
+            "attributes": {
+              "mtime": 1700000300,
+              "permissions": 384,
+              "owner": "ops"
+            },
+            "decisions": {
+              "mtime": "allowed",
+              "permissions": "approval_required",
+              "owner": "approval_required"
+            },
+            "allowed_fields": [
+              "mtime"
+            ],
+            "approval_required_fields": [
+              "permissions",
+              "owner"
+            ],
+            "denied_fields": [
+
+            ],
+            "unsupported_fields": [
+
+            ],
+            "submittable": false
+          },
+          "server_operations_delta": 0,
+          "frames_emitted_delta": 0
+        },
+        "capability_vs_approval": {
+          "sequence": "4-capability-vs-approval",
+          "unsupported_field_probe": "mime_type",
+          "capability_disposition": "unsupported_attribute",
+          "error_class": "Net::SFTP::UnsupportedAttributeError",
+          "unsupported_fields": [
+            "mime_type"
+          ],
+          "review": {
+            "operation": "setstat",
+            "target": "/maint/window-file.log",
+            "protocol_version": 4,
+            "policy": "maintenance-window",
+            "approval": null,
+            "attributes": {
+              "mtime": 1700000300,
+              "mime_type": "text/plain"
+            },
+            "decisions": {
+              "mtime": "allowed",
+              "mime_type": "unsupported"
+            },
+            "allowed_fields": [
+              "mtime"
+            ],
+            "approval_required_fields": [
+
+            ],
+            "denied_fields": [
+
+            ],
+            "unsupported_fields": [
+              "mime_type"
+            ],
+            "submittable": false
+          },
+          "v6_mime_type_same_field_different_disposition": null,
+          "server_operations_delta": 0
+        },
+        "combined_unsupported_and_unapproved": {
+          "sequence": "5-combined",
+          "call": "one request mixing allowed time, unapproved permissions and a version-unsupported field",
+          "disposition": "Net::SFTP::UnsupportedAttributeError",
+          "review": {
+            "operation": "setstat",
+            "target": "/maint/window-file.log",
+            "protocol_version": 4,
+            "policy": "maintenance-window",
+            "approval": null,
+            "attributes": {
+              "mtime": 1700000300,
+              "permissions": 384,
+              "mime_type": "x"
+            },
+            "decisions": {
+              "mtime": "allowed",
+              "permissions": "approval_required",
+              "mime_type": "unsupported"
+            },
+            "allowed_fields": [
+              "mtime"
+            ],
+            "approval_required_fields": [
+              "permissions"
+            ],
+            "denied_fields": [
+
+            ],
+            "unsupported_fields": [
+              "mime_type"
+            ],
+            "submittable": false
+          },
+          "server_operations_delta": 0
+        },
+        "approval_granted_change": {
+          "sequence": "6-approval-granted",
+          "call": "sftp.setstat!(path, { mtime:, permissions: 0644, owner:, group: }, approval: AttributeApproval(...))",
+          "expect": "submitted after out-of-band approval",
+          "disposition": "submitted",
+          "response_ok": true,
+          "approval": {
+            "reference": "APPR-4-20261208-01",
+            "fields": [
+              "permissions",
+              "owner",
+              "group"
+            ],
+            "granted_by": "change-approval-board",
+            "reason": null
+          },
+          "review": {
+            "operation": "setstat",
+            "target": "/maint/window-file.log",
+            "protocol_version": 4,
+            "policy": "maintenance-window",
+            "approval": {
+              "reference": "APPR-4-20261208-01",
+              "fields": [
+                "permissions",
+                "owner",
+                "group"
+              ],
+              "granted_by": "change-approval-board",
+              "reason": null
+            },
+            "attributes": {
+              "mtime": 1700000400,
+              "permissions": 420,
+              "owner": "deploy",
+              "group": "ops"
+            },
+            "decisions": {
+              "mtime": "allowed",
+              "permissions": "allowed",
+              "owner": "allowed",
+              "group": "allowed"
+            },
+            "allowed_fields": [
+              "mtime",
+              "permissions",
+              "owner",
+              "group"
+            ],
+            "approval_required_fields": [
+
+            ],
+            "denied_fields": [
+
+            ],
+            "unsupported_fields": [
+
+            ],
+            "submittable": true
+          },
+          "received_operation_seq": 3
+        }
+      },
+      "received_operations": [
+        {
+          "seq": 1,
+          "protocol_version": 4,
+          "op": "setstat",
+          "packet_type": 9,
+          "request_id": 0,
+          "target": "/maint/window-file.log",
+          "raw_attributes_hex": "0000002801000000006553f100000000006553f13c",
+          "decoded_attributes": {
+            "type": 1,
+            "atime": 1700000000,
+            "mtime": 1700000060
+          }
+        },
+        {
+          "seq": 2,
+          "protocol_version": 4,
+          "op": "fsetstat",
+          "packet_type": 10,
+          "request_id": 2,
+          "target": "fake-handle-4-1",
+          "raw_attributes_hex": "0000002801000000006553f164000000006553f1c8",
+          "decoded_attributes": {
+            "type": 1,
+            "atime": 1700000100,
+            "mtime": 1700000200
+          }
+        },
+        {
+          "seq": 3,
+          "protocol_version": 4,
+          "op": "setstat",
+          "packet_type": 9,
+          "request_id": 4,
+          "target": "/maint/window-file.log",
+          "raw_attributes_hex": "000000a401000000066465706c6f79000000036f7073000001a4000000006553f290",
+          "decoded_attributes": {
+            "type": 1,
+            "owner": "deploy",
+            "group": "ops",
+            "permissions": 420,
+            "mtime": 1700000400
+          }
+        }
+      ]
+    },
+    "6": {
+      "protocol_version": 6,
+      "policy": {
+        "name": "maintenance-window",
+        "allow": [
+          "atime",
+          "mtime",
+          "atime_nseconds",
+          "mtime_nseconds"
+        ],
+        "require_approval": [
+          "uid",
+          "gid",
+          "owner",
+          "group",
+          "permissions"
+        ],
+        "deny": [
+
+        ],
+        "default_decision": "approval_required",
+        "decider": false
+      },
+      "scenarios": {
+        "path_time_update": {
+          "sequence": "1-path",
+          "call": "sftp.setstat!(path, { atime:, mtime: })",
+          "expect": "submitted",
+          "disposition": "submitted",
+          "response_ok": true,
+          "review": {
+            "operation": "setstat",
+            "target": "/maint/window-file.log",
+            "protocol_version": 6,
+            "policy": "maintenance-window",
+            "approval": null,
+            "attributes": {
+              "atime": 1700000000,
+              "mtime": 1700000060
+            },
+            "decisions": {
+              "atime": "allowed",
+              "mtime": "allowed"
+            },
+            "allowed_fields": [
+              "atime",
+              "mtime"
+            ],
+            "approval_required_fields": [
+
+            ],
+            "denied_fields": [
+
+            ],
+            "unsupported_fields": [
+
+            ],
+            "submittable": true
+          },
+          "received_operation_seq": 1
+        },
+        "handle_time_update": {
+          "sequence": "2-handle",
+          "call": "sftp.open! + sftp.fsetstat!(handle, atime:, mtime:) + close!",
+          "expect": "submitted",
+          "disposition": "submitted",
+          "handle": "fake-handle-6-1",
+          "response_ok": true,
+          "review": {
+            "operation": "fsetstat",
+            "target": "fake-handle-6-1",
+            "protocol_version": 6,
+            "policy": "maintenance-window",
+            "approval": null,
+            "attributes": {
+              "atime": 1700000100,
+              "mtime": 1700000200
+            },
+            "decisions": {
+              "atime": "allowed",
+              "mtime": "allowed"
+            },
+            "allowed_fields": [
+              "atime",
+              "mtime"
+            ],
+            "approval_required_fields": [
+
+            ],
+            "denied_fields": [
+
+            ],
+            "unsupported_fields": [
+
+            ],
+            "submittable": true
+          },
+          "received_operation_seq": 2
+        },
+        "mixed_unapproved_one_request": {
+          "sequence": "3-mixed-unapproved",
+          "call": "sftp.setstat!(path, { mtime:, permissions: 0600, owner: 'ops' })",
+          "expect": "AttributePolicyRejected; zero server attribute ops",
+          "disposition": "approval_rejected",
+          "error_class": "Net::SFTP::AttributePolicyRejected",
+          "error_message": "attribute change rejected by attribute policy \"maintenance-window\" for field(s) :permissions, :owner; the entire change was not submitted (no SETSTAT/FSETSTAT packet sent)",
+          "submitted": false,
+          "denied_fields": [
+
+          ],
+          "approval_required_fields": [
+            "permissions",
+            "owner"
+          ],
+          "review": {
+            "operation": "setstat",
+            "target": "/maint/window-file.log",
+            "protocol_version": 6,
+            "policy": "maintenance-window",
+            "approval": null,
+            "attributes": {
+              "mtime": 1700000300,
+              "permissions": 384,
+              "owner": "ops"
+            },
+            "decisions": {
+              "mtime": "allowed",
+              "permissions": "approval_required",
+              "owner": "approval_required"
+            },
+            "allowed_fields": [
+              "mtime"
+            ],
+            "approval_required_fields": [
+              "permissions",
+              "owner"
+            ],
+            "denied_fields": [
+
+            ],
+            "unsupported_fields": [
+
+            ],
+            "submittable": false
+          },
+          "server_operations_delta": 0,
+          "frames_emitted_delta": 0
+        },
+        "capability_vs_approval": {
+          "sequence": "4-capability-vs-approval",
+          "unsupported_field_probe": "future_sftp_field_xyz",
+          "capability_disposition": "unsupported_attribute",
+          "error_class": "Net::SFTP::UnsupportedAttributeError",
+          "unsupported_fields": [
+            "future_sftp_field_xyz"
+          ],
+          "review": {
+            "operation": "setstat",
+            "target": "/maint/window-file.log",
+            "protocol_version": 6,
+            "policy": "maintenance-window",
+            "approval": null,
+            "attributes": {
+              "mtime": 1700000300,
+              "future_sftp_field_xyz": "text/plain"
+            },
+            "decisions": {
+              "mtime": "allowed",
+              "future_sftp_field_xyz": "unsupported"
+            },
+            "allowed_fields": [
+              "mtime"
+            ],
+            "approval_required_fields": [
+
+            ],
+            "denied_fields": [
+
+            ],
+            "unsupported_fields": [
+              "future_sftp_field_xyz"
+            ],
+            "submittable": false
+          },
+          "v6_mime_type_same_field_different_disposition": {
+            "disposition": "approval_rejected",
+            "error_class": "Net::SFTP::AttributePolicyRejected",
+            "approval_required_fields": [
+              "mime_type"
+            ],
+            "server_operations_delta": 0
+          },
+          "server_operations_delta": 0
+        },
+        "combined_unsupported_and_unapproved": {
+          "sequence": "5-combined",
+          "call": "one request mixing allowed time, unapproved permissions and a version-unsupported field",
+          "disposition": "Net::SFTP::UnsupportedAttributeError",
+          "review": {
+            "operation": "setstat",
+            "target": "/maint/window-file.log",
+            "protocol_version": 6,
+            "policy": "maintenance-window",
+            "approval": null,
+            "attributes": {
+              "mtime": 1700000300,
+              "permissions": 384,
+              "future_sftp_field_xyz": "x"
+            },
+            "decisions": {
+              "mtime": "allowed",
+              "permissions": "approval_required",
+              "future_sftp_field_xyz": "unsupported"
+            },
+            "allowed_fields": [
+              "mtime"
+            ],
+            "approval_required_fields": [
+              "permissions"
+            ],
+            "denied_fields": [
+
+            ],
+            "unsupported_fields": [
+              "future_sftp_field_xyz"
+            ],
+            "submittable": false
+          },
+          "server_operations_delta": 0
+        },
+        "approval_granted_change": {
+          "sequence": "6-approval-granted",
+          "call": "sftp.setstat!(path, { mtime:, permissions: 0644, owner:, group: }, approval: AttributeApproval(...))",
+          "expect": "submitted after out-of-band approval",
+          "disposition": "submitted",
+          "response_ok": true,
+          "approval": {
+            "reference": "APPR-6-20261208-01",
+            "fields": [
+              "permissions",
+              "owner",
+              "group"
+            ],
+            "granted_by": "change-approval-board",
+            "reason": null
+          },
+          "review": {
+            "operation": "setstat",
+            "target": "/maint/window-file.log",
+            "protocol_version": 6,
+            "policy": "maintenance-window",
+            "approval": {
+              "reference": "APPR-6-20261208-01",
+              "fields": [
+                "permissions",
+                "owner",
+                "group"
+              ],
+              "granted_by": "change-approval-board",
+              "reason": null
+            },
+            "attributes": {
+              "mtime": 1700000400,
+              "permissions": 420,
+              "owner": "deploy",
+              "group": "ops"
+            },
+            "decisions": {
+              "mtime": "allowed",
+              "permissions": "allowed",
+              "owner": "allowed",
+              "group": "allowed"
+            },
+            "allowed_fields": [
+              "mtime",
+              "permissions",
+              "owner",
+              "group"
+            ],
+            "approval_required_fields": [
+
+            ],
+            "denied_fields": [
+
+            ],
+            "unsupported_fields": [
+
+            ],
+            "submittable": true
+          },
+          "received_operation_seq": 3
+        }
+      },
+      "received_operations": [
+        {
+          "seq": 1,
+          "protocol_version": 6,
+          "op": "setstat",
+          "packet_type": 9,
+          "request_id": 0,
+          "target": "/maint/window-file.log",
+          "raw_attributes_hex": "0000002801000000006553f100000000006553f13c",
+          "decoded_attributes": {
+            "type": 1,
+            "atime": 1700000000,
+            "mtime": 1700000060
+          }
+        },
+        {
+          "seq": 2,
+          "protocol_version": 6,
+          "op": "fsetstat",
+          "packet_type": 10,
+          "request_id": 2,
+          "target": "fake-handle-6-1",
+          "raw_attributes_hex": "0000002801000000006553f164000000006553f1c8",
+          "decoded_attributes": {
+            "type": 1,
+            "atime": 1700000100,
+            "mtime": 1700000200
+          }
+        },
+        {
+          "seq": 3,
+          "protocol_version": 6,
+          "op": "setstat",
+          "packet_type": 9,
+          "request_id": 4,
+          "target": "/maint/window-file.log",
+          "raw_attributes_hex": "000000a401000000066465706c6f79000000036f7073000001a4000000006553f290",
+          "decoded_attributes": {
+            "type": 1,
+            "owner": "deploy",
+            "group": "ops",
+            "permissions": 420,
+            "mtime": 1700000400
+          }
+        }
+      ]
+    }
+  }
+}
