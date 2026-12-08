@@ -1,0 +1,227 @@
+{
+  "corruptions": [],
+  "distinct_user_keys": 3,
+  "files": [
+    {
+      "entries": 3,
+      "events": [
+        {
+          "file_size": 217,
+          "index_handle": [
+            142,
+            22
+          ],
+          "kind": "sst_footer",
+          "meta_handle": [
+            129,
+            8
+          ]
+        },
+        {
+          "data_blocks": 1,
+          "kind": "sst_index"
+        }
+      ],
+      "file": "000005.ldb",
+      "role": "sstable",
+      "size": 217
+    },
+    {
+      "entries": 4,
+      "events": [
+        {
+          "file_size": 215,
+          "index_handle": [
+            140,
+            22
+          ],
+          "kind": "sst_footer",
+          "meta_handle": [
+            127,
+            8
+          ]
+        },
+        {
+          "data_blocks": 1,
+          "kind": "sst_index"
+        }
+      ],
+      "file": "000006.ldb",
+      "role": "sstable",
+      "size": 215
+    },
+    {
+      "entries": 0,
+      "events": [],
+      "file": "000008.log",
+      "role": "wal",
+      "size": 0
+    },
+    {
+      "entries": 0,
+      "events": [],
+      "file": "CURRENT",
+      "role": "current",
+      "size": 16
+    },
+    {
+      "entries": 0,
+      "events": [],
+      "file": "LOCK",
+      "role": "lock",
+      "size": 0
+    },
+    {
+      "entries": 0,
+      "events": [],
+      "file": "LOG",
+      "role": "log_text",
+      "size": 56
+    },
+    {
+      "entries": 0,
+      "events": [],
+      "file": "LOG.old",
+      "role": "log_text",
+      "size": 890
+    },
+    {
+      "entries": 0,
+      "events": [],
+      "file": "MANIFEST-000007",
+      "manifest_edits": [
+        {
+          "comparator": "leveldb.BytewiseComparator",
+          "deleted_files": [],
+          "last_seq": null,
+          "log_number": null,
+          "new_files": [
+            {
+              "largest": "tmp:session:7",
+              "level": 0,
+              "number": 6,
+              "size": 215,
+              "smallest": "biz:primary"
+            },
+            {
+              "largest": "tmp:session:7",
+              "level": 0,
+              "number": 5,
+              "size": 217,
+              "smallest": "biz:primary"
+            }
+          ],
+          "next_file": null,
+          "offset": 0,
+          "prev_log_number": null
+        },
+        {
+          "comparator": null,
+          "deleted_files": [],
+          "last_seq": 7,
+          "log_number": 8,
+          "new_files": [],
+          "next_file": 9,
+          "offset": 129,
+          "prev_log_number": 0
+        }
+      ],
+      "role": "manifest",
+      "size": 144
+    },
+    {
+      "entries": 4,
+      "events": [
+        {
+          "kind": "log_record",
+          "offset": 0,
+          "payload_len": 43,
+          "rec_type": 1
+        },
+        {
+          "kind": "log_record",
+          "offset": 50,
+          "payload_len": 49,
+          "rec_type": 1
+        },
+        {
+          "kind": "log_record",
+          "offset": 106,
+          "payload_len": 27,
+          "rec_type": 1
+        },
+        {
+          "kind": "log_record",
+          "offset": 140,
+          "payload_len": 40,
+          "rec_type": 1
+        }
+      ],
+      "file": "lost/000004.log",
+      "role": "wal",
+      "size": 187
+    },
+    {
+      "entries": 0,
+      "events": [],
+      "file": "lost/MANIFEST-000002",
+      "manifest_edits": [
+        {
+          "comparator": "leveldb.BytewiseComparator",
+          "deleted_files": [],
+          "last_seq": null,
+          "log_number": null,
+          "new_files": [],
+          "next_file": null,
+          "offset": 0,
+          "prev_log_number": null
+        },
+        {
+          "comparator": null,
+          "deleted_files": [],
+          "last_seq": 0,
+          "log_number": 3,
+          "new_files": [],
+          "next_file": 4,
+          "offset": 35,
+          "prev_log_number": 0
+        },
+        {
+          "comparator": null,
+          "deleted_files": [],
+          "last_seq": 3,
+          "log_number": 4,
+          "new_files": [
+            {
+              "largest": "tmp:session:7",
+              "level": 2,
+              "number": 5,
+              "size": 217,
+              "smallest": "biz:primary"
+            }
+          ],
+          "next_file": 6,
+          "offset": 50,
+          "prev_log_number": 0
+        }
+      ],
+      "role": "manifest",
+      "size": 112
+    }
+  ],
+  "key_version_counts": {
+    "biz:primary": 5,
+    "cfg:route": 3,
+    "tmp:session:7": 3
+  },
+  "memory": {
+    "note": "macOS ru_maxrss is resident bytes; tracemalloc tracks scanner Python allocations only.",
+    "ru_maxrss_bytes": 23052288,
+    "ru_maxrss_mib": 21.98,
+    "tracemalloc_current_bytes": 36109,
+    "tracemalloc_peak_bytes": 92360
+  },
+  "scan_dir": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/work/drill_pre",
+  "total_physical_versions": 11,
+  "versions_file": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/out/raw_drill_pre_versions.jsonl"
+}

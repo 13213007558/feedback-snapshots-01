@@ -1,0 +1,52 @@
+{
+  "current_pointer": "MANIFEST-000002",
+  "directory_sha256": "eb99662c145fdd5fa341638e56d00bd56f9f1cd0f664852c0d9f0806d580e1bb",
+  "entries": [
+    {
+      "mtime_ns": 1796760919759236852,
+      "relpath": "000004.log",
+      "role": "wal",
+      "sha256": "e399881bf5e4fbc45870bf5865ba2fceb5b0d4b911ac2cdabd7fba27df1c63fe",
+      "size": 187
+    },
+    {
+      "mtime_ns": 1796760919723798902,
+      "relpath": "000005.ldb",
+      "role": "sstable",
+      "sha256": "6809235383aa8fb384544c2476f9397f7163bde056ed16426209e388f82d603a",
+      "size": 217
+    },
+    {
+      "mtime_ns": 1796760919700541487,
+      "relpath": "CURRENT",
+      "role": "current",
+      "sha256": "1005a525006f148c86efcbfb36c6eac091b311532448010f70f7de9a68007167",
+      "size": 16
+    },
+    {
+      "mtime_ns": 1796760919648404742,
+      "relpath": "LOCK",
+      "role": "lock",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "size": 0
+    },
+    {
+      "mtime_ns": 1796760919739674703,
+      "relpath": "LOG",
+      "role": "log_text",
+      "sha256": "3365638bd3cb5f8d2b9cc0959c60f38712a0ca324d2a231ac10e1e57afd58dd8",
+      "size": 600
+    },
+    {
+      "mtime_ns": 1796760919729529610,
+      "relpath": "MANIFEST-000002",
+      "role": "manifest",
+      "sha256": "0e7490130e30c176b760f2e0ef528361c95df0bc57a09e826c6ab706e2388df0",
+      "size": 112
+    }
+  ],
+  "file_count": 6,
+  "generated_utc": "2026-12-08T20:15:20.437514+00:00",
+  "root": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/copies/pre_compaction",
+  "total_bytes": 1132
+}

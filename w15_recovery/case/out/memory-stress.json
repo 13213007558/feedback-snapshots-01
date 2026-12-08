@@ -1,0 +1,19 @@
+{
+  "db_on_disk_bytes": 17014905,
+  "db_on_disk_mib": 16.23,
+  "key_count": 4096,
+  "logical_mib": 16,
+  "memory": {
+    "note": "macOS ru_maxrss is resident bytes; tracemalloc tracks scanner Python allocations only.",
+    "ru_maxrss_bytes": 24707072,
+    "ru_maxrss_mib": 23.56,
+    "tracemalloc_current_bytes": 558923,
+    "tracemalloc_peak_bytes": 791796
+  },
+  "scan_returncode": 0,
+  "scan_stderr": "",
+  "scan_stdout": "raw_scan /tmp/claude-501/w15-memstress-7idv1bco/stressdb: 4096 versions, 4096 keys, 0 corruption events; py_peak=773.2 KiB rss_peak=23.56 MiB",
+  "scanner_python": "/usr/bin/python3",
+  "total_physical_versions": 4096,
+  "value_bytes_per_key": 4096
+}

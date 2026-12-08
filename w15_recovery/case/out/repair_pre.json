@@ -1,0 +1,132 @@
+{
+  "drill": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/work/drill_pre",
+  "label": "pre_compaction",
+  "plyvel_version": "1.5.1",
+  "post_repair_inventory": {
+    "current_pointer": "MANIFEST-000007",
+    "directory_sha256": "3256e201254f4b21499bec8ba39aa1f7037a20dafa562e0124135d4dce4509dc",
+    "entries": [
+      {
+        "mtime_ns": 1796760919723798902,
+        "relpath": "000005.ldb",
+        "role": "sstable",
+        "sha256": "6809235383aa8fb384544c2476f9397f7163bde056ed16426209e388f82d603a",
+        "size": 217
+      },
+      {
+        "mtime_ns": 1796760921424833237,
+        "relpath": "000006.ldb",
+        "role": "sstable",
+        "sha256": "687547a419c792e5b2bd07244df536faeecfaab0cd1fb2323ccaa35a8fdda473",
+        "size": 215
+      },
+      {
+        "mtime_ns": 1796760921439646338,
+        "relpath": "000008.log",
+        "role": "wal",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "size": 0
+      },
+      {
+        "mtime_ns": 1796760921450540008,
+        "relpath": "CURRENT",
+        "role": "current",
+        "sha256": "8af72f43857550b01eab1019335772b367a17a9884a7a759fdf4fe6f272b90aa",
+        "size": 16
+      },
+      {
+        "mtime_ns": 1796760919648404742,
+        "relpath": "LOCK",
+        "role": "lock",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "size": 0
+      },
+      {
+        "mtime_ns": 1796760921481294493,
+        "relpath": "LOG",
+        "role": "log_text",
+        "sha256": "9003e20a946ebc35f9aaba02173977191cbb7887753405af1d00cefbdc30bdfa",
+        "size": 56
+      },
+      {
+        "mtime_ns": 1796760921439052384,
+        "relpath": "LOG.old",
+        "role": "log_text",
+        "sha256": "2db01111d229b1c109c9a07ac692da694517746c4129c8fae8f9ab435d889b7d",
+        "size": 890
+      },
+      {
+        "mtime_ns": 1796760921439864503,
+        "relpath": "MANIFEST-000007",
+        "role": "manifest",
+        "sha256": "252c7a5cd17f75f6a3e543d3df28d2713e33b0cf4bd9052718b4c7c16b149784",
+        "size": 144
+      },
+      {
+        "mtime_ns": 1796760919759236852,
+        "relpath": "lost/000004.log",
+        "role": "wal",
+        "sha256": "e399881bf5e4fbc45870bf5865ba2fceb5b0d4b911ac2cdabd7fba27df1c63fe",
+        "size": 187
+      },
+      {
+        "mtime_ns": 1796760919729529610,
+        "relpath": "lost/MANIFEST-000002",
+        "role": "manifest",
+        "sha256": "0e7490130e30c176b760f2e0ef528361c95df0bc57a09e826c6ab706e2388df0",
+        "size": 112
+      }
+    ],
+    "file_count": 10,
+    "generated_utc": "2026-12-08T20:15:21.488597+00:00",
+    "root": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/work/drill_pre",
+    "total_bytes": 1837
+  },
+  "pre_repair_files": [
+    "000004.log",
+    "000005.ldb",
+    "CURRENT",
+    "LOCK",
+    "LOG",
+    "MANIFEST-000002"
+  ],
+  "readback": {
+    "gets": {
+      "deleted": null,
+      "healthy": {
+        "ack": 204,
+        "len": 16,
+        "value": "ROUTE-NEW-ack204"
+      },
+      "primary": {
+        "ack": 202,
+        "len": 23,
+        "value": "PRIMARY-T2-FINAL-ack202"
+      }
+    },
+    "visible": [
+      {
+        "ack": 202,
+        "key": "biz:primary",
+        "key_hex": "62697a3a7072696d617279",
+        "value": "PRIMARY-T2-FINAL-ack202",
+        "value_hex": "5052494d4152592d54322d46494e414c2d61636b323032",
+        "value_len": 23
+      },
+      {
+        "ack": 204,
+        "key": "cfg:route",
+        "key_hex": "6366673a726f757465",
+        "value": "ROUTE-NEW-ack204",
+        "value_hex": "524f5554452d4e45572d61636b323034",
+        "value_len": 16
+      }
+    ]
+  },
+  "repair_error": null,
+  "repair_log": "2026/12/08-20:15:21.481237 0x1f9781d80 Delete type=3 #1\n",
+  "repair_ok": true,
+  "repair_traceback": null,
+  "src": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/copies/pre_compaction",
+  "started_utc": "2026-12-08T20:15:21.420853+00:00"
+}

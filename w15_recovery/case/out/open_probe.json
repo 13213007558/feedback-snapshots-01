@@ -1,0 +1,39 @@
+{
+  "probes": [
+    {
+      "clone": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/work/open_probe_original",
+      "error": "b'Corruption: no meta-nextfile entry in descriptor'",
+      "error_type": "CorruptionError",
+      "label": "original",
+      "open_ok": false,
+      "probed_utc": "2026-12-08T20:15:21.190209+00:00",
+      "src": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/original"
+    },
+    {
+      "clone": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/work/open_probe_post_compaction",
+      "error": "b'Corruption: no meta-nextfile entry in descriptor'",
+      "error_type": "CorruptionError",
+      "label": "post_compaction",
+      "open_ok": false,
+      "probed_utc": "2026-12-08T20:15:21.193830+00:00",
+      "src": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/copies/post_compaction"
+    },
+    {
+      "clone": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/work/open_probe_pre_compaction",
+      "label": "pre_compaction",
+      "open_ok": true,
+      "probed_utc": "2026-12-08T20:15:21.196639+00:00",
+      "src": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/copies/pre_compaction",
+      "visible": [
+        {
+          "key": "biz:primary",
+          "value": "PRIMARY-T2-FINAL-ack202"
+        },
+        {
+          "key": "cfg:route",
+          "value": "ROUTE-NEW-ack204"
+        }
+      ]
+    }
+  ]
+}

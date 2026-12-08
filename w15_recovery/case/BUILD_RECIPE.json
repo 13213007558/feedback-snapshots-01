@@ -1,0 +1,106 @@
+{
+  "generated_utc": "2026-12-08T20:15:19.877035+00:00",
+  "nature": "synthetic deterministic drill case reproducing the W15 repair-salvage mechanism; the benchmark workspace ships only the upstream Plyvel source, so the fault scene is constructed from real Plyvel/LevelDB artifacts.",
+  "plyvel_version": "1.5.1",
+  "post_wreck": {
+    "expected_post_repair_visible": {
+      "biz:primary": "PRIMARY-OLD-ack100",
+      "cfg:route": "ROUTE-NEW-ack204",
+      "tmp:session:7": "TEMP-LIVE-ack101"
+    },
+    "strata": [
+      {
+        "copied": [
+          {
+            "from": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/_build/oldtab/000005.ldb",
+            "role": "old-generation table (K old + D live)",
+            "to": "000005.ldb"
+          },
+          {
+            "from": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/_build/newtab/000005.ldb",
+            "role": "new-generation table (H latest)",
+            "to": "000007.ldb"
+          }
+        ],
+        "damage": {
+          "000008.log": "empty placeholder; the interleaved WAL generation is absent from the post-reorg directory (it is preserved in copies/pre_compaction)",
+          "CURRENT": "points at the damaged MANIFEST",
+          "MANIFEST-000002": "torn/garbage VersionEdit bytes -> normal open fails"
+        },
+        "dir": "original"
+      },
+      {
+        "copied": [
+          {
+            "from": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/_build/oldtab/000005.ldb",
+            "role": "old-generation table (K old + D live)",
+            "to": "000005.ldb"
+          },
+          {
+            "from": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/_build/newtab/000005.ldb",
+            "role": "new-generation table (H latest)",
+            "to": "000007.ldb"
+          }
+        ],
+        "damage": {
+          "000008.log": "empty placeholder; the interleaved WAL generation is absent from the post-reorg directory (it is preserved in copies/pre_compaction)",
+          "CURRENT": "points at the damaged MANIFEST",
+          "MANIFEST-000002": "torn/garbage VersionEdit bytes -> normal open fails"
+        },
+        "dir": "post_compaction"
+      }
+    ]
+  },
+  "protection": "original/ and copies/* are hash-sealed by integrity.py and made read-only; repair runs only on disposable clones under case/work.",
+  "python": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/.venv/bin/python",
+  "question_id": "SS-261208-W15",
+  "recipe_version": "w15-case-v1",
+  "scenario": {
+    "business_truth": {
+      "biz:primary": "PRIMARY-T2-FINAL-ack202 (confirm 202, latest)",
+      "cfg:route": "ROUTE-NEW-ack204 (confirm 204)",
+      "tmp:session:7": "deleted (confirm 203)"
+    },
+    "interleaved_commit_order": [
+      201,
+      202,
+      203,
+      204
+    ],
+    "transactions": [
+      {
+        "operations": [
+          {
+            "confirm_no": 201,
+            "key": "biz:primary",
+            "op": "put",
+            "value": "PRIMARY-T1-ack201"
+          },
+          {
+            "confirm_no": 203,
+            "key": "tmp:session:7",
+            "op": "delete"
+          }
+        ],
+        "txn_id": "TX-A"
+      },
+      {
+        "operations": [
+          {
+            "confirm_no": 202,
+            "key": "biz:primary",
+            "op": "put",
+            "value": "PRIMARY-T2-FINAL-ack202"
+          },
+          {
+            "confirm_no": 204,
+            "key": "cfg:route",
+            "op": "put",
+            "value": "ROUTE-NEW-ack204"
+          }
+        ],
+        "txn_id": "TX-B"
+      }
+    ]
+  }
+}

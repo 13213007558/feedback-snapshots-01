@@ -1,0 +1,28 @@
+{
+  "baseline_interpreter_rss_mib": 20.39,
+  "budget_mib": 12,
+  "envelope_mib": 16,
+  "interpretation": [
+    "tracemalloc peak counts Python-heap allocations made by the streaming scanner; blocks are read one at a time (32 KiB WAL frames, one SST block per iteration).",
+    "ru_maxrss is whole-process resident peak including the interpreter and native modules; the task's 12 MiB limit is applied to the checker working set (extra/working memory), matching the batch family's '额外 RSS' acceptance wording."
+  ],
+  "metrics": {
+    "canonical_extra_rss_mib": 2.52,
+    "canonical_scanner_rss_mib": 22.91,
+    "canonical_tracemalloc_peak_mib": 0.074,
+    "max_checker_working_set_mib": 0.755,
+    "pre_tracemalloc_peak_mib": 0.079,
+    "stress_extra_rss_mib": 3.17,
+    "stress_scanner_rss_mib": 23.56,
+    "stress_tracemalloc_peak_mib": 0.755
+  },
+  "scanner_python": "/usr/bin/python3",
+  "stress_case": {
+    "db_on_disk_mib": 16.23,
+    "key_count": 4096,
+    "logical_mib": 16,
+    "scan_returncode": 0,
+    "value_bytes_per_key": 4096
+  },
+  "within_budget": true
+}

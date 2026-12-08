@@ -1,0 +1,149 @@
+== W15 run_all started 2026-12-08T20:15:19Z ==
+W15_DIR=/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery
+PYTHON(plyvel/build/repair)=/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/.venv/bin/python
+SCAN_PY(stdlib checker)=/usr/bin/python3
+
+---- /Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/.venv/bin/python build_case.py ----
+[build_case] case root: /Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case
+[build_case] wrote confirmation ledger: /Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/confirmations.jsonl
+[build_case] built pre-compaction copy: /Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/copies/pre_compaction
+[build_case] assembled original + post copy wreckage
+[build_case] protected directories sealed read-only.
+[build_case] done. Next: integrity seal -> raw_scan -> repair_drill -> reconcile.
+
+---- /usr/bin/python3 integrity.py seal --out /Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/seals/manifest_before.json ----
+SEAL original                 files=  7 bytes=  1027 digest=06b3ba8406ae549fdfc6
+SEAL copy_pre_compaction      files=  6 bytes=  1132 digest=eb99662c145fdd5fa341
+SEAL copy_post_compaction     files=  7 bytes=  1027 digest=06b3ba8406ae549fdfc6
+seal written: /Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/seals/manifest_before.json
+
+---- /usr/bin/python3 inventory.py /Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/original --out /Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/out/inventory_original.json ----
+inventory /Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/original: 7 files, 1027 bytes, digest 06b3ba8406ae549f
+
+---- /usr/bin/python3 inventory.py /Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/copies/pre_compaction --out /Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/out/inventory_pre.json ----
+inventory /Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/copies/pre_compaction: 6 files, 1132 bytes, digest eb99662c145fdd5f
+
+---- /usr/bin/python3 inventory.py /Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/copies/post_compaction --out /Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/out/inventory_post.json ----
+inventory /Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/copies/post_compaction: 7 files, 1027 bytes, digest 06b3ba8406ae549f
+
+---- /usr/bin/python3 raw_scan.py --dir /Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/original --versions /Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/out/raw_original_versions.jsonl --summary /Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/out/raw_original_summary.json ----
+raw_scan /Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/original: 3 versions, 3 keys, 1 corruption events; py_peak=75.5 KiB rss_peak=22.91 MiB
+
+---- /usr/bin/python3 raw_scan.py --dir /Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/copies/pre_compaction --versions /Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/out/raw_pre_versions.jsonl --summary /Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/out/raw_pre_summary.json ----
+raw_scan /Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/copies/pre_compaction: 7 versions, 3 keys, 0 corruption events; py_peak=81.0 KiB rss_peak=22.53 MiB
+
+---- /usr/bin/python3 raw_scan.py --dir /Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/copies/post_compaction --versions /Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/out/raw_post_versions.jsonl --summary /Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/out/raw_post_summary.json ----
+raw_scan /Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/copies/post_compaction: 3 versions, 3 keys, 1 corruption events; py_peak=76.0 KiB rss_peak=22.48 MiB
+
+---- /Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/.venv/bin/python open_probe.py ----
+open_probe [original] open_ok=False CorruptionError b'Corruption: no meta-nextfile entry in descriptor'
+open_probe [post_compaction] open_ok=False CorruptionError b'Corruption: no meta-nextfile entry in descriptor'
+open_probe [pre_compaction] open_ok=True  [{'key': 'biz:primary', 'value': 'PRIMARY-T2-FINAL-ack202'}, {'key': 'cfg:route', 'value': 'ROUTE-NEW-ack204'}]
+
+---- /Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/.venv/bin/python repair_drill.py --src /Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/original --drill /Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/work/drill_original --label original --out /Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/out/repair_original.json ----
+repair drill [original] ok=True visible_keys=3
+   biz:primary = PRIMARY-OLD-ack100 (ack 100)
+   cfg:route = ROUTE-NEW-ack204 (ack 204)
+   tmp:session:7 = TEMP-LIVE-ack101 (ack 101)
+
+---- /Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/.venv/bin/python repair_drill.py --src /Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/copies/pre_compaction --drill /Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/work/drill_pre --label pre_compaction --out /Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/out/repair_pre.json ----
+repair drill [pre_compaction] ok=True visible_keys=2
+   biz:primary = PRIMARY-T2-FINAL-ack202 (ack 202)
+   cfg:route = ROUTE-NEW-ack204 (ack 204)
+
+---- /Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/.venv/bin/python repair_drill.py --src /Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/copies/post_compaction --drill /Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/work/drill_post --label post_compaction --out /Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/out/repair_post.json ----
+repair drill [post_compaction] ok=True visible_keys=3
+   biz:primary = PRIMARY-OLD-ack100 (ack 100)
+   cfg:route = ROUTE-NEW-ack204 (ack 204)
+   tmp:session:7 = TEMP-LIVE-ack101 (ack 101)
+
+---- /Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/.venv/bin/python repair_drill.py --src /Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/copies/post_compaction --drill /Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/work/drill_post_repeat --label post_compaction_repeat --out /Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/out/repair_post_repeat.json ----
+repair drill [post_compaction_repeat] ok=True visible_keys=3
+   biz:primary = PRIMARY-OLD-ack100 (ack 100)
+   cfg:route = ROUTE-NEW-ack204 (ack 204)
+   tmp:session:7 = TEMP-LIVE-ack101 (ack 101)
+
+---- /usr/bin/python3 raw_scan.py --dir /Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/work/drill_original --versions /Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/out/raw_drill_original_versions.jsonl --summary /Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/out/raw_drill_original_summary.json ----
+raw_scan /Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/work/drill_original: 3 versions, 3 keys, 1 corruption events; py_peak=81.0 KiB rss_peak=21.95 MiB
+
+---- /usr/bin/python3 raw_scan.py --dir /Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/work/drill_pre --versions /Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/out/raw_drill_pre_versions.jsonl --summary /Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/out/raw_drill_pre_summary.json ----
+raw_scan /Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/work/drill_pre: 11 versions, 3 keys, 0 corruption events; py_peak=90.2 KiB rss_peak=21.98 MiB
+
+---- /usr/bin/python3 raw_scan.py --dir /Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/work/drill_post --versions /Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/out/raw_drill_post_versions.jsonl --summary /Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/out/raw_drill_post_summary.json ----
+raw_scan /Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/work/drill_post: 3 versions, 3 keys, 1 corruption events; py_peak=80.9 KiB rss_peak=21.95 MiB
+
+---- /usr/bin/python3 oracle_dump.py ----
+oracle_dump: tool=/opt/homebrew/opt/leveldb/bin/leveldbutil, dumps=29 -> /Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/out/oracle
+
+---- /Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/.venv/bin/python mem_stress.py ----
+mem_stress: logical=16MiB disk=16.23MiB py_peak=0.76MiB rss_peak=23.56MiB rc=0
+
+---- /usr/bin/python3 memory_report.py ----
+{
+  "canonical_tracemalloc_peak_mib": 0.074,
+  "pre_tracemalloc_peak_mib": 0.079,
+  "stress_tracemalloc_peak_mib": 0.755,
+  "max_checker_working_set_mib": 0.755,
+  "canonical_scanner_rss_mib": 22.91,
+  "stress_scanner_rss_mib": 23.56,
+  "canonical_extra_rss_mib": 2.52,
+  "stress_extra_rss_mib": 3.17
+}
+within_budget=True
+
+---- /usr/bin/python3 reconcile.py ----
+reconcile: 13 record rows; counts={'complete': 5, 'old_generation': 5, 'deleted': 3, 'other': 0}
+cross checks passed: 12/12
+  OK   original_and_post_copy_byte_identical
+  OK   post_repair_trap_reproduced
+  OK   open_symptom_on_clones
+  OK   pre_repair_matches_confirmation_truth
+  OK   repair_outcome_deterministic_across_clones
+  OK   pre_raw_chain_contains_interleaved_truth
+  OK   oracle:original__000005.ldb.txt
+  OK   oracle:original__000007.ldb.txt
+  OK   oracle:pre__000004.log.txt
+  OK   oracle:repair_post__000005.ldb.txt
+  OK   leveldbutil_available
+  OK   checker_memory_within_12mib_working_set
+wrote /Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/out/classifications.json, classification_table.md/csv and DIAGNOSIS.md
+
+---- /usr/bin/python3 integrity.py verify --seal /Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/seals/manifest_before.json ----
+INTEGRITY OK: original and both fault copies are byte-identical to the seal (3 directories, 20 files).
+
+---- /usr/bin/python3 selftest.py ----
+[PASS] varint LEB128
+[PASS] snappy literal
+[PASS] snappy overlapping copy
+[PASS] snappy real SST block decodes H ack204
+[PASS] original old SST has K@seq1=ack100
+[PASS] original old SST has D@seq2=live ack101
+[PASS] original new SST has H@ack204
+[PASS] pre WAL has exactly 4 interleaved batches seq4-7
+[PASS] pre WAL K latest = ack202
+[PASS] pre WAL D seq6 is a deletion tombstone
+[PASS] pre WAL H seq7 = ack204
+[PASS] garbage post MANIFEST reported as corruption
+[PASS] classifications.json exists
+[PASS] all cross checks pass
+[PASS] K post repair = old-generation trap (ack100)
+[PASS] K pre repair matches truth ack202
+[PASS] D post repair = deleted resurrection (ack101)
+[PASS] D truth is confirmed delete ack203 and pre repair hides it
+[PASS] H is complete authoritative ack204
+[PASS] post repair exposes exactly K-old100, D-live101, H-new204 across channels
+[PASS] the two dangerous salvage traps are flagged pending
+[PASS] memory report within 12 MiB working set
+[PASS] seal file exists
+INTEGRITY OK: original and both fault copies are byte-identical to the seal (3 directories, 20 files).
+[PASS] integrity verify returns 0
+
+SELFTEST OK: codec, physical readback, three-class classification, memory bound and evidence integrity all verified.
+
+== W15 pipeline OK ==
+Report:   /Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/DIAGNOSIS.md
+Table:    /Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/out/classification_table.md
+JSON:     /Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/out/classifications.json
+Memory:   /Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/out/memory-report.json
+Seal:     /Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/seals/manifest_before.json
+Log:      rerun with 'bash run_all.sh 2>&1 | tee run_all.log' to capture a log

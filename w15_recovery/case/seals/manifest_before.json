@@ -1,0 +1,181 @@
+{
+  "directories": {
+    "copy_post_compaction": {
+      "current_pointer": "MANIFEST-000002",
+      "directory_sha256": "06b3ba8406ae549fdfc6bf763bd53074d3114a82c533ac77e3afeabb07c85540",
+      "entries": [
+        {
+          "mtime_ns": 1796760919808721409,
+          "relpath": "000005.ldb",
+          "role": "sstable",
+          "sha256": "5bed6eb0bf545fba348f6036328eb3d0d38469eba64e5eefe3779a207f39dcf2",
+          "size": 181
+        },
+        {
+          "mtime_ns": 1796760919860237992,
+          "relpath": "000007.ldb",
+          "role": "sstable",
+          "sha256": "05076c70864a4e1e2bde48124426cfc5b5744ccddce1f945babe88fda7ca98d1",
+          "size": 137
+        },
+        {
+          "mtime_ns": 1796760919876318000,
+          "relpath": "000008.log",
+          "role": "wal",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "size": 0
+        },
+        {
+          "mtime_ns": 1796760919876680998,
+          "relpath": "CURRENT",
+          "role": "current",
+          "sha256": "1005a525006f148c86efcbfb36c6eac091b311532448010f70f7de9a68007167",
+          "size": 16
+        },
+        {
+          "mtime_ns": 1796760919876406416,
+          "relpath": "LOCK",
+          "role": "lock",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "size": 0
+        },
+        {
+          "mtime_ns": 1796760919823293844,
+          "relpath": "LOG",
+          "role": "log_text",
+          "sha256": "5824ed1ce43c11be3df3cd534f61ea6aaba9c0c5190515dfd11c974e9c76487d",
+          "size": 597
+        },
+        {
+          "mtime_ns": 1796760919876564999,
+          "relpath": "MANIFEST-000002",
+          "role": "manifest",
+          "sha256": "5805bc891a0cd371194227cbbae2446e53fa5a53d0ffb4596e4a153ea61d89ae",
+          "size": 96
+        }
+      ],
+      "file_count": 7,
+      "generated_utc": "2026-12-08T20:15:20.097159+00:00",
+      "root": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/copies/post_compaction",
+      "total_bytes": 1027
+    },
+    "copy_pre_compaction": {
+      "current_pointer": "MANIFEST-000002",
+      "directory_sha256": "eb99662c145fdd5fa341638e56d00bd56f9f1cd0f664852c0d9f0806d580e1bb",
+      "entries": [
+        {
+          "mtime_ns": 1796760919759236852,
+          "relpath": "000004.log",
+          "role": "wal",
+          "sha256": "e399881bf5e4fbc45870bf5865ba2fceb5b0d4b911ac2cdabd7fba27df1c63fe",
+          "size": 187
+        },
+        {
+          "mtime_ns": 1796760919723798902,
+          "relpath": "000005.ldb",
+          "role": "sstable",
+          "sha256": "6809235383aa8fb384544c2476f9397f7163bde056ed16426209e388f82d603a",
+          "size": 217
+        },
+        {
+          "mtime_ns": 1796760919700541487,
+          "relpath": "CURRENT",
+          "role": "current",
+          "sha256": "1005a525006f148c86efcbfb36c6eac091b311532448010f70f7de9a68007167",
+          "size": 16
+        },
+        {
+          "mtime_ns": 1796760919648404742,
+          "relpath": "LOCK",
+          "role": "lock",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "size": 0
+        },
+        {
+          "mtime_ns": 1796760919739674703,
+          "relpath": "LOG",
+          "role": "log_text",
+          "sha256": "3365638bd3cb5f8d2b9cc0959c60f38712a0ca324d2a231ac10e1e57afd58dd8",
+          "size": 600
+        },
+        {
+          "mtime_ns": 1796760919729529610,
+          "relpath": "MANIFEST-000002",
+          "role": "manifest",
+          "sha256": "0e7490130e30c176b760f2e0ef528361c95df0bc57a09e826c6ab706e2388df0",
+          "size": 112
+        }
+      ],
+      "file_count": 6,
+      "generated_utc": "2026-12-08T20:15:20.096630+00:00",
+      "root": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/copies/pre_compaction",
+      "total_bytes": 1132
+    },
+    "original": {
+      "current_pointer": "MANIFEST-000002",
+      "directory_sha256": "06b3ba8406ae549fdfc6bf763bd53074d3114a82c533ac77e3afeabb07c85540",
+      "entries": [
+        {
+          "mtime_ns": 1796760919808721409,
+          "relpath": "000005.ldb",
+          "role": "sstable",
+          "sha256": "5bed6eb0bf545fba348f6036328eb3d0d38469eba64e5eefe3779a207f39dcf2",
+          "size": 181
+        },
+        {
+          "mtime_ns": 1796760919860237992,
+          "relpath": "000007.ldb",
+          "role": "sstable",
+          "sha256": "05076c70864a4e1e2bde48124426cfc5b5744ccddce1f945babe88fda7ca98d1",
+          "size": 137
+        },
+        {
+          "mtime_ns": 1796760919874959760,
+          "relpath": "000008.log",
+          "role": "wal",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "size": 0
+        },
+        {
+          "mtime_ns": 1796760919875337674,
+          "relpath": "CURRENT",
+          "role": "current",
+          "sha256": "1005a525006f148c86efcbfb36c6eac091b311532448010f70f7de9a68007167",
+          "size": 16
+        },
+        {
+          "mtime_ns": 1796760919875061010,
+          "relpath": "LOCK",
+          "role": "lock",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "size": 0
+        },
+        {
+          "mtime_ns": 1796760919823293844,
+          "relpath": "LOG",
+          "role": "log_text",
+          "sha256": "5824ed1ce43c11be3df3cd534f61ea6aaba9c0c5190515dfd11c974e9c76487d",
+          "size": 597
+        },
+        {
+          "mtime_ns": 1796760919875213175,
+          "relpath": "MANIFEST-000002",
+          "role": "manifest",
+          "sha256": "5805bc891a0cd371194227cbbae2446e53fa5a53d0ffb4596e4a153ea61d89ae",
+          "size": 96
+        }
+      ],
+      "file_count": 7,
+      "generated_utc": "2026-12-08T20:15:20.096007+00:00",
+      "root": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/original",
+      "total_bytes": 1027
+    }
+  },
+  "protected": {
+    "copy_post_compaction": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/copies/post_compaction",
+    "copy_pre_compaction": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/copies/pre_compaction",
+    "original": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/original"
+  },
+  "seal_version": "w15-seal-v1",
+  "sealed_utc": "2026-12-08T20:15:20.097169+00:00"
+}

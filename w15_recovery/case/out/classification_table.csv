@@ -1,0 +1,14 @@
+classification,classification_zh,publishable,key,key_label,ack,txn,op,value,channel,source_file,offset,internal_seq,exposed_by_post_repair,is_latest_confirmed
+old_generation_pending,旧代·待核对,False,biz:primary,争议同键 biz:primary,100,TX-BASE,put,PRIMARY-OLD-ack100,original,000005.ldb,0,1,True,False
+old_generation_pending,旧代·待核对,False,biz:primary,争议同键 biz:primary,100,TX-BASE,put,PRIMARY-OLD-ack100,post,000005.ldb,0,1,True,False
+old_generation_pending,旧代·待核对,False,biz:primary,争议同键 biz:primary,100,TX-BASE,put,PRIMARY-OLD-ack100,pre,000005.ldb,0,1,False,False
+old_generation_pending,旧代·待核对,False,biz:primary,争议同键 biz:primary,201,TX-A,put,PRIMARY-T1-ack201,pre,000004.log,0,4,False,False
+complete_authoritative,完整·权威,True,biz:primary,争议同键 biz:primary,202,TX-B,put,PRIMARY-T2-FINAL-ack202,pre,000004.log,50,5,False,True
+deleted_resurrected_pending,已删·旧值复活待核对,False,tmp:session:7,被删键 tmp:session:7,101,TX-BASE,put,TEMP-LIVE-ack101,original,000005.ldb,0,2,True,False
+deleted_resurrected_pending,已删·旧值复活待核对,False,tmp:session:7,被删键 tmp:session:7,101,TX-BASE,put,TEMP-LIVE-ack101,post,000005.ldb,0,2,True,False
+deleted_resurrected_pending,已删·旧值复活待核对,False,tmp:session:7,被删键 tmp:session:7,101,TX-BASE,put,TEMP-LIVE-ack101,pre,000005.ldb,0,2,False,False
+complete_deletion,完整删除·权威,True,tmp:session:7,被删键 tmp:session:7,203,TX-A,delete,,pre,000004.log,106,6,False,True
+old_generation_pending,旧代·待核对,False,cfg:route,健康键 cfg:route,102,TX-BASE,put,ROUTE-OLD-ack102,pre,000005.ldb,0,3,False,False
+complete_authoritative,完整·权威,True,cfg:route,健康键 cfg:route,204,TX-B,put,ROUTE-NEW-ack204,original,000007.ldb,0,1,True,True
+complete_authoritative,完整·权威,True,cfg:route,健康键 cfg:route,204,TX-B,put,ROUTE-NEW-ack204,post,000007.ldb,0,1,True,True
+complete_authoritative,完整·权威,True,cfg:route,健康键 cfg:route,204,TX-B,put,ROUTE-NEW-ack204,pre,000004.log,140,7,False,True

@@ -1,0 +1,176 @@
+{
+  "corruptions": [
+    {
+      "error": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/work/drill_post/lost/MANIFEST-000002: log frame length 29281 overruns block at offset 0",
+      "file": "lost/MANIFEST-000002",
+      "kind": "corruption",
+      "offset": -1
+    }
+  ],
+  "distinct_user_keys": 3,
+  "files": [
+    {
+      "entries": 2,
+      "events": [
+        {
+          "file_size": 181,
+          "index_handle": [
+            106,
+            22
+          ],
+          "kind": "sst_footer",
+          "meta_handle": [
+            93,
+            8
+          ]
+        },
+        {
+          "data_blocks": 1,
+          "kind": "sst_index"
+        }
+      ],
+      "file": "000005.ldb",
+      "role": "sstable",
+      "size": 181
+    },
+    {
+      "entries": 1,
+      "events": [
+        {
+          "file_size": 137,
+          "index_handle": [
+            62,
+            22
+          ],
+          "kind": "sst_footer",
+          "meta_handle": [
+            49,
+            8
+          ]
+        },
+        {
+          "data_blocks": 1,
+          "kind": "sst_index"
+        }
+      ],
+      "file": "000007.ldb",
+      "role": "sstable",
+      "size": 137
+    },
+    {
+      "entries": 0,
+      "events": [],
+      "file": "000011.log",
+      "role": "wal",
+      "size": 0
+    },
+    {
+      "entries": 0,
+      "events": [],
+      "file": "CURRENT",
+      "role": "current",
+      "size": 16
+    },
+    {
+      "entries": 0,
+      "events": [],
+      "file": "LOCK",
+      "role": "lock",
+      "size": 0
+    },
+    {
+      "entries": 0,
+      "events": [],
+      "file": "LOG",
+      "role": "log_text",
+      "size": 56
+    },
+    {
+      "entries": 0,
+      "events": [],
+      "file": "LOG.old",
+      "role": "log_text",
+      "size": 893
+    },
+    {
+      "entries": 0,
+      "events": [],
+      "file": "MANIFEST-000010",
+      "manifest_edits": [
+        {
+          "comparator": "leveldb.BytewiseComparator",
+          "deleted_files": [],
+          "last_seq": null,
+          "log_number": null,
+          "new_files": [
+            {
+              "largest": "tmp:session:7",
+              "level": 0,
+              "number": 5,
+              "size": 181,
+              "smallest": "biz:primary"
+            },
+            {
+              "largest": "cfg:route",
+              "level": 0,
+              "number": 7,
+              "size": 137,
+              "smallest": "cfg:route"
+            }
+          ],
+          "next_file": null,
+          "offset": 0,
+          "prev_log_number": null
+        },
+        {
+          "comparator": null,
+          "deleted_files": [],
+          "last_seq": 2,
+          "log_number": 11,
+          "new_files": [],
+          "next_file": 12,
+          "offset": 123,
+          "prev_log_number": 0
+        }
+      ],
+      "role": "manifest",
+      "size": 138
+    },
+    {
+      "entries": 0,
+      "events": [],
+      "file": "lost/000008.log",
+      "role": "wal",
+      "size": 0
+    },
+    {
+      "entries": 0,
+      "events": [
+        {
+          "error": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/work/drill_post/lost/MANIFEST-000002: log frame length 29281 overruns block at offset 0",
+          "kind": "corruption",
+          "offset": -1
+        }
+      ],
+      "file": "lost/MANIFEST-000002",
+      "manifest_edits": [],
+      "role": "manifest",
+      "size": 96
+    }
+  ],
+  "key_version_counts": {
+    "biz:primary": 1,
+    "cfg:route": 1,
+    "tmp:session:7": 1
+  },
+  "memory": {
+    "note": "macOS ru_maxrss is resident bytes; tracemalloc tracks scanner Python allocations only.",
+    "ru_maxrss_bytes": 23019520,
+    "ru_maxrss_mib": 21.95,
+    "tracemalloc_current_bytes": 33471,
+    "tracemalloc_peak_bytes": 82836
+  },
+  "scan_dir": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/work/drill_post",
+  "total_physical_versions": 3,
+  "versions_file": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/out/raw_drill_post_versions.jsonl"
+}

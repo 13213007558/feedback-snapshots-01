@@ -1,0 +1,14 @@
+$ /opt/homebrew/opt/leveldb/bin/leveldbutil dump /Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/work/drill_pre/MANIFEST-000007
+[exit 0]
+--- offset 0; VersionEdit {
+  Comparator: leveldb.BytewiseComparator
+  AddFile: 0 6 215 'biz:primary' @ 5 : 1 .. 'tmp:session:7' @ 6 : 0
+  AddFile: 0 5 217 'biz:primary' @ 1 : 1 .. 'tmp:session:7' @ 2 : 1
+}
+--- offset 129; VersionEdit {
+  LogNumber: 8
+  PrevLogNumber: 0
+  NextFile: 9
+  LastSeq: 7
+}
+

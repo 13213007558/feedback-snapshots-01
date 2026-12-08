@@ -1,0 +1,145 @@
+{
+  "drill": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/work/drill_original",
+  "label": "original",
+  "plyvel_version": "1.5.1",
+  "post_repair_inventory": {
+    "current_pointer": "MANIFEST-000010",
+    "directory_sha256": "81ca74949cce339fa218618882072738e68ca6d369e0ca0aee135887d4805f20",
+    "entries": [
+      {
+        "mtime_ns": 1796760919808721409,
+        "relpath": "000005.ldb",
+        "role": "sstable",
+        "sha256": "5bed6eb0bf545fba348f6036328eb3d0d38469eba64e5eefe3779a207f39dcf2",
+        "size": 181
+      },
+      {
+        "mtime_ns": 1796760919860237992,
+        "relpath": "000007.ldb",
+        "role": "sstable",
+        "sha256": "05076c70864a4e1e2bde48124426cfc5b5744ccddce1f945babe88fda7ca98d1",
+        "size": 137
+      },
+      {
+        "mtime_ns": 1796760921344512863,
+        "relpath": "000011.log",
+        "role": "wal",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "size": 0
+      },
+      {
+        "mtime_ns": 1796760921356099862,
+        "relpath": "CURRENT",
+        "role": "current",
+        "sha256": "e91d13722e31f9b06c5df3582cad1ea5b73547ce3dc08b12ed461f095aad48ee",
+        "size": 16
+      },
+      {
+        "mtime_ns": 1796760919875061010,
+        "relpath": "LOCK",
+        "role": "lock",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "size": 0
+      },
+      {
+        "mtime_ns": 1796760921366467828,
+        "relpath": "LOG",
+        "role": "log_text",
+        "sha256": "b3023727a5ce30f56ed7cd1e2afac0e9f04132403010fc0ec32daf70026da97d",
+        "size": 56
+      },
+      {
+        "mtime_ns": 1796760921343849451,
+        "relpath": "LOG.old",
+        "role": "log_text",
+        "sha256": "75ffa3701d39068cfe0e27ca39e6f1fbe40304586322b432aa417cd177e8142e",
+        "size": 905
+      },
+      {
+        "mtime_ns": 1796760921344763903,
+        "relpath": "MANIFEST-000010",
+        "role": "manifest",
+        "sha256": "133687422f3c87d14b5a4f91292d9636b615e43f03dd0792ba6a2a18f3b76b82",
+        "size": 138
+      },
+      {
+        "mtime_ns": 1796760919874959760,
+        "relpath": "lost/000008.log",
+        "role": "wal",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "size": 0
+      },
+      {
+        "mtime_ns": 1796760919875213175,
+        "relpath": "lost/MANIFEST-000002",
+        "role": "manifest",
+        "sha256": "5805bc891a0cd371194227cbbae2446e53fa5a53d0ffb4596e4a153ea61d89ae",
+        "size": 96
+      }
+    ],
+    "file_count": 10,
+    "generated_utc": "2026-12-08T20:15:21.367989+00:00",
+    "root": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/work/drill_original",
+    "total_bytes": 1529
+  },
+  "pre_repair_files": [
+    "000005.ldb",
+    "000007.ldb",
+    "000008.log",
+    "CURRENT",
+    "LOCK",
+    "LOG",
+    "MANIFEST-000002"
+  ],
+  "readback": {
+    "gets": {
+      "deleted": {
+        "ack": 101,
+        "len": 16,
+        "value": "TEMP-LIVE-ack101"
+      },
+      "healthy": {
+        "ack": 204,
+        "len": 16,
+        "value": "ROUTE-NEW-ack204"
+      },
+      "primary": {
+        "ack": 100,
+        "len": 18,
+        "value": "PRIMARY-OLD-ack100"
+      }
+    },
+    "visible": [
+      {
+        "ack": 100,
+        "key": "biz:primary",
+        "key_hex": "62697a3a7072696d617279",
+        "value": "PRIMARY-OLD-ack100",
+        "value_hex": "5052494d4152592d4f4c442d61636b313030",
+        "value_len": 18
+      },
+      {
+        "ack": 204,
+        "key": "cfg:route",
+        "key_hex": "6366673a726f757465",
+        "value": "ROUTE-NEW-ack204",
+        "value_hex": "524f5554452d4e45572d61636b323034",
+        "value_len": 16
+      },
+      {
+        "ack": 101,
+        "key": "tmp:session:7",
+        "key_hex": "746d703a73657373696f6e3a37",
+        "value": "TEMP-LIVE-ack101",
+        "value_hex": "54454d502d4c4956452d61636b313031",
+        "value_len": 16
+      }
+    ]
+  },
+  "repair_error": null,
+  "repair_log": "2026/12/08-20:15:21.366426 0x1f9781d80 Delete type=3 #1\n",
+  "repair_ok": true,
+  "repair_traceback": null,
+  "src": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/original",
+  "started_utc": "2026-12-08T20:15:21.294207+00:00"
+}

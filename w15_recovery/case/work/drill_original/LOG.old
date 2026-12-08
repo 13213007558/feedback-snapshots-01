@@ -1,0 +1,6 @@
+2026/12/08-20:15:21.306834 0x1f9781d80 Log #8: 0 ops saved to Table #9 OK
+2026/12/08-20:15:21.327273 0x1f9781d80 Archiving /Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/work/drill_original/000008.log: OK
+2026/12/08-20:15:21.327413 0x1f9781d80 Table #7: 1 entries OK
+2026/12/08-20:15:21.327499 0x1f9781d80 Table #5: 2 entries OK
+2026/12/08-20:15:21.328075 0x1f9781d80 Archiving /Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/work/drill_original/MANIFEST-000002: OK
+2026/12/08-20:15:21.343818 0x1f9781d80 **** Repaired leveldb /Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74786/workspace/w15_recovery/case/work/drill_original; recovered 2 files; 318 bytes. Some data may have been lost. ****
