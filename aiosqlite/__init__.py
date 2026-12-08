@@ -21,6 +21,11 @@ from sqlite3 import (  # pylint: disable=redefined-builtin
 
 __author__ = "Amethyst Reese"
 from .__version__ import __version__
+from .cancel import (
+    CancellableConnection,
+    CancelStatus,
+    OperationCancelledError,
+)
 from .core import connect, Connection, Cursor
 
 __all__ = [
@@ -33,6 +38,9 @@ __all__ = [
     "connect",
     "Connection",
     "Cursor",
+    "CancellableConnection",
+    "CancelStatus",
+    "OperationCancelledError",
     "Row",
     "Warning",
     "Error",
