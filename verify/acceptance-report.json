@@ -1,0 +1,253 @@
+{
+  "question_id": "SS-261208-W11",
+  "generated_at": "2026-12-08T19:45:39+0000",
+  "scale": "full",
+  "environment": {
+    "python": "3.12.11",
+    "python_executable": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74784/workspace/.venv/bin/python",
+    "plyvel_version": "1.5.1",
+    "leveldb_version": "1.23",
+    "platform": "macOS-26.5.2-arm64-arm-64bit",
+    "machine": "arm64",
+    "processor": "arm",
+    "lsof": "/usr/sbin/lsof"
+  },
+  "criteria": [
+    {
+      "id": "C0_candidate_set",
+      "name": "G0 compaction materializes candidate SST set",
+      "passed": true,
+      "detail": "audit range settled into 22 table files",
+      "metrics": {
+        "candidate_count": 22,
+        "candidates": [
+          "000005.ldb",
+          "000007.ldb",
+          "000009.ldb",
+          "000011.ldb",
+          "000013.ldb",
+          "000015.ldb",
+          "000017.ldb",
+          "000019.ldb",
+          "000021.ldb",
+          "000023.ldb",
+          "000025.ldb",
+          "000027.ldb",
+          "000029.ldb",
+          "000031.ldb",
+          "000033.ldb",
+          "000035.ldb",
+          "000037.ldb",
+          "000039.ldb",
+          "000041.ldb",
+          "000043.ldb",
+          "000045.ldb",
+          "000047.ldb"
+        ]
+      }
+    },
+    {
+      "id": "C1_consistency",
+      "name": "Leased audit cursor reads the frozen G0 snapshot end to end",
+      "passed": true,
+      "detail": "rows=1600/1600 anomalies=0 writer_errors=0 scan_seconds=5.24",
+      "metrics": {
+        "scan_rows": 1600,
+        "expected_rows": 1600,
+        "anomaly_count": 0,
+        "anomalies_sample": [],
+        "writer_errors": [],
+        "scan_seconds": 5.242
+      }
+    },
+    {
+      "id": "C4_candidate_retention",
+      "name": "Compaction-obsolete candidates retained while cursor alive",
+      "passed": true,
+      "detail": "retained 22/22 candidate files; open candidate handles=22; sampler max retained=22",
+      "metrics": {
+        "retained_count": 22,
+        "candidate_count": 22,
+        "open_candidate_handles": 22,
+        "holder_pids": [
+          36461
+        ],
+        "sampler_max_retained": 22,
+        "compaction_started": true,
+        "compaction_done": true
+      }
+    },
+    {
+      "id": "C2_close_semantics",
+      "name": "Close and repeated close have clear, idempotent behavior",
+      "passed": true,
+      "detail": "{\"cursor_closed_flag\": true, \"cursor_first_close\": true, \"cursor_second_close\": false, \"cursor_use_after_close_raises\": true, \"lease_close_returns_true_first\": true, \"lease_closes_child_cursor\": true, \"lease_first_close\": true, \"lease_second_close\": false, \"lease_use_after_close_raises\": true}",
+      "metrics": {
+        "cursor_first_close": true,
+        "cursor_second_close": false,
+        "cursor_closed_flag": true,
+        "cursor_use_after_close_raises": true,
+        "lease_close_returns_true_first": true,
+        "lease_closes_child_cursor": true,
+        "lease_second_close": false,
+        "lease_first_close": true,
+        "lease_use_after_close_raises": true,
+        "registry_drained": true
+      }
+    },
+    {
+      "id": "C5_reclaim_deadline",
+      "name": "Reclaimable candidate files released within 2s of cursor drain",
+      "passed": true,
+      "detail": "close->gone=0.070s (sweep=0.070s wait=0.000s); remaining=0; open candidate handles after=0",
+      "metrics": {
+        "close_to_gone_seconds": 0.0699,
+        "sweep_seconds": 0.0698,
+        "release_wait_seconds": 0.0001,
+        "deadline_seconds": 2.0,
+        "remaining_candidates": [],
+        "open_candidate_handles_after": 0
+      }
+    },
+    {
+      "id": "C3_cross_process_durability",
+      "name": "All confirmed dual-writer writes read in a new process",
+      "passed": true,
+      "detail": "readback rc=0 result={\"db\": \"/tmp/claude-501/plyvel-audit-acceptance/candidate/db\", \"mismatched\": 0, \"missing\": 0, \"receipts\": 300, \"role\": \"readback\", \"scan_entries\": 1547, \"sweeps\": [{\"prefix\": \"audit:\", \"seconds\": 0.0097}, {\"prefix\": \"conf:\", \"seconds\": 0.01}]}",
+      "metrics": {
+        "returncode": 0,
+        "readback": {
+          "db": "/tmp/claude-501/plyvel-audit-acceptance/candidate/db",
+          "mismatched": 0,
+          "missing": 0,
+          "receipts": 300,
+          "role": "readback",
+          "scan_entries": 1547,
+          "sweeps": [
+            {
+              "prefix": "audit:",
+              "seconds": 0.0097
+            },
+            {
+              "prefix": "conf:",
+              "seconds": 0.01
+            }
+          ]
+        },
+        "receipt_count": 300,
+        "stderr_tail": ""
+      }
+    },
+    {
+      "id": "C7_hotkey_p99_overhead",
+      "name": "Hot-key read P99 overhead of snapshot-lease path <= 25%",
+      "passed": true,
+      "detail": "median lease/raw P99 ratio=1.0796 (budget 1.25); worst round=1.0806; queue-wrapper median ratio=1.0393",
+      "metrics": {
+        "median_p99_ratio": 1.0796,
+        "worst_round_p99_ratio": 1.0806,
+        "queue_wrapper_median_ratio": 1.0393,
+        "budget_ratio": 1.25,
+        "rounds": [
+          {
+            "round": 1,
+            "iterations": 12000,
+            "raw_p50_us": 0.958,
+            "raw_p99_us": 1.042,
+            "lease_p99_us": 1.125,
+            "queue_wrapper_p99_us": 1.083,
+            "lease_p99_ratio": 1.0796,
+            "queue_p99_ratio": 1.0393
+          },
+          {
+            "round": 2,
+            "iterations": 12000,
+            "raw_p50_us": 0.917,
+            "raw_p99_us": 1.041,
+            "lease_p99_us": 1.125,
+            "queue_wrapper_p99_us": 1.083,
+            "lease_p99_ratio": 1.0806,
+            "queue_p99_ratio": 1.0403
+          },
+          {
+            "round": 3,
+            "iterations": 12000,
+            "raw_p50_us": 0.917,
+            "raw_p99_us": 1.042,
+            "lease_p99_us": 1.125,
+            "queue_wrapper_p99_us": 1.083,
+            "lease_p99_ratio": 1.0796,
+            "queue_p99_ratio": 1.0393
+          }
+        ]
+      }
+    },
+    {
+      "id": "C8_naive_counterexample",
+      "name": "Naive early snapshot release reproduces cross-generation reads",
+      "passed": true,
+      "detail": "first page stayed on v0 (25 rows); later live-DB page observed 120/120 new-generation rows",
+      "metrics": {
+        "first_page_rows": 25,
+        "drifted_rows": 120,
+        "total_rows": 120
+      }
+    },
+    {
+      "id": "C6_crash_control",
+      "name": "SIGKILL during compaction: candidates retained, reopen view and file occupation verified",
+      "passed": true,
+      "detail": "best attempt=1 sigkill=True mid_compaction=True; readback rc=0 receipts=600 missing=0 mismatched=0 scan_entries=10600; holders after reopen={}",
+      "metrics": {
+        "attempt": 1,
+        "seeded": true,
+        "compacting_marker": true,
+        "pre_compaction_sst": 36,
+        "file_number_watermark": 988,
+        "returncode": -9,
+        "sigkill": true,
+        "done_marker_present": false,
+        "mid_compaction_signature": true,
+        "kill_directory": {
+          "new_outputs_sample": [
+            "000990.ldb",
+            "000991.ldb"
+          ],
+          "new_output_count": 2,
+          "retained_pre_count": 36,
+          "sst_count_at_kill_watch": 38
+        },
+        "holders_after_kill": {},
+        "holders_after_reopen": {},
+        "sst_files_after_recovery": 2,
+        "receipts": 600,
+        "trial_passed": true,
+        "readback": {
+          "db": "/tmp/claude-501/plyvel-audit-acceptance/crash-control/attempt-1/db",
+          "mismatched": 0,
+          "missing": 0,
+          "receipts": 600,
+          "role": "readback",
+          "scan_entries": 10600,
+          "sweeps": [
+            {
+              "prefix": "cf:",
+              "seconds": 0.0417
+            },
+            {
+              "prefix": "bulk:",
+              "seconds": 0.0387
+            }
+          ]
+        },
+        "readback_stderr_tail": ""
+      }
+    }
+  ],
+  "summary": {
+    "total": 9,
+    "passed": 9,
+    "failed": 0,
+    "all_passed": true
+  }
+}

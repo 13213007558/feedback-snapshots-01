@@ -1,4 +1,12 @@
-.PHONY: all cython ext doc clean test docker-build-env release
+.PHONY: all cython ext doc clean test docker-build-env release audit-test audit-verify
+
+AUDIT_PY := $(shell test -x .venv/bin/python && echo .venv/bin/python || echo python3)
+
+audit-test:
+	$(AUDIT_PY) -m pytest test/test_audit_snapshot.py -o addopts="" -q
+
+audit-verify:
+	$(AUDIT_PY) verify/audit_acceptance.py --scale full
 
 all: cython ext
 
