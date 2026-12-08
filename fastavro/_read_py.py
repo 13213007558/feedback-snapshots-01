@@ -285,7 +285,20 @@ def read_enum(
     reader_schema=None,
     options={},
 ):
-    symbol = writer_schema["symbols"][decoder.read_enum()]
+    index = decoder.read_enum()
+    symbols = writer_schema["symbols"]
+    # The enum index is an index into the *writer* schema's symbol list. It
+    # must be validated against that list before resolving the symbol; in
+    # particular a negative index must not fall through to Python's negative
+    # list indexing (which would silently alias the tail of the writer
+    # symbols and could then be masked by the reader's enum default).
+    if index < 0 or index >= len(symbols):
+        raise SchemaResolutionError(
+            f"enum index {index} out of range for writer enum "
+            f"{writer_schema.get('name', '<anonymous>')} "
+            f"with {len(symbols)} symbols"
+        )
+    symbol = symbols[index]
     if reader_schema and symbol not in reader_schema["symbols"]:
         default = reader_schema.get("default")
         if default:
@@ -419,6 +432,14 @@ def read_union(
 ):
     # schema resolution
     index = decoder.read_index()
+    # The union branch index is an index into the *writer* union list.
+    # Validate its domain before indexing so that a corrupted (including
+    # negative) index is rejected instead of aliasing another branch.
+    if index < 0 or index >= len(writer_schema):
+        raise SchemaResolutionError(
+            f"union index {index} out of range for writer union "
+            f"with {len(writer_schema)} branches"
+        )
     idx_schema = writer_schema[index]
     idx_reader_schema = None
 
@@ -497,6 +518,11 @@ def read_union(
 def skip_union(decoder, writer_schema, named_schemas):
     # schema resolution
     index = decoder.read_index()
+    if index < 0 or index >= len(writer_schema):
+        raise SchemaResolutionError(
+            f"union index {index} out of range for writer union "
+            f"with {len(writer_schema)} branches"
+        )
     skip_data(decoder, writer_schema[index], named_schemas)
 
 

@@ -363,7 +363,17 @@ cpdef read_enum(fo, writer_schema, reader_schema):
     symbol in the schema.
     """
     index = read_long(fo)
-    symbol = writer_schema["symbols"][index]
+    symbols = writer_schema["symbols"]
+    # The enum index is an index into the *writer* schema's symbol list.
+    # Validate its domain before resolving the symbol so a corrupted index
+    # (in particular a negative one that Python list indexing would wrap)
+    # cannot be turned into a reader-default value.
+    if index < 0 or index >= len(symbols):
+        raise SchemaResolutionError(
+            f"enum index {index} out of range for writer enum "
+            f"{writer_schema.get('name', '<anonymous>')} with {len(symbols)} symbols"
+        )
+    symbol = symbols[index]
     if reader_schema and symbol not in reader_schema["symbols"]:
         default = reader_schema.get("default")
         if default:
@@ -559,6 +569,14 @@ cpdef read_union(
     """
     # schema resolution
     index = read_long(fo)
+    # The union branch index is an index into the *writer* union list.
+    # Validate its domain before indexing so a corrupted (including
+    # negative) index is rejected instead of aliasing another branch.
+    if index < 0 or index >= len(writer_schema):
+        raise SchemaResolutionError(
+            f"union index {index} out of range for writer union "
+            f"with {len(writer_schema)} branches"
+        )
     idx_schema = writer_schema[index]
     idx_reader_schema = None
 
@@ -642,6 +660,11 @@ cpdef skip_union(fo, writer_schema, named_schemas):
     """
     # schema resolution
     index = read_long(fo)
+    if index < 0 or index >= len(writer_schema):
+        raise SchemaResolutionError(
+            f"union index {index} out of range for writer union "
+            f"with {len(writer_schema)} branches"
+        )
     _skip_data(fo, writer_schema[index], named_schemas)
 
 
