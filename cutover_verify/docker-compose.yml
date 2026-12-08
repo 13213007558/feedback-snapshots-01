@@ -1,0 +1,88 @@
+# Reproducible two-independent-Redis + read/write-load-container topology for
+# the GEO cutover verification (SS-261208-T17).
+#
+#   docker compose -f cutover_verify/docker-compose.yml up \
+#     --abort-on-container-exit --exit-code-from verifier
+#
+# The same topology is executed inside the isolated Linux lab fixture, where
+# the fixture itself provisions redis:7.4-alpine "old"/"new" containers and runs
+# this package in two peer containers (LAB_PEER=0 orchestrator, LAB_PEER=1
+# load generator) against LAB_OLD_HOST / LAB_NEW_HOST.
+name: cv-cutover-verify
+
+services:
+  redis-old:
+    image: redis:7.4-alpine
+    container_name: cv-redis-old
+    hostname: old
+    networks: [cvnet]
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  redis-new:
+    image: redis:7.4-alpine
+    container_name: cv-redis-new
+    hostname: new
+    networks: [cvnet]
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  verifier:
+    image: python:3.12-slim
+    container_name: cv-verifier
+    working_dir: /work
+    volumes:
+      - ..:/work:rw
+    environment:
+      LAB_OLD_HOST: redis-old
+      LAB_OLD_PORT: "6379"
+      LAB_NEW_HOST: redis-new
+      LAB_NEW_PORT: "6379"
+      LAB_PEER: "0"
+      LAB_PEERS: "2"
+      PYTHONPATH: /work
+      PYTHONDONTWRITEBYTECODE: "1"
+      TZ: UTC
+    command: ["python", "-m", "cutover_verify.entry"]
+    depends_on:
+      redis-old:
+        condition: service_healthy
+      redis-new:
+        condition: service_healthy
+    networks: [cvnet]
+
+  load:
+    image: python:3.12-slim
+    container_name: cv-load
+    working_dir: /work
+    volumes:
+      - ..:/work:rw
+    environment:
+      LAB_OLD_HOST: redis-old
+      LAB_OLD_PORT: "6379"
+      LAB_NEW_HOST: redis-new
+      LAB_NEW_PORT: "6379"
+      LAB_PEER: "1"
+      LAB_PEERS: "2"
+      PYTHONPATH: /work
+      PYTHONDONTWRITEBYTECODE: "1"
+      TZ: UTC
+    command: ["python", "-m", "cutover_verify.entry"]
+    depends_on:
+      redis-old:
+        condition: service_healthy
+      redis-new:
+        condition: service_healthy
+    networks: [cvnet]
+
+networks:
+  cvnet:
+    driver: bridge

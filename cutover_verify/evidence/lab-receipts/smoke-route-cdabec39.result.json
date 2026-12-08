@@ -1,0 +1,1 @@
+{"code": 0, "peers": [{"peer": 0, "code": 0, "stdout": "SMOKE old ping=True redis=7.4.12\nSMOKE new ping=True redis=7.4.12\nSMOKE old geoadd_confirmed=True hits=[('SMOKE-CAR', 0.1628)] coord=[(116.39742940664291, 39.90922901141207)]\nSMOKE new geoadd_confirmed=True hits=[('SMOKE-CAR', 0.1628)] coord=[(116.39742940664291, 39.90922901141207)]\nLAB_ENTRY_SMOKE_OK\n", "stderr": ""}]}

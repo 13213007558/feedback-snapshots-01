@@ -1,0 +1,10 @@
+CUTOVER VERIFICATION PASS
+run_id=fsc7839301007444f7 elapsed=4.34s
+old=10.4.1.2:6379 redis 7.4.12
+new=10.4.1.3:6379 redis 7.4.12
+checks=45 failed=0
+orchestrator writes: attempts=2028 confirmed=2028 failed=0
+load peers=1 load failures=0
+mutation detectors=[True, True, True]
+stress p99: new=1.231ms(pass=True) old=1.157ms(pass=True)
+gates={"no_fatal_error": true, "all_checkpoints_pass": true, "zero_orchestrator_write_failures": true, "zero_load_write_failures": true, "mutation_checks_have_teeth": true, "p99_under_80ms": true, "migration_parity_ok": true}
