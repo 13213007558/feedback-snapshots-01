@@ -1,5 +1,7 @@
 from functools import partial
 import operator
+import time
+import uuid
 
 from peewee import *
 from playhouse.db_url import connect as db_url_connect
@@ -8,6 +10,10 @@ from huey.api import Huey
 from huey.constants import EmptyData
 from huey.exceptions import ConfigurationError
 from huey.storage import BaseStorage
+from huey.storage import DEFAULT_RESERVATION
+from huey.storage import Claim
+from huey.storage import owner_is_alive
+from huey.storage import process_owner
 
 
 class BytesBlobField(BlobField):
@@ -37,7 +43,8 @@ class SqlStorage(BaseStorage):
         else:
             self.atomic = self.database.atomic
 
-        self.KV, self.Schedule, self.Task, self.Counter = self.create_models()
+        self.KV, self.Schedule, self.Task, self.Counter, self.Claim = (
+            self.create_models())
         if create_tables:
             self.create_tables()
 
@@ -91,12 +98,23 @@ class SqlStorage(BaseStorage):
             class Meta:
                 primary_key = CompositeKey('queue', 'key')
 
-        return (KV, Schedule, Task, Counter)
+        class Claim(Base):
+            queue = CharField()
+            key = CharField()
+            token = CharField()
+            claim_time = DoubleField()
+            expires = DoubleField()
+            owner = CharField(null=True)
+            class Meta:
+                table_name = 'kv_claim'
+                primary_key = CompositeKey('queue', 'key')
+
+        return (KV, Schedule, Task, Counter, Claim)
 
     def create_tables(self):
         with self.database:
             self.database.create_tables([self.KV, self.Schedule, self.Task,
-                                         self.Counter])
+                                         self.Counter, self.Claim])
 
     def initialize_schema(self):
         # Shared entrypoint for the create_huey_tables management command.
@@ -105,7 +123,7 @@ class SqlStorage(BaseStorage):
     def drop_tables(self):
         with self.database:
             self.database.drop_tables([self.KV, self.Schedule, self.Task,
-                                       self.Counter])
+                                       self.Counter, self.Claim])
 
     def close(self):
         closed = self.database.close()
@@ -210,14 +228,24 @@ class SqlStorage(BaseStorage):
 
     def put_data(self, key, value, is_result=False):
         self.check_conn()
-        if isinstance(self.database, PostgresqlDatabase):
-            (self.KV
-             .insert(queue=self.name, key=key, value=value)
-             .on_conflict(conflict_target=[self.KV.queue, self.KV.key],
-                          preserve=[self.KV.value])
+        with self.atomic():
+            if isinstance(self.database, PostgresqlDatabase):
+                (self.KV
+                 .insert(queue=self.name, key=key, value=value)
+                 .on_conflict(conflict_target=[self.KV.queue, self.KV.key],
+                              preserve=[self.KV.value])
+                 .execute())
+            else:
+                (self.KV
+                 .replace(queue=self.name, key=key, value=value)
+                 .execute())
+
+            # A fresh value supersedes any pending claim for the old one.
+            (self.Claim
+             .delete()
+             .where((self.Claim.queue == self.name) &
+                    (self.Claim.key == key))
              .execute())
-        else:
-            self.KV.replace(queue=self.name, key=key, value=value).execute()
 
     def peek_data(self, key):
         self.check_conn()
@@ -248,7 +276,133 @@ class SqlStorage(BaseStorage):
                 dq = self.KV.delete().where(
                     (self.KV.queue == self.name) &
                     (self.KV.key == key))
-                return kv.value if dq.execute() == 1 else EmptyData
+                if dq.execute() == 1:
+                    (self.Claim
+                     .delete()
+                     .where((self.Claim.queue == self.name) &
+                            (self.Claim.key == key))
+                     .execute())
+                    return kv.value
+                return EmptyData
+
+    def consume_data(self, key):
+        self.check_conn()
+        query = self.kv().where(self.KV.key == key)
+        if self.for_update:
+            query = query.for_update(self.for_update)
+
+        with self.atomic():
+            claim = (self.Claim
+                     .select()
+                     .where((self.Claim.queue == self.name) &
+                            (self.Claim.key == key))
+                     .first())
+            if (claim is not None and claim.expires > time.time() and
+                    owner_is_alive(claim.owner)):
+                return EmptyData
+
+            try:
+                kv = query.get()
+            except self.KV.DoesNotExist:
+                return EmptyData
+
+            # Fast path: the common one-reader case has no claim row to
+            # delete, so it stays on the same two statements as pop_data().
+            deleted = (self.KV
+                       .delete()
+                       .where((self.KV.queue == self.name) &
+                              (self.KV.key == key))
+                       .execute())
+            if deleted != 1:
+                return EmptyData
+            if claim is not None:
+                (self.Claim
+                 .delete()
+                 .where((self.Claim.queue == self.name) &
+                        (self.Claim.key == key) &
+                        (self.Claim.token == claim.token))
+                 .execute())
+            return kv.value
+
+    def peek_claim(self, key):
+        self.check_conn()
+        try:
+            claim = (self.Claim
+                     .select()
+                     .where((self.Claim.queue == self.name) &
+                            (self.Claim.key == key))
+                     .get())
+        except self.Claim.DoesNotExist:
+            return EmptyData
+        value = self.peek_data(key)
+        if value is EmptyData:
+            return EmptyData
+        return Claim(key, value, claim.token, claim.claim_time, claim.expires,
+                     claim.owner)
+
+    def claim_data(self, key, token=None,
+                   reservation=DEFAULT_RESERVATION):
+        self.check_conn()
+        token = token or uuid.uuid4().hex
+        query = self.kv().where(self.KV.key == key)
+        if self.for_update:
+            query = query.for_update(self.for_update)
+
+        with self.atomic():
+            try:
+                kv = query.get()
+            except self.KV.DoesNotExist:
+                return EmptyData
+
+            now = time.time()
+            existing = (self.Claim
+                        .select()
+                        .where((self.Claim.queue == self.name) &
+                               (self.Claim.key == key))
+                        .first())
+            if (existing is not None and existing.expires > now and
+                    owner_is_alive(existing.owner)):
+                return EmptyData
+
+            owner = process_owner()
+            expires = now + reservation
+            (self.Claim
+             .replace(queue=self.name, key=key, token=token, claim_time=now,
+                      expires=expires, owner=owner)
+             .execute())
+            return Claim(key, kv.value, token, now, expires, owner)
+
+    def confirm_data(self, claim):
+        self.check_conn()
+        with self.atomic():
+            # Consume the claim row first: its rowcount proves we still own
+            # this delivery. A stale token must never delete the value.
+            claimed = (self.Claim
+                       .delete()
+                       .where((self.Claim.queue == self.name) &
+                              (self.Claim.key == claim.key) &
+                              (self.Claim.token == claim.token))
+                       .execute())
+            if claimed != 1:
+                return False
+
+            deleted = (self.KV
+                       .delete()
+                       .where((self.KV.queue == self.name) &
+                              (self.KV.key == claim.key))
+                       .execute())
+            return deleted == 1
+
+    def release_data(self, claim):
+        self.check_conn()
+        with self.atomic():
+            deleted = (self.Claim
+                       .delete()
+                       .where((self.Claim.queue == self.name) &
+                              (self.Claim.key == claim.key) &
+                              (self.Claim.token == claim.token))
+                       .execute())
+            return deleted == 1
 
     def has_data_for_key(self, key):
         self.check_conn()
@@ -308,6 +462,7 @@ class SqlStorage(BaseStorage):
 
     def flush_results(self):
         self.KV.delete().where(self.KV.queue == self.name).execute()
+        self.Claim.delete().where(self.Claim.queue == self.name).execute()
 
     def flush_counters(self):
         self.Counter.delete().where(self.Counter.queue == self.name).execute()

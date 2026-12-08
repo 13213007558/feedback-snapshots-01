@@ -390,7 +390,42 @@ class Huey(object):
         if peek:
             return self.storage.peek_data(key)
         else:
-            return self.storage.pop_data(key)
+            return self.storage.consume_data(key)
+
+    def consume_result(self, key):
+        return self.storage.consume_data(key)
+
+    def claim_result(self, key, token=None):
+        """
+        Read a result without consuming it, recording that this caller now owns
+        the pending delivery. Call :meth:`confirm_result` once the value is
+        safely received, or :meth:`release_result` to hand it to another
+        reader. The claim record is persisted in storage so that a process
+        that exits before confirming leaves an abandoned claim behind.
+        """
+        claim = self.storage.claim_data(key, token)
+        if claim is EmptyData:
+            return claim
+        claim.value = self.serializer.deserialize(claim.value)
+        return claim
+
+    def peek_claim(self, key):
+        """
+        Inspect the pending claim for ``key`` without taking ownership. This
+        distinguishes an unconfirmed in-flight delivery from one that was
+        never delivered.
+        """
+        claim = self.storage.peek_claim(key)
+        if claim is EmptyData:
+            return claim
+        claim.value = self.serializer.deserialize(claim.value)
+        return claim
+
+    def confirm_result(self, claim):
+        return self.storage.confirm_data(claim)
+
+    def release_result(self, claim):
+        return self.storage.release_data(claim)
 
     def get(self, key, peek=False):
         data = self.get_raw(key, peek)
@@ -1225,15 +1260,40 @@ class Result(object):
         return self._get() is not EmptyData
 
     def _get(self, preserve=False):
+        # Without ``preserve`` a successful read is claimed and immediately
+        # confirmed in the storage layer, so concurrent readers cannot be
+        # delivered the same value twice. With ``preserve`` the value stays in
+        # storage and is only read non-destructively.
+        return self._get_claimed() if not preserve else self._peek()
+
+    def _peek(self):
+        # ``preserve=True`` leaves the value in storage, but an unconfirmed
+        # claim by another reader still owns it. Do not hand out a second copy.
         task_id = self.id
         if self._result is EmptyData:
-            res = self.huey.get_raw(task_id, peek=preserve)
+            claim = self.huey.peek_claim(task_id)
+            if claim is not EmptyData and claim.is_held():
+                return EmptyData
+
+            res = self.huey.get_raw(task_id, peek=True)
 
             if res is not EmptyData:
                 self._result = self.huey.serializer.deserialize(res)
                 return self._result
             else:
                 return res
+        else:
+            return self._result
+
+    def _get_claimed(self):
+        task_id = self.id
+        if self._result is EmptyData:
+            res = self.huey.consume_result(task_id)
+            if res is EmptyData:
+                return EmptyData
+
+            self._result = self.huey.serializer.deserialize(res)
+            return self._result
         else:
             return self._result
 
@@ -1261,6 +1321,43 @@ class Result(object):
         if result is not None and isinstance(result, Error):
             raise TaskException(result.metadata)
         return result
+
+    def claim(self, blocking=False, timeout=None, backoff=1.15, max_delay=1.0):
+        """
+        Take ownership of the task result without confirming it. Returns a
+        :class:`Claim` whose ``value`` is the deserialized return value, or
+        ``EmptyData`` if the result is unavailable or another reader holds an
+        unconfirmed claim. Call :meth:`confirm` once the value is safely
+        received, or :meth:`release` to return it for another reader.
+        """
+        deadline = None if timeout is None else time.monotonic() + timeout
+        delay = 0.05
+        while True:
+            claim = self.huey.claim_result(self.id)
+            if claim is not EmptyData:
+                return claim
+            if not blocking:
+                return claim
+            if deadline is not None and time.monotonic() >= deadline:
+                raise ResultTimeout('timed out waiting for result')
+            time.sleep(min(delay, max_delay))
+            delay *= backoff
+
+    def confirm(self, claim):
+        """Acknowledge a claim, removing the result from storage."""
+        if claim is EmptyData:
+            return False
+        return self.huey.confirm_result(claim)
+
+    def release(self, claim):
+        """Return a claim to the store without consuming it."""
+        if claim is EmptyData:
+            return False
+        return self.huey.release_result(claim)
+
+    def is_claimed(self):
+        """Return the pending claim for this result, or ``EmptyData``."""
+        return self.huey.peek_claim(self.id)
 
     def is_revoked(self):
         return self.huey.is_revoked(self.task, peek=True)

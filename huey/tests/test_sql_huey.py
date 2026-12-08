@@ -15,6 +15,7 @@ except ImportError:
         raise
 from huey.tests.base import BaseTestCase
 from huey.tests.test_storage import StorageTests
+from huey.constants import EmptyData
 
 
 SQLHUEY_URL = os.environ.get('SQLHUEY_URL') or 'sqlite:////tmp/huey-sqlite.db'
@@ -122,6 +123,77 @@ class TestSqlStorage(StorageTests, BaseTestCase):
         finally:
             storage.close()
             os.unlink(filename)
+
+    def test_claim_once_two_readers(self):
+        # Two readers race for the same value: exactly one may observe it.
+        key = 'claim-race'
+        self.s.put_data(key, b'value')
+
+        barrier = threading.Barrier(2)
+        out_q = []
+
+        def read():
+            barrier.wait()
+            claim = self.s.claim_data(key)
+            if claim is not EmptyData and self.s.confirm_data(claim):
+                out_q.append(claim.token)
+
+        threads = [threading.Thread(target=read) for _ in range(2)]
+        for t in threads: t.start()
+        for t in threads: t.join(timeout=5.)
+
+        self.assertEqual(len(out_q), 1)
+        self.assertFalse(self.s.has_data_for_key(key))
+
+    def test_claim_blocks_second_reader_until_released(self):
+        key = 'claim-release'
+        self.s.put_data(key, b'value')
+        claim = self.s.claim_data(key)
+        self.assertNotEqual(claim, EmptyData)
+        self.assertEqual(self.s.claim_data(key), EmptyData)
+        self.assertEqual(self.s.consume_data(key), EmptyData)
+        self.assertTrue(self.s.release_data(claim))
+        self.assertEqual(self.s.consume_data(key), b'value')
+
+    def test_claim_survives_reopen(self):
+        key = 'claim-reopen'
+        self.s.put_data(key, b'value')
+        claim = self.s.claim_data(key, reservation=3600)
+        self.assertNotEqual(claim, EmptyData)
+        self.s.close()
+
+        other = SqlHuey(database=SQLHUEY_URL, utc=False)
+        try:
+            # The new connection sees both the pending claim and the value.
+            pending = other.storage.peek_claim(key)
+            self.assertNotEqual(pending, EmptyData)
+            self.assertEqual(pending.token, claim.token)
+            self.assertEqual(other.storage.peek_data(key), b'value')
+        finally:
+            other.storage.close()
+
+    def test_1000_small_results_within_budget(self):
+        # The default consume path must stay within 20% of pop_data. Use the
+        # median of several runs because peewee's per-call overhead is noisy.
+        import statistics
+        import time
+        n = 1000
+        keys = [('budget-%04d' % i) for i in range(n)]
+
+        def time_reads(fn, repeats=5):
+            samples = []
+            for _ in range(repeats):
+                for key in keys:
+                    self.s.put_data(key, b'x' * 64)
+                t0 = time.perf_counter()
+                for key in keys:
+                    self.assertEqual(fn(key), b'x' * 64)
+                samples.append(time.perf_counter() - t0)
+            return statistics.median(samples)
+
+        baseline = time_reads(self.s.pop_data)
+        consume = time_reads(self.s.consume_data)
+        self.assertLessEqual(consume, baseline * 1.20 + 0.01)
 
     def test_consumer_integration(self):
         # Intentional skip.

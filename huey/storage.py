@@ -13,6 +13,7 @@ except ImportError:
 import struct
 import threading
 import time
+import uuid
 
 try:
     import cysqlite
@@ -35,6 +36,82 @@ except ImportError:
 from huey.constants import EmptyData
 from huey.exceptions import ConfigurationError
 from huey.utils import FileLock
+
+
+class Claim(object):
+    """
+    A pending result delivery. The ``token`` identifies the reader that took
+    ownership of the value, ``claim_time`` records when it was taken, and
+    ``owner`` identifies the process holding it so a reopened database can
+    tell an in-flight claim from one whose owner has exited.
+    """
+    __slots__ = ('key', 'value', 'token', 'claim_time', 'expires', 'owner')
+
+    def __init__(self, key, value, token, claim_time, expires=None,
+                 owner=None):
+        self.key = key
+        self.value = value
+        self.token = token
+        self.claim_time = claim_time
+        self.expires = expires
+        self.owner = owner
+
+    def __iter__(self):
+        return iter((self.key, self.value, self.token, self.claim_time))
+
+    def is_expired(self, now=None):
+        if self.expires is None:
+            return False
+        return (time.time() if now is None else now) >= self.expires
+
+    def is_held(self, now=None):
+        """Whether another reader still owns this pending delivery."""
+        return not self.is_expired(now) and owner_is_alive(self.owner)
+
+    def __repr__(self):
+        return '<Claim key=%r token=%r>' % (self.key, self.token)
+
+    def __eq__(self, other):
+        if isinstance(other, Claim):
+            return tuple(self) == tuple(other)
+        return NotImplemented
+
+
+def process_owner():
+    """Return a stable identifier for the current process."""
+    owner = getattr(process_owner, '_owner', None)
+    if owner is None:
+        owner = '%s:%s' % (os.getpid(), id(object()))
+        process_owner._owner = owner
+    return owner
+
+
+# Seconds that an unconfirmed result claim remains owned by its reader before
+# another attempt may recover it, even if the owning process is still alive.
+DEFAULT_RESERVATION = 60.0
+
+
+def owner_is_alive(owner):
+    """Check whether the process that made a claim is still running."""
+    if not owner:
+        return True
+    try:
+        pid = int(str(owner).split(':', 1)[0])
+    except (TypeError, ValueError):
+        return True
+    if pid == os.getpid():
+        return True
+    if not hasattr(os, 'kill'):
+        return True
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except OSError:
+        return True
+    return True
 
 
 class BaseStorage(object):
@@ -195,6 +272,67 @@ class BaseStorage(object):
         """
         raise NotImplementedError
 
+    def claim_data(self, key, token=None, reservation=DEFAULT_RESERVATION):
+        """
+        Read the value at ``key`` and record that this caller has taken
+        ownership of it. The value remains in storage until
+        :meth:`confirm_data` is called with the same token. While the claim is
+        held it is "unconfirmed": other readers may inspect it with
+        :meth:`peek_claim` but cannot take it. If the claimant exits before
+        confirming, the value is recoverable once ``reservation`` seconds have
+        elapsed.
+
+        :param bytes key: Key to read.
+        :param bytes token: Unique token identifying this claim.
+        :param float reservation: Seconds before an unconfirmed claim expires.
+        :return: :class:`Claim` or ``EmptyData`` if the key is not available.
+        """
+        raise NotImplementedError
+
+    def consume_data(self, key):
+        """
+        Atomically claim and confirm the value at ``key`` in a single read
+        path. A successful return means the caller has received the value and
+        no other reader can. Storages that can do so should override this with
+        a single transactional statement. If a claim is currently held by
+        another live claimant, returns ``EmptyData``.
+        """
+        claim = self.claim_data(key)
+        if claim is EmptyData:
+            return EmptyData
+        if self.confirm_data(claim):
+            return claim.value
+        return EmptyData
+
+    def peek_claim(self, key):
+        """
+        Non-destructively read the pending claim for ``key``, if any. This
+        lets an independent process distinguish "never delivered" from
+        "delivered to a reader that has not confirmed yet".
+        """
+        raise NotImplementedError
+
+    def confirm_data(self, claim):
+        """
+        Acknowledge a claim and remove the underlying value. Returns True if
+        this call performed the deletion, False if the value was already gone.
+
+        :param Claim claim: Claim returned by :meth:`claim_data`.
+        :return: Boolean.
+        """
+        raise NotImplementedError
+
+    def release_data(self, claim):
+        """
+        Give up a claim without consuming the value, making it available to
+        another reader immediately.
+
+        :param Claim claim: Claim returned by :meth:`claim_data`.
+        :return: Boolean indicating whether the claim was released.
+        """
+        raise NotImplementedError
+
+
     def wait_result(self, key, timeout=None, backoff=1.15, max_delay=1.0):
         """
         Block until a result is available for the given key, or until the
@@ -322,6 +460,11 @@ class BlackHoleStorage(BaseStorage):
     def put_data(self, key, value, is_result=False): pass
     def peek_data(self, key): return EmptyData
     def pop_data(self, key): return EmptyData
+    def claim_data(self, key, token=None): return EmptyData
+    def consume_data(self, key): return EmptyData
+    def peek_claim(self, key): return EmptyData
+    def confirm_data(self, claim): return False
+    def release_data(self, claim): return False
     def has_data_for_key(self, key): return False
     def put_if_empty(self, key, value, ttl=None): return True
     def incr(self, key, amount=1): return amount
@@ -338,6 +481,7 @@ class MemoryStorage(BaseStorage):
         self._c = 0  # Counter to ensure FIFO behavior for queue.
         self._queue = []
         self._results = {}
+        self._claims = {}
         self._schedule = []
         self._counters = {}
         self._lock = threading.RLock()
@@ -399,13 +543,71 @@ class MemoryStorage(BaseStorage):
         self._schedule = []
 
     def put_data(self, key, value, is_result=False):
-        self._results[key] = value
+        with self._lock:
+            self._results[key] = value
+            self._claims.pop(key, None)
 
     def peek_data(self, key):
         return self._results.get(key, EmptyData)
 
     def pop_data(self, key):
-        return self._results.pop(key, EmptyData)
+        with self._lock:
+            self._claims.pop(key, None)
+            return self._results.pop(key, EmptyData)
+
+    def consume_data(self, key):
+        with self._lock:
+            current = self._claims.get(key)
+            now = time.time()
+            if current is not None and not self._claim_expired(current, now):
+                return EmptyData
+            self._claims.pop(key, None)
+            return self._results.pop(key, EmptyData)
+
+    def peek_claim(self, key):
+        with self._lock:
+            current = self._claims.get(key)
+            if current is None:
+                return EmptyData
+            token, claim_time, expires, owner = current
+            value = self._results.get(key, EmptyData)
+            if value is EmptyData:
+                return EmptyData
+            return Claim(key, value, token, claim_time, expires, owner)
+
+    def claim_data(self, key, token=None, reservation=DEFAULT_RESERVATION):
+        with self._lock:
+            value = self._results.get(key, EmptyData)
+            if value is EmptyData:
+                return EmptyData
+            current = self._claims.get(key)
+            now = time.time()
+            if current is not None and not self._claim_expired(current, now):
+                return EmptyData
+            token = token or uuid.uuid4().hex
+            owner = process_owner()
+            expires = now + reservation
+            self._claims[key] = (token, now, expires, owner)
+            return Claim(key, value, token, now, expires, owner)
+
+    def _claim_expired(self, current, now):
+        return now >= current[2] or not owner_is_alive(current[3])
+
+    def confirm_data(self, claim):
+        with self._lock:
+            current = self._claims.get(claim.key)
+            if current is None or current[0] != claim.token:
+                return False
+            self._claims.pop(claim.key, None)
+            return self._results.pop(claim.key, EmptyData) is not EmptyData
+
+    def release_data(self, claim):
+        with self._lock:
+            current = self._claims.get(claim.key)
+            if current is None or current[0] != claim.token:
+                return False
+            self._claims.pop(claim.key, None)
+            return True
 
     def has_data_for_key(self, key):
         return key in self._results
@@ -434,6 +636,7 @@ class MemoryStorage(BaseStorage):
 
     def flush_results(self):
         self._results = {}
+        self._claims = {}
 
     def flush_counters(self):
         self._counters = {}
@@ -870,8 +1073,15 @@ class SqliteStorage(BaseSqlStorage):
                      'queue text not null, key text not null, '
                      'value integer not null default 0, '
                      'primary key(queue, key))')
+    table_kv_claim = ('create table if not exists kv_claim ('
+                      'queue text not null, key text not null, '
+                      'token text not null, claim_time real not null, '
+                      'expires real not null, owner text, '
+                      'primary key(queue, key))')
+    index_kv_claim = ('create index if not exists kv_claim_queue_key '
+                      'on kv_claim (queue, key)')
     ddl = [table_kv, table_sched, index_sched, table_task, index_task,
-           table_counter, drop_index_task]
+           table_counter, drop_index_task, table_kv_claim, index_kv_claim]
 
     def __init__(self, name='huey', filename='huey.db', cache_mb=8,
                  fsync=None, journal_mode='wal', timeout=5, strict_fifo=False,
@@ -1003,9 +1213,13 @@ class SqliteStorage(BaseSqlStorage):
         self.sql('delete from schedule where queue = ?', (self.name,), True)
 
     def put_data(self, key, value, is_result=False):
-        self.sql('insert or replace into kv (queue, key, value) '
-                 'values (?, ?, ?)',
-                 (self.name, key, self.to_blob(value)), True)
+        with self.db(commit=True) as curs:
+            curs.execute('insert or replace into kv (queue, key, value) '
+                         'values (?, ?, ?)',
+                         (self.name, key, self.to_blob(value)))
+            # A fresh value supersedes any pending claim for the old one.
+            curs.execute('delete from kv_claim where queue = ? and key = ?',
+                         (self.name, key))
 
     def peek_data(self, key):
         res = self.sql('select value from kv where queue = ? and key = ?',
@@ -1027,8 +1241,103 @@ class SqliteStorage(BaseSqlStorage):
                 curs.execute('delete from kv where queue=? and key=?',
                              (self.name, key))
                 if curs.rowcount == 1:
+                    curs.execute('delete from kv_claim where queue=? and '
+                                 'key=?', (self.name, key))
                     return result[0]
             return EmptyData
+
+    def _claim_is_held(self, claim_row, now):
+        # claim_row = (token, expires, owner). The owner check is only needed
+        # while the lease is still valid; expired claims are always free.
+        return claim_row[1] > now and owner_is_alive(claim_row[2])
+
+    def consume_data(self, key):
+        # Single transaction: only take the value when no other claim is
+        # currently active, then read and delete it. This keeps the default
+        # read cost identical to the historical pop path.
+        now = time.time()
+        with self.db(commit=True) as curs:
+            curs.execute('select token, expires, owner from kv_claim where '
+                         'queue = ? and key = ?', (self.name, key))
+            claim_row = curs.fetchone()
+            if claim_row is not None and self._claim_is_held(claim_row, now):
+                return EmptyData
+
+            curs.execute('select value from kv where queue = ? and key = ?',
+                         (self.name, key))
+            result = curs.fetchone()
+            if result is None:
+                return EmptyData
+
+            curs.execute('delete from kv where queue = ? and key = ?',
+                         (self.name, key))
+            if curs.rowcount != 1:
+                return EmptyData
+            # Only clear the specific claim whose lease we just overrode, so
+            # a concurrent claimant cannot have its fresh row removed.
+            if claim_row is not None:
+                curs.execute('delete from kv_claim where queue = ? and '
+                             'key = ? and token = ?',
+                             (self.name, key, claim_row[0]))
+            return result[0]
+
+    def peek_claim(self, key):
+        res = self.sql('select token, claim_time, expires, owner from '
+                       'kv_claim where queue = ? and key = ?',
+                       (self.name, key), results=True)
+        if not res:
+            return EmptyData
+        token, claim_time, expires, owner = res[0]
+        value = self.peek_data(key)
+        if value is EmptyData:
+            return EmptyData
+        return Claim(key, value, token, claim_time, expires, owner)
+
+    def claim_data(self, key, token=None, reservation=DEFAULT_RESERVATION):
+        token = token or uuid.uuid4().hex
+        with self.db(commit=True) as curs:
+            curs.execute('select value from kv where queue = ? and key = ?',
+                         (self.name, key))
+            result = curs.fetchone()
+            if result is None:
+                return EmptyData
+
+            now = time.time()
+            curs.execute('select token, expires, owner from kv_claim where '
+                         'queue = ? and key = ?', (self.name, key))
+            claim_row = curs.fetchone()
+            if claim_row is not None and self._claim_is_held(claim_row, now):
+                return EmptyData  # Held by a live, unexpired claim.
+
+            owner = process_owner()
+            expires = now + reservation
+            curs.execute('insert or replace into kv_claim '
+                         '(queue, key, token, claim_time, expires, owner) '
+                         'values (?, ?, ?, ?, ?, ?)',
+                         (self.name, key, token, now, expires, owner))
+            return Claim(key, result[0], token, now, expires, owner)
+
+    def confirm_data(self, claim):
+        with self.db(commit=True) as curs:
+            # Consume the claim row first: its rowcount proves we still own
+            # this delivery. A stale token (superseded by another claim) must
+            # never delete the value.
+            curs.execute('delete from kv_claim where queue = ? and key = ? '
+                         'and token = ?',
+                         (self.name, claim.key, claim.token))
+            if curs.rowcount != 1:
+                return False
+
+            curs.execute('delete from kv where queue = ? and key = ?',
+                         (self.name, claim.key))
+            return curs.rowcount == 1
+
+    def release_data(self, claim):
+        with self.db(commit=True) as curs:
+            curs.execute('delete from kv_claim where queue = ? and key = ? '
+                         'and token = ?',
+                         (self.name, claim.key, claim.token))
+            return curs.rowcount == 1
 
     def has_data_for_key(self, key):
         return bool(self.sql('select 1 from kv where queue=? and key=?',
@@ -1072,6 +1381,7 @@ class SqliteStorage(BaseSqlStorage):
 
     def flush_results(self):
         self.sql('delete from kv where queue=?', (self.name,), True)
+        self.sql('delete from kv_claim where queue=?', (self.name,), True)
 
     def flush_counters(self):
         self.sql('delete from counter where queue=?', (self.name,), True)

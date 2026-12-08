@@ -6,6 +6,7 @@ import random
 import shutil
 import sqlite3
 import struct
+import tempfile
 import threading
 import time
 import unittest
@@ -510,6 +511,152 @@ class TestSqliteStorage(StorageTests, BaseTestCase):
 
     def get_huey(self):
         return SqliteHuey(filename='huey_storage.db', timeout=3)
+
+    def test_claim_once_two_readers(self):
+        # Two readers race for the same value: exactly one may observe it.
+        key = 'claim-race'
+        self.s.put_data(key, b'value')
+
+        barrier = threading.Barrier(2)
+        out_q = Queue()
+
+        def read():
+            barrier.wait()
+            claim = self.s.claim_data(key)
+            if claim is not EmptyData and self.s.confirm_data(claim):
+                out_q.put(claim.token)
+
+        threads = [threading.Thread(target=read) for _ in range(2)]
+        for t in threads: t.start()
+        for t in threads: t.join(timeout=5.)
+
+        self.assertEqual(out_q.qsize(), 1)
+        self.assertFalse(self.s.has_data_for_key(key))
+
+    def test_claim_persisted_until_lease_expires(self):
+        # An unconfirmed claim is visible to other readers but not stealable
+        # while its lease is active. Re-opening from an independent connection
+        # shows the same pending delivery; once the lease expires it can be
+        # recovered and confirmed exactly once.
+        key = 'claim-reopen'
+        self.s.put_data(key, b'value')
+        claim = self.s.claim_data(key, reservation=0.01)
+        self.assertNotEqual(claim, EmptyData)
+        self.assertEqual(self.s.claim_data(key), EmptyData)
+        self.s.close()
+
+        other = SqliteHuey(filename='huey_storage.db', timeout=3)
+        try:
+            pending = other.storage.peek_claim(key)
+            self.assertNotEqual(pending, EmptyData)
+            self.assertEqual(pending.token, claim.token)
+            self.assertEqual(other.storage.peek_data(key), b'value')
+            time.sleep(0.02)
+
+            recovered = other.storage.claim_data(key)
+            self.assertNotEqual(recovered, EmptyData)
+            self.assertTrue(other.storage.confirm_data(recovered))
+            self.assertTrue(other.storage.peek_data(key) is EmptyData)
+            self.assertFalse(other.storage.confirm_data(recovered))
+        finally:
+            other.storage.close()
+
+    def test_concurrent_readers_no_duplicate_delivery(self):
+        # Many threads consume a batch of results; each value is delivered to
+        # exactly one reader and the store ends empty.
+        nthreads, nkeys = 8, 200
+        keys = ['race-%04d' % i for i in range(nkeys)]
+        for i, key in enumerate(keys):
+            self.s.put_data(key, ('v%d' % i).encode())
+
+        remaining = list(keys)
+        lock = threading.Lock()
+        out_q = Queue()
+
+        def read():
+            while True:
+                with lock:
+                    if not remaining:
+                        return
+                    key = remaining.pop()
+                value = self.s.consume_data(key)
+                if value is not EmptyData:
+                    out_q.put((key, value))
+
+        threads = [threading.Thread(target=read) for _ in range(nthreads)]
+        for t in threads: t.start()
+        for t in threads: t.join(timeout=10.)
+
+        self.assertEqual(out_q.qsize(), nkeys)
+        seen = {}
+        while not out_q.empty():
+            key, value = out_q.get()
+            self.assertNotIn(key, seen)
+            seen[key] = value
+        self.assertEqual(len(seen), nkeys)
+        self.assertEqual(self.s.result_store_size(), 0)
+
+    def test_release_returns_value(self):
+        key = 'claim-release'
+        self.s.put_data(key, b'value')
+        claim = self.s.claim_data(key)
+        self.assertTrue(self.s.release_data(claim))
+        self.assertEqual(self.s.peek_data(key), b'value')
+        self.assertFalse(self.s.release_data(claim))
+
+    def test_stale_claim_owner_cannot_confirm_newer_claim(self):
+        key = 'claim-owner'
+        self.s.put_data(key, b'value')
+        first = self.s.claim_data(key, reservation=0.01)
+        self.assertNotEqual(first, EmptyData)
+        time.sleep(0.02)  # Let the first claim's lease expire.
+        second = self.s.claim_data(key)
+        self.assertNotEqual(second, EmptyData)
+        self.assertTrue(self.s.confirm_data(second))
+        self.assertFalse(self.s.confirm_data(first))
+        self.assertTrue(self.s.peek_data(key) is EmptyData)
+
+    def test_stale_token_cannot_delete_overwritten_value(self):
+        key = 'claim-overwrite'
+        self.s.put_data(key, b'old')
+        stale = self.s.claim_data(key)
+        self.assertNotEqual(stale, EmptyData)
+
+        # A retry overwrites the result and clears the old claim.
+        self.s.put_data(key, b'new')
+        self.assertFalse(self.s.confirm_data(stale))
+        self.assertEqual(self.s.peek_data(key), b'new')
+        self.assertEqual(self.s.consume_data(key), b'new')
+
+    def test_1000_small_results_within_budget(self):
+        # The default read path must stay within 20% of the historical
+        # destructively-read path. Median of several runs, since a single
+        # sample can be perturbed by page-cache / checkpoint activity.
+        from huey.storage import SqliteStorage
+        import statistics
+        n = 1000
+        d = tempfile.mkdtemp()
+        path = os.path.join(d, 'budget.db')
+        plain = SqliteStorage('budget', filename=path)
+        try:
+            keys = [('budget-%04d' % i).encode() for i in range(n)]
+
+            def time_reads(fn, repeats=5):
+                samples = []
+                for _ in range(repeats):
+                    for key in keys:
+                        plain.put_data(key, b'x' * 64)
+                    t0 = time.perf_counter()
+                    for key in keys:
+                        self.assertEqual(fn(key), b'x' * 64)
+                    samples.append(time.perf_counter() - t0)
+                return statistics.median(samples)
+
+            baseline = time_reads(plain.pop_data)
+            consume = time_reads(plain.consume_data)
+            self.assertLessEqual(consume, baseline * 1.20 + 0.01)
+        finally:
+            plain.close()
 
     def test_create_tables(self):
         huey = SqliteHuey(filename='huey_ct.db', create_tables=False)

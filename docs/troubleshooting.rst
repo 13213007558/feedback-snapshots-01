@@ -55,6 +55,31 @@ Task result is always None even though the task returns a value
         val = result.get(preserve=True)
         val = huey.result(result.id)
 
+Client read a result but disconnected before processing it
+    If a client can receive a value and then lose its connection, a plain
+    ``result.get()`` has already removed the value. Use the two-phase
+    :py:meth:`Result.claim` / :py:meth:`Result.confirm` API instead. The claim
+    is written to the result store, so a new process can tell that the value
+    was read but never confirmed. Once the claimant exits, the unconfirmed
+    value may be claimed again; once confirmed, a second reader cannot see it:
+
+    .. code-block:: python
+
+        from huey.constants import EmptyData
+
+        claim = result.claim()
+        if claim is not EmptyData:
+            try:
+                process(claim.value)
+            except:
+                result.release(claim)  # Do not consume on failure.
+                raise
+            result.confirm(claim)      # Exactly one consumer now.
+
+    With SQLite backends the claim is persisted to the database, and the
+    default ``get()`` still performs the read and confirmation in one
+    transaction, so the usual single-reader path is unchanged.
+
 Task result is stale after a retry
     When a task fails and is retried, Huey stores the error from the first
     attempt. If the retry succeeds, the new result overwrites the old one.

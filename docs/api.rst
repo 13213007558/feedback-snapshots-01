@@ -2035,6 +2035,60 @@ Result
 
         Identical to the :py:meth:`~Result.get` method, provided as a shortcut.
 
+    .. py:method:: claim(blocking=False, timeout=None, backoff=1.15, max_delay=1.0)
+
+        :param bool blocking: whether to block while waiting for a result.
+        :param timeout: number of seconds to block (if ``blocking=True``).
+        :param backoff: amount to backoff delay each iteration of the loop.
+        :param max_delay: maximum amount of time between attempts.
+        :raises: ResultTimeout if blocking with a timeout and no result is
+            available before the deadline.
+        :returns: a :class:`Claim`, or ``EmptyData`` if no result is available.
+
+        Take ownership of a task result without consuming it. The returned
+        claim holds the deserialized value, so the caller can persist or
+        process it before acknowledging receipt with :py:meth:`confirm`. Until
+        confirmed, the value remains in storage and other readers of the same
+        task cannot be handed a second copy. If the claiming process exits
+        before confirming, the claim is recoverable from a new connection:
+        immediately once its owner is gone, or after the reservation interval
+        if the process is still alive. This provides the "read, then
+        acknowledge" boundary needed by clients that can lose their
+        connection after receiving the value.
+
+        .. code-block:: python
+
+            claim = result.claim()
+            deliver(claim.value)   # Could succeed and then lose connection.
+            result.confirm(claim)  # Only now is the result deleted.
+
+    .. py:method:: confirm(claim)
+
+        :param Claim claim: claim returned by :py:meth:`claim`.
+        :returns: True if this call removed the result.
+
+        Acknowledge a claim. The value is deleted from storage exactly once;
+        confirming after another reader has already recovered an abandoned
+        claim returns ``False``. This is also what the default
+        :py:meth:`get` does implicitly in a single transaction.
+
+    .. py:method:: release(claim)
+
+        :param Claim claim: claim returned by :py:meth:`claim`.
+        :returns: True if the claim was released.
+
+        Give up a claim without consuming the value, immediately making it
+        available to this or another reader.
+
+    .. py:method:: is_claimed()
+
+        :returns: the pending :class:`Claim` for this task result, or
+            ``EmptyData``.
+
+        Inspect an unconfirmed delivery left by another reader. This
+        distinguishes "the result was read but never acknowledged" from "the
+        result was never stored".
+
     .. py:method:: revoke(revoke_once=True)
 
         :param bool revoke_once: revoke only once.
@@ -2107,6 +2161,39 @@ Result
                 # Now we can read the result from the successful retry:
                 value = result.get(blocking=True, timeout=30)
 
+
+.. py:class:: Claim
+
+    A pending result delivery returned by :py:meth:`Result.claim`. The value
+    has been read but not yet acknowledged, so it remains in storage until
+    :py:meth:`Result.confirm` is called. If the reader exits first, the claim
+    is persisted and may be recovered once its lease expires (or immediately
+    if the owning process is gone).
+
+    .. py:attribute:: value
+
+        The deserialized task return value.
+
+    .. py:attribute:: token
+
+        Opaque token that identifies this delivery. It is required to
+        acknowledge the claim.
+
+    .. py:attribute:: expires
+
+        Timestamp at which the reservation ends.
+
+    .. py:attribute:: owner
+
+        Identifier for the process holding the claim.
+
+    .. py:method:: is_held()
+
+        :returns: whether this claim is still owned by a live reader.
+
+    .. py:method:: is_expired()
+
+        :returns: whether the claim's reservation interval has ended.
 
 .. py:class:: ResultGroup
 
