@@ -3014,6 +3014,51 @@ This runs the following SQL::
 .. note::
     In the CLI: :ref:`sqlite-utils rebuild-fts <cli_fts>`
 
+.. _python_api_fts_recovery:
+
+Crash-safe full-text search recovery
+====================================
+
+Populating an FTS index incrementally with ``INSERT INTO ..._fts SELECT ...``
+can be interrupted halfway. The content table stays healthy, but the index is
+then a partial copy of it: newly committed words return no hits, and re-running
+the naive insert can leave stale or duplicated index entries.
+
+``table.verify_fts()`` compares the index against the current content table and
+returns an ``FtsHealth`` object describing any missing or stale rowids:
+
+.. code-block:: python
+
+    health = db.table("dogs").verify_fts()
+    if not health.healthy:
+        print(health.missing_rowids, health.stale_rowids)
+
+``table.rebuild_fts_safely()`` rebuilds the index atomically. It takes the write
+lock up front with ``BEGIN IMMEDIATE``, records a ``building`` marker in the
+``_sqlite_utils_fts_state`` table, runs the FTS ``rebuild`` command and only
+flips the marker to ``ok`` once the rebuilt index matches the content table.
+Everything commits in one transaction, so a crash mid-rebuild leaves the
+previous good index in place rather than a half-written one. Re-running it never
+creates duplicate hits because ``rebuild`` discards the existing index first.
+
+.. code-block:: python
+
+    db.table("dogs").rebuild_fts_safely()
+
+``table.recover_fts()`` is the idempotent operation to call when reopening a
+database. It verifies the index and rebuilds only when the index is missing,
+stale or was left with a ``building`` marker by a crashed process; a healthy
+index is left untouched.
+
+.. code-block:: python
+
+    health = db.table("dogs").recover_fts()
+    assert health.healthy
+
+These methods work with both FTS4 and FTS5 external-content indexes and rely on
+WAL mode, so other processes can keep reading the last committed snapshot while
+a rebuild runs. On the command line, use ``sqlite-utils recover-fts``.
+
 .. _python_api_fts_optimize:
 
 Optimizing a full-text search table

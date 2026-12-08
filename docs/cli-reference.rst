@@ -20,7 +20,7 @@ This page lists the ``--help`` for every ``sqlite-utils`` CLI sub-command.
         "query", "memory", "insert", "upsert", "bulk", "search", "transform", "extract",
         "schema", "insert-files", "analyze-tables", "convert", "tables", "views", "rows",
         "triggers", "indexes", "create-database", "create-table", "create-index", "drop-index",
-        "migrate", "enable-fts", "populate-fts", "rebuild-fts", "disable-fts"
+        "migrate", "enable-fts", "populate-fts", "rebuild-fts", "recover-fts", "disable-fts"
     ]
     refs = {
         "query": "cli_query",
@@ -1132,6 +1132,30 @@ rebuild-fts
       Example:
 
           sqlite-utils rebuild-fts chickens.db chickens
+
+    Options:
+      --load-extension TEXT  Path to SQLite extension, with optional :entrypoint
+      -h, --help             Show this message and exit.
+
+
+.. _cli_ref_recover_fts:
+
+recover-fts
+===========
+
+::
+
+    Usage: sqlite-utils recover-fts [OPTIONS] PATH [TABLES]...
+
+      Recover full-text search tables after an interrupted rebuild
+
+      Verifies each FTS index against its content table and runs a crash-safe,
+      idempotent rebuild only where the index is missing, stale or was left
+      half-built by a crashed process. Safe to run on every open.
+
+      Example:
+
+          sqlite-utils recover-fts chickens.db chickens
 
     Options:
       --load-extension TEXT  Path to SQLite extension, with optional :entrypoint

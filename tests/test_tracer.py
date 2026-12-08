@@ -59,6 +59,7 @@ def test_with_tracer():
                 "    AND (\n"
                 "        sql LIKE :like ESCAPE '\\'\n"
                 "        OR sql LIKE :like2 ESCAPE '\\'\n"
+                "        OR sql LIKE :like3 ESCAPE '\\'\n"
                 "        OR (\n"
                 "            tbl_name = :table\n"
                 "            AND sql LIKE '%VIRTUAL TABLE%USING FTS%'\n"
@@ -68,6 +69,7 @@ def test_with_tracer():
             {
                 "like": "%VIRTUAL TABLE%USING FTS%content=[dogs]%",
                 "like2": '%VIRTUAL TABLE%USING FTS%content="dogs"%',
+                "like3": "%VIRTUAL TABLE%USING FTS%content=dogs%",
                 "table": "dogs",
             },
         ),

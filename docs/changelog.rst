@@ -4,6 +4,16 @@
  Changelog
 ===========
 
+.. _v4_3_0:
+
+Unreleased
+----------
+
+Crash-safe full-text search recovery:
+
+- New ``table.verify_fts()``, ``table.rebuild_fts_safely()`` and ``table.recover_fts()`` methods (and the ``sqlite-utils recover-fts`` command) restore an FTS index to the verifiable current content of its table. A rebuild now runs under ``BEGIN IMMEDIATE`` and records its progress in a ``_sqlite_utils_fts_state`` bookkeeping table, so a crash or power loss mid-rebuild leaves the previous good index in place instead of a half-written one, and re-running the operation never creates duplicate hits. ``recover_fts()`` is idempotent and safe to call on every open. See :ref:`python_api_fts_recovery`.
+- ``table.detect_fts()`` now recognises FTS virtual tables created with a bare, unquoted content reference such as ``USING fts4(body, content=docs)``, in addition to the quoted ``content="docs"`` and bracketed ``content=[docs]`` forms that ``enable_fts()`` itself emits.
+
 .. _v4_2_2:
 
 4.2.2 (2026-11-29)

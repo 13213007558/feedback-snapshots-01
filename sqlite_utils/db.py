@@ -17,6 +17,7 @@ from collections.abc import Callable, Generator, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from types import TracebackType
 from typing import (
+    TYPE_CHECKING,
     Any,
     TypeVar,
     Union,
@@ -25,6 +26,9 @@ from typing import (
 
 from sqlite_fts4 import rank_bm25
 from sqlite_utils.plugins import ensure_plugins_loaded, pm
+
+if TYPE_CHECKING:
+    from .fts_recovery import FtsHealth, FtsRecovery
 
 from .create_table_parser import (
     Check,
@@ -3977,6 +3981,45 @@ class Table(Queryable):
             )
         return self
 
+    def fts_recovery(self) -> "FtsRecovery":
+        """Return a crash-safe recovery helper for this table's FTS index.
+
+        See :class:`sqlite_utils.fts_recovery.FtsRecovery` for the rebuild and
+        verification operations. Raises ``ValueError`` if the table has no
+        full-text index configured.
+        """
+        from .fts_recovery import FtsRecovery
+
+        return FtsRecovery(self.db, self)
+
+    def verify_fts(self, sample_limit: int | None = None) -> "FtsHealth":
+        """Compare the FTS index against the current content table.
+
+        Returns an :class:`~sqlite_utils.fts_recovery.FtsHealth` object whose
+        ``healthy`` flag is ``True`` only when every content row is indexed
+        and no index row points at a deleted row. The check is read-only.
+        """
+        return self.fts_recovery().verify(sample_limit=sample_limit)
+
+    def rebuild_fts_safely(self) -> "FtsHealth":
+        """Rebuild the FTS index atomically and mark its state.
+
+        The rebuild runs under ``BEGIN IMMEDIATE`` and records its progress in
+        a bookkeeping table, so a crash mid-rebuild leaves the previous good
+        index in place and is detected on the next open. Re-running it cannot
+        create duplicate hits because the FTS ``rebuild`` command discards the
+        existing index before repopulating it.
+        """
+        return self.fts_recovery().rebuild()
+
+    def recover_fts(self) -> "FtsHealth":
+        """Rebuild the index only if it is missing, stale or interrupted.
+
+        Safe to call on every open: a healthy index is left untouched, while a
+        partial rebuild left by a crashed process is completed.
+        """
+        return self.fts_recovery().recover_if_needed()
+
     def detect_fts(self) -> str | None:
         "Detect if table has a corresponding FTS virtual table and return it"
         sql = textwrap.dedent("""
@@ -3985,6 +4028,7 @@ class Table(Queryable):
                 AND (
                     sql LIKE :like ESCAPE '\\'
                     OR sql LIKE :like2 ESCAPE '\\'
+                    OR sql LIKE :like3 ESCAPE '\\'
                     OR (
                         tbl_name = :table
                         AND sql LIKE '%VIRTUAL TABLE%USING FTS%'
@@ -3997,6 +4041,8 @@ class Table(Queryable):
         args = {
             "like": f"%VIRTUAL TABLE%USING FTS%content=[{escaped_name}]%",
             "like2": f'%VIRTUAL TABLE%USING FTS%content="{escaped_name}"%',
+            # Bare, unquoted content table, e.g. ``USING fts4(body, content=docs)``
+            "like3": f"%VIRTUAL TABLE%USING FTS%content={escaped_name}%",
             "table": self.name,
         }
         rows = self.db.execute(sql, args).fetchall()

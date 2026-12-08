@@ -410,6 +410,50 @@ def rebuild_fts(path, tables, load_extension):
             db.table(table).rebuild_fts()
 
 
+@cli.command(name="recover-fts")
+@click.argument(
+    "path",
+    type=click.Path(exists=True, file_okay=True, dir_okay=False, allow_dash=False),
+    required=True,
+)
+@click.argument("tables", nargs=-1)
+@load_extension_option
+def recover_fts(path, tables, load_extension):
+    """Recover full-text search tables after an interrupted rebuild
+
+    Verifies each FTS index against its content table and runs a crash-safe,
+    idempotent rebuild only where the index is missing, stale or was left
+    half-built by a crashed process. Safe to run on every open.
+
+    Example:
+
+    \b
+        sqlite-utils recover-fts chickens.db chickens
+    """
+    db = sqlite_utils.Database(path)
+    _register_db_for_cleanup(db)
+    _load_extensions(db, load_extension)
+    if not tables:
+        # The FTS filters return virtual table names (e.g. "docs_fts"); map
+        # each one back to its underlying content table to drive recovery.
+        virtual = set(db.table_names(fts4=True) + db.table_names(fts5=True))
+        content_tables = []
+        for name in db.table_names():
+            table = db.table(name)
+            # Skip FTS virtual tables and their shadow tables.
+            if table.virtual_table_using is not None:
+                continue
+            if table.detect_fts() in virtual:
+                content_tables.append(name)
+        tables = content_tables
+    for table in tables:
+        health = db.table(table).recover_fts()
+        click.echo(
+            f"{table}: {'ok' if health.healthy else 'rebuilt'}"
+            f" ({health.content_rows} rows, state={health.state})"
+        )
+
+
 @cli.command()
 @click.argument(
     "path",

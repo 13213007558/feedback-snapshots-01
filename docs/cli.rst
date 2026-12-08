@@ -2770,6 +2770,23 @@ You can rebuild every FTS table by running ``rebuild-fts`` without passing any t
 
     sqlite-utils rebuild-fts mydb.db
 
+If a rebuild was interrupted by a crash or power loss, use ``recover-fts`` to
+restore each FTS index to the current content of its table. It verifies every
+index and runs a crash-safe, idempotent rebuild only where an index is missing,
+stale or half-built (see :ref:`python_api_fts_recovery`), so it is safe to run
+on every open:
+
+.. code-block:: bash
+
+    sqlite-utils recover-fts mydb.db documents
+
+Running it without table names recovers every FTS-backed content table in the
+database:
+
+.. code-block:: bash
+
+    sqlite-utils recover-fts mydb.db
+
 .. note::
     In Python: :ref:`table.enable_fts() <python_api_fts_enable>`  CLI reference: :ref:`sqlite-utils enable-fts <cli_ref_enable_fts>`
 
