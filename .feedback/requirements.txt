@@ -1,0 +1,16 @@
+btrees==6.5
+cffi==2.1.1
+iniconfig==2.3.1
+packaging==26.4
+persistent==6.9
+pluggy==1.7.0
+pycparser==3.12
+pygments==2.21.0
+pytest==9.2.0
+transaction==5.1
+zc-lockfile==4.1
+zconfig==4.3
+zodbpickle==4.6
+zope-deferredimport==6.1.1
+zope-interface==8.7
+zope-proxy==7.4
