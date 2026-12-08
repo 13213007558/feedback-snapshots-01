@@ -1,0 +1,7 @@
+[producer] run=lab-20261208-171644-2b2900 members=256 ok_gid=ok-lab-20261208-171644-2b2900 fail_gid=fail-lab-20261208-171644-2b2900
+[producer] submitted OK chord ok-lab-20261208-171644-2b2900 body_id=4dc02e39-fa22-4e6b-929b-d3c1029e9029
+[producer] submitted FAIL chord fail-lab-20261208-171644-2b2900 body_id=a148c5f1-c96f-4550-aa4a-89b05342c597
+[producer] CUTOVER gate -> new after 41 old routes
+[producer] OK decision ledger present: True (28916 bytes)
+[producer] RETRY republished victim mem-lab-20261208-171644-2b2900-ok-0159 (same task id)
+[producer] timeline complete; staying alive as independent producer

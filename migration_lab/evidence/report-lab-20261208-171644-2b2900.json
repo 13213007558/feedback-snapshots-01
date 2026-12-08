@@ -1,0 +1,6238 @@
+{
+  "run_id": "lab-20261208-171644-2b2900",
+  "passed": true,
+  "started_at": 1796750212.4547508,
+  "finished_at": 1796750212.5214264,
+  "duration_s": 0.07,
+  "checks": [
+    {
+      "id": "infra.two-real-redis",
+      "name": "两个真实 Redis 实例在线且互不相同",
+      "ok": true,
+      "detail": "old redis 7.4.12 pid=1 @ 10.4.1.2:6379; new redis 7.4.12 pid=1 @ 10.4.1.3:6379",
+      "metrics": {
+        "old_version": "7.4.12",
+        "new_version": "7.4.12"
+      }
+    },
+    {
+      "id": "processes.independent-producer-worker",
+      "name": "独立生产端与 worker 进程持续工作",
+      "ok": true,
+      "detail": "worker pid=7 alive=True ready_log=True; producer pid=16 alive=True; heartbeats producer=True reconciler=True",
+      "metrics": {
+        "worker_log_tail": "2b2900] received\n[2026-12-08 17:16:48,073: ERROR/ForkPoolWorker-3] Task miglab.aggregate_summary[summary-fail-lab-20261208-171644-2b2900] raised unexpected: ValueError('ValueError: MIGLAB_INJECTED_FAILURE member mem-lab-20261208-171644-2b2900-fail-0042: simulated subtask failure at index 42 (member mem-lab-20261208-171644-2b2900-fail-0042)')\nTraceback (most recent call last):\n  File \"/work/celery/app/trace.py\", line 593, in _trace_task\n    R = retval = fun(*args, **kwargs)\n                 ~~~^^^^^^^^^^^^^^^^^\n  File \"/work/celery/app/trace.py\", line 944, in __protected_call__\n    return self.run(*args, **kwargs)\n           ~~~~~~~~^^^^^^^^^^^^^^^^^\n  File \"/work/migration_lab/tasks.py\", line 89, in aggregate_summary\n    raise ValueError(message)\nValueError: ValueError: MIGLAB_INJECTED_FAILURE member mem-lab-20261208-171644-2b2900-fail-0042: simulated subtask failure at index 42 (member mem-lab-20261208-171644-2b2900-fail-0042)\n[2026-12-08 17:16:48,288: INFO/MainProcess] Task miglab.member[mem-lab-20261208-171644-2b2900-ok-0159] received\n[2026-12-08 17:16:48,489: INFO/ForkPoolWorker-3] Task miglab.member[mem-lab-20261208-171644-2b2900-ok-0159] succeeded in 0.19979088499894715s: 159"
+      }
+    },
+    {
+      "id": "plan.256-members",
+      "name": "256 个子任务（成功组 160 + 失败组 96）且成员 id 唯一",
+      "ok": true,
+      "detail": "total=256 unique=256 ok=160 fail=96",
+      "metrics": {}
+    },
+    {
+      "id": "migration.both-generations-written",
+      "name": "切换窗口内旧端与新端都有真实终态写入（写操作不中断）",
+      "ok": true,
+      "detail": "routed receipts old=43 new=216 (gate flipped after 32 old routes; victim pinned old, bad member pinned new)",
+      "metrics": {
+        "route_old": 43,
+        "route_new": 216
+      }
+    },
+    {
+      "id": "window.combined-scenario",
+      "name": "同一窗口内：最后子任务完成、旧端回复丢失后重试、另一组失败上报",
+      "ok": true,
+      "detail": "anchors={'last_success_member_terminal': 1796750208.489, 'old_reply_lost': 1796750207.575, 'retry_republished': 1796750208.289, 'retry_executed': 1796750208.29, 'failure_group_report': 1796750207.671, 'cutover': 1796750206.681} span=1.808s (limit 30.0s); retry after lost reply: True",
+      "metrics": {
+        "window_span_s": 1.808
+      }
+    },
+    {
+      "id": "execution.256-members-and-victim-retry",
+      "name": "256 个成员都被真实 worker 执行；受害成员因重试执行 2 次",
+      "ok": true,
+      "detail": "distinct=256/256 victim_runs=2 total_executions=257 (256 + 1 retry)",
+      "metrics": {}
+    },
+    {
+      "id": "ok.summary-exactly-once-complete",
+      "name": "成功组只产生一次完整汇总且数值与 160 个真实回执一致",
+      "ok": true,
+      "detail": "decision_status=ok total=12720 expected=12720; summary_task states old=SUCCESS new=SUCCESS result_total=12720; runs=1 dispatch_events=1 redis_outputs_ok=1 jsonl_ok=1 extra_wait_ms=12.58 (limit 500.0)",
+      "metrics": {
+        "ok_runs": 1,
+        "extra_wait_ms": 12.58
+      }
+    },
+    {
+      "id": "ok.receipts-match-manifest",
+      "name": "成功组每个成员的两端真实结果键与清单成员/状态/值核对一致",
+      "ok": true,
+      "detail": "checked=160 mismatches=0 []",
+      "metrics": {
+        "mismatches": 0
+      }
+    },
+    {
+      "id": "fail.error-and-no-success-output",
+      "name": "失败组显示对应错误（ValueError + 注入标记 + 成员 id）且没有任何成功汇总输出",
+      "ok": true,
+      "detail": "decision_error=ValueError:MIGLAB_INJECTED_FAILURE member mem-lab-20261208-171644-2b2900-fail-0042: simulated subtask failure at index 42; summary_meta states old=FAILURE new=FAILURE err=ValueError: MIGLAB_INJECTED_FAILURE member mem-lab-20261208-171644-2b2900-fail-0042: simulated subtask failure at index ; jsonl_rows_for_fail=1 ok_rows=0; runs=1",
+      "metrics": {
+        "fail_runs": 1,
+        "fail_extra_wait_ms": 17.54
+      }
+    },
+    {
+      "id": "alignment.256-keys-and-terminal-states",
+      "name": "256 个子任务在两端 Redis 的实际结果键与终态完全对齐",
+      "ok": true,
+      "detail": "aligned=256/256 byte_equal=256/256 missing=0 state_mismatches=[] summary_keys_aligned=True; aligner_stats={'checked': 258, 'identical': 258, 'copied_to_old': 0, 'copied_to_new': 0, 'diverged_repaired': 0, 'missing': []}",
+      "metrics": {
+        "aligned": 256,
+        "byte_equal": 256
+      }
+    },
+    {
+      "id": "perf.extra-aggregation-wait-under-500ms",
+      "name": "跨端核对带来的额外汇总等待低于 500 毫秒",
+      "ok": true,
+      "detail": "extra_wait_ms ok=12.58 fail=17.54 max=17.54 limit=500.0; reconcile scan max=16.838ms (256-key pipeline)",
+      "metrics": {
+        "max_extra_wait_ms": 17.54,
+        "scan_ms_max": 16.838
+      }
+    }
+  ],
+  "timeline": [
+    {
+      "event": "producer-start",
+      "external": true,
+      "members": 256,
+      "new": {
+        "db": 11,
+        "host": "10.4.1.3",
+        "name": "new",
+        "port": 6379,
+        "transport": "tcp"
+      },
+      "old": {
+        "db": 11,
+        "host": "10.4.1.2",
+        "name": "old",
+        "port": 6379,
+        "transport": "tcp"
+      },
+      "run_dir": "/work/migration_lab/runs/lab-20261208-171644-2b2900",
+      "ts": 1796750206.26215
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 0,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0000",
+      "ts": 1796750206.404471
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 1,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0001",
+      "ts": 1796750206.40458
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 2,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0002",
+      "ts": 1796750206.405754
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 3,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0003",
+      "ts": 1796750206.408116
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 4,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0004",
+      "ts": 1796750206.408502
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 5,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0005",
+      "ts": 1796750206.409791
+    },
+    {
+      "event": "result-stored",
+      "primary": "old",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0001",
+      "ts": 1796750206.427755
+    },
+    {
+      "event": "result-stored",
+      "primary": "old",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0000",
+      "ts": 1796750206.427758
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 0,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0000",
+      "ts": 1796750206.427921
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 1,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0001",
+      "ts": 1796750206.427918
+    },
+    {
+      "event": "result-stored",
+      "primary": "old",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0002",
+      "ts": 1796750206.428682
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 2,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0002",
+      "ts": 1796750206.429148
+    },
+    {
+      "event": "result-stored",
+      "primary": "old",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0003",
+      "ts": 1796750206.430764
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 3,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0003",
+      "ts": 1796750206.430842
+    },
+    {
+      "event": "result-stored",
+      "primary": "old",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0004",
+      "ts": 1796750206.432474
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 4,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0004",
+      "ts": 1796750206.43255
+    },
+    {
+      "event": "result-stored",
+      "primary": "old",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0005",
+      "ts": 1796750206.43508
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 5,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0005",
+      "ts": 1796750206.435226
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "chord_size": 160,
+      "event": "chord-size-recorded",
+      "ts": 1796750206.447138
+    },
+    {
+      "celery_body_id": "4dc02e39-fa22-4e6b-929b-d3c1029e9029",
+      "event": "submit-ok",
+      "members": 160,
+      "ts": 1796750206.448544
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 6,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0006",
+      "ts": 1796750206.459703
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 7,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0007",
+      "ts": 1796750206.461852
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 8,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0008",
+      "ts": 1796750206.463277
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 9,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0009",
+      "ts": 1796750206.46331
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 10,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0010",
+      "ts": 1796750206.464932
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 11,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0011",
+      "ts": 1796750206.465174
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "chord_size": 96,
+      "event": "chord-size-recorded",
+      "ts": 1796750206.478343
+    },
+    {
+      "bad_tid": "mem-lab-20261208-171644-2b2900-fail-0042",
+      "celery_body_id": "a148c5f1-c96f-4550-aa4a-89b05342c597",
+      "event": "submit-fail",
+      "members": 96,
+      "ts": 1796750206.478982
+    },
+    {
+      "event": "result-stored",
+      "primary": "old",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0006",
+      "ts": 1796750206.481083
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 6,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0006",
+      "ts": 1796750206.481241
+    },
+    {
+      "event": "result-stored",
+      "primary": "old",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0007",
+      "ts": 1796750206.483689
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 7,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0007",
+      "ts": 1796750206.483856
+    },
+    {
+      "event": "result-stored",
+      "primary": "old",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0009",
+      "ts": 1796750206.484426
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 9,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0009",
+      "ts": 1796750206.484576
+    },
+    {
+      "event": "result-stored",
+      "primary": "old",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0008",
+      "ts": 1796750206.484577
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 8,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0008",
+      "ts": 1796750206.484757
+    },
+    {
+      "event": "result-stored",
+      "primary": "old",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0010",
+      "ts": 1796750206.486167
+    },
+    {
+      "event": "result-stored",
+      "primary": "old",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0011",
+      "ts": 1796750206.486394
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 10,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0010",
+      "ts": 1796750206.48642
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 11,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0011",
+      "ts": 1796750206.486513
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 12,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0012",
+      "ts": 1796750206.508329
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 13,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0013",
+      "ts": 1796750206.510582
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 14,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0014",
+      "ts": 1796750206.512214
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 15,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0015",
+      "ts": 1796750206.512178
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 16,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0016",
+      "ts": 1796750206.513752
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 17,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0017",
+      "ts": 1796750206.513848
+    },
+    {
+      "event": "result-stored",
+      "primary": "old",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0012",
+      "ts": 1796750206.529579
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 12,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0012",
+      "ts": 1796750206.529739
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 18,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0018",
+      "ts": 1796750206.531331
+    },
+    {
+      "event": "result-stored",
+      "primary": "old",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0013",
+      "ts": 1796750206.531808
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 13,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0013",
+      "ts": 1796750206.531937
+    },
+    {
+      "event": "result-stored",
+      "primary": "old",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0014",
+      "ts": 1796750206.533446
+    },
+    {
+      "event": "result-stored",
+      "primary": "old",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0015",
+      "ts": 1796750206.53354
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 19,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0019",
+      "ts": 1796750206.533668
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 14,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0014",
+      "ts": 1796750206.533683
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 15,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0015",
+      "ts": 1796750206.533767
+    },
+    {
+      "event": "result-stored",
+      "primary": "old",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0016",
+      "ts": 1796750206.534975
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 16,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0016",
+      "ts": 1796750206.535218
+    },
+    {
+      "event": "result-stored",
+      "primary": "old",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0017",
+      "ts": 1796750206.535282
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 20,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0020",
+      "ts": 1796750206.535379
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 17,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0017",
+      "ts": 1796750206.535412
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 21,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0021",
+      "ts": 1796750206.535862
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 23,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0023",
+      "ts": 1796750206.537019
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 22,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0022",
+      "ts": 1796750206.537203
+    },
+    {
+      "event": "result-stored",
+      "primary": "old",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0018",
+      "ts": 1796750206.553361
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 18,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0018",
+      "ts": 1796750206.553506
+    },
+    {
+      "event": "result-stored",
+      "primary": "old",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0019",
+      "ts": 1796750206.554735
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 19,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0019",
+      "ts": 1796750206.554876
+    },
+    {
+      "event": "result-stored",
+      "primary": "old",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0020",
+      "ts": 1796750206.556789
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 20,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0020",
+      "ts": 1796750206.557032
+    },
+    {
+      "event": "result-stored",
+      "primary": "old",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0021",
+      "ts": 1796750206.557337
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 21,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0021",
+      "ts": 1796750206.557662
+    },
+    {
+      "event": "result-stored",
+      "primary": "old",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0023",
+      "ts": 1796750206.558122
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 23,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0023",
+      "ts": 1796750206.55828
+    },
+    {
+      "event": "result-stored",
+      "primary": "old",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0022",
+      "ts": 1796750206.558498
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 22,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0022",
+      "ts": 1796750206.558676
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 24,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0024",
+      "ts": 1796750206.582993
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 25,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0025",
+      "ts": 1796750206.583855
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 26,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0026",
+      "ts": 1796750206.585717
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 27,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0027",
+      "ts": 1796750206.586715
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 28,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0028",
+      "ts": 1796750206.587632
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 29,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0029",
+      "ts": 1796750206.587693
+    },
+    {
+      "event": "result-stored",
+      "primary": "old",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0024",
+      "ts": 1796750206.60494
+    },
+    {
+      "event": "result-stored",
+      "primary": "old",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0025",
+      "ts": 1796750206.605139
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 24,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0024",
+      "ts": 1796750206.605151
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 25,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0025",
+      "ts": 1796750206.605316
+    },
+    {
+      "event": "result-stored",
+      "primary": "old",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0026",
+      "ts": 1796750206.606852
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 26,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0026",
+      "ts": 1796750206.606984
+    },
+    {
+      "event": "result-stored",
+      "primary": "old",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0027",
+      "ts": 1796750206.608045
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 27,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0027",
+      "ts": 1796750206.608234
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 30,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0030",
+      "ts": 1796750206.608882
+    },
+    {
+      "event": "result-stored",
+      "primary": "old",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0028",
+      "ts": 1796750206.609058
+    },
+    {
+      "event": "result-stored",
+      "primary": "old",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0029",
+      "ts": 1796750206.609157
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 28,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0028",
+      "ts": 1796750206.60922
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 29,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0029",
+      "ts": 1796750206.609384
+    },
+    {
+      "event": "result-stored",
+      "primary": "old",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0030",
+      "ts": 1796750206.630176
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 30,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0030",
+      "ts": 1796750206.630294
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 31,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0031",
+      "ts": 1796750206.632223
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 32,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0032",
+      "ts": 1796750206.634001
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 33,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0033",
+      "ts": 1796750206.634923
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 34,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0034",
+      "ts": 1796750206.63588
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 35,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0035",
+      "ts": 1796750206.637241
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 36,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0036",
+      "ts": 1796750206.652936
+    },
+    {
+      "event": "result-stored",
+      "primary": "old",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0031",
+      "ts": 1796750206.653415
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 31,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0031",
+      "ts": 1796750206.653564
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 37,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0037",
+      "ts": 1796750206.654877
+    },
+    {
+      "event": "result-stored",
+      "primary": "old",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0032",
+      "ts": 1796750206.655134
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 32,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0032",
+      "ts": 1796750206.655259
+    },
+    {
+      "event": "result-stored",
+      "primary": "old",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0033",
+      "ts": 1796750206.656232
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 33,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0033",
+      "ts": 1796750206.656447
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 38,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0038",
+      "ts": 1796750206.656671
+    },
+    {
+      "event": "result-stored",
+      "primary": "old",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0034",
+      "ts": 1796750206.657356
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 34,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0034",
+      "ts": 1796750206.657537
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 39,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0039",
+      "ts": 1796750206.657828
+    },
+    {
+      "event": "result-stored",
+      "primary": "old",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0035",
+      "ts": 1796750206.658436
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 35,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0035",
+      "ts": 1796750206.658617
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 40,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0040",
+      "ts": 1796750206.659036
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 41,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0041",
+      "ts": 1796750206.659969
+    },
+    {
+      "event": "result-stored",
+      "primary": "old",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0036",
+      "ts": 1796750206.674735
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 36,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0036",
+      "ts": 1796750206.674909
+    },
+    {
+      "event": "result-stored",
+      "primary": "old",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0037",
+      "ts": 1796750206.676121
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 37,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0037",
+      "ts": 1796750206.676325
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 42,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0042",
+      "ts": 1796750206.67653
+    },
+    {
+      "event": "result-stored",
+      "primary": "old",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0038",
+      "ts": 1796750206.677968
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 38,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0038",
+      "ts": 1796750206.678169
+    },
+    {
+      "event": "result-stored",
+      "primary": "old",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0039",
+      "ts": 1796750206.679123
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 39,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0039",
+      "ts": 1796750206.679293
+    },
+    {
+      "event": "result-stored",
+      "primary": "old",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0040",
+      "ts": 1796750206.680566
+    },
+    {
+      "event": "cutover",
+      "gate": "new",
+      "old_routes_at_cutover": 41,
+      "ts": 1796750206.680643
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 40,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0040",
+      "ts": 1796750206.680898
+    },
+    {
+      "event": "result-stored",
+      "primary": "old",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0041",
+      "ts": 1796750206.681182
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 41,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0041",
+      "ts": 1796750206.681355
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0042",
+      "ts": 1796750206.699243
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 42,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0042",
+      "ts": 1796750206.6995
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 43,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0043",
+      "ts": 1796750206.704713
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 45,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0045",
+      "ts": 1796750206.706785
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 44,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0044",
+      "ts": 1796750206.70686
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 46,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0046",
+      "ts": 1796750206.70791
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 47,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0047",
+      "ts": 1796750206.708466
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 48,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0048",
+      "ts": 1796750206.723171
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0043",
+      "ts": 1796750206.726402
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 43,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0043",
+      "ts": 1796750206.72655
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0045",
+      "ts": 1796750206.728253
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0044",
+      "ts": 1796750206.728364
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 44,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0044",
+      "ts": 1796750206.728513
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 45,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0045",
+      "ts": 1796750206.728552
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0046",
+      "ts": 1796750206.729486
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 46,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0046",
+      "ts": 1796750206.729739
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0047",
+      "ts": 1796750206.730315
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 49,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0049",
+      "ts": 1796750206.730402
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 47,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0047",
+      "ts": 1796750206.730494
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 50,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0050",
+      "ts": 1796750206.732421
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 51,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0051",
+      "ts": 1796750206.732672
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0048",
+      "ts": 1796750206.744467
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 48,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0048",
+      "ts": 1796750206.744654
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 52,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0052",
+      "ts": 1796750206.745877
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0049",
+      "ts": 1796750206.751565
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 49,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0049",
+      "ts": 1796750206.751727
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 53,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0053",
+      "ts": 1796750206.752504
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0050",
+      "ts": 1796750206.753514
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 54,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0054",
+      "ts": 1796750206.75359
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 50,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0050",
+      "ts": 1796750206.753664
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0051",
+      "ts": 1796750206.754477
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 51,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0051",
+      "ts": 1796750206.754619
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0052",
+      "ts": 1796750206.767297
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 52,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0052",
+      "ts": 1796750206.767394
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 55,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0055",
+      "ts": 1796750206.773057
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0053",
+      "ts": 1796750206.773686
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 53,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0053",
+      "ts": 1796750206.773914
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0054",
+      "ts": 1796750206.774758
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 56,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0056",
+      "ts": 1796750206.774801
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 54,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0054",
+      "ts": 1796750206.774922
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 57,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0057",
+      "ts": 1796750206.775037
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 58,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0058",
+      "ts": 1796750206.775841
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 59,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0059",
+      "ts": 1796750206.776905
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 60,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0060",
+      "ts": 1796750206.786532
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0055",
+      "ts": 1796750206.794204
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 55,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0055",
+      "ts": 1796750206.794356
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 61,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0061",
+      "ts": 1796750206.795719
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0056",
+      "ts": 1796750206.795892
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 56,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0056",
+      "ts": 1796750206.7961
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0057",
+      "ts": 1796750206.796227
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 57,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0057",
+      "ts": 1796750206.796432
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0058",
+      "ts": 1796750206.796939
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 58,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0058",
+      "ts": 1796750206.797192
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 62,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0062",
+      "ts": 1796750206.797729
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 63,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0063",
+      "ts": 1796750206.79785
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0059",
+      "ts": 1796750206.798032
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 59,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0059",
+      "ts": 1796750206.79818
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0060",
+      "ts": 1796750206.807938
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 60,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0060",
+      "ts": 1796750206.808098
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 64,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0064",
+      "ts": 1796750206.80957
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0061",
+      "ts": 1796750206.817155
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 61,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0061",
+      "ts": 1796750206.817314
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0062",
+      "ts": 1796750206.819089
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0063",
+      "ts": 1796750206.819885
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 62,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0062",
+      "ts": 1796750206.819895
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 63,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0063",
+      "ts": 1796750206.82011
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 65,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0065",
+      "ts": 1796750206.823254
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 66,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0066",
+      "ts": 1796750206.824036
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0064",
+      "ts": 1796750206.830945
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 64,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0064",
+      "ts": 1796750206.831129
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0065",
+      "ts": 1796750206.844606
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 65,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0065",
+      "ts": 1796750206.844823
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 67,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0067",
+      "ts": 1796750206.84499
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0066",
+      "ts": 1796750206.845191
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 66,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0066",
+      "ts": 1796750206.845391
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 68,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0068",
+      "ts": 1796750206.84633
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 69,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0069",
+      "ts": 1796750206.847323
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 70,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0070",
+      "ts": 1796750206.847328
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 71,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0071",
+      "ts": 1796750206.848321
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 72,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0072",
+      "ts": 1796750206.855155
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0067",
+      "ts": 1796750206.86628
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 67,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0067",
+      "ts": 1796750206.866433
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0068",
+      "ts": 1796750206.86788
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 73,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0073",
+      "ts": 1796750206.86803
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 68,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0068",
+      "ts": 1796750206.868157
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0070",
+      "ts": 1796750206.868481
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0069",
+      "ts": 1796750206.868499
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 69,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0069",
+      "ts": 1796750206.868637
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 70,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0070",
+      "ts": 1796750206.868712
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0071",
+      "ts": 1796750206.870156
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 74,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0074",
+      "ts": 1796750206.870132
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 71,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0071",
+      "ts": 1796750206.870346
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0072",
+      "ts": 1796750206.876416
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 72,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0072",
+      "ts": 1796750206.876617
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 75,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0075",
+      "ts": 1796750206.87819
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0073",
+      "ts": 1796750206.889291
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 73,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0073",
+      "ts": 1796750206.889492
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0074",
+      "ts": 1796750206.891475
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 74,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0074",
+      "ts": 1796750206.891634
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 76,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0076",
+      "ts": 1796750206.895825
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 77,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0077",
+      "ts": 1796750206.896097
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 78,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0078",
+      "ts": 1796750206.898805
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0075",
+      "ts": 1796750206.899395
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 75,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0075",
+      "ts": 1796750206.899547
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 79,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0079",
+      "ts": 1796750206.917291
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0076",
+      "ts": 1796750206.917352
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 76,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0076",
+      "ts": 1796750206.917539
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0077",
+      "ts": 1796750206.917642
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 77,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0077",
+      "ts": 1796750206.917916
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 80,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0080",
+      "ts": 1796750206.918072
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 81,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0081",
+      "ts": 1796750206.919243
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 82,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0082",
+      "ts": 1796750206.919999
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0078",
+      "ts": 1796750206.920184
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 78,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0078",
+      "ts": 1796750206.920366
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 83,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0083",
+      "ts": 1796750206.921592
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 84,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0084",
+      "ts": 1796750206.924057
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0079",
+      "ts": 1796750206.939111
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0080",
+      "ts": 1796750206.939196
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 79,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0079",
+      "ts": 1796750206.939237
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 80,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0080",
+      "ts": 1796750206.93933
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0081",
+      "ts": 1796750206.940415
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 81,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0081",
+      "ts": 1796750206.940549
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 85,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0085",
+      "ts": 1796750206.940668
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 86,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0086",
+      "ts": 1796750206.941025
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0082",
+      "ts": 1796750206.941458
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 82,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0082",
+      "ts": 1796750206.941612
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0083",
+      "ts": 1796750206.942518
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 83,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0083",
+      "ts": 1796750206.942629
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0084",
+      "ts": 1796750206.945303
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 84,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0084",
+      "ts": 1796750206.945487
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 87,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0087",
+      "ts": 1796750206.94709
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0085",
+      "ts": 1796750206.961813
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 85,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0085",
+      "ts": 1796750206.961983
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0086",
+      "ts": 1796750206.962147
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 86,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0086",
+      "ts": 1796750206.96229
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 88,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0088",
+      "ts": 1796750206.963182
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 89,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0089",
+      "ts": 1796750206.965198
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 90,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0090",
+      "ts": 1796750206.965293
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0087",
+      "ts": 1796750206.96811
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 87,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0087",
+      "ts": 1796750206.96824
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 92,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0092",
+      "ts": 1796750206.981179
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 91,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0091",
+      "ts": 1796750206.981198
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0088",
+      "ts": 1796750206.984285
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 88,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0088",
+      "ts": 1796750206.984424
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 93,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0093",
+      "ts": 1796750206.985817
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0090",
+      "ts": 1796750206.986457
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0089",
+      "ts": 1796750206.986521
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 90,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0090",
+      "ts": 1796750206.986632
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 89,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0089",
+      "ts": 1796750206.986656
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 94,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0094",
+      "ts": 1796750206.986847
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 95,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0095",
+      "ts": 1796750206.987833
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 96,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0096",
+      "ts": 1796750206.988072
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0091",
+      "ts": 1796750207.002489
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0092",
+      "ts": 1796750207.002527
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 91,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0091",
+      "ts": 1796750207.002587
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 92,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0092",
+      "ts": 1796750207.002615
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 97,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0097",
+      "ts": 1796750207.00375
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 98,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0098",
+      "ts": 1796750207.003865
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0093",
+      "ts": 1796750207.007626
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0094",
+      "ts": 1796750207.007697
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 93,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0093",
+      "ts": 1796750207.007766
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 94,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0094",
+      "ts": 1796750207.007787
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0095",
+      "ts": 1796750207.008831
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 95,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0095",
+      "ts": 1796750207.009032
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 99,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0099",
+      "ts": 1796750207.009078
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0096",
+      "ts": 1796750207.009307
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 96,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0096",
+      "ts": 1796750207.009402
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0098",
+      "ts": 1796750207.024914
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0097",
+      "ts": 1796750207.024919
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 98,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0098",
+      "ts": 1796750207.025083
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 97,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0097",
+      "ts": 1796750207.025095
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 100,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0100",
+      "ts": 1796750207.029776
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 101,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0101",
+      "ts": 1796750207.031227
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0099",
+      "ts": 1796750207.031435
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 99,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0099",
+      "ts": 1796750207.031677
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 102,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0102",
+      "ts": 1796750207.032849
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 104,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0104",
+      "ts": 1796750207.046841
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 103,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0103",
+      "ts": 1796750207.046862
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 105,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0105",
+      "ts": 1796750207.050697
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0100",
+      "ts": 1796750207.051231
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 100,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0100",
+      "ts": 1796750207.051325
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0101",
+      "ts": 1796750207.052353
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 101,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0101",
+      "ts": 1796750207.052529
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 106,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0106",
+      "ts": 1796750207.05275
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 107,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0107",
+      "ts": 1796750207.053812
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0102",
+      "ts": 1796750207.053952
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 102,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0102",
+      "ts": 1796750207.054046
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 108,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0108",
+      "ts": 1796750207.055
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0103",
+      "ts": 1796750207.069201
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 103,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0103",
+      "ts": 1796750207.069367
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0104",
+      "ts": 1796750207.069497
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 104,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0104",
+      "ts": 1796750207.06965
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 109,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0109",
+      "ts": 1796750207.070945
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 110,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0110",
+      "ts": 1796750207.071158
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0105",
+      "ts": 1796750207.071956
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 105,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0105",
+      "ts": 1796750207.072096
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 111,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0111",
+      "ts": 1796750207.073379
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0106",
+      "ts": 1796750207.07393
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 106,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0106",
+      "ts": 1796750207.074072
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0107",
+      "ts": 1796750207.074787
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 107,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0107",
+      "ts": 1796750207.074917
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0108",
+      "ts": 1796750207.076037
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 108,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0108",
+      "ts": 1796750207.076194
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0109",
+      "ts": 1796750207.092686
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0110",
+      "ts": 1796750207.092793
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 109,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0109",
+      "ts": 1796750207.092866
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 110,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0110",
+      "ts": 1796750207.092972
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0111",
+      "ts": 1796750207.094485
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 111,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0111",
+      "ts": 1796750207.094674
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 112,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0112",
+      "ts": 1796750207.101804
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 113,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0113",
+      "ts": 1796750207.102718
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 114,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0114",
+      "ts": 1796750207.104764
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 115,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0115",
+      "ts": 1796750207.121317
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 116,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0116",
+      "ts": 1796750207.121964
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0112",
+      "ts": 1796750207.123113
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 112,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0112",
+      "ts": 1796750207.123328
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 117,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0117",
+      "ts": 1796750207.123387
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0113",
+      "ts": 1796750207.123949
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 113,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0113",
+      "ts": 1796750207.124102
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 118,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0118",
+      "ts": 1796750207.124752
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 119,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0119",
+      "ts": 1796750207.125461
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0114",
+      "ts": 1796750207.12591
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 114,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0114",
+      "ts": 1796750207.126047
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 120,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0120",
+      "ts": 1796750207.12727
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0115",
+      "ts": 1796750207.142541
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 115,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0115",
+      "ts": 1796750207.142659
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0116",
+      "ts": 1796750207.143213
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 116,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0116",
+      "ts": 1796750207.143388
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 121,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0121",
+      "ts": 1796750207.143942
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0117",
+      "ts": 1796750207.144476
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 117,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0117",
+      "ts": 1796750207.144603
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 122,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0122",
+      "ts": 1796750207.146214
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0118",
+      "ts": 1796750207.146413
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 118,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0118",
+      "ts": 1796750207.146616
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0119",
+      "ts": 1796750207.146769
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 119,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0119",
+      "ts": 1796750207.14694
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0120",
+      "ts": 1796750207.148456
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 120,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0120",
+      "ts": 1796750207.148618
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0121",
+      "ts": 1796750207.165395
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 121,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0121",
+      "ts": 1796750207.16557
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0122",
+      "ts": 1796750207.168501
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 122,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0122",
+      "ts": 1796750207.168672
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 123,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0123",
+      "ts": 1796750207.174649
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 124,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0124",
+      "ts": 1796750207.174709
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 125,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0125",
+      "ts": 1796750207.175509
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 126,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0126",
+      "ts": 1796750207.177856
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 127,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0127",
+      "ts": 1796750207.19103
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 128,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0128",
+      "ts": 1796750207.193517
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0123",
+      "ts": 1796750207.195855
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 123,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0123",
+      "ts": 1796750207.195991
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0124",
+      "ts": 1796750207.196511
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0125",
+      "ts": 1796750207.196613
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 124,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0124",
+      "ts": 1796750207.196656
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 125,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0125",
+      "ts": 1796750207.196804
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 129,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0129",
+      "ts": 1796750207.197994
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0126",
+      "ts": 1796750207.199099
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 126,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0126",
+      "ts": 1796750207.199378
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 130,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0130",
+      "ts": 1796750207.200771
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0127",
+      "ts": 1796750207.212157
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 127,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0127",
+      "ts": 1796750207.212333
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 131,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0131",
+      "ts": 1796750207.213748
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0128",
+      "ts": 1796750207.214636
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 128,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0128",
+      "ts": 1796750207.214778
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 132,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0132",
+      "ts": 1796750207.216252
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0129",
+      "ts": 1796750207.219121
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 129,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0129",
+      "ts": 1796750207.21927
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 133,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0133",
+      "ts": 1796750207.220562
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 134,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0134",
+      "ts": 1796750207.221774
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0130",
+      "ts": 1796750207.222115
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 130,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0130",
+      "ts": 1796750207.222245
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0131",
+      "ts": 1796750207.235153
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 131,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0131",
+      "ts": 1796750207.23529
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0132",
+      "ts": 1796750207.23732
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 132,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0132",
+      "ts": 1796750207.23748
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0133",
+      "ts": 1796750207.241596
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 133,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0133",
+      "ts": 1796750207.241775
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0134",
+      "ts": 1796750207.243083
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 135,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0135",
+      "ts": 1796750207.2432
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 134,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0134",
+      "ts": 1796750207.243297
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 137,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0137",
+      "ts": 1796750207.244797
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 136,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0136",
+      "ts": 1796750207.24489
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 138,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0138",
+      "ts": 1796750207.246984
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 139,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0139",
+      "ts": 1796750207.262568
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 140,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0140",
+      "ts": 1796750207.263933
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0135",
+      "ts": 1796750207.264454
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 135,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0135",
+      "ts": 1796750207.264598
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0137",
+      "ts": 1796750207.266248
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0136",
+      "ts": 1796750207.266253
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 136,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0136",
+      "ts": 1796750207.266414
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 137,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0137",
+      "ts": 1796750207.266427
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 141,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0141",
+      "ts": 1796750207.267743
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0138",
+      "ts": 1796750207.268145
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 138,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0138",
+      "ts": 1796750207.268296
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 142,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0142",
+      "ts": 1796750207.270136
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0139",
+      "ts": 1796750207.283986
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 139,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0139",
+      "ts": 1796750207.284165
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0140",
+      "ts": 1796750207.285382
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 140,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0140",
+      "ts": 1796750207.285604
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 143,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0143",
+      "ts": 1796750207.285663
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 144,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0144",
+      "ts": 1796750207.287128
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0141",
+      "ts": 1796750207.288732
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 141,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0141",
+      "ts": 1796750207.288908
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 145,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0145",
+      "ts": 1796750207.290511
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 146,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0146",
+      "ts": 1796750207.291408
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0142",
+      "ts": 1796750207.291686
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 142,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0142",
+      "ts": 1796750207.291868
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0143",
+      "ts": 1796750207.306611
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 143,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0143",
+      "ts": 1796750207.306721
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0144",
+      "ts": 1796750207.308268
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 144,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0144",
+      "ts": 1796750207.308404
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0145",
+      "ts": 1796750207.311759
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 145,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0145",
+      "ts": 1796750207.311924
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0146",
+      "ts": 1796750207.312735
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 146,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0146",
+      "ts": 1796750207.312885
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 147,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0147",
+      "ts": 1796750207.313358
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 148,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0148",
+      "ts": 1796750207.313736
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 149,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0149",
+      "ts": 1796750207.314839
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 150,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0150",
+      "ts": 1796750207.316514
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 151,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0151",
+      "ts": 1796750207.332277
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 152,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0152",
+      "ts": 1796750207.333805
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0147",
+      "ts": 1796750207.334517
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 147,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0147",
+      "ts": 1796750207.334669
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0148",
+      "ts": 1796750207.335311
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 148,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0148",
+      "ts": 1796750207.33546
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0149",
+      "ts": 1796750207.335989
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 149,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0149",
+      "ts": 1796750207.336298
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 153,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0153",
+      "ts": 1796750207.336859
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0150",
+      "ts": 1796750207.337699
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 150,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0150",
+      "ts": 1796750207.337888
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 154,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0154",
+      "ts": 1796750207.339514
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0151",
+      "ts": 1796750207.35343
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 151,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0151",
+      "ts": 1796750207.353603
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0152",
+      "ts": 1796750207.354851
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 152,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0152",
+      "ts": 1796750207.355033
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 155,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0155",
+      "ts": 1796750207.355072
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 156,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0156",
+      "ts": 1796750207.356445
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0153",
+      "ts": 1796750207.358324
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 153,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0153",
+      "ts": 1796750207.35847
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 157,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0157",
+      "ts": 1796750207.359863
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0154",
+      "ts": 1796750207.360684
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 154,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0154",
+      "ts": 1796750207.360842
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 158,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0158",
+      "ts": 1796750207.361242
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0155",
+      "ts": 1796750207.376261
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 155,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0155",
+      "ts": 1796750207.376418
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0156",
+      "ts": 1796750207.377545
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 156,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0156",
+      "ts": 1796750207.377724
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0157",
+      "ts": 1796750207.38111
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 157,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0157",
+      "ts": 1796750207.38135
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0158",
+      "ts": 1796750207.382571
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 158,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0158",
+      "ts": 1796750207.382713
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 159,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0159",
+      "ts": 1796750207.383525
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 0,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0000",
+      "ts": 1796750207.384794
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 1,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0001",
+      "ts": 1796750207.386352
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 2,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0002",
+      "ts": 1796750207.387003
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 3,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0003",
+      "ts": 1796750207.404341
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 4,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0004",
+      "ts": 1796750207.405622
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0000",
+      "ts": 1796750207.405952
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 0,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0000",
+      "ts": 1796750207.406151
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0001",
+      "ts": 1796750207.407723
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 1,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0001",
+      "ts": 1796750207.407856
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0002",
+      "ts": 1796750207.40818
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 2,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0002",
+      "ts": 1796750207.408351
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 5,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0005",
+      "ts": 1796750207.409254
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 6,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0006",
+      "ts": 1796750207.41041
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0003",
+      "ts": 1796750207.425446
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 3,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0003",
+      "ts": 1796750207.425586
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0004",
+      "ts": 1796750207.426834
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 7,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0007",
+      "ts": 1796750207.427025
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 4,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0004",
+      "ts": 1796750207.427032
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 8,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0008",
+      "ts": 1796750207.428458
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 9,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0009",
+      "ts": 1796750207.429304
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0005",
+      "ts": 1796750207.43043
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 5,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0005",
+      "ts": 1796750207.430602
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0006",
+      "ts": 1796750207.431647
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 6,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0006",
+      "ts": 1796750207.43182
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0007",
+      "ts": 1796750207.448287
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 7,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0007",
+      "ts": 1796750207.448448
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0008",
+      "ts": 1796750207.44967
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 8,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0008",
+      "ts": 1796750207.449896
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0009",
+      "ts": 1796750207.450646
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 9,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0009",
+      "ts": 1796750207.450799
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 10,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0010",
+      "ts": 1796750207.452685
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 11,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0011",
+      "ts": 1796750207.458318
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 12,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0012",
+      "ts": 1796750207.459992
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0010",
+      "ts": 1796750207.473948
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 10,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0010",
+      "ts": 1796750207.474117
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 13,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0013",
+      "ts": 1796750207.477786
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 14,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0014",
+      "ts": 1796750207.478076
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0011",
+      "ts": 1796750207.479606
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 11,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0011",
+      "ts": 1796750207.479733
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 15,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0015",
+      "ts": 1796750207.481186
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0012",
+      "ts": 1796750207.481294
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 12,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0012",
+      "ts": 1796750207.481433
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 16,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0016",
+      "ts": 1796750207.482694
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 17,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0017",
+      "ts": 1796750207.494741
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0013",
+      "ts": 1796750207.49962
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0014",
+      "ts": 1796750207.499626
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 13,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0013",
+      "ts": 1796750207.499799
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 14,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0014",
+      "ts": 1796750207.499806
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 18,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0018",
+      "ts": 1796750207.501258
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0015",
+      "ts": 1796750207.50251
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 15,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0015",
+      "ts": 1796750207.502708
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0016",
+      "ts": 1796750207.503956
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 16,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0016",
+      "ts": 1796750207.504256
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0017",
+      "ts": 1796750207.515854
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 17,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0017",
+      "ts": 1796750207.516027
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 19,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0019",
+      "ts": 1796750207.518267
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0018",
+      "ts": 1796750207.522575
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 18,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0018",
+      "ts": 1796750207.522777
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 20,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0020",
+      "ts": 1796750207.526558
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 21,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0021",
+      "ts": 1796750207.528543
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 22,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0022",
+      "ts": 1796750207.530624
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0019",
+      "ts": 1796750207.541181
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 23,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0023",
+      "ts": 1796750207.54126
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 19,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0019",
+      "ts": 1796750207.541299
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0020",
+      "ts": 1796750207.547551
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 20,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0020",
+      "ts": 1796750207.547715
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 24,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0024",
+      "ts": 1796750207.549063
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0021",
+      "ts": 1796750207.549626
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 21,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0021",
+      "ts": 1796750207.54978
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 25,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0025",
+      "ts": 1796750207.551261
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0022",
+      "ts": 1796750207.55174
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 22,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0022",
+      "ts": 1796750207.551865
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 26,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0026",
+      "ts": 1796750207.553123
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 27,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0027",
+      "ts": 1796750207.560758
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0023",
+      "ts": 1796750207.562189
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 23,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0023",
+      "ts": 1796750207.562291
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 28,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0028",
+      "ts": 1796750207.563386
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0024",
+      "ts": 1796750207.570703
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 24,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0024",
+      "ts": 1796750207.570783
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0025",
+      "ts": 1796750207.572687
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 25,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0025",
+      "ts": 1796750207.572905
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0026",
+      "ts": 1796750207.5741
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 26,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0026",
+      "ts": 1796750207.574298
+    },
+    {
+      "event": "result-stored",
+      "primary": "old",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0159",
+      "ts": 1796750207.574546
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "chord-part-return",
+      "index": 159,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0159",
+      "ts": 1796750207.574845
+    },
+    {
+      "celery_group": "6b8041b1-09ed-4fb0-ac40-64fa72a79f54",
+      "event": "fault-lost-reply",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0159",
+      "ts": 1796750207.575063
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 29,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0029",
+      "ts": 1796750207.577149
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0027",
+      "ts": 1796750207.581656
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 27,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0027",
+      "ts": 1796750207.581856
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 30,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0030",
+      "ts": 1796750207.583189
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0028",
+      "ts": 1796750207.584356
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 28,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0028",
+      "ts": 1796750207.584493
+    },
+    {
+      "event": "victim-first-terminal",
+      "state": "SUCCESS",
+      "stored_at": 1796750207.574455,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0159",
+      "ts": 1796750207.587279
+    },
+    {
+      "event": "decision-claimed",
+      "extra_wait_ms": 12.579,
+      "gid": "ok-lab-20261208-171644-2b2900",
+      "members": 160,
+      "scan_ms": 11.603,
+      "status": "ok",
+      "trigger": "chord-hook",
+      "ts": 1796750207.587519
+    },
+    {
+      "event": "summary-dispatched",
+      "gid": "ok-lab-20261208-171644-2b2900",
+      "status": "ok",
+      "task_id": "summary-ok-lab-20261208-171644-2b2900",
+      "ts": 1796750207.590997
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 31,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0031",
+      "ts": 1796750207.594799
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0029",
+      "ts": 1796750207.598433
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 29,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0029",
+      "ts": 1796750207.598581
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 32,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0032",
+      "ts": 1796750207.599657
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 33,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0033",
+      "ts": 1796750207.602546
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0030",
+      "ts": 1796750207.604441
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 30,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0030",
+      "ts": 1796750207.604636
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 34,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0034",
+      "ts": 1796750207.611056
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 35,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0035",
+      "ts": 1796750207.61304
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 36,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0036",
+      "ts": 1796750207.615665
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0031",
+      "ts": 1796750207.615942
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 31,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0031",
+      "ts": 1796750207.616071
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 37,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0037",
+      "ts": 1796750207.617281
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0032",
+      "ts": 1796750207.62077
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 32,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0032",
+      "ts": 1796750207.620903
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 38,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0038",
+      "ts": 1796750207.622144
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0033",
+      "ts": 1796750207.623738
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 33,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0033",
+      "ts": 1796750207.623915
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 39,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0039",
+      "ts": 1796750207.625298
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0034",
+      "ts": 1796750207.632416
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 34,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0034",
+      "ts": 1796750207.632605
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 40,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0040",
+      "ts": 1796750207.634134
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0035",
+      "ts": 1796750207.634414
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 35,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0035",
+      "ts": 1796750207.634586
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0036",
+      "ts": 1796750207.636998
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 36,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0036",
+      "ts": 1796750207.637182
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0037",
+      "ts": 1796750207.638667
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 37,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0037",
+      "ts": 1796750207.638856
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 41,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0041",
+      "ts": 1796750207.638864
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0038",
+      "ts": 1796750207.643366
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 38,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0038",
+      "ts": 1796750207.643542
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0039",
+      "ts": 1796750207.647076
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 39,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0039",
+      "ts": 1796750207.647305
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 42,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0042",
+      "ts": 1796750207.647392
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 43,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0043",
+      "ts": 1796750207.651613
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0040",
+      "ts": 1796750207.65544
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 40,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0040",
+      "ts": 1796750207.655649
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 44,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0044",
+      "ts": 1796750207.655697
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 45,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0045",
+      "ts": 1796750207.658687
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0041",
+      "ts": 1796750207.660371
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 41,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0041",
+      "ts": 1796750207.660523
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 46,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0046",
+      "ts": 1796750207.666264
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 47,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0047",
+      "ts": 1796750207.670987
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "FAILURE",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0042",
+      "ts": 1796750207.671077
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 42,
+      "state": "FAILURE",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0042",
+      "ts": 1796750207.671226
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0043",
+      "ts": 1796750207.672981
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 43,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0043",
+      "ts": 1796750207.673167
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 48,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0048",
+      "ts": 1796750207.674336
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 49,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0049",
+      "ts": 1796750207.674863
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0044",
+      "ts": 1796750207.677263
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 44,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0044",
+      "ts": 1796750207.677432
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 50,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0050",
+      "ts": 1796750207.678833
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0045",
+      "ts": 1796750207.67988
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 45,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0045",
+      "ts": 1796750207.680043
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 51,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0051",
+      "ts": 1796750207.681428
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0046",
+      "ts": 1796750207.68764
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 46,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0046",
+      "ts": 1796750207.687768
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 52,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0052",
+      "ts": 1796750207.688987
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0047",
+      "ts": 1796750207.693089
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 47,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0047",
+      "ts": 1796750207.693218
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 53,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0053",
+      "ts": 1796750207.694429
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0048",
+      "ts": 1796750207.695664
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 48,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0048",
+      "ts": 1796750207.695862
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0049",
+      "ts": 1796750207.696011
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 49,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0049",
+      "ts": 1796750207.696189
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0050",
+      "ts": 1796750207.700056
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 50,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0050",
+      "ts": 1796750207.700226
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0051",
+      "ts": 1796750207.702477
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 51,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0051",
+      "ts": 1796750207.702648
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 54,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0054",
+      "ts": 1796750207.708097
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 55,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0055",
+      "ts": 1796750207.709228
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0052",
+      "ts": 1796750207.710081
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 52,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0052",
+      "ts": 1796750207.710239
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 56,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0056",
+      "ts": 1796750207.712705
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 57,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0057",
+      "ts": 1796750207.714614
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0053",
+      "ts": 1796750207.715448
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 53,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0053",
+      "ts": 1796750207.715608
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 58,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0058",
+      "ts": 1796750207.72054
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 59,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0059",
+      "ts": 1796750207.72577
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0054",
+      "ts": 1796750207.730342
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 54,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0054",
+      "ts": 1796750207.730523
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0055",
+      "ts": 1796750207.730611
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 55,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0055",
+      "ts": 1796750207.73077
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 60,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0060",
+      "ts": 1796750207.731853
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 61,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0061",
+      "ts": 1796750207.732653
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0056",
+      "ts": 1796750207.734217
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 56,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0056",
+      "ts": 1796750207.734376
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 62,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0062",
+      "ts": 1796750207.735952
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0057",
+      "ts": 1796750207.73634
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 57,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0057",
+      "ts": 1796750207.736539
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 63,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0063",
+      "ts": 1796750207.737977
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0058",
+      "ts": 1796750207.742011
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 58,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0058",
+      "ts": 1796750207.742134
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 64,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0064",
+      "ts": 1796750207.743351
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0059",
+      "ts": 1796750207.747559
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 59,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0059",
+      "ts": 1796750207.747688
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 65,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0065",
+      "ts": 1796750207.748982
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0061",
+      "ts": 1796750207.754049
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0060",
+      "ts": 1796750207.754197
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 61,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0061",
+      "ts": 1796750207.754206
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 60,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0060",
+      "ts": 1796750207.754339
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0062",
+      "ts": 1796750207.75712
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 62,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0062",
+      "ts": 1796750207.757253
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0063",
+      "ts": 1796750207.759554
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 63,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0063",
+      "ts": 1796750207.759654
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0064",
+      "ts": 1796750207.76455
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 64,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0064",
+      "ts": 1796750207.764748
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 66,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0066",
+      "ts": 1796750207.765449
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 67,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0067",
+      "ts": 1796750207.766136
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 68,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0068",
+      "ts": 1796750207.768649
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0065",
+      "ts": 1796750207.770153
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 65,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0065",
+      "ts": 1796750207.770325
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 69,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0069",
+      "ts": 1796750207.772973
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 70,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0070",
+      "ts": 1796750207.77775
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 71,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0071",
+      "ts": 1796750207.781836
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0066",
+      "ts": 1796750207.786826
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 66,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0066",
+      "ts": 1796750207.786973
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0067",
+      "ts": 1796750207.787887
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 67,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0067",
+      "ts": 1796750207.788071
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 72,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0072",
+      "ts": 1796750207.788276
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 73,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0073",
+      "ts": 1796750207.789429
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0068",
+      "ts": 1796750207.790027
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 68,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0068",
+      "ts": 1796750207.790181
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 74,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0074",
+      "ts": 1796750207.79145
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0069",
+      "ts": 1796750207.794298
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 69,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0069",
+      "ts": 1796750207.794432
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 75,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0075",
+      "ts": 1796750207.795692
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0070",
+      "ts": 1796750207.799071
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 70,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0070",
+      "ts": 1796750207.799247
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 76,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0076",
+      "ts": 1796750207.80064
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0071",
+      "ts": 1796750207.803581
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 71,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0071",
+      "ts": 1796750207.803671
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 77,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0077",
+      "ts": 1796750207.804887
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0072",
+      "ts": 1796750207.810649
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0073",
+      "ts": 1796750207.810642
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 73,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0073",
+      "ts": 1796750207.81075
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 72,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0072",
+      "ts": 1796750207.810754
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0074",
+      "ts": 1796750207.813202
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 74,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0074",
+      "ts": 1796750207.813288
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0075",
+      "ts": 1796750207.816713
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 75,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0075",
+      "ts": 1796750207.816855
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 78,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0078",
+      "ts": 1796750207.820179
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 79,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0079",
+      "ts": 1796750207.821084
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0076",
+      "ts": 1796750207.821581
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 76,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0076",
+      "ts": 1796750207.821725
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 80,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0080",
+      "ts": 1796750207.823382
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0077",
+      "ts": 1796750207.826093
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 77,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0077",
+      "ts": 1796750207.826254
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 81,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0081",
+      "ts": 1796750207.828848
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 82,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0082",
+      "ts": 1796750207.833613
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 83,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0083",
+      "ts": 1796750207.837291
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0078",
+      "ts": 1796750207.841238
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 78,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0078",
+      "ts": 1796750207.841356
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0079",
+      "ts": 1796750207.8425
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 84,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0084",
+      "ts": 1796750207.842687
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 79,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0079",
+      "ts": 1796750207.842709
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 85,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0085",
+      "ts": 1796750207.844031
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0080",
+      "ts": 1796750207.844521
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 80,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0080",
+      "ts": 1796750207.844646
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 86,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0086",
+      "ts": 1796750207.845869
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0081",
+      "ts": 1796750207.850315
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 81,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0081",
+      "ts": 1796750207.850456
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 87,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0087",
+      "ts": 1796750207.851694
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0082",
+      "ts": 1796750207.854739
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 82,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0082",
+      "ts": 1796750207.854876
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 88,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0088",
+      "ts": 1796750207.856064
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0083",
+      "ts": 1796750207.858308
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 83,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0083",
+      "ts": 1796750207.858442
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 89,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0089",
+      "ts": 1796750207.859695
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0084",
+      "ts": 1796750207.863717
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 84,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0084",
+      "ts": 1796750207.863845
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0085",
+      "ts": 1796750207.865095
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 85,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0085",
+      "ts": 1796750207.865222
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0086",
+      "ts": 1796750207.867024
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 86,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0086",
+      "ts": 1796750207.867198
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0087",
+      "ts": 1796750207.873139
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 87,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0087",
+      "ts": 1796750207.873325
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 90,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0090",
+      "ts": 1796750207.876683
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0088",
+      "ts": 1796750207.877354
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 88,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0088",
+      "ts": 1796750207.877559
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 91,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0091",
+      "ts": 1796750207.877742
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 92,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0092",
+      "ts": 1796750207.879874
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0089",
+      "ts": 1796750207.880868
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 89,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0089",
+      "ts": 1796750207.881017
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 93,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0093",
+      "ts": 1796750207.885796
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 94,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0094",
+      "ts": 1796750207.888913
+    },
+    {
+      "attempt": 1,
+      "event": "member-exec",
+      "group": "fail-lab-20261208-171644-2b2900",
+      "index": 95,
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0095",
+      "ts": 1796750207.891715
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0090",
+      "ts": 1796750207.898322
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 90,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0090",
+      "ts": 1796750207.898474
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0091",
+      "ts": 1796750207.89891
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 91,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0091",
+      "ts": 1796750207.899085
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0092",
+      "ts": 1796750207.901151
+    },
+    {
+      "count": 160,
+      "event": "summary-ok-output",
+      "gid": "ok-lab-20261208-171644-2b2900",
+      "total": 12720,
+      "ts": 1796750207.901326
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 92,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0092",
+      "ts": 1796750207.901325
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "summary-ok-lab-20261208-171644-2b2900",
+      "ts": 1796750207.902261
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0093",
+      "ts": 1796750207.907495
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 93,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0093",
+      "ts": 1796750207.907643
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0094",
+      "ts": 1796750207.910352
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 94,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0094",
+      "ts": 1796750207.910506
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0095",
+      "ts": 1796750207.913034
+    },
+    {
+      "celery_group": "961b6677-55ff-408f-adf0-b2462557a868",
+      "event": "chord-part-return",
+      "index": 95,
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0095",
+      "ts": 1796750207.913185
+    },
+    {
+      "event": "decision-claimed",
+      "extra_wait_ms": null,
+      "gid": "fail-lab-20261208-171644-2b2900",
+      "members": 96,
+      "scan_ms": 7.804,
+      "status": "error",
+      "trigger": "poll",
+      "ts": 1796750207.93066
+    },
+    {
+      "event": "summary-dispatched",
+      "gid": "fail-lab-20261208-171644-2b2900",
+      "status": "error",
+      "task_id": "summary-fail-lab-20261208-171644-2b2900",
+      "ts": 1796750208.067241
+    },
+    {
+      "event": "summary-error-output",
+      "exc_type": "ValueError",
+      "gid": "fail-lab-20261208-171644-2b2900",
+      "tid": "mem-lab-20261208-171644-2b2900-fail-0042",
+      "ts": 1796750208.070609
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "FAILURE",
+      "tid": "summary-fail-lab-20261208-171644-2b2900",
+      "ts": 1796750208.073742
+    },
+    {
+      "delay_after_decision": 0.7,
+      "event": "retry-republish",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0159",
+      "ts": 1796750208.288661
+    },
+    {
+      "attempt": 2,
+      "event": "member-exec",
+      "group": "ok-lab-20261208-171644-2b2900",
+      "index": 159,
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0159",
+      "ts": 1796750208.290412
+    },
+    {
+      "event": "victim-retry-executed",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0159",
+      "ts": 1796750208.348805
+    },
+    {
+      "event": "result-stored",
+      "primary": "new",
+      "state": "SUCCESS",
+      "tid": "mem-lab-20261208-171644-2b2900-ok-0159",
+      "ts": 1796750208.489089
+    },
+    {
+      "event": "timeline-done",
+      "ts": 1796750209.849393
+    }
+  ],
+  "metrics": {
+    "member_count": 256,
+    "route_counts": {
+      "old": 43,
+      "new": 216
+    },
+    "window_anchors": {
+      "last_success_member_terminal": 1796750208.488963,
+      "old_reply_lost": 1796750207.575063,
+      "retry_republished": 1796750208.288661,
+      "retry_executed": 1796750208.290412,
+      "failure_group_report": 1796750207.670902,
+      "cutover": 1796750206.680643
+    },
+    "window_span_s": 1.808,
+    "execution": {
+      "distinct_members_executed": 256,
+      "victim_executions": 2,
+      "total_executions": 257
+    },
+    "ok_extra_wait_ms": 12.58,
+    "fail_extra_wait_ms": 17.54,
+    "alignment": {
+      "members_aligned": 256,
+      "members_byte_equal": 256,
+      "missing": 0,
+      "state_mismatches": 0,
+      "summary_keys_aligned": true
+    },
+    "reconcile_scan_ms_max": 16.838
+  },
+  "endpoints": {
+    "old": {
+      "name": "old",
+      "transport": "tcp",
+      "host": "10.4.1.2",
+      "port": 6379,
+      "db": 11,
+      "redis_version": "7.4.12",
+      "process_id": 1,
+      "run_id": "f32d98b664fed2a5cd648bd53bb40139885298d5",
+      "ping": true
+    },
+    "new": {
+      "name": "new",
+      "transport": "tcp",
+      "host": "10.4.1.3",
+      "port": 6379,
+      "db": 11,
+      "redis_version": "7.4.12",
+      "process_id": 1,
+      "run_id": "47e60a4fd144688498acadf1e2bf75d1070c54e7",
+      "ping": true
+    }
+  },
+  "processes": {
+    "worker": {
+      "pid": 7,
+      "alive": true,
+      "returncode": null
+    },
+    "reconciler": {
+      "pid": 15,
+      "alive": true,
+      "returncode": null
+    },
+    "producer": {
+      "pid": 16,
+      "alive": true,
+      "returncode": null
+    }
+  },
+  "align": {
+    "checked": 258,
+    "identical": 258,
+    "copied_to_old": 0,
+    "copied_to_new": 0,
+    "diverged_repaired": 0,
+    "missing": []
+  }
+}

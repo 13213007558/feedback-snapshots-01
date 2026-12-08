@@ -1,0 +1,571 @@
+/work/celery/platforms.py:893: SecurityWarning: You're running the worker with superuser privileges: this is
+absolutely not recommended!
+
+Please specify a different user using the --uid option.
+
+User information: uid=0 euid=0 gid=0 egid=0
+
+  _warn_or_raise_security_error(egid, euid, gid, uid,
+ 
+ -------------- celery@miglab-worker v5.7.0 (collider)
+--- ***** ----- 
+-- ******* ---- Linux-6.12.115+deb13.1-cloud-arm64-aarch64-with-glibc2.41 2026-12-08 17:27:41
+- *** --- * --- 
+- ** ---------- [config]
+- ** ---------- .> app:         migration-lab:0xffffbbaec1a0
+- ** ---------- .> transport:   redis://:**@10.4.1.2:6379/12
+- ** ---------- .> results:     migcross://migration
+- *** --- * --- .> concurrency: 6 (prefork)
+-- ******* ---- .> task events: OFF (enable -E to monitor tasks in this worker)
+--- ***** ----- 
+ -------------- [queues]
+                .> celery           exchange=celery(direct) key=celery
+                
+
+[tasks]
+  . miglab.aggregate_summary
+  . miglab.member
+
+[2026-12-08 17:27:41,456: INFO/MainProcess] Connected to redis://:**@10.4.1.2:6379/12
+[2026-12-08 17:27:41,462: INFO/MainProcess] celery@miglab-worker ready.
+[2026-12-08 17:27:42,385: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0000] received
+[2026-12-08 17:27:42,386: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0001] received
+[2026-12-08 17:27:42,388: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0002] received
+[2026-12-08 17:27:42,390: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0003] received
+[2026-12-08 17:27:42,391: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0004] received
+[2026-12-08 17:27:42,392: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0005] received
+[2026-12-08 17:27:42,393: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0006] received
+[2026-12-08 17:27:42,393: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0007] received
+[2026-12-08 17:27:42,394: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0008] received
+[2026-12-08 17:27:42,395: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0009] received
+[2026-12-08 17:27:42,395: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0010] received
+[2026-12-08 17:27:42,396: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0011] received
+[2026-12-08 17:27:42,464: INFO/ForkPoolWorker-1] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0003] succeeded in 0.0730553300018073s: 3
+[2026-12-08 17:27:42,465: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0012] received
+[2026-12-08 17:27:42,466: INFO/ForkPoolWorker-6] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0001] succeeded in 0.07982169699971564s: 1
+[2026-12-08 17:27:42,475: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0013] received
+[2026-12-08 17:27:42,490: INFO/ForkPoolWorker-3] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0000] succeeded in 0.10236204299872043s: 0
+[2026-12-08 17:27:42,494: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0014] received
+[2026-12-08 17:27:42,497: INFO/ForkPoolWorker-5] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0005] succeeded in 0.10413890800191439s: 5
+[2026-12-08 17:27:42,498: INFO/ForkPoolWorker-4] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0002] succeeded in 0.10668123600044055s: 2
+[2026-12-08 17:27:42,498: INFO/ForkPoolWorker-2] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0004] succeeded in 0.1057070909992035s: 4
+[2026-12-08 17:27:42,501: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0015] received
+[2026-12-08 17:27:42,502: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0016] received
+[2026-12-08 17:27:42,504: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0017] received
+[2026-12-08 17:27:42,520: INFO/ForkPoolWorker-1] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0006] succeeded in 0.05514651199700893s: 6
+[2026-12-08 17:27:42,522: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0018] received
+[2026-12-08 17:27:42,526: INFO/ForkPoolWorker-6] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0007] succeeded in 0.05383227400307078s: 7
+[2026-12-08 17:27:42,528: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0019] received
+[2026-12-08 17:27:42,545: INFO/ForkPoolWorker-3] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0008] succeeded in 0.05302917799781426s: 8
+[2026-12-08 17:27:42,549: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0020] received
+[2026-12-08 17:27:42,564: INFO/ForkPoolWorker-5] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0009] succeeded in 0.06489620299907983s: 9
+[2026-12-08 17:27:42,565: INFO/ForkPoolWorker-4] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0010] succeeded in 0.06501315200148383s: 10
+[2026-12-08 17:27:42,566: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0021] received
+[2026-12-08 17:27:42,568: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0022] received
+[2026-12-08 17:27:42,571: INFO/ForkPoolWorker-2] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0011] succeeded in 0.06889501499972539s: 11
+[2026-12-08 17:27:42,574: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0023] received
+[2026-12-08 17:27:42,577: INFO/ForkPoolWorker-1] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0012] succeeded in 0.056531394002377056s: 12
+[2026-12-08 17:27:42,578: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0024] received
+[2026-12-08 17:27:42,582: INFO/ForkPoolWorker-6] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0013] succeeded in 0.05499046899785753s: 13
+[2026-12-08 17:27:42,583: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0025] received
+[2026-12-08 17:27:42,588: INFO/ForkPoolWorker-3] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0014] succeeded in 0.04023527100071078s: 14
+[2026-12-08 17:27:42,590: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0026] received
+[2026-12-08 17:27:42,615: INFO/ForkPoolWorker-5] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0015] succeeded in 0.0499671239995223s: 15
+[2026-12-08 17:27:42,616: INFO/ForkPoolWorker-3] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0020] succeeded in 0.02700695400199038s: 20
+[2026-12-08 17:27:42,618: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0027] received
+[2026-12-08 17:27:42,619: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0028] received
+[2026-12-08 17:27:42,621: INFO/ForkPoolWorker-4] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0016] succeeded in 0.054657877000863664s: 16
+[2026-12-08 17:27:42,623: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0029] received
+[2026-12-08 17:27:42,627: INFO/ForkPoolWorker-2] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0017] succeeded in 0.05469901299875346s: 17
+[2026-12-08 17:27:42,627: INFO/ForkPoolWorker-6] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0019] succeeded in 0.045118993999494705s: 19
+[2026-12-08 17:27:42,629: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0030] received
+[2026-12-08 17:27:42,629: INFO/ForkPoolWorker-1] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0018] succeeded in 0.05132320699703996s: 18
+[2026-12-08 17:27:42,629: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0031] received
+[2026-12-08 17:27:42,630: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0032] received
+[2026-12-08 17:27:42,652: INFO/ForkPoolWorker-6] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0024] succeeded in 0.023697914999502245s: 24
+[2026-12-08 17:27:42,654: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0033] received
+[2026-12-08 17:27:42,661: INFO/ForkPoolWorker-5] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0021] succeeded in 0.045017633001407376s: 21
+[2026-12-08 17:27:42,665: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0034] received
+[2026-12-08 17:27:42,666: INFO/ForkPoolWorker-3] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0022] succeeded in 0.049624113002209924s: 22
+[2026-12-08 17:27:42,667: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0035] received
+[2026-12-08 17:27:42,677: INFO/ForkPoolWorker-2] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0025] succeeded in 0.048660554999514716s: 25
+[2026-12-08 17:27:42,677: INFO/ForkPoolWorker-4] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0023] succeeded in 0.054698763000487816s: 23
+[2026-12-08 17:27:42,679: INFO/ForkPoolWorker-1] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0026] succeeded in 0.04943060100049479s: 26
+[2026-12-08 17:27:42,679: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0036] received
+[2026-12-08 17:27:42,681: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0037] received
+[2026-12-08 17:27:42,682: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0038] received
+[2026-12-08 17:27:42,685: INFO/ForkPoolWorker-5] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0028] succeeded in 0.023463350000383798s: 28
+[2026-12-08 17:27:42,686: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0039] received
+[2026-12-08 17:27:42,689: INFO/ForkPoolWorker-3] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0029] succeeded in 0.022516130997246364s: 29
+[2026-12-08 17:27:42,690: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0040] received
+[2026-12-08 17:27:42,697: INFO/ForkPoolWorker-6] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0027] succeeded in 0.04412105200026417s: 27
+[2026-12-08 17:27:42,699: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0041] received
+[2026-12-08 17:27:42,702: INFO/ForkPoolWorker-2] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0030] succeeded in 0.023666991000936832s: 30
+[2026-12-08 17:27:42,703: INFO/ForkPoolWorker-1] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0032] succeeded in 0.023198111000965582s: 32
+[2026-12-08 17:27:42,704: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0042] received
+[2026-12-08 17:27:42,705: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0043] received
+[2026-12-08 17:27:42,724: INFO/ForkPoolWorker-6] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0035] succeeded in 0.026299383000150556s: 35
+[2026-12-08 17:27:42,728: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0044] received
+[2026-12-08 17:27:42,736: INFO/ForkPoolWorker-4] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0031] succeeded in 0.05591984999773558s: 31
+[2026-12-08 17:27:42,739: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0045] received
+[2026-12-08 17:27:42,749: INFO/ForkPoolWorker-5] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0033] succeeded in 0.06275923800058081s: 33
+[2026-12-08 17:27:42,750: INFO/ForkPoolWorker-3] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0034] succeeded in 0.06021899500046857s: 34
+[2026-12-08 17:27:42,754: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0046] received
+[2026-12-08 17:27:42,756: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0047] received
+[2026-12-08 17:27:42,762: INFO/ForkPoolWorker-1] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0037] succeeded in 0.057365583001228515s: 37
+[2026-12-08 17:27:42,763: INFO/ForkPoolWorker-2] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0036] succeeded in 0.059747489998699166s: 36
+[2026-12-08 17:27:42,764: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0048] received
+[2026-12-08 17:27:42,766: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0049] received
+[2026-12-08 17:27:42,779: INFO/ForkPoolWorker-6] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0038] succeeded in 0.05408209300003364s: 38
+[2026-12-08 17:27:42,783: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0050] received
+[2026-12-08 17:27:42,804: INFO/ForkPoolWorker-4] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0039] succeeded in 0.06691438499910873s: 39
+[2026-12-08 17:27:42,806: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0051] received
+[2026-12-08 17:27:42,807: INFO/ForkPoolWorker-5] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0040] succeeded in 0.056416403996990994s: 40
+[2026-12-08 17:27:42,808: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0052] received
+[2026-12-08 17:27:42,816: INFO/ForkPoolWorker-3] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0041] succeeded in 0.061197807001008186s: 41
+[2026-12-08 17:27:42,816: INFO/ForkPoolWorker-2] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0043] succeeded in 0.05227509500036831s: 43
+[2026-12-08 17:27:42,817: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0053] received
+[2026-12-08 17:27:42,818: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0054] received
+[2026-12-08 17:27:42,819: INFO/ForkPoolWorker-1] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0042] succeeded in 0.05571137600054499s: 42
+[2026-12-08 17:27:42,820: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0055] received
+[2026-12-08 17:27:42,827: INFO/ForkPoolWorker-6] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0044] succeeded in 0.04497345400159247s: 44
+[2026-12-08 17:27:42,828: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0056] received
+[2026-12-08 17:27:42,850: INFO/ForkPoolWorker-6] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0050] succeeded in 0.023126923999370774s: 50
+[2026-12-08 17:27:42,850: INFO/ForkPoolWorker-4] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0045] succeeded in 0.04580422499930137s: 45
+[2026-12-08 17:27:42,856: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0057] received
+[2026-12-08 17:27:42,858: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0058] received
+[2026-12-08 17:27:42,863: INFO/ForkPoolWorker-2] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0048] succeeded in 0.045600459998240694s: 48
+[2026-12-08 17:27:42,864: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0059] received
+[2026-12-08 17:27:42,866: INFO/ForkPoolWorker-5] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0046] succeeded in 0.05788976899930276s: 46
+[2026-12-08 17:27:42,866: INFO/ForkPoolWorker-3] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0047] succeeded in 0.050204189003125066s: 47
+[2026-12-08 17:27:42,867: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0060] received
+[2026-12-08 17:27:42,869: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0061] received
+[2026-12-08 17:27:42,872: INFO/ForkPoolWorker-1] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0049] succeeded in 0.052632568000262836s: 49
+[2026-12-08 17:27:42,873: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0062] received
+[2026-12-08 17:27:42,886: INFO/ForkPoolWorker-2] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0053] succeeded in 0.022665129999950295s: 53
+[2026-12-08 17:27:42,887: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0063] received
+[2026-12-08 17:27:42,899: INFO/ForkPoolWorker-6] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0051] succeeded in 0.04757333800080232s: 51
+[2026-12-08 17:27:42,900: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0064] received
+[2026-12-08 17:27:42,902: INFO/ForkPoolWorker-4] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0052] succeeded in 0.0453594360005809s: 52
+[2026-12-08 17:27:42,904: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0065] received
+[2026-12-08 17:27:42,918: INFO/ForkPoolWorker-5] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0054] succeeded in 0.05148245899908943s: 54
+[2026-12-08 17:27:42,919: INFO/ForkPoolWorker-3] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0055] succeeded in 0.05052619499838329s: 55
+[2026-12-08 17:27:42,921: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0066] received
+[2026-12-08 17:27:42,923: INFO/ForkPoolWorker-6] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0058] succeeded in 0.023960737999004778s: 58
+[2026-12-08 17:27:42,924: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0067] received
+[2026-12-08 17:27:42,924: INFO/ForkPoolWorker-1] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0056] succeeded in 0.051357882999582216s: 56
+[2026-12-08 17:27:42,926: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0068] received
+[2026-12-08 17:27:42,928: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0069] received
+[2026-12-08 17:27:42,945: INFO/ForkPoolWorker-2] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0057] succeeded in 0.05831513599696336s: 57
+[2026-12-08 17:27:42,948: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0070] received
+[2026-12-08 17:27:42,962: INFO/ForkPoolWorker-4] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0059] succeeded in 0.05916837199765723s: 59
+[2026-12-08 17:27:42,963: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0071] received
+[2026-12-08 17:27:42,971: INFO/ForkPoolWorker-5] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0060] succeeded in 0.05207095500009018s: 60
+[2026-12-08 17:27:42,972: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0072] received
+[2026-12-08 17:27:42,974: INFO/ForkPoolWorker-1] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0063] succeeded in 0.050028932997520315s: 63
+[2026-12-08 17:27:42,974: INFO/ForkPoolWorker-3] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0061] succeeded in 0.05248115200083703s: 61
+[2026-12-08 17:27:42,976: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0073] received
+[2026-12-08 17:27:42,976: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0074] received
+[2026-12-08 17:27:42,980: INFO/ForkPoolWorker-6] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0062] succeeded in 0.05589442699783831s: 62
+[2026-12-08 17:27:42,981: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0075] received
+[2026-12-08 17:27:42,990: INFO/ForkPoolWorker-2] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0064] succeeded in 0.04378270899906056s: 64
+[2026-12-08 17:27:42,991: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0076] received
+[2026-12-08 17:27:43,000: INFO/ForkPoolWorker-1] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0068] succeeded in 0.024931673000537558s: 68
+[2026-12-08 17:27:43,003: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0077] received
+[2026-12-08 17:27:43,011: INFO/ForkPoolWorker-4] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0065] succeeded in 0.048263863998727174s: 65
+[2026-12-08 17:27:43,012: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0078] received
+[2026-12-08 17:27:43,013: INFO/ForkPoolWorker-2] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0070] succeeded in 0.022751489999791374s: 70
+[2026-12-08 17:27:43,014: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0079] received
+[2026-12-08 17:27:43,021: INFO/ForkPoolWorker-5] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0066] succeeded in 0.049520462001964916s: 66
+[2026-12-08 17:27:43,022: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0080] received
+[2026-12-08 17:27:43,023: INFO/ForkPoolWorker-3] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0067] succeeded in 0.048239859999739565s: 67
+[2026-12-08 17:27:43,024: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0081] received
+[2026-12-08 17:27:43,028: INFO/ForkPoolWorker-6] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0069] succeeded in 0.047380374002386816s: 69
+[2026-12-08 17:27:43,029: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0082] received
+[2026-12-08 17:27:43,034: INFO/ForkPoolWorker-4] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0072] succeeded in 0.022303410001768498s: 72
+[2026-12-08 17:27:43,035: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0083] received
+[2026-12-08 17:27:43,044: INFO/ForkPoolWorker-1] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0071] succeeded in 0.043022548998123966s: 71
+[2026-12-08 17:27:43,046: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0084] received
+[2026-12-08 17:27:43,046: INFO/ForkPoolWorker-3] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0075] succeeded in 0.022113815997727215s: 75
+[2026-12-08 17:27:43,047: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0085] received
+[2026-12-08 17:27:43,053: INFO/ForkPoolWorker-6] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0076] succeeded in 0.023920690000522882s: 76
+[2026-12-08 17:27:43,054: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0086] received
+[2026-12-08 17:27:43,065: INFO/ForkPoolWorker-2] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0073] succeeded in 0.0510758150012407s: 73
+[2026-12-08 17:27:43,066: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0087] received
+[2026-12-08 17:27:43,067: INFO/ForkPoolWorker-1] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0078] succeeded in 0.02240989699930651s: 78
+[2026-12-08 17:27:43,070: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0088] received
+[2026-12-08 17:27:43,081: INFO/ForkPoolWorker-4] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0077] succeeded in 0.04722741899968241s: 77
+[2026-12-08 17:27:43,082: INFO/ForkPoolWorker-5] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0074] succeeded in 0.06007096599932993s: 74
+[2026-12-08 17:27:43,083: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0089] received
+[2026-12-08 17:27:43,084: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0090] received
+[2026-12-08 17:27:43,094: INFO/ForkPoolWorker-3] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0079] succeeded in 0.046683477001352s: 79
+[2026-12-08 17:27:43,095: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0091] received
+[2026-12-08 17:27:43,101: INFO/ForkPoolWorker-6] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0080] succeeded in 0.04832051199991838s: 80
+[2026-12-08 17:27:43,103: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0092] received
+[2026-12-08 17:27:43,105: INFO/ForkPoolWorker-4] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0083] succeeded in 0.023040154999762308s: 83
+[2026-12-08 17:27:43,106: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0093] received
+[2026-12-08 17:27:43,115: INFO/ForkPoolWorker-2] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0081] succeeded in 0.04953280599875143s: 81
+[2026-12-08 17:27:43,115: INFO/ForkPoolWorker-1] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0082] succeeded in 0.04706699999951525s: 82
+[2026-12-08 17:27:43,116: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0094] received
+[2026-12-08 17:27:43,116: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0095] received
+[2026-12-08 17:27:43,117: INFO/ForkPoolWorker-3] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0085] succeeded in 0.023017732000880642s: 85
+[2026-12-08 17:27:43,118: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0096] received
+[2026-12-08 17:27:43,124: INFO/ForkPoolWorker-6] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0086] succeeded in 0.02248562699969625s: 86
+[2026-12-08 17:27:43,126: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0097] received
+[2026-12-08 17:27:43,130: INFO/ForkPoolWorker-5] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0084] succeeded in 0.0461882150011661s: 84
+[2026-12-08 17:27:43,131: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0098] received
+[2026-12-08 17:27:43,137: INFO/ForkPoolWorker-2] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0088] succeeded in 0.021729627002059715s: 88
+[2026-12-08 17:27:43,138: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0099] received
+[2026-12-08 17:27:43,139: INFO/ForkPoolWorker-1] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0089] succeeded in 0.022641503001068486s: 89
+[2026-12-08 17:27:43,140: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0100] received
+[2026-12-08 17:27:43,146: INFO/ForkPoolWorker-4] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0087] succeeded in 0.04054544799873838s: 87
+[2026-12-08 17:27:43,147: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0101] received
+[2026-12-08 17:27:43,152: INFO/ForkPoolWorker-5] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0092] succeeded in 0.022461036998720374s: 92
+[2026-12-08 17:27:43,153: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0102] received
+[2026-12-08 17:27:43,164: INFO/ForkPoolWorker-3] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0090] succeeded in 0.045948607999889646s: 90
+[2026-12-08 17:27:43,166: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0103] received
+[2026-12-08 17:27:43,169: INFO/ForkPoolWorker-4] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0095] succeeded in 0.022650089998933254s: 95
+[2026-12-08 17:27:43,172: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0104] received
+[2026-12-08 17:27:43,173: INFO/ForkPoolWorker-6] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0091] succeeded in 0.04799650600034511s: 91
+[2026-12-08 17:27:43,174: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0105] received
+[2026-12-08 17:27:43,182: INFO/ForkPoolWorker-1] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0094] succeeded in 0.04273538699999335s: 94
+[2026-12-08 17:27:43,183: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0106] received
+[2026-12-08 17:27:43,184: INFO/ForkPoolWorker-2] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0093] succeeded in 0.04693296300320071s: 93
+[2026-12-08 17:27:43,186: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0107] received
+[2026-12-08 17:27:43,188: INFO/ForkPoolWorker-3] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0097] succeeded in 0.02344826799890143s: 97
+[2026-12-08 17:27:43,189: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0108] received
+[2026-12-08 17:27:43,197: INFO/ForkPoolWorker-6] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0099] succeeded in 0.023319856998568866s: 99
+[2026-12-08 17:27:43,198: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0109] received
+[2026-12-08 17:27:43,204: INFO/ForkPoolWorker-5] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0096] succeeded in 0.05130967099830741s: 96
+[2026-12-08 17:27:43,206: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0110] received
+[2026-12-08 17:27:43,206: INFO/ForkPoolWorker-1] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0100] succeeded in 0.02355212999827927s: 100
+[2026-12-08 17:27:43,207: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0111] received
+[2026-12-08 17:27:43,207: INFO/ForkPoolWorker-2] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0101] succeeded in 0.022385266001947457s: 101
+[2026-12-08 17:27:43,208: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0112] received
+[2026-12-08 17:27:43,218: INFO/ForkPoolWorker-4] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0098] succeeded in 0.04779419999977108s: 98
+[2026-12-08 17:27:43,219: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0113] received
+[2026-12-08 17:27:43,239: INFO/ForkPoolWorker-3] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0102] succeeded in 0.05035736699937843s: 102
+[2026-12-08 17:27:43,241: INFO/ForkPoolWorker-4] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0107] succeeded in 0.02250250699944445s: 107
+[2026-12-08 17:27:43,241: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0114] received
+[2026-12-08 17:27:43,243: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0115] received
+[2026-12-08 17:27:43,252: INFO/ForkPoolWorker-6] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0103] succeeded in 0.055218375997355906s: 103
+[2026-12-08 17:27:43,253: INFO/ForkPoolWorker-5] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0104] succeeded in 0.047958119997929316s: 104
+[2026-12-08 17:27:43,254: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0116] received
+[2026-12-08 17:27:43,255: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0117] received
+[2026-12-08 17:27:43,262: INFO/ForkPoolWorker-1] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0105] succeeded in 0.05551341599857551s: 105
+[2026-12-08 17:27:43,262: INFO/ForkPoolWorker-2] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0106] succeeded in 0.054392064001149265s: 106
+[2026-12-08 17:27:43,263: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0118] received
+[2026-12-08 17:27:43,264: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0119] received
+[2026-12-08 17:27:43,277: INFO/ForkPoolWorker-5] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0111] succeeded in 0.021892796001338866s: 111
+[2026-12-08 17:27:43,278: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0120] received
+[2026-12-08 17:27:43,285: INFO/ForkPoolWorker-3] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0108] succeeded in 0.045357611001236364s: 108
+[2026-12-08 17:27:43,289: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0121] received
+[2026-12-08 17:27:43,291: INFO/ForkPoolWorker-4] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0109] succeeded in 0.04849943700173753s: 109
+[2026-12-08 17:27:43,292: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0122] received
+[2026-12-08 17:27:43,308: INFO/ForkPoolWorker-6] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0110] succeeded in 0.05536975100039854s: 110
+[2026-12-08 17:27:43,309: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0123] received
+[2026-12-08 17:27:43,312: INFO/ForkPoolWorker-3] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0115] succeeded in 0.02400508799837553s: 115
+[2026-12-08 17:27:43,313: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0124] received
+[2026-12-08 17:27:43,314: INFO/ForkPoolWorker-4] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0116] succeeded in 0.022537975000886945s: 116
+[2026-12-08 17:27:43,315: INFO/ForkPoolWorker-1] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0112] succeeded in 0.05215277900060755s: 112
+[2026-12-08 17:27:43,315: INFO/ForkPoolWorker-2] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0113] succeeded in 0.05268646799959242s: 113
+[2026-12-08 17:27:43,316: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0125] received
+[2026-12-08 17:27:43,316: INFO/ForkPoolWorker-5] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0114] succeeded in 0.038465498997538816s: 114
+[2026-12-08 17:27:43,317: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0126] received
+[2026-12-08 17:27:43,318: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0127] received
+[2026-12-08 17:27:43,318: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0128] received
+[2026-12-08 17:27:43,339: INFO/ForkPoolWorker-5] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0122] succeeded in 0.023043739998684032s: 122
+[2026-12-08 17:27:43,341: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0129] received
+[2026-12-08 17:27:43,357: INFO/ForkPoolWorker-6] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0117] succeeded in 0.04816063500038581s: 117
+[2026-12-08 17:27:43,359: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0130] received
+[2026-12-08 17:27:43,363: INFO/ForkPoolWorker-3] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0118] succeeded in 0.05057330199997523s: 118
+[2026-12-08 17:27:43,365: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0131] received
+[2026-12-08 17:27:43,365: INFO/ForkPoolWorker-4] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0119] succeeded in 0.05014559900155291s: 119
+[2026-12-08 17:27:43,365: INFO/ForkPoolWorker-2] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0121] succeeded in 0.04930520099878777s: 121
+[2026-12-08 17:27:43,366: INFO/ForkPoolWorker-1] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0120] succeeded in 0.04989769799794885s: 120
+[2026-12-08 17:27:43,366: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0132] received
+[2026-12-08 17:27:43,367: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0133] received
+[2026-12-08 17:27:43,367: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0134] received
+[2026-12-08 17:27:43,381: INFO/ForkPoolWorker-6] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0124] succeeded in 0.022633335000136867s: 124
+[2026-12-08 17:27:43,382: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0135] received
+[2026-12-08 17:27:43,387: INFO/ForkPoolWorker-5] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0123] succeeded in 0.046509054001944605s: 123
+[2026-12-08 17:27:43,387: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0136] received
+[2026-12-08 17:27:43,389: INFO/ForkPoolWorker-2] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0128] succeeded in 0.02224560199829284s: 128
+[2026-12-08 17:27:43,389: INFO/ForkPoolWorker-1] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0127] succeeded in 0.02263987800324685s: 127
+[2026-12-08 17:27:43,390: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0137] received
+[2026-12-08 17:27:43,390: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0138] received
+[2026-12-08 17:27:43,409: INFO/ForkPoolWorker-5] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0130] succeeded in 0.022293366000667447s: 130
+[2026-12-08 17:27:43,410: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0139] received
+[2026-12-08 17:27:43,410: INFO/ForkPoolWorker-3] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0125] succeeded in 0.04666117899978417s: 125
+[2026-12-08 17:27:43,411: INFO/ForkPoolWorker-4] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0126] succeeded in 0.04562914399866713s: 126
+[2026-12-08 17:27:43,412: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0140] received
+[2026-12-08 17:27:43,413: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0141] received
+[2026-12-08 17:27:43,428: INFO/ForkPoolWorker-6] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0129] succeeded in 0.04673736699987785s: 129
+[2026-12-08 17:27:43,429: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0142] received
+[2026-12-08 17:27:43,434: INFO/ForkPoolWorker-3] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0134] succeeded in 0.02241435800169711s: 134
+[2026-12-08 17:27:43,435: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0143] received
+[2026-12-08 17:27:43,435: INFO/ForkPoolWorker-4] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0135] succeeded in 0.023233791998791276s: 135
+[2026-12-08 17:27:43,435: INFO/ForkPoolWorker-2] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0131] succeeded in 0.04610298400075408s: 131
+[2026-12-08 17:27:43,435: INFO/ForkPoolWorker-1] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0132] succeeded in 0.0456713640014641s: 132
+[2026-12-08 17:27:43,436: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0144] received
+[2026-12-08 17:27:43,437: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0145] received
+[2026-12-08 17:27:43,437: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0146] received
+[2026-12-08 17:27:43,451: INFO/ForkPoolWorker-6] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0136] succeeded in 0.022020624001015676s: 136
+[2026-12-08 17:27:43,451: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0147] received
+[2026-12-08 17:27:43,454: INFO/ForkPoolWorker-5] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0133] succeeded in 0.04410093100159429s: 133
+[2026-12-08 17:27:43,455: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0148] received
+[2026-12-08 17:27:43,458: INFO/ForkPoolWorker-2] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0139] succeeded in 0.022713272999681067s: 139
+[2026-12-08 17:27:43,460: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0149] received
+[2026-12-08 17:27:43,460: INFO/ForkPoolWorker-1] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0140] succeeded in 0.0233445310004754s: 140
+[2026-12-08 17:27:43,461: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0150] received
+[2026-12-08 17:27:43,477: INFO/ForkPoolWorker-5] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0142] succeeded in 0.02296442599981674s: 142
+[2026-12-08 17:27:43,478: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0151] received
+[2026-12-08 17:27:43,482: INFO/ForkPoolWorker-3] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0137] succeeded in 0.04850252100004582s: 137
+[2026-12-08 17:27:43,484: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0152] received
+[2026-12-08 17:27:43,485: INFO/ForkPoolWorker-4] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0138] succeeded in 0.0495789020023949s: 138
+[2026-12-08 17:27:43,487: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0153] received
+[2026-12-08 17:27:43,502: INFO/ForkPoolWorker-6] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0141] succeeded in 0.051166549001209205s: 141
+[2026-12-08 17:27:43,504: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0154] received
+[2026-12-08 17:27:43,508: INFO/ForkPoolWorker-4] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0147] succeeded in 0.02254293399892049s: 147
+[2026-12-08 17:27:43,509: INFO/ForkPoolWorker-2] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0143] succeeded in 0.04984843399870442s: 143
+[2026-12-08 17:27:43,510: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0155] received
+[2026-12-08 17:27:43,512: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0156] received
+[2026-12-08 17:27:43,513: INFO/ForkPoolWorker-1] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0144] succeeded in 0.05255543200109969s: 144
+[2026-12-08 17:27:43,514: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0157] received
+[2026-12-08 17:27:43,527: INFO/ForkPoolWorker-5] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0145] succeeded in 0.04936892700061435s: 145
+[2026-12-08 17:27:43,528: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0158] received
+[2026-12-08 17:27:43,533: INFO/ForkPoolWorker-3] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0146] succeeded in 0.05008429100053036s: 146
+[2026-12-08 17:27:43,534: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0159] received
+[2026-12-08 17:27:43,549: INFO/ForkPoolWorker-6] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0148] succeeded in 0.045658235998416785s: 148
+[2026-12-08 17:27:43,551: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0000] received
+[2026-12-08 17:27:43,557: INFO/ForkPoolWorker-3] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0153] succeeded in 0.023190071999124484s: 153
+[2026-12-08 17:27:43,558: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0001] received
+[2026-12-08 17:27:43,560: INFO/ForkPoolWorker-4] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0149] succeeded in 0.05125899099948583s: 149
+[2026-12-08 17:27:43,561: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0002] received
+[2026-12-08 17:27:43,562: INFO/ForkPoolWorker-2] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0150] succeeded in 0.05105672599893296s: 150
+[2026-12-08 17:27:43,562: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0003] received
+[2026-12-08 17:27:43,563: INFO/ForkPoolWorker-1] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0151] succeeded in 0.04865360399708152s: 151
+[2026-12-08 17:27:43,565: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0004] received
+[2026-12-08 17:27:43,573: INFO/ForkPoolWorker-6] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0154] succeeded in 0.02352207999865641s: 154
+[2026-12-08 17:27:43,575: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0005] received
+[2026-12-08 17:27:43,575: INFO/ForkPoolWorker-5] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0152] succeeded in 0.047302940001827665s: 152
+[2026-12-08 17:27:43,576: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0006] received
+[2026-12-08 17:27:43,598: INFO/ForkPoolWorker-5] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0000] succeeded in 0.022743822999473196s: 1000
+[2026-12-08 17:27:43,601: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0007] received
+[2026-12-08 17:27:43,610: INFO/ForkPoolWorker-3] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0155] succeeded in 0.052207043998350855s: 155
+[2026-12-08 17:27:43,610: INFO/ForkPoolWorker-4] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0156] succeeded in 0.050012229999992996s: 156
+[2026-12-08 17:27:43,611: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0008] received
+[2026-12-08 17:27:43,612: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0009] received
+[2026-12-08 17:27:43,615: INFO/ForkPoolWorker-1] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0158] succeeded in 0.0507331789995078s: 158
+[2026-12-08 17:27:43,616: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0010] received
+[2026-12-08 17:27:43,617: INFO/ForkPoolWorker-2] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0157] succeeded in 0.05496159699760028s: 157
+[2026-12-08 17:27:43,618: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0011] received
+[2026-12-08 17:27:43,638: INFO/ForkPoolWorker-1] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0004] succeeded in 0.02253118199951132s: 1004
+[2026-12-08 17:27:43,640: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0012] received
+[2026-12-08 17:27:43,641: INFO/ForkPoolWorker-5] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0001] succeeded in 0.041633957996964455s: 1001
+[2026-12-08 17:27:43,644: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0013] received
+[2026-12-08 17:27:43,657: INFO/ForkPoolWorker-3] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0002] succeeded in 0.046695271998032695s: 1002
+[2026-12-08 17:27:43,658: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0014] received
+[2026-12-08 17:27:43,667: INFO/ForkPoolWorker-5] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0007] succeeded in 0.024821729999530362s: 1007
+[2026-12-08 17:27:43,669: INFO/ForkPoolWorker-4] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0003] succeeded in 0.05685974600055488s: 1003
+[2026-12-08 17:27:43,669: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0015] received
+[2026-12-08 17:27:43,671: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0016] received
+[2026-12-08 17:27:43,675: INFO/ForkPoolWorker-2] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0005] succeeded in 0.057346130000951234s: 1005
+[2026-12-08 17:27:43,677: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0017] received
+[2026-12-08 17:27:43,680: INFO/ForkPoolWorker-3] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0008] succeeded in 0.02249700600077631s: 1008
+[2026-12-08 17:27:43,681: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0018] received
+[2026-12-08 17:27:43,696: INFO/ForkPoolWorker-1] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0006] succeeded in 0.05641174699849216s: 1006
+[2026-12-08 17:27:43,698: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0019] received
+[2026-12-08 17:27:43,732: INFO/ForkPoolWorker-5] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0009] succeeded in 0.06415259300047182s: 1009
+[2026-12-08 17:27:43,734: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0020] received
+[2026-12-08 17:27:43,735: INFO/ForkPoolWorker-2] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0011] succeeded in 0.05952419000095688s: 1011
+[2026-12-08 17:27:43,736: INFO/ForkPoolWorker-4] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0010] succeeded in 0.06575707800220698s: 1010
+[2026-12-08 17:27:43,737: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0021] received
+[2026-12-08 17:27:43,740: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0022] received
+[2026-12-08 17:27:43,743: INFO/ForkPoolWorker-3] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0012] succeeded in 0.06225840399929439s: 1012
+[2026-12-08 17:27:43,745: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0023] received
+[2026-12-08 17:27:43,751: INFO/ForkPoolWorker-1] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0013] succeeded in 0.05411928100147634s: 1013
+[2026-12-08 17:27:43,753: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0024] received
+[2026-12-08 17:27:43,767: WARNING/ForkPoolWorker-6] injected lost chord reply for member mem-lab-20261208-172740-7006a7-ok-0159
+[2026-12-08 17:27:43,767: INFO/ForkPoolWorker-6] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0159] succeeded in 0.19344655299937585s: 159
+[2026-12-08 17:27:43,768: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0025] received
+[2026-12-08 17:27:43,780: INFO/ForkPoolWorker-4] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0016] succeeded in 0.04361538000011933s: 1016
+[2026-12-08 17:27:43,781: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0026] received
+[2026-12-08 17:27:43,794: INFO/ForkPoolWorker-5] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0014] succeeded in 0.06055697499687085s: 1014
+[2026-12-08 17:27:43,796: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0027] received
+[2026-12-08 17:27:43,796: INFO/ForkPoolWorker-3] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0017] succeeded in 0.05323411999779637s: 1017
+[2026-12-08 17:27:43,798: INFO/ForkPoolWorker-2] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0015] succeeded in 0.061682870000367984s: 1015
+[2026-12-08 17:27:43,798: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0028] received
+[2026-12-08 17:27:43,800: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0029] received
+[2026-12-08 17:27:43,804: INFO/ForkPoolWorker-6] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0019] succeeded in 0.036944162002328085s: 1019
+[2026-12-08 17:27:43,804: INFO/ForkPoolWorker-4] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0020] succeeded in 0.02372067699980107s: 1020
+[2026-12-08 17:27:43,806: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0030] received
+[2026-12-08 17:27:43,807: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0031] received
+[2026-12-08 17:27:43,807: INFO/ForkPoolWorker-1] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0018] succeeded in 0.05502911499934271s: 1018
+[2026-12-08 17:27:43,808: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0032] received
+[2026-12-08 17:27:43,829: INFO/ForkPoolWorker-3] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0022] succeeded in 0.03152495700123836s: 1022
+[2026-12-08 17:27:43,829: INFO/ForkPoolWorker-6] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0024] succeeded in 0.023958075002155965s: 1024
+[2026-12-08 17:27:43,829: INFO/ForkPoolWorker-5] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0021] succeeded in 0.03503792700212216s: 1021
+[2026-12-08 17:27:43,831: INFO/ForkPoolWorker-2] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0023] succeeded in 0.03219289199842024s: 1023
+[2026-12-08 17:27:43,833: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0033] received
+[2026-12-08 17:27:43,834: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0034] received
+[2026-12-08 17:27:43,834: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0035] received
+[2026-12-08 17:27:43,835: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0036] received
+[2026-12-08 17:27:43,841: INFO/ForkPoolWorker-1] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0026] succeeded in 0.03404073600177071s: 1026
+[2026-12-08 17:27:43,842: INFO/ForkPoolWorker-4] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0025] succeeded in 0.036517168999125715s: 1025
+[2026-12-08 17:27:43,843: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0037] received
+[2026-12-08 17:27:43,843: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0038] received
+[2026-12-08 17:27:43,855: INFO/ForkPoolWorker-5] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0029] succeeded in 0.02468581799985259s: 1029
+[2026-12-08 17:27:43,855: INFO/ForkPoolWorker-3] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0027] succeeded in 0.02477059100056067s: 1027
+[2026-12-08 17:27:43,856: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0039] received
+[2026-12-08 17:27:43,857: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0040] received
+[2026-12-08 17:27:43,857: INFO/ForkPoolWorker-2] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0030] succeeded in 0.02292424800180015s: 1030
+[2026-12-08 17:27:43,858: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0041] received
+[2026-12-08 17:27:43,864: INFO/ForkPoolWorker-1] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0031] succeeded in 0.022324582998408005s: 1031
+[2026-12-08 17:27:43,865: INFO/ForkPoolWorker-6] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0028] succeeded in 0.0341934019998007s: 1028
+[2026-12-08 17:27:43,865: INFO/ForkPoolWorker-4] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0032] succeeded in 0.022274527000263333s: 1032
+[2026-12-08 17:27:43,866: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0042] received
+[2026-12-08 17:27:43,866: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0043] received
+[2026-12-08 17:27:43,867: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0044] received
+[2026-12-08 17:27:43,888: INFO/ForkPoolWorker-3] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0033] succeeded in 0.03287049500067951s: 1033
+[2026-12-08 17:27:43,888: INFO/ForkPoolWorker-6] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0037] succeeded in 0.022272276000876445s: 1037
+[2026-12-08 17:27:43,889: INFO/ForkPoolWorker-5] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0034] succeeded in 0.033239846998185385s: 1034
+[2026-12-08 17:27:43,891: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0045] received
+[2026-12-08 17:27:43,891: INFO/ForkPoolWorker-2] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0035] succeeded in 0.033269773000938585s: 1035
+[2026-12-08 17:27:43,891: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0046] received
+[2026-12-08 17:27:43,892: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0047] received
+[2026-12-08 17:27:43,893: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0048] received
+[2026-12-08 17:27:43,901: INFO/ForkPoolWorker-1] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0036] succeeded in 0.03572740900199278s: 1036
+[2026-12-08 17:27:43,901: INFO/ForkPoolWorker-4] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0038] succeeded in 0.035106029998132726s: 1038
+[2026-12-08 17:27:43,902: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0049] received
+[2026-12-08 17:27:43,903: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0050] received
+[2026-12-08 17:27:43,913: INFO/ForkPoolWorker-3] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0039] succeeded in 0.023470649000955746s: 1039
+[2026-12-08 17:27:43,914: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0051] received
+[2026-12-08 17:27:43,914: INFO/ForkPoolWorker-5] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0041] succeeded in 0.02359255700139329s: 1041
+[2026-12-08 17:27:43,915: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0052] received
+[2026-12-08 17:27:43,918: ERROR/ForkPoolWorker-2] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0042] raised unexpected: ValueError('MIGLAB_INJECTED_FAILURE member mem-lab-20261208-172740-7006a7-fail-0042: simulated subtask failure at index 42')
+Traceback (most recent call last):
+  File "/work/celery/app/trace.py", line 593, in _trace_task
+    R = retval = fun(*args, **kwargs)
+                 ~~~^^^^^^^^^^^^^^^^^
+  File "/work/celery/app/trace.py", line 944, in __protected_call__
+    return self.run(*args, **kwargs)
+           ~~~~~~~~^^^^^^^^^^^^^^^^^
+  File "/work/migration_lab/tasks.py", line 36, in member_task
+    raise ValueError(marker or f"injected failure at {tid}")
+ValueError: MIGLAB_INJECTED_FAILURE member mem-lab-20261208-172740-7006a7-fail-0042: simulated subtask failure at index 42
+[2026-12-08 17:27:43,921: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0053] received
+[2026-12-08 17:27:43,922: INFO/ForkPoolWorker-6] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0040] succeeded in 0.03312756699961028s: 1040
+[2026-12-08 17:27:43,923: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0054] received
+[2026-12-08 17:27:43,924: INFO/ForkPoolWorker-1] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0043] succeeded in 0.02273936399797094s: 1043
+[2026-12-08 17:27:43,925: INFO/ForkPoolWorker-4] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0044] succeeded in 0.022434862999944016s: 1044
+[2026-12-08 17:27:43,925: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0055] received
+[2026-12-08 17:27:43,926: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0056] received
+[2026-12-08 17:27:43,945: INFO/ForkPoolWorker-3] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0045] succeeded in 0.031412592998094624s: 1045
+[2026-12-08 17:27:43,945: INFO/ForkPoolWorker-6] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0048] succeeded in 0.022497838999697706s: 1048
+[2026-12-08 17:27:43,946: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0057] received
+[2026-12-08 17:27:43,947: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0058] received
+[2026-12-08 17:27:43,947: INFO/ForkPoolWorker-5] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0046] succeeded in 0.03285515799871064s: 1046
+[2026-12-08 17:27:43,948: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0059] received
+[2026-12-08 17:27:43,953: INFO/ForkPoolWorker-2] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0047] succeeded in 0.03231871800016961s: 1047
+[2026-12-08 17:27:43,955: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0060] received
+[2026-12-08 17:27:43,958: INFO/ForkPoolWorker-4] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0050] succeeded in 0.0331165220013645s: 1050
+[2026-12-08 17:27:43,959: INFO/ForkPoolWorker-1] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0049] succeeded in 0.034430510000674985s: 1049
+[2026-12-08 17:27:43,960: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0061] received
+[2026-12-08 17:27:43,961: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0062] received
+[2026-12-08 17:27:43,968: INFO/ForkPoolWorker-3] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0051] succeeded in 0.022707979998813244s: 1051
+[2026-12-08 17:27:43,969: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0063] received
+[2026-12-08 17:27:43,970: INFO/ForkPoolWorker-5] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0053] succeeded in 0.022343628999806242s: 1053
+[2026-12-08 17:27:43,971: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0064] received
+[2026-12-08 17:27:43,976: INFO/ForkPoolWorker-2] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0054] succeeded in 0.02259453200167627s: 1054
+[2026-12-08 17:27:43,978: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0065] received
+[2026-12-08 17:27:43,978: INFO/ForkPoolWorker-6] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0052] succeeded in 0.03182787399782683s: 1052
+[2026-12-08 17:27:43,979: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0066] received
+[2026-12-08 17:27:43,983: INFO/ForkPoolWorker-4] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0055] succeeded in 0.023524996999185532s: 1055
+[2026-12-08 17:27:43,983: INFO/ForkPoolWorker-1] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0056] succeeded in 0.022450909000326646s: 1056
+[2026-12-08 17:27:43,984: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0067] received
+[2026-12-08 17:27:43,984: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0068] received
+[2026-12-08 17:27:44,001: INFO/ForkPoolWorker-3] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0057] succeeded in 0.032680151001841296s: 1057
+[2026-12-08 17:27:44,001: INFO/ForkPoolWorker-6] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0060] succeeded in 0.022327916998619912s: 1060
+[2026-12-08 17:27:44,002: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0069] received
+[2026-12-08 17:27:44,003: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0070] received
+[2026-12-08 17:27:44,003: INFO/ForkPoolWorker-5] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0058] succeeded in 0.03260533900174778s: 1058
+[2026-12-08 17:27:44,004: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0071] received
+[2026-12-08 17:27:44,010: INFO/ForkPoolWorker-2] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0059] succeeded in 0.03335075500217499s: 1059
+[2026-12-08 17:27:44,011: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0072] received
+[2026-12-08 17:27:44,015: INFO/ForkPoolWorker-1] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0062] succeeded in 0.0320346000007703s: 1062
+[2026-12-08 17:27:44,015: INFO/ForkPoolWorker-4] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0061] succeeded in 0.03206906800187426s: 1061
+[2026-12-08 17:27:44,016: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0073] received
+[2026-12-08 17:27:44,016: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0074] received
+[2026-12-08 17:27:44,024: INFO/ForkPoolWorker-3] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0063] succeeded in 0.022853190999740036s: 1063
+[2026-12-08 17:27:44,025: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0075] received
+[2026-12-08 17:27:44,026: INFO/ForkPoolWorker-5] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0065] succeeded in 0.022481797001091763s: 1065
+[2026-12-08 17:27:44,027: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0076] received
+[2026-12-08 17:27:44,034: INFO/ForkPoolWorker-2] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0066] succeeded in 0.023377961002552183s: 1066
+[2026-12-08 17:27:44,035: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0077] received
+[2026-12-08 17:27:44,035: INFO/ForkPoolWorker-6] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0064] succeeded in 0.0336803919999511s: 1064
+[2026-12-08 17:27:44,036: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0078] received
+[2026-12-08 17:27:44,038: INFO/ForkPoolWorker-4] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0067] succeeded in 0.02232762999847182s: 1067
+[2026-12-08 17:27:44,038: INFO/ForkPoolWorker-1] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0068] succeeded in 0.02236067999911029s: 1068
+[2026-12-08 17:27:44,039: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0079] received
+[2026-12-08 17:27:44,040: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0080] received
+[2026-12-08 17:27:44,058: INFO/ForkPoolWorker-3] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0069] succeeded in 0.03280815099788015s: 1069
+[2026-12-08 17:27:44,058: INFO/ForkPoolWorker-6] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0072] succeeded in 0.02230558200244559s: 1072
+[2026-12-08 17:27:44,059: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0081] received
+[2026-12-08 17:27:44,060: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0082] received
+[2026-12-08 17:27:44,060: INFO/ForkPoolWorker-5] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0070] succeeded in 0.033801343000959605s: 1070
+[2026-12-08 17:27:44,062: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0083] received
+[2026-12-08 17:27:44,067: INFO/ForkPoolWorker-2] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0071] succeeded in 0.0328428270004224s: 1071
+[2026-12-08 17:27:44,068: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0084] received
+[2026-12-08 17:27:44,071: INFO/ForkPoolWorker-1] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0074] succeeded in 0.03283595099856029s: 1074
+[2026-12-08 17:27:44,071: INFO/ForkPoolWorker-4] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0073] succeeded in 0.0332056779989216s: 1073
+[2026-12-08 17:27:44,072: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0085] received
+[2026-12-08 17:27:44,073: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0086] received
+[2026-12-08 17:27:44,081: INFO/ForkPoolWorker-3] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0075] succeeded in 0.022762999000406126s: 1075
+[2026-12-08 17:27:44,082: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0087] received
+[2026-12-08 17:27:44,083: INFO/ForkPoolWorker-5] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0077] succeeded in 0.022336715999699663s: 1077
+[2026-12-08 17:27:44,084: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0088] received
+[2026-12-08 17:27:44,091: INFO/ForkPoolWorker-2] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0078] succeeded in 0.022985936000623042s: 1078
+[2026-12-08 17:27:44,092: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0089] received
+[2026-12-08 17:27:44,093: INFO/ForkPoolWorker-6] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0076] succeeded in 0.033986727001320105s: 1076
+[2026-12-08 17:27:44,094: INFO/ForkPoolWorker-1] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0079] succeeded in 0.02245929000127944s: 1079
+[2026-12-08 17:27:44,094: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0090] received
+[2026-12-08 17:27:44,095: INFO/ForkPoolWorker-4] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0080] succeeded in 0.022654511998553062s: 1080
+[2026-12-08 17:27:44,095: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0091] received
+[2026-12-08 17:27:44,096: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0092] received
+[2026-12-08 17:27:44,116: INFO/ForkPoolWorker-3] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0081] succeeded in 0.03443455900196568s: 1081
+[2026-12-08 17:27:44,116: INFO/ForkPoolWorker-6] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0084] succeeded in 0.022404192000976764s: 1084
+[2026-12-08 17:27:44,117: INFO/ForkPoolWorker-5] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0082] succeeded in 0.03374211800110061s: 1082
+[2026-12-08 17:27:44,117: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0093] received
+[2026-12-08 17:27:44,119: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0094] received
+[2026-12-08 17:27:44,119: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0095] received
+[2026-12-08 17:27:44,126: INFO/ForkPoolWorker-2] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0083] succeeded in 0.034453231000952655s: 1083
+[2026-12-08 17:27:44,127: INFO/MainProcess] Task miglab.aggregate_summary[summary-ok-lab-20261208-172740-7006a7] received
+[2026-12-08 17:27:44,129: INFO/ForkPoolWorker-1] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0085] succeeded in 0.034749146001558984s: 1085
+[2026-12-08 17:27:44,130: INFO/ForkPoolWorker-4] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0086] succeeded in 0.034006231999228476s: 1086
+[2026-12-08 17:27:44,139: INFO/ForkPoolWorker-3] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0087] succeeded in 0.02270552600020892s: 1087
+[2026-12-08 17:27:44,141: INFO/ForkPoolWorker-5] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0089] succeeded in 0.022767917002056492s: 1089
+[2026-12-08 17:27:44,149: INFO/ForkPoolWorker-2] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0090] succeeded in 0.022559025997907156s: 1090
+[2026-12-08 17:27:44,151: INFO/ForkPoolWorker-6] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0088] succeeded in 0.03311348499846645s: 1088
+[2026-12-08 17:27:44,153: INFO/ForkPoolWorker-4] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0092] succeeded in 0.022289869000815088s: 1092
+[2026-12-08 17:27:44,153: INFO/ForkPoolWorker-1] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0091] succeeded in 0.023332739998295438s: 1091
+[2026-12-08 17:27:44,155: INFO/ForkPoolWorker-6] Task miglab.aggregate_summary[summary-ok-lab-20261208-172740-7006a7] succeeded in 0.003785004999372177s: {'run_id': 'lab-20261208-172740-7006a7', 'gid': 'ok-lab-20261208-172740-7006a7', 'status': 'ok', 'count': 160, 'total': 12720, 'values': [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155, 156, 157, 158, 159], 'produced_at': 1796750864.154256, 'task_runs': 1}
+[2026-12-08 17:27:44,171: INFO/ForkPoolWorker-3] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0093] succeeded in 0.03149232899886556s: 1093
+[2026-12-08 17:27:44,172: INFO/ForkPoolWorker-5] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0094] succeeded in 0.03138029799811193s: 1094
+[2026-12-08 17:27:44,185: INFO/ForkPoolWorker-2] Task miglab.member[mem-lab-20261208-172740-7006a7-fail-0095] succeeded in 0.03580135400261497s: 1095
+[2026-12-08 17:27:44,185: INFO/MainProcess] Task miglab.aggregate_summary[summary-fail-lab-20261208-172740-7006a7] received
+[2026-12-08 17:27:44,190: ERROR/ForkPoolWorker-3] Task miglab.aggregate_summary[summary-fail-lab-20261208-172740-7006a7] raised unexpected: ValueError('ValueError: MIGLAB_INJECTED_FAILURE member mem-lab-20261208-172740-7006a7-fail-0042: simulated subtask failure at index 42 (member mem-lab-20261208-172740-7006a7-fail-0042)')
+Traceback (most recent call last):
+  File "/work/celery/app/trace.py", line 593, in _trace_task
+    R = retval = fun(*args, **kwargs)
+                 ~~~^^^^^^^^^^^^^^^^^
+  File "/work/celery/app/trace.py", line 944, in __protected_call__
+    return self.run(*args, **kwargs)
+           ~~~~~~~~^^^^^^^^^^^^^^^^^
+  File "/work/migration_lab/tasks.py", line 89, in aggregate_summary
+    raise ValueError(message)
+ValueError: ValueError: MIGLAB_INJECTED_FAILURE member mem-lab-20261208-172740-7006a7-fail-0042: simulated subtask failure at index 42 (member mem-lab-20261208-172740-7006a7-fail-0042)
+[2026-12-08 17:27:44,525: INFO/MainProcess] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0159] received
+[2026-12-08 17:27:44,718: INFO/ForkPoolWorker-3] Task miglab.member[mem-lab-20261208-172740-7006a7-ok-0159] succeeded in 0.19261936199836782s: 159
+
+worker: Warm shutdown (MainProcess)

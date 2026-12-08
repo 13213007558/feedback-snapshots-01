@@ -1,0 +1,242 @@
+[reconciler] start run=lab-20261208-171644-2b2900 coord=redis://10.4.1.3:6379/12 old={'name': 'old', 'transport': 'tcp', 'host': '10.4.1.2', 'port': 6379, 'db': 11} new={'name': 'new', 'transport': 'tcp', 'host': '10.4.1.3', 'port': 6379, 'db': 11}
+[reconciler] reconciler loop start run=lab-20261208-171644-2b2900 interval=0.02s
+reconciler cycle error
+Traceback (most recent call last):
+  File "/work/migration_lab/coordinator.py", line 308, in run_loop
+    self.reconcile_all(trigger="poll")
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "/work/migration_lab/coordinator.py", line 232, in reconcile_all
+    plan = self.load_plan()
+  File "/work/migration_lab/coordinator.py", line 62, in load_plan
+    raise RuntimeError(f"manifest missing at {S.manifest_key(self.run_id)}")
+RuntimeError: manifest missing at mig:manifest:lab-20261208-171644-2b2900
+reconciler cycle error
+Traceback (most recent call last):
+  File "/work/migration_lab/coordinator.py", line 308, in run_loop
+    self.reconcile_all(trigger="poll")
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "/work/migration_lab/coordinator.py", line 232, in reconcile_all
+    plan = self.load_plan()
+  File "/work/migration_lab/coordinator.py", line 62, in load_plan
+    raise RuntimeError(f"manifest missing at {S.manifest_key(self.run_id)}")
+RuntimeError: manifest missing at mig:manifest:lab-20261208-171644-2b2900
+reconciler cycle error
+Traceback (most recent call last):
+  File "/work/migration_lab/coordinator.py", line 308, in run_loop
+    self.reconcile_all(trigger="poll")
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "/work/migration_lab/coordinator.py", line 232, in reconcile_all
+    plan = self.load_plan()
+  File "/work/migration_lab/coordinator.py", line 62, in load_plan
+    raise RuntimeError(f"manifest missing at {S.manifest_key(self.run_id)}")
+RuntimeError: manifest missing at mig:manifest:lab-20261208-171644-2b2900
+reconciler cycle error
+Traceback (most recent call last):
+  File "/work/migration_lab/coordinator.py", line 308, in run_loop
+    self.reconcile_all(trigger="poll")
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "/work/migration_lab/coordinator.py", line 232, in reconcile_all
+    plan = self.load_plan()
+  File "/work/migration_lab/coordinator.py", line 62, in load_plan
+    raise RuntimeError(f"manifest missing at {S.manifest_key(self.run_id)}")
+RuntimeError: manifest missing at mig:manifest:lab-20261208-171644-2b2900
+reconciler cycle error
+Traceback (most recent call last):
+  File "/work/migration_lab/coordinator.py", line 308, in run_loop
+    self.reconcile_all(trigger="poll")
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "/work/migration_lab/coordinator.py", line 232, in reconcile_all
+    plan = self.load_plan()
+  File "/work/migration_lab/coordinator.py", line 62, in load_plan
+    raise RuntimeError(f"manifest missing at {S.manifest_key(self.run_id)}")
+RuntimeError: manifest missing at mig:manifest:lab-20261208-171644-2b2900
+reconciler cycle error
+Traceback (most recent call last):
+  File "/work/migration_lab/coordinator.py", line 308, in run_loop
+    self.reconcile_all(trigger="poll")
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "/work/migration_lab/coordinator.py", line 232, in reconcile_all
+    plan = self.load_plan()
+  File "/work/migration_lab/coordinator.py", line 62, in load_plan
+    raise RuntimeError(f"manifest missing at {S.manifest_key(self.run_id)}")
+RuntimeError: manifest missing at mig:manifest:lab-20261208-171644-2b2900
+reconciler cycle error
+Traceback (most recent call last):
+  File "/work/migration_lab/coordinator.py", line 308, in run_loop
+    self.reconcile_all(trigger="poll")
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "/work/migration_lab/coordinator.py", line 232, in reconcile_all
+    plan = self.load_plan()
+  File "/work/migration_lab/coordinator.py", line 62, in load_plan
+    raise RuntimeError(f"manifest missing at {S.manifest_key(self.run_id)}")
+RuntimeError: manifest missing at mig:manifest:lab-20261208-171644-2b2900
+reconciler cycle error
+Traceback (most recent call last):
+  File "/work/migration_lab/coordinator.py", line 308, in run_loop
+    self.reconcile_all(trigger="poll")
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "/work/migration_lab/coordinator.py", line 232, in reconcile_all
+    plan = self.load_plan()
+  File "/work/migration_lab/coordinator.py", line 62, in load_plan
+    raise RuntimeError(f"manifest missing at {S.manifest_key(self.run_id)}")
+RuntimeError: manifest missing at mig:manifest:lab-20261208-171644-2b2900
+reconciler cycle error
+Traceback (most recent call last):
+  File "/work/migration_lab/coordinator.py", line 308, in run_loop
+    self.reconcile_all(trigger="poll")
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "/work/migration_lab/coordinator.py", line 232, in reconcile_all
+    plan = self.load_plan()
+  File "/work/migration_lab/coordinator.py", line 62, in load_plan
+    raise RuntimeError(f"manifest missing at {S.manifest_key(self.run_id)}")
+RuntimeError: manifest missing at mig:manifest:lab-20261208-171644-2b2900
+reconciler cycle error
+Traceback (most recent call last):
+  File "/work/migration_lab/coordinator.py", line 308, in run_loop
+    self.reconcile_all(trigger="poll")
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "/work/migration_lab/coordinator.py", line 232, in reconcile_all
+    plan = self.load_plan()
+  File "/work/migration_lab/coordinator.py", line 62, in load_plan
+    raise RuntimeError(f"manifest missing at {S.manifest_key(self.run_id)}")
+RuntimeError: manifest missing at mig:manifest:lab-20261208-171644-2b2900
+reconciler cycle error
+Traceback (most recent call last):
+  File "/work/migration_lab/coordinator.py", line 308, in run_loop
+    self.reconcile_all(trigger="poll")
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "/work/migration_lab/coordinator.py", line 232, in reconcile_all
+    plan = self.load_plan()
+  File "/work/migration_lab/coordinator.py", line 62, in load_plan
+    raise RuntimeError(f"manifest missing at {S.manifest_key(self.run_id)}")
+RuntimeError: manifest missing at mig:manifest:lab-20261208-171644-2b2900
+reconciler cycle error
+Traceback (most recent call last):
+  File "/work/migration_lab/coordinator.py", line 308, in run_loop
+    self.reconcile_all(trigger="poll")
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "/work/migration_lab/coordinator.py", line 232, in reconcile_all
+    plan = self.load_plan()
+  File "/work/migration_lab/coordinator.py", line 62, in load_plan
+    raise RuntimeError(f"manifest missing at {S.manifest_key(self.run_id)}")
+RuntimeError: manifest missing at mig:manifest:lab-20261208-171644-2b2900
+reconciler cycle error
+Traceback (most recent call last):
+  File "/work/migration_lab/coordinator.py", line 308, in run_loop
+    self.reconcile_all(trigger="poll")
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "/work/migration_lab/coordinator.py", line 232, in reconcile_all
+    plan = self.load_plan()
+  File "/work/migration_lab/coordinator.py", line 62, in load_plan
+    raise RuntimeError(f"manifest missing at {S.manifest_key(self.run_id)}")
+RuntimeError: manifest missing at mig:manifest:lab-20261208-171644-2b2900
+reconciler cycle error
+Traceback (most recent call last):
+  File "/work/migration_lab/coordinator.py", line 308, in run_loop
+    self.reconcile_all(trigger="poll")
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "/work/migration_lab/coordinator.py", line 232, in reconcile_all
+    plan = self.load_plan()
+  File "/work/migration_lab/coordinator.py", line 62, in load_plan
+    raise RuntimeError(f"manifest missing at {S.manifest_key(self.run_id)}")
+RuntimeError: manifest missing at mig:manifest:lab-20261208-171644-2b2900
+reconciler cycle error
+Traceback (most recent call last):
+  File "/work/migration_lab/coordinator.py", line 308, in run_loop
+    self.reconcile_all(trigger="poll")
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "/work/migration_lab/coordinator.py", line 232, in reconcile_all
+    plan = self.load_plan()
+  File "/work/migration_lab/coordinator.py", line 62, in load_plan
+    raise RuntimeError(f"manifest missing at {S.manifest_key(self.run_id)}")
+RuntimeError: manifest missing at mig:manifest:lab-20261208-171644-2b2900
+reconciler cycle error
+Traceback (most recent call last):
+  File "/work/migration_lab/coordinator.py", line 308, in run_loop
+    self.reconcile_all(trigger="poll")
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "/work/migration_lab/coordinator.py", line 232, in reconcile_all
+    plan = self.load_plan()
+  File "/work/migration_lab/coordinator.py", line 62, in load_plan
+    raise RuntimeError(f"manifest missing at {S.manifest_key(self.run_id)}")
+RuntimeError: manifest missing at mig:manifest:lab-20261208-171644-2b2900
+reconciler cycle error
+Traceback (most recent call last):
+  File "/work/migration_lab/coordinator.py", line 308, in run_loop
+    self.reconcile_all(trigger="poll")
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "/work/migration_lab/coordinator.py", line 232, in reconcile_all
+    plan = self.load_plan()
+  File "/work/migration_lab/coordinator.py", line 62, in load_plan
+    raise RuntimeError(f"manifest missing at {S.manifest_key(self.run_id)}")
+RuntimeError: manifest missing at mig:manifest:lab-20261208-171644-2b2900
+reconciler cycle error
+Traceback (most recent call last):
+  File "/work/migration_lab/coordinator.py", line 308, in run_loop
+    self.reconcile_all(trigger="poll")
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "/work/migration_lab/coordinator.py", line 232, in reconcile_all
+    plan = self.load_plan()
+  File "/work/migration_lab/coordinator.py", line 62, in load_plan
+    raise RuntimeError(f"manifest missing at {S.manifest_key(self.run_id)}")
+RuntimeError: manifest missing at mig:manifest:lab-20261208-171644-2b2900
+reconciler cycle error
+Traceback (most recent call last):
+  File "/work/migration_lab/coordinator.py", line 308, in run_loop
+    self.reconcile_all(trigger="poll")
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "/work/migration_lab/coordinator.py", line 232, in reconcile_all
+    plan = self.load_plan()
+  File "/work/migration_lab/coordinator.py", line 62, in load_plan
+    raise RuntimeError(f"manifest missing at {S.manifest_key(self.run_id)}")
+RuntimeError: manifest missing at mig:manifest:lab-20261208-171644-2b2900
+reconciler cycle error
+Traceback (most recent call last):
+  File "/work/migration_lab/coordinator.py", line 308, in run_loop
+    self.reconcile_all(trigger="poll")
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "/work/migration_lab/coordinator.py", line 232, in reconcile_all
+    plan = self.load_plan()
+  File "/work/migration_lab/coordinator.py", line 62, in load_plan
+    raise RuntimeError(f"manifest missing at {S.manifest_key(self.run_id)}")
+RuntimeError: manifest missing at mig:manifest:lab-20261208-171644-2b2900
+reconciler cycle error
+Traceback (most recent call last):
+  File "/work/migration_lab/coordinator.py", line 308, in run_loop
+    self.reconcile_all(trigger="poll")
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "/work/migration_lab/coordinator.py", line 232, in reconcile_all
+    plan = self.load_plan()
+  File "/work/migration_lab/coordinator.py", line 62, in load_plan
+    raise RuntimeError(f"manifest missing at {S.manifest_key(self.run_id)}")
+RuntimeError: manifest missing at mig:manifest:lab-20261208-171644-2b2900
+reconciler cycle error
+Traceback (most recent call last):
+  File "/work/migration_lab/coordinator.py", line 308, in run_loop
+    self.reconcile_all(trigger="poll")
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "/work/migration_lab/coordinator.py", line 232, in reconcile_all
+    plan = self.load_plan()
+  File "/work/migration_lab/coordinator.py", line 62, in load_plan
+    raise RuntimeError(f"manifest missing at {S.manifest_key(self.run_id)}")
+RuntimeError: manifest missing at mig:manifest:lab-20261208-171644-2b2900
+reconciler cycle error
+Traceback (most recent call last):
+  File "/work/migration_lab/coordinator.py", line 308, in run_loop
+    self.reconcile_all(trigger="poll")
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "/work/migration_lab/coordinator.py", line 232, in reconcile_all
+    plan = self.load_plan()
+  File "/work/migration_lab/coordinator.py", line 62, in load_plan
+    raise RuntimeError(f"manifest missing at {S.manifest_key(self.run_id)}")
+RuntimeError: manifest missing at mig:manifest:lab-20261208-171644-2b2900
+reconciler cycle error
+Traceback (most recent call last):
+  File "/work/migration_lab/coordinator.py", line 308, in run_loop
+    self.reconcile_all(trigger="poll")
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "/work/migration_lab/coordinator.py", line 232, in reconcile_all
+    plan = self.load_plan()
+  File "/work/migration_lab/coordinator.py", line 62, in load_plan
+    raise RuntimeError(f"manifest missing at {S.manifest_key(self.run_id)}")
+RuntimeError: manifest missing at mig:manifest:lab-20261208-171644-2b2900
