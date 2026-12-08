@@ -1,0 +1,73 @@
+# Two independent JetStream KV domains (separate brokers, independent stream
+# sequences), independent writer and reader containers, and a cut-over driver.
+# The same logical-version client runs in every app container.
+services:
+  broker-old:
+    image: nats:2.15-alpine
+    command: ["-js", "-n", "broker-old", "--store_dir", "/data"]
+    ports:
+      - "4222:4222"
+
+  broker-new:
+    image: nats:2.15-alpine
+    command: ["-js", "-n", "broker-new", "--store_dir", "/data"]
+    ports:
+      - "4223:4222"
+
+  writer:
+    build:
+      context: ../../..
+      dockerfile: kv_migration/acceptance/deploy/Dockerfile
+    environment:
+      OLD_NATS: nats://broker-old:4222
+      NEW_NATS: nats://broker-new:4222
+      BUCKET: QUOTA
+      ROUNDS: "300"
+    command: ["python", "-m", "kv_migration.acceptance.workload.writer_app"]
+    depends_on:
+      - broker-old
+      - broker-new
+
+  watcher-a:
+    build:
+      context: ../../..
+      dockerfile: kv_migration/acceptance/deploy/Dockerfile
+    environment:
+      OLD_NATS: nats://broker-old:4222
+      NEW_NATS: nats://broker-new:4222
+      BUCKET: QUOTA
+      WATCHER_NAME: watcher-a
+      DURATION_SECONDS: "20"
+    command: ["python", "-m", "kv_migration.acceptance.workload.watcher_app"]
+    depends_on:
+      - broker-old
+      - broker-new
+
+  watcher-b:
+    build:
+      context: ../../..
+      dockerfile: kv_migration/acceptance/deploy/Dockerfile
+    environment:
+      OLD_NATS: nats://broker-old:4222
+      NEW_NATS: nats://broker-new:4222
+      BUCKET: QUOTA
+      WATCHER_NAME: watcher-b
+      DURATION_SECONDS: "20"
+    command: ["python", "-m", "kv_migration.acceptance.workload.watcher_app"]
+    depends_on:
+      - broker-old
+      - broker-new
+
+  cutover:
+    build:
+      context: ../../..
+      dockerfile: kv_migration/acceptance/deploy/Dockerfile
+    environment:
+      OLD_NATS: nats://broker-old:4222
+      NEW_NATS: nats://broker-new:4222
+      BUCKET: QUOTA
+      CUTOVER_DELAY_SECONDS: "4"
+    command: ["python", "-m", "kv_migration.acceptance.workload.cutover_app"]
+    depends_on:
+      - broker-old
+      - broker-new
