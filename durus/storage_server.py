@@ -409,8 +409,13 @@ class StorageServer (object):
                     raise ClientError("invalid oid: %r" % oid)
         try:
             self.storage.end(handle_invalidations=self._handle_invalidations)
-        except ConflictError:
+        except ConflictError as exc:
             log(20, 'Conflict during commit')
+            # The rejected records may refer to oids a pack has removed.
+            # Tell every client about them so the ones that still hold
+            # those ghosts replace them with fresh objects.
+            if exc.oids:
+                self._handle_invalidations(exc.oids)
             write(s, STATUS_INVALID)
         else:
             self._report_load_record()

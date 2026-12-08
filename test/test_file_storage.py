@@ -8,6 +8,7 @@ from durus.persistent import Persistent
 from durus.serialize import pack_record
 from durus.utils import int8_to_str, ShortRead, write_int4_str, as_bytes
 from os import unlink
+from os.path import exists
 from tempfile import mktemp
 import os
 import sys
@@ -205,3 +206,166 @@ class TestShelfStorage:
         assert new_oid == int8_to_str(1), repr(new_oid)
         new_oid = s.new_oid()
         assert new_oid == int8_to_str(2), repr(new_oid)
+
+
+class TestPackDurability:
+    """Packing must never leave a reachable record unreadable."""
+
+    def _build(self, name):
+        from durus.persistent_dict import PersistentDict
+        storage = FileStorage(name)
+        conn1 = Connection(storage)
+        root1 = conn1.get_root()
+        old = PersistentDict()
+        for i in range(4):
+            obj = Persistent()
+            obj.tag = ('old', i)
+            old[str(i)] = obj
+        root1['old'] = old
+        root1['holder'] = PersistentDict()
+        conn1.commit()
+        conn2 = Connection(storage)
+        conn2.abort()
+        return storage, conn1, conn2
+
+    def _walk(self, storage):
+        from durus.serialize import unpack_record, split_oids
+        seen = set()
+        todo = [int8_to_str(0)]
+        while todo:
+            oid = todo.pop()
+            if oid in seen:
+                continue
+            seen.add(oid)
+            record = storage.load(oid)
+            for ref in split_oids(unpack_record(record)[2]):
+                if ref not in seen:
+                    todo.append(ref)
+        return seen
+
+    def _check_closed(self, name):
+        storage = FileStorage(name)
+        seen = self._walk(storage)
+        records = dict(storage.gen_oid_record())
+        assert set(seen) <= set(records)
+        storage.close()
+        return seen
+
+    def test_restore_reference_during_pack(self):
+        from durus.persistent_dict import PersistentDict
+        name = mktemp()
+        storage, conn1, conn2 = self._build(name)
+        root1 = conn1.get_root()
+        root2 = conn2.get_root()
+        old2 = root2['old']
+        holder2 = root2['holder']
+        old_oid = old2._p_oid
+        # Client 1 replaces the root's old branch; client 2 keeps a ghost.
+        root1['old'] = Persistent()
+        conn1.commit()
+        conn2.abort()
+        packer = storage.get_packer()
+        steps = 0
+        while True:
+            try:
+                next(packer)
+            except StopIteration:
+                break
+            steps += 1
+            if steps == 5:
+                holder2['old'] = old2
+                conn2.commit()
+                conn1.abort()
+                break
+        for _ in packer:
+            pass
+        assert old_oid in storage.shelf
+        seen = self._walk(storage)
+        assert old_oid in seen
+        storage.close()
+        assert old_oid in self._check_closed(name)
+
+    def test_stale_reference_after_pack_is_refused(self):
+        from durus.error import WriteConflictError
+        name = mktemp()
+        storage, conn1, conn2 = self._build(name)
+        root2 = conn2.get_root()
+        old2 = root2['old']
+        holder2 = root2['holder']
+        root1 = conn1.get_root()
+        root1['old'] = Persistent()
+        conn1.commit()
+        conn2.abort()
+        conn1.pack()
+        old_oid = old2._p_oid
+        assert old_oid not in storage.shelf
+        with pytest.raises(WriteConflictError):
+            holder2['old'] = old2
+            conn2.commit()
+        conn2.abort()
+        seen = self._walk(storage)
+        assert old_oid not in seen
+        storage.close()
+        self._check_closed(name)
+
+    def test_stale_reference_is_refused_before_writing(self):
+        from durus.error import WriteConflictError
+        name = mktemp()
+        storage, conn1, conn2 = self._build(name)
+        root2 = conn2.get_root()
+        old2 = root2['old']
+        holder2 = root2['holder']
+        root1 = conn1.get_root()
+        root1['old'] = Persistent()
+        conn1.commit()
+        conn2.abort()
+        conn1.pack()
+        size = os.stat(name).st_size
+        with pytest.raises(WriteConflictError):
+            holder2['old'] = old2
+            conn2.commit()
+        # Nothing from the rejected transaction reached the file.
+        assert os.stat(name).st_size == size
+        conn2.abort()
+        storage.close()
+        self._check_closed(name)
+
+    def test_crash_between_renames_recovered(self):
+        name = mktemp()
+        storage, conn1, conn2 = self._build(name)
+        storage.pack()
+        # Simulate the process dying: release its file handles so nothing
+        # holds the old lock.  A crash between the two renames leaves the
+        # intact old file under .prepack, a complete replacement under
+        # .pack, and no main file.
+        storage.shelf.get_file().close()
+        import shutil
+        shutil.copyfile(name, name + '.pack')
+        shutil.copyfile(name, name + '.prepack')
+        os.unlink(name)
+        assert not exists(name)
+        recovered = FileStorage(name)
+        seen = self._walk(recovered)
+        assert int8_to_str(0) in seen
+        assert exists(name)
+        assert not exists(name + '.pack')
+        assert not exists(name + '.prepack')
+        recovered.close()
+        self._check_closed(name)
+
+    def test_crash_after_prepack_rename_recovered(self):
+        name = mktemp()
+        storage, conn1, conn2 = self._build(name)
+        storage.pack()
+        # Simulate a crash after the old file was moved to .prepack but
+        # before the replacement got its final name. A zero-length or
+        # partial .pack must be ignored in favour of the intact prepack.
+        storage.shelf.get_file().close()
+        os.rename(name, name + '.prepack')
+        open(name + '.pack', 'wb').close()
+        recovered = FileStorage(name)
+        seen = self._walk(recovered)
+        assert int8_to_str(0) in seen
+        recovered.close()
+        assert not exists(name + '.pack')
+        self._check_closed(name)

@@ -4,7 +4,9 @@ $Id$
 """
 from datetime import datetime
 import heapq
+import os
 from durus.error import DurusKeyError
+from durus.error import WriteConflictError
 from durus.file import File
 from durus.logger import log, is_logging
 from durus.serialize import unpack_record, split_oids
@@ -39,11 +41,62 @@ class FileStorage (Storage):
         set of oids removed by packs since the last call to sync().
     """
     def __init__(self, filename=None, readonly=False, repair=False):
+        if filename is not None and not readonly:
+            self.recover(filename)
         self.shelf = Shelf(filename, readonly=readonly, repair=repair)
+        if filename is not None and not readonly:
+            # Only the .pack scratch file is disposable.  A .prepack is
+            # the point-in-time copy kept after a successful pack, so it
+            # must survive ordinary opens.
+            self.discard_stale_files(filename)
         self.pending_records = {}
         self.allocated_unused_oids = set()
         self.pack_extra = None
         self.invalid = set()
+
+    @staticmethod
+    def recover(filename):
+        """Resume an interrupted pack before the main file is opened.
+
+        A pack writes a complete replacement into ``filename + '.pack'``
+        and fsyncs it before touching the main file.  The main file is
+        then renamed to ``filename + '.prepack'`` and the replacement is
+        renamed into place.  If the main file is gone, the ``.prepack``
+        copy (or, if the first rename never happened, the complete
+        ``.pack``) is a consistent database and can be restored.
+
+        This runs only when the main file is missing.  If it exists, a
+        pack may be running in another process and its side files belong
+        to that pack; ``discard_stale_files()`` runs after we have the
+        lock and removes only the scratch file.
+        """
+        if os.path.exists(filename):
+            return
+        prepack = filename + '.prepack'
+        pack = filename + '.pack'
+        if os.path.exists(prepack):
+            try:
+                os.rename(prepack, filename)
+            except FileNotFoundError:
+                pass
+        elif os.path.exists(pack):
+            try:
+                os.rename(pack, filename)
+            except FileNotFoundError:
+                pass
+
+    @staticmethod
+    def discard_stale_files(filename):
+        try:
+            os.unlink(filename + '.pack')
+        except FileNotFoundError:
+            pass
+
+    def get_filename(self):
+        """() -> str
+        Returns the full path name of the file that contains the data.
+        """
+        return self.shelf.get_file().get_name()
 
     @classmethod
     def has_format(klass, file):
@@ -51,12 +104,6 @@ class FileStorage (Storage):
         Does the given file contain the expected header string?
         """
         return Shelf.has_format(file)
-
-    def get_filename(self):
-        """() -> str
-        Returns the full path name of the file that contains the data.
-        """
-        return self.shelf.get_file().get_name()
 
     def load(self, oid):
         """(str) -> str"""
@@ -78,6 +125,21 @@ class FileStorage (Storage):
             raise ValueError("oid %r is a surprise" % oid)
 
     def end(self, handle_invalidations=None):
+        """Write the pending records as one transaction.
+
+        A pack can drop records that were unreachable when it ran, while a
+        client still holds ghosts for those oids.  If a later commit tries
+        to link such a ghost back into the graph, the reference must not
+        be stored: it would point at an oid that the pack no longer
+        contains.  Refuse the transaction instead and let the caller turn
+        it into a conflict so the client reloads the old objects.
+        """
+        for record in self.pending_records.values():
+            for ref_oid in split_oids(unpack_record(record)[2]):
+                if (ref_oid not in self.pending_records and
+                    ref_oid not in self.shelf):
+                    self.begin()
+                    raise WriteConflictError([ref_oid])
         self.shelf.store(iteritems(self.pending_records))
         if is_logging(20):
             shelf_file = self.shelf.get_file()
@@ -139,33 +201,57 @@ class FileStorage (Storage):
         assert file.tell() == 0
         def packer():
             yield "started %s" % datetime.now()
-            seen = IntSet()
+            seen = IntSet() # This eventually contains them all.
             items = self.gen_oid_record(start_oid=int8_to_str(0), seen=seen)
             for step in Shelf.generate_shelf(file, items):
                 yield step
             file.flush()
             file.fsync()
             shelf = Shelf(file)
+            old_shelf = self.shelf
             yield "base written %s" % datetime.now()
-            # Invalidate oids that have been removed.
-            for hole in shelf.get_offset_map().gen_holes():
-                yield hole
-                oid = int8_to_str(hole)
-                if self.shelf.get_position(oid) is not None:
-                    assert shelf.get_position(oid) is None
+            # Find the oids that the traversal dropped.  This is only a
+            # first pass: commits that land during the scan, or while the
+            # records below are folded in, can make a name live again and
+            # that name is then discarded from the invalid set.
+            for oid in old_shelf:
+                if shelf.get_position(oid) is None:
                     self.invalid.add(oid)
             yield "invalidations identified %s" % datetime.now()
-            for oid in self.pack_extra:
-                seen.discard(str_to_int8(oid))
-            for oid in self.pack_extra:
-                shelf.store(self.gen_oid_record(start_oid=oid, seen=seen))
+            # Fold in every commit that landed during the traversal,
+            # together with the objects it references, and keep folding
+            # whatever arrives while this runs.  A client may also link
+            # an object back in that the traversal skipped; only after
+            # all of those records are written can the file be published.
+            while self.pack_extra:
+                extra = self.pack_extra
+                self.pack_extra = set()
+                for oid in extra:
+                    seen.discard(str_to_int8(oid))
+                for oid in extra:
+                    for _, record in self.gen_oid_record(
+                            start_oid=oid, seen=seen):
+                        shelf.store([(record[:8], record)])
+                        self.invalid.discard(record[:8])
+                file.flush()
+                file.fsync()
+                yield len(extra)
             file.flush()
             file.fsync()
-            if not self.shelf.get_file().is_temporary():
-                self.shelf.get_file().rename(file_path + '.prepack')
-                self.shelf.get_file().close()
-            shelf.get_file().rename(file_path)
-            self.shelf = shelf
+            # No yields from here to the renames: a commit must not slip
+            # in after the catch-up loop and land in the old file only.
+            if not old_shelf.get_file().is_temporary():
+                old_shelf.get_file().rename(file_path + '.prepack')
+                # File.rename() reopens the renamed file and takes its
+                # lock again; close it so a crash here leaves an
+                # unlocked, recoverable copy.
+                old_shelf.get_file().close()
+                shelf.get_file().rename(file_path)
+                self.shelf = shelf
+            else:
+                # Temporary storage is never packed (see get_packer()),
+                # but if it were, there is no name to recover from.
+                file.close()
             self.pack_extra = None
             yield "finished %s" % datetime.now()
         return packer()
