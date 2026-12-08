@@ -31,6 +31,9 @@ API reference
     :members:
     :special-members: __init__
 
+.. autoclass:: JitterStream
+    :members:
+
 exceptions
 ----------
 

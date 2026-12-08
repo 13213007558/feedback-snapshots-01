@@ -1,3 +1,25 @@
+# Unreleased
+
+- Add `JitterStream`, a file-like wrapper that feeds a streaming `Unpacker`
+  from a jittery transport. Short reads are passed through for the unpacker to
+  complete on re-entry, temporary unavailability (`BlockingIOError`,
+  `TimeoutError`, `InterruptedError`, or a `None` read result) is retried with
+  an exponential backoff bounded by `max_wait`, and irrecoverable I/O failures
+  are wrapped in the new `TransportError`. Exhausting the retry budget raises
+  the new `StreamNotReady` while keeping the in-flight object buffered so the
+  same call can be resumed.
+- Add `UnpackStreamError`, `StreamNotReady`, and `TransportError` to
+  `msgpack.exceptions`. Transport failures are now distinct from data-format
+  failures (`FormatError`); both remain subclasses of `UnpackException`.
+- Preserve the parser state when a file-like `read()` raises while an object
+  is incomplete, in both the C extension and the pure Python unpacker. The
+  partially read object stays buffered and resumes correctly on the next call,
+  instead of corrupting the stream position.
+- Make `Unpacker.tell()` report the byte position just after the last fully
+  consumed object in both implementations, so it stays pinned at an object
+  boundary while an object is in flight across a read failure. The C extension
+  previously advanced it over the bytes of incomplete objects.
+
 # 1.2.4
 
 Release Date: 2026-10-27

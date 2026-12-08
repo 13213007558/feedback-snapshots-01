@@ -317,6 +317,11 @@ cdef class Unpacker:
     cdef unpack_context ctx
     cdef char* buf
     cdef Py_ssize_t buf_size, buf_head, buf_tail
+    # Logical stream accounting, independent of buffer compaction: total_seen
+    # is the number of bytes ever appended, and stream_offset is the position
+    # just after the last *completed* object (so it stays pinned while an
+    # object is in flight, matching the pure Python fallback's tell()).
+    cdef Py_ssize_t total_seen
     cdef object file_like
     cdef object file_like_read
     cdef Py_ssize_t read_size
@@ -391,6 +396,7 @@ cdef class Unpacker:
         self.buf_size = read_size
         self.buf_head = 0
         self.buf_tail = 0
+        self.total_seen = 0
         self.stream_offset = 0
         self._unpacking = False
 
@@ -422,6 +428,7 @@ cdef class Unpacker:
         get_data_from_buffer(next_bytes, &pybuff, &buf, &buf_len)
         try:
             self.append_buffer(buf, buf_len)
+            self.total_seen += buf_len
         finally:
             PyBuffer_Release(&pybuff)
 
@@ -470,9 +477,14 @@ cdef class Unpacker:
         if remains <= 0:
             raise BufferFull
 
+        # When file_like_read() raises (e.g. TransportError or
+        # StreamNotReady from a JitterStream) the exception propagates while
+        # buf_head, buf_tail and the parser context stay untouched, so the
+        # caller can resume the same incomplete object on a later call.
         next_bytes = self.file_like_read(min(self.read_size, remains))
         if next_bytes:
             self.append_buffer(PyBytes_AsString(next_bytes), PyBytes_Size(next_bytes))
+            self.total_seen += PyBytes_Size(next_bytes)
         else:
             self.file_like = None
         return 0
@@ -480,7 +492,7 @@ cdef class Unpacker:
     cdef object _unpack(self, execute_fn execute, bint iter=0):
         cdef int ret
         cdef object obj
-        cdef Py_ssize_t prev_head
+        cdef Py_ssize_t object_end
 
         if self._unpacking:
             raise RuntimeError("Unpacker cannot be called recursively while unpacking is in progress")
@@ -490,25 +502,39 @@ cdef class Unpacker:
         self._unpacking = True
         try:
             while 1:
-                prev_head = self.buf_head
-                if prev_head < self.buf_tail:
+                if self.buf_head < self.buf_tail:
                     self.ctx.execute = execute
                     try:
                         ret = execute(&self.ctx, self.buf, self.buf_tail, &self.buf_head)
                     except:
                         unpack_clear(&self.ctx)
                         raise
-                    finally:
-                        self.stream_offset += self.buf_head - prev_head
                 else:
                     ret = 0
 
                 if ret == 1:
+                    # Absolute end position = seen bytes minus what remains
+                    # unconsumed in the buffer; stream_offset becomes that end.
+                    object_end = self.total_seen - (
+                        self.buf_tail - self.buf_head
+                    )
+                    self.stream_offset = object_end
                     obj = unpack_take_result(&self.ctx)
                     unpack_init(&self.ctx)
                     return obj
                 if ret == 0:
+                    # Do not move buf_head here: the C parser's ctx state is
+                    # positioned relative to it, and rewinding would desync the
+                    # state machine.  stream_offset is only updated on success
+                    # above, so it stays pinned to the last object boundary
+                    # until the in-flight object completes.
                     if self.file_like is not None:
+                        # A read failure (e.g. TransportError from a
+                        # JitterStream, or StreamNotReady when its retry budget
+                        # is spent) must leave ctx.execute and buf_head intact
+                        # so the partially read object can be resumed later.
+                        # read_from_file() therefore propagates the exception
+                        # itself; only unpacking errors above reset the parser.
                         self.read_from_file()
                         continue
                     if iter:

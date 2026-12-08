@@ -380,27 +380,37 @@ class Unpacker:
             self._buff_i = self._buf_checkpoint
             raise OutOfData
 
-        # Strip buffer before checkpoint before reading file.
+        # Strip buffer before checkpoint before reading file.  After this the
+        # checkpoint is 0 and points at the in-flight object's first byte, so
+        # a read that returns too little (EOF) or raises can roll the parse
+        # position back to 0 and leave every buffered byte intact for a retry.
         if self._buf_checkpoint > 0:
             del self._buffer[: self._buf_checkpoint]
             self._buff_i -= self._buf_checkpoint
             self._buf_checkpoint = 0
 
-        # Read from file
+        # Read from file.  An exception (for example TransportError or
+        # StreamNotReady from a JitterStream) rolls the position back to the
+        # object's first byte and then propagates, leaving the buffered bytes
+        # intact so the call can be retried once the stream recovers.
         remain_bytes = -remain_bytes
         if remain_bytes + len(self._buffer) > self._max_buffer_size:
             raise BufferFull
-        while remain_bytes > 0:
-            to_read_bytes = max(self._read_size, remain_bytes)
-            read_data = self.file_like.read(to_read_bytes)
-            if not read_data:
-                break
-            assert isinstance(read_data, bytes)
-            self._buffer += read_data
-            remain_bytes -= len(read_data)
+        try:
+            while remain_bytes > 0:
+                to_read_bytes = max(self._read_size, remain_bytes)
+                read_data = self.file_like.read(to_read_bytes)
+                if not read_data:
+                    break
+                assert isinstance(read_data, bytes)
+                self._buffer += read_data
+                remain_bytes -= len(read_data)
+        except BaseException:
+            self._buff_i = 0
+            raise
 
         if len(self._buffer) < n + self._buff_i and raise_outofdata:
-            self._buff_i = 0  # rollback
+            self._buff_i = 0
             raise OutOfData
 
     def _read_header(self):
@@ -585,8 +595,18 @@ class Unpacker:
     def __iter__(self):
         return self
 
+    def _begin_object(self):
+        # Anchor the checkpoint at the start of a top-level object.  Do not
+        # strip the buffer here: any OutOfData, StreamNotReady or
+        # TransportError raised while parsing rolls _buff_i back to this point,
+        # so retrying the call re-decodes the whole object from its first byte
+        # instead of resuming from a half-consumed interior.  Reclaimed space is
+        # released later, inside _reserve(), where the indices are adjusted.
+        self._buf_checkpoint = self._buff_i
+
     def __next__(self):
         try:
+            self._begin_object()
             ret = self._unpack(EX_CONSTRUCT)
             self._consume()
             return ret
@@ -600,6 +620,7 @@ class Unpacker:
 
     def skip(self):
         try:
+            self._begin_object()
             self._unpack(EX_SKIP)
         except RecursionError:
             raise StackError
@@ -607,6 +628,7 @@ class Unpacker:
 
     def unpack(self):
         try:
+            self._begin_object()
             ret = self._unpack(EX_CONSTRUCT)
         except RecursionError:
             raise StackError
@@ -614,11 +636,13 @@ class Unpacker:
         return ret
 
     def read_array_header(self):
+        self._begin_object()
         ret = self._unpack(EX_READ_ARRAY_HEADER)
         self._consume()
         return ret
 
     def read_map_header(self):
+        self._begin_object()
         ret = self._unpack(EX_READ_MAP_HEADER)
         self._consume()
         return ret

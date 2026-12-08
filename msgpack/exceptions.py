@@ -23,6 +23,37 @@ class StackError(ValueError, UnpackException):
     """Too nested"""
 
 
+class UnpackStreamError(UnpackException):
+    """Base class for errors reported by a jitter-tolerant stream.
+
+    It separates transport failures (the bytes themselves could not be
+    delivered) from :class:`FormatError` (bytes were delivered, but they do
+    not encode a valid MessagePack object).
+    """
+
+
+class StreamNotReady(UnpackStreamError):
+    """The stream is temporarily unable to return data.
+
+    Raised by a jitter-tolerant file-like object when its underlying source
+    would block for now.  The partially read object stays buffered and can be
+    resumed by calling the unpacker again once data may be available.
+    """
+
+
+class TransportError(UnpackStreamError):
+    """The underlying transport failed irrecoverably.
+
+    The original exception is attached as ``__cause__`` (and stored on the
+    ``source_error`` attribute).  Bytes already delivered remain buffered, so
+    ``tell()`` still reports how many bytes were fully consumed.
+    """
+
+    def __init__(self, message, source_error=None):
+        super().__init__(message)
+        self.source_error = source_error
+
+
 # Deprecated.  Use ValueError instead
 UnpackValueError = ValueError
 

@@ -3,6 +3,7 @@ import os
 
 from .exceptions import *  # noqa: F403
 from .ext import ExtType, Timestamp
+from .jitter import DEFAULT_TEMPORARY_ERRORS, JitterStream
 
 version = (1, 2, 4)
 __version__ = "1.2.4"
