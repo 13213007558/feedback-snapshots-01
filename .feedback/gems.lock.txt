@@ -1,0 +1,5 @@
+connection_pool-3.0.3
+minitest-6.1.0
+prism-2.1.0-arm64-darwin
+redis-6.1.1
+redis-client-0.31.0
