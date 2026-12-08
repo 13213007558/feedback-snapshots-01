@@ -52,6 +52,7 @@ let me know you appreciate my work. Thanks!
    installation
    user
    api
+   device_index
    news
    developer
    license

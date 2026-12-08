@@ -271,7 +271,14 @@ cdef class DB:
                         iterator.close()
 
         if self._db is not NULL:
-            del self._db
+            # The C++ DB destructor waits for background flush/compaction
+            # threads.  With a Python comparator those threads call back into
+            # Python (and acquire the GIL); deleting the DB while holding the
+            # GIL would deadlock when compaction is in flight at close time.
+            # Release the GIL for the native teardown so comparator callbacks
+            # can progress and the background work can finish.
+            with nogil:
+                del self._db
             self._db = NULL
 
         if self.options.block_cache is not NULL:
