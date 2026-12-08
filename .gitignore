@@ -16,3 +16,9 @@ env?
 /wheels
 /packages
 /wheelhouse
+
+# CDC migration runtime state
+/.lab/
+/run-state/
+__pycache__/
+*.pyc
