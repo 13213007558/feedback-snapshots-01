@@ -750,6 +750,61 @@ module Zip
       end
     end
 
+    # Number of decoded bytes pulled per verification read, so checking a
+    # multi-gigabyte member never buffers the whole entry.
+    INTEGRITY_READ_CHUNK_SIZE = 32_768 # :nodoc:
+
+    # Verifies that the member's compressed payload decodes to exactly the
+    # uncompressed size and CRC-32 recorded in the central directory.
+    #
+    # Raw copying preserves the original compressed bytes without decoding
+    # them, which cannot prove the source member is intact. The rewrite path
+    # calls this before copying each preserved member so a damaged source
+    # entry aborts the commit with the entry name attached instead of being
+    # published into a new archive. Encrypted members and compression methods
+    # without a registered decoder are left to the byte-for-byte copy path,
+    # which preserves them exactly as before.
+    def verify_raw_copy_integrity! # :nodoc:
+      return if directory? || encrypted? || aes?
+      return unless ::Zip::Decompressor.find_by_compression_method(@compression_method)
+
+      expected_crc = crc.to_i & 0xffffffff
+      expected_size = size
+      computed_crc = 0
+      decoded_bytes = 0
+
+      get_input_stream do |input|
+        while (chunk = input.read(INTEGRITY_READ_CHUNK_SIZE))
+          break if chunk.empty?
+
+          computed_crc = ::Zlib.crc32(chunk, computed_crc) & 0xffffffff
+          decoded_bytes += chunk.bytesize
+        end
+      end
+
+      if decoded_bytes != expected_size
+        raise EntryIntegrityError.new(
+          self,
+          "uncompressed size mismatch: central directory declares #{expected_size} " \
+            "bytes but #{decoded_bytes} bytes decoded"
+        )
+      end
+
+      return if computed_crc == expected_crc
+
+      raise EntryIntegrityError.new(
+        self,
+        "CRC-32 mismatch: central directory records 0x#{format('%08x', expected_crc)} " \
+          "but decoded data has 0x#{format('%08x', computed_crc)}"
+      )
+    rescue EntryIntegrityError
+      raise
+    rescue ::Zip::Error, ::Zlib::Error => e
+      raise EntryIntegrityError.new(
+        self, "compressed data could not be decoded (#{e.message})"
+      )
+    end
+
     def parent_as_string # :nodoc:
       entry_name  = name.chomp('/')
       slash_index = entry_name.rindex('/')

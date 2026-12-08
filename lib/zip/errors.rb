@@ -41,6 +41,22 @@ module Zip
     end
   end
 
+  # Error raised when an archive member that is about to be preserved by a
+  # raw compressed-data copy cannot be proven intact. The entry is attached so
+  # the damaged member can be located; the surrounding commit aborts before
+  # replacing the previous archive target.
+  class EntryIntegrityError < Error
+    # The Zip::Entry whose compressed data failed verification.
+    attr_reader :entry
+
+    # Create a new EntryIntegrityError for +entry+ with a human-readable
+    # +detail+ describing the failed check.
+    def initialize(entry, detail)
+      @entry = entry
+      super("Zip entry '#{entry&.name}' failed integrity verification: #{detail}")
+    end
+  end
+
   # Error raised when trying to extract an archive entry over an
   # existing file.
   class DestinationExistsError < Error

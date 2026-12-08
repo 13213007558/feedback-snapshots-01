@@ -133,6 +133,12 @@ module Zip
       raise Error, 'zip stream is closed' if @closed
       raise Error, 'entry is not a ZipEntry' unless entry.kind_of?(Entry)
 
+      # The raw copy moves the source's compressed bytes verbatim, so it
+      # cannot otherwise prove that the member is readable or matches its
+      # central-directory CRC. Verify first; a failure aborts the commit
+      # before the new archive is renamed over the original target.
+      entry.verify_raw_copy_integrity!
+
       finalize_current_entry
       check_duplicate_name(entry, 'copy_raw_entry')
       @cdir << entry
@@ -142,10 +148,22 @@ module Zip
       entry.get_raw_input_stream do |is|
         is.seek(src_pos, IO::SEEK_SET)
         ::Zip::Entry.read_local_entry(is)
-        IOExtras.copy_stream_n(@output_stream, is, entry.compressed_size)
+        copy_exact_bytes(@output_stream, is, entry.compressed_size)
       end
       @compressor = NullCompressor.instance
       @current_entry = nil
+    end
+
+    # Copies exactly +length+ raw bytes between the source and destination
+    # streams without buffering the member in Ruby. IO.copy_stream uses a
+    # fixed C-level buffer (and a zero-copy transfer where the platform
+    # supports it), so rewriting a large archive keeps peak memory bounded by
+    # the transfer buffer rather than the member size. The chunked Ruby copy
+    # remains as a fallback for stream objects that reject the optimized path.
+    def copy_exact_bytes(destination, source, length) # :nodoc:
+      ::IO.copy_stream(source, destination, length)
+    rescue ::NotImplementedError, ::TypeError
+      IOExtras.copy_stream_n(destination, source, length)
     end
 
     private

@@ -813,8 +813,13 @@ class ZipFileTest < Minitest::Test
     old_name = zf.entries.first
     zf.rename(old_name, new_name)
     buffer = zf.write_buffer(::StringIO.new)
-    File.binwrite(TEST_ZIP.zip_name, buffer.string)
-    zf_read = ::Zip::File.new(TEST_ZIP.zip_name)
+    # Publish the buffered rewrite to a separate path: overwriting
+    # TEST_ZIP.zip_name here would replace the file the still-open `zf`
+    # references, leaving its cached entry offsets pointing at a different
+    # archive when `zf.close` commits below.
+    buffer_zip = 'test/data/generated/write_buffer_test.zip'
+    File.binwrite(buffer_zip, buffer.string)
+    zf_read = ::Zip::File.new(buffer_zip)
     refute_nil(zf_read.entries.detect { |e| e.name == new_name })
     assert_nil(zf_read.entries.detect { |e| e.name == old_name })
     zf_read.close
