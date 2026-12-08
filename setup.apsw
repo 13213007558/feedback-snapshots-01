@@ -1,0 +1,6 @@
+# Local build configuration for this Feedback task workspace.
+# The sync receiver requires the SQLite session/changeset API (apsw.Changeset,
+# apsw.Session). The baseline editable build uses plain defaults and compiles
+# session support out, so enable it here for every fresh `pip install -e .`.
+[build_ext]
+enable = session

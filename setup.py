@@ -461,7 +461,11 @@ class apsw_build_ext(beparent):
 
     def initialize_options(self):
         v = beparent.initialize_options(self)
-        self.enable = build_enable
+        # The syncguard changeset backend (apsw.Changeset/apsw.Session) needs
+        # the SQLite session extension.  The plain editable build used by the
+        # Feedback workspace otherwise compiles it out; default to enabling it
+        # unless an explicit --enable list was supplied.
+        self.enable = build_enable or "session"
         self.omit = build_omit
         self.enable_all_extensions = build_enable_all_extensions
         self.definevalues = None
