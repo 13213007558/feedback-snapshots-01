@@ -184,6 +184,18 @@ module Sidekiq
       result.is_a?(Enumerator::Lazy) ? result.force : result
     end
 
+    # Push already-prepared payload hashes through the normal Sidekiq Redis
+    # pipeline. This is the delivery seam used by cutover batch entries that run
+    # the client middleware and assign receipts themselves: the exact payload
+    # hashes whose JIDs appear in the receipts are the ones serialized into the
+    # queue, so receipt-to-queue identity cannot drift by a position.
+    #
+    # @param payloads [Array<Hash>] normalized, middleware-approved payloads
+    # @return [true]
+    def push_prepared(payloads)
+      raw_push(payloads)
+    end
+
     # Allows sharding of jobs across any number of Redis instances.  All jobs
     # defined within the block will use the given Redis connection pool.
     #

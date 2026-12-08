@@ -23,3 +23,6 @@ tui.log
 
 # HERB log files
 *_erb_parsing_result_*.log
+
+# Local cutover pressure run artifacts
+.lab-runs/

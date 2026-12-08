@@ -36,6 +36,7 @@ require "sidekiq/job"
 require "sidekiq/iterable_job"
 require "sidekiq/worker_compatibility_alias"
 require "sidekiq/redis_client_adapter"
+require "sidekiq/cutover"
 
 require "json"
 
