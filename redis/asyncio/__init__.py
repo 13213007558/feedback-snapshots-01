@@ -12,6 +12,7 @@ from redis.asyncio.keyspace_notifications import (
     AsyncKeyspaceNotifications,
     AsyncKeyspaceNotificationsInterface,
 )
+from redis.asyncio.reconfiguration import PubSubReconfigurer
 from redis.asyncio.sentinel import (
     Sentinel,
     SentinelConnectionPool,
@@ -36,6 +37,12 @@ from redis.exceptions import (
     TimeoutError,
     WatchError,
 )
+from redis.reconfiguration import (
+    CutoverRecord,
+    DispatchedEvent,
+    ReconfigurationJournal,
+    SubscriptionPlan,
+)
 from redis.typing import Subscription
 
 __all__ = [
@@ -50,16 +57,20 @@ __all__ = [
     "Connection",
     "ConnectionError",
     "ConnectionPool",
+    "CutoverRecord",
     "DataError",
+    "DispatchedEvent",
     "from_url",
     "default_backoff",
     "InvalidResponse",
     "PubSubError",
+    "PubSubReconfigurer",
     "OutOfMemoryError",
     "ReadOnlyError",
     "Redis",
     "RedisCluster",
     "RedisError",
+    "ReconfigurationJournal",
     "ResponseError",
     "Sentinel",
     "SentinelConnectionPool",
@@ -68,6 +79,7 @@ __all__ = [
     "SSLConnection",
     "StrictRedis",
     "Subscription",
+    "SubscriptionPlan",
     "TimeoutError",
     "UnixDomainSocketConnection",
     "WatchError",

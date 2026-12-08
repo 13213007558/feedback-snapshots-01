@@ -526,6 +526,61 @@ supported:
    >>> r.pubsub_numpat()
    1204
 
+Runtime reconfiguration of subscriptions
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A plain PubSub object mutates its channel-to-handler table in place while a
+background thread keeps reading the same socket, so a message the server
+delivered before a change can be dispatched to the new handler once it reaches
+the process. ``redis.PubSubReconfigurer`` (and its asyncio mirror
+``redis.asyncio.PubSubReconfigurer``) keeps the single-connection, single-reader
+model but routes every message against an immutable generation snapshot.
+
+A reconfiguration diffs the new :class:`~redis.SubscriptionPlan` against the
+active one, sends only the necessary ``SUBSCRIBE``/``UNSUBSCRIBE`` commands, and
+blocks until Redis acknowledges them. Channels present in both plans are left
+untouched, so their messages are never delivered twice. A message already off
+the socket keeps the generation it was accepted under, even while its callback
+is still running, and later messages obey the new plan.
+
+Each message is recorded with two monotonic numbers: the ``server_seq`` carried
+in its payload (what the publishing side asked Redis to accept) and the
+``delivery_seq`` assigned when the process actually took the message off the
+socket. The returned :class:`~redis.CutoverRecord` stores the boundary between
+the two generations in both numbers, and an optional JSONL journal keeps the
+same record for later inspection. The dispatcher and a fixed pool of callback
+threads are created once and never resized by reconfiguration.
+
+.. code:: python
+
+   import json
+   from redis import PubSubReconfigurer, SubscriptionPlan
+
+   def old_handler(message): ...
+   def new_handler(message): ...
+
+   reconfigurer = PubSubReconfigurer(
+       r, SubscriptionPlan({'orders': old_handler}), journal_path='audit.jsonl'
+   )
+   r.publish('orders', json.dumps({'server_seq': 1}))
+   reconfigurer.wait_for_delivery(1)
+   # Blocks until Redis confirms the unsubscribe and the new subscription.
+   cutover = reconfigurer.reconfigure(SubscriptionPlan({'payments': new_handler}))
+   cutover.last_old_delivery_seq  # last delivery_seq bound to the old plan
+   cutover.last_old_server_seq    # same boundary in the publisher's numbers
+   reconfigurer.close()
+
+The asyncio version exposes the same surface with coroutines and an explicit
+``start()`` (or ``async with``) lifecycle.
+
+.. code:: python
+
+   from redis.asyncio import PubSubReconfigurer
+   from redis import SubscriptionPlan
+
+   async with PubSubReconfigurer(r, SubscriptionPlan({'orders': old_handler})) as rc:
+       cutover = await rc.reconfigure(SubscriptionPlan({'payments': new_handler}))
+
 Sharded pubsub
 ~~~~~~~~~~~~~~
 

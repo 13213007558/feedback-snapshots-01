@@ -55,6 +55,13 @@ from redis.sentinel import (
     SentinelManagedSSLConnection,
 )
 from redis.typing import Subscription
+from redis.reconfiguration import (
+    CutoverRecord,
+    DispatchedEvent,
+    PubSubReconfigurer,
+    ReconfigurationJournal,
+    SubscriptionPlan,
+)
 from redis.utils import from_url
 
 
@@ -83,7 +90,9 @@ __all__ = [
     "ConnectionPool",
     "CredentialProvider",
     "CrossSlotTransactionError",
+    "CutoverRecord",
     "DataError",
+    "DispatchedEvent",
     "DriverInfo",
     "EventType",
     "from_url",
@@ -105,6 +114,8 @@ __all__ = [
     "MaxConnectionsError",
     "OutOfMemoryError",
     "PubSubError",
+    "PubSubReconfigurer",
+    "ReconfigurationJournal",
     "ReadOnlyError",
     "Redis",
     "RedisCluster",
@@ -119,6 +130,7 @@ __all__ = [
     "UsernamePasswordCredentialProvider",
     "StrictRedis",
     "Subscription",
+    "SubscriptionPlan",
     "TimeoutError",
     "UnixDomainSocketConnection",
     "WatchError",
