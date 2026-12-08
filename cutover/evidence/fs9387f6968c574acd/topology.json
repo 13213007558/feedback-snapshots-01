@@ -1,0 +1,52 @@
+{
+  "created_ms": 1796750043439,
+  "event_id_header": "X-Event-Id",
+  "experiment": "fs9387f6968c574acd",
+  "mirror_initial": {
+    "last_seq": 24,
+    "messages": 24
+  },
+  "new": {
+    "domain": "new",
+    "external_api": "$JS.old.API",
+    "host": "10.4.1.3",
+    "mirror_stream": "REPORT_EVENTS_MIRROR",
+    "new_stream": "REPORT_EVENTS_NEW",
+    "new_subject": "report.events.new",
+    "port": 4222
+  },
+  "old": {
+    "domain": "old",
+    "host": "10.4.1.2",
+    "port": 4222,
+    "stream": "REPORT_EVENTS",
+    "subject": "report.events"
+  },
+  "seed_count": 24,
+  "seed_event_ids": [
+    "fs9387f6968c574acd-seed-000001",
+    "fs9387f6968c574acd-seed-000002",
+    "fs9387f6968c574acd-seed-000003",
+    "fs9387f6968c574acd-seed-000004",
+    "fs9387f6968c574acd-seed-000005",
+    "fs9387f6968c574acd-seed-000006",
+    "fs9387f6968c574acd-seed-000007",
+    "fs9387f6968c574acd-seed-000008",
+    "fs9387f6968c574acd-seed-000009",
+    "fs9387f6968c574acd-seed-000010",
+    "fs9387f6968c574acd-seed-000011",
+    "fs9387f6968c574acd-seed-000012",
+    "fs9387f6968c574acd-seed-000013",
+    "fs9387f6968c574acd-seed-000014",
+    "fs9387f6968c574acd-seed-000015",
+    "fs9387f6968c574acd-seed-000016",
+    "fs9387f6968c574acd-seed-000017",
+    "fs9387f6968c574acd-seed-000018",
+    "fs9387f6968c574acd-seed-000019",
+    "fs9387f6968c574acd-seed-000020",
+    "fs9387f6968c574acd-seed-000021",
+    "fs9387f6968c574acd-seed-000022",
+    "fs9387f6968c574acd-seed-000023",
+    "fs9387f6968c574acd-seed-000024"
+  ]
+}

@@ -26,3 +26,7 @@ docs/*
 
 # macOS Finder metadata
 .DS_Store
+
+# Cutover lab run artifacts
+.cutover-run/
+.lab-mount-probe.txt

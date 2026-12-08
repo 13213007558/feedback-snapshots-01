@@ -1,0 +1,411 @@
+{
+  "collisions": [
+    {
+      "mirror_event_id": "fs571e436eab594745-seed-000001",
+      "mirror_event_present": true,
+      "new_domain_event_id": "fs571e436eab594745-w0-000461",
+      "new_event_present": true,
+      "same_event": false,
+      "seq": 1
+    },
+    {
+      "mirror_event_id": "fs571e436eab594745-seed-000002",
+      "mirror_event_present": true,
+      "new_domain_event_id": "fs571e436eab594745-w2-000441",
+      "new_event_present": true,
+      "same_event": false,
+      "seq": 2
+    },
+    {
+      "mirror_event_id": "fs571e436eab594745-seed-000003",
+      "mirror_event_present": true,
+      "new_domain_event_id": "fs571e436eab594745-w0-000462",
+      "new_event_present": true,
+      "same_event": false,
+      "seq": 3
+    },
+    {
+      "mirror_event_id": "fs571e436eab594745-seed-000004",
+      "mirror_event_present": true,
+      "new_domain_event_id": "fs571e436eab594745-w2-000442",
+      "new_event_present": true,
+      "same_event": false,
+      "seq": 4
+    },
+    {
+      "mirror_event_id": "fs571e436eab594745-seed-000005",
+      "mirror_event_present": true,
+      "new_domain_event_id": "fs571e436eab594745-w1-000399",
+      "new_event_present": true,
+      "same_event": false,
+      "seq": 5
+    },
+    {
+      "mirror_event_id": "fs571e436eab594745-seed-000006",
+      "mirror_event_present": true,
+      "new_domain_event_id": "fs571e436eab594745-w0-000463",
+      "new_event_present": true,
+      "same_event": false,
+      "seq": 6
+    },
+    {
+      "mirror_event_id": "fs571e436eab594745-seed-000007",
+      "mirror_event_present": true,
+      "new_domain_event_id": "fs571e436eab594745-w2-000443",
+      "new_event_present": true,
+      "same_event": false,
+      "seq": 7
+    },
+    {
+      "mirror_event_id": "fs571e436eab594745-seed-000008",
+      "mirror_event_present": true,
+      "new_domain_event_id": "fs571e436eab594745-w1-000400",
+      "new_event_present": true,
+      "same_event": false,
+      "seq": 8
+    },
+    {
+      "mirror_event_id": "fs571e436eab594745-seed-000009",
+      "mirror_event_present": true,
+      "new_domain_event_id": "fs571e436eab594745-w0-000464",
+      "new_event_present": true,
+      "same_event": false,
+      "seq": 9
+    },
+    {
+      "mirror_event_id": "fs571e436eab594745-seed-000010",
+      "mirror_event_present": true,
+      "new_domain_event_id": "fs571e436eab594745-w2-000444",
+      "new_event_present": true,
+      "same_event": false,
+      "seq": 10
+    },
+    {
+      "mirror_event_id": "fs571e436eab594745-seed-000011",
+      "mirror_event_present": true,
+      "new_domain_event_id": "fs571e436eab594745-w1-000401",
+      "new_event_present": true,
+      "same_event": false,
+      "seq": 11
+    },
+    {
+      "mirror_event_id": "fs571e436eab594745-seed-000012",
+      "mirror_event_present": true,
+      "new_domain_event_id": "fs571e436eab594745-w0-000465",
+      "new_event_present": true,
+      "same_event": false,
+      "seq": 12
+    },
+    {
+      "mirror_event_id": "fs571e436eab594745-seed-000013",
+      "mirror_event_present": true,
+      "new_domain_event_id": "fs571e436eab594745-w2-000445",
+      "new_event_present": true,
+      "same_event": false,
+      "seq": 13
+    },
+    {
+      "mirror_event_id": "fs571e436eab594745-seed-000014",
+      "mirror_event_present": true,
+      "new_domain_event_id": "fs571e436eab594745-w0-000466",
+      "new_event_present": true,
+      "same_event": false,
+      "seq": 14
+    },
+    {
+      "mirror_event_id": "fs571e436eab594745-seed-000015",
+      "mirror_event_present": true,
+      "new_domain_event_id": "fs571e436eab594745-w1-000402",
+      "new_event_present": true,
+      "same_event": false,
+      "seq": 15
+    },
+    {
+      "mirror_event_id": "fs571e436eab594745-seed-000016",
+      "mirror_event_present": true,
+      "new_domain_event_id": "fs571e436eab594745-w2-000446",
+      "new_event_present": true,
+      "same_event": false,
+      "seq": 16
+    },
+    {
+      "mirror_event_id": "fs571e436eab594745-seed-000017",
+      "mirror_event_present": true,
+      "new_domain_event_id": "fs571e436eab594745-w0-000467",
+      "new_event_present": true,
+      "same_event": false,
+      "seq": 17
+    },
+    {
+      "mirror_event_id": "fs571e436eab594745-seed-000018",
+      "mirror_event_present": true,
+      "new_domain_event_id": "fs571e436eab594745-w1-000403",
+      "new_event_present": true,
+      "same_event": false,
+      "seq": 18
+    },
+    {
+      "mirror_event_id": "fs571e436eab594745-seed-000019",
+      "mirror_event_present": true,
+      "new_domain_event_id": "fs571e436eab594745-w2-000447",
+      "new_event_present": true,
+      "same_event": false,
+      "seq": 19
+    },
+    {
+      "mirror_event_id": "fs571e436eab594745-seed-000020",
+      "mirror_event_present": true,
+      "new_domain_event_id": "fs571e436eab594745-w0-000468",
+      "new_event_present": true,
+      "same_event": false,
+      "seq": 20
+    },
+    {
+      "mirror_event_id": "fs571e436eab594745-seed-000021",
+      "mirror_event_present": true,
+      "new_domain_event_id": "fs571e436eab594745-w1-000404",
+      "new_event_present": true,
+      "same_event": false,
+      "seq": 21
+    },
+    {
+      "mirror_event_id": "fs571e436eab594745-seed-000022",
+      "mirror_event_present": true,
+      "new_domain_event_id": "fs571e436eab594745-w2-000448",
+      "new_event_present": true,
+      "same_event": false,
+      "seq": 22
+    },
+    {
+      "mirror_event_id": "fs571e436eab594745-seed-000023",
+      "mirror_event_present": true,
+      "new_domain_event_id": "fs571e436eab594745-w0-000469",
+      "new_event_present": true,
+      "same_event": false,
+      "seq": 23
+    },
+    {
+      "mirror_event_id": "fs571e436eab594745-seed-000024",
+      "mirror_event_present": true,
+      "new_domain_event_id": "fs571e436eab594745-w1-000405",
+      "new_event_present": true,
+      "same_event": false,
+      "seq": 24
+    },
+    {
+      "mirror_event_id": "fs571e436eab594745-w1-000001",
+      "mirror_event_present": true,
+      "new_domain_event_id": "fs571e436eab594745-w2-000449",
+      "new_event_present": true,
+      "same_event": false,
+      "seq": 25
+    },
+    {
+      "mirror_event_id": "fs571e436eab594745-w2-000001",
+      "mirror_event_present": true,
+      "new_domain_event_id": "fs571e436eab594745-w0-000470",
+      "new_event_present": true,
+      "same_event": false,
+      "seq": 26
+    },
+    {
+      "mirror_event_id": "fs571e436eab594745-w1-000002",
+      "mirror_event_present": true,
+      "new_domain_event_id": "fs571e436eab594745-w2-000450",
+      "new_event_present": true,
+      "same_event": false,
+      "seq": 27
+    },
+    {
+      "mirror_event_id": "fs571e436eab594745-w2-000002",
+      "mirror_event_present": true,
+      "new_domain_event_id": "fs571e436eab594745-w1-000406",
+      "new_event_present": true,
+      "same_event": false,
+      "seq": 28
+    },
+    {
+      "mirror_event_id": "fs571e436eab594745-w0-000001",
+      "mirror_event_present": true,
+      "new_domain_event_id": "fs571e436eab594745-w0-000471",
+      "new_event_present": true,
+      "same_event": false,
+      "seq": 29
+    },
+    {
+      "mirror_event_id": "fs571e436eab594745-w1-000003",
+      "mirror_event_present": true,
+      "new_domain_event_id": "fs571e436eab594745-w2-000451",
+      "new_event_present": true,
+      "same_event": false,
+      "seq": 30
+    },
+    {
+      "mirror_event_id": "fs571e436eab594745-w2-000003",
+      "mirror_event_present": true,
+      "new_domain_event_id": "fs571e436eab594745-w1-000407",
+      "new_event_present": true,
+      "same_event": false,
+      "seq": 31
+    },
+    {
+      "mirror_event_id": "fs571e436eab594745-w0-000002",
+      "mirror_event_present": true,
+      "new_domain_event_id": "fs571e436eab594745-w0-000472",
+      "new_event_present": true,
+      "same_event": false,
+      "seq": 32
+    },
+    {
+      "mirror_event_id": "fs571e436eab594745-w1-000004",
+      "mirror_event_present": true,
+      "new_domain_event_id": "fs571e436eab594745-w0-000473",
+      "new_event_present": true,
+      "same_event": false,
+      "seq": 33
+    },
+    {
+      "mirror_event_id": "fs571e436eab594745-w2-000004",
+      "mirror_event_present": true,
+      "new_domain_event_id": "fs571e436eab594745-w2-000452",
+      "new_event_present": true,
+      "same_event": false,
+      "seq": 34
+    },
+    {
+      "mirror_event_id": "fs571e436eab594745-w0-000003",
+      "mirror_event_present": true,
+      "new_domain_event_id": "fs571e436eab594745-w1-000408",
+      "new_event_present": true,
+      "same_event": false,
+      "seq": 35
+    },
+    {
+      "mirror_event_id": "fs571e436eab594745-w1-000005",
+      "mirror_event_present": true,
+      "new_domain_event_id": "fs571e436eab594745-w0-000474",
+      "new_event_present": true,
+      "same_event": false,
+      "seq": 36
+    },
+    {
+      "mirror_event_id": "fs571e436eab594745-w2-000005",
+      "mirror_event_present": true,
+      "new_domain_event_id": "fs571e436eab594745-w2-000453",
+      "new_event_present": true,
+      "same_event": false,
+      "seq": 37
+    },
+    {
+      "mirror_event_id": "fs571e436eab594745-w0-000004",
+      "mirror_event_present": true,
+      "new_domain_event_id": "fs571e436eab594745-w1-000409",
+      "new_event_present": true,
+      "same_event": false,
+      "seq": 38
+    },
+    {
+      "mirror_event_id": "fs571e436eab594745-w1-000006",
+      "mirror_event_present": true,
+      "new_domain_event_id": "fs571e436eab594745-w0-000475",
+      "new_event_present": true,
+      "same_event": false,
+      "seq": 39
+    },
+    {
+      "mirror_event_id": "fs571e436eab594745-w2-000006",
+      "mirror_event_present": true,
+      "new_domain_event_id": "fs571e436eab594745-w2-000454",
+      "new_event_present": true,
+      "same_event": false,
+      "seq": 40
+    },
+    {
+      "mirror_event_id": "fs571e436eab594745-w0-000005",
+      "mirror_event_present": true,
+      "new_domain_event_id": "fs571e436eab594745-w1-000410",
+      "new_event_present": true,
+      "same_event": false,
+      "seq": 41
+    },
+    {
+      "mirror_event_id": "fs571e436eab594745-w2-000007",
+      "mirror_event_present": true,
+      "new_domain_event_id": "fs571e436eab594745-w0-000476",
+      "new_event_present": true,
+      "same_event": false,
+      "seq": 42
+    },
+    {
+      "mirror_event_id": "fs571e436eab594745-w1-000007",
+      "mirror_event_present": true,
+      "new_domain_event_id": "fs571e436eab594745-w2-000455",
+      "new_event_present": true,
+      "same_event": false,
+      "seq": 43
+    },
+    {
+      "mirror_event_id": "fs571e436eab594745-w0-000006",
+      "mirror_event_present": true,
+      "new_domain_event_id": "fs571e436eab594745-w1-000411",
+      "new_event_present": true,
+      "same_event": false,
+      "seq": 44
+    },
+    {
+      "mirror_event_id": "fs571e436eab594745-w2-000008",
+      "mirror_event_present": true,
+      "new_domain_event_id": "fs571e436eab594745-w0-000477",
+      "new_event_present": true,
+      "same_event": false,
+      "seq": 45
+    },
+    {
+      "mirror_event_id": "fs571e436eab594745-w1-000008",
+      "mirror_event_present": true,
+      "new_domain_event_id": "fs571e436eab594745-w2-000456",
+      "new_event_present": true,
+      "same_event": false,
+      "seq": 46
+    },
+    {
+      "mirror_event_id": "fs571e436eab594745-w0-000007",
+      "mirror_event_present": true,
+      "new_domain_event_id": "fs571e436eab594745-w1-000412",
+      "new_event_present": true,
+      "same_event": false,
+      "seq": 47
+    },
+    {
+      "mirror_event_id": "fs571e436eab594745-w2-000009",
+      "mirror_event_present": true,
+      "new_domain_event_id": "fs571e436eab594745-w0-000478",
+      "new_event_present": true,
+      "same_event": false,
+      "seq": 48
+    },
+    {
+      "mirror_event_id": "fs571e436eab594745-w0-000008",
+      "mirror_event_present": true,
+      "new_domain_event_id": "fs571e436eab594745-w2-000457",
+      "new_event_present": true,
+      "same_event": false,
+      "seq": 49
+    },
+    {
+      "mirror_event_id": "fs571e436eab594745-w1-000009",
+      "mirror_event_present": true,
+      "new_domain_event_id": "fs571e436eab594745-w1-000413",
+      "new_event_present": true,
+      "same_event": false,
+      "seq": 50
+    }
+  ],
+  "common_sequence_numbers": 2671,
+  "mirror_stream": "REPORT_EVENTS_MIRROR",
+  "new_authority_stream": "REPORT_EVENTS_NEW",
+  "ok": true,
+  "required_min_collisions": 3,
+  "same_seq_same_event_count": 0,
+  "sequence_collision_count": 2671
+}

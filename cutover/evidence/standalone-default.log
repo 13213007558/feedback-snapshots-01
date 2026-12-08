@@ -1,0 +1,58 @@
+17:23:34 INFO cutover.scenario | scenario experiment=fsd49823967c7a4b02 run_dir=.cutover-run/fsd49823967c7a4b02
+17:23:34 INFO cutover.broker | connected controller -> nats://10.4.1.2:4222 (domain=old)
+17:23:34 INFO cutover.broker | connected controller -> nats://10.4.1.3:4222 (domain=new)
+17:23:34 INFO cutover.topology | old authoritative stream ready: REPORT_EVENTS subject=report.events domain=old
+17:23:34 INFO cutover.topology | cross-domain mirror ready: REPORT_EVENTS_MIRROR -> REPORT_EVENTS via $JS.old.API over leaf
+17:23:34 INFO cutover.topology | mirror caught up seed: messages=24 last_seq=24 lag=0
+17:23:34 INFO cutover.topology | new authoritative writable stream ready: REPORT_EVENTS_NEW subject=report.events.new domain=new
+17:23:34 INFO cutover.topology | topology streams ready (barrier is released by the controller after the chaos plan)
+17:23:34 INFO cutover.coordinator | chaos windows: cutover1=1796750623820 rollback=1796750635820
+17:23:34 INFO cutover.coordinator | barrier released; 3 writers warm up on OLD
+17:23:34 INFO cutover.broker | connected writer-w0 -> nats://10.4.1.2:4222 (domain=old)
+17:23:34 INFO cutover.broker | connected writer-w1 -> nats://10.4.1.2:4222 (domain=old)
+17:23:34 INFO cutover.broker | connected writer-w2 -> nats://10.4.1.2:4222 (domain=old)
+17:23:34 INFO cutover.broker | connected writer-w0 -> nats://10.4.1.3:4222 (domain=new)
+17:23:34 INFO cutover.publisher | writer w0 started (interval=0.025s)
+17:23:34 INFO cutover.broker | connected writer-w1 -> nats://10.4.1.3:4222 (domain=new)
+17:23:34 INFO cutover.publisher | writer w1 started (interval=0.025s)
+17:23:34 INFO cutover.broker | connected writer-w2 -> nats://10.4.1.3:4222 (domain=new)
+17:23:34 INFO cutover.publisher | writer w2 started (interval=0.025s)
+17:23:43 INFO cutover.coordinator | === CUTOVER old -> new at 1796750623729 ===
+17:23:43 INFO cutover.coordinator | lag sample lag_ms=0.0 seq_lag=0 (threshold=300ms) ok_streak=1
+17:23:43 INFO cutover.coordinator | lag sample lag_ms=0.0 seq_lag=0 (threshold=300ms) ok_streak=2
+17:23:55 INFO cutover.reconcile | scanned old/REPORT_EVENTS: 1054 messages, 1054 distinct event ids, 0 scan errors
+17:23:55 INFO cutover.reconcile | scanned new/REPORT_EVENTS_MIRROR: 1054 messages, 1054 distinct event ids, 0 scan errors
+17:23:55 INFO cutover.reconcile | scanned new/REPORT_EVENTS_NEW: 1399 messages, 1399 distinct event ids, 0 scan errors
+17:23:56 INFO cutover.reconcile | scanned new/REPORT_EVENTS_NEW: 2450 messages, 2450 distinct event ids, 0 scan errors
+17:23:56 INFO cutover.coordinator | forward reconcile ok=True missing_after=0 duplicates=0 repaired=1051
+17:23:56 INFO cutover.coordinator | === ROLLBACK new -> old at 1796750636065 ===
+17:24:05 WARNING cutover.broker | writer-w0/old connection disconnected
+17:24:05 WARNING cutover.broker | writer-w0/new connection disconnected
+17:24:05 INFO cutover.publisher | writer w0 finished: planned=1411 acked=1411 failed=0 retries=2 drops=3 cross-side=2
+17:24:05 WARNING cutover.broker | writer-w2/old connection disconnected
+17:24:05 WARNING cutover.broker | writer-w1/old connection disconnected
+17:24:05 WARNING cutover.broker | writer-w2/new connection disconnected
+17:24:05 INFO cutover.publisher | writer w2 finished: planned=923 acked=923 failed=0 retries=2 drops=3 cross-side=2
+17:24:05 WARNING cutover.broker | writer-w1/new connection disconnected
+17:24:05 INFO cutover.publisher | writer w1 finished: planned=1144 acked=1144 failed=0 retries=2 drops=3 cross-side=2
+17:24:05 INFO cutover.reconcile | scanned old/REPORT_EVENTS: 2109 messages, 2109 distinct event ids, 0 scan errors
+17:24:05 INFO cutover.reconcile | scanned new/REPORT_EVENTS_MIRROR: 2109 messages, 2109 distinct event ids, 0 scan errors
+17:24:06 INFO cutover.reconcile | scanned new/REPORT_EVENTS_NEW: 2450 messages, 2450 distinct event ids, 0 scan errors
+17:24:06 INFO cutover.reconcile | scanned old/REPORT_EVENTS: 3502 messages, 3502 distinct event ids, 0 scan errors
+==============================================================================
+T01 CUTOVER VERDICT experiment=fsd49823967c7a4b02 ok=True
+duration_s=33.04 acknowledged_ids=3502
+[PASS] zero write failures: planned=3478 acked=3478 failed=0 injected_losses=9 cross_side_retries=6
+[PASS] mirror lag gate <= 300ms: final=0.0ms min=0.0ms samples=2
+[PASS] forward cutover -> NEW authority: truth=2447 missing_after=0 repaired=1051 dupes=0
+[PASS] rollback -> OLD authority: truth=3502 missing_after=0 repaired=1393 dupes=0
+[PASS] sequence collision evidence: collisions=2109 (required>=3) common_seqs=2109 same_seq_same_event=0
+[PASS] independent writer containers/coroutines: done=3
+verdict file: .cutover-run/fsd49823967c7a4b02/controller/verdict.json
+==============================================================================
+17:24:07 WARNING cutover.broker | controller/old connection disconnected
+17:24:07 WARNING cutover.broker | controller/new connection disconnected
+{
+  "ok": true,
+  "verdict": ".cutover-run/fsd49823967c7a4b02/controller/verdict.json"
+}

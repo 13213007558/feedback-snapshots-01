@@ -1,0 +1,19 @@
+{
+  "enabled": true,
+  "windows": [
+    {
+      "center_ms": 1796750911668,
+      "drops_per_writer": 2,
+      "name": "boundary-old-to-new",
+      "radius_ms": 400,
+      "target_side": "old"
+    },
+    {
+      "center_ms": 1796750923668,
+      "drops_per_writer": 2,
+      "name": "boundary-new-to-old",
+      "radius_ms": 400,
+      "target_side": "new"
+    }
+  ]
+}

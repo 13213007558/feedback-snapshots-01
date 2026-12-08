@@ -1,0 +1,17 @@
+{
+  "authority": "old",
+  "authority_distinct_events": 4416,
+  "authority_messages": 4416,
+  "duplicate_event_ids_in_authority": [],
+  "missing_after": [],
+  "missing_after_count": 0,
+  "missing_before_count": 1745,
+  "ok": true,
+  "present_before": 2671,
+  "repair_failures": [],
+  "repaired_count": 1745,
+  "scan_errors": [],
+  "stream": "REPORT_EVENTS",
+  "subject": "report.events",
+  "truth_count": 4416
+}

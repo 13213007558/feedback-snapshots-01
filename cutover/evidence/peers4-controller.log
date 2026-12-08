@@ -1,0 +1,61 @@
+peer 0
+17:28:22 INFO cutover.lab-entry | lab_entry role=None peers=4 peer=0 experiment=fs571e436eab594745 run_dir=.cutover-run/fs571e436eab594745
+17:28:23 INFO cutover.broker | connected writer-w0 -> nats://10.4.1.2:4222 (domain=old)
+17:28:23 INFO cutover.broker | connected writer-w0 -> nats://10.4.1.3:4222 (domain=new)
+17:28:23 INFO cutover.publisher | writer w0 started (interval=0.025s)
+17:28:53 WARNING cutover.broker | writer-w0/old connection disconnected
+17:28:53 WARNING cutover.broker | writer-w0/new connection disconnected
+17:28:53 INFO cutover.publisher | writer w0 finished: planned=1560 acked=1560 failed=0 retries=2 drops=3 cross-side=2
+peer 1
+17:28:22 INFO cutover.lab-entry | lab_entry role=None peers=4 peer=1 experiment=fs571e436eab594745 run_dir=.cutover-run/fs571e436eab594745
+17:28:22 INFO cutover.broker | connected writer-w1 -> nats://10.4.1.2:4222 (domain=old)
+17:28:22 INFO cutover.broker | connected writer-w1 -> nats://10.4.1.3:4222 (domain=new)
+17:28:22 INFO cutover.publisher | writer w1 started (interval=0.025s)
+17:28:53 WARNING cutover.broker | writer-w1/old connection disconnected
+17:28:53 WARNING cutover.broker | writer-w1/new connection disconnected
+17:28:53 INFO cutover.publisher | writer w1 finished: planned=1346 acked=1346 failed=0 retries=2 drops=3 cross-side=2
+peer 2
+17:28:22 INFO cutover.lab-entry | lab_entry role=None peers=4 peer=2 experiment=fs571e436eab594745 run_dir=.cutover-run/fs571e436eab594745
+17:28:22 INFO cutover.broker | connected writer-w2 -> nats://10.4.1.2:4222 (domain=old)
+17:28:22 INFO cutover.broker | connected writer-w2 -> nats://10.4.1.3:4222 (domain=new)
+17:28:22 INFO cutover.publisher | writer w2 started (interval=0.025s)
+17:28:53 WARNING cutover.broker | writer-w2/old connection disconnected
+17:28:53 WARNING cutover.broker | writer-w2/new connection disconnected
+17:28:53 INFO cutover.publisher | writer w2 finished: planned=1486 acked=1486 failed=0 retries=2 drops=3 cross-side=2
+peer 3
+17:28:22 INFO cutover.lab-entry | lab_entry role=None peers=4 peer=3 experiment=fs571e436eab594745 run_dir=.cutover-run/fs571e436eab594745
+17:28:22 INFO cutover.broker | connected controller -> nats://10.4.1.2:4222 (domain=old)
+17:28:22 INFO cutover.broker | connected controller -> nats://10.4.1.3:4222 (domain=new)
+17:28:22 INFO cutover.topology | old authoritative stream ready: REPORT_EVENTS subject=report.events domain=old
+17:28:22 INFO cutover.topology | cross-domain mirror ready: REPORT_EVENTS_MIRROR -> REPORT_EVENTS via $JS.old.API over leaf
+17:28:22 INFO cutover.topology | mirror caught up seed: messages=24 last_seq=24 lag=0
+17:28:22 INFO cutover.topology | new authoritative writable stream ready: REPORT_EVENTS_NEW subject=report.events.new domain=new
+17:28:22 INFO cutover.topology | topology streams ready (barrier is released by the controller after the chaos plan)
+17:28:22 INFO cutover.coordinator | chaos windows: cutover1=1796750911968 rollback=1796750923968
+17:28:22 INFO cutover.coordinator | barrier released; 3 writers warm up on OLD
+17:28:31 INFO cutover.coordinator | === CUTOVER old -> new at 1796750911978 ===
+17:28:31 INFO cutover.coordinator | lag sample lag_ms=0.0 seq_lag=0 (threshold=300ms) ok_streak=1
+17:28:32 INFO cutover.coordinator | lag sample lag_ms=0.0 seq_lag=0 (threshold=300ms) ok_streak=2
+17:28:43 INFO cutover.reconcile | scanned old/REPORT_EVENTS: 1325 messages, 1325 distinct event ids, 0 scan errors
+17:28:43 INFO cutover.reconcile | scanned new/REPORT_EVENTS_MIRROR: 1325 messages, 1325 distinct event ids, 0 scan errors
+17:28:43 INFO cutover.reconcile | scanned new/REPORT_EVENTS_NEW: 1751 messages, 1751 distinct event ids, 0 scan errors
+17:28:44 INFO cutover.reconcile | scanned new/REPORT_EVENTS_NEW: 3073 messages, 3073 distinct event ids, 0 scan errors
+17:28:44 INFO cutover.coordinator | forward reconcile ok=True missing_after=0 duplicates=0 repaired=1322
+17:28:44 INFO cutover.coordinator | === ROLLBACK new -> old at 1796750924483 ===
+17:28:54 INFO cutover.reconcile | scanned old/REPORT_EVENTS: 2671 messages, 2671 distinct event ids, 0 scan errors
+17:28:54 INFO cutover.reconcile | scanned new/REPORT_EVENTS_MIRROR: 2671 messages, 2671 distinct event ids, 0 scan errors
+17:28:54 INFO cutover.reconcile | scanned new/REPORT_EVENTS_NEW: 3073 messages, 3073 distinct event ids, 0 scan errors
+17:28:55 INFO cutover.reconcile | scanned old/REPORT_EVENTS: 4416 messages, 4416 distinct event ids, 0 scan errors
+==============================================================================
+T01 CUTOVER VERDICT experiment=fs571e436eab594745 ok=True
+duration_s=33.68 acknowledged_ids=4416
+[PASS] zero write failures: planned=4392 acked=4392 failed=0 injected_losses=9 cross_side_retries=6
+[PASS] mirror lag gate <= 300ms: final=0.0ms min=0.0ms samples=2
+[PASS] forward cutover -> NEW authority: truth=3070 missing_after=0 repaired=1322 dupes=0
+[PASS] rollback -> OLD authority: truth=4416 missing_after=0 repaired=1745 dupes=0
+[PASS] sequence collision evidence: collisions=2671 (required>=3) common_seqs=2671 same_seq_same_event=0
+[PASS] independent writer containers/coroutines: done=3
+verdict file: .cutover-run/fs571e436eab594745/controller/verdict.json
+==============================================================================
+17:28:56 WARNING cutover.broker | controller/old connection disconnected
+17:28:56 WARNING cutover.broker | controller/new connection disconnected

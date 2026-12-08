@@ -1,0 +1,658 @@
+{
+  "checks": {
+    "forward_cutover_reconcile_new_authority": {
+      "authority": "new",
+      "authority_distinct_events": 3073,
+      "authority_messages": 3073,
+      "duplicate_event_ids_in_authority": [],
+      "missing_after": [],
+      "missing_after_count": 0,
+      "missing_before_count": 1322,
+      "ok": true,
+      "present_before": 1748,
+      "repair_failures": [],
+      "repaired_count": 1322,
+      "scan_errors": [],
+      "stream": "REPORT_EVENTS_NEW",
+      "subject": "report.events.new",
+      "truth_count": 3070
+    },
+    "lag_recovered_within_300ms": {
+      "final_lag_ms": 0.0,
+      "limit_ms": 300.0,
+      "min_lag_ms": 0.0,
+      "ok": true,
+      "passed_at_ms": 1796750912187,
+      "sample_count": 2,
+      "samples": [
+        {
+          "lag_ms": 0.0,
+          "mirror_last_seq": 1325,
+          "mirror_tail_time": "2026-12-08T17:28:31.275419+00:00",
+          "old_last_seq": 1325,
+          "old_tail_time": "2026-12-08T17:28:31.275419+00:00",
+          "seq_lag": 0,
+          "ts_ms": 1796750911982
+        },
+        {
+          "lag_ms": 0.0,
+          "mirror_last_seq": 1325,
+          "mirror_tail_time": "2026-12-08T17:28:31.275419+00:00",
+          "old_last_seq": 1325,
+          "old_tail_time": "2026-12-08T17:28:31.275419+00:00",
+          "seq_lag": 0,
+          "ts_ms": 1796750912186
+        }
+      ]
+    },
+    "rollback_reconcile_old_authority": {
+      "authority": "old",
+      "authority_distinct_events": 4416,
+      "authority_messages": 4416,
+      "duplicate_event_ids_in_authority": [],
+      "missing_after": [],
+      "missing_after_count": 0,
+      "missing_before_count": 1745,
+      "ok": true,
+      "present_before": 2671,
+      "repair_failures": [],
+      "repaired_count": 1745,
+      "scan_errors": [],
+      "stream": "REPORT_EVENTS",
+      "subject": "report.events",
+      "truth_count": 4416
+    },
+    "sequence_numbers_keep_distinct_events": {
+      "collisions": [
+        {
+          "mirror_event_id": "fs571e436eab594745-seed-000001",
+          "mirror_event_present": true,
+          "new_domain_event_id": "fs571e436eab594745-w0-000461",
+          "new_event_present": true,
+          "same_event": false,
+          "seq": 1
+        },
+        {
+          "mirror_event_id": "fs571e436eab594745-seed-000002",
+          "mirror_event_present": true,
+          "new_domain_event_id": "fs571e436eab594745-w2-000441",
+          "new_event_present": true,
+          "same_event": false,
+          "seq": 2
+        },
+        {
+          "mirror_event_id": "fs571e436eab594745-seed-000003",
+          "mirror_event_present": true,
+          "new_domain_event_id": "fs571e436eab594745-w0-000462",
+          "new_event_present": true,
+          "same_event": false,
+          "seq": 3
+        },
+        {
+          "mirror_event_id": "fs571e436eab594745-seed-000004",
+          "mirror_event_present": true,
+          "new_domain_event_id": "fs571e436eab594745-w2-000442",
+          "new_event_present": true,
+          "same_event": false,
+          "seq": 4
+        },
+        {
+          "mirror_event_id": "fs571e436eab594745-seed-000005",
+          "mirror_event_present": true,
+          "new_domain_event_id": "fs571e436eab594745-w1-000399",
+          "new_event_present": true,
+          "same_event": false,
+          "seq": 5
+        },
+        {
+          "mirror_event_id": "fs571e436eab594745-seed-000006",
+          "mirror_event_present": true,
+          "new_domain_event_id": "fs571e436eab594745-w0-000463",
+          "new_event_present": true,
+          "same_event": false,
+          "seq": 6
+        },
+        {
+          "mirror_event_id": "fs571e436eab594745-seed-000007",
+          "mirror_event_present": true,
+          "new_domain_event_id": "fs571e436eab594745-w2-000443",
+          "new_event_present": true,
+          "same_event": false,
+          "seq": 7
+        },
+        {
+          "mirror_event_id": "fs571e436eab594745-seed-000008",
+          "mirror_event_present": true,
+          "new_domain_event_id": "fs571e436eab594745-w1-000400",
+          "new_event_present": true,
+          "same_event": false,
+          "seq": 8
+        },
+        {
+          "mirror_event_id": "fs571e436eab594745-seed-000009",
+          "mirror_event_present": true,
+          "new_domain_event_id": "fs571e436eab594745-w0-000464",
+          "new_event_present": true,
+          "same_event": false,
+          "seq": 9
+        },
+        {
+          "mirror_event_id": "fs571e436eab594745-seed-000010",
+          "mirror_event_present": true,
+          "new_domain_event_id": "fs571e436eab594745-w2-000444",
+          "new_event_present": true,
+          "same_event": false,
+          "seq": 10
+        },
+        {
+          "mirror_event_id": "fs571e436eab594745-seed-000011",
+          "mirror_event_present": true,
+          "new_domain_event_id": "fs571e436eab594745-w1-000401",
+          "new_event_present": true,
+          "same_event": false,
+          "seq": 11
+        },
+        {
+          "mirror_event_id": "fs571e436eab594745-seed-000012",
+          "mirror_event_present": true,
+          "new_domain_event_id": "fs571e436eab594745-w0-000465",
+          "new_event_present": true,
+          "same_event": false,
+          "seq": 12
+        },
+        {
+          "mirror_event_id": "fs571e436eab594745-seed-000013",
+          "mirror_event_present": true,
+          "new_domain_event_id": "fs571e436eab594745-w2-000445",
+          "new_event_present": true,
+          "same_event": false,
+          "seq": 13
+        },
+        {
+          "mirror_event_id": "fs571e436eab594745-seed-000014",
+          "mirror_event_present": true,
+          "new_domain_event_id": "fs571e436eab594745-w0-000466",
+          "new_event_present": true,
+          "same_event": false,
+          "seq": 14
+        },
+        {
+          "mirror_event_id": "fs571e436eab594745-seed-000015",
+          "mirror_event_present": true,
+          "new_domain_event_id": "fs571e436eab594745-w1-000402",
+          "new_event_present": true,
+          "same_event": false,
+          "seq": 15
+        },
+        {
+          "mirror_event_id": "fs571e436eab594745-seed-000016",
+          "mirror_event_present": true,
+          "new_domain_event_id": "fs571e436eab594745-w2-000446",
+          "new_event_present": true,
+          "same_event": false,
+          "seq": 16
+        },
+        {
+          "mirror_event_id": "fs571e436eab594745-seed-000017",
+          "mirror_event_present": true,
+          "new_domain_event_id": "fs571e436eab594745-w0-000467",
+          "new_event_present": true,
+          "same_event": false,
+          "seq": 17
+        },
+        {
+          "mirror_event_id": "fs571e436eab594745-seed-000018",
+          "mirror_event_present": true,
+          "new_domain_event_id": "fs571e436eab594745-w1-000403",
+          "new_event_present": true,
+          "same_event": false,
+          "seq": 18
+        },
+        {
+          "mirror_event_id": "fs571e436eab594745-seed-000019",
+          "mirror_event_present": true,
+          "new_domain_event_id": "fs571e436eab594745-w2-000447",
+          "new_event_present": true,
+          "same_event": false,
+          "seq": 19
+        },
+        {
+          "mirror_event_id": "fs571e436eab594745-seed-000020",
+          "mirror_event_present": true,
+          "new_domain_event_id": "fs571e436eab594745-w0-000468",
+          "new_event_present": true,
+          "same_event": false,
+          "seq": 20
+        },
+        {
+          "mirror_event_id": "fs571e436eab594745-seed-000021",
+          "mirror_event_present": true,
+          "new_domain_event_id": "fs571e436eab594745-w1-000404",
+          "new_event_present": true,
+          "same_event": false,
+          "seq": 21
+        },
+        {
+          "mirror_event_id": "fs571e436eab594745-seed-000022",
+          "mirror_event_present": true,
+          "new_domain_event_id": "fs571e436eab594745-w2-000448",
+          "new_event_present": true,
+          "same_event": false,
+          "seq": 22
+        },
+        {
+          "mirror_event_id": "fs571e436eab594745-seed-000023",
+          "mirror_event_present": true,
+          "new_domain_event_id": "fs571e436eab594745-w0-000469",
+          "new_event_present": true,
+          "same_event": false,
+          "seq": 23
+        },
+        {
+          "mirror_event_id": "fs571e436eab594745-seed-000024",
+          "mirror_event_present": true,
+          "new_domain_event_id": "fs571e436eab594745-w1-000405",
+          "new_event_present": true,
+          "same_event": false,
+          "seq": 24
+        },
+        {
+          "mirror_event_id": "fs571e436eab594745-w1-000001",
+          "mirror_event_present": true,
+          "new_domain_event_id": "fs571e436eab594745-w2-000449",
+          "new_event_present": true,
+          "same_event": false,
+          "seq": 25
+        },
+        {
+          "mirror_event_id": "fs571e436eab594745-w2-000001",
+          "mirror_event_present": true,
+          "new_domain_event_id": "fs571e436eab594745-w0-000470",
+          "new_event_present": true,
+          "same_event": false,
+          "seq": 26
+        },
+        {
+          "mirror_event_id": "fs571e436eab594745-w1-000002",
+          "mirror_event_present": true,
+          "new_domain_event_id": "fs571e436eab594745-w2-000450",
+          "new_event_present": true,
+          "same_event": false,
+          "seq": 27
+        },
+        {
+          "mirror_event_id": "fs571e436eab594745-w2-000002",
+          "mirror_event_present": true,
+          "new_domain_event_id": "fs571e436eab594745-w1-000406",
+          "new_event_present": true,
+          "same_event": false,
+          "seq": 28
+        },
+        {
+          "mirror_event_id": "fs571e436eab594745-w0-000001",
+          "mirror_event_present": true,
+          "new_domain_event_id": "fs571e436eab594745-w0-000471",
+          "new_event_present": true,
+          "same_event": false,
+          "seq": 29
+        },
+        {
+          "mirror_event_id": "fs571e436eab594745-w1-000003",
+          "mirror_event_present": true,
+          "new_domain_event_id": "fs571e436eab594745-w2-000451",
+          "new_event_present": true,
+          "same_event": false,
+          "seq": 30
+        },
+        {
+          "mirror_event_id": "fs571e436eab594745-w2-000003",
+          "mirror_event_present": true,
+          "new_domain_event_id": "fs571e436eab594745-w1-000407",
+          "new_event_present": true,
+          "same_event": false,
+          "seq": 31
+        },
+        {
+          "mirror_event_id": "fs571e436eab594745-w0-000002",
+          "mirror_event_present": true,
+          "new_domain_event_id": "fs571e436eab594745-w0-000472",
+          "new_event_present": true,
+          "same_event": false,
+          "seq": 32
+        },
+        {
+          "mirror_event_id": "fs571e436eab594745-w1-000004",
+          "mirror_event_present": true,
+          "new_domain_event_id": "fs571e436eab594745-w0-000473",
+          "new_event_present": true,
+          "same_event": false,
+          "seq": 33
+        },
+        {
+          "mirror_event_id": "fs571e436eab594745-w2-000004",
+          "mirror_event_present": true,
+          "new_domain_event_id": "fs571e436eab594745-w2-000452",
+          "new_event_present": true,
+          "same_event": false,
+          "seq": 34
+        },
+        {
+          "mirror_event_id": "fs571e436eab594745-w0-000003",
+          "mirror_event_present": true,
+          "new_domain_event_id": "fs571e436eab594745-w1-000408",
+          "new_event_present": true,
+          "same_event": false,
+          "seq": 35
+        },
+        {
+          "mirror_event_id": "fs571e436eab594745-w1-000005",
+          "mirror_event_present": true,
+          "new_domain_event_id": "fs571e436eab594745-w0-000474",
+          "new_event_present": true,
+          "same_event": false,
+          "seq": 36
+        },
+        {
+          "mirror_event_id": "fs571e436eab594745-w2-000005",
+          "mirror_event_present": true,
+          "new_domain_event_id": "fs571e436eab594745-w2-000453",
+          "new_event_present": true,
+          "same_event": false,
+          "seq": 37
+        },
+        {
+          "mirror_event_id": "fs571e436eab594745-w0-000004",
+          "mirror_event_present": true,
+          "new_domain_event_id": "fs571e436eab594745-w1-000409",
+          "new_event_present": true,
+          "same_event": false,
+          "seq": 38
+        },
+        {
+          "mirror_event_id": "fs571e436eab594745-w1-000006",
+          "mirror_event_present": true,
+          "new_domain_event_id": "fs571e436eab594745-w0-000475",
+          "new_event_present": true,
+          "same_event": false,
+          "seq": 39
+        },
+        {
+          "mirror_event_id": "fs571e436eab594745-w2-000006",
+          "mirror_event_present": true,
+          "new_domain_event_id": "fs571e436eab594745-w2-000454",
+          "new_event_present": true,
+          "same_event": false,
+          "seq": 40
+        },
+        {
+          "mirror_event_id": "fs571e436eab594745-w0-000005",
+          "mirror_event_present": true,
+          "new_domain_event_id": "fs571e436eab594745-w1-000410",
+          "new_event_present": true,
+          "same_event": false,
+          "seq": 41
+        },
+        {
+          "mirror_event_id": "fs571e436eab594745-w2-000007",
+          "mirror_event_present": true,
+          "new_domain_event_id": "fs571e436eab594745-w0-000476",
+          "new_event_present": true,
+          "same_event": false,
+          "seq": 42
+        },
+        {
+          "mirror_event_id": "fs571e436eab594745-w1-000007",
+          "mirror_event_present": true,
+          "new_domain_event_id": "fs571e436eab594745-w2-000455",
+          "new_event_present": true,
+          "same_event": false,
+          "seq": 43
+        },
+        {
+          "mirror_event_id": "fs571e436eab594745-w0-000006",
+          "mirror_event_present": true,
+          "new_domain_event_id": "fs571e436eab594745-w1-000411",
+          "new_event_present": true,
+          "same_event": false,
+          "seq": 44
+        },
+        {
+          "mirror_event_id": "fs571e436eab594745-w2-000008",
+          "mirror_event_present": true,
+          "new_domain_event_id": "fs571e436eab594745-w0-000477",
+          "new_event_present": true,
+          "same_event": false,
+          "seq": 45
+        },
+        {
+          "mirror_event_id": "fs571e436eab594745-w1-000008",
+          "mirror_event_present": true,
+          "new_domain_event_id": "fs571e436eab594745-w2-000456",
+          "new_event_present": true,
+          "same_event": false,
+          "seq": 46
+        },
+        {
+          "mirror_event_id": "fs571e436eab594745-w0-000007",
+          "mirror_event_present": true,
+          "new_domain_event_id": "fs571e436eab594745-w1-000412",
+          "new_event_present": true,
+          "same_event": false,
+          "seq": 47
+        },
+        {
+          "mirror_event_id": "fs571e436eab594745-w2-000009",
+          "mirror_event_present": true,
+          "new_domain_event_id": "fs571e436eab594745-w0-000478",
+          "new_event_present": true,
+          "same_event": false,
+          "seq": 48
+        },
+        {
+          "mirror_event_id": "fs571e436eab594745-w0-000008",
+          "mirror_event_present": true,
+          "new_domain_event_id": "fs571e436eab594745-w2-000457",
+          "new_event_present": true,
+          "same_event": false,
+          "seq": 49
+        },
+        {
+          "mirror_event_id": "fs571e436eab594745-w1-000009",
+          "mirror_event_present": true,
+          "new_domain_event_id": "fs571e436eab594745-w1-000413",
+          "new_event_present": true,
+          "same_event": false,
+          "seq": 50
+        }
+      ],
+      "common_sequence_numbers": 2671,
+      "mirror_stream": "REPORT_EVENTS_MIRROR",
+      "new_authority_stream": "REPORT_EVENTS_NEW",
+      "ok": true,
+      "required_min_collisions": 3,
+      "same_seq_same_event_count": 0,
+      "sequence_collision_count": 2671
+    },
+    "three_independent_writers": {
+      "journal_summary": {
+        "done": [
+          {
+            "acked": 1560,
+            "attempts": 1563,
+            "cross_side_retries": 2,
+            "ended_ms": 1796750933497,
+            "failed": 0,
+            "planned": 1560,
+            "receipt_drops": 3,
+            "retries": 2,
+            "started_ms": 1796750902714,
+            "writer_id": "w0"
+          },
+          {
+            "acked": 1346,
+            "attempts": 1349,
+            "cross_side_retries": 2,
+            "ended_ms": 1796750933496,
+            "failed": 0,
+            "planned": 1346,
+            "receipt_drops": 3,
+            "retries": 2,
+            "started_ms": 1796750902823,
+            "writer_id": "w1"
+          },
+          {
+            "acked": 1486,
+            "attempts": 1489,
+            "cross_side_retries": 2,
+            "ended_ms": 1796750933500,
+            "failed": 0,
+            "planned": 1486,
+            "receipt_drops": 3,
+            "retries": 2,
+            "started_ms": 1796750902785,
+            "writer_id": "w2"
+          }
+        ],
+        "per_writer": {
+          "w0": {
+            "attempt_rows": 1563,
+            "cross_side_retried_events": 2,
+            "distinct_acked_events": 1560,
+            "failed_events": [],
+            "injected_receipt_drops": 3
+          },
+          "w1": {
+            "attempt_rows": 1349,
+            "cross_side_retried_events": 2,
+            "distinct_acked_events": 1346,
+            "failed_events": [],
+            "injected_receipt_drops": 3
+          },
+          "w2": {
+            "attempt_rows": 1489,
+            "cross_side_retried_events": 2,
+            "distinct_acked_events": 1486,
+            "failed_events": [],
+            "injected_receipt_drops": 3
+          }
+        }
+      },
+      "ok": true,
+      "writer_done": [
+        {
+          "acked": 1560,
+          "attempts": 1563,
+          "cross_side_retries": 2,
+          "ended_ms": 1796750933497,
+          "failed": 0,
+          "planned": 1560,
+          "receipt_drops": 3,
+          "retries": 2,
+          "started_ms": 1796750902714,
+          "writer_id": "w0"
+        },
+        {
+          "acked": 1346,
+          "attempts": 1349,
+          "cross_side_retries": 2,
+          "ended_ms": 1796750933496,
+          "failed": 0,
+          "planned": 1346,
+          "receipt_drops": 3,
+          "retries": 2,
+          "started_ms": 1796750902823,
+          "writer_id": "w1"
+        },
+        {
+          "acked": 1486,
+          "attempts": 1489,
+          "cross_side_retries": 2,
+          "ended_ms": 1796750933500,
+          "failed": 0,
+          "planned": 1486,
+          "receipt_drops": 3,
+          "retries": 2,
+          "started_ms": 1796750902785,
+          "writer_id": "w2"
+        }
+      ]
+    },
+    "two_real_brokers": {
+      "new": {
+        "domain": "new",
+        "url": "nats://10.4.1.3:4222"
+      },
+      "ok": true,
+      "old": {
+        "domain": "old",
+        "host_distinct_from_new": true,
+        "url": "nats://10.4.1.2:4222"
+      },
+      "same_broker_pair": false,
+      "verified_by_live_stream_scans": true
+    },
+    "zero_write_failures": {
+      "cross_side_retried_events": 6,
+      "injected_receipt_losses": 9,
+      "journal_failed_writers": [],
+      "ok": true,
+      "rule": "every writer event obtained a real PubAck after idempotent retries; injected lost receipts are retried by business id",
+      "total_acked_events": 4392,
+      "total_failed": 0,
+      "total_planned": 4392
+    }
+  },
+  "counts": {
+    "acknowledged_event_ids": 4416,
+    "index_messages": {
+      "mirror": 2671,
+      "new": 3073,
+      "old": 4416
+    },
+    "index_sizes": {
+      "mirror": 2671,
+      "new": 3073,
+      "old": 4416
+    },
+    "truth_ids_with_acks": 4416
+  },
+  "duration_s": 33.68,
+  "experiment": "fs571e436eab594745",
+  "finished_ms": 1796750936428,
+  "ok": true,
+  "question_id": "SS-261208-T01",
+  "run_dir": ".cutover-run/fs571e436eab594745",
+  "started_ms": 1796750902747,
+  "timeline_ms": {
+    "cutover_to_new": 1796750911978,
+    "ready": 1796750902968,
+    "rollback_to_old": 1796750924483
+  },
+  "title": "Cross-domain mirror source sequences, publish receipts and the authoritative timeline",
+  "topology": {
+    "created_ms": 1796750902966,
+    "event_id_header": "X-Event-Id",
+    "experiment": "fs571e436eab594745",
+    "mirror_initial": {
+      "last_seq": 24,
+      "messages": 24
+    },
+    "new": {
+      "domain": "new",
+      "external_api": "$JS.old.API",
+      "host": "10.4.1.3",
+      "mirror_stream": "REPORT_EVENTS_MIRROR",
+      "new_stream": "REPORT_EVENTS_NEW",
+      "new_subject": "report.events.new",
+      "port": 4222
+    },
+    "old": {
+      "domain": "old",
+      "host": "10.4.1.2",
+      "port": 4222,
+      "stream": "REPORT_EVENTS",
+      "subject": "report.events"
+    },
+    "seed_count": 24
+  }
+}
