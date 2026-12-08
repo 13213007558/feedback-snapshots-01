@@ -11,6 +11,10 @@ module Zip
   LOCAL_ENTRY_SIGNATURE                  = 0x04034b50
   LOCAL_ENTRY_STATIC_HEADER_LENGTH       = 30
   LOCAL_ENTRY_TRAILING_DESCRIPTOR_LENGTH = 4 + 4 + 4
+  # A trailing data descriptor may be written without its leading signature,
+  # in which case it only carries the crc and the two sizes.
+  DATA_DESCRIPTOR_LENGTH                 = 4 + 4 + 4
+  DATA_DESCRIPTOR_WITH_SIGNATURE_LENGTH  = 4 + 4 + 4 + 4
   VERSION_MADE_BY                        = 52 # this library's version
   VERSION_NEEDED_TO_EXTRACT              = 20
   VERSION_NEEDED_TO_EXTRACT_ZIP64        = 45

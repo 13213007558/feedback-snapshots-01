@@ -60,6 +60,8 @@ module Zip
       @decrypter = decrypter
       @current_entry = nil
       @complete_entry = nil
+      @streaming_current = false
+      @streaming_io = nil
     end
 
     # Close this InputStream. All further IO will raise an IOError.
@@ -73,9 +75,13 @@ module Zip
     # Returns nil when there are no more entries.
     def get_next_entry
       unless @current_entry.nil?
-        raise StreamingError, @current_entry if @current_entry.incomplete?
+        if @streaming_current
+          advance_past_streaming_entry
+        else
+          raise StreamingError, @current_entry if @current_entry.incomplete?
 
-        @archive_io.seek(@current_entry.next_header_offset, IO::SEEK_SET)
+          @archive_io.seek(@current_entry.next_header_offset, IO::SEEK_SET)
+        end
       end
 
       open_entry
@@ -157,13 +163,48 @@ module Zip
       @current_entry = ::Zip::Entry.read_local_entry(@archive_io)
       return if @current_entry.nil?
 
-      if @current_entry.incomplete? && @current_entry.compressed_size == 0 && !@complete_entry
-        raise StreamingError, @current_entry
+      @streaming_io = nil
+      @streaming_current = false
+      if streaming_entry?
+        if @current_entry.encrypted?
+          raise StreamingError, @current_entry
+        end
+
+        @streaming_current = true
+        @streaming_io = StreamingBufferedIo.new(@archive_io)
+        @decompressor = build_streaming_decompressor
+      else
+        if @current_entry.incomplete? && @current_entry.compressed_size == 0 &&
+           !@complete_entry
+          raise StreamingError, @current_entry
+        end
+
+        @decompressor = assemble_io
       end
 
-      @decompressor = assemble_io
       flush
       @current_entry
+    end
+
+    # A "streaming" entry signals with general purpose bit 3 that its sizes and
+    # crc are only known once the data has been written, so they are carried in
+    # a trailing data descriptor rather than in the local header.
+    def streaming_entry?
+      @current_entry &&
+        (@current_entry.gp_flags & 8 == 8) &&
+        @current_entry.compressed_size.zero? &&
+        @complete_entry.nil?
+    end
+
+    def build_streaming_decompressor # :nodoc:
+      case @current_entry.compression_method
+      when COMPRESSION_METHOD_STORE
+        StreamingStoredReader.new(@archive_io)
+      when COMPRESSION_METHOD_DEFLATE
+        StreamingInflater.new(@streaming_io, @current_entry.size.nonzero?)
+      else
+        raise CompressionMethodError, @current_entry.compression_method
+      end
     end
 
     def assemble_io # :nodoc:
@@ -234,6 +275,61 @@ module Zip
     end
 
     private
+
+    # Finishes a streaming entry: locates the exact end of its compressed data,
+    # reads and validates the trailing data descriptor (with or without its
+    # signature), and leaves the archive IO positioned at the next local header.
+    def advance_past_streaming_entry
+      case @decompressor
+      when StreamingInflater
+        finish_streaming_inflate
+      when StreamingStoredReader
+        finish_streaming_store
+      else
+        raise StreamingError, @current_entry
+      end
+    end
+
+    def finish_streaming_inflate
+      # Drain any remaining inflated data so the inflater reaches its end marker.
+      @decompressor.read until @decompressor.eof?
+      compressed_end = @decompressor.locate_stream_end
+      compressed_size = compressed_end - @current_entry.local_entry_offset
+
+      descriptor = DataDescriptorScanner.scan(
+        @streaming_io,
+        @decompressor.crc,
+        @decompressor.uncompressed_size,
+        compressed_size
+      )
+      apply_descriptor(descriptor)
+    end
+
+    def finish_streaming_store
+      @decompressor.read until @decompressor.eof?
+      unless @decompressor.descriptor
+        raise Error, 'Reached end of file before finding the streaming entry data descriptor'
+      end
+
+      # The stored reader validates the descriptor itself and leaves the archive
+      # IO positioned on the boundary signature, so no wrapper commit is needed.
+      apply_descriptor(@decompressor.descriptor, commit_wrapper: false)
+    end
+
+    # Copies the now-known metadata back onto the entry and records where the
+    # next entry begins, so rewind/seek stay consistent with non-streaming
+    # entries.
+    def apply_descriptor(descriptor, commit_wrapper: true)
+      @current_entry.crc = descriptor.crc
+      @current_entry.compressed_size = descriptor.compressed_size
+      @current_entry.size = descriptor.uncompressed_size
+      @next_header_offset =
+        if commit_wrapper
+          @streaming_io.commit_position!
+        else
+          @archive_io.tell
+        end
+    end
 
     # The sizes in the entry headers are not covered by the AES
     # authentication code, so make sure that they are consistent with each
