@@ -337,6 +337,20 @@ class DigestMismatchError(Error):
     pass
 
 
+class ObjectIncompleteError(DigestMismatchError):
+    """
+    Raised when an Object Store download cannot account for every promised
+    segment: the chunk stream ended before ``info.chunks`` segments were
+    received, the total size or per-segment boundaries do not match the
+    selected meta, or extra segments were delivered.
+
+    The partially received bytes are never returned as a complete object;
+    callers must treat the transfer as failed and retry or switch target.
+    """
+
+    pass
+
+
 class ObjectNotFoundError(NotFoundError):
     """
     When attempted to lookup an Object that does not exist.

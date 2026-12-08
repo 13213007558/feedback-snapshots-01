@@ -14,13 +14,14 @@
 
 import asyncio
 import base64
+import inspect
 import io
 import json
 import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from hashlib import sha256
-from typing import TYPE_CHECKING, List, Optional, Union
+from typing import TYPE_CHECKING, Awaitable, Callable, List, Optional, Union
 
 import nats.errors
 from nats.js import api
@@ -31,6 +32,7 @@ from nats.js.errors import (
     NotFoundError,
     ObjectAlreadyExists,
     ObjectDeletedError,
+    ObjectIncompleteError,
     ObjectNotFoundError,
 )
 from nats.js.kv import MSG_ROLLUP_SUBJECT, StopIterSentinel
@@ -174,14 +176,47 @@ class ObjectStore:
         name: str,
         writeinto: Optional[io.BufferedIOBase] = None,
         show_deleted: Optional[bool] = False,
+        *,
+        info: Optional[api.ObjectInfo] = None,
+        chunk_cb: Optional[Callable[[int, bytes], Union[None, Awaitable[None]]]] = None,
     ) -> ObjectResult:
         """
         get will pull the object from the underlying stream.
-        """
-        obj = name
 
-        # Grab meta info.
-        info = await self.get_info(obj, show_deleted)
+        The meta and the chunks are read from different JetStream subjects at
+        different times, so the version selected for a download has to be
+        pinned explicitly.  When ``info`` is omitted the latest meta for
+        ``name`` is fetched here and becomes the immutable promise for the
+        whole transfer.  When ``info`` is supplied (for example an
+        :class:`api.ObjectInfo` captured with :meth:`get_info` before a
+        cluster/domain cutover), the download is bound to that exact version:
+        its ``nuid`` selects the chunk subject and its ``size``, ``chunks`` and
+        ``digest`` are the segment accounting the received data is checked
+        against.  A long download opened before a reload therefore keeps
+        reading the version it selected, while a download started afterwards
+        resolves and promises the version current at its own start.
+
+        Every segment is accounted for (count, total size and per-segment
+        boundaries when the meta is self-consistent) and the SHA-256 digest is
+        verified once the chunk stream ends, whatever the reason the iterator
+        stopped.  A missing, extra, truncated or corrupt segment raises
+        :class:`~nats.js.errors.ObjectIncompleteError` or
+        :class:`~nats.js.errors.DigestMismatchError`; partial bytes are never
+        returned as a complete object.
+
+        ``chunk_cb`` is invoked as ``chunk_cb(index, chunk)`` for every
+        received segment after its shape is validated and before it is
+        written/hashed; it may be a coroutine.  Raising inside the callback
+        aborts the download.
+
+        When ``writeinto`` is given the chunks are streamed into it with only
+        one segment buffered at a time, so peak memory stays bounded by the
+        chunk size instead of the object size.
+        """
+        if info is None:
+            info = await self.get_info(name, show_deleted)
+        elif info.deleted and not show_deleted:
+            raise ObjectNotFoundError
 
         if info.nuid is None or info.nuid == "":
             raise BadObjectMetaError
@@ -198,6 +233,65 @@ class ObjectStore:
         if info.size == 0:
             return result
 
+        return await self._read_object_chunks(
+            info,
+            result=result,
+            writeinto=writeinto,
+            chunk_cb=chunk_cb,
+        )
+
+    @staticmethod
+    def _digest_bytes(info: api.ObjectInfo) -> bytes:
+        digest_str = (info.digest or "").replace(OBJ_DIGEST_TYPE, "").replace(OBJ_DIGEST_TYPE.upper(), "")
+        try:
+            return base64.urlsafe_b64decode(digest_str)
+        except Exception as e:
+            raise BadObjectMetaError(f"invalid object digest for '{info.name}'") from e
+
+    @staticmethod
+    def _promised_chunk_size(info: api.ObjectInfo) -> Optional[int]:
+        if info.options is not None and info.options.max_chunk_size:
+            return int(info.options.max_chunk_size)
+        return None
+
+    def _verify_object_download(
+        self,
+        info: api.ObjectInfo,
+        received_chunks: int,
+        received_bytes: int,
+        actual_digest: bytes,
+    ) -> None:
+        # Segment accounting is checked first: a missing, extra or truncated
+        # segment is a failed transfer and must never be presented as the
+        # promised object, even if the stream ended "normally".
+        problems: List[str] = []
+        if info.chunks is not None and received_chunks != info.chunks:
+            problems.append(f"segments received {received_chunks} but meta promises {info.chunks}")
+        if info.size is not None and received_bytes != info.size:
+            problems.append(f"bytes received {received_bytes} but meta promises {info.size}")
+        if problems:
+            raise ObjectIncompleteError(f"object '{info.name}' download is incomplete: " + "; ".join(problems))
+
+        # With every promised segment accounted for, the digest is the
+        # conclusive check that the assembled bytes are exactly the selected
+        # version (a splice between same-size versions keeps the length right
+        # but changes the hash).
+        expected_digest = self._digest_bytes(info)
+        if actual_digest != expected_digest:
+            actual = OBJ_DIGEST_TEMPLATE.format(digest=base64.urlsafe_b64encode(actual_digest).decode())
+            raise DigestMismatchError(
+                f"object '{info.name}' digest does not match the selected version "
+                f"(expected {info.digest}, received {actual})"
+            )
+
+    async def _read_object_chunks(
+        self,
+        info: api.ObjectInfo,
+        *,
+        result: ObjectResult,
+        writeinto: Optional[io.BufferedIOBase],
+        chunk_cb: Optional[Callable[[int, bytes], Union[None, Awaitable[None]]]],
+    ) -> ObjectResult:
         chunk_subj = OBJ_CHUNKS_PRE_TEMPLATE.format(bucket=self._name, obj=info.nuid)
         # Bind to the backing stream by name: a mirrored bucket's stream binds
         # no subjects, so looking the stream up by subject would fail with
@@ -208,7 +302,21 @@ class ObjectStore:
             ordered_consumer=True,
         )
 
-        h = sha256()
+        hasher = sha256()
+        max_chunk_size = self._promised_chunk_size(info)
+        # Exact per-segment boundaries can only be enforced when the meta is
+        # internally consistent with fixed-size chunking (this client and the
+        # official ObjectStore writers fill segments to max_chunk_size).
+        enforce_boundaries = False
+        if (
+            max_chunk_size
+            and info.chunks
+            and info.size
+            and info.chunks > 0
+            and info.size > 0
+            and (info.size + max_chunk_size - 1) // max_chunk_size == info.chunks
+        ):
+            enforce_boundaries = True
 
         executor = None
         executor_fn = None
@@ -219,29 +327,75 @@ class ObjectStore:
             else:
                 executor_fn = writeinto.write
 
-        # Collect the chunks and join them once at the end: appending to a
-        # bytes object copies everything received so far on every chunk,
-        # which made get() quadratic in the object size.
-        chunks = []
-        async for msg in sub._message_iterator:
-            if executor:
-                await executor(None, executor_fn, msg.data)
-            else:
-                chunks.append(msg.data)
-            h.update(msg.data)
+        # Without a sink the chunks are still collected to return as bytes,
+        # but a caller that needs bounded memory passes writeinto/chunk_cb.
+        chunks: Optional[List[bytes]] = [] if writeinto is None else None
+        received_chunks = 0
+        received_bytes = 0
 
-            # Check if we are done.
-            if msg.metadata.num_pending == 0:
+        try:
+            async for msg in sub._message_iterator:
+                chunk = msg.data
+                index = received_chunks
+
+                if not chunk:
+                    raise ObjectIncompleteError(f"object '{info.name}' segment {index} is empty")
+                if max_chunk_size and len(chunk) > max_chunk_size:
+                    raise ObjectIncompleteError(
+                        f"object '{info.name}' segment {index} is {len(chunk)} bytes, "
+                        f"larger than the promised {max_chunk_size}-byte segment"
+                    )
+                if enforce_boundaries and info.chunks is not None and info.size is not None:
+                    if index >= info.chunks:
+                        raise ObjectIncompleteError(
+                            f"object '{info.name}' received unexpected segment {index} "
+                            f"(meta promises {info.chunks})"
+                        )
+                    if index < info.chunks - 1:
+                        expected_length = max_chunk_size
+                    else:
+                        expected_length = info.size - (info.chunks - 1) * max_chunk_size
+                    if len(chunk) != expected_length:
+                        raise ObjectIncompleteError(
+                            f"object '{info.name}' segment {index} length {len(chunk)} does not "
+                            f"match the promised boundary {expected_length}"
+                        )
+
+                if chunk_cb is not None:
+                    callback_result = chunk_cb(index, chunk)
+                    if inspect.isawaitable(callback_result):
+                        await callback_result
+
+                hasher.update(chunk)
+                if executor is not None:
+                    await executor(None, executor_fn, chunk)
+                else:
+                    chunks.append(chunk)
+
+                received_chunks += 1
+                received_bytes += len(chunk)
+
+                # The ACK metadata pending counter is the server's end-of-stream
+                # hint.  It is only used to stop early; the accounting and
+                # digest verification below are authoritative.
+                try:
+                    if msg.metadata.num_pending == 0:
+                        break
+                except Exception:
+                    pass
+        finally:
+            # Always release the ephemeral ordered consumer subscription, also
+            # when verification or the callback raised.  A closed/reconnecting
+            # connection makes unsubscribe unavailable; the server-side
+            # ephemeral consumer expires on its own inactive threshold.
+            try:
                 await sub.unsubscribe()
+            except Exception:
+                pass
 
-                # Make sure the digest matches.
-                sha = h.digest()
-                digest_str = info.digest.replace(OBJ_DIGEST_TYPE, "").replace(OBJ_DIGEST_TYPE.upper(), "")
-                rsha = base64.urlsafe_b64decode(digest_str)
-                if not sha == rsha:
-                    raise DigestMismatchError
+        self._verify_object_download(info, received_chunks, received_bytes, hasher.digest())
 
-        if chunks:
+        if chunks is not None:
             result.data = b"".join(chunks)
         return result
 
