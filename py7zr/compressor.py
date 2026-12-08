@@ -737,7 +737,7 @@ class SevenZipDecompressor:
                     if data:
                         tmp = self._decompress(data, max_length)
                 if current_buf_len + len(tmp) <= max_length:
-                    res = self._buf[self._pos :] + tmp
+                    res = tmp if current_buf_len == 0 else self._buf[self._pos :] + tmp
                     self._buf = bytearray()
                     self._pos = 0
                 else:
@@ -771,7 +771,7 @@ class SevenZipDecompressor:
                 lzma1 = True
             if properties is not None:
                 decoded = lzma._decode_filter_properties(filter_id, properties)  # type: ignore
-                if filter_id == FILTER_LZMA2 and 0 < unpacksize < decoded["dict_size"]:
+                if filter_id == FILTER_LZMA2 and 0 <= unpacksize < decoded["dict_size"]:
                     # Match distances cannot exceed the total unpacked size.
                     decoded["dict_size"] = max(4096, unpacksize)
                 filters[:0] = [decoded]

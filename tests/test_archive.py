@@ -1238,3 +1238,18 @@ def test_empty_stream(tmp_path):
     assert archive.header.files_info.files[0]["uncompressed"] == 0
     archive.close()
     p7zip_test(tmp_path / "test.7z")
+
+
+@pytest.mark.basic
+def test_encoded_header_multiple_folders_with_empty_segments():
+    # An encoded header may be split over several folders, with empty segments
+    # adjacent to the real one.  Each folder must consume its own declared
+    # pack size; healthy archives of this shape must keep listing and reading.
+    from . import build_encoded_header_archive, compress_header, synthetic_main_header
+
+    inner = synthetic_main_header(1024)
+    comp = compress_header(inner)
+    archive = build_encoded_header_archive(comp, [(0, 0), (len(comp), len(inner)), (0, 0)])
+    for _ in range(3):
+        with py7zr.SevenZipFile(io.BytesIO(archive), "r") as z:
+            assert z.getnames() == ["contents"]

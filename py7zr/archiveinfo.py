@@ -1145,16 +1145,20 @@ class Header:
         self.filters: list[dict[str, int]] | None = None
 
     @classmethod
-    def retrieve(cls, fp: BinaryIO, buffer: BytesIO, start_pos: int, password=None):
+    def retrieve(cls, fp: BinaryIO, buffer: BytesIO, start_pos: int, password=None, pack_limit: int | None = None):
         obj = cls()
-        obj._read(fp, buffer, start_pos, password)
+        obj._read(fp, buffer, start_pos, password, pack_limit)
         return obj
 
-    def _read(self, fp: BinaryIO, buffer: BytesIO, start_pos: int, password) -> None:
+    def _read(self, fp: BinaryIO, buffer: BytesIO, start_pos: int, password, pack_limit: int | None = None) -> None:
         """
         Decode header data or encoded header data from buffer.
         When buffer consist of encoded buffer, it get stream data
         from it and call itself recursively
+
+        ``pack_limit`` is the size of the packed streams region (the offset
+        of the next header relative to ``start_pos``); the packed streams
+        declared by an encoded header must not extend beyond it.
         """
         self._start_pos = start_pos
         fp.seek(self._start_pos)
@@ -1171,47 +1175,67 @@ class Header:
         streams = HeaderStreamsInfo.retrieve(buffer)
         if not streams.packinfo.packsizes or not streams.unpackinfo.folders:
             raise Bad7zFile("encoded header without packed stream")
+        packsizes = streams.packinfo.packsizes
+        if pack_limit is not None and streams.packinfo.packpos + sum(packsizes) > pack_limit:
+            # The packed stream would overlap the next header, i.e. the
+            # declared encoded header cannot fit in the packed data region.
+            raise Bad7zFile("encoded header packed stream extends beyond the packed data region")
         buffer2 = io.BytesIO()
-        src_start = self._start_pos
+        src_start = self._start_pos + streams.packinfo.packpos
         decoded_size = 0
+        stream_idx = 0
         for folder in streams.unpackinfo.folders:
             uncompressed = folder.unpacksizes
             if not isinstance(uncompressed, (list, tuple)):
                 uncompressed = [uncompressed] * len(folder.coders)
-            compressed_size = streams.packinfo.packsizes[0]
+            numinstreams = max([coder.get("numinstreams", 1) for coder in folder.coders])
+            if stream_idx + numinstreams > len(packsizes):
+                raise Bad7zFile("encoded header without packed stream")
+            compressed_size = sum(packsizes[stream_idx : stream_idx + numinstreams])
+            stream_idx += numinstreams
             uncompressed_size = uncompressed[-1]
             decoded_size += uncompressed_size
             if uncompressed_size < 0 or decoded_size > MAX_HEADER_SIZE:
                 raise Bad7zFile("decoded header size exceeds limit %d" % MAX_HEADER_SIZE)
             folder.password = password
-            src_start += streams.packinfo.packpos
-            fp.seek(src_start, 0)
-            decompressor = folder.get_decompressor(compressed_size)
-            remaining = uncompressed_size
-            folder_data = bytearray()
-            while remaining > 0:
-                # Once the packed stream is exhausted, the decompressor keeps
-                # returning b"" forever, so bail out instead of spinning when an
-                # iteration makes no progress at either end.
-                before = decompressor.consumed
-                decompressed = decompressor.decompress(fp, max_length=remaining)
-                if decompressed:
-                    folder_data += decompressed
-                    remaining -= len(decompressed)
-                elif decompressor.consumed == before:
-                    raise Bad7zFile("truncated or corrupted encoded header")
+            crc = 0
+            digestdefined = folder.digestdefined
+            if uncompressed_size > 0:
+                fp.seek(src_start, 0)
+                decompressor = folder.get_decompressor(compressed_size)
+                remaining = uncompressed_size
+                while remaining > 0:
+                    # Once the packed stream is exhausted, the decompressor keeps
+                    # returning b"" forever, so bail out instead of spinning when an
+                    # iteration makes no progress at either end.
+                    before = decompressor.consumed
+                    decompressed = decompressor.decompress(fp, max_length=remaining)
+                    if decompressed:
+                        # Stream the decoded header into buffer2 and crc it chunk
+                        # by chunk, so a large header never exists twice in memory.
+                        if digestdefined:
+                            crc = calculate_crc32(decompressed, crc)
+                        buffer2.write(decompressed)
+                        remaining -= len(decompressed)
+                    elif decompressor.consumed == before:
+                        raise Bad7zFile("truncated or corrupted encoded header")
             self.size += compressed_size
             src_start += compressed_size
-            if folder.digestdefined:
+            if digestdefined:
                 streams.packinfo.enable_digests = True
-                if folder.crc != calculate_crc32(folder_data):
+                if folder.crc != crc:
                     raise Bad7zFile("invalid block data")
-            buffer2.write(folder_data)
         buffer2.seek(0, 0)
         pid = buffer2.read(1)
         if pid != PROPERTY.HEADER:
             raise TypeError(f"Unknown field: {repr(pid)}")  # pragma: no-cover
         self._extract_header_info(buffer2)
+        # Deliver the member list only when the decoded header is fully
+        # explained by the parse: a member table cut off mid-way whose
+        # decoder kept going into the adjacent packed data must not yield a
+        # partial file list.
+        if buffer2.read(1):
+            raise Bad7zFile("trailing data after encoded header")
 
     def _encode_header(self, file: BinaryIO, afterheader: int, filters):
         startpos = file.tell()

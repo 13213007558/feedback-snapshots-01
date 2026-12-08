@@ -319,3 +319,28 @@ def test_stale_reporter_sentinel_not_consumed_after_reset(tmp_path):
         reporter = archive.reporterd
     assert not reporter.is_alive()
     assert len(callback.ended) > 0
+
+
+@pytest.mark.skipif(sys.platform.startswith("win"), reason="only inspects memory on Unix-like OSes")
+def test_large_encoded_header_repeated_validation_memory_bounded():
+    # A 4 MiB decoded header with adjacent empty segments, validated over and
+    # over: every validation must release what it allocated, so once the
+    # allocator has warmed up the resident set grows by less than 8 MiB.
+    psutil = pytest.importorskip("psutil")
+    from . import build_encoded_header_archive, compress_header, synthetic_main_header
+
+    inner = synthetic_main_header(4 * 1024 * 1024)
+    comp = compress_header(inner)
+    archive = build_encoded_header_archive(comp, [(0, 0), (len(comp), len(inner)), (0, 0)])
+
+    def validate():
+        with py7zr.SevenZipFile(io.BytesIO(archive), "r") as z:
+            assert len(z.getnames()) == 1
+
+    for _ in range(3):  # warm up the allocator
+        validate()
+    base = psutil.Process(os.getpid()).memory_info().rss
+    for _ in range(25):
+        validate()
+    peak = psutil.Process(os.getpid()).memory_info().rss
+    assert peak - base < 8 * 1024 * 1024

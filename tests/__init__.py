@@ -92,3 +92,77 @@ def libarchive_extract(archive, tmpdir):
                     with tmpdir.joinpath(entry.pathname).open(mode="wb") as f:
                         for block in entry.get_blocks():
                             f.write(block)
+
+
+def synthetic_main_header(dummy_size: int) -> bytes:
+    """Build a minimal valid main header: one empty-stream file plus a DUMMY
+    property of ``dummy_size`` bytes.
+
+    The result is cheap to parse (a single file, no streams) while still
+    occupying ``dummy_size`` bytes once decoded, which makes it useful for
+    exercising large encoded headers without large parse structures.
+    """
+    import io as _io
+
+    import py7zr.archiveinfo
+
+    buf = _io.BytesIO()
+    buf.write(b"\x01")  # PROPERTY.HEADER
+    buf.write(b"\x05")  # PROPERTY.FILES_INFO
+    buf.write(b"\x01")  # numfiles = 1
+    buf.write(b"\x0e")  # PROPERTY.EMPTY_STREAM
+    buf.write(b"\x01\x80")  # property size 1, bitset: file 0 has an empty stream
+    buf.write(b"\x19")  # PROPERTY.DUMMY
+    py7zr.archiveinfo.write_uint64(buf, dummy_size)
+    buf.write(b"\x00" * dummy_size)
+    buf.write(b"\x00")  # PROPERTY.END of files_info
+    buf.write(b"\x00")  # PROPERTY.END of header
+    return buf.getvalue()
+
+
+def compress_header(inner_header: bytes) -> bytes:
+    """Compress a main header the way the encoded-header writer does."""
+    import lzma
+
+    return lzma.compress(inner_header, format=lzma.FORMAT_RAW, filters=[{"id": lzma.FILTER_LZMA2, "preset": 6}])
+
+
+def build_encoded_header_archive(packed: bytes, folders, packpos: int = 0) -> bytes:
+    """Build a 7z file whose header is stored as an encoded header.
+
+    :param packed: bytes of the packed streams region (everything between the
+        signature header and the next header)
+    :param folders: list of ``(packsize, unpacksize)`` pairs, one per folder of
+        the encoded header; ``(0, 0)`` describes an adjacent empty segment
+    :param packpos: offset of the first packed stream within ``packed``
+    """
+    import io as _io
+
+    import py7zr.archiveinfo
+    from py7zr.helpers import calculate_crc32
+    from py7zr.properties import DEFAULT_FILTERS
+
+    streams = py7zr.archiveinfo.HeaderStreamsInfo()
+    streams.packinfo.packpos = packpos
+    streams.packinfo.numstreams = len(folders)
+    streams.packinfo.packsizes = [packsize for packsize, _ in folders]
+    streams.packinfo.enable_digests = False
+    streams.packinfo.crcs = [0] * len(folders)
+    streams.unpackinfo.numfolders = len(folders)
+    for _, unpacksize in folders:
+        folder = py7zr.archiveinfo.Folder()
+        folder.prepare_coderinfo(DEFAULT_FILTERS.ENCODED_HEADER_FILTER)
+        folder.unpacksizes = [unpacksize]
+        streams.unpackinfo.folders.append(folder)
+    buf = _io.BytesIO()
+    streams.write(buf)
+    nextheader = buf.getvalue()
+    sig = py7zr.archiveinfo.SignatureHeader()
+    sig.nextheaderofs = len(packed)
+    sig.calccrc(len(nextheader), calculate_crc32(nextheader))
+    out = _io.BytesIO()
+    sig.write(out)
+    out.seek(32)
+    out.write(packed)
+    out.write(nextheader)
+    return out.getvalue()

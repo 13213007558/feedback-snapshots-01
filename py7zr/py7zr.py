@@ -593,10 +593,13 @@ class SevenZipFile(contextlib.AbstractContextManager):
         self.fp.seek(header_start, os.SEEK_SET)
         if self.sig_header.nextheadersize > file_size - header_start:
             raise Bad7zFile("next header size %d exceeds the archive size" % self.sig_header.nextheadersize)
-        buffer = io.BytesIO(self.fp.read(self.sig_header.nextheadersize))
-        if self.sig_header.nextheadercrc != calculate_crc32(buffer.getvalue()):
+        header_data = self.fp.read(self.sig_header.nextheadersize)
+        if self.sig_header.nextheadercrc != calculate_crc32(header_data):
             raise Bad7zFile("invalid header data")
-        header = Header.retrieve(self.fp, buffer, self.afterheader, password)  # type: ignore[arg-type]
+        buffer = io.BytesIO(header_data)
+        header = Header.retrieve(  # type: ignore[arg-type]
+            self.fp, buffer, self.afterheader, password, pack_limit=self.sig_header.nextheaderofs
+        )
         if header is None:
             self.pack_data_start = self.afterheader
             return
@@ -604,7 +607,12 @@ class SevenZipFile(contextlib.AbstractContextManager):
         self.header = header
         # Calculate pack data start position once
         if self.header.main_streams is not None:
-            self.pack_data_start = self.afterheader + self.header.main_streams.packinfo.packpos
+            packinfo = self.header.main_streams.packinfo
+            if packinfo.packsizes and packinfo.packpos + sum(packinfo.packsizes) > self.sig_header.nextheaderofs:
+                # The packed data section does not fit before the next header,
+                # so member contents cannot be read back for this archive.
+                raise Bad7zFile("packed data size exceeds the archive size")
+            self.pack_data_start = self.afterheader + packinfo.packpos
         else:
             self.pack_data_start = self.afterheader
         buffer.close()
@@ -636,35 +644,41 @@ class SevenZipFile(contextlib.AbstractContextManager):
 
         for file_id, file_info in enumerate(self.header.files_info.files):
             if not file_info["emptystream"] and folders is not None:
-                folder = folders[pstat.folder]
-                numinstreams = max([coder.get("numinstreams", 1) for coder in folder.coders])
-                maxsize, compressed, uncompressed, packsize, solid = self._get_fileinfo_sizes(
-                    pstat, subinfo, packinfo, folder, packsizes, unpacksizes, file_in_solid, numinstreams
-                )
-                pstat.input += 1
-                folder.solid = solid
-                file_info["folder"] = folder
-                file_info["maxsize"] = maxsize
-                file_info["compressed"] = compressed
-                file_info["uncompressed"] = uncompressed
-                file_info["packsizes"] = packsize
-                if subinfo.digestsdefined[pstat.outstreams]:
-                    file_info["digest"] = subinfo.digests[pstat.outstreams]
-                if folder is None:
-                    pstat.src_pos += file_info["compressed"]
-                else:
-                    if folder.solid:
-                        file_in_solid += 1
-                    pstat.outstreams += 1
-                    if folder.files is None:
-                        folder.files = ArchiveFileList(offset=file_id)
-                    folder.files.append(file_info)
-                    if pstat.input >= subinfo.num_unpackstreams_folders[pstat.folder]:
-                        file_in_solid = 0
-                        pstat.src_pos += sum(packinfo.packsizes[pstat.stream : pstat.stream + numinstreams])
-                        pstat.folder += 1
-                        pstat.stream += numinstreams
-                        pstat.input = 0
+                try:
+                    folder = folders[pstat.folder]
+                    numinstreams = max([coder.get("numinstreams", 1) for coder in folder.coders])
+                    maxsize, compressed, uncompressed, packsize, solid = self._get_fileinfo_sizes(
+                        pstat, subinfo, packinfo, folder, packsizes, unpacksizes, file_in_solid, numinstreams
+                    )
+                    pstat.input += 1
+                    folder.solid = solid
+                    file_info["folder"] = folder
+                    file_info["maxsize"] = maxsize
+                    file_info["compressed"] = compressed
+                    file_info["uncompressed"] = uncompressed
+                    file_info["packsizes"] = packsize
+                    if subinfo.digestsdefined[pstat.outstreams]:
+                        file_info["digest"] = subinfo.digests[pstat.outstreams]
+                    if folder is None:
+                        pstat.src_pos += file_info["compressed"]
+                    else:
+                        if folder.solid:
+                            file_in_solid += 1
+                        pstat.outstreams += 1
+                        if folder.files is None:
+                            folder.files = ArchiveFileList(offset=file_id)
+                        folder.files.append(file_info)
+                        if pstat.input >= subinfo.num_unpackstreams_folders[pstat.folder]:
+                            file_in_solid = 0
+                            pstat.src_pos += sum(packinfo.packsizes[pstat.stream : pstat.stream + numinstreams])
+                            pstat.folder += 1
+                            pstat.stream += numinstreams
+                            pstat.input = 0
+                except IndexError:
+                    # files_info refers to streams the header does not carry;
+                    # such a header is not fully explainable, so refuse to
+                    # deliver a member list for it.
+                    raise Bad7zFile("header is inconsistent: file info refers to missing streams") from None
             else:
                 file_info["folder"] = None
                 file_info["maxsize"] = 0
@@ -1274,10 +1288,7 @@ class SevenZipFile(contextlib.AbstractContextManager):
         :raises TypeError: If *targets* is not a collection or ``None``.
         """
         if not self._is_none_or_collection(targets):
-            raise TypeError(
-                "targets must be a list or set of file names, or None; "
-                "for a single file, use ['filename']"
-            )
+            raise TypeError("targets must be a list or set of file names, or None; " "for a single file, use ['filename']")
         # For interoperability with ZipFile, we strip any trailing slashes
         # This also matches the behavior of TarFile
         if targets is not None:

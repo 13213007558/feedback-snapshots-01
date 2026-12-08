@@ -205,3 +205,99 @@ def test_encoded_header_truncated_stream_does_not_hang():
     nextheader = b"\x17" + _PACK_INFO + _UNPACK_INFO + b"\x0c\x83\xe8\x00\x00"
     with pytest.raises(Bad7zFile):
         SevenZipFile(io.BytesIO(_craft_archive(nextheader, packed=b"\x00" * 16)), "r")
+
+
+#
+# Encoded header integrity: the member list is delivered only when the encoded
+# header is fully explained by the parse, and the layer at fault -- outer
+# header, inner (encoded) header, or packed data section -- is reported
+# distinctly.  Because every check runs inside SevenZipFile(), getnames() and
+# extract() can never disagree about the same input.
+#
+
+import lzma  # noqa: E402
+import struct  # noqa: E402
+
+from . import build_encoded_header_archive, compress_header  # noqa: E402
+
+
+def _healthy_encoded_parts():
+    """A normal single-file archive with an encoded header, taken apart into
+    (main packed data, packed encoded-header stream, decoded inner header)."""
+    payload = b"hello world, hello world, hello!" * 4
+    buf = io.BytesIO()
+    with SevenZipFile(buf, "w") as z:
+        z.writestr(payload, "a.txt")
+    data = buf.getvalue()
+    nextheaderofs, nextheadersize = struct.unpack("<QQ", data[12:28])
+    packed = data[32 : 32 + nextheaderofs]
+    nh = io.BytesIO(data[32 + nextheaderofs : 32 + nextheaderofs + nextheadersize])
+    assert nh.read(1) == b"\x17"  # PROPERTY.ENCODED_HEADER
+    streams = py7zr.archiveinfo.HeaderStreamsInfo.retrieve(nh)
+    packpos = streams.packinfo.packpos
+    packsize = streams.packinfo.packsizes[0]
+    main_data = packed[:packpos]
+    enc_stream = packed[packpos : packpos + packsize]
+    inner = lzma.decompress(enc_stream, format=lzma.FORMAT_RAW, filters=[{"id": lzma.FILTER_LZMA2, "dict_size": 1 << 24}])
+    return payload, main_data, enc_stream, inner
+
+
+@pytest.mark.security
+def test_encoded_header_member_table_padded_from_data_section():
+    # The inner member table is cut in the middle and the segment after it
+    # (the file's own packed data) happens to be valid compressed data, so a
+    # decoder that reads past the packed header stream still produces bytes.
+    # The decoded result then holds a complete-looking prefix plus garbage,
+    # which used to yield a member list whose contents could not be read back.
+    payload, main_data, enc_stream, inner = _healthy_encoded_parts()
+    trunc = enc_stream[:-1]  # drop the LZMA2 end marker: cut at a chunk boundary
+    packed = trunc + main_data
+    archive = build_encoded_header_archive(packed, [(len(packed), len(inner) + len(payload))])
+    with pytest.raises(Bad7zFile, match="trailing data"):
+        SevenZipFile(io.BytesIO(archive), "r")
+
+
+@pytest.mark.security
+def test_packed_data_section_larger_than_archive():
+    # Outer header and inner header are both intact, but the inner header
+    # declares packed file data that does not fit before the next header:
+    # the data section is incomplete and must be reported as such.
+    _, main_data, _, inner = _healthy_encoded_parts()
+    # main packinfo: PACK_INFO, packpos 0, numstreams 1, SIZE id, packsize
+    assert inner[2:6] == b"\x06\x00\x01\x09"
+    assert inner[6] == len(main_data)
+    patched = inner[:6] + b"\x7f" + inner[7:]  # packsize 31 -> 127
+    comp = compress_header(patched)
+    packed = main_data + comp
+    assert 127 > len(packed)  # declared packed data cannot fit before the next header
+    archive = build_encoded_header_archive(packed, [(len(comp), len(patched))], packpos=len(main_data))
+    with pytest.raises(Bad7zFile, match="packed data"):
+        SevenZipFile(io.BytesIO(archive), "r")
+
+
+@pytest.mark.security
+def test_encoded_header_read_does_not_cross_into_data_section():
+    # An honestly declared but truncated packed header stream, followed by the
+    # packed data section: failing to decode the header must not read a single
+    # byte from the data section to make up for the shortfall.
+    _, main_data, enc_stream, inner = _healthy_encoded_parts()
+    trunc = enc_stream[:40]
+    packed = trunc + main_data
+    archive = build_encoded_header_archive(packed, [(len(trunc), len(inner))])
+
+    class WatchIO(io.BytesIO):
+        intervals = []
+
+        def read(self, n=-1):
+            start = self.tell()
+            data = super().read(n)
+            if data:
+                self.intervals.append((start, self.tell()))
+            return data
+
+    with pytest.raises(Bad7zFile, match="encoded header"):
+        SevenZipFile(WatchIO(archive), "r")
+    data_lo = 32 + len(trunc)
+    data_hi = data_lo + len(main_data)
+    for lo, hi in WatchIO.intervals:
+        assert hi <= data_lo or lo >= data_hi, "read crossed into the packed data section"
