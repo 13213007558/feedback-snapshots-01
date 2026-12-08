@@ -125,9 +125,19 @@ class TestPeriodicMonitoringThread(_AbstractTestPeriodicMonitoringThread,
         self.assertEqual(self.len_pmt_default_funcs, len(self.pmt.monitoring_functions()))
 
     def test_calculate_sleep_time(self):
+        # Nothing has run yet (last_run_time is 0), so the entry is
+        # due immediately and we only sleep the minimum.
         self.assertEqual(
-            self.pmt.monitoring_functions()[0].period,
+            self.pmt.min_sleep_time,
             self.pmt.calculate_sleep_time())
+
+        # If the entry just ran, we sleep for (about) one full period.
+        entry = self.pmt.monitoring_functions()[0]
+        entry.last_run_time = monitor.perf_counter()
+        self.assertAlmostEqual(
+            entry.period,
+            self.pmt.calculate_sleep_time(),
+            places=2)
 
         # Pretend that GEVENT_CONFIG.max_blocking_time was set to 0,
         # to disable this monitor.
@@ -142,12 +152,39 @@ class TestPeriodicMonitoringThread(_AbstractTestPeriodicMonitoringThread,
         self.pmt.monitoring_functions()[0].period = -1
         self.pmt._calculated_sleep_time = 0
         self.pmt.monitoring_functions()
+        entry = self.pmt.monitoring_functions()[0]
+        entry.last_run_time = monitor.perf_counter()
+        self.assertAlmostEqual(
+            entry.period,
+            self.pmt.calculate_sleep_time(),
+            places=2)
         self.assertEqual(
-            self.pmt.monitoring_functions()[0].period,
-            self.pmt.calculate_sleep_time())
-        self.assertEqual(
-            self.pmt.monitoring_functions()[0].period,
+            entry.period,
             self.pmt._calculated_sleep_time)
+
+    def test_monitoring_functions_period_change_is_prompt(self):
+        # Changing GEVENT_CONFIG.max_blocking_time at runtime takes
+        # effect promptly: the next check is due immediately, not a
+        # full (new, longer) period later.
+        old_mbt = GEVENT_CONFIG.max_blocking_time
+        entry = self.pmt.monitoring_functions()[0]
+        try:
+            # Simulate the entry having just run.
+            entry.last_run_time = monitor.perf_counter()
+            GEVENT_CONFIG.max_blocking_time = old_mbt + 10
+            self.pmt.monitoring_functions()
+            self.assertEqual(old_mbt + 10, entry.period)
+            # Due now, not 10 seconds from now.
+            self.assertLessEqual(
+                entry.last_run_time + entry.period,
+                monitor.perf_counter())
+            self.assertEqual(
+                self.pmt.min_sleep_time,
+                self.pmt.calculate_sleep_time())
+        finally:
+            GEVENT_CONFIG.max_blocking_time = old_mbt
+        self.pmt.monitoring_functions()
+        self.assertEqual(old_mbt, entry.period)
 
     def test_call_destroyed_hub(self):
         # Add a function that destroys the hub so we break out (eventually)
@@ -265,7 +302,16 @@ class TestPeriodicMonitorBlocking(_AbstractTestPeriodicMonitoringThread,
         self.assertTrue(self.pmt.monitor_blocking(self.hub))
         self.assertTrue(events)
         verify.verifyObject(IEventLoopBlocked, events[0])
+        # The event and report identify the hub that is blocked.
+        self.assertIs(self.hub, events[0].hub)
+        self.assertIn('    Blocked hub: %r' % (self.hub,), events[0].info)
         del events[:]
+
+        # Still no switch: this is the same blocking episode, so it is
+        # NOT reported again.
+        self.assertFalse(self.pmt.monitor_blocking(self.hub))
+        self.assertFalse(self.pmt.monitor_blocking(self.hub))
+        self.assertFalse(events)
 
         # But we can order it not to be a problem
         self.pmt.ignore_current_greenlet_blocking()
@@ -276,7 +322,15 @@ class TestPeriodicMonitorBlocking(_AbstractTestPeriodicMonitoringThread,
         self.pmt.monitor_current_greenlet_blocking()
         self.assertTrue(self.pmt.monitor_blocking(self.hub))
 
+        # The hub recovers (we observe a switch); the next episode is
+        # reported as a new event.
+        self.pmt._greenlet_tracer('switch', (target, origin))
+        self.assertFalse(self.pmt.monitor_blocking(self.hub))
+        self.assertTrue(self.pmt.monitor_blocking(self.hub))
+
         # A bad thread_ident in the hub doesn't mess things up
+        self.pmt._greenlet_tracer('switch', (origin, target))
+        self.assertFalse(self.pmt.monitor_blocking(self.hub))
         self.hub.thread_ident = -1
         self.assertTrue(self.pmt.monitor_blocking(self.hub))
 

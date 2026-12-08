@@ -532,6 +532,13 @@ class MaxBlockingTime(FloatSettingMixin, Setting):
     approximately how long (in seconds)
     the event loop will be allowed to block before a warning is issued.
 
+    Each continuous episode of the event loop being blocked is reported
+    at most once per hub; a new episode is only reported after the hub
+    has been observed to make progress again.
+
+    This value may be changed at runtime; the new value takes effect
+    promptly, without waiting out a full stale period.
+
     This function depends on using `greenlet.settrace`, so installing
     your own trace function after starting the monitoring thread will
     cause this feature to misbehave unless you call the function

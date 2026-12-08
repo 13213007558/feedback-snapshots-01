@@ -6,6 +6,25 @@
 
 .. towncrier release notes start
 
+Unreleased
+==========
+
+
+Bugfixes
+--------
+
+- Fix the periodic monitor thread's handling of
+  :envvar:`GEVENT_MAX_BLOCKING_TIME` changes made at runtime. A single
+  continuous episode of the event loop being blocked is now reported
+  exactly once per hub, no matter how often the monitor checks while it
+  is going on (previously, raising the check frequency produced
+  duplicate reports for one stall). Increasing ``max_blocking_time`` no
+  longer leaves a blind window of up to a full new period in which real
+  blocking went unreported; the new period takes effect promptly. The
+  blocking report also identifies the hub it belongs to, so reports can
+  be attributed when a process contains hubs in multiple threads.
+
+
 26.9.0 (2026-09-16)
 ===================
 

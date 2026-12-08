@@ -89,6 +89,14 @@ class PeriodicMonitoringThread(object):
     # The instance of GreenletTracer we're using
     _greenlet_tracer = None
 
+    # Whether we have already reported the blocking episode that is
+    # currently ongoing (if any). A single continuous episode in which
+    # the hub makes no progress is reported exactly once, no matter how
+    # many times we check while it is going on; this is reset as soon as
+    # the hub is observed to make progress again so that the *next*
+    # episode gets reported.
+    _blocking_reported = False
+
     def __init__(self, hub):
         self._hub_wref = wref(hub, self._on_hub_gc)
         self.should_run = True
@@ -126,9 +134,20 @@ class PeriodicMonitoringThread(object):
 
         # Update max_blocking_time each time.
         mbt = GEVENT_CONFIG.max_blocking_time # XXX: Events so we know when this changes.
-        if mbt != self._monitoring_functions[0].period:
-            self._monitoring_functions[0].period = mbt
+        entry = self._monitoring_functions[0]
+        if mbt != entry.period:
+            entry.period = mbt
             self._calculated_sleep_time = min(x.period for x in self._monitoring_functions)
+            # The period can be changed at runtime. If it just got
+            # longer, keeping the old last_run_time would mean not
+            # checking again until a full new period had elapsed,
+            # leaving a blind window in which real blocking goes
+            # unreported. Make the entry due now instead; if the period
+            # got shorter this is a no-op because the entry is already
+            # due (or nearly so).
+            now = perf_counter()
+            if entry.last_run_time + mbt > now:
+                entry.last_run_time = now - mbt
         return self._monitoring_functions
 
     def add_monitoring_function(self, function, period):
@@ -161,7 +180,19 @@ class PeriodicMonitoringThread(object):
             # time than usual so we don't spin unnecessarily. We might be
             # enabled again in the future.
             return self.inactive_sleep_time
-        return max((min_sleep, self.min_sleep_time))
+        # Sleep until the next monitoring function is actually due. This
+        # keeps the cadence at the configured period in the steady state,
+        # but lets changes to the period (e.g., max_blocking_time being
+        # adjusted at runtime) take effect promptly instead of waiting
+        # out a full stale period. Never spin faster than min_sleep_time.
+        now = perf_counter()
+        next_due_in = min(
+            entry.last_run_time + entry.period - now
+            for entry in self._monitoring_functions
+            if entry.period > 0
+        )
+        return min(max(next_due_in, self.min_sleep_time),
+                   max(min_sleep, self.min_sleep_time))
 
     def kill(self):
         if not self.should_run:
@@ -231,12 +262,29 @@ class PeriodicMonitoringThread(object):
 
         did_block = self._greenlet_tracer.did_block_hub(hub)
         if not did_block:
+            # The hub is alive: it switched greenlets, or it is idle in
+            # its own IO wait. Any blocking episode we may have reported
+            # is over, so the next episode will be reported again.
+            self._blocking_reported = False
             return
+
+        if self._blocking_reported:
+            # The hub is still stuck in the same continuous blocking
+            # episode we already reported. Reporting it again on every
+            # period just produces duplicate alerts for a single stall.
+            return
+        self._blocking_reported = True
 
         active_greenlet = did_block[1] # pylint:disable=unsubscriptable-object
         report = self._greenlet_tracer.did_block_hub_report(
             hub, active_greenlet,
             dict(greenlet_stacks=False, current_thread_ident=self.monitor_thread_ident))
+
+        # Identify the hub this report is about. A process may contain
+        # several hubs (one per native thread), each with its own
+        # monitoring thread; without this their reports are hard to
+        # tell apart.
+        report.insert(2, '    Blocked hub: %r' % (hub,))
 
         # Notify the event first. ``report`` is a mutable list, so the event listeners
         # may mutate it to add or remove information.
