@@ -29,6 +29,8 @@ pub struct ZstdDecompressionReader {
     closed: bool,
     bytes_decompressed: usize,
     finished_output: bool,
+    /// Whether the last decompression call reached a clean frame boundary.
+    frame_complete: bool,
 }
 
 unsafe impl Sync for ZstdDecompressionReader {}
@@ -51,6 +53,7 @@ impl ZstdDecompressionReader {
             closed: false,
             bytes_decompressed: 0,
             finished_output: false,
+            frame_complete: true,
         })
     }
 }
@@ -80,6 +83,8 @@ impl ZstdDecompressionReader {
         if in_buffer.pos - old_pos > 0 {
             self.source.record_bytes_read(in_buffer.pos - old_pos);
         }
+
+        self.frame_complete = zresult == 0;
 
         // Emit data if there is data AND either:
         // a) output buffer is full (read amount is satisfied)
@@ -286,6 +291,12 @@ impl ZstdDecompressionReader {
             }
         }
 
+        if self.source.finished() && !self.frame_complete {
+            return Err(ZstdError::new_err(
+                "decompression error: did not decompress full frame",
+            ));
+        }
+
         self.bytes_decompressed += out_buffer.pos;
         unsafe {
             dest_buffer.set_len(out_buffer.pos);
@@ -327,6 +338,12 @@ impl ZstdDecompressionReader {
 
                 return Ok(out_buffer.pos);
             }
+        }
+
+        if self.source.finished() && !self.frame_complete {
+            return Err(ZstdError::new_err(
+                "decompression error: did not decompress full frame",
+            ));
         }
 
         self.bytes_decompressed += out_buffer.pos;
@@ -377,6 +394,12 @@ impl ZstdDecompressionReader {
             }
         }
 
+        if self.source.finished() && !self.frame_complete {
+            return Err(ZstdError::new_err(
+                "decompression error: did not decompress full frame",
+            ));
+        }
+
         unsafe {
             dest_buffer.set_len(out_buffer.pos);
         }
@@ -412,6 +435,12 @@ impl ZstdDecompressionReader {
             if out_buffer.pos > 0 {
                 break;
             }
+        }
+
+        if self.source.finished() && !self.frame_complete {
+            return Err(ZstdError::new_err(
+                "decompression error: did not decompress full frame",
+            ));
         }
 
         self.bytes_decompressed += out_buffer.pos;

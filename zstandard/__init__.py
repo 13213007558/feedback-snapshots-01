@@ -93,6 +93,68 @@ _MODE_CLOSED = 0
 _MODE_READ = 1
 _MODE_WRITE = 2
 
+# Stable outcome categories used to reconcile the one-shot and streaming
+# decompression entry points (and the C, CFFI, and Rust backends) for the same
+# input bytes. A receiver walking concatenated/dictionary-dependent frames can
+# classify every frame with classify_decompression_error() and commit only
+# frames whose outcome is DECOMPRESS_OK.
+DECOMPRESS_OK = "ok"
+DECOMPRESS_MISSING_DICTIONARY = "missing_dictionary"
+DECOMPRESS_TRUNCATED = "truncated"
+DECOMPRESS_CORRUPT = "corrupt"
+DECOMPRESS_ERROR = "error"
+
+_DICTIONARY_ERROR_MARKERS = (
+    "dictionary mismatch",
+    "dictionary wrong",
+    "no matching ddict",
+)
+_TRUNCATION_ERROR_MARKERS = (
+    "did not decompress full frame",
+    "error determining content size from frame header",
+    "truncated",
+    "source size wrong",
+    "input size wrong",
+)
+_CORRUPTION_ERROR_MARKERS = (
+    "corruption detected",
+    "checksum wrong",
+    "unknown frame descriptor",
+)
+
+
+def classify_decompression_error(exc):
+    """Classify a decompression failure into a stable result category.
+
+    Returns one of ``DECOMPRESS_MISSING_DICTIONARY`` (a frame references a
+    dictionary that is absent or does not match the loaded one),
+    ``DECOMPRESS_TRUNCATED`` (the input ended before a frame completed),
+    ``DECOMPRESS_CORRUPT`` (the frame bytes are damaged), or
+    ``DECOMPRESS_ERROR`` for anything else.
+
+    The classification is based on the canonical error text produced by the
+    backends and zstd, so the same segment yields the same category whether
+    it was fed to :meth:`ZstdDecompressor.decompress`,
+    :meth:`ZstdDecompressor.stream_reader`,
+    :meth:`ZstdDecompressor.read_to_iter`, or
+    :meth:`ZstdDecompressor.decompressobj`.
+    """
+    message = str(exc).lower()
+
+    for marker in _DICTIONARY_ERROR_MARKERS:
+        if marker in message:
+            return DECOMPRESS_MISSING_DICTIONARY
+
+    for marker in _TRUNCATION_ERROR_MARKERS:
+        if marker in message:
+            return DECOMPRESS_TRUNCATED
+
+    for marker in _CORRUPTION_ERROR_MARKERS:
+        if marker in message:
+            return DECOMPRESS_CORRUPT
+
+    return DECOMPRESS_ERROR
+
 
 def open(
     filename,

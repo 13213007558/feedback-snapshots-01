@@ -69,6 +69,8 @@ static PyObject *DecompressionObj_decompress(ZstdDecompressionObj *self,
             goto except;
         }
 
+        self->frameComplete = (0 == zresult);
+
         if (output.pos) {
             if (result) {
                 resultSize = PyBytes_GET_SIZE(result);
@@ -137,6 +139,17 @@ static PyObject *DecompressionObj_flush(ZstdDecompressionObj *self,
 
     if (!PyArg_ParseTupleAndKeywords(args, kwargs, "|O:flush", kwlist,
                                      &length)) {
+        return NULL;
+    }
+
+    /* flush() marks the end of the pushed input. If the decoder has not
+       reached a clean frame boundary (and the single-frame mode has not
+       finished), the fed data is truncated. This makes the incremental entry
+       point report the same truncated result as the pull-based streaming and
+       one-shot entry points. */
+    if (!self->finished && !self->frameComplete) {
+        PyErr_SetString(ZstdError,
+                        "decompression error: did not decompress full frame");
         return NULL;
     }
 

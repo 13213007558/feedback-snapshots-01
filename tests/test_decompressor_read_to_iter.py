@@ -212,7 +212,11 @@ class TestDecompressor_read_to_iter(unittest.TestCase):
         for chunk in dctx.read_to_iter(source, read_size=1, write_size=1):
             self.assertEqual(len(chunk), 1)
 
-        self.assertEqual(source._read_count, len(source.getvalue()))
+        # read_size=1 drives one source read per compressed byte. Walking to
+        # end of stream (and across possible concatenated frames) may issue one
+        # final empty read to detect EOF, so allow at most that extra probe.
+        self.assertLessEqual(source._read_count, len(source.getvalue()) + 1)
+        self.assertEqual(source.tell(), len(source.getvalue()))
 
     def test_magic_less(self):
         params = zstd.ZstdCompressionParameters.from_level(

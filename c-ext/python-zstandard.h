@@ -222,6 +222,8 @@ typedef struct {
     size_t outSize;
     int readAcrossFrames;
     int finished;
+    /* Whether the last decompression call reached a clean frame boundary. */
+    int frameComplete;
     PyObject *unused_data;
 } ZstdDecompressionObj;
 
@@ -261,6 +263,10 @@ typedef struct {
     int finishedInput;
     /* Whether all output has been flushed from the decompressor. */
     int finishedOutput;
+    /* Whether the last decompression call reached a clean frame boundary
+       (ZSTD_decompressStream returned 0). Initialized to 1 so an empty source
+       is treated as a clean end rather than a truncated frame. */
+    int frameComplete;
 } ZstdDecompressionReader;
 
 extern PyTypeObject *ZstdDecompressionReaderType;
@@ -295,6 +301,8 @@ typedef struct {
     Py_ssize_t readCount;
     int finishedInput;
     int finishedOutput;
+    /* Whether the last decompression call reached a clean frame boundary. */
+    int frameComplete;
 } ZstdDecompressorIterator;
 
 extern PyTypeObject *ZstdDecompressorIteratorType;

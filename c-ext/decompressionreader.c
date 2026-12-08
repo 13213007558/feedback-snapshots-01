@@ -201,6 +201,11 @@ int decompress_input(ZstdDecompressionReader *self, ZSTD_outBuffer *output) {
         return -1;
     }
 
+    /* Remember whether this call ended exactly at a frame boundary. A
+       positive result means the decoder still needs more input or output;
+       when the source reaches EOF in that state the frame is truncated. */
+    self->frameComplete = (0 == zresult);
+
     /* We fulfilled the full read request. Signal to emit. */
     if (output->pos && output->pos == output->size) {
         return 1;
@@ -306,6 +311,16 @@ readinput:
     /* EOF */
     self->bytesDecompressed += output.pos;
 
+    /* The source is exhausted while the decoder is still inside a frame.
+       Report the same truncation failure as the one-shot decompress() entry
+       point instead of returning a partial final chunk as a clean EOF. */
+    if (!self->frameComplete) {
+        Py_XDECREF(result);
+        PyErr_SetString(ZstdError,
+                        "decompression error: did not decompress full frame");
+        return NULL;
+    }
+
     if (safe_pybytes_resize(&result, output.pos)) {
         Py_XDECREF(result);
         return NULL;
@@ -395,6 +410,13 @@ static PyObject *decompressionreader_read1(ZstdDecompressionReader *self,
         }
     }
 
+    if (self->finishedInput && !self->frameComplete) {
+        Py_XDECREF(result);
+        PyErr_SetString(ZstdError,
+                        "decompression error: did not decompress full frame");
+        return NULL;
+    }
+
     self->bytesDecompressed += output.pos;
     if (safe_pybytes_resize(&result, output.pos)) {
         Py_XDECREF(result);
@@ -465,6 +487,13 @@ readinput:
 
     /* EOF */
     self->bytesDecompressed += output.pos;
+
+    if (!self->frameComplete) {
+        PyErr_SetString(ZstdError,
+                        "decompression error: did not decompress full frame");
+        goto finally;
+    }
+
     result = PyLong_FromSize_t(output.pos);
 
 finally:
@@ -524,6 +553,12 @@ static PyObject *decompressionreader_readinto1(ZstdDecompressionReader *self,
         if (output.pos) {
             break;
         }
+    }
+
+    if (self->finishedInput && !self->frameComplete) {
+        PyErr_SetString(ZstdError,
+                        "decompression error: did not decompress full frame");
+        goto finally;
     }
 
     self->bytesDecompressed += output.pos;

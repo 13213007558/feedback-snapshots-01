@@ -71,11 +71,11 @@ read_decompressor_iterator(ZstdDecompressorIterator *self) {
 
     self->readCount += self->input.pos - oldInputPos;
 
-    /* Frame is fully decoded. Input exhausted and output sitting in buffer. */
-    if (0 == zresult) {
-        self->finishedInput = 1;
-        self->finishedOutput = 1;
-    }
+    /* A return of 0 marks the end of a single frame. A concatenated log may
+       contain additional frames, including bytes already buffered in
+       self->input, so the iterator must not terminate here. iternext() uses
+       frameComplete at source EOF to tell a clean end from a truncated frame. */
+    self->frameComplete = (0 == zresult);
 
     /* If it produced output data, return it. */
     if (self->output.pos) {
@@ -111,19 +111,41 @@ ZstdDecompressorIterator_iternext(ZstdDecompressorIterator *self) {
         return NULL;
     }
 
-    /* If we have data left in the input, consume it. */
-    if (self->input.pos < self->input.size) {
-        result = read_decompressor_iterator(self);
-        if (result.chunk || result.errored) {
-            return result.chunk;
+    while (1) {
+        /* Drain bytes already buffered in the decompressor input before
+           pulling another chunk from the source. Repeating the decompression
+           call here is what lets one iterator walk concatenated frames,
+           including several frames delivered in a single source read. */
+        while (self->input.pos < self->input.size) {
+            result = read_decompressor_iterator(self);
+            if (result.errored) {
+                /* read_decompressor_iterator already set the Python error. */
+                return NULL;
+            }
+
+            if (result.chunk) {
+                return result.chunk;
+            }
         }
 
-        /* Else fall through to get more data from input. */
-    }
+        /* Buffered input is exhausted. At source EOF the decoder must be at a
+           clean frame boundary; a positive last result means a truncated
+           frame. Report it like the one-shot decompress() entry point. */
+        if (self->finishedInput) {
+            if (!self->frameComplete) {
+                PyErr_SetString(
+                    ZstdError,
+                    "decompression error: did not decompress full frame");
+                return NULL;
+            }
 
-read_from_source:
+            PyErr_SetString(PyExc_StopIteration, "input exhausted");
+            return NULL;
+        }
 
-    if (!self->finishedInput) {
+        readResult = NULL;
+        readSize = 0;
+
         if (self->reader) {
             readResult =
                 PyObject_CallMethod(self->reader, "read", "I", self->inSize);
@@ -131,7 +153,11 @@ read_from_source:
                 return NULL;
             }
 
-            PyBytes_AsStringAndSize(readResult, &readBuffer, &readSize);
+            if (PyBytes_AsStringAndSize(readResult, &readBuffer, &readSize) <
+                0) {
+                Py_XDECREF(readResult);
+                return NULL;
+            }
         }
         else {
             assert(self->buffer.buf);
@@ -186,19 +212,6 @@ read_from_source:
          */
         Py_XDECREF(readResult);
     }
-
-    result = read_decompressor_iterator(self);
-    if (result.errored || result.chunk) {
-        return result.chunk;
-    }
-
-    /* No new output data. Try again unless we know there is no more data. */
-    if (!self->finishedInput) {
-        goto read_from_source;
-    }
-
-    PyErr_SetString(PyExc_StopIteration, "input exhausted");
-    return NULL;
 }
 
 PyType_Slot ZstdDecompressorIteratorSlots[] = {

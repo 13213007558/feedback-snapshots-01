@@ -20,6 +20,8 @@ pub struct ZstdDecompressorIterator {
     source: Box<dyn InBufferSource + Send>,
     write_size: usize,
     finished_output: bool,
+    /// Whether the last decompression call reached a clean frame boundary.
+    frame_complete: bool,
 }
 
 unsafe impl Sync for ZstdDecompressorIterator {}
@@ -52,9 +54,10 @@ impl ZstdDecompressorIterator {
 
             slf.source.record_bytes_read(in_buffer.pos - old_pos);
 
-            if zresult == 0 {
-                slf.finished_output = true;
-            }
+            // zresult == 0 ends exactly one frame. A concatenated log may
+            // contain further frames (including bytes already buffered by the
+            // source), so keep iterating instead of terminating here.
+            slf.frame_complete = zresult == 0;
 
             // Emit chunk if output buffer has data.
             if !dest_buffer.is_empty() {
@@ -65,6 +68,15 @@ impl ZstdDecompressorIterator {
 
             // Repeat loop to collect more input data.
             continue;
+        }
+
+        // Source is exhausted. A decoder still inside a frame means the stream
+        // was truncated; report the canonical failure shared with the other
+        // entry points and backends.
+        if !slf.frame_complete {
+            return Err(ZstdError::new_err(
+                "decompression error: did not decompress full frame",
+            ));
         }
 
         // Input is exhausted. Emit what we have or finish.
@@ -105,6 +117,7 @@ impl ZstdDecompressorIterator {
             source,
             write_size,
             finished_output: false,
+            frame_complete: true,
         })
     }
 }

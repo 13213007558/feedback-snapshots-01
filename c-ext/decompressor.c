@@ -429,6 +429,7 @@ static ZstdDecompressionObj *Decompressor_decompressobj(ZstdDecompressor *self,
     result->outSize = outSize;
     result->readAcrossFrames =
         readAcrossFrames ? PyObject_IsTrue(readAcrossFrames) : 0;
+    result->frameComplete = 1;
 
     return result;
 }
@@ -485,6 +486,7 @@ Decompressor_read_to_iter(ZstdDecompressor *self, PyObject *args,
     result->inSize = inSize;
     result->outSize = outSize;
     result->skipBytes = skipBytes;
+    result->frameComplete = 1;
 
     if (ensure_dctx(self, 1)) {
         goto except;
@@ -536,6 +538,7 @@ Decompressor_stream_reader(ZstdDecompressor *self, PyObject *args,
 
     result->entered = 0;
     result->closed = 0;
+    result->frameComplete = 1;
 
     if (PyObject_HasAttrString(source, "read")) {
         result->reader = source;

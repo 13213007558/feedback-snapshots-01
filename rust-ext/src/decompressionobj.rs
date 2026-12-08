@@ -20,6 +20,8 @@ pub struct ZstdDecompressionObj {
     write_size: usize,
     read_across_frames: bool,
     finished: bool,
+    /// Whether the last decompression call reached a clean frame boundary.
+    frame_complete: bool,
     unused_data: Vec<u8>,
 }
 
@@ -36,6 +38,7 @@ impl ZstdDecompressionObj {
             write_size,
             read_across_frames,
             finished: false,
+            frame_complete: true,
             unused_data: vec![],
         })
     }
@@ -69,6 +72,8 @@ impl ZstdDecompressionObj {
                 .dctx
                 .decompress_into_vec(&mut dest_buffer, &mut in_buffer)
                 .map_err(|msg| ZstdError::new_err(format!("zstd decompress error: {}", msg)))?;
+
+            self.frame_complete = zresult == 0;
 
             if !dest_buffer.is_empty() {
                 // TODO avoid buffer copy.
@@ -110,6 +115,14 @@ impl ZstdDecompressionObj {
     #[pyo3(signature = (length=None))]
     #[allow(unused_variables)]
     fn flush<'p>(&self, py: Python<'p>, length: Option<usize>) -> PyResult<Bound<'p, PyBytes>> {
+        // flush() marks the end of the pushed input. A decoder that never
+        // reached a clean frame boundary means the data is truncated.
+        if !self.finished && !self.frame_complete {
+            return Err(ZstdError::new_err(
+                "decompression error: did not decompress full frame",
+            ));
+        }
+
         Ok(PyBytes::new(py, &[]))
     }
 
