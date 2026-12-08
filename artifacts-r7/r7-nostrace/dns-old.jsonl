@@ -1,0 +1,14 @@
+{"gen_server": "OLD", "t": 0.605, "qname": "stream.r7lab", "qtype": 1, "peer": "127.0.0.1", "tid": 281472888205664, "action": "answer", "answer_ip": "127.0.0.1"}
+{"gen_server": "OLD", "t": 0.605, "qname": "stream.r7lab", "qtype": 1, "peer": "127.0.0.1", "tid": 281472888205664, "action": "answer", "answer_ip": "127.0.0.1"}
+{"gen_server": "OLD", "t": 0.6052, "qname": "stream.r7lab", "qtype": 1, "peer": "127.0.0.1", "tid": 281472888205664, "action": "answer", "answer_ip": "127.0.0.1"}
+{"gen_server": "OLD", "t": 0.6053, "qname": "stream.r7lab", "qtype": 1, "peer": "127.0.0.1", "tid": 281472888205664, "action": "answer", "answer_ip": "127.0.0.1"}
+{"gen_server": "OLD", "t": 2.707, "qname": "cut.r7lab", "qtype": 1, "peer": "127.0.0.1", "tid": 281472888205664, "action": "late_answer", "delay_s": 6.0, "answer_ip": "10.66.0.1", "replied_at": 8.7101}
+{"gen_server": "OLD", "t": 2.7072, "qname": "cut.r7lab", "qtype": 1, "peer": "127.0.0.1", "tid": 281472888205664, "action": "late_answer", "delay_s": 6.0, "answer_ip": "10.66.0.1", "replied_at": 8.7104}
+{"gen_server": "OLD", "t": 2.7073, "qname": "cut.r7lab", "qtype": 1, "peer": "127.0.0.1", "tid": 281472888205664, "action": "late_answer", "delay_s": 6.0, "answer_ip": "10.66.0.1", "replied_at": 8.7096}
+{"gen_server": "OLD", "t": 2.7074, "qname": "cut.r7lab", "qtype": 1, "peer": "127.0.0.1", "tid": 281472888205664, "action": "late_answer", "delay_s": 6.0, "answer_ip": "10.66.0.1", "replied_at": 8.7115}
+{"gen_server": "OLD", "t": 3.2081, "qname": "drop00.old.r7lab", "qtype": 1, "peer": "127.0.0.1", "tid": 281472888205664, "action": "dropped"}
+{"gen_server": "OLD", "t": 3.2081, "qname": "drop01.old.r7lab", "qtype": 1, "peer": "127.0.0.1", "tid": 281472888205664, "action": "dropped"}
+{"gen_server": "OLD", "t": 3.2082, "qname": "drop02.old.r7lab", "qtype": 1, "peer": "127.0.0.1", "tid": 281472888205664, "action": "dropped"}
+{"gen_server": "OLD", "t": 3.2082, "qname": "drop03.old.r7lab", "qtype": 1, "peer": "127.0.0.1", "tid": 281472888205664, "action": "dropped"}
+{"gen_server": "OLD", "t": 3.2084, "qname": "drop04.old.r7lab", "qtype": 1, "peer": "127.0.0.1", "tid": 281472888205664, "action": "dropped"}
+{"gen_server": "OLD", "t": 3.2084, "qname": "drop05.old.r7lab", "qtype": 1, "peer": "127.0.0.1", "tid": 281472888205664, "action": "dropped"}

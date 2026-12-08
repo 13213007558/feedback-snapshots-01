@@ -1,0 +1,151 @@
+12    16:26:46.786646 execve("/opt/feedback-venv/bin/python3", ["/opt/feedback-venv/bin/python3", "lab_r7/spike_dns.py"], 0xffffeaff81f0 /* 18 vars */) = 0 <0.000141>
+12    16:26:46.790846 futex(0xffffae04165c, FUTEX_WAKE_PRIVATE, 2147483647) = 0 <0.000018>
+12    16:26:46.864377 futex(0xffffad8d37ec, FUTEX_WAKE_PRIVATE, 2147483647) = 0 <0.000018>
+12    16:26:46.908853 clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0xffffad1df230, parent_tid=0xffffad1df230, exit_signal=0, stack=0xffffac9d0000, stack_size=0x80ea40, tls=0xffffad1df880}, 88) = -1 ENOSYS (Function not implemented) <0.000052>
+12    16:26:46.909133 clone(child_stack=0xffffad1dea40, flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, parent_tid=[13], tls=0xffffad1df880, child_tidptr=0xffffad1df230) = 13 <0.000049>
+12    16:26:46.909352 futex(0xfffffec0b390, FUTEX_WAIT_BITSET_PRIVATE|FUTEX_CLOCK_REALTIME, 0, NULL, FUTEX_BITSET_MATCH_ANY <unfinished ...>
+13    16:26:46.909762 futex(0xfffffec0b390, FUTEX_WAKE_PRIVATE, 1 <unfinished ...>
+12    16:26:46.909860 <... futex resumed>) = 0 <0.000436>
+13    16:26:46.909927 <... futex resumed>) = 1 <0.000092>
+12    16:26:46.909997 futex(0xa3ee70, FUTEX_WAIT_BITSET_PRIVATE, 0, {tv_sec=16726, tv_nsec=84149810}, FUTEX_BITSET_MATCH_ANY <unfinished ...>
+13    16:26:46.910063 futex(0xa3ee70, FUTEX_WAKE_PRIVATE, 1 <unfinished ...>
+12    16:26:46.910134 <... futex resumed>) = -1 EAGAIN (Resource temporarily unavailable) <0.000074>
+13    16:26:46.910207 <... futex resumed>) = 0 <0.000077>
+12    16:26:46.910270 futex(0xa3ee80, FUTEX_WAIT_PRIVATE, 2, NULL <unfinished ...>
+13    16:26:46.910332 futex(0xa3ee80, FUTEX_WAKE_PRIVATE, 1 <unfinished ...>
+12    16:26:46.910394 <... futex resumed>) = -1 EAGAIN (Resource temporarily unavailable) <0.000065>
+13    16:26:46.910458 <... futex resumed>) = 0 <0.000068>
+12    16:26:46.910517 futex(0xa3ee80, FUTEX_WAKE_PRIVATE, 1 <unfinished ...>
+13    16:26:46.910584 ppoll([{fd=3, events=POLLIN}], 1, {tv_sec=0, tv_nsec=500000000}, NULL, 0 <unfinished ...>
+12    16:26:46.910676 <... futex resumed>) = 0 <0.000096>
+12    16:26:46.910982 clone(child_stack=0xffffac9cea40, flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, parent_tid=[14], tls=0xffffac9cf880, child_tidptr=0xffffac9cf230) = 14 <0.000088>
+12    16:26:46.911277 futex(0xfffffec0b390, FUTEX_WAIT_BITSET_PRIVATE|FUTEX_CLOCK_REALTIME, 0, NULL, FUTEX_BITSET_MATCH_ANY <unfinished ...>
+14    16:26:46.911634 futex(0xfffffec0b390, FUTEX_WAKE_PRIVATE, 1 <unfinished ...>
+12    16:26:46.911703 <... futex resumed>) = 0 <0.000383>
+14    16:26:46.911755 <... futex resumed>) = 1 <0.000076>
+12    16:26:46.911798 futex(0xa3ee74, FUTEX_WAIT_BITSET_PRIVATE, 0, {tv_sec=16726, tv_nsec=85977001}, FUTEX_BITSET_MATCH_ANY <unfinished ...>
+14    16:26:46.911842 futex(0xa3ee74, FUTEX_WAKE_PRIVATE, 1 <unfinished ...>
+12    16:26:46.911891 <... futex resumed>) = -1 EAGAIN (Resource temporarily unavailable) <0.000052>
+14    16:26:46.911941 <... futex resumed>) = 0 <0.000054>
+12    16:26:46.911988 futex(0xa3ee80, FUTEX_WAIT_PRIVATE, 2, NULL <unfinished ...>
+14    16:26:46.912035 futex(0xa3ee80, FUTEX_WAKE_PRIVATE, 1 <unfinished ...>
+12    16:26:46.912081 <... futex resumed>) = -1 EAGAIN (Resource temporarily unavailable) <0.000049>
+14    16:26:46.912125 <... futex resumed>) = 0 <0.000048>
+12    16:26:46.912168 futex(0xa3ee80, FUTEX_WAKE_PRIVATE, 1 <unfinished ...>
+14    16:26:46.912224 ppoll([{fd=4, events=POLLIN}], 1, {tv_sec=0, tv_nsec=500000000}, NULL, 0 <unfinished ...>
+12    16:26:46.912270 <... futex resumed>) = 0 <0.000050>
+12    16:26:46.912362 clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, {tv_sec=16726, tv_nsec=381569078}, NULL) = 0 <0.309861>
+12    16:26:47.268475 clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, {tv_sec=16726, tv_nsec=637677163},  <unfinished ...>
+14    16:26:47.412660 <... ppoll resumed>) = 0 (Timeout) <0.500387>
+13    16:26:47.412915 <... ppoll resumed>) = 0 (Timeout) <0.502240>
+14    16:26:47.413018 ppoll([{fd=4, events=POLLIN}], 1, {tv_sec=0, tv_nsec=500000000}, NULL, 0 <unfinished ...>
+13    16:26:47.413089 ppoll([{fd=3, events=POLLIN}], 1, {tv_sec=0, tv_nsec=500000000}, NULL, 0 <unfinished ...>
+12    16:26:47.469736 <... clock_nanosleep resumed>NULL) = 0 <0.201174>
+12    16:26:47.471092 clone(child_stack=0xffffa7f5ea40, flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, parent_tid=[15], tls=0xffffa7f5f880, child_tidptr=0xffffa7f5f230) = 15 <0.000156>
+12    16:26:47.472261 epoll_pwait(5,  <unfinished ...>
+15    16:26:47.473011 futex(0xffffae047b40, FUTEX_WAKE_PRIVATE, 2147483647) = 0 <0.000019>
+15    16:26:47.474555 ppoll([{fd=7, events=POLLOUT}], 1, {tv_sec=0, tv_nsec=0}, NULL, 0) = 1 ([{fd=7, revents=POLLOUT}], left {tv_sec=0, tv_nsec=0}) <0.000020>
+15    16:26:47.474693 sendto(7, "\267\246\1\0\0\1\0\0\0\0\0\0\3old\5spike\0\0\1\0\1", 27, MSG_NOSIGNAL, NULL, 0) = 27 <0.000057>
+13    16:26:47.474906 <... ppoll resumed>) = 1 ([{fd=3, revents=POLLIN}], left {tv_sec=0, tv_nsec=438341427}) <0.061747>
+15    16:26:47.474986 ppoll([{fd=7, events=POLLIN}], 1, {tv_sec=1, tv_nsec=0}, NULL, 0 <unfinished ...>
+13    16:26:47.475065 recvfrom(3, "\267\246\1\0\0\1\0\0\0\0\0\0\3old\5spike\0\0\1\0\1", 4096, 0, {sa_family=AF_INET, sin_port=htons(37464), sin_addr=inet_addr("127.0.0.1")}, [16]) = 27 <0.000021>
+13    16:26:47.475295 ppoll([{fd=3, events=POLLOUT}], 1, {tv_sec=0, tv_nsec=500000000}, NULL, 0) = 1 ([{fd=3, revents=POLLOUT}], left {tv_sec=0, tv_nsec=499999500}) <0.000016>
+13    16:26:47.475415 sendto(3, "\267\246\201\200\0\1\0\1\0\0\0\0\3old\5spike\0\0\1\0\1\300\f\0\1\0"..., 43, 0, {sa_family=AF_INET, sin_port=htons(37464), sin_addr=inet_addr("127.0.0.1")}, 16 <unfinished ...>
+15    16:26:47.475503 <... ppoll resumed>) = 1 ([{fd=7, revents=POLLIN}], left {tv_sec=0, tv_nsec=999572307}) <0.000441>
+13    16:26:47.475542 <... sendto resumed>) = 43 <0.000088>
+13    16:26:47.475635 ppoll([{fd=3, events=POLLIN}], 1, {tv_sec=0, tv_nsec=500000000}, NULL, 0 <unfinished ...>
+15    16:26:47.475686 recvfrom(7, "\267\246\201\200\0\1\0\1\0\0\0\0\3old\5spike\0\0\1\0\1\300\f\0\1\0"..., 1024, 0, {sa_family=AF_INET, sin_port=htons(53), sin_addr=inet_addr("127.0.0.1")}, [28 => 16]) = 43 <0.000018>
+12    16:26:47.475897 <... epoll_pwait resumed>[{events=EPOLLIN, data=0x100000006}], 64, 1500001070, NULL, 8) = 1 <0.003562>
+12    16:26:47.475997 futex(0xa3ee70, FUTEX_WAIT_BITSET_PRIVATE, 0, {tv_sec=16726, tv_nsec=650204808}, FUTEX_BITSET_MATCH_ANY <unfinished ...>
+15    16:26:47.476051 futex(0xa3ee70, FUTEX_WAKE_PRIVATE, 1 <unfinished ...>
+12    16:26:47.476102 <... futex resumed>) = -1 EAGAIN (Resource temporarily unavailable) <0.000055>
+15    16:26:47.476196 <... futex resumed>) = 0 <0.000097>
+12    16:26:47.476243 futex(0xa3ee80, FUTEX_WAIT_PRIVATE, 2, NULL <unfinished ...>
+15    16:26:47.476290 futex(0xa3ee80, FUTEX_WAKE_PRIVATE, 1 <unfinished ...>
+12    16:26:47.476375 <... futex resumed>) = -1 EAGAIN (Resource temporarily unavailable) <0.000089>
+15    16:26:47.476429 <... futex resumed>) = 0 <0.000058>
+12    16:26:47.476498 futex(0xa3ee80, FUTEX_WAKE_PRIVATE, 1 <unfinished ...>
+15    16:26:47.476574 futex(0xffffa7f5dfa0, FUTEX_WAIT_BITSET_PRIVATE, 0, {tv_sec=16731, tv_nsec=645723923}, FUTEX_BITSET_MATCH_ANY <unfinished ...>
+12    16:26:47.476638 <... futex resumed>) = 0 <0.000070>
+12    16:26:47.476987 futex(0xffffa7f5dfa0, FUTEX_WAKE_PRIVATE, 1) = 1 <0.000035>
+15    16:26:47.477126 <... futex resumed>) = 0 <0.000493>
+12    16:26:47.477199 epoll_pwait(5,  <unfinished ...>
+15    16:26:47.477843 ppoll([{fd=7, events=POLLOUT}], 1, {tv_sec=0, tv_nsec=0}, NULL, 0) = 1 ([{fd=7, revents=POLLOUT}], left {tv_sec=0, tv_nsec=0}) <0.000024>
+15    16:26:47.478011 sendto(7, "\270\25\1\0\0\1\0\0\0\0\0\0\3cut\5spike\0\0\1\0\1", 27, MSG_NOSIGNAL, NULL, 0) = 27 <0.000051>
+13    16:26:47.478167 <... ppoll resumed>) = 1 ([{fd=3, revents=POLLIN}], left {tv_sec=0, tv_nsec=497574060}) <0.002486>
+15    16:26:47.478248 ppoll([{fd=7, events=POLLIN}], 1, {tv_sec=1, tv_nsec=0}, NULL, 0 <unfinished ...>
+13    16:26:47.478294 recvfrom(3, "\270\25\1\0\0\1\0\0\0\0\0\0\3cut\5spike\0\0\1\0\1", 4096, 0, {sa_family=AF_INET, sin_port=htons(34109), sin_addr=inet_addr("127.0.0.1")}, [16]) = 27 <0.000018>
+13    16:26:47.478646 clone(child_stack=0xffffa774ea40, flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, parent_tid=[16], tls=0xffffa774f880, child_tidptr=0xffffa774f230) = 16 <0.000112>
+13    16:26:47.478967 futex(0xffffad1de540, FUTEX_WAIT_BITSET_PRIVATE|FUTEX_CLOCK_REALTIME, 0, NULL, FUTEX_BITSET_MATCH_ANY <unfinished ...>
+16    16:26:47.479346 futex(0xffffad1de540, FUTEX_WAKE_PRIVATE, 1) = 1 <0.000025>
+13    16:26:47.479465 <... futex resumed>) = 0 <0.000431>
+16    16:26:47.479543 clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, {tv_sec=16730, tv_nsec=648712232},  <unfinished ...>
+13    16:26:47.479607 ppoll([{fd=3, events=POLLIN}], 1, {tv_sec=0, tv_nsec=500000000}, NULL, 0 <unfinished ...>
+14    16:26:47.919982 <... ppoll resumed>) = 0 (Timeout) <0.506890>
+14    16:26:47.920169 ppoll([{fd=4, events=POLLIN}], 1, {tv_sec=0, tv_nsec=500000000}, NULL, 0 <unfinished ...>
+13    16:26:47.990269 <... ppoll resumed>) = 0 (Timeout) <0.510609>
+13    16:26:47.990487 ppoll([{fd=3, events=POLLIN}], 1, {tv_sec=0, tv_nsec=500000000}, NULL, 0 <unfinished ...>
+14    16:26:48.430848 <... ppoll resumed>) = 0 (Timeout) <0.510583>
+14    16:26:48.431051 ppoll([{fd=4, events=POLLIN}], 1, {tv_sec=0, tv_nsec=500000000}, NULL, 0 <unfinished ...>
+15    16:26:48.484201 <... ppoll resumed>) = 0 (Timeout) <1.005903>
+12    16:26:48.484490 <... epoll_pwait resumed>[{events=EPOLLIN, data=0x100000006}], 64, 1500, NULL, 8) = 1 <1.007230>
+15    16:26:48.484629 futex(0xffffa7f5dfa0, FUTEX_WAIT_BITSET_PRIVATE, 0, {tv_sec=16732, tv_nsec=653829292}, FUTEX_BITSET_MATCH_ANY <unfinished ...>
+12    16:26:48.487399 clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, {tv_sec=16728, tv_nsec=156606260},  <unfinished ...>
+13    16:26:48.501163 <... ppoll resumed>) = 0 (Timeout) <0.510582>
+13    16:26:48.501365 ppoll([{fd=3, events=POLLIN}], 1, {tv_sec=0, tv_nsec=500000000}, NULL, 0 <unfinished ...>
+14    16:26:48.932323 <... ppoll resumed>) = 0 (Timeout) <0.501178>
+14    16:26:48.932512 ppoll([{fd=4, events=POLLIN}], 1, {tv_sec=0, tv_nsec=500000000}, NULL, 0 <unfinished ...>
+12    16:26:48.988193 <... clock_nanosleep resumed>NULL) = 0 <0.500733>
+12    16:26:49.002035 clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, {tv_sec=16728, tv_nsec=471239231},  <unfinished ...>
+13    16:26:49.002382 <... ppoll resumed>) = 0 (Timeout) <0.500887>
+13    16:26:49.002473 ppoll([{fd=3, events=POLLIN}], 1, {tv_sec=0, tv_nsec=500000000}, NULL, 0 <unfinished ...>
+12    16:26:49.312155 <... clock_nanosleep resumed>NULL) = 0 <0.310037>
+12    16:26:49.312400 futex(0xffffa7f5dfa0, FUTEX_WAKE_PRIVATE, 1) = 1 <0.000037>
+15    16:26:49.312580 <... futex resumed>) = 0 <0.827894>
+12    16:26:49.312764 epoll_pwait(5,  <unfinished ...>
+15    16:26:49.313695 ppoll([{fd=7, events=POLLOUT}], 1, {tv_sec=0, tv_nsec=0}, NULL, 0) = 1 ([{fd=7, revents=POLLOUT}], left {tv_sec=0, tv_nsec=0}) <0.000017>
+15    16:26:49.313838 sendto(7, "\347\27\1\0\0\1\0\0\0\0\0\0\3cut\5spike\0\0\1\0\1", 27, MSG_NOSIGNAL, NULL, 0) = 27 <0.000043>
+14    16:26:49.313976 <... ppoll resumed>) = 1 ([{fd=4, revents=POLLIN}], left {tv_sec=0, tv_nsec=118668803}) <0.381388>
+15    16:26:49.314023 ppoll([{fd=7, events=POLLIN}], 1, {tv_sec=1, tv_nsec=0}, NULL, 0 <unfinished ...>
+14    16:26:49.314069 recvfrom(4, "\347\27\1\0\0\1\0\0\0\0\0\0\3cut\5spike\0\0\1\0\1", 4096, 0, {sa_family=AF_INET, sin_port=htons(57100), sin_addr=inet_addr("127.0.0.1")}, [16]) = 27 <0.000023>
+14    16:26:49.314260 ppoll([{fd=4, events=POLLOUT}], 1, {tv_sec=0, tv_nsec=500000000}, NULL, 0) = 1 ([{fd=4, revents=POLLOUT}], left {tv_sec=0, tv_nsec=499999416}) <0.000017>
+14    16:26:49.314377 sendto(4, "\347\27\201\200\0\1\0\1\0\0\0\0\3cut\5spike\0\0\1\0\1\300\f\0\1\0"..., 43, 0, {sa_family=AF_INET, sin_port=htons(57100), sin_addr=inet_addr("127.0.0.1")}, 16 <unfinished ...>
+15    16:26:49.314509 <... ppoll resumed>) = 1 ([{fd=7, revents=POLLIN}], left {tv_sec=0, tv_nsec=999571305}) <0.000443>
+14    16:26:49.314563 <... sendto resumed>) = 43 <0.000112>
+14    16:26:49.314631 ppoll([{fd=4, events=POLLIN}], 1, {tv_sec=0, tv_nsec=500000000}, NULL, 0 <unfinished ...>
+15    16:26:49.314678 recvfrom(7, "\347\27\201\200\0\1\0\1\0\0\0\0\3cut\5spike\0\0\1\0\1\300\f\0\1\0"..., 1024, 0, {sa_family=AF_INET, sin_port=htons(53), sin_addr=inet_addr("127.0.0.2")}, [28 => 16]) = 43 <0.000019>
+12    16:26:49.314891 <... epoll_pwait resumed>[{events=EPOLLIN, data=0x100000006}], 64, 1500001070, NULL, 8) = 1 <0.002079>
+15    16:26:49.314976 futex(0xffffa7f5dfa0, FUTEX_WAIT_BITSET_PRIVATE, 0, {tv_sec=16733, tv_nsec=484180826}, FUTEX_BITSET_MATCH_ANY <unfinished ...>
+12    16:26:49.315231 futex(0xffffa7f5dfa0, FUTEX_WAKE_PRIVATE, 1) = 1 <0.000029>
+15    16:26:49.315340 <... futex resumed>) = 0 <0.000314>
+12    16:26:49.315418 epoll_pwait(5,  <unfinished ...>
+15    16:26:49.315826 ppoll([{fd=7, events=POLLOUT}], 1, {tv_sec=0, tv_nsec=0}, NULL, 0) = 1 ([{fd=7, revents=POLLOUT}], left {tv_sec=0, tv_nsec=0}) <0.000022>
+15    16:26:49.315944 sendto(7, "\"\325\1\0\0\1\0\0\0\0\0\0\3new\5spike\0\0\1\0\1", 27, MSG_NOSIGNAL, NULL, 0) = 27 <0.000024>
+14    16:26:49.316047 <... ppoll resumed>) = 1 ([{fd=4, revents=POLLIN}], left {tv_sec=0, tv_nsec=498680204}) <0.001373>
+15    16:26:49.316094 ppoll([{fd=7, events=POLLIN}], 1, {tv_sec=1, tv_nsec=0}, NULL, 0 <unfinished ...>
+14    16:26:49.316137 recvfrom(4, "\"\325\1\0\0\1\0\0\0\0\0\0\3new\5spike\0\0\1\0\1", 4096, 0, {sa_family=AF_INET, sin_port=htons(55745), sin_addr=inet_addr("127.0.0.1")}, [16]) = 27 <0.000019>
+14    16:26:49.316269 ppoll([{fd=4, events=POLLOUT}], 1, {tv_sec=0, tv_nsec=500000000}, NULL, 0) = 1 ([{fd=4, revents=POLLOUT}], left {tv_sec=0, tv_nsec=499999584}) <0.000016>
+14    16:26:49.316374 sendto(4, "\"\325\201\200\0\1\0\1\0\0\0\0\3new\5spike\0\0\1\0\1\300\f\0\1\0"..., 43, 0, {sa_family=AF_INET, sin_port=htons(55745), sin_addr=inet_addr("127.0.0.1")}, 16 <unfinished ...>
+15    16:26:49.316447 <... ppoll resumed>) = 1 ([{fd=7, revents=POLLIN}], left {tv_sec=0, tv_nsec=999699939}) <0.000313>
+14    16:26:49.316490 <... sendto resumed>) = 43 <0.000070>
+14    16:26:49.316567 ppoll([{fd=4, events=POLLIN}], 1, {tv_sec=0, tv_nsec=500000000}, NULL, 0 <unfinished ...>
+15    16:26:49.316614 recvfrom(7, "\"\325\201\200\0\1\0\1\0\0\0\0\3new\5spike\0\0\1\0\1\300\f\0\1\0"..., 1024, 0, {sa_family=AF_INET, sin_port=htons(53), sin_addr=inet_addr("127.0.0.2")}, [28 => 16]) = 43 <0.000023>
+12    16:26:49.316802 <... epoll_pwait resumed>[{events=EPOLLIN, data=0x100000006}], 64, 1500001070, NULL, 8) = 1 <0.001344>
+15    16:26:49.316882 futex(0xffffa7f5dfa0, FUTEX_WAIT_BITSET_PRIVATE, 0, {tv_sec=16733, tv_nsec=486084494}, FUTEX_BITSET_MATCH_ANY <unfinished ...>
+12    16:26:49.317366 clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, {tv_sec=16728, tv_nsec=986574068},  <unfinished ...>
+13    16:26:49.503397 <... ppoll resumed>) = 0 (Timeout) <0.500846>
+13    16:26:49.503572 ppoll([{fd=3, events=POLLIN}], 1, {tv_sec=0, tv_nsec=500000000}, NULL, 0 <unfinished ...>
+12    16:26:49.817773 <... clock_nanosleep resumed>NULL) = 0 <0.500361>
+14    16:26:49.817970 <... ppoll resumed>) = 0 (Timeout) <0.501357>
+14    16:26:49.818163 ppoll([{fd=4, events=POLLIN}], 1, {tv_sec=0, tv_nsec=500000000}, NULL, 0 <unfinished ...>
+12    16:26:49.819135 clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, {tv_sec=16729, tv_nsec=788322325},  <unfinished ...>
+13    16:26:50.006551 <... ppoll resumed>) = 0 (Timeout) <0.502835>
+13    16:26:50.006965 +++ exited with 0 +++
+14    16:26:50.320036 <... ppoll resumed>) = 0 (Timeout) <0.501728>
+14    16:26:50.320465 +++ exited with 0 +++
+12    16:26:50.621258 <... clock_nanosleep resumed>NULL) = 0 <0.802027>
+15    16:26:50.631311 <... futex resumed>) = ?
+16    16:26:50.631461 <... clock_nanosleep resumed> <unfinished ...>) = ?
+15    16:26:50.631615 +++ exited with 0 +++
+16    16:26:50.632228 +++ exited with 0 +++
+12    16:26:50.632309 +++ exited with 0 +++

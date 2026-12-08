@@ -1,0 +1,29 @@
+========================================================================
+SS-261208-R07 DNS GENERATION HANDOFF DRILL — VERDICT
+========================================================================
+gevent 26.9.1.dev0 (/tmp/lab-import/gevent/__init__.py)
+elapsed: 18.18s
+
+[PASS] four_connections_established
+       4/4 clients connected and receiving frames
+[PASS] old_lookups_all_terminal
+       all 16 issued old-generation lookups reached a terminal application and native state
+[PASS] stale_old_answer_guard
+       4 late OLD cut answers discarded by generation CAS; cut.r7lab stays on NEW 10.66.0.2
+[PASS] generation_cas_selftest
+       older-generation write after newer success is rejected
+[PASS] worker_threads_recovered
+       pool_size 0 -> 0 (peak 10); /proc/self/task 3 -> 3 (peak 17, baseline 3)
+[PASS] new_config_p99_under_150ms
+       NEW-config ordinary lookup P99=111.439 ms over 48 queries (limit 150 ms)
+[PASS] worker_threads_recovered_final
+       final pool_size=0 proc_tasks=3 (baseline proc_tasks=3)
+[PASS] four_connections_never_disconnected
+       all 4 connections alive through cutover and P99; min frames=755 (threshold 400), seq gaps=0, progress fresh
+
+P99 latency (NEW config, 48 lookups): 111.439 ms (limit 150 ms); p50=88.696 p95=111.345 max=111.441
+stale old-generation answers discarded: 6
+
+OVERALL: ALL CRITERIA PASSED
+artifacts: /work/artifacts-r7/r7
+========================================================================

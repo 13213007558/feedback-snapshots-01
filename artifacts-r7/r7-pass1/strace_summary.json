@@ -1,0 +1,175 @@
+{
+  "log": "/work/artifacts-r7/r7/strace.log",
+  "exists": true,
+  "total_lines": 32336,
+  "distinct_trace_tids": [
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    31,
+    32,
+    33,
+    34,
+    35,
+    36,
+    37,
+    38,
+    39,
+    40,
+    41,
+    42,
+    43,
+    44,
+    45,
+    46
+  ],
+  "distinct_tid_count": 32,
+  "syscall_counts": {
+    "clone3": 1,
+    "clone": 44,
+    "execve": 7,
+    "epoll_pwait": 3525,
+    "ppoll": 1015,
+    "recvfrom": 14342,
+    "sendto": 7860,
+    "futex": 5501,
+    "clock_nanosleep": 8
+  },
+  "syscall_total_wait_s": {
+    "clone3": 2.7e-05,
+    "clone": 0.006937,
+    "execve": 0.000435,
+    "epoll_pwait": 11.087061,
+    "ppoll": 109.735539,
+    "recvfrom": 0.501365,
+    "sendto": 0.309094,
+    "futex": 38.424648,
+    "clock_nanosleep": 23.999367
+  },
+  "clone_thread_records": [
+    {
+      "line": "15    17:06:34.771165 clone3({flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, child_tid=0xffff8f81f230, parent_tid=0xffff8f81f230, exit_signal=0, stack=0xff",
+      "return": "0",
+      "duration_s": 2.7e-05
+    },
+    {
+      "line": "15    17:06:34.771366 clone(child_stack=0xffff8f81ea40, flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, parent_tid=[17], tls=0xffff8f81f880, child_tidptr=0x",
+      "return": "0",
+      "duration_s": 8.2e-05
+    },
+    {
+      "line": "15    17:06:34.773709 clone(child_stack=0xffff8f00ea40, flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, parent_tid=[18], tls=0xffff8f00f880, child_tidptr=0x",
+      "return": "0",
+      "duration_s": 6.8e-05
+    },
+    {
+      "line": "15    17:06:35.403961 clone(child_stack=0xffff8e7fea40, flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, parent_tid=[19], tls=0xffff8e7ff880, child_tidptr=0x",
+      "return": "0",
+      "duration_s": 0.000158
+    },
+    {
+      "line": "15    17:06:35.404990 clone(child_stack=0xffff8dfeea40, flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID <unfinished ...>",
+      "return": "0",
+      "duration_s": 0.0
+    },
+    {
+      "line": "15    17:06:35.405948 clone(child_stack=0xffff8d7dea40, flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, parent_tid=[21], tls=0xffff8d7df880, child_tidptr=0x",
+      "return": "0",
+      "duration_s": 0.000103
+    },
+    {
+      "line": "15    17:06:35.407077 clone(child_stack=0xffff8cfcea40, flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID <unfinished ...>",
+      "return": "0",
+      "duration_s": 0.0
+    },
+    {
+      "line": "15    17:06:37.497178 clone(child_stack=0xffff8e7fea40, flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, parent_tid=[23], tls=0xffff8e7ff880, child_tidptr=0x",
+      "return": "0",
+      "duration_s": 0.000123
+    },
+    {
+      "line": "15    17:06:37.497788 clone(child_stack=0xffff8d7dea40, flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID <unfinished ...>",
+      "return": "0",
+      "duration_s": 0.0
+    },
+    {
+      "line": "15    17:06:37.498441 clone(child_stack=0xffff8dfeea40, flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID <unfinished ...>",
+      "return": "0",
+      "duration_s": 0.0
+    },
+    {
+      "line": "15    17:06:37.499105 clone(child_stack=0xffff8cfcea40, flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID <unfinished ...>",
+      "return": "0",
+      "duration_s": 0.0
+    },
+    {
+      "line": "17    17:06:37.511206 clone(child_stack=0xffff77ffea40, flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, parent_tid=[27], tls=0xffff77fff880, child_tidptr=0x",
+      "return": "0",
+      "duration_s": 8.6e-05
+    },
+    {
+      "line": "17    17:06:37.518178 clone(child_stack=0xffff777eea40, flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, parent_tid=[28], tls=0xffff777ef880, child_tidptr=0x",
+      "return": "0",
+      "duration_s": 7.5e-05
+    },
+    {
+      "line": "17    17:06:37.524397 clone(child_stack=0xffff76fdea40, flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, parent_tid=[29], tls=0xffff76fdf880, child_tidptr=0x",
+      "return": "0",
+      "duration_s": 8.5e-05
+    },
+    {
+      "line": "17    17:06:37.530102 clone(child_stack=0xffff767cea40, flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, parent_tid=[30], tls=0xffff767cf880, child_tidptr=0x",
+      "return": "0",
+      "duration_s": 7.2e-05
+    },
+    {
+      "line": "15    17:06:38.006680 clone(child_stack=0xffff75fbea40, flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, parent_tid=[31], tls=0xffff75fbf880, child_tidptr=0x",
+      "return": "0",
+      "duration_s": 0.000156
+    },
+    {
+      "line": "15    17:06:38.007427 clone(child_stack=0xffff757aea40, flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID <unfinished ...>",
+      "return": "0",
+      "duration_s": 0.0
+    },
+    {
+      "line": "15    17:06:38.008195 clone(child_stack=0xffff74f9ea40, flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, parent_tid=[33], tls=0xffff74f9f880, child_tidptr=0x",
+      "return": "0",
+      "duration_s": 8.4e-05
+    },
+    {
+      "line": "15    17:06:38.008923 clone(child_stack=0xffff5bffea40, flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID <unfinished ...>",
+      "return": "0",
+      "duration_s": 0.0
+    },
+    {
+      "line": "15    17:06:38.009817 clone(child_stack=0xffff5b7eea40, flags=CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD|CLONE_SYSVSEM|CLONE_SETTLS|CLONE_PARENT_SETTID|CLONE_CHILD_CLEARTID, parent_tid=[35], tls=0xffff5b7ef880, child_tidptr=0x",
+      "return": "0",
+      "duration_s": 7.7e-05
+    }
+  ],
+  "clone_thread_count": 31,
+  "dns_port53_records": 276,
+  "io_wait_record_lines": 17857,
+  "io_wait_total_duration_s": 10.2562,
+  "required_evidence": {
+    "thread_clone_records": 31,
+    "io_wait_records": 18882,
+    "dns_io_records": 276
+  },
+  "ok": true,
+  "reasons": []
+}

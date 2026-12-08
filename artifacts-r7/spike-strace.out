@@ -1,0 +1,18 @@
+python 3.13.5 (main, Aug 10 2026, 12:06:59) [GCC 14.2.0] gevent 26.9.1.dev0 /tmp/lab-import/gevent/__init__.py
+resolv.conf before:
+nameserver 192.168.5.2
+
+task_count baseline: 1
+[0.32] fixtures_up {'old_bind': "('127.0.0.1', 53)", 'new_bind': "('127.0.0.2', 53)", 'tasks': 3}
+[0.36] resolver {'resolver_repr': '<gevent.resolver.thread.Resolver at 0xffffad5c9550 pool=<ThreadPool at 0xffffad357530 tasks=0 size=0 maxsize=10 hub=<Hub at 0xffffad339e90 thread_ident=0xffffae1b6ba0>>>', 'pool_size': 0, 'pool_max': 10}
+[0.56] resolv_old_written {'content': 'nameserver 127.0.0.1\noptions timeout:1 attempts:1'}
+[0.57] old_lookup_ok {'ms': 6.2, 'addrs': ['1.2.3.4']}
+[1.58] cut_old_issued {'app_outcome': "error:gaierror(-3, 'Temporary failure in name resolution')", 'deadline_s': 1.5, 'since_issue': 1.01}
+[2.10] cutover_to_new {'content': 'nameserver 127.0.0.2\noptions timeout:1 attempts:1'}
+[2.41] cut_new_lookup_ok {'ms': 2.7, 'addrs': ['99.99.99.99']}
+[2.41] new_lookup_ok {'ms': 1.8, 'addrs': ['9.10.11.12']}
+[2.41] old_late_wait_fail {'error': "gaierror(-3, 'Temporary failure in name resolution')"}
+[2.91] server_logs {'logs': {'old_server': [{'t': 0.568, 'qname': 'old.spike', 'qtype': 1, 'peer': '127.0.0.1', 'id': 1}, {'t': 0.571, 'qname': 'cut.spike', 'qtype': 1, 'peer': '127.0.0.1', 'id': 2}], 'new_server': [{'t': 2.407, 'qname': 'cut.spike', 'qtype': 1, 'peer': '127.0.0.1', 'id': 1}, {'t': 2.409, 'qname': 'new.spike', 'qtype': 1, 'peer': '127.0.0.1', 'id': 2}]}, 'old_count': 2, 'new_count': 2, 'tasks': 5, 'pool_size': 1, 'pool_tasks': 0}
+[2.91] resolv_restored {}
+[3.71] final_tasks {'tasks': 3, 'pool_size': 1}
+SPIKE DONE; artifact: /work/artifacts-r7/spike.json

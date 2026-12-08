@@ -1,0 +1,53 @@
+[  0.318] dns_fixtures_up        {"old": ["127.0.0.1", 53], "new": ["127.0.0.2", 53]}
+[  0.319] resolver_config_initial {"generation": 1, "nameserver": "127.0.0.1"}
+[  0.620] services_up            {"backend_port": 19010, "forward_port": 19011}
+[  2.722] connections_ready      {"all_established": true, "conns": [{"conn": 0, "connect_at": 0.6211, "connect_error": "", "frames_received": 69, "bytes_down": 4613, "heartbeats_sent": 21, "bytes_up": 74, "last_seq": 68, "seq_gaps": 0, "last_progress_age_s": 0.021, "ever_disconnected": false, "disconnect_at": null, "disconnect_reason": "", "alive": true}, {"conn": 1, "connect_at": 0.6211, "connect_error": "", "frames_received": 69, "bytes_down": 4613, "heartbeats_sent": 21, "bytes_up": 74, "last_seq": 68, "seq_gaps": 0, "last_progress_age_s": 0.021, "ever_disconnected": false, "disconnect_at": null, "disconnect_reason": "", "alive": true}, {"conn": 2, "connect_at": 0.6211, "connect_error": "", "frames_received": 69, "bytes_down": 4613, "heartbeats_sent": 21, "bytes_up": 74, "last_seq": 68, "seq_gaps": 0, "last_progress_age_s": 0.021, "ever_disconnected": false, "disconnect_at": null, "disconnect_reason": "", "alive": true}, {"conn": 3, "connect_at": 0.621, "connect_error": "", "frames_received": 69, "bytes_down": 4613, "heartbeats_sent": 21, "bytes_up": 74, "last_seq": 68, "seq_gaps": 0, "last_progress_age_s": 0.021, "ever_disconnected": false, "disconnect_at": null, "disconnect_reason": "", "alive": true}]}
+[  2.723] check                  {"check": "four_connections_established", "passed": true, "detail": "4/4 clients connected and receiving frames"}
+[  2.723] thread_baseline        {"proc_tasks": 3, "threading_active": 3, "pool_size": 0, "pool_maxsize": 10, "pool_unfinished": 0, "lookup_issued": 0, "lookup_settled": 0, "active_generation": 1}
+[  2.723] old_wave_start         {"queries": 16, "generation": 1, "plan": "4x cut.r7lab late + 12x drop*.old.r7lab"}
+[  3.224] old_cut_queries_sent   {"cut_queries_seen": 4}
+[  5.226] cutover                {"generation": 2, "nameserver": "127.0.0.2", "old_records_terminal_app": 16}
+[  5.831] new_wave_start         {"queries": 17, "generation": 2}
+[ 11.236] old_wave_drained       {"all_settled": true, "app_outcomes": {"timeout": 16}, "native_outcomes": {"ok": 5, "error": 6, "not_submitted": 5}, "stale_so_far": 5}
+[ 11.236] after_drain            {"proc_tasks": 9, "threading_active": 3, "pool_size": 6, "pool_maxsize": 10, "pool_unfinished": 0, "lookup_issued": 33, "lookup_settled": 33, "active_generation": 2}
+[ 11.236] check                  {"check": "old_lookups_all_terminal", "passed": true, "detail": "all 16 issued old-generation lookups reached a terminal application and native state"}
+[ 11.237] check                  {"check": "stale_old_answer_guard", "passed": true, "detail": "4 late OLD cut answers discarded by generation CAS; cut.r7lab stays on NEW 10.66.0.2"}
+[ 11.237] check                  {"check": "generation_cas_selftest", "passed": true, "detail": "older-generation write after newer success is rejected"}
+[ 14.438] after_idle_expiry      {"proc_tasks": 3, "threading_active": 3, "pool_size": 0, "pool_maxsize": 10, "pool_unfinished": 0, "lookup_issued": 33, "lookup_settled": 33, "active_generation": 2}
+[ 14.438] check                  {"check": "worker_threads_recovered", "passed": true, "detail": "pool_size 0 -> 0 (peak 10); /proc/self/task 3 -> 3 (peak 17, baseline 3)"}
+[ 14.441] p99_warmup             {"latencies_ms": [1.245, 1.017, 1.379, 1.263, 1.383, 1.452, 1.487, 1.58, 1.566, 1.651, 1.688, 1.809, 1.878, 2.121, 2.102, 2.107]}
+[ 14.445] check                  {"check": "new_config_p99_under_150ms", "passed": true, "detail": "NEW-config ordinary lookup P99=1.306 ms over 48 queries (limit 150 ms)"}
+[ 17.648] thread_final           {"proc_tasks": 3, "threading_active": 3, "pool_size": 0, "pool_maxsize": 10, "pool_unfinished": 0, "lookup_issued": 33, "lookup_settled": 33, "active_generation": 2}
+[ 17.648] check                  {"check": "worker_threads_recovered_final", "passed": true, "detail": "final pool_size=0 proc_tasks=3 (baseline proc_tasks=3)"}
+[ 17.648] check                  {"check": "four_connections_never_disconnected", "passed": true, "detail": "all 4 connections alive through cutover and P99; min frames=518 (threshold 300), seq gaps=0, progress fresh"}
+
+========================================================================
+SS-261208-R07 DNS GENERATION HANDOFF DRILL — VERDICT
+========================================================================
+gevent 26.9.1.dev0 (/tmp/lab-import/gevent/__init__.py)
+elapsed: 17.65s
+
+[PASS] four_connections_established
+       4/4 clients connected and receiving frames
+[PASS] old_lookups_all_terminal
+       all 16 issued old-generation lookups reached a terminal application and native state
+[PASS] stale_old_answer_guard
+       4 late OLD cut answers discarded by generation CAS; cut.r7lab stays on NEW 10.66.0.2
+[PASS] generation_cas_selftest
+       older-generation write after newer success is rejected
+[PASS] worker_threads_recovered
+       pool_size 0 -> 0 (peak 10); /proc/self/task 3 -> 3 (peak 17, baseline 3)
+[PASS] new_config_p99_under_150ms
+       NEW-config ordinary lookup P99=1.306 ms over 48 queries (limit 150 ms)
+[PASS] worker_threads_recovered_final
+       final pool_size=0 proc_tasks=3 (baseline proc_tasks=3)
+[PASS] four_connections_never_disconnected
+       all 4 connections alive through cutover and P99; min frames=518 (threshold 300), seq gaps=0, progress fresh
+
+P99 latency (NEW config, 48 lookups): 1.306 ms (limit 150 ms); p50=0.875 p95=1.249 max=1.327
+stale old-generation answers discarded: 6
+
+OVERALL: ALL CRITERIA PASSED
+artifacts: artifacts-r7/r7-nostrace
+========================================================================
+RC=0
