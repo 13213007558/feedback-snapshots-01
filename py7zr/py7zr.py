@@ -48,7 +48,7 @@ from typing import IO, TYPE_CHECKING, Any, BinaryIO, Protocol, Tuple, TypedDict
 
 import multivolumefile
 
-from py7zr.archiveinfo import Folder, Header, SignatureHeader
+from py7zr.archiveinfo import Folder, Header, SignatureHeader, SubstreamsInfo
 from py7zr.callbacks import ExtractCallback
 from py7zr.compressor import SupportedMethods, get_methods_names
 from py7zr.exceptions import (
@@ -619,7 +619,14 @@ class SevenZipFile(contextlib.AbstractContextManager):
             packinfo = self.header.main_streams.packinfo
             packsizes = packinfo.packsizes
             subinfo = self.header.main_streams.substreamsinfo
-            if subinfo is not None and subinfo.unpacksizes is not None:
+            if subinfo is None:
+                # SubStreamsInfo may be omitted when every folder holds a single
+                # stream; fall back to the layout that implies.
+                subinfo = SubstreamsInfo()
+                subinfo.num_unpackstreams_folders = [1] * len(folders)
+                subinfo.digestsdefined = [False] * len(folders)
+                subinfo.digests = [0] * len(folders)
+            if subinfo.unpacksizes is not None:
                 unpacksizes = subinfo.unpacksizes
             else:
                 unpacksizes = [x.unpacksizes[-1] for x in folders]
@@ -635,7 +642,11 @@ class SevenZipFile(contextlib.AbstractContextManager):
         file_in_solid = 0
 
         for file_id, file_info in enumerate(self.header.files_info.files):
-            if not file_info["emptystream"] and folders is not None:
+            if not file_info["emptystream"]:
+                if folders is None:
+                    raise Bad7zFile("files info declares file data but the archive has no streams info")
+                if pstat.folder >= len(folders) or pstat.outstreams >= len(unpacksizes):
+                    raise Bad7zFile("files info declares more non-empty files than the streams info contains")
                 folder = folders[pstat.folder]
                 numinstreams = max([coder.get("numinstreams", 1) for coder in folder.coders])
                 maxsize, compressed, uncompressed, packsize, solid = self._get_fileinfo_sizes(
@@ -954,6 +965,8 @@ class SevenZipFile(contextlib.AbstractContextManager):
     ):
         if pstat.input == 0:
             folder.solid = subinfo.num_unpackstreams_folders[pstat.folder] > 1
+        if pstat.stream >= len(packsizes):
+            raise Bad7zFile("files info declares more non-empty files than the streams info contains")
         maxsize: int | None = (folder.solid and packinfo.packsizes[pstat.stream]) or None
         uncompressed: int = unpacksizes[pstat.outstreams]
         if file_in_solid > 0:
@@ -1652,6 +1665,10 @@ class Worker:
     ) -> None:
         """Extract worker method to handle 7zip folder and decompress each files."""
         if hasattr(self.header, "main_streams") and self.header.main_streams is not None:
+            # A new extraction pass seeks back to the folder boundaries, so
+            # decompressor state left over by an earlier pass is stale.
+            for folder in self.header.main_streams.unpackinfo.folders:
+                folder.decompressor = None
             src_end = self.src_start + self.header.main_streams.packinfo.packpositions[-1]
             numfolders = self.header.main_streams.unpackinfo.numfolders
             if numfolders == 1:

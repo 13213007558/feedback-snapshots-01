@@ -205,3 +205,78 @@ def test_encoded_header_truncated_stream_does_not_hang():
     nextheader = b"\x17" + _PACK_INFO + _UNPACK_INFO + b"\x0c\x83\xe8\x00\x00"
     with pytest.raises(Bad7zFile):
         SevenZipFile(io.BytesIO(_craft_archive(nextheader, packed=b"\x00" * 16)), "r")
+
+
+@pytest.mark.security
+def test_filesinfo_emptyfile_without_emptystream():
+    # an EmptyFile bitmap when no EmptyStream property was seen: there is no
+    # empty stream the single payload byte could describe
+    with pytest.raises(Bad7zFile):
+        py7zr.archiveinfo.FilesInfo.retrieve(io.BytesIO(b"\x01\x0f\x01\x80\x00"))
+
+
+@pytest.mark.security
+def test_filesinfo_duplicate_emptystream():
+    # a second EmptyStream property would double-count the empty streams and
+    # misalign the EmptyFile bitmap that follows
+    with pytest.raises(Bad7zFile):
+        py7zr.archiveinfo.FilesInfo.retrieve(io.BytesIO(b"\x01\x0e\x01\x80\x0e\x01\x80\x00"))
+
+
+@pytest.mark.security
+def test_filesinfo_truncated_boolean_vector():
+    # nine files need two EmptyStream bitmap bytes but the section holds one;
+    # used to surface a bare TypeError from ord(b"")
+    with pytest.raises(Bad7zFile):
+        py7zr.archiveinfo.FilesInfo.retrieve(io.BytesIO(b"\x09\x0e\x01\x80\x00"))
+
+
+@pytest.mark.security
+def test_filesinfo_property_with_trailing_garbage():
+    # one file, one name "a", then two surplus bytes inside the Name section
+    name = b"\x00" + "a".encode("utf-16LE") + b"\x00\x00" + b"\xff\xff"
+    prop = b"\x11" + bytes([len(name)]) + name
+    with pytest.raises(Bad7zFile):
+        py7zr.archiveinfo.FilesInfo.retrieve(io.BytesIO(b"\x01" + prop + b"\x00"))
+
+
+@pytest.mark.security
+def test_filesinfo_times_bad_external_flag():
+    # all-defined LastWriteTime with the external flag set; used to trip an
+    # assert instead of raising Bad7zFile
+    prop = b"\x14\x03\x01\x01\x00"
+    with pytest.raises(Bad7zFile):
+        py7zr.archiveinfo.FilesInfo.retrieve(io.BytesIO(b"\x01" + prop + b"\x00"))
+
+
+@pytest.mark.security
+def test_read_boolean_truncated():
+    # the bitmap ends before the requested count; used to raise TypeError
+    with pytest.raises(Bad7zFile):
+        py7zr.archiveinfo.read_boolean(io.BytesIO(b"\x80"), 9)
+
+
+@pytest.mark.security
+def test_header_more_files_than_streams():
+    # files info declares two non-empty files but the streams info provides a
+    # single stream; the second file must not be mapped onto the first file's
+    # data.  Used to surface a bare IndexError while listing.
+    names = b"\x00" + "a".encode("utf-16LE") + b"\x00\x00" + "b".encode("utf-16LE") + b"\x00\x00"
+    nextheader = (
+        b"\x01"  # kHeader
+        + b"\x04"  # kMainStreamsInfo
+        + _PACK_INFO
+        + _UNPACK_INFO
+        + b"\x0c\x10"  # CodersUnpackSize: 16
+        + b"\x00"  # kEnd (UnpackInfo)
+        + b"\x00"  # kEnd (MainStreamsInfo): no SubStreamsInfo, one stream implied
+        + b"\x05"  # kFilesInfo
+        + b"\x02"  # numfiles = 2
+        + b"\x11"
+        + bytes([len(names)])
+        + names  # kName: "a", "b"
+        + b"\x00"  # kEnd (FilesInfo)
+        + b"\x00"  # kEnd (Header)
+    )
+    with pytest.raises(Bad7zFile, match="more non-empty files than the streams info contains"):
+        SevenZipFile(io.BytesIO(_craft_archive(nextheader, packed=b"\x00" * 16)), "r")

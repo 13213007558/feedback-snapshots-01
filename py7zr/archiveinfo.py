@@ -255,6 +255,8 @@ def read_boolean(file: BinaryIO, count: int, checkall: bool = False) -> list[boo
     check_count(file, count, "boolean vector length", bits_per_entry=1)
     if checkall:
         all_defined = file.read(1)
+        if len(all_defined) != 1:
+            raise Bad7zFile("truncated archive: expected an all-defined byte")
         if all_defined != b"\x00":
             return [True] * count
     result = []
@@ -262,7 +264,10 @@ def read_boolean(file: BinaryIO, count: int, checkall: bool = False) -> list[boo
     mask = 0
     for i in range(count):
         if mask == 0:
-            b = ord(file.read(1))
+            chunk = file.read(1)
+            if len(chunk) != 1:
+                raise Bad7zFile("truncated archive: boolean vector is truncated")
+            b = chunk[0]
             mask = 0x80
         result.append(b & mask != 0)
         mask >>= 1
@@ -930,6 +935,7 @@ class FilesInfo:
         numfiles = check_count(fp, read_uint64(fp), "numfiles", hard_max=MAX_NUMFILES)
         self.files = [{"emptystream": False} for _ in range(numfiles)]
         numemptystreams = 0
+        emptystream_seen = False
         while True:
             prop = fp.read(1)
             if prop == PROPERTY.END:
@@ -941,15 +947,21 @@ class FilesInfo:
                 continue
             buffer = io.BytesIO(fp.read(size))
             if prop == PROPERTY.EMPTY_STREAM:
+                if emptystream_seen:
+                    raise Bad7zFile("duplicate EmptyStream property in files info")
+                emptystream_seen = True
                 isempty = read_boolean(buffer, numfiles, checkall=False)
                 list(map(lambda x, y: x.update({"emptystream": y}), self.files, isempty))
                 numemptystreams += isempty.count(True)
+                self._check_exhausted(buffer, "EmptyStream")
             elif prop == PROPERTY.EMPTY_FILE:
                 self.emptyfiles = read_boolean(buffer, numemptystreams, checkall=False)
+                self._check_exhausted(buffer, "EmptyFile")
             elif prop == PROPERTY.NAME:
                 external = buffer.read(1)
                 if external == b"\x00":
                     self._read_name(buffer)
+                    self._check_exhausted(buffer, "Name")
                 else:  # pragma: no-cover
                     dataindex = read_uint64(buffer)
                     current_pos = fp.tell()
@@ -958,15 +970,19 @@ class FilesInfo:
                     fp.seek(current_pos, 0)
             elif prop == PROPERTY.CREATION_TIME:
                 self._read_times(buffer, "creationtime")
+                self._check_exhausted(buffer, "CreationTime")
             elif prop == PROPERTY.LAST_ACCESS_TIME:
                 self._read_times(buffer, "lastaccesstime")
+                self._check_exhausted(buffer, "LastAccessTime")
             elif prop == PROPERTY.LAST_WRITE_TIME:
                 self._read_times(buffer, "lastwritetime")
+                self._check_exhausted(buffer, "LastWriteTime")
             elif prop == PROPERTY.ATTRIBUTES:
                 defined = read_boolean(buffer, numfiles, checkall=True)
                 external = buffer.read(1)
                 if external == b"\x00":
                     self._read_attributes(buffer, defined)
+                    self._check_exhausted(buffer, "Attributes")
                 else:  # pragma: no-cover
                     dataindex = read_uint64(buffer)
                     # try to read external data
@@ -976,8 +992,21 @@ class FilesInfo:
                     fp.seek(current_pos, 0)
             elif prop == PROPERTY.START_POS:
                 self._read_start_pos(buffer)
+                self._check_exhausted(buffer, "StartPos")
             else:
                 raise Bad7zFile(f"invalid type {repr(prop)}")  # pragma: no-cover
+
+    @staticmethod
+    def _check_exhausted(buffer: io.BytesIO, what: str) -> None:
+        """Reject a files info property whose declared size was not fully consumed.
+
+        Each property must describe its entries in exactly the bytes its size
+        announces: trailing bytes mean the section disagrees with the entry
+        counts, and a short section must already have failed while reading.
+        """
+        remaining = len(buffer.getbuffer()) - buffer.tell()
+        if remaining > 0:
+            raise Bad7zFile("%s property has %d unconsumed bytes in files info" % (what, remaining))
 
     def _read_name(self, buffer: BinaryIO) -> None:
         for f in self.files:
@@ -989,9 +1018,10 @@ class FilesInfo:
 
     def _read_times(self, fp: BinaryIO, name: str) -> None:
         defined = read_boolean(fp, len(self.files), checkall=True)
-        # NOTE: the "external" flag is currently ignored, should be 0x00
+        # NOTE: external timestamps are not supported, the flag must be 0x00
         external = fp.read(1)
-        assert external == b"\x00"
+        if external != b"\x00":
+            raise Bad7zFile("invalid external flag in files info times")
         for i, f in enumerate(self.files):
             f[name] = ArchiveTimestamp(read_real_uint64(fp)[0]) if defined[i] else None
 

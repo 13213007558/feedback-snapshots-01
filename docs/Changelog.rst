@@ -13,6 +13,23 @@ Fixed
 -----
 - Recursive extraction selects only the requested paths and their descendants,
   excluding sibling paths that share the same name prefix.
+- Reject incomplete or contradictory files info sections with ``Bad7zFile``
+  instead of misaligning the file-to-stream mapping: a property whose
+  declared size is not fully consumed, a duplicate ``EmptyStream`` property,
+  an ``EmptyFile`` bitmap without empty streams, and more non-empty files
+  than the streams info contains are all reported while the header is
+  parsed, so listing, targeted extraction and ``testzip()`` fail
+  consistently rather than showing phantom members or reading the wrong
+  bytes. Truncated boolean vectors and an unsupported external flag in
+  timestamp properties now raise ``Bad7zFile`` instead of ``TypeError`` or
+  ``AssertionError``.
+- Accept archives that omit ``SubStreamsInfo`` when every folder holds a
+  single stream, as the 7z format allows, instead of raising
+  ``AttributeError``.
+- Reset folder decompressor state when a new extraction pass starts, so
+  repeated single-member extractions on the same ``SevenZipFile`` object
+  (and ``testzip()`` followed by ``extract()``) no longer fail with
+  "decompression failed to make progress".
 
 Changed
 -------
