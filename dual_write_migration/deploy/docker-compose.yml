@@ -1,0 +1,82 @@
+name: dualwrite-migration
+
+x-pg-health: &pg-health
+  interval: 3s
+  timeout: 3s
+  retries: 20
+  start_period: 5s
+
+services:
+  # ---- Two real PostgreSQL databases (the two migration targets) --------
+  legacy-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: legacy
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    volumes:
+      - ./sql/01_legacy.sql:/docker-entrypoint-initdb.d/01_legacy.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d legacy"]
+      <<: *pg-health
+
+  staging-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: staging
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    volumes:
+      - ./sql/02_staging.sql:/docker-entrypoint-initdb.d/02_staging.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d staging"]
+      <<: *pg-health
+
+  # ---- One-time schema reconciliation helper ----------------------------
+  schema-init:
+    image: postgres:16-alpine
+    depends_on:
+      legacy-db:
+        condition: service_healthy
+      staging-db:
+        condition: service_healthy
+    environment:
+      DUALWRITE_LEGACY_DSN: "postgresql://postgres:postgres@legacy-db:5432/legacy"
+      DUALWRITE_STAGING_DSN: "postgresql://postgres:postgres@staging-db:5432/staging"
+    volumes:
+      - ./sql:/sql:ro
+      - ./init-schema.sh:/init-schema.sh:ro
+    entrypoint: ["/bin/sh", "/init-schema.sh"]
+    restart: "no"
+
+  # ---- Several independent writer containers (shared nothing) -----------
+  writer:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.worker
+    depends_on:
+      schema-init:
+        condition: service_completed_successfully
+    environment:
+      DUALWRITE_LEGACY_DSN: "postgresql://postgres:postgres@legacy-db:5432/legacy"
+      DUALWRITE_STAGING_DSN: "postgresql://postgres:postgres@staging-db:5432/staging"
+      SEGMENTS: "200"
+      BATCH_SIZE: "8"
+      REPORT_EVERY: "50"
+    deploy:
+      replicas: 3
+
+  # ---- Optional: exercise failure + hot fallback on demand --------------
+  chaos:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.worker
+    depends_on:
+      schema-init:
+        condition: service_completed_successfully
+    profiles: ["chaos"]
+    environment:
+      DUALWRITE_LEGACY_DSN: "postgresql://postgres:postgres@legacy-db:5432/legacy"
+      DUALWRITE_STAGING_DSN: "postgresql://postgres:postgres@staging-db:5432/staging"
+      SEGMENTS: "50"
+    entrypoint: ["python", "-m", "dualwrite.chaos"]

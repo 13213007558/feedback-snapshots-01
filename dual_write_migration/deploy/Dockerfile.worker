@@ -1,0 +1,16 @@
+FROM python:3.12-slim
+
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PIP_NO_CACHE_DIR=1
+
+WORKDIR /app
+
+# Install the binary Psycopg stack (no build toolchain needed).
+RUN pip install --no-cache-dir "psycopg[binary,pool]>=3.2"
+
+COPY dualwrite /app/dualwrite
+COPY deploy/sql /app/deploy/sql
+
+# Each container runs one independent worker; REPLICA_ID is set per service.
+ENTRYPOINT ["python", "-m", "dualwrite.worker"]
