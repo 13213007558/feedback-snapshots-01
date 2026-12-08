@@ -318,9 +318,69 @@ class Consumer:
         return TokenBucket(limit, capacity=1) if limit else None
 
     def reset_rate_limits(self):
-        self.task_buckets.update(
-            (n, self.bucket_for_task(t)) for n, t in self.app.tasks.items()
-        )
+        """Make the rate limit buckets reflect the current task rates.
+
+        The bucket of a task whose rate changed keeps its object and its
+        pending requests: only its fill rate is changed, so the requests
+        that were already waiting are released at the new rate instead of
+        being stranded in a bucket that is no longer the one the strategy
+        hands new requests to.  A rate-limited ETA request added to a
+        bucket before the change therefore also uses the new rate by the
+        time its timer fires, as that timer looks the bucket up by name
+        instead of holding on to the bucket it saw when it was received.
+
+        Buckets of tasks whose rate did not change are left untouched, so
+        a remote control command for one task does not reset the token
+        level of every other rate-limited task.
+        """
+        buckets = self.task_buckets
+        for name, task in self.app.tasks.items():
+            limit = rate(getattr(task, 'rate_limit', None))
+            bucket = buckets.get(name)
+            if limit:
+                if bucket is None:
+                    buckets[name] = TokenBucket(limit, capacity=1)
+                elif bucket.fill_rate != limit:
+                    # Credit the tokens earned so far at the old rate, so
+                    # the new rate only applies from now on.
+                    bucket._get_tokens()
+                    bucket.fill_rate = float(limit)
+                    self._reschedule_bucket(bucket)
+            elif bucket is not None:
+                buckets[name] = None
+                self._release_bucket(bucket)
+
+    def _cancel_limit_timer(self, bucket):
+        """Cancel and forget the pending wake-up timer of ``bucket``."""
+        armed = self._limit_timers.pop(bucket, None)
+        if armed is not None and self.timer is not None:
+            # Cancel through the timer rather than entry.cancel(), as e.g.
+            # the eventlet timer relies on the timer to catch GreenletExit.
+            try:
+                self.timer.cancel(armed[1])
+            except Exception as exc:  # pylint: disable=broad-except
+                logger.exception(
+                    'Error cancelling rate limit timer entry: %r', exc)
+
+    def _reschedule_bucket(self, bucket):
+        """Re-arm the wake-up timer of a bucket whose fill rate changed.
+
+        The timer that is already armed calculated its delay from the old
+        fill rate, so it would wake the bucket too early after the rate
+        was raised, or too late after it was lowered.
+        """
+        self._cancel_limit_timer(bucket)
+        self._schedule_bucket_request(bucket)
+
+    def _release_bucket(self, bucket):
+        """Move the requests of a no longer rate-limited task to the pool."""
+        self._cancel_limit_timer(bucket)
+        while True:
+            try:
+                request, _ = bucket.pop()
+            except IndexError:
+                break
+            self._limit_move_to_pool(request)
 
     def _update_prefetch_count(self, index=0):
         """Update prefetch count after pool/shrink grow operations.
@@ -400,6 +460,16 @@ class Consumer:
 
     def _limit_post_eta(self, request, bucket, tokens):
         self.qos.decrement_eventually()
+        # The rate limit of this task may have changed while the request
+        # waited for its ETA, and the strategy resolved `bucket` when the
+        # message was received.  Look the task's bucket up again so that
+        # an ETA request that fires after the change joins the same bucket
+        # as an immediate request received after it, at the new rate.  If
+        # rate limiting was disabled in the meantime, run it like an
+        # unrate-limited ETA request would have run.
+        bucket = self.task_buckets.get(request.type)
+        if bucket is None:
+            return self._limit_move_to_pool(request)
         bucket.add((request, tokens))
         return self._schedule_bucket_request(bucket)
 
@@ -770,6 +840,16 @@ class Consumer:
 
     def apply_eta_task(self, task):
         """Method called by the timer to apply a task with an ETA/countdown."""
+        # The task may have gained a rate limit while the request waited
+        # for its ETA: the strategy only checked for one when the message
+        # was received.  Such a request must be released at the rate that
+        # is in effect when it is due, like an immediate request received
+        # at that time, not sent straight to the pool past the limit.
+        bucket = (None if self.disable_rate_limits
+                  else self.task_buckets.get(task.type))
+        if bucket is not None:
+            self.qos.decrement_eventually()
+            return self._limit_task(task, bucket, 1)
         task_reserved(task)
         self.on_task_request(task)
         self.qos.decrement_eventually()

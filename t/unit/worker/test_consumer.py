@@ -109,6 +109,124 @@ class test_Consumer(ConsumerTestCase):
         c = self.get_consumer()
         assert c.task_buckets['fooxasdwx.wewe'] is None
 
+    def test_reset_rate_limits_keeps_bucket_of_a_rate_limited_task(self):
+        # Replacing the bucket of a task whose rate changed would strand
+        # the requests that already wait in it: they would be released at
+        # the old rate, while new requests use the new bucket.
+        c = self.get_consumer()
+        c.timer = Mock()
+        task = self.add
+        task.rate_limit = '1/s'
+        bucket = TokenBucket(1.0, capacity=1)
+        bucket.can_consume(1)  # use the only token, so the request waits
+        request = Mock()
+        c.task_buckets = {task.name: bucket}
+        c._limit_task(request, bucket, 1)
+        armed_before = c._limit_timers[bucket]
+
+        task.rate_limit = '0.5/s'
+        c.reset_rate_limits()
+
+        # The waiting request is still in the same bucket, and the wake-up
+        # timer was re-armed for the new rate rather than left counting
+        # down from the old one.
+        assert c.task_buckets[task.name] is bucket
+        assert bucket.fill_rate == 0.5
+        assert list(bucket.contents) == [(request, 1)]
+        c.timer.cancel.assert_called_with(armed_before[1])
+        armed_after = c._limit_timers[bucket]
+        assert armed_after is not None
+        assert armed_after[0] is not armed_before[0]  # a fresh token
+
+    def test_reset_rate_limits_does_not_touch_unchanged_rates(self):
+        # A remote control command for one task must not reset the token
+        # level of the buckets of the other rate-limited tasks.
+        c = self.get_consumer()
+        c.timer = None
+        task = self.add
+        task.rate_limit = '1/s'
+        bucket = TokenBucket(1.0, capacity=1)
+        c.task_buckets = {task.name: bucket}
+        tokens = bucket._get_tokens()
+
+        c.reset_rate_limits()
+
+        assert c.task_buckets[task.name] is bucket
+        assert bucket._tokens == tokens
+
+    def test_reset_rate_limits_rearms_the_timer_for_the_new_rate(self):
+        # The armed timer calculated its delay from the old fill rate, so
+        # after a change it would wake the bucket too early or too late.
+        c = self.get_consumer()
+        c.timer = Mock()
+        task = self.add
+        task.rate_limit = '1/s'
+        bucket = TokenBucket(1.0, capacity=1)
+        bucket.can_consume(1)  # use the only token, so the bucket waits
+        c.task_buckets = {task.name: bucket}
+        request = Mock()
+        c._limit_task(request, bucket, 1)
+        armed = c._limit_timers[bucket]
+
+        task.rate_limit = '10/s'
+        c.reset_rate_limits()
+
+        c.timer.cancel.assert_called_with(armed[1])
+        assert c.timer.call_after.call_count == 2
+        hold = c.timer.call_after.call_args.args[0]
+        assert 0 < hold < 1.0  # the new rate is faster than the old one
+
+    def test_reset_rate_limits_creates_bucket_for_a_newly_limited_task(self):
+        c = self.get_consumer()
+        c.timer = None
+        task = self.add
+        c.task_buckets = {}
+        task.rate_limit = '2/s'
+
+        c.reset_rate_limits()
+
+        bucket = c.task_buckets[task.name]
+        assert isinstance(bucket, TokenBucket)
+        assert bucket.fill_rate == 2.0
+
+    def test_reset_rate_limits_releases_bucket_of_a_disabled_task(self):
+        # Requests that waited for tokens must not stay in a bucket that
+        # nothing looks at any more once the rate limit is disabled.
+        c = self.get_consumer()
+        c.timer = Mock()
+        task = self.add
+        task.rate_limit = '1/s'
+        bucket = TokenBucket(1.0, capacity=1)
+        bucket.can_consume(1)
+        first, second = Mock(), Mock()
+        c.task_buckets = {task.name: bucket}
+        c._limit_task(first, bucket, 1)
+        c._limit_task(second, bucket, 1)
+        armed = c._limit_timers[bucket]
+
+        task.rate_limit = None
+        with patch(
+            'celery.worker.consumer.consumer.Consumer._limit_move_to_pool'
+        ) as move_to_pool:
+            c.reset_rate_limits()
+
+        assert c.task_buckets[task.name] is None
+        c.timer.cancel.assert_called_with(armed[1])
+        assert bucket not in c._limit_timers
+        move_to_pool.assert_has_calls([call(first), call(second)])
+        assert not bucket.contents
+
+    def test_reset_rate_limits_does_not_release_bucket_of_a_disabled_task_twice(self):
+        c = self.get_consumer()
+        c.timer = Mock()
+        task = self.add
+        task.rate_limit = None
+        c.task_buckets = {task.name: None}
+
+        c.reset_rate_limits()
+
+        assert c.task_buckets[task.name] is None
+
     def test_sets_heartbeat(self):
         c = self.get_consumer(amqheartbeat=10)
         assert c.amqheartbeat == 10
@@ -131,6 +249,61 @@ class test_Consumer(ConsumerTestCase):
             c._limit_move_to_pool(request)
             task_reserved.assert_called_with(request)
             c.on_task_request.assert_called_with(request)
+
+    def test_apply_eta_task_with_a_live_rate_limit(self):
+        # A task that gained a rate limit while it waited for its ETA must
+        # join its bucket when the ETA fires, not skip the limit.
+        c = self.get_consumer()
+        c.qos = Mock()
+        c.on_task_request = Mock(name='on_task_request')
+        task = Mock(name='task')
+        bucket = Mock(name='bucket')
+        c.task_buckets = {task.type: bucket}
+
+        with patch(
+            'celery.worker.consumer.consumer.Consumer._limit_task'
+        ) as limit_task, patch(
+            'celery.worker.consumer.consumer.Consumer._schedule_bucket_request'
+        ):
+            c.apply_eta_task(task)
+
+        limit_task.assert_called_once_with(task, bucket, 1)
+        c.qos.decrement_eventually.assert_called_with()
+        c.on_task_request.assert_not_called()
+
+    def test_apply_eta_task_with_worker_rate_limits_disabled(self):
+        # worker_disable_rate_limits disables limiting entirely, though the
+        # buckets are still built, so an ETA task must not be limited here.
+        c = self.get_consumer()
+        c.disable_rate_limits = True
+        c.qos = Mock()
+        c.on_task_request = Mock(name='on_task_request')
+        task = Mock(name='task')
+        c.task_buckets = {task.type: Mock(name='bucket')}
+
+        with patch(
+            'celery.worker.consumer.consumer.Consumer._limit_task'
+        ) as limit_task:
+            c.apply_eta_task(task)
+
+        limit_task.assert_not_called()
+        c.on_task_request.assert_called_once_with(task)
+
+    def test_apply_eta_task_without_a_rate_limit(self):
+        c = self.get_consumer()
+        c.qos = Mock()
+        c.on_task_request = Mock(name='on_task_request')
+        task = Mock(name='task')
+        c.task_buckets = {task.type: None}
+
+        with patch(
+            'celery.worker.consumer.consumer.Consumer._limit_task'
+        ) as limit_task:
+            c.apply_eta_task(task)
+
+        limit_task.assert_not_called()
+        c.on_task_request.assert_called_once_with(task)
+        c.qos.decrement_eventually.assert_called_with()
 
     def test_update_prefetch_count(self):
         c = self.get_consumer()
@@ -470,6 +643,7 @@ class test_Consumer(ConsumerTestCase):
         c.qos = Mock()
         bucket = Mock()
         request = Mock()
+        c.task_buckets = {request.type: bucket}
 
         with patch(
             'celery.worker.consumer.consumer.Consumer._schedule_bucket_request'
@@ -478,6 +652,45 @@ class test_Consumer(ConsumerTestCase):
             c.qos.decrement_eventually.assert_called_with()
             bucket.add.assert_called_with((request, 1))
             task_reserved.assert_called_with(bucket)
+
+    def test_post_eta_uses_the_current_bucket(self):
+        # A remote control rate_limit command may replace the bucket of the
+        # task while the request waited for its ETA.  The request must join
+        # the bucket that immediate requests received after the change join.
+        c = self.get_consumer()
+        c.qos = Mock()
+        old_bucket = Mock(name='old_bucket')
+        new_bucket = Mock(name='new_bucket')
+        request = Mock()
+
+        c.task_buckets = {request.type: new_bucket}
+        with patch(
+            'celery.worker.consumer.consumer.Consumer._schedule_bucket_request'
+        ) as task_reserved:
+            c._limit_post_eta(request, old_bucket, 1)
+            old_bucket.add.assert_not_called()
+            new_bucket.add.assert_called_with((request, 1))
+            task_reserved.assert_called_with(new_bucket)
+
+    def test_post_eta_without_a_bucket_moves_to_pool(self):
+        # Rate limiting can be disabled while the request waits for its
+        # ETA, so it must run like an unrate-limited ETA request would.
+        c = self.get_consumer()
+        c.qos = Mock()
+        bucket = Mock()
+        request = Mock()
+        c.task_buckets = {request.type: None}
+
+        with patch(
+            'celery.worker.consumer.consumer.Consumer._limit_move_to_pool'
+        ) as move_to_pool, patch(
+            'celery.worker.consumer.consumer.Consumer._schedule_bucket_request'
+        ) as schedule:
+            c._limit_post_eta(request, bucket, 1)
+            c.qos.decrement_eventually.assert_called_with()
+            move_to_pool.assert_called_with(request)
+            bucket.add.assert_not_called()
+            schedule.assert_not_called()
 
     def waiting_bucket(self):
         bucket = Mock(name='bucket')

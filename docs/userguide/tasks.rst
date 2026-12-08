@@ -1098,6 +1098,13 @@ General
     words, the task starts at the later of the two: its ETA, or the
     next slot allowed by the rate limit.
 
+    Changing the rate limit on a running worker with
+    :meth:`~@control.rate_limit` applies to every task that has not
+    started yet, including the tasks that already wait in the worker for
+    a free rate-limit slot and the ETA tasks that are received or become
+    due around the change. They are released at the new rate; tasks that
+    have already started are not affected.
+
 .. warning::
 
     A rate-limited task still counts against the worker's prefetch count

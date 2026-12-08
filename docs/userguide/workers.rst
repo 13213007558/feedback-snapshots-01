@@ -871,6 +871,12 @@ list of workers you can include the ``destination`` argument:
     >>> app.control.rate_limit('myapp.mytask', '200/m',
     ...            destination=['celery@worker1.example.com'])
 
+The new rate takes effect immediately on the running worker, without a
+restart. Tasks that have already started run to completion. Tasks that
+are already waiting for a rate-limit slot, immediate tasks that arrive
+after the change, and ETA tasks that are received or become due around
+the change are released at the new rate.
+
 .. warning::
 
     This won't affect workers with the
