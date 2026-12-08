@@ -2071,6 +2071,39 @@ To transform such a table either call ``.transform()`` outside of the transactio
 
 Tables referenced by foreign keys without a destructive action (the default ``NO ACTION``, or ``RESTRICT``) can still be transformed inside a transaction - sqlite-utils uses ``PRAGMA defer_foreign_keys`` to postpone the foreign key checks until the transaction commits.
 
+.. _python_api_online_migration:
+
+Online migration of continuously-written tables
+===============================================
+
+``table.transform()`` copies the whole table in a single transaction, which blocks writers for the duration and cannot be resumed if the process dies. ``sqlite_utils.online_migration.OnlineMigration`` performs the same kind of transformation as a crash-safe, resumable procedure designed for tables that keep receiving writes while the migration runs:
+
+.. code-block:: python
+
+    from sqlite_utils import Database
+    from sqlite_utils.online_migration import OnlineMigration
+
+    db = Database("data.db")
+    OnlineMigration(
+        db,
+        "items",
+        types={"price": float},
+        add_indexes=[["price"]],
+        drop_indexes=["idx_items_name"],
+    ).run()
+
+The migration accepts the same parameters as :ref:`table.transform() <python_api_transform>` (``types``, ``rename``, ``drop``, ``pk``, ``not_null``, ``defaults``, ``column_order``, foreign key options and ``strict``), plus ``add_indexes`` (a list of column lists to index on the new table), ``drop_indexes`` (names of existing indexes to leave behind) and ``batch_size`` (rows copied per transaction, default 1000).
+
+It works as follows:
+
+- A state table (``_sqlite_utils_online_migrations``), a new table with the target schema, a change-log table and triggers on the source table are created in one transaction.
+- Rows are copied to the new table in small batches, each committed separately. Triggers record every committed insert, update and delete in the change log, which is replayed into the new table after every batch - so a write that was confirmed is never lost.
+- The final swap - last log replay, table renames, index creation and trigger removal - happens in a single atomic transaction, so readers in WAL mode either see the complete old generation or the complete new one, never a mixture.
+- If the process is killed at any point, constructing the same ``OnlineMigration`` and calling ``run()`` again resumes from the last committed step. ``OnlineMigration.pending(db)`` lists interrupted migrations and ``OnlineMigration.recover_all(db)`` resumes and finishes all of them.
+- ``migration.verify()`` returns a report checking that the live schema, constraints and indexes match the migration specification.
+
+Run the database in WAL mode (``db.enable_wal()``) so long-running readers keep a consistent snapshot and single reads are not stalled by the migration.
+
 .. _python_api_extract:
 
 Extracting columns into a separate table
