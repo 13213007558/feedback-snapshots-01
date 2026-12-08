@@ -156,11 +156,16 @@ module Async
 				
 				# Convert the child process to a hash, suitable for serialization.
 				#
+				# `process_id` names the actual run, so an exit record can be
+				# attributed to a specific child even when another child reuses the
+				# same name. `pid` is retained for compatibility.
+				#
 				# @returns [Hash] The request as a hash.
 				def as_json(...)
 					{
 						name: @name,
 						pid: @pid,
+						process_id: @pid,
 						status: @status&.to_i,
 					}
 				end

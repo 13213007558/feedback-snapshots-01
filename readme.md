@@ -28,6 +28,10 @@ Please see the [project documentation](https://socketry.github.io/async-containe
 
 Please see the [project releases](https://socketry.github.io/async-container/releases/index) for all releases.
 
+### v0.39.0
+
+  - Add `Async::Container::Generic#exits`, which records the observed outcome of each child run keyed by the actual run identity rather than by name or key. A same-named worker taking over cannot overwrite the record of the previous generation.
+
 ### v0.38.0
 
   - Fork child processes from a clean fiber stack rather than a short-lived native thread, preserving child garbage collection while improving compatibility with native libraries.

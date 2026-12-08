@@ -100,6 +100,52 @@ container.wait
 
 **Note:** Any message sent through the notification pipe (including `status!` and `ready!`) resets the timeout clock. This allows processes to take time during startup while still detecting hung processes.
 
+### Exit Credentials
+
+When a child exits, the container records its outcome. The record is keyed by the child instance itself — the actual run identity — rather than by name or key. A newer child which reuses the same name or key therefore cannot replace the record of an older run.
+
+Each record is an {ruby Async::Container::Exit} and reports:
+
+- `outcome`: `:success`, `:failure` or `:unknown`.
+- `cleanup`: who finished the run. `:in_flight` means the run has not finished yet, `:child_exit` means the child ended on its own, `:container_stop` means the container was stopping, and `:waiter_exited` means the waiting fiber left before the child exited.
+- `status`: the status the waiting fiber observed. It is `nil` when the waiter left first, in which case the outcome is `:unknown`.
+
+``` ruby
+container.spawn(name: "worker") do |instance|
+	instance.ready!
+	sleep
+rescue Async::Container::Interrupt
+	# Graceful exit.
+end
+
+container.wait_until_ready
+
+# The record of the currently registered run is available immediately.
+# Its `outcome` is `:unknown` until the run finishes:
+child = container.state.keys.first
+record = container.exits[child]
+
+container.stop(true)
+
+# The record of a run is complete once the run finishes:
+Console.info(self, "Exited",
+	name: record.name,
+	run: child.as_json,
+	outcome: record.outcome,
+	cleanup: record.cleanup)
+```
+
+If a waiter leaves before the child exits, the record cannot name the finishing actor. Once the run is dealt with out-of-band, complete the record with `reconcile`:
+
+``` ruby
+child.kill!
+status = child.wait
+record = container.exits.fetch(child)
+record.reconcile(status, by: :handover)
+```
+
+`reconcile` never replaces a status which the waiter already observed.
+
 ## Controllers
 
 The controller provides the life-cycle management for one or more containers of processes. It provides behaviour like starting, restarting, reloading and stopping. You can see some [example implementations in Falcon](https://github.com/socketry/falcon/blob/master/lib/falcon/controller/). If the process running the controller receives `SIGHUP` it will recreate the container gracefully.

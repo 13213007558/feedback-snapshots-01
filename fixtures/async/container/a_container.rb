@@ -170,6 +170,11 @@ module Async
 							process_id: be_a(Integer),
 							name: be_a(String),
 						)
+						# Threaded children also name the thread, so two short-lived
+						# runs in the same process can still be told apart:
+						if !container.class.multiprocess?
+							expect(instance[:thread_id]).to be_a(Integer)
+						end
 					end
 				end
 				
@@ -522,6 +527,213 @@ module Async
 					expect(container.size).to be == 0
 					# Should complete reasonably quickly via hang prevention
 					expect(end_time - start_time).to be < 5.0
+				end
+			end
+
+			with "#exits" do
+				# A policy which captures the exact child instances it sees, so tests can refer to the actual run identity rather than the name:
+				let(:exit_policy) do
+					Class.new(Async::Container::Policy) do
+						def initialize
+							@spawned = []
+							@exited = []
+						end
+						
+						attr :spawned
+						attr :exited
+						
+						def child_spawn(container, child, name:, key:, **options)
+							@spawned << child
+						end
+						
+						def child_exit(container, child, status, name:, key:, **options)
+							@exited << [child, status]
+						end
+					end.new
+				end
+				
+				# The container must use the capturing policy for these scenarios:
+				let(:policy) {exit_policy}
+				
+				it "records the exit status of a child that exits normally" do
+					container.spawn(name: "worker") {}
+					container.wait
+					
+					child = exit_policy.spawned.first
+					record = container.exits.fetch(child)
+					waiter_status = exit_policy.exited.last.last
+
+					expect(record).to be(:finished?)
+					
+					# The waiter observed the same status that was recorded for this run:
+					expect(record.status).to be == waiter_status
+					expect(record).to be(:observed?)
+					expect(record.outcome).to be == :success
+					expect(record.cleanup).to be == :child_exit
+					expect(record.name).to be == "worker"
+					expect(record.sequence).to be == 1
+				ensure
+					container&.stop(false)
+				end
+				
+				it "records the exit status of a child stopped by the container" do
+					container.spawn(name: "worker") do |instance|
+						instance.ready!
+						sleep(30)
+					rescue Async::Container::Interrupt
+						# Graceful exit.
+					end
+					
+					container.wait_until_ready
+					container.stop(true)
+					
+					child = exit_policy.spawned.first
+					record = container.exits.fetch(child)
+					
+					expect(record).to be(:observed?)
+					expect(record.outcome).to be == :success
+					# The exit was observed while the container was stopping:
+					expect(record.cleanup).to be == :container_stop
+					expect(record.stopping?).to be == true
+				ensure
+					container&.stop(false)
+				end
+				
+				it "records an unknown outcome when the waiter exits before the child" do
+					container.spawn(name: "worker") do
+						sleep(30)
+					end
+					
+					child = exit_policy.spawned.first
+					waiter = container.group.running.fetch(child.in)
+					
+					# The waiting fiber leaves mid-flight, before the child exits:
+					waiter.raise(RuntimeError.new("Watcher walked away!"))
+					
+					record = container.exits.fetch(child)
+					
+					expect(record).not.to be(:observed?)
+					expect(record.outcome).to be == :unknown
+					expect(record.cleanup).to be == :waiter_exited
+					# The waiter is gone, so the container no longer registers this run:
+					expect(container.state).not.to be(:key?, child)
+				ensure
+					if child
+						child.kill!
+						child.wait
+					end
+					
+					container&.stop(false)
+				end
+				
+				it "attributes exits to each run when a same-named child takes over" do
+					input, output = IO.pipe
+					output.sync = true
+					
+					# Generation 1 exits normally when told to:
+					container.spawn(name: "worker") do |instance|
+						instance.ready!
+						input.gets
+					end
+					
+					container.wait_until_ready
+					
+					# Generation 2 registers while generation 1 is still running:
+					container.spawn(name: "worker") do |instance|
+						instance.ready!
+						sleep(30)
+					rescue Async::Container::Interrupt
+						# Graceful exit.
+					end
+					
+					container.wait_until_ready
+					
+					first, second = exit_policy.spawned
+					
+					expect(container.state.keys).to be(:include?, first)
+					expect(container.state.keys).to be(:include?, second)
+					
+					# Each registered run has its own in-flight record:
+					expect(container.exits.keys).to be(:include?, first)
+					expect(container.exits.keys).to be(:include?, second)
+					expect(container.exits.values.map{|record| record.cleanup}).to be == [:in_flight, :in_flight]
+					
+					# Generation 1 exits while generation 2 is still registered:
+					output.puts "exit"
+					
+					deadline = Time.now + 5
+					until container.exits.fetch(first).finished?
+						container.sleep(0.01)
+
+						if Time.now > deadline
+							raise "Timed out waiting for the first generation to exit!"
+						end
+					end
+					
+					# The exit is recorded against the first run identity, and the second run's registration is untouched:
+					expect(container.exits[first].outcome).to be == :success
+					expect(container.exits[first].sequence).to be == 1
+					expect(container.state.keys).to be(:include?, second)
+					# Both records are present at this point, but only the first has finished:
+					expect(container.exits.map{|child, record| [record.name, record.sequence]}).to be == [["worker", 1], ["worker", 2]]
+					expect(container.exits[first]).to be(:finished?)
+					expect(container.exits[second]).not.to be(:finished?)
+					
+					container.stop(true)
+					
+					# Both generations keep their own records, in registration order:
+					expect(container.exits.keys).to be == [first, second]
+					expect(container.exits.values.map{|record| record.sequence}).to be == [1, 2]
+					expect(container.exits.values.map{|record| record.outcome}).to be == [:success, :success]
+					expect(container.exits[second].cleanup).to be == :container_stop
+					expect(container.state).to be(:empty?)
+				ensure
+					input&.close
+					output&.close
+					container&.stop(false) if container&.running?
+				end
+				
+				it "keeps the records of previous generations when respawning with the same key" do
+					2.times do
+						container.spawn(name: "worker", key: :worker) {}
+						container.wait
+					end
+					
+					expect(container.key?(:worker)).to be == false
+					
+					records = container.exits.values
+					expect(records.size).to be == 2
+					expect(records.map{|record| record.sequence}).to be == [1, 2]
+					expect(records.map{|record| record.outcome}).to be == [:success, :success]
+					expect(records.map{|record| record.key}).to be == [:worker, :worker]
+				ensure
+					container&.stop(false)
+				end
+				
+				it "can complete the record of a run whose waiter exited" do
+					container.spawn(name: "worker") do
+						sleep(30)
+					end
+					
+					child = exit_policy.spawned.first
+					waiter = container.group.running.fetch(child.in)
+					waiter.raise(RuntimeError.new("Watcher walked away!"))
+					
+					record = container.exits.fetch(child)
+					expect(record.cleanup).to be == :waiter_exited
+					
+					# The handover actor finishes the run and completes the record:
+					child.kill!
+					status = child.wait
+					record.reconcile(status, by: :handover)
+					
+					expect(record).to be(:reconciled?)
+					expect(record.cleanup).to be == :handover
+					expect(record).to be(:observed?)
+					# The outcome is recorded, but an aborting record cannot be mistaken for a clean exit:
+					expect(record.outcome).to be == :failure
+				ensure
+					container&.stop(false)
 				end
 			end
 		end

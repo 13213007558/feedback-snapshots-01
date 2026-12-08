@@ -1,5 +1,9 @@
 # Releases
 
+## v0.39.0
+
+  - Add {ruby Async::Container::Generic#exits}, which records the observed outcome of each child run keyed by the actual run identity rather than by name or key. A same-named worker taking over cannot overwrite the record of the previous generation, so a handover can still explain who finished each run.
+
 ## v0.38.0
 
   - Fork child processes from a clean fiber stack rather than a short-lived native thread, preserving child garbage collection while improving compatibility with native libraries.

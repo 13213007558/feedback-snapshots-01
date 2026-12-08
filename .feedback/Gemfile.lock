@@ -1,7 +1,7 @@
 PATH
   remote: ..
   specs:
-    async-container (0.38.0)
+    async-container (0.39.0)
       async (~> 2.44)
 
 GEM
@@ -31,7 +31,7 @@ DEPENDENCIES
 
 CHECKSUMS
   async (2.46.0) sha256=34f984733dbf63a997376346451ec995e858cacc3105e86ccfeaf8877b4f490b
-  async-container (0.38.0)
+  async-container (0.39.0)
   console (1.38.0) sha256=35b82f59130e95e9be6b832d9e539c8b3988fc192e4a8e9a86ab4922f44ad5de
   fiber-annotation (0.2.0) sha256=7abfadf1d119f508867d4103bf231c0354d019cc39a5738945dec2edadaf6c03
   fiber-local (1.1.0) sha256=c885f94f210fb9b05737de65d511136ea602e00c5105953748aa0f8793489f06

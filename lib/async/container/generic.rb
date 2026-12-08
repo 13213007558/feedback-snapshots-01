@@ -7,6 +7,7 @@
 require "etc"
 require "async/clock"
 
+require_relative "exit"
 require_relative "group"
 require_relative "keyed"
 require_relative "statistics"
@@ -50,6 +51,8 @@ module Async
 				@stopping = false
 				
 				@state = {}
+				@exits = {}
+				@sequence = 0
 				
 				@policy = policy
 				@statistics = @policy.make_statistics
@@ -66,6 +69,19 @@ module Async
 			
 			# @attribute [Hash(Child, Hash)] The state of each child instance.
 			attr :state
+			
+			# The observed outcome of every child run, indexed by the child instance itself (the actual run identity), rather than by name or key.
+			#
+			# A newer child which reuses the same name or key cannot replace an older entry: each generation keeps its own record. This lets a handover record still explain what happened to the previous worker after a same-named worker took over.
+			#
+			# Each entry is an {Exit} instance. Records accumulate for the lifetime of the container; consumers may delete entries they have handed over.
+			#
+			# @attribute [Hash(Child, Exit)]
+			attr :exits
+			
+			# The current registration sequence. It is incremented every time a child is registered, so records of repeated runs can be ordered even when the child instances themselves are no longer available.
+			# @attribute [Integer]
+			attr :sequence
 			
 			# @attribute [Policy] The policy for managing child lifecycle events.
 			attr_accessor :policy
@@ -229,6 +245,10 @@ module Async
 						
 						child = self.start(name, &block)
 						state = insert(key, child)
+						sequence = @sequence
+						
+						# Record the run as in flight, so a handover can name the run which is currently registered even before it exits:
+						record_exit(child, nil, name: name, key: key, sequence: sequence, stopping: false, finished: false)
 						
 						# Notify policy of spawn
 						begin
@@ -277,6 +297,12 @@ module Async
 						rescue => error
 							Console.error(self, "Error during child process management!", exception: error, stopping: @stopping)
 						ensure
+							if record = @exits[child]
+								record.finish(status, stopping: @stopping)
+							else
+								record_exit(child, status, name: name, key: key, sequence: sequence, stopping: @stopping)
+							end
+							
 							delete(key, child)
 						end
 						
@@ -372,8 +398,38 @@ module Async
 				state = {}
 				
 				@state[child] = state
+				@sequence += 1
 				
 				return state
+			end
+			
+			# Record the outcome of a child run.
+			#
+			# Called once at registration time (with `finished: false`) and again
+			# from the waiting fiber, after {Group#wait_for} has returned (or
+			# raised). A `nil` status means the waiter left before the child
+			# exited, so the outcome was not observed by the waiter.
+			#
+			# @parameter child [Object] The child instance (the actual run identity).
+			# @parameter status [Object | Nil] The status observed by the waiter.
+			# @parameter name [String] The name the child was registered with.
+			# @parameter key [Object | Nil] The optional key the child was registered with.
+			# @parameter sequence [Integer] The registration sequence.
+			# @parameter stopping [Boolean] Whether the container was stopping.
+			# @parameter finished [Boolean] Whether the run had finished.
+			def record_exit(child, status, name:, key: nil, sequence: nil, stopping: false, finished: true)
+				@exits[child] = Exit.new(
+					child, status,
+					name: name, key: key, sequence: sequence, stopping: stopping, finished: finished
+				)
+			end
+			
+			# Look up the exit record for a specific child run.
+			#
+			# @parameter child [Object] The child instance.
+			# @returns [Exit | Nil] The record, if the run has been observed.
+			def exit_for(child)
+				@exits[child]
 			end
 			
 			# Clear the child (value) as running.
