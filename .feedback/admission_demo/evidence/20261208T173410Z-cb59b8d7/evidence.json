@@ -1,0 +1,2846 @@
+{
+  "question_id": "SS-261208-R03",
+  "run_id": "20261208T173410Z-cb59b8d7",
+  "started_wall": "2026-12-08T17:34:45.502999+00:00",
+  "host": "127.0.0.1",
+  "port": 18080,
+  "pids": {
+    "driver": 1,
+    "strace": 6,
+    "listen": 9
+  },
+  "limits": {
+    "normal": 48,
+    "reduced": 12
+  },
+  "changes": [
+    {
+      "seq": 1,
+      "from": 48,
+      "to": 12,
+      "send_t": 7.176,
+      "applied_t": 7.691,
+      "propagation_ms": 515.1,
+      "applied": true
+    },
+    {
+      "seq": 2,
+      "from": 12,
+      "to": 48,
+      "send_t": 21.375,
+      "applied_t": 21.585,
+      "propagation_ms": 209.2,
+      "applied": true
+    }
+  ],
+  "status_samples": 55,
+  "status_max_active": 48,
+  "status_last": {
+    "wall_time": 1796751284.778819,
+    "monotonic": 20805.873952036,
+    "limit": 48,
+    "active": 0,
+    "admitted": 353,
+    "rejected": 23001,
+    "changes": 3,
+    "pid": 9,
+    "connections": 16,
+    "tasks": 16
+  },
+  "websocket": {
+    "clients": 16,
+    "total_beats": 1040,
+    "max_gap_ms": 543.2,
+    "timeouts": 0,
+    "errors": 0,
+    "first_beat_t": 1.371,
+    "last_beat_t": 33.965,
+    "brackets_change1": true,
+    "brackets_change2": true,
+    "per_client": [
+      {
+        "wid": 0,
+        "beats": 65,
+        "max_gap_ms": 543.2,
+        "rtt_p99_ms": 25.83,
+        "timeouts": 0,
+        "errors": 0,
+        "error": null
+      },
+      {
+        "wid": 1,
+        "beats": 65,
+        "max_gap_ms": 542.7,
+        "rtt_p99_ms": 25.92,
+        "timeouts": 0,
+        "errors": 0,
+        "error": null
+      },
+      {
+        "wid": 2,
+        "beats": 65,
+        "max_gap_ms": 542.6,
+        "rtt_p99_ms": 26.09,
+        "timeouts": 0,
+        "errors": 0,
+        "error": null
+      },
+      {
+        "wid": 3,
+        "beats": 65,
+        "max_gap_ms": 536.4,
+        "rtt_p99_ms": 26.24,
+        "timeouts": 0,
+        "errors": 0,
+        "error": null
+      },
+      {
+        "wid": 4,
+        "beats": 65,
+        "max_gap_ms": 536.1,
+        "rtt_p99_ms": 26.39,
+        "timeouts": 0,
+        "errors": 0,
+        "error": null
+      },
+      {
+        "wid": 5,
+        "beats": 65,
+        "max_gap_ms": 533.0,
+        "rtt_p99_ms": 26.54,
+        "timeouts": 0,
+        "errors": 0,
+        "error": null
+      },
+      {
+        "wid": 6,
+        "beats": 65,
+        "max_gap_ms": 532.7,
+        "rtt_p99_ms": 25.67,
+        "timeouts": 0,
+        "errors": 0,
+        "error": null
+      },
+      {
+        "wid": 7,
+        "beats": 65,
+        "max_gap_ms": 531.0,
+        "rtt_p99_ms": 25.43,
+        "timeouts": 0,
+        "errors": 0,
+        "error": null
+      },
+      {
+        "wid": 8,
+        "beats": 65,
+        "max_gap_ms": 530.8,
+        "rtt_p99_ms": 25.56,
+        "timeouts": 0,
+        "errors": 0,
+        "error": null
+      },
+      {
+        "wid": 9,
+        "beats": 65,
+        "max_gap_ms": 530.7,
+        "rtt_p99_ms": 25.7,
+        "timeouts": 0,
+        "errors": 0,
+        "error": null
+      },
+      {
+        "wid": 10,
+        "beats": 65,
+        "max_gap_ms": 530.6,
+        "rtt_p99_ms": 25.84,
+        "timeouts": 0,
+        "errors": 0,
+        "error": null
+      },
+      {
+        "wid": 11,
+        "beats": 65,
+        "max_gap_ms": 529.5,
+        "rtt_p99_ms": 25.99,
+        "timeouts": 0,
+        "errors": 0,
+        "error": null
+      },
+      {
+        "wid": 12,
+        "beats": 65,
+        "max_gap_ms": 529.3,
+        "rtt_p99_ms": 26.12,
+        "timeouts": 0,
+        "errors": 0,
+        "error": null
+      },
+      {
+        "wid": 13,
+        "beats": 65,
+        "max_gap_ms": 529.1,
+        "rtt_p99_ms": 26.26,
+        "timeouts": 0,
+        "errors": 0,
+        "error": null
+      },
+      {
+        "wid": 14,
+        "beats": 65,
+        "max_gap_ms": 529.0,
+        "rtt_p99_ms": 26.41,
+        "timeouts": 0,
+        "errors": 0,
+        "error": null
+      },
+      {
+        "wid": 15,
+        "beats": 65,
+        "max_gap_ms": 528.9,
+        "rtt_p99_ms": 26.57,
+        "timeouts": 0,
+        "errors": 0,
+        "error": null
+      }
+    ]
+  },
+  "ka_records": [
+    {
+      "kid": 0,
+      "label": "BASE",
+      "t": 5.047,
+      "local_port": 56016,
+      "status": 200,
+      "dt_ms": 1.07,
+      "reused": true,
+      "connection_header": null
+    },
+    {
+      "kid": 1,
+      "label": "BASE",
+      "t": 5.047,
+      "local_port": 56022,
+      "status": 200,
+      "dt_ms": 2.44,
+      "reused": true,
+      "connection_header": null
+    },
+    {
+      "kid": 2,
+      "label": "BASE",
+      "t": 5.047,
+      "local_port": 56028,
+      "status": 200,
+      "dt_ms": 2.97,
+      "reused": true,
+      "connection_header": null
+    },
+    {
+      "kid": 3,
+      "label": "BASE",
+      "t": 5.047,
+      "local_port": 56034,
+      "status": 200,
+      "dt_ms": 3.49,
+      "reused": true,
+      "connection_header": null
+    },
+    {
+      "kid": 4,
+      "label": "BASE",
+      "t": 5.047,
+      "local_port": 56048,
+      "status": 200,
+      "dt_ms": 4.12,
+      "reused": true,
+      "connection_header": null
+    },
+    {
+      "kid": 5,
+      "label": "BASE",
+      "t": 5.047,
+      "local_port": 56054,
+      "status": 200,
+      "dt_ms": 4.65,
+      "reused": true,
+      "connection_header": null
+    },
+    {
+      "kid": 6,
+      "label": "BASE",
+      "t": 5.047,
+      "local_port": 56070,
+      "status": 200,
+      "dt_ms": 5.24,
+      "reused": true,
+      "connection_header": null
+    },
+    {
+      "kid": 7,
+      "label": "BASE",
+      "t": 5.047,
+      "local_port": 56074,
+      "status": 200,
+      "dt_ms": 5.8,
+      "reused": true,
+      "connection_header": null
+    },
+    {
+      "kid": 0,
+      "label": "CUT1",
+      "t": 8.217,
+      "local_port": 56016,
+      "status": 503,
+      "dt_ms": 27.11,
+      "reused": true,
+      "connection_header": null
+    },
+    {
+      "kid": 1,
+      "label": "CUT1",
+      "t": 8.217,
+      "local_port": 56022,
+      "status": 503,
+      "dt_ms": 27.58,
+      "reused": true,
+      "connection_header": null
+    },
+    {
+      "kid": 2,
+      "label": "CUT1",
+      "t": 8.217,
+      "local_port": 56028,
+      "status": 503,
+      "dt_ms": 28.0,
+      "reused": true,
+      "connection_header": null
+    },
+    {
+      "kid": 3,
+      "label": "CUT1",
+      "t": 8.217,
+      "local_port": 56034,
+      "status": 503,
+      "dt_ms": 28.36,
+      "reused": true,
+      "connection_header": null
+    },
+    {
+      "kid": 4,
+      "label": "CUT1",
+      "t": 8.217,
+      "local_port": 56048,
+      "status": 503,
+      "dt_ms": 28.7,
+      "reused": true,
+      "connection_header": null
+    },
+    {
+      "kid": 5,
+      "label": "CUT1",
+      "t": 8.217,
+      "local_port": 56054,
+      "status": 503,
+      "dt_ms": 29.05,
+      "reused": true,
+      "connection_header": null
+    },
+    {
+      "kid": 6,
+      "label": "CUT1",
+      "t": 8.217,
+      "local_port": 56070,
+      "status": 503,
+      "dt_ms": 29.38,
+      "reused": true,
+      "connection_header": null
+    },
+    {
+      "kid": 7,
+      "label": "CUT1",
+      "t": 8.217,
+      "local_port": 56074,
+      "status": 503,
+      "dt_ms": 29.73,
+      "reused": true,
+      "connection_header": null
+    },
+    {
+      "kid": 0,
+      "label": "CAP12",
+      "t": 21.167,
+      "local_port": 56016,
+      "status": 503,
+      "dt_ms": 1.34,
+      "reused": true,
+      "connection_header": null
+    },
+    {
+      "kid": 1,
+      "label": "CAP12",
+      "t": 21.167,
+      "local_port": 56022,
+      "status": 503,
+      "dt_ms": 2.88,
+      "reused": true,
+      "connection_header": null
+    },
+    {
+      "kid": 2,
+      "label": "CAP12",
+      "t": 21.167,
+      "local_port": 56028,
+      "status": 503,
+      "dt_ms": 3.44,
+      "reused": true,
+      "connection_header": null
+    },
+    {
+      "kid": 3,
+      "label": "CAP12",
+      "t": 21.167,
+      "local_port": 56034,
+      "status": 503,
+      "dt_ms": 3.94,
+      "reused": true,
+      "connection_header": null
+    },
+    {
+      "kid": 4,
+      "label": "CAP12",
+      "t": 21.167,
+      "local_port": 56048,
+      "status": 503,
+      "dt_ms": 4.66,
+      "reused": true,
+      "connection_header": null
+    },
+    {
+      "kid": 5,
+      "label": "CAP12",
+      "t": 21.167,
+      "local_port": 56054,
+      "status": 503,
+      "dt_ms": 5.22,
+      "reused": true,
+      "connection_header": null
+    },
+    {
+      "kid": 6,
+      "label": "CAP12",
+      "t": 21.167,
+      "local_port": 56070,
+      "status": 503,
+      "dt_ms": 5.63,
+      "reused": true,
+      "connection_header": null
+    },
+    {
+      "kid": 7,
+      "label": "CAP12",
+      "t": 21.167,
+      "local_port": 56074,
+      "status": 503,
+      "dt_ms": 6.1,
+      "reused": true,
+      "connection_header": null
+    },
+    {
+      "kid": 0,
+      "label": "RESTORE",
+      "t": 21.889,
+      "local_port": 56016,
+      "status": 200,
+      "dt_ms": 0.79,
+      "reused": true,
+      "connection_header": null
+    },
+    {
+      "kid": 1,
+      "label": "RESTORE",
+      "t": 21.889,
+      "local_port": 56022,
+      "status": 200,
+      "dt_ms": 1.88,
+      "reused": true,
+      "connection_header": null
+    },
+    {
+      "kid": 2,
+      "label": "RESTORE",
+      "t": 21.889,
+      "local_port": 56028,
+      "status": 200,
+      "dt_ms": 2.47,
+      "reused": true,
+      "connection_header": null
+    },
+    {
+      "kid": 3,
+      "label": "RESTORE",
+      "t": 21.889,
+      "local_port": 56034,
+      "status": 200,
+      "dt_ms": 3.04,
+      "reused": true,
+      "connection_header": null
+    },
+    {
+      "kid": 4,
+      "label": "RESTORE",
+      "t": 21.889,
+      "local_port": 56048,
+      "status": 200,
+      "dt_ms": 3.59,
+      "reused": true,
+      "connection_header": null
+    },
+    {
+      "kid": 5,
+      "label": "RESTORE",
+      "t": 21.889,
+      "local_port": 56054,
+      "status": 200,
+      "dt_ms": 4.14,
+      "reused": true,
+      "connection_header": null
+    },
+    {
+      "kid": 6,
+      "label": "RESTORE",
+      "t": 21.889,
+      "local_port": 56070,
+      "status": 200,
+      "dt_ms": 4.64,
+      "reused": true,
+      "connection_header": null
+    },
+    {
+      "kid": 7,
+      "label": "RESTORE",
+      "t": 21.889,
+      "local_port": 56074,
+      "status": 200,
+      "dt_ms": 5.14,
+      "reused": true,
+      "connection_header": null
+    }
+  ],
+  "generator": {
+    "requests": 22949,
+    "status_counts": {
+      "200": 180,
+      "503": 22769
+    },
+    "rejection_latency_max_ms": 123.69
+  },
+  "bursts": [
+    {
+      "label": "after-change1",
+      "index": 0,
+      "status": 503,
+      "req_dt_ms": 96.13,
+      "total_ms": 98.49,
+      "t": 8.092,
+      "local_port": 56914,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "after-change1",
+      "index": 1,
+      "status": 503,
+      "req_dt_ms": 96.56,
+      "total_ms": 98.83,
+      "t": 8.092,
+      "local_port": 56930,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "after-change1",
+      "index": 2,
+      "status": 503,
+      "req_dt_ms": 97.08,
+      "total_ms": 99.33,
+      "t": 8.092,
+      "local_port": 56946,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "after-change1",
+      "index": 3,
+      "status": 503,
+      "req_dt_ms": 97.49,
+      "total_ms": 99.73,
+      "t": 8.092,
+      "local_port": 56954,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "after-change1",
+      "index": 4,
+      "status": 503,
+      "req_dt_ms": 97.86,
+      "total_ms": 100.07,
+      "t": 8.092,
+      "local_port": 56962,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "after-change1",
+      "index": 5,
+      "status": 503,
+      "req_dt_ms": 98.2,
+      "total_ms": 100.4,
+      "t": 8.092,
+      "local_port": 56978,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "after-change1",
+      "index": 6,
+      "status": 503,
+      "req_dt_ms": 98.54,
+      "total_ms": 100.73,
+      "t": 8.092,
+      "local_port": 56990,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "after-change1",
+      "index": 7,
+      "status": 503,
+      "req_dt_ms": 98.88,
+      "total_ms": 101.06,
+      "t": 8.092,
+      "local_port": 56994,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "after-change1",
+      "index": 8,
+      "status": 503,
+      "req_dt_ms": 99.19,
+      "total_ms": 101.36,
+      "t": 8.092,
+      "local_port": 57010,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "after-change1",
+      "index": 9,
+      "status": 503,
+      "req_dt_ms": 99.52,
+      "total_ms": 101.68,
+      "t": 8.092,
+      "local_port": 57026,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "after-change1",
+      "index": 10,
+      "status": 503,
+      "req_dt_ms": 99.86,
+      "total_ms": 102.01,
+      "t": 8.092,
+      "local_port": 57032,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "after-change1",
+      "index": 11,
+      "status": 503,
+      "req_dt_ms": 100.21,
+      "total_ms": 102.35,
+      "t": 8.092,
+      "local_port": 57044,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "after-change1",
+      "index": 12,
+      "status": 503,
+      "req_dt_ms": 100.59,
+      "total_ms": 102.72,
+      "t": 8.092,
+      "local_port": 57056,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "after-change1",
+      "index": 13,
+      "status": 503,
+      "req_dt_ms": 100.95,
+      "total_ms": 103.07,
+      "t": 8.092,
+      "local_port": 57066,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "after-change1",
+      "index": 14,
+      "status": 503,
+      "req_dt_ms": 101.31,
+      "total_ms": 103.42,
+      "t": 8.092,
+      "local_port": 57072,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "after-change1",
+      "index": 15,
+      "status": 503,
+      "req_dt_ms": 101.65,
+      "total_ms": 103.75,
+      "t": 8.092,
+      "local_port": 57074,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "after-change1",
+      "index": 16,
+      "status": 503,
+      "req_dt_ms": 101.97,
+      "total_ms": 104.06,
+      "t": 8.092,
+      "local_port": 57078,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "after-change1",
+      "index": 17,
+      "status": 503,
+      "req_dt_ms": 102.31,
+      "total_ms": 104.38,
+      "t": 8.092,
+      "local_port": 57094,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "after-change1",
+      "index": 18,
+      "status": 503,
+      "req_dt_ms": 102.76,
+      "total_ms": 104.81,
+      "t": 8.092,
+      "local_port": 57108,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "after-change1",
+      "index": 19,
+      "status": 503,
+      "req_dt_ms": 103.21,
+      "total_ms": 105.24,
+      "t": 8.092,
+      "local_port": 57122,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "after-change1",
+      "index": 20,
+      "status": 503,
+      "req_dt_ms": 103.63,
+      "total_ms": 105.65,
+      "t": 8.092,
+      "local_port": 57138,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "after-change1",
+      "index": 21,
+      "status": 503,
+      "req_dt_ms": 104.05,
+      "total_ms": 106.07,
+      "t": 8.092,
+      "local_port": 57154,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "after-change1",
+      "index": 22,
+      "status": 503,
+      "req_dt_ms": 104.47,
+      "total_ms": 106.47,
+      "t": 8.092,
+      "local_port": 57164,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "after-change1",
+      "index": 23,
+      "status": 503,
+      "req_dt_ms": 104.88,
+      "total_ms": 106.87,
+      "t": 8.092,
+      "local_port": 57168,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "after-change1",
+      "index": 24,
+      "status": 503,
+      "req_dt_ms": 105.31,
+      "total_ms": 107.31,
+      "t": 8.092,
+      "local_port": 57176,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "after-change1",
+      "index": 25,
+      "status": 503,
+      "req_dt_ms": 105.8,
+      "total_ms": 107.78,
+      "t": 8.092,
+      "local_port": 57186,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "after-change1",
+      "index": 26,
+      "status": 503,
+      "req_dt_ms": 106.22,
+      "total_ms": 108.19,
+      "t": 8.092,
+      "local_port": 57198,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "after-change1",
+      "index": 27,
+      "status": 503,
+      "req_dt_ms": 106.63,
+      "total_ms": 108.6,
+      "t": 8.092,
+      "local_port": 57206,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "after-change1",
+      "index": 28,
+      "status": 503,
+      "req_dt_ms": 107.07,
+      "total_ms": 109.02,
+      "t": 8.092,
+      "local_port": 57222,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "after-change1",
+      "index": 29,
+      "status": 503,
+      "req_dt_ms": 107.49,
+      "total_ms": 109.43,
+      "t": 8.092,
+      "local_port": 57236,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "after-change1",
+      "index": 30,
+      "status": 503,
+      "req_dt_ms": 107.94,
+      "total_ms": 109.87,
+      "t": 8.092,
+      "local_port": 57252,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "after-change1",
+      "index": 31,
+      "status": 503,
+      "req_dt_ms": 108.34,
+      "total_ms": 110.26,
+      "t": 8.092,
+      "local_port": 57264,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "after-change1",
+      "index": 32,
+      "status": 503,
+      "req_dt_ms": 108.74,
+      "total_ms": 110.67,
+      "t": 8.092,
+      "local_port": 57272,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "after-change1",
+      "index": 33,
+      "status": 503,
+      "req_dt_ms": 109.15,
+      "total_ms": 111.09,
+      "t": 8.092,
+      "local_port": 57274,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "after-change1",
+      "index": 34,
+      "status": 503,
+      "req_dt_ms": 109.59,
+      "total_ms": 111.52,
+      "t": 8.092,
+      "local_port": 57280,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "after-change1",
+      "index": 35,
+      "status": 503,
+      "req_dt_ms": 110.04,
+      "total_ms": 111.96,
+      "t": 8.093,
+      "local_port": 57296,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "after-change1",
+      "index": 36,
+      "status": 503,
+      "req_dt_ms": 110.43,
+      "total_ms": 112.34,
+      "t": 8.093,
+      "local_port": 57306,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "after-change1",
+      "index": 37,
+      "status": 503,
+      "req_dt_ms": 110.81,
+      "total_ms": 112.71,
+      "t": 8.093,
+      "local_port": 57310,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "after-change1",
+      "index": 38,
+      "status": 503,
+      "req_dt_ms": 111.2,
+      "total_ms": 113.09,
+      "t": 8.093,
+      "local_port": 57314,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "after-change1",
+      "index": 39,
+      "status": 503,
+      "req_dt_ms": 111.63,
+      "total_ms": 113.51,
+      "t": 8.093,
+      "local_port": 57322,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "after-change1",
+      "index": 40,
+      "status": 503,
+      "req_dt_ms": 112.01,
+      "total_ms": 113.88,
+      "t": 8.093,
+      "local_port": 57332,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "after-change1",
+      "index": 41,
+      "status": 503,
+      "req_dt_ms": 112.4,
+      "total_ms": 114.26,
+      "t": 8.093,
+      "local_port": 57336,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "after-change1",
+      "index": 42,
+      "status": 503,
+      "req_dt_ms": 112.77,
+      "total_ms": 114.6,
+      "t": 8.093,
+      "local_port": 57344,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "after-change1",
+      "index": 43,
+      "status": 503,
+      "req_dt_ms": 113.19,
+      "total_ms": 115.01,
+      "t": 8.093,
+      "local_port": 57346,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "after-change1",
+      "index": 44,
+      "status": 503,
+      "req_dt_ms": 113.58,
+      "total_ms": 115.17,
+      "t": 8.093,
+      "local_port": 57352,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "after-change1",
+      "index": 45,
+      "status": 503,
+      "req_dt_ms": 113.96,
+      "total_ms": 115.54,
+      "t": 8.093,
+      "local_port": 57362,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "after-change1",
+      "index": 46,
+      "status": 503,
+      "req_dt_ms": 114.4,
+      "total_ms": 115.96,
+      "t": 8.093,
+      "local_port": 57364,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "after-change1",
+      "index": 47,
+      "status": 503,
+      "req_dt_ms": 114.77,
+      "total_ms": 116.33,
+      "t": 8.093,
+      "local_port": 57380,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "after-change1",
+      "index": 48,
+      "status": 503,
+      "req_dt_ms": 115.16,
+      "total_ms": 116.71,
+      "t": 8.093,
+      "local_port": 57384,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "after-change1",
+      "index": 49,
+      "status": 503,
+      "req_dt_ms": 115.53,
+      "total_ms": 117.1,
+      "t": 8.093,
+      "local_port": 57398,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "after-change1",
+      "index": 50,
+      "status": 503,
+      "req_dt_ms": 116.16,
+      "total_ms": 117.72,
+      "t": 8.093,
+      "local_port": 57402,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "after-change1",
+      "index": 51,
+      "status": 503,
+      "req_dt_ms": 116.75,
+      "total_ms": 118.29,
+      "t": 8.093,
+      "local_port": 57416,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "after-change1",
+      "index": 52,
+      "status": 503,
+      "req_dt_ms": 117.24,
+      "total_ms": 118.77,
+      "t": 8.093,
+      "local_port": 57418,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "after-change1",
+      "index": 53,
+      "status": 503,
+      "req_dt_ms": 117.72,
+      "total_ms": 119.24,
+      "t": 8.093,
+      "local_port": 57430,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "after-change1",
+      "index": 54,
+      "status": 503,
+      "req_dt_ms": 118.15,
+      "total_ms": 119.67,
+      "t": 8.093,
+      "local_port": 57436,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "after-change1",
+      "index": 55,
+      "status": 503,
+      "req_dt_ms": 118.57,
+      "total_ms": 120.07,
+      "t": 8.093,
+      "local_port": 57446,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "after-change1",
+      "index": 56,
+      "status": 503,
+      "req_dt_ms": 118.96,
+      "total_ms": 120.45,
+      "t": 8.093,
+      "local_port": 57462,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "after-change1",
+      "index": 57,
+      "status": 503,
+      "req_dt_ms": 119.41,
+      "total_ms": 120.89,
+      "t": 8.093,
+      "local_port": 57468,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "after-change1",
+      "index": 58,
+      "status": 503,
+      "req_dt_ms": 119.82,
+      "total_ms": 121.29,
+      "t": 8.093,
+      "local_port": 57478,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "after-change1",
+      "index": 59,
+      "status": 503,
+      "req_dt_ms": 120.27,
+      "total_ms": 121.72,
+      "t": 8.093,
+      "local_port": 57488,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "after-change1",
+      "index": 60,
+      "status": 503,
+      "req_dt_ms": 120.74,
+      "total_ms": 122.19,
+      "t": 8.093,
+      "local_port": 57500,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "after-change1",
+      "index": 61,
+      "status": 503,
+      "req_dt_ms": 121.16,
+      "total_ms": 122.6,
+      "t": 8.093,
+      "local_port": 57510,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "after-change1",
+      "index": 62,
+      "status": 503,
+      "req_dt_ms": 121.56,
+      "total_ms": 122.98,
+      "t": 8.093,
+      "local_port": 57518,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "after-change1",
+      "index": 63,
+      "status": 503,
+      "req_dt_ms": 122.28,
+      "total_ms": 123.69,
+      "t": 8.093,
+      "local_port": 57520,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "cap12-saturation",
+      "index": 0,
+      "status": 503,
+      "req_dt_ms": 64.94,
+      "total_ms": 67.84,
+      "t": 21.174,
+      "local_port": 44088,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "cap12-saturation",
+      "index": 1,
+      "status": 503,
+      "req_dt_ms": 65.6,
+      "total_ms": 68.39,
+      "t": 21.174,
+      "local_port": 44100,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "cap12-saturation",
+      "index": 2,
+      "status": 503,
+      "req_dt_ms": 66.05,
+      "total_ms": 68.82,
+      "t": 21.174,
+      "local_port": 44114,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "cap12-saturation",
+      "index": 3,
+      "status": 503,
+      "req_dt_ms": 66.55,
+      "total_ms": 69.3,
+      "t": 21.174,
+      "local_port": 44120,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "cap12-saturation",
+      "index": 4,
+      "status": 503,
+      "req_dt_ms": 67.04,
+      "total_ms": 69.77,
+      "t": 21.174,
+      "local_port": 44126,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "cap12-saturation",
+      "index": 5,
+      "status": 503,
+      "req_dt_ms": 67.51,
+      "total_ms": 70.24,
+      "t": 21.174,
+      "local_port": 44134,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "cap12-saturation",
+      "index": 6,
+      "status": 503,
+      "req_dt_ms": 68.01,
+      "total_ms": 70.72,
+      "t": 21.174,
+      "local_port": 44140,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "cap12-saturation",
+      "index": 7,
+      "status": 503,
+      "req_dt_ms": 68.48,
+      "total_ms": 71.17,
+      "t": 21.174,
+      "local_port": 44156,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "cap12-saturation",
+      "index": 8,
+      "status": 503,
+      "req_dt_ms": 68.93,
+      "total_ms": 71.61,
+      "t": 21.174,
+      "local_port": 44158,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "cap12-saturation",
+      "index": 9,
+      "status": 503,
+      "req_dt_ms": 69.34,
+      "total_ms": 72.01,
+      "t": 21.174,
+      "local_port": 44170,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "cap12-saturation",
+      "index": 10,
+      "status": 503,
+      "req_dt_ms": 69.76,
+      "total_ms": 72.41,
+      "t": 21.174,
+      "local_port": 44174,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "cap12-saturation",
+      "index": 11,
+      "status": 503,
+      "req_dt_ms": 70.16,
+      "total_ms": 72.8,
+      "t": 21.174,
+      "local_port": 44176,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "cap12-saturation",
+      "index": 12,
+      "status": 503,
+      "req_dt_ms": 70.54,
+      "total_ms": 73.16,
+      "t": 21.174,
+      "local_port": 44184,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "cap12-saturation",
+      "index": 13,
+      "status": 503,
+      "req_dt_ms": 70.98,
+      "total_ms": 73.58,
+      "t": 21.174,
+      "local_port": 44186,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "cap12-saturation",
+      "index": 14,
+      "status": 503,
+      "req_dt_ms": 71.41,
+      "total_ms": 73.99,
+      "t": 21.174,
+      "local_port": 44190,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "cap12-saturation",
+      "index": 15,
+      "status": 503,
+      "req_dt_ms": 71.81,
+      "total_ms": 74.38,
+      "t": 21.174,
+      "local_port": 44192,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "cap12-saturation",
+      "index": 16,
+      "status": 503,
+      "req_dt_ms": 72.2,
+      "total_ms": 74.76,
+      "t": 21.174,
+      "local_port": 44200,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "cap12-saturation",
+      "index": 17,
+      "status": 503,
+      "req_dt_ms": 72.59,
+      "total_ms": 75.14,
+      "t": 21.174,
+      "local_port": 44204,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "cap12-saturation",
+      "index": 18,
+      "status": 503,
+      "req_dt_ms": 72.98,
+      "total_ms": 75.5,
+      "t": 21.174,
+      "local_port": 44208,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "cap12-saturation",
+      "index": 19,
+      "status": 503,
+      "req_dt_ms": 73.38,
+      "total_ms": 75.89,
+      "t": 21.174,
+      "local_port": 44210,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "cap12-saturation",
+      "index": 20,
+      "status": 503,
+      "req_dt_ms": 73.76,
+      "total_ms": 76.25,
+      "t": 21.174,
+      "local_port": 44212,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "cap12-saturation",
+      "index": 21,
+      "status": 503,
+      "req_dt_ms": 74.13,
+      "total_ms": 76.62,
+      "t": 21.174,
+      "local_port": 44220,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "cap12-saturation",
+      "index": 22,
+      "status": 503,
+      "req_dt_ms": 74.51,
+      "total_ms": 76.98,
+      "t": 21.174,
+      "local_port": 44236,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "cap12-saturation",
+      "index": 23,
+      "status": 503,
+      "req_dt_ms": 74.98,
+      "total_ms": 77.44,
+      "t": 21.174,
+      "local_port": 44246,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "cap12-saturation",
+      "index": 24,
+      "status": 503,
+      "req_dt_ms": 75.43,
+      "total_ms": 77.87,
+      "t": 21.174,
+      "local_port": 44260,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "cap12-saturation",
+      "index": 25,
+      "status": 503,
+      "req_dt_ms": 75.87,
+      "total_ms": 78.3,
+      "t": 21.174,
+      "local_port": 44274,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "cap12-saturation",
+      "index": 26,
+      "status": 503,
+      "req_dt_ms": 76.3,
+      "total_ms": 78.72,
+      "t": 21.174,
+      "local_port": 44290,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "cap12-saturation",
+      "index": 27,
+      "status": 503,
+      "req_dt_ms": 76.83,
+      "total_ms": 78.01,
+      "t": 21.176,
+      "local_port": 44300,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "cap12-saturation",
+      "index": 28,
+      "status": 503,
+      "req_dt_ms": 77.55,
+      "total_ms": 78.69,
+      "t": 21.176,
+      "local_port": 44310,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "cap12-saturation",
+      "index": 29,
+      "status": 503,
+      "req_dt_ms": 78.09,
+      "total_ms": 79.2,
+      "t": 21.176,
+      "local_port": 44326,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "cap12-saturation",
+      "index": 30,
+      "status": 503,
+      "req_dt_ms": 78.63,
+      "total_ms": 79.73,
+      "t": 21.176,
+      "local_port": 44332,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "cap12-saturation",
+      "index": 31,
+      "status": 503,
+      "req_dt_ms": 79.19,
+      "total_ms": 80.28,
+      "t": 21.176,
+      "local_port": 44334,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "cap12-saturation",
+      "index": 32,
+      "status": 503,
+      "req_dt_ms": 79.69,
+      "total_ms": 80.77,
+      "t": 21.176,
+      "local_port": 44346,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "cap12-saturation",
+      "index": 33,
+      "status": 503,
+      "req_dt_ms": 80.15,
+      "total_ms": 81.21,
+      "t": 21.176,
+      "local_port": 44352,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "cap12-saturation",
+      "index": 34,
+      "status": 503,
+      "req_dt_ms": 80.53,
+      "total_ms": 81.58,
+      "t": 21.176,
+      "local_port": 44366,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "cap12-saturation",
+      "index": 35,
+      "status": 503,
+      "req_dt_ms": 80.88,
+      "total_ms": 81.9,
+      "t": 21.176,
+      "local_port": 44374,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "cap12-saturation",
+      "index": 36,
+      "status": 503,
+      "req_dt_ms": 81.38,
+      "total_ms": 82.39,
+      "t": 21.176,
+      "local_port": 44390,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "cap12-saturation",
+      "index": 37,
+      "status": 503,
+      "req_dt_ms": 81.83,
+      "total_ms": 82.82,
+      "t": 21.176,
+      "local_port": 44400,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "cap12-saturation",
+      "index": 38,
+      "status": 503,
+      "req_dt_ms": 82.21,
+      "total_ms": 83.19,
+      "t": 21.176,
+      "local_port": 44406,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "cap12-saturation",
+      "index": 39,
+      "status": 503,
+      "req_dt_ms": 82.62,
+      "total_ms": 83.58,
+      "t": 21.176,
+      "local_port": 44408,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "recovery-full-48",
+      "index": 0,
+      "status": 503,
+      "req_dt_ms": 89.71,
+      "total_ms": 92.27,
+      "t": 31.547,
+      "local_port": 37348,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "recovery-full-48",
+      "index": 1,
+      "status": 503,
+      "req_dt_ms": 89.96,
+      "total_ms": 92.38,
+      "t": 31.547,
+      "local_port": 37364,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "recovery-full-48",
+      "index": 2,
+      "status": 503,
+      "req_dt_ms": 90.59,
+      "total_ms": 92.93,
+      "t": 31.547,
+      "local_port": 37378,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "recovery-full-48",
+      "index": 3,
+      "status": 503,
+      "req_dt_ms": 90.83,
+      "total_ms": 93.14,
+      "t": 31.547,
+      "local_port": 37388,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "recovery-full-48",
+      "index": 4,
+      "status": 503,
+      "req_dt_ms": 91.17,
+      "total_ms": 93.47,
+      "t": 31.547,
+      "local_port": 37404,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "recovery-full-48",
+      "index": 5,
+      "status": 503,
+      "req_dt_ms": 91.44,
+      "total_ms": 93.72,
+      "t": 31.547,
+      "local_port": 37418,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "recovery-full-48",
+      "index": 6,
+      "status": 503,
+      "req_dt_ms": 91.89,
+      "total_ms": 94.15,
+      "t": 31.547,
+      "local_port": 37426,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "recovery-full-48",
+      "index": 7,
+      "status": 503,
+      "req_dt_ms": 92.11,
+      "total_ms": 94.36,
+      "t": 31.547,
+      "local_port": 37428,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "recovery-full-48",
+      "index": 8,
+      "status": 503,
+      "req_dt_ms": 92.33,
+      "total_ms": 94.57,
+      "t": 31.547,
+      "local_port": 37434,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "recovery-full-48",
+      "index": 9,
+      "status": 503,
+      "req_dt_ms": 92.61,
+      "total_ms": 94.84,
+      "t": 31.547,
+      "local_port": 37450,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "recovery-full-48",
+      "index": 10,
+      "status": 503,
+      "req_dt_ms": 93.04,
+      "total_ms": 95.26,
+      "t": 31.547,
+      "local_port": 37460,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "recovery-full-48",
+      "index": 11,
+      "status": 503,
+      "req_dt_ms": 93.46,
+      "total_ms": 95.66,
+      "t": 31.548,
+      "local_port": 37462,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "recovery-full-48",
+      "index": 12,
+      "status": 503,
+      "req_dt_ms": 93.75,
+      "total_ms": 95.94,
+      "t": 31.548,
+      "local_port": 37476,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "recovery-full-48",
+      "index": 13,
+      "status": 503,
+      "req_dt_ms": 93.93,
+      "total_ms": 96.11,
+      "t": 31.548,
+      "local_port": 37484,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "recovery-full-48",
+      "index": 14,
+      "status": 503,
+      "req_dt_ms": 94.08,
+      "total_ms": 96.25,
+      "t": 31.548,
+      "local_port": 37496,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "recovery-full-48",
+      "index": 15,
+      "status": 503,
+      "req_dt_ms": 94.2,
+      "total_ms": 96.36,
+      "t": 31.548,
+      "local_port": 37500,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "recovery-full-48",
+      "index": 16,
+      "status": 503,
+      "req_dt_ms": 94.34,
+      "total_ms": 96.49,
+      "t": 31.548,
+      "local_port": 37504,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "recovery-full-48",
+      "index": 17,
+      "status": 503,
+      "req_dt_ms": 94.48,
+      "total_ms": 96.61,
+      "t": 31.548,
+      "local_port": 37514,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "recovery-full-48",
+      "index": 18,
+      "status": 503,
+      "req_dt_ms": 94.57,
+      "total_ms": 96.7,
+      "t": 31.548,
+      "local_port": 37520,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "recovery-full-48",
+      "index": 19,
+      "status": 503,
+      "req_dt_ms": 94.68,
+      "total_ms": 96.79,
+      "t": 31.548,
+      "local_port": 37530,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "recovery-full-48",
+      "index": 20,
+      "status": 503,
+      "req_dt_ms": 94.78,
+      "total_ms": 96.88,
+      "t": 31.548,
+      "local_port": 37546,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "recovery-full-48",
+      "index": 21,
+      "status": 503,
+      "req_dt_ms": 94.9,
+      "total_ms": 96.99,
+      "t": 31.548,
+      "local_port": 37552,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "recovery-full-48",
+      "index": 22,
+      "status": 503,
+      "req_dt_ms": 94.99,
+      "total_ms": 97.07,
+      "t": 31.548,
+      "local_port": 37568,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "recovery-full-48",
+      "index": 23,
+      "status": 503,
+      "req_dt_ms": 95.11,
+      "total_ms": 97.17,
+      "t": 31.548,
+      "local_port": 37574,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "recovery-full-48",
+      "index": 24,
+      "status": 503,
+      "req_dt_ms": 95.22,
+      "total_ms": 97.28,
+      "t": 31.548,
+      "local_port": 37584,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "recovery-full-48",
+      "index": 25,
+      "status": 503,
+      "req_dt_ms": 95.31,
+      "total_ms": 97.35,
+      "t": 31.548,
+      "local_port": 37590,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "recovery-full-48",
+      "index": 26,
+      "status": 503,
+      "req_dt_ms": 95.46,
+      "total_ms": 97.49,
+      "t": 31.548,
+      "local_port": 37592,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "recovery-full-48",
+      "index": 27,
+      "status": 503,
+      "req_dt_ms": 95.64,
+      "total_ms": 97.67,
+      "t": 31.548,
+      "local_port": 37602,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "recovery-full-48",
+      "index": 28,
+      "status": 503,
+      "req_dt_ms": 95.79,
+      "total_ms": 97.8,
+      "t": 31.548,
+      "local_port": 37612,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "recovery-full-48",
+      "index": 29,
+      "status": 503,
+      "req_dt_ms": 95.96,
+      "total_ms": 97.96,
+      "t": 31.548,
+      "local_port": 37626,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "recovery-full-48",
+      "index": 30,
+      "status": 503,
+      "req_dt_ms": 96.11,
+      "total_ms": 98.11,
+      "t": 31.548,
+      "local_port": 37642,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "recovery-full-48",
+      "index": 31,
+      "status": 503,
+      "req_dt_ms": 96.33,
+      "total_ms": 98.32,
+      "t": 31.548,
+      "local_port": 37654,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "recovery-full-48",
+      "index": 32,
+      "status": 503,
+      "req_dt_ms": 96.54,
+      "total_ms": 98.52,
+      "t": 31.548,
+      "local_port": 37664,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "recovery-full-48",
+      "index": 33,
+      "status": 503,
+      "req_dt_ms": 96.74,
+      "total_ms": 98.71,
+      "t": 31.548,
+      "local_port": 37676,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "recovery-full-48",
+      "index": 34,
+      "status": 503,
+      "req_dt_ms": 96.91,
+      "total_ms": 98.86,
+      "t": 31.548,
+      "local_port": 37680,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "recovery-full-48",
+      "index": 35,
+      "status": 503,
+      "req_dt_ms": 97.1,
+      "total_ms": 99.04,
+      "t": 31.548,
+      "local_port": 37696,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "recovery-full-48",
+      "index": 36,
+      "status": 503,
+      "req_dt_ms": 97.28,
+      "total_ms": 99.21,
+      "t": 31.548,
+      "local_port": 37698,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "recovery-full-48",
+      "index": 37,
+      "status": 503,
+      "req_dt_ms": 97.45,
+      "total_ms": 99.38,
+      "t": 31.548,
+      "local_port": 37704,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "recovery-full-48",
+      "index": 38,
+      "status": 503,
+      "req_dt_ms": 97.58,
+      "total_ms": 99.49,
+      "t": 31.548,
+      "local_port": 37712,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "recovery-full-48",
+      "index": 39,
+      "status": 503,
+      "req_dt_ms": 97.73,
+      "total_ms": 99.63,
+      "t": 31.548,
+      "local_port": 37726,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "recovery-full-48",
+      "index": 40,
+      "status": 503,
+      "req_dt_ms": 97.88,
+      "total_ms": 99.77,
+      "t": 31.548,
+      "local_port": 37730,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "recovery-full-48",
+      "index": 41,
+      "status": 503,
+      "req_dt_ms": 98.01,
+      "total_ms": 99.89,
+      "t": 31.548,
+      "local_port": 37732,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "recovery-full-48",
+      "index": 42,
+      "status": 503,
+      "req_dt_ms": 98.18,
+      "total_ms": 100.05,
+      "t": 31.548,
+      "local_port": 37742,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "recovery-full-48",
+      "index": 43,
+      "status": 503,
+      "req_dt_ms": 98.29,
+      "total_ms": 99.91,
+      "t": 31.548,
+      "local_port": 37750,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "recovery-full-48",
+      "index": 44,
+      "status": 503,
+      "req_dt_ms": 98.39,
+      "total_ms": 100.0,
+      "t": 31.548,
+      "local_port": 37764,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "recovery-full-48",
+      "index": 45,
+      "status": 503,
+      "req_dt_ms": 98.53,
+      "total_ms": 100.13,
+      "t": 31.548,
+      "local_port": 37772,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "recovery-full-48",
+      "index": 46,
+      "status": 503,
+      "req_dt_ms": 98.62,
+      "total_ms": 100.2,
+      "t": 31.548,
+      "local_port": 37774,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "recovery-full-48",
+      "index": 47,
+      "status": 503,
+      "req_dt_ms": 98.73,
+      "total_ms": 100.31,
+      "t": 31.548,
+      "local_port": 37782,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "recovery-full-48",
+      "index": 48,
+      "status": 503,
+      "req_dt_ms": 98.88,
+      "total_ms": 100.45,
+      "t": 31.548,
+      "local_port": 37798,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "recovery-full-48",
+      "index": 49,
+      "status": 503,
+      "req_dt_ms": 99.01,
+      "total_ms": 100.57,
+      "t": 31.548,
+      "local_port": 37802,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "recovery-full-48",
+      "index": 50,
+      "status": 503,
+      "req_dt_ms": 99.15,
+      "total_ms": 100.69,
+      "t": 31.548,
+      "local_port": 37818,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "recovery-full-48",
+      "index": 51,
+      "status": 503,
+      "req_dt_ms": 99.29,
+      "total_ms": 100.82,
+      "t": 31.548,
+      "local_port": 37834,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "recovery-full-48",
+      "index": 52,
+      "status": 503,
+      "req_dt_ms": 99.56,
+      "total_ms": 101.08,
+      "t": 31.548,
+      "local_port": 37836,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "recovery-full-48",
+      "index": 53,
+      "status": 503,
+      "req_dt_ms": 99.69,
+      "total_ms": 101.2,
+      "t": 31.549,
+      "local_port": 37846,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "recovery-full-48",
+      "index": 54,
+      "status": 503,
+      "req_dt_ms": 99.89,
+      "total_ms": 101.39,
+      "t": 31.549,
+      "local_port": 37860,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "recovery-full-48",
+      "index": 55,
+      "status": 503,
+      "req_dt_ms": 100.16,
+      "total_ms": 101.64,
+      "t": 31.549,
+      "local_port": 37864,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "recovery-full-48",
+      "index": 56,
+      "status": 503,
+      "req_dt_ms": 100.32,
+      "total_ms": 101.8,
+      "t": 31.549,
+      "local_port": 37870,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "recovery-full-48",
+      "index": 57,
+      "status": 503,
+      "req_dt_ms": 100.49,
+      "total_ms": 101.95,
+      "t": 31.549,
+      "local_port": 37882,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "recovery-full-48",
+      "index": 58,
+      "status": 503,
+      "req_dt_ms": 100.62,
+      "total_ms": 102.07,
+      "t": 31.549,
+      "local_port": 37888,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "recovery-full-48",
+      "index": 59,
+      "status": 503,
+      "req_dt_ms": 100.75,
+      "total_ms": 102.19,
+      "t": 31.549,
+      "local_port": 37894,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "recovery-full-48",
+      "index": 60,
+      "status": 503,
+      "req_dt_ms": 100.86,
+      "total_ms": 102.29,
+      "t": 31.549,
+      "local_port": 37900,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "recovery-full-48",
+      "index": 61,
+      "status": 503,
+      "req_dt_ms": 100.96,
+      "total_ms": 102.38,
+      "t": 31.549,
+      "local_port": 37914,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "recovery-full-48",
+      "index": 62,
+      "status": 503,
+      "req_dt_ms": 101.07,
+      "total_ms": 102.48,
+      "t": 31.549,
+      "local_port": 37930,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    },
+    {
+      "label": "recovery-full-48",
+      "index": 63,
+      "status": 503,
+      "req_dt_ms": 101.17,
+      "total_ms": 102.57,
+      "t": 31.549,
+      "local_port": 37936,
+      "body": "Admission limit exceeded; request rejected before the ASGI application.\n"
+    }
+  ],
+  "warm_keepalive_probe": {
+    "label": "warm-keepalive-cap12",
+    "n": 48,
+    "status_counts": {
+      "503": 48
+    },
+    "ports": [
+      44414,
+      44418,
+      44422,
+      44430,
+      44444,
+      44458,
+      44472,
+      44476,
+      44480,
+      44482,
+      44498,
+      44514,
+      44522,
+      44524,
+      44532,
+      44548,
+      44562,
+      44570,
+      44572,
+      44586,
+      44602,
+      44616,
+      44628,
+      44640,
+      44646,
+      44662,
+      44668,
+      44674,
+      44680,
+      44688,
+      44692,
+      44706,
+      44714,
+      44728,
+      44734,
+      44742,
+      44750,
+      44758,
+      44768,
+      44770,
+      44772,
+      44778,
+      44786,
+      44788,
+      44804,
+      44812,
+      44826,
+      44830
+    ],
+    "p50_ms": 95.42,
+    "p99_ms": 104.47,
+    "max_ms": 104.47,
+    "rows": [
+      {
+        "index": 0,
+        "status": 503,
+        "dt_ms": 85.29,
+        "local_port": 44414,
+        "t": 21.262
+      },
+      {
+        "index": 1,
+        "status": 503,
+        "dt_ms": 85.75,
+        "local_port": 44418,
+        "t": 21.262
+      },
+      {
+        "index": 2,
+        "status": 503,
+        "dt_ms": 86.18,
+        "local_port": 44422,
+        "t": 21.262
+      },
+      {
+        "index": 3,
+        "status": 503,
+        "dt_ms": 86.53,
+        "local_port": 44430,
+        "t": 21.262
+      },
+      {
+        "index": 4,
+        "status": 503,
+        "dt_ms": 86.97,
+        "local_port": 44444,
+        "t": 21.262
+      },
+      {
+        "index": 5,
+        "status": 503,
+        "dt_ms": 87.36,
+        "local_port": 44458,
+        "t": 21.262
+      },
+      {
+        "index": 6,
+        "status": 503,
+        "dt_ms": 87.75,
+        "local_port": 44472,
+        "t": 21.262
+      },
+      {
+        "index": 7,
+        "status": 503,
+        "dt_ms": 88.14,
+        "local_port": 44476,
+        "t": 21.262
+      },
+      {
+        "index": 8,
+        "status": 503,
+        "dt_ms": 88.53,
+        "local_port": 44480,
+        "t": 21.262
+      },
+      {
+        "index": 9,
+        "status": 503,
+        "dt_ms": 88.92,
+        "local_port": 44482,
+        "t": 21.262
+      },
+      {
+        "index": 10,
+        "status": 503,
+        "dt_ms": 89.33,
+        "local_port": 44498,
+        "t": 21.262
+      },
+      {
+        "index": 11,
+        "status": 503,
+        "dt_ms": 89.73,
+        "local_port": 44514,
+        "t": 21.262
+      },
+      {
+        "index": 12,
+        "status": 503,
+        "dt_ms": 90.15,
+        "local_port": 44522,
+        "t": 21.262
+      },
+      {
+        "index": 13,
+        "status": 503,
+        "dt_ms": 90.6,
+        "local_port": 44524,
+        "t": 21.262
+      },
+      {
+        "index": 14,
+        "status": 503,
+        "dt_ms": 91.06,
+        "local_port": 44532,
+        "t": 21.262
+      },
+      {
+        "index": 15,
+        "status": 503,
+        "dt_ms": 91.46,
+        "local_port": 44548,
+        "t": 21.262
+      },
+      {
+        "index": 16,
+        "status": 503,
+        "dt_ms": 91.85,
+        "local_port": 44562,
+        "t": 21.262
+      },
+      {
+        "index": 17,
+        "status": 503,
+        "dt_ms": 92.27,
+        "local_port": 44570,
+        "t": 21.262
+      },
+      {
+        "index": 18,
+        "status": 503,
+        "dt_ms": 92.68,
+        "local_port": 44572,
+        "t": 21.262
+      },
+      {
+        "index": 19,
+        "status": 503,
+        "dt_ms": 93.08,
+        "local_port": 44586,
+        "t": 21.262
+      },
+      {
+        "index": 20,
+        "status": 503,
+        "dt_ms": 93.49,
+        "local_port": 44602,
+        "t": 21.262
+      },
+      {
+        "index": 21,
+        "status": 503,
+        "dt_ms": 93.95,
+        "local_port": 44616,
+        "t": 21.262
+      },
+      {
+        "index": 22,
+        "status": 503,
+        "dt_ms": 94.54,
+        "local_port": 44628,
+        "t": 21.262
+      },
+      {
+        "index": 23,
+        "status": 503,
+        "dt_ms": 94.96,
+        "local_port": 44640,
+        "t": 21.262
+      },
+      {
+        "index": 24,
+        "status": 503,
+        "dt_ms": 95.42,
+        "local_port": 44646,
+        "t": 21.262
+      },
+      {
+        "index": 25,
+        "status": 503,
+        "dt_ms": 95.84,
+        "local_port": 44662,
+        "t": 21.262
+      },
+      {
+        "index": 26,
+        "status": 503,
+        "dt_ms": 96.24,
+        "local_port": 44668,
+        "t": 21.262
+      },
+      {
+        "index": 27,
+        "status": 503,
+        "dt_ms": 96.64,
+        "local_port": 44674,
+        "t": 21.262
+      },
+      {
+        "index": 28,
+        "status": 503,
+        "dt_ms": 97.06,
+        "local_port": 44680,
+        "t": 21.262
+      },
+      {
+        "index": 29,
+        "status": 503,
+        "dt_ms": 97.46,
+        "local_port": 44688,
+        "t": 21.262
+      },
+      {
+        "index": 30,
+        "status": 503,
+        "dt_ms": 97.86,
+        "local_port": 44692,
+        "t": 21.262
+      },
+      {
+        "index": 31,
+        "status": 503,
+        "dt_ms": 98.25,
+        "local_port": 44706,
+        "t": 21.262
+      },
+      {
+        "index": 32,
+        "status": 503,
+        "dt_ms": 98.63,
+        "local_port": 44714,
+        "t": 21.262
+      },
+      {
+        "index": 33,
+        "status": 503,
+        "dt_ms": 99.01,
+        "local_port": 44728,
+        "t": 21.262
+      },
+      {
+        "index": 34,
+        "status": 503,
+        "dt_ms": 99.38,
+        "local_port": 44734,
+        "t": 21.262
+      },
+      {
+        "index": 35,
+        "status": 503,
+        "dt_ms": 99.8,
+        "local_port": 44742,
+        "t": 21.262
+      },
+      {
+        "index": 36,
+        "status": 503,
+        "dt_ms": 100.17,
+        "local_port": 44750,
+        "t": 21.262
+      },
+      {
+        "index": 37,
+        "status": 503,
+        "dt_ms": 100.55,
+        "local_port": 44758,
+        "t": 21.262
+      },
+      {
+        "index": 38,
+        "status": 503,
+        "dt_ms": 100.96,
+        "local_port": 44768,
+        "t": 21.262
+      },
+      {
+        "index": 39,
+        "status": 503,
+        "dt_ms": 101.36,
+        "local_port": 44770,
+        "t": 21.262
+      },
+      {
+        "index": 40,
+        "status": 503,
+        "dt_ms": 101.73,
+        "local_port": 44772,
+        "t": 21.262
+      },
+      {
+        "index": 41,
+        "status": 503,
+        "dt_ms": 102.1,
+        "local_port": 44778,
+        "t": 21.262
+      },
+      {
+        "index": 42,
+        "status": 503,
+        "dt_ms": 102.48,
+        "local_port": 44786,
+        "t": 21.262
+      },
+      {
+        "index": 43,
+        "status": 503,
+        "dt_ms": 102.93,
+        "local_port": 44788,
+        "t": 21.262
+      },
+      {
+        "index": 44,
+        "status": 503,
+        "dt_ms": 103.32,
+        "local_port": 44804,
+        "t": 21.263
+      },
+      {
+        "index": 45,
+        "status": 503,
+        "dt_ms": 103.72,
+        "local_port": 44812,
+        "t": 21.263
+      },
+      {
+        "index": 46,
+        "status": 503,
+        "dt_ms": 104.09,
+        "local_port": 44826,
+        "t": 21.263
+      },
+      {
+        "index": 47,
+        "status": 503,
+        "dt_ms": 104.47,
+        "local_port": 44830,
+        "t": 21.263
+      }
+    ]
+  },
+  "strace": {
+    "present": true,
+    "size_bytes": 310381,
+    "bind_lines": [
+      "9     17:34:10.890277 bind(6<TCP:[2856679]>, {sa_family=AF_INET, sin_port=htons(18080), sin_addr=inet_addr(\"127.0.0.1\")}, 16) = 0 <0.000062>"
+    ],
+    "listen_line_count": 1,
+    "accept4_count": 433,
+    "control_openat_count": 166,
+    "control_read_48_count": 0,
+    "control_read_12_count": 0,
+    "close_count": 910,
+    "strace_listen_pid": 9,
+    "ka_accept_matches": {
+      "0": {
+        "local_port": 56016,
+        "accept_line": "9     17:34:14.226629 accept4(6<TCP:[127.0.0.1:18080]>, {sa_family=AF_INET, sin_port=htons(56016), sin_addr=inet_addr(\"127.0.0.1\")}, [16], SOCK_CLOEXEC) = 24<TCP:[127.0.0.1:18080->127.0.0.1:56016]> <0.000036>"
+      },
+      "1": {
+        "local_port": 56022,
+        "accept_line": "9     17:34:14.227734 accept4(6<TCP:[127.0.0.1:18080]>, {sa_family=AF_INET, sin_port=htons(56022), sin_addr=inet_addr(\"127.0.0.1\")}, [16], SOCK_CLOEXEC) = 25<TCP:[127.0.0.1:18080->127.0.0.1:56022]> <0.000024>"
+      },
+      "2": {
+        "local_port": 56028,
+        "accept_line": "9     17:34:14.228808 accept4(6<TCP:[127.0.0.1:18080]>, {sa_family=AF_INET, sin_port=htons(56028), sin_addr=inet_addr(\"127.0.0.1\")}, [16], SOCK_CLOEXEC) = 26<TCP:[127.0.0.1:18080->127.0.0.1:56028]> <0.000025>"
+      },
+      "3": {
+        "local_port": 56034,
+        "accept_line": "9     17:34:14.229902 accept4(6<TCP:[127.0.0.1:18080]>, {sa_family=AF_INET, sin_port=htons(56034), sin_addr=inet_addr(\"127.0.0.1\")}, [16], SOCK_CLOEXEC) = 27<TCP:[127.0.0.1:18080->127.0.0.1:56034]> <0.000027>"
+      },
+      "4": {
+        "local_port": 56048,
+        "accept_line": "9     17:34:14.230954 accept4(6<TCP:[127.0.0.1:18080]>, {sa_family=AF_INET, sin_port=htons(56048), sin_addr=inet_addr(\"127.0.0.1\")}, [16], SOCK_CLOEXEC) = 28<TCP:[127.0.0.1:18080->127.0.0.1:56048]> <0.000027>"
+      },
+      "5": {
+        "local_port": 56054,
+        "accept_line": "9     17:34:14.232004 accept4(6<TCP:[127.0.0.1:18080]>, {sa_family=AF_INET, sin_port=htons(56054), sin_addr=inet_addr(\"127.0.0.1\")}, [16], SOCK_CLOEXEC) = 29<TCP:[127.0.0.1:18080->127.0.0.1:56054]> <0.000034>"
+      },
+      "6": {
+        "local_port": 56070,
+        "accept_line": "9     17:34:14.233086 accept4(6<TCP:[127.0.0.1:18080]>, {sa_family=AF_INET, sin_port=htons(56070), sin_addr=inet_addr(\"127.0.0.1\")}, [16], SOCK_CLOEXEC) = 30<TCP:[127.0.0.1:18080->127.0.0.1:56070]> <0.000033>"
+      },
+      "7": {
+        "local_port": 56074,
+        "accept_line": "9     17:34:14.234150 accept4(6<TCP:[127.0.0.1:18080]>, {sa_family=AF_INET, sin_port=htons(56074), sin_addr=inet_addr(\"127.0.0.1\")}, [16], SOCK_CLOEXEC) = 31<TCP:[127.0.0.1:18080->127.0.0.1:56074]> <0.000022>"
+      }
+    },
+    "extract_file": "/work/.feedback/admission_demo/evidence/20261208T173410Z-cb59b8d7/strace-extract.txt"
+  },
+  "ss_snapshots": [
+    "01-server-up",
+    "02-ws-and-keepalive-clients",
+    "03-ka-base",
+    "04-before-change-1",
+    "05-during-reduced-12",
+    "06-after-restore-48",
+    "07-recovery-filled-48",
+    "08-clients-stopped"
+  ],
+  "checks": [
+    {
+      "name": "strace binary available",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "uvicorn serves /health on the fixed port",
+      "pass": true,
+      "detail": "port=18080"
+    },
+    {
+      "name": "status timeline reports initial limit 48 and server pid",
+      "pass": true,
+      "detail": "pid=9 limit=48 samples=1"
+    },
+    {
+      "name": "single listening PID in server log",
+      "pass": true,
+      "detail": "started=[9] status_pid=9"
+    },
+    {
+      "name": "proc/net-tcp listener owner matches status PID",
+      "pass": true,
+      "detail": "owners=[9]"
+    },
+    {
+      "name": "ss reports the same listening PID",
+      "pass": true,
+      "detail": "ss -tlnp pid lookup"
+    },
+    {
+      "name": "only one uvicorn start (no restart)",
+      "pass": true,
+      "detail": "[9]"
+    },
+    {
+      "name": "16 WebSocket clients connected",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "all keep-alive workers established",
+      "pass": true,
+      "detail": "{'0': 56016, '1': 56022, '2': 56028, '3': 56034, '4': 56048, '5': 56054, '6': 56070, '7': 56074}"
+    },
+    {
+      "name": "KA BASE probes return 200 under limit 48 on persistent sockets",
+      "pass": true,
+      "detail": "{\"0\": 200, \"1\": 200, \"2\": 200, \"3\": 200, \"4\": 200, \"5\": 200, \"6\": 200, \"7\": 200}"
+    },
+    {
+      "name": "baseline wave of 48 concurrent requests all admitted (200)",
+      "pass": true,
+      "detail": "200=48/48 max_active=48"
+    },
+    {
+      "name": "change #1 (48->12) applied by the same running server",
+      "pass": true,
+      "detail": "propagation=515ms"
+    },
+    {
+      "name": "burst of 64 under cap 12 with old cohort in flight: all 503",
+      "pass": true,
+      "detail": "503=64; fresh-wave total max=123.7ms post-connect max=122.3ms (informational)"
+    },
+    {
+      "name": "same keep-alive sockets judged at limit 12 -> 503 (ports unchanged)",
+      "pass": true,
+      "detail": "[{\"0\": [503, 56016], \"1\": [503, 56022], \"2\": [503, 56028], \"3\": [503, 56034], \"4\": [503, 56048], \"5\": [503, 56054], \"6\": [503, 56070], \"7\": [503, 56074]}]"
+    },
+    {
+      "name": "all 48 pre-change requests returned their original payloads across change #1",
+      "pass": true,
+      "detail": "conserved=48/48"
+    },
+    {
+      "name": "sustained load during cap 12 produced explicit 503s",
+      "pass": true,
+      "detail": "requests=22949 200=180 503=22769"
+    },
+    {
+      "name": "all sustained-generator rejections under 100ms",
+      "pass": true,
+      "detail": "n=22769 max_ms=52.3"
+    },
+    {
+      "name": "KA probes under the steady 12 cap are rejected on the same keep-alive",
+      "pass": true,
+      "detail": "statuses=[503, 503, 503, 503, 503, 503, 503, 503]"
+    },
+    {
+      "name": "cap-12 saturation burst all rejected within 100ms",
+      "pass": true,
+      "detail": "503=40/40 max_ms=83.6"
+    },
+    {
+      "name": "48 concurrent new requests on warm keep-alive connections rejected within 100ms",
+      "pass": false,
+      "detail": "503=48/48 p99=104.47 max=104.5ms"
+    },
+    {
+      "name": "change #2 (12->48) applied by the same running server",
+      "pass": true,
+      "detail": "propagation=209ms"
+    },
+    {
+      "name": "same keep-alive connections return 200 after restore to 48",
+      "pass": true,
+      "detail": "BASE 200 -> cap12 503 -> RESTORE 200 on unchanged ports"
+    },
+    {
+      "name": "red12 cohort requests all completed with 200",
+      "pass": true,
+      "detail": "200=12/12"
+    },
+    {
+      "name": "gate gauge drained to zero before the recovery fill",
+      "pass": true,
+      "detail": "latest active=0"
+    },
+    {
+      "name": "recovery cohort parked all 48 slots under the restored limit",
+      "pass": true,
+      "detail": "latest active=48"
+    },
+    {
+      "name": "restored cap 48: a 64-wave while 48 slots are held is entirely rejected",
+      "pass": true,
+      "detail": "overflow 503=64/64; fresh-wave total max=102.6ms post-connect max=101.2ms (informational)"
+    },
+    {
+      "name": "same client group immediately fills all 48 slots after restore",
+      "pass": true,
+      "detail": "recovery 200=48/48 status_max_active=48"
+    },
+    {
+      "name": "WebSocket heartbeats continuous across both changes (16 clients, no gaps/errors)",
+      "pass": true,
+      "detail": "clients=16 beats=1040 max_gap_ms=543.2 timeouts=0 errors=0 bracket1=True bracket2=True"
+    },
+    {
+      "name": "strace bind/listen for the port belongs to the original listening PID",
+      "pass": true,
+      "detail": "strace_pid=9 listen_pid=9"
+    },
+    {
+      "name": "strace accept4 lines correlate all 8 keep-alive client ports to that PID",
+      "pass": true,
+      "detail": "matched=8/8"
+    },
+    {
+      "name": "strace records the control-file polling opens across both changes",
+      "pass": true,
+      "detail": "control openat=165 (threshold values themselves are in server.log and status.jsonl)"
+    }
+  ],
+  "exception": null,
+  "artifacts": {
+    "terminal_record": "/work/.feedback/admission_demo/evidence/20261208T173410Z-cb59b8d7/terminal-record.txt",
+    "evidence": "/work/.feedback/admission_demo/evidence/20261208T173410Z-cb59b8d7/evidence.json",
+    "strace_log": "/work/.feedback/admission_demo/evidence/20261208T173410Z-cb59b8d7/strace.log",
+    "strace_extract": "/work/.feedback/admission_demo/evidence/20261208T173410Z-cb59b8d7/strace-extract.txt",
+    "server_log": "/work/.feedback/admission_demo/evidence/20261208T173410Z-cb59b8d7/server.log",
+    "ss_timeline": "/work/.feedback/admission_demo/evidence/20261208T173410Z-cb59b8d7/ss-timeline.txt",
+    "ka_timeline": "/work/.feedback/admission_demo/evidence/20261208T173410Z-cb59b8d7/ka-timeline.jsonl",
+    "ws_timeline": "/work/.feedback/admission_demo/evidence/20261208T173410Z-cb59b8d7/ws-timeline.jsonl",
+    "status_jsonl": "/work/.feedback/admission_demo/evidence/20261208T173410Z-cb59b8d7/status.jsonl",
+    "control_file": "/work/.feedback/admission_demo/evidence/20261208T173410Z-cb59b8d7/control.limit"
+  }
+}

@@ -1,0 +1,5 @@
+{"wall_time": 1796748453.3254676, "monotonic": 17972.898102939, "limit": 48, "active": 0, "admitted": 1, "rejected": 0, "changes": 1, "pid": 10, "connections": 0, "tasks": 0}
+{"wall_time": 1796748453.9434938, "monotonic": 17973.516129155, "limit": 48, "active": 0, "admitted": 1, "rejected": 0, "changes": 1, "pid": 10, "connections": 0, "tasks": 0}
+{"wall_time": 1796748454.5579896, "monotonic": 17974.130624705, "limit": 48, "active": 0, "admitted": 1, "rejected": 0, "changes": 1, "pid": 10, "connections": 16, "tasks": 16}
+{"wall_time": 1796748455.1733959, "monotonic": 17974.746031321, "limit": 48, "active": 0, "admitted": 1, "rejected": 0, "changes": 1, "pid": 10, "connections": 16, "tasks": 16}
+{"wall_time": 1796748455.7887979, "monotonic": 17975.361433165, "limit": 48, "active": 0, "admitted": 17, "rejected": 0, "changes": 1, "pid": 10, "connections": 24, "tasks": 16}

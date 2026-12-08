@@ -1,0 +1,37 @@
+# strace correlation extract (filtered by run_demo.py)
+# port=18080 listen_pid=9 strace_pid=6
+
+## bind/listen for the listening port
+9     17:34:10.890277 bind(6<TCP:[2856679]>, {sa_family=AF_INET, sin_port=htons(18080), sin_addr=inet_addr("127.0.0.1")}, 16) = 0 <0.000062>
+9     17:34:10.891339 listen(6<TCP:[127.0.0.1:18080]>, 2048) = 0 <0.000025>
+
+## control-file observations (server polling the threshold)
+9     17:34:11.096487 openat(AT_FDCWD</work/.feedback/admission_demo>, "/work/.feedback/admission_demo/evidence/20261208T173410Z-cb59b8d7/control.limit", O_RDONLY|O_CLOEXEC) = 8</work/.feedback/admission_demo/evidence/20261208T173410Z-cb59b8d7/control.limit> <0.000135>
+9     17:34:11.300328 openat(AT_FDCWD</work/.feedback/admission_demo>, "/work/.feedback/admission_demo/evidence/20261208T173410Z-cb59b8d7/control.limit", O_RDONLY|O_CLOEXEC) = 8</work/.feedback/admission_demo/evidence/20261208T173410Z-cb59b8d7/control.limit> <0.000120>
+9     17:34:11.502687 openat(AT_FDCWD</work/.feedback/admission_demo>, "/work/.feedback/admission_demo/evidence/20261208T173410Z-cb59b8d7/control.limit", O_RDONLY|O_CLOEXEC) = 8</work/.feedback/admission_demo/evidence/20261208T173410Z-cb59b8d7/control.limit> <0.000366>
+9     17:34:11.705573 openat(AT_FDCWD</work/.feedback/admission_demo>, "/work/.feedback/admission_demo/evidence/20261208T173410Z-cb59b8d7/control.limit", O_RDONLY|O_CLOEXEC) = 8</work/.feedback/admission_demo/evidence/20261208T173410Z-cb59b8d7/control.limit> <0.000157>
+9     17:34:44.777604 openat(AT_FDCWD</work/.feedback/admission_demo>, "/work/.feedback/admission_demo/evidence/20261208T173410Z-cb59b8d7/control.limit", O_RDONLY|O_CLOEXEC) = 24</work/.feedback/admission_demo/evidence/20261208T173410Z-cb59b8d7/control.limit> <0.000140>
+9     17:34:44.980617 openat(AT_FDCWD</work/.feedback/admission_demo>, "/work/.feedback/admission_demo/evidence/20261208T173410Z-cb59b8d7/control.limit", O_RDONLY|O_CLOEXEC) = 8</work/.feedback/admission_demo/evidence/20261208T173410Z-cb59b8d7/control.limit> <0.000105>
+9     17:34:45.183844 openat(AT_FDCWD</work/.feedback/admission_demo>, "/work/.feedback/admission_demo/evidence/20261208T173410Z-cb59b8d7/control.limit", O_RDONLY|O_CLOEXEC) = 8</work/.feedback/admission_demo/evidence/20261208T173410Z-cb59b8d7/control.limit> <0.000094>
+9     17:34:45.386246 openat(AT_FDCWD</work/.feedback/admission_demo>, "/work/.feedback/admission_demo/evidence/20261208T173410Z-cb59b8d7/control.limit", O_RDONLY|O_CLOEXEC) = 8</work/.feedback/admission_demo/evidence/20261208T173410Z-cb59b8d7/control.limit> <0.000122>
+# read() returning initial value 48\n: 0 lines; reduced 12\n: 0 lines
+
+## accept4 lines for the eight persistent keep-alive clients
+KA kid=0 local_port=56016
+9     17:34:14.226629 accept4(6<TCP:[127.0.0.1:18080]>, {sa_family=AF_INET, sin_port=htons(56016), sin_addr=inet_addr("127.0.0.1")}, [16], SOCK_CLOEXEC) = 24<TCP:[127.0.0.1:18080->127.0.0.1:56016]> <0.000036>
+KA kid=1 local_port=56022
+9     17:34:14.227734 accept4(6<TCP:[127.0.0.1:18080]>, {sa_family=AF_INET, sin_port=htons(56022), sin_addr=inet_addr("127.0.0.1")}, [16], SOCK_CLOEXEC) = 25<TCP:[127.0.0.1:18080->127.0.0.1:56022]> <0.000024>
+KA kid=2 local_port=56028
+9     17:34:14.228808 accept4(6<TCP:[127.0.0.1:18080]>, {sa_family=AF_INET, sin_port=htons(56028), sin_addr=inet_addr("127.0.0.1")}, [16], SOCK_CLOEXEC) = 26<TCP:[127.0.0.1:18080->127.0.0.1:56028]> <0.000025>
+KA kid=3 local_port=56034
+9     17:34:14.229902 accept4(6<TCP:[127.0.0.1:18080]>, {sa_family=AF_INET, sin_port=htons(56034), sin_addr=inet_addr("127.0.0.1")}, [16], SOCK_CLOEXEC) = 27<TCP:[127.0.0.1:18080->127.0.0.1:56034]> <0.000027>
+KA kid=4 local_port=56048
+9     17:34:14.230954 accept4(6<TCP:[127.0.0.1:18080]>, {sa_family=AF_INET, sin_port=htons(56048), sin_addr=inet_addr("127.0.0.1")}, [16], SOCK_CLOEXEC) = 28<TCP:[127.0.0.1:18080->127.0.0.1:56048]> <0.000027>
+KA kid=5 local_port=56054
+9     17:34:14.232004 accept4(6<TCP:[127.0.0.1:18080]>, {sa_family=AF_INET, sin_port=htons(56054), sin_addr=inet_addr("127.0.0.1")}, [16], SOCK_CLOEXEC) = 29<TCP:[127.0.0.1:18080->127.0.0.1:56054]> <0.000034>
+KA kid=6 local_port=56070
+9     17:34:14.233086 accept4(6<TCP:[127.0.0.1:18080]>, {sa_family=AF_INET, sin_port=htons(56070), sin_addr=inet_addr("127.0.0.1")}, [16], SOCK_CLOEXEC) = 30<TCP:[127.0.0.1:18080->127.0.0.1:56070]> <0.000033>
+KA kid=7 local_port=56074
+9     17:34:14.234150 accept4(6<TCP:[127.0.0.1:18080]>, {sa_family=AF_INET, sin_port=htons(56074), sin_addr=inet_addr("127.0.0.1")}, [16], SOCK_CLOEXEC) = 31<TCP:[127.0.0.1:18080->127.0.0.1:56074]> <0.000022>
+
+# totals: accept4=433 close=910

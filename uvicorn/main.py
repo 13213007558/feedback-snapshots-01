@@ -279,6 +279,32 @@ def _parse_headers(ctx: click.Context, param: click.Parameter, value: tuple[str,
     help="Maximum number of concurrent connections or tasks to allow, before issuing HTTP 503 responses.",
 )
 @click.option(
+    "--admission-limit",
+    type=click.IntRange(min=0),
+    default=None,
+    envvar="UVICORN_ADMISSION_LIMIT",
+    help="Initial live cap on concurrently admitted HTTP request cycles. "
+    "Requests beyond the cap receive an immediate 503; admitted cycles and "
+    "WebSocket connections are not affected. The cap can be changed at runtime "
+    "through --admission-control-file or the ServerState.admission API.",
+)
+@click.option(
+    "--admission-control-file",
+    type=str,
+    default=None,
+    envvar="UVICORN_ADMISSION_CONTROL_FILE",
+    help="Path to a control file holding the current admission limit (an integer, "
+    "or 'off' to disable). The server polls it and applies changes without restarting.",
+)
+@click.option(
+    "--admission-status-file",
+    type=str,
+    default=None,
+    envvar="UVICORN_ADMISSION_STATUS_FILE",
+    help="Append JSONL samples of the live admission gauge (limit/active/rejected and "
+    "connection/task counts) for operational timelines.",
+)
+@click.option(
     "--backlog",
     type=int,
     default=2048,
@@ -444,6 +470,9 @@ def main(
     forwarded_allow_ips: str,
     root_path: str,
     limit_concurrency: int,
+    admission_limit: int | None,
+    admission_control_file: str | None,
+    admission_status_file: str | None,
     backlog: int,
     limit_max_requests: int,
     limit_max_requests_jitter: int,
@@ -498,6 +527,9 @@ def main(
         forwarded_allow_ips=forwarded_allow_ips,
         root_path=root_path,
         limit_concurrency=limit_concurrency,
+        admission_limit=admission_limit,
+        admission_control_file=admission_control_file,
+        admission_status_file=admission_status_file,
         backlog=backlog,
         limit_max_requests=limit_max_requests,
         limit_max_requests_jitter=limit_max_requests_jitter,
@@ -555,6 +587,9 @@ def run(
     forwarded_allow_ips: list[str] | str | None = None,
     root_path: str = "",
     limit_concurrency: int | None = None,
+    admission_limit: int | None = None,
+    admission_control_file: str | os.PathLike[str] | None = None,
+    admission_status_file: str | os.PathLike[str] | None = None,
     backlog: int = 2048,
     limit_max_requests: int | None = None,
     limit_max_requests_jitter: int = 0,
@@ -613,6 +648,9 @@ def run(
         forwarded_allow_ips=forwarded_allow_ips,
         root_path=root_path,
         limit_concurrency=limit_concurrency,
+        admission_limit=admission_limit,
+        admission_control_file=admission_control_file,
+        admission_status_file=admission_status_file,
         backlog=backlog,
         limit_max_requests=limit_max_requests,
         limit_max_requests_jitter=limit_max_requests_jitter,

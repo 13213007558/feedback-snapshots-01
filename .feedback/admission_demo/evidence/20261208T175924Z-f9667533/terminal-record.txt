@@ -1,0 +1,78 @@
+[T+   0.00s 17:59:24] ==============================================================================
+[T+   0.00s 17:59:24] SS-261208-R03: live runtime admission change 48 -> 12 -> 48
+[T+   0.00s 17:59:24] workspace=/work
+[T+   0.00s 17:59:24] evidence_dir=/work/.feedback/admission_demo/evidence/20261208T175924Z-f9667533
+[T+   0.00s 17:59:24] python=/opt/feedback-venv/bin/python strace=/usr/bin/strace port=18080 fast=False
+[T+   0.00s 17:59:24] ==============================================================================
+[T+   0.00s 17:59:24]   PASS  strace binary available
+[T+   0.00s 17:59:24] OPERATOR terminal record:
+[T+   0.00s 17:59:24]   $ printf '48\n' > control.limit   # initial intake cap (normal)
+[T+   0.00s 17:59:24]   $ strace -f -tt -T -yy -e trace=accept4,bind,listen,socket,connect,close,openat -o strace.log python -m uvicorn run_demo:demo_app --port 18080 --http h11 --ws websockets --admission-control-file control.limit --admission-status-file status.jsonl
+[T+   0.61s 17:59:25]   PASS  uvicorn serves /health on the fixed port  -- port=18080
+[T+   0.83s 17:59:25]   PASS  status timeline reports initial limit 48 and server pid  -- pid=10 limit=48 samples=1
+[T+   1.34s 17:59:26] --- listener identification ---
+[T+   1.34s 17:59:26] ss | State  Recv-Q Send-Q Local Address:Port  Peer Address:PortProcess                        
+[T+   1.34s 17:59:26] ss | LISTEN 0      2048       127.0.0.1:18080      0.0.0.0:*    users:(("python",pid=10,fd=6))
+[T+   1.34s 17:59:26] server.log Started-server PIDs=[10]; /proc listen owners=[10]; socket inodes=['3177666']; status pid=10; strace pid=7
+[T+   1.34s 17:59:26]   PASS  single listening PID in server log  -- started=[10] status_pid=10
+[T+   1.34s 17:59:26]   PASS  proc/net-tcp listener owner matches status PID  -- owners=[10]
+[T+   1.34s 17:59:26]   PASS  ss reports the same listening PID  -- ss -tlnp pid lookup
+[T+   1.34s 17:59:26]   PASS  only one uvicorn start (no restart)  -- [10]
+[T+   1.34s 17:59:26] ss snapshot '01-server-up': established=0
+[T+   3.85s 17:59:28]   PASS  16 WebSocket clients connected
+[T+   3.86s 17:59:28] ss snapshot '02-ws-and-keepalive-clients': established=32
+[T+   5.07s 17:59:29] keep-alive client local ports: {'0': 60958, '1': 60962, '2': 60968, '3': 60972, '4': 60982, '5': 60994, '6': 32774, '7': 32786}
+[T+   5.07s 17:59:29]   PASS  all keep-alive workers established  -- {'0': 60958, '1': 60962, '2': 60968, '3': 60972, '4': 60982, '5': 60994, '6': 32774, '7': 32786}
+[T+   5.07s 17:59:29]   PASS  KA BASE probes return 200 under limit 48 on persistent sockets  -- {"0": 200, "1": 200, "2": 200, "3": 200, "4": 200, "5": 200, "6": 200, "7": 200}
+[T+   5.08s 17:59:29] ss snapshot '03-ka-base': established=48
+[T+   6.17s 17:59:31]   PASS  baseline wave of 48 concurrent requests all admitted (200)  -- 200=48/48 max_active=48
+[T+   7.17s 17:59:32] 48 pre-change slow requests admitted and sleeping (launched T+7.17)
+[T+   7.18s 17:59:32] ss snapshot '04-before-change-1': established=144
+[T+   7.18s 17:59:32] OPERATOR CHANGE #1 at T+7.18: $ printf '12\n' > control.limit
+[T+   7.59s 17:59:32]   PASS  change #1 (48->12) applied by the same running server  -- propagation=415ms
+[T+   8.12s 17:59:32]   PASS  burst of 64 under cap 12 with old cohort in flight: all 503  -- 503=64; fresh-wave total max=115.4ms post-connect max=114.1ms (informational)
+[T+   8.12s 17:59:32]   latency observation burst1: total p99=115.4ms max=115.4ms; post-connect max=114.1ms
+[T+   8.14s 17:59:33]   PASS  same keep-alive sockets judged at limit 12 -> 503 (ports unchanged)  -- [{"0": [503, 60958], "1": [503, 60962], "2": [503, 60968], "3": [503, 60972], "4": [503, 60982], "5": [503, 60994], "6": [503, 32774], "7": [503, 32786]}]
+[T+  13.31s 17:59:38]   PASS  all 48 pre-change requests returned their original payloads across change #1  -- conserved=48/48
+[T+  13.31s 17:59:38] pre-change cohort: 48/48 original 200 responses; finish window T+13.27..T+13.31 (change1 applied T+7.59)
+[T+  19.61s 17:59:44]   PASS  sustained load during cap 12 produced explicit 503s  -- requests=19455 200=180 503=19275
+[T+  19.61s 17:59:44]   PASS  all sustained-generator rejections under 100ms  -- n=19275 max_ms=54.5
+[T+  21.24s 17:59:46]   PASS  KA probes under the steady 12 cap are rejected on the same keep-alive  -- statuses=[503, 503, 503, 503, 503, 503, 503, 503]
+[T+  21.32s 17:59:46]   PASS  cap-12 saturation burst all rejected within 100ms  -- 503=40/40 max_ms=82.8
+[T+  21.49s 17:59:46]   warm concurrent wave: {'503': 48} p50=108.08 p99=114.22 max=114.2ms (fan-out observation)
+[T+  21.49s 17:59:46]   sequential keep-alive probe: {'503': 48} p50=0.64 p99=18.65 max=18.6ms on client port 59770
+[T+  21.49s 17:59:46]   PASS  48 concurrent new requests on warm keep-alive under cap 12 all get explicit 503  -- 503=48/48; fan-out max=114.2ms (observed)
+[T+  21.49s 17:59:46]   PASS  48 sequential new requests on one keep-alive under cap 12 rejected within 100ms  -- all_503=True max=18.6ms p99=18.65
+[T+  21.50s 17:59:46] ss snapshot '05-during-reduced-12': established=72
+[T+  21.50s 17:59:46] OPERATOR CHANGE #2 at T+21.50: $ printf '48\n' > control.limit
+[T+  21.70s 17:59:46]   PASS  change #2 (12->48) applied by the same running server  -- propagation=204ms
+[T+  22.01s 17:59:46] keep-alive verdict sequence per connection (status, client_port):
+[T+  22.01s 17:59:46]   ka- 0: BASE=(200, 60958) CUT1=(503, 60958) CAP12=(503, 60958) RESTORE=(200, 60958)
+[T+  22.01s 17:59:46]   ka- 1: BASE=(200, 60962) CUT1=(503, 60962) CAP12=(503, 60962) RESTORE=(200, 60962)
+[T+  22.01s 17:59:46]   ka- 2: BASE=(200, 60968) CUT1=(503, 60968) CAP12=(503, 60968) RESTORE=(200, 60968)
+[T+  22.01s 17:59:46]   ka- 3: BASE=(200, 60972) CUT1=(503, 60972) CAP12=(503, 60972) RESTORE=(200, 60972)
+[T+  22.01s 17:59:46]   ka- 4: BASE=(200, 60982) CUT1=(503, 60982) CAP12=(503, 60982) RESTORE=(200, 60982)
+[T+  22.01s 17:59:46]   ka- 5: BASE=(200, 60994) CUT1=(503, 60994) CAP12=(503, 60994) RESTORE=(200, 60994)
+[T+  22.01s 17:59:46]   ka- 6: BASE=(200, 32774) CUT1=(503, 32774) CAP12=(503, 32774) RESTORE=(200, 32774)
+[T+  22.01s 17:59:46]   ka- 7: BASE=(200, 32786) CUT1=(503, 32786) CAP12=(503, 32786) RESTORE=(200, 32786)
+[T+  22.01s 17:59:46]   PASS  same keep-alive connections return 200 after restore to 48  -- BASE 200 -> cap12 503 -> RESTORE 200 on unchanged ports
+[T+  22.02s 17:59:46] ss snapshot '06-after-restore-48': established=72
+[T+  22.51s 17:59:47] keep-alive fleet closed after the BASE/CUT1/CAP12/RESTORE sequence
+[T+  29.85s 17:59:54]   PASS  red12 cohort requests all completed with 200  -- 200=12/12
+[T+  30.47s 17:59:55]   PASS  gate gauge drained to zero before the recovery fill  -- latest active=0
+[T+  31.90s 17:59:56]   PASS  recovery cohort parked all 48 slots under the restored limit  -- latest active=48
+[T+  32.02s 17:59:56]   PASS  restored cap 48: a 64-wave while 48 slots are held is entirely rejected  -- overflow 503=64/64; fresh-wave total max=113.4ms post-connect max=112.0ms (informational)
+[T+  32.02s 17:59:56]   latency observation recovery burst3: total max=113.4ms post-connect max=112.0ms
+[T+  34.57s 17:59:59]   PASS  same client group immediately fills all 48 slots after restore  -- recovery 200=48/48 status_max_active=48
+[T+  34.57s 17:59:59] ss snapshot '07-recovery-filled-48': established=32
+[T+  35.10s 17:59:59] ss snapshot '08-clients-stopped': established=0
+[T+  35.11s 17:59:59]   PASS  WebSocket heartbeats continuous across both changes (16 clients, no gaps/errors)  -- clients=16 beats=1040 max_gap_ms=563.4 timeouts=0 errors=0 bracket1=True bracket2=True
+[T+  35.11s 17:59:59] --- strace reconciliation (connection-lifecycle trace) ---
+[T+  35.11s 17:59:59]   strace bind/listen PID=10 listening PID=10; accept4=435; control openat=164; close=907
+[T+  35.11s 17:59:59]   PASS  strace bind/listen for the port belongs to the original listening PID  -- strace_pid=10 listen_pid=10
+[T+  35.11s 17:59:59]   PASS  strace accept4 lines correlate all 8 keep-alive client ports to that PID  -- matched=8/8
+[T+  35.11s 17:59:59]   PASS  strace records the control-file polling opens across both changes  -- control openat=164 (threshold values themselves are in server.log and status.jsonl)
+[T+  35.32s 18:00:00] server/strace exited (strace pid=7, rc=-15)
+[T+  35.33s 18:00:00] ------------------------------------------------------------------------------
+[T+  35.33s 18:00:00] ASSERTIONS: 32/32 passed
+[T+  35.33s 18:00:00] EVIDENCE_DIR=/work/.feedback/admission_demo/evidence/20261208T175924Z-f9667533

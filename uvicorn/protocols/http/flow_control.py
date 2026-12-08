@@ -52,3 +52,32 @@ async def service_unavailable(scope: Scope, receive: ASGIReceiveCallable, send: 
         }
     )
     await send({"type": "http.response.body", "body": b"Service Unavailable", "more_body": False})
+
+
+ADMISSION_REJECTED_BODY = b"Admission limit exceeded; request rejected before the ASGI application.\n"
+
+
+async def admission_unavailable(
+    scope: Scope, receive: ASGIReceiveCallable, send: ASGISendCallable
+) -> None:
+    """Immediate 503 for a request denied by the live AdmissionGate.
+
+    Unlike the legacy ``service_unavailable`` fallback this response does not
+    force ``Connection: close``: the denied request is judged per request on
+    its keep-alive connection, and the same socket must carry later requests
+    that are re-evaluated against the current limit.
+    """
+    await send(
+        {
+            "type": "http.response.start",
+            "status": 503,
+            "headers": [
+                (b"content-type", b"text/plain; charset=utf-8"),
+                (b"content-length", str(len(ADMISSION_REJECTED_BODY)).encode("ascii")),
+                (b"retry-after", b"1"),
+            ],
+        }
+    )
+    await send(
+        {"type": "http.response.body", "body": ADMISSION_REJECTED_BODY, "more_body": False}
+    )

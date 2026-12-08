@@ -227,6 +227,9 @@ class Config:
         forwarded_allow_ips: list[str] | str | None = None,
         root_path: str = "",
         limit_concurrency: int | None = None,
+        admission_limit: int | None = None,
+        admission_control_file: str | os.PathLike[str] | None = None,
+        admission_status_file: str | os.PathLike[str] | None = None,
         limit_max_requests: int | None = None,
         limit_max_requests_jitter: int = 0,
         limit_connection_max_age: int | None = None,
@@ -277,6 +280,13 @@ class Config:
         self.date_header = date_header
         self.root_path = root_path
         self.limit_concurrency = limit_concurrency
+        self.admission_limit = admission_limit
+        self.admission_control_file = (
+            os.fspath(admission_control_file) if admission_control_file is not None else None
+        )
+        self.admission_status_file = (
+            os.fspath(admission_status_file) if admission_status_file is not None else None
+        )
         self.limit_max_requests = limit_max_requests
         self.limit_max_requests_jitter = limit_max_requests_jitter
         self.limit_connection_max_age = limit_connection_max_age

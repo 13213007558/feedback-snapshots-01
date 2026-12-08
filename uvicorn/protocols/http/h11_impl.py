@@ -25,7 +25,13 @@ from uvicorn._types import (
 )
 from uvicorn.config import Config
 from uvicorn.logging import TRACE_LOG_LEVEL
-from uvicorn.protocols.http.flow_control import CLOSE_HEADER, HIGH_WATER_LIMIT, FlowControl, service_unavailable
+from uvicorn.protocols.http.flow_control import (
+    CLOSE_HEADER,
+    HIGH_WATER_LIMIT,
+    FlowControl,
+    admission_unavailable,
+    service_unavailable,
+)
 from uvicorn.protocols.utils import get_client_addr, get_local_addr, get_path_with_query_string, get_remote_addr, is_ssl
 from uvicorn.server import ServerState
 
@@ -81,6 +87,7 @@ class H11Protocol(asyncio.Protocol):
         self.server_state = server_state
         self.connections = server_state.connections
         self.tasks = server_state.tasks
+        self.admission = server_state.admission
 
         # Per-connection state
         self.transport: asyncio.Transport = None  # type: ignore[assignment]
@@ -230,15 +237,26 @@ class H11Protocol(asyncio.Protocol):
                     self.handle_websocket_upgrade(event)
                     return
 
-                # Handle 503 responses when 'limit_concurrency' is exceeded.
+                # Legacy static guard for ``limit_concurrency``: it counts every
+                # live connection (including idle keep-alive and upgraded
+                # sockets) and every request task, preserving upstream semantics.
                 if self.limit_concurrency is not None and (
                     len(self.connections) >= self.limit_concurrency or len(self.tasks) >= self.limit_concurrency
                 ):
                     app = service_unavailable
-                    message = "Exceeded concurrency limit."
-                    self.logger.warning(message)
+                    self.logger.warning("Exceeded concurrency limit.")
+                    admission_slot = False
+                elif not self.admission.acquire():
+                    # Runtime-tunable per-request admission gate. The limit is
+                    # read on every request, so a keep-alive connection's next
+                    # request is judged against the current value; WebSocket
+                    # upgrades returned above never consume an HTTP slot.
+                    app = admission_unavailable
+                    self.admission.log_rejection_if_due(self.logger)
+                    admission_slot = False
                 else:
                     app = self.app
+                    admission_slot = True
 
                 self.cycle = RequestResponseCycle(
                     scope=self.scope,
@@ -262,6 +280,8 @@ class H11Protocol(asyncio.Protocol):
                     task = self.loop.create_task(self.cycle.run_asgi(app))
                 task.add_done_callback(self.tasks.discard)
                 self.tasks.add(task)
+                if admission_slot:
+                    task.add_done_callback(lambda _task: self.admission.release())
 
             elif isinstance(event, h11.Data):
                 if self.conn.our_state is h11.DONE:

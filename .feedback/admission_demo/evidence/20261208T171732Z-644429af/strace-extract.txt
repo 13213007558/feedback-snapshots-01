@@ -1,0 +1,61 @@
+# strace correlation extract (filtered by run_demo.py)
+# port=18080 listen_pid=10 strace_pid=7
+
+## bind/listen for the listening port
+10    17:17:32.798603 bind(6<TCP:[2626803]>, {sa_family=AF_INET, sin_port=htons(18080), sin_addr=inet_addr("127.0.0.1")}, 16) = 0 <0.000053>
+10    17:17:32.799618 listen(6<TCP:[127.0.0.1:18080]>, 2048) = 0 <0.000031>
+
+## control-file observations (server polling the threshold)
+10    17:17:33.006590 openat(AT_FDCWD</work/.feedback/admission_demo>, "/work/.feedback/admission_demo/evidence/20261208T171732Z-644429af/control.limit", O_RDONLY|O_CLOEXEC) = 8</work/.feedback/admission_demo/evidence/20261208T171732Z-644429af/control.limit> <0.000214>
+10    17:17:33.213826 openat(AT_FDCWD</work/.feedback/admission_demo>, "/work/.feedback/admission_demo/evidence/20261208T171732Z-644429af/control.limit", O_RDONLY|O_CLOEXEC) = 8</work/.feedback/admission_demo/evidence/20261208T171732Z-644429af/control.limit> <0.000490>
+10    17:17:33.422255 openat(AT_FDCWD</work/.feedback/admission_demo>, "/work/.feedback/admission_demo/evidence/20261208T171732Z-644429af/control.limit", O_RDONLY|O_CLOEXEC) = 8</work/.feedback/admission_demo/evidence/20261208T171732Z-644429af/control.limit> <0.000187>
+10    17:17:33.633599 openat(AT_FDCWD</work/.feedback/admission_demo>, "/work/.feedback/admission_demo/evidence/20261208T171732Z-644429af/control.limit", O_RDONLY|O_CLOEXEC) = 8</work/.feedback/admission_demo/evidence/20261208T171732Z-644429af/control.limit> <0.000146>
+10    17:18:06.228733 openat(AT_FDCWD</work/.feedback/admission_demo>, "/work/.feedback/admission_demo/evidence/20261208T171732Z-644429af/control.limit", O_RDONLY|O_CLOEXEC) = 8</work/.feedback/admission_demo/evidence/20261208T171732Z-644429af/control.limit> <0.000130>
+10    17:18:06.443067 openat(AT_FDCWD</work/.feedback/admission_demo>, "/work/.feedback/admission_demo/evidence/20261208T171732Z-644429af/control.limit", O_RDONLY|O_CLOEXEC) = 16</work/.feedback/admission_demo/evidence/20261208T171732Z-644429af/control.limit> <0.000693>
+10    17:18:06.649764 openat(AT_FDCWD</work/.feedback/admission_demo>, "/work/.feedback/admission_demo/evidence/20261208T171732Z-644429af/control.limit", O_RDONLY|O_CLOEXEC) = 16</work/.feedback/admission_demo/evidence/20261208T171732Z-644429af/control.limit> <0.000498>
+10    17:18:06.856147 openat(AT_FDCWD</work/.feedback/admission_demo>, "/work/.feedback/admission_demo/evidence/20261208T171732Z-644429af/control.limit", O_RDONLY|O_CLOEXEC) = 16</work/.feedback/admission_demo/evidence/20261208T171732Z-644429af/control.limit> <0.000174>
+# read() returning initial value 48\n: 91 lines; reduced 12\n: 69 lines
+10    17:17:33.007921 read(8</work/.feedback/admission_demo/evidence/20261208T171732Z-644429af/control.limit>, "48\n", 4) = 3 <0.000186>
+10    17:17:33.216563 read(8</work/.feedback/admission_demo/evidence/20261208T171732Z-644429af/control.limit>, "48\n", 4) = 3 <0.000197>
+10    17:17:33.423076 read(8</work/.feedback/admission_demo/evidence/20261208T171732Z-644429af/control.limit>, "48\n", 4) = 3 <0.000068>
+10    17:17:33.634561 read(8</work/.feedback/admission_demo/evidence/20261208T171732Z-644429af/control.limit>, "48\n", 4) = 3 <0.000068>
+10    17:17:33.845290 read(24</work/.feedback/admission_demo/evidence/20261208T171732Z-644429af/control.limit>, "48\n", 4) = 3 <0.000112>
+10    17:17:34.056374 read(24</work/.feedback/admission_demo/evidence/20261208T171732Z-644429af/control.limit>, "48\n", 4) = 3 <0.000200>
+10    17:17:34.262022 read(24</work/.feedback/admission_demo/evidence/20261208T171732Z-644429af/control.limit>, "48\n", 4) = 3 <0.000101>
+10    17:17:34.475335 read(24</work/.feedback/admission_demo/evidence/20261208T171732Z-644429af/control.limit>, "48\n", 4) = 3 <0.000058>
+10    17:17:34.687449 read(24</work/.feedback/admission_demo/evidence/20261208T171732Z-644429af/control.limit>, "48\n", 4) = 3 <0.000130>
+10    17:17:34.903889 read(24</work/.feedback/admission_demo/evidence/20261208T171732Z-644429af/control.limit>, "48\n", 4) = 3 <0.000176>
+10    17:17:35.114985 read(24</work/.feedback/admission_demo/evidence/20261208T171732Z-644429af/control.limit>, "48\n", 4) = 3 <0.000194>
+10    17:17:35.323418 read(24</work/.feedback/admission_demo/evidence/20261208T171732Z-644429af/control.limit>, "48\n", 4) = 3 <0.000165>
+10    17:17:35.535938 read(24</work/.feedback/admission_demo/evidence/20261208T171732Z-644429af/control.limit>, "48\n", 4) = 3 <0.000193>
+10    17:17:35.742326 read(24</work/.feedback/admission_demo/evidence/20261208T171732Z-644429af/control.limit>, "48\n", 4) = 3 <0.000133>
+10    17:17:35.956098 read(24</work/.feedback/admission_demo/evidence/20261208T171732Z-644429af/control.limit>, "48\n", 4) = 3 <0.000150>
+10    17:17:36.162282 read(24</work/.feedback/admission_demo/evidence/20261208T171732Z-644429af/control.limit>, "48\n", 4) = 3 <0.000235>
+10    17:17:36.368604 read(32</work/.feedback/admission_demo/evidence/20261208T171732Z-644429af/control.limit>, "48\n", 4) = 3 <0.000127>
+10    17:17:36.581892 read(32</work/.feedback/admission_demo/evidence/20261208T171732Z-644429af/control.limit>, "48\n", 4) = 3 <0.000079>
+10    17:17:36.794342 read(32</work/.feedback/admission_demo/evidence/20261208T171732Z-644429af/control.limit>, "48\n", 4) = 3 <0.000079>
+10    17:17:36.997891 read(32</work/.feedback/admission_demo/evidence/20261208T171732Z-644429af/control.limit>, "48\n", 4) = 3 <0.000077>
+10    17:17:37.214526 read(32</work/.feedback/admission_demo/evidence/20261208T171732Z-644429af/control.limit>, "48\n", 4) = 3 <0.000163>
+10    17:17:37.491891 read(80</work/.feedback/admission_demo/evidence/20261208T171732Z-644429af/control.limit>, "48\n", 4) = 3 <0.000068>
+10    17:17:37.705225 read(80</work/.feedback/admission_demo/evidence/20261208T171732Z-644429af/control.limit>, "48\n", 4) = 3 <0.000098>
+10    17:17:37.910225 read(80</work/.feedback/admission_demo/evidence/20261208T171732Z-644429af/control.limit>, "48\n", 4) = 3 <0.000119>
+
+## accept4 lines for the eight persistent keep-alive clients
+KA kid=0 local_port=43650
+10    17:17:36.169457 accept4(6<TCP:[127.0.0.1:18080]>, {sa_family=AF_INET, sin_port=htons(43650), sin_addr=inet_addr("127.0.0.1")}, [16], SOCK_CLOEXEC) = 24<TCP:[127.0.0.1:18080->127.0.0.1:43650]> <0.000065>
+KA kid=1 local_port=43660
+10    17:17:36.171493 accept4(6<TCP:[127.0.0.1:18080]>, {sa_family=AF_INET, sin_port=htons(43660), sin_addr=inet_addr("127.0.0.1")}, [16], SOCK_CLOEXEC) = 25<TCP:[127.0.0.1:18080->127.0.0.1:43660]> <0.000044>
+KA kid=2 local_port=43666
+10    17:17:36.173383 accept4(6<TCP:[127.0.0.1:18080]>, {sa_family=AF_INET, sin_port=htons(43666), sin_addr=inet_addr("127.0.0.1")}, [16], SOCK_CLOEXEC) = 26<TCP:[127.0.0.1:18080->127.0.0.1:43666]> <0.000044>
+KA kid=3 local_port=43680
+10    17:17:36.175107 accept4(6<TCP:[127.0.0.1:18080]>, {sa_family=AF_INET, sin_port=htons(43680), sin_addr=inet_addr("127.0.0.1")}, [16], SOCK_CLOEXEC) = 27<TCP:[127.0.0.1:18080->127.0.0.1:43680]> <0.000038>
+KA kid=4 local_port=43692
+10    17:17:36.176722 accept4(6<TCP:[127.0.0.1:18080]>, {sa_family=AF_INET, sin_port=htons(43692), sin_addr=inet_addr("127.0.0.1")}, [16], SOCK_CLOEXEC) = 28<TCP:[127.0.0.1:18080->127.0.0.1:43692]> <0.000042>
+KA kid=5 local_port=43702
+10    17:17:36.178315 accept4(6<TCP:[127.0.0.1:18080]>, {sa_family=AF_INET, sin_port=htons(43702), sin_addr=inet_addr("127.0.0.1")}, [16], SOCK_CLOEXEC) = 29<TCP:[127.0.0.1:18080->127.0.0.1:43702]> <0.000033>
+KA kid=6 local_port=43708
+10    17:17:36.180013 accept4(6<TCP:[127.0.0.1:18080]>, {sa_family=AF_INET, sin_port=htons(43708), sin_addr=inet_addr("127.0.0.1")}, [16], SOCK_CLOEXEC) = 30<TCP:[127.0.0.1:18080->127.0.0.1:43708]> <0.000058>
+KA kid=7 local_port=43710
+10    17:17:36.181787 accept4(6<TCP:[127.0.0.1:18080]>, {sa_family=AF_INET, sin_port=htons(43710), sin_addr=inet_addr("127.0.0.1")}, [16], SOCK_CLOEXEC) = 31<TCP:[127.0.0.1:18080->127.0.0.1:43710]> <0.000053>
+
+# totals: accept4=444 close=912

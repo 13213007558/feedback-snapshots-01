@@ -25,7 +25,12 @@ from uvicorn._types import (
 )
 from uvicorn.config import Config
 from uvicorn.logging import TRACE_LOG_LEVEL
-from uvicorn.protocols.http.flow_control import HIGH_WATER_LIMIT, FlowControl, service_unavailable
+from uvicorn.protocols.http.flow_control import (
+    HIGH_WATER_LIMIT,
+    FlowControl,
+    admission_unavailable,
+    service_unavailable,
+)
 from uvicorn.protocols.utils import get_client_addr, get_local_addr, get_path_with_query_string, get_remote_addr, is_ssl
 from uvicorn.server import ServerState
 
@@ -88,6 +93,7 @@ class HttpToolsProtocol(asyncio.Protocol):
         self.server_state = server_state
         self.connections = server_state.connections
         self.tasks = server_state.tasks
+        self.admission = server_state.admission
 
         # Per-connection state
         self.transport: asyncio.Transport = None  # type: ignore[assignment]
@@ -272,15 +278,21 @@ class HttpToolsProtocol(asyncio.Protocol):
         self.scope["raw_path"] = full_raw_path
         self.scope["query_string"] = parsed_url.query or b""
 
-        # Handle 503 responses when 'limit_concurrency' is exceeded.
+        # Legacy static guard for ``limit_concurrency`` (live connections and
+        # tasks), followed by the runtime-tunable per-request admission gate.
         if self.limit_concurrency is not None and (
             len(self.connections) >= self.limit_concurrency or len(self.tasks) >= self.limit_concurrency
         ):
             app = service_unavailable
-            message = "Exceeded concurrency limit."
-            self.logger.warning(message)
+            self.logger.warning("Exceeded concurrency limit.")
+            admission_slot = False
+        elif not self.admission.acquire():
+            app = admission_unavailable
+            self.admission.log_rejection_if_due(self.logger)
+            admission_slot = False
         else:
             app = self.app
+            admission_slot = True
 
         existing_cycle = self.cycle
         self.cycle = RequestResponseCycle(
@@ -296,6 +308,7 @@ class HttpToolsProtocol(asyncio.Protocol):
             keep_alive=http_version != "1.0" and self.parser.should_keep_alive() and time.monotonic() < self.deadline,
             on_response=self.on_response_complete,
         )
+        self.cycle.admission_slot = admission_slot  # type: ignore[attr-defined]
         if existing_cycle is None or existing_cycle.response_complete:
             # Standard case - start processing the request.
             self._start_asgi_task(self.cycle, app)
@@ -314,6 +327,8 @@ class HttpToolsProtocol(asyncio.Protocol):
             task = self.loop.create_task(cycle.run_asgi(app))
         task.add_done_callback(self.tasks.discard)
         self.tasks.add(task)
+        if getattr(cycle, "admission_slot", False):
+            task.add_done_callback(lambda _task: self.admission.release())
 
     def on_body(self, body: bytes) -> None:
         if (self.parser.should_upgrade() and self._should_upgrade()) or self.cycle.response_complete:

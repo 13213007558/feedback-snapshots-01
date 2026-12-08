@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import functools
+import json
 import logging
 import os
 import platform
@@ -14,8 +15,9 @@ import threading
 import time
 from collections.abc import Generator, Sequence
 from email.utils import formatdate
+from pathlib import Path
 from types import FrameType
-from typing import TYPE_CHECKING, TypeAlias
+from typing import TYPE_CHECKING, Any, TypeAlias
 
 from uvicorn._ansi import style
 from uvicorn._compat import asyncio_run
@@ -51,23 +53,167 @@ if sys.platform == "win32":  # pragma: py-not-win32
 
 logger = logging.getLogger("uvicorn.error")
 
+ADMISSION_LIMIT_DISABLED_TOKENS = frozenset({"off", "none", "disabled", "unlimited", "-"})
+
+
+def parse_admission_limit(raw: str | bytes) -> int | None:
+    """Parse a runtime admission-limit value read from a control file.
+
+    A non-negative integer sets the maximum number of concurrently admitted
+    HTTP request cycles. The tokens ``off``/``none``/``disabled``/
+    ``unlimited``/``-`` remove the cap. Raises ``ValueError`` for anything
+    else so callers can keep the previous value and log the bad input.
+    """
+    if isinstance(raw, bytes):
+        raw = raw.decode("utf-8", errors="replace")
+    text = raw.strip().lower()
+    if text in ADMISSION_LIMIT_DISABLED_TOKENS:
+        return None
+    try:
+        value = int(text, 10)
+    except ValueError as exc:
+        raise ValueError(f"invalid admission limit: {raw!r}") from exc
+    if value < 0:
+        raise ValueError(f"admission limit must be non-negative, got {value}")
+    return value
+
+
+class AdmissionGate:
+    """Runtime-tunable gauge for HTTP request cycles admitted to the app.
+
+    The gate counts only request/response cycles that have been admitted to
+    the ASGI application. Idle keep-alive connections and upgraded WebSocket
+    connections are deliberately not counted: they share the process but not
+    the new-HTTP-request intake.
+
+    The limit is read on every admission decision, so an operator can lower
+    or raise it while the server keeps the same listening socket and PID.
+    Cycles already admitted are never revoked; when the cap is lowered below
+    the current gauge the gate simply stops admitting new cycles until the
+    in-flight ones drain. All state lives on the event-loop thread, so no
+    locking is required.
+    """
+
+    def __init__(self, limit: int | None = None) -> None:
+        self._limit = self._coerce_limit(limit)
+        self.active_requests = 0
+        self.total_admitted = 0
+        self.total_rejected = 0
+        self.change_history: list[dict[str, Any]] = []
+        self._rejections_in_window = 0
+        self._last_rejection_log = 0.0
+
+    @staticmethod
+    def _coerce_limit(value: int | None) -> int | None:
+        if value is None:
+            return None
+        if isinstance(value, bool) or not isinstance(value, int):
+            raise TypeError("admission limit must be a non-negative integer or None")
+        if value < 0:
+            raise ValueError("admission limit must be non-negative")
+        return value
+
+    @property
+    def limit(self) -> int | None:
+        return self._limit
+
+    def set_limit(self, limit: int | None, *, source: str = "api") -> dict[str, Any] | None:
+        """Change the live cap. Returns the change event, or ``None`` if unchanged."""
+        new_limit = self._coerce_limit(limit)
+        if new_limit == self._limit:
+            return None
+        previous = self._limit
+        event = {
+            "seq": len(self.change_history) + 1,
+            "time": time.time(),
+            "monotonic": time.monotonic(),
+            "source": source,
+            "previous": previous,
+            "limit": new_limit,
+            "active": self.active_requests,
+        }
+        self._limit = new_limit
+        self.change_history.append(event)
+        logger.info(
+            "HTTP admission limit changed via %s: %s -> %s (%d request cycle(s) already admitted)",
+            source,
+            "off" if previous is None else previous,
+            "off" if new_limit is None else new_limit,
+            self.active_requests,
+        )
+        return event
+
+    def acquire(self) -> bool:
+        """Try to admit one new HTTP request cycle.
+
+        Returns ``True`` when a slot was taken (the caller must call
+        :meth:`release` once the cycle finishes), ``False`` when the current
+        cap is full and the request must be rejected immediately.
+        """
+        if self._limit is None:
+            self.active_requests += 1
+            self.total_admitted += 1
+            return True
+        if self.active_requests >= self._limit:
+            self.total_rejected += 1
+            self._rejections_in_window += 1
+            return False
+        self.active_requests += 1
+        self.total_admitted += 1
+        return True
+
+    def release(self) -> None:
+        """Return a slot after an admitted request cycle completed."""
+        if self.active_requests > 0:
+            self.active_requests -= 1
+
+    def log_rejection_if_due(self, target_logger: logging.Logger) -> None:
+        # Rejection storms must not flood the log or add latency to the hot
+        # path; emit one summary per second with the windowed count.
+        now = time.monotonic()
+        if now - self._last_rejection_log < 1.0:
+            return
+        windowed = self._rejections_in_window
+        self._rejections_in_window = 0
+        self._last_rejection_log = now
+        target_logger.warning(
+            "HTTP admission cap reached: limit=%s active=%d; %d request(s) rejected in the last "
+            "second (total rejected=%d)",
+            "off" if self._limit is None else self._limit,
+            self.active_requests,
+            windowed,
+            self.total_rejected,
+        )
+
+    def snapshot(self) -> dict[str, Any]:
+        return {
+            "wall_time": time.time(),
+            "monotonic": time.monotonic(),
+            "limit": self._limit,
+            "active": self.active_requests,
+            "admitted": self.total_admitted,
+            "rejected": self.total_rejected,
+            "changes": len(self.change_history),
+        }
+
 
 class ServerState:
     """
     Shared servers state that is available between all protocol instances.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, admission_limit: int | None = None) -> None:
         self.total_requests = 0
         self.connections: set[Protocols] = set()
         self.tasks: set[asyncio.Task[None]] = set()
         self.default_headers: list[tuple[bytes, bytes]] = []
+        self.admission = AdmissionGate(admission_limit)
 
 
 class Server:
     def __init__(self, config: Config) -> None:
         self.config = config
-        self.server_state = ServerState()
+        self.server_state = ServerState(admission_limit=config.admission_limit)
 
         self.started = False
         self.should_exit = False
@@ -75,6 +221,7 @@ class Server:
         self.last_notified = 0.0
 
         self._captured_signals: list[int] = []
+        self._admission_control_task: asyncio.Task[None] | None = None
 
     @functools.cached_property
     def limit_max_requests(self) -> int | None:
@@ -203,6 +350,83 @@ class Server:
             pass  # pragma: full coverage
 
         self.started = True
+        self._start_admission_controller()
+
+    def _start_admission_controller(self) -> None:
+        # The control file and the status timeline are the operational lever
+        # and the observability surface for runtime admission changes. With
+        # neither configured (and no status sampling) there is nothing to poll.
+        config = self.config
+        if config.admission_control_file is None and config.admission_status_file is None:
+            return
+        self._admission_control_task = asyncio.get_running_loop().create_task(
+            self._admission_control_loop()
+        )
+
+    async def _admission_control_loop(self) -> None:
+        """Poll the admission control file and append gauge samples.
+
+        Runs on the event-loop thread, so the :class:`AdmissionGate` is mutated
+        without synchronization. The control file is a tiny local file; a
+        synchronous read every 0.2s keeps change propagation well below the
+        scale of the overload response budget and leaves a clear
+        openat/read trail in strace.
+        """
+        config = self.config
+        gate = self.server_state.admission
+        control_path = Path(config.admission_control_file) if config.admission_control_file else None
+        status_path = Path(config.admission_status_file) if config.admission_status_file else None
+
+        status_file = None
+        if status_path is not None:
+            status_path.parent.mkdir(parents=True, exist_ok=True)
+            status_file = status_path.open("a", encoding="utf-8")
+
+        last_sample_monotonic = 0.0
+        last_invalid_raw: str | None = None
+        try:
+            while not self.should_exit:
+                await asyncio.sleep(0.2)
+
+                if control_path is not None:
+                    try:
+                        raw = control_path.read_text(encoding="utf-8")
+                    except FileNotFoundError:
+                        if last_invalid_raw is not None:
+                            logger.warning(
+                                "Admission control file %s is missing; keeping the current limit",
+                                control_path,
+                            )
+                            last_invalid_raw = None
+                    except OSError as exc:  # pragma: no cover - environment dependent
+                        logger.warning("Cannot read admission control file %s: %s", control_path, exc)
+                    else:
+                        if raw != last_invalid_raw:
+                            try:
+                                value = parse_admission_limit(raw)
+                            except ValueError as exc:
+                                last_invalid_raw = raw
+                                logger.warning(
+                                    "Ignoring invalid admission limit in %s: %s", control_path, exc
+                                )
+                            else:
+                                last_invalid_raw = None
+                                gate.set_limit(value, source="control-file")
+
+                if status_file is not None and time.monotonic() - last_sample_monotonic >= 0.5:
+                    last_sample_monotonic = time.monotonic()
+                    sample = gate.snapshot()
+                    sample["pid"] = os.getpid()
+                    sample["connections"] = len(self.server_state.connections)
+                    sample["tasks"] = len(self.server_state.tasks)
+                    status_file.write(json.dumps(sample, ensure_ascii=False) + "\n")
+                    status_file.flush()
+        except asyncio.CancelledError:
+            raise
+        finally:
+            if status_file is not None:
+                with contextlib.suppress(OSError):
+                    status_file.close()
 
     def _log_started_message(self, listeners: Sequence[socket.SocketType]) -> None:
         config = self.config
@@ -280,6 +504,12 @@ class Server:
 
     async def shutdown(self, sockets: list[socket.socket] | None = None) -> None:
         logger.info("Shutting down")
+
+        if self._admission_control_task is not None:
+            self._admission_control_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await self._admission_control_task
+            self._admission_control_task = None
 
         # Stop accepting new connections.
         for server in self.servers:

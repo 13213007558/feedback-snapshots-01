@@ -1,0 +1,84 @@
+/work/uvicorn/protocols/websockets/websockets_impl.py:41: UvicornDeprecationWarning: The `websockets` implementation is deprecated, and `--ws websockets` will point at the `websockets-sansio` implementation in a future release. Use `--ws websockets-sansio` or `--ws auto` to switch now.
+  warnings.warn(
+INFO:     Started server process [10]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://127.0.0.1:18080 (Press CTRL+C to quit)
+INFO:     127.0.0.1:57318 - "GET /health HTTP/1.1" 200 OK
+INFO:     HTTP admission limit changed via control-file: off -> 48 (0 request cycle(s) already admitted)
+INFO:     127.0.0.1:57324 - "WebSocket /ws?wid=0" [accepted]
+INFO:     127.0.0.1:57332 - "WebSocket /ws?wid=1" [accepted]
+INFO:     127.0.0.1:57340 - "WebSocket /ws?wid=2" [accepted]
+INFO:     127.0.0.1:57354 - "WebSocket /ws?wid=3" [accepted]
+INFO:     127.0.0.1:57358 - "WebSocket /ws?wid=4" [accepted]
+INFO:     127.0.0.1:57372 - "WebSocket /ws?wid=5" [accepted]
+INFO:     127.0.0.1:57388 - "WebSocket /ws?wid=6" [accepted]
+INFO:     127.0.0.1:57398 - "WebSocket /ws?wid=7" [accepted]
+INFO:     127.0.0.1:57406 - "WebSocket /ws?wid=8" [accepted]
+INFO:     127.0.0.1:57416 - "WebSocket /ws?wid=9" [accepted]
+INFO:     127.0.0.1:57428 - "WebSocket /ws?wid=10" [accepted]
+INFO:     127.0.0.1:57440 - "WebSocket /ws?wid=11" [accepted]
+INFO:     127.0.0.1:57446 - "WebSocket /ws?wid=12" [accepted]
+INFO:     127.0.0.1:57456 - "WebSocket /ws?wid=13" [accepted]
+INFO:     127.0.0.1:57466 - "WebSocket /ws?wid=14" [accepted]
+INFO:     127.0.0.1:57474 - "WebSocket /ws?wid=15" [accepted]
+INFO:     connection open
+INFO:     connection open
+INFO:     connection open
+INFO:     connection open
+INFO:     connection open
+INFO:     connection open
+INFO:     connection open
+INFO:     connection open
+INFO:     connection open
+INFO:     connection open
+INFO:     connection open
+INFO:     connection open
+INFO:     connection open
+INFO:     connection open
+INFO:     connection open
+INFO:     connection open
+INFO:     127.0.0.1:57484 - "GET /fast?ka=0&n=1 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57498 - "GET /fast?ka=1&n=1 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57512 - "GET /fast?ka=2&n=1 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57518 - "GET /fast?ka=3&n=1 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57532 - "GET /fast?ka=4&n=1 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57546 - "GET /fast?ka=5&n=1 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57548 - "GET /fast?ka=6&n=1 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57554 - "GET /fast?ka=7&n=1 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57484 - "GET /fast?ka=0&n=2 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57498 - "GET /fast?ka=1&n=2 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57512 - "GET /fast?ka=2&n=2 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57518 - "GET /fast?ka=3&n=2 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57532 - "GET /fast?ka=4&n=2 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57546 - "GET /fast?ka=5&n=2 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57548 - "GET /fast?ka=6&n=2 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57554 - "GET /fast?ka=7&n=2 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57484 - "GET /fast?ka=0&n=2 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57498 - "GET /fast?ka=1&n=2 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57512 - "GET /fast?ka=2&n=2 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57518 - "GET /fast?ka=3&n=2 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57532 - "GET /fast?ka=4&n=2 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57546 - "GET /fast?ka=5&n=2 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57548 - "GET /fast?ka=6&n=2 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57554 - "GET /fast?ka=7&n=2 HTTP/1.1" 200 OK
+INFO:     Shutting down
+INFO:     connection closed
+INFO:     connection closed
+INFO:     connection closed
+INFO:     connection closed
+INFO:     connection closed
+INFO:     connection closed
+INFO:     connection closed
+INFO:     connection closed
+INFO:     connection closed
+INFO:     connection closed
+INFO:     connection closed
+INFO:     connection closed
+INFO:     connection closed
+INFO:     connection closed
+INFO:     connection closed
+INFO:     connection closed
+INFO:     Waiting for application shutdown.
+INFO:     Application shutdown complete.
+INFO:     Finished server process [10]
