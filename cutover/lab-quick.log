@@ -1,0 +1,7 @@
+peer 0
+[experiment] role=cutover run_id=fs88d31b93310640ba workdir=/work lab_peer='0'
+CUTOVER_RESULT {"run_id": "fs88d31b93310640ba", "passed": false, "exit_code": 1, "counts": {"sends": 37, "executions": 0, "skips": 6, "metric_samples": 445, "events": 124}, "wait_max_ms": null, "checks_failed": ["producer-never-paused", "exactly-once-terminal", "fence-partition", "wait-slo-300ms", "old-quiesced", "new-authority-present", "runtime"], "report": "/work/cutover-out/fs88d31b93310640ba/cutover/report.md"}
+peer 1
+[experiment] role=pressure run_id=fs88d31b93310640ba workdir=/work lab_peer='1'
+PRESSURE_DONE {"run_id": "fs88d31b93310640ba", "sent": 37, "confirmed_both": 0, "confirm_failures": 37, "gap_ms_max": 1247.86, "actual_rate_per_s": 0.8}
+lab.py exited 1

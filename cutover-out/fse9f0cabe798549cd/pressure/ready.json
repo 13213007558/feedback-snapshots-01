@@ -1,0 +1,34 @@
+{
+  "kind": "pressure-ready",
+  "hostname": "dfdcc033331a",
+  "pid": 1,
+  "started_wall": 1796753941.5133,
+  "rate_per_s": 100.0,
+  "duration_s": 90.0,
+  "devices": [
+    "dev-0",
+    "dev-1",
+    "dev-2",
+    "dev-3",
+    "dev-4",
+    "dev-5",
+    "dev-6",
+    "dev-7"
+  ],
+  "schedule": {
+    "burst_at_wall": 1796753953.0449166,
+    "cancel_at_wall": 1796753953.1649165,
+    "switch_at_wall": 1796753954.5449166,
+    "burst_size": 120
+  },
+  "brokers": {
+    "old": {
+      "host": "10.4.2.2",
+      "port": 5672
+    },
+    "new": {
+      "host": "10.4.2.3",
+      "port": 5672
+    }
+  }
+}

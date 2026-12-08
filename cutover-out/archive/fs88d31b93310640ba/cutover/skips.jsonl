@@ -1,0 +1,6 @@
+{"kind":"skip","ts_wall":1796749078.0735548,"ts_mono":18598.155008285,"side":"new","device":"dev-0","dseq":1,"tag":1,"reason":"fence-prefix-dual-write"}
+{"kind":"skip","ts_wall":1796749078.0737505,"ts_mono":18598.155204053,"side":"new","device":"dev-0","dseq":1,"tag":2,"reason":"fence-prefix-dual-write"}
+{"kind":"skip","ts_wall":1796749078.0738719,"ts_mono":18598.155325466,"side":"new","device":"dev-0","dseq":1,"tag":3,"reason":"fence-prefix-dual-write"}
+{"kind":"skip","ts_wall":1796749078.0739887,"ts_mono":18598.15544221,"side":"new","device":"dev-1","dseq":1,"tag":4,"reason":"fence-prefix-dual-write"}
+{"kind":"skip","ts_wall":1796749078.0741444,"ts_mono":18598.155597841,"side":"new","device":"dev-1","dseq":1,"tag":5,"reason":"fence-prefix-dual-write"}
+{"kind":"skip","ts_wall":1796749078.074324,"ts_mono":18598.155777563,"side":"new","device":"dev-1","dseq":1,"tag":6,"reason":"fence-prefix-dual-write"}

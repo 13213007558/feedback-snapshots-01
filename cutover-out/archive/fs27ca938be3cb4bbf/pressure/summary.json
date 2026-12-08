@@ -1,0 +1,87 @@
+{
+  "kind": "pressure-summary",
+  "run_id": "fs27ca938be3cb4bbf",
+  "hostname": "76fd6e6ac74e",
+  "pid": 1,
+  "started_wall": 1796753120.4394631,
+  "ended_wall": 1796753210.3383443,
+  "duration_s": 89.9,
+  "target_rate_per_s": 100.0,
+  "devices": [
+    "dev-0",
+    "dev-1",
+    "dev-2",
+    "dev-3",
+    "dev-4",
+    "dev-5",
+    "dev-6",
+    "dev-7"
+  ],
+  "sent": 9097,
+  "confirmed_required": 9097,
+  "confirm_failures": 0,
+  "actual_rate_per_s": 101.19,
+  "interval_ms_median": 10.01,
+  "interval_ms_p95": 12.52,
+  "interval_ms_p99": 13.72,
+  "gap_ms_max": 14.32,
+  "gaps_over_150ms": 0,
+  "burst_size_planned": 96,
+  "burst_sent": 96,
+  "switch_scheduled": 1796753132.9661407,
+  "switch_at_wall": 1796753132.9714537,
+  "switched_to_new_only": true,
+  "per_device": {
+    "dev-0": {
+      "count": 1138,
+      "first_accept_wall": 1796753120.4394686,
+      "last_accept_wall": 1796753210.3379207
+    },
+    "dev-1": {
+      "count": 1137,
+      "first_accept_wall": 1796753120.4495056,
+      "last_accept_wall": 1796753210.268341
+    },
+    "dev-2": {
+      "count": 1137,
+      "first_accept_wall": 1796753120.4607768,
+      "last_accept_wall": 1796753210.2767806
+    },
+    "dev-3": {
+      "count": 1137,
+      "first_accept_wall": 1796753120.471124,
+      "last_accept_wall": 1796753210.2870226
+    },
+    "dev-4": {
+      "count": 1137,
+      "first_accept_wall": 1796753120.4811716,
+      "last_accept_wall": 1796753210.2973936
+    },
+    "dev-5": {
+      "count": 1137,
+      "first_accept_wall": 1796753120.4897108,
+      "last_accept_wall": 1796753210.3088827
+    },
+    "dev-6": {
+      "count": 1137,
+      "first_accept_wall": 1796753120.5001159,
+      "last_accept_wall": 1796753210.3175972
+    },
+    "dev-7": {
+      "count": 1137,
+      "first_accept_wall": 1796753120.511387,
+      "last_accept_wall": 1796753210.3271427
+    }
+  },
+  "queue": "device_orders",
+  "brokers": {
+    "old": {
+      "host": "10.4.1.2",
+      "port": 5672
+    },
+    "new": {
+      "host": "10.4.1.3",
+      "port": 5672
+    }
+  }
+}

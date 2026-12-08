@@ -1,0 +1,82 @@
+{
+  "kind": "pressure-summary",
+  "run_id": "fsd947834b6458424d",
+  "hostname": "e32fd922b104",
+  "pid": 1,
+  "started_wall": 1796749703.2465515,
+  "ended_wall": 1796749748.259454,
+  "duration_s": 45.01,
+  "target_rate_per_s": 120.0,
+  "devices": [
+    "dev-0",
+    "dev-1",
+    "dev-2",
+    "dev-3",
+    "dev-4",
+    "dev-5",
+    "dev-6",
+    "dev-7"
+  ],
+  "sent": 5401,
+  "confirmed_both": 5401,
+  "confirm_failures": 0,
+  "actual_rate_per_s": 119.99,
+  "interval_ms_median": 8.4,
+  "interval_ms_p95": 10.38,
+  "interval_ms_p99": 11.05,
+  "gap_ms_max": 11.94,
+  "gaps_over_150ms": 0,
+  "per_device": {
+    "dev-0": {
+      "count": 676,
+      "first_accept_wall": 1796749703.2567024,
+      "last_accept_wall": 1796749748.2585218
+    },
+    "dev-1": {
+      "count": 675,
+      "first_accept_wall": 1796749703.2651105,
+      "last_accept_wall": 1796749748.2000964
+    },
+    "dev-2": {
+      "count": 675,
+      "first_accept_wall": 1796749703.2745428,
+      "last_accept_wall": 1796749748.2082446
+    },
+    "dev-3": {
+      "count": 675,
+      "first_accept_wall": 1796749703.2826698,
+      "last_accept_wall": 1796749748.2164595
+    },
+    "dev-4": {
+      "count": 675,
+      "first_accept_wall": 1796749703.2901711,
+      "last_accept_wall": 1796749748.2253246
+    },
+    "dev-5": {
+      "count": 675,
+      "first_accept_wall": 1796749703.2986462,
+      "last_accept_wall": 1796749748.2318041
+    },
+    "dev-6": {
+      "count": 675,
+      "first_accept_wall": 1796749703.3068862,
+      "last_accept_wall": 1796749748.2405355
+    },
+    "dev-7": {
+      "count": 675,
+      "first_accept_wall": 1796749703.3160722,
+      "last_accept_wall": 1796749748.248835
+    }
+  },
+  "queue": "device_orders",
+  "brokers": {
+    "old": {
+      "host": "10.4.1.2",
+      "port": 5672
+    },
+    "new": {
+      "host": "10.4.1.3",
+      "port": 5672
+    }
+  }
+}

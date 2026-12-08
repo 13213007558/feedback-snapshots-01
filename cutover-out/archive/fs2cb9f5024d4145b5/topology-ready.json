@@ -1,0 +1,23 @@
+{
+  "run_id": "fs2cb9f5024d4145b5",
+  "ready_wall": 1796751874.9784374,
+  "queue": "device_orders",
+  "devices": [
+    "dev-0",
+    "dev-1",
+    "dev-2",
+    "dev-3",
+    "dev-4",
+    "dev-5",
+    "dev-6",
+    "dev-7"
+  ],
+  "old": {
+    "host": "10.4.1.2",
+    "port": 5672
+  },
+  "new": {
+    "host": "10.4.1.3",
+    "port": 5672
+  }
+}

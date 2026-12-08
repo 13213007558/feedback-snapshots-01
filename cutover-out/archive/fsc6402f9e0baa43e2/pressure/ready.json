@@ -1,0 +1,34 @@
+{
+  "kind": "pressure-ready",
+  "hostname": "688a99621a75",
+  "pid": 1,
+  "started_wall": 1796752678.5865567,
+  "rate_per_s": 120.0,
+  "duration_s": 45.0,
+  "devices": [
+    "dev-0",
+    "dev-1",
+    "dev-2",
+    "dev-3",
+    "dev-4",
+    "dev-5",
+    "dev-6",
+    "dev-7"
+  ],
+  "schedule": {
+    "burst_at_wall": 1796752685.5391295,
+    "cancel_at_wall": 1796752685.6591294,
+    "switch_at_wall": 1796752686.3391294,
+    "burst_size": 56
+  },
+  "brokers": {
+    "old": {
+      "host": "10.4.1.2",
+      "port": 5672
+    },
+    "new": {
+      "host": "10.4.1.3",
+      "port": 5672
+    }
+  }
+}

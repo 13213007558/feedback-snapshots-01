@@ -1,0 +1,5377 @@
+{
+  "meta": {
+    "run_id": "fs88d31b93310640ba",
+    "generated_utc": "2026-12-08T16:58:38Z",
+    "cancel_ok_utc": "2026-12-08T16:57:58Z",
+    "params": {
+      "rate_per_s": 120.0,
+      "pressure_duration_s": 45.0,
+      "settle_s": 6.0,
+      "prefetch_old": 6,
+      "prefetch_new": 128,
+      "work_base_s": 0.006,
+      "work_jitter_s": 0.008,
+      "observe_interval_s": 0.1
+    },
+    "pika_version": "1.5.1",
+    "python_version": "3.13.5",
+    "service": {
+      "hostname": "264728cf61d8"
+    },
+    "pressure": {
+      "hostname": "038720e81be3",
+      "duration_s": 46.34,
+      "target_rate": 120.0,
+      "sent": 37
+    },
+    "brokers": {
+      "old": {
+        "host": "10.4.1.2",
+        "port": 5672,
+        "mgmt_port": 15672,
+        "container": "fs88d31b93310640ba-old",
+        "rabbitmq_version": "4.4.1",
+        "management_version": "4.4.1",
+        "node": "rabbit@old"
+      },
+      "new": {
+        "host": "10.4.1.3",
+        "port": 5672,
+        "mgmt_port": 15672,
+        "container": "fs88d31b93310640ba-new",
+        "rabbitmq_version": "4.4.1",
+        "management_version": "4.4.1",
+        "node": "rabbit@new"
+      }
+    }
+  },
+  "verdict": {
+    "passed": false,
+    "checks": [
+      {
+        "id": "accept-contiguous",
+        "name": "每设备受理序号从 1 连续且单调",
+        "pass": true,
+        "detail": {
+          "devices": {
+            "dev-0": {
+              "count": 5,
+              "contiguous_from_1": true,
+              "round_robin_monotonic": true
+            },
+            "dev-1": {
+              "count": 5,
+              "contiguous_from_1": true,
+              "round_robin_monotonic": true
+            },
+            "dev-2": {
+              "count": 5,
+              "contiguous_from_1": true,
+              "round_robin_monotonic": true
+            },
+            "dev-3": {
+              "count": 5,
+              "contiguous_from_1": true,
+              "round_robin_monotonic": true
+            },
+            "dev-4": {
+              "count": 5,
+              "contiguous_from_1": true,
+              "round_robin_monotonic": true
+            },
+            "dev-5": {
+              "count": 4,
+              "contiguous_from_1": true,
+              "round_robin_monotonic": true
+            },
+            "dev-6": {
+              "count": 4,
+              "contiguous_from_1": true,
+              "round_robin_monotonic": true
+            },
+            "dev-7": {
+              "count": 4,
+              "contiguous_from_1": true,
+              "round_robin_monotonic": true
+            }
+          },
+          "duplicate_sends": [],
+          "confirm_failures": 37,
+          "accepted_total": 37
+        }
+      },
+      {
+        "id": "producer-never-paused",
+        "name": "压力容器全程持续写入，无长间隔或确认失败",
+        "pass": false,
+        "detail": {
+          "messages": 37,
+          "interval_ms_median": 1235.77,
+          "interval_ms_p95": 1241.62,
+          "interval_ms_p99": 1247.86,
+          "gap_ms_max": 1247.9,
+          "gaps_over_150ms": 36,
+          "gaps_over_150ms_sample": [
+            1233.0,
+            1239.2,
+            1239.1,
+            1228.5,
+            1234.8,
+            1237.2,
+            1234.3,
+            1236.7,
+            1233.0,
+            1234.1,
+            1227.6,
+            1241.6,
+            1232.2,
+            1229.9,
+            1238.4,
+            1225.1,
+            1228.2,
+            1238.8,
+            1231.8,
+            1237.6
+          ],
+          "confirm_failures": 37
+        }
+      },
+      {
+        "id": "exactly-once-terminal",
+        "name": "每个受理业务键恰好产生一次终态执行",
+        "pass": false,
+        "detail": {
+          "accepted": 37,
+          "executed": 0,
+          "missing": [
+            [
+              "dev-0",
+              1
+            ],
+            [
+              "dev-0",
+              2
+            ],
+            [
+              "dev-0",
+              3
+            ],
+            [
+              "dev-0",
+              4
+            ],
+            [
+              "dev-0",
+              5
+            ],
+            [
+              "dev-1",
+              1
+            ],
+            [
+              "dev-1",
+              2
+            ],
+            [
+              "dev-1",
+              3
+            ],
+            [
+              "dev-1",
+              4
+            ],
+            [
+              "dev-1",
+              5
+            ],
+            [
+              "dev-2",
+              1
+            ],
+            [
+              "dev-2",
+              2
+            ],
+            [
+              "dev-2",
+              3
+            ],
+            [
+              "dev-2",
+              4
+            ],
+            [
+              "dev-2",
+              5
+            ],
+            [
+              "dev-3",
+              1
+            ],
+            [
+              "dev-3",
+              2
+            ],
+            [
+              "dev-3",
+              3
+            ],
+            [
+              "dev-3",
+              4
+            ],
+            [
+              "dev-3",
+              5
+            ],
+            [
+              "dev-4",
+              1
+            ],
+            [
+              "dev-4",
+              2
+            ],
+            [
+              "dev-4",
+              3
+            ],
+            [
+              "dev-4",
+              4
+            ],
+            [
+              "dev-4",
+              5
+            ],
+            [
+              "dev-5",
+              1
+            ],
+            [
+              "dev-5",
+              2
+            ],
+            [
+              "dev-5",
+              3
+            ],
+            [
+              "dev-5",
+              4
+            ],
+            [
+              "dev-6",
+              1
+            ],
+            [
+              "dev-6",
+              2
+            ],
+            [
+              "dev-6",
+              3
+            ],
+            [
+              "dev-6",
+              4
+            ],
+            [
+              "dev-7",
+              1
+            ],
+            [
+              "dev-7",
+              2
+            ],
+            [
+              "dev-7",
+              3
+            ],
+            [
+              "dev-7",
+              4
+            ]
+          ],
+          "extra": [],
+          "duplicate_executions": {}
+        }
+      },
+      {
+        "id": "device-order",
+        "name": "每设备任务开始次序与受理顺序一致，跨边界无越序",
+        "pass": true,
+        "detail": {
+          "devices": {
+            "dev-0": {
+              "executed": 0,
+              "dseq_range_old": null,
+              "dseq_range_new": null,
+              "start_order_matches_accept": true,
+              "dseq_contiguous": true,
+              "start_inversions": 0,
+              "wait_ms": {
+                "median": null,
+                "p95": null,
+                "p99": null,
+                "max": null
+              },
+              "boundary": null
+            },
+            "dev-1": {
+              "executed": 0,
+              "dseq_range_old": null,
+              "dseq_range_new": null,
+              "start_order_matches_accept": true,
+              "dseq_contiguous": true,
+              "start_inversions": 0,
+              "wait_ms": {
+                "median": null,
+                "p95": null,
+                "p99": null,
+                "max": null
+              },
+              "boundary": null
+            },
+            "dev-2": {
+              "executed": 0,
+              "dseq_range_old": null,
+              "dseq_range_new": null,
+              "start_order_matches_accept": true,
+              "dseq_contiguous": true,
+              "start_inversions": 0,
+              "wait_ms": {
+                "median": null,
+                "p95": null,
+                "p99": null,
+                "max": null
+              },
+              "boundary": null
+            },
+            "dev-3": {
+              "executed": 0,
+              "dseq_range_old": null,
+              "dseq_range_new": null,
+              "start_order_matches_accept": true,
+              "dseq_contiguous": true,
+              "start_inversions": 0,
+              "wait_ms": {
+                "median": null,
+                "p95": null,
+                "p99": null,
+                "max": null
+              },
+              "boundary": null
+            },
+            "dev-4": {
+              "executed": 0,
+              "dseq_range_old": null,
+              "dseq_range_new": null,
+              "start_order_matches_accept": true,
+              "dseq_contiguous": true,
+              "start_inversions": 0,
+              "wait_ms": {
+                "median": null,
+                "p95": null,
+                "p99": null,
+                "max": null
+              },
+              "boundary": null
+            },
+            "dev-5": {
+              "executed": 0,
+              "dseq_range_old": null,
+              "dseq_range_new": null,
+              "start_order_matches_accept": true,
+              "dseq_contiguous": true,
+              "start_inversions": 0,
+              "wait_ms": {
+                "median": null,
+                "p95": null,
+                "p99": null,
+                "max": null
+              },
+              "boundary": null
+            },
+            "dev-6": {
+              "executed": 0,
+              "dseq_range_old": null,
+              "dseq_range_new": null,
+              "start_order_matches_accept": true,
+              "dseq_contiguous": true,
+              "start_inversions": 0,
+              "wait_ms": {
+                "median": null,
+                "p95": null,
+                "p99": null,
+                "max": null
+              },
+              "boundary": null
+            },
+            "dev-7": {
+              "executed": 0,
+              "dseq_range_old": null,
+              "dseq_range_new": null,
+              "start_order_matches_accept": true,
+              "dseq_contiguous": true,
+              "start_inversions": 0,
+              "wait_ms": {
+                "median": null,
+                "p95": null,
+                "p99": null,
+                "max": null
+              },
+              "boundary": null
+            }
+          },
+          "violations": []
+        }
+      },
+      {
+        "id": "fence-partition",
+        "name": "新端只跳过旧端已终态前缀，执行段与旧端互不重叠",
+        "pass": false,
+        "detail": {
+          "skip_count": 6,
+          "skip_keys_not_executed_by_old": [
+            [
+              "dev-0",
+              1
+            ],
+            [
+              "dev-1",
+              1
+            ]
+          ],
+          "keys_executed_by_both_sides": [],
+          "old_execution_count": 0,
+          "new_execution_count": 0
+        }
+      },
+      {
+        "id": "wait-slo-300ms",
+        "name": "健康设备等待时间始终低于 300 毫秒",
+        "pass": false,
+        "detail": {
+          "count": 0,
+          "median_ms": null,
+          "p95_ms": null,
+          "p99_ms": null,
+          "max_ms": null,
+          "limit_ms": 300.0
+        }
+      },
+      {
+        "id": "cancel-prefetch-condition",
+        "name": "取消确认附近旧端确有预取未确认事件（>=3）",
+        "pass": true,
+        "detail": {
+          "window_s": [
+            -0.501,
+            1.0
+          ],
+          "old_unacked_peak_window": 6,
+          "new_unacked_peak_window": 0,
+          "old_unacked_at_cancel_ok": 6,
+          "new_unacked_at_cancel_ok": 0,
+          "old_unacked_at_cancel_send": 6,
+          "old_ready_at_cancel_ok": 5,
+          "new_ready_at_cancel_ok": 0,
+          "old_consumer_count_at_cancel_ok": 0,
+          "new_consumer_count_at_cancel_ok": 0,
+          "last_sample": {
+            "old_unacked": 6,
+            "new_unacked": 94,
+            "old_consumers": 0,
+            "new_consumers": 0,
+            "old_ready": 96,
+            "new_ready": 0
+          }
+        }
+      },
+      {
+        "id": "old-quiesced",
+        "name": "交接后旧端未确认数与消费者数归零",
+        "pass": false,
+        "detail": {
+          "old_unacked": 6,
+          "new_unacked": 94,
+          "old_consumers": 0,
+          "new_consumers": 0,
+          "old_ready": 96,
+          "new_ready": 0
+        }
+      },
+      {
+        "id": "new-authority-present",
+        "name": "交接后新端消费者在位",
+        "pass": false,
+        "detail": {
+          "old_unacked": 6,
+          "new_unacked": 94,
+          "old_consumers": 0,
+          "new_consumers": 0,
+          "old_ready": 96,
+          "new_ready": 0
+        }
+      },
+      {
+        "id": "runtime",
+        "name": "切流服务运行无异常",
+        "pass": false,
+        "detail": "see events.jsonl cutover-fatal"
+      }
+    ],
+    "gap_stats": {
+      "messages": 37,
+      "interval_ms_median": 1235.77,
+      "interval_ms_p95": 1241.62,
+      "interval_ms_p99": 1247.86,
+      "gap_ms_max": 1247.9,
+      "gaps_over_150ms": 36,
+      "gaps_over_150ms_sample": [
+        1233.0,
+        1239.2,
+        1239.1,
+        1228.5,
+        1234.8,
+        1237.2,
+        1234.3,
+        1236.7,
+        1233.0,
+        1234.1,
+        1227.6,
+        1241.6,
+        1232.2,
+        1229.9,
+        1238.4,
+        1225.1,
+        1228.2,
+        1238.8,
+        1231.8,
+        1237.6
+      ],
+      "confirm_failures": 37
+    },
+    "wait_stats": {
+      "count": 0,
+      "median_ms": null,
+      "p95_ms": null,
+      "p99_ms": null,
+      "max_ms": null,
+      "limit_ms": 300.0
+    },
+    "per_device": {
+      "dev-0": {
+        "executed": 0,
+        "start_order": [],
+        "dseq_range_old": null,
+        "dseq_range_new": null,
+        "start_order_matches_accept": true,
+        "dseq_contiguous": true,
+        "start_inversions": 0,
+        "wait_ms": {
+          "median": null,
+          "p95": null,
+          "p99": null,
+          "max": null
+        },
+        "boundary": null
+      },
+      "dev-1": {
+        "executed": 0,
+        "start_order": [],
+        "dseq_range_old": null,
+        "dseq_range_new": null,
+        "start_order_matches_accept": true,
+        "dseq_contiguous": true,
+        "start_inversions": 0,
+        "wait_ms": {
+          "median": null,
+          "p95": null,
+          "p99": null,
+          "max": null
+        },
+        "boundary": null
+      },
+      "dev-2": {
+        "executed": 0,
+        "start_order": [],
+        "dseq_range_old": null,
+        "dseq_range_new": null,
+        "start_order_matches_accept": true,
+        "dseq_contiguous": true,
+        "start_inversions": 0,
+        "wait_ms": {
+          "median": null,
+          "p95": null,
+          "p99": null,
+          "max": null
+        },
+        "boundary": null
+      },
+      "dev-3": {
+        "executed": 0,
+        "start_order": [],
+        "dseq_range_old": null,
+        "dseq_range_new": null,
+        "start_order_matches_accept": true,
+        "dseq_contiguous": true,
+        "start_inversions": 0,
+        "wait_ms": {
+          "median": null,
+          "p95": null,
+          "p99": null,
+          "max": null
+        },
+        "boundary": null
+      },
+      "dev-4": {
+        "executed": 0,
+        "start_order": [],
+        "dseq_range_old": null,
+        "dseq_range_new": null,
+        "start_order_matches_accept": true,
+        "dseq_contiguous": true,
+        "start_inversions": 0,
+        "wait_ms": {
+          "median": null,
+          "p95": null,
+          "p99": null,
+          "max": null
+        },
+        "boundary": null
+      },
+      "dev-5": {
+        "executed": 0,
+        "start_order": [],
+        "dseq_range_old": null,
+        "dseq_range_new": null,
+        "start_order_matches_accept": true,
+        "dseq_contiguous": true,
+        "start_inversions": 0,
+        "wait_ms": {
+          "median": null,
+          "p95": null,
+          "p99": null,
+          "max": null
+        },
+        "boundary": null
+      },
+      "dev-6": {
+        "executed": 0,
+        "start_order": [],
+        "dseq_range_old": null,
+        "dseq_range_new": null,
+        "start_order_matches_accept": true,
+        "dseq_contiguous": true,
+        "start_inversions": 0,
+        "wait_ms": {
+          "median": null,
+          "p95": null,
+          "p99": null,
+          "max": null
+        },
+        "boundary": null
+      },
+      "dev-7": {
+        "executed": 0,
+        "start_order": [],
+        "dseq_range_old": null,
+        "dseq_range_new": null,
+        "start_order_matches_accept": true,
+        "dseq_contiguous": true,
+        "start_inversions": 0,
+        "wait_ms": {
+          "median": null,
+          "p95": null,
+          "p99": null,
+          "max": null
+        },
+        "boundary": null
+      }
+    },
+    "rate_analysis": {
+      "bins": [
+        {
+          "bin": "[-3.0,-2.0)",
+          "lo_s": -3.0,
+          "hi_s": -2.0,
+          "old_publish_rate": 0.0,
+          "old_publish_rate_mean": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_deliver_rate_mean": 0.0,
+          "old_ack_rate": 0.0,
+          "old_ack_rate_mean": 0.0,
+          "new_publish_rate": 0.0,
+          "new_publish_rate_mean": 8.3,
+          "new_deliver_rate": 0.0,
+          "new_deliver_rate_mean": 0.0,
+          "new_ack_rate": 0.0,
+          "new_ack_rate_mean": 0.0
+        },
+        {
+          "bin": "[-2.0,-1.0)",
+          "lo_s": -2.0,
+          "hi_s": -1.0,
+          "old_publish_rate": 0.0,
+          "old_publish_rate_mean": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_deliver_rate_mean": 0.0,
+          "old_ack_rate": 0.0,
+          "old_ack_rate_mean": 0.0,
+          "new_publish_rate": 0.0,
+          "new_publish_rate_mean": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_deliver_rate_mean": 0.0,
+          "new_ack_rate": 0.0,
+          "new_ack_rate_mean": 0.0
+        },
+        {
+          "bin": "[-1.0,-0.5)",
+          "lo_s": -1.0,
+          "hi_s": -0.5,
+          "old_publish_rate": 0.0,
+          "old_publish_rate_mean": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_deliver_rate_mean": 0.0,
+          "old_ack_rate": 0.0,
+          "old_ack_rate_mean": 0.0,
+          "new_publish_rate": 0.0,
+          "new_publish_rate_mean": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_deliver_rate_mean": 0.0,
+          "new_ack_rate": 0.0,
+          "new_ack_rate_mean": 0.0
+        },
+        {
+          "bin": "[-0.5,0.0)",
+          "lo_s": -0.5,
+          "hi_s": 0.0,
+          "old_publish_rate": 0.0,
+          "old_publish_rate_mean": 23.2,
+          "old_deliver_rate": 0.0,
+          "old_deliver_rate_mean": 5.8,
+          "old_ack_rate": 0.0,
+          "old_ack_rate_mean": 0.0,
+          "new_publish_rate": 0.0,
+          "new_publish_rate_mean": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_deliver_rate_mean": 0.0,
+          "new_ack_rate": 0.0,
+          "new_ack_rate_mean": 0.0
+        },
+        {
+          "bin": "[0.0,0.5)",
+          "lo_s": 0.0,
+          "hi_s": 0.5,
+          "old_publish_rate": 0.0,
+          "old_publish_rate_mean": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_deliver_rate_mean": 0.0,
+          "old_ack_rate": 0.0,
+          "old_ack_rate_mean": 0.0,
+          "new_publish_rate": 0.0,
+          "new_publish_rate_mean": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_deliver_rate_mean": 0.0,
+          "new_ack_rate": 0.0,
+          "new_ack_rate_mean": 0.0
+        },
+        {
+          "bin": "[0.5,1.0)",
+          "lo_s": 0.5,
+          "hi_s": 1.0,
+          "old_publish_rate": 0.0,
+          "old_publish_rate_mean": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_deliver_rate_mean": 0.0,
+          "old_ack_rate": 0.0,
+          "old_ack_rate_mean": 0.0,
+          "new_publish_rate": 0.0,
+          "new_publish_rate_mean": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_deliver_rate_mean": 0.0,
+          "new_ack_rate": 0.0,
+          "new_ack_rate_mean": 0.0
+        },
+        {
+          "bin": "[1.0,2.0)",
+          "lo_s": 1.0,
+          "hi_s": 2.0,
+          "old_publish_rate": 0.0,
+          "old_publish_rate_mean": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_deliver_rate_mean": 0.0,
+          "old_ack_rate": 0.0,
+          "old_ack_rate_mean": 0.0,
+          "new_publish_rate": 0.0,
+          "new_publish_rate_mean": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_deliver_rate_mean": 0.0,
+          "new_ack_rate": 0.0,
+          "new_ack_rate_mean": 0.0
+        },
+        {
+          "bin": "[2.0,3.0)",
+          "lo_s": 2.0,
+          "hi_s": 3.0,
+          "old_publish_rate": 0.0,
+          "old_publish_rate_mean": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_deliver_rate_mean": 0.0,
+          "old_ack_rate": 0.0,
+          "old_ack_rate_mean": 0.0,
+          "new_publish_rate": 0.0,
+          "new_publish_rate_mean": 11.2,
+          "new_deliver_rate": 0.0,
+          "new_deliver_rate_mean": 18.7,
+          "new_ack_rate": 0.0,
+          "new_ack_rate_mean": 5.6
+        },
+        {
+          "bin": "[3.0,5.0)",
+          "lo_s": 3.0,
+          "hi_s": 5.0,
+          "old_publish_rate": 0.0,
+          "old_publish_rate_mean": 6.1,
+          "old_deliver_rate": 0.0,
+          "old_deliver_rate_mean": 0.0,
+          "old_ack_rate": 0.0,
+          "old_ack_rate_mean": 0.0,
+          "new_publish_rate": 0.0,
+          "new_publish_rate_mean": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_deliver_rate_mean": 0.0,
+          "new_ack_rate": 0.0,
+          "new_ack_rate_mean": 0.0
+        }
+      ],
+      "phases": [
+        {
+          "phase": "before cancel",
+          "lo_s": -2.5,
+          "hi_s": -0.2,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "phase": "cancel confirmation",
+          "lo_s": -0.2,
+          "hi_s": 0.5,
+          "old_publish_rate": 16.6,
+          "old_deliver_rate": 4.1,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "phase": "handover",
+          "lo_s": 0.5,
+          "hi_s": 2.0,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "phase": "new authority steady",
+          "lo_s": 2.0,
+          "hi_s": 8.0,
+          "old_publish_rate": 2.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 4.0,
+          "new_deliver_rate": 5.3,
+          "new_ack_rate": 1.0
+        }
+      ],
+      "curve": [
+        {
+          "rel_mid_s": -6.7056,
+          "dt_s": 0.1088,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": -6.5985,
+          "dt_s": 0.1055,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": -6.4945,
+          "dt_s": 0.1024,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": -6.3921,
+          "dt_s": 0.1024,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": -6.2893,
+          "dt_s": 0.1031,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": -6.1842,
+          "dt_s": 0.1072,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": -6.0768,
+          "dt_s": 0.1076,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": -5.9714,
+          "dt_s": 0.1031,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": -5.8677,
+          "dt_s": 0.1044,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": -5.7634,
+          "dt_s": 0.1042,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": -5.6599,
+          "dt_s": 0.1029,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": -5.5572,
+          "dt_s": 0.1025,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": -5.4544,
+          "dt_s": 0.103,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": -5.3517,
+          "dt_s": 0.1022,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": -5.2496,
+          "dt_s": 0.1021,
+          "old_publish_rate": 29.38549033260807,
+          "old_deliver_rate": 29.38549033260807,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": -5.1425,
+          "dt_s": 0.1121,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": -5.0343,
+          "dt_s": 0.1043,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": -4.9307,
+          "dt_s": 0.1028,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": -4.8233,
+          "dt_s": 0.1121,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": -4.7158,
+          "dt_s": 0.1029,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": -4.6115,
+          "dt_s": 0.1057,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": -4.5044,
+          "dt_s": 0.1084,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": -4.3991,
+          "dt_s": 0.1023,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": -4.2967,
+          "dt_s": 0.1025,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": -4.194,
+          "dt_s": 0.1029,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": -4.0904,
+          "dt_s": 0.1043,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": -3.983,
+          "dt_s": 0.1106,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": -3.8748,
+          "dt_s": 0.1058,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": -3.7708,
+          "dt_s": 0.1022,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": -3.6634,
+          "dt_s": 0.1128,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": -3.5542,
+          "dt_s": 0.1056,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": -3.4501,
+          "dt_s": 0.1026,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": -3.3474,
+          "dt_s": 0.1028,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": -3.2437,
+          "dt_s": 0.1045,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": -3.1403,
+          "dt_s": 0.1023,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": -3.0379,
+          "dt_s": 0.1026,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": -2.9352,
+          "dt_s": 0.1027,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": -2.8319,
+          "dt_s": 0.1039,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": -2.7266,
+          "dt_s": 0.1066,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 75.06356758333563,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": -2.6197,
+          "dt_s": 0.1074,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": -2.5147,
+          "dt_s": 0.1026,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": -2.4075,
+          "dt_s": 0.1117,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": -2.3004,
+          "dt_s": 0.1024,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": -2.1966,
+          "dt_s": 0.1053,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": -2.0926,
+          "dt_s": 0.1027,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": -1.9851,
+          "dt_s": 0.1124,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": -1.8769,
+          "dt_s": 0.104,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": -1.7695,
+          "dt_s": 0.1108,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": -1.662,
+          "dt_s": 0.104,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": -1.5554,
+          "dt_s": 0.1093,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": -1.4495,
+          "dt_s": 0.1025,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": -1.3455,
+          "dt_s": 0.1055,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": -1.2416,
+          "dt_s": 0.1022,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": -1.1383,
+          "dt_s": 0.1045,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": -1.034,
+          "dt_s": 0.1041,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": -0.93,
+          "dt_s": 0.1038,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": -0.8224,
+          "dt_s": 0.1115,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": -0.7104,
+          "dt_s": 0.1124,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": -0.6024,
+          "dt_s": 0.1036,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": -0.4987,
+          "dt_s": 0.1039,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": -0.3953,
+          "dt_s": 0.1029,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": -0.2924,
+          "dt_s": 0.1028,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": -0.1893,
+          "dt_s": 0.1035,
+          "old_publish_rate": 115.89358322964506,
+          "old_deliver_rate": 28.973395807411265,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": -0.0858,
+          "dt_s": 0.1034,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 0.0178,
+          "dt_s": 0.1039,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 0.121,
+          "dt_s": 0.1024,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 0.2238,
+          "dt_s": 0.1032,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 0.3275,
+          "dt_s": 0.1041,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 0.4324,
+          "dt_s": 0.1057,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 0.5366,
+          "dt_s": 0.1026,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 0.6392,
+          "dt_s": 0.1027,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 0.7425,
+          "dt_s": 0.1038,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 0.8471,
+          "dt_s": 0.1056,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 0.9561,
+          "dt_s": 0.1123,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 1.0636,
+          "dt_s": 0.1027,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 1.1708,
+          "dt_s": 0.1117,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 1.2803,
+          "dt_s": 0.1073,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 1.3896,
+          "dt_s": 0.1113,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 1.4998,
+          "dt_s": 0.1092,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 1.606,
+          "dt_s": 0.1032,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 1.7091,
+          "dt_s": 0.103,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 1.8162,
+          "dt_s": 0.1112,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 1.9231,
+          "dt_s": 0.1027,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 2.0276,
+          "dt_s": 0.1063,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 2.1337,
+          "dt_s": 0.1058,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 2.24,
+          "dt_s": 0.1068,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 112.31447964431666,
+          "new_deliver_rate": 187.19079940719445,
+          "new_ack_rate": 56.15723982215833
+        },
+        {
+          "rel_mid_s": 2.3447,
+          "dt_s": 0.1026,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 2.4481,
+          "dt_s": 0.1042,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 2.5514,
+          "dt_s": 0.1025,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 2.6582,
+          "dt_s": 0.1111,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 2.7655,
+          "dt_s": 0.1035,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 2.8719,
+          "dt_s": 0.1092,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 2.9794,
+          "dt_s": 0.1058,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 3.0835,
+          "dt_s": 0.1024,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 3.1871,
+          "dt_s": 0.1048,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 3.2908,
+          "dt_s": 0.1025,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 3.3939,
+          "dt_s": 0.1037,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 3.5001,
+          "dt_s": 0.1087,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 3.6058,
+          "dt_s": 0.1029,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 3.7085,
+          "dt_s": 0.1024,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 3.813,
+          "dt_s": 0.1065,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 3.9177,
+          "dt_s": 0.103,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 4.021,
+          "dt_s": 0.1036,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 4.1243,
+          "dt_s": 0.1029,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 4.2285,
+          "dt_s": 0.1054,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 4.3325,
+          "dt_s": 0.1026,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 4.4386,
+          "dt_s": 0.1095,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 4.545,
+          "dt_s": 0.1034,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 4.6519,
+          "dt_s": 0.1103,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 4.7584,
+          "dt_s": 0.1027,
+          "old_publish_rate": 116.83641570092135,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 4.8642,
+          "dt_s": 0.1088,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 4.9699,
+          "dt_s": 0.1027,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 5.0736,
+          "dt_s": 0.1048,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 5.179,
+          "dt_s": 0.106,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 5.2833,
+          "dt_s": 0.1026,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 5.3888,
+          "dt_s": 0.1084,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 5.4993,
+          "dt_s": 0.1124,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 5.608,
+          "dt_s": 0.1051,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 5.7119,
+          "dt_s": 0.1027,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 5.8152,
+          "dt_s": 0.104,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 5.9212,
+          "dt_s": 0.1081,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 6.0265,
+          "dt_s": 0.1025,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 6.1302,
+          "dt_s": 0.1049,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 6.2345,
+          "dt_s": 0.1037,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 6.3381,
+          "dt_s": 0.1035,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 6.4416,
+          "dt_s": 0.1037,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 6.5457,
+          "dt_s": 0.1043,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 6.6504,
+          "dt_s": 0.1051,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 6.7559,
+          "dt_s": 0.1059,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 6.86,
+          "dt_s": 0.1022,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 6.9655,
+          "dt_s": 0.1088,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 7.0745,
+          "dt_s": 0.1093,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 7.1839,
+          "dt_s": 0.1095,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 7.2899,
+          "dt_s": 0.1024,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 117.16591126721289,
+          "new_deliver_rate": 117.16591126721289,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 7.3926,
+          "dt_s": 0.103,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 7.4987,
+          "dt_s": 0.1091,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 7.605,
+          "dt_s": 0.1035,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 7.709,
+          "dt_s": 0.1045,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 7.813,
+          "dt_s": 0.1033,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 7.9161,
+          "dt_s": 0.103,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 8.0197,
+          "dt_s": 0.1042,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 8.1249,
+          "dt_s": 0.1061,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 8.2297,
+          "dt_s": 0.1035,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 8.3357,
+          "dt_s": 0.1085,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 8.4463,
+          "dt_s": 0.1125,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 8.554,
+          "dt_s": 0.103,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 8.6574,
+          "dt_s": 0.1038,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 8.7616,
+          "dt_s": 0.1047,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 8.8659,
+          "dt_s": 0.1037,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 8.971,
+          "dt_s": 0.1064,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 9.0767,
+          "dt_s": 0.1051,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 9.1856,
+          "dt_s": 0.1126,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 9.2934,
+          "dt_s": 0.1031,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 9.3977,
+          "dt_s": 0.1054,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 9.5046,
+          "dt_s": 0.1084,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 9.614,
+          "dt_s": 0.1103,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 9.7233,
+          "dt_s": 0.1083,
+          "old_publish_rate": 110.75940794422048,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 9.8291,
+          "dt_s": 0.1032,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 9.935,
+          "dt_s": 0.1087,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 10.0443,
+          "dt_s": 0.1098,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 10.1504,
+          "dt_s": 0.1024,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 10.253,
+          "dt_s": 0.1028,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 10.3566,
+          "dt_s": 0.1044,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 10.4616,
+          "dt_s": 0.1057,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 10.5667,
+          "dt_s": 0.1045,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 10.6703,
+          "dt_s": 0.1025,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 10.7739,
+          "dt_s": 0.1047,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 10.881,
+          "dt_s": 0.1095,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 10.9888,
+          "dt_s": 0.106,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 11.0929,
+          "dt_s": 0.1023,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 11.1957,
+          "dt_s": 0.1033,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 11.3007,
+          "dt_s": 0.1067,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 11.406,
+          "dt_s": 0.1039,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 11.5097,
+          "dt_s": 0.1034,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 11.6131,
+          "dt_s": 0.1034,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 11.7181,
+          "dt_s": 0.1065,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 11.8245,
+          "dt_s": 0.1065,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 11.9291,
+          "dt_s": 0.1026,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 12.0358,
+          "dt_s": 0.1109,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 12.1428,
+          "dt_s": 0.1033,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 12.2485,
+          "dt_s": 0.108,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 111.10249243834387,
+          "new_deliver_rate": 111.10249243834387,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 12.3538,
+          "dt_s": 0.1027,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 12.4578,
+          "dt_s": 0.1052,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 12.5622,
+          "dt_s": 0.1035,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 12.6669,
+          "dt_s": 0.1058,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 12.7728,
+          "dt_s": 0.106,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 12.8798,
+          "dt_s": 0.1079,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 12.9864,
+          "dt_s": 0.1053,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 13.0926,
+          "dt_s": 0.1071,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 13.1976,
+          "dt_s": 0.1028,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 13.3018,
+          "dt_s": 0.1058,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 13.406,
+          "dt_s": 0.1026,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 13.5093,
+          "dt_s": 0.1039,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 13.6125,
+          "dt_s": 0.1025,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 13.7167,
+          "dt_s": 0.1058,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 13.8213,
+          "dt_s": 0.1034,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 13.9243,
+          "dt_s": 0.1025,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 14.0267,
+          "dt_s": 0.1024,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 14.1294,
+          "dt_s": 0.1031,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 14.2366,
+          "dt_s": 0.1112,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 14.3455,
+          "dt_s": 0.1065,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 14.4501,
+          "dt_s": 0.1027,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 14.5539,
+          "dt_s": 0.105,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 14.6627,
+          "dt_s": 0.1125,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 14.7706,
+          "dt_s": 0.1034,
+          "old_publish_rate": 116.08293796961198,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 14.8748,
+          "dt_s": 0.105,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 14.9796,
+          "dt_s": 0.1046,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 15.0831,
+          "dt_s": 0.1025,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 15.1881,
+          "dt_s": 0.1075,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 15.2954,
+          "dt_s": 0.107,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 15.4041,
+          "dt_s": 0.1104,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 15.5137,
+          "dt_s": 0.1089,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 15.6195,
+          "dt_s": 0.1028,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 15.726,
+          "dt_s": 0.11,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 15.8355,
+          "dt_s": 0.1091,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 15.9445,
+          "dt_s": 0.109,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 16.0508,
+          "dt_s": 0.1035,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 16.1586,
+          "dt_s": 0.1121,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 16.2663,
+          "dt_s": 0.1033,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 16.3718,
+          "dt_s": 0.1077,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 16.4777,
+          "dt_s": 0.1042,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 16.5835,
+          "dt_s": 0.1074,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 16.689,
+          "dt_s": 0.1034,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 16.7932,
+          "dt_s": 0.105,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 16.8978,
+          "dt_s": 0.1044,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 17.0042,
+          "dt_s": 0.1083,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 17.1121,
+          "dt_s": 0.1076,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 17.2175,
+          "dt_s": 0.1032,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 17.3253,
+          "dt_s": 0.1124,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 106.79385672597176,
+          "new_deliver_rate": 106.79385672597176,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 17.4331,
+          "dt_s": 0.1032,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 17.536,
+          "dt_s": 0.1025,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 17.6389,
+          "dt_s": 0.1033,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 17.7418,
+          "dt_s": 0.1025,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 17.8447,
+          "dt_s": 0.1034,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 17.9487,
+          "dt_s": 0.1047,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 18.0534,
+          "dt_s": 0.1047,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 18.1571,
+          "dt_s": 0.1025,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 18.2629,
+          "dt_s": 0.1092,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 18.3737,
+          "dt_s": 0.1123,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 18.4834,
+          "dt_s": 0.1071,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 18.5884,
+          "dt_s": 0.1029,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 18.6912,
+          "dt_s": 0.1026,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 18.7942,
+          "dt_s": 0.1035,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 18.8979,
+          "dt_s": 0.1039,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 19.0061,
+          "dt_s": 0.1125,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 19.1149,
+          "dt_s": 0.1052,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 19.2188,
+          "dt_s": 0.1027,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 19.3224,
+          "dt_s": 0.1045,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 19.4259,
+          "dt_s": 0.1025,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 19.5288,
+          "dt_s": 0.1034,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 19.6361,
+          "dt_s": 0.1111,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 19.7434,
+          "dt_s": 0.1035,
+          "old_publish_rate": 115.92700439749734,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 19.849,
+          "dt_s": 0.1078,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 19.955,
+          "dt_s": 0.1043,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 20.0611,
+          "dt_s": 0.1078,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 20.1684,
+          "dt_s": 0.1068,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 20.2783,
+          "dt_s": 0.1129,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 20.3864,
+          "dt_s": 0.1033,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 20.4918,
+          "dt_s": 0.1076,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 20.5976,
+          "dt_s": 0.1039,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 20.7022,
+          "dt_s": 0.1053,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 20.8065,
+          "dt_s": 0.1034,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 20.91,
+          "dt_s": 0.1035,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 21.016,
+          "dt_s": 0.1086,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 21.122,
+          "dt_s": 0.1033,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 21.227,
+          "dt_s": 0.1068,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 21.3318,
+          "dt_s": 0.1026,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 21.4343,
+          "dt_s": 0.1023,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 21.5367,
+          "dt_s": 0.1026,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 21.6407,
+          "dt_s": 0.1054,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 21.7458,
+          "dt_s": 0.1047,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 21.8502,
+          "dt_s": 0.1041,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 21.9535,
+          "dt_s": 0.1025,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 22.0572,
+          "dt_s": 0.105,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 22.1642,
+          "dt_s": 0.109,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 22.2705,
+          "dt_s": 0.1037,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 125.37972334315576,
+          "new_deliver_rate": 125.37972334315576,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 22.3739,
+          "dt_s": 0.1031,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 22.4771,
+          "dt_s": 0.1032,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 22.583,
+          "dt_s": 0.1085,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 22.6894,
+          "dt_s": 0.1045,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 22.7931,
+          "dt_s": 0.1028,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 22.8968,
+          "dt_s": 0.1046,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 23.0004,
+          "dt_s": 0.1026,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 23.1033,
+          "dt_s": 0.1031,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 23.2065,
+          "dt_s": 0.1034,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 23.3103,
+          "dt_s": 0.1041,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 23.4137,
+          "dt_s": 0.1027,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 23.5175,
+          "dt_s": 0.105,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 23.6219,
+          "dt_s": 0.1037,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 23.7257,
+          "dt_s": 0.1039,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 23.829,
+          "dt_s": 0.1026,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 23.9327,
+          "dt_s": 0.1049,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 24.0367,
+          "dt_s": 0.103,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 24.1433,
+          "dt_s": 0.1103,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 24.2503,
+          "dt_s": 0.1037,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 24.3549,
+          "dt_s": 0.1055,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 24.4589,
+          "dt_s": 0.1025,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 24.5624,
+          "dt_s": 0.1045,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 24.6674,
+          "dt_s": 0.1055,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 24.7714,
+          "dt_s": 0.1025,
+          "old_publish_rate": 126.84250075121416,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 24.8753,
+          "dt_s": 0.1053,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 24.9806,
+          "dt_s": 0.1051,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 25.0849,
+          "dt_s": 0.1035,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 25.188,
+          "dt_s": 0.1027,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 25.2908,
+          "dt_s": 0.103,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 25.3937,
+          "dt_s": 0.1028,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 25.4977,
+          "dt_s": 0.1052,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 25.6045,
+          "dt_s": 0.1083,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 25.7099,
+          "dt_s": 0.1025,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 25.8176,
+          "dt_s": 0.1129,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 25.9261,
+          "dt_s": 0.1041,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 26.03,
+          "dt_s": 0.1038,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 26.1335,
+          "dt_s": 0.1031,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 26.2365,
+          "dt_s": 0.103,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 26.3394,
+          "dt_s": 0.1027,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 26.4424,
+          "dt_s": 0.1035,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 26.5456,
+          "dt_s": 0.1028,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 26.648,
+          "dt_s": 0.1021,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 26.7506,
+          "dt_s": 0.1031,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 26.8576,
+          "dt_s": 0.1109,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 26.9645,
+          "dt_s": 0.1029,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 27.0686,
+          "dt_s": 0.1054,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 27.1738,
+          "dt_s": 0.105,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 27.279,
+          "dt_s": 0.1053,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 113.91269144681054,
+          "new_deliver_rate": 113.91269144681054,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 27.3833,
+          "dt_s": 0.1033,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 27.4886,
+          "dt_s": 0.1072,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 27.5946,
+          "dt_s": 0.1047,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 27.7031,
+          "dt_s": 0.1123,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 27.8141,
+          "dt_s": 0.1099,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 27.9255,
+          "dt_s": 0.1129,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 28.0336,
+          "dt_s": 0.1033,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 28.1401,
+          "dt_s": 0.1096,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 28.2467,
+          "dt_s": 0.1037,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 28.3507,
+          "dt_s": 0.1042,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 28.4591,
+          "dt_s": 0.1126,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 28.567,
+          "dt_s": 0.1032,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 28.6702,
+          "dt_s": 0.1031,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 28.7738,
+          "dt_s": 0.1041,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 28.8777,
+          "dt_s": 0.1036,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 28.9832,
+          "dt_s": 0.1075,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 29.0883,
+          "dt_s": 0.1025,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 29.1914,
+          "dt_s": 0.1038,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 29.2951,
+          "dt_s": 0.1035,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 29.3994,
+          "dt_s": 0.1052,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 29.5033,
+          "dt_s": 0.1026,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 29.6105,
+          "dt_s": 0.1118,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 29.7178,
+          "dt_s": 0.1029,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 29.8206,
+          "dt_s": 0.1027,
+          "old_publish_rate": 116.87576471613131,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 29.9246,
+          "dt_s": 0.1052,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 30.0285,
+          "dt_s": 0.1026,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 30.1311,
+          "dt_s": 0.1025,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 30.2348,
+          "dt_s": 0.105,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 30.3436,
+          "dt_s": 0.1126,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 30.4511,
+          "dt_s": 0.1024,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 30.5574,
+          "dt_s": 0.1102,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 30.664,
+          "dt_s": 0.1031,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 30.7672,
+          "dt_s": 0.1032,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 30.8704,
+          "dt_s": 0.1032,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 30.9741,
+          "dt_s": 0.1041,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 31.0783,
+          "dt_s": 0.1044,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 31.1821,
+          "dt_s": 0.1032,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 31.2852,
+          "dt_s": 0.103,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 31.388,
+          "dt_s": 0.1026,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 31.4908,
+          "dt_s": 0.103,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 31.5985,
+          "dt_s": 0.1125,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 31.7067,
+          "dt_s": 0.1038,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 31.8099,
+          "dt_s": 0.1027,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 31.9129,
+          "dt_s": 0.1032,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 32.0158,
+          "dt_s": 0.1026,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 32.1188,
+          "dt_s": 0.1033,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 32.222,
+          "dt_s": 0.1032,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 32.3253,
+          "dt_s": 0.1034,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 116.04022817065275,
+          "new_deliver_rate": 116.04022817065275,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 32.4323,
+          "dt_s": 0.1106,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 32.5411,
+          "dt_s": 0.107,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 32.6464,
+          "dt_s": 0.1036,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 32.7504,
+          "dt_s": 0.1044,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 32.8564,
+          "dt_s": 0.1077,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 32.9622,
+          "dt_s": 0.1039,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 33.0674,
+          "dt_s": 0.1066,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 33.1723,
+          "dt_s": 0.1033,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 33.2756,
+          "dt_s": 0.1032,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 33.3786,
+          "dt_s": 0.1028,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 33.4841,
+          "dt_s": 0.1082,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 33.5925,
+          "dt_s": 0.1086,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 33.6985,
+          "dt_s": 0.1033,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 33.8049,
+          "dt_s": 0.1096,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 33.9119,
+          "dt_s": 0.1043,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 34.0154,
+          "dt_s": 0.1026,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 34.1199,
+          "dt_s": 0.1064,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 34.2293,
+          "dt_s": 0.1125,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 34.3375,
+          "dt_s": 0.1039,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 34.441,
+          "dt_s": 0.103,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 34.5455,
+          "dt_s": 0.1062,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 34.65,
+          "dt_s": 0.1027,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 34.7543,
+          "dt_s": 0.1059,
+          "old_publish_rate": 113.2787011565013,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 34.8588,
+          "dt_s": 0.1032,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 34.9624,
+          "dt_s": 0.1039,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 35.0666,
+          "dt_s": 0.1044,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 35.1725,
+          "dt_s": 0.1075,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 35.2796,
+          "dt_s": 0.1067,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 35.388,
+          "dt_s": 0.11,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 35.4969,
+          "dt_s": 0.1078,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 35.6026,
+          "dt_s": 0.1036,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 35.706,
+          "dt_s": 0.1031,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 35.8096,
+          "dt_s": 0.1041,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 35.9178,
+          "dt_s": 0.1123,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 36.0254,
+          "dt_s": 0.1029,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 36.1307,
+          "dt_s": 0.1078,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 36.2367,
+          "dt_s": 0.1042,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 36.3416,
+          "dt_s": 0.1056,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 36.447,
+          "dt_s": 0.1052,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 36.5509,
+          "dt_s": 0.1026,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 36.6537,
+          "dt_s": 0.103,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 36.7613,
+          "dt_s": 0.1122,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 36.8719,
+          "dt_s": 0.1089,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 36.9801,
+          "dt_s": 0.1075,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 37.0886,
+          "dt_s": 0.1095,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 37.1981,
+          "dt_s": 0.1094,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 37.3052,
+          "dt_s": 0.1048,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 114.47934574377479,
+          "new_deliver_rate": 114.47934574377479,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 37.409,
+          "dt_s": 0.1028,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 37.5137,
+          "dt_s": 0.1066,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 37.6182,
+          "dt_s": 0.1025,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 37.7224,
+          "dt_s": 0.1059,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 37.8305,
+          "dt_s": 0.1102,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 37.9415,
+          "dt_s": 0.1117,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 38.0537,
+          "dt_s": 0.1127,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 38.1618,
+          "dt_s": 0.1035,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 38.2648,
+          "dt_s": 0.1026,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 38.3704,
+          "dt_s": 0.1086,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 38.476,
+          "dt_s": 0.1027,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 38.5785,
+          "dt_s": 0.1023,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 38.6815,
+          "dt_s": 0.1037,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 38.7896,
+          "dt_s": 0.1126,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 38.8976,
+          "dt_s": 0.1034,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 39.0018,
+          "dt_s": 0.1051,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 39.1059,
+          "dt_s": 0.1029,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 39.2098,
+          "dt_s": 0.105,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 39.314,
+          "dt_s": 0.1034,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 39.4218,
+          "dt_s": 0.1122,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 39.5292,
+          "dt_s": 0.1026,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 39.6318,
+          "dt_s": 0.1026,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 39.7344,
+          "dt_s": 0.1027,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 39.8376,
+          "dt_s": 0.1038,
+          "old_publish_rate": 105.95544542733742,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        },
+        {
+          "rel_mid_s": 39.942,
+          "dt_s": 0.1049,
+          "old_publish_rate": 0.0,
+          "old_deliver_rate": 0.0,
+          "old_ack_rate": 0.0,
+          "new_publish_rate": 0.0,
+          "new_deliver_rate": 0.0,
+          "new_ack_rate": 0.0
+        }
+      ]
+    },
+    "unacked": {
+      "window_s": [
+        -0.501,
+        1.0
+      ],
+      "old_unacked_peak_window": 6,
+      "new_unacked_peak_window": 0,
+      "old_unacked_at_cancel_ok": 6,
+      "new_unacked_at_cancel_ok": 0,
+      "old_unacked_at_cancel_send": 6,
+      "old_ready_at_cancel_ok": 5,
+      "new_ready_at_cancel_ok": 0,
+      "old_consumer_count_at_cancel_ok": 0,
+      "new_consumer_count_at_cancel_ok": 0,
+      "last_sample": {
+        "old_unacked": 6,
+        "new_unacked": 94,
+        "old_consumers": 0,
+        "new_consumers": 0,
+        "old_ready": 96,
+        "new_ready": 0
+      }
+    },
+    "timeline": {
+      "cancel_send_mono": 18598.114373862,
+      "cancel_ok_mono": 18598.114912861,
+      "cancel_ok_wall": 1796749078.0334597,
+      "authority_transfer": {},
+      "old_drained": {}
+    },
+    "counts": {
+      "sends": 37,
+      "executions": 0,
+      "skips": 6,
+      "metric_samples": 445,
+      "events": 124
+    }
+  }
+}

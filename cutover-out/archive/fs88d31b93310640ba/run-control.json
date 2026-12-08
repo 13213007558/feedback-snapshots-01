@@ -1,0 +1,22 @@
+{
+  "run_id": "fs88d31b93310640ba",
+  "created_wall": 1796749071.1761427,
+  "devices": [
+    "dev-0",
+    "dev-1",
+    "dev-2",
+    "dev-3",
+    "dev-4",
+    "dev-5",
+    "dev-6",
+    "dev-7"
+  ],
+  "rate_per_s": 120.0,
+  "pressure_duration_s": 45.0,
+  "settle_s": 6.0,
+  "prefetch_old": 6,
+  "prefetch_new": 128,
+  "work_base_s": 0.006,
+  "work_jitter_s": 0.008,
+  "observe_interval_s": 0.1
+}

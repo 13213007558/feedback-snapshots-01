@@ -1,0 +1,28 @@
+{
+  "kind": "pressure-ready",
+  "hostname": "e32fd922b104",
+  "pid": 1,
+  "started_wall": 1796749703.2465515,
+  "rate_per_s": 120.0,
+  "duration_s": 45.0,
+  "devices": [
+    "dev-0",
+    "dev-1",
+    "dev-2",
+    "dev-3",
+    "dev-4",
+    "dev-5",
+    "dev-6",
+    "dev-7"
+  ],
+  "brokers": {
+    "old": {
+      "host": "10.4.1.2",
+      "port": 5672
+    },
+    "new": {
+      "host": "10.4.1.3",
+      "port": 5672
+    }
+  }
+}

@@ -1,0 +1,7 @@
+peer 0
+[experiment] role=cutover run_id=fse9f0cabe798549cd workdir=/work lab_peer='0'
+CUTOVER_RESULT {"run_id": "fse9f0cabe798549cd", "passed": true, "exit_code": 0, "counts": {"sends": 9121, "executions": 9121, "skips": 1188, "metric_samples": 1768, "events": 19}, "wait_max_ms": 215.12, "checks_failed": [], "report": "/work/cutover-out/fse9f0cabe798549cd/cutover/report.md"}
+peer 1
+[experiment] role=pressure run_id=fse9f0cabe798549cd workdir=/work lab_peer='1'
+PRESSURE_DONE {"run_id": "fse9f0cabe798549cd", "sent": 9121, "confirm_failures": 0, "burst_sent": 120, "switched": true, "gap_ms_max": 61.63, "actual_rate_per_s": 102.22}
+lab.py exited 0

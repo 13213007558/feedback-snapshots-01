@@ -1,0 +1,400 @@
+{
+  "old": {
+    "queue": {
+      "consumer_details": [],
+      "arguments": {
+        "x-queue-type": "classic"
+      },
+      "auto_delete": false,
+      "consumer_capacity": 0,
+      "consumer_utilisation": 0,
+      "consumers": 0,
+      "deliveries": [],
+      "durable": true,
+      "effective_policy_definition": {},
+      "exclusive": false,
+      "exclusive_consumer_tag": null,
+      "garbage_collection": {
+        "fullsweep_after": 65535,
+        "max_heap_size": 0,
+        "min_bin_vheap_size": 46422,
+        "min_heap_size": 233,
+        "minor_gcs": 47
+      },
+      "head_message_timestamp": null,
+      "idle_since": "2026-12-08T17:58:44.628+00:00",
+      "incoming": [],
+      "internal": false,
+      "internal_owner": false,
+      "memory": 86992,
+      "message_bytes": 19614,
+      "message_bytes_persistent": 19614,
+      "message_bytes_ram": 19614,
+      "message_bytes_ready": 19614,
+      "message_bytes_unacknowledged": 0,
+      "message_stats": {
+        "ack": 853,
+        "ack_details": {
+          "rate": 0.0
+        },
+        "deliver": 853,
+        "deliver_details": {
+          "rate": 0.0
+        },
+        "deliver_get": 853,
+        "deliver_get_details": {
+          "rate": 0.0
+        },
+        "deliver_no_ack": 0,
+        "deliver_no_ack_details": {
+          "rate": 0.0
+        },
+        "get": 0,
+        "get_details": {
+          "rate": 0.0
+        },
+        "get_empty": 0,
+        "get_empty_details": {
+          "rate": 0.0
+        },
+        "get_no_ack": 0,
+        "get_no_ack_details": {
+          "rate": 0.0
+        },
+        "publish": 987,
+        "publish_details": {
+          "rate": 0.0
+        },
+        "redeliver": 0,
+        "redeliver_details": {
+          "rate": 0.0
+        }
+      },
+      "messages": 134,
+      "messages_details": {
+        "rate": 0.0
+      },
+      "messages_persistent": 134,
+      "messages_ram": 134,
+      "messages_ready": 134,
+      "messages_ready_details": {
+        "rate": 0.0
+      },
+      "messages_ready_ram": 134,
+      "messages_unacknowledged": 0,
+      "messages_unacknowledged_details": {
+        "rate": 0.0
+      },
+      "messages_unacknowledged_ram": 0,
+      "name": "device_orders",
+      "node": "rabbit@old",
+      "operator_policy": null,
+      "policy": null,
+      "reductions": 914452,
+      "reductions_details": {
+        "rate": 738.8
+      },
+      "single_active_consumer_tag": null,
+      "state": "running",
+      "storage_version": 2,
+      "type": "classic",
+      "vhost": "/"
+    },
+    "consumers": [],
+    "channels": [
+      {
+        "connection_details": {
+          "name": "10.4.1.4:36070 -> 10.4.1.2:5672",
+          "peer_host": "10.4.1.4",
+          "peer_port": 36070
+        },
+        "acks_uncommitted": 0,
+        "cached_segments": 0,
+        "confirm": false,
+        "consumer_count": 0,
+        "garbage_collection": {
+          "fullsweep_after": 65535,
+          "max_heap_size": 0,
+          "min_bin_vheap_size": 1727361,
+          "min_heap_size": 233,
+          "minor_gcs": 51
+        },
+        "idle_since": "2026-12-08T17:58:06.655+00:00",
+        "message_stats": {
+          "ack": 853,
+          "ack_details": {
+            "rate": 0.0
+          },
+          "deliver": 853,
+          "deliver_details": {
+            "rate": 0.0
+          },
+          "deliver_get": 853,
+          "deliver_get_details": {
+            "rate": 0.0
+          },
+          "deliver_no_ack": 0,
+          "deliver_no_ack_details": {
+            "rate": 0.0
+          },
+          "get": 0,
+          "get_details": {
+            "rate": 0.0
+          },
+          "get_empty": 0,
+          "get_empty_details": {
+            "rate": 0.0
+          },
+          "get_no_ack": 0,
+          "get_no_ack_details": {
+            "rate": 0.0
+          },
+          "redeliver": 0,
+          "redeliver_details": {
+            "rate": 0.0
+          }
+        },
+        "messages_unacknowledged": 0,
+        "messages_uncommitted": 0,
+        "messages_unconfirmed": 0,
+        "name": "10.4.1.4:36070 -> 10.4.1.2:5672 (1)",
+        "node": "rabbit@old",
+        "number": 1,
+        "pending_raft_commands": 0,
+        "prefetch_count": 6,
+        "reductions": 323240,
+        "reductions_details": {
+          "rate": 0.0
+        },
+        "state": "running",
+        "transactional": false,
+        "user": "lab",
+        "user_who_performed_action": "lab",
+        "vhost": "/"
+      }
+    ]
+  },
+  "new": {
+    "queue": {
+      "consumer_details": [
+        {
+          "arguments": {},
+          "channel_details": {
+            "connection_name": "10.4.1.4:51578 -> 10.4.1.3:5672",
+            "name": "10.4.1.4:51578 -> 10.4.1.3:5672 (1)",
+            "node": "rabbit@new",
+            "number": 1,
+            "peer_host": "10.4.1.4",
+            "peer_port": 51578,
+            "user": "lab"
+          },
+          "ack_required": true,
+          "active": true,
+          "activity_status": "up",
+          "consumer_tag": "t09-new-authority",
+          "consumer_timeout": 1800000,
+          "exclusive": false,
+          "prefetch_count": 128,
+          "queue": {
+            "name": "device_orders",
+            "vhost": "/"
+          }
+        }
+      ],
+      "arguments": {
+        "x-queue-type": "classic"
+      },
+      "auto_delete": false,
+      "consumer_capacity": 0.9999999999981328,
+      "consumer_utilisation": 0.9999999999981328,
+      "consumers": 1,
+      "deliveries": [],
+      "durable": true,
+      "effective_policy_definition": {},
+      "exclusive": false,
+      "exclusive_consumer_tag": null,
+      "garbage_collection": {
+        "fullsweep_after": 65535,
+        "max_heap_size": 0,
+        "min_bin_vheap_size": 46422,
+        "min_heap_size": 233,
+        "minor_gcs": 298
+      },
+      "head_message_timestamp": null,
+      "idle_since": "2026-12-08T17:58:44.611+00:00",
+      "incoming": [],
+      "internal": false,
+      "internal_owner": false,
+      "memory": 5848,
+      "message_bytes": 0,
+      "message_bytes_persistent": 0,
+      "message_bytes_ram": 0,
+      "message_bytes_ready": 0,
+      "message_bytes_unacknowledged": 0,
+      "message_stats": {
+        "ack": 5457,
+        "ack_details": {
+          "rate": 19.0
+        },
+        "deliver": 5457,
+        "deliver_details": {
+          "rate": 18.8
+        },
+        "deliver_get": 5457,
+        "deliver_get_details": {
+          "rate": 18.8
+        },
+        "deliver_no_ack": 0,
+        "deliver_no_ack_details": {
+          "rate": 0.0
+        },
+        "get": 0,
+        "get_details": {
+          "rate": 0.0
+        },
+        "get_empty": 0,
+        "get_empty_details": {
+          "rate": 0.0
+        },
+        "get_no_ack": 0,
+        "get_no_ack_details": {
+          "rate": 0.0
+        },
+        "publish": 5457,
+        "publish_details": {
+          "rate": 18.8
+        },
+        "redeliver": 0,
+        "redeliver_details": {
+          "rate": 0.0
+        }
+      },
+      "messages": 0,
+      "messages_details": {
+        "rate": -0.4
+      },
+      "messages_persistent": 0,
+      "messages_ram": 0,
+      "messages_ready": 0,
+      "messages_ready_details": {
+        "rate": 0.0
+      },
+      "messages_ready_ram": 0,
+      "messages_unacknowledged": 0,
+      "messages_unacknowledged_details": {
+        "rate": -0.4
+      },
+      "messages_unacknowledged_ram": 0,
+      "name": "device_orders",
+      "node": "rabbit@new",
+      "operator_policy": null,
+      "policy": null,
+      "reductions": 5374528,
+      "reductions_details": {
+        "rate": 109271.4
+      },
+      "single_active_consumer_tag": null,
+      "state": "running",
+      "storage_version": 2,
+      "type": "classic",
+      "vhost": "/"
+    },
+    "consumers": [
+      {
+        "arguments": {},
+        "ack_required": true,
+        "active": true,
+        "activity_status": "up",
+        "channel_details": {
+          "connection_name": "10.4.1.4:51578 -> 10.4.1.3:5672",
+          "name": "10.4.1.4:51578 -> 10.4.1.3:5672 (1)",
+          "node": "rabbit@new",
+          "number": 1,
+          "peer_host": "10.4.1.4",
+          "peer_port": 51578,
+          "user": "lab"
+        },
+        "consumer_tag": "t09-new-authority",
+        "consumer_timeout": 1800000,
+        "exclusive": false,
+        "prefetch_count": 128,
+        "queue": {
+          "name": "device_orders",
+          "vhost": "/"
+        }
+      }
+    ],
+    "channels": [
+      {
+        "connection_details": {
+          "name": "10.4.1.4:51578 -> 10.4.1.3:5672",
+          "peer_host": "10.4.1.4",
+          "peer_port": 51578
+        },
+        "acks_uncommitted": 0,
+        "cached_segments": 0,
+        "confirm": false,
+        "consumer_count": 1,
+        "garbage_collection": {
+          "fullsweep_after": 65535,
+          "max_heap_size": 0,
+          "min_bin_vheap_size": 1727361,
+          "min_heap_size": 233,
+          "minor_gcs": 911
+        },
+        "idle_since": "2026-12-08T17:58:44.769+00:00",
+        "message_stats": {
+          "ack": 5457,
+          "ack_details": {
+            "rate": 19.0
+          },
+          "deliver": 5457,
+          "deliver_details": {
+            "rate": 18.8
+          },
+          "deliver_get": 5457,
+          "deliver_get_details": {
+            "rate": 18.8
+          },
+          "deliver_no_ack": 0,
+          "deliver_no_ack_details": {
+            "rate": 0.0
+          },
+          "get": 0,
+          "get_details": {
+            "rate": 0.0
+          },
+          "get_empty": 0,
+          "get_empty_details": {
+            "rate": 0.0
+          },
+          "get_no_ack": 0,
+          "get_no_ack_details": {
+            "rate": 0.0
+          },
+          "redeliver": 0,
+          "redeliver_details": {
+            "rate": 0.0
+          }
+        },
+        "messages_unacknowledged": 0,
+        "messages_uncommitted": 0,
+        "messages_unconfirmed": 0,
+        "name": "10.4.1.4:51578 -> 10.4.1.3:5672 (1)",
+        "node": "rabbit@new",
+        "number": 1,
+        "pending_raft_commands": 0,
+        "prefetch_count": 128,
+        "reductions": 2015089,
+        "reductions_details": {
+          "rate": 25779.4
+        },
+        "state": "running",
+        "transactional": false,
+        "user": "lab",
+        "user_who_performed_action": "lab",
+        "vhost": "/"
+      }
+    ]
+  }
+}
