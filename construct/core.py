@@ -170,13 +170,25 @@ def singleton(arg):
 def stream_read(stream, length, path):
     if length < 0:
         raise StreamError("length must be non-negative, found %s" % length, path=path)
+    chunks = []
+    remaining = length
     try:
-        data = stream.read(length)
+        # File-like handles are allowed to return fewer bytes than requested
+        # (pipes, sockets, chunked recording handles).  Keep reading until the
+        # exact amount is gathered or EOF; a single short read must not be
+        # mistaken for the end of the segment at a Bitwise/byte boundary.
+        while remaining > 0:
+            data = stream.read(remaining)
+            if not data:
+                break
+            chunks.append(data)
+            remaining -= len(data)
     except Exception:
         raise StreamError("stream.read() failed, requested %s bytes" % (length,), path=path)
-    if len(data) != length:
-        raise StreamError("stream read less than specified amount, expected %d, found %d" % (length, len(data)), path=path)
-    return data
+    if remaining:
+        found = length - remaining
+        raise StreamError("stream read less than specified amount, expected %d, found %d" % (length, found), path=path)
+    return b"".join(chunks)
 
 
 def stream_read_entire(stream, path):
@@ -1031,8 +1043,8 @@ def Bitwise(subcon):
     r"""
     Converts the stream from bytes to bits, and passes the bitstream to underlying subcon. Bitstream is a stream that contains 8 times as many bytes, and each byte is either \\x00 or \\x01 (in documentation those bytes are called bits).
 
-    Parsing building and size are deferred to subcon, although size gets divided by 8 (therefore the subcon's size must be a multiple of 8).
-    
+    Parsing building and size are deferred to subcon, although the reported size is converted from bit units to whole physical bytes with ceil(size/8).  The outer stream is byte oriented, so a bit segment whose total width is not a multiple of 8 occupies the next whole byte: the unused tail bits of the final byte are implicit boundary padding (zero on build, ignored on parse).  Use an explicit ``Padding`` field or ``Aligned(8, ...)`` when those bits carry meaning.  Truncated input still raises :class:`~construct.core.StreamError` marking the missing amount.
+
     Note that by default the bit ordering is from MSB to LSB for every byte (ie. bit-level big-endian). If you need it reversed, wrap this subcon with :class:`construct.core.BitsSwapped`.
 
     :param subcon: Construct instance, any field that works with bits (like BitsInteger) or is bit-byte agnostic (like Struct or Flag)
@@ -1063,9 +1075,17 @@ def Bitwise(subcon):
 
     try:
         size = subcon.sizeof()
-        macro = Transformed(subcon, bytes2bits, size//8, bits2bytes, size//8)
+        # ``size`` is measured in bit-view units (one unit = one bit).  The
+        # outer stream is byte oriented, so the segment occupies
+        # ceil(size/8) physical bytes; the unused tail bits of the last byte
+        # are implicit boundary padding (zero on build, ignored on parse).
+        bytecount = (size + 7) // 8
+        def _encode_bits_with_boundary_padding(data):
+            padded = data + b"\x00" * ((-len(data)) % 8)
+            return bits2bytes(padded)
+        macro = Transformed(subcon, bytes2bits, bytecount, _encode_bits_with_boundary_padding, bytecount)
     except SizeofError:
-        macro = Restreamed(subcon, bytes2bits, 1, bits2bytes, 8, lambda n: n//8)
+        macro = Restreamed(subcon, bytes2bits, 1, bits2bytes, 8, lambda n: (n + 7) // 8)
     def _emitseq(ksy, bitwise):
         return subcon._compileseq(ksy, bitwise=True)
     def _emitprimitivetype(ksy, bitwise):
@@ -5307,7 +5327,7 @@ class Restreamed(Subconstruct):
 
     Used internally to implement :class:`~construct.core.Bitwise` :class:`~construct.core.Bytewise` :class:`~construct.core.ByteSwapped` :class:`~construct.core.BitsSwapped` .
 
-    .. warning:: Remember that subcon must consume or produce an amount of bytes that is a multiple of encoding or decoding units. For example, in a Bitwise context you should process a multiple of 8 bits or the stream will fail during parsing/building.
+    .. warning:: Remember that subcon must consume or produce an amount of bytes that is a multiple of encoding or decoding units for the transcoding to stay inside the unit groups.  In a Bitwise context the boundary is rounded up to whole physical bytes: a partial final group is zero-padded on build and its surplus decoded bits are discarded on parse, so legal non-byte-aligned bit widths round-trip.  A short physical read at EOF is reported as a precise ``StreamError`` instead of crossing into the following byte-level field.
 
     .. warning:: Do NOT use seeking/telling classes inside Restreamed context.
 

@@ -48,7 +48,7 @@ Important notes
 ===============
 
 * ``BitStruct``'s are non-nestable (because ``Bitwise`` are not nestable) so writing something like ``BitStruct(BitStruct(Octet))`` will not work. You can use regular ``Struct`` inside ``BitStruct`` .
-* Byte aligned - The total size of the elements of a ``BitStruct`` must be a multiple of 8 (due to alignment issues). ``RestreamedBytesIO`` will raise an error if the amount of bits and bytes does not align properly.
+* Byte boundary - A ``BitStruct`` segment is followed by byte-oriented fields in the same outer stream, so its physical extent is rounded up to whole bytes: if the summed bit width is not a multiple of 8, the unused tail bits of the last byte are implicit boundary padding (zero when building, ignored when parsing). Use an explicit ``Padding`` field or ``Aligned(8, ...)`` when the padding bits are meaningful. Truncated input is reported as a ``StreamError`` with the expected and found counts; the bit and byte views always agree on the same physical boundary.
 * ``GreedyRange``, ``Pointer`` and any ``Lazy*`` - Do not place fields that do seeking/telling or lazy parsing inside ``Bitwise``, because ``RestreamedBytesIO`` offsets will turn out wrong, have unknown side-effects or raise unknown exceptions.
 * Normal (byte-oriented) classes like ``Int*`` or ``Float*`` can be used by wrapping in ``Bytewise``. If you need to mix byte- and bit-oriented fields, you should use a ``BitStruct`` and ``Bytewise`` .
 * Advanced classes like tunneling may not work in bitwise context. Only basic fields like integers were throughly tested.
