@@ -128,6 +128,113 @@ class RedundantPackWarning(FileStorageError):
     pass
 
 
+def _pack_file_is_usable(path):
+    """Check that a staged ``.pack`` file looks like a complete data file.
+
+    A packed file is fully written and closed before the file handoff
+    (the renames) begins, so a surviving ``.pack`` file only needs a
+    sanity check of its header and trailing transaction record.
+    """
+    try:
+        with open(path, 'rb') as f:
+            if f.read(4) != packed_version:
+                return False
+            f.seek(0, 2)
+            end = f.tell()
+            if end <= 4:
+                return False
+            # The file ends with the redundant 8-byte transaction length.
+            # Make sure it points at a plausible transaction boundary.
+            f.seek(end - 8)
+            tlen = u64(f.read(8))
+            tpos = end - tlen - 8
+            if tpos < 4:
+                return False
+            f.seek(tpos)
+            header = f.read(TRANS_HDR_LEN)
+            if len(header) != TRANS_HDR_LEN:
+                return False
+            tid, htlen, status, ul, dl, el = unpack(TRANS_HDR, header)
+            if htlen != tlen or as_text(status) not in " pu":
+                return False
+    except OSError:
+        return False
+    return True
+
+
+def recover_interrupted_pack(file_name):
+    """Roll forward or back a pack interrupted by a process failure.
+
+    The pack handoff is two renames::
+
+        data.fs      -> data.fs.old
+        data.fs.pack -> data.fs
+
+    A crash can leave the storage in one of three states.  The write
+    lock is held by the caller, so no other process can be packing.
+
+    1. Only ``data.fs.pack`` exists: the crash happened before the
+       first rename.  The original data file is intact; discard the
+       staged pack file.
+    2. ``data.fs`` is missing while ``.old`` and ``.pack`` exist: the
+       crash happened between the two renames.  Prefer the fully written
+       packed file (roll forward); fall back to the pre-pack file
+       (roll back) if the packed file cannot be validated.
+    3. Both ``data.fs`` and ``data.fs.old`` exist: a previous handoff
+       completed; leave the data file alone and let normal startup
+       remove the stale ``.old`` file later.
+
+    Stale ancillary index files are removed so the index is rebuilt
+    from the recovered data file instead of being trusted.
+    """
+    data_path = os.path.abspath(file_name)
+    pack_path = data_path + '.pack'
+    old_path = data_path + '.old'
+    index_path = data_path + '.index'
+
+    has_data = os.path.exists(data_path)
+    has_pack = os.path.exists(pack_path)
+    has_old = os.path.exists(old_path)
+
+    if not has_pack and has_data:
+        # No interrupted handoff; nothing to recover.
+        return
+
+    if not has_data and has_old:
+        if has_pack and _pack_file_is_usable(pack_path):
+            # Roll forward: install the completed packed file.
+            os.rename(pack_path, data_path)
+            logger.warning(
+                "Recovered %s from a completed pack after an interrupted "
+                "file handoff", data_path)
+            # The pack already happened, so the pre-pack file is redundant.
+            os.remove(old_path)
+        else:
+            # Roll back: restore the pre-pack file.
+            os.rename(old_path, data_path)
+            if has_pack:
+                os.remove(pack_path)
+            logger.warning(
+                "Restored %s from %s after an interrupted pack",
+                data_path, old_path)
+        for stale in (index_path, index_path + '.index_tmp'):
+            if os.path.exists(stale):
+                os.remove(stale)
+        return
+
+    if not has_data:
+        # Nothing recoverable on disk; let normal open/create logic handle
+        # a genuinely missing data file rather than guessing.
+        return
+
+    if has_data and has_pack:
+        # The handoff never started; the live file is authoritative.
+        os.remove(pack_path)
+        logger.warning(
+            "Discarded stale pack file %s after an interrupted pack",
+            pack_path)
+
+
 class TempFormatter(FileStorageFormatter):
     """Helper class used to read formatted FileStorage data."""
 
@@ -249,6 +356,9 @@ class FileStorage(
         if not read_only:
             # Create the lock file
             self._lock_file = LockFile(file_name + '.lock')
+            # A previous process may have died while swapping the packed
+            # file into place.  Recover before touching the data file.
+            recover_interrupted_pack(file_name)
             self._tfile = open(file_name + '.tmp', 'w+b')
             self._tfmt = TempFormatter(self._tfile)
         else:

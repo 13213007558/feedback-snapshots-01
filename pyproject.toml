@@ -98,6 +98,12 @@ exclude_lines = [
 [tool.coverage.html]
 directory = "parts/htmlcov"
 
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
 [tool.setuptools.dynamic]
 readme = {file = ["README.rst", "CHANGES.rst"]}
 
