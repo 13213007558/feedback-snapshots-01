@@ -8,6 +8,7 @@ Core implementation of aiosqlite proxies
 import asyncio
 import logging
 import sqlite3
+import threading
 from collections.abc import AsyncIterator, Generator, Iterable
 from functools import partial
 from pathlib import Path
@@ -16,6 +17,7 @@ from threading import Thread
 from typing import Any, Callable, Literal, Optional, Union
 from warnings import warn
 
+from .backup import BackupControl, BackupResult, cooperative_backup
 from .context import contextmanager
 from .cursor import Cursor
 
@@ -45,12 +47,45 @@ _STOP_RUNNING_SENTINEL = object()
 _TxQueue = SimpleQueue[tuple[Optional[asyncio.Future], Callable[[], Any]]]
 
 
-def _connection_worker_thread(tx: _TxQueue):
+class _WorkerState:
+    """Mutable per-connection worker metadata shared with the worker thread."""
+
+    __slots__ = ("tid",)
+
+    def __init__(self) -> None:
+        self.tid: Optional[int] = None
+
+
+def _name_worker_thread() -> None:
+    """Best-effort give the connection worker thread a traceable OS name."""
+    try:
+        import ctypes
+        import sys
+
+        if sys.platform.startswith("linux"):
+            # PR_SET_NAME = 15; the name is truncated to 15 bytes by the kernel.
+            ctypes.CDLL(None).prctl(15, b"aiosqlite-wkr", 0, 0, 0)
+        elif sys.platform == "darwin":
+            ctypes.CDLL(None).pthread_setname_np(b"aiosqlite-wkr")
+    except Exception:  # noqa BLE001 - observability only
+        pass
+
+
+def _connection_worker_thread(
+    tx: _TxQueue, state: Optional[_WorkerState] = None
+):
     """
     Execute function calls on a separate thread.
 
     :meta private:
     """
+    if state is not None:
+        try:
+            state.tid = threading.get_native_id()
+        except Exception:  # noqa BLE001 - observability only
+            pass
+    _name_worker_thread()
+
     while True:
         # Continues running until all queue items are processed,
         # even after connection is closed (so we can finalize all
@@ -87,13 +122,21 @@ class Connection:
         self._connector = connector
         self._tx: _TxQueue = SimpleQueue()
         self._iter_chunk_size = iter_chunk_size
-        self._thread = Thread(target=_connection_worker_thread, args=(self._tx,))
+        self._worker_state = _WorkerState()
+        self._thread = Thread(
+            target=_connection_worker_thread, args=(self._tx, self._worker_state)
+        )
 
         if loop is not None:
             warn(
                 "aiosqlite.Connection no longer uses the `loop` parameter",
                 DeprecationWarning,
             )
+
+    @property
+    def worker_tid(self) -> Optional[int]:
+        """Native OS thread id of the connection worker thread, once started."""
+        return self._worker_state.tid
 
     def __del__(self):
         if self._connection is None:
@@ -437,6 +480,50 @@ class Connection:
             progress=progress,
             name=name,
             sleep=sleep,
+        )
+
+    async def backup_cooperative(
+        self,
+        target: Union[str, Path],
+        *,
+        control: Optional[BackupControl] = None,
+        pages_per_slice: Optional[int] = None,
+        delay: Optional[float] = None,
+        progress: Optional[Callable[[int, int, int], None]] = None,
+        on_event: Optional[Callable[[Any], None]] = None,
+        trace_path: Union[str, Path, None] = None,
+        verify: bool = True,
+        busy_timeout_ms: int = 5000,
+    ) -> BackupResult:
+        """
+        Make a cooperative, throttlable online backup of the current database.
+
+        Unlike :meth:`backup`, which runs the whole SQLite backup loop inside
+        one worker-thread job, this method copies one page slice per queue job
+        so queued requests on the same connection keep being served between
+        slices.  Pass a :class:`~aiosqlite.backup.BackupControl` to temporarily
+        lower backup workload (``control.throttle(...)``) and restore it with
+        ``control.restore()`` while the source database is still being
+        written.
+
+        The backup is written to a private temporary file and atomically
+        published at ``target`` only after the copy finishes and
+        ``PRAGMA integrity_check`` passes, so callers never observe a partial
+        destination at the published path.  See
+        :func:`aiosqlite.backup.cooperative_backup` for the full parameter
+        list and :class:`aiosqlite.backup.BackupEvent` for progress events.
+        """
+        return await cooperative_backup(
+            self,
+            target,
+            control=control,
+            pages_per_slice=pages_per_slice,
+            delay=delay,
+            progress=progress,
+            on_event=on_event,
+            trace_path=trace_path,
+            verify=verify,
+            busy_timeout_ms=busy_timeout_ms,
         )
 
 

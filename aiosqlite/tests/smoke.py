@@ -2,8 +2,11 @@
 # Licensed under the MIT license
 
 import asyncio
+import contextlib
+import os
 import sqlite3
 import sys
+import time
 from pathlib import Path
 from sqlite3 import OperationalError
 from tempfile import TemporaryDirectory
@@ -510,6 +513,146 @@ class SmokeTest(IsolatedAsyncioTestCase):
                 cursor = db2.execute("select * from foo")
                 rows = cursor.fetchall()
                 self.assertEqual(rows, [(1, "hello"), (2, "world")])
+
+    async def test_worker_thread_id_recorded(self):
+        async with aiosqlite.connect(self.db) as db:
+            self.assertIsNotNone(db.worker_tid)
+            self.assertGreater(db.worker_tid or 0, 0)
+
+    async def test_backup_cooperative_publishes_verified_file(self):
+        target = self.db.parent / "coop-backup.db"
+        async with aiosqlite.connect(self.db) as db:
+            await db.execute("create table foo (i integer, k text)")
+            await db.executemany(
+                "insert into foo values (?, ?)",
+                [(i, f"row-{i}") for i in range(500)],
+            )
+            await db.commit()
+
+            result = await db.backup_cooperative(target)
+            self.assertEqual(result.integrity, "ok")
+            self.assertTrue(Path(result.path).is_file())
+            self.assertEqual(result.pid, os.getpid())
+            self.assertNotEqual(result.worker_tid, result.pid)
+            self.assertFalse(list(self.db.parent.glob(".coop-backup.db.tmp-*")))
+
+        with sqlite3.connect(target) as check:
+            self.assertEqual(
+                check.execute("PRAGMA integrity_check").fetchone()[0], "ok"
+            )
+            rows = check.execute("select count(*) from foo").fetchone()[0]
+            self.assertEqual(rows, 500)
+
+    async def test_backup_cooperative_markers_for_strace(self):
+        target = self.db.parent / "marker-backup.db"
+        markers = self.db.parent / "worker.markers.log"
+        async with aiosqlite.connect(self.db) as db:
+            await db.execute("create table foo (i integer)")
+            await db.executemany(
+                "insert into foo values (?)", [(i,) for i in range(2000)]
+            )
+            await db.commit()
+
+            result = await db.backup_cooperative(target, trace_path=markers)
+            self.assertEqual(result.integrity, "ok")
+
+        text = markers.read_text()
+        self.assertIn("BKMARK OPEN", text)
+        self.assertIn("BKMARK INIT", text)
+        self.assertIn("BKMARK COMPLETE", text)
+        self.assertIn(f"tid={result.worker_tid}", text)
+
+    async def test_backup_cooperative_memory_rejected(self):
+        async with aiosqlite.connect(":memory:") as db:
+            with self.assertRaises(ValueError):
+                await db.backup_cooperative(self.db.parent / "memory.db")
+
+    async def test_backup_control_tuning(self):
+        control = aiosqlite.BackupControl(
+            pages_per_slice=128, delay=0.01
+        )
+        pages, delay, paused, mode = control.tuning()
+        self.assertEqual((pages, delay, paused, mode), (128, 0.01, False, "full"))
+
+        control.throttle(pages_per_slice=4, delay=0.05)
+        pages, delay, paused, mode = control.tuning()
+        self.assertEqual((pages, delay, paused, mode), (4, 0.05, False, "throttle"))
+        self.assertTrue(control.throttled)
+
+        control.pause()
+        self.assertTrue(control.paused)
+        _, _, paused, mode = control.tuning()
+        self.assertEqual((paused, mode), (True, "paused"))
+
+        control.resume()
+        control.restore()
+        pages, delay, paused, mode = control.tuning()
+        self.assertEqual((pages, delay, paused, mode), (256, 0.0, False, "full"))
+
+    async def test_backup_cooperative_throttle_yields_short_requests(self):
+        target = self.db.parent / "throttled-backup.db"
+        async with aiosqlite.connect(self.db) as db:
+            await db.execute(
+                "create table big (seq integer primary key, pad blob not null)"
+            )
+            await db.executemany(
+                "insert into big values (?, ?)",
+                [(i, bytes([0x51]) * 1024) for i in range(12000)],
+            )
+            await db.commit()
+
+            control = aiosqlite.BackupControl(pages_per_slice=256, delay=0.0)
+            armed = asyncio.Event()
+
+            def on_event(event):
+                if event.kind == "step" and not armed.is_set() and event.rc == 0:
+                    ratio = (event.remaining or 0) / max(event.total or 1, 1)
+                    if ratio <= 0.5:
+                        control.throttle(pages_per_slice=8, delay=0.01)
+                        armed.set()
+
+            backup_task = asyncio.create_task(
+                db.backup_cooperative(target, control=control, on_event=on_event)
+            )
+
+            async def writer():
+                seq = 100000
+                while not backup_task.done():
+                    await db.execute(
+                        "insert into big values (?, ?)",
+                        (seq, bytes([seq % 251]) * 1024),
+                    )
+                    seq += 1
+                    if seq % 50 == 0:
+                        await db.commit()
+                    await asyncio.sleep(0.002)
+
+            writer_task = asyncio.create_task(writer())
+            await asyncio.wait_for(armed.wait(), timeout=30)
+
+            latencies = []
+            for _ in range(20):
+                started = time.perf_counter()
+                async with db.execute("select 1") as cursor:
+                    row = await cursor.fetchone()
+                elapsed = time.perf_counter() - started
+                self.assertEqual(row, (1,))
+                latencies.append(elapsed)
+                await asyncio.sleep(0.005)
+
+            control.restore()
+            result = await asyncio.wait_for(backup_task, timeout=60)
+            writer_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await writer_task
+
+            self.assertEqual(result.integrity, "ok")
+            self.assertLess(max(latencies), 0.250)
+
+        with sqlite3.connect(target) as check:
+            self.assertEqual(
+                check.execute("PRAGMA integrity_check").fetchone()[0], "ok"
+            )
 
     async def test_emits_warning_when_left_open(self):
         db = await aiosqlite.connect(":memory:")

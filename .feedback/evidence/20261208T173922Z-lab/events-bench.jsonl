@@ -1,0 +1,11 @@
+{"mono": 21084.015686953, "wall": 1796751562.9205544, "kind": "SCENARIO_START", "pid": 10, "tag": "bench"}
+{"mono": 21084.308784348, "wall": 1796751563.213652, "kind": "DB_READY", "size_bytes": 68059136, "mib": 64.91, "base_rows": 116000}
+{"mono": 21084.309312939, "wall": 1796751563.21418, "kind": "CONNECTION_READY", "worker_tid": 14}
+{"mono": 21084.944545889, "wall": 1796751563.8494134, "kind": "EXCLUSIVE_DONE", "runs": [0.1642, 0.1347], "used": 0.1347}
+{"mono": 21085.002573118, "wall": 1796751563.9074407, "kind": "STDLIB_REF_DONE", "seconds": 0.0577}
+{"mono": 21085.344096866, "wall": 1796751564.2489643, "kind": "WRITER_HEAD_START", "committed_seq": 100}
+{"mono": 21085.411789413, "wall": 1796751564.3166566, "kind": "THROTTLE_APPLIED", "ratio": 0.3378, "remaining": 5615, "total": 16623, "slice_no": 43, "pages": 16, "delay_s": 0.006}
+{"mono": 21085.411829003, "wall": 1796751564.3166962, "kind": "THROTTLE_OBSERVED", "committed_seq_at_arm": 100}
+{"mono": 21085.46786013, "wall": 1796751564.3727274, "kind": "RESUME_REQUESTED", "throttle_window_s": 0.0561, "committed_seq_at_resume": 100}
+{"mono": 21085.579898087, "wall": 1796751564.4847653, "kind": "BACKUP_DONE", "elapsed_s": 0.2356, "slices": 74, "total_pages": 0, "worker_tid": 14}
+{"mono": 21085.586158746, "wall": 1796751564.4910262, "kind": "LOAD_STOPPED", "writer_rows": 138, "committed_seq": 138}

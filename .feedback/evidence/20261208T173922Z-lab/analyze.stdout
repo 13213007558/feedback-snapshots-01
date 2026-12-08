@@ -1,0 +1,24 @@
+{
+  "pass": true,
+  "checks": {
+    "worker_tid_identified": true,
+    "anchors_present": true,
+    "anchors_on_worker_thread": true,
+    "anchor_order_throttle_resume_complete": true,
+    "worker_futex_waits_during_throttle_ge_3": true,
+    "worker_futex_waits_resume_to_complete_ge_1": true,
+    "marker_wall_clocks_align_with_events": true,
+    "publish_and_verify_markers_present": true
+  },
+  "counts": {
+    "strace_lines_total": 7298,
+    "strace_lines_parsed": 4248,
+    "worker_syscall_lines": 2203,
+    "worker_marker_writes": 227,
+    "worker_futex_wait_records_total": 948,
+    "worker_futex_waits_init_to_throttle": 156,
+    "worker_futex_waits_during_throttle_window": 99,
+    "worker_futex_waits_resume_to_complete": 140
+  },
+  "worker_tid": 24
+}

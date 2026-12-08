@@ -1,0 +1,15 @@
+baseline journal_mode=wal base_rows=116000 pages=16616 page_size=4096
+[bench] wrote /work/.feedback/evidence/20261208T173922Z-lab/report-bench.json
+[bench] wrote /work/.feedback/evidence/20261208T173922Z-lab/events-bench.jsonl
+========================================================================
+ACCEPTANCE tag=bench pid=10 worker_tid=14
+db=64.91 MiB rows=116000 sqlite=3.46.1 py=3.13.5
+exclusive backup used=0.1347s stdlib_one_shot=0.0577s
+overlap backup elapsed=0.2356s slices=74 ratio=1.75x (limit 3.0x, enforced=True)
+throttle window=0.0561s
+short-request latency ms: max=0.36 p95=0.218 median=0.155 over_250ms=0 n=12
+published: integrity=ok base_rows=116000/116000 live_rows=100 bad=0
+observer checks=0 bad=0 errors=0
+checks: {"pid_constant": true, "worker_tid_present": true, "latency_probes_complete": true, "short_requests_within_250ms": true, "published_openable": true, "integrity_check_ok": true, "baseline_rows_complete": true, "overlap_writes_captured": true, "no_partial_publish_observed": true, "no_load_errors": true, "backup_within_3x_exclusive": true}
+REQUIRED_OK=True failed=[]
+========================================================================

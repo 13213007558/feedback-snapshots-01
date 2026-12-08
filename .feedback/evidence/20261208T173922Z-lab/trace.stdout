@@ -1,0 +1,15 @@
+baseline journal_mode=wal base_rows=116000 pages=16616 page_size=4096
+[trace] wrote /work/.feedback/evidence/20261208T173922Z-lab/report-trace.json
+[trace] wrote /work/.feedback/evidence/20261208T173922Z-lab/events-trace.jsonl
+========================================================================
+ACCEPTANCE tag=trace pid=20 worker_tid=24
+db=64.91 MiB rows=116000 sqlite=3.46.1 py=3.13.5
+exclusive backup used=1.1435s stdlib_one_shot=0.5377s
+overlap backup elapsed=3.2304s slices=77 ratio=2.825x (limit 3.0x, enforced=False)
+throttle window=0.1455s
+short-request latency ms: max=19.956 p95=8.201 median=5.907 over_250ms=0 n=12
+published: integrity=ok base_rows=116000/116000 live_rows=100 bad=0
+observer checks=0 bad=0 errors=0
+checks: {"pid_constant": true, "worker_tid_present": true, "latency_probes_complete": true, "short_requests_within_250ms": true, "published_openable": true, "integrity_check_ok": true, "baseline_rows_complete": true, "overlap_writes_captured": true, "no_partial_publish_observed": true, "no_load_errors": true, "backup_within_3x_exclusive": null}
+REQUIRED_OK=True failed=[]
+========================================================================

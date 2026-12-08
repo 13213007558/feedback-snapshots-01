@@ -1,0 +1,160 @@
+{
+  "tag": "trace",
+  "enforce_ratio": false,
+  "pid": 20,
+  "python": "3.13.5",
+  "sqlite_version": "3.46.1",
+  "platform": "Linux-6.12.115+deb13.1-cloud-arm64-aarch64-with-glibc2.41",
+  "short_limit_s": 0.25,
+  "ratio_limit": 3.0,
+  "parameters": {
+    "target_db_bytes": 67108864,
+    "base_pad_len": 512,
+    "live_pad_len": 256,
+    "trigger_ratio": 0.35,
+    "probe_count": 12,
+    "probe_spacing_s": 0.004,
+    "throttle_pages": 16,
+    "throttle_delay_s": 0.006
+  },
+  "checks": {
+    "pid_constant": true,
+    "worker_tid_present": true,
+    "latency_probes_complete": true,
+    "short_requests_within_250ms": true,
+    "published_openable": true,
+    "integrity_check_ok": true,
+    "baseline_rows_complete": true,
+    "overlap_writes_captured": true,
+    "no_partial_publish_observed": true,
+    "no_load_errors": true,
+    "backup_within_3x_exclusive": null
+  },
+  "db_size_bytes": 68059136,
+  "db_size_mib": 64.91,
+  "base_rows_built": 116000,
+  "exclusive": {
+    "wall_runs_s": [
+      1.1436,
+      2.0109
+    ],
+    "driver_elapsed_runs_s": [
+      1.1435,
+      2.0106
+    ],
+    "used_s": 1.1435,
+    "stdlib_onetime_s": 0.5377
+  },
+  "validation": {
+    "integrity_check": "ok",
+    "base_rows": 116000,
+    "base_rows_expected": 116000,
+    "live_rows": 100,
+    "base_content_bad": 0,
+    "live_content_bad": 0,
+    "base_sum_seq": 6728058000,
+    "base_sum_pad_bytes": 59392000,
+    "openable": true
+  },
+  "backup": {
+    "published": "/tmp/aiosqlite-acc-trace-d8a42kcj/published/service-backup.db",
+    "temp_path": "/tmp/aiosqlite-acc-trace-d8a42kcj/published/.service-backup.db.tmp-20-d4dce6d5bd",
+    "integrity": "ok",
+    "total_pages": 0,
+    "slices": 77,
+    "elapsed_s": 3.2304,
+    "pid": 20,
+    "worker_tid": 24,
+    "markers": "/work/.feedback/evidence/20261208T173922Z-lab/worker-markers-trace.log"
+  },
+  "load": {
+    "writer_rows": 188,
+    "committed_seq": 188,
+    "reader_pace_s": 0.005,
+    "writer_pace_s": 0.003
+  },
+  "observer": {
+    "checks": 0,
+    "bad": 0,
+    "samples": [],
+    "errors": [],
+    "first_seen_perf": null
+  },
+  "throttle_window_s": 0.1455,
+  "latency_ms": {
+    "count": 12,
+    "min": 2.184,
+    "median": 5.907,
+    "p95": 8.201,
+    "p99": 19.956,
+    "max": 19.956,
+    "over_250ms": 0,
+    "samples": [
+      {
+        "i": 0,
+        "ms": 6.443,
+        "wall": 1796751574.946008
+      },
+      {
+        "i": 1,
+        "ms": 8.201,
+        "wall": 1796751574.9586487
+      },
+      {
+        "i": 2,
+        "ms": 7.773,
+        "wall": 1796751574.9720025
+      },
+      {
+        "i": 3,
+        "ms": 3.587,
+        "wall": 1796751574.9804542
+      },
+      {
+        "i": 4,
+        "ms": 3.132,
+        "wall": 1796751574.9885395
+      },
+      {
+        "i": 5,
+        "ms": 6.183,
+        "wall": 1796751575.0053055
+      },
+      {
+        "i": 6,
+        "ms": 5.817,
+        "wall": 1796751575.0162983
+      },
+      {
+        "i": 7,
+        "ms": 3.062,
+        "wall": 1796751575.0275676
+      },
+      {
+        "i": 8,
+        "ms": 2.184,
+        "wall": 1796751575.0346775
+      },
+      {
+        "i": 9,
+        "ms": 5.907,
+        "wall": 1796751575.0456617
+      },
+      {
+        "i": 10,
+        "ms": 19.956,
+        "wall": 1796751575.0700715
+      },
+      {
+        "i": 11,
+        "ms": 5.064,
+        "wall": 1796751575.0798738
+      }
+    ],
+    "errors": []
+  },
+  "timing_ratio": 2.825,
+  "pid_end": 20,
+  "required_ok": true,
+  "failed_checks": []
+}

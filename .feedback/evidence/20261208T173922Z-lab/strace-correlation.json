@@ -1,0 +1,105 @@
+{
+  "strace_log": "/work/.feedback/evidence/20261208T173922Z-lab/strace-trace.log",
+  "strace_log_bytes": 641671,
+  "worker_tid": 24,
+  "marker_tid_counts": {
+    "24": 227
+  },
+  "anchors": {
+    "INIT": {
+      "token": "INIT",
+      "tid": 24,
+      "strace_time": "17:39:34.014899",
+      "strace_t_s": 63574.014899,
+      "wall_epoch": 1796751574.014886,
+      "line": "24    17:39:34.014899 write(9, \"BKMARK INIT pid=20 tid=24 wall=1796751574.014886 total=0\\n\", 57) = 57 <0.000099>"
+    },
+    "THROTTLE": {
+      "token": "THROTTLE",
+      "tid": 24,
+      "strace_time": "17:39:34.940056",
+      "strace_t_s": 63574.940056,
+      "wall_epoch": 1796751574.94005,
+      "line": "24    17:39:34.940056 write(9, \"BKMARK THROTTLE pid=20 tid=24 wall=1796751574.940050 mode=throttle pages=16 slices=44\\n\", 86) = 86 <0.000276>"
+    },
+    "RESUME": {
+      "token": "RESUME",
+      "tid": 24,
+      "strace_time": "17:39:35.094705",
+      "strace_t_s": 63575.094705,
+      "wall_epoch": 1796751575.094174,
+      "line": "24    17:39:35.094705 write(9, \"BKMARK RESUME pid=20 tid=24 wall=1796751575.094174 mode=full pages=256 slices=56\\n\", 81 <unfinished ...>"
+    },
+    "VERIFY": {
+      "token": "VERIFY",
+      "tid": 24,
+      "strace_time": "17:39:37.236013",
+      "strace_t_s": 63577.236013,
+      "wall_epoch": 1796751577.235991,
+      "line": "24    17:39:37.236013 write(9, \"BKMARK VERIFY pid=20 tid=24 wall=1796751577.235991 integrity=ok\\n\", 64) = 64 <0.000090>"
+    },
+    "PUBLISH": {
+      "token": "PUBLISH",
+      "tid": 24,
+      "strace_time": "17:39:37.237481",
+      "strace_t_s": 63577.237481,
+      "wall_epoch": 1796751577.237445,
+      "line": "24    17:39:37.237481 write(9, \"BKMARK PUBLISH pid=20 tid=24 wall=1796751577.237445 path=/tmp/aiosqlite-acc-trace-d8a42kcj/published/service-backup.db integrity=ok\\n\", 132) = 132 <0.000097>"
+    },
+    "COMPLETE": {
+      "token": "COMPLETE",
+      "tid": 24,
+      "strace_time": "17:39:37.237878",
+      "strace_t_s": 63577.237878,
+      "wall_epoch": 1796751577.237857,
+      "line": "24    17:39:37.237878 write(9, \"BKMARK COMPLETE pid=20 tid=24 wall=1796751577.237857 slices=77 total=0 worker_tid=24\\n\", 85) = 85 <0.000091>"
+    }
+  },
+  "counts": {
+    "strace_lines_total": 7298,
+    "strace_lines_parsed": 4248,
+    "worker_syscall_lines": 2203,
+    "worker_marker_writes": 227,
+    "worker_futex_wait_records_total": 948,
+    "worker_futex_waits_init_to_throttle": 156,
+    "worker_futex_waits_during_throttle_window": 99,
+    "worker_futex_waits_resume_to_complete": 140
+  },
+  "event_crosscheck": [
+    {
+      "marker": "THROTTLE",
+      "event": "THROTTLE_APPLIED",
+      "marker_wall": 1796751574.94005,
+      "event_wall": 1796751574.9394,
+      "abs_delta_s": 0.0006,
+      "aligned": true
+    },
+    {
+      "marker": "RESUME",
+      "event": "RESUME_REQUESTED",
+      "marker_wall": 1796751575.094174,
+      "event_wall": 1796751575.084946,
+      "abs_delta_s": 0.0092,
+      "aligned": true
+    },
+    {
+      "marker": "COMPLETE",
+      "event": "BACKUP_DONE",
+      "marker_wall": 1796751577.237857,
+      "event_wall": 1796751577.23992,
+      "abs_delta_s": 0.0021,
+      "aligned": true
+    }
+  ],
+  "checks": {
+    "worker_tid_identified": true,
+    "anchors_present": true,
+    "anchors_on_worker_thread": true,
+    "anchor_order_throttle_resume_complete": true,
+    "worker_futex_waits_during_throttle_ge_3": true,
+    "worker_futex_waits_resume_to_complete_ge_1": true,
+    "marker_wall_clocks_align_with_events": true,
+    "publish_and_verify_markers_present": true
+  },
+  "pass": true
+}
