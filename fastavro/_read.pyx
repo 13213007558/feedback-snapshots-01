@@ -33,6 +33,7 @@ from ._read_common import (
     HEADER_SCHEMA,
     missing_codec_lib,
 )
+from ._block_integrity import decode_exact_records, iter_verified_blocks
 from .const import NAMED_TYPES, AVRO_TYPES
 
 CYTHON_MODULE = 1  # Tests check this to confirm whether using the Cython code.
@@ -1028,33 +1029,41 @@ def _iter_avro_records(
     reader_schema,
     options,
 ):
-    cdef int32 i
+    """Yield records from verified Avro blocks.
 
+    Blocks are fully decoded and checked (declared count, payload
+    exhaustion and sync marker) before any record of the block is yielded,
+    matching the pure-Python reader and reporting the same fault block
+    number through the shared ``_block_integrity`` layer.
+    """
     sync_marker = header["sync"]
 
     read_block = BLOCK_READERS.get(codec)
     if not read_block:
         raise ValueError(f"Unrecognized codec: {codec}")
 
-    block_count = 0
-    while True:
-        try:
-            block_count = read_long(fo)
-        except EOFError:
-            return
+    def read_payload():
+        return read_block(fo)
 
-        block_fo = read_block(fo)
-
-        for i in range(block_count):
-            yield _read_data(
-                block_fo,
+    def decode_records(block_fo, block_count, block_index):
+        return decode_exact_records(
+            block_fo,
+            block_count,
+            block_index,
+            lambda stream: _read_data(
+                stream,
                 writer_schema,
                 named_schemas,
                 reader_schema,
                 options,
-            )
+            ),
+        )
 
-        skip_sync(fo, sync_marker)
+    for verified in iter_verified_blocks(
+        fo, sync_marker, read_payload, decode_records
+    ):
+        for record in verified.records:
+            yield record
 
 
 def _iter_avro_blocks(
@@ -1072,22 +1081,38 @@ def _iter_avro_blocks(
     if not read_block:
         raise ValueError(f"Unrecognized codec: {codec}")
 
-    while True:
-        offset = fo.tell()
-        try:
-            num_block_records = read_long(fo)
-        except EOFError:
-            return
+    def read_payload():
+        return read_block(fo)
 
-        block_bytes = read_block(fo)
+    def decode_records(block_fo, block_count, block_index):
+        return decode_exact_records(
+            block_fo,
+            block_count,
+            block_index,
+            lambda stream: _read_data(
+                stream,
+                writer_schema,
+                named_schemas,
+                reader_schema,
+                options,
+            ),
+        )
 
-        skip_sync(fo, sync_marker)
-
-        size = fo.tell() - offset
-
+    for verified in iter_verified_blocks(
+        fo, sync_marker, read_payload, decode_records
+    ):
         yield Block(
-            block_bytes, num_block_records, codec, reader_schema,
-            writer_schema, named_schemas, offset, size, options,
+            verified.content,
+            verified.num_records,
+            codec,
+            reader_schema,
+            writer_schema,
+            named_schemas,
+            verified.offset,
+            verified.size,
+            options,
+            records=verified.records,
+            block_index=verified.index,
         )
 
 
@@ -1103,6 +1128,8 @@ class Block:
         offset,
         size,
         options,
+        records=None,
+        block_index=None,
     ):
         self.bytes_ = bytes_
         self.num_records = num_records
@@ -1113,8 +1140,16 @@ class Block:
         self.offset = offset
         self.size = size
         self.options = options
+        self._records = records
+        self.block_index = block_index
+        self.block_number = None if block_index is None else block_index + 1
 
     def __iter__(self):
+        if self._records is not None:
+            for record in self._records:
+                yield record
+            return
+
         for i in range(self.num_records):
             yield _read_data(
                 self.bytes_,
@@ -1125,8 +1160,17 @@ class Block:
             )
 
     def __str__(self):
+        try:
+            payload_size = len(self.bytes_.getvalue())
+        except AttributeError:
+            payload_size = len(self.bytes_)
+        block_id = (
+            f"block #{self.block_number} (index {self.block_index}), "
+            if self.block_index is not None
+            else ""
+        )
         return (
-            f"Avro block: {len(self.bytes_)} bytes, {self.num_records} records, "
+            f"Avro block: {block_id}{payload_size} bytes, {self.num_records} records, "
             + f"codec: {self.codec}, position {self.offset}+{self.size}"
         )
 

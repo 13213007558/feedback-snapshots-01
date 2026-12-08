@@ -60,4 +60,9 @@ is_avro = fastavro.read.is_avro
 validate = fastavro.validation.validate
 parse_schema = fastavro.schema.parse_schema
 
+AvroBlockError = fastavro.read.AvroBlockError
+AvroBlockTruncatedError = fastavro.read.AvroBlockTruncatedError
+AvroSyncMarkerMismatchError = fastavro.read.AvroSyncMarkerMismatchError
+AvroBlockCountMismatchError = fastavro.read.AvroBlockCountMismatchError
+
 __all__ = [n for n in locals().keys() if not n.startswith("_")] + ["__version__"]

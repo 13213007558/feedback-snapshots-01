@@ -60,8 +60,10 @@ class Block:
     num_records: int
     writer_schema: Dict
     reader_schema: Dict
-    offset: int
-    size: int
+    offset: Optional[int]
+    size: Optional[int]
+    block_index: Optional[int]
+    block_number: Optional[int]
     def __init__(
         self,
         bytes_: bytes,
@@ -69,9 +71,11 @@ class Block:
         codec: str,
         reader_schema: Dict,
         writer_schema: Dict,
-        offset: int,
-        size: int,
+        offset: Optional[int],
+        size: Optional[int],
         options: Dict,
+        records: Optional[list] = ...,
+        block_index: Optional[int] = ...,
     ): ...
     def __iter__(self) -> Iterator[AvroMessage]: ...
     def __str__(self) -> str: ...

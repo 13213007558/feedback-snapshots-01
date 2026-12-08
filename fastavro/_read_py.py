@@ -34,6 +34,7 @@ from ._read_common import (
     HEADER_SCHEMA,
     missing_codec_lib,
 )
+from ._block_integrity import decode_exact_records, iter_verified_blocks
 from .const import NAMED_TYPES, AVRO_TYPES
 
 T = TypeVar("T")
@@ -854,32 +855,43 @@ def _iter_avro_records(
     reader_schema,
     options,
 ):
-    """Return iterator over avro records."""
+    """Return iterator over avro records.
+
+    Each block is fully decoded and verified before any of its records are
+    yielded, so a damaged block never delivers partial objects and the
+    failing block number is reported on the raised
+    :class:`~fastavro._read_common.AvroBlockError`.
+    """
     sync_marker = header["sync"]
 
     read_block = BLOCK_READERS.get(codec)
     if not read_block:
         raise ValueError(f"Unrecognized codec: {codec}")
 
-    block_count = 0
-    while True:
-        try:
-            block_count = decoder.read_long()
-        except EOFError:
-            return
+    container = decoder.fo
 
-        block_fo = read_block(decoder)
+    def read_payload():
+        return read_block(decoder)
 
-        for i in range(block_count):
-            yield read_data(
-                BinaryDecoder(block_fo),
+    def decode_records(block_fo, block_count, block_index):
+        block_decoder = BinaryDecoder(block_fo)
+        return decode_exact_records(
+            block_fo,
+            block_count,
+            block_index,
+            lambda _stream: read_data(
+                block_decoder,
                 writer_schema,
                 named_schemas,
                 reader_schema,
                 options,
-            )
+            ),
+        )
 
-        skip_sync(decoder.fo, sync_marker)
+    for verified in iter_verified_blocks(
+        container, sync_marker, read_payload, decode_records
+    ):
+        yield from verified.records
 
 
 def _iter_avro_blocks(
@@ -891,36 +903,48 @@ def _iter_avro_blocks(
     reader_schema,
     options,
 ):
-    """Return iterator over avro blocks."""
+    """Return iterator over verified avro blocks."""
     sync_marker = header["sync"]
 
     read_block = BLOCK_READERS.get(codec)
     if not read_block:
         raise ValueError(f"Unrecognized codec: {codec}")
 
-    while True:
-        offset = decoder.fo.tell()
-        try:
-            num_block_records = decoder.read_long()
-        except EOFError:
-            return
+    container = decoder.fo
 
-        block_bytes = read_block(decoder)
+    def read_payload():
+        return read_block(decoder)
 
-        skip_sync(decoder.fo, sync_marker)
+    def decode_records(block_fo, block_count, block_index):
+        block_decoder = BinaryDecoder(block_fo)
+        return decode_exact_records(
+            block_fo,
+            block_count,
+            block_index,
+            lambda _stream: read_data(
+                block_decoder,
+                writer_schema,
+                named_schemas,
+                reader_schema,
+                options,
+            ),
+        )
 
-        size = decoder.fo.tell() - offset
-
+    for verified in iter_verified_blocks(
+        container, sync_marker, read_payload, decode_records
+    ):
         yield Block(
-            block_bytes,
-            num_block_records,
+            verified.content,
+            verified.num_records,
             codec,
             reader_schema,
             writer_schema,
             named_schemas,
-            offset,
-            size,
+            verified.offset,
+            verified.size,
             options,
+            records=verified.records,
+            block_index=verified.index,
         )
 
 
@@ -946,6 +970,14 @@ class Block:
     .. attribute:: size
 
         Size of the block in bytes
+
+    .. attribute:: block_index
+
+        Zero-based ordinal of the block among the file's data blocks
+
+    .. attribute:: block_number
+
+        One-based ordinal of the block among the file's data blocks
     """
 
     def __init__(
@@ -959,6 +991,8 @@ class Block:
         offset,
         size,
         options,
+        records=None,
+        block_index=None,
     ):
         self.bytes_ = bytes_
         self.num_records = num_records
@@ -969,8 +1003,15 @@ class Block:
         self.offset = offset
         self.size = size
         self.options = options
+        self._records = records
+        self.block_index = block_index
+        self.block_number = None if block_index is None else block_index + 1
 
     def __iter__(self):
+        if self._records is not None:
+            yield from self._records
+            return
+
         for i in range(self.num_records):
             yield read_data(
                 BinaryDecoder(self.bytes_),
@@ -981,8 +1022,17 @@ class Block:
             )
 
     def __str__(self):
+        try:
+            payload_size = len(self.bytes_.getvalue())
+        except AttributeError:
+            payload_size = len(self.bytes_)
+        block_id = (
+            f"block #{self.block_number} (index {self.block_index}), "
+            if self.block_index is not None
+            else ""
+        )
         return (
-            f"Avro block: {len(self.bytes_)} bytes, "
+            f"Avro block: {block_id}{payload_size} bytes, "
             + f"{self.num_records} records, "
             + f"codec: {self.codec}, position {self.offset}+{self.size}"
         )

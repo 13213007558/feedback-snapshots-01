@@ -13,6 +13,12 @@ SYNC_SIZE = _read_common.SYNC_SIZE
 MAGIC = _read_common.MAGIC
 BLOCK_READERS = _read.BLOCK_READERS
 
+# Block integrity verdicts (shared by the Python and Cython entry points)
+AvroBlockError = _read_common.AvroBlockError
+AvroBlockTruncatedError = _read_common.AvroBlockTruncatedError
+AvroSyncMarkerMismatchError = _read_common.AvroSyncMarkerMismatchError
+AvroBlockCountMismatchError = _read_common.AvroBlockCountMismatchError
+
 # Public API
 reader = iter_avro = _read.reader
 block_reader = _read.block_reader
@@ -28,5 +34,9 @@ __all__ = [
     "is_avro",
     "block_reader",
     "SchemaResolutionError",
+    "AvroBlockError",
+    "AvroBlockTruncatedError",
+    "AvroSyncMarkerMismatchError",
+    "AvroBlockCountMismatchError",
     "LOGICAL_READERS",
 ]
