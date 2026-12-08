@@ -4,6 +4,9 @@ from collections import namedtuple
 
 _EPOCH = datetime.datetime(1970, 1, 1, tzinfo=datetime.timezone.utc)
 
+NANOSECONDS_PER_SECOND = 1_000_000_000
+MAX_NANOSECONDS = NANOSECONDS_PER_SECOND - 1
+
 
 class ExtType(namedtuple("ExtType", "code data")):
     """ExtType represents ext type in msgpack."""
@@ -47,8 +50,10 @@ class Timestamp:
             raise TypeError("seconds must be an integer")
         if not isinstance(nanoseconds, int):
             raise TypeError("nanoseconds must be an integer")
-        if not (0 <= nanoseconds < 10**9):
-            raise ValueError("nanoseconds must be a non-negative integer less than 999999999.")
+        if not (0 <= nanoseconds < NANOSECONDS_PER_SECOND):
+            raise ValueError(
+                f"nanoseconds must be a non-negative integer not greater than {MAX_NANOSECONDS}."
+            )
         self.seconds = seconds
         self.nanoseconds = nanoseconds
 
@@ -81,6 +86,9 @@ class Timestamp:
         :returns: Timestamp object unpacked from msgpack ext payload
         :rtype: Timestamp
         """
+        # Wire rules are mirrored by unpack_timestamp() in msgpack/unpack.h
+        # (the C entry point); keep the length and nanosecond range checks in
+        # sync so all timestamp= modes and both implementations agree.
         if len(b) == 4:
             seconds = struct.unpack("!L", b)[0]
             nanoseconds = 0
@@ -91,8 +99,10 @@ class Timestamp:
         elif len(b) == 12:
             nanoseconds, seconds = struct.unpack("!Iq", b)
         else:
+            raise ValueError(f"invalid timestamp data (length {len(b)})")
+        if not (0 <= nanoseconds < NANOSECONDS_PER_SECOND):
             raise ValueError(
-                "Timestamp type can only be created from 32, 64, or 96-bit byte objects"
+                f"nanoseconds must be a non-negative integer not greater than {MAX_NANOSECONDS}."
             )
         return Timestamp(seconds, nanoseconds)
 

@@ -452,9 +452,11 @@ class Unpacker:
             self._reserve(size)
             L, n = struct.unpack_from(fmt, self._buffer, self._buff_i)
             self._buff_i += size
+            if L == 0xFFFFFFFF:
+                raise ValueError(f"{L} exceeds max ext length")
+            obj = self._read(L)
             if L > self._max_ext_len:
                 raise ValueError(f"{L} exceeds max_ext_len({self._max_ext_len})")
-            obj = self._read(L)
         elif 0xCA <= b <= 0xD3:
             size, fmt = _MSGPACK_HEADERS[b]
             self._reserve(size)
@@ -465,9 +467,9 @@ class Unpacker:
             self._buff_i += size
         elif 0xD4 <= b <= 0xD8:
             size, fmt, typ = _MSGPACK_HEADERS[b]
+            self._reserve(size + 1)
             if self._max_ext_len < size:
                 raise ValueError(f"{size} exceeds max_ext_len({self._max_ext_len})")
-            self._reserve(size + 1)
             n, obj = struct.unpack_from(fmt, self._buffer, self._buff_i)
             self._buff_i += size + 1
         elif 0xD9 <= b <= 0xDB:
@@ -588,13 +590,22 @@ class Unpacker:
     def __next__(self):
         try:
             ret = self._unpack(EX_CONSTRUCT)
-            self._consume()
-            return ret
         except OutOfData:
             self._consume()
             raise StopIteration
         except RecursionError:
             raise StackError
+        except BaseException:
+            # A record that was fully framed but failed interpretation (e.g. a
+            # Timestamp with an out-of-range nanosecond field) has already
+            # advanced the read pointer to the record boundary.  Account for
+            # those bytes so tell() reports the same position as the C extension
+            # and a following next()/unpack() resumes at the next record
+            # instead of re-reading the failed record's trailing bytes.
+            self._consume()
+            raise
+        self._consume()
+        return ret
 
     next = __next__
 
@@ -610,6 +621,11 @@ class Unpacker:
             ret = self._unpack(EX_CONSTRUCT)
         except RecursionError:
             raise StackError
+        except BaseException:
+            # Keep tell() aligned with the C Unpacker: bytes consumed while
+            # attempting the failed record are accounted at the failure point.
+            self._consume()
+            raise
         self._consume()
         return ret
 

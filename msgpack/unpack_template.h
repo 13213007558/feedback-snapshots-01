@@ -101,7 +101,15 @@ static inline int unpack_execute(bool construct, unpack_context* ctx, const char
     goto _push
 #define push_variable_value(func, base, pos, len) \
     if(construct && unpack_callback##func(user, \
-        (const char*)base, (const char*)pos, len, &obj) < 0) { goto _failed; } \
+        (const char*)base, (const char*)pos, len, &obj) < 0) { \
+        /* The length-delimited value was fully framed before the callback \
+           rejected its content (e.g. a Timestamp with bad nanoseconds).  \
+           p currently points at the value's last byte; move it just past \
+           the value so the reported offset and a recovered unpack resume at \
+           the next record boundary instead of re-parsing the trailing byte. */ \
+        p = (const unsigned char*)(pos) + (len); \
+        goto _failed; \
+    } \
     goto _push
 
 #define again_fixed_trail(_cs, trail_len) \
