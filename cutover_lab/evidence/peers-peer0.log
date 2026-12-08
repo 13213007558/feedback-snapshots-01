@@ -1,0 +1,10 @@
+# peer 0 exit=0 stderr:
+
+# stdout:
+[writer] runtime=/work/cutover_lab/.runtime/fsfc9a3e81692c4688 experiment=fsfc9a3e81692c4688
+[writer] OLD seeded 12000 rows with sort modulus 12
+[writer:old] done inserts=2560 deletes=75 count=14485 errors=0
+[writer] cutover barrier: consistent copy OLD -> NEW
+[writer] migration copied=14485 old_count=14485 new_count=14485 fp_match=True
+[writer:new] done inserts=3480 deletes=80 count=17885 errors=0
+[writer] CUTOVER_WRITER_REPORT ok=True {"elapsed_s": 38.39, "post_cutover_writes_succeeded": true}

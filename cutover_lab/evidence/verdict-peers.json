@@ -1,0 +1,598 @@
+{
+  "ok": true,
+  "ts": 1796754258.1928701,
+  "checks": [
+    {
+      "id": "W1",
+      "desc": "old-generation write phase had zero errors",
+      "ok": true,
+      "detail": {
+        "inserted": 2560,
+        "deleted": 75
+      }
+    },
+    {
+      "id": "W2",
+      "desc": "writes after cutover keep succeeding on NEW (>=500 rows, zero errors)",
+      "ok": true,
+      "detail": {
+        "inserted": 3480,
+        "batches": 174
+      }
+    },
+    {
+      "id": "W3",
+      "desc": "cutover migration copied a consistent matching view OLD->NEW",
+      "ok": true,
+      "detail": {
+        "copied": 14485,
+        "fp_match": true
+      }
+    },
+    {
+      "id": "W4",
+      "desc": "all export jobs exited cleanly",
+      "ok": true,
+      "detail": {
+        "v1": 0,
+        "v2_part1": 0,
+        "v2_part2": 0,
+        "v2_client_c1": 0,
+        "v3": 0,
+        "v3_resume": 0,
+        "v0_live": 0
+      }
+    },
+    {
+      "id": "A0",
+      "desc": "V0 long-lived OLD cursor drained across cutover",
+      "ok": true,
+      "detail": {
+        "oracle_rows": 12097,
+        "artifact_rows": 12097,
+        "duplicate_count": 0,
+        "mismatches": [],
+        "extra_oracle_rows": 0,
+        "extra_artifact_rows": 0,
+        "oracle_sha256": "05c3cc0f5c258a9ff4bdb445273311e8b061e7ea65d2cc2ad529ffbd4bf04159",
+        "artifact_sha256": "05c3cc0f5c258a9ff4bdb445273311e8b061e7ea65d2cc2ad529ffbd4bf04159"
+      }
+    },
+    {
+      "id": "A1",
+      "desc": "V1 full early OLD view export",
+      "ok": true,
+      "detail": {
+        "oracle_rows": 13030,
+        "artifact_rows": 13030,
+        "duplicate_count": 0,
+        "mismatches": [],
+        "extra_oracle_rows": 0,
+        "extra_artifact_rows": 0,
+        "oracle_sha256": "0777fed2cb3f72fbd1f84f06f76483ebe3f252cab4cbe8006ce21ed726e6a330",
+        "artifact_sha256": "0777fed2cb3f72fbd1f84f06f76483ebe3f252cab4cbe8006ce21ed726e6a330"
+      }
+    },
+    {
+      "id": "A2",
+      "desc": "V2 logical stream = pre-reload segment + reload continuation",
+      "ok": true,
+      "detail": {
+        "oracle_rows": 13980,
+        "artifact_rows": 13980,
+        "duplicate_count": 0,
+        "mismatches": [],
+        "extra_oracle_rows": 0,
+        "extra_artifact_rows": 0,
+        "oracle_sha256": "dc565d64929c832dea98ede8e4a9dca0c1ba602cc53497ee889a75027642f043",
+        "artifact_sha256": "dc565d64929c832dea98ede8e4a9dca0c1ba602cc53497ee889a75027642f043"
+      }
+    },
+    {
+      "id": "A4",
+      "desc": "V3 full NEW-generation view export",
+      "ok": true,
+      "detail": {
+        "oracle_rows": 14505,
+        "artifact_rows": 14505,
+        "duplicate_count": 0,
+        "mismatches": [],
+        "extra_oracle_rows": 0,
+        "extra_artifact_rows": 0,
+        "oracle_sha256": "a985bb8ea51becd17285133bc3e3c35b9df6c9d2b8595a201828396ec145176b",
+        "artifact_sha256": "a985bb8ea51becd17285133bc3e3c35b9df6c9d2b8595a201828396ec145176b"
+      }
+    },
+    {
+      "id": "A3",
+      "desc": "late client resume from earlier V2 position is exact suffix (zero dup/gap)",
+      "ok": true,
+      "detail": {
+        "boundary": [
+          1,
+          4568
+        ],
+        "rows": 12444,
+        "dup": 0
+      }
+    },
+    {
+      "id": "A5",
+      "desc": "NEW-view mid-token resume is exact suffix",
+      "ok": true,
+      "detail": {
+        "boundary": [
+          6,
+          5269
+        ],
+        "rows": 6825
+      }
+    },
+    {
+      "id": "B1",
+      "desc": "reload token boundary equals last delivered V2 part1 key/count",
+      "ok": true,
+      "detail": {
+        "token_boundary": [
+          3,
+          6118
+        ],
+        "report_last": [
+          3,
+          6118
+        ],
+        "token_rows": 4000,
+        "report_rows": 4000
+      }
+    },
+    {
+      "id": "N-old_token_to_new_reader",
+      "desc": "invalid position classified: old_token_to_new_reader",
+      "ok": true,
+      "detail": {
+        "expected": "VIEW_BINDING_MISMATCH",
+        "actual": "VIEW_BINDING_MISMATCH"
+      }
+    },
+    {
+      "id": "N-new_token_to_old_reader",
+      "desc": "invalid position classified: new_token_to_old_reader",
+      "ok": true,
+      "detail": {
+        "expected": "VIEW_BINDING_MISMATCH",
+        "actual": "VIEW_BINDING_MISMATCH"
+      }
+    },
+    {
+      "id": "N-tampered_signature",
+      "desc": "invalid position classified: tampered_signature",
+      "ok": true,
+      "detail": {
+        "expected": "BAD_SIGNATURE",
+        "actual": "BAD_SIGNATURE"
+      }
+    },
+    {
+      "id": "N-garbage_token",
+      "desc": "invalid position classified: garbage_token",
+      "ok": true,
+      "detail": {
+        "expected": "MALFORMED_TOKEN",
+        "actual": "MALFORMED_TOKEN"
+      }
+    },
+    {
+      "id": "N-unknown_view",
+      "desc": "invalid position classified: unknown_view",
+      "ok": true,
+      "detail": {
+        "expected": "UNKNOWN_VIEW",
+        "actual": "UNKNOWN_VIEW"
+      }
+    },
+    {
+      "id": "N-valid_old_token_positive_control",
+      "desc": "invalid position classified: valid_old_token_positive_control",
+      "ok": true,
+      "detail": {
+        "expected": "ACCEPT",
+        "actual": "ACCEPTED"
+      }
+    },
+    {
+      "id": "N7",
+      "desc": "same pagination tuple collides across DBs but old token is rejected on NEW",
+      "ok": true,
+      "detail": {
+        "boundary": [
+          3,
+          6118
+        ],
+        "new_rows_after_boundary": [
+          [
+            3,
+            6130
+          ],
+          [
+            3,
+            6142
+          ],
+          [
+            3,
+            6154
+          ],
+          [
+            3,
+            6166
+          ],
+          [
+            3,
+            6178
+          ]
+        ],
+        "guard_reason": "VIEW_BINDING_MISMATCH",
+        "new_count": 17885
+      }
+    },
+    {
+      "id": "C1",
+      "desc": "every SQLAlchemy server cursor has a unique name; old/new generations never share a cursor",
+      "ok": true,
+      "detail": {
+        "cursor_count": 7,
+        "unique_names": 7,
+        "old_cursors": [
+          "c_ffff96198650_1",
+          "c_ffff965d4650_1",
+          "c_ffffa116dbf0_1",
+          "c_ffffa3a2dbf0_1",
+          "c_ffffb3d15bf0_1"
+        ],
+        "new_cursors": [
+          "c_ffff8217dbf0_1",
+          "c_ffff90264650_1"
+        ]
+      }
+    },
+    {
+      "id": "C2",
+      "desc": "streaming actually used PostgreSQL server-side cursors (psycopg ServerCursor)",
+      "ok": true,
+      "detail": {
+        "driver_types": [
+          "psycopg.ServerCursor"
+        ]
+      }
+    },
+    {
+      "id": "M1",
+      "desc": "single export stream extra memory <= 12 MiB (100k-row probe)",
+      "ok": true,
+      "detail": {
+        "traced_peak_bytes": 397831,
+        "traced_peak_mib": 0.379,
+        "rss_start_mib": 59.25,
+        "rss_peak_mib": 59.3,
+        "rss_delta_mib": 0.05,
+        "process_hwm_mib": 59.3,
+        "elapsed_s": 2.209,
+        "limit_mib": 12,
+        "within_limit": true
+      }
+    },
+    {
+      "id": "M2",
+      "desc": "all scenario export streams stay under 12 MiB traced peak",
+      "ok": true,
+      "detail": {
+        "streams": 7,
+        "max_peak_mib": 0.378
+      }
+    }
+  ],
+  "audits": [
+    {
+      "label": "V0 long-lived OLD cursor drained across cutover",
+      "ok": true,
+      "view_id": "V0",
+      "generation": "old",
+      "snapshot_id": "00000003-00000002-1",
+      "oracle_rows": 12097,
+      "artifact_rows": 12097,
+      "pairwise_compared": 12097,
+      "duplicate_ids": [],
+      "duplicate_count": 0,
+      "order_regressions": [],
+      "mismatches": [],
+      "extra_oracle_rows": 0,
+      "extra_artifact_rows": 0,
+      "oracle_sha256": "05c3cc0f5c258a9ff4bdb445273311e8b061e7ea65d2cc2ad529ffbd4bf04159",
+      "artifact_sha256": "05c3cc0f5c258a9ff4bdb445273311e8b061e7ea65d2cc2ad529ffbd4bf04159",
+      "resume_after": null
+    },
+    {
+      "label": "V1 full early OLD view export",
+      "ok": true,
+      "view_id": "V1",
+      "generation": "old",
+      "snapshot_id": "00000005-00000002-1",
+      "oracle_rows": 13030,
+      "artifact_rows": 13030,
+      "pairwise_compared": 13030,
+      "duplicate_ids": [],
+      "duplicate_count": 0,
+      "order_regressions": [],
+      "mismatches": [],
+      "extra_oracle_rows": 0,
+      "extra_artifact_rows": 0,
+      "oracle_sha256": "0777fed2cb3f72fbd1f84f06f76483ebe3f252cab4cbe8006ce21ed726e6a330",
+      "artifact_sha256": "0777fed2cb3f72fbd1f84f06f76483ebe3f252cab4cbe8006ce21ed726e6a330",
+      "resume_after": null
+    },
+    {
+      "label": "V2 logical stream = pre-reload segment + reload continuation",
+      "ok": true,
+      "view_id": "V2",
+      "generation": "old",
+      "snapshot_id": "00000009-00000002-1",
+      "oracle_rows": 13980,
+      "artifact_rows": 13980,
+      "pairwise_compared": 13980,
+      "duplicate_ids": [],
+      "duplicate_count": 0,
+      "order_regressions": [],
+      "mismatches": [],
+      "extra_oracle_rows": 0,
+      "extra_artifact_rows": 0,
+      "oracle_sha256": "dc565d64929c832dea98ede8e4a9dca0c1ba602cc53497ee889a75027642f043",
+      "artifact_sha256": "dc565d64929c832dea98ede8e4a9dca0c1ba602cc53497ee889a75027642f043",
+      "resume_after": null
+    },
+    {
+      "label": "V3 full NEW-generation view export",
+      "ok": true,
+      "view_id": "V3",
+      "generation": "new",
+      "snapshot_id": "00000004-00000002-1",
+      "oracle_rows": 14505,
+      "artifact_rows": 14505,
+      "pairwise_compared": 14505,
+      "duplicate_ids": [],
+      "duplicate_count": 0,
+      "order_regressions": [],
+      "mismatches": [],
+      "extra_oracle_rows": 0,
+      "extra_artifact_rows": 0,
+      "oracle_sha256": "a985bb8ea51becd17285133bc3e3c35b9df6c9d2b8595a201828396ec145176b",
+      "artifact_sha256": "a985bb8ea51becd17285133bc3e3c35b9df6c9d2b8595a201828396ec145176b",
+      "resume_after": null
+    },
+    {
+      "label": "V2 late client C1 suffix",
+      "ok": true,
+      "view_id": "V2",
+      "generation": "old",
+      "snapshot_id": "00000009-00000002-1",
+      "oracle_rows": 12444,
+      "artifact_rows": 12444,
+      "pairwise_compared": 12444,
+      "duplicate_ids": [],
+      "duplicate_count": 0,
+      "order_regressions": [],
+      "mismatches": [],
+      "extra_oracle_rows": 0,
+      "extra_artifact_rows": 0,
+      "oracle_sha256": "94d537f5950f102dccae40e1d9e543bb457265517e4d544f7342dd2e6e491da2",
+      "artifact_sha256": "94d537f5950f102dccae40e1d9e543bb457265517e4d544f7342dd2e6e491da2",
+      "resume_after": [
+        1,
+        4568
+      ]
+    },
+    {
+      "label": "V3 mid-token resume suffix",
+      "ok": true,
+      "view_id": "V3",
+      "generation": "new",
+      "snapshot_id": "00000004-00000002-1",
+      "oracle_rows": 6825,
+      "artifact_rows": 6825,
+      "pairwise_compared": 6825,
+      "duplicate_ids": [],
+      "duplicate_count": 0,
+      "order_regressions": [],
+      "mismatches": [],
+      "extra_oracle_rows": 0,
+      "extra_artifact_rows": 0,
+      "oracle_sha256": "a03377fe5f3eb9c3044837e90079e738bab59de211d31d729255d4c25b09d212",
+      "artifact_sha256": "a03377fe5f3eb9c3044837e90079e738bab59de211d31d729255d4c25b09d212",
+      "resume_after": [
+        6,
+        5269
+      ]
+    }
+  ],
+  "cursor_records": [
+    {
+      "report": "v0_live",
+      "generation": "old",
+      "view_id": "V0",
+      "stream_id": "st_2b44d61b370c41a8",
+      "physical_cursor_name": "c_ffffa116dbf0_1",
+      "driver_cursor_type": "psycopg.ServerCursor"
+    },
+    {
+      "report": "v1",
+      "generation": "old",
+      "view_id": "V1",
+      "stream_id": "st_909d1f3b5aed46d2",
+      "physical_cursor_name": "c_ffffa3a2dbf0_1",
+      "driver_cursor_type": "psycopg.ServerCursor"
+    },
+    {
+      "report": "v2_client_c1",
+      "generation": "old",
+      "view_id": "V2",
+      "stream_id": "st_11357174bb524297",
+      "physical_cursor_name": "c_ffff965d4650_1",
+      "driver_cursor_type": "psycopg.ServerCursor"
+    },
+    {
+      "report": "v2_part1",
+      "generation": "old",
+      "view_id": "V2",
+      "stream_id": "st_38e20d9903d64456",
+      "physical_cursor_name": "c_ffffb3d15bf0_1",
+      "driver_cursor_type": "psycopg.ServerCursor"
+    },
+    {
+      "report": "v2_part2",
+      "generation": "old",
+      "view_id": "V2",
+      "stream_id": "st_d161ae8d33d24ee4",
+      "physical_cursor_name": "c_ffff96198650_1",
+      "driver_cursor_type": "psycopg.ServerCursor"
+    },
+    {
+      "report": "v3",
+      "generation": "new",
+      "view_id": "V3",
+      "stream_id": "st_072597ce21284564",
+      "physical_cursor_name": "c_ffff8217dbf0_1",
+      "driver_cursor_type": "psycopg.ServerCursor"
+    },
+    {
+      "report": "v3_resume",
+      "generation": "new",
+      "view_id": "V3",
+      "stream_id": "st_d99435967bc44de8",
+      "physical_cursor_name": "c_ffff90264650_1",
+      "driver_cursor_type": "psycopg.ServerCursor"
+    }
+  ],
+  "stream_memory": [
+    {
+      "report": "v0_live",
+      "traced_peak_bytes": 227998,
+      "traced_peak_mib": 0.217,
+      "rss_start_mib": 59.22,
+      "rss_peak_mib": 59.29,
+      "rss_delta_mib": 0.07,
+      "process_hwm_mib": 59.29,
+      "elapsed_s": 17.997,
+      "limit_mib": 12,
+      "within_limit": true
+    },
+    {
+      "report": "v1",
+      "traced_peak_bytes": 388013,
+      "traced_peak_mib": 0.37,
+      "rss_start_mib": 59.19,
+      "rss_peak_mib": 59.23,
+      "rss_delta_mib": 0.04,
+      "process_hwm_mib": 59.22,
+      "elapsed_s": 1.34,
+      "limit_mib": 12,
+      "within_limit": true
+    },
+    {
+      "report": "v2_client_c1",
+      "traced_peak_bytes": 384451,
+      "traced_peak_mib": 0.367,
+      "rss_start_mib": 59.22,
+      "rss_peak_mib": 59.26,
+      "rss_delta_mib": 0.04,
+      "process_hwm_mib": 59.25,
+      "elapsed_s": 1.305,
+      "limit_mib": 12,
+      "within_limit": true
+    },
+    {
+      "report": "v2_part1",
+      "traced_peak_bytes": 379653,
+      "traced_peak_mib": 0.362,
+      "rss_start_mib": 59.26,
+      "rss_peak_mib": 59.3,
+      "rss_delta_mib": 0.04,
+      "process_hwm_mib": 59.29,
+      "elapsed_s": 0.439,
+      "limit_mib": 12,
+      "within_limit": true
+    },
+    {
+      "report": "v2_part2",
+      "traced_peak_bytes": 396128,
+      "traced_peak_mib": 0.378,
+      "rss_start_mib": 59.22,
+      "rss_peak_mib": 59.26,
+      "rss_delta_mib": 0.04,
+      "process_hwm_mib": 59.25,
+      "elapsed_s": 1.069,
+      "limit_mib": 12,
+      "within_limit": true
+    },
+    {
+      "report": "v3",
+      "traced_peak_bytes": 389108,
+      "traced_peak_mib": 0.371,
+      "rss_start_mib": 59.21,
+      "rss_peak_mib": 59.24,
+      "rss_delta_mib": 0.04,
+      "process_hwm_mib": 59.24,
+      "elapsed_s": 1.561,
+      "limit_mib": 12,
+      "within_limit": true
+    },
+    {
+      "report": "v3_resume",
+      "traced_peak_bytes": 381067,
+      "traced_peak_mib": 0.363,
+      "rss_start_mib": 59.22,
+      "rss_peak_mib": 59.25,
+      "rss_delta_mib": 0.04,
+      "process_hwm_mib": 59.25,
+      "elapsed_s": 0.689,
+      "limit_mib": 12,
+      "within_limit": true
+    }
+  ],
+  "collision_demo": {
+    "boundary": [
+      3,
+      6118
+    ],
+    "same_tuple_queried_on_new": true,
+    "new_rows_after_boundary": [
+      [
+        3,
+        6130
+      ],
+      [
+        3,
+        6142
+      ],
+      [
+        3,
+        6154
+      ],
+      [
+        3,
+        6166
+      ],
+      [
+        3,
+        6178
+      ]
+    ],
+    "new_count": 17885,
+    "new_hash_sum": 861203216848444448068,
+    "old_view_fingerprint": {
+      "count": 13980,
+      "hash_sum": 1236044724701402786333,
+      "max_id": 1002040,
+      "min_id": 1
+    },
+    "guard_rejects_old_token_on_new": true,
+    "guard_reason": "VIEW_BINDING_MISMATCH"
+  }
+}

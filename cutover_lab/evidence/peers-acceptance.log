@@ -1,0 +1,81 @@
+peer 0
+[writer] runtime=/work/cutover_lab/.runtime/fsfc9a3e81692c4688 experiment=fsfc9a3e81692c4688
+[writer] OLD seeded 12000 rows with sort modulus 12
+[writer:old] done inserts=2560 deletes=75 count=14485 errors=0
+[writer] cutover barrier: consistent copy OLD -> NEW
+[writer] migration copied=14485 old_count=14485 new_count=14485 fp_match=True
+[writer:new] done inserts=3480 deletes=80 count=17885 errors=0
+[writer] CUTOVER_WRITER_REPORT ok=True {"elapsed_s": 38.39, "post_cutover_writes_succeeded": true}
+peer 1
+[export] boot visible; starting snapshot keepers
+[export] V1 full export rc=0
+[export] V2 part1 (pre-reload) rc=0
+[export] cutover barrier observed; reloading old-view stream
+[export] V2 part2 (post-reload resume) rc=0
+[export] V2 late client C1 suffix rc=0
+[export] V3 new-generation full export rc=0
+[export] V3 mid-token resume rc=0
+[export] V0 long-lived cursor drain rc=0
+[export] export_done summary={"ok": true, "jobs": {"v1": 0, "v2_part1": 0, "v2_part2": 0, "v2_client_c1": 0, "v3": 0, "v3_resume": 0, "v0_live": 0}, "ts": 1796754241.9777718}
+[export] keeper-old exited rc=0
+[export] keeper-new exited rc=0
+peer 2
+[verdict] PASS W1: old-generation write phase had zero errors {"inserted": 2560, "deleted": 75}
+[verdict] PASS W2: writes after cutover keep succeeding on NEW (>=500 rows, zero errors) {"inserted": 3480, "batches": 174}
+[verdict] PASS W3: cutover migration copied a consistent matching view OLD->NEW {"copied": 14485, "fp_match": true}
+[verdict] PASS W4: all export jobs exited cleanly {"v1": 0, "v2_part1": 0, "v2_part2": 0, "v2_client_c1": 0, "v3": 0, "v3_resume": 0, "v0_live": 0}
+[verdict] PASS A0: V0 long-lived OLD cursor drained across cutover {"oracle_rows": 12097, "artifact_rows": 12097, "duplicate_count": 0, "mismatches": [], "extra_oracle_rows": 0, "extra_artifact_rows": 0, "oracle_sha256": "05c3cc0f5c258a9ff4bdb445273311e8b061e7ea65d2cc2ad529ffbd4bf04159", "artifact_sha256": "05c3cc0f5c258a9ff4bdb445273311e8b061e7ea65d2cc2ad529ffbd4bf04159"}
+[verdict] PASS A1: V1 full early OLD view export {"oracle_rows": 13030, "artifact_rows": 13030, "duplicate_count": 0, "mismatches": [], "extra_oracle_rows": 0, "extra_artifact_rows": 0, "oracle_sha256": "0777fed2cb3f72fbd1f84f06f76483ebe3f252cab4cbe8006ce21ed726e6a330", "artifact_sha256": "0777fed2cb3f72fbd1f84f06f76483ebe3f252cab4cbe8006ce21ed726e6a330"}
+[verdict] PASS A2: V2 logical stream = pre-reload segment + reload continuation {"oracle_rows": 13980, "artifact_rows": 13980, "duplicate_count": 0, "mismatches": [], "extra_oracle_rows": 0, "extra_artifact_rows": 0, "oracle_sha256": "dc565d64929c832dea98ede8e4a9dca0c1ba602cc53497ee889a75027642f043", "artifact_sha256": "dc565d64929c832dea98ede8e4a9dca0c1ba602cc53497ee889a75027642f043"}
+[verdict] PASS A4: V3 full NEW-generation view export {"oracle_rows": 14505, "artifact_rows": 14505, "duplicate_count": 0, "mismatches": [], "extra_oracle_rows": 0, "extra_artifact_rows": 0, "oracle_sha256": "a985bb8ea51becd17285133bc3e3c35b9df6c9d2b8595a201828396ec145176b", "artifact_sha256": "a985bb8ea51becd17285133bc3e3c35b9df6c9d2b8595a201828396ec145176b"}
+[verdict] PASS A3: late client resume from earlier V2 position is exact suffix (zero dup/gap) {"boundary": [1, 4568], "rows": 12444, "dup": 0}
+[verdict] PASS A5: NEW-view mid-token resume is exact suffix {"boundary": [6, 5269], "rows": 6825}
+[verdict] PASS B1: reload token boundary equals last delivered V2 part1 key/count {"token_boundary": [3, 6118], "report_last": [3, 6118], "token_rows": 4000, "report_rows": 4000}
+[negative] matrix all_pass=True cases=6
+[negative] PASS old_token_to_new_reader: VIEW_BINDING_MISMATCH
+[negative] PASS new_token_to_old_reader: VIEW_BINDING_MISMATCH
+[negative] PASS tampered_signature: BAD_SIGNATURE
+[negative] PASS garbage_token: MALFORMED_TOKEN
+[negative] PASS unknown_view: UNKNOWN_VIEW
+[negative] PASS valid_old_token_positive_control: ACCEPTED
+[negative] collision demo: {"boundary": [3, 6118], "same_tuple_queried_on_new": true, "new_rows_after_boundary": [[3, 6130], [3, 6142], [3, 6154], [3, 6166], [3, 6178]], "new_count": 17885, "new_hash_sum": 861203216848444448068, "old_view_fingerprint": {"count": 13980, "hash_sum": 1236044724701402786333, "max_id": 1002040, "min_id": 1}, "guard_rejects_old_token_on_new": true, "guard_reason": "VIEW_BINDING_MISMATCH"}
+[verdict] PASS N-old_token_to_new_reader: invalid position classified: old_token_to_new_reader {"expected": "VIEW_BINDING_MISMATCH", "actual": "VIEW_BINDING_MISMATCH"}
+[verdict] PASS N-new_token_to_old_reader: invalid position classified: new_token_to_old_reader {"expected": "VIEW_BINDING_MISMATCH", "actual": "VIEW_BINDING_MISMATCH"}
+[verdict] PASS N-tampered_signature: invalid position classified: tampered_signature {"expected": "BAD_SIGNATURE", "actual": "BAD_SIGNATURE"}
+[verdict] PASS N-garbage_token: invalid position classified: garbage_token {"expected": "MALFORMED_TOKEN", "actual": "MALFORMED_TOKEN"}
+[verdict] PASS N-unknown_view: invalid position classified: unknown_view {"expected": "UNKNOWN_VIEW", "actual": "UNKNOWN_VIEW"}
+[verdict] PASS N-valid_old_token_positive_control: invalid position classified: valid_old_token_positive_control {"expected": "ACCEPT", "actual": "ACCEPTED"}
+[verdict] PASS N7: same pagination tuple collides across DBs but old token is rejected on NEW {"boundary": [3, 6118], "new_rows_after_boundary": [[3, 6130], [3, 6142], [3, 6154], [3, 6166], [3, 6178]], "guard_reason": "VIEW_BINDING_MISMATCH", "new_count": 17885}
+[verdict] PASS C1: every SQLAlchemy server cursor has a unique name; old/new generations never share a cursor {"cursor_count": 7, "unique_names": 7, "old_cursors": ["c_ffff96198650_1", "c_ffff965d4650_1", "c_ffffa116dbf0_1", "c_ffffa3a2dbf0_1", "c_ffffb3d15bf0_1"], "new_cursors": ["c_ffff8217dbf0_1", "c_ffff90264650_1"]}
+[verdict] PASS C2: streaming actually used PostgreSQL server-side cursors (psycopg ServerCursor) {"driver_types": ["psycopg.ServerCursor"]}
+[verdict] PASS M1: single export stream extra memory <= 12 MiB (100k-row probe) {"traced_peak_bytes": 397831, "traced_peak_mib": 0.379, "rss_start_mib": 59.25, "rss_peak_mib": 59.3, "rss_delta_mib": 0.05, "process_hwm_mib": 59.3, "elapsed_s": 2.209, "limit_mib": 12, "within_limit": true}
+[verdict] PASS M2: all scenario export streams stay under 12 MiB traced peak {"streams": 7, "max_peak_mib": 0.378}
+
+================ CUTOVER ACCEPTANCE REPORT ================
+CHECKS 22/22 passed
+  [PASS] W1 old-generation write phase had zero errors
+  [PASS] W2 writes after cutover keep succeeding on NEW (>=500 rows, zero errors)
+  [PASS] W3 cutover migration copied a consistent matching view OLD->NEW
+  [PASS] W4 all export jobs exited cleanly
+  [PASS] A0 V0 long-lived OLD cursor drained across cutover
+  [PASS] A1 V1 full early OLD view export
+  [PASS] A2 V2 logical stream = pre-reload segment + reload continuation
+  [PASS] A4 V3 full NEW-generation view export
+  [PASS] A3 late client resume from earlier V2 position is exact suffix (zero dup/gap)
+  [PASS] A5 NEW-view mid-token resume is exact suffix
+  [PASS] B1 reload token boundary equals last delivered V2 part1 key/count
+  [PASS] N-old_token_to_new_reader invalid position classified: old_token_to_new_reader
+  [PASS] N-new_token_to_old_reader invalid position classified: new_token_to_old_reader
+  [PASS] N-tampered_signature invalid position classified: tampered_signature
+  [PASS] N-garbage_token invalid position classified: garbage_token
+  [PASS] N-unknown_view invalid position classified: unknown_view
+  [PASS] N-valid_old_token_positive_control invalid position classified: valid_old_token_positive_control
+  [PASS] N7 same pagination tuple collides across DBs but old token is rejected on NEW
+  [PASS] C1 every SQLAlchemy server cursor has a unique name; old/new generations never share a cursor
+  [PASS] C2 streaming actually used PostgreSQL server-side cursors (psycopg ServerCursor)
+  [PASS] M1 single export stream extra memory <= 12 MiB (100k-row probe)
+  [PASS] M2 all scenario export streams stay under 12 MiB traced peak
+===========================================================
+ACCEPTANCE_RESULT PASS
+
+[exited with code 0]

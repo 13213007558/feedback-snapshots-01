@@ -1,0 +1,15 @@
+# peer 1 exit=0 stderr:
+
+# stdout:
+[export] boot visible; starting snapshot keepers
+[export] V1 full export rc=0
+[export] V2 part1 (pre-reload) rc=0
+[export] cutover barrier observed; reloading old-view stream
+[export] V2 part2 (post-reload resume) rc=0
+[export] V2 late client C1 suffix rc=0
+[export] V3 new-generation full export rc=0
+[export] V3 mid-token resume rc=0
+[export] V0 long-lived cursor drain rc=0
+[export] export_done summary={"ok": true, "jobs": {"v1": 0, "v2_part1": 0, "v2_part2": 0, "v2_client_c1": 0, "v3": 0, "v3_resume": 0, "v0_live": 0}, "ts": 1796754241.9777718}
+[export] keeper-old exited rc=0
+[export] keeper-new exited rc=0

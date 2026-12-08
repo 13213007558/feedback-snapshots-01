@@ -1,0 +1,27 @@
+{
+  "ok": true,
+  "seeded_rows": 100000,
+  "streamed_rows": 100000,
+  "batch_size": 512,
+  "memory": {
+    "traced_peak_bytes": 397300,
+    "traced_peak_mib": 0.379,
+    "rss_start_mib": 59.25,
+    "rss_peak_mib": 59.3,
+    "rss_delta_mib": 0.05,
+    "process_hwm_mib": 59.29,
+    "elapsed_s": 2.53,
+    "limit_mib": 12,
+    "within_limit": true
+  },
+  "cursors": [
+    {
+      "generation": "memprobe",
+      "view_id": null,
+      "stream_id": "st_44ecb0bd5df64826",
+      "physical_cursor_name": "c_ffffa42edbf0_1",
+      "driver_cursor_type": "psycopg.ServerCursor"
+    }
+  ],
+  "limit_mib": 12
+}
