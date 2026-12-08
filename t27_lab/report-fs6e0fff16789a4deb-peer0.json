@@ -1,0 +1,172 @@
+{
+  "tag": "fs6e0fff16789a4deb",
+  "peer": 0,
+  "duration_s": 75.0,
+  "params": {
+    "big_size": 131072,
+    "big_batch": 24,
+    "big_pool": 2,
+    "small_pool": 1,
+    "held_limit": 25165824,
+    "req_max_bytes": 8388608,
+    "heartbeat": null
+  },
+  "cut_events": [
+    {
+      "t": 18.0,
+      "from": "old",
+      "to": "new",
+      "wall_ns": 24356247364926
+    },
+    {
+      "t": 46.5,
+      "from": "new",
+      "to": "old",
+      "wall_ns": 24384737269726
+    }
+  ],
+  "totals": {
+    "published": 2159,
+    "logical_delivered": 2015,
+    "processed_events": 2015,
+    "same_location_dups": 0,
+    "cross_location_copies": 0,
+    "missing": 144,
+    "extra": 0,
+    "missing_ids_sample": [
+      "ALERT-fs6e0fff16789a4deb-0-00017",
+      "ALERT-fs6e0fff16789a4deb-0-00034",
+      "ALERT-fs6e0fff16789a4deb-0-00035",
+      "ALERT-fs6e0fff16789a4deb-0-00036",
+      "ALERT-fs6e0fff16789a4deb-0-00037",
+      "BIG-fs6e0fff16789a4deb-0-001058",
+      "BIG-fs6e0fff16789a4deb-0-001985",
+      "BIG-fs6e0fff16789a4deb-0-001986",
+      "BIG-fs6e0fff16789a4deb-0-001987",
+      "BIG-fs6e0fff16789a4deb-0-001988",
+      "BIG-fs6e0fff16789a4deb-0-001989",
+      "BIG-fs6e0fff16789a4deb-0-001990",
+      "BIG-fs6e0fff16789a4deb-0-001991",
+      "BIG-fs6e0fff16789a4deb-0-001992",
+      "BIG-fs6e0fff16789a4deb-0-001993",
+      "BIG-fs6e0fff16789a4deb-0-001994",
+      "BIG-fs6e0fff16789a4deb-0-001995",
+      "BIG-fs6e0fff16789a4deb-0-001996",
+      "BIG-fs6e0fff16789a4deb-0-001997",
+      "BIG-fs6e0fff16789a4deb-0-001998"
+    ],
+    "extra_ids_sample": []
+  },
+  "small_p99_ms": 11.949,
+  "small_logical_p99_ms": 3294.896,
+  "small_max_ms": 12.46,
+  "max_window_held_bytes": 5767168,
+  "max_window_held_mib": 5.5,
+  "per_subscription_peak_held_mib": {
+    "old/BIG": 5.5,
+    "old/SMALL": 0.0,
+    "new/BIG": 4.25,
+    "new/SMALL": 0.0
+  },
+  "max_in_hand_mib": 3.0,
+  "max_num_waiting_total": 9,
+  "loop_lag_p99_ms": 4.793,
+  "broker_ledger": {
+    "old/T27_BIG": {
+      "error": "TimeoutError: nats: timeout"
+    },
+    "old/T27_SMALL": {
+      "error": "TimeoutError: nats: timeout"
+    },
+    "new/T27_BIG": {
+      "error": "TimeoutError: nats: timeout"
+    },
+    "new/T27_SMALL": {
+      "error": "TimeoutError: nats: timeout"
+    }
+  },
+  "per_stream": {
+    "new/BIG": {
+      "published": 1061,
+      "processed_events": 926,
+      "same_location_dups": 0,
+      "p99_ms": 2021.316,
+      "p50_ms": 886.455,
+      "max_ms": 3672.81,
+      "max_fetch_held_bytes": 4456448,
+      "max_pending_bytes": 393216,
+      "max_batch_held_bytes": 4194304,
+      "max_num_waiting": 4,
+      "pull_requests": 161,
+      "fetch_calls": 138,
+      "fetch_timeouts": 60,
+      "fetch_errors": 0,
+      "batches_returned": 78,
+      "drain_reclaimed": 0,
+      "budget_waits": 0
+    },
+    "new/SMALL": {
+      "published": 17,
+      "processed_events": 16,
+      "same_location_dups": 0,
+      "p99_ms": 11.872,
+      "p50_ms": 0.48,
+      "max_ms": 12.46,
+      "max_fetch_held_bytes": 0,
+      "max_pending_bytes": 0,
+      "max_batch_held_bytes": 0,
+      "max_num_waiting": 2,
+      "pull_requests": 58,
+      "fetch_calls": 49,
+      "fetch_timeouts": 29,
+      "fetch_errors": 0,
+      "batches_returned": 20,
+      "drain_reclaimed": 0,
+      "budget_waits": 0
+    },
+    "old/BIG": {
+      "published": 1061,
+      "processed_events": 1057,
+      "same_location_dups": 0,
+      "p99_ms": 3373.072,
+      "p50_ms": 1141.356,
+      "max_ms": 3609.171,
+      "max_fetch_held_bytes": 5767168,
+      "max_pending_bytes": 393216,
+      "max_batch_held_bytes": 5505024,
+      "max_num_waiting": 2,
+      "pull_requests": 182,
+      "fetch_calls": 170,
+      "fetch_timeouts": 62,
+      "fetch_errors": 0,
+      "batches_returned": 108,
+      "drain_reclaimed": 0,
+      "budget_waits": 0
+    },
+    "old/SMALL": {
+      "published": 20,
+      "processed_events": 16,
+      "same_location_dups": 0,
+      "p99_ms": 10.17,
+      "p50_ms": 0.518,
+      "max_ms": 10.811,
+      "max_fetch_held_bytes": 0,
+      "max_pending_bytes": 0,
+      "max_batch_held_bytes": 0,
+      "max_num_waiting": 1,
+      "pull_requests": 49,
+      "fetch_calls": 48,
+      "fetch_timeouts": 32,
+      "fetch_errors": 0,
+      "batches_returned": 16,
+      "drain_reclaimed": 0,
+      "budget_waits": 0
+    }
+  },
+  "criteria": {
+    "account_reconciles": false,
+    "held_le_24mib": true,
+    "small_p99_lt_250ms": true
+  },
+  "pass": false
+}

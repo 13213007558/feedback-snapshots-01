@@ -1,0 +1,33 @@
+Traceback (most recent call last):
+  File "/work/t27_lab/scenario.py", line 575, in <module>
+    RC = asyncio.run(amain())
+  File "/usr/lib/python3.13/asyncio/runners.py", line 195, in run
+    return runner.run(main)
+           ~~~~~~~~~~^^^^^^
+  File "/usr/lib/python3.13/asyncio/runners.py", line 118, in run
+    return self._loop.run_until_complete(task)
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^
+  File "/usr/lib/python3.13/asyncio/base_events.py", line 725, in run_until_complete
+    return future.result()
+           ~~~~~~~~~~~~~^^
+  File "/work/t27_lab/scenario.py", line 537, in amain
+    "old": await create_domain_subs("old", js_old),
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/work/t27_lab/scenario.py", line 254, in create_domain_subs
+    big_sub = await js.pull_subscribe(
+              ^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<10 lines>...
+    )
+    ^
+  File "/work/nats/src/nats/js/client.py", line 635, in pull_subscribe
+    await self._jsm.add_consumer(stream, config=config)
+  File "/work/nats/src/nats/js/manager.py", line 240, in add_consumer
+    resp = await self._api_request(subject, req_data, timeout=timeout)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/work/nats/src/nats/js/manager.py", line 549, in _api_request
+    raise APIError.from_error(resp["error"])
+          ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^
+  File "/work/nats/src/nats/js/errors.py", line 91, in from_error
+    raise BadRequestError(**err)
+nats.js.errors.BadRequestError: nats: BadRequestError: code=400 err_code=10088 description='consumer idle heartbeat requires a push based consumer'
+[t27] start tag=fsf4ef76b388bc4fff peer=0 duration=90.0 cuts=21.599999999999998,55.8 big_size=65536 big_batch=16 big_pool=2 small_pool=1

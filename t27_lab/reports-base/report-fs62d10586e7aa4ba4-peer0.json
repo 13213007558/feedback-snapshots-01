@@ -1,0 +1,104 @@
+{
+  "tag": "fs62d10586e7aa4ba4",
+  "peer": 0,
+  "duration_s": 60.0,
+  "cut_events": [
+    {
+      "t": 14.0,
+      "from": "old",
+      "to": "new",
+      "wall_ns": 22539969994483
+    },
+    {
+      "t": 38.0,
+      "from": "new",
+      "to": "old",
+      "wall_ns": 22563973493100
+    }
+  ],
+  "totals": {
+    "published": 4436,
+    "processed_unique": 4436,
+    "processed_events": 8872,
+    "duplicate_events": 4436,
+    "missing": 0,
+    "extra": 0,
+    "missing_ids_sample": [],
+    "extra_ids_sample": []
+  },
+  "small_p99_ms": 62812.573,
+  "small_max_ms": 64188.106,
+  "max_fetch_held_bytes": 0,
+  "max_fetch_held_mib": 0.0,
+  "max_in_hand_bytes_mib": 0.0,
+  "max_num_waiting_total": 0,
+  "loop_lag_p99_ms": 4.492,
+  "per_stream": {
+    "new/BIG": {
+      "published": 1767,
+      "processed": 4378,
+      "duplicates": 4378,
+      "p99_ms": 62855.964,
+      "p50_ms": 33562.46,
+      "max_ms": 63467.862,
+      "max_pending_bytes": 0,
+      "max_held_bytes": 0,
+      "max_num_waiting": 0,
+      "pull_requests": 1209,
+      "fetch_calls": 934,
+      "fetch_timeouts": 0,
+      "batches_returned": 0
+    },
+    "new/SMALL": {
+      "published": 25,
+      "processed": 58,
+      "duplicates": 58,
+      "p99_ms": 63410.817,
+      "p50_ms": 32194.914,
+      "max_ms": 64188.106,
+      "max_pending_bytes": 0,
+      "max_held_bytes": 0,
+      "max_num_waiting": 0,
+      "pull_requests": 483,
+      "fetch_calls": 467,
+      "fetch_timeouts": 0,
+      "batches_returned": 0
+    },
+    "old/BIG": {
+      "published": 2611,
+      "processed": 4378,
+      "duplicates": 0,
+      "p99_ms": 61434.631,
+      "p50_ms": 32144.413,
+      "max_ms": 62046.644,
+      "max_pending_bytes": 0,
+      "max_held_bytes": 0,
+      "max_num_waiting": 0,
+      "pull_requests": 1749,
+      "fetch_calls": 1474,
+      "fetch_timeouts": 0,
+      "batches_returned": 0
+    },
+    "old/SMALL": {
+      "published": 33,
+      "processed": 58,
+      "duplicates": 0,
+      "p99_ms": 61968.034,
+      "p50_ms": 30751.904,
+      "max_ms": 62745.324,
+      "max_pending_bytes": 0,
+      "max_held_bytes": 0,
+      "max_num_waiting": 0,
+      "pull_requests": 753,
+      "fetch_calls": 737,
+      "fetch_timeouts": 0,
+      "batches_returned": 0
+    }
+  },
+  "criteria": {
+    "account_reconciles": false,
+    "held_le_24mib": true,
+    "small_p99_lt_250ms": false
+  },
+  "pass": false
+}

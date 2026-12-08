@@ -1,0 +1,14 @@
+[checks] tag=fs2d29f81ff3774fe8 peer=0
+[check] PASS max_bytes accepted on old got 2 msgs total=200000
+[check] PASS heartbeat 0.25s on old timed out in 0.60s (accepted)
+[check] FAIL heartbeat 1.0s on old APIError: nats: APIError: code=400 err_code=None description='Bad Request - heartbeat value too large'
+[check] PASS drain discards late status on old status_discarded=1 data_reclaimed=0
+[check] PASS drain reclaims late data on old reclaimed=["b'drain-owned-payload'"] epoch=2
+[check] PASS max_bytes accepted on new got 2 msgs total=200000
+[check] PASS heartbeat 0.25s on new timed out in 0.60s (accepted)
+[check] FAIL heartbeat 1.0s on new APIError: nats: APIError: code=400 err_code=None description='Bad Request - heartbeat value too large'
+[check] PASS drain discards late status on new status_discarded=1 data_reclaimed=0
+[check] PASS drain reclaims late data on new reclaimed=["b'drain-owned-payload'"] epoch=2
+T27_CHECKS_JSON={"passed": false, "results": [{"check": "max_bytes accepted on old", "ok": true, "detail": "got 2 msgs total=200000"}, {"check": "heartbeat 0.25s on old", "ok": true, "detail": "timed out in 0.60s (accepted)"}, {"check": "heartbeat 1.0s on old", "ok": false, "detail": "APIError: nats: APIError: code=400 err_code=None description='Bad Request - heartbeat value too large'"}, {"check": "drain discards late status on old", "ok": true, "detail": "status_discarded=1 data_reclaimed=0"}, {"check": "drain reclaims late data on old", "ok": true, "detail": "reclaimed=[\"b'drain-owned-payload'\"] epoch=2"}, {"check": "max_bytes accepted on new", "ok": true, "detail": "got 2 msgs total=200000"}, {"check": "heartbeat 0.25s on new", "ok": true, "detail": "timed out in 0.60s (accepted)"}, {"check": "heartbeat 1.0s on new", "ok": false, "detail": "APIError: nats: APIError: code=400 err_code=None description='Bad Request - heartbeat value too large'"}, {"check": "drain discards late status on new", "ok": true, "detail": "status_discarded=1 data_reclaimed=0"}, {"check": "drain reclaims late data on new", "ok": true, "detail": "reclaimed=[\"b'drain-owned-payload'\"] epoch=2"}]}
+[checks] RESULT FAIL
+LAB_EXIT=3

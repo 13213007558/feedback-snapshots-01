@@ -68,6 +68,22 @@ Callback = Callable[["Msg"], Awaitable[None]]
 DEFAULT_JS_SUB_PENDING_MSGS_LIMIT = 512 * 1024
 DEFAULT_JS_SUB_PENDING_BYTES_LIMIT = 256 * 1024 * 1024
 
+# Default ceiling on payload bytes held by one PullSubscription's fetch
+# pipeline (messages buffered in the reply-inbox queue plus batches collected
+# by in-flight fetch() calls).  During a domain cutover the retiring and the
+# incoming pull generations overlap; the ceiling and the request byte cap
+# keep that overlap from turning into an unbounded in-flight payload window.
+DEFAULT_PULL_FETCH_HELD_BYTES = 24 * 1024 * 1024
+# Default broker-side byte cap attached to every pull request through the
+# max_bytes field.  The server stops a batch at this size (a single message
+# larger than the cap is still delivered whole), so one outstanding fetch
+# cannot absorb an unbounded amount of payload.
+DEFAULT_PULL_REQUEST_MAX_BYTES = 8 * 1024 * 1024
+# Maximum time a new pull request issuance waits for the held-byte budget to
+# drain before proceeding anyway.  The gate is advisory and bounded so it can
+# never deadlock a fetch cycle.
+PULL_HELD_BUDGET_WAIT_S = 0.25
+
 # Max history limit for key value.
 KV_MAX_HISTORY = 64
 
@@ -564,6 +580,8 @@ class JetStreamContext(JetStreamManager):
         pending_bytes_limit: int = DEFAULT_JS_SUB_PENDING_BYTES_LIMIT,
         inbox_prefix: Optional[bytes] = None,
         priority_group: Optional[str] = None,
+        fetch_held_bytes: Optional[int] = DEFAULT_PULL_FETCH_HELD_BYTES,
+        request_max_bytes: Optional[int] = DEFAULT_PULL_REQUEST_MAX_BYTES,
     ) -> JetStreamContext.PullSubscription:
         """Create consumer and pull subscription.
 
@@ -642,6 +660,8 @@ class JetStreamContext(JetStreamManager):
             pending_msgs_limit=pending_msgs_limit,
             name=consumer_name,
             priority_group=priority_group,
+            fetch_held_bytes=fetch_held_bytes,
+            request_max_bytes=request_max_bytes,
         )
 
     async def pull_subscribe_bind(
@@ -654,6 +674,8 @@ class JetStreamContext(JetStreamManager):
         name: Optional[str] = None,
         durable: Optional[str] = None,
         priority_group: Optional[str] = None,
+        fetch_held_bytes: Optional[int] = DEFAULT_PULL_FETCH_HELD_BYTES,
+        request_max_bytes: Optional[int] = DEFAULT_PULL_REQUEST_MAX_BYTES,
     ) -> JetStreamContext.PullSubscription:
         """
         pull_subscribe returns a `PullSubscription` that can be delivered messages
@@ -710,6 +732,8 @@ class JetStreamContext(JetStreamManager):
             consumer=consumer_name,
             deliver=deliver,
             group=priority_group,
+            held_bytes_limit=fetch_held_bytes,
+            request_max_bytes=request_max_bytes,
         )
 
     @classmethod
@@ -1034,6 +1058,8 @@ class JetStreamContext(JetStreamManager):
             consumer: str,
             deliver: bytes,
             group: Optional[str] = None,
+            held_bytes_limit: Optional[int] = DEFAULT_PULL_FETCH_HELD_BYTES,
+            request_max_bytes: Optional[int] = DEFAULT_PULL_REQUEST_MAX_BYTES,
         ) -> None:
             # JS/JSM context
             self._js = js
@@ -1048,6 +1074,57 @@ class JetStreamContext(JetStreamManager):
             self._deliver = deliver.decode()
             self._pin_id: Optional[str] = None
             self._group = group
+
+            # Byte-bounded pull window.  ``held_bytes_limit`` caps the payload
+            # the fetch pipeline may hold (reply-inbox queue plus batches
+            # collected by active fetch calls); ``request_max_bytes`` is sent
+            # as the pull request ``max_bytes`` so the broker itself bounds
+            # each delivered batch.  Either can be disabled with None.
+            self._held_bytes_limit = held_bytes_limit
+            self._request_max_bytes = request_max_bytes
+            # Payload bytes currently sitting inside active fetch() batches
+            # (messages already removed from the subscription queue but not
+            # yet handed back to the caller).
+            self._batch_held_bytes = 0
+            # Number of fetch() calls currently in flight and an event that is
+            # set when the last one settles, used by drain() at cutover.
+            self._active_fetches = 0
+            self._fetches_idle = asyncio.Event()
+            self._fetches_idle.set()
+            # Monotonic ownership generation.  Every drain()/cutover
+            # settlement opens a new generation; replies that arrive after a
+            # fetch gave up are deterministically swept by drain() or by the
+            # next fetch's queue drain and accounted here.
+            self._epoch = 0
+            self.late_data_reclaimed = 0
+            self.late_status_discarded = 0
+            self.budget_waits = 0
+
+        @property
+        def batch_held_bytes(self) -> int:
+            """
+            Payload bytes collected inside currently in-flight fetch batches
+            but not yet returned to the caller.
+            """
+            return self._batch_held_bytes
+
+        @property
+        def held_bytes(self) -> int:
+            """
+            Total payload held by the fetch pipeline: bytes buffered in the
+            subscription pending queue plus bytes in active fetch batches.
+            """
+            return self._sub._pending_size + self._batch_held_bytes
+
+        @property
+        def active_fetches(self) -> int:
+            """Number of fetch() calls currently in flight."""
+            return self._active_fetches
+
+        @property
+        def epoch(self) -> int:
+            """Current pull ownership generation (bumped by drain())."""
+            return self._epoch
 
         @property
         def pending_msgs(self) -> int:
@@ -1089,6 +1166,7 @@ class JetStreamContext(JetStreamManager):
             min_pending: Optional[int] = None,
             min_ack_pending: Optional[int] = None,
             priority: Optional[int] = None,
+            max_bytes: Optional[int] = None,
         ) -> Dict[str, Any]:
             next_req: Dict[str, Any] = {"batch": batch}
             if expires:
@@ -1097,6 +1175,8 @@ class JetStreamContext(JetStreamManager):
                 next_req["idle_heartbeat"] = int(heartbeat * 1_000_000_000)  # to nanoseconds
             if no_wait:
                 next_req["no_wait"] = True
+            if max_bytes is not None and max_bytes > 0:
+                next_req["max_bytes"] = int(max_bytes)
             if self._group:
                 next_req["group"] = self._group
             if self._pin_id:
@@ -1108,6 +1188,86 @@ class JetStreamContext(JetStreamManager):
             if priority is not None:
                 next_req["priority"] = priority
             return next_req
+
+        async def _await_held_budget(self) -> None:
+            """
+            Pace issuance of a new pull request while the fetch pipeline is
+            already holding more than ``_held_bytes_limit`` payload bytes.
+
+            The wait is bounded (``PULL_HELD_BUDGET_WAIT_S``) so it can only
+            add a short scheduling yield under pressure and can never deadlock
+            a fetch cycle; the gate never drops or cancels messages.  Separate
+            PullSubscriptions have independent budgets, so a saturated large
+            stream cannot block the small stream's requests.
+            """
+            limit = self._held_bytes_limit
+            if not limit:
+                return
+            if self._sub._pending_size + self._batch_held_bytes <= limit:
+                return
+            self.budget_waits += 1
+            deadline = time.monotonic() + PULL_HELD_BUDGET_WAIT_S
+            while self._sub._pending_size + self._batch_held_bytes > limit:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    return
+                await asyncio.sleep(min(0.01, remaining))
+
+        def _hold_batch_bytes(self, size: int) -> None:
+            """Account a message that has just entered a fetch result batch."""
+            self._batch_held_bytes += size
+
+        def _release_batch_bytes(self, messages: List[Msg]) -> None:
+            """Release batch accounting when a fetch hands messages to caller."""
+            released = sum(len(msg.data) for msg in messages)
+            self._batch_held_bytes = max(0, self._batch_held_bytes - released)
+
+        async def drain(self, timeout: Optional[float] = None) -> List[Msg]:
+            """
+            Settle this pull subscription during an online domain cutover or
+            shutdown.
+
+            The current ownership generation is closed first.  Any fetch()
+            calls still in flight are allowed to finish their promised batches
+            (waited up to ``timeout``); then the reply-inbox queue is swept.
+            Data messages that arrived for a fetch generation after that fetch
+            stopped waiting are returned to the caller so they can be processed
+            and acknowledged with deterministic ownership; heartbeat and
+            terminal status replies are discarded.
+
+            Unlike :meth:`unsubscribe`, the reply inbox is not torn down before
+            the outstanding batches and their late replies have been settled.
+            After a successful drain the subscription has no unowned buffered
+            replies and the next fetch starts a fresh generation.
+            """
+            self._epoch += 1
+
+            if self._active_fetches > 0:
+                try:
+                    await asyncio.wait_for(self._fetches_idle.wait(), timeout=timeout)
+                except asyncio.TimeoutError:
+                    # Fetch callers own their cancellation; sweep whatever is
+                    # already buffered so late replies still have an owner.
+                    pass
+
+            queued: List[Msg] = []
+            queue = self._sub._pending_queue
+            while True:
+                try:
+                    msg = queue.get_nowait()
+                except asyncio.QueueEmpty:
+                    break
+                queue.task_done()
+                self._sub._pending_size = max(0, self._sub._pending_size - len(msg.data))
+                status = JetStreamContext.is_status_msg(msg)
+                if status:
+                    # Status replies (404/408/heartbeat/...) belong to the
+                    # settled generation and must not enter a new batch.
+                    self.late_status_discarded += 1
+                    continue
+                self.late_data_reclaimed += 1
+                queued.append(msg)
+            return queued
 
         async def unsubscribe(self) -> None:
             """
@@ -1166,6 +1326,7 @@ class JetStreamContext(JetStreamManager):
             min_pending: Optional[int] = None,
             min_ack_pending: Optional[int] = None,
             priority: Optional[int] = None,
+            max_bytes: Optional[int] = None,
         ) -> List[Msg]:
             """
             fetch makes a request to JetStream to be delivered a set of messages.
@@ -1179,6 +1340,12 @@ class JetStreamContext(JetStreamManager):
                 many unacknowledged messages. Requires ``PriorityPolicy.OVERFLOW``.
             :param priority: Priority of this request from 0 (highest) to 9.
                 Requires ``PriorityPolicy.PRIORITIZED``.
+            :param max_bytes: Maximum total payload bytes the broker may deliver
+                for this fetch's pull requests (sent as the pull request
+                ``max_bytes`` field).  When ``None`` (the default) the
+                subscription's ``request_max_bytes`` budget is used (8 MiB by
+                default); pass ``0`` to omit the cap for this call.  Use
+                :meth:`drain` to settle a cutover generation deterministically.
             :raises nats.js.errors.FetchDisconnectedError: The connection was lost
                 while waiting and no messages had arrived yet. The server does not
                 keep the pull request across a reconnect, so call fetch again.
@@ -1222,15 +1389,44 @@ class JetStreamContext(JetStreamManager):
 
             expires = int(timeout * 1_000_000_000) - 100_000 if timeout else None
             connection_lost = self._nc._connection_lost()
-            if batch == 1:
-                msg = await self._fetch_one(
-                    expires, timeout, connection_lost, heartbeat, min_pending, min_ack_pending, priority
-                )
-                return [msg]
-            msgs = await self._fetch_n(
-                batch, expires, timeout, connection_lost, heartbeat, min_pending, min_ack_pending, priority
-            )
-            return msgs
+            effective_max_bytes = self._request_max_bytes if max_bytes is None else max_bytes
+
+            self._active_fetches += 1
+            if self._active_fetches == 1:
+                self._fetches_idle.clear()
+            try:
+                if batch == 1:
+                    msg = await self._fetch_one(
+                        expires,
+                        timeout,
+                        connection_lost,
+                        heartbeat,
+                        min_pending,
+                        min_ack_pending,
+                        priority,
+                        effective_max_bytes,
+                    )
+                    result: List[Msg] = [msg]
+                else:
+                    result = await self._fetch_n(
+                        batch,
+                        expires,
+                        timeout,
+                        connection_lost,
+                        heartbeat,
+                        min_pending,
+                        min_ack_pending,
+                        priority,
+                        effective_max_bytes,
+                    )
+                # The batches are now owned by the caller; release the
+                # fetch-pipeline byte accounting for the messages returned.
+                self._release_batch_bytes(result)
+                return result
+            finally:
+                self._active_fetches -= 1
+                if self._active_fetches == 0:
+                    self._fetches_idle.set()
 
         async def _fetch_one(
             self,
@@ -1241,6 +1437,7 @@ class JetStreamContext(JetStreamManager):
             min_pending: Optional[int] = None,
             min_ack_pending: Optional[int] = None,
             priority: Optional[int] = None,
+            max_bytes: Optional[int] = None,
         ) -> Msg:
             queue = self._sub._pending_queue
 
@@ -1255,6 +1452,7 @@ class JetStreamContext(JetStreamManager):
                         # Discard status messages at this point since were meant
                         # for other fetch requests.
                         continue
+                    self._hold_batch_bytes(len(msg.data))
                     return msg
                 except Exception:
                     # Fallthrough to make request in case this failed.
@@ -1262,6 +1460,7 @@ class JetStreamContext(JetStreamManager):
 
             # Make lingering request with expiration and wait for response.
             async def send_next_request() -> None:
+                await self._await_held_budget()
                 next_req = self._build_next_req(
                     1,
                     expires=expires,
@@ -1269,6 +1468,7 @@ class JetStreamContext(JetStreamManager):
                     min_pending=min_pending,
                     min_ack_pending=min_ack_pending,
                     priority=priority,
+                    max_bytes=max_bytes,
                 )
                 await self._nc.publish(
                     self._nms,
@@ -1317,6 +1517,7 @@ class JetStreamContext(JetStreamManager):
                         pin_id = msg.headers.get(api.Header.PIN_ID) if msg.headers else None
                         if pin_id:
                             self._pin_id = pin_id
+                        self._hold_batch_bytes(len(msg.data))
                         return msg
                 except FetchDisconnectedError:
                     raise
@@ -1341,6 +1542,7 @@ class JetStreamContext(JetStreamManager):
             min_pending: Optional[int] = None,
             min_ack_pending: Optional[int] = None,
             priority: Optional[int] = None,
+            max_bytes: Optional[int] = None,
         ) -> List[Msg]:
             msgs = []
             queue = self._sub._pending_queue
@@ -1363,8 +1565,15 @@ class JetStreamContext(JetStreamManager):
                         continue
                     needed -= 1
                     msgs.append(msg)
+                    self._hold_batch_bytes(len(msg.data))
                 except Exception:
                     pass
+
+            if needed <= 0:
+                # The reply-inbox queue already satisfied the promised batch
+                # (the drain empties it, so there may be more); finish this
+                # generation without issuing another pull request.
+                return msgs
 
             # First request: Use no_wait to synchronously get as many available
             # based on the batch size until server sends 'No Messages' status msg.
@@ -1376,6 +1585,7 @@ class JetStreamContext(JetStreamManager):
             # and the existing `if len(msgs) > 0` guard returns the collected
             # messages without delay. When the drain step found nothing expires
             # is still included to preserve the intended behaviour.
+            await self._await_held_budget()
             next_req = self._build_next_req(
                 needed,
                 expires=expires if not msgs else None,
@@ -1384,6 +1594,7 @@ class JetStreamContext(JetStreamManager):
                 min_pending=min_pending,
                 min_ack_pending=min_ack_pending,
                 priority=priority,
+                max_bytes=max_bytes,
             )
             await self._nc.publish(
                 self._nms,
@@ -1417,6 +1628,7 @@ class JetStreamContext(JetStreamManager):
                 if pin_id:
                     self._pin_id = pin_id
                 msgs.append(msg)
+                self._hold_batch_bytes(len(msg.data))
                 needed -= 1
 
                 try:
@@ -1441,6 +1653,7 @@ class JetStreamContext(JetStreamManager):
                                 self._pin_id = pin_id
                             needed -= 1
                             msgs.append(msg)
+                            self._hold_batch_bytes(len(msg.data))
                 except asyncio.TimeoutError:
                     # Ignore any timeout errors at this point since
                     # at least one message has already arrived.
@@ -1474,6 +1687,7 @@ class JetStreamContext(JetStreamManager):
                         raise nats.errors.TimeoutError
                 else:
                     remaining_expires = expires
+                await self._await_held_budget()
                 next_req = self._build_next_req(
                     needed,
                     expires=remaining_expires,
@@ -1481,6 +1695,7 @@ class JetStreamContext(JetStreamManager):
                     min_pending=min_pending,
                     min_ack_pending=min_ack_pending,
                     priority=priority,
+                    max_bytes=max_bytes,
                 )
                 await self._nc.publish(
                     self._nms,
@@ -1544,6 +1759,7 @@ class JetStreamContext(JetStreamManager):
                             self._pin_id = pin_id
                         needed -= 1
                         msgs.append(msg)
+                        self._hold_batch_bytes(len(msg.data))
                         break
                     elif status == api.StatusCode.NO_MESSAGES or status:
                         # If there is still time, try again to get the next message
@@ -1581,6 +1797,7 @@ class JetStreamContext(JetStreamManager):
                             self._pin_id = pin_id
                         needed -= 1
                         msgs.append(msg)
+                        self._hold_batch_bytes(len(msg.data))
             except asyncio.TimeoutError:
                 # Ignore any timeout errors at this point since
                 # at least one message has already arrived.
