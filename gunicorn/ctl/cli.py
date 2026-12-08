@@ -139,6 +139,39 @@ def format_listeners(data: dict) -> str:
     return "\n".join(lines)
 
 
+def format_heartbeat_relocate(data: dict) -> str:
+    """Format heartbeat relocation output for display."""
+    lines = [f"Target directory: {data.get('target', '?')}"]
+    lines.append(f"Overall: {data.get('status', '?')} "
+                 f"({data.get('success', 0)} moved, "
+                 f"{data.get('failed', 0)} failed)")
+    for worker in data.get("workers", []):
+        status = worker.get("status", "?")
+        detail = worker.get("error", f"generation {worker.get('generation')}")
+        lines.append(f"  pid {worker.get('pid', '?')}: {status} ({detail})")
+    return "\n".join(lines)
+
+
+def format_heartbeat_status(data: dict) -> str:
+    """Format heartbeat status output for display."""
+    workers = data.get("workers", [])
+    if not workers:
+        return "No workers running"
+
+    lines = [f"{'PID':<10} {'GEN':<5} {'RELOCATING':<11} {'LAST_BEAT'}"]
+    lines.append("-" * 45)
+    for worker in workers:
+        hb = worker.get("last_heartbeat")
+        hb_str = f"{hb}s ago" if hb is not None else "n/a"
+        lines.append(
+            f"{worker.get('pid', '?'):<10} "
+            f"{worker.get('generation', 0):<5} "
+            f"{str(worker.get('relocating', False)):<11} {hb_str}")
+    lines.append("")
+    lines.append(f"Total: {data.get('count', len(workers))} workers")
+    return "\n".join(lines)
+
+
 def format_config(data: dict) -> str:
     """Format config output for display."""
     lines = []
@@ -257,6 +290,10 @@ def format_response(command: str, data: dict) -> str:  # pylint: disable=too-man
         return format_listeners(data)
     elif cmd_lower == "show config":
         return format_config(data)
+    elif cmd_lower.startswith("heartbeat relocate"):
+        return format_heartbeat_relocate(data)
+    elif cmd_lower.startswith("heartbeat status"):
+        return format_heartbeat_status(data)
     elif cmd_lower == "help":
         return format_help(data)
     else:

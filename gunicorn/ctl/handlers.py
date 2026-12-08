@@ -427,6 +427,47 @@ class CommandHandlers:
         os.kill(self.arbiter.pid, signal.SIGHUP)
         return {"status": "reloading"}
 
+    def heartbeat_relocate(self, directory: str) -> dict:
+        """
+        Move worker heartbeat files onto ``directory`` without restarting.
+
+        The master and every worker keep their PIDs. The directory should be on
+        a fast, in-memory filesystem (for example a tmpfs mount).
+
+        Args:
+            directory: Target directory for the heartbeat temporary files.
+
+        Returns:
+            Dictionary with per-worker relocation results.
+        """
+        if not directory:
+            raise ValueError("Missing target directory for heartbeat relocate")
+        return self.arbiter.relocate_heartbeats(directory)
+
+    def heartbeat_status(self) -> dict:
+        """
+        Report each worker's current heartbeat relocation state.
+
+        Returns:
+            Dictionary with one entry per worker.
+        """
+        workers = []
+        for pid, worker in self.arbiter.WORKERS.items():
+            try:
+                last_update = worker.tmp.last_update()
+                last_heartbeat = round(time.monotonic() - last_update, 2)
+            except (OSError, ValueError):
+                last_heartbeat = None
+            workers.append({
+                "pid": pid,
+                "age": worker.age,
+                "last_heartbeat": last_heartbeat,
+                "relocating": bool(getattr(worker, "hb_pending", False)),
+                "generation": getattr(worker, "hb_generation", 0),
+            })
+        workers.sort(key=lambda item: item["age"])
+        return {"workers": workers, "count": len(workers)}
+
     def reopen(self) -> dict:
         """
         Reopen log files (equivalent to SIGUSR1).
@@ -575,6 +616,8 @@ class CommandHandlers:
             "worker add [N]": "Spawn N workers (default 1)",
             "worker remove [N]": "Remove N workers (default 1)",
             "worker kill <PID>": "Gracefully terminate specific worker",
+            "heartbeat relocate <DIR>": "Move heartbeat files to DIR without restart",
+            "heartbeat status": "Show worker heartbeat relocation state",
             "dirty add [N]": "Spawn N dirty workers (default 1)",
             "dirty remove [N]": "Remove N dirty workers (default 1)",
             "reload": "Graceful reload (HUP)",

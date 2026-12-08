@@ -114,11 +114,13 @@ Pass `--no-sendfile` or set the `SENDFILE=0` environment variable.
 Asynchronous workers may break `django.core.urlresolvers.reverse`. Use
 `reverse_lazy` instead.
 
-### How do I avoid blocking in `os.fchmod`?
+### How do I avoid blocking on the heartbeat file?
 
-Gunicorn's heartbeat touches temporary files. On disk-backed filesystems (for
-example `/tmp` on some distributions) `os.fchmod` can block if I/O stalls or the
-filesystem fills up. Mount a `tmpfs` and point `--worker-tmp-dir` to it.
+Gunicorn's heartbeat touches a temporary file once per worker loop (with
+`os.utime`). On disk-backed filesystems (for example `/tmp` on some
+distributions) that call can block if I/O stalls or the filesystem fills up,
+and a worker blocked past the timeout is treated as dead. Mount a `tmpfs` and
+point `--worker-tmp-dir` to it.
 
 Check whether `/tmp` is RAM-backed:
 
@@ -142,6 +144,21 @@ df /mem
 ```
 
 Then start Gunicorn with `--worker-tmp-dir /mem`.
+
+If the slow medium is discovered while Gunicorn is already running, the
+heartbeat files can be moved onto a fast directory without restarting the
+master or any worker, over the control socket:
+
+```bash
+gunicornc -c "heartbeat relocate /mem"
+gunicornc -c "heartbeat status"
+```
+
+The master opens the replacement heartbeat file on the target medium and hands
+its descriptor to each worker, which swaps it in between requests. Every
+process keeps its PID, in-flight requests are not interrupted, and a worker
+that genuinely stops reporting still trips the normal timeout. Issuing the
+same command against the original directory rolls the change back.
 
 ### Why are workers silently killed?
 

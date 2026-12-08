@@ -14,6 +14,8 @@ import socket
 from gunicorn.errors import HaltServer, AppImportError
 from gunicorn.pidfile import Pidfile
 from gunicorn import sock, systemd, util
+from gunicorn.workers import heartbeat
+from gunicorn.workers.workertmp import WorkerTmp
 
 from gunicorn import __version__, SERVER_SOFTWARE
 
@@ -270,6 +272,7 @@ class Arbiter:
                     handler()
 
                 self.murder_workers()
+                self._maintain_heartbeat_relocations()
                 self.manage_workers()
                 self.manage_dirty_arbiter()
         except (StopIteration, KeyboardInterrupt):
@@ -608,6 +611,13 @@ class Arbiter:
             return
         workers = list(self.WORKERS.items())
         for (pid, worker) in workers:
+            # A worker whose heartbeat is being moved between media cannot
+            # update either file during the swap. The arbiter keeps both files
+            # fresh on its behalf for the bounded relocation window, so it must
+            # not be murdered for a stall the relocation itself introduced.
+            if getattr(worker, "hb_pending", False) is True:
+                continue
+
             try:
                 if time.monotonic() - worker.tmp.last_update() <= self.timeout:
                     continue
@@ -620,6 +630,199 @@ class Arbiter:
                 self.kill_worker(pid, signal.SIGABRT)
             else:
                 self.kill_worker(pid, signal.SIGKILL)
+
+    def relocate_heartbeats(self, directory):
+        """\
+        Move every live worker's heartbeat file onto ``directory``.
+
+        The master and all worker processes keep their PIDs. Each worker is
+        moved individually and the arbiter adopts the new heartbeat file only
+        after the worker acknowledges the swap, so an in-flight request is
+        never interrupted and no healthy worker is murdered.
+
+        Returns a result dictionary describing per-worker outcomes. The call
+        blocks until every worker has acknowledged the swap or the relocation
+        window elapses; while waiting it keeps both heartbeat files fresh.
+        """
+        if not os.path.isdir(directory):
+            raise RuntimeError(
+                "%s doesn't exist. Can't relocate heartbeat files." % directory)
+
+        workers = list(self.WORKERS.items())
+        for _pid, worker in workers:
+            self._begin_worker_relocation(worker, directory)
+
+        deadline = time.monotonic() + self._heartbeat_switch_window()
+        while time.monotonic() < deadline:
+            self._maintain_heartbeat_relocations()
+            if all(getattr(worker, "hb_last_result", None) is not None
+                   for _pid, worker in workers):
+                break
+            time.sleep(0.05)
+
+        # Anything still pending did not answer in time; restore its old file.
+        for _pid, worker in workers:
+            if getattr(worker, "hb_pending", False) is True:
+                worker.hb_last_result = {
+                    "status": "rolled_back",
+                    "error": "worker did not acknowledge in time"}
+                self._abort_worker_relocation(worker)
+
+        results = {"target": directory, "workers": [], "success": 0,
+                   "failed": 0, "rolled_back": 0}
+        for pid, worker in workers:
+            outcome = worker.hb_last_result or {
+                "status": "rolled_back", "error": "worker did not acknowledge"}
+            results["workers"].append({"pid": pid, **outcome})
+            if outcome.get("status") == "migrated":
+                results["success"] += 1
+            else:
+                results["failed"] += 1
+                if outcome.get("status") == "rolled_back":
+                    results["rolled_back"] += 1
+
+        results["status"] = "ok" if results["failed"] == 0 else "partial"
+        return results
+
+    def _begin_worker_relocation(self, worker, directory):
+        """Open the new heartbeat file and offer its descriptor to the worker."""
+        channel = self._worker_heartbeat_channel(worker)
+        if channel is None:
+            worker.hb_last_result = {
+                "status": "unsupported",
+                "error": "worker has no heartbeat channel"}
+            return
+
+        worker.hb_generation += 1
+        generation = worker.hb_generation
+        worker.hb_last_result = None
+        try:
+            new_tmp = WorkerTmp.open_in(directory, self.cfg.umask,
+                                        self.cfg.uid, self.cfg.gid)
+        except OSError as exc:
+            worker.hb_last_result = {"status": "rolled_back", "error": str(exc)}
+            return
+
+        worker.hb_pending = True
+        worker.hb_deadline = time.monotonic() + self._heartbeat_switch_window()
+        worker.hb_new_tmp = new_tmp
+        worker.hb_old_tmp = worker.tmp
+
+        try:
+            # The worker may be stuck in a slow os.utime; the message and
+            # descriptor wait in the socket buffer until it reaches the loop.
+            channel.send_fd(heartbeat.CMD_MIGRATE, generation,
+                            new_tmp.fileno())
+            worker.hb_generation_sent = generation
+        except OSError as exc:
+            self._abort_worker_relocation(worker)
+            worker.hb_last_result = {"status": "rolled_back", "error": str(exc)}
+
+    def _complete_worker_relocation(self, worker, ack):
+        """Adopt the new heartbeat once the worker confirms the swap."""
+        generation = getattr(worker, "hb_generation_sent", None)
+        if ack.get("gen") != generation or not ack.get("ok"):
+            self._abort_worker_relocation(worker)
+            worker.hb_last_result = {
+                "status": "rolled_back",
+                "error": ack.get("error", "worker rejected the new heartbeat")}
+            return
+
+        new_tmp = worker.hb_new_tmp
+        old_tmp = worker.hb_old_tmp
+        worker.tmp = new_tmp
+        worker.hb_pending = False
+        worker.hb_deadline = None
+        worker.hb_new_tmp = None
+        worker.hb_old_tmp = None
+        if old_tmp is not None:
+            try:
+                old_tmp.close()
+            except OSError:
+                pass
+        worker.hb_last_result = {"status": "migrated", "generation": generation}
+        self.log.info("Worker (pid:%s) heartbeat relocated (gen:%s)",
+                      worker.pid, generation)
+
+    def _abort_worker_relocation(self, worker):
+        """Restore a worker to its previous heartbeat after a failed move."""
+        worker.hb_pending = False
+        worker.hb_deadline = None
+        if worker.hb_old_tmp is not None:
+            worker.tmp = worker.hb_old_tmp
+        new_tmp = worker.hb_new_tmp
+        worker.hb_new_tmp = None
+        worker.hb_old_tmp = None
+        if new_tmp is not None:
+            try:
+                new_tmp.close()
+            except OSError:
+                pass
+
+    def _worker_heartbeat_channel(self, worker):
+        return getattr(worker, "heartbeat_master_channel", None)
+
+    def _close_worker_channels(self, worker):
+        for name in ("heartbeat_master_channel", "heartbeat_channel"):
+            channel = getattr(worker, name, None)
+            if channel is not None:
+                channel.close()
+
+    def _heartbeat_switch_window(self):
+        # Time the arbiter waits for a worker to acknowledge a relocation. It
+        # is a multiple of the liveness timeout rather than a fraction of it:
+        # a worker blocked on the slow medium must be allowed one full timeout
+        # of stall to reach its loop and answer, while a genuinely dead worker
+        # is still failed by the normal murder path on the original schedule.
+        if not self.timeout:
+            return 8.0
+        return max(5.0, self.timeout * 2.0)
+
+    def _maintain_heartbeat_relocations(self):
+        """Collect acknowledgements and keep both heartbeat files fresh."""
+        now = time.monotonic()
+        for worker in list(self.WORKERS.values()):
+            if getattr(worker, "hb_pending", False) is not True:
+                continue
+
+            channel = self._worker_heartbeat_channel(worker)
+            if channel is not None:
+                try:
+                    ack = channel.recv_ack_nowait()
+                except BlockingIOError:
+                    ack = None
+                except (ConnectionError, OSError, ValueError) as exc:
+                    # The channel is gone: the worker is dead or never forked
+                    # with one. Fail its relocation without touching the others;
+                    # reap_workers()/murder_workers() handle the process itself.
+                    worker.hb_last_result = {
+                        "status": "rolled_back", "error": str(exc)}
+                    self._abort_worker_relocation(worker)
+                    continue
+                if ack is not None:
+                    self._complete_worker_relocation(worker, ack)
+                    continue
+            if worker.hb_deadline is not None and now > worker.hb_deadline:
+                self.log.error(
+                    "Heartbeat relocation for worker (pid:%s) timed out, "
+                    "restoring the previous heartbeat", worker.pid)
+                worker.hb_last_result = {
+                    "status": "rolled_back",
+                    "error": "worker did not acknowledge in time"}
+                self._abort_worker_relocation(worker)
+                continue
+
+            # murder_workers() skips a worker while hb_pending is set, so the
+            # old file needs no touch from here - and touching it would block
+            # the arbiter if that file is on the stalled medium. Only keep the
+            # replacement (which must live on the responsive target medium)
+            # fresh so it is immediately usable the instant the worker swaps.
+            new_tmp = worker.hb_new_tmp
+            if new_tmp is not None:
+                try:
+                    new_tmp.notify()
+                except OSError:
+                    pass
 
     def reap_workers(self):
         """\
@@ -686,6 +889,7 @@ class Arbiter:
                         raise HaltServer(reason, self.APP_LOAD_ERROR)
 
                     worker.tmp.close()
+                    self._close_worker_channels(worker)
                     self.cfg.child_exit(self, worker)
         except OSError as e:
             if e.errno != errno.ECHILD:
@@ -740,6 +944,7 @@ class Arbiter:
         # Do not inherit the temporary files of other workers
         for sibling in self.WORKERS.values():
             sibling.tmp.close()
+            self._close_worker_channels(sibling)
 
         # Process Child
         worker.pid = os.getpid()
@@ -813,6 +1018,7 @@ class Arbiter:
                 try:
                     worker = self.WORKERS.pop(pid)
                     worker.tmp.close()
+                    self._close_worker_channels(worker)
                     self.cfg.worker_exit(self, worker)
                     return
                 except (KeyError, OSError):

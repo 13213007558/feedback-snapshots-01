@@ -5,6 +5,7 @@
 """Tests for control socket command handlers."""
 
 import signal
+import pytest
 import time
 from unittest.mock import MagicMock, patch
 
@@ -466,3 +467,50 @@ class TestHelp:
         assert "worker add [N]" in commands
         assert "reload" in commands
         assert "shutdown [graceful|quick]" in commands
+
+
+class TestHeartbeatCommands:
+    """Tests for the heartbeat relocate/status control commands."""
+
+    def test_relocate_delegates_to_arbiter(self):
+        arbiter = MockArbiter()
+        arbiter.relocate_heartbeats = MagicMock(
+            return_value={"status": "ok", "workers": []})
+        handlers = CommandHandlers(arbiter)
+
+        result = handlers.heartbeat_relocate("/mem")
+
+        arbiter.relocate_heartbeats.assert_called_once_with("/mem")
+        assert result["status"] == "ok"
+
+    def test_relocate_requires_directory(self):
+        arbiter = MockArbiter()
+        arbiter.relocate_heartbeats = MagicMock()
+        handlers = CommandHandlers(arbiter)
+
+        with pytest.raises(ValueError):
+            handlers.heartbeat_relocate("")
+        arbiter.relocate_heartbeats.assert_not_called()
+
+    def test_status_reports_relocation_state(self):
+        arbiter = MockArbiter()
+        worker = MockWorker(777, age=1)
+        worker.hb_pending = False
+        worker.hb_generation = 2
+        arbiter.WORKERS = {777: worker}
+        handlers = CommandHandlers(arbiter)
+
+        result = handlers.heartbeat_status()
+
+        assert result["count"] == 1
+        entry = result["workers"][0]
+        assert entry["pid"] == 777
+        assert entry["generation"] == 2
+        assert entry["relocating"] is False
+        assert entry["last_heartbeat"] is not None
+
+    def test_help_lists_heartbeat_commands(self):
+        handlers = CommandHandlers(MockArbiter())
+        commands = handlers.help()["commands"]
+        assert "heartbeat relocate <DIR>" in commands
+        assert "heartbeat status" in commands

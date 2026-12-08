@@ -26,6 +26,7 @@ from gunicorn.http.errors import (
 )
 from gunicorn.http.wsgi import Response, default_environ
 from gunicorn.reloader import reloader_engines
+from gunicorn.workers import heartbeat
 from gunicorn.workers.workertmp import WorkerTmp
 
 
@@ -66,6 +67,23 @@ class Worker:
         self.log = log
         self.tmp = WorkerTmp(cfg)
 
+        # Relocation channel shared with the arbiter. The pair is created
+        # pre-fork so the worker inherits its end; after forking the worker
+        # closes the arbiter's end and keeps only its own in
+        # ``heartbeat_channel``.
+        master_sock, worker_sock = heartbeat.pair()
+        self.heartbeat_master_channel = heartbeat.HeartbeatChannel(master_sock)
+        self.heartbeat_channel = heartbeat.HeartbeatChannel(worker_sock)
+
+        # Relocation bookkeeping used by the arbiter (master side).
+        self.hb_generation = 0
+        self.hb_generation_sent = None
+        self.hb_pending = False
+        self.hb_deadline = None
+        self.hb_new_tmp = None
+        self.hb_old_tmp = None
+        self.hb_last_result = None
+
     def __str__(self):
         return "<Worker %s>" % self.pid
 
@@ -76,6 +94,46 @@ class Worker:
         this task, the master process will murder your workers.
         """
         self.tmp.notify()
+
+    def handle_heartbeat_event(self):
+        """\
+        Service a request from the arbiter to relocate the heartbeat file.
+
+        The arbiter opens the replacement heartbeat file on the target medium
+        and passes its descriptor over the channel. This runs in the worker
+        between requests, so swapping the descriptor never interrupts an
+        in-flight request. The previous descriptor is only closed after the
+        swap so a concurrent ``notify()`` always sees a valid file.
+        """
+        if self.heartbeat_channel is None:
+            return
+        try:
+            _command, generation, fd = self.heartbeat_channel.recv_fd()
+        except (OSError, ValueError):
+            return
+
+        previous = None
+        try:
+            replacement = WorkerTmp.adopt(fd)
+            # Heartbeat once before publishing the swap so the arbiter sees a
+            # fresh mtime on the new file the moment it starts watching it.
+            replacement.notify()
+            previous = self.tmp.fileno_swap(replacement)
+            ok, error = True, None
+        except OSError as exc:
+            os.close(fd)
+            ok, error = False, str(exc)
+
+        try:
+            self.heartbeat_channel.send_ack(generation, ok, error)
+        except OSError:
+            pass
+
+        if previous is not None:
+            try:
+                previous.close()
+            except OSError:
+                pass
 
     def run(self):
         """\
@@ -109,12 +167,21 @@ class Worker:
             util.set_non_blocking(p)
             util.close_on_exec(p)
 
+        # The worker keeps one end of the heartbeat relocation channel and the
+        # arbiter keeps the other. Both are close-on-exec; close the inherited
+        # arbiter end here so this process only holds its own.
+        util.close_on_exec(self.heartbeat_channel.fileno())
+        util.close_on_exec(self.heartbeat_master_channel.fileno())
+        self.heartbeat_master_channel.close()
+
         # Prevent fd inheritance
         for s in self.sockets:
             util.close_on_exec(s)
         util.close_on_exec(self.tmp.fileno())
 
         self.wait_fds = self.sockets + [self.PIPE[0]]
+        if self.heartbeat_channel is not None:
+            self.wait_fds.append(self.heartbeat_channel.fileno())
 
         self.log.close_on_exec()
 

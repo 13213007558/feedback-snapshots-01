@@ -403,11 +403,20 @@ class ThreadWorker(base.Worker):
             if e.errno != errno.EINTR:
                 raise
 
+    def _on_heartbeat_event(self, _fileobj):
+        self.handle_heartbeat_event()
+
     def run(self):
         # Register the method queue with the poller
         self.poller.register(self.method_queue.fileno(),
                              selectors.EVENT_READ,
                              self.method_queue.run_callbacks)
+
+        # Wake the poller when the arbiter asks for a heartbeat relocation.
+        if self.heartbeat_channel is not None:
+            self.poller.register(self.heartbeat_channel.fileno(),
+                                 selectors.EVENT_READ,
+                                 self._on_heartbeat_event)
 
         # Start accepting connections
         self.set_accept_enabled(True)

@@ -343,6 +343,8 @@ class ControlSocketServer:
             return self._handle_show(rest)
         elif cmd == "worker":
             return self._handle_worker(rest)
+        elif cmd == "heartbeat":
+            return self._handle_heartbeat(rest)
         elif cmd == "dirty":
             return self._handle_dirty(rest)
         elif cmd == "reload":
@@ -400,6 +402,21 @@ class ControlSocketServer:
             return self.handlers.worker_kill(pid)
         else:
             raise ValueError(f"Unknown worker action: {action}")
+
+    def _handle_heartbeat(self, args: list) -> dict:
+        """Handle 'heartbeat' commands."""
+        if not args:
+            raise ValueError("Missing heartbeat action (relocate|status)")
+
+        action = args[0].lower()
+        if action == "relocate":
+            if len(args) < 2:
+                raise ValueError("Missing target directory for heartbeat relocate")
+            return self.handlers.heartbeat_relocate(args[1])
+        elif action == "status":
+            return self.handlers.heartbeat_status()
+        else:
+            raise ValueError(f"Unknown heartbeat action: {action}")
 
     def _handle_dirty(self, args: list) -> dict:
         """Handle 'dirty' commands."""

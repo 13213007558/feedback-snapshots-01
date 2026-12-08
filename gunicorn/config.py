@@ -1290,12 +1290,14 @@ class WorkerTmpDir(Setting):
         If not set, the default temporary directory will be used.
 
         .. note::
-           The current heartbeat system involves calling ``os.fchmod`` on
-           temporary file handlers and may block a worker for arbitrary time
-           if the directory is on a disk-backed filesystem.
+           The heartbeat touches this file with ``os.utime`` on every worker
+           loop and may block a worker for arbitrary time if the directory is
+           on a slow or stalled, disk-backed filesystem.
 
            See :ref:`blocking-os-fchmod` for more detailed information
-           and a solution for avoiding this problem.
+           and a solution for avoiding this problem. A running server can also
+           move the heartbeat files to another directory without a restart via
+           the ``heartbeat relocate`` control command.
         """
 
 

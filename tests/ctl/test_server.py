@@ -467,3 +467,36 @@ class TestControlSocketServerDirectoryCreation:
                 assert os.path.exists(socket_path)
             finally:
                 server.stop()
+
+
+class TestHeartbeatRouting:
+    """Bind-free tests for routing of the heartbeat control command."""
+
+    def test_relocate_routes_to_handler(self):
+        arbiter = MockArbiter()
+        arbiter.relocate_heartbeats = MagicMock(
+            return_value={"status": "ok"})
+        server = ControlSocketServer(arbiter, "/tmp/heartbeat.sock")
+
+        result = server._execute_command(
+            ["heartbeat", "relocate", "/mem"])
+
+        arbiter.relocate_heartbeats.assert_called_once_with("/mem")
+        assert result == {"status": "ok"}
+
+    def test_status_routes_to_handler(self):
+        arbiter = MockArbiter()
+        arbiter.relocate_heartbeats = MagicMock()
+        server = ControlSocketServer(arbiter, "/tmp/heartbeat.sock")
+        server.handlers.heartbeat_status = MagicMock(
+            return_value={"count": 0, "workers": []})
+
+        result = server._execute_command(["heartbeat", "status"])
+
+        assert result == {"count": 0, "workers": []}
+        server.handlers.heartbeat_status.assert_called_once()
+
+    def test_relocate_without_directory_is_value_error(self):
+        server = ControlSocketServer(MockArbiter(), "/tmp/heartbeat.sock")
+        with pytest.raises(ValueError):
+            server._execute_command(["heartbeat", "relocate"])

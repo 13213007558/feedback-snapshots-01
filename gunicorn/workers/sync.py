@@ -36,6 +36,9 @@ class SyncWorker(base.Worker):
             if ret[0]:
                 if self.PIPE[0] in ret[0]:
                     os.read(self.PIPE[0], 1)
+                if self.heartbeat_channel is not None and \
+                        self.heartbeat_channel.fileno() in ret[0]:
+                    self.handle_heartbeat_event()
                 return ret[0]
 
         except OSError as e:
