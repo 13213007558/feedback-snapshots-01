@@ -1,0 +1,279 @@
+{
+  "question_id": "SS-261208-W23",
+  "title": "可恢复导入的日志持久进度与并发快照",
+  "generated_at_utc": "2026-12-08T20:14:10.645908+00:00",
+  "elapsed_seconds": 8.34,
+  "python": "3.12.11",
+  "platform": "darwin",
+  "sqlite_version": "3.50.4",
+  "run_root": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74790/workspace/.recovery_lab/runs/20261208T201402Z-52855",
+  "overall_pass": true,
+  "criteria": {
+    "w1_truncated_tail": true,
+    "w2_committed_not_reported": true,
+    "control_naive_duplicate": true,
+    "control_naive_missing": true,
+    "control_wal_main_file_copy": true,
+    "memory_64mib": true
+  },
+  "stages": {
+    "w1_truncated_tail": {
+      "stage": "w1_truncated_tail",
+      "window": "truncate-tail-segment",
+      "ok": true,
+      "criteria": {
+        "torn_tail_never_imported": true,
+        "recovery_resumed_from_ledger": true,
+        "all_processes_independent_and_clean": true,
+        "reconciliation_passed": true
+      },
+      "observations": {
+        "tip_when_stop_i1_requested": 4,
+        "importer1_rc": 0,
+        "tip1_after_restart_boundary": 5,
+        "progress_tip1": 5,
+        "tail_seq_at_truncation": 9,
+        "source_size_at_pause": 992367,
+        "fault_truncate_rc": 0,
+        "truncate_result": {
+          "action": "truncate-tail",
+          "source": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74790/workspace/.recovery_lab/runs/20261208T201402Z-52855/w1-truncated-tail/source.log",
+          "target_seq": 9,
+          "target_start": 881981,
+          "original_frame_end": 992367,
+          "original_size": 992367,
+          "fraction": 0.35,
+          "kept_payload_bytes": 38622,
+          "new_size": 920639,
+          "torn_frame_declared_end": 992367
+        },
+        "tip_after_recovery_drain": 8,
+        "tip_after_torn_grace": 8,
+        "torn_seq_rows_in_db": 0,
+        "fault_repair_rc": 0,
+        "repair_result": {
+          "action": "repair-tail",
+          "source": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74790/workspace/.recovery_lab/runs/20261208T201402Z-52855/w1-truncated-tail/source.log",
+          "old_size": 920639,
+          "new_size": 881981,
+          "last_valid_seq": 8,
+          "removed_tail": {
+            "kind": "payload",
+            "offset": 881981,
+            "available": 38658,
+            "declared": 110386,
+            "seq": 9
+          }
+        },
+        "writer1_rc": 0,
+        "writer2_rc": 0,
+        "importer2_rc": 0,
+        "reporter_rc": 0
+      },
+      "reconciliation_summary": {
+        "input_frames": 20,
+        "input_rows": 8400,
+        "ledger_segments": 20,
+        "db_rows": 8400,
+        "db_distinct_ids": 8400,
+        "reporter_polls": 100
+      },
+      "failed_checks": [],
+      "artifacts": {
+        "stage_dir": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74790/workspace/.recovery_lab/runs/20261208T201402Z-52855/w1-truncated-tail",
+        "source": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74790/workspace/.recovery_lab/runs/20261208T201402Z-52855/w1-truncated-tail/source.log",
+        "db": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74790/workspace/.recovery_lab/runs/20261208T201402Z-52855/w1-truncated-tail/collector.db",
+        "progress": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74790/workspace/.recovery_lab/runs/20261208T201402Z-52855/w1-truncated-tail/progress.json",
+        "reporter_log": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74790/workspace/.recovery_lab/runs/20261208T201402Z-52855/w1-truncated-tail/reporter.log",
+        "reconciliation": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74790/workspace/.recovery_lab/runs/20261208T201402Z-52855/w1-truncated-tail/reconciliation.json"
+      }
+    },
+    "w2_committed_not_reported": {
+      "stage": "w2_committed_not_reported",
+      "window": "after-write-before-report",
+      "ok": true,
+      "criteria": {
+        "crash_in_window_observed": true,
+        "ledger_durable_ahead_of_report": true,
+        "recovery_skipped_committed_segment_no_dup": true,
+        "reader_saw_committed_segment_atomic": true,
+        "all_processes_independent_and_clean": true
+      },
+      "observations": {
+        "importer1_rc": -9,
+        "crash_ledger_tip": 4,
+        "crash_progress_tip": 3,
+        "crash_seq_rows_in_db": 420,
+        "writer_rc": 0,
+        "importer2_rc": 0,
+        "reporter_rc": 0,
+        "reporter_saw_crashed_segment": true
+      },
+      "reconciliation_summary": {
+        "input_frames": 16,
+        "input_rows": 6720,
+        "ledger_segments": 16,
+        "db_rows": 6720,
+        "db_distinct_ids": 6720,
+        "reporter_polls": 40
+      },
+      "failed_checks": [],
+      "artifacts": {
+        "stage_dir": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74790/workspace/.recovery_lab/runs/20261208T201402Z-52855/w2-committed-not-reported",
+        "source": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74790/workspace/.recovery_lab/runs/20261208T201402Z-52855/w2-committed-not-reported/source.log",
+        "db": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74790/workspace/.recovery_lab/runs/20261208T201402Z-52855/w2-committed-not-reported/collector.db",
+        "progress": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74790/workspace/.recovery_lab/runs/20261208T201402Z-52855/w2-committed-not-reported/progress.json",
+        "reporter_log": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74790/workspace/.recovery_lab/runs/20261208T201402Z-52855/w2-committed-not-reported/reporter.log",
+        "reconciliation": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74790/workspace/.recovery_lab/runs/20261208T201402Z-52855/w2-committed-not-reported/reconciliation.json"
+      }
+    },
+    "control_naive_duplicate": {
+      "stage": "control_naive_duplicate",
+      "ok": true,
+      "expected_signature": "segment 4 duplicated after re-read",
+      "returncodes": {
+        "crash_process": -9,
+        "recovery_process": 0
+      },
+      "verdict": {
+        "expected_seqs": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10
+        ],
+        "expected_total_rows": 4200,
+        "actual_total_rows": 4620,
+        "distinct_ids": 4200,
+        "duplicate_seqs": [
+          4
+        ],
+        "missing_seqs": [],
+        "extra_rows": 420,
+        "missing_rows": 0,
+        "rows_per_segment": 420,
+        "duplicate_signature": true,
+        "missing_signature": false
+      },
+      "artifacts": {
+        "stage_dir": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74790/workspace/.recovery_lab/runs/20261208T201402Z-52855/ctrl-naive-dup"
+      }
+    },
+    "control_naive_missing": {
+      "stage": "control_naive_missing",
+      "ok": true,
+      "expected_signature": "segment 4 missing after progress-ahead recovery",
+      "returncodes": {
+        "crash_process": -9,
+        "recovery_process": 0
+      },
+      "verdict": {
+        "expected_seqs": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10
+        ],
+        "expected_total_rows": 4200,
+        "actual_total_rows": 3780,
+        "distinct_ids": 3780,
+        "duplicate_seqs": [],
+        "missing_seqs": [
+          4
+        ],
+        "extra_rows": 0,
+        "missing_rows": 420,
+        "rows_per_segment": 420,
+        "duplicate_signature": false,
+        "missing_signature": true
+      },
+      "artifacts": {
+        "stage_dir": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74790/workspace/.recovery_lab/runs/20261208T201402Z-52855/ctrl-naive-missing"
+      }
+    },
+    "control_wal_main_file_copy": {
+      "stage": "control_wal_main_file_copy",
+      "ok": true,
+      "result": {
+        "demo": "wal-main-file-copy",
+        "rows_committed": 2,
+        "main_only_copy_rows": 1,
+        "main_plus_wal_copy_rows": 2,
+        "after_checkpoint_main_copy_rows": 2,
+        "same_path_reopen_rows": 2,
+        "checkpoint_result": [
+          0,
+          0,
+          0
+        ],
+        "symptom_reproduced": true,
+        "artifacts": {
+          "original": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74790/workspace/.recovery_lab/runs/20261208T201402Z-52855/ctrl-wal/wal_demo.db",
+          "main_only_copy": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74790/workspace/.recovery_lab/runs/20261208T201402Z-52855/ctrl-wal/copy_main_only.db",
+          "main_plus_wal_copy": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74790/workspace/.recovery_lab/runs/20261208T201402Z-52855/ctrl-wal/copy_main_and_wal.db",
+          "after_checkpoint_copy": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74790/workspace/.recovery_lab/runs/20261208T201402Z-52855/ctrl-wal/copy_after_checkpoint.db"
+        }
+      },
+      "artifacts": {
+        "stage_dir": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74790/workspace/.recovery_lab/runs/20261208T201402Z-52855/ctrl-wal",
+        "result": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74790/workspace/.recovery_lab/runs/20261208T201402Z-52855/ctrl-wal/wal_result.json"
+      }
+    },
+    "memory_64mib": {
+      "stage": "memory-64mib",
+      "target_mib": 64.0,
+      "source": {
+        "source": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74790/workspace/.recovery_lab/runs/20261208T201402Z-52855/memory-64mib/valid-64mib.log",
+        "segments": 57,
+        "rows": 228000,
+        "bytes": 67507677,
+        "mib": 64.38,
+        "rows_per_segment": 4000,
+        "body_chars": 200
+      },
+      "baseline_peak_rss_bytes": 32489472,
+      "baseline_peak_rss_mib": 30.984,
+      "import_peak_rss_bytes": 39485440,
+      "import_peak_rss_mib": 37.656,
+      "extra_rss_bytes": 6995968,
+      "extra_rss_mib": 6.672,
+      "limit_mib": 18.0,
+      "memory_pass": true,
+      "correctness": {
+        "events_rows": 228000,
+        "distinct_ids": 228000,
+        "ledger_segments": 57,
+        "ledger_contiguous": true,
+        "expected_rows": 228000,
+        "expected_segments": 57,
+        "correct": true
+      },
+      "correctness_pass": true,
+      "importer_stats": {
+        "segments_committed": 57,
+        "rows_inserted": 228000,
+        "last_seq": 57,
+        "resume_seq": 0
+      },
+      "python": "3.12.11",
+      "platform": "darwin",
+      "metrics_files": {
+        "import": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74790/workspace/.recovery_lab/runs/20261208T201402Z-52855/memory-64mib/import_metrics.json",
+        "baseline": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74790/workspace/.recovery_lab/runs/20261208T201402Z-52855/memory-64mib/baseline_metrics.json",
+        "importer_log": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74790/workspace/.recovery_lab/runs/20261208T201402Z-52855/memory-64mib/importer.log"
+      }
+    }
+  }
+}

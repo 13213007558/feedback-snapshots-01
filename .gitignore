@@ -22,3 +22,6 @@ uv.lock
 tests/*.dylib
 tests/*.so
 tests/*.dll
+
+# Recovery lab drill run data (large sources/DBs)
+.recovery_lab/
