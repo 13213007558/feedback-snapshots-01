@@ -48,3 +48,8 @@ test/test_schema.db
 /lib/**/*.cpp
 # cython annotated output
 /lib/**/*.html
+
+# Online-refresh exercise artifacts
+/artifacts/
+/.lab/
+/scratch/
