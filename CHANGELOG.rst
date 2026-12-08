@@ -14,6 +14,9 @@ dev
 
 **Bugfixes**
 
+- ``Settings.update`` is now atomic: all values are validated before any of
+  them is staged, so a SETTINGS frame that is rejected partway through cannot
+  leave a subset of its values behind to be applied later.
 - An empty header name on the outbound path now raises ``ProtocolError`` instead of ``IndexError``.
 - Header names on the outbound path are now checked for illegal characters (RFC 9113 section 8.2.1) and raise ``ProtocolError``, as on the inbound path.
 

@@ -10,7 +10,8 @@ from __future__ import annotations
 
 import collections
 import enum
-from collections.abc import Iterator, MutableMapping
+from collections.abc import Iterable, Iterator, Mapping, MutableMapping
+from typing import Any
 
 from hyperframe.frame import SettingsFrame
 
@@ -288,6 +289,40 @@ class Settings(MutableMapping[SettingCodes | int, int]):
             self._settings[key] = items
 
         items.append(value)
+
+    def update(  # type: ignore[override]
+        self,
+        other: Mapping[SettingCodes | int, int] | Iterable[tuple[SettingCodes | int, int]] = (),
+        /,
+        **kwargs: int,
+    ) -> None:
+        """
+        Update the settings from another mapping or an iterable of pairs.
+
+        Unlike the default ``MutableMapping`` implementation, all values are
+        validated before any of them is applied: if any value is invalid,
+        :class:`InvalidSettingsValueError <h2.exceptions.InvalidSettingsValueError>`
+        is raised and the settings are left completely untouched. This keeps a
+        rejected SETTINGS frame from partially taking effect.
+        """
+        items: list[tuple[Any, int]]
+        if isinstance(other, Mapping):
+            items = list(other.items())
+        else:
+            items = list(other)
+        items.extend(kwargs.items())
+
+        for key, value in items:
+            invalid = _validate_setting(key, value)
+            if invalid:
+                msg = f"Setting {key} has invalid value {value}"
+                raise InvalidSettingsValueError(
+                    msg,
+                    error_code=invalid,
+                )
+
+        for key, value in items:
+            self[key] = value
 
     def validate_received_setting(self, setting: SettingCodes | int, value: int) -> None:
         """
