@@ -1,0 +1,5 @@
+minitest-6.1.0
+pg-1.7.1-arm64-darwin
+prism-2.1.0-arm64-darwin
+sequel-5.111.0
+sqlite3-2.10.2-arm64-darwin
