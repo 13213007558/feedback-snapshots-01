@@ -1,0 +1,4 @@
+# Generated acceptance artifacts (captures, logs, result JSONL, 16 MiB outputs).
+# The canonical acceptance-report.json and ACCEPTANCE_REPORT.md are kept.
+acceptance-artifacts/
+__pycache__/

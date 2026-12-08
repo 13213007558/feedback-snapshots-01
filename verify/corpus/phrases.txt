@@ -1,0 +1,79 @@
+采集进程把压缩输出分段发给另一个进程
+中途刷新只划出块边界并不结束帧
+收到 flush 不等于对象已经完整
+多个客户端不能把第一次刷新当作签收
+块刷新后已经写出的正文可以增量读取
+帧结束标记和校验和到达后才能签收
+丢失最后一段时解码器停在未完成状态
+刷新之后继续写入同一帧仍然合法
+空输入的完整空帧与零字节传输不同
+截断在块边界时可能不报错但 eof 为假
+损坏的负载会触发数据校验错误
+校验和不匹配必须拒绝交付
+坏魔数或未知帧描述符要明确报错
+两套后端核对真实字节数与解压状态
+C 扩展与 CFFI 对同一参数产生相同字节
+流式读取必须检查解压对象的 eof
+一次性解压不适合长度未知的流
+按一字节粒度喂入也要得到相同判定
+管道两端是真实的两个操作系统进程
+生产者逐段写入并在边界等待观察
+消费者非阻塞排空当前可用字节
+每个边界记录线偏移与明文前缀长度
+签收时刻是帧尾被完整消费的那一刻
+错误流永远不能被静默标记为成功
+十六 MiB 健康输入保持分块流式内存
+额外常驻内存低于十二 MiB
+短语料本地一趟在十秒内完成
+确定性种子保证验收可以复跑
+zstd 帧以魔数 28 b5 2f fd 开头
+帧头描述符标明校验和与单段标志
+每个块头用三字节小端编码
+块头最低位是最后一块标志
+flush 产生非最后块的完整边界
+finish 产生最后块与帧校验尾
+内容校验和是四字节小端 XXH64
+采集端崩溃会关闭管道写端
+接收端读到 EOF 后必须核对完成态
+正常关闭调用帧结束指令
+推迟关闭会让刷新与结束难以区分
+验收报告记录每一段可读取的字节
+双进程协议用 JSON 行交换观测
+临时工件写入工作目录便于复查
+不依赖网络与外部语料下载
+短语库混合中文术语与英文协议词
+streaming compressor flush block boundary
+flush does not close the zstd frame
+only frame end carries the last block flag
+content checksum is verified at frame end
+incremental decode yields the flushed prefix
+sign off the object only after eof is true
+truncated tail leaves decompressor unfinished
+write after flush keeps the same frame open
+empty frame is a valid zero-length object
+zero-byte stream is no frame at all
+truncation at a block boundary stays silent
+corrupt payload raises data corruption
+checksum mismatch rejects restored data
+unknown frame descriptor raises immediately
+compare wire byte counts across backends
+cext and cffi share the bundled libzstd
+decompression state must match step by step
+read granularity must not change verdict
+real pipe transports bytes between processes
+producer and consumer run as separate Python
+barrier observations pin each flush offset
+rolling sha256 proves prefix content
+memory probe measures peak RSS delta
+sixteen mebibytes streamed in sixty-four kib chunks
+additional resident set stays under twelve mebibytes
+short phrase corpus one local pass under ten seconds
+reproducible scenarios with fixed deterministic data
+no silent acceptance of error streams
+the honest client never signs on flush alone
+naive flush sign-off delivers only a prefix
+the acceptance harness exits nonzero on failure
+reports are emitted as JSON and Markdown
+run the suite with verify/run.sh full
+backend matrix uses import policy environment
+pytest regression covers the wire contract

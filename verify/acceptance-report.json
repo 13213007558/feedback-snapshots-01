@@ -1,0 +1,3544 @@
+{
+  "question_id": "SS-261208-B19",
+  "title": "中途 flush 与真正结束的线格式差异 — 双进程验收",
+  "generated_at_utc": "2026-12-08T21:29:54Z",
+  "elapsed_seconds": 1.755,
+  "python": "3.12.11",
+  "python_executable": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74771/workspace-002/.venv/bin/python",
+  "platform": "macOS-26.5.2-arm64-arm-64bit",
+  "scale": "full",
+  "thresholds": {
+    "mem_input_bytes": 16777216,
+    "rss_extra_limit_bytes": 12582912,
+    "phrase_pass_limit_seconds": 10.0,
+    "phrase_repeat_cycles": 256
+  },
+  "backend_versions": {
+    "cext": "1.6.0",
+    "cffi": "1.6.0"
+  },
+  "semantic_contract": {
+    "incrementally_readable": "After each ZSTD_e_flush block boundary, all plaintext written before the flush is decodable from the prefix; decompressobj.eof stays false.",
+    "sign_off_moment": "Only after ZSTD_e_end / FLUSH_FRAME is consumed: ZstdDecompressionObj.eof becomes true and the content checksum is verified. That is the sole complete-object sign-off moment.",
+    "error_policy": "ZstdError (corruption/checksum/bad magic) and transport EOF with eof false are both rejected; flush alone never signs the object."
+  },
+  "gates": {
+    "functional_two_process": {
+      "pass": true,
+      "checks": 100
+    },
+    "adversarial_rejection": {
+      "pass": true,
+      "checks": 68
+    },
+    "backend_parity": {
+      "pass": true
+    },
+    "multi_client_fanout": {
+      "pass": true,
+      "clients": [
+        {
+          "backend": "cext",
+          "artifact": "healthy-object",
+          "expected_verdict": "complete_signed_off",
+          "clients": [
+            {
+              "client": "client-gran1",
+              "chunk_size": 1,
+              "verdict": "complete_signed_off",
+              "output_bytes": 3088,
+              "out_sha256": "c7cae77742aac1150fd1c130dbbc2aa280d7c96fc186c748dc20cf7e92c9bdba"
+            },
+            {
+              "client": "client-gran4096",
+              "chunk_size": 4096,
+              "verdict": "complete_signed_off",
+              "output_bytes": 3088,
+              "out_sha256": "c7cae77742aac1150fd1c130dbbc2aa280d7c96fc186c748dc20cf7e92c9bdba"
+            },
+            {
+              "client": "client-gran65536",
+              "chunk_size": 65536,
+              "verdict": "complete_signed_off",
+              "output_bytes": 3088,
+              "out_sha256": "c7cae77742aac1150fd1c130dbbc2aa280d7c96fc186c748dc20cf7e92c9bdba"
+            }
+          ],
+          "all_correct": true,
+          "identical_content": true
+        },
+        {
+          "backend": "cext",
+          "artifact": "lost-last-segment",
+          "expected_verdict": "incomplete_open",
+          "clients": [
+            {
+              "client": "client-gran1",
+              "chunk_size": 1,
+              "verdict": "incomplete_open",
+              "output_bytes": 2336,
+              "out_sha256": "36d9c0fad5e35bffde8e34aaca094878cdc237ac6db5086e6f3d6b79d6650c8d"
+            },
+            {
+              "client": "client-gran4096",
+              "chunk_size": 4096,
+              "verdict": "incomplete_open",
+              "output_bytes": 2336,
+              "out_sha256": "36d9c0fad5e35bffde8e34aaca094878cdc237ac6db5086e6f3d6b79d6650c8d"
+            },
+            {
+              "client": "client-gran65536",
+              "chunk_size": 65536,
+              "verdict": "incomplete_open",
+              "output_bytes": 2336,
+              "out_sha256": "36d9c0fad5e35bffde8e34aaca094878cdc237ac6db5086e6f3d6b79d6650c8d"
+            }
+          ],
+          "all_correct": true,
+          "identical_content": true
+        },
+        {
+          "backend": "cffi",
+          "artifact": "healthy-object",
+          "expected_verdict": "complete_signed_off",
+          "clients": [
+            {
+              "client": "client-gran1",
+              "chunk_size": 1,
+              "verdict": "complete_signed_off",
+              "output_bytes": 3088,
+              "out_sha256": "c7cae77742aac1150fd1c130dbbc2aa280d7c96fc186c748dc20cf7e92c9bdba"
+            },
+            {
+              "client": "client-gran4096",
+              "chunk_size": 4096,
+              "verdict": "complete_signed_off",
+              "output_bytes": 3088,
+              "out_sha256": "c7cae77742aac1150fd1c130dbbc2aa280d7c96fc186c748dc20cf7e92c9bdba"
+            },
+            {
+              "client": "client-gran65536",
+              "chunk_size": 65536,
+              "verdict": "complete_signed_off",
+              "output_bytes": 3088,
+              "out_sha256": "c7cae77742aac1150fd1c130dbbc2aa280d7c96fc186c748dc20cf7e92c9bdba"
+            }
+          ],
+          "all_correct": true,
+          "identical_content": true
+        },
+        {
+          "backend": "cffi",
+          "artifact": "lost-last-segment",
+          "expected_verdict": "incomplete_open",
+          "clients": [
+            {
+              "client": "client-gran1",
+              "chunk_size": 1,
+              "verdict": "incomplete_open",
+              "output_bytes": 2336,
+              "out_sha256": "36d9c0fad5e35bffde8e34aaca094878cdc237ac6db5086e6f3d6b79d6650c8d"
+            },
+            {
+              "client": "client-gran4096",
+              "chunk_size": 4096,
+              "verdict": "incomplete_open",
+              "output_bytes": 2336,
+              "out_sha256": "36d9c0fad5e35bffde8e34aaca094878cdc237ac6db5086e6f3d6b79d6650c8d"
+            },
+            {
+              "client": "client-gran65536",
+              "chunk_size": 65536,
+              "verdict": "incomplete_open",
+              "output_bytes": 2336,
+              "out_sha256": "36d9c0fad5e35bffde8e34aaca094878cdc237ac6db5086e6f3d6b79d6650c8d"
+            }
+          ],
+          "all_correct": true,
+          "identical_content": true
+        }
+      ],
+      "naive_contrast": [
+        {
+          "policy": "sign_off_on_first_flush",
+          "scenario": "multi_flush",
+          "backend": "cext",
+          "signed_at_step": 1,
+          "wire_offset": 78,
+          "delivered_bytes": 630,
+          "delivered_sha256": "25ef02bbff3662c11670a14e96166faca8fe017b09df4de9e5e88271985f8d6e",
+          "full_bytes": 3088,
+          "full_sha256": "c7cae77742aac1150fd1c130dbbc2aa280d7c96fc186c748dc20cf7e92c9bdba",
+          "naive_verdict": "complete_signed_off",
+          "hazard_demonstrated": true
+        },
+        {
+          "policy": "sign_off_on_first_flush",
+          "scenario": "write_after_flush",
+          "backend": "cext",
+          "signed_at_step": 1,
+          "wire_offset": 75,
+          "delivered_bytes": 684,
+          "delivered_sha256": "44aa60b1902329f76054a15a498c57fa88252514d69eaff73a5adfb61323ef17",
+          "full_bytes": 3092,
+          "full_sha256": "f8566baef0cc18893f31aaa9b2f96d0d7d201182df9556b66fabd553e94233b3",
+          "naive_verdict": "complete_signed_off",
+          "hazard_demonstrated": true
+        },
+        {
+          "policy": "sign_off_on_first_flush",
+          "scenario": "lost_tail",
+          "backend": "cext",
+          "signed_at_step": 1,
+          "wire_offset": 75,
+          "delivered_bytes": 684,
+          "delivered_sha256": "6163c13edec81bfc3422949780d2d5fe443ac14202ce380017d67eefce02ed16",
+          "full_bytes": 2628,
+          "full_sha256": "dae1cd60ae09ef7a609eee5d51a17c65e17599ac782d55c1563ebd982d1a7b36",
+          "naive_verdict": "complete_signed_off",
+          "hazard_demonstrated": true
+        },
+        {
+          "policy": "sign_off_on_first_flush",
+          "scenario": "multi_flush",
+          "backend": "cffi",
+          "signed_at_step": 1,
+          "wire_offset": 78,
+          "delivered_bytes": 630,
+          "delivered_sha256": "25ef02bbff3662c11670a14e96166faca8fe017b09df4de9e5e88271985f8d6e",
+          "full_bytes": 3088,
+          "full_sha256": "c7cae77742aac1150fd1c130dbbc2aa280d7c96fc186c748dc20cf7e92c9bdba",
+          "naive_verdict": "complete_signed_off",
+          "hazard_demonstrated": true
+        },
+        {
+          "policy": "sign_off_on_first_flush",
+          "scenario": "write_after_flush",
+          "backend": "cffi",
+          "signed_at_step": 1,
+          "wire_offset": 75,
+          "delivered_bytes": 684,
+          "delivered_sha256": "44aa60b1902329f76054a15a498c57fa88252514d69eaff73a5adfb61323ef17",
+          "full_bytes": 3092,
+          "full_sha256": "f8566baef0cc18893f31aaa9b2f96d0d7d201182df9556b66fabd553e94233b3",
+          "naive_verdict": "complete_signed_off",
+          "hazard_demonstrated": true
+        },
+        {
+          "policy": "sign_off_on_first_flush",
+          "scenario": "lost_tail",
+          "backend": "cffi",
+          "signed_at_step": 1,
+          "wire_offset": 75,
+          "delivered_bytes": 684,
+          "delivered_sha256": "6163c13edec81bfc3422949780d2d5fe443ac14202ce380017d67eefce02ed16",
+          "full_bytes": 2628,
+          "full_sha256": "dae1cd60ae09ef7a609eee5d51a17c65e17599ac782d55c1563ebd982d1a7b36",
+          "naive_verdict": "complete_signed_off",
+          "hazard_demonstrated": true
+        }
+      ],
+      "checks": [
+        {
+          "scope": "fanout",
+          "name": "fanout/cext/healthy-object: 3 independent clients agree on complete_signed_off",
+          "ok": true,
+          "detail": "verdicts=['complete_signed_off'] bytes=[3088] sha_uniform=True"
+        },
+        {
+          "scope": "fanout",
+          "name": "fanout/cext/lost-last-segment: 3 independent clients agree on incomplete_open",
+          "ok": true,
+          "detail": "verdicts=['incomplete_open'] bytes=[2336] sha_uniform=True"
+        },
+        {
+          "scope": "fanout",
+          "name": "naive-contrast/multi_flush/cext: flush-only sign-off would deliver only a prefix",
+          "ok": true,
+          "detail": "naive_delivered=630B vs full=3088B at wire_offset=78; honest client signs only at frame_end"
+        },
+        {
+          "scope": "fanout",
+          "name": "naive-contrast/write_after_flush/cext: flush-only sign-off would deliver only a prefix",
+          "ok": true,
+          "detail": "naive_delivered=684B vs full=3092B at wire_offset=75; honest client signs only at frame_end"
+        },
+        {
+          "scope": "fanout",
+          "name": "naive-contrast/lost_tail/cext: flush-only sign-off would deliver only a prefix",
+          "ok": true,
+          "detail": "naive_delivered=684B vs full=2628B at wire_offset=75; honest client signs only at frame_end"
+        },
+        {
+          "scope": "fanout",
+          "name": "fanout/cffi/healthy-object: 3 independent clients agree on complete_signed_off",
+          "ok": true,
+          "detail": "verdicts=['complete_signed_off'] bytes=[3088] sha_uniform=True"
+        },
+        {
+          "scope": "fanout",
+          "name": "fanout/cffi/lost-last-segment: 3 independent clients agree on incomplete_open",
+          "ok": true,
+          "detail": "verdicts=['incomplete_open'] bytes=[2336] sha_uniform=True"
+        },
+        {
+          "scope": "fanout",
+          "name": "naive-contrast/multi_flush/cffi: flush-only sign-off would deliver only a prefix",
+          "ok": true,
+          "detail": "naive_delivered=630B vs full=3088B at wire_offset=78; honest client signs only at frame_end"
+        },
+        {
+          "scope": "fanout",
+          "name": "naive-contrast/write_after_flush/cffi: flush-only sign-off would deliver only a prefix",
+          "ok": true,
+          "detail": "naive_delivered=684B vs full=3092B at wire_offset=75; honest client signs only at frame_end"
+        },
+        {
+          "scope": "fanout",
+          "name": "naive-contrast/lost_tail/cffi: flush-only sign-off would deliver only a prefix",
+          "ok": true,
+          "detail": "naive_delivered=684B vs full=2628B at wire_offset=75; honest client signs only at frame_end"
+        }
+      ]
+    },
+    "phrase_corpus_10s": {
+      "pass": true,
+      "limit_seconds": 10.0,
+      "backends": {
+        "cext": {
+          "wall_seconds": 0.0561,
+          "limit_seconds": 10.0,
+          "source_bytes": 1331200,
+          "wire_bytes": 25556,
+          "flush_count": 11,
+          "output_bytes": 1331200,
+          "sha256_match": true,
+          "verdict": "complete_signed_off",
+          "pass": true
+        },
+        "cffi": {
+          "wall_seconds": 0.0644,
+          "limit_seconds": 10.0,
+          "source_bytes": 1331200,
+          "wire_bytes": 25556,
+          "flush_count": 11,
+          "output_bytes": 1331200,
+          "sha256_match": true,
+          "verdict": "complete_signed_off",
+          "pass": true
+        }
+      }
+    },
+    "rss_16m_12mib": {
+      "pass": true,
+      "input_bytes": 16777216,
+      "limit_extra_rss_bytes": 12582912,
+      "limit_extra_rss_mib": 12.0,
+      "backends": {
+        "cext": {
+          "baseline_rss_mib": 28.578,
+          "consumer_peak_rss_mib": 31.047,
+          "producer_peak_rss_mib": 31.516,
+          "extra_consumer_rss_bytes": 2588672,
+          "extra_consumer_rss_mib": 2.469,
+          "wire_bytes": 233862,
+          "source_sha256": "fa51bc6ce4ca1c0dd5116891f909f10aba7854f8ef53110d29988bee993da02d",
+          "output_sha256": "fa51bc6ce4ca1c0dd5116891f909f10aba7854f8ef53110d29988bee993da02d",
+          "sha256_match": true,
+          "bytes_ok": true,
+          "pass": true
+        },
+        "cffi": {
+          "baseline_rss_mib": 29.188,
+          "consumer_peak_rss_mib": 31.344,
+          "producer_peak_rss_mib": 32.391,
+          "extra_consumer_rss_bytes": 2260992,
+          "extra_consumer_rss_mib": 2.156,
+          "wire_bytes": 233862,
+          "source_sha256": "fa51bc6ce4ca1c0dd5116891f909f10aba7854f8ef53110d29988bee993da02d",
+          "output_sha256": "fa51bc6ce4ca1c0dd5116891f909f10aba7854f8ef53110d29988bee993da02d",
+          "sha256_match": true,
+          "bytes_ok": true,
+          "pass": true
+        }
+      }
+    }
+  },
+  "scenarios": [
+    {
+      "scenario": "multi_flush",
+      "title": "多次中途刷新后正常关闭",
+      "ending": "complete",
+      "runs": [
+        {
+          "backend": "cext",
+          "passed": true,
+          "ended_by": "close",
+          "producer_returncode": 0,
+          "final_verdict": "complete_signed_off",
+          "final_eof": true,
+          "wire_bytes": 324,
+          "wire_sha256": "490d75a4a58042fe340849e3351d3c1f245ea9a4946b13a2638809db0aa2c8c0",
+          "wire_block_ends": [
+            78,
+            139,
+            195,
+            258,
+            317,
+            320
+          ],
+          "wire_content_checksum": true,
+          "capture": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74771/workspace-002/verify/acceptance-artifacts/artifacts/lockstep-multi_flush-cext.zst",
+          "boundaries": [
+            {
+              "step": 1,
+              "op": "flush_block",
+              "wire_offset": 78,
+              "chunk_bytes": 78,
+              "expected_plaintext": 630,
+              "obs": {
+                "seq": 1,
+                "fed_bytes": 78,
+                "output_bytes": 630,
+                "out_sha256": "25ef02bbff3662c11670a14e96166faca8fe017b09df4de9e5e88271985f8d6e",
+                "eof": false,
+                "error_type": null,
+                "error_message": null,
+                "verdict": "incomplete_open"
+              }
+            },
+            {
+              "step": 3,
+              "op": "flush_block",
+              "wire_offset": 139,
+              "chunk_bytes": 61,
+              "expected_plaintext": 1278,
+              "obs": {
+                "seq": 3,
+                "fed_bytes": 139,
+                "output_bytes": 1278,
+                "out_sha256": "eab3385617919f364f798c8bb8f7921825281559ba7ea7877959009e2a465815",
+                "eof": false,
+                "error_type": null,
+                "error_message": null,
+                "verdict": "incomplete_open"
+              }
+            },
+            {
+              "step": 5,
+              "op": "flush_block",
+              "wire_offset": 195,
+              "chunk_bytes": 56,
+              "expected_plaintext": 1768,
+              "obs": {
+                "seq": 5,
+                "fed_bytes": 195,
+                "output_bytes": 1768,
+                "out_sha256": "eb0ecdf6a3bbefd728f6393796ad7052d82d970f32213d158e4e58ccdec55291",
+                "eof": false,
+                "error_type": null,
+                "error_message": null,
+                "verdict": "incomplete_open"
+              }
+            },
+            {
+              "step": 7,
+              "op": "flush_block",
+              "wire_offset": 258,
+              "chunk_bytes": 63,
+              "expected_plaintext": 2608,
+              "obs": {
+                "seq": 7,
+                "fed_bytes": 258,
+                "output_bytes": 2608,
+                "out_sha256": "593f9043cee0284f18cff48ad19ca6513f7f7b12fb2557e136eacf6ce227f8db",
+                "eof": false,
+                "error_type": null,
+                "error_message": null,
+                "verdict": "incomplete_open"
+              }
+            },
+            {
+              "step": 9,
+              "op": "flush_block",
+              "wire_offset": 317,
+              "chunk_bytes": 59,
+              "expected_plaintext": 3088,
+              "obs": {
+                "seq": 9,
+                "fed_bytes": 317,
+                "output_bytes": 3088,
+                "out_sha256": "c7cae77742aac1150fd1c130dbbc2aa280d7c96fc186c748dc20cf7e92c9bdba",
+                "eof": false,
+                "error_type": null,
+                "error_message": null,
+                "verdict": "incomplete_open"
+              }
+            },
+            {
+              "step": 10,
+              "op": "frame_end",
+              "wire_offset": 324,
+              "chunk_bytes": 7,
+              "expected_plaintext": 3088,
+              "obs": {
+                "seq": 10,
+                "fed_bytes": 324,
+                "output_bytes": 3088,
+                "out_sha256": "c7cae77742aac1150fd1c130dbbc2aa280d7c96fc186c748dc20cf7e92c9bdba",
+                "eof": true,
+                "error_type": null,
+                "error_message": null,
+                "verdict": "complete_signed_off"
+              }
+            }
+          ],
+          "checks": [
+            {
+              "name": "multi_flush/cext: zstd magic and frame parse",
+              "ok": true,
+              "detail": "magic_ok=True blocks=6 checksum=True parse_error=None"
+            },
+            {
+              "name": "multi_flush/cext: flush step 1 prefix incrementally readable, frame open",
+              "ok": true,
+              "detail": "wire_offset=78 out=630 expected=630 eof=False error=None"
+            },
+            {
+              "name": "multi_flush/cext: flush offset 78 lands on a complete block boundary",
+              "ok": true,
+              "detail": "block_ends=[78, 139, 195, 258, 317, 320]"
+            },
+            {
+              "name": "multi_flush/cext: flush step 3 prefix incrementally readable, frame open",
+              "ok": true,
+              "detail": "wire_offset=139 out=1278 expected=1278 eof=False error=None"
+            },
+            {
+              "name": "multi_flush/cext: flush offset 139 lands on a complete block boundary",
+              "ok": true,
+              "detail": "block_ends=[78, 139, 195, 258, 317, 320]"
+            },
+            {
+              "name": "multi_flush/cext: flush step 5 prefix incrementally readable, frame open",
+              "ok": true,
+              "detail": "wire_offset=195 out=1768 expected=1768 eof=False error=None"
+            },
+            {
+              "name": "multi_flush/cext: flush offset 195 lands on a complete block boundary",
+              "ok": true,
+              "detail": "block_ends=[78, 139, 195, 258, 317, 320]"
+            },
+            {
+              "name": "multi_flush/cext: flush step 7 prefix incrementally readable, frame open",
+              "ok": true,
+              "detail": "wire_offset=258 out=2608 expected=2608 eof=False error=None"
+            },
+            {
+              "name": "multi_flush/cext: flush offset 258 lands on a complete block boundary",
+              "ok": true,
+              "detail": "block_ends=[78, 139, 195, 258, 317, 320]"
+            },
+            {
+              "name": "multi_flush/cext: flush step 9 prefix incrementally readable, frame open",
+              "ok": true,
+              "detail": "wire_offset=317 out=3088 expected=3088 eof=False error=None"
+            },
+            {
+              "name": "multi_flush/cext: flush offset 317 lands on a complete block boundary",
+              "ok": true,
+              "detail": "block_ends=[78, 139, 195, 258, 317, 320]"
+            },
+            {
+              "name": "multi_flush/cext: frame-end step 10 consumes the complete object",
+              "ok": true,
+              "detail": "wire_offset=324 out=3088 expected=3088 eof=True"
+            },
+            {
+              "name": "multi_flush/cext: honest client signs off only at frame end",
+              "ok": true,
+              "detail": "verdict=complete_signed_off eof=True out=3088/3088 sha_match=True"
+            },
+            {
+              "name": "multi_flush/cext: producer closes cleanly",
+              "ok": true,
+              "detail": "producer_rc=0 consumer_rc=0"
+            }
+          ]
+        },
+        {
+          "backend": "cffi",
+          "passed": true,
+          "ended_by": "close",
+          "producer_returncode": 0,
+          "final_verdict": "complete_signed_off",
+          "final_eof": true,
+          "wire_bytes": 324,
+          "wire_sha256": "490d75a4a58042fe340849e3351d3c1f245ea9a4946b13a2638809db0aa2c8c0",
+          "wire_block_ends": [
+            78,
+            139,
+            195,
+            258,
+            317,
+            320
+          ],
+          "wire_content_checksum": true,
+          "capture": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74771/workspace-002/verify/acceptance-artifacts/artifacts/lockstep-multi_flush-cffi.zst",
+          "boundaries": [
+            {
+              "step": 1,
+              "op": "flush_block",
+              "wire_offset": 78,
+              "chunk_bytes": 78,
+              "expected_plaintext": 630,
+              "obs": {
+                "seq": 1,
+                "fed_bytes": 78,
+                "output_bytes": 630,
+                "out_sha256": "25ef02bbff3662c11670a14e96166faca8fe017b09df4de9e5e88271985f8d6e",
+                "eof": false,
+                "error_type": null,
+                "error_message": null,
+                "verdict": "incomplete_open"
+              }
+            },
+            {
+              "step": 3,
+              "op": "flush_block",
+              "wire_offset": 139,
+              "chunk_bytes": 61,
+              "expected_plaintext": 1278,
+              "obs": {
+                "seq": 3,
+                "fed_bytes": 139,
+                "output_bytes": 1278,
+                "out_sha256": "eab3385617919f364f798c8bb8f7921825281559ba7ea7877959009e2a465815",
+                "eof": false,
+                "error_type": null,
+                "error_message": null,
+                "verdict": "incomplete_open"
+              }
+            },
+            {
+              "step": 5,
+              "op": "flush_block",
+              "wire_offset": 195,
+              "chunk_bytes": 56,
+              "expected_plaintext": 1768,
+              "obs": {
+                "seq": 5,
+                "fed_bytes": 195,
+                "output_bytes": 1768,
+                "out_sha256": "eb0ecdf6a3bbefd728f6393796ad7052d82d970f32213d158e4e58ccdec55291",
+                "eof": false,
+                "error_type": null,
+                "error_message": null,
+                "verdict": "incomplete_open"
+              }
+            },
+            {
+              "step": 7,
+              "op": "flush_block",
+              "wire_offset": 258,
+              "chunk_bytes": 63,
+              "expected_plaintext": 2608,
+              "obs": {
+                "seq": 7,
+                "fed_bytes": 258,
+                "output_bytes": 2608,
+                "out_sha256": "593f9043cee0284f18cff48ad19ca6513f7f7b12fb2557e136eacf6ce227f8db",
+                "eof": false,
+                "error_type": null,
+                "error_message": null,
+                "verdict": "incomplete_open"
+              }
+            },
+            {
+              "step": 9,
+              "op": "flush_block",
+              "wire_offset": 317,
+              "chunk_bytes": 59,
+              "expected_plaintext": 3088,
+              "obs": {
+                "seq": 9,
+                "fed_bytes": 317,
+                "output_bytes": 3088,
+                "out_sha256": "c7cae77742aac1150fd1c130dbbc2aa280d7c96fc186c748dc20cf7e92c9bdba",
+                "eof": false,
+                "error_type": null,
+                "error_message": null,
+                "verdict": "incomplete_open"
+              }
+            },
+            {
+              "step": 10,
+              "op": "frame_end",
+              "wire_offset": 324,
+              "chunk_bytes": 7,
+              "expected_plaintext": 3088,
+              "obs": {
+                "seq": 10,
+                "fed_bytes": 324,
+                "output_bytes": 3088,
+                "out_sha256": "c7cae77742aac1150fd1c130dbbc2aa280d7c96fc186c748dc20cf7e92c9bdba",
+                "eof": true,
+                "error_type": null,
+                "error_message": null,
+                "verdict": "complete_signed_off"
+              }
+            }
+          ],
+          "checks": [
+            {
+              "name": "multi_flush/cffi: zstd magic and frame parse",
+              "ok": true,
+              "detail": "magic_ok=True blocks=6 checksum=True parse_error=None"
+            },
+            {
+              "name": "multi_flush/cffi: flush step 1 prefix incrementally readable, frame open",
+              "ok": true,
+              "detail": "wire_offset=78 out=630 expected=630 eof=False error=None"
+            },
+            {
+              "name": "multi_flush/cffi: flush offset 78 lands on a complete block boundary",
+              "ok": true,
+              "detail": "block_ends=[78, 139, 195, 258, 317, 320]"
+            },
+            {
+              "name": "multi_flush/cffi: flush step 3 prefix incrementally readable, frame open",
+              "ok": true,
+              "detail": "wire_offset=139 out=1278 expected=1278 eof=False error=None"
+            },
+            {
+              "name": "multi_flush/cffi: flush offset 139 lands on a complete block boundary",
+              "ok": true,
+              "detail": "block_ends=[78, 139, 195, 258, 317, 320]"
+            },
+            {
+              "name": "multi_flush/cffi: flush step 5 prefix incrementally readable, frame open",
+              "ok": true,
+              "detail": "wire_offset=195 out=1768 expected=1768 eof=False error=None"
+            },
+            {
+              "name": "multi_flush/cffi: flush offset 195 lands on a complete block boundary",
+              "ok": true,
+              "detail": "block_ends=[78, 139, 195, 258, 317, 320]"
+            },
+            {
+              "name": "multi_flush/cffi: flush step 7 prefix incrementally readable, frame open",
+              "ok": true,
+              "detail": "wire_offset=258 out=2608 expected=2608 eof=False error=None"
+            },
+            {
+              "name": "multi_flush/cffi: flush offset 258 lands on a complete block boundary",
+              "ok": true,
+              "detail": "block_ends=[78, 139, 195, 258, 317, 320]"
+            },
+            {
+              "name": "multi_flush/cffi: flush step 9 prefix incrementally readable, frame open",
+              "ok": true,
+              "detail": "wire_offset=317 out=3088 expected=3088 eof=False error=None"
+            },
+            {
+              "name": "multi_flush/cffi: flush offset 317 lands on a complete block boundary",
+              "ok": true,
+              "detail": "block_ends=[78, 139, 195, 258, 317, 320]"
+            },
+            {
+              "name": "multi_flush/cffi: frame-end step 10 consumes the complete object",
+              "ok": true,
+              "detail": "wire_offset=324 out=3088 expected=3088 eof=True"
+            },
+            {
+              "name": "multi_flush/cffi: honest client signs off only at frame end",
+              "ok": true,
+              "detail": "verdict=complete_signed_off eof=True out=3088/3088 sha_match=True"
+            },
+            {
+              "name": "multi_flush/cffi: producer closes cleanly",
+              "ok": true,
+              "detail": "producer_rc=0 consumer_rc=0"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": "normal_close",
+      "title": "无中途块刷新、一次正常关闭",
+      "ending": "complete",
+      "runs": [
+        {
+          "backend": "cext",
+          "passed": true,
+          "ended_by": "close",
+          "producer_returncode": 0,
+          "final_verdict": "complete_signed_off",
+          "final_eof": true,
+          "wire_bytes": 191,
+          "wire_sha256": "66ed4f351cde3642a620fb31d023d8936d4f3380d1b84eb04afbeac03ec2d2e0",
+          "wire_block_ends": [
+            187
+          ],
+          "wire_content_checksum": true,
+          "capture": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74771/workspace-002/verify/acceptance-artifacts/artifacts/lockstep-normal_close-cext.zst",
+          "boundaries": [
+            {
+              "step": 3,
+              "op": "frame_end",
+              "wire_offset": 191,
+              "chunk_bytes": 191,
+              "expected_plaintext": 2634,
+              "obs": {
+                "seq": 3,
+                "fed_bytes": 191,
+                "output_bytes": 2634,
+                "out_sha256": "c3ef0df45dae5e9a7fb344b12d9a05e1dc4b305c5d94c0d7cc5132e7d5917afc",
+                "eof": true,
+                "error_type": null,
+                "error_message": null,
+                "verdict": "complete_signed_off"
+              }
+            }
+          ],
+          "checks": [
+            {
+              "name": "normal_close/cext: zstd magic and frame parse",
+              "ok": true,
+              "detail": "magic_ok=True blocks=1 checksum=True parse_error=None"
+            },
+            {
+              "name": "normal_close/cext: frame-end step 3 consumes the complete object",
+              "ok": true,
+              "detail": "wire_offset=191 out=2634 expected=2634 eof=True"
+            },
+            {
+              "name": "normal_close/cext: honest client signs off only at frame end",
+              "ok": true,
+              "detail": "verdict=complete_signed_off eof=True out=2634/2634 sha_match=True"
+            },
+            {
+              "name": "normal_close/cext: producer closes cleanly",
+              "ok": true,
+              "detail": "producer_rc=0 consumer_rc=0"
+            }
+          ]
+        },
+        {
+          "backend": "cffi",
+          "passed": true,
+          "ended_by": "close",
+          "producer_returncode": 0,
+          "final_verdict": "complete_signed_off",
+          "final_eof": true,
+          "wire_bytes": 191,
+          "wire_sha256": "66ed4f351cde3642a620fb31d023d8936d4f3380d1b84eb04afbeac03ec2d2e0",
+          "wire_block_ends": [
+            187
+          ],
+          "wire_content_checksum": true,
+          "capture": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74771/workspace-002/verify/acceptance-artifacts/artifacts/lockstep-normal_close-cffi.zst",
+          "boundaries": [
+            {
+              "step": 3,
+              "op": "frame_end",
+              "wire_offset": 191,
+              "chunk_bytes": 191,
+              "expected_plaintext": 2634,
+              "obs": {
+                "seq": 3,
+                "fed_bytes": 191,
+                "output_bytes": 2634,
+                "out_sha256": "c3ef0df45dae5e9a7fb344b12d9a05e1dc4b305c5d94c0d7cc5132e7d5917afc",
+                "eof": true,
+                "error_type": null,
+                "error_message": null,
+                "verdict": "complete_signed_off"
+              }
+            }
+          ],
+          "checks": [
+            {
+              "name": "normal_close/cffi: zstd magic and frame parse",
+              "ok": true,
+              "detail": "magic_ok=True blocks=1 checksum=True parse_error=None"
+            },
+            {
+              "name": "normal_close/cffi: frame-end step 3 consumes the complete object",
+              "ok": true,
+              "detail": "wire_offset=191 out=2634 expected=2634 eof=True"
+            },
+            {
+              "name": "normal_close/cffi: honest client signs off only at frame end",
+              "ok": true,
+              "detail": "verdict=complete_signed_off eof=True out=2634/2634 sha_match=True"
+            },
+            {
+              "name": "normal_close/cffi: producer closes cleanly",
+              "ok": true,
+              "detail": "producer_rc=0 consumer_rc=0"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": "write_after_flush",
+      "title": "刷新后继续写入同一帧再关闭",
+      "ending": "complete",
+      "runs": [
+        {
+          "backend": "cext",
+          "passed": true,
+          "ended_by": "close",
+          "producer_returncode": 0,
+          "final_verdict": "complete_signed_off",
+          "final_eof": true,
+          "wire_bytes": 300,
+          "wire_sha256": "322d361ba5d720816b3dbbf597cc68f347fcd8daf1dfdffb93aa8c320d1bb598",
+          "wire_block_ends": [
+            75,
+            191,
+            238,
+            296
+          ],
+          "wire_content_checksum": true,
+          "capture": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74771/workspace-002/verify/acceptance-artifacts/artifacts/lockstep-write_after_flush-cext.zst",
+          "boundaries": [
+            {
+              "step": 1,
+              "op": "flush_block",
+              "wire_offset": 75,
+              "chunk_bytes": 75,
+              "expected_plaintext": 684,
+              "obs": {
+                "seq": 1,
+                "fed_bytes": 75,
+                "output_bytes": 684,
+                "out_sha256": "44aa60b1902329f76054a15a498c57fa88252514d69eaff73a5adfb61323ef17",
+                "eof": false,
+                "error_type": null,
+                "error_message": null,
+                "verdict": "incomplete_open"
+              }
+            },
+            {
+              "step": 4,
+              "op": "flush_block",
+              "wire_offset": 191,
+              "chunk_bytes": 116,
+              "expected_plaintext": 1886,
+              "obs": {
+                "seq": 4,
+                "fed_bytes": 191,
+                "output_bytes": 1886,
+                "out_sha256": "e72519b1757fd9240292d4c58209201b1918a543f2d01decc481b02f5923e2b2",
+                "eof": false,
+                "error_type": null,
+                "error_message": null,
+                "verdict": "incomplete_open"
+              }
+            },
+            {
+              "step": 6,
+              "op": "flush_block",
+              "wire_offset": 238,
+              "chunk_bytes": 47,
+              "expected_plaintext": 2336,
+              "obs": {
+                "seq": 6,
+                "fed_bytes": 238,
+                "output_bytes": 2336,
+                "out_sha256": "36d9c0fad5e35bffde8e34aaca094878cdc237ac6db5086e6f3d6b79d6650c8d",
+                "eof": false,
+                "error_type": null,
+                "error_message": null,
+                "verdict": "incomplete_open"
+              }
+            },
+            {
+              "step": 8,
+              "op": "frame_end",
+              "wire_offset": 300,
+              "chunk_bytes": 62,
+              "expected_plaintext": 3092,
+              "obs": {
+                "seq": 8,
+                "fed_bytes": 300,
+                "output_bytes": 3092,
+                "out_sha256": "f8566baef0cc18893f31aaa9b2f96d0d7d201182df9556b66fabd553e94233b3",
+                "eof": true,
+                "error_type": null,
+                "error_message": null,
+                "verdict": "complete_signed_off"
+              }
+            }
+          ],
+          "checks": [
+            {
+              "name": "write_after_flush/cext: zstd magic and frame parse",
+              "ok": true,
+              "detail": "magic_ok=True blocks=4 checksum=True parse_error=None"
+            },
+            {
+              "name": "write_after_flush/cext: flush step 1 prefix incrementally readable, frame open",
+              "ok": true,
+              "detail": "wire_offset=75 out=684 expected=684 eof=False error=None"
+            },
+            {
+              "name": "write_after_flush/cext: flush offset 75 lands on a complete block boundary",
+              "ok": true,
+              "detail": "block_ends=[75, 191, 238, 296]"
+            },
+            {
+              "name": "write_after_flush/cext: flush step 4 prefix incrementally readable, frame open",
+              "ok": true,
+              "detail": "wire_offset=191 out=1886 expected=1886 eof=False error=None"
+            },
+            {
+              "name": "write_after_flush/cext: flush offset 191 lands on a complete block boundary",
+              "ok": true,
+              "detail": "block_ends=[75, 191, 238, 296]"
+            },
+            {
+              "name": "write_after_flush/cext: flush step 6 prefix incrementally readable, frame open",
+              "ok": true,
+              "detail": "wire_offset=238 out=2336 expected=2336 eof=False error=None"
+            },
+            {
+              "name": "write_after_flush/cext: flush offset 238 lands on a complete block boundary",
+              "ok": true,
+              "detail": "block_ends=[75, 191, 238, 296]"
+            },
+            {
+              "name": "write_after_flush/cext: frame-end step 8 consumes the complete object",
+              "ok": true,
+              "detail": "wire_offset=300 out=3092 expected=3092 eof=True"
+            },
+            {
+              "name": "write_after_flush/cext: honest client signs off only at frame end",
+              "ok": true,
+              "detail": "verdict=complete_signed_off eof=True out=3092/3092 sha_match=True"
+            },
+            {
+              "name": "write_after_flush/cext: producer closes cleanly",
+              "ok": true,
+              "detail": "producer_rc=0 consumer_rc=0"
+            }
+          ]
+        },
+        {
+          "backend": "cffi",
+          "passed": true,
+          "ended_by": "close",
+          "producer_returncode": 0,
+          "final_verdict": "complete_signed_off",
+          "final_eof": true,
+          "wire_bytes": 300,
+          "wire_sha256": "322d361ba5d720816b3dbbf597cc68f347fcd8daf1dfdffb93aa8c320d1bb598",
+          "wire_block_ends": [
+            75,
+            191,
+            238,
+            296
+          ],
+          "wire_content_checksum": true,
+          "capture": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74771/workspace-002/verify/acceptance-artifacts/artifacts/lockstep-write_after_flush-cffi.zst",
+          "boundaries": [
+            {
+              "step": 1,
+              "op": "flush_block",
+              "wire_offset": 75,
+              "chunk_bytes": 75,
+              "expected_plaintext": 684,
+              "obs": {
+                "seq": 1,
+                "fed_bytes": 75,
+                "output_bytes": 684,
+                "out_sha256": "44aa60b1902329f76054a15a498c57fa88252514d69eaff73a5adfb61323ef17",
+                "eof": false,
+                "error_type": null,
+                "error_message": null,
+                "verdict": "incomplete_open"
+              }
+            },
+            {
+              "step": 4,
+              "op": "flush_block",
+              "wire_offset": 191,
+              "chunk_bytes": 116,
+              "expected_plaintext": 1886,
+              "obs": {
+                "seq": 4,
+                "fed_bytes": 191,
+                "output_bytes": 1886,
+                "out_sha256": "e72519b1757fd9240292d4c58209201b1918a543f2d01decc481b02f5923e2b2",
+                "eof": false,
+                "error_type": null,
+                "error_message": null,
+                "verdict": "incomplete_open"
+              }
+            },
+            {
+              "step": 6,
+              "op": "flush_block",
+              "wire_offset": 238,
+              "chunk_bytes": 47,
+              "expected_plaintext": 2336,
+              "obs": {
+                "seq": 6,
+                "fed_bytes": 238,
+                "output_bytes": 2336,
+                "out_sha256": "36d9c0fad5e35bffde8e34aaca094878cdc237ac6db5086e6f3d6b79d6650c8d",
+                "eof": false,
+                "error_type": null,
+                "error_message": null,
+                "verdict": "incomplete_open"
+              }
+            },
+            {
+              "step": 8,
+              "op": "frame_end",
+              "wire_offset": 300,
+              "chunk_bytes": 62,
+              "expected_plaintext": 3092,
+              "obs": {
+                "seq": 8,
+                "fed_bytes": 300,
+                "output_bytes": 3092,
+                "out_sha256": "f8566baef0cc18893f31aaa9b2f96d0d7d201182df9556b66fabd553e94233b3",
+                "eof": true,
+                "error_type": null,
+                "error_message": null,
+                "verdict": "complete_signed_off"
+              }
+            }
+          ],
+          "checks": [
+            {
+              "name": "write_after_flush/cffi: zstd magic and frame parse",
+              "ok": true,
+              "detail": "magic_ok=True blocks=4 checksum=True parse_error=None"
+            },
+            {
+              "name": "write_after_flush/cffi: flush step 1 prefix incrementally readable, frame open",
+              "ok": true,
+              "detail": "wire_offset=75 out=684 expected=684 eof=False error=None"
+            },
+            {
+              "name": "write_after_flush/cffi: flush offset 75 lands on a complete block boundary",
+              "ok": true,
+              "detail": "block_ends=[75, 191, 238, 296]"
+            },
+            {
+              "name": "write_after_flush/cffi: flush step 4 prefix incrementally readable, frame open",
+              "ok": true,
+              "detail": "wire_offset=191 out=1886 expected=1886 eof=False error=None"
+            },
+            {
+              "name": "write_after_flush/cffi: flush offset 191 lands on a complete block boundary",
+              "ok": true,
+              "detail": "block_ends=[75, 191, 238, 296]"
+            },
+            {
+              "name": "write_after_flush/cffi: flush step 6 prefix incrementally readable, frame open",
+              "ok": true,
+              "detail": "wire_offset=238 out=2336 expected=2336 eof=False error=None"
+            },
+            {
+              "name": "write_after_flush/cffi: flush offset 238 lands on a complete block boundary",
+              "ok": true,
+              "detail": "block_ends=[75, 191, 238, 296]"
+            },
+            {
+              "name": "write_after_flush/cffi: frame-end step 8 consumes the complete object",
+              "ok": true,
+              "detail": "wire_offset=300 out=3092 expected=3092 eof=True"
+            },
+            {
+              "name": "write_after_flush/cffi: honest client signs off only at frame end",
+              "ok": true,
+              "detail": "verdict=complete_signed_off eof=True out=3092/3092 sha_match=True"
+            },
+            {
+              "name": "write_after_flush/cffi: producer closes cleanly",
+              "ok": true,
+              "detail": "producer_rc=0 consumer_rc=0"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": "empty_close",
+      "title": "空输入的完整空帧正常关闭",
+      "ending": "complete",
+      "runs": [
+        {
+          "backend": "cext",
+          "passed": true,
+          "ended_by": "close",
+          "producer_returncode": 0,
+          "final_verdict": "complete_signed_off",
+          "final_eof": true,
+          "wire_bytes": 13,
+          "wire_sha256": "f96deff1816083fdff8bc3e46c3fe6ca46a6bb49f4d5a00627616c13237a512c",
+          "wire_block_ends": [
+            9
+          ],
+          "wire_content_checksum": true,
+          "capture": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74771/workspace-002/verify/acceptance-artifacts/artifacts/lockstep-empty_close-cext.zst",
+          "boundaries": [
+            {
+              "step": 0,
+              "op": "frame_end",
+              "wire_offset": 13,
+              "chunk_bytes": 13,
+              "expected_plaintext": 0,
+              "obs": {
+                "seq": 0,
+                "fed_bytes": 13,
+                "output_bytes": 0,
+                "out_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "eof": true,
+                "error_type": null,
+                "error_message": null,
+                "verdict": "complete_signed_off"
+              }
+            }
+          ],
+          "checks": [
+            {
+              "name": "empty_close/cext: zstd magic and frame parse",
+              "ok": true,
+              "detail": "magic_ok=True blocks=1 checksum=True parse_error=None"
+            },
+            {
+              "name": "empty_close/cext: frame-end step 0 consumes the complete object",
+              "ok": true,
+              "detail": "wire_offset=13 out=0 expected=0 eof=True"
+            },
+            {
+              "name": "empty_close/cext: honest client signs off only at frame end",
+              "ok": true,
+              "detail": "verdict=complete_signed_off eof=True out=0/0 sha_match=True"
+            },
+            {
+              "name": "empty_close/cext: producer closes cleanly",
+              "ok": true,
+              "detail": "producer_rc=0 consumer_rc=0"
+            }
+          ]
+        },
+        {
+          "backend": "cffi",
+          "passed": true,
+          "ended_by": "close",
+          "producer_returncode": 0,
+          "final_verdict": "complete_signed_off",
+          "final_eof": true,
+          "wire_bytes": 13,
+          "wire_sha256": "f96deff1816083fdff8bc3e46c3fe6ca46a6bb49f4d5a00627616c13237a512c",
+          "wire_block_ends": [
+            9
+          ],
+          "wire_content_checksum": true,
+          "capture": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74771/workspace-002/verify/acceptance-artifacts/artifacts/lockstep-empty_close-cffi.zst",
+          "boundaries": [
+            {
+              "step": 0,
+              "op": "frame_end",
+              "wire_offset": 13,
+              "chunk_bytes": 13,
+              "expected_plaintext": 0,
+              "obs": {
+                "seq": 0,
+                "fed_bytes": 13,
+                "output_bytes": 0,
+                "out_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "eof": true,
+                "error_type": null,
+                "error_message": null,
+                "verdict": "complete_signed_off"
+              }
+            }
+          ],
+          "checks": [
+            {
+              "name": "empty_close/cffi: zstd magic and frame parse",
+              "ok": true,
+              "detail": "magic_ok=True blocks=1 checksum=True parse_error=None"
+            },
+            {
+              "name": "empty_close/cffi: frame-end step 0 consumes the complete object",
+              "ok": true,
+              "detail": "wire_offset=13 out=0 expected=0 eof=True"
+            },
+            {
+              "name": "empty_close/cffi: honest client signs off only at frame end",
+              "ok": true,
+              "detail": "verdict=complete_signed_off eof=True out=0/0 sha_match=True"
+            },
+            {
+              "name": "empty_close/cffi: producer closes cleanly",
+              "ok": true,
+              "detail": "producer_rc=0 consumer_rc=0"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": "lost_tail",
+      "title": "多次刷新后进程消失、最后一段丢失",
+      "ending": "abort",
+      "runs": [
+        {
+          "backend": "cext",
+          "passed": true,
+          "ended_by": "sigkill",
+          "producer_returncode": -9,
+          "final_verdict": "incomplete_open",
+          "final_eof": false,
+          "wire_bytes": 246,
+          "wire_sha256": "a62b499e87daaf6aa4feaa913fa36e9ec03fa3cd904b14441811af59b984cc8d",
+          "wire_block_ends": [
+            75,
+            135,
+            191,
+            246
+          ],
+          "wire_content_checksum": true,
+          "capture": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74771/workspace-002/verify/acceptance-artifacts/artifacts/lockstep-lost_tail-cext.zst",
+          "boundaries": [
+            {
+              "step": 1,
+              "op": "flush_block",
+              "wire_offset": 75,
+              "chunk_bytes": 75,
+              "expected_plaintext": 684,
+              "obs": {
+                "seq": 1,
+                "fed_bytes": 75,
+                "output_bytes": 684,
+                "out_sha256": "6163c13edec81bfc3422949780d2d5fe443ac14202ce380017d67eefce02ed16",
+                "eof": false,
+                "error_type": null,
+                "error_message": null,
+                "verdict": "incomplete_open"
+              }
+            },
+            {
+              "step": 3,
+              "op": "flush_block",
+              "wire_offset": 135,
+              "chunk_bytes": 60,
+              "expected_plaintext": 1392,
+              "obs": {
+                "seq": 3,
+                "fed_bytes": 135,
+                "output_bytes": 1392,
+                "out_sha256": "44163c80f1a37d67da838eef30a5dcef614ebad6454e972514934e494b67a3e2",
+                "eof": false,
+                "error_type": null,
+                "error_message": null,
+                "verdict": "incomplete_open"
+              }
+            },
+            {
+              "step": 5,
+              "op": "flush_block",
+              "wire_offset": 191,
+              "chunk_bytes": 56,
+              "expected_plaintext": 2016,
+              "obs": {
+                "seq": 5,
+                "fed_bytes": 191,
+                "output_bytes": 2016,
+                "out_sha256": "1f0e3f66bf888345b1ab290bbaf3c87d696eb5a154dcfb53263bd0b71fe3652f",
+                "eof": false,
+                "error_type": null,
+                "error_message": null,
+                "verdict": "incomplete_open"
+              }
+            },
+            {
+              "step": 7,
+              "op": "flush_block",
+              "wire_offset": 246,
+              "chunk_bytes": 55,
+              "expected_plaintext": 2628,
+              "obs": {
+                "seq": 7,
+                "fed_bytes": 246,
+                "output_bytes": 2628,
+                "out_sha256": "dae1cd60ae09ef7a609eee5d51a17c65e17599ac782d55c1563ebd982d1a7b36",
+                "eof": false,
+                "error_type": null,
+                "error_message": null,
+                "verdict": "incomplete_open"
+              }
+            }
+          ],
+          "checks": [
+            {
+              "name": "lost_tail/cext: zstd magic and frame parse",
+              "ok": true,
+              "detail": "magic_ok=True blocks=4 checksum=True parse_error=None"
+            },
+            {
+              "name": "lost_tail/cext: flush step 1 prefix incrementally readable, frame open",
+              "ok": true,
+              "detail": "wire_offset=75 out=684 expected=684 eof=False error=None"
+            },
+            {
+              "name": "lost_tail/cext: flush offset 75 lands on a complete block boundary",
+              "ok": true,
+              "detail": "block_ends=[75, 135, 191, 246]"
+            },
+            {
+              "name": "lost_tail/cext: flush step 3 prefix incrementally readable, frame open",
+              "ok": true,
+              "detail": "wire_offset=135 out=1392 expected=1392 eof=False error=None"
+            },
+            {
+              "name": "lost_tail/cext: flush offset 135 lands on a complete block boundary",
+              "ok": true,
+              "detail": "block_ends=[75, 135, 191, 246]"
+            },
+            {
+              "name": "lost_tail/cext: flush step 5 prefix incrementally readable, frame open",
+              "ok": true,
+              "detail": "wire_offset=191 out=2016 expected=2016 eof=False error=None"
+            },
+            {
+              "name": "lost_tail/cext: flush offset 191 lands on a complete block boundary",
+              "ok": true,
+              "detail": "block_ends=[75, 135, 191, 246]"
+            },
+            {
+              "name": "lost_tail/cext: flush step 7 prefix incrementally readable, frame open",
+              "ok": true,
+              "detail": "wire_offset=246 out=2628 expected=2628 eof=False error=None"
+            },
+            {
+              "name": "lost_tail/cext: flush offset 246 lands on a complete block boundary",
+              "ok": true,
+              "detail": "block_ends=[75, 135, 191, 246]"
+            },
+            {
+              "name": "lost_tail/cext: lost/tail stream is never signed off",
+              "ok": true,
+              "detail": "verdict=incomplete_open eof=False error=None"
+            },
+            {
+              "name": "lost_tail/cext: producer process is lost (SIGKILL)",
+              "ok": true,
+              "detail": "ended_by=sigkill producer_rc=-9"
+            },
+            {
+              "name": "lost_tail/cext: last flushed segment readable but object completion absent",
+              "ok": true,
+              "detail": "last_flush_out=2628 expected=2628 eof=False"
+            }
+          ]
+        },
+        {
+          "backend": "cffi",
+          "passed": true,
+          "ended_by": "sigkill",
+          "producer_returncode": -9,
+          "final_verdict": "incomplete_open",
+          "final_eof": false,
+          "wire_bytes": 246,
+          "wire_sha256": "a62b499e87daaf6aa4feaa913fa36e9ec03fa3cd904b14441811af59b984cc8d",
+          "wire_block_ends": [
+            75,
+            135,
+            191,
+            246
+          ],
+          "wire_content_checksum": true,
+          "capture": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74771/workspace-002/verify/acceptance-artifacts/artifacts/lockstep-lost_tail-cffi.zst",
+          "boundaries": [
+            {
+              "step": 1,
+              "op": "flush_block",
+              "wire_offset": 75,
+              "chunk_bytes": 75,
+              "expected_plaintext": 684,
+              "obs": {
+                "seq": 1,
+                "fed_bytes": 75,
+                "output_bytes": 684,
+                "out_sha256": "6163c13edec81bfc3422949780d2d5fe443ac14202ce380017d67eefce02ed16",
+                "eof": false,
+                "error_type": null,
+                "error_message": null,
+                "verdict": "incomplete_open"
+              }
+            },
+            {
+              "step": 3,
+              "op": "flush_block",
+              "wire_offset": 135,
+              "chunk_bytes": 60,
+              "expected_plaintext": 1392,
+              "obs": {
+                "seq": 3,
+                "fed_bytes": 135,
+                "output_bytes": 1392,
+                "out_sha256": "44163c80f1a37d67da838eef30a5dcef614ebad6454e972514934e494b67a3e2",
+                "eof": false,
+                "error_type": null,
+                "error_message": null,
+                "verdict": "incomplete_open"
+              }
+            },
+            {
+              "step": 5,
+              "op": "flush_block",
+              "wire_offset": 191,
+              "chunk_bytes": 56,
+              "expected_plaintext": 2016,
+              "obs": {
+                "seq": 5,
+                "fed_bytes": 191,
+                "output_bytes": 2016,
+                "out_sha256": "1f0e3f66bf888345b1ab290bbaf3c87d696eb5a154dcfb53263bd0b71fe3652f",
+                "eof": false,
+                "error_type": null,
+                "error_message": null,
+                "verdict": "incomplete_open"
+              }
+            },
+            {
+              "step": 7,
+              "op": "flush_block",
+              "wire_offset": 246,
+              "chunk_bytes": 55,
+              "expected_plaintext": 2628,
+              "obs": {
+                "seq": 7,
+                "fed_bytes": 246,
+                "output_bytes": 2628,
+                "out_sha256": "dae1cd60ae09ef7a609eee5d51a17c65e17599ac782d55c1563ebd982d1a7b36",
+                "eof": false,
+                "error_type": null,
+                "error_message": null,
+                "verdict": "incomplete_open"
+              }
+            }
+          ],
+          "checks": [
+            {
+              "name": "lost_tail/cffi: zstd magic and frame parse",
+              "ok": true,
+              "detail": "magic_ok=True blocks=4 checksum=True parse_error=None"
+            },
+            {
+              "name": "lost_tail/cffi: flush step 1 prefix incrementally readable, frame open",
+              "ok": true,
+              "detail": "wire_offset=75 out=684 expected=684 eof=False error=None"
+            },
+            {
+              "name": "lost_tail/cffi: flush offset 75 lands on a complete block boundary",
+              "ok": true,
+              "detail": "block_ends=[75, 135, 191, 246]"
+            },
+            {
+              "name": "lost_tail/cffi: flush step 3 prefix incrementally readable, frame open",
+              "ok": true,
+              "detail": "wire_offset=135 out=1392 expected=1392 eof=False error=None"
+            },
+            {
+              "name": "lost_tail/cffi: flush offset 135 lands on a complete block boundary",
+              "ok": true,
+              "detail": "block_ends=[75, 135, 191, 246]"
+            },
+            {
+              "name": "lost_tail/cffi: flush step 5 prefix incrementally readable, frame open",
+              "ok": true,
+              "detail": "wire_offset=191 out=2016 expected=2016 eof=False error=None"
+            },
+            {
+              "name": "lost_tail/cffi: flush offset 191 lands on a complete block boundary",
+              "ok": true,
+              "detail": "block_ends=[75, 135, 191, 246]"
+            },
+            {
+              "name": "lost_tail/cffi: flush step 7 prefix incrementally readable, frame open",
+              "ok": true,
+              "detail": "wire_offset=246 out=2628 expected=2628 eof=False error=None"
+            },
+            {
+              "name": "lost_tail/cffi: flush offset 246 lands on a complete block boundary",
+              "ok": true,
+              "detail": "block_ends=[75, 135, 191, 246]"
+            },
+            {
+              "name": "lost_tail/cffi: lost/tail stream is never signed off",
+              "ok": true,
+              "detail": "verdict=incomplete_open eof=False error=None"
+            },
+            {
+              "name": "lost_tail/cffi: producer process is lost (SIGKILL)",
+              "ok": true,
+              "detail": "ended_by=sigkill producer_rc=-9"
+            },
+            {
+              "name": "lost_tail/cffi: last flushed segment readable but object completion absent",
+              "ok": true,
+              "detail": "last_flush_out=2628 expected=2628 eof=False"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": "empty_flush_abort",
+      "title": "空输入仅块刷新后进程消失（零字节传输）",
+      "ending": "abort",
+      "runs": [
+        {
+          "backend": "cext",
+          "passed": true,
+          "ended_by": "sigkill",
+          "producer_returncode": -9,
+          "final_verdict": "incomplete_open",
+          "final_eof": false,
+          "wire_bytes": 0,
+          "wire_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "wire_block_ends": [],
+          "wire_content_checksum": false,
+          "capture": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74771/workspace-002/verify/acceptance-artifacts/artifacts/lockstep-empty_flush_abort-cext.zst",
+          "boundaries": [
+            {
+              "step": 0,
+              "op": "flush_block",
+              "wire_offset": 0,
+              "chunk_bytes": 0,
+              "expected_plaintext": 0,
+              "obs": {
+                "seq": 0,
+                "fed_bytes": 0,
+                "output_bytes": 0,
+                "out_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "eof": false,
+                "error_type": null,
+                "error_message": null,
+                "verdict": "incomplete_open"
+              }
+            }
+          ],
+          "checks": [
+            {
+              "name": "empty_flush_abort/cext: empty block flush emits zero wire bytes (no frame at all)",
+              "ok": true,
+              "detail": "wire_bytes=0 magic_ok=False"
+            },
+            {
+              "name": "empty_flush_abort/cext: flush step 0 prefix incrementally readable, frame open",
+              "ok": true,
+              "detail": "wire_offset=0 out=0 expected=0 eof=False error=None"
+            },
+            {
+              "name": "empty_flush_abort/cext: empty flush boundary emits no block",
+              "ok": true,
+              "detail": "chunk_bytes=0 wire_offset=0"
+            },
+            {
+              "name": "empty_flush_abort/cext: lost/tail stream is never signed off",
+              "ok": true,
+              "detail": "verdict=incomplete_open eof=False error=None"
+            },
+            {
+              "name": "empty_flush_abort/cext: producer process is lost (SIGKILL)",
+              "ok": true,
+              "detail": "ended_by=sigkill producer_rc=-9"
+            },
+            {
+              "name": "empty_flush_abort/cext: last flushed segment readable but object completion absent",
+              "ok": true,
+              "detail": "last_flush_out=0 expected=0 eof=False"
+            }
+          ]
+        },
+        {
+          "backend": "cffi",
+          "passed": true,
+          "ended_by": "sigkill",
+          "producer_returncode": -9,
+          "final_verdict": "incomplete_open",
+          "final_eof": false,
+          "wire_bytes": 0,
+          "wire_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "wire_block_ends": [],
+          "wire_content_checksum": false,
+          "capture": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/jobs/74771/workspace-002/verify/acceptance-artifacts/artifacts/lockstep-empty_flush_abort-cffi.zst",
+          "boundaries": [
+            {
+              "step": 0,
+              "op": "flush_block",
+              "wire_offset": 0,
+              "chunk_bytes": 0,
+              "expected_plaintext": 0,
+              "obs": {
+                "seq": 0,
+                "fed_bytes": 0,
+                "output_bytes": 0,
+                "out_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                "eof": false,
+                "error_type": null,
+                "error_message": null,
+                "verdict": "incomplete_open"
+              }
+            }
+          ],
+          "checks": [
+            {
+              "name": "empty_flush_abort/cffi: empty block flush emits zero wire bytes (no frame at all)",
+              "ok": true,
+              "detail": "wire_bytes=0 magic_ok=False"
+            },
+            {
+              "name": "empty_flush_abort/cffi: flush step 0 prefix incrementally readable, frame open",
+              "ok": true,
+              "detail": "wire_offset=0 out=0 expected=0 eof=False error=None"
+            },
+            {
+              "name": "empty_flush_abort/cffi: empty flush boundary emits no block",
+              "ok": true,
+              "detail": "chunk_bytes=0 wire_offset=0"
+            },
+            {
+              "name": "empty_flush_abort/cffi: lost/tail stream is never signed off",
+              "ok": true,
+              "detail": "verdict=incomplete_open eof=False error=None"
+            },
+            {
+              "name": "empty_flush_abort/cffi: producer process is lost (SIGKILL)",
+              "ok": true,
+              "detail": "ended_by=sigkill producer_rc=-9"
+            },
+            {
+              "name": "empty_flush_abort/cffi: last flushed segment readable but object completion absent",
+              "ok": true,
+              "detail": "last_flush_out=0 expected=0 eof=False"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "adversarial": {
+    "cext": [
+      {
+        "id": "lost-last-segment",
+        "group": "lost-last-segment",
+        "chunk_size": 4096,
+        "bytes": 238,
+        "expect": "incomplete_open",
+        "verdict": "incomplete_open",
+        "eof": false,
+        "input_bytes": 238,
+        "output_bytes": 2336,
+        "out_sha256": "36d9c0fad5e35bffde8e34aaca094878cdc237ac6db5086e6f3d6b79d6650c8d",
+        "error_type": null,
+        "error_message": null
+      },
+      {
+        "id": "tail-missing-1",
+        "group": "tail-missing",
+        "chunk_size": 4096,
+        "bytes": 299,
+        "expect": "incomplete_open",
+        "verdict": "incomplete_open",
+        "eof": false,
+        "input_bytes": 299,
+        "output_bytes": 3092,
+        "out_sha256": "f8566baef0cc18893f31aaa9b2f96d0d7d201182df9556b66fabd553e94233b3",
+        "error_type": null,
+        "error_message": null
+      },
+      {
+        "id": "tail-missing-2",
+        "group": "tail-missing",
+        "chunk_size": 4096,
+        "bytes": 298,
+        "expect": "incomplete_open",
+        "verdict": "incomplete_open",
+        "eof": false,
+        "input_bytes": 298,
+        "output_bytes": 3092,
+        "out_sha256": "f8566baef0cc18893f31aaa9b2f96d0d7d201182df9556b66fabd553e94233b3",
+        "error_type": null,
+        "error_message": null
+      },
+      {
+        "id": "tail-missing-3",
+        "group": "tail-missing",
+        "chunk_size": 4096,
+        "bytes": 297,
+        "expect": "incomplete_open",
+        "verdict": "incomplete_open",
+        "eof": false,
+        "input_bytes": 297,
+        "output_bytes": 3092,
+        "out_sha256": "f8566baef0cc18893f31aaa9b2f96d0d7d201182df9556b66fabd553e94233b3",
+        "error_type": null,
+        "error_message": null
+      },
+      {
+        "id": "tail-missing-4",
+        "group": "tail-missing",
+        "chunk_size": 4096,
+        "bytes": 296,
+        "expect": "incomplete_open",
+        "verdict": "incomplete_open",
+        "eof": false,
+        "input_bytes": 296,
+        "output_bytes": 3092,
+        "out_sha256": "f8566baef0cc18893f31aaa9b2f96d0d7d201182df9556b66fabd553e94233b3",
+        "error_type": null,
+        "error_message": null
+      },
+      {
+        "id": "tail-missing-5",
+        "group": "tail-missing",
+        "chunk_size": 4096,
+        "bytes": 295,
+        "expect": "incomplete_open",
+        "verdict": "incomplete_open",
+        "eof": false,
+        "input_bytes": 295,
+        "output_bytes": 2336,
+        "out_sha256": "36d9c0fad5e35bffde8e34aaca094878cdc237ac6db5086e6f3d6b79d6650c8d",
+        "error_type": null,
+        "error_message": null
+      },
+      {
+        "id": "tail-missing-6",
+        "group": "tail-missing",
+        "chunk_size": 4096,
+        "bytes": 294,
+        "expect": "incomplete_open",
+        "verdict": "incomplete_open",
+        "eof": false,
+        "input_bytes": 294,
+        "output_bytes": 2336,
+        "out_sha256": "36d9c0fad5e35bffde8e34aaca094878cdc237ac6db5086e6f3d6b79d6650c8d",
+        "error_type": null,
+        "error_message": null
+      },
+      {
+        "id": "tail-missing-7",
+        "group": "tail-missing",
+        "chunk_size": 4096,
+        "bytes": 293,
+        "expect": "incomplete_open",
+        "verdict": "incomplete_open",
+        "eof": false,
+        "input_bytes": 293,
+        "output_bytes": 2336,
+        "out_sha256": "36d9c0fad5e35bffde8e34aaca094878cdc237ac6db5086e6f3d6b79d6650c8d",
+        "error_type": null,
+        "error_message": null
+      },
+      {
+        "id": "tail-missing-8",
+        "group": "tail-missing",
+        "chunk_size": 4096,
+        "bytes": 292,
+        "expect": "not_signed",
+        "verdict": "incomplete_open",
+        "eof": false,
+        "input_bytes": 292,
+        "output_bytes": 2336,
+        "out_sha256": "36d9c0fad5e35bffde8e34aaca094878cdc237ac6db5086e6f3d6b79d6650c8d",
+        "error_type": null,
+        "error_message": null
+      },
+      {
+        "id": "mid-block-cut",
+        "group": "mid-block-cut",
+        "chunk_size": 4096,
+        "bytes": 42,
+        "expect": "not_signed",
+        "verdict": "incomplete_open",
+        "eof": false,
+        "input_bytes": 42,
+        "output_bytes": 0,
+        "out_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "error_type": null,
+        "error_message": null
+      },
+      {
+        "id": "corrupt-payload",
+        "group": "corrupt-payload",
+        "chunk_size": 4096,
+        "bytes": 300,
+        "expect": "rejected_error",
+        "verdict": "rejected_error",
+        "eof": false,
+        "input_bytes": 300,
+        "output_bytes": 0,
+        "out_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "error_type": "ZstdError",
+        "error_message": "zstd decompressor error: Restored data doesn't match checksum"
+      },
+      {
+        "id": "corrupt-checksum",
+        "group": "corrupt-checksum",
+        "chunk_size": 4096,
+        "bytes": 300,
+        "expect": "rejected_error",
+        "verdict": "rejected_error",
+        "eof": false,
+        "input_bytes": 300,
+        "output_bytes": 0,
+        "out_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "error_type": "ZstdError",
+        "error_message": "zstd decompressor error: Restored data doesn't match checksum"
+      },
+      {
+        "id": "garbage-magic",
+        "group": "garbage",
+        "chunk_size": 4096,
+        "bytes": 140,
+        "expect": "rejected_error",
+        "verdict": "rejected_error",
+        "eof": false,
+        "input_bytes": 140,
+        "output_bytes": 0,
+        "out_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "error_type": "ZstdError",
+        "error_message": "zstd decompressor error: Unknown frame descriptor"
+      },
+      {
+        "id": "zero-bytes",
+        "group": "zero-bytes",
+        "chunk_size": 4096,
+        "bytes": 0,
+        "expect": "incomplete_open",
+        "verdict": "incomplete_open",
+        "eof": false,
+        "input_bytes": 0,
+        "output_bytes": 0,
+        "out_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "error_type": null,
+        "error_message": null
+      },
+      {
+        "id": "empty-valid-frame",
+        "group": "empty-valid",
+        "chunk_size": 4096,
+        "bytes": 13,
+        "expect": "complete_signed_off",
+        "verdict": "complete_signed_off",
+        "eof": true,
+        "input_bytes": 13,
+        "output_bytes": 0,
+        "out_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "error_type": null,
+        "error_message": null
+      },
+      {
+        "id": "empty-frame-missing-checksum-byte",
+        "group": "empty-trunc",
+        "chunk_size": 4096,
+        "bytes": 12,
+        "expect": "incomplete_open",
+        "verdict": "incomplete_open",
+        "eof": false,
+        "input_bytes": 12,
+        "output_bytes": 0,
+        "out_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "error_type": null,
+        "error_message": null
+      },
+      {
+        "id": "empty-frame-no-checksum-footer",
+        "group": "empty-trunc",
+        "chunk_size": 4096,
+        "bytes": 9,
+        "expect": "incomplete_open",
+        "verdict": "incomplete_open",
+        "eof": false,
+        "input_bytes": 9,
+        "output_bytes": 0,
+        "out_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "error_type": null,
+        "error_message": null
+      },
+      {
+        "id": "lost-last-segment__chunk1",
+        "group": "lost-last-segment",
+        "chunk_size": 1,
+        "bytes": 238,
+        "expect": "incomplete_open",
+        "verdict": "incomplete_open",
+        "eof": false,
+        "input_bytes": 238,
+        "output_bytes": 2336,
+        "out_sha256": "36d9c0fad5e35bffde8e34aaca094878cdc237ac6db5086e6f3d6b79d6650c8d",
+        "error_type": null,
+        "error_message": null
+      },
+      {
+        "id": "lost-last-segment__chunk65536",
+        "group": "lost-last-segment",
+        "chunk_size": 65536,
+        "bytes": 238,
+        "expect": "incomplete_open",
+        "verdict": "incomplete_open",
+        "eof": false,
+        "input_bytes": 238,
+        "output_bytes": 2336,
+        "out_sha256": "36d9c0fad5e35bffde8e34aaca094878cdc237ac6db5086e6f3d6b79d6650c8d",
+        "error_type": null,
+        "error_message": null
+      },
+      {
+        "id": "corrupt-payload__chunk1",
+        "group": "corrupt-payload",
+        "chunk_size": 1,
+        "bytes": 300,
+        "expect": "rejected_error",
+        "verdict": "rejected_error",
+        "eof": false,
+        "input_bytes": 300,
+        "output_bytes": 3092,
+        "out_sha256": "92c0d47079c3a8fa412c0533fd41820cbe22d66167b29e38d85ffaa4a91d38d6",
+        "error_type": "ZstdError",
+        "error_message": "zstd decompressor error: Restored data doesn't match checksum"
+      },
+      {
+        "id": "corrupt-payload__chunk65536",
+        "group": "corrupt-payload",
+        "chunk_size": 65536,
+        "bytes": 300,
+        "expect": "rejected_error",
+        "verdict": "rejected_error",
+        "eof": false,
+        "input_bytes": 300,
+        "output_bytes": 0,
+        "out_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "error_type": "ZstdError",
+        "error_message": "zstd decompressor error: Restored data doesn't match checksum"
+      },
+      {
+        "id": "empty-frame-missing-checksum-byte__chunk1",
+        "group": "empty-trunc",
+        "chunk_size": 1,
+        "bytes": 12,
+        "expect": "incomplete_open",
+        "verdict": "incomplete_open",
+        "eof": false,
+        "input_bytes": 12,
+        "output_bytes": 0,
+        "out_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "error_type": null,
+        "error_message": null
+      },
+      {
+        "id": "empty-frame-missing-checksum-byte__chunk65536",
+        "group": "empty-trunc",
+        "chunk_size": 65536,
+        "bytes": 12,
+        "expect": "incomplete_open",
+        "verdict": "incomplete_open",
+        "eof": false,
+        "input_bytes": 12,
+        "output_bytes": 0,
+        "out_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "error_type": null,
+        "error_message": null
+      },
+      {
+        "id": "empty-valid-frame__chunk1",
+        "group": "empty-valid",
+        "chunk_size": 1,
+        "bytes": 13,
+        "expect": "complete_signed_off",
+        "verdict": "complete_signed_off",
+        "eof": true,
+        "input_bytes": 13,
+        "output_bytes": 0,
+        "out_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "error_type": null,
+        "error_message": null
+      },
+      {
+        "id": "empty-valid-frame__chunk65536",
+        "group": "empty-valid",
+        "chunk_size": 65536,
+        "bytes": 13,
+        "expect": "complete_signed_off",
+        "verdict": "complete_signed_off",
+        "eof": true,
+        "input_bytes": 13,
+        "output_bytes": 0,
+        "out_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "error_type": null,
+        "error_message": null
+      }
+    ],
+    "cffi": [
+      {
+        "id": "lost-last-segment",
+        "group": "lost-last-segment",
+        "chunk_size": 4096,
+        "bytes": 238,
+        "expect": "incomplete_open",
+        "verdict": "incomplete_open",
+        "eof": false,
+        "input_bytes": 238,
+        "output_bytes": 2336,
+        "out_sha256": "36d9c0fad5e35bffde8e34aaca094878cdc237ac6db5086e6f3d6b79d6650c8d",
+        "error_type": null,
+        "error_message": null
+      },
+      {
+        "id": "tail-missing-1",
+        "group": "tail-missing",
+        "chunk_size": 4096,
+        "bytes": 299,
+        "expect": "incomplete_open",
+        "verdict": "incomplete_open",
+        "eof": false,
+        "input_bytes": 299,
+        "output_bytes": 3092,
+        "out_sha256": "f8566baef0cc18893f31aaa9b2f96d0d7d201182df9556b66fabd553e94233b3",
+        "error_type": null,
+        "error_message": null
+      },
+      {
+        "id": "tail-missing-2",
+        "group": "tail-missing",
+        "chunk_size": 4096,
+        "bytes": 298,
+        "expect": "incomplete_open",
+        "verdict": "incomplete_open",
+        "eof": false,
+        "input_bytes": 298,
+        "output_bytes": 3092,
+        "out_sha256": "f8566baef0cc18893f31aaa9b2f96d0d7d201182df9556b66fabd553e94233b3",
+        "error_type": null,
+        "error_message": null
+      },
+      {
+        "id": "tail-missing-3",
+        "group": "tail-missing",
+        "chunk_size": 4096,
+        "bytes": 297,
+        "expect": "incomplete_open",
+        "verdict": "incomplete_open",
+        "eof": false,
+        "input_bytes": 297,
+        "output_bytes": 3092,
+        "out_sha256": "f8566baef0cc18893f31aaa9b2f96d0d7d201182df9556b66fabd553e94233b3",
+        "error_type": null,
+        "error_message": null
+      },
+      {
+        "id": "tail-missing-4",
+        "group": "tail-missing",
+        "chunk_size": 4096,
+        "bytes": 296,
+        "expect": "incomplete_open",
+        "verdict": "incomplete_open",
+        "eof": false,
+        "input_bytes": 296,
+        "output_bytes": 3092,
+        "out_sha256": "f8566baef0cc18893f31aaa9b2f96d0d7d201182df9556b66fabd553e94233b3",
+        "error_type": null,
+        "error_message": null
+      },
+      {
+        "id": "tail-missing-5",
+        "group": "tail-missing",
+        "chunk_size": 4096,
+        "bytes": 295,
+        "expect": "incomplete_open",
+        "verdict": "incomplete_open",
+        "eof": false,
+        "input_bytes": 295,
+        "output_bytes": 2336,
+        "out_sha256": "36d9c0fad5e35bffde8e34aaca094878cdc237ac6db5086e6f3d6b79d6650c8d",
+        "error_type": null,
+        "error_message": null
+      },
+      {
+        "id": "tail-missing-6",
+        "group": "tail-missing",
+        "chunk_size": 4096,
+        "bytes": 294,
+        "expect": "incomplete_open",
+        "verdict": "incomplete_open",
+        "eof": false,
+        "input_bytes": 294,
+        "output_bytes": 2336,
+        "out_sha256": "36d9c0fad5e35bffde8e34aaca094878cdc237ac6db5086e6f3d6b79d6650c8d",
+        "error_type": null,
+        "error_message": null
+      },
+      {
+        "id": "tail-missing-7",
+        "group": "tail-missing",
+        "chunk_size": 4096,
+        "bytes": 293,
+        "expect": "incomplete_open",
+        "verdict": "incomplete_open",
+        "eof": false,
+        "input_bytes": 293,
+        "output_bytes": 2336,
+        "out_sha256": "36d9c0fad5e35bffde8e34aaca094878cdc237ac6db5086e6f3d6b79d6650c8d",
+        "error_type": null,
+        "error_message": null
+      },
+      {
+        "id": "tail-missing-8",
+        "group": "tail-missing",
+        "chunk_size": 4096,
+        "bytes": 292,
+        "expect": "not_signed",
+        "verdict": "incomplete_open",
+        "eof": false,
+        "input_bytes": 292,
+        "output_bytes": 2336,
+        "out_sha256": "36d9c0fad5e35bffde8e34aaca094878cdc237ac6db5086e6f3d6b79d6650c8d",
+        "error_type": null,
+        "error_message": null
+      },
+      {
+        "id": "mid-block-cut",
+        "group": "mid-block-cut",
+        "chunk_size": 4096,
+        "bytes": 42,
+        "expect": "not_signed",
+        "verdict": "incomplete_open",
+        "eof": false,
+        "input_bytes": 42,
+        "output_bytes": 0,
+        "out_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "error_type": null,
+        "error_message": null
+      },
+      {
+        "id": "corrupt-payload",
+        "group": "corrupt-payload",
+        "chunk_size": 4096,
+        "bytes": 300,
+        "expect": "rejected_error",
+        "verdict": "rejected_error",
+        "eof": false,
+        "input_bytes": 300,
+        "output_bytes": 0,
+        "out_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "error_type": "ZstdError",
+        "error_message": "zstd decompressor error: Restored data doesn't match checksum"
+      },
+      {
+        "id": "corrupt-checksum",
+        "group": "corrupt-checksum",
+        "chunk_size": 4096,
+        "bytes": 300,
+        "expect": "rejected_error",
+        "verdict": "rejected_error",
+        "eof": false,
+        "input_bytes": 300,
+        "output_bytes": 0,
+        "out_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "error_type": "ZstdError",
+        "error_message": "zstd decompressor error: Restored data doesn't match checksum"
+      },
+      {
+        "id": "garbage-magic",
+        "group": "garbage",
+        "chunk_size": 4096,
+        "bytes": 140,
+        "expect": "rejected_error",
+        "verdict": "rejected_error",
+        "eof": false,
+        "input_bytes": 140,
+        "output_bytes": 0,
+        "out_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "error_type": "ZstdError",
+        "error_message": "zstd decompressor error: Unknown frame descriptor"
+      },
+      {
+        "id": "zero-bytes",
+        "group": "zero-bytes",
+        "chunk_size": 4096,
+        "bytes": 0,
+        "expect": "incomplete_open",
+        "verdict": "incomplete_open",
+        "eof": false,
+        "input_bytes": 0,
+        "output_bytes": 0,
+        "out_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "error_type": null,
+        "error_message": null
+      },
+      {
+        "id": "empty-valid-frame",
+        "group": "empty-valid",
+        "chunk_size": 4096,
+        "bytes": 13,
+        "expect": "complete_signed_off",
+        "verdict": "complete_signed_off",
+        "eof": true,
+        "input_bytes": 13,
+        "output_bytes": 0,
+        "out_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "error_type": null,
+        "error_message": null
+      },
+      {
+        "id": "empty-frame-missing-checksum-byte",
+        "group": "empty-trunc",
+        "chunk_size": 4096,
+        "bytes": 12,
+        "expect": "incomplete_open",
+        "verdict": "incomplete_open",
+        "eof": false,
+        "input_bytes": 12,
+        "output_bytes": 0,
+        "out_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "error_type": null,
+        "error_message": null
+      },
+      {
+        "id": "empty-frame-no-checksum-footer",
+        "group": "empty-trunc",
+        "chunk_size": 4096,
+        "bytes": 9,
+        "expect": "incomplete_open",
+        "verdict": "incomplete_open",
+        "eof": false,
+        "input_bytes": 9,
+        "output_bytes": 0,
+        "out_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "error_type": null,
+        "error_message": null
+      },
+      {
+        "id": "lost-last-segment__chunk1",
+        "group": "lost-last-segment",
+        "chunk_size": 1,
+        "bytes": 238,
+        "expect": "incomplete_open",
+        "verdict": "incomplete_open",
+        "eof": false,
+        "input_bytes": 238,
+        "output_bytes": 2336,
+        "out_sha256": "36d9c0fad5e35bffde8e34aaca094878cdc237ac6db5086e6f3d6b79d6650c8d",
+        "error_type": null,
+        "error_message": null
+      },
+      {
+        "id": "lost-last-segment__chunk65536",
+        "group": "lost-last-segment",
+        "chunk_size": 65536,
+        "bytes": 238,
+        "expect": "incomplete_open",
+        "verdict": "incomplete_open",
+        "eof": false,
+        "input_bytes": 238,
+        "output_bytes": 2336,
+        "out_sha256": "36d9c0fad5e35bffde8e34aaca094878cdc237ac6db5086e6f3d6b79d6650c8d",
+        "error_type": null,
+        "error_message": null
+      },
+      {
+        "id": "corrupt-payload__chunk1",
+        "group": "corrupt-payload",
+        "chunk_size": 1,
+        "bytes": 300,
+        "expect": "rejected_error",
+        "verdict": "rejected_error",
+        "eof": false,
+        "input_bytes": 300,
+        "output_bytes": 3092,
+        "out_sha256": "92c0d47079c3a8fa412c0533fd41820cbe22d66167b29e38d85ffaa4a91d38d6",
+        "error_type": "ZstdError",
+        "error_message": "zstd decompressor error: Restored data doesn't match checksum"
+      },
+      {
+        "id": "corrupt-payload__chunk65536",
+        "group": "corrupt-payload",
+        "chunk_size": 65536,
+        "bytes": 300,
+        "expect": "rejected_error",
+        "verdict": "rejected_error",
+        "eof": false,
+        "input_bytes": 300,
+        "output_bytes": 0,
+        "out_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "error_type": "ZstdError",
+        "error_message": "zstd decompressor error: Restored data doesn't match checksum"
+      },
+      {
+        "id": "empty-frame-missing-checksum-byte__chunk1",
+        "group": "empty-trunc",
+        "chunk_size": 1,
+        "bytes": 12,
+        "expect": "incomplete_open",
+        "verdict": "incomplete_open",
+        "eof": false,
+        "input_bytes": 12,
+        "output_bytes": 0,
+        "out_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "error_type": null,
+        "error_message": null
+      },
+      {
+        "id": "empty-frame-missing-checksum-byte__chunk65536",
+        "group": "empty-trunc",
+        "chunk_size": 65536,
+        "bytes": 12,
+        "expect": "incomplete_open",
+        "verdict": "incomplete_open",
+        "eof": false,
+        "input_bytes": 12,
+        "output_bytes": 0,
+        "out_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "error_type": null,
+        "error_message": null
+      },
+      {
+        "id": "empty-valid-frame__chunk1",
+        "group": "empty-valid",
+        "chunk_size": 1,
+        "bytes": 13,
+        "expect": "complete_signed_off",
+        "verdict": "complete_signed_off",
+        "eof": true,
+        "input_bytes": 13,
+        "output_bytes": 0,
+        "out_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "error_type": null,
+        "error_message": null
+      },
+      {
+        "id": "empty-valid-frame__chunk65536",
+        "group": "empty-valid",
+        "chunk_size": 65536,
+        "bytes": 13,
+        "expect": "complete_signed_off",
+        "verdict": "complete_signed_off",
+        "eof": true,
+        "input_bytes": 13,
+        "output_bytes": 0,
+        "out_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "error_type": null,
+        "error_message": null
+      }
+    ]
+  },
+  "adversarial_checks": [
+    {
+      "backend": "cext",
+      "id": "lost-last-segment",
+      "ok": true,
+      "detail": "verdict=incomplete_open expected=incomplete_open error=None",
+      "chunk_size": 4096,
+      "error_type": null
+    },
+    {
+      "backend": "cext",
+      "id": "tail-missing-1",
+      "ok": true,
+      "detail": "verdict=incomplete_open expected=incomplete_open error=None",
+      "chunk_size": 4096,
+      "error_type": null
+    },
+    {
+      "backend": "cext",
+      "id": "tail-missing-2",
+      "ok": true,
+      "detail": "verdict=incomplete_open expected=incomplete_open error=None",
+      "chunk_size": 4096,
+      "error_type": null
+    },
+    {
+      "backend": "cext",
+      "id": "tail-missing-3",
+      "ok": true,
+      "detail": "verdict=incomplete_open expected=incomplete_open error=None",
+      "chunk_size": 4096,
+      "error_type": null
+    },
+    {
+      "backend": "cext",
+      "id": "tail-missing-4",
+      "ok": true,
+      "detail": "verdict=incomplete_open expected=incomplete_open error=None",
+      "chunk_size": 4096,
+      "error_type": null
+    },
+    {
+      "backend": "cext",
+      "id": "tail-missing-5",
+      "ok": true,
+      "detail": "verdict=incomplete_open expected=incomplete_open error=None",
+      "chunk_size": 4096,
+      "error_type": null
+    },
+    {
+      "backend": "cext",
+      "id": "tail-missing-6",
+      "ok": true,
+      "detail": "verdict=incomplete_open expected=incomplete_open error=None",
+      "chunk_size": 4096,
+      "error_type": null
+    },
+    {
+      "backend": "cext",
+      "id": "tail-missing-7",
+      "ok": true,
+      "detail": "verdict=incomplete_open expected=incomplete_open error=None",
+      "chunk_size": 4096,
+      "error_type": null
+    },
+    {
+      "backend": "cext",
+      "id": "tail-missing-8",
+      "ok": true,
+      "detail": "verdict=incomplete_open (must not be signed)",
+      "chunk_size": 4096,
+      "error_type": null
+    },
+    {
+      "backend": "cext",
+      "id": "mid-block-cut",
+      "ok": true,
+      "detail": "verdict=incomplete_open (must not be signed)",
+      "chunk_size": 4096,
+      "error_type": null
+    },
+    {
+      "backend": "cext",
+      "id": "corrupt-payload",
+      "ok": true,
+      "detail": "verdict=rejected_error expected=rejected_error error=ZstdError",
+      "chunk_size": 4096,
+      "error_type": "ZstdError"
+    },
+    {
+      "backend": "cext",
+      "id": "corrupt-checksum",
+      "ok": true,
+      "detail": "verdict=rejected_error expected=rejected_error error=ZstdError",
+      "chunk_size": 4096,
+      "error_type": "ZstdError"
+    },
+    {
+      "backend": "cext",
+      "id": "garbage-magic",
+      "ok": true,
+      "detail": "verdict=rejected_error expected=rejected_error error=ZstdError",
+      "chunk_size": 4096,
+      "error_type": "ZstdError"
+    },
+    {
+      "backend": "cext",
+      "id": "zero-bytes",
+      "ok": true,
+      "detail": "verdict=incomplete_open expected=incomplete_open error=None",
+      "chunk_size": 4096,
+      "error_type": null
+    },
+    {
+      "backend": "cext",
+      "id": "empty-valid-frame",
+      "ok": true,
+      "detail": "verdict=complete_signed_off expected=complete_signed_off error=None",
+      "chunk_size": 4096,
+      "error_type": null
+    },
+    {
+      "backend": "cext",
+      "id": "empty-frame-missing-checksum-byte",
+      "ok": true,
+      "detail": "verdict=incomplete_open expected=incomplete_open error=None",
+      "chunk_size": 4096,
+      "error_type": null
+    },
+    {
+      "backend": "cext",
+      "id": "empty-frame-no-checksum-footer",
+      "ok": true,
+      "detail": "verdict=incomplete_open expected=incomplete_open error=None",
+      "chunk_size": 4096,
+      "error_type": null
+    },
+    {
+      "backend": "cext",
+      "id": "lost-last-segment__chunk1",
+      "ok": true,
+      "detail": "verdict=incomplete_open expected=incomplete_open error=None",
+      "chunk_size": 1,
+      "error_type": null
+    },
+    {
+      "backend": "cext",
+      "id": "lost-last-segment__chunk65536",
+      "ok": true,
+      "detail": "verdict=incomplete_open expected=incomplete_open error=None",
+      "chunk_size": 65536,
+      "error_type": null
+    },
+    {
+      "backend": "cext",
+      "id": "corrupt-payload__chunk1",
+      "ok": true,
+      "detail": "verdict=rejected_error expected=rejected_error error=ZstdError",
+      "chunk_size": 1,
+      "error_type": "ZstdError"
+    },
+    {
+      "backend": "cext",
+      "id": "corrupt-payload__chunk65536",
+      "ok": true,
+      "detail": "verdict=rejected_error expected=rejected_error error=ZstdError",
+      "chunk_size": 65536,
+      "error_type": "ZstdError"
+    },
+    {
+      "backend": "cext",
+      "id": "empty-frame-missing-checksum-byte__chunk1",
+      "ok": true,
+      "detail": "verdict=incomplete_open expected=incomplete_open error=None",
+      "chunk_size": 1,
+      "error_type": null
+    },
+    {
+      "backend": "cext",
+      "id": "empty-frame-missing-checksum-byte__chunk65536",
+      "ok": true,
+      "detail": "verdict=incomplete_open expected=incomplete_open error=None",
+      "chunk_size": 65536,
+      "error_type": null
+    },
+    {
+      "backend": "cext",
+      "id": "empty-valid-frame__chunk1",
+      "ok": true,
+      "detail": "verdict=complete_signed_off expected=complete_signed_off error=None",
+      "chunk_size": 1,
+      "error_type": null
+    },
+    {
+      "backend": "cext",
+      "id": "empty-valid-frame__chunk65536",
+      "ok": true,
+      "detail": "verdict=complete_signed_off expected=complete_signed_off error=None",
+      "chunk_size": 65536,
+      "error_type": null
+    },
+    {
+      "backend": "cext",
+      "id": "granularity-group:lost-last-segment",
+      "ok": true,
+      "detail": "verdicts_by_chunk=['incomplete_open'] members=3"
+    },
+    {
+      "backend": "cext",
+      "id": "granularity-group:tail-missing",
+      "ok": true,
+      "detail": "verdicts_by_chunk=['incomplete_open'] members=8"
+    },
+    {
+      "backend": "cext",
+      "id": "granularity-group:mid-block-cut",
+      "ok": true,
+      "detail": "verdicts_by_chunk=['incomplete_open'] members=1"
+    },
+    {
+      "backend": "cext",
+      "id": "granularity-group:corrupt-payload",
+      "ok": true,
+      "detail": "verdicts_by_chunk=['rejected_error'] members=3"
+    },
+    {
+      "backend": "cext",
+      "id": "granularity-group:corrupt-checksum",
+      "ok": true,
+      "detail": "verdicts_by_chunk=['rejected_error'] members=1"
+    },
+    {
+      "backend": "cext",
+      "id": "granularity-group:garbage",
+      "ok": true,
+      "detail": "verdicts_by_chunk=['rejected_error'] members=1"
+    },
+    {
+      "backend": "cext",
+      "id": "granularity-group:zero-bytes",
+      "ok": true,
+      "detail": "verdicts_by_chunk=['incomplete_open'] members=1"
+    },
+    {
+      "backend": "cext",
+      "id": "granularity-group:empty-valid",
+      "ok": true,
+      "detail": "verdicts_by_chunk=['complete_signed_off'] members=3"
+    },
+    {
+      "backend": "cext",
+      "id": "granularity-group:empty-trunc",
+      "ok": true,
+      "detail": "verdicts_by_chunk=['incomplete_open'] members=4"
+    },
+    {
+      "backend": "cffi",
+      "id": "lost-last-segment",
+      "ok": true,
+      "detail": "verdict=incomplete_open expected=incomplete_open error=None",
+      "chunk_size": 4096,
+      "error_type": null
+    },
+    {
+      "backend": "cffi",
+      "id": "tail-missing-1",
+      "ok": true,
+      "detail": "verdict=incomplete_open expected=incomplete_open error=None",
+      "chunk_size": 4096,
+      "error_type": null
+    },
+    {
+      "backend": "cffi",
+      "id": "tail-missing-2",
+      "ok": true,
+      "detail": "verdict=incomplete_open expected=incomplete_open error=None",
+      "chunk_size": 4096,
+      "error_type": null
+    },
+    {
+      "backend": "cffi",
+      "id": "tail-missing-3",
+      "ok": true,
+      "detail": "verdict=incomplete_open expected=incomplete_open error=None",
+      "chunk_size": 4096,
+      "error_type": null
+    },
+    {
+      "backend": "cffi",
+      "id": "tail-missing-4",
+      "ok": true,
+      "detail": "verdict=incomplete_open expected=incomplete_open error=None",
+      "chunk_size": 4096,
+      "error_type": null
+    },
+    {
+      "backend": "cffi",
+      "id": "tail-missing-5",
+      "ok": true,
+      "detail": "verdict=incomplete_open expected=incomplete_open error=None",
+      "chunk_size": 4096,
+      "error_type": null
+    },
+    {
+      "backend": "cffi",
+      "id": "tail-missing-6",
+      "ok": true,
+      "detail": "verdict=incomplete_open expected=incomplete_open error=None",
+      "chunk_size": 4096,
+      "error_type": null
+    },
+    {
+      "backend": "cffi",
+      "id": "tail-missing-7",
+      "ok": true,
+      "detail": "verdict=incomplete_open expected=incomplete_open error=None",
+      "chunk_size": 4096,
+      "error_type": null
+    },
+    {
+      "backend": "cffi",
+      "id": "tail-missing-8",
+      "ok": true,
+      "detail": "verdict=incomplete_open (must not be signed)",
+      "chunk_size": 4096,
+      "error_type": null
+    },
+    {
+      "backend": "cffi",
+      "id": "mid-block-cut",
+      "ok": true,
+      "detail": "verdict=incomplete_open (must not be signed)",
+      "chunk_size": 4096,
+      "error_type": null
+    },
+    {
+      "backend": "cffi",
+      "id": "corrupt-payload",
+      "ok": true,
+      "detail": "verdict=rejected_error expected=rejected_error error=ZstdError",
+      "chunk_size": 4096,
+      "error_type": "ZstdError"
+    },
+    {
+      "backend": "cffi",
+      "id": "corrupt-checksum",
+      "ok": true,
+      "detail": "verdict=rejected_error expected=rejected_error error=ZstdError",
+      "chunk_size": 4096,
+      "error_type": "ZstdError"
+    },
+    {
+      "backend": "cffi",
+      "id": "garbage-magic",
+      "ok": true,
+      "detail": "verdict=rejected_error expected=rejected_error error=ZstdError",
+      "chunk_size": 4096,
+      "error_type": "ZstdError"
+    },
+    {
+      "backend": "cffi",
+      "id": "zero-bytes",
+      "ok": true,
+      "detail": "verdict=incomplete_open expected=incomplete_open error=None",
+      "chunk_size": 4096,
+      "error_type": null
+    },
+    {
+      "backend": "cffi",
+      "id": "empty-valid-frame",
+      "ok": true,
+      "detail": "verdict=complete_signed_off expected=complete_signed_off error=None",
+      "chunk_size": 4096,
+      "error_type": null
+    },
+    {
+      "backend": "cffi",
+      "id": "empty-frame-missing-checksum-byte",
+      "ok": true,
+      "detail": "verdict=incomplete_open expected=incomplete_open error=None",
+      "chunk_size": 4096,
+      "error_type": null
+    },
+    {
+      "backend": "cffi",
+      "id": "empty-frame-no-checksum-footer",
+      "ok": true,
+      "detail": "verdict=incomplete_open expected=incomplete_open error=None",
+      "chunk_size": 4096,
+      "error_type": null
+    },
+    {
+      "backend": "cffi",
+      "id": "lost-last-segment__chunk1",
+      "ok": true,
+      "detail": "verdict=incomplete_open expected=incomplete_open error=None",
+      "chunk_size": 1,
+      "error_type": null
+    },
+    {
+      "backend": "cffi",
+      "id": "lost-last-segment__chunk65536",
+      "ok": true,
+      "detail": "verdict=incomplete_open expected=incomplete_open error=None",
+      "chunk_size": 65536,
+      "error_type": null
+    },
+    {
+      "backend": "cffi",
+      "id": "corrupt-payload__chunk1",
+      "ok": true,
+      "detail": "verdict=rejected_error expected=rejected_error error=ZstdError",
+      "chunk_size": 1,
+      "error_type": "ZstdError"
+    },
+    {
+      "backend": "cffi",
+      "id": "corrupt-payload__chunk65536",
+      "ok": true,
+      "detail": "verdict=rejected_error expected=rejected_error error=ZstdError",
+      "chunk_size": 65536,
+      "error_type": "ZstdError"
+    },
+    {
+      "backend": "cffi",
+      "id": "empty-frame-missing-checksum-byte__chunk1",
+      "ok": true,
+      "detail": "verdict=incomplete_open expected=incomplete_open error=None",
+      "chunk_size": 1,
+      "error_type": null
+    },
+    {
+      "backend": "cffi",
+      "id": "empty-frame-missing-checksum-byte__chunk65536",
+      "ok": true,
+      "detail": "verdict=incomplete_open expected=incomplete_open error=None",
+      "chunk_size": 65536,
+      "error_type": null
+    },
+    {
+      "backend": "cffi",
+      "id": "empty-valid-frame__chunk1",
+      "ok": true,
+      "detail": "verdict=complete_signed_off expected=complete_signed_off error=None",
+      "chunk_size": 1,
+      "error_type": null
+    },
+    {
+      "backend": "cffi",
+      "id": "empty-valid-frame__chunk65536",
+      "ok": true,
+      "detail": "verdict=complete_signed_off expected=complete_signed_off error=None",
+      "chunk_size": 65536,
+      "error_type": null
+    },
+    {
+      "backend": "cffi",
+      "id": "granularity-group:lost-last-segment",
+      "ok": true,
+      "detail": "verdicts_by_chunk=['incomplete_open'] members=3"
+    },
+    {
+      "backend": "cffi",
+      "id": "granularity-group:tail-missing",
+      "ok": true,
+      "detail": "verdicts_by_chunk=['incomplete_open'] members=8"
+    },
+    {
+      "backend": "cffi",
+      "id": "granularity-group:mid-block-cut",
+      "ok": true,
+      "detail": "verdicts_by_chunk=['incomplete_open'] members=1"
+    },
+    {
+      "backend": "cffi",
+      "id": "granularity-group:corrupt-payload",
+      "ok": true,
+      "detail": "verdicts_by_chunk=['rejected_error'] members=3"
+    },
+    {
+      "backend": "cffi",
+      "id": "granularity-group:corrupt-checksum",
+      "ok": true,
+      "detail": "verdicts_by_chunk=['rejected_error'] members=1"
+    },
+    {
+      "backend": "cffi",
+      "id": "granularity-group:garbage",
+      "ok": true,
+      "detail": "verdicts_by_chunk=['rejected_error'] members=1"
+    },
+    {
+      "backend": "cffi",
+      "id": "granularity-group:zero-bytes",
+      "ok": true,
+      "detail": "verdicts_by_chunk=['incomplete_open'] members=1"
+    },
+    {
+      "backend": "cffi",
+      "id": "granularity-group:empty-valid",
+      "ok": true,
+      "detail": "verdicts_by_chunk=['complete_signed_off'] members=3"
+    },
+    {
+      "backend": "cffi",
+      "id": "granularity-group:empty-trunc",
+      "ok": true,
+      "detail": "verdicts_by_chunk=['incomplete_open'] members=4"
+    }
+  ],
+  "backend_comparison": {
+    "scenarios": [
+      {
+        "scenario": "multi_flush",
+        "wire_bytes": {
+          "cext": 324,
+          "cffi": 324
+        },
+        "wire_sha256": {
+          "cext": "490d75a4a58042fe340849e3351d3c1f245ea9a4946b13a2638809db0aa2c8c0",
+          "cffi": "490d75a4a58042fe340849e3351d3c1f245ea9a4946b13a2638809db0aa2c8c0"
+        },
+        "bytes_equal": true,
+        "wire_byte_identical": true,
+        "state_match": true,
+        "final_verdict": {
+          "cext": "complete_signed_off",
+          "cffi": "complete_signed_off"
+        },
+        "decoded_sha_match": true,
+        "boundary_states": [
+          {
+            "step": 1,
+            "cext": [
+              630,
+              false,
+              "incomplete_open"
+            ],
+            "cffi": [
+              630,
+              false,
+              "incomplete_open"
+            ]
+          },
+          {
+            "step": 3,
+            "cext": [
+              1278,
+              false,
+              "incomplete_open"
+            ],
+            "cffi": [
+              1278,
+              false,
+              "incomplete_open"
+            ]
+          },
+          {
+            "step": 5,
+            "cext": [
+              1768,
+              false,
+              "incomplete_open"
+            ],
+            "cffi": [
+              1768,
+              false,
+              "incomplete_open"
+            ]
+          },
+          {
+            "step": 7,
+            "cext": [
+              2608,
+              false,
+              "incomplete_open"
+            ],
+            "cffi": [
+              2608,
+              false,
+              "incomplete_open"
+            ]
+          },
+          {
+            "step": 9,
+            "cext": [
+              3088,
+              false,
+              "incomplete_open"
+            ],
+            "cffi": [
+              3088,
+              false,
+              "incomplete_open"
+            ]
+          },
+          {
+            "step": 10,
+            "cext": [
+              3088,
+              true,
+              "complete_signed_off"
+            ],
+            "cffi": [
+              3088,
+              true,
+              "complete_signed_off"
+            ]
+          }
+        ],
+        "match": true
+      },
+      {
+        "scenario": "normal_close",
+        "wire_bytes": {
+          "cext": 191,
+          "cffi": 191
+        },
+        "wire_sha256": {
+          "cext": "66ed4f351cde3642a620fb31d023d8936d4f3380d1b84eb04afbeac03ec2d2e0",
+          "cffi": "66ed4f351cde3642a620fb31d023d8936d4f3380d1b84eb04afbeac03ec2d2e0"
+        },
+        "bytes_equal": true,
+        "wire_byte_identical": true,
+        "state_match": true,
+        "final_verdict": {
+          "cext": "complete_signed_off",
+          "cffi": "complete_signed_off"
+        },
+        "decoded_sha_match": true,
+        "boundary_states": [
+          {
+            "step": 3,
+            "cext": [
+              2634,
+              true,
+              "complete_signed_off"
+            ],
+            "cffi": [
+              2634,
+              true,
+              "complete_signed_off"
+            ]
+          }
+        ],
+        "match": true
+      },
+      {
+        "scenario": "write_after_flush",
+        "wire_bytes": {
+          "cext": 300,
+          "cffi": 300
+        },
+        "wire_sha256": {
+          "cext": "322d361ba5d720816b3dbbf597cc68f347fcd8daf1dfdffb93aa8c320d1bb598",
+          "cffi": "322d361ba5d720816b3dbbf597cc68f347fcd8daf1dfdffb93aa8c320d1bb598"
+        },
+        "bytes_equal": true,
+        "wire_byte_identical": true,
+        "state_match": true,
+        "final_verdict": {
+          "cext": "complete_signed_off",
+          "cffi": "complete_signed_off"
+        },
+        "decoded_sha_match": true,
+        "boundary_states": [
+          {
+            "step": 1,
+            "cext": [
+              684,
+              false,
+              "incomplete_open"
+            ],
+            "cffi": [
+              684,
+              false,
+              "incomplete_open"
+            ]
+          },
+          {
+            "step": 4,
+            "cext": [
+              1886,
+              false,
+              "incomplete_open"
+            ],
+            "cffi": [
+              1886,
+              false,
+              "incomplete_open"
+            ]
+          },
+          {
+            "step": 6,
+            "cext": [
+              2336,
+              false,
+              "incomplete_open"
+            ],
+            "cffi": [
+              2336,
+              false,
+              "incomplete_open"
+            ]
+          },
+          {
+            "step": 8,
+            "cext": [
+              3092,
+              true,
+              "complete_signed_off"
+            ],
+            "cffi": [
+              3092,
+              true,
+              "complete_signed_off"
+            ]
+          }
+        ],
+        "match": true
+      },
+      {
+        "scenario": "empty_close",
+        "wire_bytes": {
+          "cext": 13,
+          "cffi": 13
+        },
+        "wire_sha256": {
+          "cext": "f96deff1816083fdff8bc3e46c3fe6ca46a6bb49f4d5a00627616c13237a512c",
+          "cffi": "f96deff1816083fdff8bc3e46c3fe6ca46a6bb49f4d5a00627616c13237a512c"
+        },
+        "bytes_equal": true,
+        "wire_byte_identical": true,
+        "state_match": true,
+        "final_verdict": {
+          "cext": "complete_signed_off",
+          "cffi": "complete_signed_off"
+        },
+        "decoded_sha_match": true,
+        "boundary_states": [
+          {
+            "step": 0,
+            "cext": [
+              0,
+              true,
+              "complete_signed_off"
+            ],
+            "cffi": [
+              0,
+              true,
+              "complete_signed_off"
+            ]
+          }
+        ],
+        "match": true
+      },
+      {
+        "scenario": "lost_tail",
+        "wire_bytes": {
+          "cext": 246,
+          "cffi": 246
+        },
+        "wire_sha256": {
+          "cext": "a62b499e87daaf6aa4feaa913fa36e9ec03fa3cd904b14441811af59b984cc8d",
+          "cffi": "a62b499e87daaf6aa4feaa913fa36e9ec03fa3cd904b14441811af59b984cc8d"
+        },
+        "bytes_equal": true,
+        "wire_byte_identical": true,
+        "state_match": true,
+        "final_verdict": {
+          "cext": "incomplete_open",
+          "cffi": "incomplete_open"
+        },
+        "decoded_sha_match": true,
+        "boundary_states": [
+          {
+            "step": 1,
+            "cext": [
+              684,
+              false,
+              "incomplete_open"
+            ],
+            "cffi": [
+              684,
+              false,
+              "incomplete_open"
+            ]
+          },
+          {
+            "step": 3,
+            "cext": [
+              1392,
+              false,
+              "incomplete_open"
+            ],
+            "cffi": [
+              1392,
+              false,
+              "incomplete_open"
+            ]
+          },
+          {
+            "step": 5,
+            "cext": [
+              2016,
+              false,
+              "incomplete_open"
+            ],
+            "cffi": [
+              2016,
+              false,
+              "incomplete_open"
+            ]
+          },
+          {
+            "step": 7,
+            "cext": [
+              2628,
+              false,
+              "incomplete_open"
+            ],
+            "cffi": [
+              2628,
+              false,
+              "incomplete_open"
+            ]
+          }
+        ],
+        "match": true
+      },
+      {
+        "scenario": "empty_flush_abort",
+        "wire_bytes": {
+          "cext": 0,
+          "cffi": 0
+        },
+        "wire_sha256": {
+          "cext": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "cffi": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "bytes_equal": true,
+        "wire_byte_identical": true,
+        "state_match": true,
+        "final_verdict": {
+          "cext": "incomplete_open",
+          "cffi": "incomplete_open"
+        },
+        "decoded_sha_match": true,
+        "boundary_states": [
+          {
+            "step": 0,
+            "cext": [
+              0,
+              false,
+              "incomplete_open"
+            ],
+            "cffi": [
+              0,
+              false,
+              "incomplete_open"
+            ]
+          }
+        ],
+        "match": true
+      }
+    ],
+    "adversarial_parity": true,
+    "adversarial_detail": [
+      {
+        "key": [
+          "corrupt-checksum",
+          4096
+        ],
+        "match": true,
+        "cext_verdict": "rejected_error",
+        "cffi_verdict": "rejected_error"
+      },
+      {
+        "key": [
+          "corrupt-payload",
+          1
+        ],
+        "match": true,
+        "cext_verdict": "rejected_error",
+        "cffi_verdict": "rejected_error"
+      },
+      {
+        "key": [
+          "corrupt-payload",
+          4096
+        ],
+        "match": true,
+        "cext_verdict": "rejected_error",
+        "cffi_verdict": "rejected_error"
+      },
+      {
+        "key": [
+          "corrupt-payload",
+          65536
+        ],
+        "match": true,
+        "cext_verdict": "rejected_error",
+        "cffi_verdict": "rejected_error"
+      },
+      {
+        "key": [
+          "empty-frame-missing-checksum-byte",
+          1
+        ],
+        "match": true,
+        "cext_verdict": "incomplete_open",
+        "cffi_verdict": "incomplete_open"
+      },
+      {
+        "key": [
+          "empty-frame-missing-checksum-byte",
+          4096
+        ],
+        "match": true,
+        "cext_verdict": "incomplete_open",
+        "cffi_verdict": "incomplete_open"
+      },
+      {
+        "key": [
+          "empty-frame-missing-checksum-byte",
+          65536
+        ],
+        "match": true,
+        "cext_verdict": "incomplete_open",
+        "cffi_verdict": "incomplete_open"
+      },
+      {
+        "key": [
+          "empty-frame-no-checksum-footer",
+          4096
+        ],
+        "match": true,
+        "cext_verdict": "incomplete_open",
+        "cffi_verdict": "incomplete_open"
+      },
+      {
+        "key": [
+          "empty-valid-frame",
+          1
+        ],
+        "match": true,
+        "cext_verdict": "complete_signed_off",
+        "cffi_verdict": "complete_signed_off"
+      },
+      {
+        "key": [
+          "empty-valid-frame",
+          4096
+        ],
+        "match": true,
+        "cext_verdict": "complete_signed_off",
+        "cffi_verdict": "complete_signed_off"
+      },
+      {
+        "key": [
+          "empty-valid-frame",
+          65536
+        ],
+        "match": true,
+        "cext_verdict": "complete_signed_off",
+        "cffi_verdict": "complete_signed_off"
+      },
+      {
+        "key": [
+          "garbage-magic",
+          4096
+        ],
+        "match": true,
+        "cext_verdict": "rejected_error",
+        "cffi_verdict": "rejected_error"
+      },
+      {
+        "key": [
+          "lost-last-segment",
+          1
+        ],
+        "match": true,
+        "cext_verdict": "incomplete_open",
+        "cffi_verdict": "incomplete_open"
+      },
+      {
+        "key": [
+          "lost-last-segment",
+          4096
+        ],
+        "match": true,
+        "cext_verdict": "incomplete_open",
+        "cffi_verdict": "incomplete_open"
+      },
+      {
+        "key": [
+          "lost-last-segment",
+          65536
+        ],
+        "match": true,
+        "cext_verdict": "incomplete_open",
+        "cffi_verdict": "incomplete_open"
+      },
+      {
+        "key": [
+          "mid-block-cut",
+          4096
+        ],
+        "match": true,
+        "cext_verdict": "incomplete_open",
+        "cffi_verdict": "incomplete_open"
+      },
+      {
+        "key": [
+          "tail-missing-1",
+          4096
+        ],
+        "match": true,
+        "cext_verdict": "incomplete_open",
+        "cffi_verdict": "incomplete_open"
+      },
+      {
+        "key": [
+          "tail-missing-2",
+          4096
+        ],
+        "match": true,
+        "cext_verdict": "incomplete_open",
+        "cffi_verdict": "incomplete_open"
+      },
+      {
+        "key": [
+          "tail-missing-3",
+          4096
+        ],
+        "match": true,
+        "cext_verdict": "incomplete_open",
+        "cffi_verdict": "incomplete_open"
+      },
+      {
+        "key": [
+          "tail-missing-4",
+          4096
+        ],
+        "match": true,
+        "cext_verdict": "incomplete_open",
+        "cffi_verdict": "incomplete_open"
+      },
+      {
+        "key": [
+          "tail-missing-5",
+          4096
+        ],
+        "match": true,
+        "cext_verdict": "incomplete_open",
+        "cffi_verdict": "incomplete_open"
+      },
+      {
+        "key": [
+          "tail-missing-6",
+          4096
+        ],
+        "match": true,
+        "cext_verdict": "incomplete_open",
+        "cffi_verdict": "incomplete_open"
+      },
+      {
+        "key": [
+          "tail-missing-7",
+          4096
+        ],
+        "match": true,
+        "cext_verdict": "incomplete_open",
+        "cffi_verdict": "incomplete_open"
+      },
+      {
+        "key": [
+          "tail-missing-8",
+          4096
+        ],
+        "match": true,
+        "cext_verdict": "incomplete_open",
+        "cffi_verdict": "incomplete_open"
+      },
+      {
+        "key": [
+          "zero-bytes",
+          4096
+        ],
+        "match": true,
+        "cext_verdict": "incomplete_open",
+        "cffi_verdict": "incomplete_open"
+      }
+    ],
+    "all_match": true
+  },
+  "summary": {
+    "total_checks": 178,
+    "passed_checks": 178,
+    "failed_checks": 0,
+    "failed": [],
+    "all_pass": true
+  }
+}
