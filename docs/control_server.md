@@ -16,6 +16,31 @@ $ pumactl --control-url 'tcp://127.0.0.1:9293' --control-token foo restart
 
 To see a list of `pumactl` options, use `pumactl --help`.
 
+## Requests in flight
+
+`GET /request-body-timeout?seconds=<seconds>` changes how long the reactor
+keeps an incomplete request body without new body bytes before it responds
+`408 Request Timeout` and closes the connection, on the running process. It
+applies to connections already waiting in the reactor as well as to requests
+read afterwards. Requests already handed to the application keep their current
+result, and a request that finished sending and half-closed its write side is
+already complete and is answered normally.
+
+```
+$ pumactl request-body-timeout 5
+```
+
+Pass `default` (or omit the value) to restore `first_data_timeout`:
+
+```
+$ pumactl request-body-timeout default
+```
+
+In cluster mode, `pumactl` talks to the master process, which has no server of
+its own. The value applies to workers that start after the command; to change
+a running worker immediately, use the same endpoint against that worker's
+server, or configure it with `request_body_timeout` in `config/puma.rb`.
+
 ## Accessing stats
 
 Stats can be accessed in two ways:
@@ -82,6 +107,7 @@ When Puma runs in single mode, these stats are available at the top level. When 
 * max_threads: the maximum number of threads Puma is configured to spool per worker
 * requests_count: the number of requests this worker has served since starting
 * reactor_max: the maximum observed number of requests held in Puma's "reactor" which is used for asynchronously buffering request bodies. This stat is reset on every call, so it's the maximum value observed since the last stat call.
+* reactor_size: the number of requests currently held in the reactor, including idle keep-alive connections and incomplete request bodies.
 * backlog_max: the maximum number of requests that have been fully buffered by the reactor and placed in a ready queue, but have not yet been picked up by a server thread. This stat is reset on every call, so it's the maximum value observed since the last stat call.
 
 ### cluster mode

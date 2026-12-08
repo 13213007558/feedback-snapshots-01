@@ -3699,4 +3699,134 @@ class TestPumaServer < PumaTest
     assert_equal "HTTP/1.0 200 OK\r\nconnection: keep-alive\r\ncontent-length: 5\r\n\r\nhello",
       socket.req_write("GET / HTTP/1.0\r\nConnection: keep-alive\r\n\r\n").read_response
   end
+
+  def test_half_closed_request_still_receives_response
+    server_run(first_data_timeout: 1, request_body_timeout: 1) do |env|
+      [200, {}, [env["rack.input"].read.to_s]]
+    end
+
+    ["GET /half HTTP/1.1\r\nHost: test.com\r\nConnection: close\r\n\r\n",
+     "POST /half HTTP/1.1\r\nHost: test.com\r\nConnection: close\r\nContent-Length: 5\r\n\r\nhello"].each do |req|
+      socket = send_http req
+      socket.shutdown(Socket::SHUT_WR)
+      response = socket.read_response(timeout: 3)
+      assert_includes response.status, "200"
+      assert_equal "hello", response.body if req.start_with?("POST")
+    ensure
+      socket&.close
+    end
+  end
+
+  def test_request_body_timeout_closes_idle_partial_body
+    server_run(first_data_timeout: 30, request_body_timeout: 1) do |env|
+      [200, {}, [env["rack.input"].read.to_s]]
+    end
+
+    socket = send_http "POST /slow HTTP/1.1\r\nHost: test.com\r\nContent-Length: 10\r\n\r\nhalf"
+    start = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    assert socket.wait_readable(3), "idle request body outlived request_body_timeout"
+    assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - start, :<, 2.5
+  ensure
+    socket&.close
+  end
+
+  def test_request_body_timeout_restarts_when_body_data_arrives
+    body = nil
+    server_run(first_data_timeout: 30, request_body_timeout: 1) do |env|
+      body = env["rack.input"].read
+      [200, {}, [""]]
+    end
+
+    socket = send_http "POST /slow HTTP/1.1\r\nHost: test.com\r\nContent-Length: 12\r\n\r\nhalf"
+    sleep 0.4
+    socket << "way."
+    sleep 0.4
+    socket << "more"
+    response = socket.read_response(timeout: 3)
+    assert_equal "200", response.status[/\d{3}/]
+    assert_equal "halfway.more", body
+  ensure
+    socket&.close
+  end
+
+  def test_update_request_body_timeout_rejects_negative_values
+    server_run(first_data_timeout: 30, request_body_timeout: 30)
+    assert_raises(ArgumentError) { @server.update_request_body_timeout(-1) }
+    assert_equal 30, @server.request_body_timeout
+  end
+
+  def test_update_request_body_timeout_evicts_only_parked_bodies
+    started = Queue.new
+    release = Queue.new
+    app_paths = []
+    server_run(first_data_timeout: 30, request_body_timeout: 30, max_threads: 4) do |env|
+      app_paths << env["PATH_INFO"]
+      started << true if env["PATH_INFO"] == "/in-app"
+      release.pop if env["PATH_INFO"] == "/in-app"
+      [200, {}, [env["PATH_INFO"]]]
+    end
+
+    # A complete request already handed to the app must not be affected by
+    # a later timeout change.
+    in_app = send_http "POST /in-app HTTP/1.1\r\nHost: test.com\r\nContent-Length: 3\r\n\r\nabc"
+    started.pop
+
+    parked = []
+    5.times do
+      s = new_socket
+      parked << s
+    end
+    parked.each { |s| s << "POST /parked HTTP/1.1\r\nHost: test.com\r\nContent-Length: 10\r\n\r\nx" }
+    Timeout.timeout(3) { sleep 0.01 until @server.stats[:reactor_size] >= 5 }
+    sleep 1.0
+
+    @server.update_request_body_timeout(0.5)
+    Timeout.timeout(2) { sleep 0.01 until @server.stats[:reactor_size].zero? }
+
+    parked.each do |s|
+      Timeout.timeout(2) { sleep 0.01 until s.wait_readable(0) }
+      data = +""
+      loop do
+        part = s.read_nonblock(65_536, exception: false)
+        break if part == :wait_readable
+        break if part.nil?
+        data << part
+      end
+      assert_includes data, "408", "parked body was not rejected with 408"
+    end
+
+    # Already-queued request still completes with the same result.
+    release << true
+    assert_equal "200", in_app.read_response(timeout: 3).status[/\d{3}/]
+    assert_equal "/in-app", app_paths.last
+
+    # The tightened timeout also applies to new incomplete bodies.
+    slow = send_http "POST /fast HTTP/1.1\r\nHost: test.com\r\nContent-Length: 10\r\n\r\nx"
+    start = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    Timeout.timeout(2) { sleep 0.01 until slow.wait_readable(0) }
+    data = +""
+    loop do
+      part = slow.read_nonblock(65_536, exception: false)
+      break if part == :wait_readable || part.nil?
+      data << part
+    end
+    assert_includes data, "408", "new partial body outlived the tightened timeout"
+    assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - start, :<, 1.5
+
+    # Complete short requests stay fast while the timeout is tight.
+    t0 = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    assert_equal "200", send_http_read_response("GET /fast HTTP/1.1\r\nHost: test.com\r\nConnection: close\r\n\r\n").status[/\d{3}/]
+    assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - t0, :<, 0.03
+  ensure
+    release << true
+    parked&.each { |s| s.close rescue nil }
+    slow&.close rescue nil
+    in_app&.close rescue nil
+  end
+
+  def test_update_request_body_timeout_nil_restores_first_data_timeout
+    server_run(first_data_timeout: 2, request_body_timeout: 10)
+    assert_equal 2, @server.update_request_body_timeout(nil)
+    assert_equal 2, @server.request_body_timeout
+  end
 end

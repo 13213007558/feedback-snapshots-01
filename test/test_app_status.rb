@@ -24,6 +24,11 @@ class TestAppStatus < PumaTest
     def stats
       {}
     end
+
+    def update_request_body_timeout(seconds)
+      raise ArgumentError, "negative" if seconds && seconds < 0
+      @request_body_timeout = seconds.nil? ? 30 : seconds
+    end
   end
 
   def setup
@@ -201,6 +206,35 @@ class TestAppStatus < PumaTest
     assert_equal 403, status
 
     status, _, _ = lint('/stats?token=admin')
+    assert_equal 200, status
+  end
+
+  def test_request_body_timeout_command
+    status, _, app = lint('/request-body-timeout?seconds=2.5')
+
+    assert_equal 200, status
+    assert_equal '{"request_body_timeout":2.5}', app.enum_for.to_a.first
+
+    status, _, app = lint('/request-body-timeout?seconds=default')
+    assert_equal 200, status
+    assert_equal '{"request_body_timeout":30}', app.enum_for.to_a.first
+  end
+
+  def test_request_body_timeout_command_rejects_invalid_values
+    ["/request-body-timeout?seconds=-1", "/request-body-timeout?seconds=abc"].each do |uri|
+      status, _, body = lint(uri)
+      assert_equal 400, status
+      assert_equal ["Invalid request body timeout value"], body.enum_for.to_a
+    end
+  end
+
+  def test_request_body_timeout_command_requires_control_token
+    @app.instance_variable_set(:@auth_token, "abcdef")
+
+    status, _, _ = lint('/request-body-timeout?seconds=1')
+    assert_equal 403, status
+
+    status, _, _ = lint('/request-body-timeout?seconds=1&token=abcdef')
     assert_equal 200, status
   end
 

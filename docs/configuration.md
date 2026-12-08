@@ -32,6 +32,28 @@ $ puma -t 8:32
 
 Puma will automatically scale the number of threads, from the minimum until it caps out at the maximum, based on how much traffic is present. The current default is `0:16` and on MRI is `0:5`. Feel free to experiment, but be careful not to set the number of maximum threads to a large number, as you may exhaust resources on the system (or cause contention for the Global VM Lock, when using MRI).
 
+## Request body idle timeout
+
+While Puma buffers a request, `first_data_timeout` is both the maximum time
+for the request line and headers and the idle timeout while the body is
+arriving. A body deadline can be set separately:
+
+```ruby
+# config/puma.rb
+request_body_timeout 5
+```
+
+The deadline restarts whenever the client sends more body bytes. When it
+expires, Puma replies `408 Request Timeout` and closes that connection. A request
+that has already been handed to the application is unaffected, and a client
+that sent its complete request and then shut down its write side while waiting
+for the response is still answered normally.
+
+The value defaults to `first_data_timeout`. It can also be changed on a running
+process with `Puma::Server#update_request_body_timeout`, or through the control
+server with `pumactl request-body-timeout SECONDS` (see
+[control_server.md](control_server.md#requests-in-flight)).
+
 Be aware that additionally Puma creates threads on its own for internal purposes (e.g. handling slow clients). So, even if you specify -t 1:1, expect around 7 threads created in your application.
 
 ## Master process lifecycle hooks

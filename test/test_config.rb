@@ -22,6 +22,7 @@ class TestConfigFile < PumaTest
     conf.clamp
     assert_equal max_threads, conf.options.default_options[:max_threads]
     assert_equal 25, conf.options.default_options[:shutdown_body_timeout]
+    assert_nil conf.options.default_options[:request_body_timeout]
   end
 
   def test_app_from_rackup
@@ -479,6 +480,7 @@ class TestConfigFile < PumaTest
 
     assert_equal 6, conf.options[:persistent_timeout]
     assert_equal 3, conf.options[:first_data_timeout]
+    assert_equal 2.5, conf.options[:request_body_timeout]
     assert_equal 7.0, conf.options[:shutdown_body_timeout]
     assert_equal 2, conf.options[:workers]
     assert_equal 4, conf.options[:min_threads]

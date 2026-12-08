@@ -49,7 +49,7 @@ module Puma
     # @todo the following may be deprecated in the future
     attr_reader :auto_trim_time, :early_hints, :first_data_timeout,
       :leak_stack_on_error,
-      :persistent_timeout, :reaping_time, :shutdown_body_timeout
+      :persistent_timeout, :request_body_timeout, :reaping_time, :shutdown_body_timeout
 
     attr_accessor :app
     attr_accessor :binder
@@ -97,6 +97,8 @@ module Puma
       @early_hints               = @options[:early_hints]
       @first_data_timeout        = @options[:first_data_timeout]
       @persistent_timeout        = @options[:persistent_timeout]
+      @request_body_timeout      = @options[:request_body_timeout]
+      @request_body_timeout      = @first_data_timeout if @request_body_timeout.nil?
       @shutdown_body_timeout     = @options[:shutdown_body_timeout]
       @shutdown_body_deadline    = nil
       @idle_timeout              = @options[:idle_timeout]
@@ -206,6 +208,11 @@ module Puma
     if closed_socket_supported?
       UNPACK_TCP_STATE_FROM_TCP_INFO = "C".freeze
 
+      # TCP states after the peer has gone away. The client's own FIN only
+      # moves the connection to CLOSE_WAIT (8), which still allows the
+      # response to be written: a normal half-close sends its request, shuts
+      # down its write side, and waits for the reply. Only a fully closed
+      # connection cannot be served.
       def closed_socket?(socket)
         skt = socket.to_io
         return false unless skt.kind_of?(TCPSocket) && @precheck_closing
@@ -217,8 +224,8 @@ module Puma
           false
         else
           state = tcp_info.unpack(UNPACK_TCP_STATE_FROM_TCP_INFO)[0]
-          # TIME_WAIT: 6, CLOSE: 7, CLOSE_WAIT: 8, LAST_ACK: 9, CLOSING: 11
-          (state >= 6 && state <= 9) || state == 11
+          # TIME_WAIT: 6, CLOSE: 7, LAST_ACK: 9, CLOSING: 11
+          (state >= 6 && state <= 7) || state == 9 || state == 11
         end
       end
     else
@@ -333,7 +340,10 @@ module Puma
       elsif shutdown || client.timeout == 0
         client.timeout!
       else
-        client.set_read_timeout(@first_data_timeout) if client.bytes_read > read
+        if client.bytes_read > read
+          client.set_read_timeout(@first_data_timeout)
+          client.set_body_timeout(@request_body_timeout) if client.in_data_phase
+        end
         false
       end
     rescue ConnectionError, EOFError
@@ -499,6 +509,7 @@ module Puma
       client.supported_http_methods = @supported_http_methods
       client.allow_underscore_headers = @allow_underscore_headers
       client.continue_callback = @continue_callback
+      client.set_body_timeout(@request_body_timeout)
       client
     end
 
@@ -544,6 +555,7 @@ module Puma
         if @queue_requests && !client.eagerly_finish { shutdown_body_limit }
 
           client.set_read_timeout(@first_data_timeout)
+          client.set_body_timeout(@request_body_timeout)
           if @reactor.add client
             close_socket = false
             return false
@@ -593,6 +605,7 @@ module Puma
                 client.set_timeout @persistent_timeout
               else
                 client.set_read_timeout @first_data_timeout
+                client.set_body_timeout(@request_body_timeout)
               end
               if @reactor.add client
                 close_socket = false
@@ -784,6 +797,7 @@ module Puma
       :max_threads,
       :requests_count,
       :reactor_max,
+      :reactor_size,
     ].freeze
 
     # Returns a hash of stats about the running server for reporting purposes.
@@ -794,7 +808,10 @@ module Puma
       stats = @thread_pool&.stats || {}
       stats[:max_threads]    = @max_threads
       stats[:requests_count] = @requests_count
-      stats[:reactor_max] = @reactor.reactor_max if @reactor
+      if @reactor
+        stats[:reactor_max]  = @reactor.reactor_max
+        stats[:reactor_size] = @reactor.reactor_size
+      end
       reset_max
       stats
     end
@@ -859,6 +876,34 @@ module Puma
         @thread_pool.update_min_max(min, max)
         @min_threads, @max_threads = min, max
       end
+    end
+
+    # Adjust how long the reactor may keep an incomplete request body
+    # waiting without any further data. Applies to clients already parked in
+    # the reactor as well as to requests read later on this process. A
+    # +nil+ value restores the +first_data_timeout+ behavior.
+    #
+    # Requests that were already handed to the thread pool keep their
+    # existing deadlines, so changing this value cannot change the outcome of
+    # work the application has started.
+    #
+    # @param seconds [Numeric, nil]
+    # @return [Numeric] the effective body idle timeout
+    def update_request_body_timeout(seconds)
+      seconds = seconds.nil? ? @first_data_timeout : Float(seconds)
+      raise ArgumentError, "request body timeout must be >= 0" if seconds < 0
+
+      @request_body_timeout = seconds
+      @options[:request_body_timeout] = seconds
+
+      # Re-derive every parked body deadline from the new value. A client
+      # whose new deadline is already in the past is woken by the reactor
+      # immediately, so an online adjustment takes effect on the next
+      # reactor pass instead of waiting for the old deadline.
+      @reactor&.update_client_timeouts do |client|
+        client.set_body_timeout(seconds) if client.in_data_phase
+      end
+      seconds
     end
 
     # @!attribute [r] connected_ports

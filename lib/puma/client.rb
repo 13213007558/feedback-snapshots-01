@@ -86,9 +86,10 @@ module Puma
     # no body share this one object since it has no state.
     EmptyBody = NullIO.new
 
-    attr_reader :env, :to_io, :body, :io, :timeout_at, :ready, :hijacked,
+    attr_reader :env, :to_io, :body, :io, :ready, :hijacked,
                 :tempfile, :io_buffer, :http_content_length_limit_exceeded,
-                :requests_served, :error_status_code, :bytes_read
+                :requests_served, :error_status_code, :bytes_read,
+                :body_activity_at, :body_timeout_at
 
     attr_writer :peerip, :http_content_length_limit, :supported_http_methods,
                 :allow_underscore_headers, :continue_callback
@@ -113,6 +114,9 @@ module Puma
       @body = nil
       @empty_rack_input = EmptyBody
       @body_read_start = nil
+      @body_activity_at = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      @body_timeout_sec = nil
+      @body_timeout_at = nil
       @buffer = nil
       @tempfile = nil
 
@@ -176,6 +180,45 @@ module Puma
       @timeout_at = Process.clock_gettime(Process::CLOCK_MONOTONIC) + val
     end
 
+    # Set the idle timeout that applies while an incomplete request body is
+    # being received. +nil+ disables the body deadline. The deadline is
+    # relative to the last body activity, so lowering it while a client is
+    # parked applies immediately on the next reactor pass.
+    def set_body_timeout(timeout)
+      @body_timeout_sec = timeout
+      @body_timeout_at = timeout && (@body_activity_at || Process.clock_gettime(Process::CLOCK_MONOTONIC)) + timeout
+    end
+
+    # Refresh the body idle deadline after the client sends body bytes.
+    def touch_body
+      @body_activity_at = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      @body_timeout_at = @body_timeout_sec && @body_activity_at + @body_timeout_sec
+    end
+
+    # The time at which an incomplete request body has been idle for too
+    # long, or +nil+ while the client is outside the body phase.
+    def expire_body_at
+      in_data_phase ? @body_timeout_at : nil
+    end
+
+    # Deadline used by the Reactor. While a body is incomplete, the idle
+    # body deadline can be earlier than the connection deadline.
+    def timeout_at
+      body_at = expire_body_at
+      if body_at && @timeout_at && body_at < @timeout_at
+        body_at
+      else
+        @timeout_at
+      end
+    end
+
+    # Number of seconds until the body idle deadline elapses, +nil+ outside
+    # the body phase or when no body deadline is configured.
+    def body_timeout
+      return nil unless in_data_phase && @body_timeout_at
+      [@body_timeout_at - Process.clock_gettime(Process::CLOCK_MONOTONIC), 0].max
+    end
+
     def set_read_timeout(val)
       set_timeout(val)
       return if in_data_phase
@@ -184,10 +227,10 @@ module Puma
       @timeout_at = @header_deadline
     end
 
-    # Number of seconds until the timeout elapses.
+    # Number of seconds until the deadline elapses.
     # @!attribute [r] timeout
     def timeout
-      [@timeout_at - Process.clock_gettime(Process::CLOCK_MONOTONIC), 0].max
+      [timeout_at - Process.clock_gettime(Process::CLOCK_MONOTONIC), 0].max
     end
 
     def reset
@@ -204,6 +247,8 @@ module Puma
       @http_content_length_limit_exceeded = nil
       @error_status_code = nil
       @header_deadline = nil
+      @body_activity_at = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      @body_timeout_at = nil
     end
 
     # only used with back-to-back requests contained in the buffer
@@ -303,6 +348,7 @@ module Puma
       end
 
       @bytes_read += data.bytesize
+      touch_body if in_data_phase
       if @buffer
         @buffer << data
       else
@@ -332,20 +378,29 @@ module Puma
       set_read_timeout timeout
       read = @bytes_read
       until try_to_finish(&deadline)
-        if @bytes_read > read
+        if in_data_phase && (body = body_timeout)
+          if @bytes_read > read
+            set_read_timeout timeout
+          elsif body == 0
+            timeout!
+          end
+          wait = [timeout, body].min
+        elsif @bytes_read > read
           set_read_timeout timeout
-          read = @bytes_read
-          timeout! if !in_data_phase && self.timeout == 0
-        elsif self.timeout == 0
-          timeout!
+          wait = timeout
+          timeout! if self.timeout == 0
+        else
+          wait = timeout
+          timeout! if self.timeout == 0
         end
+        read = @bytes_read
         if deadline
           check_deadline(&deadline)
           limit = yield
-          wait = [self.timeout, limit ? limit - Process.clock_gettime(Process::CLOCK_MONOTONIC) : 0.1].min
+          wait = [wait, limit ? limit - Process.clock_gettime(Process::CLOCK_MONOTONIC) : 0.1].min
           wait_io(wait) if wait > 0
         else
-          wait_io(self.timeout) || timeout!
+          wait_io(wait) || timeout!
         end
       end
     end
@@ -544,6 +599,7 @@ module Puma
       end
 
       @body_read_start = Process.clock_gettime(Process::CLOCK_MONOTONIC, :float_millisecond)
+      touch_body
 
       te = @env[TRANSFER_ENCODING2]
       cl = @env[CONTENT_LENGTH]
@@ -681,6 +737,7 @@ module Puma
         end
 
         @bytes_read += chunk.bytesize
+        touch_body
         remain -= @body.write(chunk)
       end
 
@@ -714,6 +771,7 @@ module Puma
         end
 
         @bytes_read += chunk.bytesize
+        touch_body
         if decode_chunk(chunk)
           @env[CONTENT_LENGTH] = @chunked_content_length.to_s
           return true

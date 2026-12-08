@@ -275,6 +275,7 @@ class TestIntegrationPumactl < TestIntegration
       'max_threads'    => max_threads,
       'requests_count' => 0,
       'reactor_max'    => 0,
+      'reactor_size'   => 0,
     }
 
     pids = []

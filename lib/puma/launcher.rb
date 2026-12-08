@@ -121,6 +121,20 @@ module Puma
       @runner.stats
     end
 
+    # Change how long an incomplete request body may stay idle before the
+    # reactor closes it, on the running process. Uses the same mechanism the
+    # configuration and control server use.
+    #
+    # @param seconds [Numeric, nil] +nil+ restores +first_data_timeout+
+    # @return [Numeric] the effective body idle timeout
+    #
+    # @see Puma::Server#update_request_body_timeout
+    def update_request_body_timeout(seconds)
+      raise ArgumentError, "request body timeout must be >= 0" if seconds && seconds < 0
+      @options[:request_body_timeout] = seconds
+      @runner.update_request_body_timeout(seconds)
+    end
+
     # Write a state file that can be used by pumactl to control
     # the server
     def write_state

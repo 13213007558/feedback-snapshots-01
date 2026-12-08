@@ -21,6 +21,7 @@ module Puma
       'refork'            => 'SIGURG',
       'reload-worker-directory' => nil,
       'reopen-log'        => 'SIGHUP',
+      'request-body-timeout' => nil,
       'restart'           => 'SIGUSR2',
       'start'    => nil,
       'stats'    => nil,
@@ -35,7 +36,7 @@ module Puma
     NO_REQ_COMMANDS = %w[info reopen-log worker-count-down worker-count-up].freeze
 
     # @version 5.0.0
-    PRINTABLE_COMMANDS = %w[gc-stats stats thread-backtraces].freeze
+    PRINTABLE_COMMANDS = %w[gc-stats request-body-timeout stats thread-backtraces].freeze
 
     def initialize(argv, stdout=STDOUT, stderr=STDERR, env: ENV)
       @state = nil
@@ -47,6 +48,7 @@ module Puma
       @control_ca_file = nil
       @config_file = nil
       @command = nil
+      @request_body_timeout = nil
       @environment = env['APP_ENV'] || env['RACK_ENV'] || env['RAILS_ENV']
 
       @stdout = stdout
@@ -87,6 +89,12 @@ module Puma
           @config_file = arg
         end
 
+        o.on "--request-body-timeout SECONDS",
+          "Change the request body idle timeout on the running process",
+          "Use 'default' to restore first_data_timeout" do |arg|
+          @request_body_timeout = arg
+        end
+
         o.on "-e", "--environment ENVIRONMENT",
           "The environment to run the Rack app on (default development)" do |arg|
           @environment = arg
@@ -115,6 +123,10 @@ module Puma
 
       unless CMD_PATH_SIG_MAP.key? @command
         raise "Invalid command: #{@command}"
+      end
+
+      if @command == 'request-body-timeout' && @request_body_timeout.nil?
+        @request_body_timeout = argv.shift
       end
 
       unless @config_file == '-'
@@ -208,9 +220,12 @@ module Puma
       else
         url = "/#{@command}"
 
-        if @control_auth_token
-          url = url + "?token=#{@control_auth_token}"
+        params = []
+        params << "token=#{@control_auth_token}" if @control_auth_token
+        unless @request_body_timeout.nil?
+          params << "seconds=#{@request_body_timeout}"
         end
+        url = url + "?#{params.join('&')}" unless params.empty?
 
         server.syswrite "GET #{url} HTTP/1.0\r\n\r\n"
 

@@ -275,6 +275,18 @@ module Puma
       Dir.chdir dir
     end
 
+    # Apply a request body idle timeout to the workers that will be started
+    # next. The master does not own a server, and running workers cannot be
+    # reached without a restart-safe pipe, so live cluster workers keep the
+    # value they booted with. Use single mode, or tune each worker's server
+    # through its own control surface, when a change must apply immediately.
+    #
+    # @see Puma::Server#update_request_body_timeout
+    def update_request_body_timeout(seconds)
+      @options[:request_body_timeout] = seconds
+      seconds
+    end
+
     # Inside of a child process, this will return all zeroes, as @workers is only populated in
     # the master process.  Calling this also resets stat 'max' values to zero.
     # @!attribute [r] stats

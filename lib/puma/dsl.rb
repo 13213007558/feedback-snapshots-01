@@ -358,6 +358,32 @@ module Puma
       @options[:first_data_timeout] = Integer(seconds)
     end
 
+    # Define how long the reactor keeps an incomplete request body waiting
+    # without any further body bytes before closing the connection.
+    #
+    # The deadline restarts whenever the client sends more body data, so a
+    # steady upload is not cut off. A client that has sent its complete
+    # request, half-closed its write side, and is waiting for the response is
+    # already fully buffered and is not affected.
+    #
+    # Defaults to +first_data_timeout+ when not set. A +nil+ value restores
+    # that default.
+    #
+    # The value can also be changed on a running process with
+    # {Puma::Server#update_request_body_timeout} or the control server's
+    # +request-body-timeout+ command.
+    #
+    # @example
+    #   request_body_timeout 5
+    #
+    # @see Puma::Server#update_request_body_timeout
+    #
+    def request_body_timeout(seconds)
+      value = seconds.nil? ? nil : Float(seconds)
+      raise ArgumentError, "request_body_timeout must be >= 0" if value && value < 0
+      @options[:request_body_timeout] = value
+    end
+
     # Define how long persistent connections can be idle before Puma closes them.
     #
     # The default is 65 seconds.

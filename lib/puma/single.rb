@@ -23,6 +23,11 @@ module Puma
       @server&.begin_restart
     end
 
+    # @see Puma::Server#update_request_body_timeout
+    def update_request_body_timeout(seconds)
+      @server&.update_request_body_timeout(seconds)
+    end
+
     def stop
       @server&.stop false
     end

@@ -283,6 +283,34 @@ class TestReactor < PumaTest
     assert_equal 2, @reactor.reactor_max
   end
 
+  def test_update_client_timeouts_wakes_clients_whose_deadline_moved
+    first = client(60)
+    second = client(60)
+    add first, second
+    poll_until("2 registered") { @reactor.reactor_size == 2 }
+
+    moved = now
+    assert @reactor.update_client_timeouts { |c| c.timeout_at = moved - 0.01 }
+    wait_for_wakes(first)
+    wait_for_wakes(second)
+
+    [first, second].each do |c|
+      woken_at = wakes_of(c).first
+      assert_operator woken_at, :>=, moved, "an updated deadline was not honored"
+    end
+  end
+
+  def test_update_client_timeouts_keeps_clients_that_are_not_overdue
+    c = client(60)
+    add c
+    poll_until("registered") { @reactor.reactor_size == 1 }
+
+    assert @reactor.update_client_timeouts { |cl| cl.timeout_at = now + 60 }
+    shutdown_at = shutdown
+    assert_equal 1, wakes_of(c).size
+    assert_operator wakes_of(c).first, :>=, shutdown_at
+  end
+
   def test_error_in_wake_block_is_logged_and_reactor_keeps_working
     raised = false
     bad = client(60) do |cl|

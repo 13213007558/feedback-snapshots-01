@@ -7,8 +7,10 @@
   * Send a `Date` response header ([#4063], [#4287])
   * Keep extending the systemd startup timeout until Puma is ready ([#3871], [#4282])
   * Exit with status 143 on SIGTERM when Puma runs as PID 1, such as in a container without an init process ([#3941])
+  * Add `request_body_timeout` and the `pumactl request-body-timeout` control command, which can tighten the idle timeout for incomplete request bodies on a running process without affecting requests already handed to the application
 
 * Security (Hardening)
+  * Serve a response to a client that half-closes its write side after sending a complete request, instead of treating `CLOSE_WAIT` as an already closed connection
   * Reject more malformed requests that RFC 9110 and RFC 9112 forbid, such as duplicate `Host` headers, non-ASCII URLs, invalid HTTP versions, bare CR line endings and malformed chunk extensions ([#4273])
   * Enforce `first_data_timeout` as a total deadline for request headers, so a client can't keep a connection open by sending one byte at a time ([#4094])
   * Close the connection after a request with both `Content-Length` and `Transfer-Encoding` ([#4090])

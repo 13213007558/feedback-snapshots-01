@@ -77,6 +77,19 @@ module Puma
             end
             Puma::JSONSerialization.generate backtraces
 
+          when 'request-body-timeout'
+            value = env['QUERY_STRING'].to_s[/[&;]?(?:seconds|timeout|value)=([^&;]*)/, 1]
+            begin
+              if value.nil? || value.empty? || value == 'default' || value == 'reset'
+                seconds = @launcher.update_request_body_timeout(nil)
+              else
+                seconds = @launcher.update_request_body_timeout(Float(value))
+              end
+            rescue ArgumentError, TypeError
+              return rack_response(400, 'Invalid request body timeout value', 'text/plain')
+            end
+            Puma::JSONSerialization.generate({ request_body_timeout: seconds })
+
           else
             return rack_response(404, "Unsupported action", 'text/plain')
           end

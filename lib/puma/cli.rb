@@ -150,6 +150,11 @@ module Puma
             user_config.idle_timeout arg
           end
 
+          o.on "--request-body-timeout SECONDS",
+            "Number of seconds an incomplete request body may stay idle (default: first_data_timeout)" do |arg|
+            user_config.request_body_timeout arg
+          end
+
           o.on "-p", "--port PORT", "Define the TCP port to bind to",
             "Use -b for more advanced options" do |arg|
             user_config.port arg, Configuration.default_tcp_host

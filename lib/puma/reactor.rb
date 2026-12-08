@@ -33,6 +33,7 @@ module Puma
 
       @selector = ::NIO::Selector.new(NIO::Selector.backends.delete(backend))
       @input = Queue.new
+      @timeout_updates = Queue.new
       @timeouts = {}.compare_by_identity
       @early_timeouts = {}.compare_by_identity
       @earliest = nil
@@ -76,6 +77,19 @@ module Puma
       rescue IOError # Ignore if selector is already closed
       end
       @thread&.join
+    end
+
+    # Ask the reactor to run +block+ for every monitored client and then
+    # rebuild the timeout order. Used when a server setting that affects
+    # client deadlines changes on a live process.
+    def update_client_timeouts(&block)
+      return false unless @thread&.alive?
+      @timeout_updates << block
+      @selector.wakeup
+      true
+    rescue IOError
+      # The selector was closed while the reactor was shutting down.
+      false
     end
 
     private
@@ -129,6 +143,16 @@ module Puma
             end
             sort_early_timeouts! if @needs_early_sort
           end
+
+          unless @timeout_updates.empty?
+            clients = @timeouts.each_key.to_a
+            clients.concat @early_timeouts.each_key.to_a if @early_timeouts.size > 0
+            until @timeout_updates.empty?
+              updater = @timeout_updates.pop
+              clients.each { |client| updater.call(client) }
+            end
+            reschedule_timeouts!
+          end
         end
       rescue StandardError => e
         STDERR.puts "Error in reactor loop escaped: #{e.message} (#{e.class})"
@@ -141,6 +165,32 @@ module Puma
       @early_timeouts.each_key(&@block)
       @timeouts.each_key(&@block)
       @selector.close
+    end
+
+    # Rebuild the timeout index from the clients' current deadlines. The
+    # selector registration is untouched; only the ordering maps are
+    # recreated, so this stays cheap when a live setting change moves a few
+    # deadlines. Clients whose new deadline has already passed are woken so a
+    # shortened timeout is honored without waiting for the old one.
+    def reschedule_timeouts!
+      clients = @timeouts.each_key.to_a
+      clients.concat @early_timeouts.each_key.to_a if @early_timeouts.size > 0
+      @timeouts.clear
+      @early_timeouts.clear
+      @earliest = nil
+      @early_earliest = nil
+      @last_timeout_at = 0.0
+      @early_last_timeout_at = 0.0
+      @needs_early_sort = false
+
+      clients.each { |client| insert_timeout(client) }
+      sort_early_timeouts! if @needs_early_sort
+
+      # Wake clients whose new deadline is already due, earliest first.
+      now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      clients.sort_by(&:timeout_at).each do |client|
+        wakeup!(client) if client.timeout_at <= now
+      end
     end
 
     def expire_timeouts(map)
