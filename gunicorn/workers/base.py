@@ -172,6 +172,7 @@ class Worker:
         signal.signal(signal.SIGWINCH, self.handle_winch)
         signal.signal(signal.SIGUSR1, self.handle_usr1)
         signal.signal(signal.SIGABRT, self.handle_abort)
+        signal.signal(signal.SIGHUP, self.handle_hup)
 
         # Don't let SIGTERM and SIGUSR1 disturb active requests
         # by interrupting system calls
@@ -183,6 +184,41 @@ class Worker:
 
     def handle_usr1(self, sig, frame):
         self.log.reopen_files()
+
+    def handle_hup(self, sig, frame):
+        """Apply a configuration reload to this live worker process.
+
+        The arbiter forwards SIGHUP to the current worker generation while
+        it performs the usual reload-and-replace.  Most settings only take
+        effect in the freshly forked workers, but the request-head limits are
+        read from the shared :class:`~gunicorn.config.Config` when each
+        request starts (see ``HeaderLimits``).  Re-loading the configuration
+        sources into the *existing* Config object therefore makes the next
+        request on an old keep-alive connection observe the new limits at
+        once, while a request already parsing keeps the snapshot it took at
+        its start.  A failed refresh keeps the previous configuration.
+        """
+        self.refresh_runtime_config()
+
+    def refresh_runtime_config(self):
+        """Re-read configuration sources into this worker's live Config.
+
+        This deliberately calls ``Application.load_config`` instead of
+        ``Application.reload``: the latter replaces ``app.cfg`` with a new
+        object, while every connection parser already references the current
+        Config instance.  Updating that instance's settings in place is what
+        lets per-request snapshots pick up the new generation.
+        """
+        try:
+            self.app.load_config()
+            self.log.info("Worker applied reloaded request header limits: "
+                          "line=%s fields=%s field_size=%s",
+                          self.cfg.limit_request_line,
+                          self.cfg.limit_request_fields,
+                          self.cfg.limit_request_field_size)
+        except Exception:  # noqa: BLE001 - a bad reload must not kill a worker
+            self.log.exception("Worker configuration refresh on SIGHUP failed; "
+                              "keeping the previous configuration")
 
     def handle_exit(self, sig, frame):
         self.alive = False

@@ -124,6 +124,67 @@ MAX_REQUEST_LINE = 8190
 MAX_HEADERS = 32768
 DEFAULT_MAX_HEADERFIELD_SIZE = 8190
 
+
+class HeaderLimits:
+    """The request-head limits belonging to one request generation.
+
+    A snapshot is built from the live :class:`~gunicorn.config.Config` when a
+    request starts, before any of its head bytes are parsed.  Every size and
+    count check for that request reads the snapshot, so a configuration change
+    that lands while a fragmented header is still arriving cannot judge one
+    request under two generations.  The next request on the same keep-alive
+    connection builds a fresh snapshot from the live configuration and thus
+    observes a reload immediately; the connection itself is not pinned to a
+    single generation.
+    """
+
+    __slots__ = (
+        "request_line",
+        "fast_request_line",
+        "fields",
+        "field_size",
+        "max_buffer_headers",
+    )
+
+    def __init__(self, request_line, fast_request_line, fields, field_size,
+                 max_buffer_headers):
+        self.request_line = request_line
+        self.fast_request_line = fast_request_line
+        self.fields = fields
+        self.field_size = field_size
+        self.max_buffer_headers = max_buffer_headers
+
+    @classmethod
+    def from_config(cls, cfg):
+        """Capture and normalize the three header limits from ``cfg``."""
+        # Request line: negative values fall back to the protocol maximum;
+        # 0 means unlimited for the Python parser.  The C parser has no
+        # unlimited mode, so it gets a 1 MiB ceiling for that case.
+        request_line = cfg.limit_request_line
+        if request_line < 0:
+            request_line = MAX_REQUEST_LINE
+        if request_line == 0:
+            fast_request_line = 1024 * 1024  # 1MB, enough for any real line
+        elif request_line >= MAX_REQUEST_LINE:
+            fast_request_line = MAX_REQUEST_LINE
+            request_line = MAX_REQUEST_LINE
+        else:
+            fast_request_line = request_line
+
+        fields = cfg.limit_request_fields
+        if fields <= 0 or fields > MAX_HEADERS:
+            fields = MAX_HEADERS
+
+        field_size = cfg.limit_request_field_size
+        if field_size <= 0:
+            # 0 means "use the default maximum" on this parser path.
+            field_size = DEFAULT_MAX_HEADERFIELD_SIZE
+
+        max_buffer_headers = fields * (field_size + 2) + 4
+        return cls(request_line, fast_request_line, fields, field_size,
+                   max_buffer_headers)
+
+
 # verbosely on purpose, avoid backslash ambiguity
 RFC9110_5_6_2_TOKEN_SPECIALS = r"!#$%&'*+-.^_`|~"
 TOKEN_RE = re.compile(r"[%s0-9a-zA-Z]+" % (re.escape(RFC9110_5_6_2_TOKEN_SPECIALS)))
@@ -307,19 +368,22 @@ class Message(HeaderPolicy):
         self.must_close = False
         self._expected_100_continue = False
 
-        # set headers limits
-        self.limit_request_fields = cfg.limit_request_fields
-        if (self.limit_request_fields <= 0
-                or self.limit_request_fields > MAX_HEADERS):
-            self.limit_request_fields = MAX_HEADERS
-        self.limit_request_field_size = cfg.limit_request_field_size
-        if self.limit_request_field_size <= 0:
-            self.limit_request_field_size = DEFAULT_MAX_HEADERFIELD_SIZE
+        # Capture the header-limit generation for this request.  Request
+        # builds the snapshot before calling here (it needs the request-line
+        # values before parse()); a bare Message builds its own.  All checks
+        # below read these snapshot attributes, never the live cfg, so a
+        # reload mid-parse cannot change the verdict for this request.
+        limits = getattr(self, "header_limits", None)
+        if not isinstance(limits, HeaderLimits):
+            limits = HeaderLimits.from_config(cfg)
+            self.header_limits = limits
+
+        # set headers limits (per-request snapshot, see HeaderLimits)
+        self.limit_request_fields = limits.fields
+        self.limit_request_field_size = limits.field_size
 
         # set max header buffer size
-        max_header_field_size = self.limit_request_field_size or DEFAULT_MAX_HEADERFIELD_SIZE
-        self.max_buffer_headers = self.limit_request_fields * \
-            (max_header_field_size + 2) + 4
+        self.max_buffer_headers = limits.max_buffer_headers
 
         unused = self.parse(self.unreader)
         self.unreader.unread(unused)
@@ -502,25 +566,19 @@ class Request(Message):
         self.query = None
         self.fragment = None
 
-        # get max request line size (0 means unlimited per documentation)
-        self.limit_request_line = cfg.limit_request_line
-        if self.limit_request_line < 0:
-            self.limit_request_line = MAX_REQUEST_LINE
-        # For fast parser: use large value when unlimited (0), since C parser
-        # doesn't support 0 as unlimited. 1MB should be more than enough.
-        if self.limit_request_line == 0:
-            self._fast_limit_request_line = 1024 * 1024  # 1MB
-        elif self.limit_request_line >= MAX_REQUEST_LINE:
-            self._fast_limit_request_line = MAX_REQUEST_LINE
-            self.limit_request_line = MAX_REQUEST_LINE
-        else:
-            self._fast_limit_request_line = self.limit_request_line
-
         self.req_number = req_number
         self.proxy_protocol_info = None
 
         # Check if fast parser should be used
         self._use_fast = _check_fast_parser(cfg)
+
+        # Snapshot the whole header-limit generation at request start, before
+        # any head byte is parsed.  Fragmented reads of this request keep
+        # judging against this snapshot; a reload only affects the next
+        # Request built on this (or any) connection.
+        self.header_limits = HeaderLimits.from_config(cfg)
+        self.limit_request_line = self.header_limits.request_line
+        self._fast_limit_request_line = self.header_limits.fast_request_line
 
         super().__init__(cfg, unreader, peer_addr)
 

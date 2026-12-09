@@ -527,9 +527,35 @@ class Arbiter:
         # exec the process using the original environment
         os.execvpe(self.START_CTX[0], self.START_CTX['args'], environ)
 
+    def _notify_workers_config_reload(self):
+        """Ask the current worker generation to refresh its live Config.
+
+        The normal reload replaces workers so most settings take effect in
+        new processes.  Request-header limits are per-request snapshots of
+        the shared Config, though: existing keep-alive connections stay
+        served by these workers while they drain, so the next request on
+        those connections must see the new limits immediately.  The worker
+        SIGHUP handler re-reads the configuration sources in place.
+        """
+        for pid in list(self.WORKERS):
+            try:
+                os.kill(pid, signal.SIGHUP)
+            except OSError as exc:
+                if exc.errno != errno.ESRCH:
+                    self.log.warning(
+                        "Could not send config-refresh SIGHUP to worker %s: %s",
+                        pid, exc)
+
     def reload(self):
         # Track reload stats
         self._stats['reloads'] += 1
+
+        # Let the workers already serving connections refresh the hot
+        # request-header limits in their own Config before this generation
+        # is replaced.  Existing keep-alive connections stay with these
+        # workers while they drain; their next request must see the new
+        # limits immediately instead of the generation they started with.
+        self._notify_workers_config_reload()
 
         old_address = self.cfg.address
 
