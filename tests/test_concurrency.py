@@ -550,6 +550,55 @@ def test_concurrent_close(dsn, conn):
         assert t - t0 < 2
 
 
+@pytest.mark.slow
+@pytest.mark.crdb("skip")
+def test_close_releases_active_query(dsn, conn):
+    # Sync counterpart of the async cancel-on-close guarantee: closing a
+    # connection with a query in flight aborts it server-side, so the old
+    # backend leaves the active state within a second.
+    pid = conn.info.backend_pid
+    conn.autocommit = True
+
+    def worker():
+        try:
+            conn.execute("select pg_sleep(5)")
+        except psycopg.Error:
+            pass  # expected: the connection is closed under the running query
+
+    thread = threading.Thread(target=worker)
+    thread.start()
+    time.sleep(0.5)
+
+    with psycopg.connect(dsn, autocommit=True) as observer:
+
+        def activity_state():
+            cur = observer.execute(
+                "select state from pg_stat_activity where pid = %s", [pid]
+            )
+            row = cur.fetchone()
+            return None if row is None else row[0]
+
+        assert activity_state() == "active"
+
+        t0 = time.monotonic()
+        conn.close()
+        thread.join(timeout=5)
+        assert not thread.is_alive()
+
+        final = activity_state()
+        deadline = time.monotonic() + 1.0
+        while time.monotonic() < deadline and final == "active":
+            time.sleep(0.02)
+            final = activity_state()
+        elapsed = time.monotonic() - t0
+
+        assert final != "active", f"backend {pid} still active after close: {final}"
+        assert elapsed < 1.0, f"old backend release took {elapsed:.3f}s"
+
+    with psycopg.connect(dsn, autocommit=True) as fresh:
+        assert fresh.execute("select 1").fetchone() == (1,)
+
+
 @pytest.mark.parametrize("what", ["commit", "rollback", "error"])
 def test_transaction_concurrency(conn, what):
     conn.autocommit = True

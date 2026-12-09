@@ -208,7 +208,17 @@ class Connection(BaseConnection[Row]):
 
         self._closed = True
 
-        # TODO: maybe send a cancel on close, if the connection is ACTIVE?
+        # If an operation is still running when the connection is released
+        # (for instance its task was revoked and the connection is closed or
+        # returned across a cancellation generation), ask the server to abort
+        # it before tearing down the socket. Relying only on the TCP close
+        # detection can leave the old backend occupying its slot until the
+        # disconnect is observed. The cancellation is best effort: the
+        # finish() below releases the connection regardless of its outcome.
+        if self.pgconn.status == pq.ConnStatus.OK and (
+            self.pgconn.transaction_status == ACTIVE or self.pgconn.is_busy()
+        ):
+            self._try_cancel(timeout=1.0)
 
         self.pgconn.finish()
 

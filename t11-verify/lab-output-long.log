@@ -1,0 +1,192 @@
+=== long attempt 1 18:54:20 ===
+time="2026-12-10T02:54:21+08:00" level=fatal msg="filesystem error\nwrite /home/apple.guest/.local/share/nerdctl/filesystem-ops/55495c62-nerdctl-fs9ed79c-85cf1cfb-in-progress: no space left on device"
+
+lab client rc=1
+=== long attempt 2 18:54:51 ===
+time="2026-12-10T02:54:52+08:00" level=fatal msg="filesystem error\nwrite /home/apple.guest/.local/share/nerdctl/filesystem-ops/55495c62-nerdctl-fsc5e495-8f9029c9-in-progress: no space left on device"
+
+lab client rc=1
+=== long attempt 3 18:55:23 ===
+time="2026-12-10T02:55:23+08:00" level=fatal msg="filesystem error\nwrite /home/apple.guest/.local/share/nerdctl/filesystem-ops/55495c62-nerdctl-fs3f660d-c253f14a-in-progress: no space left on device"
+
+lab client rc=1
+=== long attempt 4 18:55:54 ===
+time="2026-12-10T02:55:54+08:00" level=fatal msg="filesystem error\nwrite /home/apple.guest/.local/share/nerdctl/filesystem-ops/55495c62-nerdctl-fsf94491-2d46462d-in-progress: no space left on device"
+
+lab client rc=1
+=== long attempt 5 18:56:25 ===
+time="2026-12-10T02:56:26+08:00" level=fatal msg="filesystem error\nwrite /home/apple.guest/.local/share/nerdctl/filesystem-ops/55495c62-nerdctl-fs5cb7ad-de0697f4-in-progress: no space left on device"
+
+lab client rc=1
+=== long attempt 6 18:56:56 ===
+time="2026-12-10T02:56:57+08:00" level=fatal msg="filesystem error\nwrite /home/apple.guest/.local/share/nerdctl/filesystem-ops/55495c62-nerdctl-fsccae19-ca274e70-in-progress: no space left on device"
+
+lab client rc=1
+=== long attempt 7 18:57:28 ===
+time="2026-12-10T02:57:28+08:00" level=fatal msg="filesystem error\nwrite /home/apple.guest/.local/share/nerdctl/filesystem-ops/55495c62-nerdctl-fsd10252-5fb86705-in-progress: no space left on device"
+
+lab client rc=1
+=== long attempt 8 18:57:59 ===
+time="2026-12-10T02:58:00+08:00" level=fatal msg="filesystem error\nwrite /home/apple.guest/.local/share/nerdctl/filesystem-ops/55495c62-nerdctl-fs298c81-6468d00d-in-progress: no space left on device"
+
+lab client rc=1
+=== long attempt 9 18:58:30 ===
+time="2026-12-10T02:58:31+08:00" level=fatal msg="filesystem error\nwrite /home/apple.guest/.local/share/nerdctl/filesystem-ops/55495c62-nerdctl-fs10327c-e71af936-in-progress: no space left on device"
+
+lab client rc=1
+=== long attempt 10 18:59:02 ===
+time="2026-12-10T02:59:02+08:00" level=fatal msg="filesystem error\nwrite /home/apple.guest/.local/share/nerdctl/filesystem-ops/55495c62-nerdctl-fs6ab327-4b670f01-in-progress: no space left on device"
+
+lab client rc=1
+=== long attempt 11 18:59:33 ===
+time="2026-12-10T02:59:34+08:00" level=fatal msg="filesystem error\nwrite /home/apple.guest/.local/share/nerdctl/filesystem-ops/55495c62-nerdctl-fsc894c6-7b9504ee-in-progress: no space left on device"
+
+lab client rc=1
+=== long attempt 12 19:00:05 ===
+time="2026-12-10T03:00:05+08:00" level=fatal msg="filesystem error\nwrite /home/apple.guest/.local/share/nerdctl/filesystem-ops/55495c62-nerdctl-fsc8d1d1-24b348c3-in-progress: no space left on device"
+
+lab client rc=1
+=== long attempt 13 19:00:36 ===
+time="2026-12-10T03:00:36+08:00" level=fatal msg="filesystem error\nopen /home/apple.guest/.local/share/nerdctl/filesystem-ops/55495c62-nerdctl-fs8f6e8f-6e4f4de9-in-progress: no space left on device"
+
+lab client rc=1
+=== long attempt 14 19:01:07 ===
+time="2026-12-10T03:01:07+08:00" level=fatal msg="filesystem error\nwrite /home/apple.guest/.local/share/nerdctl/filesystem-ops/55495c62-nerdctl-fs4fb9ff-e881ca1d-in-progress: no space left on device"
+
+lab client rc=1
+=== long attempt 15 19:01:38 ===
+time="2026-12-10T03:01:39+08:00" level=fatal msg="filesystem error\nwrite /home/apple.guest/.local/share/nerdctl/filesystem-ops/55495c62-nerdctl-fs68c586-cf66d010-in-progress: no space left on device"
+
+lab client rc=1
+=== long attempt 16 19:02:09 ===
+time="2026-12-10T03:02:10+08:00" level=fatal msg="filesystem error\nwrite /home/apple.guest/.local/share/nerdctl/filesystem-ops/55495c62-nerdctl-fs6ff425-513acb05-in-progress: no space left on device"
+
+lab client rc=1
+=== long attempt 17 19:02:41 ===
+time="2026-12-10T03:02:41+08:00" level=fatal msg="filesystem error\nwrite /home/apple.guest/.local/share/nerdctl/filesystem-ops/55495c62-nerdctl-fse73813-fc489775-in-progress: no space left on device"
+
+lab client rc=1
+=== long attempt 18 19:03:12 ===
+time="2026-12-10T03:03:12+08:00" level=fatal msg="filesystem error\nwrite /home/apple.guest/.local/share/nerdctl/filesystem-ops/55495c62-nerdctl-fs63deed-26bd09ed-in-progress: no space left on device"
+
+lab client rc=1
+=== long attempt 19 19:03:43 ===
+time="2026-12-10T03:03:44+08:00" level=fatal msg="filesystem error\nwrite /home/apple.guest/.local/share/nerdctl/filesystem-ops/55495c62-nerdctl-fs55ff8d-77263b5b-in-progress: no space left on device"
+
+lab client rc=1
+=== long attempt 20 19:04:14 ===
+time="2026-12-10T03:04:15+08:00" level=fatal msg="filesystem error\nwrite /home/apple.guest/.local/share/nerdctl/filesystem-ops/55495c62-nerdctl-fs8141e4-ff5e6885-in-progress: no space left on device"
+
+lab client rc=1
+=== long attempt 21 19:04:45 ===
+time="2026-12-10T03:04:46+08:00" level=fatal msg="filesystem error\nwrite /home/apple.guest/.local/share/nerdctl/filesystem-ops/55495c62-nerdctl-fs15fbee-fab8b5f8-in-progress: no space left on device"
+
+lab client rc=1
+=== long attempt 22 19:05:17 ===
+time="2026-12-10T03:05:17+08:00" level=fatal msg="filesystem error\nwrite /home/apple.guest/.local/share/nerdctl/filesystem-ops/55495c62-nerdctl-fs1a2d93-54d57de2-in-progress: no space left on device"
+
+lab client rc=1
+=== long attempt 23 19:05:48 ===
+time="2026-12-10T03:05:48+08:00" level=fatal msg="filesystem error\nwrite /home/apple.guest/.local/share/nerdctl/filesystem-ops/55495c62-nerdctl-fs3656fd-09c551a9-in-progress: no space left on device"
+
+lab client rc=1
+=== long attempt 24 19:06:19 ===
+time="2026-12-10T03:06:20+08:00" level=fatal msg="filesystem error\nwrite /home/apple.guest/.local/share/nerdctl/filesystem-ops/55495c62-nerdctl-fscb2b56-eda9a797-in-progress: no space left on device"
+
+lab client rc=1
+=== long attempt 25 19:06:50 ===
+time="2026-12-10T03:06:51+08:00" level=fatal msg="filesystem error\nwrite /home/apple.guest/.local/share/nerdctl/filesystem-ops/55495c62-nerdctl-fs3e0f87-fefd0b87-in-progress: no space left on device"
+
+lab client rc=1
+=== long attempt 26 19:07:21 ===
+time="2026-12-10T03:07:22+08:00" level=fatal msg="filesystem error\nwrite /home/apple.guest/.local/share/nerdctl/filesystem-ops/55495c62-nerdctl-fse9d4b3-3574b7cf-in-progress: no space left on device"
+
+lab client rc=1
+=== long attempt 27 19:07:53 ===
+time="2026-12-10T03:07:53+08:00" level=fatal msg="filesystem error\nwrite /home/apple.guest/.local/share/nerdctl/filesystem-ops/55495c62-nerdctl-fs670069-9ed04b79-in-progress: no space left on device"
+
+lab client rc=1
+=== long attempt 28 19:08:24 ===
+time="2026-12-10T03:08:24+08:00" level=fatal msg="filesystem error\nwrite /home/apple.guest/.local/share/nerdctl/filesystem-ops/55495c62-nerdctl-fse9f27f-4836d0cc-in-progress: no space left on device"
+
+lab client rc=1
+=== long attempt 29 19:08:55 ===
+time="2026-12-10T03:08:56+08:00" level=fatal msg="filesystem error\nwrite /home/apple.guest/.local/share/nerdctl/filesystem-ops/55495c62-nerdctl-fs964bbe-9ff73fa4-in-progress: no space left on device"
+
+lab client rc=1
+=== long attempt 30 19:09:26 ===
+time="2026-12-10T03:09:27+08:00" level=fatal msg="filesystem error\nwrite /home/apple.guest/.local/share/nerdctl/filesystem-ops/55495c62-nerdctl-fs4c4c85-93fdac44-in-progress: no space left on device"
+
+lab client rc=1
+=== long attempt 31 19:09:58 ===
+time="2026-12-10T03:09:58+08:00" level=fatal msg="filesystem error\nwrite /home/apple.guest/.local/share/nerdctl/filesystem-ops/55495c62-nerdctl-fse32a37-a3acc6da-in-progress: no space left on device"
+
+lab client rc=1
+=== long attempt 32 19:10:29 ===
+time="2026-12-10T03:10:30+08:00" level=fatal msg="filesystem error\nwrite /home/apple.guest/.local/share/nerdctl/filesystem-ops/55495c62-nerdctl-fs141da1-374b4ac6-in-progress: no space left on device"
+
+lab client rc=1
+=== long attempt 33 19:11:00 ===
+time="2026-12-10T03:11:01+08:00" level=fatal msg="filesystem error\nwrite /home/apple.guest/.local/share/nerdctl/filesystem-ops/55495c62-nerdctl-fseabdd1-af6bb0cc-in-progress: no space left on device"
+
+lab client rc=1
+=== long attempt 34 19:11:31 ===
+time="2026-12-10T03:11:32+08:00" level=fatal msg="filesystem error\nwrite /home/apple.guest/.local/share/nerdctl/filesystem-ops/55495c62-nerdctl-fsf87d26-187a05fa-in-progress: no space left on device"
+
+lab client rc=1
+=== long attempt 35 19:12:03 ===
+time="2026-12-10T03:12:03+08:00" level=fatal msg="filesystem error\nwrite /home/apple.guest/.local/share/nerdctl/filesystem-ops/55495c62-nerdctl-fs6b4a44-52c302a1-in-progress: no space left on device"
+
+lab client rc=1
+=== long attempt 36 19:12:34 ===
+time="2026-12-10T03:12:35+08:00" level=fatal msg="filesystem error\nwrite /home/apple.guest/.local/share/nerdctl/filesystem-ops/55495c62-nerdctl-fs45e5ff-5c2ebb1d-in-progress: no space left on device"
+
+lab client rc=1
+=== long attempt 37 19:13:05 ===
+time="2026-12-10T03:13:06+08:00" level=fatal msg="filesystem error\nwrite /home/apple.guest/.local/share/nerdctl/filesystem-ops/55495c62-nerdctl-fs008bf9-e2768d2b-in-progress: no space left on device"
+
+lab client rc=1
+=== long attempt 38 19:13:37 ===
+time="2026-12-10T03:13:37+08:00" level=fatal msg="filesystem error\nwrite /home/apple.guest/.local/share/nerdctl/filesystem-ops/55495c62-nerdctl-fsaee3b9-1b796127-in-progress: no space left on device"
+
+lab client rc=1
+=== long attempt 39 19:14:08 ===
+time="2026-12-10T03:14:08+08:00" level=fatal msg="filesystem error\nwrite /home/apple.guest/.local/share/nerdctl/filesystem-ops/55495c62-nerdctl-fs58e486-a0c1553c-in-progress: no space left on device"
+
+lab client rc=1
+=== long attempt 40 19:14:39 ===
+time="2026-12-10T03:14:39+08:00" level=fatal msg="filesystem error\nwrite /home/apple.guest/.local/share/nerdctl/filesystem-ops/55495c62-nerdctl-fs333fd3-933e54af-in-progress: no space left on device"
+
+lab client rc=1
+=== long attempt 41 19:15:10 ===
+time="2026-12-10T03:15:11+08:00" level=fatal msg="filesystem error\nwrite /home/apple.guest/.local/share/nerdctl/filesystem-ops/55495c62-nerdctl-fsf67446-4a7d2963-in-progress: no space left on device"
+
+lab client rc=1
+=== long attempt 42 19:15:42 ===
+time="2026-12-10T03:15:42+08:00" level=fatal msg="filesystem error\nwrite /home/apple.guest/.local/share/nerdctl/filesystem-ops/55495c62-nerdctl-fsb153dd-e81203df-in-progress: no space left on device"
+
+lab client rc=1
+=== long attempt 43 19:16:13 ===
+time="2026-12-10T03:16:13+08:00" level=fatal msg="filesystem error\nwrite /home/apple.guest/.local/share/nerdctl/filesystem-ops/55495c62-nerdctl-fs9ab49a-8e7e1270-in-progress: no space left on device"
+
+lab client rc=1
+=== long attempt 44 19:16:44 ===
+time="2026-12-10T03:16:45+08:00" level=fatal msg="filesystem error\nwrite /home/apple.guest/.local/share/nerdctl/filesystem-ops/55495c62-nerdctl-fs2c88fc-8d60db6b-in-progress: no space left on device"
+
+lab client rc=1
+=== long attempt 45 19:17:15 ===
+time="2026-12-10T03:17:16+08:00" level=fatal msg="filesystem error\nwrite /home/apple.guest/.local/share/nerdctl/filesystem-ops/55495c62-nerdctl-fs17ca57-c3c49ea3-in-progress: no space left on device"
+
+lab client rc=1
+=== long attempt 46 19:17:47 ===
+time="2026-12-10T03:17:47+08:00" level=fatal msg="filesystem error\nwrite /home/apple.guest/.local/share/nerdctl/filesystem-ops/55495c62-nerdctl-fsf1fd7e-f007714c-in-progress: no space left on device"
+
+lab client rc=1
+=== long attempt 47 19:18:18 ===
+time="2026-12-10T03:18:18+08:00" level=fatal msg="filesystem error\nwrite /home/apple.guest/.local/share/nerdctl/filesystem-ops/55495c62-nerdctl-fs19bdd7-4eccb1a5-in-progress: no space left on device"
+
+lab client rc=1
+=== long attempt 48 19:18:49 ===
+time="2026-12-10T03:18:50+08:00" level=fatal msg="filesystem error\nwrite /home/apple.guest/.local/share/nerdctl/filesystem-ops/55495c62-nerdctl-fs4a7dec-96072821-in-progress: no space left on device"
+
+lab client rc=1

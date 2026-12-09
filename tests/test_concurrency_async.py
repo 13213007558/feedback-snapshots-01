@@ -472,6 +472,54 @@ async def test_concurrent_close(dsn, aconn):
     await asyncio.wait_for(test(), 5.0)
 
 
+@pytest.mark.slow
+@pytest.mark.crdb("skip")
+async def test_close_releases_active_query(dsn, aconn):
+    # Closing a connection with a query still running must ask the server to
+    # abort it (cancel on close), so the old backend leaves the active state
+    # within a second instead of occupying the slot until TCP disconnect is
+    # observed. A fresh connection keeps serving requests.
+    await aconn.set_autocommit(True)
+    pid = aconn.info.backend_pid
+
+    async def worker():
+        try:
+            await aconn.execute("select pg_sleep(5)")
+        except psycopg.Error:
+            pass  # expected: the connection is closed under the running query
+
+    task = create_task(worker())
+    await asyncio.sleep(0.5)
+
+    async with await psycopg.AsyncConnection.connect(dsn, autocommit=True) as observer:
+
+        async def activity_state():
+            cur = await observer.execute(
+                "select state from pg_stat_activity where pid = %s", [pid]
+            )
+            row = await cur.fetchone()
+            return None if row is None else row[0]
+
+        assert await activity_state() == "active"
+
+        t0 = time.monotonic()
+        await aconn.close()
+        await asyncio.gather(task, return_exceptions=True)
+
+        final = await activity_state()
+        deadline = time.monotonic() + 1.0
+        while time.monotonic() < deadline and final == "active":
+            await asyncio.sleep(0.02)
+            final = await activity_state()
+        elapsed = time.monotonic() - t0
+
+        assert final != "active", f"backend {pid} still active after close: {final}"
+        assert elapsed < 1.0, f"old backend release took {elapsed:.3f}s"
+
+    async with await psycopg.AsyncConnection.connect(dsn, autocommit=True) as fresh:
+        assert await (await fresh.execute("select 1")).fetchone() == (1,)
+
+
 @pytest.mark.parametrize("what", ["commit", "rollback", "error"])
 async def test_transaction_concurrency(aconn, what):
     await aconn.set_autocommit(True)
