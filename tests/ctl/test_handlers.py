@@ -8,6 +8,9 @@ import signal
 import time
 from unittest.mock import MagicMock, patch
 
+import pytest
+
+from gunicorn.admission import Admission
 from gunicorn.ctl.handlers import CommandHandlers
 
 
@@ -164,6 +167,74 @@ class TestShowConfig:
         assert result["workers"] == 4
         assert result["timeout"] == 30
         assert result["bind"] == ['127.0.0.1:8000']
+
+
+class TestIngressSet:
+    """Tests for setting and withdrawing the temporary limit."""
+
+    def test_set_reports_the_previous_limit(self):
+        arbiter = MockArbiter()
+        arbiter.admission = Admission.create()
+        handlers = CommandHandlers(arbiter)
+
+        # The first set is measured from the standing value.
+        assert handlers.ingress_set(12)["previous"] == 1000
+        result = handlers.ingress_set(3)
+        assert result["success"] is True
+        assert result["previous"] == 12
+        assert result["limit"] == 3
+
+    def test_set_refuses_a_non_positive_limit(self):
+        arbiter = MockArbiter()
+        arbiter.admission = Admission.create()
+        handlers = CommandHandlers(arbiter)
+
+        with pytest.raises(ValueError):
+            handlers.ingress_set(0)
+
+    def test_reset_reports_the_previous_limit(self):
+        arbiter = MockArbiter()
+        arbiter.admission = Admission.create()
+        handlers = CommandHandlers(arbiter)
+        handlers.ingress_set(12)
+
+        result = handlers.ingress_reset()
+        assert result["success"] is True
+        assert result["previous"] == 12
+        assert result["limit"] == 1000
+
+
+class TestShowIngress:
+    """Tests for show ingress."""
+
+    def test_shows_the_standing_value(self):
+        arbiter = MockArbiter()
+        arbiter.admission = Admission.create()
+        handlers = CommandHandlers(arbiter)
+
+        result = handlers.show_ingress()
+
+        assert result == {"standing": 1000, "limit": 1000, "override": False}
+
+    def test_shows_the_temporary_value(self):
+        arbiter = MockArbiter()
+        arbiter.admission = Admission.create()
+        arbiter.admission.set(12)
+        handlers = CommandHandlers(arbiter)
+
+        result = handlers.show_ingress()
+
+        assert result["limit"] == 12
+        assert result["override"] is True
+
+    def test_without_an_arbiter_mapping(self):
+        arbiter = MockArbiter()
+        arbiter.admission = None
+        handlers = CommandHandlers(arbiter)
+
+        assert handlers.show_ingress()["limit"] == 1000
+        assert handlers.ingress_set(12)["success"] is False
+        assert handlers.ingress_reset()["success"] is False
 
 
 class TestShowListeners:

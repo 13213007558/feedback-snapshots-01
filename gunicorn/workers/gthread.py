@@ -42,6 +42,10 @@ _DEFER = object()
 # the main poller to prevent thread pool exhaustion from slow clients.
 DEFAULT_WORKER_DATA_TIMEOUT = 5.0
 
+# How often a worker that stopped accepting re-reads the ingress limit, so a
+# limit raised through the control socket is picked up while it is waiting.
+ACCEPT_RECHECK = 0.02
+
 # How long a stopping worker keeps its kept-alive connections open (at most
 # their keepalive timeout), for a request a client may already be sending.
 STOP_KEEPALIVE_LINGER = 2.0
@@ -295,6 +299,18 @@ class ThreadWorker(base.Worker):
         self.tpool.shutdown(wait=False)
         super().handle_quit(sig, frame)
 
+    @property
+    def in_flight(self):
+        """Connections being served or waiting for data.
+
+        Idle kept-alive connections are left out: a connection sits in
+        ``keepalived_conns`` only while it is parked in the poller awaiting
+        its next request, and leaves it before a thread is handed to it. So
+        a burst is gated by how many requests can be served at once, not by
+        how long idle clients linger.
+        """
+        return self.nr_conns - len(self.keepalived_conns)
+
     def set_accept_enabled(self, enabled):
         """Enable or disable accepting new connections."""
         if enabled == self._accepting:
@@ -416,13 +432,20 @@ class ThreadWorker(base.Worker):
             # Notify the arbiter we are alive
             self.notify()
 
-            # Check if we can accept more connections
-            can_accept = self.nr_conns < self.worker_connections
+            # Check if we can accept more connections. Idle kept-alive
+            # connections do not count, and the limit can change while the
+            # worker runs, so it is read on every pass. Pending sockets are
+            # left in the kernel's accept queue, which the backlog bounds.
+            can_accept = self.in_flight < self.ingress_limit(
+                self.worker_connections)
             if can_accept != self._accepting:
                 self.set_accept_enabled(can_accept)
 
-            # Wait for events (unified event loop - no futures.wait())
-            self.wait_for_and_dispatch_events(timeout=1.0)
+            # Wait for events (unified event loop - no futures.wait()).
+            # While acceptance is disabled the listeners are not registered,
+            # so only this shorter wait notices the limit being raised.
+            self.wait_for_and_dispatch_events(
+                timeout=1.0 if self._accepting else ACCEPT_RECHECK)
 
             if not self.is_parent_alive():
                 break

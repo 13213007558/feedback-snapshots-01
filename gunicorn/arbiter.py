@@ -14,6 +14,7 @@ import socket
 from gunicorn.errors import HaltServer, AppImportError
 from gunicorn.pidfile import Pidfile
 from gunicorn import sock, systemd, util
+from gunicorn.admission import Admission
 
 from gunicorn import __version__, SERVER_SOFTWARE
 
@@ -109,6 +110,11 @@ class Arbiter:
     def setup(self, app):
         self.app = app
         self.cfg = app.cfg
+
+        # Shared before any worker is forked; live changes reach every
+        # worker through the inherited mapping.
+        if getattr(self, 'admission', None) is None:
+            self.admission = Admission.create()
 
         if self.log is None:
             self.log = self.cfg.logger_class(app.cfg)
@@ -728,6 +734,7 @@ class Arbiter:
         worker = self.worker_class(self.worker_age, self.pid, self.LISTENERS,
                                    self.app, self.timeout / 2.0,
                                    self.cfg, self.log)
+        worker.admission = self.admission
         self.cfg.pre_fork(self, worker)
 
         pid = os.fork()

@@ -139,6 +139,19 @@ def format_listeners(data: dict) -> str:
     return "\n".join(lines)
 
 
+def format_ingress(data: dict) -> str:
+    """Format the ingress capacity for display."""
+    lines = []
+    limit = data.get("limit", data.get("standing", "?"))
+    standing = data.get("standing", "?")
+    lines.append(f"Ingress limit:  {limit}")
+    if data.get("override"):
+        lines.append(f"Temporary:      yes (worker_connections is {standing})")
+    else:
+        lines.append("Temporary:      no (worker_connections)")
+    return "\n".join(lines)
+
+
 def format_config(data: dict) -> str:
     """Format config output for display."""
     lines = []
@@ -257,6 +270,8 @@ def format_response(command: str, data: dict) -> str:  # pylint: disable=too-man
         return format_listeners(data)
     elif cmd_lower == "show config":
         return format_config(data)
+    elif cmd_lower == "show ingress":
+        return format_ingress(data)
     elif cmd_lower == "help":
         return format_help(data)
     else:

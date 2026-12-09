@@ -666,6 +666,15 @@ class ASGIProtocol(asyncio.Protocol):
 
         # Connection state
         self._closed = False
+        # None at the standing value: no admission gate. ``_admitted`` is
+        # the decision taken in connection_made(), ``_limit`` the one read
+        # again before each new request on a kept-alive connection.
+        self._admitted = True
+        self._limit = None
+        # Set once connection_made() has added this connection to the
+        # worker's count; the count is removed exactly once, either by a
+        # refusal or by connection_lost().
+        self._counted = False
         # Guards the connection_lost() cleanup so it runs exactly once. Kept
         # separate from ``_closed`` because a server-initiated close sets
         # ``_closed`` early (in _close_transport), and connection_lost() must
@@ -703,6 +712,17 @@ class ASGIProtocol(asyncio.Protocol):
     def connection_made(self, transport):
         """Called when a connection is established."""
         self.transport = transport
+        # A temporary limit applies to a connection this worker has not
+        # served yet, and is read again before each request on a kept-alive
+        # one. A connection counted here is never dropped for a limit
+        # lowered after it was accepted. At the standing value this worker
+        # has no gate, as before; a partial worker (tests, embedders) has
+        # no admission mapping and admits everything.
+        override = getattr(self.worker, "ingress_override", None)
+        limit = override() if override is not None else None
+        self._admitted = limit is None or self.worker.nr_conns < limit
+        self._limit = limit
+        self._counted = True
         self.worker.nr_conns += 1
 
         # Check if HTTP/2 was negotiated via ALPN
@@ -710,6 +730,11 @@ class ASGIProtocol(asyncio.Protocol):
         if ssl_object and hasattr(ssl_object, 'selected_alpn_protocol'):
             alpn = ssl_object.selected_alpn_protocol()
             if alpn == 'h2':
+                if not self._admitted:
+                    # HTTP/1 bytes on a negotiated HTTP/2 connection would
+                    # be a framing error: close it without an answer.
+                    self._close_refused()
+                    return
                 # HTTP/2 connection - uses StreamReader (complex framing)
                 self.reader = asyncio.StreamReader()
                 self._task = self.worker.loop.create_task(
@@ -718,7 +743,15 @@ class ASGIProtocol(asyncio.Protocol):
                 return
 
         peername = transport.get_extra_info('peername')
-        if negotiation.prior_knowledge_allowed(self.cfg, peername):
+        # A cleartext connection that turns out to speak HTTP/2 is closed
+        # where the preface is recognized, as for ALPN above: by then HTTP/1
+        # bytes may already have been sent.
+        h2c = negotiation.prior_knowledge_allowed(self.cfg, peername)
+        if not self._admitted and not h2c:
+            self._refuse_admission(transport)
+            return
+
+        if h2c:
             # Cleartext HTTP/2 with prior knowledge. Unlike the sync workers
             # we cannot read here, so commit to neither protocol yet: buffer
             # in data_received() until the preface either matches or cannot.
@@ -1045,6 +1078,9 @@ class ASGIProtocol(asyncio.Protocol):
 
     def _h2c_start(self, buffered):
         """Commit to HTTP/2 and replay the bytes read while undecided."""
+        if not self._admitted:
+            self._close_refused()
+            return
         self.reader = asyncio.StreamReader()
         self._task = self.worker.loop.create_task(
             # No ssl_object: this is cleartext. The handler does not use it.
@@ -1230,7 +1266,9 @@ class ASGIProtocol(asyncio.Protocol):
         # Drop any half-read preface with the connection it belonged to.
         self._h2c_buffer = None
         self._h2c_cancel_timer()
-        self.worker.nr_conns -= 1
+        if self._counted:
+            self._counted = False
+            self.worker.nr_conns -= 1
 
         # Cancel keepalive timer
         self._cancel_keepalive_timer()
@@ -1298,6 +1336,53 @@ class ASGIProtocol(asyncio.Protocol):
             self._h2_writer_protocol.resume_writing()
             self._write_paused = False
             self._maybe_resume_reading()
+
+    def _refresh_ingress_limit(self):
+        """Read the temporary ingress limit set after this connection began."""
+        override = getattr(self.worker, "ingress_override", None)
+        self._limit = override() if override is not None else None
+
+    def _close_refused(self):
+        """Close a connection refused before its protocol was committed."""
+        if self._counted:
+            self._counted = False
+            self.worker.nr_conns -= 1
+        self._closed = True
+        try:
+            self.transport.close()
+        except Exception:
+            pass
+
+    def _refuse_admission(self, transport):
+        """Answer 503 and close a connection over the ingress limit.
+
+        The connection was already accepted: the client is waiting for an
+        answer, so it gets one rather than a silent close. No application
+        code runs, so the connection is counted down here rather than after
+        a disconnect grace period.
+        """
+        self._admitted = False
+        if self._counted:
+            self._counted = False
+            self.worker.nr_conns -= 1
+        response = (
+            "HTTP/1.1 503 Service Unavailable\r\n"
+            "Server: gunicorn\r\n"
+            "Content-Length: 19\r\n"
+            "Content-Type: text/plain\r\n"
+            "Connection: close\r\n"
+            "\r\n"
+            "Service Unavailable"
+        )
+        try:
+            transport.write(response.encode("latin-1"))
+        except Exception:
+            pass
+        self._closed = True
+        try:
+            transport.close()
+        except Exception:
+            pass
 
     def _safe_write(self, data):
         """Write data to transport, handling connection errors gracefully.
@@ -1406,6 +1491,18 @@ class ASGIProtocol(asyncio.Protocol):
 
                 # Check connection limits for keepalive
                 if not self._keepalive:
+                    break
+
+                # A temporary limit also decides whether another request
+                # is taken on this kept-alive connection. It is read here,
+                # before the parser is reset: the next request is not read
+                # and then dropped, and the response just sent already
+                # announced whether the connection stays open.
+                self._refresh_ingress_limit()
+                if (self._limit is not None
+                        and self.worker.nr_conns > self._limit):
+                    self._close_transport()
+                    self._request_ready.set()
                     break
 
                 # Refuse keepalive if the previous request body was not fully

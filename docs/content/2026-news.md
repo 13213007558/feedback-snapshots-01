@@ -18,6 +18,14 @@
   A client reusing such a connection, such as one following a redirect, lost
   its request (RFC 9112 §9.6)
   ([#3821](https://github.com/benoitc/gunicorn/issues/3821)).
+- A short burst on a Unix listener could be refused while the worker kept
+  accepting from it: `gthread` stopped calling `accept()` once
+  `worker_connections` connections were open, and idle kept-alive connections
+  counted, so new requests waited for them to expire. Idle kept-alive
+  connections no longer count, and `gunicornc` can set and withdraw a
+  temporary ingress limit while the server runs, without closing the listener,
+  restarting a worker or dropping accepted connections
+  (`show ingress`, `ingress set N`, `ingress reset`).
 
 ## 27.0.0 - 2026-11-10
 

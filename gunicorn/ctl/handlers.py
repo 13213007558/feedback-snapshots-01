@@ -224,6 +224,77 @@ class CommandHandlers:
 
         return {"listeners": listeners, "count": len(listeners)}
 
+    def show_ingress(self) -> dict:
+        """
+        Return the ingress capacity in force.
+
+        Returns:
+            Dictionary with:
+            - standing: the configured worker_connections value
+            - limit: the limit new requests are accepted against now
+            - override: whether a temporary limit is set
+        """
+        admission = getattr(self.arbiter, 'admission', None)
+        standing = getattr(self.arbiter.cfg, "worker_connections", 0)
+        if admission is None:
+            return {"standing": standing, "limit": standing,
+                    "override": False}
+        return {
+            "standing": standing,
+            "limit": admission.limit(standing),
+            "override": admission.temporary(),
+        }
+
+    def ingress_set(self, limit: int) -> dict:
+        """
+        Accept new requests against a temporary limit.
+
+        Args:
+            limit: Maximum number of connections served or waiting for data
+
+        Returns:
+            Dictionary with the previous and new limit
+        """
+        admission = getattr(self.arbiter, 'admission', None)
+        if admission is None:
+            return {"success": False,
+                    "error": "Ingress control is not available"}
+        limit = int(limit)
+        if limit < 1:
+            raise ValueError("the ingress limit must be at least 1")
+
+        standing = getattr(self.arbiter.cfg, "worker_connections", 0)
+        previous = admission.limit(standing)
+        admission.set(limit)
+        return {
+            "success": True,
+            "previous": previous,
+            "limit": limit,
+            "standing": standing,
+        }
+
+    def ingress_reset(self) -> dict:
+        """
+        Go back to the configured worker_connections value.
+
+        Returns:
+            Dictionary with the previous limit and the standing one
+        """
+        admission = getattr(self.arbiter, 'admission', None)
+        standing = getattr(self.arbiter.cfg, "worker_connections", 0)
+        if admission is None:
+            return {"success": False,
+                    "error": "Ingress control is not available"}
+
+        previous = admission.limit(standing)
+        admission.reset()
+        return {
+            "success": True,
+            "previous": previous,
+            "limit": standing,
+            "standing": standing,
+        }
+
     def worker_add(self, count: int = 1) -> dict:
         """
         Increase worker count.
@@ -572,6 +643,9 @@ class CommandHandlers:
             "show config": "Show current effective configuration",
             "show stats": "Show server statistics",
             "show listeners": "Show bound sockets",
+            "show ingress": "Show the ingress capacity in force",
+            "ingress set <N>": "Accept new requests against a temporary limit",
+            "ingress reset": "Go back to the configured worker_connections",
             "worker add [N]": "Spawn N workers (default 1)",
             "worker remove [N]": "Remove N workers (default 1)",
             "worker kill <PID>": "Gracefully terminate specific worker",

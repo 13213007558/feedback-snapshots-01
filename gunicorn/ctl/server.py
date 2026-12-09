@@ -343,6 +343,8 @@ class ControlSocketServer:
             return self._handle_show(rest)
         elif cmd == "worker":
             return self._handle_worker(rest)
+        elif cmd == "ingress":
+            return self._handle_ingress(rest)
         elif cmd == "dirty":
             return self._handle_dirty(rest)
         elif cmd == "reload":
@@ -376,8 +378,27 @@ class ControlSocketServer:
             return self.handlers.show_stats()
         elif target == "listeners":
             return self.handlers.show_listeners()
+        elif target == "ingress":
+            return self.handlers.show_ingress()
         else:
             raise ValueError(f"Unknown show target: {target}")
+
+    def _handle_ingress(self, args: list) -> dict:
+        """Handle 'ingress' commands."""
+        if not args:
+            return self.handlers.show_ingress()
+
+        action = args[0].lower()
+        if action == "reset":
+            return self.handlers.ingress_reset()
+        if action == "set":
+            if len(args) < 2:
+                raise ValueError("Missing limit for ingress set")
+            return self.handlers.ingress_set(int(args[1]))
+        # "ingress 12" as a shorthand for "ingress set 12"
+        if action.isdigit():
+            return self.handlers.ingress_set(int(action))
+        raise ValueError(f"Unknown ingress action: {action}")
 
     def _handle_worker(self, args: list) -> dict:
         """Handle 'worker' commands."""

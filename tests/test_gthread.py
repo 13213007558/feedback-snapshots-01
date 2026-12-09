@@ -16,6 +16,7 @@ from unittest import mock
 
 import pytest
 
+from gunicorn.admission import Admission
 from gunicorn.config import Config
 from gunicorn.workers import gthread
 
@@ -736,6 +737,61 @@ class TestKeepaliveManagement:
         )
         worker.poller = mock.Mock()
         return worker
+
+    def test_in_flight_leaves_out_idle_keepalives(self):
+        """Idle kept-alive connections do not count against the gate."""
+        worker = self.create_worker()
+        worker.keepalived_conns.append(mock.Mock())
+        worker.nr_conns = 1
+
+        assert worker.in_flight == 0
+
+        worker.keepalived_conns.clear()
+        assert worker.in_flight == 1
+
+    def test_idle_keepalives_do_not_close_the_gate(self):
+        """A full set of idle keep-alives leaves accept() enabled."""
+        worker = self.create_worker()
+        worker.poller = mock.Mock()
+        worker.tpool = mock.Mock()
+        worker.method_queue = mock.Mock()
+
+        for _ in range(worker.worker_connections):
+            worker.keepalived_conns.append(mock.Mock())
+        worker.nr_conns = worker.worker_connections
+
+        self._apply_gate(worker)
+        assert worker._accepting is True
+
+        # Connections being served do close it.
+        worker.keepalived_conns.clear()
+        self._apply_gate(worker)
+        assert worker._accepting is False
+
+    def test_a_live_override_tightens_the_gate(self):
+        """An ingress limit set at runtime gates accept on the next pass."""
+        worker = self.create_worker()
+        worker.poller = mock.Mock()
+        worker.tpool = mock.Mock()
+        worker.method_queue = mock.Mock()
+        worker.admission = Admission.create()
+
+        self._apply_gate(worker)
+        assert worker._accepting is True
+
+        worker.admission.set(2)
+        worker.nr_conns = 2
+        self._apply_gate(worker)
+        assert worker._accepting is False
+
+        worker.admission.reset()
+        self._apply_gate(worker)
+        assert worker._accepting is True
+
+    def _apply_gate(self, worker):
+        """The decision the main loop takes every pass."""
+        worker.set_accept_enabled(
+            worker.in_flight < worker.ingress_limit(worker.worker_connections))
 
     def test_max_keepalived_calculation(self):
         """Test that max_keepalived is correctly calculated."""

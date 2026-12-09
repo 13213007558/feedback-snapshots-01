@@ -88,7 +88,36 @@ gunicorn> quit
 | `show config` | Show current effective configuration |
 | `show stats` | Show server statistics |
 | `show listeners` | Show bound sockets |
+| `show ingress` | Show the ingress capacity in force |
 | `help` | Show available commands |
+
+### Ingress Capacity
+
+These commands set and withdraw a temporary limit on new requests without
+restarting anything: the listeners, the workers' process ids and the
+connections already accepted stay as they are.
+
+| Command | Description |
+|---------|-------------|
+| `ingress set <N>` | Accept new requests against the limit N |
+| `ingress reset` | Go back to the configured `worker_connections` |
+
+The limit applies to `gthread` and `asgi` workers. On `gthread` a worker
+stops calling `accept()` once that many connections are being served or are
+waiting for their first data; idle kept-alive connections do not count, so
+they never hold a slot, and pending connections wait in the kernel's accept
+queue. On `asgi` every connection is accepted first, so one over the limit is
+answered `503 Service Unavailable` and closed without calling the
+application. A connection accepted before the limit was lowered keeps
+running; a kept-alive connection over the limit serves no further request and
+is closed.
+
+```bash
+gunicornc -c "show ingress"
+gunicornc -c "ingress set 12"
+# ... relieve the burst ...
+gunicornc -c "ingress reset"
+```
 
 ### Worker Management
 

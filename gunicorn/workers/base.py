@@ -65,6 +65,9 @@ class Worker:
         self.alive = True
         self.log = log
         self.tmp = WorkerTmp(cfg)
+        # Shared with the arbiter; None outside a gunicorn server (tests,
+        # embedders), where the standing worker_connections applies.
+        self.admission = None
 
     def __str__(self):
         return "<Worker %s>" % self.pid
@@ -76,6 +79,19 @@ class Worker:
         this task, the master process will murder your workers.
         """
         self.tmp.notify()
+
+    def ingress_limit(self, standing):
+        """The live ingress limit, or ``standing`` when none is set."""
+        if self.admission is None:
+            return standing
+        return self.admission.limit(standing)
+
+    def ingress_override(self):
+        """The temporary ingress limit, or ``None`` at the standing value."""
+        if self.admission is None or not self.admission.temporary():
+            return None
+        return self.admission.limit(
+            getattr(self.cfg, "worker_connections", 0))
 
     def run(self):
         """\

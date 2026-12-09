@@ -11,6 +11,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from gunicorn.admission import Admission
 from gunicorn.ctl.server import ControlSocketServer
 from gunicorn.ctl.client import ControlClient
 
@@ -322,6 +323,39 @@ class TestControlSocketServerIntegration:
                 assert result["total"] == 6
                 assert arbiter.num_workers == 6
                 arbiter.wakeup.assert_called()
+            finally:
+                server.stop()
+
+    def test_ingress_set_and_reset(self):
+        """A temporary limit is set and withdrawn through the control socket."""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            socket_path = os.path.join(tmpdir, "test.sock")
+
+            arbiter = MockArbiter()
+            arbiter.admission = Admission.create()
+            server = ControlSocketServer(arbiter, socket_path)
+
+            server.start()
+
+            for _ in range(50):
+                if os.path.exists(socket_path):
+                    break
+                time.sleep(0.1)
+            time.sleep(0.2)
+
+            try:
+                with ControlClient(socket_path, timeout=5.0) as client:
+                    result = client.send_command("ingress set 12")
+                    assert result["limit"] == 12
+                    shown = client.send_command("show ingress")
+                    assert shown["limit"] == 12
+                    assert shown["override"] is True
+
+                    result = client.send_command("ingress reset")
+                    assert result["limit"] == 1000
+                    shown = client.send_command("show ingress")
+                    assert shown["limit"] == 1000
+                    assert shown["override"] is False
             finally:
                 server.stop()
 
