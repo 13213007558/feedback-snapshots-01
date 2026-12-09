@@ -572,6 +572,35 @@ for wire formats, threading/lifecycle semantics and the full API, and
 `examples/keyspace_notifications.rb` for a runnable demo. `Redis::Distributed`
 is not supported.
 
+### Device catalog cutover indexing
+
+When a catalog fed by keyspace notifications moves between two **independent**
+Redis instances, both notification connections can be healthy during the
+overlap while events are still lost in subscribe/reconnect gaps and the same
+commit arrives mirrored from both sources. `Redis::DeviceCatalog` builds on the
+notification manager to provide commit-identity deduplication,
+reconciliation-based gap recovery, distinguishable `gap_recovered` vs
+`duplicate` states with source provenance, and an explicit old→new authority
+handover with a catch-up barrier so every effective commit projects into the
+local index exactly once and normal changes stay queryable within the
+500ms budget:
+
+```ruby
+syncer = Redis::DeviceCatalog::CutoverSynchronizer.new(prefix: "catalog", authority: "old")
+syncer.start
+syncer.add_source(Redis::DeviceCatalog::Source.connect("old", host: old_host, port: old_port, prefix: "catalog"))
+syncer.add_source(Redis::DeviceCatalog::Source.connect("new", host: new_host, port: new_port, prefix: "catalog"))
+syncer.handover!("new")
+syncer.index.get(device_id)   # thread-safe frontend query
+syncer.report                # per-commit states, duplicate/lost lists, latencies, audit log
+```
+
+The end-to-end two-Redis drill with built-in acceptance assertions is
+`examples/device_catalog_cutover.rb` (run via `.feedback/lab.py` with
+`LAB_OLD_HOST`/`LAB_NEW_HOST`); the contract and acceptance mapping are in
+[specs/device-catalog-cutover.md](specs/device-catalog-cutover.md), and the
+offline contract suite is `test/redis/device_catalog_test.rb`.
+
 ## Error Handling
 
 In general, if something goes wrong you'll get an exception. For example, if
