@@ -7,8 +7,10 @@ from __future__ import print_function
 from __future__ import absolute_import
 from __future__ import division  # so python 2 doesn't do integer division
 
+import struct
 from struct import pack as struct_pack, unpack as struct_unpack
 from time import time
+import io
 import sys
 
 from . import dpkt
@@ -317,8 +319,20 @@ class EnhancedPacketBlock(_PcapngBlock):
         if self.len > len(buf):
             raise dpkt.NeedData
 
-        # packet data
+        # a packet record may be truncated by the capture limit, but the
+        # captured bytes can never be more than the bytes that were on the wire
+        if self.caplen > self.pkt_len:
+            raise dpkt.UnpackError(
+                'pcapng captured length {0} exceeds wire length {1}'.format(
+                    self.caplen, self.pkt_len))
+
+        # pkt_data is exactly caplen bytes: the 32-bit padding that follows it
+        # is an on-disk alignment artefact and must not leak into the payload
         po = self.__hdr_len__ - 4  # offset of pkt_data
+        if self.caplen > self.len - po - 4:
+            raise dpkt.UnpackError(
+                'pcapng captured length {0} exceeds block space {1}'.format(
+                    self.caplen, self.len - po - 4))
         self.pkt_data = buf[po:po + self.caplen]
 
         # skip padding between pkt_data and options
@@ -328,13 +342,20 @@ class EnhancedPacketBlock(_PcapngBlock):
     def __bytes__(self):
         pkt_buf = self.pkt_data
 
-        pkt_len = len(pkt_buf)
-        self.caplen = pkt_len
+        # caplen is the number of payload bytes actually captured; pkt_len is
+        # the original wire length. They differ when a packet was truncated by
+        # snaplen and must not be collapsed onto each other on re-save.
+        caplen = len(pkt_buf)
+        if self.pkt_len < caplen:
+            pkt_len = caplen
+        else:
+            pkt_len = self.pkt_len
+        self.caplen = caplen
         self.pkt_len = pkt_len
 
         opts_buf = self._do_pack_options()
 
-        n = self.__hdr_len__ + _align32b(self.caplen) + len(opts_buf)
+        n = self.__hdr_len__ + _align32b(caplen) + len(opts_buf)
         self.len = n
         self._len = n
 
@@ -344,7 +365,7 @@ class EnhancedPacketBlock(_PcapngBlock):
             self.iface_id,
             self.ts_high,
             self.ts_low,
-            pkt_len,
+            caplen,
             pkt_len,
             n
         )
@@ -377,16 +398,46 @@ class PacketBlock(EnhancedPacketBlock):
         ('_len', 'I', 64)
     )
 
+    def unpack(self, buf):
+        dpkt.Packet.unpack(self, buf)
+        if self.len > len(buf):
+            raise dpkt.NeedData
+
+        # a packet record may be truncated by the capture limit, but the
+        # captured bytes can never be more than the bytes that were on the wire
+        if self.caplen > self.pkt_len:
+            raise dpkt.UnpackError(
+                'pcapng captured length {0} exceeds wire length {1}'.format(
+                    self.caplen, self.pkt_len))
+
+        # pkt_data is exactly caplen bytes: the 32-bit padding that follows it
+        # is an on-disk alignment artefact and must not leak into the payload
+        po = self.__hdr_len__ - 4  # offset of pkt_data
+        if self.caplen > self.len - po - 4:
+            raise dpkt.UnpackError(
+                'pcapng captured length {0} exceeds block space {1}'.format(
+                    self.caplen, self.len - po - 4))
+        self.pkt_data = buf[po:po + self.caplen]
+
+        # skip padding between pkt_data and options
+        opts_offset = po + _align32b(self.caplen)
+        self._do_unpack_options(buf, opts_offset)
+
     def __bytes__(self):
         pkt_buf = self.pkt_data
 
-        pkt_len = len(pkt_buf)
-        self.caplen = pkt_len
+        # see EnhancedPacketBlock.__bytes__ for why caplen and pkt_len differ
+        caplen = len(pkt_buf)
+        if self.pkt_len < caplen:
+            pkt_len = caplen
+        else:
+            pkt_len = self.pkt_len
+        self.caplen = caplen
         self.pkt_len = pkt_len
 
         opts_buf = self._do_pack_options()
 
-        n = self.__hdr_len__ + _align32b(self.caplen) + len(opts_buf)
+        n = self.__hdr_len__ + _align32b(caplen) + len(opts_buf)
         self.len = n
         self._len = n
 
@@ -397,7 +448,7 @@ class PacketBlock(EnhancedPacketBlock):
             self.drops_count,
             self.ts_high,
             self.ts_low,
-            pkt_len,
+            caplen,
             pkt_len,
             n
         )
@@ -494,9 +545,13 @@ class Writer(object):
         Write a single packet with a mandatory timestamp.
 
         Args:
-            pkt: a buffer
+            pkt: a buffer, or (pkt_data, caplen, pkt_len) to keep a truncated
+                 record's captured and wire lengths distinct
             ts: Unix timestamp in seconds since Epoch (e.g. 1454725786.99)
         """
+        wire_len = None
+        if isinstance(pkt, tuple):
+            pkt, _, wire_len = pkt
         ts = intround(ts * self._precision_multiplier)  # to int microseconds
 
         s = pkt
@@ -506,7 +561,7 @@ class Writer(object):
             ts_high=ts >> 32,
             ts_low=ts & 0xffffffff,
             caplen=n,
-            pkt_len=n,
+            pkt_len=n if wire_len is None else max(n, wire_len),
             pkt_data=s
         )
         self.__f.write(bytes(epb))
@@ -564,7 +619,7 @@ class Reader(object):
         self.__f = fileobj
 
         shb = SectionHeaderBlock()
-        buf = self.__f.read(shb.__hdr_len__)
+        buf = self._read_up_to(shb.__hdr_len__)
         if len(buf) < shb.__hdr_len__:
             raise ValueError('invalid pcapng header')
 
@@ -576,11 +631,11 @@ class Reader(object):
         # determine the correct byte order and reload full SHB
         if shb.bom == BYTE_ORDER_MAGIC_LE:
             self.__le = True
-            buf += self.__f.read(_swap32b(shb.len) - shb.__hdr_len__)
+            buf += self._read_up_to(_swap32b(shb.len) - shb.__hdr_len__)
             shb = SectionHeaderBlockLE(buf)
         elif shb.bom == BYTE_ORDER_MAGIC:
             self.__le = False
-            buf += self.__f.read(shb.len - shb.__hdr_len__)
+            buf += self._read_up_to(shb.len - shb.__hdr_len__)
             shb = SectionHeaderBlock(buf)
         else:
             raise ValueError('unknown endianness')
@@ -589,21 +644,26 @@ class Reader(object):
         if shb.v_major != PCAPNG_VERSION_MAJOR:
             raise ValueError('unknown pcapng version {0}.{1}'.format(shb.v_major, shb.v_minor,))
 
-        # look for a mandatory IDB
+        # remember whether the stream supports seek() so large non-packet
+        # blocks can be passed over without buffering their whole body
+        try:
+            self.__f.seek(self.__f.tell())
+            self.__seekable = True
+        except (AttributeError, OSError, io.UnsupportedOperation):
+            self.__seekable = False
+
+        # set once a block fails validation; the reader stays failed so no
+        # packet after the corrupt block is mistaken for a valid record
+        self.__failed = False
+        self.__error = None
+
+        # look for a mandatory IDB, skipping any other (e.g. vendor) blocks
         idb = None
-        while 1:
-            buf = self.__f.read(8)
-            if len(buf) < 8:
-                break
-
-            blk_type, blk_len = struct_unpack('<II' if self.__le else '>II', buf)
-            buf += self.__f.read(blk_len - 8)
-
+        for blk_type, blk_len, buf in self._next_block(allow_partial_header=True):
             if blk_type == PCAPNG_BT_IDB:
                 idb = (InterfaceDescriptionBlockLE(buf) if self.__le
                        else InterfaceDescriptionBlock(buf))
                 break
-            # just skip other blocks
 
         if idb is None:
             raise ValueError('IDB not found')
@@ -651,6 +711,8 @@ class Reader(object):
         return list(self)
 
     def __next__(self):
+        if self.__failed:
+            raise self.__error
         return next(self.__iter)
     next = __next__  # Python 2 compat
 
@@ -684,25 +746,157 @@ class Reader(object):
     def loop(self, callback, *args):
         self.dispatch(0, callback, *args)
 
-    def __iter__(self):
+    def _read_up_to(self, n):
+        """Read up to n bytes, retrying while the stream keeps returning data."""
+        chunks = []
+        remaining = n
+        while remaining > 0:
+            chunk = self.__f.read(remaining)
+            if not chunk:
+                break
+            chunks.append(chunk)
+            remaining -= len(chunk)
+        return b''.join(chunks)
+
+    def _read_exact(self, n):
+        """Read up to n bytes even when the stream returns short reads.
+
+        Regular files return the full request unless they hit EOF, but pipes
+        and sockets may return fewer bytes at any time; b'' is the only EOF.
+        """
+        return self._read_up_to(n)
+
+    def _fail(self, exc):
+        """Mark the reader as failed, remember the error and raise it.
+
+        Once a block fails validation the stream framing can no longer be
+        trusted, so the same error (not a later, different one) is reproduced
+        for every subsequent request instead of trying to resynchronise.
+        """
+        self.__failed = True
+        self.__error = exc
+        raise exc
+
+    def _check_packet_width(self, blk_len, body, where):
+        """Validate caplen/pkt_len before a packet record's bytes are delivered.
+
+        A packet record may be truncated by the capture limit, but the captured
+        length can never exceed the original wire length, and the block must
+        contain every byte it says it captured (padding excluded). A record
+        that fails this would otherwise either absorb neighbouring block bytes
+        into its payload or be silently dropped.
+        """
+        if len(body) < 12:
+            self._fail(dpkt.NeedData('truncated pcapng packet block{0}'.format(where)))
+        caplen, pkt_len = struct_unpack(('<II' if self.__le else '>II'),
+                                        body[12:20])
+        if caplen > pkt_len:
+            self._fail(dpkt.UnpackError(
+                'pcapng captured length {0} exceeds wire length {1}{2}'.format(
+                    caplen, pkt_len, where)))
+        # block = 32-byte record header + 32-bit aligned payload + options
+        if _align32b(caplen) > blk_len - 32:
+            self._fail(dpkt.UnpackError(
+                'pcapng captured length {0} does not fit block length {1}{2}'.format(
+                    caplen, blk_len, where)))
+
+    def _next_block(self, allow_partial_header=False):
+        """Yield (block_type, block_len, buf) for each remaining block.
+
+        ``buf`` holds the complete block (header + body + trailing length) for
+        blocks a caller may parse, and ``None`` for blocks that are only
+        skipped. The stream is always left at the start of the next block.
+
+        The framing is validated before any block content is interpreted: the
+        leading and trailing block lengths must agree and the length must be
+        a multiple of four and large enough to hold both length fields. A
+        corrupted block therefore raises one error at its exact offset and can
+        never have its bytes counted as an extra packet.
+
+        Seekable streams are seeked past skippable blocks, so a large vendor
+        or metadata block is never buffered in memory. ``allow_partial_header``
+        is only used while looking for the mandatory IDB, where a header cut
+        short by a corrupt file must not be confused with clean EOF.
+        """
+        endian = '<' if self.__le else '>'
         while 1:
-            buf = self.__f.read(8)
-            if len(buf) < 8:
+            if self.__failed:
+                raise self.__error
+
+            if self.__seekable:
+                block_start = self.__f.tell()
+                where = ' at offset {0}'.format(block_start)
+            else:
+                where = ''
+
+            header = self._read_exact(8)
+            if len(header) < 8:
+                if header and not allow_partial_header:
+                    self._fail(dpkt.NeedData(
+                        'truncated pcapng block header{0} ({1} of 8 bytes)'.format(
+                            where, len(header))))
                 break
 
-            blk_type, blk_len = struct_unpack('<II' if self.__le else '>II', buf)
-            buf += self.__f.read(blk_len - 8)
+            blk_type, blk_len = struct_unpack(endian + 'II', header)
+            if blk_len < 12 or blk_len % 4:
+                self._fail(dpkt.UnpackError(
+                    'invalid pcapng block length {0}{1}'.format(blk_len, where)))
 
-            if blk_type == PCAPNG_BT_EPB:
-                epb = EnhancedPacketBlockLE(buf) if self.__le else EnhancedPacketBlock(buf)
-                ts = self._tsoffset + (((epb.ts_high << 32) | epb.ts_low) / self._divisor)
-                yield (ts, epb.pkt_data)
-            elif blk_type == PCAPNG_BT_PB:
-                pb = PacketBlockLE(buf) if self.__le else PacketBlock(buf)
-                ts = self._tsoffset + (((pb.ts_high << 32) | pb.ts_low) / self._divisor)
-                yield (ts, pb.pkt_data)
+            if self.__seekable:
+                body_start = self.__f.tell()
+                # check the trailing length without reading the body itself
+                self.__f.seek(body_start + blk_len - 12)
+                trail = self.__f.read(4)
+                if len(trail) < 4:
+                    self._fail(dpkt.NeedData('truncated pcapng block{0}'.format(where)))
+                trail_len = struct_unpack(endian + 'I', trail)[0]
+                if trail_len != blk_len:
+                    self._fail(dpkt.UnpackError(
+                        'pcapng block length fields do not match '
+                        '({0} != {1}){2}'.format(blk_len, trail_len, where)))
 
-            # just ignore other blocks
+                if blk_type in (PCAPNG_BT_IDB, PCAPNG_BT_EPB, PCAPNG_BT_PB):
+                    self.__f.seek(body_start)
+                    body = self.__f.read(blk_len - 8)
+                    if len(body) < blk_len - 8:
+                        self._fail(dpkt.NeedData('truncated pcapng block{0}'.format(where)))
+                    if blk_type in (PCAPNG_BT_EPB, PCAPNG_BT_PB):
+                        self._check_packet_width(blk_len, body, where)
+                    buf = header + body
+                else:
+                    self.__f.seek(body_start + blk_len - 8)
+                    buf = None
+                yield blk_type, blk_len, buf
+            else:
+                # non-seekable stream: the whole block has to be buffered
+                body = self._read_exact(blk_len - 8)
+                if len(body) < blk_len - 8:
+                    self._fail(dpkt.NeedData('truncated pcapng block{0}'.format(where)))
+                if blk_type in (PCAPNG_BT_EPB, PCAPNG_BT_PB):
+                    self._check_packet_width(blk_len, body, where)
+                buf = header + body
+                trail_len = struct_unpack(endian + 'I', buf[-4:])[0]
+                if trail_len != blk_len:
+                    self._fail(dpkt.UnpackError(
+                        'pcapng block length fields do not match '
+                        '({0} != {1}){2}'.format(blk_len, trail_len, where)))
+                yield blk_type, blk_len, buf
+
+    def __iter__(self):
+        for blk_type, blk_len, buf in self._next_block():
+            if blk_type not in (PCAPNG_BT_EPB, PCAPNG_BT_PB):
+                continue  # just ignore other blocks
+            try:
+                if blk_type == PCAPNG_BT_EPB:
+                    block = EnhancedPacketBlockLE(buf) if self.__le else EnhancedPacketBlock(buf)
+                else:
+                    block = PacketBlockLE(buf) if self.__le else PacketBlock(buf)
+                ts = self._tsoffset + (((block.ts_high << 32) | block.ts_low) / self._divisor)
+            except (dpkt.UnpackError, struct.error) as e:
+                self._fail(dpkt.UnpackError(
+                    'invalid pcapng packet block at offset {0}: {1}'.format(
+                        self.__f.tell() if self.__seekable else 'unknown', e)))
+            yield (ts, block.pkt_data)
 
 
 #########
@@ -1521,3 +1715,139 @@ def test_posttest():
         fun()
     except Exception as e:
         assert str(e) == 'No test type specified'
+
+
+def _generic_block(blk_type, body, trail_len=None):
+    """Build a raw pcapng block with an arbitrary type (e.g. vendor metadata)."""
+    blk_len = 12 + len(body)
+    if trail_len is None:
+        trail_len = blk_len
+    return struct_pack('<II', blk_type, blk_len) + body + struct_pack('<I', trail_len)
+
+
+def _iterate_after_error(reader):
+    """Iterate a reader that has already failed, stopping at its fixed error."""
+    try:
+        for item in reader:
+            yield item
+    except dpkt.UnpackError:
+        return
+
+
+def _normal_blocks(payloads):
+    return [bytes(EnhancedPacketBlockLE(ts_low=i, pkt_data=p))
+            for i, p in enumerate(payloads, 1)]
+
+
+def _base_section():
+    return bytes(SectionHeaderBlockLE()) + bytes(InterfaceDescriptionBlockLE())
+
+
+def _pytest():
+    """Import pytest lazily, matching the rest of this module's tests."""
+    import pytest
+    return pytest
+
+
+def test_repack_preserves_captured_and_wire_length():
+    """A snaplen-truncated packet keeps caplen and pkt_len on re-save."""
+    wire_len = 100
+    payload = b'X' * 5
+    epb = EnhancedPacketBlockLE(pkt_data=payload)
+    epb.caplen = len(payload)
+    epb.pkt_len = wire_len
+
+    stored = bytes(epb)
+    assert struct_unpack('<I', stored[20:24])[0] == len(payload)
+    assert struct_unpack('<I', stored[24:28])[0] == wire_len
+
+    reloaded = EnhancedPacketBlockLE(stored)
+    assert reloaded.caplen == len(payload)
+    assert reloaded.pkt_len == wire_len
+    assert reloaded.pkt_data == payload
+
+
+def test_repack_does_not_leak_alignment_padding():
+    """The 32-bit padding after pkt_data never becomes part of the payload."""
+    for size in range(0, 25):
+        payload = bytes(range(size))
+        stored = bytes(EnhancedPacketBlockLE(pkt_data=payload))
+        assert EnhancedPacketBlockLE(stored).pkt_data == payload
+        assert EnhancedPacketBlockLE(stored).caplen == size
+
+
+def test_reader_rejects_oversized_captured_length():
+    """caplen may not claim bytes beyond the block's own body."""
+    normal = bytes(EnhancedPacketBlockLE(ts_low=1, pkt_data=b'abcd'))
+    body = struct_pack('<IIIII', 0, 0, 1, 999, 999) + b'Y' * 4
+    blk = struct_pack('<II', PCAPNG_BT_EPB, 12 + len(body)) + body
+    blk += struct_pack('<I', 12 + len(body))
+
+    # direct block parsing refuses the impossible length ...
+    try:
+        EnhancedPacketBlockLE(blk)
+    except dpkt.UnpackError as e:
+        assert 'captured length' in str(e)
+    else:
+        raise AssertionError('oversized caplen was accepted')
+
+    # ... and the reader reports one failure, not a packet made of stray bytes
+    reader = Reader(BytesIO(_base_section() + normal + blk))
+    assert next(reader)[1] == b'abcd'
+    with _pytest().raises(dpkt.UnpackError):
+        next(reader)
+
+
+def test_writer_accepts_a_packet_block_to_keep_wire_length():
+    """Re-saving through an EPB keeps caplen and pkt_len distinct."""
+    wire_len = 40
+    captured = b'X' * 5
+    block = EnhancedPacketBlockLE(ts_low=2, pkt_data=captured, pkt_len=wire_len)
+
+    out = BytesIO()
+    writer = Writer(out)
+    writer.writepkt(block)
+    out.seek(0)
+
+    stored = out.getvalue()
+    # skip the SHB and IDB that Writer writes before the first block
+    body = stored[len(_base_section()):]
+    assert struct_unpack('<I', body[20:24])[0] == len(captured)
+    assert struct_unpack('<I', body[24:28])[0] == wire_len
+    assert list(Reader(out)) == [(2e-6, captured)]
+
+
+def test_corrupt_block_fails_deterministically_without_extra_packet():
+    """A corrupt block fails once; earlier packets stay correct."""
+    normals = _normal_blocks([b'first', b'second', b'third'])
+    corrupt = _generic_block(0x00000BAD, b'V' * 8, trail_len=99)
+    data = _base_section() + normals[0] + normals[1] + corrupt + normals[2]
+
+    reader = Reader(BytesIO(data))
+    assert next(reader)[1] == b'first'
+    assert next(reader)[1] == b'second'
+    with _pytest().raises(dpkt.UnpackError) as error:
+        next(reader)
+    assert 'length fields do not match' in str(error.value)
+
+    # the same fixed failure is reported, never a packet from beyond the damage
+    for _ in range(3):
+        with _pytest().raises(dpkt.UnpackError) as again:
+            next(reader)
+        assert str(again.value) == str(error.value)
+
+    # and no further packet is yielded by a fresh for-loop over the reader
+    assert [item for item in _iterate_after_error(reader)] == []
+
+
+def test_invalid_block_length_is_rejected():
+    """Block lengths shorter than the header or not 4-byte aligned are invalid."""
+    for bad_len in (0, 4, 8, 11, 13):
+        blk = struct_pack('<II', 0x00000BAD, bad_len) + b'Z' * 8
+        reader = Reader(BytesIO(_base_section() + blk))
+        try:
+            list(reader)
+        except dpkt.UnpackError as e:
+            assert 'invalid pcapng block length' in str(e)
+        else:
+            raise AssertionError('length %d was accepted' % bad_len)
