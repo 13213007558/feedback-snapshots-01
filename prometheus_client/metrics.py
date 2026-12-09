@@ -1,8 +1,12 @@
+import ctypes
+import gc
 import math
 import os
-from threading import Lock
+import sys
+from threading import Lock, Thread
 import time
 import types
+import weakref
 from typing import (
     Any, Callable, Dict, Iterable, List, Literal, Optional, Sequence, Tuple,
     Type, TypeVar, Union,
@@ -59,6 +63,153 @@ def enable_created_metrics():
     """Enable exporting _created metrics on counters, histograms, and summaries."""
     global _use_created
     _use_created = True
+
+
+# Generation-safe lifecycle for labelled children.
+#
+# A labelled metric owns one child object per labelset in ``_metrics``.  When a
+# label owner (for example a device in a rolling rollout) retires,
+# :meth:`MetricWrapperBase.retire` detaches the labelset from the active map
+# immediately so new scrapes never emit it, while keeping the child for a short
+# retention window.  Re-registering the same labelset inside that window
+# revives the *same* child, which keeps cumulative counts continuous and keeps
+# updates through references the caller still holds.  Expired retired entries
+# are reclaimed by a daemon sweeper or by :meth:`MetricWrapperBase.reclaim_retired`.
+# A slow scrape that pinned the children through
+# :meth:`MetricWrapperBase.label_snapshot` keeps its own references, so a
+# collection in flight across a cutover renders one consistent generation.
+DEFAULT_LABEL_RETIRE_GRACE = 0.75
+LABEL_REAP_INTERVAL = 0.1
+
+
+def _label_retire_grace_default() -> float:
+    raw = os.environ.get('PROMETHEUS_LABEL_RETIRE_GRACE')
+    if raw is None:
+        return DEFAULT_LABEL_RETIRE_GRACE
+    try:
+        return max(0.0, float(raw))
+    except ValueError:
+        return DEFAULT_LABEL_RETIRE_GRACE
+
+
+def _release_libc_heap() -> None:
+    """Return freed glibc heap pages to the operating system on Linux.
+
+    Refcounting and cyclic-GC already drop the Python objects; ``malloc_trim``
+    additionally lets glibc hand free heap pages back so process RSS converges
+    after a label-churn wave.  It is a no-op off Linux and never raises.
+    """
+    if not sys.platform.startswith('linux'):
+        return
+    try:
+        libc = ctypes.CDLL('libc.so.6', use_errno=True)
+        libc.malloc_trim(0)
+    except Exception:
+        pass
+
+
+class _RetiredLabel:
+    """A labelset that was gracefully retired and awaits reclamation."""
+
+    __slots__ = ('key', 'child', 'retired_at', 'grace')
+
+    def __init__(self, key: Tuple[str, ...], child: Any, grace: float) -> None:
+        self.key = key
+        self.child = child
+        self.retired_at = time.monotonic()
+        self.grace = grace
+
+    def expired(self, now: Optional[float] = None) -> bool:
+        if self.grace <= 0:
+            return True
+        if now is None:
+            now = time.monotonic()
+        return now - self.retired_at >= self.grace
+
+
+class LabelGenerationSnapshot(Collector):
+    """An immutable pin of a parent metric's active label children.
+
+    The snapshot copies the ``(labelset, child)`` entries under the parent
+    lock and then holds the child objects for as long as the snapshot exists.
+    A slow collector or scrape can therefore render the generation it started
+    with even while labels are retired and same-named labelsets are
+    re-registered concurrently.  ``collect`` renders the pinned generation
+    through the regular sample path, so the output is an ordinary
+    :class:`~prometheus_client.metrics_core.Metric` family.
+    """
+
+    def __init__(self,
+                 parent: 'MetricWrapperBase',
+                 generation: int,
+                 items: Tuple[Tuple[Tuple[str, ...], 'MetricWrapperBase'], ...]) -> None:
+        self._parent = parent
+        self.generation = generation
+        self._items = items
+
+    def labelsets(self) -> Tuple[Tuple[str, ...], ...]:
+        """Return the label tuples captured by this generation."""
+        return tuple(key for key, _ in self._items)
+
+    def items(self) -> Tuple[Tuple[Tuple[str, ...], 'MetricWrapperBase'], ...]:
+        """Return the captured ``(label tuple, child)`` pairs."""
+        return self._items
+
+    def collect(self) -> Iterable[Metric]:
+        metric = self._parent._get_metric()
+        labelnames = self._parent._labelnames
+        for labels, child in self._items:
+            series_labels = list(zip(labelnames, labels))
+            for suffix, sample_labels, value, timestamp, exemplar, native_histogram_value in child._samples():
+                metric.add_sample(
+                    self._parent._name + suffix,
+                    dict(series_labels + list(sample_labels.items())),
+                    value,
+                    timestamp,
+                    exemplar,
+                    native_histogram_value,
+                )
+        return [metric]
+
+
+_label_parents: weakref.WeakSet = weakref.WeakSet()
+_label_reaper_started = False
+_label_reaper_start_lock = Lock()
+
+
+def _sweep_label_parents() -> int:
+    """Sweep expired retired labels across every live labelled parent."""
+    purged = 0
+    for parent in list(_label_parents):
+        try:
+            purged += parent._sweep_retired()
+        except Exception:
+            # The reaper must never perturb a serving process.
+            pass
+    if purged:
+        gc.collect()
+        _release_libc_heap()
+    return purged
+
+
+def _label_reaper_loop() -> None:
+    while True:
+        time.sleep(LABEL_REAP_INTERVAL)
+        try:
+            _sweep_label_parents()
+        except Exception:
+            pass
+
+
+def _ensure_label_reaper() -> None:
+    """Start the single process-wide daemon reaper on first labelled parent."""
+    global _label_reaper_started
+    if _label_reaper_started:
+        return
+    with _label_reaper_start_lock:
+        if not _label_reaper_started:
+            Thread(target=_label_reaper_loop, name='prometheus-label-reaper', daemon=True).start()
+            _label_reaper_started = True
 
 
 class MetricWrapperBase(Collector):
@@ -127,6 +278,12 @@ class MetricWrapperBase(Collector):
             # Prepare the fields needed for child metrics.
             self._lock = Lock()
             self._metrics: Dict[Sequence[str], T] = {}
+            # Gracefully retired labelsets awaiting safe reclamation; see
+            # retire()/labels()/reclaim_retired().
+            self._retired: Dict[Tuple[str, ...], _RetiredLabel] = {}
+            self._lifecycle_generation = 0
+            _label_parents.add(self)
+            _ensure_label_reaper()
 
         if self._is_observable():
             self._metric_init()
@@ -180,13 +337,30 @@ class MetricWrapperBase(Collector):
                 raise ValueError('Incorrect label count')
             str_labelvalues = tuple(str(l) for l in labelvalues)
 
-        # Lock-free fast path for existing children; a miss re-checks under the lock.
+        # Lock-free fast path for existing active children; a miss re-checks
+        # under the lock and may revive a labelset retired within its grace
+        # window (same child object, so counts stay continuous).
         try:
             return self._metrics[str_labelvalues]
         except KeyError:
             pass
 
+        now = time.monotonic()
         with self._lock:
+            existing = self._metrics.get(str_labelvalues)
+            if existing is not None:
+                return existing
+
+            retired = self._retired.pop(str_labelvalues, None)
+            if retired is not None and not self._retired:
+                # Release the retired map's (possibly large) hash table when
+                # the last entry is revived instead of keeping it resident.
+                self._retired = {}
+            if retired is not None and not retired.expired(now):
+                self._metrics[str_labelvalues] = retired.child
+                self._lifecycle_generation += 1
+                return retired.child
+
             if str_labelvalues not in self._metrics:
 
                 original_name = getattr(self, '_original_name', self._name)
@@ -208,24 +382,40 @@ class MetricWrapperBase(Collector):
                     _labelvalues=str_labelvalues,
                     **child_kwargs
                 )
+                self._lifecycle_generation += 1
             return self._metrics[str_labelvalues]
 
+    def _validate_label_values(self, labelvalues: Tuple[Any, ...]) -> Tuple[str, ...]:
+        if not self._labelnames:
+            raise ValueError('No label names were set when constructing %s' % self)
+        if len(labelvalues) != len(self._labelnames):
+            raise ValueError('Incorrect label count (expected %d, got %s)' % (len(self._labelnames), labelvalues))
+        return tuple(str(l) for l in labelvalues)
+
     def remove(self, *labelvalues: Any) -> None:
+        """Remove the given labelset from the metric.
+
+        This is a hard removal: the child is detached and dropped immediately,
+        matching the historical contract (re-registering the same labelset
+        starts a fresh zero-valued child).  For overlap-safe rollover with
+        count continuity use :meth:`retire` instead.
+        """
         if 'prometheus_multiproc_dir' in os.environ or 'PROMETHEUS_MULTIPROC_DIR' in os.environ:
             warnings.warn(
                 "Removal of labels has not been implemented in  multi-process mode yet.",
                 UserWarning)
 
-        if not self._labelnames:
-            raise ValueError('No label names were set when constructing %s' % self)
-
-        """Remove the given labelset from the metric."""
-        if len(labelvalues) != len(self._labelnames):
-            raise ValueError('Incorrect label count (expected %d, got %s)' % (len(self._labelnames), labelvalues))
-        labelvalues = tuple(str(l) for l in labelvalues)
+        key = self._validate_label_values(labelvalues)
         with self._lock:
-            if labelvalues in self._metrics:
-                del self._metrics[labelvalues]
+            self._metrics.pop(key, None)
+            # A hard removal is absolute: cancel any pending graceful
+            # retirement so the labelset cannot be revived afterwards.
+            self._retired.pop(key, None)
+            if not self._metrics:
+                self._metrics = {}
+            if not self._retired:
+                self._retired = {}
+            self._lifecycle_generation += 1
 
     def remove_by_labels(self, labels: dict[str, str]) -> None:
         """Remove all series whose labelset partially matches the given labels."""
@@ -258,6 +448,14 @@ class MetricWrapperBase(Collector):
                 if all(lv[pos] == want for pos, want in pos_filter.items()):
                     # pop with default avoids KeyError if concurrently removed
                     self._metrics.pop(lv, None)
+            for lv in list(self._retired.keys()):
+                if all(lv[pos] == want for pos, want in pos_filter.items()):
+                    self._retired.pop(lv, None)
+            if not self._metrics:
+                self._metrics = {}
+            if not self._retired:
+                self._retired = {}
+            self._lifecycle_generation += 1
         
 
     def clear(self) -> None:
@@ -270,6 +468,140 @@ class MetricWrapperBase(Collector):
                 UserWarning)
         with self._lock:
             self._metrics = {}
+            self._retired = {}
+            self._lifecycle_generation += 1
+
+    def retire(self, *labelvalues: Any, grace: Optional[float] = None) -> T:
+        """Gracefully retire the given labelset while the process keeps serving.
+
+        The labelset is detached from the active child map immediately, so
+        every collection that starts afterwards excludes it (retired labels
+        never leak into new scrapes).  The child object is retained for
+        ``grace`` seconds (defaults to ``PROMETHEUS_LABEL_RETIRE_GRACE`` or
+        :data:`DEFAULT_LABEL_RETIRE_GRACE`).  Calling :meth:`labels` with the
+        same values inside that window revives the *same* child: cumulative
+        values are continuous across a same-name device cutover and increments
+        applied through references the caller already holds are not lost.
+
+        Expired entries are dropped by the process-wide reaper thread or by
+        :meth:`reclaim_retired`; a slow scrape that pinned the child via
+        :meth:`label_snapshot` keeps its own reference until it finishes.
+
+        Returns the retired child.  Retiring an unknown labelset raises
+        ``KeyError``; retiring an already retired labelset is idempotent.
+        """
+        if 'prometheus_multiproc_dir' in os.environ or 'PROMETHEUS_MULTIPROC_DIR' in os.environ:
+            warnings.warn(
+                "Retirement of labels has not been implemented in multi-process mode yet.",
+                UserWarning)
+
+        key = self._validate_label_values(labelvalues)
+        grace_value = self._retire_grace(grace)
+        with self._lock:
+            child = self._metrics.pop(key, None)
+            if child is None:
+                existing = self._retired.get(key)
+                if existing is not None:
+                    return existing.child
+                raise KeyError('Labelset %r is not registered on %s' % (key, self._name))
+            self._retired[key] = _RetiredLabel(key, child, grace_value)
+            self._lifecycle_generation += 1
+            return child
+
+    def retire_by_labels(self, labels: Dict[str, str], grace: Optional[float] = None) -> None:
+        """Gracefully retire all active series partially matching ``labels``.
+
+        Matching labelsets move to the retired set with the same retention
+        window semantics as :meth:`retire`.
+        """
+        if 'prometheus_multiproc_dir' in os.environ or 'PROMETHEUS_MULTIPROC_DIR' in os.environ:
+            warnings.warn(
+                "Retirement of labels has not been implemented in multi-process mode yet.",
+                UserWarning)
+
+        if not self._labelnames:
+            raise ValueError('No label names were set when constructing %s' % self)
+
+        if not isinstance(labels, dict):
+            raise TypeError("labels must be a dict of {label_name: label_value}")
+
+        if not labels:
+            return  # no operation
+
+        invalid = [k for k in labels.keys() if k not in self._labelnames]
+        if invalid:
+            raise ValueError(
+                'Unknown label names: %s; expected %s' % (invalid, self._labelnames)
+            )
+
+        pos_filter = {self._labelnames.index(k): str(v) for k, v in labels.items()}
+        grace_value = self._retire_grace(grace)
+
+        def matches(labelvalues: Sequence[str]) -> bool:
+            return all(labelvalues[pos] == want for pos, want in pos_filter.items())
+
+        with self._lock:
+            for lv in list(self._metrics.keys()):
+                if matches(lv):
+                    child = self._metrics.pop(lv)
+                    self._retired[lv] = _RetiredLabel(lv, child, grace_value)
+            if not self._metrics:
+                self._metrics = {}
+            self._lifecycle_generation += 1
+
+    def _retire_grace(self, grace: Optional[float]) -> float:
+        if grace is None:
+            return _label_retire_grace_default()
+        return max(0.0, float(grace))
+
+    def reclaim_retired(self, *, force: bool = False) -> int:
+        """Reclaim retired label children and release their memory.
+
+        Expired retired entries are dropped (``force=True`` drops every
+        retired entry immediately).  Returns the number of entries reclaimed.
+        When entries were freed this runs a cyclic-GC pass and, on Linux,
+        ``malloc_trim(0)`` so resident memory returns towards the baseline.
+        """
+        now = time.monotonic()
+        purged = 0
+        with self._lock:
+            for key in list(self._retired.keys()):
+                entry = self._retired[key]
+                if force or entry.expired(now):
+                    del self._retired[key]
+                    purged += 1
+            if purged and not self._retired:
+                # A drained dictionary still retains its (possibly very large)
+                # hash table; replace it so the allocator can return those
+                # pages instead of keeping them resident for the process life.
+                self._retired = {}
+            if purged:
+                self._lifecycle_generation += 1
+        if purged:
+            gc.collect()
+            _release_libc_heap()
+        return purged
+
+    def _sweep_retired(self) -> int:
+        return self.reclaim_retired(force=False)
+
+    def label_snapshot(self) -> LabelGenerationSnapshot:
+        """Pin the current active label children as one consistent generation.
+
+        The returned :class:`LabelGenerationSnapshot` is itself a collector
+        and can be passed to :func:`prometheus_client.generate_latest` or
+        iterated with ``collect()`` by a slow scrape.  It keeps the captured
+        child objects alive until the snapshot is released, so a collection
+        overlapping a retire/re-register cutover renders the generation it
+        started from instead of mixing label generations.
+        """
+        if not self._labelnames or self._labelvalues:
+            raise ValueError(
+                'label_snapshot() is only available on a labelled metric parent: %s' % self)
+        with self._lock:
+            items = tuple((key, child) for key, child in self._metrics.items())
+            generation = self._lifecycle_generation
+        return LabelGenerationSnapshot(self, generation, items)
 
     def _samples(self) -> Iterable[Sample]:
         if self._is_parent():

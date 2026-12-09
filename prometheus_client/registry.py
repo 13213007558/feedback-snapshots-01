@@ -106,6 +106,30 @@ class CollectorRegistry:
         for collector in collectors:
             yield from collector.collect()
 
+    def reclaim_label_children(self, *, force: bool = False) -> int:
+        """Reclaim gracefully-retired label children on every metric collector.
+
+        Collectors without the label-lifecycle ``reclaim_retired`` API (for
+        example custom collectors) are skipped.  Returns the total number of
+        retired label entries reclaimed across the registry.  The process-wide
+        label reaper already sweeps expired entries automatically; this
+        entry point lets a rollout deterministically converge memory right
+        after a cutover workload.
+        """
+        with self._lock:
+            collectors = list(self._collector_to_names.keys())
+        total = 0
+        for collector in collectors:
+            reclaim = getattr(collector, 'reclaim_retired', None)
+            if callable(reclaim):
+                try:
+                    total += int(reclaim(force=force) or 0)
+                except Exception:
+                    # A misbehaving collector must not block reclamation of
+                    # the remaining metrics.
+                    pass
+        return total
+
     def restricted_registry(self, names: Iterable[str]) -> "RestrictedRegistry":
         """Returns object that only collects some metrics.
 
