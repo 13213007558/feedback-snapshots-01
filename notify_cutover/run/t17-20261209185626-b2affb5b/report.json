@@ -1,0 +1,229 @@
+{
+  "run_id": "t17-20261209185626-b2affb5b",
+  "mode": "sqlite",
+  "profile": "quick",
+  "started_at": "2026-12-09T18:56:26Z",
+  "ruby": "3.3.12",
+  "sequel": "5.111.0",
+  "checks": [
+    {
+      "name": "savepoint_rollback_no_notify_old",
+      "ok": true,
+      "detail": "sibling_receipt=true doomed_receipt=false doomed_row=false"
+    },
+    {
+      "name": "outer_rollback_suppresses_commit_hooks_old",
+      "ok": true,
+      "detail": "outer_receipt=false sp_receipt=false rows=false/false"
+    },
+    {
+      "name": "savepoint_rollback_no_notify_new",
+      "ok": true,
+      "detail": "sibling_receipt=true doomed_receipt=false doomed_row=false"
+    },
+    {
+      "name": "outer_rollback_suppresses_commit_hooks_new",
+      "ok": true,
+      "detail": "outer_receipt=false sp_receipt=false rows=false/false"
+    },
+    {
+      "name": "naive_cross_db_after_commit_reproduces_incident",
+      "ok": true,
+      "detail": "{:key=>\"1c43f99b90def869e2bbc64375b2670e\", :false_sends=>1, :row_persisted=>false}"
+    },
+    {
+      "name": "cross_shard_interruption_rolls_back_outer_write",
+      "ok": true,
+      "detail": "error={:class=>\"Sequel::DatabaseDisconnectError\", :message=>\"simulated brief interruption of the target shard connection\"} rows_after=0"
+    },
+    {
+      "name": "writes_succeed_after_connection_interruption",
+      "ok": true,
+      "detail": "{:ok=>true, :outcome=>\"created\", :event_key=>\"96f2d7ec100afe66efd62a05765b35b3\", :run_id=>\"t17-20261209185626-b2affb5b\", :source=>\"old\", :credential=>\"t17-20261209185626-b2affb5b-post-incident-recovery\", :phase=>\"recovery\", :kind=>\"recovery_check\"}"
+    },
+    {
+      "name": "cutover_traffic_reached_both_shards",
+      "ok": true,
+      "detail": "{\"old\"=>16, \"new\"=>16}"
+    },
+    {
+      "name": "cutover_window_incident_did_not_create_notification",
+      "ok": true,
+      "detail": "rows_after=0 receipt=false error={:class=>\"Sequel::DatabaseDisconnectError\", :message=>\"simulated brief interruption of the target shard connection\"}"
+    },
+    {
+      "name": "notification_backlog_drains_within_2_seconds",
+      "ok": true,
+      "detail": "drain_ms=16.1 budget=2000 pending_before=20 pending_after=0"
+    },
+    {
+      "name": "backlog_stays_in_stable_range_after_recovery",
+      "ok": true,
+      "detail": "pending_after_300ms=0"
+    },
+    {
+      "name": "receipts_one_to_one_with_commits",
+      "ok": true,
+      "detail": "committed=73 receipts=73 violations=[]"
+    },
+    {
+      "name": "receipt_source_matches_committing_database",
+      "ok": true,
+      "detail": "source_mismatch=0 false_receipts=0 [] []"
+    },
+    {
+      "name": "no_success_notification_for_rollback_or_outer_failure",
+      "ok": true,
+      "detail": "rolled_back_identities=8 violations=0 []"
+    },
+    {
+      "name": "lost_hint_orphans_recovered_by_outbox_scan",
+      "ok": true,
+      "detail": "orphans=2 unrecovered=0"
+    },
+    {
+      "name": "normal_load_zero_business_failures",
+      "ok": true,
+      "detail": "baseline=16 cutover=32 failures=0 []"
+    },
+    {
+      "name": "hook_delivery_errors_contained",
+      "ok": true,
+      "detail": "hook_errors=20 (recipient-pause deliveries are retried by scanner)"
+    }
+  ],
+  "state_dir": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/shared/launch-20261210-0000-system-storage/jobs/76375/workspace/notify_cutover/run/t17-20261209185626-b2affb5b",
+  "run_dir": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/shared/launch-20261210-0000-system-storage/jobs/76375/workspace/notify_cutover/run/t17-20261209185626-b2affb5b",
+  "lab": {
+    "old_host": null,
+    "old_port": null,
+    "new_host": null,
+    "new_port": null,
+    "lab_db": null,
+    "experiment": null
+  },
+  "latency": {
+    "baseline": {
+      "samples": 16,
+      "p50_ms": 0.197,
+      "p95_ms": 0.605,
+      "p99_ms": 1.495,
+      "max_ms": 1.495,
+      "mean_ms": 0.311
+    },
+    "cutover": {
+      "samples": 32,
+      "p50_ms": 0.201,
+      "p95_ms": 0.449,
+      "p99_ms": 0.678,
+      "max_ms": 0.678,
+      "mean_ms": 0.256
+    }
+  },
+  "workload": {
+    "baseline": {
+      "logical": 16,
+      "attempts": 16,
+      "created": 16,
+      "replayed": 0,
+      "failures": 0,
+      "failure_samples": [
+
+      ],
+      "by_side": {
+        "old": 16
+      },
+      "latency": {
+        "samples": 16,
+        "p50_ms": 0.197,
+        "p95_ms": 0.605,
+        "p99_ms": 1.495,
+        "max_ms": 1.495,
+        "mean_ms": 0.311
+      }
+    },
+    "cutover": {
+      "logical": 32,
+      "attempts": 32,
+      "created": 32,
+      "replayed": 0,
+      "failures": 0,
+      "failure_samples": [
+
+      ],
+      "by_side": {
+        "old": 16,
+        "new": 16
+      },
+      "latency": {
+        "samples": 32,
+        "p50_ms": 0.201,
+        "p95_ms": 0.449,
+        "p99_ms": 0.678,
+        "max_ms": 0.678,
+        "mean_ms": 0.256
+      }
+    },
+    "scanner_ticks": 14,
+    "scanner_relayed": 22,
+    "hook_errors": [
+      {
+        "event_key": "347e85209ebcb0886eda942681c3e6d1",
+        "error": "NotifyCutover::BusPaused: notification recipient is paused"
+      },
+      {
+        "event_key": "9ec87b326ce161f8d8849cc1c7caf90e",
+        "error": "NotifyCutover::BusPaused: notification recipient is paused"
+      },
+      {
+        "event_key": "f42970051e28a6c7ce2dd16b6cad8c11",
+        "error": "NotifyCutover::BusPaused: notification recipient is paused"
+      },
+      {
+        "event_key": "ab5a8eb5a5281c3dbae251e8c228586a",
+        "error": "NotifyCutover::BusPaused: notification recipient is paused"
+      },
+      {
+        "event_key": "3f6278df29bfc2fc8fa15e4a2d7ffa2e",
+        "error": "NotifyCutover::BusPaused: notification recipient is paused"
+      },
+      {
+        "event_key": "d5b7169211e8229bdf3a5fce76fca75b",
+        "error": "NotifyCutover::BusPaused: notification recipient is paused"
+      },
+      {
+        "event_key": "011daa2823c7f7cacc82b425fa0b0ec1",
+        "error": "NotifyCutover::BusPaused: notification recipient is paused"
+      },
+      {
+        "event_key": "726d0ab26c79794ec70704f5f504fa52",
+        "error": "NotifyCutover::BusPaused: notification recipient is paused"
+      },
+      {
+        "event_key": "9201a8b2f059363b935021db44a28e94",
+        "error": "NotifyCutover::BusPaused: notification recipient is paused"
+      },
+      {
+        "event_key": "148b12dcf8c20b82593a35cdf4413679",
+        "error": "NotifyCutover::BusPaused: notification recipient is paused"
+      }
+    ],
+    "backlog": {
+      "burst": 20,
+      "pending_before": 20,
+      "drained": true,
+      "drain_ms_ms": 16.1,
+      "pending_after": 0
+    }
+  },
+  "oracle": {
+    "total_committed": 73,
+    "total_receipts": 73,
+    "origins": {
+      "commit_hook": 51,
+      "outbox_scan": 22
+    }
+  },
+  "elapsed_seconds": 1.568,
+  "verdict": "PASS"
+}
