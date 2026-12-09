@@ -10,6 +10,7 @@ from typing import (
     Dict,
     Optional,
     Set,
+    Tuple,
     Type,
     Union,
     cast,
@@ -77,6 +78,11 @@ class RobustChannel(Channel, AbstractRobustChannel):
 
         self._exchanges = defaultdict()
         self._queues = defaultdict(set)
+        # Bindings retired by any object for the same named entity. Sharing
+        # this on the channel prevents a second object for the same queue or
+        # exchange from restoring a binding that was deliberately removed.
+        self._retired_queue_bindings: Set[Tuple[str, str, str]] = set()
+        self._retired_exchange_bindings: Set[Tuple[str, str, str]] = set()
         self._prefetch_count: int = 0
         self._prefetch_size: int = 0
         self._global_qos: bool = False

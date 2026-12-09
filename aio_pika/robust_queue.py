@@ -9,6 +9,7 @@ from typing import (
     Callable,
     Dict,
     Optional,
+    Set,
     Tuple,
     Union,
     cast,
@@ -37,10 +38,14 @@ log = get_logger(__name__)
 
 
 class RobustQueue(Queue, AbstractRobustQueue):
-    __slots__ = ("_consumers", "_bindings")
+    __slots__ = ("_consumers", "_bindings", "_retired_bindings")
 
     _consumers: Dict[ConsumerTag, Dict[str, Any]]
     _bindings: Dict[Tuple[Union[AbstractExchange, str], str], Dict[str, Any]]
+    # Bindings removed through ``unbind`` must stay removed across restores.
+    # Without this a connection that recovers late would re-declare a binding
+    # that has already been cut over to another broker.
+    _retired_bindings: Set[Tuple[str, str]]
 
     def __init__(
         self,
@@ -65,6 +70,7 @@ class RobustQueue(Queue, AbstractRobustQueue):
 
         self._consumers = {}
         self._bindings = {}
+        self._retired_bindings = set()
 
     async def restore(self, channel: Any = None) -> None:
         if channel is not None:
@@ -79,10 +85,38 @@ class RobustQueue(Queue, AbstractRobustQueue):
         consumers = tuple(self._consumers.items())
 
         for (exchange, routing_key), kwargs in bindings:
+            if self._is_retired(exchange, routing_key):
+                continue
             await self.bind(exchange, routing_key, **kwargs)
 
         for consumer_tag, kwargs in consumers:
             await self.consume(consumer_tag=consumer_tag, **kwargs)
+
+    def _is_retired(
+        self,
+        exchange: ExchangeParamType,
+        routing_key: str,
+    ) -> bool:
+        exchange_name = get_exchange_name(exchange)
+        if (exchange_name, routing_key) in self._retired_bindings:
+            return True
+        retired = getattr(self.channel, "_retired_queue_bindings", None)
+        return (
+            retired is not None
+            and (self.name, exchange_name, routing_key) in retired
+        )
+
+    def _retire(self, exchange_name: str, routing_key: str) -> None:
+        self._retired_bindings.add((exchange_name, routing_key))
+        retired = getattr(self.channel, "_retired_queue_bindings", None)
+        if retired is not None:
+            retired.add((self.name, exchange_name, routing_key))
+
+    def _unretire(self, exchange_name: str, routing_key: str) -> None:
+        self._retired_bindings.discard((exchange_name, routing_key))
+        retired = getattr(self.channel, "_retired_queue_bindings", None)
+        if retired is not None:
+            retired.discard((self.name, exchange_name, routing_key))
 
     async def _probe(self, channel: aiormq.abc.AbstractChannel) -> None:
         await channel.queue_declare(
@@ -95,6 +129,8 @@ class RobustQueue(Queue, AbstractRobustQueue):
             timeout=5,
         )
         for (exchange, routing_key), kwargs in tuple(self._bindings.items()):
+            if self._is_retired(exchange, routing_key):
+                continue
             await channel.queue_bind(
                 queue=self.name,
                 exchange=get_exchange_name(exchange),
@@ -138,6 +174,7 @@ class RobustQueue(Queue, AbstractRobustQueue):
         )
 
         if robust:
+            self._unretire(get_exchange_name(exchange), routing_key)
             self._bindings[(exchange, routing_key)] = dict(
                 arguments=arguments,
             )
@@ -154,13 +191,11 @@ class RobustQueue(Queue, AbstractRobustQueue):
         if routing_key is None:
             routing_key = self.name
 
-        result = await super().unbind(
-            exchange,
-            routing_key,
-            arguments,
-            timeout,
-        )
+        # Record the intent before the RPC. A retired binding must not be
+        # re-declared by a restore that races with (or outlives) this call,
+        # even when the broker is temporarily unreachable.
         exchange_name = get_exchange_name(exchange)
+        self._retire(exchange_name, routing_key)
         for bound_exchange, bound_key in tuple(self._bindings):
             if (
                 get_exchange_name(bound_exchange) == exchange_name
@@ -168,7 +203,12 @@ class RobustQueue(Queue, AbstractRobustQueue):
             ):
                 self._bindings.pop((bound_exchange, bound_key), None)
 
-        return result
+        return await super().unbind(
+            exchange,
+            routing_key,
+            arguments,
+            timeout,
+        )
 
     async def consume(
         self,

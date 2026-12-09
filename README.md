@@ -44,8 +44,16 @@ A queue declared normally is recreated if it was deleted by the broker or
 another client. A queue declared with `passive=True` waits until it exists again.
 Explicit `queue.cancel()`, deleting the queue through its own channel with
 `queue.delete()` or `channel.queue_delete()`, and closing the channel or
-connection stop recovery. Consumers or queues registered with `robust=False`
-do not recover automatically.
+connection stop recovery.
+
+Explicit `queue.unbind()` and `exchange.unbind()` retire the binding: a
+later reconnection that replays the saved topology does not re-declare it.
+This matters when the same-named entity exists on another broker and a
+retired connection recovers after a cutover. Calling `bind()` again is a
+new intent and makes the binding restorable once more.
+
+Consumers or queues registered with `robust=False` do not recover
+automatically.
 
 
 ## Installation

@@ -1,3 +1,4 @@
+import aiormq
 import pytest
 
 import aio_pika
@@ -109,3 +110,72 @@ async def test_unbind_accepts_another_exchange_reference_form(
 
     await target.restore()
     assert await publish_and_get(source, queue, "route") is None
+
+
+@pytest.mark.parametrize("binding_owner", ["exchange", "queue"])
+async def test_unbind_survives_late_restore_of_retired_binding(
+    binding_topology,
+    binding_owner,
+):
+    """A binding retired on one object must not come back on restore.
+
+    This is the cutover failure mode: an old robust connection loses its
+    link, the binding is moved to another broker, and seconds later the
+    old connection restores its saved topology and re-declares the binding
+    that was already retired.
+    """
+    source, destination, queue = binding_topology
+    target = destination if binding_owner == "exchange" else queue
+    await target.bind(source, "retired")
+    await target.unbind(source, "retired")
+
+    await target.restore()
+
+    assert target._bindings == {}
+    assert (source.name, "retired") in target._retired_bindings
+    assert await publish_and_get(source, queue, "retired") is None
+
+
+async def test_rebinding_clears_retired_state(
+    binding_topology,
+):
+    source, destination, queue = binding_topology
+    await queue.bind(source, "route")
+    await queue.unbind(source, "route")
+    await queue.bind(source, "route")
+
+    assert (source.name, "route") not in queue._retired_bindings
+    assert await publish_and_get(source, queue, "route") is not None
+
+    await queue.restore()
+    assert await publish_and_get(source, queue, "route") is not None
+
+
+async def test_unbind_marks_retired_before_broker_rpc_failure(
+    binding_topology,
+    channel,
+    monkeypatch,
+):
+    """Intent is recorded even when the broker can not be reached.
+
+    A cutover may retire a binding while the old broker is momentarily
+    unreachable. The local record must still prevent the delayed
+    auto-recovery from resurrecting it.
+    """
+    source, destination, queue = binding_topology
+    await queue.bind(source, "retired")
+
+    async def failing_underlay():
+        raise aiormq.exceptions.ChannelInvalidStateError("offline")
+
+    monkeypatch.setattr(
+        channel,
+        "get_underlay_channel",
+        failing_underlay,
+    )
+
+    with pytest.raises(aiormq.exceptions.ChannelInvalidStateError):
+        await queue.unbind(source, "retired")
+
+    assert (source.name, "retired") in queue._retired_bindings
+    assert queue._bindings == {}
