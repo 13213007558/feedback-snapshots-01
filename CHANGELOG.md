@@ -1,3 +1,8 @@
+Unreleased
+----------
+
+* Added `aio_pika.patterns.cutover` with `CutoverRPCClient` and `AioPikaEndpoint` for broker cutover safe RPC: pending calls are keyed by the composite `(epoch, correlation_id)`, each broker generation owns an exclusive temporary reply queue, and `cutover()` drains pre-cutover calls with an explicit timeout so late replies from the old broker can never resolve a new request
+
 9.6.0
 -----
 
