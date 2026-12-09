@@ -1,0 +1,3 @@
+time="2026-12-10T03:27:24+08:00" level=fatal msg="filesystem error\nwrite /home/apple.guest/.local/share/nerdctl/filesystem-ops/55495c62-nerdctl-fs56e040-1a7e10e1-in-progress: no space left on device"
+
+LAB_EXIT=1

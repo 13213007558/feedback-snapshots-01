@@ -1,0 +1,181 @@
+== r2 attempt 1 start 19:48:20 ==
+r2 attempt 1 rc=1 end 19:48:20
+DISK_FULL_RETRY
+== r2 attempt 2 start 19:48:50 ==
+r2 attempt 2 rc=1 end 19:48:51
+DISK_FULL_RETRY
+== r2 attempt 3 start 19:49:21 ==
+r2 attempt 3 rc=1 end 19:49:22
+DISK_FULL_RETRY
+== r2 attempt 4 start 19:49:52 ==
+r2 attempt 4 rc=1 end 19:49:54
+DISK_FULL_RETRY
+== r2 attempt 5 start 19:50:24 ==
+r2 attempt 5 rc=1 end 19:50:25
+DISK_FULL_RETRY
+== r2 attempt 6 start 19:50:55 ==
+r2 attempt 6 rc=1 end 19:50:56
+DISK_FULL_RETRY
+== r2 attempt 7 start 19:51:26 ==
+r2 attempt 7 rc=1 end 19:51:27
+DISK_FULL_RETRY
+== r2 attempt 8 start 19:51:57 ==
+r2 attempt 8 rc=1 end 19:51:59
+DISK_FULL_RETRY
+== r2 attempt 9 start 19:52:29 ==
+r2 attempt 9 rc=1 end 19:52:30
+DISK_FULL_RETRY
+== r2 attempt 10 start 19:53:00 ==
+r2 attempt 10 rc=1 end 19:53:01
+DISK_FULL_RETRY
+== r2 attempt 11 start 19:53:31 ==
+r2 attempt 11 rc=1 end 19:53:32
+DISK_FULL_RETRY
+== r2 attempt 12 start 19:54:02 ==
+r2 attempt 12 rc=1 end 19:54:03
+DISK_FULL_RETRY
+== r2 attempt 13 start 19:54:33 ==
+r2 attempt 13 rc=1 end 19:54:34
+DISK_FULL_RETRY
+== r2 attempt 14 start 19:55:04 ==
+r2 attempt 14 rc=1 end 19:55:05
+DISK_FULL_RETRY
+== r2 attempt 15 start 19:55:35 ==
+r2 attempt 15 rc=1 end 19:55:37
+DISK_FULL_RETRY
+== r2 attempt 16 start 19:56:07 ==
+r2 attempt 16 rc=1 end 19:56:08
+DISK_FULL_RETRY
+== r2 attempt 17 start 19:56:38 ==
+r2 attempt 17 rc=1 end 19:56:39
+DISK_FULL_RETRY
+== r2 attempt 18 start 19:57:09 ==
+r2 attempt 18 rc=1 end 19:57:10
+DISK_FULL_RETRY
+== r2 attempt 19 start 19:57:40 ==
+r2 attempt 19 rc=1 end 19:57:42
+DISK_FULL_RETRY
+== r2 attempt 20 start 19:58:12 ==
+r2 attempt 20 rc=1 end 19:58:13
+DISK_FULL_RETRY
+== r2 attempt 21 start 19:58:43 ==
+r2 attempt 21 rc=1 end 19:58:44
+DISK_FULL_RETRY
+== r2 attempt 22 start 19:59:14 ==
+r2 attempt 22 rc=1 end 19:59:16
+DISK_FULL_RETRY
+== r2 attempt 23 start 19:59:46 ==
+r2 attempt 23 rc=1 end 19:59:47
+DISK_FULL_RETRY
+== r2 attempt 24 start 20:00:17 ==
+r2 attempt 24 rc=1 end 20:00:18
+DISK_FULL_RETRY
+== r2 attempt 25 start 20:00:48 ==
+r2 attempt 25 rc=1 end 20:00:49
+DISK_FULL_RETRY
+== r2 attempt 26 start 20:01:19 ==
+r2 attempt 26 rc=1 end 20:01:20
+DISK_FULL_RETRY
+== r2 attempt 27 start 20:01:50 ==
+r2 attempt 27 rc=1 end 20:01:51
+DISK_FULL_RETRY
+== r2 attempt 28 start 20:02:21 ==
+r2 attempt 28 rc=1 end 20:02:22
+DISK_FULL_RETRY
+== r2 attempt 29 start 20:02:52 ==
+r2 attempt 29 rc=1 end 20:02:53
+DISK_FULL_RETRY
+== r2 attempt 30 start 20:03:23 ==
+r2 attempt 30 rc=1 end 20:03:24
+DISK_FULL_RETRY
+== r2 attempt 31 start 20:03:54 ==
+r2 attempt 31 rc=1 end 20:03:56
+DISK_FULL_RETRY
+== r2 attempt 32 start 20:04:26 ==
+r2 attempt 32 rc=1 end 20:04:27
+DISK_FULL_RETRY
+== r2 attempt 33 start 20:04:57 ==
+r2 attempt 33 rc=1 end 20:04:58
+DISK_FULL_RETRY
+== r2 attempt 34 start 20:05:28 ==
+r2 attempt 34 rc=1 end 20:05:30
+DISK_FULL_RETRY
+== r2 attempt 35 start 20:06:00 ==
+r2 attempt 35 rc=1 end 20:06:01
+DISK_FULL_RETRY
+== r2 attempt 36 start 20:06:31 ==
+r2 attempt 36 rc=1 end 20:06:32
+DISK_FULL_RETRY
+== r2 attempt 37 start 20:07:02 ==
+r2 attempt 37 rc=1 end 20:07:03
+DISK_FULL_RETRY
+== r2 attempt 38 start 20:07:33 ==
+r2 attempt 38 rc=1 end 20:07:34
+DISK_FULL_RETRY
+== r2 attempt 39 start 20:08:04 ==
+r2 attempt 39 rc=1 end 20:08:05
+DISK_FULL_RETRY
+== r2 attempt 40 start 20:08:35 ==
+r2 attempt 40 rc=1 end 20:08:36
+DISK_FULL_RETRY
+== r2 attempt 41 start 20:09:06 ==
+r2 attempt 41 rc=1 end 20:09:07
+DISK_FULL_RETRY
+== r2 attempt 42 start 20:09:37 ==
+r2 attempt 42 rc=1 end 20:09:38
+DISK_FULL_RETRY
+== r2 attempt 43 start 20:10:08 ==
+r2 attempt 43 rc=1 end 20:10:09
+DISK_FULL_RETRY
+== r2 attempt 44 start 20:10:39 ==
+r2 attempt 44 rc=1 end 20:10:40
+DISK_FULL_RETRY
+== r2 attempt 45 start 20:11:10 ==
+r2 attempt 45 rc=1 end 20:11:12
+DISK_FULL_RETRY
+== r2 attempt 46 start 20:11:42 ==
+r2 attempt 46 rc=1 end 20:11:43
+DISK_FULL_RETRY
+== r2 attempt 47 start 20:12:13 ==
+r2 attempt 47 rc=1 end 20:12:14
+DISK_FULL_RETRY
+== r2 attempt 48 start 20:12:44 ==
+r2 attempt 48 rc=1 end 20:12:45
+DISK_FULL_RETRY
+== r2 attempt 49 start 20:13:15 ==
+r2 attempt 49 rc=1 end 20:13:16
+DISK_FULL_RETRY
+== r2 attempt 50 start 20:13:46 ==
+r2 attempt 50 rc=1 end 20:13:48
+DISK_FULL_RETRY
+== r2 attempt 51 start 20:14:18 ==
+r2 attempt 51 rc=1 end 20:14:19
+DISK_FULL_RETRY
+== r2 attempt 52 start 20:14:49 ==
+r2 attempt 52 rc=1 end 20:14:50
+DISK_FULL_RETRY
+== r2 attempt 53 start 20:15:20 ==
+r2 attempt 53 rc=1 end 20:15:21
+DISK_FULL_RETRY
+== r2 attempt 54 start 20:15:51 ==
+r2 attempt 54 rc=1 end 20:15:52
+DISK_FULL_RETRY
+== r2 attempt 55 start 20:16:22 ==
+r2 attempt 55 rc=1 end 20:16:23
+DISK_FULL_RETRY
+== r2 attempt 56 start 20:16:53 ==
+r2 attempt 56 rc=1 end 20:16:54
+DISK_FULL_RETRY
+== r2 attempt 57 start 20:17:24 ==
+r2 attempt 57 rc=1 end 20:17:25
+DISK_FULL_RETRY
+== r2 attempt 58 start 20:17:55 ==
+r2 attempt 58 rc=1 end 20:17:57
+DISK_FULL_RETRY
+== r2 attempt 59 start 20:18:27 ==
+r2 attempt 59 rc=1 end 20:18:28
+DISK_FULL_RETRY
+== r2 attempt 60 start 20:18:58 ==
+r2 attempt 60 rc=1 end 20:19:00
+DISK_FULL_RETRY
+EXHAUSTED

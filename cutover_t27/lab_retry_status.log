@@ -1,0 +1,73 @@
+== attempt 1 start 19:29:36 ==
+attempt 1 rc=1 end 19:29:37
+DISK_FULL_RETRY
+== attempt 2 start 19:30:22 ==
+attempt 2 rc=1 end 19:30:24
+DISK_FULL_RETRY
+== attempt 3 start 19:31:09 ==
+attempt 3 rc=1 end 19:31:10
+DISK_FULL_RETRY
+== attempt 4 start 19:31:55 ==
+attempt 4 rc=1 end 19:31:57
+DISK_FULL_RETRY
+== attempt 5 start 19:32:42 ==
+attempt 5 rc=1 end 19:32:42
+DISK_FULL_RETRY
+== attempt 6 start 19:33:28 ==
+attempt 6 rc=1 end 19:33:28
+DISK_FULL_RETRY
+== attempt 7 start 19:34:14 ==
+attempt 7 rc=1 end 19:34:14
+DISK_FULL_RETRY
+== attempt 8 start 19:34:59 ==
+attempt 8 rc=1 end 19:35:01
+DISK_FULL_RETRY
+== attempt 9 start 19:35:46 ==
+attempt 9 rc=1 end 19:35:47
+DISK_FULL_RETRY
+== attempt 10 start 19:36:32 ==
+attempt 10 rc=1 end 19:36:34
+DISK_FULL_RETRY
+== attempt 11 start 19:37:19 ==
+attempt 11 rc=1 end 19:37:20
+DISK_FULL_RETRY
+== attempt 12 start 19:38:05 ==
+attempt 12 rc=1 end 19:38:06
+DISK_FULL_RETRY
+== attempt 13 start 19:38:51 ==
+attempt 13 rc=1 end 19:38:52
+DISK_FULL_RETRY
+== attempt 14 start 19:39:37 ==
+attempt 14 rc=1 end 19:39:38
+DISK_FULL_RETRY
+== attempt 15 start 19:40:23 ==
+attempt 15 rc=1 end 19:40:24
+DISK_FULL_RETRY
+== attempt 16 start 19:41:09 ==
+attempt 16 rc=1 end 19:41:10
+DISK_FULL_RETRY
+== attempt 17 start 19:41:55 ==
+attempt 17 rc=1 end 19:41:57
+DISK_FULL_RETRY
+== attempt 18 start 19:42:42 ==
+attempt 18 rc=1 end 19:42:43
+DISK_FULL_RETRY
+== attempt 19 start 19:43:28 ==
+attempt 19 rc=1 end 19:43:29
+DISK_FULL_RETRY
+== attempt 20 start 19:44:14 ==
+attempt 20 rc=1 end 19:44:15
+DISK_FULL_RETRY
+== attempt 21 start 19:45:00 ==
+attempt 21 rc=1 end 19:45:02
+DISK_FULL_RETRY
+== attempt 22 start 19:45:47 ==
+attempt 22 rc=1 end 19:45:48
+DISK_FULL_RETRY
+== attempt 23 start 19:46:33 ==
+attempt 23 rc=1 end 19:46:34
+DISK_FULL_RETRY
+== attempt 24 start 19:47:19 ==
+attempt 24 rc=1 end 19:47:21
+DISK_FULL_RETRY
+EXHAUSTED

@@ -101,6 +101,24 @@ Transport Options
 
   .. versionadded:: 5.7.0
 
+Lease ownership and restore fencing
+===================================
+Every claim records the ``unacked_index`` ZSET score, which acts as the
+lease generation. When the visibility sweep, a shutdown restore or a
+requeue rejects a tag, the restore is fenced to the generation it observed:
+if the record has already been put back and claimed again under a newer
+score (for example when an old consumer reconnects during a Redis cutover
+after the message was redelivered elsewhere), the stale restore is skipped
+instead of queueing another copy. Acknowledgements are CAS-fenced the same
+way via the ``ACK_LEASE`` script, so a late ack from an expired owner cannot
+remove the newer delivery's unacked record. Each restored message carries a
+``headers['kombu_lease']`` lineage marker (generation, tag, reason, lease
+score, restore time and restoring owner) so a cutover reconciler can assign
+the returned task to exactly one ownership generation. Delivery remains
+at-least-once, so consumers must make business effects idempotent; messages
+whose handler fails are requeued through the same fenced path and stay
+retryable.
+
 Queue Arguments
 ===============
 * ``x-expires``: (int) Time in milliseconds for queues to expire if there's no activity.
@@ -358,6 +376,26 @@ end
 redis.call('RPUSH', KEYS[3], ARGV[2])
 redis.call('LPUSH', KEYS[4], '1')
 redis.call('LTRIM', KEYS[4], 0, 0)
+return 1
+"""
+
+#: Acknowledges tag ARGV[1] only while its lease generation in the index
+#: KEYS[2] still matches the score ARGV[2] the acknowledging delivery was
+#: claimed with. A late ack from an owner whose lease expired (the message
+#: was restored and claimed again under a newer score) must not remove the
+#: newer delivery's unacked record. With an empty ARGV[2] the removal is
+#: unconditional (callers without a tracked generation keep the old path).
+#: KEYS[1] is the unacked hash. Returns 1 when the record was removed,
+#: 0 when the generation no longer matches (or the tag is already gone).
+ACK_LEASE = """
+if ARGV[2] ~= '' then
+    local score = redis.call('ZSCORE', KEYS[2], ARGV[1])
+    if not score or tonumber(score) ~= tonumber(ARGV[2]) then
+        return 0
+    end
+end
+redis.call('HDEL', KEYS[1], ARGV[1])
+redis.call('ZREM', KEYS[2], ARGV[1])
 return 1
 """
 
@@ -679,6 +717,16 @@ class QoS(virtual.QoS):
         #: Tags of messages the pop script recorded in ``unacked``: to
         #: None, or to the other tag it recorded the message under.
         self._recorded = {}
+        #: Lease score (the ``unacked_index`` ZSET score at claim time)
+        #: of the delivery this QoS currently holds per delivery tag.
+        #: A restore only touches the record while that generation is
+        #: still the current one, so a late sweep/shutdown/reject from
+        #: an old owner cannot requeue a lease that was already restored
+        #: and claimed again after its visibility timeout.
+        self._lease_scores = {}
+        #: Monotonic counter of restore generations this QoS stamps onto
+        #: redelivered messages, for deterministic ownership reconciliation.
+        self._lease_generation = 0
 
     def append(self, message, delivery_tag):
         replaces = None
@@ -688,12 +736,13 @@ class QoS(virtual.QoS):
                 return self._append_recorded(message, delivery_tag)
         delivery = message.delivery_info
         EX, RK = delivery['exchange'], delivery['routing_key']
+        lease_score = time()
         # TODO: Remove this once we solely on Redis-py 3.0.0+
         if redis.VERSION[0] >= 3:
             # Redis-py changed the format of zadd args in v3.0.0
-            zadd_args = [{delivery_tag: time()}]
+            zadd_args = [{delivery_tag: lease_score}]
         else:
-            zadd_args = [time(), delivery_tag]
+            zadd_args = [lease_score, delivery_tag]
 
         with self.pipe_or_acquire() as pipe:
             pipe.zadd(self.unacked_index_key, *zadd_args) \
@@ -704,27 +753,56 @@ class QoS(virtual.QoS):
                 # wrote under another tag.
                 self._remove_from_indices(replaces, pipe)
             pipe.execute()
+            self._lease_scores[delivery_tag] = lease_score
             super().append(message, delivery_tag)
 
     def _append_recorded(self, message, delivery_tag):
         """Track a message the pop script already recorded in unacked."""
         super().append(message, delivery_tag)
+        # The POP_UNACKED script scored the record with the batch score the
+        # channel used for the pop (``_pop_score``).
+        lease_score = getattr(self.channel, '_pop_score', None)
+        if lease_score is not None:
+            self._lease_scores[delivery_tag] = lease_score
 
     def restore_unacked(self, client=None):
         with self.channel.conn_or_acquire(client) as client:
             for tag in self._delivered:
-                self.restore_by_tag(tag, client=client)
+                self.restore_by_tag(
+                    tag, client=client,
+                    expected_score=self._lease_scores.get(tag),
+                    reason='shutdown',
+                )
         self._delivered.clear()
 
     def ack(self, delivery_tag):
-        self._remove_from_indices(delivery_tag).execute()
+        expected_score = self._lease_scores.pop(delivery_tag, None)
+        if expected_score is None:
+            self._remove_from_indices(delivery_tag).execute()
+        else:
+            self._ack_with_lease(delivery_tag, expected_score)
         super().ack(delivery_tag)
+
+    def _ack_with_lease(self, delivery_tag, expected_score):
+        # CAS the removal on the lease generation this delivery was claimed
+        # with, so a stale late ack cannot drop a newer delivery's record.
+        with self.channel.conn_or_acquire() as client:
+            self.channel._ack_lease_script(
+                keys=[self.unacked_key, self.unacked_index_key],
+                args=[delivery_tag, expected_score],
+                client=client,
+            )
 
     def reject(self, delivery_tag, requeue=False):
         if requeue:
-            self.restore_by_tag(delivery_tag, leftmost=True)
+            self.restore_by_tag(
+                delivery_tag, leftmost=True,
+                expected_score=self._lease_scores.get(delivery_tag),
+                reason='reject',
+            )
         else:
             self._remove_from_indices(delivery_tag).execute()
+        self._lease_scores.pop(delivery_tag, None)
         super().ack(delivery_tag)
 
     @contextmanager
@@ -772,22 +850,91 @@ class QoS(virtual.QoS):
                             self.unacked_index_key, ceil, 0,
                             start=num and start, num=num, withscores=True)
                     for tag, score in visible or []:
-                        self.restore_by_tag(tag, client)
+                        outcome = self.restore_by_tag(
+                            tag, client, expected_score=score,
+                            reason='visibility_timeout',
+                        )
+                        if outcome == 'superseded':
+                            # The score we scanned is no longer the record's
+                            # lease generation: the message was already put
+                            # back and claimed again (or acked). Leaving the
+                            # newer delivery untouched keeps ownership fixed.
+                            logger.debug(
+                                'restore_visible: tag %r lease score %r is '
+                                'superseded by a newer delivery', tag, score,
+                            )
             except MutexHeld:
                 pass
 
-    def restore_by_tag(self, tag, client=None, leftmost=False):
+    def _lease_info(self, tag, expected_score, current_score, reason):
+        """Build the deterministic lease lineage stamped on a restored copy."""
+        self._lease_generation += 1
+        return {
+            'generation': self._lease_generation,
+            'tag': bytes_to_str(tag) if isinstance(tag, bytes) else tag,
+            'reason': reason,
+            'lease_score': (
+                float(expected_score) if expected_score is not None else None
+            ),
+            'current_score': (
+                float(current_score) if current_score is not None else None
+            ),
+            'restored_at': time(),
+            'owner': _restore_lock_token(),
+        }
+
+    @staticmethod
+    def _lease_score_matches(current, expected):
+        if current is None or expected is None:
+            return False
+        try:
+            return float(current) == float(expected)
+        except (TypeError, ValueError):
+            return False
+
+    def restore_by_tag(self, tag, client=None, leftmost=False,
+                      expected_score=None, reason='restore'):
+        """Restore one unacked tag to its queue.
+
+        ``expected_score`` is the lease score (the ZSET score of the
+        ``unacked_index`` member) the caller observed for this delivery.
+        When given, the restore is fenced to that lease generation: if the
+        record has since been restored and claimed again under a newer score
+        (or removed by an ack), the call returns ``'superseded'`` without
+        touching the newer delivery. Without an expected score the call keeps
+        the historical WATCH/HGET-guarded behaviour, which is safe for the
+        owning QoS shutting down or explicitly rejecting its own delivery.
+
+        Returns one of ``'restored'``, ``'missing'`` or ``'superseded'``.
+        """
+        outcome = {'status': 'missing'}
 
         def restore_transaction(pipe):
-            p = pipe.hget(self.unacked_key, tag)
+            record = pipe.hget(self.unacked_key, tag)
+            current_score = None
+            if expected_score is not None:
+                # While the WATCH on the unacked hash is active these reads
+                # execute immediately, like the HGET above.
+                current_score = pipe.zscore(self.unacked_index_key, tag)
             pipe.multi()
+            if expected_score is not None and not self._lease_score_matches(
+                    current_score, expected_score):
+                outcome['status'] = 'superseded'
+                return
             self._remove_from_indices(tag, pipe)
-            if p:
-                M, EX, RK = loads(bytes_to_str(p))  # json is unicode
-                self.channel._do_restore_message(M, EX, RK, pipe, leftmost)
+            if record:
+                M, EX, RK = loads(bytes_to_str(record))  # json is unicode
+                lease_info = self._lease_info(
+                    tag, expected_score, current_score, reason,
+                )
+                self.channel._do_restore_message(
+                    M, EX, RK, pipe, leftmost, lease_info=lease_info,
+                )
+                outcome['status'] = 'restored'
 
         with self.channel.conn_or_acquire(client) as client:
             client.transaction(restore_transaction, self.unacked_key)
+        return outcome['status']
 
     @cached_property
     def unacked_key(self):
@@ -1544,13 +1691,27 @@ class Channel(virtual.Channel):
             self.connection.cycle._on_connection_disconnect(connection)
 
     def _do_restore_message(self, payload, exchange, routing_key,
-                            pipe, leftmost=False):
+                            pipe, leftmost=False, lease_info=None):
         try:
             try:
                 payload['headers']['redelivered'] = True
                 payload['properties']['delivery_info']['redelivered'] = True
             except KeyError:
                 pass
+            if lease_info:
+                # Deterministic lease lineage for the returned copy: every
+                # redelivery can tell which restore generation/owner put it
+                # back, which lets a cutover reconciler assign ownership even
+                # when the restore lands after the business reached its end
+                # state on another Redis instance.
+                headers = payload.get('headers')
+                if isinstance(headers, dict):
+                    headers['kombu_lease'] = lease_info
+                properties = payload.get('properties')
+                delivery_info = properties.get('delivery_info') \
+                    if isinstance(properties, dict) else None
+                if isinstance(delivery_info, dict):
+                    delivery_info['kombu_lease'] = lease_info
             for queue in self._lookup(exchange, routing_key):
                 pri = self._get_message_priority(payload, reverse=False)
 
@@ -1880,6 +2041,10 @@ class Channel(virtual.Channel):
     def _put_back_script(self):
         return self._create_client().register_script(PUT_BACK)
 
+    @cached_property
+    def _ack_lease_script(self):
+        return self._create_client().register_script(ACK_LEASE)
+
     def _load_popped(self, item, tag):
         try:
             return loads(bytes_to_str(item))
@@ -2084,6 +2249,9 @@ class Channel(virtual.Channel):
         """Pop a message: the payload, and the tag the script recorded."""
         keys, args = self._pop_unacked_args(
             [queue], [record and self.ack_emulation])
+        # Remember the lease score the pop script recorded with, so the QoS
+        # can fence a later restore of this exact delivery generation.
+        self._pop_score = args[0]
         with self.conn_or_acquire() as client:
             reply = self._pop_unacked(keys=keys, args=args, client=client)
             self._maybe_update_queues_expire(client, queue)

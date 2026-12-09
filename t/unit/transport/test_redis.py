@@ -144,7 +144,22 @@ class Client:
             return Mock(side_effect=self.pop_unacked, sha='pop-unacked')
         if script == redis.PUT_BACK:
             return Mock(side_effect=self.put_back)
+        if script == redis.ACK_LEASE:
+            return Mock(side_effect=self.ack_lease)
         return lambda keys=(), args=(), client=None: 0
+
+    def ack_lease(self, keys=(), args=(), client=None):
+        # Python stand-in for the ACK_LEASE script.
+        unacked, index = keys
+        tag, score = args
+        if score != '' and score is not None:
+            if tag not in self.sets[index] or \
+                    self.scores[index].get(tag) != float(score):
+                return 0
+        self.hdel(unacked, tag)
+        self.sets[index].discard(tag)
+        self.scores[index].pop(tag, None)
+        return 1
 
     def put_back(self, keys=(), args=(), client=None):
         # Python stand-in for the PUT_BACK script.
@@ -1198,6 +1213,163 @@ class test_Channel:
         assert requeued['body'] == 'BODY'
         assert requeued['headers']['redelivered'] is True
 
+    def _fenced_restore_harness(self, state):
+        # Stand-in for redis-py's transaction(): HGET/ZSCORE issued while a
+        # WATCH is active execute immediately; the MULTI block's mutations
+        # are queued and applied when the callback returns.
+        def transaction(func, *watches):
+            queued = []
+            pipe = Mock(name='pipe')
+
+            def queue(command):
+                queued.append(command)
+                return pipe
+
+            pipe.hget.side_effect = (
+                lambda key, tag: state['hashes'].get(key, {}).get(tag))
+            pipe.zscore.side_effect = (
+                lambda key, tag: state['scores'].get(key, {}).get(tag))
+            pipe.zrem.side_effect = lambda key, tag: queue(
+                lambda: state['scores'].get(key, {}).pop(tag, None))
+            pipe.hdel.side_effect = lambda key, tag: queue(
+                lambda: state['hashes'].get(key, {}).pop(tag, None))
+            pipe.rpush.side_effect = lambda key, value: queue(
+                lambda: state['queues'].setdefault(key, []).append(value))
+            pipe.lpush.side_effect = lambda key, value: queue(
+                lambda: state['queues'].setdefault(key, []).insert(0, value))
+            pipe.ltrim.side_effect = lambda key, start, end: None
+            func(pipe)
+            for command in queued:
+                command()
+            return []
+        return transaction
+
+    def _fenced_unacked_state(self, tag='tag1', score=100.0):
+        envelope = {
+            'body': 'BODY', 'headers': {},
+            'properties': {'delivery_info': {
+                'exchange': 'ex', 'routing_key': 'rkey'}},
+        }
+        record = dumps([envelope, 'ex', 'rkey'])
+        state = {
+            'hashes': {self.channel.unacked_key: {tag: record}},
+            'scores': {self.channel.unacked_index_key: {tag: score}},
+            'queues': {},
+        }
+        client = self.channel._create_client = Mock(name='client')
+        client.return_value.transaction.side_effect = \
+            self._fenced_restore_harness(state)
+        self.channel._lookup = Mock(name='_lookup', return_value=['work'])
+        return state
+
+    def test_restore_by_tag_fence_skips_superseded_lease(self):
+        # The sweep observed score 99 but the record now carries the newer
+        # generation 100 (restored and claimed again): the stale restore must
+        # not remove the record or push another copy.
+        state = self._fenced_unacked_state(score=100.0)
+        qos = redis.QoS(self.channel)
+
+        outcome = qos.restore_by_tag(
+            'tag1', expected_score=99.0, reason='visibility_timeout')
+
+        assert outcome == 'superseded'
+        assert state['hashes'][self.channel.unacked_key].get('tag1')
+        assert state['scores'][self.channel.unacked_index_key]['tag1'] == 100.0
+        assert state['queues'] == {}
+
+    def test_restore_by_tag_fence_restores_and_stamps_lease_lineage(self):
+        state = self._fenced_unacked_state(score=100.0)
+        qos = redis.QoS(self.channel)
+
+        outcome = qos.restore_by_tag(
+            'tag1', expected_score=100.0, reason='visibility_timeout')
+
+        assert outcome == 'restored'
+        assert state['hashes'][self.channel.unacked_key] == {}
+        assert state['scores'][self.channel.unacked_index_key] == {}
+        restored = loads(state['queues']['work'][0])
+        assert restored['headers']['redelivered'] is True
+        lease = restored['headers']['kombu_lease']
+        assert lease['reason'] == 'visibility_timeout'
+        assert lease['tag'] == 'tag1'
+        assert lease['lease_score'] == 100.0
+        assert lease['generation'] == 1
+        assert lease['owner']
+        assert (restored['properties']['delivery_info']['kombu_lease']
+                == lease)
+
+    def test_qos_append_tracks_pop_script_lease_score(self):
+        self.channel._pop_score = 4242.0
+        qos = redis.QoS(self.channel)
+        message = Mock(name='message')
+        message._raw = {'body': 'x'}
+        qos._recorded['tag-pop'] = None
+
+        qos.append(message, 'tag-pop')
+
+        assert qos._lease_scores['tag-pop'] == 4242.0
+        assert 'tag-pop' in qos._delivered
+        # The delivery is a Mock in this unit test; do not run the shutdown
+        # restore against the in-memory test client at interpreter exit.
+        qos._on_collect.cancel()
+
+    def test_qos_reject_requeue_fences_tracked_lease(self):
+        qos = redis.QoS(self.channel)
+        qos.restore_by_tag = Mock(name='restore_by_tag')
+        qos._lease_scores['tag1'] = 7.5
+
+        qos.reject('tag1', requeue=True)
+
+        qos.restore_by_tag.assert_called_once_with(
+            'tag1', leftmost=True, expected_score=7.5, reason='reject')
+        assert 'tag1' not in qos._lease_scores
+
+    def test_qos_restore_unacked_fences_tracked_leases(self):
+        qos = redis.QoS(self.channel)
+        qos.restore_by_tag = Mock(name='restore_by_tag')
+        qos._delivered['t1'] = Mock(name='m1')
+        qos._delivered['t2'] = Mock(name='m2')
+        qos._lease_scores.update({'t1': 1.0, 't2': 2.0})
+
+        qos.restore_unacked()
+
+        qos.restore_by_tag.assert_has_calls([
+            call('t1', client=ANY, expected_score=1.0, reason='shutdown'),
+            call('t2', client=ANY, expected_score=2.0, reason='shutdown'),
+        ])
+        assert len(qos._delivered) == 0
+
+    def test_qos_ack_fences_on_lease_generation(self):
+        unacked = self.channel.unacked_key
+        index = self.channel.unacked_index_key
+        Client.hashes[unacked]['tag-ack'] = dumps(
+            [{'body': 'x', 'headers': {}, 'properties': {}}, 'ex', 'rk'])
+        Client.scores[index]['tag-ack'] = 5.0
+        Client.sets[index].add('tag-ack')
+        qos = redis.QoS(self.channel)
+        qos._lease_scores['tag-ack'] = 5.0
+
+        qos.ack('tag-ack')  # The tracked generation is still current.
+
+        assert 'tag-ack' not in Client.hashes[unacked]
+        assert 'tag-ack' not in Client.scores[index]
+
+        # A late ack carrying an older generation must leave the newer
+        # delivery's unacked record untouched.
+        Client.hashes[unacked]['tag-stale'] = dumps(
+            [{'body': 'y', 'headers': {}, 'properties': {}}, 'ex', 'rk'])
+        Client.scores[index]['tag-stale'] = 6.0
+        Client.sets[index].add('tag-stale')
+        qos._lease_scores['tag-stale'] = 4.0
+
+        qos.ack('tag-stale')
+
+        assert Client.hashes[unacked].get('tag-stale')
+        assert Client.scores[index]['tag-stale'] == 6.0
+        Client.hashes[unacked].pop('tag-stale', None)
+        Client.scores[index].pop('tag-stale', None)
+        Client.sets[index].discard('tag-stale')
+
     def test_do_restore_message_celery(self):
         # Payload value from real Celery project
         payload = {
@@ -1333,7 +1505,12 @@ class test_Channel:
         qos._vrestore_count = 0
         qos.restore_visible()
         restore.assert_has_calls([
-            call(1, client), call(2, client), call(3, client),
+            call(1, client, expected_score=10,
+                 reason='visibility_timeout'),
+            call(2, client, expected_score=20,
+                 reason='visibility_timeout'),
+            call(3, client, expected_score=30,
+                 reason='visibility_timeout'),
         ])
         assert qos._vrestore_count == 1
 
@@ -1364,7 +1541,12 @@ class test_Channel:
         client.zrevrangebyscore.assert_called_once_with(
             qos.unacked_index_key, ANY, 0,
             start=0, num=10, withscores=True)
-        restore.assert_has_calls([call(1, client), call(2, client)])
+        restore.assert_has_calls([
+            call(1, client, expected_score=10,
+                 reason='visibility_timeout'),
+            call(2, client, expected_score=20,
+                 reason='visibility_timeout'),
+        ])
 
     def test_qos_restore_visible_stores_the_process_token_in_the_lock(self):
         client = self.channel._create_client = Mock(name='client')
@@ -1485,7 +1667,8 @@ class test_Channel:
             qos.unacked_index_key, 1000000.0 - qos.visibility_timeout, 0,
             desc=True, byscore=True, offset=0, num=10, withscores=True,
         )
-        restore.assert_called_once_with(1, client)
+        restore.assert_called_once_with(
+            1, client, expected_score=10, reason='visibility_timeout')
 
     def test_qos_restore_visible_without_limit(self):
         # ``unacked_restore_limit`` defaults to None, which the poller passes
@@ -4974,7 +5157,8 @@ class test_MultiChannelPoller:
         qos = redis.QoS(channel)
         qos.restore_by_tag = Mock(name='restore_by_tag')
         qos.reject(1234, True)
-        qos.restore_by_tag.assert_called_with(1234, leftmost=True)
+        qos.restore_by_tag.assert_called_with(
+            1234, leftmost=True, expected_score=None, reason='reject')
 
     def test_get_brpop_qos_allow(self):
         p, channel = self.create_get(queues=['a_queue'])
