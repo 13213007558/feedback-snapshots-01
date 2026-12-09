@@ -204,6 +204,7 @@ __all__ = [
     'Tunnel',
     'Union',
     'UnionError',
+    'UnionFailure',
     'ValidationError',
     'Validator',
     'VarInt',

@@ -288,9 +288,9 @@ Union
 
 Treats the same data as multiple constructs (similar to C union statement) so you can "look" at the data in multiple views.
 
-When parsing, all fields read the same data bytes, but stream remains at initial offset (or rather seeks back to original position after each subcon was parsed), unless parsefrom selects a subcon by index or name. When building, the first subcon that can find an entry in the dict (or builds from ``None``, so it does not require an entry) is automatically selected.
+When parsing, all fields read the same data bytes, but the stream seeks back to the original position after each subcon was parsed. A subcon that fails does not abort the remaining views: it is stored under its name as a ``UnionFailure`` (with ``status`` equal to ``"failed"`` and the exception type/message), while the healthy views keep their true values. Unless ``parsefrom`` selects a subcon by index or name, the stream is then advanced to the end of the fixed region, that is the furthest end reached by any successful view. When building, the first subcon that can find an entry in the dict (or builds from ``None``, so it does not require an entry) is automatically selected.
 
-.. warning:: If you skip ``parsefrom`` parameter then stream will be left back at starting offset, not seeked to any common denominator.
+.. warning:: If you skip ``parsefrom`` parameter then stream is advanced to the end of the fixed region (the furthest end reached by any successful view), not left at the starting offset.
 
 >>> d = Union(0,
 ...     "raw" / Bytes(8),

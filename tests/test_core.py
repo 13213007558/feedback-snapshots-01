@@ -806,6 +806,69 @@ def test_union():
     # regression check, so first subcon is not parsefrom by accident
     assert raises(Union, Byte, VarInt) == UnionError
 
+def test_union_failed_view_keeps_region_and_alias_values():
+    # A fixed region seen as an integer view and a value-list view. The third
+    # view is a bad sample that must fail on its own without poisoning the
+    # healthy aliases or shifting the following record.
+    d = Struct(
+        "region" / Union(None,
+            "ints" / Int32ub,
+            "values" / Byte[4],
+            "guarded" / Const(b"ZZZZ"),
+        ),
+        "next" / Byte,
+    )
+    data = b"\x00\x00\x00\x07\xaa"
+
+    obj = d.parse(data)
+    assert obj.region.ints == 7
+    assert obj.region.values == [0, 0, 0, 7]
+    assert obj.region.guarded.status == "failed"
+    assert obj.region.guarded.errortype == "ConstError"
+    assert not obj.region.guarded
+    assert obj.next == 0xaa
+    assert list(obj.region._failures) == ["guarded"]
+    # the failed view does not leak into the context as a usable value
+    assert obj.region.guarded is obj.region._failures.guarded
+
+    c = d.compile()
+    assert c.parse(data) == obj
+
+def test_union_failed_view_parsefrom_advances_whole_region():
+    # When parsefrom names a view that failed, the stream must still be
+    # advanced by the whole fixed region, never left before it.
+    d = Struct(
+        "region" / Union("guarded",
+            "guarded" / Const(b"ZZZZ"),
+            "values" / Byte[4],
+        ),
+        "next" / Byte,
+    )
+    obj = d.parse(b"\x00\x01\x02\x03\x99")
+    assert obj.region.guarded.status == "failed"
+    assert obj.region.values == [0, 1, 2, 3]
+    assert obj.next == 0x99
+    assert d.compile().parse(b"\x00\x01\x02\x03\x99") == obj
+
+    # A healthy selected view leaves the stream at its own end.
+    d = Struct(
+        "region" / Union(0, "first" / Byte, "whole" / Byte[4]),
+        "next" / Byte,
+    )
+    obj = d.parse(b"\x01\x02\x03\x04\x05")
+    assert obj.region.first == 1
+    assert obj.region.whole == [1, 2, 3, 4]
+    assert obj.next == 0x02
+
+def test_union_failed_view_does_not_retain_traceback():
+    d = Union(None, "a" / Const(b"AAAA"), "b" / Byte[4])
+    obj = d.parse(b"\x00\x01\x02\x03")
+    failure = obj.a
+    assert failure.status == "failed"
+    assert failure.error.__traceback__ is None
+    assert failure.error.__context__ is None
+    assert "failed" in str(failure)
+
 def test_union_kwctor():
     d = Union(None, a=Int8ub, b=Int16ub, c=Int32ub)
     assert d.parse(b"\x01\x02\x03\x04") == Container(a=0x01,b=0x0102,c=0x01020304)

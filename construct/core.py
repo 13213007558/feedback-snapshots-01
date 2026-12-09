@@ -106,6 +106,76 @@ class UnionError(ConstructError):
     Only one parsing class can raise this exception: Union. It can mean none of given subcons was properly selected, or trying to build without providing a proper value.
     """
     pass
+class UnionFailure:
+    """
+    Explicit failed-state of one Union view. It is stored under the view name in the parsed Container (and also indexed in the private `_failures` entry) so a reader can see that the view was attempted and failed, instead of receiving fake success data or another view's output.
+
+    The exception is kept in a sanitized form: the traceback and the chained `__context__`/`__cause__` are dropped, so a single bad sample does not pin the parser's frames and their locals in memory. Use `errortype` and `message` for reporting, and `error` for the (traceback-free) exception object.
+
+    Attributes:
+
+    * `name` - the view name, or None for an anonymous subcon
+    * `index` - position of the view in the Union
+    * `status` - always `"failed"`
+    * `errortype` - exception class name
+    * `message` - exception message
+    * `error` - the exception with its traceback removed
+    """
+    __slots__ = ("name", "index", "status", "errortype", "message", "error", "path")
+
+    def __init__(self, name, index, error, path=None):
+        if isinstance(error, BaseException):
+            error.__traceback__ = None
+            error.__context__ = None
+            error.__cause__ = None
+            error.__suppress_context__ = True
+            self.errortype = type(error).__name__
+            self.message = _failure_message(error)
+            self.error = error
+        else:
+            self.errortype = type(error).__name__
+            self.message = str(error)
+            self.error = error
+        self.name = name
+        self.index = index
+        self.path = path
+        self.status = "failed"
+
+    def __bool__(self):
+        return False
+
+    def __eq__(self, other):
+        if not isinstance(other, UnionFailure):
+            return NotImplemented
+        return (self.name, self.index, self.status, self.errortype) == \
+            (other.name, other.index, other.status, other.errortype)
+
+    def __hash__(self):
+        return hash((self.name, self.index, self.status, self.errortype))
+
+    def __repr__(self):
+        return "UnionFailure(%s, %s: %s)" % (self._label(), self.errortype, self.message)
+
+    def __str__(self):
+        return "%s failed: %s: %s" % (self._label(), self.errortype, self.message)
+
+    def _label(self):
+        if self.name is not None:
+            return repr(self.name)
+        return "view #%s" % (self.index,)
+
+
+def _failure_message(error):
+    """Return the exception text without the ConstructError path prefix."""
+    message = str(error)
+    path = getattr(error, "path", None)
+    if path is not None:
+        prefix = "Error in path {}\n".format(path)
+        if message.startswith(prefix):
+            message = message[len(prefix):]
+    if not message:
+        message = type(error).__name__
+    return message
 class SelectError(ConstructError):
     """
     Only one parsing class can raise this exception: Select. It can mean neither subcon succeded when parsing or building.
@@ -3642,7 +3712,7 @@ class Union(Construct):
     r"""
     Treats the same data as multiple constructs (similar to C union) so you can look at the data in multiple views. Fields are usually named (so parsed values are inserted into dictionary under same name).
 
-    Parses subcons in sequence, and reverts the stream back to original position after each subcon. Afterwards, advances the stream by selected subcon. Builds from first subcon that has a matching key in given dict. Size is undefined (because parsefrom is not used for building).
+    Parses each subcon independently, and reverts the stream back to the original position after each subcon. A subcon that fails does not abort the other views: it is recorded under its name as a :class:`UnionFailure` (also indexed in the private `_failures` entry) carrying an explicit `"failed"` status instead of any data. This lets one bad view of a fixed region coexist with the healthy views of the same bytes. Afterwards, the stream is advanced to the end of the fixed region (the furthest end reached by any successful view), or by the subcon selected with `parsefrom`. Builds from first subcon that has a matching key in given dict. Size is undefined (because parsefrom is not used for building).
 
     This class does context nesting, meaning its members are given access to a new dictionary where the "_" entry points to the outer context. When parsing, each member gets parsed and subcon parse return value is inserted into context under matching key only if the member was named. When building, the matching entry gets inserted into context before subcon gets build, and if subcon build returns a new value (not None) that gets replaced in the context.
 
@@ -3650,9 +3720,9 @@ class Union(Construct):
 
     This class exposes subcons in the context. You can refer to subcons that were inlined (and therefore do not exist as variable in the namespace) within other inlined fields using the context. Note that you need to use a lambda (`this` expression is not supported). Also note that compiler does not support this feature. See examples.
 
-    .. warning:: If you skip `parsefrom` parameter then stream will be left back at starting offset, not seeked to any common denominator.
+    .. warning:: If you skip `parsefrom` parameter then stream will be advanced to the end of the fixed region (the furthest end reached by any successful view), not reverted to the starting offset.
 
-    :param parsefrom: how to leave stream after parsing, can be integer index or string name selecting a subcon, or None (leaves stream at initial offset, the default), or context lambda
+    :param parsefrom: how to leave stream after parsing, can be integer index or string name selecting a subcon, or None (advances to the end of the fixed region, the default), or context lambda
     :param \*subcons: Construct instances, list of members, some can be anonymous
     :param \*\*subconskw: Construct instances, list of members (requires Python 3.6)
 
@@ -3666,7 +3736,7 @@ class Union(Construct):
 
     Example::
 
-        >>> d = Union(0, 
+        >>> d = Union(0,
         ...     "raw" / Bytes(8),
         ...     "ints" / Int32ub[2],
         ...     "shorts" / Int16ub[4],
@@ -3689,6 +3759,21 @@ class Union(Construct):
         >>> d.parse(b"\x01\x02\x03\x04")
         Container(chars=[1, 2, 3, 4], data=b'\x01\x02\x03\x04')
 
+        >>> d = Union(None,
+        ...     "ints" / Int32ub,
+        ...     "values" / Byte[4],
+        ...     "guarded" / Const(b"ZZZZ"),
+        ... )
+        >>> obj = d.parse(b"\x00\x00\x00\x07")
+        >>> obj.ints
+        7
+        >>> obj.values
+        [0, 0, 0, 7]
+        >>> obj.guarded.status
+        'failed'
+        >>> obj.guarded
+        UnionFailure('guarded', ConstError: parsing expected b'ZZZZ' but parsed b'\x00\x00\x00\x07')
+
         Alternative syntax, but requires Python 3.6 or any PyPy:
         >>> Union(0, raw=Bytes(8), ints=Int32ub[2], shorts=Int16ub[4], chars=Byte[8])
     """
@@ -3708,22 +3793,52 @@ class Union(Construct):
 
     def _parse(self, stream, context, path):
         obj = Container()
+        obj._failures = failures = Container()
         context = Container(_ = context, _params = context._params, _root = None, _parsing = context._parsing, _building = context._building, _sizing = context._sizing, _subcons = self._subcons, _io = stream, _index = context.get("_index", None))
         context._root = context._.get("_root", context)
         fallback = stream_tell(stream, path)
-        forwards = {}
+        mapforwards = not isinstance(self.parsefrom, type(None))
+        forwards = {} if mapforwards else None
+        builtinend = fallback
+        tell = stream_tell
+        seek = stream_seek
         for i,sc in enumerate(self.subcons):
-            subobj = sc._parsereport(stream, context, path)
+            seek(stream, fallback, 0, path)
+            try:
+                subobj = sc._parsereport(stream, context, path)
+            except ExplicitError:
+                raise
+            except Exception as exc:
+                seek(stream, fallback, 0, path)
+                failure = UnionFailure(sc.name, i, exc, path=path)
+                if sc.name:
+                    obj[sc.name] = failure
+                    failures[sc.name] = failure
+                else:
+                    failures[i] = failure
+                if mapforwards:
+                    forwards[i] = failure
+                    if sc.name:
+                        forwards[sc.name] = failure
+                continue
             if sc.name:
                 obj[sc.name] = subobj
                 context[sc.name] = subobj
-            forwards[i] = stream_tell(stream, path)
-            if sc.name:
-                forwards[sc.name] = stream_tell(stream, path)
-            stream_seek(stream, fallback, 0, path)
+            end = tell(stream, path)
+            if mapforwards:
+                forwards[i] = end
+                if sc.name:
+                    forwards[sc.name] = end
+            if end > builtinend:
+                builtinend = end
         parsefrom = evaluate(self.parsefrom, context)
-        if parsefrom is not None:
-            stream_seek(stream, forwards[parsefrom], 0, path) # raises KeyError
+        if parsefrom is None:
+            seek(stream, builtinend, 0, path)
+        else:
+            target = forwards[parsefrom] # raises KeyError
+            if isinstance(target, UnionFailure):
+                target = builtinend
+            seek(stream, target, 0, path)
         return obj
 
     def _build(self, obj, stream, context, path):
@@ -3752,49 +3867,68 @@ class Union(Construct):
         raise SizeofError("Union builds depending on actual object dict, size is unknown", path=path)
 
     def _emitparse(self, code):
-        if callable(self.parsefrom):
+        parsefrom = self.parsefrom
+        if callable(parsefrom):
             raise NotImplementedError("Union does not compile non-constant parsefrom")
+        if isinstance(parsefrom, int):
+            self.subcons[parsefrom] # raises IndexError
+            selected = parsefrom
+        elif isinstance(parsefrom, str):
+            selected = {sc.name:i for i,sc in enumerate(self.subcons) if sc.name}[parsefrom] # raises KeyError
+        else:
+            selected = None
+        needsforward = selected is not None
         fname = "parse_union_%s" % code.allocateId()
         block = """
             def %s(io, this):
                 this = Container(_ = this, _params = this['_params'], _root = None, _parsing = True, _building = False, _sizing = False, _subcons = None, _io = io, _index = this.get('_index', None))
                 this['_root'] = this['_'].get('_root', this)
                 fallback = io.tell()
-        """ % (fname, )
-        if isinstance(self.parsefrom, type(None)):
-            index = -1
-            skipfallback = False
-            skipforward = True
-        if isinstance(self.parsefrom, int):
-            index = self.parsefrom
-            self.subcons[index] # raises IndexError
-            skipfallback = True
-            skipforward = self.subcons[index].sizeof() == self.subcons[-1].sizeof()
-        if isinstance(self.parsefrom, str):
-            index = {sc.name:i for i,sc in enumerate(self.subcons) if sc.name}[self.parsefrom] # raises KeyError
-            skipfallback = True
-            skipforward = self.subcons[index].sizeof() == self.subcons[-1].sizeof()
+                builtinend = fallback
+                forwards = {} if %s else None
+                failures = this['_failures'] = Container()
+        """ % (fname, needsforward)
 
         for i,sc in enumerate(self.subcons):
-            block += """
-                %s%s
-            """ % ("this[%r] = " % sc.name if sc.name else "", sc._compileparse(code))
-            if i == index and not skipforward:
-                block += """
-                forward = io.tell()
-                """
-            if i < len(self.subcons)-1:
-                block += """
+            label = repr(sc.name) if sc.name else None
+            key = label if sc.name else i
+            block += f"""
                 io.seek(fallback)
+                try:
+                    obj = {sc._compileparse(code)}
+                except ExplicitError:
+                    raise
+                except Exception as exc:
+                    io.seek(fallback)
+                    {f'this[{label}] = ' if sc.name else ''}failures[{key!r}] = UnionFailure({label}, {i}, exc)
                 """
-        if not skipfallback:
+            if needsforward:
+                block += f"""
+                    forwards[{i}] = None
+                """
             block += """
-                io.seek(fallback)
+                else:
+                    end = io.tell()
+                    if end > builtinend:
+                        builtinend = end
             """
-        if not skipforward:
+            if needsforward:
+                block += f"""
+                    forwards[{i}] = end
+                """
+            if sc.name:
+                block += f"""
+                    this[{label}] = obj
+                """
+        if needsforward:
+            block += f"""
+                target = forwards[{selected}]
+                io.seek(builtinend if target is None else target)
+        """
+        else:
             block += """
-                io.seek(forward)
-            """
+                io.seek(builtinend)
+        """
         block += """
                 del this['_']
                 del this['_index']
