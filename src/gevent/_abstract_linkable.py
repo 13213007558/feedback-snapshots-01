@@ -56,6 +56,21 @@ class _FakeNotifier(object):
     def __bool__(self):
         return self.args is not None
 
+
+# Serializes the check-and-install of ``AbstractLinkable._notifier`` across
+# native threads. The Cython-compiled implementation holds the GIL for the
+# whole ``_check_and_notify`` method, and Semaphore carries its own native
+# lock, but the pure-Python implementation used for Event/AsyncResult (and
+# under PURE_PYTHON / per-module acceleration disable) can switch threads
+# between the readiness check and the assignment. Without this lock two
+# threads completing at the same time could each install a notifier; the
+# registration that lost the assignment would wake the wrong coalesced
+# callback or be dropped, producing duplicate or missing notifications
+# across Hubs. The lock only guards the short registration critical section;
+# it is never held while links are invoked.
+_notifier_install_lock = _allocate_thread_lock()
+
+
 def get_roots_and_hubs():
     from gevent.hub import Hub # delay import
     return {
@@ -168,15 +183,16 @@ class AbstractLinkable(object):
         except ValueError:
             pass
 
-        if not self._links and self._notifier is not None and self._notifier.pending:
-            # If we currently have one queued, but not running, de-queue it.
-            # This will break a reference cycle.
-            # (self._notifier -> self._notify_links -> self)
-            # If it's actually running, though, (and we're here as a result of callbacks)
-            # we don't want to change it; it needs to finish what its doing
-            # so we don't attempt to start a fresh one or swap it out from underneath the
-            # _notify_links method.
-            self._notifier.stop()
+        with _notifier_install_lock:
+            if not self._links and self._notifier is not None and self._notifier.pending:
+                # If we currently have one queued, but not running, de-queue it.
+                # This will break a reference cycle.
+                # (self._notifier -> self._notify_links -> self)
+                # If it's actually running, though, (and we're here as a result of callbacks)
+                # we don't want to change it; it needs to finish what its doing
+                # so we don't attempt to start a fresh one or swap it out from underneath the
+                # _notify_links method.
+                self._notifier.stop()
 
     def _allocate_lock(self):
         return _allocate_thread_lock()
@@ -226,53 +242,62 @@ class AbstractLinkable(object):
 
     def _check_and_notify(self):
         # If this object is ready to be notified, begin the process.
+        notify_directly = False
         if self.ready() and self._links and not self._notifier:
-            hub = None
-            try:
-                hub = self._capture_hub(False) # Must create, we need it.
-            except InvalidThreadUseError:
-                # Links are normally greenlet.switch methods and must be
-                # notified by their owning hub. First publish a notifier that
-                # coalesces foreign-thread wakeups, then wake that hub. The
-                # callback returned by run_callback_threadsafe cannot itself
-                # be used as _notifier: the hub may run it before this thread
-                # has received and stored it.
-                hub = self.hub
-                loop = hub.loop
-                if loop is None:
-                    # The owner was destroyed while this thread was using the
-                    # linkable. Its callbacks cannot safely run anywhere else.
-                    raise
-                # The check on self._notifier above and this assignment are
-                # not atomic: another thread could install its own notifier
-                # in between, and one of the two would be lost. That's safe
-                # per the class comment above (2a/2b) when this is compiled
-                # with Cython (the GIL is held for the whole method) or the
-                # subclass holds a native lock (only Semaphore does). In
-                # pure-Python mode without such a lock (Event, AsyncResult),
-                # this is a real, currently-unclosed race.
-                notifier = _FakeNotifier()
-                self._notifier = notifier
+            # The readiness check above and the installation below are not
+            # atomic in the pure-Python implementation when two native
+            # threads notify concurrently (for example several threadpool
+            # worker threads completing results bound to different Hubs).
+            # Re-check and install under the process-wide registration lock
+            # so exactly one coalesced notifier is registered per transition.
+            with _notifier_install_lock:
+                if not (self.ready() and self._links and not self._notifier):
+                    return
+
+                hub = None
                 try:
-                    loop.run_callback_threadsafe(
-                        self._notify_links_from_threadsafe,
-                        notifier
-                    )
-                except:
-                    if self._notifier is notifier:
-                        self._notifier = None
-                    raise
-                return
-            if hub is not None:
-                self._notifier = hub.loop.run_callback(self._notify_links, [])
-            else:
+                    hub = self._capture_hub(False) # Must create, we need it.
+                except InvalidThreadUseError:
+                    # Links are normally greenlet.switch methods and must be
+                    # notified by their owning hub. First publish a notifier that
+                    # coalesces foreign-thread wakeups, then wake that hub. The
+                    # callback returned by run_callback_threadsafe cannot itself
+                    # be used as _notifier: the hub may run it before this thread
+                    # has received and stored it.
+                    hub = self.hub
+                    loop = hub.loop
+                    if loop is None:
+                        # The owner was destroyed while this thread was using the
+                        # linkable. Its callbacks cannot safely run anywhere else.
+                        raise
+                    notifier = _FakeNotifier()
+                    self._notifier = notifier
+                    try:
+                        loop.run_callback_threadsafe(
+                            self._notify_links_from_threadsafe,
+                            notifier
+                        )
+                    except:
+                        if self._notifier is notifier:
+                            self._notifier = None
+                        raise
+                    return
+                if hub is not None:
+                    self._notifier = hub.loop.run_callback(self._notify_links, [])
+                    return
+
                 # Hmm, no hub. We must be the only thing running. Then its OK
-                # to just directly call the callbacks.
+                # to just directly call the callbacks. Mark the notifier busy
+                # under the lock, but invoke the links only after releasing it
+                # so a link that re-enters this object cannot deadlock.
                 self._notifier = 1
-                try:
-                    self._notify_links([])
-                finally:
-                    self._notifier = None
+                notify_directly = True
+
+        if notify_directly:
+            try:
+                self._notify_links([])
+            finally:
+                self._notifier = None
 
     def _notify_links_from_threadsafe(self, notifier):
         # notifier.args[0] starts out empty, but it is not necessarily

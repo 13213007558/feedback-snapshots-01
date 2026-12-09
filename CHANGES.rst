@@ -6,6 +6,31 @@
 
 .. towncrier release notes start
 
+Unreleased
+==========
+
+
+Bugfixes
+--------
+
+- Close the cross-thread notifier registration race in
+  :class:`gevent.event.AsyncResult` and :class:`gevent.event.Event` (and the
+  other :class:`gevent._abstract_linkable.AbstractLinkable` subclasses) when
+  several native threads complete results concurrently for Hubs running in
+  different threads. In the pure-Python implementation the check-and-install
+  of the coalesced ``_notifier`` was not atomic, so two notifiers could be
+  registered and one wakeup lost or delivered through the wrong coalesced
+  callback, producing batch timeouts in one Hub while another kept serving.
+  The registration is now serialized with a process-wide lock and re-checked
+  under it; cancellation (``unlink``) de-queues a pending notifier under the
+  same lock. :class:`gevent.threadpool.ThreadResult` also guards its Hub-thread
+  delivery so a completion is handed to its original receiver at most once.
+  Added a two-Hub threadpool acceptance test and
+  ``.feedback/verify_cross_hub.py`` covering timeout/completion collisions,
+  owner-Hub routing, exactly-once terminals, healthy-Hub zero timeouts and the
+  bounded resident-memory growth.
+
+
 26.9.0 (2026-09-16)
 ===================
 

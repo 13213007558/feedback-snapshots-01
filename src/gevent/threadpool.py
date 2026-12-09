@@ -625,7 +625,7 @@ class ThreadResult(object):
 
     # Using slots here helps to debug reference cycles/leaks
     __slots__ = ('exc_info', 'async_watcher', '_call_when_ready', 'value',
-                 'context', 'hub', 'receiver')
+                 'context', 'hub', 'receiver', '_delivery_done')
 
     def __init__(self, receiver, hub, call_when_ready):
         self.receiver = receiver
@@ -633,6 +633,7 @@ class ThreadResult(object):
         self.context = None
         self.value = None
         self.exc_info = ()
+        self._delivery_done = False
         self.async_watcher = hub.loop.async_()
         self._call_when_ready = call_when_ready
         self.async_watcher.start(self._on_async)
@@ -642,7 +643,14 @@ class ThreadResult(object):
         return self.exc_info[1] if self.exc_info else None
 
     def _on_async(self):
-        # Called in the hub thread.
+        # Called in the hub thread. The async watcher is one-shot and is
+        # stopped immediately below; the flag additionally guarantees that a
+        # completion is handed to its original receiver at most once even if
+        # a backend ever re-dispatches the same pending notification while
+        # the cancellation/completion race is being resolved.
+        if self._delivery_done:
+            return
+        self._delivery_done = True
 
         aw = self.async_watcher
         self.async_watcher = _FakeAsync

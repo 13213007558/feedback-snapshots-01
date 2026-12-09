@@ -994,6 +994,151 @@ class TestWorkerProfileAndTrace(TestCase):
         ])
 
 
+def _cross_hub_collision_round(pool, label, hub, n=12):
+    """Run one timeout/completion collision round on ``hub``'s own thread.
+
+    Returns a list of human-readable failures; an empty list means every
+    request terminated exactly once, on the owning Hub thread, with the
+    expected value or timeout.
+    """
+    from threading import Event as NativeEvent
+    from threading import Timer
+    from gevent._threading import get_thread_ident
+
+    owner_ident = hub.thread_ident
+    gates = {}
+    done_at = {}
+    expectations = {}
+    failures = []
+
+    def read(rid, payload):
+        gates[rid].wait(10)
+        done_at[rid] = time()
+        return payload
+
+    outcomes = {}
+    link_idents = {}
+    armed = {}
+
+    def request(rid, offset, timeout):
+        gate = NativeEvent()
+        gates[rid] = gate
+        ar = pool.spawn(read, rid, "PAYLOAD:" + rid)
+        idents = []
+        ar.rawlink(lambda _src: idents.append(get_thread_ident()))
+        armed[rid].set()
+        Timer(max(0.0, offset), gate.set).start()
+        t_arm = time()
+        try:
+            value = ar.get(timeout=timeout)
+            outcomes[rid] = ("ok", value, t_arm, timeout)
+        except gevent.Timeout:
+            outcomes[rid] = ("timeout", None, t_arm, timeout)
+        except BaseException as ex:  # pylint:disable=broad-except
+            outcomes[rid] = ("error", repr(ex), t_arm, timeout)
+        link_idents[rid] = idents
+
+    glets = []
+    timeout = 0.2
+    for i in range(n):
+        rid = "%s-%d" % (label, i)
+        armed[rid] = NativeEvent()
+        if i < n // 3:
+            offset, expect = 0.02 + (i % 3) * 0.01, "win"
+        elif i < 2 * n // 3:
+            offset, expect = timeout - 0.01, "collide"
+        else:
+            offset, expect = timeout + 0.05, "lose"
+        expectations[rid] = expect
+        glets.append(gevent.spawn(request, rid, offset, timeout))
+    deadline = time() + 10
+    while time() < deadline and sum(e.is_set() for e in armed.values()) < n:
+        gevent.sleep(0.002)
+    gevent.joinall(glets, timeout=15)
+    gevent.sleep(0.3)
+
+    for rid in armed:
+        terminal = outcomes.get(rid)
+        expect = expectations.get(rid)
+        idents = link_idents.get(rid, [])
+        if terminal is None:
+            failures.append("%s %s never terminated" % (label, rid))
+            continue
+        if terminal[0] == "error":
+            failures.append("%s %s error %s" % (label, rid, terminal[1]))
+        if len(idents) > 1:
+            failures.append("%s %s link fired %d times" % (label, rid, len(idents)))
+        if any(ident != owner_ident for ident in idents):
+            failures.append("%s %s delivered on foreign thread %s (owner 0x%x)"
+                            % (label, rid, [hex(i) for i in idents], owner_ident))
+        if expect == "win":
+            if terminal[0] != "ok" or terminal[1] != "PAYLOAD:" + rid:
+                worker_done = done_at.get(rid)
+                margin = (terminal[2] + terminal[3] - worker_done) if worker_done else -1
+                failures.append("%s %s early completion lost: %s margin=%s"
+                                % (label, rid, terminal[0], margin))
+        elif expect == "lose" and terminal[0] != "timeout":
+            failures.append("%s %s expected timeout, got %s" % (label, rid, terminal[0]))
+    return failures
+
+
+class TestCrossHubNotification(TestCase):
+    # FB-20261209-SS-R27: native worker completions must reach the correct
+    # Hub when two Hubs (two native threads) and their pools are live, and
+    # timeout/completion collisions must not duplicate or misroute terminals.
+
+    @greentest.ignores_leakcheck
+    def test_two_hubs_route_completions_exactly_once(self):
+        from threading import Thread as NativeThread
+        from threading import Event as NativeEvent
+
+        main_hub = gevent.get_hub()
+        pool_a = self._makeOne(3)
+
+        ready = NativeEvent()
+        state = {}
+        errors = []
+
+        def hub_b_main():
+            try:
+                hub_b = gevent.get_hub()
+                hub_b.name = "test-cross-hub-B"
+                pool_b = ThreadPool(3, hub=hub_b)
+                state["hub"] = hub_b
+                state["pool"] = pool_b
+                ready.set()
+                errors.extend(_cross_hub_collision_round(pool_b, "B", hub_b))
+                # The healthy second Hub keeps serving fast reads throughout.
+                for i in range(24):
+                    value = pool_b.spawn(lambda i=i: "ok-%d" % i).get(timeout=5)
+                    if value != "ok-%d" % i:
+                        errors.append("B healthy request %d -> %r" % (i, value))
+                pool_b.kill()
+                hub_b.destroy()
+            except BaseException:  # pylint:disable=broad-except
+                import traceback
+                errors.append(traceback.format_exc())
+                ready.set()
+
+        thread_b = NativeThread(target=hub_b_main, name="cross-hub-B")
+        thread_b.start()
+        try:
+            self.assertTrue(ready.wait(15), "Hub B thread did not start")
+            self.assertNotEqual(main_hub.thread_ident, state["hub"].thread_ident)
+
+            errors.extend(_cross_hub_collision_round(pool_a, "A", main_hub))
+            for i in range(24):
+                value = pool_a.spawn(lambda i=i: "ok-%d" % i).get(timeout=5)
+                if value != "ok-%d" % i:
+                    errors.append("A healthy request %d -> %r" % (i, value))
+
+            thread_b.join(30)
+            self.assertFalse(thread_b.is_alive(), "Hub B thread did not finish")
+            self.assertEqual(errors, [], "\n".join(errors[:10]))
+        finally:
+            # Ensure the B thread cannot outlive a failed assertion.
+            thread_b.join(5)
+
 
 if __name__ == '__main__':
     greentest.main()

@@ -3,6 +3,7 @@ import weakref
 
 import gevent
 from gevent.event import Event, AsyncResult
+from gevent._threading import get_thread_ident
 
 import gevent.testing as greentest
 
@@ -376,6 +377,64 @@ class TestAsyncResultCrossThread(greentest.TestCase):
             producer_done.set()
             thread.join(DELAY * 15)
             hub.loop = real_loop
+
+    @greentest.ignores_leakcheck
+    def test_concurrent_foreign_notify_registration_is_exactly_once(self):
+        # FB-20261209-SS-R27: several native threads completing at the same
+        # time must register exactly one coalesced owner-Hub notifier. The
+        # pure-Python check-and-install of _notifier used to be non-atomic, so
+        # two foreign threads could install competing notifiers and lose or
+        # duplicate the wakeup. Every waiter must still receive the result and
+        # the link must run once, on the Hub thread that owns the result.
+        self.assertNotMonkeyPatched()
+        from threading import Thread as NativeThread
+        from threading import Barrier
+
+        if not isinstance(self._makeOne(), AsyncResult):
+            self.skipTest("concurrent registration test targets AsyncResult")
+
+        owner_hub = gevent.get_hub()
+        owner_ident = owner_hub.thread_ident
+        rounds = 12
+        for round_idx in range(rounds):
+            result = self._makeOne()
+            result.wait(0)  # Capture the owner Hub before foreign threads use it.
+
+            link_calls = []
+
+            def link(_src, calls=link_calls):
+                calls.append(get_thread_ident())
+
+            result.rawlink(link)
+            got = []
+            waiter = gevent.spawn(lambda: got.append(result.get(timeout=DELAY * 15)))
+            barrier = Barrier(8)
+            errors = []
+
+            def set_from_foreign():
+                try:
+                    barrier.wait(DELAY * 15)
+                    # Redundant concurrent reports mirror several worker
+                    # threads completing a batch at once.
+                    for _ in range(8):
+                        self._setOne(result)
+                except BaseException as ex:  # pylint:disable=broad-except
+                    errors.append(ex)
+
+            threads = [NativeThread(target=set_from_foreign) for _ in range(8)]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join(DELAY * 15)
+                self.assertFalse(thread.is_alive())
+            gevent.joinall([waiter], timeout=DELAY * 15)
+            gevent.sleep(0.05)
+
+            self.assertEqual(errors, [])
+            self.assertEqual(got, ['from main'] if isinstance(result, AsyncResult) else [True])
+            self.assertEqual(len(link_calls), 1, (round_idx, link_calls))
+            self.assertEqual(link_calls[0], owner_ident)
+
 
 class TestEventCrossThread(TestAsyncResultCrossThread):
 
