@@ -306,6 +306,15 @@ def _parse_headers(ctx: click.Context, param: click.Parameter, value: tuple[str,
     " seconds old, minus a random jitter of up to 10%.",
 )
 @click.option(
+    "--limit-connection-max-age-control-file",
+    type=str,
+    default=None,
+    envvar="UVICORN_LIMIT_CONNECTION_MAX_AGE_CONTROL_FILE",
+    help="Path to a control file holding the live connection max age in seconds (a non-negative number, or"
+    " 'off'/'none'/'-' to withdraw). The server polls it and applies the change to existing connections in"
+    " the same process without restarting.",
+)
+@click.option(
     "--timeout-keep-alive",
     type=int,
     default=5,
@@ -448,6 +457,7 @@ def main(
     limit_max_requests: int,
     limit_max_requests_jitter: int,
     limit_connection_max_age: int | None,
+    limit_connection_max_age_control_file: str | None,
     timeout_keep_alive: int,
     timeout_graceful_shutdown: int | None,
     timeout_worker_healthcheck: int,
@@ -502,6 +512,7 @@ def main(
         limit_max_requests=limit_max_requests,
         limit_max_requests_jitter=limit_max_requests_jitter,
         limit_connection_max_age=limit_connection_max_age,
+        limit_connection_max_age_control_file=limit_connection_max_age_control_file,
         timeout_keep_alive=timeout_keep_alive,
         timeout_graceful_shutdown=timeout_graceful_shutdown,
         timeout_worker_healthcheck=timeout_worker_healthcheck,
@@ -558,7 +569,8 @@ def run(
     backlog: int = 2048,
     limit_max_requests: int | None = None,
     limit_max_requests_jitter: int = 0,
-    limit_connection_max_age: int | None = None,
+    limit_connection_max_age: int | float | None = None,
+    limit_connection_max_age_control_file: str | os.PathLike[str] | None = None,
     timeout_keep_alive: int = 5,
     timeout_graceful_shutdown: int | None = None,
     timeout_worker_healthcheck: int = 5,
@@ -617,6 +629,7 @@ def run(
         limit_max_requests=limit_max_requests,
         limit_max_requests_jitter=limit_max_requests_jitter,
         limit_connection_max_age=limit_connection_max_age,
+        limit_connection_max_age_control_file=limit_connection_max_age_control_file,
         timeout_keep_alive=timeout_keep_alive,
         timeout_graceful_shutdown=timeout_graceful_shutdown,
         timeout_worker_healthcheck=timeout_worker_healthcheck,

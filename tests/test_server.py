@@ -167,6 +167,50 @@ async def test_limit_max_requests_jitter(
     assert f"Maximum request limit of {limit} exceeded. Terminating process." in caplog.text
 
 
+async def test_connection_max_age_control_file_applies_and_withdraws(tmp_path):
+    control_file = tmp_path / "connection-max-age"
+    control_file.write_text("3600", encoding="utf-8")
+    config = Config(
+        app=app,
+        limit_connection_max_age=None,
+        limit_connection_max_age_control_file=str(control_file),
+    )
+    server = Server(config)
+    controller = asyncio.create_task(server._connection_age_control_loop(str(control_file)))
+
+    async def wait_for(predicate: Callable[[], bool], timeout: float = 5.0) -> None:
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + timeout
+        while loop.time() < deadline:
+            if predicate():
+                return
+            await asyncio.sleep(0.02)
+        raise AssertionError("timed out waiting for the connection max-age control change")
+
+    try:
+        await wait_for(lambda: config.limit_connection_max_age == 3600)
+
+        control_file.write_text("0.25", encoding="utf-8")
+        await wait_for(lambda: config.limit_connection_max_age == 0.25)
+
+        # The programmatic API applies/withdraws in the same process as well.
+        assert server.set_connection_max_age(None) is None
+        assert config.limit_connection_max_age is None
+
+        control_file.write_text("off", encoding="utf-8")
+        await wait_for(lambda: config.limit_connection_max_age is None)
+
+        # Invalid content is logged and the last valid setting is retained.
+        control_file.write_text("not-a-number", encoding="utf-8")
+        await asyncio.sleep(0.35)
+        assert config.limit_connection_max_age is None
+    finally:
+        server.should_exit = True
+        controller.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await controller
+
+
 @contextlib.asynccontextmanager
 async def _raw_server(
     *,

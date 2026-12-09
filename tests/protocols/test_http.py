@@ -935,6 +935,93 @@ async def test_limit_connection_max_age_not_reached(http_protocol_cls: type[HTTP
     assert not protocol.transport.is_closing()
 
 
+async def test_limit_connection_max_age_runtime_shorten_applies_to_existing_connection(
+    http_protocol_cls: type[HTTPProtocol],
+):
+    # The lifetime setting is read on every request admission, so shortening it
+    # in the serving process bounds the next request on an already open connection.
+    app = Response("Hello, world", media_type="text/plain")
+
+    protocol = get_connected_protocol(app, http_protocol_cls, limit_connection_max_age=3600)
+    protocol.data_received(SIMPLE_GET_REQUEST)
+    await protocol.loop.run_one()
+    assert b"connection: close" not in protocol.transport.buffer.lower()
+    assert not protocol.transport.is_closing()
+
+    protocol.transport.clear_buffer()
+    protocol.config.limit_connection_max_age = 0  # type: ignore[attr-defined]  # online shorten
+    protocol.data_received(SIMPLE_GET_REQUEST)
+    await protocol.loop.run_one()
+
+    assert b"HTTP/1.1 200 OK" in protocol.transport.buffer
+    assert protocol.transport.buffer.lower().count(b"connection: close") == 1
+    assert protocol.transport.is_closing()
+
+
+async def test_limit_connection_max_age_runtime_withdraw_restores_keep_alive(
+    http_protocol_cls: type[HTTPProtocol],
+):
+    # Withdrawing the setting (back to None) in the same process restores
+    # normal keep-alive service on the connection that was already open.
+    app = Response("Hello, world", media_type="text/plain")
+
+    protocol = get_connected_protocol(app, http_protocol_cls, limit_connection_max_age=3600)
+    protocol.data_received(SIMPLE_GET_REQUEST)
+    await protocol.loop.run_one()
+    assert not protocol.transport.is_closing()
+
+    protocol.config.limit_connection_max_age = 0  # type: ignore[attr-defined]
+    protocol.config.limit_connection_max_age = None  # type: ignore[attr-defined]  # withdraw
+    protocol.transport.clear_buffer()
+    protocol.data_received(SIMPLE_GET_REQUEST)
+    await protocol.loop.run_one()
+
+    assert b"HTTP/1.1 200 OK" in protocol.transport.buffer
+    assert b"connection: close" not in protocol.transport.buffer.lower()
+    assert not protocol.transport.is_closing()
+
+
+async def test_limit_connection_max_age_runtime_change_preserves_in_flight_slow_response(
+    http_protocol_cls: type[HTTPProtocol],
+):
+    # A response admitted while the lifetime was long keeps its keep-alive
+    # decision: an online shorten while the slow stream is still delivering
+    # must not cut the response; the boundary only hits the following request.
+    state: dict[str, Any] = {}
+
+    async def slow_app(scope: Scope, receive: ASGIReceiveCallable, send: ASGISendCallable) -> None:
+        await send(
+            {
+                "type": "http.response.start",
+                "status": 200,
+                "headers": [(b"content-type", b"text/plain")],
+            }
+        )
+        await send({"type": "http.response.body", "body": b"head-marker", "more_body": True})
+        state["config"].limit_connection_max_age = 0  # shorten while the response is in flight
+        await asyncio.sleep(0.02)
+        await send({"type": "http.response.body", "body": b"tail-marker", "more_body": False})
+
+    protocol = get_connected_protocol(slow_app, http_protocol_cls, limit_connection_max_age=3600)
+    state["config"] = protocol.config  # type: ignore[attr-defined]
+
+    protocol.data_received(SIMPLE_GET_REQUEST)
+    await protocol.loop.run_one()
+
+    response_buffer = protocol.transport.buffer.lower()
+    assert b"head-marker" in response_buffer
+    assert b"tail-marker" in response_buffer
+    assert b"0\r\n\r\n" in response_buffer  # chunked terminator: the response finished
+    assert response_buffer.count(b"connection: close") == 0
+    assert not protocol.transport.is_closing()
+
+    protocol.transport.clear_buffer()
+    protocol.data_received(SIMPLE_GET_REQUEST)
+    await protocol.loop.run_one()
+    assert protocol.transport.buffer.lower().count(b"connection: close") == 1
+    assert protocol.transport.is_closing()
+
+
 async def test_shutdown_during_idle(http_protocol_cls: type[HTTPProtocol]):
     app = Response("Hello, world", media_type="text/plain")
 

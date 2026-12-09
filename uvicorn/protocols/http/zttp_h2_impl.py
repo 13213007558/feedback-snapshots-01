@@ -3,9 +3,6 @@ from __future__ import annotations
 import asyncio
 import contextvars
 import logging
-import math
-import random
-import time
 from collections.abc import Callable, Generator
 from typing import Any, ClassVar, Literal
 from urllib.parse import unquote
@@ -25,6 +22,7 @@ from uvicorn._types import (
 from uvicorn.config import Config
 from uvicorn.logging import TRACE_LOG_LEVEL
 from uvicorn.protocols.http.flow_control import HIGH_WATER_LIMIT, FlowControl, service_unavailable
+from uvicorn.protocols.http.max_age import ConnectionMaxAgePolicy
 from uvicorn.protocols.utils import get_client_addr, get_local_addr, get_path_with_query_string, get_remote_addr, is_ssl
 from uvicorn.server import ServerState
 
@@ -63,10 +61,8 @@ class ZttpH2Protocol(asyncio.Protocol):
         # Timeouts
         self.timeout_keep_alive_task: asyncio.TimerHandle | None = None
         self.timeout_keep_alive = config.timeout_keep_alive
-        self.deadline = math.inf
-        if config.limit_connection_max_age is not None:
-            # Up to 10% early, so connections opened together do not all reconnect together.
-            self.deadline = time.monotonic() + config.limit_connection_max_age * random.uniform(0.9, 1)
+        # Live per-connection lifetime boundary, evaluated per new stream.
+        self.max_age = ConnectionMaxAgePolicy()
 
         # Shared server state
         self.server_state = server_state
@@ -222,7 +218,7 @@ class ZttpH2Protocol(asyncio.Protocol):
             "extensions": {"http.response.early_hint": {}, "http.response.trailers": {}},
         }
 
-        if not self.draining and time.monotonic() >= self.deadline:
+        if not self.draining and not self.max_age.allows_keep_alive(self.config.limit_connection_max_age):
             # Ask the client to move to a new connection. Streams it opens before it reads this are still served.
             self.draining = True
             self.conn.close(0, 2**31 - 1)

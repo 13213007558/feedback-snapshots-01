@@ -1,0 +1,58 @@
+{
+  "ok": true,
+  "backends": [
+    {
+      "backend": "h11",
+      "ok": true,
+      "checks": [
+        {
+          "name": "same_original_process",
+          "ok": true,
+          "detail": "treatment pid=12"
+        },
+        {
+          "name": "short_request_p99_overhead_within_20ms",
+          "ok": true,
+          "detail": "control p99=0.855ms treatment p99=0.916ms delta=0.061ms micro=101.7ns/check"
+        },
+        {
+          "name": "slow_response_head_and_tail_delivered_complete",
+          "ok": true,
+          "detail": "status=200 head=True tail=True order=True bytes=48"
+        },
+        {
+          "name": "slow_response_not_forced_closed_by_age",
+          "ok": true,
+          "detail": "connection header=None elapsed=803ms"
+        },
+        {
+          "name": "aged_connection_last_request_complete_with_close",
+          "ok": true,
+          "detail": "status=200 body_ok=True connection_close=True peer_eof=True"
+        },
+        {
+          "name": "fresh_short_request_still_served_without_close",
+          "ok": true,
+          "detail": "status=200 close=False still_open=True"
+        },
+        {
+          "name": "withdraw_restores_keep_alive_on_same_process",
+          "ok": true,
+          "detail": "r1_close=False r2_close=False connection_still_open=True"
+        },
+        {
+          "name": "pipelined_requests_both_answered_in_order",
+          "ok": true,
+          "detail": "statuses=200,200 close=False,False"
+        },
+        {
+          "name": "pid_unchanged_after_apply_and_withdraw",
+          "ok": true,
+          "detail": "before=12 after=12"
+        }
+      ],
+      "p99_delta_ms": 0.061,
+      "server_pid": 12
+    }
+  ]
+}

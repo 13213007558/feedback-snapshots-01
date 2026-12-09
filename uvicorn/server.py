@@ -14,12 +14,14 @@ import threading
 import time
 from collections.abc import Generator, Sequence
 from email.utils import formatdate
+from pathlib import Path
 from types import FrameType
 from typing import TYPE_CHECKING, TypeAlias
 
 from uvicorn._ansi import style
 from uvicorn._compat import asyncio_run
 from uvicorn.config import STARTUP_FAILURE, Config
+from uvicorn.protocols.http.max_age import parse_connection_max_age
 
 if TYPE_CHECKING:
     from uvicorn.protocols.http.auto_zttp_impl import AutoZttpProtocol
@@ -51,6 +53,11 @@ if sys.platform == "win32":  # pragma: py-not-win32
 
 logger = logging.getLogger("uvicorn.error")
 
+# How often the optional connection max-age control file is polled. A tiny
+# local file read on the event-loop thread keeps apply/withdraw latency well
+# below the short-request budget and leaves an openat/read trail for tracing.
+CONNECTION_AGE_CONTROL_POLL_INTERVAL = 0.2
+
 
 class ServerState:
     """
@@ -75,6 +82,7 @@ class Server:
         self.last_notified = 0.0
 
         self._captured_signals: list[int] = []
+        self._connection_age_control_task: asyncio.Task[None] | None = None
 
     @functools.cached_property
     def limit_max_requests(self) -> int | None:
@@ -203,6 +211,75 @@ class Server:
             pass  # pragma: full coverage
 
         self.started = True
+        self._start_connection_age_controller()
+
+    def set_connection_max_age(self, max_age: int | float | None, *, source: str = "api") -> int | float | None:
+        """Apply or withdraw the connection max-age boundary in this process.
+
+        The value is read by every HTTP protocol on each new request admission,
+        so existing connections observe the change immediately while the server
+        keeps its PID and listening socket. ``None`` withdraws the limit.
+        Responses already admitted (including slow ones in flight) run to
+        completion; only later request admissions on aged connections are
+        told to close after their response.
+        """
+        previous = self.config.limit_connection_max_age
+        if previous == max_age:
+            return previous
+        self.config.limit_connection_max_age = max_age
+        logger.info(
+            "Connection max age changed via %s: %s -> %s seconds (%d connection(s) live)",
+            source,
+            "off" if previous is None else previous,
+            "off" if max_age is None else max_age,
+            len(self.server_state.connections),
+        )
+        return max_age
+
+    def _start_connection_age_controller(self) -> None:
+        # Without a control file there is no external runtime lever; direct
+        # mutation of ``config.limit_connection_max_age`` (or calls to
+        # :meth:`set_connection_max_age`) is already observed per admission.
+        control_file = self.config.limit_connection_max_age_control_file
+        if control_file is None:
+            return
+        self._connection_age_control_task = asyncio.get_running_loop().create_task(
+            self._connection_age_control_loop(control_file)
+        )
+
+    async def _connection_age_control_loop(self, control_file: str) -> None:
+        """Poll the connection max-age control file and apply its value.
+
+        Runs on the event-loop thread, so the shared Config value is mutated
+        without synchronization; protocol admission callbacks run on the same
+        thread. Missing or invalid files are ignored and the previous value is
+        kept, so a transient write never disables the boundary by accident.
+        """
+        control_path = Path(control_file)
+        last_invalid_raw: str | None = None
+        try:
+            while not self.should_exit:
+                await asyncio.sleep(CONNECTION_AGE_CONTROL_POLL_INTERVAL)
+                try:
+                    raw = control_path.read_text(encoding="utf-8")
+                except FileNotFoundError:
+                    continue
+                except OSError as exc:  # pragma: no cover - environment dependent
+                    logger.warning("Cannot read connection max-age control file %s: %s", control_path, exc)
+                    continue
+
+                if raw == last_invalid_raw:
+                    continue
+                try:
+                    max_age = parse_connection_max_age(raw)
+                except ValueError as exc:
+                    last_invalid_raw = raw
+                    logger.warning("Ignoring invalid connection max-age value in %s: %s", control_path, exc)
+                else:
+                    last_invalid_raw = None
+                    self.set_connection_max_age(max_age, source="control-file")
+        except asyncio.CancelledError:
+            raise
 
     def _log_started_message(self, listeners: Sequence[socket.SocketType]) -> None:
         config = self.config
@@ -280,6 +357,12 @@ class Server:
 
     async def shutdown(self, sockets: list[socket.socket] | None = None) -> None:
         logger.info("Shutting down")
+
+        if self._connection_age_control_task is not None:
+            self._connection_age_control_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await self._connection_age_control_task
+            self._connection_age_control_task = None
 
         # Stop accepting new connections.
         for server in self.servers:
