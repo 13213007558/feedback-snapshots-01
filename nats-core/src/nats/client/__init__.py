@@ -49,6 +49,7 @@ from nats.client.connection import (
     resolve_server,
     uses_plaintext_info_for_tls,
 )
+from nats.client.dedup import DuplicateGuard, GroupDeduplicator, dedup, once
 from nats.client.errors import (
     AuthenticationExpiredError,
     AuthenticationTimeoutError,
@@ -2394,6 +2395,10 @@ __all__ = [
     "Headers",
     "Status",
     "Subscription",
+    "DuplicateGuard",
+    "GroupDeduplicator",
+    "dedup",
+    "once",
     "Client",
     "ServerInfo",
     "ClientStatus",

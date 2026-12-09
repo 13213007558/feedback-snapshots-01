@@ -44,6 +44,45 @@ if __name__ == "__main__":
     asyncio.run(main())
 ```
 
+## Exactly-once across independent servers
+
+A queue group load-balances within one NATS server, but two independent servers
+do not share delivery state. When a consumer fails over from an old endpoint to
+a new one, an event that was already handled can be routed again — either by the
+new endpoint or by a late delivery still arriving from the old one.
+
+`dedup` gives each receiving group its own guard keyed by a stable event
+identifier. The same event is still processed once per group, while a bypass
+(non-queue) subscription that never consults the guard keeps observing every
+message.
+
+```python
+from nats.client import dedup, once
+
+# One guard per queue group. TTL must exceed the worst-case cutover window.
+deduplicator = dedup(["manifest", "monitor"], ttl=300.0)
+
+def event_id(message):
+    return message.headers.get("Nats-Msg-Id", message.data.decode())
+
+async def build_manifest(message):
+    ...  # idempotent file-list work
+
+async def update_health(message):
+    ...  # fast monitoring update
+
+# Queue subscriptions suppress redeliveries within their own group.
+manifest_handler = once(deduplicator, "manifest", event_id, build_manifest)
+monitor_handler = once(deduplicator, "monitor", event_id, update_health)
+
+# A bypass subscription uses a plain callback and still sees every message.
+async def audit(message):
+    ...
+```
+
+The guard is in-process, lock-free, and O(1) amortized, with TTL expiry and a
+bounded LRU capacity, so it adds no network calls and stays off the publish path.
+
 ## Discovery and TLS names
 
 Discovered TCP and WebSocket peers retain the transport and TLS of their reporting

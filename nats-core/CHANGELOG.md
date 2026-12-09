@@ -10,6 +10,7 @@
 - Lame duck mode support and `ServerInfo.server_name` (#885, #904)
 - `name`, `verbose`, and `pedantic` connection options (#903, #949)
 - Typed exceptions for server-reported `-ERR` messages (#956)
+- Per-queue-group deduplication guards (`dedup`, `DuplicateGuard`, `GroupDeduplicator`, `once`) so an event redelivered during a cutover between independent servers is applied exactly once per group while bypass subscriptions still observe every message
 - Explicit TLS policy, hostname, and verification options, plus certificate diagnostics (#1106, #1112)
 - `ignore_discovered_servers` to connect only to configured seeds (#1109)
 
