@@ -22,4 +22,4 @@ Repository = "https://github.com/coleifer/python-lsm-db"
 Documentation = "https://lsm-db.readthedocs.io/"
 
 [tool.setuptools]
-py-modules = ["lsm"]
+py-modules = ["lsm", "lsm_segments"]

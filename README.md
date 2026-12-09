@@ -243,6 +243,49 @@ True
 bar
 ```
 
+### Crash recovery and segmented commits
+
+Nested transactions are savepoints: an inner `Transaction.commit()` pops a
+native transaction level but does not write a `LOG_COMMIT` recovery boundary.
+Everything inside one outermost write block is therefore atomic across an
+abnormal exit - a process kill before the outermost commit recovers either the
+whole block or none of it.
+
+A collector that must acknowledge several small groups *early* inside one
+long write session should give every confirmed group its own top-level
+transaction, revoke inner layers with a rolled-back transaction, and leave
+the uncertain tail uncommitted until it is confirmed.  `lsm_segments`
+provides a small reference protocol for exactly this pattern:
+
+```python
+from lsm_segments import SegmentedIndex
+
+index = SegmentedIndex('/path/to/index.lsm')
+index.confirm_group('group-1', [(b'k1', b'v1'), (b'k2', b'v2')])  # durable
+index.confirm_group('group-2', [...])                              # durable
+index.revoke_layer([(b'bad', b'now-hidden')])                      # rolled back
+index.begin_tail()
+index.db[b'tail'] = b'uncommitted-until-confirmed'
+# A crash here leaves group-1/group-2 present, the revoked layer hidden and
+# the tail absent after reopen.
+```
+
+The `w01_acceptance.py` harness exercises this contract in real child
+processes (crash via `os._exit`/`SIGKILL`, reopen verification, a pinned
+concurrent read snapshot, a 16 MiB recovery SLA and a small-write benchmark):
+
+```sh
+python w01_acceptance.py run-all --workdir /tmp/w01 --mib 16
+pytest test_w01_recovery.py
+W01_CHAOS=1 pytest test_w01_recovery.py   # randomized kill/during-merge chaos
+```
+
+The native shutdown flush path (`lsmFlushTreeToDisk` in `src/lsm_sorted.c`)
+also carries a progress guard: if a kill during background merging leaves an
+incremental merge that resume cannot advance, shutdown stops spinning,
+flushes the in-memory trees and checkpoints so reopen and close stay within
+the recovery budget.
+
 ### Reading more
 
 For more information, check out the project's documentation, hosted at

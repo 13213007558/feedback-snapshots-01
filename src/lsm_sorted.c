@@ -5447,15 +5447,53 @@ int lsmSortedAutoWork(
 }
 
 /*
+** Coarse progress fingerprint for the worker snapshot merge structure:
+** the number of levels plus the number of right-hand input segments.
+**
+** A crash (or process kill) that lands while background work is merging can
+** leave an incremental merge serialized in the checkpoint in a state that
+** the resumed merge cannot advance.  The shutdown flush loop below uses this
+** fingerprint to avoid spinning forever on such a merge.
+*/
+static int sortedWorkFingerprint(Snapshot *pWorker){
+  int nFingerprint = 0;
+  Level *pLevel;
+  for(pLevel = lsmDbSnapshotLevel(pWorker); pLevel; pLevel = pLevel->pNext){
+    nFingerprint += 1 + pLevel->nRight;
+  }
+  return nFingerprint;
+}
+
+/*
 ** This function is only called during system shutdown. The contents of
 ** any in-memory trees present (old or current) are written out to disk.
 */
 int lsmFlushTreeToDisk(lsm_db *pDb){
   int rc;
+  int nIter = 0;
+  int nStall = 0;
+  int nPrevFingerprint = -1;
 
   rc = lsmBeginWork(pDb);
   while( rc==LSM_OK && sortedDbIsFull(pDb) ){
-    rc = sortedWork(pDb, 256, pDb->nMerge, 1, 0);
+    int nPage = 0;
+    int nFingerprint;
+    rc = sortedWork(pDb, 256, pDb->nMerge, 1, &nPage);
+    if( rc!=LSM_OK ) break;
+
+    nFingerprint = sortedWorkFingerprint(pDb->pWorker);
+    if( nFingerprint==nPrevFingerprint ){
+      nStall++;
+    }else{
+      nStall = 0;
+      nPrevFingerprint = nFingerprint;
+    }
+    nIter++;
+
+    /* Never let shutdown block indefinitely on a merge that recovery
+    ** cannot advance.  Flush the in-memory trees and checkpoint instead;
+    ** the remaining merge work is resumed by later connections. */
+    if( nStall>=3 || nIter>=64 ) break;
   }
 
   if( rc==LSM_OK ){
