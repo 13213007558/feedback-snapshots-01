@@ -1,0 +1,7 @@
+{"at": 433233.668558208, "detail": {"attempt": 1, "batch_no": 3, "business_id": "t21-fast-evidence:old:b003-s001", "seq": 1, "session_id": "t21-fast-evidence-old-1", "side": "old"}, "kind": "business_failure"}
+{"at": 433233.669146583, "detail": {"attempt": 1, "batch_no": 3, "business_id": "t21-fast-evidence:old:b003-s002", "seq": 2, "session_id": "t21-fast-evidence-old-1", "side": "old"}, "kind": "business_failure"}
+{"at": 433233.669551416, "detail": {"attempt": 1, "batch_no": 3, "business_id": "t21-fast-evidence:old:b003-s003", "seq": 3, "session_id": "t21-fast-evidence-old-1", "side": "old"}, "kind": "business_failure"}
+{"at": 433233.669927708, "detail": {"attempt": 1, "batch_no": 3, "business_id": "t21-fast-evidence:old:b003-s004", "seq": 4, "session_id": "t21-fast-evidence-old-1", "side": "old"}, "kind": "business_failure"}
+{"at": 433233.670305416, "detail": {"attempt": 1, "batch_no": 3, "business_id": "t21-fast-evidence:old:b003-s005", "seq": 5, "session_id": "t21-fast-evidence-old-1", "side": "old"}, "kind": "business_failure"}
+{"at": 433233.670674083, "detail": {"attempt": 1, "batch_no": 3, "business_id": "t21-fast-evidence:old:b003-s006", "seq": 6, "session_id": "t21-fast-evidence-old-1", "side": "old"}, "kind": "business_failure"}
+{"at": 433233.673019791, "detail": {"batch_no": 3, "boundary": 18, "channel_number": 2, "session_id": "t21-fast-evidence-old-1", "side": "old", "strategy": "multiple", "tags": [13, 14, 15, 16, 17, 18]}, "kind": "segment_rejected"}

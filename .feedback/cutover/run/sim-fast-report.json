@@ -1,0 +1,1239 @@
+{
+  "census": {
+    "baseline_old": {
+      "available": true,
+      "channels": [
+        {
+          "connection": "sim-old",
+          "idle": true,
+          "name": "sim-old-conn/1",
+          "number": 1,
+          "state": "running",
+          "unacknowledged": 0
+        }
+      ],
+      "host": "sim-old",
+      "idle_channels": 1,
+      "open_channels": 1,
+      "simulated": true
+    },
+    "final": {
+      "new": {
+        "available": true,
+        "channels": [
+          {
+            "connection": "sim-new",
+            "idle": true,
+            "name": "sim-new-conn/3",
+            "number": 3,
+            "state": "running",
+            "unacknowledged": 0
+          }
+        ],
+        "host": "sim-new",
+        "idle_channels": 1,
+        "open_channels": 1,
+        "simulated": true
+      },
+      "old": {
+        "available": true,
+        "channels": [],
+        "host": "sim-old",
+        "idle_channels": 0,
+        "open_channels": 0,
+        "simulated": true
+      }
+    }
+  },
+  "experiment": "t21-fast-evidence",
+  "facts": {
+    "business_failure_keys": [
+      [
+        3,
+        1
+      ],
+      [
+        3,
+        2
+      ],
+      [
+        3,
+        3
+      ],
+      [
+        3,
+        4
+      ],
+      [
+        3,
+        5
+      ],
+      [
+        3,
+        6
+      ]
+    ],
+    "ledger_stats": {
+      "acks": 56,
+      "completions": 56,
+      "deliveries": 62,
+      "nacks": 6,
+      "new_completions": 24,
+      "new_deliveries": 24,
+      "new_nacks": 0,
+      "new_redelivered": 0,
+      "old_completions": 32,
+      "old_deliveries": 38,
+      "old_nacks": 6,
+      "old_redelivered": 6,
+      "redelivered": 6
+    },
+    "new_completion_count": 24,
+    "new_completion_keys": [
+      [
+        1,
+        1
+      ],
+      [
+        1,
+        2
+      ],
+      [
+        1,
+        3
+      ],
+      [
+        1,
+        4
+      ],
+      [
+        1,
+        5
+      ],
+      [
+        1,
+        6
+      ],
+      [
+        2,
+        1
+      ],
+      [
+        2,
+        2
+      ],
+      [
+        2,
+        3
+      ],
+      [
+        2,
+        4
+      ],
+      [
+        2,
+        5
+      ],
+      [
+        2,
+        6
+      ],
+      [
+        3,
+        1
+      ],
+      [
+        3,
+        2
+      ],
+      [
+        3,
+        3
+      ],
+      [
+        3,
+        4
+      ],
+      [
+        3,
+        5
+      ],
+      [
+        3,
+        6
+      ],
+      [
+        4,
+        1
+      ],
+      [
+        4,
+        2
+      ],
+      [
+        4,
+        3
+      ],
+      [
+        4,
+        4
+      ],
+      [
+        4,
+        5
+      ],
+      [
+        4,
+        6
+      ]
+    ],
+    "new_nacked_keys": [],
+    "new_retry_keys": [],
+    "new_session_nack_count": 0,
+    "old_channel_number": 2,
+    "old_completion_count": 24,
+    "old_completion_keys": [
+      [
+        1,
+        1
+      ],
+      [
+        1,
+        2
+      ],
+      [
+        1,
+        3
+      ],
+      [
+        1,
+        4
+      ],
+      [
+        1,
+        5
+      ],
+      [
+        1,
+        6
+      ],
+      [
+        2,
+        1
+      ],
+      [
+        2,
+        2
+      ],
+      [
+        2,
+        3
+      ],
+      [
+        2,
+        4
+      ],
+      [
+        2,
+        5
+      ],
+      [
+        2,
+        6
+      ],
+      [
+        3,
+        1
+      ],
+      [
+        3,
+        2
+      ],
+      [
+        3,
+        3
+      ],
+      [
+        3,
+        4
+      ],
+      [
+        3,
+        5
+      ],
+      [
+        3,
+        6
+      ],
+      [
+        4,
+        1
+      ],
+      [
+        4,
+        2
+      ],
+      [
+        4,
+        3
+      ],
+      [
+        4,
+        4
+      ],
+      [
+        4,
+        5
+      ],
+      [
+        4,
+        6
+      ]
+    ],
+    "old_multiple_frames": [
+      {
+        "affected_tags": [
+          13,
+          14,
+          15,
+          16,
+          17,
+          18
+        ],
+        "channel_number": 2,
+        "delivery_tag": 18,
+        "method": "basic.nack",
+        "multiple": true,
+        "requeue": true,
+        "strategy": "multiple"
+      }
+    ],
+    "old_nacked_first_keys": [
+      [
+        3,
+        1
+      ],
+      [
+        3,
+        2
+      ],
+      [
+        3,
+        3
+      ],
+      [
+        3,
+        4
+      ],
+      [
+        3,
+        5
+      ],
+      [
+        3,
+        6
+      ]
+    ],
+    "old_retry_keys": [
+      [
+        3,
+        1
+      ],
+      [
+        3,
+        2
+      ],
+      [
+        3,
+        3
+      ],
+      [
+        3,
+        4
+      ],
+      [
+        3,
+        5
+      ],
+      [
+        3,
+        6
+      ]
+    ],
+    "old_session_nack_count": 6,
+    "routing_violations": [],
+    "session_audit": {
+      "new": {
+        "ack_count": 24,
+        "channel_number": 3,
+        "closed": false,
+        "generation": 1,
+        "multiple_frames": [],
+        "multiple_nack_count": 0,
+        "nack_count": 0,
+        "per_tag_nacks": 0,
+        "session_id": "t21-fast-evidence-new-1",
+        "side": "new"
+      },
+      "old": {
+        "ack_count": 24,
+        "channel_number": 2,
+        "closed": true,
+        "generation": 1,
+        "multiple_frames": [
+          {
+            "affected_tags": [
+              13,
+              14,
+              15,
+              16,
+              17,
+              18
+            ],
+            "channel_number": 2,
+            "delivery_tag": 18,
+            "method": "basic.nack",
+            "multiple": true,
+            "requeue": true,
+            "strategy": "multiple"
+          }
+        ],
+        "multiple_nack_count": 1,
+        "nack_count": 6,
+        "per_tag_nacks": 0,
+        "session_id": "t21-fast-evidence-old-1",
+        "side": "old"
+      }
+    }
+  },
+  "frame_events": [
+    {
+      "business_id": "t21-fast-evidence:old:b000-s001",
+      "delivery_tag": 1,
+      "kind": "settle_ack",
+      "session_id": "t21-fast-evidence-baseline",
+      "side": "old",
+      "t_rel": 0.0061
+    },
+    {
+      "business_id": "t21-fast-evidence:old:b000-s002",
+      "delivery_tag": 2,
+      "kind": "settle_ack",
+      "session_id": "t21-fast-evidence-baseline",
+      "side": "old",
+      "t_rel": 0.0068
+    },
+    {
+      "business_id": "t21-fast-evidence:old:b000-s003",
+      "delivery_tag": 3,
+      "kind": "settle_ack",
+      "session_id": "t21-fast-evidence-baseline",
+      "side": "old",
+      "t_rel": 0.0074
+    },
+    {
+      "business_id": "t21-fast-evidence:old:b000-s004",
+      "delivery_tag": 4,
+      "kind": "settle_ack",
+      "session_id": "t21-fast-evidence-baseline",
+      "side": "old",
+      "t_rel": 0.008
+    },
+    {
+      "business_id": "t21-fast-evidence:old:b000-s005",
+      "delivery_tag": 5,
+      "kind": "settle_ack",
+      "session_id": "t21-fast-evidence-baseline",
+      "side": "old",
+      "t_rel": 0.0086
+    },
+    {
+      "business_id": "t21-fast-evidence:old:b000-s006",
+      "delivery_tag": 6,
+      "kind": "settle_ack",
+      "session_id": "t21-fast-evidence-baseline",
+      "side": "old",
+      "t_rel": 0.0092
+    },
+    {
+      "business_id": "t21-fast-evidence:old:b000-s007",
+      "delivery_tag": 7,
+      "kind": "settle_ack",
+      "session_id": "t21-fast-evidence-baseline",
+      "side": "old",
+      "t_rel": 0.0098
+    },
+    {
+      "business_id": "t21-fast-evidence:old:b000-s008",
+      "delivery_tag": 8,
+      "kind": "settle_ack",
+      "session_id": "t21-fast-evidence-baseline",
+      "side": "old",
+      "t_rel": 0.0104
+    },
+    {
+      "business_id": "t21-fast-evidence:old:b001-s003",
+      "delivery_tag": 3,
+      "kind": "settle_ack",
+      "session_id": "t21-fast-evidence-old-1",
+      "side": "old",
+      "t_rel": 0.0263
+    },
+    {
+      "business_id": "t21-fast-evidence:old:b001-s002",
+      "delivery_tag": 2,
+      "kind": "settle_ack",
+      "session_id": "t21-fast-evidence-old-1",
+      "side": "old",
+      "t_rel": 0.0304
+    },
+    {
+      "business_id": "t21-fast-evidence:old:b001-s006",
+      "delivery_tag": 6,
+      "kind": "settle_ack",
+      "session_id": "t21-fast-evidence-old-1",
+      "side": "old",
+      "t_rel": 0.0311
+    },
+    {
+      "business_id": "t21-fast-evidence:old:b001-s001",
+      "delivery_tag": 1,
+      "kind": "settle_ack",
+      "session_id": "t21-fast-evidence-old-1",
+      "side": "old",
+      "t_rel": 0.0319
+    },
+    {
+      "business_id": "t21-fast-evidence:old:b001-s005",
+      "delivery_tag": 5,
+      "kind": "settle_ack",
+      "session_id": "t21-fast-evidence-old-1",
+      "side": "old",
+      "t_rel": 0.0326
+    },
+    {
+      "business_id": "t21-fast-evidence:old:b001-s004",
+      "delivery_tag": 4,
+      "kind": "settle_ack",
+      "session_id": "t21-fast-evidence-old-1",
+      "side": "old",
+      "t_rel": 0.0332
+    },
+    {
+      "business_id": "t21-fast-evidence:old:b004-s001",
+      "delivery_tag": 19,
+      "kind": "settle_ack",
+      "session_id": "t21-fast-evidence-old-1",
+      "side": "old",
+      "t_rel": 0.044
+    },
+    {
+      "business_id": "t21-fast-evidence:old:b004-s006",
+      "delivery_tag": 24,
+      "kind": "settle_ack",
+      "session_id": "t21-fast-evidence-old-1",
+      "side": "old",
+      "t_rel": 0.0448
+    },
+    {
+      "business_id": "t21-fast-evidence:old:b004-s004",
+      "delivery_tag": 22,
+      "kind": "settle_ack",
+      "session_id": "t21-fast-evidence-old-1",
+      "side": "old",
+      "t_rel": 0.0454
+    },
+    {
+      "business_id": "t21-fast-evidence:old:b004-s005",
+      "delivery_tag": 23,
+      "kind": "settle_ack",
+      "session_id": "t21-fast-evidence-old-1",
+      "side": "old",
+      "t_rel": 0.0462
+    },
+    {
+      "business_id": "t21-fast-evidence:old:b004-s003",
+      "delivery_tag": 21,
+      "kind": "settle_ack",
+      "session_id": "t21-fast-evidence-old-1",
+      "side": "old",
+      "t_rel": 0.0469
+    },
+    {
+      "business_id": "t21-fast-evidence:old:b004-s002",
+      "delivery_tag": 20,
+      "kind": "settle_ack",
+      "session_id": "t21-fast-evidence-old-1",
+      "side": "old",
+      "t_rel": 0.0476
+    },
+    {
+      "business_id": "t21-fast-evidence:old:b002-s003",
+      "delivery_tag": 9,
+      "kind": "settle_ack",
+      "session_id": "t21-fast-evidence-old-1",
+      "side": "old",
+      "t_rel": 0.0975
+    },
+    {
+      "business_id": "t21-fast-evidence:old:b002-s002",
+      "delivery_tag": 8,
+      "kind": "settle_ack",
+      "session_id": "t21-fast-evidence-old-1",
+      "side": "old",
+      "t_rel": 0.0983
+    },
+    {
+      "business_id": "t21-fast-evidence:old:b002-s005",
+      "delivery_tag": 11,
+      "kind": "settle_ack",
+      "session_id": "t21-fast-evidence-old-1",
+      "side": "old",
+      "t_rel": 0.099
+    },
+    {
+      "business_id": "t21-fast-evidence:new:b004-s002",
+      "delivery_tag": 20,
+      "kind": "settle_ack",
+      "session_id": "t21-fast-evidence-new-1",
+      "side": "new",
+      "t_rel": 0.0997
+    },
+    {
+      "business_id": "t21-fast-evidence:new:b004-s005",
+      "delivery_tag": 23,
+      "kind": "settle_ack",
+      "session_id": "t21-fast-evidence-new-1",
+      "side": "new",
+      "t_rel": 0.1004
+    },
+    {
+      "business_id": "t21-fast-evidence:new:b001-s005",
+      "delivery_tag": 5,
+      "kind": "settle_ack",
+      "session_id": "t21-fast-evidence-new-1",
+      "side": "new",
+      "t_rel": 0.101
+    },
+    {
+      "business_id": "t21-fast-evidence:new:b001-s002",
+      "delivery_tag": 2,
+      "kind": "settle_ack",
+      "session_id": "t21-fast-evidence-new-1",
+      "side": "new",
+      "t_rel": 0.1017
+    },
+    {
+      "business_id": "t21-fast-evidence:new:b001-s003",
+      "delivery_tag": 3,
+      "kind": "settle_ack",
+      "session_id": "t21-fast-evidence-new-1",
+      "side": "new",
+      "t_rel": 0.1024
+    },
+    {
+      "business_id": "t21-fast-evidence:new:b003-s004",
+      "delivery_tag": 16,
+      "kind": "settle_ack",
+      "session_id": "t21-fast-evidence-new-1",
+      "side": "new",
+      "t_rel": 0.1032
+    },
+    {
+      "business_id": "t21-fast-evidence:new:b003-s001",
+      "delivery_tag": 13,
+      "kind": "settle_ack",
+      "session_id": "t21-fast-evidence-new-1",
+      "side": "new",
+      "t_rel": 0.1039
+    },
+    {
+      "business_id": "t21-fast-evidence:old:b002-s006",
+      "delivery_tag": 12,
+      "kind": "settle_ack",
+      "session_id": "t21-fast-evidence-old-1",
+      "side": "old",
+      "t_rel": 0.1045
+    },
+    {
+      "business_id": "t21-fast-evidence:new:b004-s003",
+      "delivery_tag": 21,
+      "kind": "settle_ack",
+      "session_id": "t21-fast-evidence-new-1",
+      "side": "new",
+      "t_rel": 0.1052
+    },
+    {
+      "business_id": "t21-fast-evidence:new:b004-s006",
+      "delivery_tag": 24,
+      "kind": "settle_ack",
+      "session_id": "t21-fast-evidence-new-1",
+      "side": "new",
+      "t_rel": 0.1062
+    },
+    {
+      "business_id": "t21-fast-evidence:new:b003-s003",
+      "delivery_tag": 15,
+      "kind": "settle_ack",
+      "session_id": "t21-fast-evidence-new-1",
+      "side": "new",
+      "t_rel": 0.1069
+    },
+    {
+      "business_id": "t21-fast-evidence:new:b004-s001",
+      "delivery_tag": 19,
+      "kind": "settle_ack",
+      "session_id": "t21-fast-evidence-new-1",
+      "side": "new",
+      "t_rel": 0.1076
+    },
+    {
+      "business_id": "t21-fast-evidence:new:b001-s001",
+      "delivery_tag": 1,
+      "kind": "settle_ack",
+      "session_id": "t21-fast-evidence-new-1",
+      "side": "new",
+      "t_rel": 0.1083
+    },
+    {
+      "business_id": "t21-fast-evidence:new:b001-s004",
+      "delivery_tag": 4,
+      "kind": "settle_ack",
+      "session_id": "t21-fast-evidence-new-1",
+      "side": "new",
+      "t_rel": 0.1091
+    },
+    {
+      "business_id": "t21-fast-evidence:new:b003-s002",
+      "delivery_tag": 14,
+      "kind": "settle_ack",
+      "session_id": "t21-fast-evidence-new-1",
+      "side": "new",
+      "t_rel": 0.1097
+    },
+    {
+      "business_id": "t21-fast-evidence:new:b003-s006",
+      "delivery_tag": 18,
+      "kind": "settle_ack",
+      "session_id": "t21-fast-evidence-new-1",
+      "side": "new",
+      "t_rel": 0.1103
+    },
+    {
+      "business_id": "t21-fast-evidence:new:b001-s006",
+      "delivery_tag": 6,
+      "kind": "settle_ack",
+      "session_id": "t21-fast-evidence-new-1",
+      "side": "new",
+      "t_rel": 0.111
+    },
+    {
+      "business_id": "t21-fast-evidence:new:b004-s004",
+      "delivery_tag": 22,
+      "kind": "settle_ack",
+      "session_id": "t21-fast-evidence-new-1",
+      "side": "new",
+      "t_rel": 0.1116
+    },
+    {
+      "business_id": "t21-fast-evidence:new:b003-s005",
+      "delivery_tag": 17,
+      "kind": "settle_ack",
+      "session_id": "t21-fast-evidence-new-1",
+      "side": "new",
+      "t_rel": 0.1123
+    },
+    {
+      "business_id": "t21-fast-evidence:old:b002-s001",
+      "delivery_tag": 7,
+      "kind": "settle_ack",
+      "session_id": "t21-fast-evidence-old-1",
+      "side": "old",
+      "t_rel": 0.1156
+    },
+    {
+      "business_id": "t21-fast-evidence:old:b002-s004",
+      "delivery_tag": 10,
+      "kind": "settle_ack",
+      "session_id": "t21-fast-evidence-old-1",
+      "side": "old",
+      "t_rel": 0.1269
+    },
+    {
+      "business_id": "t21-fast-evidence:new:b002-s005",
+      "delivery_tag": 11,
+      "kind": "settle_ack",
+      "session_id": "t21-fast-evidence-new-1",
+      "side": "new",
+      "t_rel": 0.149
+    },
+    {
+      "business_id": "t21-fast-evidence:new:b002-s004",
+      "delivery_tag": 10,
+      "kind": "settle_ack",
+      "session_id": "t21-fast-evidence-new-1",
+      "side": "new",
+      "t_rel": 0.1509
+    },
+    {
+      "business_id": "t21-fast-evidence:new:b002-s001",
+      "delivery_tag": 7,
+      "kind": "settle_ack",
+      "session_id": "t21-fast-evidence-new-1",
+      "side": "new",
+      "t_rel": 0.1619
+    },
+    {
+      "business_id": "t21-fast-evidence:new:b002-s003",
+      "delivery_tag": 9,
+      "kind": "settle_ack",
+      "session_id": "t21-fast-evidence-new-1",
+      "side": "new",
+      "t_rel": 0.1627
+    },
+    {
+      "business_id": "t21-fast-evidence:new:b002-s006",
+      "delivery_tag": 12,
+      "kind": "settle_ack",
+      "session_id": "t21-fast-evidence-new-1",
+      "side": "new",
+      "t_rel": 0.1685
+    },
+    {
+      "business_id": "t21-fast-evidence:new:b002-s002",
+      "delivery_tag": 8,
+      "kind": "settle_ack",
+      "session_id": "t21-fast-evidence-new-1",
+      "side": "new",
+      "t_rel": 0.1769
+    },
+    {
+      "boundary": 18,
+      "business_ids": [
+        "t21-fast-evidence:old:b003-s001",
+        "t21-fast-evidence:old:b003-s002",
+        "t21-fast-evidence:old:b003-s003",
+        "t21-fast-evidence:old:b003-s004",
+        "t21-fast-evidence:old:b003-s005",
+        "t21-fast-evidence:old:b003-s006"
+      ],
+      "kind": "settle_segment_multiple",
+      "requeue": true,
+      "session_id": "t21-fast-evidence-old-1",
+      "side": "old",
+      "t_rel": 0.2201,
+      "tags": [
+        13,
+        14,
+        15,
+        16,
+        17,
+        18
+      ]
+    },
+    {
+      "business_id": "t21-fast-evidence:old:b003-s006",
+      "delivery_tag": 25,
+      "kind": "settle_ack",
+      "session_id": "t21-fast-evidence-old-1",
+      "side": "old",
+      "t_rel": 0.2473
+    },
+    {
+      "business_id": "t21-fast-evidence:old:b003-s005",
+      "delivery_tag": 26,
+      "kind": "settle_ack",
+      "session_id": "t21-fast-evidence-old-1",
+      "side": "old",
+      "t_rel": 0.2481
+    },
+    {
+      "business_id": "t21-fast-evidence:old:b003-s004",
+      "delivery_tag": 27,
+      "kind": "settle_ack",
+      "session_id": "t21-fast-evidence-old-1",
+      "side": "old",
+      "t_rel": 0.2489
+    },
+    {
+      "business_id": "t21-fast-evidence:old:b003-s003",
+      "delivery_tag": 28,
+      "kind": "settle_ack",
+      "session_id": "t21-fast-evidence-old-1",
+      "side": "old",
+      "t_rel": 0.2495
+    },
+    {
+      "business_id": "t21-fast-evidence:old:b003-s002",
+      "delivery_tag": 29,
+      "kind": "settle_ack",
+      "session_id": "t21-fast-evidence-old-1",
+      "side": "old",
+      "t_rel": 0.2502
+    },
+    {
+      "business_id": "t21-fast-evidence:old:b003-s001",
+      "delivery_tag": 30,
+      "kind": "settle_ack",
+      "session_id": "t21-fast-evidence-old-1",
+      "side": "old",
+      "t_rel": 0.2509
+    }
+  ],
+  "generated_at_unix": 1796841971.933035,
+  "idle": {
+    "baseline_census_available": true,
+    "baseline_idle_consumer": 1,
+    "gate_seconds": 1.0,
+    "old_close_seconds": 0.0,
+    "post_recovery_idle_consumer": 1,
+    "recovery_seconds": 0.0063
+  },
+  "plan": {
+    "batches": 4,
+    "cutover_delay_s": 0.04,
+    "fail_batch": 3,
+    "fail_delay_s": 0.18,
+    "injected_fail_keys": [
+      [
+        3,
+        1
+      ],
+      [
+        3,
+        2
+      ],
+      [
+        3,
+        3
+      ],
+      [
+        3,
+        4
+      ],
+      [
+        3,
+        5
+      ],
+      [
+        3,
+        6
+      ]
+    ],
+    "per_batch": 6,
+    "total_per_side": 24
+  },
+  "question_id": "FB-20261209-SS-T21",
+  "samples": [
+    {
+      "new": {
+        "available": true,
+        "channels": [],
+        "host": "sim-new",
+        "idle_channels": 0,
+        "open_channels": 0,
+        "simulated": true
+      },
+      "old": {
+        "available": true,
+        "channels": [
+          {
+            "connection": "sim-old",
+            "idle": true,
+            "name": "sim-old-conn/2",
+            "number": 2,
+            "state": "running",
+            "unacknowledged": 0
+          }
+        ],
+        "host": "sim-old",
+        "idle_channels": 1,
+        "open_channels": 1,
+        "simulated": true
+      },
+      "registry": [
+        {
+          "channel_number": 2,
+          "closed": false,
+          "idle": true,
+          "inflight": 0,
+          "session_id": "t21-fast-evidence-old-1",
+          "side": "old"
+        }
+      ],
+      "t": 0.0224
+    },
+    {
+      "new": {
+        "available": true,
+        "channels": [],
+        "host": "sim-new",
+        "idle_channels": 0,
+        "open_channels": 0,
+        "simulated": true
+      },
+      "old": {
+        "available": true,
+        "channels": [
+          {
+            "connection": "sim-old",
+            "idle": false,
+            "name": "sim-old-conn/2",
+            "number": 2,
+            "state": "running",
+            "unacknowledged": 12
+          }
+        ],
+        "host": "sim-old",
+        "idle_channels": 0,
+        "open_channels": 1,
+        "simulated": true
+      },
+      "registry": [
+        {
+          "channel_number": 2,
+          "closed": false,
+          "idle": false,
+          "inflight": 12,
+          "session_id": "t21-fast-evidence-old-1",
+          "side": "old"
+        }
+      ],
+      "t": 0.0744
+    },
+    {
+      "new": {
+        "available": true,
+        "channels": [
+          {
+            "connection": "sim-new",
+            "idle": false,
+            "name": "sim-new-conn/3",
+            "number": 3,
+            "state": "running",
+            "unacknowledged": 6
+          }
+        ],
+        "host": "sim-new",
+        "idle_channels": 0,
+        "open_channels": 1,
+        "simulated": true
+      },
+      "old": {
+        "available": true,
+        "channels": [
+          {
+            "connection": "sim-old",
+            "idle": false,
+            "name": "sim-old-conn/2",
+            "number": 2,
+            "state": "running",
+            "unacknowledged": 7
+          }
+        ],
+        "host": "sim-old",
+        "idle_channels": 0,
+        "open_channels": 1,
+        "simulated": true
+      },
+      "registry": [
+        {
+          "channel_number": 2,
+          "closed": false,
+          "idle": false,
+          "inflight": 7,
+          "session_id": "t21-fast-evidence-old-1",
+          "side": "old"
+        },
+        {
+          "channel_number": 3,
+          "closed": false,
+          "idle": false,
+          "inflight": 6,
+          "session_id": "t21-fast-evidence-new-1",
+          "side": "new"
+        }
+      ],
+      "t": 0.1265
+    },
+    {
+      "new": {
+        "available": true,
+        "channels": [
+          {
+            "connection": "sim-new",
+            "idle": true,
+            "name": "sim-new-conn/3",
+            "number": 3,
+            "state": "running",
+            "unacknowledged": 0
+          }
+        ],
+        "host": "sim-new",
+        "idle_channels": 1,
+        "open_channels": 1,
+        "simulated": true
+      },
+      "old": {
+        "available": true,
+        "channels": [
+          {
+            "connection": "sim-old",
+            "idle": false,
+            "name": "sim-old-conn/2",
+            "number": 2,
+            "state": "running",
+            "unacknowledged": 6
+          }
+        ],
+        "host": "sim-old",
+        "idle_channels": 0,
+        "open_channels": 1,
+        "simulated": true
+      },
+      "registry": [
+        {
+          "channel_number": 2,
+          "closed": false,
+          "idle": false,
+          "inflight": 6,
+          "session_id": "t21-fast-evidence-old-1",
+          "side": "old"
+        },
+        {
+          "channel_number": 3,
+          "closed": false,
+          "idle": true,
+          "inflight": 0,
+          "session_id": "t21-fast-evidence-new-1",
+          "side": "new"
+        }
+      ],
+      "t": 0.1773
+    },
+    {
+      "new": {
+        "available": true,
+        "channels": [
+          {
+            "connection": "sim-new",
+            "idle": true,
+            "name": "sim-new-conn/3",
+            "number": 3,
+            "state": "running",
+            "unacknowledged": 0
+          }
+        ],
+        "host": "sim-new",
+        "idle_channels": 1,
+        "open_channels": 1,
+        "simulated": true
+      },
+      "old": {
+        "available": true,
+        "channels": [
+          {
+            "connection": "sim-old",
+            "idle": false,
+            "name": "sim-old-conn/2",
+            "number": 2,
+            "state": "running",
+            "unacknowledged": 6
+          }
+        ],
+        "host": "sim-old",
+        "idle_channels": 0,
+        "open_channels": 1,
+        "simulated": true
+      },
+      "registry": [
+        {
+          "channel_number": 2,
+          "closed": false,
+          "idle": false,
+          "inflight": 6,
+          "session_id": "t21-fast-evidence-old-1",
+          "side": "old"
+        },
+        {
+          "channel_number": 3,
+          "closed": false,
+          "idle": true,
+          "inflight": 0,
+          "session_id": "t21-fast-evidence-new-1",
+          "side": "new"
+        }
+      ],
+      "t": 0.228
+    }
+  ],
+  "timeline": {
+    "baseline_closed_at": 0.0222,
+    "baseline_drained_at": 0.0222,
+    "cutover_started_at": 0.0871,
+    "drained_at": 0.2513,
+    "handover_started_at": 0.2513,
+    "new_fail_batch_last_ack_at": 0.1126,
+    "new_published_at": 0.0872,
+    "old_closed_at": 0.2576,
+    "old_published_at": 0.0451,
+    "old_segment_nack_at": 0.222,
+    "recovery_confirmed_at": 0.2576,
+    "start": 0.0
+  },
+  "transport": "sim",
+  "verification": {
+    "checks": [
+      {
+        "core": true,
+        "detail": "injected=[(3, 1), (3, 2), (3, 3), (3, 4), (3, 5), (3, 6)] old_nacked_first=[(3, 1), (3, 2), (3, 3), (3, 4), (3, 5), (3, 6)] old_retried=[(3, 1), (3, 2), (3, 3), (3, 4), (3, 5), (3, 6)]",
+        "name": "only_injected_old_segment_enters_retry",
+        "passed": true
+      },
+      {
+        "core": true,
+        "detail": "new_nacked=[] new_retried=[] new_session_nack_count=0",
+        "name": "late_old_batch_rejection_never_reaches_new_session",
+        "passed": true
+      },
+      {
+        "core": true,
+        "detail": "old_completions=24 new_completions=24 expected=24",
+        "name": "every_side_task_completes_exactly_once",
+        "passed": true
+      },
+      {
+        "core": true,
+        "detail": "business_failure_keys=[(3, 1), (3, 2), (3, 3), (3, 4), (3, 5), (3, 6)] injected=[(3, 1), (3, 2), (3, 3), (3, 4), (3, 5), (3, 6)]",
+        "name": "no_healthy_task_fails",
+        "passed": true
+      },
+      {
+        "core": true,
+        "detail": "old_segment_nack_at=0.222 new_fail_batch_last_ack_at=0.1126",
+        "name": "old_rejection_is_late_relative_to_new_healthy_completion",
+        "passed": true
+      },
+      {
+        "core": true,
+        "detail": "routing_violations=[]",
+        "name": "every_frame_uses_its_owning_channel",
+        "passed": true
+      },
+      {
+        "core": true,
+        "detail": "recovery_seconds=0.0063 gate=1.0 old_close_seconds=0.0 baseline_idle=1 post_idle=1",
+        "name": "idle_channels_recover_within_one_second",
+        "passed": true
+      },
+      {
+        "core": true,
+        "detail": "old_multiple_frames=[{'method': 'basic.nack', 'delivery_tag': 18, 'multiple': True, 'requeue': True, 'channel_number': 2, 'affected_tags': [13, 14, 15, 16, 17, 18], 'strategy': 'multiple'}] old_channel_number=2",
+        "name": "batch_nack_boundary_scoped_to_old_channel",
+        "passed": true
+      }
+    ],
+    "failed_core": [],
+    "passed": true
+  }
+}

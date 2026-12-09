@@ -1,0 +1,22 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.12.11, pytest-9.2.0, pluggy-1.7.0 -- /Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/shared/launch-20261210-0000-system-storage/jobs/76377/workspace/.venv/bin/python
+rootdir: /Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/shared/launch-20261210-0000-system-storage/jobs/76377/workspace
+configfile: pyproject.toml
+collecting ... collected 7 items
+
+.feedback/cutover/test_session_scoping.py::test_multiple_batch_nack_uses_exact_range_on_own_channel PASSED [ 14%]
+.feedback/cutover/test_session_scoping.py::test_segment_with_unrelated_outstanding_lower_tag_falls_back_to_per_tag PASSED [ 28%]
+.feedback/cutover/test_session_scoping.py::test_settlement_never_crosses_sessions PASSED [ 42%]
+.feedback/cutover/test_session_scoping.py::test_naive_shared_rejector_clobbers_new_same_sequence_batch PASSED [ 57%]
+.feedback/cutover/test_session_scoping.py::test_real_pika_channel_receives_scoped_nack_frame PASSED [ 71%]
+.feedback/cutover/test_session_scoping.py::test_sim_engine_full_timeline_passes_all_gates PASSED [ 85%]
+.feedback/cutover/test_session_scoping.py::test_cli_sim_entrypoint_writes_passing_report PASSED [100%]
+
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/_pytest/config/__init__.py:1636
+  /Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/shared/launch-20261210-0000-system-storage/jobs/76377/workspace/.venv/lib/python3.12/site-packages/_pytest/config/__init__.py:1636: PytestConfigWarning: Unknown config option: timeout
+  
+    self._warn_or_fail_if_strict(f"Unknown config option: {key}\n")
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+========================= 7 passed, 1 warning in 0.59s =========================

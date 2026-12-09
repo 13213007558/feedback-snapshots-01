@@ -1,0 +1,27 @@
+[19:00:39] auto-live armed; probing tools-only container startup
+[19:00:42] probe attempt 1 still failing code=1
+[19:02:25] probe attempt 2 still failing code=1
+[19:04:08] probe attempt 3 still failing code=1
+[19:05:52] probe attempt 4 still failing code=1
+[19:07:35] probe attempt 5 still failing code=1
+[19:09:18] probe attempt 6 still failing code=1
+[19:11:01] probe attempt 7 still failing code=1
+[19:12:44] probe attempt 8 still failing code=1
+[19:14:27] probe attempt 9 still failing code=1
+[19:16:10] probe attempt 10 still failing code=1
+[19:17:53] probe attempt 11 still failing code=1
+[19:19:36] probe attempt 12 still failing code=1
+[19:21:20] probe attempt 13 still failing code=1
+[19:23:03] probe attempt 14 still failing code=1
+[19:24:46] probe attempt 15 still failing code=1
+[19:26:29] probe attempt 16 still failing code=1
+[19:28:12] probe attempt 17 still failing code=1
+[19:29:55] probe attempt 18 still failing code=1
+[19:31:38] probe attempt 19 still failing code=1
+[19:33:21] probe attempt 20 still failing code=1
+[19:35:04] probe attempt 21 still failing code=1
+[19:36:48] probe attempt 22 still failing code=1
+[19:38:31] probe attempt 23 still failing code=1
+[19:40:14] probe attempt 24 still failing code=1
+[19:41:57] probe attempt 25 still failing code=1
+[19:43:37] lab did not recover within watch window
