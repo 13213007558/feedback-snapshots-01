@@ -29,6 +29,17 @@ dev
   or generator.
 - Omit configured padding from DATA, HEADERS, and PUSH_PROMISE frames when the
   PADDED flag is unset.
+- Require PRIORITY frames to carry exactly the five mandated body bytes before
+  decoding dependency fields; priority data is decoded into locals first so a
+  truncated or oversized PRIORITY raises ``InvalidFrameError`` without leaving
+  half-updated ``depends_on``, ``stream_weight`` or ``exclusive`` attributes.
+- ``Frame.parse_frame_header`` raises ``InvalidFrameError`` reporting the actual
+  length when the header buffer is not exactly nine bytes.
+- Add ``hyperframe.priority_audit``: a chunk-split-invariant offline PRIORITY
+  recording inspector with per-stream dependency state, explicit truncated and
+  malformed boundary issues with the underlying error type, and isolated
+  sessions; it includes a ``python -m hyperframe.priority_audit`` terminal and
+  JSON reporter.
 
 6.1.0 (2025-01-22)
 ------------------

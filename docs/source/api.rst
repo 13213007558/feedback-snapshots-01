@@ -69,6 +69,22 @@ you need is not present!
 
 .. autodata:: hyperframe.frame.FRAMES
 
+Priority recording audit
+------------------------
+
+The :mod:`hyperframe.priority_audit` module provides a chunk-split-invariant
+offline inspector for PRIORITY frame recordings.  It reassembles frames from
+arbitrary read chunks, publishes dependency updates only after a complete frame
+parses successfully, keeps the dependency table keyed by the frame's own stream
+id, classifies truncated and malformed boundaries, and isolates independent
+sessions.  The module can also be run as
+``python -m hyperframe.priority_audit recording.bin`` for terminal or JSON
+records.
+
+.. automodule:: hyperframe.priority_audit
+   :members:
+   :show-inheritance:
+
 Exceptions
 ----------
 

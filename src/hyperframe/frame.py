@@ -121,7 +121,20 @@ class Frame:
 
         .. versionchanged:: 5.0.0
             Added ``strict`` parameter to accommodate :class:`ExtensionFrame`
+
+        .. versionchanged:: 6.2.0
+            Raise :class:`InvalidFrameError` with the actual header length when
+            the header buffer is not exactly nine bytes, so a truncated header
+            is reported at the framing boundary instead of as a raw struct
+            error.
         """
+        if len(header) != _STRUCT_HBBBL.size:
+            msg = (
+                "Invalid frame header: expected "
+                f"{_STRUCT_HBBBL.size} bytes, got {len(header)}"
+            )
+            raise InvalidFrameError(msg)
+
         try:
             fields = _STRUCT_HBBBL.unpack(header)
         except struct.error as err:
@@ -268,13 +281,19 @@ class Priority:
 
     def parse_priority_data(self, data: memoryview) -> int:
         try:
-            self.depends_on, self.stream_weight = _STRUCT_LB.unpack(data[:5])
+            # Decode into locals first: a short or malformed buffer must not
+            # leave any of the frame's dependency attributes half-updated.
+            dependency, weight = _STRUCT_LB.unpack(data[:5])
         except struct.error as err:
-            msg = "Invalid Priority data"
+            msg = "Invalid Priority data: expected 5 bytes of priority data"
             raise InvalidFrameError(msg) from err
 
-        self.exclusive = bool(self.depends_on >> 31)
-        self.depends_on &= 0x7FFFFFFF  # mask off the exclusive bit, RFC 9113, Section 6.3
+        exclusive = bool(dependency >> 31)
+        dependency &= 0x7FFFFFFF  # mask off the exclusive bit, RFC 9113, Section 6.3
+
+        self.depends_on = dependency
+        self.stream_weight = weight
+        self.exclusive = exclusive
         return 5
 
 
@@ -364,8 +383,16 @@ class PriorityFrame(Priority, Frame):
         return self.serialize_priority_data()
 
     def parse_body(self, data: memoryview) -> None:
-        if len(data) > 5:
-            msg = f"PRIORITY must have 5 byte body: actual length {len(data)}."
+        # RFC 9113, Section 6.3: a PRIORITY frame has exactly five payload
+        # bytes (a 31-bit dependency plus the exclusive bit and one weight
+        # byte).  Validate the full length before touching the priority
+        # attributes so a truncated or oversized recording never produces a
+        # half-applied dependency update.
+        if len(data) != 5:
+            msg = (
+                "PRIORITY must have a 5 byte body: "
+                f"actual length {len(data)}."
+            )
             raise InvalidFrameError(msg)
 
         self.parse_priority_data(data)
