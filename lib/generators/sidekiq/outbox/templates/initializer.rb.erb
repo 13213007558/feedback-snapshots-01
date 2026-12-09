@@ -1,0 +1,15 @@
+# frozen_string_literal: true
+
+require "sidekiq/outbox"
+
+# Persist Sidekiq jobs inside the business transaction instead of pushing to
+# Redis in an after_commit callback. The outbox relay (bin/outbox_relay or a
+# supervised process) delivers pending rows idempotently.
+Sidekiq::Outbox.enable!
+
+# For a Redis cutover, register both endpoints and start a relay per target:
+#
+#   Sidekiq::Outbox.build_registry!(
+#     old: { url: ENV.fetch("OLD_REDIS_URL") },
+#     new: { url: ENV.fetch("NEW_REDIS_URL") }
+#   )

@@ -1,0 +1,36 @@
+class CreateSidekiqOutboxEntries < ActiveRecord::Migration<%= migration_version %>
+  def change
+    create_table :sidekiq_outbox_entries, id: primary_key_type do |table|
+      table.string :jid, limit: 24, null: false
+      table.string :job_class, limit: 255, null: false
+      table.string :queue, limit: 255, null: false
+      table.text :payload, null: false
+      table.integer :status, null: false, default: 0
+      table.integer :attempts, null: false, default: 0
+      table.datetime :available_at, null: false
+      table.datetime :delivered_at
+      table.string :endpoint, limit: 100
+      table.text :last_error
+      table.string :claimed_by, limit: 64
+      table.datetime :claimed_at
+      table.timestamps null: false
+      table.index :jid, unique: true
+      table.index [:status, :available_at, :id], name: "index_outbox_for_relay"
+    end
+  end
+
+  private
+
+  def primary_key_type
+    primary_key_type, foreign_key_type = primary_and_foreign_key_types
+    primary_key_type
+  end
+
+  def primary_and_foreign_key_types
+    config = Rails.configuration.generators
+    setting = config.options[config.orm][:primary_key_type]
+    primary_key_type = setting || :primary_key
+    foreign_key_type = setting || :bigint
+    [primary_key_type, foreign_key_type]
+  end
+end

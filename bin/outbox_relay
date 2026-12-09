@@ -1,0 +1,53 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# Standalone outbox relay process.
+#
+# Usage:
+#   bin/outbox_relay                    # deliver to the Sidekiq default Redis
+#   OLD_URL=redis://old:6379 NEW_URL=redis://new:6379 bin/outbox_relay --target new
+#
+# In a Rails app, require config/environment first via RAILS_ENV or a wrapper:
+#   bundle exec ruby -Ilib bin/outbox_relay
+require "optparse"
+require "sidekiq/outbox"
+
+options = {target: :default, interval: Sidekiq::Outbox::Config.poll_interval,
+           batch: Sidekiq::Outbox::Config.batch_size}
+
+OptionParser.new do |parser|
+  parser.banner = "Usage: #{$PROGRAM_NAME} [options]"
+  parser.on("--target NAME", "Named Redis endpoint to deliver to (default, old, new)") { |value| options[:target] = value.to_sym }
+  parser.on("--interval SECONDS", Float, "Poll interval") { |value| options[:interval] = value }
+  parser.on("--batch N", Integer, "Max rows per sweep") { |value| options[:batch] = value }
+  parser.on("--require PATH", "File to require first (e.g. config/environment)") { |value| require value }
+  parser.on("--once", "Run a single sweep and exit") { options[:once] = true }
+end.parse!
+
+registry = Sidekiq::Outbox.registry || Sidekiq::Outbox.build_registry!(
+  if ENV["OLD_URL"] || ENV["NEW_URL"]
+    {
+      old: {url: ENV["OLD_URL"] || ENV["REDIS_URL"]},
+      new: {url: ENV["NEW_URL"] || ENV["REDIS_URL"]}
+    }
+  else
+    {}
+  end
+)
+registry.switch(options[:target]) unless options[:target] == :default && options[:target] == registry.active_endpoint
+
+relay = Sidekiq::Outbox::Relay.new(
+  registry: registry,
+  batch_size: options[:batch],
+  poll_interval: options[:interval],
+  max_attempts: Sidekiq::Outbox::Config.max_attempts
+)
+
+if options[:once]
+  delivered = relay.run_once
+  puts "delivered=#{delivered}"
+else
+  Signal.trap("INT") { relay.stop }
+  Signal.trap("TERM") { relay.stop }
+  relay.run
+end
