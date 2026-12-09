@@ -1437,9 +1437,17 @@ class Job:
             # Deleting it could free the job's slot and enqueue another job, going over the allowed concurrency.
             self.execution_registry.delete(job=self, pipeline=connection)  # type: ignore
         if self.group_id:
+            from .exceptions import NoSuchGroupError
             from .group import Group
 
-            group = Group.fetch(self.group_id, self.connection)
+            try:
+                group = Group.fetch(self.group_id, self.connection)
+            except NoSuchGroupError:
+                # The group set may already be gone (empty group maintenance or
+                # a cutover side that never held the key). Withdrawal must still
+                # remove the member and tombstone the ledger instead of failing
+                # before the job/result keys are deleted below.
+                group = Group(name=self.group_id, connection=self.connection)
             group.delete_job(self.id, pipeline=pipeline)
 
         connection.delete(self.key, self.dependents_key, self.dependencies_key, Result.get_key(self.id))

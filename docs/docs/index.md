@@ -178,6 +178,66 @@ group = Group.fetch(id='my_group', connection=redis_conn)
 
 If all of a group's jobs expire or are deleted, the group is removed from Redis.
 
+#### Group-local numbers and verifiable enumeration
+
+The job-id set on `rq:group:<name>` is the legacy member registry. In addition,
+`Group.enqueue_many()` records a group-scoped local-number ledger
+(`rq:group:<name>:members`): every accepted `(group, local_no)` maps to the
+globally unique RQ job id. The same local number may therefore be used by
+several independent groups and each group enumerates its own member once; the
+three producer entries can pass disjoint numbers (or `entry=` labels) and share
+one group safely. Local numbers are aligned with `job_datas` via
+`local_numbers=`, or supplied per job through
+`Queue.prepare_data(..., meta={'group_local_no': ...})`; omitted numbers are
+allocated atomically from the group sequence counter.
+
+```python
+group = Group.create(name='batch-42', connection=redis_conn)
+jobs = group.enqueue_many(
+    q,
+    [Queue.prepare_data(report, (i,)) for i in range(3)],
+    local_numbers=['entry-1-1', 'entry-1-2', 'entry-1-3'],
+    entry='entry-1',
+)
+
+# Pipelined classification of every member (a fixed handful of round trips).
+audit = group.audit()
+for member in audit.members:
+    print(member.local_no, member.job_id, member.state, member.result_state)
+
+# Distinguish a cleaned result, a dangling reference and a never-used local number.
+group.inspect_local('entry-1-1')   # GroupMember(state='finished', result_state='cleaned')
+group.inspect_local('missing-9')  # GroupMember(state='never_existed', job_id=None)
+group.snapshot()                   # JSON-serializable membership snapshot
+```
+
+Member states follow the job lifecycle (`queued`, `started`, `finished`,
+`failed`, `canceled`, ...). A terminal job whose result key is no longer present
+is reported with `result_state='cleaned'` (result TTL expiry or explicit
+cleanup); a ledger record whose job hash is missing is `dangling`; an explicit
+`Job.delete()` / `Group.delete_job()` leaves a `withdrawn` tombstone so accepted
+members are never silently dropped. `audit.problems()` reconciles the ledger
+with the legacy job-id set.
+
+#### Migrating a group between two Redis instances
+
+`GroupCutover` reconciles one named group across two independent Redis
+instances (for example an old/new pair during an online cutover and rollback).
+`sync()` merges the local-number ledger and legacy set, copies missing job and
+result keys with `DUMP`/`RESTORE` (preserving TTL), propagates withdrawal
+tombstones and merges the sequence counter; it is idempotent and additive.
+
+```python
+from rq.group import GroupCutover
+
+cutover = GroupCutover('batch-42', old_redis, new_redis)
+cutover.sync(cutover.old, cutover.new)   # old -> new at cutover
+# ...new writes land on cutover.new...
+cutover.sync(cutover.new, cutover.old)   # new -> old at rollback
+print(cutover.compare())                 # {'old_only': [], 'new_only': [], 'mismatched': []}
+cutover.snapshot('new')                  # verifiable side snapshot
+```
+
 ### Unique Jobs
 _New in version 2.8_
 

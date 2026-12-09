@@ -1,0 +1,34 @@
+{
+  "marker": "LAB_T37_OK",
+  "question": "FB-20261209-SS-T37",
+  "backend": "fake",
+  "experiment": "fake-t37",
+  "peers": 3,
+  "groups": {
+    "main": "t37-main-group",
+    "other": "t37-other-group"
+  },
+  "peer_write_stats": {
+    "peer-2": {
+      "attempted": 130,
+      "accepted": 130
+    },
+    "peer-1": {
+      "attempted": 130,
+      "accepted": 130
+    },
+    "peer-0": {
+      "attempted": 170,
+      "accepted": 170
+    }
+  },
+  "timing": {
+    "samples": 120,
+    "p50_ms": 9.281,
+    "p95_ms": 9.704,
+    "p99_ms": 9.915,
+    "max_ms": 13.651,
+    "members": 390
+  },
+  "failures": []
+}
