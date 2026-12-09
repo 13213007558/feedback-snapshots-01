@@ -185,3 +185,82 @@ async def test_process_does_not_hide_other_reject_errors(delivered_message):
     with pytest.raises(RuntimeError, match="reject"):
         async with message.process():
             raise ValueError("processing")
+
+
+async def test_process_ack_completes_when_cancelled_during_exit(
+    delivered_message,
+):
+    # The processing block already succeeded, so the item is done. A
+    # cancellation delivered while the acknowledgement is being flushed must
+    # not abort it: the delivery still has to be acknowledged once, and the
+    # task still stops.
+    ack_started = asyncio.Event()
+
+    async def slow_ack(*args, **kwargs):
+        ack_started.set()
+        await asyncio.sleep(0.2)
+
+    delivered_message.channel.basic_ack = AsyncMock(side_effect=slow_ack)
+    message = IncomingMessage(delivered_message)
+
+    async def consume():
+        async with message.process():
+            pass
+
+    task = asyncio.create_task(consume())
+    try:
+        await asyncio.wait_for(ack_started.wait(), 5)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+    finally:
+        if not task.done():
+            task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+    delivered_message.channel.basic_ack.assert_awaited_once()
+    delivered_message.channel.basic_reject.assert_not_awaited()
+    assert message.processed
+
+
+@pytest.mark.parametrize("redelivered", [False, True])
+async def test_process_cancelled_block_keeps_retry_path(
+    delivered_message,
+    redelivered,
+):
+    # A cancellation raised inside the block means the business step did not
+    # finish. It must keep the normal failure path so the item stays
+    # retryable instead of being acknowledged, and a redelivered item must
+    # not be discarded as if the work had already been attempted.
+    delivered_message.delivery.redelivered = redelivered
+    message = IncomingMessage(delivered_message)
+
+    async def consume():
+        async with message.process(requeue=True):
+            raise asyncio.CancelledError
+
+    task = asyncio.create_task(consume())
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+    delivered_message.channel.basic_ack.assert_not_awaited()
+    delivered_message.channel.basic_reject.assert_awaited_once_with(
+        delivery_tag=1,
+        requeue=True,
+    )
+    assert message.processed
+
+
+async def test_process_repeated_exit_settles_once(delivered_message):
+    # Echoing the same context again must reuse the first settlement instead
+    # of sending a second basic.ack for the same delivery tag.
+    message = IncomingMessage(delivered_message)
+    context = message.process()
+    async with context:
+        pass
+
+    await context.__aexit__(None, None, None)
+
+    delivered_message.channel.basic_ack.assert_awaited_once()
+    delivered_message.channel.basic_reject.assert_not_awaited()
+    assert message.processed

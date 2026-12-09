@@ -34,6 +34,23 @@ by application code or buffered before the disconnection still belong to
 the old channel. Handle failed acknowledgements and make processing
 idempotent so that a redelivery does not repeat completed side effects.
 
+## Cancellation while leaving the processing context
+
+The delivery is settled when the `async with message.process():` block
+exits, not when the business work inside it finishes. If the task is
+cancelled after the block returned while the automatic acknowledgement is
+being flushed, the acknowledgement still runs to completion and the
+delivery is acknowledged exactly once. The cancellation is re-raised
+afterwards, so the task stops as requested. Do not treat that cancellation
+as a processing failure: rejecting instead would requeue an item whose
+business step is already done and let another consumer repeat it.
+
+A `CancelledError` raised inside the block is different. The business step
+did not finish, so the delivery keeps the normal failure path and is
+rejected according to `requeue` and `reject_on_redelivered`. Closing a
+worker that holds received but not yet started items therefore keeps them
+retryable rather than silently acknowledging them.
+
 ## Simple publisher
 
 Connect to RabbitMQ and publish a single message to a queue through the

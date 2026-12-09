@@ -1,3 +1,4 @@
+import asyncio
 import warnings
 from datetime import datetime, timedelta, timezone
 from functools import singledispatch
@@ -547,6 +548,13 @@ class ReturnedMessage(IncomingMessage):
 ReturnCallback = Callable[[AbstractChannel, ReturnedMessage], Any]
 
 
+# A settlement task can outlive the context that started it when the task
+# using the context is cancelled during shutdown and the context becomes
+# garbage. Keep a strong reference until it completes so the asyncio event
+# loop does not drop a half-flushed acknowledgement.
+_SETTLEMENTS: set["asyncio.Task[None]"] = set()
+
+
 class ProcessContext(AbstractProcessContext):
     def __init__(
         self,
@@ -560,6 +568,7 @@ class ProcessContext(AbstractProcessContext):
         self.requeue = requeue
         self.reject_on_redelivered = reject_on_redelivered
         self.ignore_processed = ignore_processed
+        self.__settlement: Optional[asyncio.Task[None]] = None
 
     async def __aenter__(self) -> IncomingMessage:
         return self.message
@@ -570,6 +579,36 @@ class ProcessContext(AbstractProcessContext):
         exc_val: Optional[BaseException],
         exc_tb: Optional[TracebackType],
     ) -> None:
+        task = self.__settlement
+        if task is None:
+            # The delivery is settled in its own task so that a cancellation
+            # delivered while the acknowledgement is being flushed cannot
+            # abort it halfway. The context owns exactly one settlement for
+            # this delivery: a repeated exit reuses that task instead of
+            # sending a second basic.ack/basic.reject for the same
+            # delivery tag.
+            task = self.__settlement = asyncio.create_task(
+                self.__settle(exc_type),
+            )
+            _SETTLEMENTS.add(task)
+            task.add_done_callback(_SETTLEMENTS.discard)
+            task.add_done_callback(self.__retrieve_settlement_error)
+
+        try:
+            await asyncio.shield(task)
+        except asyncio.CancelledError:
+            # The block had already returned, so the business step is
+            # complete; the cancellation must not turn it back into a failure
+            # and get the delivery redelivered. Let the shielded settlement
+            # finish and only then propagate the caller's cancellation.
+            await self.__wait_for_settlement(task)
+            raise
+
+    async def __settle(self, exc_type: Optional[Type[BaseException]]) -> None:
+        # ``CancelledError`` inside the block is a genuine interruption of
+        # the business step, so it keeps the same reject/retry path as any
+        # other exception. Only the exit phase is protected: once the block
+        # returned, a late cancellation cannot change the disposition.
         if not exc_type:
             if not self.ignore_processed or not self.message.processed:
                 await self.message.ack()
@@ -590,6 +629,30 @@ class ProcessContext(AbstractProcessContext):
                 # A closed delivery channel cannot reject the message.
                 # Preserve the exception raised by the processing block.
                 log.warning("Reject is not sent since channel is closed")
+
+    @staticmethod
+    async def __wait_for_settlement(task: asyncio.Task[None]) -> None:
+        while not task.done():
+            # ``asyncio.wait`` does not cancel the task it waits for, so a
+            # second cancellation still cannot interrupt an acknowledgement
+            # already being flushed to the broker. If this waiter is
+            # cancelled instead, the settlement task keeps running and the
+            # delivery is still settled exactly once.
+            await asyncio.wait({task})
+
+    @staticmethod
+    def __retrieve_settlement_error(task: asyncio.Task[None]) -> None:
+        # Nobody may await this task if the caller is cancelled twice during
+        # shutdown. Read the exception to avoid "Task exception was never
+        # retrieved"; normal exits observe it through ``shield``.
+        if task.cancelled():
+            return
+        exception = task.exception()
+        if exception is not None:
+            log.debug(
+                "Message settlement finished with an error",
+                exc_info=exception,
+            )
 
 
 __all__ = (
