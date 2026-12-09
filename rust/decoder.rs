@@ -249,6 +249,12 @@ pub struct CBORDecoder {
     read_position: usize,
     available_bytes: usize,
     fp_is_seekable: bool,
+    // Number of bytes pulled from the underlying stream since the item currently being
+    // decoded began. Combined with the buffered bytes present at that moment, this is how
+    // far a failed decode has to rewind to get back to the start of the item.
+    bytes_read_this_decode: u64,
+    // Bytes already buffered (read ahead by a previous call) when this item began.
+    item_start_buffered: usize,
 }
 
 impl CBORDecoder {
@@ -288,6 +294,8 @@ impl CBORDecoder {
             read_position: 0,
             available_bytes,
             fp_is_seekable: false,
+            bytes_read_this_decode: 0,
+            item_start_buffered: 0,
         };
         if let Some(fp) = fp {
             this.set_fp(fp)?
@@ -298,6 +306,14 @@ impl CBORDecoder {
         Ok(this)
     }
 
+    /// Read at least `minimum_amount` bytes from the underlying stream.
+    ///
+    /// A single `read()` call may return fewer bytes than requested even though more data
+    /// follows: segmented or fragmented transports (buffered pipes over a network, chunked
+    /// input) deliver data in pieces. Such a short read is not the end of the stream, so keep
+    /// reading and accumulating until the requested amount has been received. Only a read that
+    /// returns nothing at all (EOF) means the stream has truly ended; in that case a
+    /// :exc:`CBORDecodeEOF` is raised and the partial bytes are not handed back to the caller.
     fn read_from_fp<'py>(
         &mut self,
         py: Python<'py>,
@@ -309,21 +325,57 @@ impl CBORDecoder {
             1
         };
         let bytes_to_read = minimum_amount.max(read_size);
-        let num_read_bytes = if let Some(read) = self.read_method.as_ref() {
-            let bytes_from_fp: Bound<PyBytes> =
-                read.bind(py).call1((&bytes_to_read,))?.cast_into()?;
-            let num_read_bytes = bytes_from_fp.len()?;
-            if num_read_bytes >= minimum_amount {
-                return Ok((bytes_from_fp, num_read_bytes));
+        let read = match self.read_method.as_ref() {
+            Some(read) => read,
+            None => {
+                return Err(CBORDecodeEOF::new_err(format!(
+                    "premature end of stream (expected to read at least {minimum_amount} \
+                     bytes, got 0 instead)"
+                )));
             }
-            num_read_bytes
-        } else {
-            0
         };
-        Err(CBORDecodeEOF::new_err(format!(
-            "premature end of stream (expected to read at least {minimum_amount} \
-                 bytes, got {num_read_bytes} instead)"
-        )))
+
+        // Fast path: a single read of at least the requested amount, which is what a normal
+        // blocking stream provides. This avoids the accumulation buffer entirely.
+        let first: Bound<'py, PyBytes> =
+            read.bind(py).call1((bytes_to_read,))?.cast_into()?;
+        let first_len = first.len()?;
+        if first_len >= minimum_amount {
+            self.bytes_read_this_decode += first_len as u64;
+            return Ok((first, first_len));
+        } else if first_len == 0 {
+            return Err(CBORDecodeEOF::new_err(format!(
+                "premature end of stream (expected to read at least {minimum_amount} \
+                 bytes, got 0 instead)"
+            )));
+        }
+
+        // The first read was short but nonempty: the transport is segmented. Keep reading
+        // into a single growing buffer (linear, not repeated reallocation) until the request
+        // is satisfied or the stream genuinely ends. Reserve no more than 64 KiB up front so
+        // an untrusted claimed length cannot force a huge allocation before any data arrives.
+        let mut accumulated = Vec::with_capacity(bytes_to_read.min(65536));
+        accumulated.extend_from_slice(first.as_bytes());
+        self.bytes_read_this_decode += first_len as u64;
+        loop {
+            let remaining = minimum_amount.saturating_sub(accumulated.len());
+            let chunk: Bound<'py, PyBytes> =
+                read.bind(py).call1((remaining,))?.cast_into()?;
+            let chunk_len = chunk.len()?;
+            if chunk_len == 0 {
+                return Err(CBORDecodeEOF::new_err(format!(
+                    "premature end of stream (expected to read at least {minimum_amount} \
+                     bytes, got {} instead)",
+                    accumulated.len()
+                )));
+            }
+            self.bytes_read_this_decode += chunk_len as u64;
+            accumulated.extend_from_slice(chunk.as_bytes());
+            if accumulated.len() >= minimum_amount {
+                let num_read_bytes = accumulated.len();
+                return Ok((PyBytes::new(py, &accumulated), num_read_bytes));
+            }
+        }
     }
 
     fn read_exact<const N: usize>(&mut self, py: Python<'_>) -> PyResult<[u8; N]> {
@@ -335,9 +387,13 @@ impl CBORDecoder {
             self.buffer = Some(new_bytes.unbind());
             Ok(self.buffer.as_ref().unwrap().as_bytes(py)[..N].try_into()?)
         } else if self.available_bytes < N {
-            // Combine the remnants of the partial buffer with new data read from the file
+            // Combine the remnants of the partial buffer with new data read from the file.
+            // Keep the held buffer aside until the read succeeds, so that a premature end of
+            // stream leaves the decoder in a consistent state rather than a buffer that is
+            // missing while `available_bytes` still counts it.
             let needed_bytes = N - self.available_bytes;
-            let mut concatenated_buffer: Vec<u8> = self.buffer.take().unwrap().extract(py)?;
+            let mut concatenated_buffer: Vec<u8> =
+                self.buffer.as_ref().unwrap().as_bytes(py).to_vec();
             if self.read_position > 0 {
                 concatenated_buffer.drain(..self.read_position);
             }
@@ -1658,10 +1714,12 @@ impl CBORDecoder {
             self.buffer = Some(new_bytes.unbind());
             Ok(new_buffer)
         } else if self.available_bytes < amount {
-            // Combine the remnants of the partial buffer with new data read from the file
+            // Combine the remnants of the partial buffer with new data read from the file.
+            // The held buffer is left in place until the read succeeds so that a premature
+            // end of stream does not leave `available_bytes` counting a buffer that is gone.
             let needed_bytes = amount - self.available_bytes;
             let mut concatenated_buffer: Vec<u8> =
-                self.buffer.take().unwrap().as_bytes(py)[self.read_position..].to_vec();
+                self.buffer.as_ref().unwrap().as_bytes(py)[self.read_position..].to_vec();
             let (new_bytes, amount_read) = self.read_from_fp(py, needed_bytes)?;
             concatenated_buffer.extend_from_slice(&new_bytes[..needed_bytes]);
             self.buffer = Some(new_bytes.unbind());
@@ -1679,6 +1737,36 @@ impl CBORDecoder {
         }
     }
 
+    /// Discard bytes that have been read from the stream but not consumed by a completed
+    /// item. Called after a failed decode so that the next decode starts from a clean state
+    /// instead of replaying buffered read-ahead bytes that belonged to the failed item.
+    ///
+    /// On a seekable stream the position is rewound all the way to where the failed item began,
+    /// so a caller that simply retries (or repositions to the next document boundary) never
+    /// sees a fragment of the failed item surface as a successful decode.
+    fn discard_buffered_input(&mut self, py: Python<'_>) {
+        if self.fp_is_seekable
+            && let Some(fp) = &self.fp
+        {
+            // The item began at the first not-yet-consumed byte, which sat `item_start_buffered`
+            // bytes before the stream position at that moment. During the decode a further
+            // `bytes_read_this_decode` bytes were pulled from the stream. Rewinding by the sum
+            // lands back exactly on the item's first byte.
+            let rewind = self.bytes_read_this_decode as usize + self.item_start_buffered;
+            if rewind > 0 {
+                let offset = -(rewind as isize);
+                // A failed seek must not mask the decode error that triggered this cleanup.
+                let _ = fp.call_method1(py, intern!(py, "seek"), (offset, SEEK_CUR));
+            }
+        }
+
+        self.buffer = None;
+        self.available_bytes = 0;
+        self.read_position = 0;
+        self.bytes_read_this_decode = 0;
+        self.item_start_buffered = 0;
+    }
+
     /// Decode the next value from the stream.
     ///
     /// :param immutable: if :data:`True`, decode the next item as an immutable type
@@ -1687,6 +1775,23 @@ impl CBORDecoder {
     /// :raises CBORDecodeError: if there is any problem decoding the stream
     #[pyo3(signature = (*, immutable = false))]
     pub fn decode<'py>(&mut self, py: Python<'py>, immutable: bool) -> PyResult<Bound<'py, PyAny>> {
+        self.bytes_read_this_decode = 0;
+        self.item_start_buffered = self.available_bytes;
+
+        let result = self.decode_inner(py, immutable);
+        if result.is_err() {
+            self.discard_buffered_input(py);
+        }
+        self.bytes_read_this_decode = 0;
+        self.item_start_buffered = 0;
+        result
+    }
+
+    fn decode_inner<'py>(
+        &mut self,
+        py: Python<'py>,
+        immutable: bool,
+    ) -> PyResult<Bound<'py, PyAny>> {
         let mut frames: Vec<StackFrame> = Vec::new();
 
         fn add_frame<'a>(

@@ -357,6 +357,164 @@ def test_non_seekable_fp() -> None:
         assert receiver.read(5) == b"extra"
 
 
+class FragmentedStream:
+    """A readable, non-seekable stream that returns at most ``fragment`` bytes per read.
+
+    This models a transport that delivers a CBOR document in pieces (for example a buffered
+    network pipe or an archive segmenter) where a short read does not mean end of stream.
+    """
+
+    def __init__(self, data: bytes, fragment: int) -> None:
+        self._data = data
+        self._position = 0
+        self._fragment = fragment
+
+    def readable(self) -> bool:
+        return True
+
+    def seekable(self) -> bool:
+        return False
+
+    def read(self, amount: int) -> bytes:
+        amount = min(amount, self._fragment)
+        chunk = self._data[self._position : self._position + amount]
+        self._position += len(chunk)
+        return chunk
+
+    def tell(self) -> int:
+        return self._position
+
+
+def _segmented_text(value: str, chunk_sizes: list[int]) -> bytes:
+    """Encode ``value`` as an indefinite-length text string split into the given chunk sizes."""
+    encoded = value.encode()
+    chunks: list[bytes] = []
+    offset = 0
+    for size in chunk_sizes:
+        chunks.append(encoded[offset : offset + size])
+        offset += size
+    assert offset == len(encoded)
+
+    def chunk_header(chunk: bytes) -> bytes:
+        length = len(chunk)
+        if length < 24:
+            return bytes([0x60 + length])
+        elif length < 256:
+            return b"\x78" + bytes([length])
+        else:
+            return b"\x79" + length.to_bytes(2, "big")
+
+    return b"\x7f" + b"".join(chunk_header(c) + c for c in chunks) + b"\xff"
+
+
+@pytest.mark.parametrize("fragment", [1, 2, 3, 4, 5, 7, 11])
+def test_short_reads_are_not_end_of_stream(fragment: int) -> None:
+    # A short read from the underlying stream must not be mistaken for end of stream; the
+    # decoder has to keep reading until it has the bytes a single item requires.
+    value = ["héllo wörld 水😀", "", "", b"", b"\x01\x02\x03\x04"]
+    payload = (
+        b"\x9f"
+        + _segmented_text(value[0], [3, 4, 7, 7])  # every chunk is valid UTF-8 on its own
+        + b"\x7f\x60\xff"  # one empty text chunk
+        + b"\x7f\xff"  # empty indefinite text string
+        + b"\x5f\xff"  # empty indefinite byte string
+        + b"\x44\x01\x02\x03\x04"  # binary entry adjacent to the text entries
+        + b"\xff"
+    )
+    decoder = CBORDecoder(FragmentedStream(payload, fragment), read_size=4096)
+    assert decoder.decode() == value
+
+
+@pytest.mark.parametrize("fragment", [1, 2, 3, 4, 5])
+def test_fragmented_truncation_still_raises(fragment: int) -> None:
+    # A genuinely truncated stream raises even when it is delivered in fragments, and no
+    # partial value is returned.
+    decoder = CBORDecoder(FragmentedStream(b"\x82\x62ab", fragment), read_size=4096)
+    with pytest.raises(CBORDecodeEOF):
+        decoder.decode()
+
+
+def test_missing_fragment_incomplete_encoding_and_completion_are_distinct() -> None:
+    # Missing fragment -> premature end of stream
+    with pytest.raises(CBORDecodeEOF):
+        loads(b"\x65ab")
+    # Complete bytes but invalid text encoding -> decode error
+    with pytest.raises(CBORDecodeError):
+        loads(b"\x63ab\xc3")
+    # Complete, valid item -> original value
+    assert loads(b"\x64abcd") == "abcd"
+
+
+def test_failed_segment_does_not_become_outer_success() -> None:
+    # The inner text string is missing its terminating break code, so it is not complete. A decode
+    # that runs out of data there must not let the outer indefinite array finish on a fragment.
+    broken = b"\x9f\x7f\x61a"
+    with pytest.raises(CBORDecodeEOF):
+        loads(broken)
+    # Appending the outer break alone is not enough: the text chunk is still unfinished.
+    with pytest.raises(CBORDecodeEOF):
+        loads(broken + b"\xff")
+    # Only after closing both the inner text string and the outer array is the value complete.
+    assert loads(b"\x9f\x7f\x61a\xff\xff") == ["a"]
+
+
+class TestFailedDecodeBoundary:
+    @pytest.mark.parametrize("read_size", [1, 7, 4096])
+    def test_discards_read_ahead_after_failure(self, read_size: int) -> None:
+        # After a failed decode the decoder must not replay buffered bytes belonging to the
+        # failed item into the next document.
+        good = dumps({"good": b"ok"})
+        truncated = dumps({"partial": b"half"})[:-1]
+        stream = BytesIO(good + truncated)
+        decoder = CBORDecoder(stream, read_size=read_size)
+        assert decoder.decode() == {"good": b"ok"}
+        with pytest.raises(CBORDecodeEOF):
+            decoder.decode()
+        # Reusing the same decoder with a fresh stream yields the next independent document.
+        decoder.fp = BytesIO(dumps({"next": b"ok"}))
+        assert decoder.decode() == {"next": b"ok"}
+
+    @pytest.mark.parametrize("read_size", [1, 7, 4096])
+    def test_independent_document_after_failure_on_seekable_stream(self, read_size: int) -> None:
+        # A segmentation-aware caller hands the decoder one document's bytes at a time. A broken
+        # document must fail, and the next independent document must then decode with the same
+        # decoder without any stale read-ahead leaking across the boundary.
+        broken = dumps([b"x" * 300, b"y" * 300])[:-1]  # missing the final array element
+        healthy = dumps({"second": b"value"})
+        decoder = CBORDecoder(BytesIO(broken), read_size=read_size)
+        with pytest.raises(CBORDecodeEOF):
+            decoder.decode()
+        decoder.fp = BytesIO(healthy)
+        assert decoder.decode() == {"second": b"value"}
+
+    @pytest.mark.parametrize("read_size", [1, 7, 4096])
+    def test_repeated_decode_after_failure_stays_failed(self, read_size: int) -> None:
+        # A failed item must never later decode successfully from a fragment left in the buffer.
+        stream = BytesIO(b"\x82" + b"\x63ab")  # ["ab", ...] where the second item is missing
+        decoder = CBORDecoder(stream, read_size=read_size)
+        with pytest.raises(CBORDecodeEOF):
+            decoder.decode()
+        with pytest.raises(CBORDecodeEOF):
+            decoder.decode()
+
+    @pytest.mark.parametrize("read_size", [1, 7, 4096])
+    def test_failure_rewinds_to_item_start(self, read_size: int) -> None:
+        # A malformed item fails deterministically even when followed by valid data. After the
+        # failure the stream position must be back at the item's first byte, so a caller that
+        # knows the next document boundary can skip the failed item and keep decoding.
+        good = dumps([b"a" * 50, b"b" * 50, b"c" * 50])
+        malformed = b"\x82\x01\x1c"  # array(2): second element has an invalid subtype 0x1c
+        trailing = dumps({"ok": b"value"})
+        stream = BytesIO(good + malformed + trailing)
+        decoder = CBORDecoder(stream, read_size=read_size)
+        assert decoder.decode() == [b"a" * 50, b"b" * 50, b"c" * 50]
+        with pytest.raises(CBORDecodeError):
+            decoder.decode()
+        assert stream.tell() == len(good)
+        stream.seek(len(good) + len(malformed))
+        assert decoder.decode() == {"ok": b"value"}
+
+
 class TestMaximumDepth:
     def test_default(self) -> None:
         with pytest.raises(

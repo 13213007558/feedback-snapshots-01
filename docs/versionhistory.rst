@@ -5,6 +5,22 @@ Version history
 
 This library adheres to `Semantic Versioning 2.0 <http://semver.org/>`_.
 
+**UNRELEASED**
+
+- Fixed the decoder mistaking a short read from a segmented transport for the end of the stream.
+  A transport that delivers a CBOR document in pieces (a buffered network pipe, an archive
+  segmenter) could return fewer bytes than requested while more data followed; the decoder
+  discarded those bytes and raised :exc:`CBORDecodeEOF`, or silently swallowed a following entry
+  into the value being decoded, leaving the outer container shorter than it should have been and
+  a neighbouring byte string with the wrong length. The decoder now keeps reading until each item
+  has the bytes it requires and only treats a read of zero bytes as the real end of the stream.
+- Fixed the decoder leaving its read buffer in an inconsistent state after a failed decode, which
+  could raise ``PanicException`` when the same :class:`CBORDecoder` was used again.
+- Fixed stale read-ahead bytes from a failed decode leaking into the next document decoded with
+  the same :class:`CBORDecoder`. On a seekable stream the decoder now rewinds to the start of the
+  failed item, so a failed segment never surfaces as a successful outer result and the next
+  independent document still decodes.
+
 **6.3.0** (2026-11-13)
 
 - Added the ``--format=json`` CLI option to encode JSON files or standard input as binary CBOR

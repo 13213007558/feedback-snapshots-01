@@ -67,8 +67,17 @@ object; on non-seekable streams, it reads only the bytes needed for that object.
 
 An empty stream yields no objects. Do not catch :exc:`CBORDecodeEOF` to end the loop:
 EOF during an object means truncated data and must remain an error. Malformed objects likewise
-raise :exc:`CBORDecodeError`. This is not a recipe for non-blocking input: a temporary lack of
-bytes is not the end of the sequence.
+raise :exc:`CBORDecodeError`. A temporary lack of bytes is not the end of the sequence: a
+segmented transport that returns a short read is not the same as end of stream, so the decoder
+keeps reading until it has the bytes each item requires. Only a read that returns nothing at
+all ends the stream.
+
+A single CBOR item is either complete or it is not; there is no way to partially deliver one.
+When an item cannot be completed (a missing fragment, a text string whose encoding is cut short,
+or a premature end of stream), the decoder raises an error and never returns a partial value for
+it. On a seekable stream the decoder rewinds to the start of the failed item, so a caller that
+knows the next document boundary can reposition and continue decoding with the same decoder; the
+failed item never surfaces as a successful outer result.
 
 Date/time handling
 ------------------
