@@ -1064,6 +1064,13 @@ __decompress(LZ4F_dctx * context, char * source, size_t source_size,
 
       if (LZ4F_isError (result))
         {
+          /* Clear the failed decoding state, so an independent frame decoded
+             with this context does not inherit this frame's dictionary or
+             buffered output. */
+          if (LZ4_versionNumber() >= 10800)
+            {
+              LZ4F_resetDecompressionContext (context);
+            }
           Py_BLOCK_THREADS
           PyErr_Format (PyExc_RuntimeError,
                         "LZ4F_decompress failed with code: %s",

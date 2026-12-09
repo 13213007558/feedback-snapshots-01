@@ -411,12 +411,23 @@ class LZ4FrameDecompressor(object):
         if self._unconsumed_data:
             data = self._unconsumed_data + data
 
-        decompressed, bytes_read, eoframe = decompress_chunk(
-            self._context,
-            data,
-            max_length=max_length,
-            return_bytearray=self._return_bytearray,
-        )
+        try:
+            decompressed, bytes_read, eoframe = decompress_chunk(
+                self._context,
+                data,
+                max_length=max_length,
+                return_bytearray=self._return_bytearray,
+            )
+        except Exception:
+            # The decompression context has been reset by the C layer. Mirror
+            # that at this level: drop any input carried over from the failed
+            # call and clear the frame state, so a subsequent independent frame
+            # is not prefixed with stale compressed data.
+            self._unconsumed_data = b''
+            self.needs_input = True
+            self.unused_data = None
+            self.eof = False
+            raise
 
         if bytes_read < len(data):
             if eoframe:
@@ -426,7 +437,13 @@ class LZ4FrameDecompressor(object):
                 self.needs_input = False
         else:
             self._unconsumed_data = b''
-            self.needs_input = True
+            # Reaching max_length means the output cap stopped decompression, so
+            # more data may be available without any further input. Signalling
+            # that here keeps callers from treating buffered output as an
+            # end-of-input condition (which would drop the tail of the frame).
+            self.needs_input = eoframe or not (
+                max_length > 0 and len(decompressed) >= max_length
+            )
             self.unused_data = None
 
         self.eof = eoframe
