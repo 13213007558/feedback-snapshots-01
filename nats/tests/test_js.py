@@ -1613,6 +1613,43 @@ class PullSubscribeTest(SingleJetStreamServerTestCase):
 
         await nc.close()
 
+    @async_long_test
+    async def test_pull_subscribe_updates_filter_subject_on_drift(self):
+        nc = NATS()
+        await nc.connect()
+
+        js = nc.jetstream()
+
+        await js.add_stream(name="events", subjects=["events.>"])
+
+        # Durable consumer left behind with a stale filter subject, as happens
+        # when a consumer group is re-provisioned ahead of a migration.
+        await js.add_consumer(
+            "events",
+            config=nats.js.api.ConsumerConfig(
+                durable_name="pull-filter-drift",
+                filter_subject="events.old",
+            ),
+        )
+
+        # Resubscribing with a changed filter subject must reconcile the
+        # present durable instead of silently keeping the stale filter.
+        sub = await js.pull_subscribe("events.new", "pull-filter-drift")
+        info = await js.consumer_info("events", "pull-filter-drift")
+        assert info.config.filter_subject == "events.new"
+
+        await js.publish("events.old", b"old")
+        await js.publish("events.new", b"new")
+        msgs = await sub.fetch(1, timeout=5)
+        assert len(msgs) == 1
+        assert msgs[0].subject == "events.new"
+        await msgs[0].ack_sync()
+
+        info = await js.consumer_info("events", "pull-filter-drift")
+        assert info.num_pending == 0
+
+        await nc.close()
+
 
 class JSMTest(SingleJetStreamServerTestCase):
     @async_test
@@ -2793,6 +2830,94 @@ class SubscribeTest(SingleJetStreamServerTestCase):
         await asyncio.sleep(1)
         assert len(a) == 2
 
+        info = await sub.consumer_info()
+        assert info.num_pending == 0
+
+        await nc.close()
+
+    @async_long_test
+    async def test_subscribe_updates_filter_subject_on_drift(self):
+        nc = NATS()
+        await nc.connect()
+
+        js = nc.jetstream()
+
+        await js.add_stream(name="events", subjects=["events.>"])
+
+        # Durable consumer left behind with a stale filter subject, as happens
+        # when a consumer group is re-provisioned ahead of a migration.
+        await js.add_consumer(
+            "events",
+            config=nats.js.api.ConsumerConfig(
+                durable_name="filter-drift",
+                deliver_subject="deliver.filter-drift",
+                filter_subject="events.old",
+            ),
+        )
+
+        received = []
+
+        async def cb(msg):
+            received.append(msg)
+
+        # Resubscribing with a changed filter subject must reconcile the
+        # present durable instead of silently keeping the stale filter.
+        sub = await js.subscribe("events.new", durable="filter-drift", cb=cb)
+        info = await sub.consumer_info()
+        assert info.config.filter_subject == "events.new"
+
+        await js.publish("events.old", b"old")
+        await js.publish("events.new", b"new")
+        await asyncio.sleep(1)
+
+        assert len(received) == 1
+        assert received[0].subject == "events.new"
+        info = await sub.consumer_info()
+        assert info.num_pending == 0
+
+        await nc.close()
+
+    @async_long_test
+    async def test_subscribe_updates_filter_subjects_on_drift(self):
+        nc = NATS()
+        await nc.connect()
+
+        js = nc.jetstream()
+
+        await js.add_stream(name="events", subjects=["events.>"])
+
+        await js.add_consumer(
+            "events",
+            config=nats.js.api.ConsumerConfig(
+                durable_name="filter-drift-multi",
+                deliver_subject="deliver.filter-drift-multi",
+                filter_subjects=["events.old.1", "events.old.2"],
+            ),
+        )
+
+        received = []
+
+        async def cb(msg):
+            received.append(msg)
+
+        sub = await js.subscribe(
+            "events.new.1",
+            durable="filter-drift-multi",
+            cb=cb,
+            config=nats.js.api.ConsumerConfig(
+                filter_subjects=["events.new.1", "events.new.2"],
+            ),
+        )
+        info = await sub.consumer_info()
+        assert info.config.filter_subjects == ["events.new.1", "events.new.2"]
+
+        await js.publish("events.old.1", b"old")
+        await js.publish("events.new.1", b"new-1")
+        await js.publish("events.new.2", b"new-2")
+        await asyncio.sleep(1)
+
+        assert len(received) == 2
+        assert {msg.subject for msg in received} == {"events.new.1", "events.new.2"}
         info = await sub.consumer_info()
         assert info.num_pending == 0
 

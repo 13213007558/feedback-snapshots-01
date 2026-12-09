@@ -295,6 +295,45 @@ class JetStreamContext(JetStreamManager):
         """
         await self._publish_async_completed_event.wait()
 
+    async def _reconcile_consumer_filters(
+        self,
+        stream: str,
+        consumer_info: api.ConsumerInfo,
+        subject: str,
+        config: Optional[api.ConsumerConfig],
+    ) -> api.ConsumerInfo:
+        """Update a present consumer when its filter subjects drifted.
+
+        The desired filter subjects are taken from the given consumer config
+        when it sets them explicitly, otherwise from the subscribe subject.
+        When they differ from the filter subjects of the present consumer, the
+        consumer is updated in place (preserving the rest of its
+        configuration) and the refreshed consumer info is returned.
+        """
+        if config is not None and config.filter_subjects:
+            desired = list(config.filter_subjects)
+        elif config is not None and config.filter_subject:
+            desired = [config.filter_subject]
+        else:
+            desired = [subject]
+
+        existing = consumer_info.config
+        if existing.filter_subjects:
+            current = list(existing.filter_subjects)
+        elif existing.filter_subject:
+            current = [existing.filter_subject]
+        else:
+            current = []
+
+        if set(desired) == set(current):
+            return consumer_info
+
+        if len(desired) == 1:
+            updated = existing.evolve(filter_subject=desired[0], filter_subjects=None)
+        else:
+            updated = existing.evolve(filter_subject=None, filter_subjects=desired)
+        return await self._jsm.add_consumer(stream, config=updated)
+
     async def subscribe(
         self,
         subject: str,
@@ -387,13 +426,17 @@ class JetStreamContext(JetStreamManager):
         should_create = not durable
         if durable:
             try:
-                # TODO: Detect configuration drift with any present durable consumer.
                 consumer_info = await self._jsm.consumer_info(stream, durable)
                 consumer = durable
             except nats.js.errors.NotFoundError:
                 should_create = True
 
         if consumer_info is not None:
+            # Detect configuration drift with any present durable consumer and
+            # reconcile its filter subjects with the requested ones, so that a
+            # resubscribe with changed filters does not keep delivering
+            # messages from the previous filter subjects.
+            consumer_info = await self._reconcile_consumer_filters(stream, consumer_info, subject, config)
             config = consumer_info.config
             # At this point, we know the user wants push mode, and the JS consumer is
             # really push mode.
@@ -602,12 +645,19 @@ class JetStreamContext(JetStreamManager):
             raise ValueError("nats: priority_group is required when consumer has priority_groups configured")
 
         should_create = True
-        try:
-            if durable:
-                await self._jsm.consumer_info(stream, durable)
+        if durable:
+            consumer_info = None
+            try:
+                consumer_info = await self._jsm.consumer_info(stream, durable)
                 should_create = False
-        except nats.js.errors.NotFoundError:
-            pass
+            except nats.js.errors.NotFoundError:
+                pass
+            if consumer_info is not None:
+                # Detect configuration drift with any present durable consumer
+                # and reconcile its filter subjects with the requested ones, so
+                # that a resubscribe with changed filters does not keep
+                # delivering messages from the previous filter subjects.
+                await self._reconcile_consumer_filters(stream, consumer_info, subject, config)
 
         consumer_name = durable
         if should_create:
