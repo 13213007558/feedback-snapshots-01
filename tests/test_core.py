@@ -549,6 +549,44 @@ def test_repeatuntil():
     assert d.build([2,3,8,9]) == b"\x02\x03\x08\x09"
     assert raises(d.build, [2,3,8]) == RepeatError
 
+def test_repeatuntil_no_progress():
+    # A subcon that succeeds without consuming bytes and never satisfies the
+    # predicate must raise instead of spinning forever. Two zero-consumption
+    # iterations leave the stream at the same position.
+    d = RepeatUntil(obj_ == 0, Pass)
+    assert raises(d.parse, b"\x01") == StreamError
+    assert raises(d.compile().parse, b"\x01") == StreamError
+
+    # A zero-consumption terminator remains legal: the predicate fires on the
+    # same iteration, so real termination takes precedence over the guard.
+    d = RepeatUntil(obj_ is None, Pass)
+    assert d.parse(b"anything") == [None]
+
+    # A stream-advancing element followed by a zero-byte terminator works.
+    d = RepeatUntil(obj_ == 0, Byte)
+    assert d.parse(b"\x01\x00") == [1, 0]
+
+    # Two consecutive state-changing, zero-byte elements are legal as long as
+    # the predicate eventually terminates parsing after the stream advanced.
+    d = RepeatUntil(lambda obj,lst,ctx: ctx._index == 2,
+        Struct("s1"/Computed(this._index), "s2"/Computed(this._index), "b"/Byte))
+    assert [e.b for e in d.parse(b"\x07\x08\x09")] == [7,8,9]
+
+def test_greedyrange_no_progress():
+    # Successful parse with zero net consumption and no StopIf must raise
+    # instead of looping forever.
+    assert raises(GreedyRange(Pass).parse, b"\x01") == StreamError
+    assert raises(GreedyRange(Pass).compile().parse, b"\x01") == StreamError
+
+    # StopIf still provides a legitimate, terminating zero-byte element. The
+    # iteration that raises StopFieldError is not appended to the result.
+    d = GreedyRange(FocusedSeq("x", "x"/Byte, StopIf(this.x == 0)))
+    assert d.parse(b"\x01\x00") == [1]
+
+    # EOF-driven termination and healthy consumption are unaffected.
+    assert GreedyRange(Byte).parse(b"") == []
+    assert GreedyRange(Byte).parse(b"\x01\x02") == [1,2]
+
 def test_const():
     common(Const(b"MZ"), b"MZ", b"MZ", 2)
     common(Const(b"MZ", Bytes(2)), b"MZ", b"MZ", 2)

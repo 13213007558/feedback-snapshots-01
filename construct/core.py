@@ -2575,11 +2575,14 @@ class GreedyRange(Subconstruct):
 
     This class supports stopping. If :class:`~construct.core.StopIf` field is a member, and it evaluates its lambda as positive, this class ends parsing or building as successful without processing further fields.
 
+    Parsing also guards against a subcon that parses successfully without consuming any bytes and without ending the parsing (no StopIf). Such an element could never move the stream forward and would otherwise loop forever. When two consecutive iterations leave the stream position unchanged, parsing raises StreamError instead of spinning. Zero-consumption elements remain legal as long as parsing still terminates: a StopIf, a failing subcon, or a later element that advances the stream.
+
     :param subcon: Construct instance, subcon to process individual elements
     :param discard: optional, bool, if set then parsing returns empty list
 
     :raises StreamError: requested reading negative amount, could not read enough bytes, requested writing different amount than actual data, or could not write all bytes
     :raises StreamError: stream is not seekable and tellable
+    :raises StreamError: subcon made no parsing progress (consumed no bytes and did not terminate parsing)
 
     Can propagate any exception from the lambdas, possibly non-ConstructError.
 
@@ -2599,19 +2602,24 @@ class GreedyRange(Subconstruct):
     def _parse(self, stream, context, path):
         discard = self.discard
         obj = ListContainer()
-        try:
-            for i in itertools.count():
-                context._index = i
-                fallback = stream_tell(stream, path)
+        lastpos = stream_tell(stream, path)
+        for i in itertools.count():
+            context._index = i
+            try:
                 e = self.subcon._parsereport(stream, context, path)
-                if not discard:
-                    obj.append(e)
-        except StopFieldError:
-            pass
-        except ExplicitError:
-            raise
-        except Exception:
-            stream_seek(stream, fallback, 0, path)
+            except StopFieldError:
+                break
+            except ExplicitError:
+                raise
+            except Exception:
+                stream_seek(stream, lastpos, 0, path)
+                break
+            pos = stream_tell(stream, path)
+            if pos == lastpos:
+                raise StreamError("no bytes consumed during parsing, parsing cannot make progress", path=path)
+            lastpos = pos
+            if not discard:
+                obj.append(e)
         return obj
 
     def _build(self, obj, stream, context, path):
@@ -2640,11 +2648,14 @@ class RepeatUntil(Subconstruct):
 
     Parse iterates indefinately until last element passed the predicate. Build iterates indefinately over given list, until an element passed the precicate (or raises RepeatError if no element passed it). Size is undefined.
 
+    Parsing guards against a subcon that consumes no bytes on an iteration while the predicate stays False. Such an element could never move the stream toward a terminator and would otherwise loop forever. When an iteration leaves the stream position unchanged without satisfying the predicate, parsing raises StreamError. A zero-consumption element remains legal when it still changes state and a subsequent iteration either satisfies the predicate or advances the stream.
+
     :param predicate: lambda that takes (obj, list, context) and returns True to break or False to continue (or a truthy value)
     :param subcon: Construct instance, subcon used to parse and build each element
     :param discard: optional, bool, if set then parsing returns empty list
 
     :raises StreamError: requested reading negative amount, could not read enough bytes, requested writing different amount than actual data, or could not write all bytes
+    :raises StreamError: subcon consumed no bytes and the predicate was not satisfied, so parsing cannot progress
     :raises RepeatError: consumed all elements in the stream but neither passed the predicate
 
     Can propagate any exception from the lambda, possibly non-ConstructError.
@@ -2673,6 +2684,7 @@ class RepeatUntil(Subconstruct):
         if not callable(predicate):
             predicate = lambda _1,_2,_3: predicate
         obj = ListContainer()
+        lastpos = stream_tell(stream, path)
         for i in itertools.count():
             context._index = i
             e = self.subcon._parsereport(stream, context, path)
@@ -2680,6 +2692,10 @@ class RepeatUntil(Subconstruct):
                 obj.append(e)
             if predicate(e, obj, context):
                 return obj
+            pos = stream_tell(stream, path)
+            if pos == lastpos:
+                raise StreamError("no bytes consumed during parsing, predicate was not satisfied", path=path)
+            lastpos = pos
 
     def _build(self, obj, stream, context, path):
         predicate = self.predicate
@@ -2708,12 +2724,17 @@ class RepeatUntil(Subconstruct):
         block = f"""
             def {fname}(io, this):
                 list_ = ListContainer()
+                lastpos = stream_tell(io, '(parsing)')
                 while True:
                     obj_ = {self.subcon._compileparse(code)}
                     if not ({self.discard}):
                         list_.append(obj_)
                     if ({self.predicate}):
                         return list_
+                    pos = stream_tell(io, '(parsing)')
+                    if pos == lastpos:
+                        raise StreamError("no bytes consumed during parsing, predicate was not satisfied", path='(parsing)')
+                    lastpos = pos
         """
         code.append(block)
         return f"{fname}(io, this)"
