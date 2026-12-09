@@ -1,0 +1,123 @@
+{
+  "gates": {
+    "all_jobs_completed": true,
+    "lookup_chain_complete": true,
+    "normal_p99_under_limit": true,
+    "normal_zero_failure": true,
+    "storm_bounded_attribution": true
+  },
+  "load": {
+    "cpu_seconds": 1.723,
+    "cpu_utilization": 1.06,
+    "failure_details": [],
+    "failures": {
+      "error": 0,
+      "normal": 0
+    },
+    "latency_ms": {
+      "error": {
+        "count": 480,
+        "max_ms": 48.24,
+        "p50_ms": 19.232,
+        "p95_ms": 26.57,
+        "p99_ms": 37.335
+      },
+      "normal": {
+        "count": 240,
+        "max_ms": 25.034,
+        "p50_ms": 15.431,
+        "p95_ms": 22.243,
+        "p99_ms": 24.582
+      }
+    },
+    "representative_traces": {
+      "business_workload/<module>": "  File \"/Users/apple/.local/share/uv/python/cpython-3.13.7-macos-aarch64-none/lib/python3.13/threading.py\", line 359, in wait\n  File \"/Users/apple/.local/share/uv/python/cpython-3.13.7-macos-aarch64-none/lib/python3.13/threading.py\", line 659, in wait\n  File \"/Users/apple/.local/share/uv/python/cpython-3.13.7-macos-aarch64-none/lib/python3.13/threading.py\", line 981, in start\n  File \"/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/shared/launch-20261210-0000-system-storage/jobs/76349/workspace/.feedback/incident/duty_incident.py\", line 250, in run_load\n  File \"/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/shared/launch-20261210-0000-system-storage/jobs/76349/workspace/.feedback/incident/duty_incident.py\", line 397, in main\n  File \"/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/shared/launch-20261210-0000-system-storage/jobs/76349/workspace/.feedback/incident/duty_incident.py\", line 458, in <module>",
+      "business_workload/handle": "  File \"/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/shared/launch-20261210-0000-system-storage/jobs/76349/workspace/loguru/_file_sink.py\", line 254, in write\n  File \"/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/shared/launch-20261210-0000-system-storage/jobs/76349/workspace/loguru/_handler.py\", line 206, in emit\n  File \"/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/shared/launch-20261210-0000-system-storage/jobs/76349/workspace/loguru/_logger.py\", line 2218, in _log\n  File \"/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/shared/launch-20261210-0000-system-storage/jobs/76349/workspace/loguru/_logger.py\", line 2230, in info\n  File \"/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/shared/launch-20261210-0000-system-storage/jobs/76349/workspace/.feedback/incident/duty_incident.py\", line 204, in handle\n  File \"/Users/apple/.local/share/uv/python/cpython-3.13.7-macos-aarch64-none/lib/python3.13/concurrent/futures/thread.py\", line 59, in run\n  File \"/Users/apple/.local/share/uv/python/cpython-3.13.7-macos-aarch64-none/lib/python3.13/concurrent/futures/thread.py\", line 93, in _worker\n  File \"/Users/apple/.local/share/uv/python/cpython-3.13.7-macos-aarch64-none/lib/python3.13/threading.py\", line 994, in run\n  File \"/Users/apple/.local/share/uv/python/cpython-3.13.7-macos-aarch64-none/lib/python3.13/threading.py\", line 1043, in _bootstrap_inner\n  File \"/Users/apple/.local/share/uv/python/cpython-3.13.7-macos-aarch64-none/lib/python3.13/threading.py\", line 1014, in _bootstrap",
+      "business_workload/run": "  File \"/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/shared/launch-20261210-0000-system-storage/jobs/76349/workspace/.feedback/incident/duty_incident.py\", line 146, in run\n  File \"/Users/apple/.local/share/uv/python/cpython-3.13.7-macos-aarch64-none/lib/python3.13/threading.py\", line 1043, in _bootstrap_inner\n  File \"/Users/apple/.local/share/uv/python/cpython-3.13.7-macos-aarch64-none/lib/python3.13/threading.py\", line 1014, in _bootstrap",
+      "exception_formatting/get_info": "  File \"/Users/apple/.local/share/uv/python/cpython-3.13.7-macos-aarch64-none/lib/python3.13/tokenize.py\", line 455, in open\n  File \"/Users/apple/.local/share/uv/python/cpython-3.13.7-macos-aarch64-none/lib/python3.13/linecache.py\", line 171, in updatecache\n  File \"/Users/apple/.local/share/uv/python/cpython-3.13.7-macos-aarch64-none/lib/python3.13/linecache.py\", line 42, in getlines\n  File \"/Users/apple/.local/share/uv/python/cpython-3.13.7-macos-aarch64-none/lib/python3.13/linecache.py\", line 26, in getline\n  File \"/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/shared/launch-20261210-0000-system-storage/jobs/76349/workspace/loguru/_better_exceptions.py\", line 253, in get_info\n  File \"/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/shared/launch-20261210-0000-system-storage/jobs/76349/workspace/loguru/_better_exceptions.py\", line 267, in _extract_frames\n  File \"/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/shared/launch-20261210-0000-system-storage/jobs/76349/workspace/loguru/_better_exceptions.py\", line 670, in _format_node\n  File \"/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/shared/launch-20261210-0000-system-storage/jobs/76349/workspace/loguru/_better_exceptions.py\", line 607, in _format_long_chain_report\n  File \"/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/shared/launch-20261210-0000-system-storage/jobs/76349/workspace/loguru/_better_exceptions.py\", line 866, in format_exception\n  File \"/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/shared/launch-20261210-0000-system-storage/jobs/76349/workspace/loguru/_handler.py\", line 147, in emit",
+      "exception_formatting/tokenize": "  File \"/Users/apple/.local/share/uv/python/cpython-3.13.7-macos-aarch64-none/lib/python3.13/tokenize.py\", line 582, in _generate_tokens_from_c_tokenizer\n  File \"/Users/apple/.local/share/uv/python/cpython-3.13.7-macos-aarch64-none/lib/python3.13/tokenize.py\", line 492, in tokenize\n  File \"/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/shared/launch-20261210-0000-system-storage/jobs/76349/workspace/loguru/_better_exceptions.py\", line 147, in tokenize\n  File \"/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/shared/launch-20261210-0000-system-storage/jobs/76349/workspace/loguru/_better_exceptions.py\", line 312, in _get_relevant_values\n  File \"/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/shared/launch-20261210-0000-system-storage/jobs/76349/workspace/loguru/_better_exceptions.py\", line 298, in _extract_frames\n  File \"/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/shared/launch-20261210-0000-system-storage/jobs/76349/workspace/loguru/_better_exceptions.py\", line 670, in _format_node\n  File \"/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/shared/launch-20261210-0000-system-storage/jobs/76349/workspace/loguru/_better_exceptions.py\", line 554, in _format_long_chain_report\n  File \"/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/shared/launch-20261210-0000-system-storage/jobs/76349/workspace/loguru/_better_exceptions.py\", line 866, in format_exception\n  File \"/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/shared/launch-20261210-0000-system-storage/jobs/76349/workspace/loguru/_handler.py\", line 147, in emit\n  File \"/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/shared/launch-20261210-0000-system-storage/jobs/76349/workspace/loguru/_logger.py\", line 2218, in _log",
+      "other/_worker": "  File \"/Users/apple/.local/share/uv/python/cpython-3.13.7-macos-aarch64-none/lib/python3.13/concurrent/futures/thread.py\", line 90, in _worker\n  File \"/Users/apple/.local/share/uv/python/cpython-3.13.7-macos-aarch64-none/lib/python3.13/threading.py\", line 994, in run\n  File \"/Users/apple/.local/share/uv/python/cpython-3.13.7-macos-aarch64-none/lib/python3.13/threading.py\", line 1043, in _bootstrap_inner\n  File \"/Users/apple/.local/share/uv/python/cpython-3.13.7-macos-aarch64-none/lib/python3.13/threading.py\", line 1014, in _bootstrap"
+    },
+    "results_ok": 720,
+    "sampled_frames": 4169,
+    "top_samples": [
+      {
+        "category": "business_workload",
+        "key": "handle",
+        "samples": 3228
+      },
+      {
+        "category": "business_workload",
+        "key": "run",
+        "samples": 418
+      },
+      {
+        "category": "business_workload",
+        "key": "<module>",
+        "samples": 418
+      },
+      {
+        "category": "exception_formatting",
+        "key": "tokenize",
+        "samples": 83
+      },
+      {
+        "category": "exception_formatting",
+        "key": "get_info",
+        "samples": 21
+      },
+      {
+        "category": "other",
+        "key": "_worker",
+        "samples": 1
+      }
+    ],
+    "wall_seconds": 1.621
+  },
+  "loguru_file": "/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/shared/launch-20261210-0000-system-storage/jobs/76349/workspace/loguru/__init__.py",
+  "loguru_version": "0.8.0",
+  "ok": true,
+  "params": {
+    "depth": 160,
+    "error_to_normal_ratio": 2.0,
+    "errors": 480,
+    "normal": 240,
+    "p99_limit_ms": 50.0,
+    "sample_ms": 2.0,
+    "workers": 8
+  },
+  "persisted": {
+    "bytes": 41428448,
+    "gates": {
+      "lookup_chain_complete": true,
+      "storm_bounded_attribution": true
+    },
+    "lookup": {
+      "biz": "BIZ-LOOKUP-007",
+      "biz_occurrences": 16,
+      "block_bytes": 6718,
+      "complete_ordered_chain": true,
+      "header_layers": [
+        "database",
+        "database",
+        "repository",
+        "service",
+        "controller"
+      ]
+    },
+    "path": "/tmp/claude-501/r05-duty-c7jv8smy/duty-exception-chain.log",
+    "records": 721,
+    "storm": {
+      "attribution_ok": true,
+      "biz": "BIZ-STORM-00000",
+      "biz_occurrences": 291,
+      "block_bytes": 86250,
+      "boundary_marker": true,
+      "root_and_outer_layers_present": true,
+      "under_record_byte_cap": true
+    }
+  },
+  "platform": "macOS-26.5.2-arm64-arm-64bit-Mach-O",
+  "python": "3.13.7",
+  "tag": "fixed-full-local"
+}

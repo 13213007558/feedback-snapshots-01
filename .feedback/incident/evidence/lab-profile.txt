@@ -1,0 +1,81 @@
+=== perf record (fixed code, quick load) ===
+perf record rc=0
+# To display the perf.data header info, please use --header/--header-only options.
+#
+#
+# Total Lost Samples: 0
+#
+# Samples: 35  of event 'task-clock:ppp'
+# Event count (approx.): 353535350
+#
+# Overhead  Symbol                                IPC   [IPC Coverage]
+# ........  ....................................  ....................
+#
+     8.57%  [k] try_to_wake_up                    -      -            
+            |
+            ---futex_wake
+               do_futex
+               __arm64_sys_futex
+               invoke_syscall
+               el0_svc_common.constprop.0
+               do_el0_svc
+               el0_svc
+               el0t_64_sync_handler
+               el0t_64_sync
+               |          
+               |--5.71%--pthread_cond_signal
+               |          PyEval_SaveThread
+               |          _Py_fopen_obj
+               |          _PyErr_ProgramDecodedTextObject
+               |          0x6876ac
+               |          0x5cf81c
+               |          _PyEval_EvalFrameDefault
+               |          0x53b190
+               |          0x537dcc
+               |          0x588c5c
+               |          _PyEval_EvalFrameDefault
+               |          0x53b190
+               |          0x537dcc
+               |          PySequence_List
+               |          0x5545a8
+               |          _PyEval_EvalFrameDefault
+               |          0x53d878
+=== strace -c -f (fixed code, quick load) ===
+% time     seconds  usecs/call     calls    errors syscall
+------ ----------- ----------- --------- --------- ----------------
+ 94.79    2.001760          76     26322      3616 futex
+  4.45    0.093951          17      5333      5134 openat
+  0.14    0.002927           8       363           read
+  0.10    0.002214           2       774        73 newfstatat
+  0.08    0.001644          13       124           write
+  0.05    0.001149        1149         1           wait4
+  0.05    0.001071           3       341           fstat
+  0.05    0.001011          11        85           madvise
+  0.04    0.000828           3       208           close
+  0.04    0.000799           6       129           mmap
+  0.04    0.000797           2       303         2 lseek
+  0.02    0.000522           3       171       170 ioctl
+  0.02    0.000493           4       112           mprotect
+  0.02    0.000458          14        32           getdents64
+  0.02    0.000457           3       130           rt_sigaction
+  0.02    0.000393           6        62           munmap
+  0.02    0.000333           2       123           getpid
+  0.01    0.000235           2        86           brk
+  0.01    0.000159          26         6         4 execve
+  0.01    0.000138           4        30           rt_sigprocmask
+  0.00    0.000097          16         6           clone
+  0.00    0.000060           6        10         6 readlinkat
+  0.00    0.000043           3        12           gettid
+  0.00    0.000039           5         7           set_robust_list
+  0.00    0.000037           6         6           fcntl
+  0.00    0.000033           4         7           rseq
+  0.00    0.000023          11         2           mremap
+  0.00    0.000022           5         4           getrandom
+  0.00    0.000021           5         4           getcwd
+  0.00    0.000013           6         2         2 faccessat
+  0.00    0.000012           6         2           set_tid_address
+  0.00    0.000010           5         2           prlimit64
+  0.00    0.000005           5         1           epoll_create1
+=== harness summaries ===
+/tmp/r05-perf-run.log:SUMMARY tag=perf-fixed normal_p99=0.136ms (limit 50ms) normal_failures=0 error_failures=0 wall=0.38s cpu_util=1.03 log_bytes=4563474 gates=lookup_chain_complete=True,storm_bounded_attribution=True,normal_zero_failure=True,normal_p99_under_limit=True,all_jobs_completed=True
+/tmp/r05-strace-run.log:SUMMARY tag=strace-fixed normal_p99=3.431ms (limit 50ms) normal_failures=0 error_failures=0 wall=1.24s cpu_util=0.70 log_bytes=4563474 gates=lookup_chain_complete=True,storm_bounded_attribution=True,normal_zero_failure=True,normal_p99_under_limit=True,all_jobs_completed=True

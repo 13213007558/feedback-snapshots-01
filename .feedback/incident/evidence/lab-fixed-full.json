@@ -1,0 +1,123 @@
+{
+  "gates": {
+    "all_jobs_completed": true,
+    "lookup_chain_complete": true,
+    "normal_p99_under_limit": true,
+    "normal_zero_failure": true,
+    "storm_bounded_attribution": true
+  },
+  "load": {
+    "cpu_seconds": 2.642,
+    "cpu_utilization": 1.09,
+    "failure_details": [],
+    "failures": {
+      "error": 0,
+      "normal": 0
+    },
+    "latency_ms": {
+      "error": {
+        "count": 480,
+        "max_ms": 62.545,
+        "p50_ms": 39.57,
+        "p95_ms": 48.333,
+        "p99_ms": 55.214
+      },
+      "normal": {
+        "count": 240,
+        "max_ms": 2.66,
+        "p50_ms": 0.1,
+        "p95_ms": 0.233,
+        "p99_ms": 1.906
+      }
+    },
+    "representative_traces": {
+      "business_workload/<module>": "  File \"/usr/lib/python3.13/threading.py\", line 359, in wait\n  File \"/usr/lib/python3.13/threading.py\", line 659, in wait\n  File \"/usr/lib/python3.13/threading.py\", line 981, in start\n  File \"/work/.feedback/incident/duty_incident.py\", line 249, in run_load\n  File \"/work/.feedback/incident/duty_incident.py\", line 396, in main\n  File \"/work/.feedback/incident/duty_incident.py\", line 457, in <module>",
+      "business_workload/handle": "  File \"/work/loguru/_file_sink.py\", line 254, in write\n  File \"/work/loguru/_handler.py\", line 206, in emit\n  File \"/work/loguru/_logger.py\", line 2220, in _log\n  File \"/work/loguru/_logger.py\", line 2258, in exception\n  File \"/work/.feedback/incident/duty_incident.py\", line 222, in handle\n  File \"/usr/lib/python3.13/concurrent/futures/thread.py\", line 59, in run\n  File \"/usr/lib/python3.13/concurrent/futures/thread.py\", line 93, in _worker\n  File \"/usr/lib/python3.13/threading.py\", line 994, in run\n  File \"/usr/lib/python3.13/threading.py\", line 1043, in _bootstrap_inner\n  File \"/usr/lib/python3.13/threading.py\", line 1014, in _bootstrap",
+      "business_workload/run": "  File \"/work/.feedback/incident/duty_incident.py\", line 145, in run\n  File \"/usr/lib/python3.13/threading.py\", line 1043, in _bootstrap_inner\n  File \"/usr/lib/python3.13/threading.py\", line 1014, in _bootstrap",
+      "exception_formatting/get_info": "  File \"/usr/lib/python3.13/tokenize.py\", line 455, in open\n  File \"/usr/lib/python3.13/linecache.py\", line 171, in updatecache\n  File \"/usr/lib/python3.13/linecache.py\", line 42, in getlines\n  File \"/usr/lib/python3.13/linecache.py\", line 26, in getline\n  File \"/work/loguru/_better_exceptions.py\", line 253, in get_info\n  File \"/work/loguru/_better_exceptions.py\", line 267, in _extract_frames\n  File \"/work/loguru/_better_exceptions.py\", line 662, in _format_node\n  File \"/work/loguru/_better_exceptions.py\", line 601, in _format_long_chain_report\n  File \"/work/loguru/_better_exceptions.py\", line 858, in format_exception\n  File \"/work/loguru/_handler.py\", line 147, in emit",
+      "exception_formatting/tokenize": "  File \"/usr/lib/python3.13/tokenize.py\", line 582, in _generate_tokens_from_c_tokenizer\n  File \"/usr/lib/python3.13/tokenize.py\", line 492, in tokenize\n  File \"/work/loguru/_better_exceptions.py\", line 147, in tokenize\n  File \"/work/loguru/_better_exceptions.py\", line 312, in _get_relevant_values\n  File \"/work/loguru/_better_exceptions.py\", line 298, in _extract_frames\n  File \"/work/loguru/_better_exceptions.py\", line 662, in _format_node\n  File \"/work/loguru/_better_exceptions.py\", line 551, in _format_long_chain_report\n  File \"/work/loguru/_better_exceptions.py\", line 858, in format_exception\n  File \"/work/loguru/_handler.py\", line 147, in emit\n  File \"/work/loguru/_logger.py\", line 2220, in _log",
+      "other/_worker": "  File \"/usr/lib/python3.13/concurrent/futures/thread.py\", line 90, in _worker\n  File \"/usr/lib/python3.13/threading.py\", line 994, in run\n  File \"/usr/lib/python3.13/threading.py\", line 1043, in _bootstrap_inner\n  File \"/usr/lib/python3.13/threading.py\", line 1014, in _bootstrap"
+    },
+    "results_ok": 720,
+    "sampled_frames": 9176,
+    "top_samples": [
+      {
+        "category": "exception_formatting",
+        "key": "tokenize",
+        "samples": 7143
+      },
+      {
+        "category": "business_workload",
+        "key": "run",
+        "samples": 919
+      },
+      {
+        "category": "business_workload",
+        "key": "<module>",
+        "samples": 919
+      },
+      {
+        "category": "business_workload",
+        "key": "handle",
+        "samples": 169
+      },
+      {
+        "category": "other",
+        "key": "_worker",
+        "samples": 25
+      },
+      {
+        "category": "exception_formatting",
+        "key": "get_info",
+        "samples": 1
+      }
+    ],
+    "wall_seconds": 2.431
+  },
+  "loguru_file": "/work/loguru/__init__.py",
+  "loguru_version": "0.8.0",
+  "ok": true,
+  "params": {
+    "depth": 160,
+    "error_to_normal_ratio": 2.0,
+    "errors": 480,
+    "normal": 240,
+    "p99_limit_ms": 50.0,
+    "sample_ms": 2.0,
+    "workers": 8
+  },
+  "persisted": {
+    "bytes": 32223494,
+    "gates": {
+      "lookup_chain_complete": true,
+      "storm_bounded_attribution": true
+    },
+    "lookup": {
+      "biz": "BIZ-LOOKUP-007",
+      "biz_occurrences": 16,
+      "block_bytes": 4804,
+      "complete_ordered_chain": true,
+      "header_layers": [
+        "database",
+        "database",
+        "repository",
+        "service",
+        "controller"
+      ]
+    },
+    "path": "/tmp/r05-duty-5h0irn5m/duty-exception-chain.log",
+    "records": 721,
+    "storm": {
+      "attribution_ok": true,
+      "biz": "BIZ-STORM-00000",
+      "biz_occurrences": 291,
+      "block_bytes": 67077,
+      "boundary_marker": true,
+      "root_and_outer_layers_present": true,
+      "under_record_byte_cap": true
+    }
+  },
+  "platform": "Linux-6.12.121+deb13-cloud-arm64-aarch64-with-glibc2.41",
+  "python": "3.13.5",
+  "tag": "lab-fixed-final"
+}

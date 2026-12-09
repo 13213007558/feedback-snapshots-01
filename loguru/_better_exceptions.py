@@ -29,6 +29,24 @@ else:
             return isinstance(exc, ExceptionGroup)
 
 
+# The stdlib helper is looked up dynamically so that monkeypatching
+# ``traceback.format_exception_only`` (as Loguru's own tests do) keeps working.
+_STDLIB_FORMAT_EXCEPTION_ONLY = traceback.format_exception_only
+
+# Default number of chained exception nodes which may receive a full traceback
+# in a single report. Ordinary chains are far shorter; longer associations are
+# compacted into an explicit, bounded summary instead of being rendered whole.
+DEFAULT_MAX_EXCEPTIONS = 64
+
+# Hard cap on the number of one-line identities emitted by a compacted summary.
+MAX_COMPACT_IDENTITIES = 128
+
+# Recursion depth beyond which the recursive chain walk switches to the
+# iterative compact summary, so an arbitrarily long chain cannot trigger a
+# ``RecursionError`` while being formatted.
+MAX_RECURSIVE_CHAIN_DEPTH = 256
+
+
 def _get_string_tokens():
     strings = {tokenize.STRING}
     string_middles = set()
@@ -159,7 +177,18 @@ class ExceptionFormatter:
         encoding="ascii",
         hidden_frames_filename=None,
         prefix="",
+        max_exceptions=DEFAULT_MAX_EXCEPTIONS,
     ):
+        if max_exceptions is not None and (
+            isinstance(max_exceptions, bool)
+            or not isinstance(max_exceptions, int)
+            or max_exceptions <= 0
+        ):
+            raise ValueError(
+                "Invalid max_exceptions value, it should be a positive integer or None: %r"
+                % (max_exceptions,)
+            )
+
         self._colorize = colorize
         self._diagnose = diagnose
         self._theme = theme or dict(self._default_theme)
@@ -169,6 +198,7 @@ class ExceptionFormatter:
         self._encoding = encoding
         self._hidden_frames_filename = hidden_frames_filename
         self._prefix = prefix
+        self._max_exceptions = max_exceptions
         self._lib_dirs = self._get_lib_dirs()
         self._pipe_char = self._get_char("\u2502", "|")
         self._cap_char = self._get_char("\u2514", "->")
@@ -358,6 +388,226 @@ class ExceptionFormatter:
             v = v[: max_length - 3] + "..."
         return v
 
+    def _truncate_text(self, text):
+        max_length = self._max_length
+        if max_length is not None and len(text) > max_length:
+            return text[: max_length - 3] + "..."
+        return text
+
+    @staticmethod
+    def _safe_exception_message(exc):
+        try:
+            message = str(exc)
+        except Exception:
+            message = "<unprintable %s object>" % type(exc).__name__
+        return message.replace("\n", " ")
+
+    def _format_exception_only(self, exc_type, exc_value):
+        # ``traceback.format_exception_only`` builds a full ``TracebackException``
+        # tree, eagerly walking every ``__cause__``/``__context__`` and group child.
+        # Loguru already walks the hierarchy itself and only needs the current
+        # node's final lines, so an untouched stdlib helper is replaced by a
+        # root-only formatter. When the function is monkeypatched (for example by
+        # Loguru's test-suite seam), the patched callable is invoked as-is.
+        if traceback.format_exception_only is _STDLIB_FORMAT_EXCEPTION_ONLY:
+            try:
+                root = traceback.TracebackException(
+                    exc_type, exc_value, None, compact=True, _seen=set()
+                )
+                # Passing ``_seen`` marks the construction as a recursive call,
+                # which skips the queue that populates chain/group attributes.
+                # The root-only ``format_exception_only`` only needs the group
+                # container to be absent; chains are rendered by Loguru itself.
+                root.exceptions = None
+                return list(root.format_exception_only())
+            except TypeError:
+                # Older Python versions do not accept the ``compact``/``_seen``
+                # keyword arguments; fall back to the public helper.
+                pass
+            except Exception:
+                pass
+
+        return traceback.format_exception_only(exc_type, exc_value)
+
+    @staticmethod
+    def _chain_successor(exc_value, seen):
+        cause = getattr(exc_value, "__cause__", None)
+        if cause is not None and id(cause) not in seen:
+            return cause, "cause"
+
+        context = getattr(exc_value, "__context__", None)
+        if (
+            context is not None
+            and id(context) not in seen
+            and not getattr(exc_value, "__suppress_context__", False)
+        ):
+            return context, "context"
+
+        return None
+
+    def _collect_chain_spine(self, value):
+        # Iterative outer-to-inner walk of the cause/context spine, mirroring the
+        # selection rules used by the recursive ``_format_exception`` renderer.
+        spine = []
+        seen = set()
+        current = value
+        relation = None
+
+        while current is not None and id(current) not in seen:
+            seen.add(id(current))
+            spine.append((current, getattr(current, "__traceback__", None), relation))
+            successor = self._chain_successor(current, seen)
+            if successor is None:
+                break
+            current, relation = successor
+
+        return spine
+
+    def _relation_separator(self, relation, group_nesting=0):
+        if relation == "cause":
+            text = "The above exception was the direct cause of the following exception:"
+            theme_key = "cause"
+        else:
+            text = "During handling of the above exception, another exception occurred:"
+            theme_key = "context"
+
+        if self._colorize:
+            text = self._theme[theme_key].format(text)
+
+        if self._diagnose:
+            spacing = "\n\n" + text + "\n\n\n"
+        else:
+            spacing = "\n" + text + "\n\n"
+
+        return self._indent(spacing, group_nesting)
+
+    def _compact_identity_line(self, index, exc):
+        type_name = type(exc).__name__
+        message = self._truncate_text(self._safe_exception_message(exc))
+
+        if self._colorize:
+            type_part = self._theme["exception_type"].format(type_name)
+            message_part = self._theme["exception_value"].format(message)
+            line = "  [%d] %s: %s\n" % (index, type_part, message_part)
+        else:
+            line = "  [%d] %s: %s\n" % (index, type_name, message)
+
+        return line
+
+    def _format_compact_spine(self, spine, *, start_index=1, budget=None):
+        # Bounded one-line attribution for a chain segment that cannot be fully
+        # rendered. Every identity stays a single capped line so business numbers
+        # and layer labels embedded in messages remain greppable.
+        if budget is None:
+            budget = self._max_exceptions
+        total = len(spine)
+        shown = min(total, MAX_COMPACT_IDENTITIES)
+
+        yield ("  -- Loguru exception association boundary " "(chain limit=%s) --\n" % budget)
+        yield (
+            "  %d linked exception%s in this segment; compact identities follow "
+            "(one line each, message capped at max_length=%s).\n"
+            % (total, "s" if total > 1 else "", self._max_length)
+        )
+
+        for offset in range(shown):
+            exc, _tb, _relation = spine[offset]
+            yield self._compact_identity_line(start_index + offset, exc)
+
+        if total > shown:
+            remaining = total - shown
+            plural = "s" if remaining > 1 else ""
+            yield (
+                "  ... and %d more linked exception%s not listed; raise "
+                "``max_exceptions`` (or pass ``None``) to render the full chain.\n"
+                % (remaining, plural)
+            )
+
+        yield "  -- end of Loguru exception association boundary --\n"
+
+    def _format_long_chain_report(self, spine, *, from_decorator=False):
+        # Windowed rendering for an oversized linear chain: keep full tracebacks
+        # for the deepest (root cause) and outermost (business boundary) nodes,
+        # and summarize the middle associations as compact identities. The walk
+        # and the output size are both bounded by the configured budget.
+        total = len(spine)
+        budget = self._max_exceptions
+
+        root_window = budget // 2
+        outer_window = budget - root_window
+        root_window = max(root_window, 1)
+        outer_window = max(outer_window, 1)
+
+        root_start = max(0, total - root_window)
+        outer_end = min(total, outer_window)
+
+        root_indices = list(range(root_start, total))
+        outer_indices = list(range(0, outer_end))
+        middle_indices = list(range(outer_end, root_start))
+
+        # Root-most full window, rendered root-first (deepest node first).
+        for index in reversed(root_indices):
+            exc, tb, _relation = spine[index]
+            yield from self._format_node(
+                exc, tb, is_first=False, from_decorator=from_decorator, group_nesting=0
+            )
+            if index > root_start:
+                yield from self._relation_separator(spine[index][2])
+
+        # Compact summary of the middle associations, root-first order.
+        if middle_indices:
+            middle_spine = [spine[index] for index in reversed(middle_indices)]
+            middle_count = len(middle_indices)
+            shown = min(middle_count, MAX_COMPACT_IDENTITIES)
+
+            yield ("\n  -- Loguru exception-chain boundary " "(max_exceptions=%d) --\n" % budget)
+            yield (
+                "  The chain contains %d linked exceptions. Full tracebacks are "
+                "retained for the %d deepest and %d outermost nodes; the %d middle "
+                "association%s are summarized below as one-line identities "
+                "(message capped at max_length=%s).\n"
+                % (
+                    total,
+                    len(root_indices),
+                    len(outer_indices),
+                    middle_count,
+                    "s" if middle_count > 1 else "",
+                    self._max_length,
+                )
+            )
+
+            for offset, entry in enumerate(middle_spine[:shown]):
+                exc, _tb, _relation = entry
+                original_index = middle_indices[len(middle_indices) - 1 - offset]
+                yield self._compact_identity_line(original_index + 1, exc)
+
+            if middle_count > shown:
+                remaining = middle_count - shown
+                plural = "s" if remaining > 1 else ""
+                yield (
+                    "  ... and %d more middle association%s not listed; increase "
+                    "``max_exceptions`` or set it to ``None`` to render the complete "
+                    "chain.\n" % (remaining, plural)
+                )
+
+            yield "  -- end of Loguru exception-chain boundary --\n"
+
+            if outer_end < total and spine[outer_end][2] is not None:
+                yield from self._relation_separator(spine[outer_end][2])
+
+        # Outermost full window, ending with the logged exception (index 0).
+        for index in reversed(outer_indices):
+            exc, tb, _relation = spine[index]
+            yield from self._format_node(
+                exc,
+                tb,
+                is_first=(index == 0),
+                from_decorator=from_decorator,
+                group_nesting=0,
+            )
+            if index > 0:
+                yield from self._relation_separator(spine[index][2])
+
     def _format_locations(self, frames_lines, *, has_introduction):
         prepend_with_new_line = has_introduction
         regex = r'^  File "(?P<file>.*?)", line (?P<line>[^,]+)(?:, in (?P<function>.*))?\n'
@@ -398,65 +648,11 @@ class ExceptionFormatter:
 
             yield frame
 
-    def _format_exception(
-        self, value, tb, *, seen=None, is_first=False, from_decorator=False, group_nesting=0
-    ):
-        # Implemented from built-in traceback module:
-        # https://github.com/python/cpython/blob/a5b76167/Lib/traceback.py#L468
+    def _format_node(self, value, tb, *, is_first=False, from_decorator=False, group_nesting=0):
+        # Render a single exception node: its extracted frames, source context
+        # and final "Type: message" lines. Chain and group traversal is handled
+        # by the caller so that oversized hierarchies can be bounded.
         exc_type, exc_value, exc_traceback = type(value), value, tb
-
-        if seen is None:
-            seen = set()
-
-        seen.add(id(exc_value))
-
-        if exc_value:
-            if exc_value.__cause__ is not None and id(exc_value.__cause__) not in seen:
-                yield from self._format_exception(
-                    exc_value.__cause__,
-                    exc_value.__cause__.__traceback__,
-                    seen=seen,
-                    group_nesting=group_nesting,
-                )
-                cause = "The above exception was the direct cause of the following exception:"
-                if self._colorize:
-                    cause = self._theme["cause"].format(cause)
-                if self._diagnose:
-                    yield from self._indent("\n\n" + cause + "\n\n\n", group_nesting)
-                else:
-                    yield from self._indent("\n" + cause + "\n\n", group_nesting)
-
-            elif (
-                exc_value.__context__ is not None
-                and id(exc_value.__context__) not in seen
-                and not exc_value.__suppress_context__
-            ):
-                yield from self._format_exception(
-                    exc_value.__context__,
-                    exc_value.__context__.__traceback__,
-                    seen=seen,
-                    group_nesting=group_nesting,
-                )
-                context = "During handling of the above exception, another exception occurred:"
-                if self._colorize:
-                    context = self._theme["context"].format(context)
-                if self._diagnose:
-                    yield from self._indent("\n\n" + context + "\n\n\n", group_nesting)
-                else:
-                    yield from self._indent("\n" + context + "\n\n", group_nesting)
-
-        is_grouped = is_exception_group(value)
-
-        if is_grouped and group_nesting == 0:
-            yield from self._format_exception(
-                value,
-                tb,
-                seen=seen,
-                group_nesting=1,
-                is_first=is_first,
-                from_decorator=from_decorator,
-            )
-            return
 
         try:
             traceback_limit = sys.tracebacklimit
@@ -466,7 +662,7 @@ class ExceptionFormatter:
         frames, final_source = self._extract_frames(
             exc_traceback, is_first, limit=traceback_limit, from_decorator=from_decorator
         )
-        exception_only = traceback.format_exception_only(exc_type, exc_value)
+        exception_only = self._format_exception_only(exc_type, exc_value)
 
         # Determining the correct index for the "Exception: message" part in the formatted exception
         # is challenging. This is because it might be preceded by multiple lines specific to
@@ -506,6 +702,7 @@ class ExceptionFormatter:
         has_introduction = bool(frames)
 
         if has_introduction:
+            is_grouped = is_exception_group(value)
             if is_grouped:
                 introduction = "Exception Group Traceback (most recent call last):"
             else:
@@ -522,6 +719,73 @@ class ExceptionFormatter:
             frames_lines = self._format_locations(frames_lines, has_introduction=has_introduction)
 
         yield from self._indent("".join(frames_lines), group_nesting)
+
+    def _format_exception(
+        self,
+        value,
+        tb,
+        *,
+        seen=None,
+        is_first=False,
+        from_decorator=False,
+        group_nesting=0,
+        chain_depth=0,
+    ):
+        # Implemented from built-in traceback module:
+        # https://github.com/python/cpython/blob/a5b76167/Lib/traceback.py#L468
+        if seen is None:
+            seen = set()
+
+        seen.add(id(value))
+
+        if value:
+            successor = self._chain_successor(value, seen)
+
+            if successor is not None:
+                child, relation = successor
+                chain_limit = (
+                    self._max_exceptions
+                    if self._max_exceptions is not None
+                    else MAX_RECURSIVE_CHAIN_DEPTH
+                )
+
+                if chain_depth >= chain_limit:
+                    # The remaining chain is too long to descend recursively: format
+                    # it as a bounded, iterative compact attribution summary.
+                    spine = self._collect_chain_spine(child)
+                    yield from self._format_compact_spine(spine, budget=chain_limit)
+                else:
+                    yield from self._format_exception(
+                        child,
+                        child.__traceback__,
+                        seen=seen,
+                        group_nesting=group_nesting,
+                        chain_depth=chain_depth + 1,
+                    )
+
+                yield from self._relation_separator(relation, group_nesting)
+
+        is_grouped = is_exception_group(value)
+
+        if is_grouped and group_nesting == 0:
+            yield from self._format_exception(
+                value,
+                tb,
+                seen=seen,
+                group_nesting=1,
+                is_first=is_first,
+                from_decorator=from_decorator,
+                chain_depth=chain_depth,
+            )
+            return
+
+        yield from self._format_node(
+            value,
+            tb,
+            is_first=is_first,
+            from_decorator=from_decorator,
+            group_nesting=group_nesting,
+        )
 
         if is_grouped:
             # The closing ruler must be omitted only if the last formatted exception is itself a
@@ -588,4 +852,10 @@ class ExceptionFormatter:
         return result
 
     def format_exception(self, type_, value, tb, *, from_decorator=False):
+        if self._max_exceptions is not None:
+            spine = self._collect_chain_spine(value)
+            if len(spine) > self._max_exceptions:
+                yield from self._format_long_chain_report(spine, from_decorator=from_decorator)
+                return
+
         yield from self._format_exception(value, tb, is_first=True, from_decorator=from_decorator)

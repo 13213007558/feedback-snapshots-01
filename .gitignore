@@ -105,3 +105,6 @@ ENV/
 
 # Idea IDE
 .idea/
+
+# Local before/after comparison tree (not part of the deliverable)
+.feedback/incident/.baseline/

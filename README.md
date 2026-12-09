@@ -200,6 +200,23 @@ Note that this feature won't work on default Python REPL due to unavailable fram
 
 See also: [Security considerations when using Loguru](https://loguru.readthedocs.io/en/stable/resources/recipes.html#security-considerations-when-using-loguru).
 
+#### Bounding very long exception chains
+
+A batch job can wrap the same failure through many layers, producing a long `__cause__`/`__context__` chain (or a large `ExceptionGroup`). Formatting every node with full source context and variable values is CPU-bound in the calling thread — even when the sink eventually writes few bytes — and it can starve unrelated requests.
+
+By default, each sink renders at most `max_exceptions=64` chained nodes with a full traceback. Ordinary chains are untouched and rendered completely. For larger chains, the deepest root cause and the outermost reporting node keep full diagnostics while the middle associations are emitted as a bounded list of one-line identities (type and truncated message, so business numbers and layer tags remain searchable), together with an explicit boundary marker and counts.
+
+```python
+# Default: bounded chain reports (override with the LOGURU_MAX_EXCEPTIONS env var)
+logger.add("out.log", diagnose=True)
+
+# Keep the complete chain for an incident-critical sink, or tighten the budget
+logger.add("incident.log", max_exceptions=None)   # render every linked exception
+logger.add("fast.log", max_exceptions=16)         # smaller diagnostic footprint
+```
+
+The per-node exception header is also rendered without recursively rebuilding the whole cause tree, which removes the quadratic formatting cost of long chains. `ExceptionGroup` children remain limited by the built-in width and depth caps.
+
 ### Structured logging as needed
 
 Want your logs to be serialized for easier parsing or to pass them around? Using the `serialize` argument, each log message will be converted to a JSON string before being sent to the configured sink.

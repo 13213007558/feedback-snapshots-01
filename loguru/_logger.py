@@ -281,6 +281,7 @@ class Logger:
         serialize=_defaults.LOGURU_SERIALIZE,
         backtrace=_defaults.LOGURU_BACKTRACE,
         diagnose=_defaults.LOGURU_DIAGNOSE,
+        max_exceptions=_defaults.LOGURU_MAX_EXCEPTIONS,
         enqueue=_defaults.LOGURU_ENQUEUE,
         context=_defaults.LOGURU_CONTEXT,
         catch=_defaults.LOGURU_CATCH,
@@ -314,6 +315,16 @@ class Logger:
         diagnose : |bool|, optional
             Whether the exception trace should display the variables values to ease the debugging.
             This should be set to ``False`` in production to avoid leaking sensitive data.
+        max_exceptions : |int| or ``None``, optional
+            Maximum number of chained exception nodes (``__cause__``/``__context__``) rendered with
+            a full traceback in a single report. Ordinary exception chains are always rendered in
+            full. When a chain is larger than this budget, its deepest and outermost nodes keep
+            full diagnostics while the middle associations are emitted as a bounded list of
+            one-line identities with an explicit boundary marker, so the report stays cheap to
+            format and its size stays predictable. If ``None``, the budget is disabled and chains
+            are rendered fully (a built-in recursion guard still compacts only pathological
+            depths to avoid a ``RecursionError``). Defaults to ``64`` (or the
+            ``LOGURU_MAX_EXCEPTIONS`` environment variable).
         enqueue : |bool|, optional
             Whether the messages to be logged should first pass through a multiprocessing-safe queue
             before reaching the sink. This is useful while logging to a file through multiple
@@ -1049,6 +1060,7 @@ class Logger:
                 backtrace=backtrace,
                 hidden_frames_filename=self.catch.__code__.co_filename,
                 prefix=exception_prefix,
+                max_exceptions=max_exceptions,
             )
 
             handler = Handler(

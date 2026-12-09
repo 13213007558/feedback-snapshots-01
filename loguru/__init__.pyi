@@ -141,6 +141,7 @@ class BasicHandlerConfig(TypedDict, total=False):
     serialize: bool
     backtrace: bool
     diagnose: bool
+    max_exceptions: Optional[int]
     enqueue: bool
     catch: bool
 
@@ -153,6 +154,7 @@ class FileHandlerConfig(TypedDict, total=False):
     serialize: bool
     backtrace: bool
     diagnose: bool
+    max_exceptions: Optional[int]
     enqueue: bool
     catch: bool
     rotation: Optional[
@@ -186,6 +188,7 @@ class AsyncHandlerConfig(TypedDict, total=False):
     serialize: bool
     backtrace: bool
     diagnose: bool
+    max_exceptions: Optional[int]
     enqueue: bool
     catch: bool
     context: Optional[Union[str, BaseContext]]
@@ -214,6 +217,7 @@ class Logger:
         serialize: bool = ...,
         backtrace: bool = ...,
         diagnose: bool = ...,
+        max_exceptions: Optional[int] = ...,
         enqueue: bool = ...,
         context: Optional[Union[str, BaseContext]] = ...,
         catch: bool = ...
@@ -230,6 +234,7 @@ class Logger:
         serialize: bool = ...,
         backtrace: bool = ...,
         diagnose: bool = ...,
+        max_exceptions: Optional[int] = ...,
         enqueue: bool = ...,
         catch: bool = ...,
         context: Optional[Union[str, BaseContext]] = ...,
@@ -247,6 +252,7 @@ class Logger:
         serialize: bool = ...,
         backtrace: bool = ...,
         diagnose: bool = ...,
+        max_exceptions: Optional[int] = ...,
         enqueue: bool = ...,
         context: Optional[Union[str, BaseContext]] = ...,
         catch: bool = ...,

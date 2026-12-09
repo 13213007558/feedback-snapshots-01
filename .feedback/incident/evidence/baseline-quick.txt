@@ -1,0 +1,126 @@
+===R05-RECEIPT===
+{
+  "gates": {
+    "all_jobs_completed": true,
+    "lookup_chain_complete": true,
+    "normal_p99_under_limit": true,
+    "normal_zero_failure": true,
+    "storm_bounded_attribution": false
+  },
+  "load": {
+    "cpu_seconds": 6.309,
+    "cpu_utilization": 1.31,
+    "failure_details": [],
+    "failures": {
+      "error": 0,
+      "normal": 0
+    },
+    "latency_ms": {
+      "error": {
+        "count": 80,
+        "max_ms": 271.916,
+        "p50_ms": 237.9,
+        "p95_ms": 261.257,
+        "p99_ms": 271.916
+      },
+      "normal": {
+        "count": 40,
+        "max_ms": 0.58,
+        "p50_ms": 0.185,
+        "p95_ms": 0.247,
+        "p99_ms": 0.58
+      }
+    },
+    "representative_traces": {
+      "business_workload/<module>": "  File \"/Users/apple/.local/share/uv/python/cpython-3.13.7-macos-aarch64-none/lib/python3.13/threading.py\", line 359, in wait\n  File \"/Users/apple/.local/share/uv/python/cpython-3.13.7-macos-aarch64-none/lib/python3.13/threading.py\", line 659, in wait\n  File \"/Users/apple/.local/share/uv/python/cpython-3.13.7-macos-aarch64-none/lib/python3.13/threading.py\", line 981, in start\n  File \"/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/shared/launch-20261210-0000-system-storage/jobs/76349/workspace/.feedback/incident/duty_incident.py\", line 250, in run_load\n  File \"/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/shared/launch-20261210-0000-system-storage/jobs/76349/workspace/.feedback/incident/duty_incident.py\", line 397, in main\n  File \"/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/shared/launch-20261210-0000-system-storage/jobs/76349/workspace/.feedback/incident/duty_incident.py\", line 458, in <module>",
+      "business_workload/handle": "  File \"/tmp/claude-501/r05/baseline-src/loguru/_file_sink.py\", line 254, in write\n  File \"/tmp/claude-501/r05/baseline-src/loguru/_handler.py\", line 206, in emit\n  File \"/tmp/claude-501/r05/baseline-src/loguru/_logger.py\", line 2208, in _log\n  File \"/tmp/claude-501/r05/baseline-src/loguru/_logger.py\", line 2246, in exception\n  File \"/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/shared/launch-20261210-0000-system-storage/jobs/76349/workspace/.feedback/incident/duty_incident.py\", line 223, in handle\n  File \"/Users/apple/.local/share/uv/python/cpython-3.13.7-macos-aarch64-none/lib/python3.13/concurrent/futures/thread.py\", line 59, in run\n  File \"/Users/apple/.local/share/uv/python/cpython-3.13.7-macos-aarch64-none/lib/python3.13/concurrent/futures/thread.py\", line 93, in _worker\n  File \"/Users/apple/.local/share/uv/python/cpython-3.13.7-macos-aarch64-none/lib/python3.13/threading.py\", line 994, in run\n  File \"/Users/apple/.local/share/uv/python/cpython-3.13.7-macos-aarch64-none/lib/python3.13/threading.py\", line 1043, in _bootstrap_inner\n  File \"/Users/apple/.local/share/uv/python/cpython-3.13.7-macos-aarch64-none/lib/python3.13/threading.py\", line 1014, in _bootstrap",
+      "business_workload/run": "  File \"/Users/apple/Documents/用户反馈项目/run-control/launch-20261209-0000-system-storage/shared/launch-20261210-0000-system-storage/jobs/76349/workspace/.feedback/incident/duty_incident.py\", line 146, in run\n  File \"/Users/apple/.local/share/uv/python/cpython-3.13.7-macos-aarch64-none/lib/python3.13/threading.py\", line 1043, in _bootstrap_inner\n  File \"/Users/apple/.local/share/uv/python/cpython-3.13.7-macos-aarch64-none/lib/python3.13/threading.py\", line 1014, in _bootstrap",
+      "exception_formatting/_format_exception": "  File \"/Users/apple/.local/share/uv/python/cpython-3.13.7-macos-aarch64-none/lib/python3.13/linecache.py\", line 94, in checkcache\n  File \"/Users/apple/.local/share/uv/python/cpython-3.13.7-macos-aarch64-none/lib/python3.13/traceback.py\", line 495, in _extract_from_extended_frame_gen\n  File \"/Users/apple/.local/share/uv/python/cpython-3.13.7-macos-aarch64-none/lib/python3.13/traceback.py\", line 1052, in __init__\n  File \"/Users/apple/.local/share/uv/python/cpython-3.13.7-macos-aarch64-none/lib/python3.13/traceback.py\", line 1121, in __init__\n  File \"/Users/apple/.local/share/uv/python/cpython-3.13.7-macos-aarch64-none/lib/python3.13/traceback.py\", line 176, in format_exception_only\n  File \"/tmp/claude-501/r05/baseline-src/loguru/_better_exceptions.py\", line 469, in _format_exception\n  File \"/tmp/claude-501/r05/baseline-src/loguru/_better_exceptions.py\", line 415, in _format_exception\n  File \"/tmp/claude-501/r05/baseline-src/loguru/_better_exceptions.py\", line 415, in _format_exception\n  File \"/tmp/claude-501/r05/baseline-src/loguru/_better_exceptions.py\", line 415, in _format_exception\n  File \"/tmp/claude-501/r05/baseline-src/loguru/_better_exceptions.py\", line 415, in _format_exception",
+      "exception_formatting/tokenize": "  File \"/Users/apple/.local/share/uv/python/cpython-3.13.7-macos-aarch64-none/lib/python3.13/tokenize.py\", line 582, in _generate_tokens_from_c_tokenizer\n  File \"/Users/apple/.local/share/uv/python/cpython-3.13.7-macos-aarch64-none/lib/python3.13/tokenize.py\", line 492, in tokenize\n  File \"/tmp/claude-501/r05/baseline-src/loguru/_better_exceptions.py\", line 129, in tokenize\n  File \"/tmp/claude-501/r05/baseline-src/loguru/_better_exceptions.py\", line 282, in _get_relevant_values\n  File \"/tmp/claude-501/r05/baseline-src/loguru/_better_exceptions.py\", line 268, in _extract_frames\n  File \"/tmp/claude-501/r05/baseline-src/loguru/_better_exceptions.py\", line 466, in _format_exception\n  File \"/tmp/claude-501/r05/baseline-src/loguru/_better_exceptions.py\", line 415, in _format_exception\n  File \"/tmp/claude-501/r05/baseline-src/loguru/_better_exceptions.py\", line 415, in _format_exception\n  File \"/tmp/claude-501/r05/baseline-src/loguru/_better_exceptions.py\", line 415, in _format_exception\n  File \"/tmp/claude-501/r05/baseline-src/loguru/_better_exceptions.py\", line 415, in _format_exception",
+      "other/_worker": "  File \"/Users/apple/.local/share/uv/python/cpython-3.13.7-macos-aarch64-none/lib/python3.13/concurrent/futures/thread.py\", line 90, in _worker\n  File \"/Users/apple/.local/share/uv/python/cpython-3.13.7-macos-aarch64-none/lib/python3.13/threading.py\", line 994, in run\n  File \"/Users/apple/.local/share/uv/python/cpython-3.13.7-macos-aarch64-none/lib/python3.13/threading.py\", line 1043, in _bootstrap_inner\n  File \"/Users/apple/.local/share/uv/python/cpython-3.13.7-macos-aarch64-none/lib/python3.13/threading.py\", line 1014, in _bootstrap"
+    },
+    "results_ok": 120,
+    "sampled_frames": 9614,
+    "top_samples": [
+      {
+        "category": "exception_formatting",
+        "key": "_format_exception",
+        "samples": 6273
+      },
+      {
+        "category": "business_workload",
+        "key": "run",
+        "samples": 1603
+      },
+      {
+        "category": "business_workload",
+        "key": "<module>",
+        "samples": 1603
+      },
+      {
+        "category": "exception_formatting",
+        "key": "tokenize",
+        "samples": 121
+      },
+      {
+        "category": "business_workload",
+        "key": "handle",
+        "samples": 8
+      },
+      {
+        "category": "other",
+        "key": "_worker",
+        "samples": 6
+      }
+    ],
+    "wall_seconds": 4.803
+  },
+  "loguru_file": "/tmp/claude-501/r05/baseline-src/loguru/__init__.py",
+  "loguru_version": "0.8.0",
+  "ok": false,
+  "params": {
+    "depth": 80,
+    "error_to_normal_ratio": 2.0,
+    "errors": 80,
+    "normal": 40,
+    "p99_limit_ms": 50.0,
+    "sample_ms": 2.0,
+    "workers": 4
+  },
+  "persisted": {
+    "bytes": 7421948,
+    "gates": {
+      "lookup_chain_complete": true,
+      "storm_bounded_attribution": false
+    },
+    "lookup": {
+      "biz": "BIZ-LOOKUP-007",
+      "biz_occurrences": 16,
+      "block_bytes": 6718,
+      "complete_ordered_chain": true,
+      "header_layers": [
+        "database",
+        "database",
+        "repository",
+        "service",
+        "controller"
+      ]
+    },
+    "path": "/tmp/claude-501/r05-duty-ood5faif/duty-exception-chain.log",
+    "records": 121,
+    "storm": {
+      "attribution_ok": false,
+      "biz": "BIZ-STORM-00000",
+      "biz_occurrences": 245,
+      "block_bytes": 92646,
+      "boundary_marker": false,
+      "root_and_outer_layers_present": true,
+      "under_record_byte_cap": true
+    }
+  },
+  "platform": "macOS-26.5.2-arm64-arm-64bit-Mach-O",
+  "python": "3.13.7",
+  "tag": "baseline-quick"
+}
+===END R05-RECEIPT===
+SUMMARY tag=baseline-quick normal_p99=0.580ms (limit 50ms) normal_failures=0 error_failures=0 wall=4.80s cpu_util=1.31 log_bytes=7421948 gates=lookup_chain_complete=True,storm_bounded_attribution=False,normal_zero_failure=True,normal_p99_under_limit=True,all_jobs_completed=True
