@@ -270,12 +270,25 @@ typedef struct {
 
         ZstdDecompressor *decompressor;
     PyObject *writer;
+    /* Persistent buffer handed to ZSTD_decompressStream(). */
+    ZSTD_outBuffer output;
     size_t outSize;
     int entered;
     int closing;
     char closed;
     int writeReturnRead;
     int closefd;
+    /* Cumulative compressed input bytes consumed by the decoder. */
+    unsigned long long bytesRead;
+    /* Cumulative decompressed bytes accepted by the destination. */
+    unsigned long long bytesWritten;
+    /* Input/output offsets of the most recently completed zstd frame. */
+    unsigned long long lastFrameRead;
+    unsigned long long lastFrameWritten;
+    /* Whether the last ZSTD_decompressStream() call reached a frame end. */
+    int frameComplete;
+    /* Set once a decode or destination write has failed. */
+    int failed;
 } ZstdDecompressionWriter;
 
 extern PyTypeObject *ZstdDecompressionWriterType;
@@ -389,5 +402,69 @@ int cpu_count(void);
 size_t roundpow2(size_t);
 int safe_pybytes_resize(PyObject **obj, Py_ssize_t size);
 void set_io_unsupported_operation(void);
+
+/*
+ * Write every byte of data[0:size] to a Python file-like destination.
+ *
+ * The destination's write() may perform a short write (it returns fewer
+ * bytes than requested). The return value is authoritative: we advance by
+ * exactly the count the destination reports and retry the remainder until
+ * the whole buffer has been accepted. File-like objects that return None
+ * are treated as having accepted the full request, matching the historical
+ * permissive behavior.
+ *
+ * Returns 0 on success (with *written set to the number of bytes accepted
+ * during this call) or -1 with a Python exception set on failure.
+ */
+static inline int
+zstd_writer_write_all(PyObject *writer, const char *data, Py_ssize_t size,
+                      Py_ssize_t *written) {
+    Py_ssize_t offset = 0;
+
+    *written = 0;
+
+    while (offset < size) {
+        Py_ssize_t remaining = size - offset;
+        PyObject *result =
+            PyObject_CallMethod(writer, "write", "y#", data + offset, remaining);
+        if (NULL == result) {
+            return -1;
+        }
+
+        if (Py_None == result) {
+            Py_DECREF(result);
+            *written += remaining;
+            return 0;
+        }
+
+        Py_ssize_t count = PyNumber_AsSsize_t(result, PyExc_OverflowError);
+        if (count == -1 && PyErr_Occurred()) {
+            Py_DECREF(result);
+            return -1;
+        }
+        Py_DECREF(result);
+
+        if (count < 0) {
+            PyErr_Format(PyExc_OSError,
+                         "underlying writer write() returned invalid byte "
+                         "count %zd",
+                         count);
+            return -1;
+        }
+        if (count == 0) {
+            PyErr_SetString(PyExc_OSError,
+                            "underlying writer write() accepted no bytes");
+            return -1;
+        }
+        if (count > remaining) {
+            count = remaining;
+        }
+
+        offset += count;
+        *written += count;
+    }
+
+    return 0;
+}
 
 #endif

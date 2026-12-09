@@ -5,12 +5,13 @@
 // of the BSD license. See the LICENSE file for details.
 
 use {
-    crate::{exceptions::ZstdError, zstd_safe::CCtx},
+    crate::{
+        exceptions::ZstdError, stream::write_all_to_writer, zstd_safe::CCtx,
+    },
     pyo3::{
         buffer::PyBuffer,
         exceptions::{PyNotImplementedError, PyOSError, PyValueError},
         prelude::*,
-        types::PyBytes,
         IntoPyObjectExt,
     },
     std::sync::Arc,
@@ -252,12 +253,11 @@ impl ZstdCompressionWriter {
                 .map_err(|msg| ZstdError::new_err(format!("zstd compress error: {}", msg)))?;
 
             if !self.dest_buffer.is_empty() {
-                // TODO avoid buffer copy.
-                let chunk = PyBytes::new(py, &self.dest_buffer);
-                self.writer.call_method1(py, "write", (chunk,))?;
+                let written =
+                    write_all_to_writer(py, &self.writer, &self.dest_buffer)?;
 
-                total_write += self.dest_buffer.len();
-                self.bytes_compressed += self.dest_buffer.len();
+                total_write += written;
+                self.bytes_compressed += written;
                 self.dest_buffer.clear();
             }
         }
@@ -299,12 +299,11 @@ impl ZstdCompressionWriter {
                 .map_err(|msg| ZstdError::new_err(format!("zstd compress error: {}", msg)))?;
 
             if !self.dest_buffer.is_empty() {
-                // TODO avoid buffer copy.
-                let chunk = PyBytes::new(py, &self.dest_buffer);
-                self.writer.call_method1(py, "write", (chunk,))?;
+                let written =
+                    write_all_to_writer(py, &self.writer, &self.dest_buffer)?;
 
-                total_write += self.dest_buffer.len();
-                self.bytes_compressed += self.dest_buffer.len();
+                total_write += written;
+                self.bytes_compressed += written;
                 self.dest_buffer.clear();
             }
 

@@ -610,6 +610,21 @@ Decompressor_stream_writer(ZstdDecompressor *self, PyObject *args,
     Py_INCREF(result->writer);
 
     result->outSize = outSize;
+    result->output.dst = PyMem_Malloc(outSize);
+    if (NULL == result->output.dst) {
+        Py_DECREF(result);
+        return (ZstdDecompressionWriter *)PyErr_NoMemory();
+    }
+    result->output.size = outSize;
+    result->output.pos = 0;
+
+    result->bytesRead = 0;
+    result->bytesWritten = 0;
+    result->lastFrameRead = 0;
+    result->lastFrameWritten = 0;
+    result->frameComplete = 0;
+    result->failed = 0;
+
     result->writeReturnRead =
         writeReturnRead ? PyObject_IsTrue(writeReturnRead) : 1;
     result->closefd = closefd ? PyObject_IsTrue(closefd) : 1;

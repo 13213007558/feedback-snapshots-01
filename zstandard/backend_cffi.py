@@ -293,6 +293,44 @@ def _zstd_error(zresult):
     return ffi.string(lib.ZSTD_getErrorName(zresult)).decode("utf-8")
 
 
+def _write_all_to_writer(writer, data):
+    """Write all of ``data`` to a destination file-like ``writer``.
+
+    The destination's ``write()`` may perform a short write and return fewer
+    bytes than requested. Its return value is authoritative: we advance by
+    the reported count and retry the remainder until every byte is accepted,
+    so accounting always matches what the destination actually received.
+    Destinations whose ``write()`` returns ``None`` are treated as accepting
+    the full request. Returns the number of bytes accepted.
+    """
+    offset = 0
+    accepted = 0
+    size = len(data)
+
+    while offset < size:
+        chunk = data[offset:]
+        result = writer.write(chunk)
+
+        if result is None:
+            return accepted + len(chunk)
+
+        count = int(result)
+        if count < 0:
+            raise OSError(
+                "underlying writer write() returned invalid byte count %d"
+                % count
+            )
+        if count == 0:
+            raise OSError("underlying writer write() accepted no bytes")
+        if count > len(chunk):
+            count = len(chunk)
+
+        offset += count
+        accepted += count
+
+    return accepted
+
+
 def _make_cctx_params(params):
     res = lib.ZSTD_createCCtxParams()
     if res == ffi.NULL:
@@ -875,11 +913,12 @@ class ZstdCompressionWriter(object):
                 )
 
             if out_buffer.pos:
-                self._writer.write(
-                    ffi.buffer(out_buffer.dst, out_buffer.pos)[:]
+                produced = bytes(
+                    ffi.buffer(out_buffer.dst, out_buffer.pos)
                 )
-                total_write += out_buffer.pos
-                self._bytes_compressed += out_buffer.pos
+                written = _write_all_to_writer(self._writer, produced)
+                total_write += written
+                self._bytes_compressed += written
                 out_buffer.pos = 0
 
         if self._write_return_read:
@@ -939,11 +978,12 @@ class ZstdCompressionWriter(object):
                 )
 
             if out_buffer.pos:
-                self._writer.write(
-                    ffi.buffer(out_buffer.dst, out_buffer.pos)[:]
+                produced = bytes(
+                    ffi.buffer(out_buffer.dst, out_buffer.pos)
                 )
-                total_write += out_buffer.pos
-                self._bytes_compressed += out_buffer.pos
+                written = _write_all_to_writer(self._writer, produced)
+                total_write += written
+                self._bytes_compressed += written
                 out_buffer.pos = 0
 
             if not zresult:
@@ -3480,6 +3520,16 @@ class ZstdDecompressionWriter(object):
     underlying stream if such a method exists and the instance was created with
     ``closefd=True``.
 
+    Writes to the destination loop over short writes: the return value of the
+    destination's ``write()`` is authoritative and every produced byte is
+    delivered before ``write()`` returns. The cumulative
+    ``bytes_read``/``bytes_written`` counters describe compressed input
+    consumed and decompressed output accepted by the destination, while
+    ``last_complete_frame_read``/``last_complete_frame_written`` give the
+    boundary of the most recently completed zstd frame. ``close()`` raises
+    ``ZstdError`` if the fed stream ends before a frame completes (truncated
+    input), so a missing frame tail is never reported as finished.
+
     The size of chunks to ``write()`` to the destination can be specified:
 
     >>> dctx = zstandard.ZstdDecompressor()
@@ -3518,6 +3568,42 @@ class ZstdDecompressionWriter(object):
         self._closing = False
         self._closed = False
 
+        # Persistent decode output buffer so a write() call does not allocate
+        # and release a full output chunk on every invocation.
+        self._dst_buffer = ffi.new("char[]", self._write_size)
+        self._out_buffer = ffi.new("ZSTD_outBuffer *")
+        self._out_buffer.dst = self._dst_buffer
+        self._out_buffer.size = len(self._dst_buffer)
+        self._out_buffer.pos = 0
+
+        # Cumulative accounting aligned with what the destination accepted.
+        self._bytes_read = 0
+        self._bytes_written = 0
+        self._last_complete_frame_read = 0
+        self._last_complete_frame_written = 0
+        self._frame_complete = False
+        self._failed = False
+
+    @property
+    def bytes_read(self):
+        """Number of compressed input bytes consumed by the decoder."""
+        return self._bytes_read
+
+    @property
+    def bytes_written(self):
+        """Number of decompressed bytes accepted by the destination."""
+        return self._bytes_written
+
+    @property
+    def last_complete_frame_read(self):
+        """Compressed input offset at the end of the last complete frame."""
+        return self._last_complete_frame_read
+
+    @property
+    def last_complete_frame_written(self):
+        """Destination output offset at the end of the last complete frame."""
+        return self._last_complete_frame_written
+
     def __enter__(self):
         if self._closed:
             raise ValueError("stream is closed")
@@ -3548,12 +3634,33 @@ class ZstdDecompressionWriter(object):
         if self._closed:
             return
 
+        self._closing = True
         try:
-            self._closing = True
             self.flush()
         finally:
             self._closing = False
-            self._closed = True
+
+        # Terminal contract: a fed zstd stream must end on a frame boundary.
+        # A nonzero final decoder hint means the frame was truncated and the
+        # decoder is still waiting for its missing tail. The boundary offsets
+        # identify the last complete frame for recovery. A failure already
+        # raised by write() is left to that original exception.
+        if (
+            not self._failed
+            and self._bytes_read > 0
+            and not self._frame_complete
+        ):
+            raise ZstdError(
+                "truncated zstd frame: decompression ended before the last "
+                "frame completed; last complete frame boundary is at %d "
+                "compressed input bytes and %d decompressed output bytes"
+                % (
+                    self._last_complete_frame_read,
+                    self._last_complete_frame_written,
+                )
+            )
+
+        self._closed = True
 
         f = getattr(self._writer, "close", None)
         if self._closefd and f:
@@ -3621,36 +3728,51 @@ class ZstdDecompressionWriter(object):
         if self._closed:
             raise ValueError("stream is closed")
 
+        if self._failed:
+            raise ZstdError("decompression writer is in an error state")
+
         total_write = 0
 
         in_buffer = ffi.new("ZSTD_inBuffer *")
-        out_buffer = ffi.new("ZSTD_outBuffer *")
 
         data_buffer = ffi.from_buffer(data)
         in_buffer.src = data_buffer
         in_buffer.size = len(data_buffer)
         in_buffer.pos = 0
 
-        dst_buffer = ffi.new("char[]", self._write_size)
-        out_buffer.dst = dst_buffer
-        out_buffer.size = len(dst_buffer)
+        out_buffer = self._out_buffer
         out_buffer.pos = 0
 
         dctx = self._decompressor._dctx
 
         while in_buffer.pos < in_buffer.size:
+            old_input_pos = in_buffer.pos
             zresult = lib.ZSTD_decompressStream(dctx, out_buffer, in_buffer)
             if lib.ZSTD_isError(zresult):
+                self._failed = True
                 raise ZstdError(
                     "zstd decompress error: %s" % _zstd_error(zresult)
                 )
 
+            self._bytes_read += in_buffer.pos - old_input_pos
+            self._frame_complete = zresult == 0
+
             if out_buffer.pos:
-                self._writer.write(
-                    ffi.buffer(out_buffer.dst, out_buffer.pos)[:]
+                produced = bytes(
+                    ffi.buffer(out_buffer.dst, out_buffer.pos)
                 )
-                total_write += out_buffer.pos
+                written = _write_all_to_writer(self._writer, produced)
+                total_write += written
+                self._bytes_written += written
+
+                if zresult == 0:
+                    self._last_complete_frame_read = self._bytes_read
+                    self._last_complete_frame_written = self._bytes_written
+
                 out_buffer.pos = 0
+            elif zresult == 0:
+                self._last_complete_frame_read = self._bytes_read
+                self._last_complete_frame_written = self._bytes_written
 
         if self._write_return_read:
             return in_buffer.pos

@@ -5,12 +5,11 @@
 // of the BSD license. See the LICENSE file for details.
 
 use {
-    crate::{exceptions::ZstdError, zstd_safe::DCtx},
+    crate::{exceptions::ZstdError, stream::write_all_to_writer, zstd_safe::DCtx},
     pyo3::{
         buffer::PyBuffer,
         exceptions::{PyOSError, PyValueError},
         prelude::*,
-        types::PyBytes,
         IntoPyObjectExt,
     },
     std::sync::Arc,
@@ -26,6 +25,12 @@ pub struct ZstdDecompressionWriter {
     entered: bool,
     closing: bool,
     closed: bool,
+    bytes_read: u64,
+    bytes_written: u64,
+    last_complete_frame_read: u64,
+    last_complete_frame_written: u64,
+    frame_complete: bool,
+    failed: bool,
 }
 
 unsafe impl Sync for ZstdDecompressionWriter {}
@@ -48,6 +53,12 @@ impl ZstdDecompressionWriter {
             entered: false,
             closing: false,
             closed: false,
+            bytes_read: 0,
+            bytes_written: 0,
+            last_complete_frame_read: 0,
+            last_complete_frame_written: 0,
+            frame_complete: false,
+            failed: false,
         })
     }
 }
@@ -111,9 +122,22 @@ impl ZstdDecompressionWriter {
         self.closing = true;
         let res = self.flush(py);
         self.closing = false;
-        self.closed = true;
 
         res?;
+
+        // Terminal contract: a fed zstd stream must end on a frame boundary.
+        // A nonzero final decoder hint means the frame was truncated. The
+        // boundary offsets identify the last complete frame for recovery.
+        if !self.failed && self.bytes_read > 0 && !self.frame_complete {
+            return Err(ZstdError::new_err(format!(
+                "truncated zstd frame: decompression ended before the last frame \
+                 completed; last complete frame boundary is at {} compressed input \
+                 bytes and {} decompressed output bytes",
+                self.last_complete_frame_read, self.last_complete_frame_written
+            )));
+        }
+
+        self.closed = true;
 
         if let Ok(close) = self.writer.getattr(py, "close") {
             if self.closefd {
@@ -127,6 +151,26 @@ impl ZstdDecompressionWriter {
     #[getter]
     fn closed(&self) -> bool {
         self.closed
+    }
+
+    #[getter]
+    fn bytes_read(&self) -> u64 {
+        self.bytes_read
+    }
+
+    #[getter]
+    fn bytes_written(&self) -> u64 {
+        self.bytes_written
+    }
+
+    #[getter]
+    fn last_complete_frame_read(&self) -> u64 {
+        self.last_complete_frame_read
+    }
+
+    #[getter]
+    fn last_complete_frame_written(&self) -> u64 {
+        self.last_complete_frame_written
     }
 
     fn fileno(&self, py: Python) -> PyResult<Py<PyAny>> {
@@ -262,9 +306,15 @@ impl ZstdDecompressionWriter {
         Err(PyErr::from_value(exc))
     }
 
-    fn write(&self, py: Python, buffer: PyBuffer<u8>) -> PyResult<usize> {
+    fn write(&mut self, py: Python, buffer: PyBuffer<u8>) -> PyResult<usize> {
         if self.closed {
             return Err(PyValueError::new_err("stream is closed"));
+        }
+
+        if self.failed {
+            return Err(ZstdError::new_err(
+                "decompression writer is in an error state",
+            ));
         }
 
         let mut total_write = 0;
@@ -278,16 +328,38 @@ impl ZstdDecompressionWriter {
         let mut dest_buffer = Vec::with_capacity(self.write_size);
 
         while in_buffer.pos < in_buffer.size {
-            self.dctx
+            let old_input_pos = in_buffer.pos;
+            let zresult = match self
+                .dctx
                 .decompress_into_vec(&mut dest_buffer, &mut in_buffer)
-                .map_err(|msg| ZstdError::new_err(format!("zstd decompress error: {}", msg)))?;
+            {
+                Ok(zresult) => zresult,
+                Err(msg) => {
+                    self.failed = true;
+                    return Err(ZstdError::new_err(format!(
+                        "zstd decompress error: {}",
+                        msg
+                    )));
+                }
+            };
+
+            self.bytes_read += (in_buffer.pos - old_input_pos) as u64;
+            self.frame_complete = zresult == 0;
 
             if !dest_buffer.is_empty() {
-                // TODO avoid buffer copy.
-                let chunk = PyBytes::new(py, &dest_buffer);
-                self.writer.call_method1(py, "write", (chunk,))?;
-                total_write += dest_buffer.len();
+                let written = write_all_to_writer(py, &self.writer, &dest_buffer)?;
+                total_write += written;
+                self.bytes_written += written as u64;
+
+                if zresult == 0 {
+                    self.last_complete_frame_read = self.bytes_read;
+                    self.last_complete_frame_written = self.bytes_written;
+                }
+
                 dest_buffer.clear();
+            } else if zresult == 0 {
+                self.last_complete_frame_read = self.bytes_read;
+                self.last_complete_frame_written = self.bytes_written;
             }
         }
 

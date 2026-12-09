@@ -5,7 +5,13 @@
 // of the BSD license. See the LICENSE file for details.
 
 use {
-    pyo3::{buffer::PyBuffer, exceptions::PyValueError, prelude::*, IntoPyObjectExt},
+    pyo3::{
+        buffer::PyBuffer,
+        exceptions::{PyOSError, PyValueError},
+        prelude::*,
+        types::PyBytes,
+        IntoPyObjectExt,
+    },
     zstd_sys::ZSTD_inBuffer,
 };
 
@@ -158,4 +164,50 @@ pub(crate) fn make_in_buffer_source(
             offset: 0,
         }))
     }
+}
+
+/// Write all bytes to a Python file-like destination, retrying short writes.
+///
+/// The destination's `write()` may return fewer bytes than requested. Its
+/// return value is authoritative: advance by the reported count and retry
+/// the remainder so accounting matches what the destination actually
+/// received. A `None` return is treated as accepting the full request.
+pub(crate) fn write_all_to_writer(
+    py: Python,
+    writer: &Py<PyAny>,
+    mut data: &[u8],
+) -> PyResult<usize> {
+    let mut accepted = 0usize;
+
+    while !data.is_empty() {
+        let chunk = PyBytes::new(py, data);
+        let result = writer.call_method1(py, "write", (chunk,))?;
+
+        let count = {
+            let bound = result.bind(py);
+            if bound.is_none() {
+                data.len()
+            } else {
+                let count: isize = bound.extract()?;
+                if count < 0 {
+                    return Err(PyOSError::new_err(format!(
+                        "underlying writer write() returned invalid byte count {}",
+                        count
+                    )));
+                }
+                let count = count as usize;
+                if count == 0 {
+                    return Err(PyOSError::new_err(
+                        "underlying writer write() accepted no bytes",
+                    ));
+                }
+                count.min(data.len())
+            }
+        };
+
+        accepted += count;
+        data = &data[count..];
+    }
+
+    Ok(accepted)
 }

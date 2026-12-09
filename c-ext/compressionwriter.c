@@ -72,7 +72,6 @@ static PyObject *ZstdCompressionWriter_write(ZstdCompressionWriter *self,
     Py_buffer source;
     size_t zresult;
     ZSTD_inBuffer input;
-    PyObject *res;
     Py_ssize_t totalWrite = 0;
 
     if (!PyArg_ParseTupleAndKeywords(args, kwargs, "y*:write", kwlist,
@@ -102,16 +101,17 @@ static PyObject *ZstdCompressionWriter_write(ZstdCompressionWriter *self,
             goto finally;
         }
 
-        /* Copy data from output buffer to writer. */
+        /* Copy data from output buffer to writer, looping over short writes
+         * so the counts reflect bytes the destination actually accepted. */
         if (self->output.pos) {
-            res = PyObject_CallMethod(self->writer, "write", "y#",
-                                      self->output.dst, self->output.pos);
-            if (NULL == res) {
+            Py_ssize_t written = 0;
+            if (zstd_writer_write_all(
+                    self->writer, (const char *)self->output.dst,
+                    (Py_ssize_t)self->output.pos, &written)) {
                 goto finally;
             }
-            Py_XDECREF(res);
-            totalWrite += self->output.pos;
-            self->bytesCompressed += self->output.pos;
+            totalWrite += written;
+            self->bytesCompressed += (unsigned long long)written;
         }
         self->output.pos = 0;
     }
@@ -178,16 +178,16 @@ static PyObject *ZstdCompressionWriter_flush(ZstdCompressionWriter *self,
             return NULL;
         }
 
-        /* Copy data from output buffer to writer. */
+        /* Copy data from output buffer to writer, retrying short writes. */
         if (self->output.pos) {
-            res = PyObject_CallMethod(self->writer, "write", "y#",
-                                      self->output.dst, self->output.pos);
-            if (NULL == res) {
+            Py_ssize_t written = 0;
+            if (zstd_writer_write_all(
+                    self->writer, (const char *)self->output.dst,
+                    (Py_ssize_t)self->output.pos, &written)) {
                 return NULL;
             }
-            Py_XDECREF(res);
-            totalWrite += self->output.pos;
-            self->bytesCompressed += self->output.pos;
+            totalWrite += written;
+            self->bytesCompressed += (unsigned long long)written;
         }
 
         self->output.pos = 0;

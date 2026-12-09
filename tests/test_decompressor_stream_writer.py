@@ -1,3 +1,4 @@
+import hashlib
 import io
 import os
 import struct
@@ -12,6 +13,57 @@ from .common import (
 )
 
 
+class ShortWriteBuffer:
+    """File-like destination that accepts at most ``limit`` bytes per write.
+
+    Mirrors a destination whose ``write()`` performs short writes and reports
+    the number of bytes it accepted via its return value.
+    """
+
+    def __init__(self, limit=7, fail_after=None):
+        self._buffer = bytearray()
+        self.limit = limit
+        self.fail_after = fail_after
+        self.accepted = 0
+        self.write_count = 0
+        self.short_write_count = 0
+        self.flush_count = 0
+
+    def write(self, data):
+        self.write_count += 1
+
+        if self.fail_after is not None and self.accepted >= self.fail_after:
+            raise OSError("short write destination failure")
+
+        count = min(len(data), self.limit)
+        if count < len(data):
+            self.short_write_count += 1
+
+        self._buffer.extend(data[:count])
+        self.accepted += count
+
+        if self.fail_after is not None and self.accepted >= self.fail_after:
+            raise OSError("short write destination failure")
+
+        return count
+
+    def flush(self):
+        self.flush_count += 1
+
+    def close(self):
+        pass
+
+    def truncate(self, size=None):
+        if size is None:
+            size = len(self._buffer)
+        del self._buffer[size:]
+        self.accepted = len(self._buffer)
+        return size
+
+    def getvalue(self):
+        return bytes(self._buffer)
+
+
 def decompress_via_writer(data):
     buffer = io.BytesIO()
     dctx = zstd.ZstdDecompressor()
@@ -19,6 +71,31 @@ def decompress_via_writer(data):
     decompressor.write(data)
 
     return buffer.getvalue()
+
+
+def deterministic_payload(seed, size):
+    """Deterministic pseudo-random bytes that do not compress away."""
+    state = seed & 0xFFFFFFFF
+    chunks = []
+    remaining = size
+    while remaining > 0:
+        state = (state * 1103515245 + 12345) & 0x7FFFFFFF
+        chunk = struct.pack(">I", state)
+        chunks.append(chunk)
+        remaining -= len(chunk)
+    return b"".join(chunks)[:size]
+
+
+def multi_frame_stream(frame_count=4, frame_size=262144):
+    payloads = [
+        deterministic_payload(1000 + index, frame_size)
+        for index in range(frame_count)
+    ]
+    frames = [
+        zstd.ZstdCompressor(level=1, write_checksum=True).compress(payload)
+        for payload in payloads
+    ]
+    return b"".join(frames), payloads, frames
 
 
 class TestDecompressor_stream_writer(unittest.TestCase):
@@ -369,3 +446,142 @@ class TestDecompressor_stream_writer(unittest.TestCase):
 
         with self.assertRaisesRegex(IOError, "write"):
             writer.write(frame)
+
+    def test_short_write_destination_counts_match_receipt(self):
+        expected = b"".join(
+            struct.Struct(">B").pack(i % 256) * 16384 for i in range(16)
+        )
+        frame = zstd.ZstdCompressor(level=1, write_checksum=True).compress(
+            expected
+        )
+
+        for write_return_read in (True, False):
+            sink = ShortWriteBuffer(limit=7)
+            dctx = zstd.ZstdDecompressor()
+            writer = dctx.stream_writer(
+                sink,
+                write_return_read=write_return_read,
+                closefd=False,
+            )
+
+            cursor = 0
+            total_return = 0
+            while cursor < len(frame):
+                chunk = frame[cursor:cursor + 4096]
+                returned = writer.write(chunk)
+                total_return += returned
+                if write_return_read:
+                    cursor += returned
+                else:
+                    cursor += len(chunk)
+
+            writer.close()
+
+            self.assertEqual(sink.getvalue(), expected)
+            self.assertGreater(sink.short_write_count, 0)
+            self.assertEqual(sink.accepted, len(expected))
+
+            # Cumulative counters describe exactly what the decoder consumed
+            # and what the destination actually received.
+            self.assertEqual(writer.bytes_read, len(frame))
+            self.assertEqual(writer.bytes_written, len(expected))
+            self.assertEqual(
+                writer.last_complete_frame_read, len(frame)
+            )
+            self.assertEqual(
+                writer.last_complete_frame_written, len(expected)
+            )
+
+            if write_return_read:
+                # The outer proxy moves its input cursor by the return value.
+                self.assertEqual(total_return, len(frame))
+            else:
+                # The alternate mode reports output bytes accepted.
+                self.assertEqual(total_return, len(expected))
+
+    def test_counting_modes_produce_identical_output(self):
+        expected = b"log-line-%08d " * 8192
+        frame = zstd.ZstdCompressor(level=3, write_checksum=True).compress(
+            expected
+        )
+
+        hashes = []
+        for write_return_read in (True, False):
+            buffer = io.BytesIO()
+            writer = zstd.ZstdDecompressor().stream_writer(
+                buffer,
+                write_return_read=write_return_read,
+                closefd=False,
+            )
+            writer.write(frame)
+            writer.close()
+            output = buffer.getvalue()
+            self.assertEqual(output, expected)
+            hashes.append(hashlib.sha256(output).hexdigest())
+
+        self.assertEqual(hashes[0], hashes[1])
+
+    def test_truncated_frame_reports_last_complete_frame_boundary(self):
+        stream, payloads, frames = multi_frame_stream()
+
+        boundary_output = sum(len(payload) for payload in payloads[:-1])
+        boundary_input = sum(len(frame) for frame in frames[:-1])
+        complete_prefix = b"".join(payloads[:-1])
+
+        for cut in (1, 16, 4096):
+            for write_return_read in (True, False):
+                sink = io.BytesIO()
+                writer = zstd.ZstdDecompressor().stream_writer(
+                    sink,
+                    write_return_read=write_return_read,
+                    closefd=False,
+                )
+
+                with self.assertRaises(zstd.ZstdError):
+                    writer.write(stream[:-cut])
+                    writer.close()
+
+                # The truncated final frame is never marked complete; the
+                # boundary of the last fully decoded frame is retained.
+                self.assertEqual(
+                    writer.last_complete_frame_read, boundary_input
+                )
+                self.assertEqual(
+                    writer.last_complete_frame_written, boundary_output
+                )
+
+                # A recovery layer can truncate the destination at the saved
+                # boundary and recover exactly the complete frames.
+                sink.truncate(writer.last_complete_frame_written)
+                self.assertEqual(sink.getvalue(), complete_prefix)
+
+    def test_write_failure_preserves_last_complete_frame_boundary(self):
+        stream, payloads, frames = multi_frame_stream()
+
+        boundary_output = sum(len(payload) for payload in payloads[:-1])
+        boundary_input = sum(len(frame) for frame in frames[:-1])
+        complete_prefix = b"".join(payloads[:-1])
+
+        sink = ShortWriteBuffer(limit=1 << 20, fail_after=boundary_output + 4096)
+        writer = zstd.ZstdDecompressor().stream_writer(sink, closefd=False)
+
+        with self.assertRaises(OSError):
+            writer.write(stream)
+            writer.close()
+
+        self.assertEqual(
+            writer.last_complete_frame_read, boundary_input
+        )
+        self.assertEqual(
+            writer.last_complete_frame_written, boundary_output
+        )
+        self.assertEqual(
+            sink.getvalue()[:boundary_output], complete_prefix
+        )
+
+    def test_empty_stream_close_still_succeeds(self):
+        sink = ShortWriteBuffer()
+        writer = zstd.ZstdDecompressor().stream_writer(sink, closefd=False)
+        self.assertEqual(writer.write(b""), 0)
+        writer.close()
+        self.assertEqual(sink.getvalue(), b"")
