@@ -27,6 +27,10 @@ module Puma
     # @return [Puma::UserFileDefaultOptions]
     attr_reader :options
 
+    # The single-mode {Puma::Server}; nil in cluster mode (workers are
+    # separate processes with their own servers).
+    attr_reader :server
+
     def wakeup!
       return unless @wakeup
 

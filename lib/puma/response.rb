@@ -57,6 +57,7 @@ module Puma
       socket  = client.io   # io may be a MiniSSL::Socket
       app_body = nil
       error = nil
+      admission_receipt = nil
 
       return :close if closed_socket?(socket)
 
@@ -77,6 +78,13 @@ module Puma
 
       env["puma.mark_as_io_bound"] = -> { processor.mark_as_io_thread! }
       env["puma.connection_closed?"] = -> { closed_socket?(socket) }
+
+      # Runtime admission gate + acceptance receipt. In native mode this is a
+      # non-blocking ledger entry; in a confirmed peak policy it acquires a
+      # lane slot before the application starts, enforcing the effective
+      # capacity for requests that begin after the confirmation.
+      admission_receipt = @admission&.begin_request(env)
+      env['puma.admission_id'] = admission_receipt.id if admission_receipt
 
       begin
         status, headers, app_body = @thread_pool.with_force_shutdown do
@@ -111,6 +119,7 @@ module Puma
       end
       prepare_response(status, headers, res_body, requests, client)
     ensure
+      @admission&.end_request(admission_receipt, status: status, error: error)
       io_buffer.reset
       app_body.close if app_body.respond_to? :close
       client&.tempfile_close

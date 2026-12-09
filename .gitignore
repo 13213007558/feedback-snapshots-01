@@ -17,6 +17,12 @@ vendor/
 /test/test_control.sock
 .DS_Store
 
+# Local laboratory mailbox used by .feedback/lab.py
+.lab/
+
+# Generated evidence from tools/admission/peak_policy_check.rb runs
+tools/admission/evidence/
+
 # windows local build artifacts
 /win_gem_test/shared/
 /win_gem_test/packages/

@@ -36,6 +36,7 @@ module Puma
   # `require_relative`.  The below are for non-standard loading
   autoload :Const,     "#{__dir__}/puma/const"
   autoload :Server,    "#{__dir__}/puma/server"
+  autoload :Admission, "#{__dir__}/puma/admission"
   autoload :Launcher,  "#{__dir__}/puma/launcher"
   autoload :LogWriter, "#{__dir__}/puma/log_writer"
 

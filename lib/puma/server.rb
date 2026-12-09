@@ -12,6 +12,7 @@ require_relative 'util'
 require_relative 'response'
 require_relative 'configuration'
 require_relative 'cluster_accept_loop_delay'
+require_relative 'admission'
 
 require 'socket'
 require 'io/wait' unless Puma::HAS_NATIVE_IO_WAIT
@@ -45,6 +46,7 @@ module Puma
     attr_reader :events
     attr_reader :min_threads, :max_threads  # for #stats
     attr_reader :requests_count             # @version 5.0.0
+    attr_reader :admission                  # Puma::Admission runtime policy/ledger
 
     # @todo the following may be deprecated in the future
     attr_reader :auto_trim_time, :early_hints, :first_data_timeout,
@@ -145,6 +147,12 @@ module Puma
       @requests_count = 0
 
       @idle_timeout_reached = false
+
+      # Runtime reversible admission policy and acceptance ledger. The hard
+      # ceiling is the configured +max_threads+; the controller stays in
+      # native (non-blocking) mode until an operator confirms a temporary
+      # capacity, at which point only newly starting requests are gated.
+      @admission = Admission.new(self, hard_max: @max_threads)
     end
 
     def inherit_binder(bind)
@@ -266,6 +274,7 @@ module Puma
       @thread_pool = ThreadPool.new(thread_name, options, server: self) do |processor, client|
         process_client(processor, client)
       end
+      @thread_pool.fast_lane_classifier = ->(work) { @admission.fast_lane?(work) }
 
       if @queue_requests
         @reactor = Reactor.new(@io_selector_backend) { |c|
@@ -730,6 +739,7 @@ module Puma
         @binder.close
       end
 
+      @admission.shutdown!
       @thread_pool.shutdown(options[:force_shutdown_after])
     end
 
@@ -858,7 +868,46 @@ module Puma
       @thread_pool&.with_mutex do
         @thread_pool.update_min_max(min, max)
         @min_threads, @max_threads = min, max
+        @admission.update_hard_max(max)
       end
+    end
+
+    # Confirm a temporary, operator-approved admission capacity on the running
+    # server. The change takes effect for requests that start after the
+    # confirmation; work that already holds an acceptance id is never purged
+    # and drains to its terminal state. The previous policy is kept for
+    # {#revert_admission!}.
+    #
+    # @param capacity [Integer] effective maximum concurrently starting requests,
+    #   must be <= the configured +max_threads+ ceiling
+    # @param fast_reserve [Integer, nil] slots reserved for health/fast traffic
+    # @param reason [String, nil] recorded in the policy history
+    # @param source [String] origin of the confirmation (control endpoint, plugin...)
+    # @return [Puma::Admission::Policy] the new policy generation
+    def confirm_admission(capacity:, fast_reserve: nil, reason: nil, source: 'ops')
+      @admission.confirm(
+        capacity: capacity,
+        fast_reserve: fast_reserve,
+        reason: reason,
+        source: source
+      )
+    end
+
+    # Withdraw the latest confirmed admission policy and restore the previous
+    # one on the same process and listeners. Returns the restored policy.
+    def revert_admission!
+      @admission.revert!
+    end
+
+    # One JSON-safe record pairing the admission policy/gates and acceptance
+    # list with the thread-pool stats and the reactor socket-wait count.
+    def admission_record
+      pool_stats = @thread_pool ? @thread_pool.stats : {}
+      socket_wait = {
+        reactor_clients: @reactor&.reactor_size || 0,
+        reactor_max: @reactor&.reactor_max || 0
+      }
+      @admission.record(pool_stats: pool_stats, socket_wait: socket_wait)
     end
 
     # @!attribute [r] connected_ports

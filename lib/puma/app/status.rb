@@ -1,5 +1,12 @@
 # frozen_string_literal: true
+
 require_relative '../json_serialization'
+require 'uri'
+begin
+  require 'json'
+rescue LoadError
+  # JSON request bodies are optional; query/form parameters always work.
+end
 
 module Puma
   module App
@@ -7,7 +14,7 @@ module Puma
     # can respond to.
     class Status
       OK_STATUS = '{ "status": "ok" }'.freeze
-      READ_ONLY_COMMANDS = %w[gc-stats stats].freeze
+      READ_ONLY_COMMANDS = %w[admission gc-stats stats].freeze
 
       # @param launcher [::Puma::Launcher]
       # @param token [String, nil] the token used for authentication
@@ -77,6 +84,45 @@ module Puma
             end
             Puma::JSONSerialization.generate backtraces
 
+          when 'admission'
+            # Combined evidence record: admission policy/gates + thread pool +
+            # reactor socket wait + acceptance list.
+            Puma::JSONSerialization.generate @launcher.admission_record
+
+          when 'admission-apply'
+            params = admission_params(env)
+            begin
+              policy = @launcher.apply_admission_policy(
+                capacity: params['capacity'],
+                fast_reserve: params['fast_reserve'],
+                reason: params['reason'],
+                source: params['source'] || 'control'
+              )
+            rescue Puma::Admission::InvalidPolicy => e
+              return rack_response(400, Puma::JSONSerialization.generate(error: e.message), 'application/json')
+            rescue Puma::Admission::Unavailable => e
+              return rack_response(501, Puma::JSONSerialization.generate(error: e.message), 'application/json')
+            end
+            Puma::JSONSerialization.generate(
+              ok: true,
+              policy: policy.to_h,
+              record: @launcher.admission_record
+            )
+
+          when 'admission-revert'
+            policy = @launcher.revert_admission_policy
+            if policy.nil?
+              return rack_response(409, Puma::JSONSerialization.generate(
+                ok: false, error: 'no confirmed admission policy to revert'
+              ), 'application/json')
+            end
+            Puma::JSONSerialization.generate(
+              ok: true,
+              reverted: true,
+              policy: policy.to_h,
+              record: @launcher.admission_record
+            )
+
           else
             return rack_response(404, "Unsupported action", 'text/plain')
           end
@@ -113,6 +159,44 @@ module Puma
         }
 
         [status, headers, [body]]
+      end
+
+      # Parameters for admission commands come from the query string (the
+      # pumactl/GET path) and optionally from a urlencoded or JSON POST body.
+      def admission_params(env)
+        params = parse_query(env['QUERY_STRING'].to_s)
+
+        if env['REQUEST_METHOD'] == 'POST'
+          input = env['rack.input']
+          body = input&.read.to_s
+          unless body.empty?
+            parsed =
+              if body.lstrip.start_with?('{') && defined?(JSON)
+                begin
+                  JSON.parse(body)
+                rescue JSON::ParserError
+                  parse_query(body)
+                end
+              else
+                parse_query(body)
+              end
+            if parsed.is_a?(Hash)
+              parsed.each { |key, value| params[key.to_s] = value.to_s }
+            end
+          end
+        end
+
+        params
+      end
+
+      def parse_query(query)
+        query.to_s.split('&').each_with_object({}) do |pair, hash|
+          next if pair.empty?
+
+          key, value = pair.split('=', 2)
+          hash[URI.decode_www_form_component(key)] =
+            URI.decode_www_form_component(value.to_s)
+        end
       end
     end
   end

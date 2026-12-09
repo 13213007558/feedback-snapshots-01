@@ -13,6 +13,9 @@ module Puma
     # value of `nil` means command cannot be processed via signal
     # @version 5.0.3
     CMD_PATH_SIG_MAP = {
+      'admission'        => nil,
+      'admission-apply'  => nil,
+      'admission-revert' => nil,
       'gc'       => nil,
       'gc-stats' => nil,
       'halt'              => 'SIGQUIT',
@@ -35,7 +38,7 @@ module Puma
     NO_REQ_COMMANDS = %w[info reopen-log worker-count-down worker-count-up].freeze
 
     # @version 5.0.0
-    PRINTABLE_COMMANDS = %w[gc-stats stats thread-backtraces].freeze
+    PRINTABLE_COMMANDS = %w[admission admission-apply admission-revert gc-stats stats thread-backtraces].freeze
 
     def initialize(argv, stdout=STDOUT, stderr=STDERR, env: ENV)
       @state = nil
@@ -47,6 +50,8 @@ module Puma
       @control_ca_file = nil
       @config_file = nil
       @command = nil
+      @admission_capacity = nil
+      @admission_fast_reserve = nil
       @environment = env['APP_ENV'] || env['RACK_ENV'] || env['RAILS_ENV']
 
       @stdout = stdout
@@ -92,6 +97,16 @@ module Puma
           @environment = arg
         end
 
+        o.on "--capacity CAPACITY",
+          "Effective admission capacity for `admission-apply` (must be <= max_threads)" do |arg|
+          @admission_capacity = arg
+        end
+
+        o.on "--fast-reserve RESERVE",
+          "Slots reserved for the fast/health lane for `admission-apply`" do |arg|
+          @admission_fast_reserve = arg
+        end
+
         o.on_tail("-H", "--help", "Show this message") do
           @stdout.puts o
           exit
@@ -115,6 +130,12 @@ module Puma
 
       unless CMD_PATH_SIG_MAP.key? @command
         raise "Invalid command: #{@command}"
+      end
+
+      if @command == 'admission-apply'
+        # `pumactl ... admission-apply CAPACITY [FAST_RESERVE]`
+        @admission_capacity ||= argv.shift
+        @admission_fast_reserve ||= argv.shift
       end
 
       unless @config_file == '-'
@@ -208,9 +229,17 @@ module Puma
       else
         url = "/#{@command}"
 
-        if @control_auth_token
-          url = url + "?token=#{@control_auth_token}"
+        params = []
+        params << "token=#{@control_auth_token}" if @control_auth_token
+        if @command == 'admission-apply'
+          unless @admission_capacity.nil?
+            params << "capacity=#{URI.encode_www_form_component(@admission_capacity)}"
+          end
+          unless @admission_fast_reserve.nil?
+            params << "fast_reserve=#{URI.encode_www_form_component(@admission_fast_reserve)}"
+          end
         end
+        url = "#{url}?#{params.join('&')}" unless params.empty?
 
         server.syswrite "GET #{url} HTTP/1.0\r\n\r\n"
 

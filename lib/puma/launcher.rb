@@ -121,6 +121,62 @@ module Puma
       @runner.stats
     end
 
+    # Combined admission evidence record (policy/gates, thread pool, reactor
+    # socket wait and acceptance list) from the running single-mode server.
+    def admission_record
+      server = admission_server
+      return server.admission_record if server
+
+      {
+        'admission' => { 'available' => false, 'mode' => 'cluster-or-unavailable' },
+        'thread_pool' => @runner.respond_to?(:stats) ? @runner.stats : {},
+        'socket_wait' => {},
+        'acceptance' => {}
+      }
+    end
+
+    # Confirm the operator-approved effective admission capacity on the live
+    # server without restarting it.
+    def apply_admission_policy(capacity:, fast_reserve: nil, reason: nil, source: 'control')
+      server = admission_server or
+        raise Puma::Admission::Unavailable,
+              'runtime admission control is supported on the single-mode Puma server'
+
+      cap = parse_admission_integer(capacity, 'capacity')
+      reserve =
+        if fast_reserve.nil? || fast_reserve.to_s.empty?
+          nil
+        else
+          parse_admission_integer(fast_reserve, 'fast_reserve')
+        end
+
+      server.confirm_admission(
+        capacity: cap,
+        fast_reserve: reserve,
+        reason: reason,
+        source: source
+      )
+    end
+
+    # Withdraw the latest confirmed admission policy on the live server.
+    def revert_admission_policy
+      admission_server&.revert_admission!
+    end
+
+    private
+
+    def admission_server
+      @runner.respond_to?(:server) ? @runner.server : nil
+    end
+
+    def parse_admission_integer(value, name)
+      Integer(value)
+    rescue ArgumentError, TypeError
+      raise Puma::Admission::InvalidPolicy, "#{name} must be an integer, got #{value.inspect}"
+    end
+
+    public
+
     # Write a state file that can be used by pumactl to control
     # the server
     def write_state

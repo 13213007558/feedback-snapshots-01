@@ -86,6 +86,12 @@ module Puma
       @not_full = ConditionVariable.new
       @mutex = Mutex.new
       @todo = Queue.new
+      # Priority lane for short health/readiness work. Items are routed here
+      # by +fast_lane_classifier+ (set by Puma::Server from the admission
+      # controller) and dequeued before the normal +@todo+ lane so that slow
+      # requests cannot create head-of-line blocking for health requests.
+      @fast_todo = Queue.new
+      @fast_lane_classifier = nil
 
       @backlog_max = 0
       @spawned = 0
@@ -133,6 +139,9 @@ module Puma
 
     attr_reader :spawned, :trim_requested, :waiting
     attr_accessor :min, :max
+    # Callable that receives a queued work item and returns true when it belongs
+    # to the priority fast lane. Nil means every item uses the normal queue.
+    attr_accessor :fast_lane_classifier
 
     # generate stats hash so as not to perform multiple locks
     # @return [Hash] hash containing stat info from ThreadPool
@@ -140,10 +149,11 @@ module Puma
       with_mutex do
         temp = @backlog_max
         @backlog_max = 0
-        { backlog: @todo.size,
+        { backlog: @todo.size + @fast_todo.size,
+          fast_backlog: @fast_todo.size,
           running: @spawned,
           pool_capacity: pool_capacity,
-          busy_threads: @spawned - @waiting + @todo.size,
+          busy_threads: @spawned - @waiting + @todo.size + @fast_todo.size,
           io_threads: @processors.count(&:marked_as_io_thread?),
           backlog_max: temp
         }
@@ -157,7 +167,7 @@ module Puma
     # How many objects have yet to be processed by the pool?
     #
     def backlog
-      with_mutex { @todo.size }
+      with_mutex { @todo.size + @fast_todo.size }
     end
 
     # The maximum size of the backlog
@@ -174,7 +184,7 @@ module Puma
     # @!attribute [r] busy_threads
     # @version 5.0.0
     def busy_threads
-      with_mutex { @spawned - @waiting + @todo.size }
+      with_mutex { @spawned - @waiting + @todo.size + @fast_todo.size }
     end
 
     # :nodoc:
@@ -213,7 +223,7 @@ module Puma
 
             trim_thread_if_requested(processor)
 
-            while todo.empty?
+            while work_queues_empty?
               # Thread trimming could be requested when process is idle, when
               # max was lowered, or during shutdown, hence we need to trim when
               # todo is empty.
@@ -240,7 +250,7 @@ module Puma
               end
             end
 
-            work = todo.shift
+            work = shift_work_locked
           end
 
           begin
@@ -257,6 +267,24 @@ module Puma
     end
 
     private :spawn_thread
+
+    # Must be called with @mutex held. Both queues are drained through the same
+    # condition variable, so the idle wait loop parks when neither has work.
+    def work_queues_empty?
+      @todo.empty? && @fast_todo.empty?
+    end
+
+    # Must be called with @mutex held. Fast-lane work is always selected first
+    # to keep short health requests ahead of slow normal-lane work.
+    def shift_work_locked
+      if @fast_todo.empty?
+        @todo.shift
+      else
+        @fast_todo.shift
+      end
+    end
+
+    private :work_queues_empty?, :shift_work_locked
 
     # :nodoc:
     #
@@ -354,7 +382,7 @@ module Puma
         while true
           return if @shutdown
           io_threads = [@processors.count(&:marked_as_io_thread?), @max_io_threads].min
-          return if (@spawned - @waiting + @todo.size) < @max + io_threads
+          return if (@spawned - @waiting + @todo.size + @fast_todo.size) < @max + io_threads
 
           @not_full.wait @mutex
         end
@@ -410,7 +438,7 @@ module Puma
         @trim_requested = max_trims if @trim_requested > max_trims
 
         @not_empty.broadcast if over_max_processors?
-        @not_full.broadcast if (@spawned - @waiting + @todo.size) < @max
+        @not_full.broadcast if (@spawned - @waiting + @todo.size + @fast_todo.size) < @max
       end
     end
 
@@ -421,11 +449,19 @@ module Puma
           raise "Unable to add work while shutting down"
         end
 
-        @todo << work
-        t = @todo.size
-        @backlog_max = t if t > @backlog_max
+        fast_lane =
+          begin
+            !!@fast_lane_classifier&.call(work)
+          rescue StandardError
+            false
+          end
 
-        if @waiting < @todo.size and can_spawn_processor?
+        queue = fast_lane ? @fast_todo : @todo
+        queue << work
+        queued = @todo.size + @fast_todo.size
+        @backlog_max = queued if queued > @backlog_max
+
+        if @waiting < queued and can_spawn_processor?
           spawn_thread
         end
 
@@ -436,7 +472,8 @@ module Puma
 
     def spawn_thread_if_needed # :nodoc:
       with_mutex do
-        if @waiting < @todo.size and can_spawn_processor?
+        queued = @todo.size + @fast_todo.size
+        if @waiting < queued and can_spawn_processor?
           spawn_thread
         end
         @not_full.signal
@@ -449,7 +486,7 @@ module Puma
     #
     def trim(force=false)
       with_mutex do
-        free = @waiting - @todo.size
+        free = @waiting - @todo.size - @fast_todo.size
         if (force or free > 0) and @spawned - @trim_requested > @min
           @trim_requested += 1
           @not_empty.signal

@@ -102,6 +102,46 @@ When Puma runs in single mode, these stats are available at the top level. When 
 * last_status: a hash of info about the worker's state handling requests. See the explanation for this in "single mode and individual workers in cluster mode" section above.
 
 
+## Runtime admission control (temporary peak policy)
+
+Puma can apply a reversible, operator-confirmed admission capacity to the
+running process without restarting it or changing its listener/PID. The
+configured `max_threads` remains the hard thread ceiling; the admission
+capacity only gates requests that **start after** the confirmation. Work that
+already holds an acceptance id is never purged: queued work drains and every
+acceptance item reaches exactly one terminal state. See
+[admission.md](admission.md) for the full design, the evidence record shape
+and the end-to-end check.
+
+The control server exposes three commands (all also available through
+`pumactl`):
+
+* `GET /admission` — the combined JSON record: current policy and undo
+  history, gate gauges, the thread-pool stats, the reactor socket-wait count
+  (`socket_wait.reactor_clients`) and the acceptance list
+  (`acceptance.tickets` / `acceptance.request_receipts`). This command is
+  read-only and is allowed under `data_only: true`.
+* `GET /admission-apply?capacity=N&fast_reserve=R&reason=...` — confirm a
+  new effective capacity `N` (`1..max_threads`) with `R` slots reserved for
+  the fast/health lane. Returns the new policy and the full record. Invalid
+  values return `400`.
+* `GET /admission-revert` — withdraw the latest confirmed policy and restore
+  the previous one. Reverting all the way to the configured baseline returns
+  the controller to native (non-blocking) scheduling.
+
+```
+$ pumactl --control-url tcp://127.0.0.1:9293 admission
+$ pumactl --control-url tcp://127.0.0.1:9293 admission-apply 8 3
+$ pumactl --control-url tcp://127.0.0.1:9293 admission-revert
+```
+
+The same operations are available in-process on `Puma::Server`:
+`server.confirm_admission(capacity:, fast_reserve:, reason:)`,
+`server.revert_admission!` and `server.admission_record`, and through
+`Puma::ServerPluginControl#confirm_admission` for plugins. Business code can
+record its own acceptance ids with
+`server.admission.accept_ticket!(id)` / `finish_ticket!(id, outcome:)`.
+
 ## Examples
 
 Here are two example stats hashes produced by `Puma.stats`:
