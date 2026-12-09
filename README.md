@@ -51,6 +51,57 @@ puts "Uncompressed data is: #{uncompressed_data}"
 #=> Uncompressed data is: The Project Gutenberg EBook of Don Quixote...
 ```
 
+## Previewing and verifying gzip archives
+
+`Zlib::GzipReader` returns decompressed bytes as soon as they are available,
+which is what a fast "first page" preview needs, but the gzip footer (CRC32
+and ISIZE) is only checked when a read drains the whole member.  The
+`Zlib::GzipArchive` helper makes the two commitments explicit:
+
+```ruby
+require "zlib/gzip_archive"
+
+# Bounded prefix only: cheap and independent of the total archive size.
+# A non-empty prefix is always state :preview with verified? == false,
+# even when the tail of the archive is damaged.
+preview = Zlib::GzipArchive.preview("archive.gz", limit: 4096)
+preview.state      # => :preview
+preview.preview    # => first up to 4096 decompressed bytes (ASCII-8BIT)
+preview.verified?  # => false
+
+# Explicit whole-archive verification: streams fixed-size chunks and checks
+# every concatenated member footer.  Success is reported only here.
+result = Zlib::GzipArchive.verify("archive.gz", digest: true)
+result.state        # => :verified
+result.verified?    # => true
+result.decoded_bytes
+result.members
+result.digest_hex   # SHA-256 of the decoded body when digest: true
+```
+
+The result states distinguish the cases that a listing UI must not conflate:
+
+- `:preview` - only a bounded prefix was read; no full-archive promise.
+- `:empty`   - a valid gzip member with zero decompressed bytes (a healthy
+  empty archive); its footer was validated at EOF and `verified?` is true.
+- `:verified` - the complete archive, including all concatenated members,
+  passed CRC32 and length checks.
+- `:missing` - the path does not exist (`Errno::ENOENT`).
+- `:corrupt` - the header, deflate stream or footer failed; `result.error`
+  holds the original `Zlib::Error` and no success marker is ever set.
+
+`Zlib::GzipArchive.verify!` returns the verified result or raises the
+captured error.  `verify` accepts a block that receives each decoded chunk;
+the scan reuses one output buffer and never accumulates the decoded body, so
+its extra resident memory stays bounded by the chunk size (a 32 MiB scan
+adds well under 8 MiB of peak RSS).  The cached preview bytes are exactly the
+prefix of a later full read of the same archive.
+
+On the low-level reader, `Zlib::GzipReader#verified?` reports whether the
+current member's footer has passed validation, and argument-less
+`GzipReader#read` now validates the footer just like `Zlib.gunzip` and the
+chunked read loop do.
+
 ## Development
 
 After checking out the repo, run `bin/setup` to install dependencies. Then, run `rake compile test` to run the tests. You can also run `bin/console` for an interactive prompt that will allow you to experiment.

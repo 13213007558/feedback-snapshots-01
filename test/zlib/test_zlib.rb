@@ -2356,4 +2356,403 @@ if defined? Zlib
       end
     end
   end
+
+  class TestZlibGzipArchiveContract < Test::Unit::TestCase
+    require "fileutils"
+    require "digest/sha2"
+    require_relative "../../lib/zlib/gzip_archive"
+
+    PREVIEW_LIMIT = 4096
+    SCAN_BYTES = 32 * 1024 * 1024
+    RSS_DELTA_LIMIT = 8 * 1024 * 1024
+
+    class CountingIO
+      def initialize(io)
+        @io = io
+        @raw_bytes = 0
+        @reads = 0
+      end
+
+      def readpartial(len, _outbuf = nil)
+        @reads += 1
+        chunk = @io.readpartial(len)
+        @raw_bytes += chunk.bytesize if chunk
+        chunk
+      end
+
+      def pos
+        @io.pos
+      end
+
+      def pos=(offset)
+        @io.pos = offset
+      end
+
+      def close
+        @io.close
+      end
+
+      def respond_to_missing?(name, include_private = false)
+        @io.respond_to?(name, include_private)
+      end
+
+      def method_missing(name, *args, &block)
+        @io.__send__(name, *args, &block)
+      end
+
+      attr_reader :raw_bytes, :reads
+    end
+
+    def setup
+      @tmpdir = Dir.mktmpdir("zlib-gzip-archive-contract-")
+      @content = Random.new(20261209).bytes(200 * 1024)
+      @second = ("second-member-payload-" * 2_000).b
+      @ok = write_gz("ok.gz", @content)
+      @empty = write_gz("empty.gz", "")
+      @second_gz = write_gz("second.gz", @second)
+      @missing = File.join(@tmpdir, "missing.gz")
+      @zero_byte = write_raw("zero-byte.gz", "")
+      @bad_magic = write_raw("bad-magic.gz", "this is not a gzip archive".b)
+
+      raw = File.binread(@ok)
+      crc_bad = raw.dup
+      crc_bad.setbyte(-8, crc_bad.getbyte(-8) ^ 0xFF)
+      @crc_bad = write_raw("crc-bad.gz", crc_bad)
+
+      length_bad = raw.dup
+      length_bad.setbyte(-4, length_bad.getbyte(-4) ^ 0xFF)
+      @length_bad = write_raw("length-bad.gz", length_bad)
+
+      @no_footer = write_raw("no-footer.gz", raw[0...-8])
+      @truncated = write_raw("truncated.gz", raw[0, (raw.bytesize * 7 / 10)])
+
+      second_raw = File.binread(@second_gz)
+      second_crc_bad = second_raw.dup
+      second_crc_bad.setbyte(-8, second_crc_bad.getbyte(-8) ^ 0xFF)
+      @bad_second_member = write_raw(
+        "bad-second-member.gz",
+        File.binread(@ok) + second_crc_bad
+      )
+      @concatenated = write_raw(
+        "concatenated.gz",
+        File.binread(@ok) + File.binread(@second_gz)
+      )
+    end
+
+    def teardown
+      FileUtils.remove_entry(@tmpdir) if @tmpdir && File.directory?(@tmpdir)
+    end
+
+    def write_gz(name, payload)
+      path = File.join(@tmpdir, name)
+      File.open(path, "wb") do |file|
+        Zlib::GzipWriter.wrap(file) { |gz| gz.write(payload) }
+      end
+      path
+    end
+
+    def write_raw(name, bytes)
+      path = File.join(@tmpdir, name)
+      File.binwrite(path, bytes)
+      path
+    end
+
+    def chunked_full_read(path, chunk_size = 64 * 1024)
+      data = String.new.force_encoding(Encoding::ASCII_8BIT)
+      File.open(path, "rb") do |io|
+        gz = Zlib::GzipReader.new(io)
+        loop do
+          chunk = gz.read(chunk_size)
+          break if chunk.nil?
+          data << chunk
+        end
+        gz.close
+      end
+      data
+    end
+
+    def test_gzip_archive_preview_is_bounded_prefix_without_verified_mark
+      result = Zlib::GzipArchive.preview(@ok, limit: PREVIEW_LIMIT)
+
+      assert_equal(:preview, result.state)
+      assert_equal(false, result.verified?)
+      assert_equal(true, result.preview_only?)
+      assert_equal(PREVIEW_LIMIT, result.preview.bytesize)
+      assert_equal(@content[0, PREVIEW_LIMIT], result.preview)
+      assert_equal(PREVIEW_LIMIT, result.preview_limit)
+    end
+
+    def test_gzip_archive_cached_preview_matches_full_read_prefix
+      preview = Zlib::GzipArchive.preview(@ok, limit: PREVIEW_LIMIT)
+      full = chunked_full_read(@ok)
+
+      assert_equal(@content, full)
+      assert_equal(full[0, PREVIEW_LIMIT], preview.preview)
+      assert_equal(
+        preview.preview,
+        Zlib::GzipArchive.preview(@ok, limit: PREVIEW_LIMIT).preview
+      )
+
+      # Even a bounded read large enough to return the whole body stays a
+      # prefix-level observation: only explicit verification sets the mark.
+      whole_preview = Zlib::GzipArchive.preview(@ok, limit: 10 * 1024 * 1024)
+      assert_equal(:preview, whole_preview.state)
+      assert_equal(false, whole_preview.verified?)
+      assert_equal(@content, whole_preview.preview)
+    end
+
+    def test_gzip_archive_healthy_empty_is_distinct_from_missing
+      empty_preview = Zlib::GzipArchive.preview(@empty)
+      assert_equal(:empty, empty_preview.state)
+      assert_equal(true, empty_preview.verified?)
+      assert_equal(true, empty_preview.empty?)
+      assert_equal("".b, empty_preview.preview)
+
+      empty_verify = Zlib::GzipArchive.verify(@empty)
+      assert_equal(:verified, empty_verify.state)
+      assert_equal(true, empty_verify.verified?)
+      assert_equal(0, empty_verify.decoded_bytes)
+      assert_equal(1, empty_verify.members)
+
+      missing_preview = Zlib::GzipArchive.preview(@missing)
+      assert_equal(:missing, missing_preview.state)
+      assert_equal(true, missing_preview.missing?)
+      assert_equal(false, missing_preview.verified?)
+      assert_kind_of(Errno::ENOENT, missing_preview.error)
+
+      missing_verify = Zlib::GzipArchive.verify(@missing)
+      assert_equal(:missing, missing_verify.state)
+      assert_kind_of(Errno::ENOENT, missing_verify.error)
+      assert_raise(Errno::ENOENT) { Zlib::GzipArchive.verify!(@missing) }
+
+      zero_byte = Zlib::GzipArchive.preview(@zero_byte)
+      assert_equal(:corrupt, zero_byte.state)
+      assert_equal(false, zero_byte.verified?)
+
+      bad_magic = Zlib::GzipArchive.preview(@bad_magic)
+      assert_equal(:corrupt, bad_magic.state)
+      assert_equal(false, bad_magic.verified?)
+      assert_kind_of(Zlib::Error, bad_magic.error)
+    end
+
+    def test_gzip_archive_corrupt_tail_never_has_success_mark
+      cases = [
+        [@crc_bad, Zlib::GzipFile::CRCError],
+        [@length_bad, Zlib::GzipFile::LengthError],
+        [@no_footer, Zlib::GzipFile::NoFooter],
+        [@truncated, Zlib::GzipFile::Error]
+      ]
+
+      cases.each do |path, expected_error|
+        preview = Zlib::GzipArchive.preview(path, limit: PREVIEW_LIMIT)
+        assert_equal(false, preview.verified?,
+                     "preview of #{File.basename(path)} must not be verified")
+
+        result = Zlib::GzipArchive.verify(path)
+        assert_equal(:corrupt, result.state, File.basename(path))
+        assert_equal(true, result.corrupt?)
+        assert_equal(false, result.verified?)
+        assert_equal(false, result.successful?)
+        assert_kind_of(Zlib::Error, result.error)
+        assert_kind_of(expected_error, result.error, File.basename(path))
+
+        assert_raise(expected_error) { Zlib::GzipArchive.verify!(path) }
+
+        # A cached prefix read on the damaged file never becomes a success
+        # marker for the later full read.
+        assert_equal(:corrupt, Zlib::GzipArchive.verify(path).state)
+      end
+    end
+
+    def test_gzip_archive_read_all_validates_footer_after_prefix_read
+      assert_raise(Zlib::GzipFile::CRCError) do
+        Zlib::GzipReader.open(@crc_bad) { |gz| gz.read }
+      end
+      assert_raise(Zlib::GzipFile::LengthError) do
+        Zlib::GzipReader.open(@length_bad) { |gz| gz.read }
+      end
+      assert_raise(Zlib::GzipFile::NoFooter) do
+        Zlib::GzipReader.open(@no_footer) { |gz| gz.read }
+      end
+      assert_raise(Zlib::GzipFile::CRCError) do
+        Zlib::GzipReader.open(@crc_bad) do |gz|
+          gz.read(16)
+          gz.read
+        end
+      end
+
+      Zlib::GzipReader.open(@ok) do |gz|
+        assert_equal(@content.b, gz.read.b)
+        assert_equal(true, gz.verified?)
+      end
+    end
+
+    def test_gzip_archive_verified_predicate_tracks_whole_member
+      Zlib::GzipReader.open(@ok) do |gz|
+        assert_equal(false, gz.verified?)
+        gz.read(16)
+        assert_equal(false, gz.verified?)
+        loop do
+          chunk = gz.read(64 * 1024)
+          break if chunk.nil?
+        end
+        assert_equal(true, gz.verified?)
+      end
+
+      Zlib::GzipReader.open(@empty) do |gz|
+        assert_nil(gz.read(PREVIEW_LIMIT))
+        assert_equal(true, gz.verified?)
+      end
+
+      assert_raise(Zlib::GzipFile::CRCError) do
+        Zlib::GzipReader.open(@crc_bad) do |gz|
+          loop do
+            chunk = gz.read(64 * 1024)
+            break if chunk.nil?
+          end
+        end
+      end
+    end
+
+    def test_gzip_archive_verify_covers_concatenated_members
+      result = Zlib::GzipArchive.verify(@concatenated, digest: true)
+      assert_equal(:verified, result.state)
+      assert_equal(2, result.members)
+      assert_equal(@content.bytesize + @second.bytesize, result.decoded_bytes)
+      assert_equal(
+        Digest::SHA256.hexdigest(@content + @second),
+        result.digest_hex
+      )
+
+      preview = Zlib::GzipArchive.preview(@concatenated, limit: 64)
+      assert_equal(:preview, preview.state)
+      assert_equal(@content[0, 64], preview.preview)
+
+      bad_second = Zlib::GzipArchive.verify(@bad_second_member)
+      assert_equal(:corrupt, bad_second.state)
+      assert_equal(false, bad_second.verified?)
+      assert_kind_of(Zlib::GzipFile::CRCError, bad_second.error)
+      assert_raise(Zlib::GzipFile::CRCError) do
+        Zlib::GzipArchive.verify!(@bad_second_member)
+      end
+    end
+
+    def test_gzip_archive_verify_block_streams_without_retaining
+      sizes = []
+      result = Zlib::GzipArchive.verify(@second_gz, chunk_size: 1024) do |chunk|
+        sizes << chunk.bytesize
+      end
+      assert_equal(:verified, result.state)
+      assert_equal(@second.bytesize, sizes.sum)
+      assert_equal(@second.bytesize, result.decoded_bytes)
+      assert_operator(sizes.size, :>, 1)
+      assert(sizes.all? { |size| size <= 1024 })
+    end
+
+    def test_gzip_archive_preview_io_bytes_independent_of_archive_size
+      pattern = ("0123456789ABCDEF" * 256).b
+      big_payload = pattern * (SCAN_BYTES / pattern.bytesize)
+      assert_equal(SCAN_BYTES, big_payload.bytesize)
+      big_path = write_gz("big-32m.gz", big_payload)
+      small_path = write_gz("small-64k.gz", "x" * (64 * 1024))
+
+      [["small", small_path], ["32m", big_path]].each do |label, path|
+        File.open(path, "rb") do |file|
+          counter = CountingIO.new(file)
+          result = Zlib::GzipArchive.preview(counter, limit: PREVIEW_LIMIT)
+          assert_equal(:preview, result.state, label)
+          assert_equal(PREVIEW_LIMIT, result.preview.bytesize, label)
+          assert_operator(counter.raw_bytes, :<, 256 * 1024,
+                          "#{label} preview touched #{counter.raw_bytes} raw bytes")
+          assert_operator(counter.reads, :<=, 64,
+                          "#{label} preview issued #{counter.reads} raw reads")
+        end
+      end
+
+      timings = [small_path, big_path].map do |path|
+        starts = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+        Zlib::GzipArchive.preview(path, limit: PREVIEW_LIMIT)
+        ((Process.clock_gettime(Process::CLOCK_MONOTONIC) - starts) * 1000).round(3)
+      end
+      puts "GZIP_ARCHIVE_PREVIEW_LATENCY_MS small=#{timings[0]} big32m=#{timings[1]}"
+      assert_operator(timings[1], :<, 2000, "32 MiB preview took #{timings[1]} ms")
+    end
+
+    def test_gzip_archive_full_32m_scan_extra_peak_rss_below_8_mib
+      fixture = File.join(@tmpdir, "rss-32m.gz")
+      File.open(fixture, "wb") do |file|
+        Zlib::GzipWriter.wrap(file) do |gz|
+          gz.write(Random.new(99).bytes(SCAN_BYTES))
+        end
+      end
+
+      loaded_bundle = $LOADED_FEATURES.grep(/zlib\.#{RbConfig::CONFIG["DLEXT"]}\z/).first
+      build_dir = File.dirname(File.realpath(loaded_bundle || LOADED_ZLIB))
+      lib_dir = File.expand_path("../../lib", __dir__)
+      probe_path = File.join(@tmpdir, "rss_probe.rb")
+      File.write(probe_path, <<~'PROBE')
+        require "zlib"
+        require "zlib/gzip_archive"
+        require "fiddle"
+        require "fiddle/import"
+
+        module RssPeak
+          extend Fiddle::Importer
+          dlload "libc.dylib"
+          extern "int getrusage(int, void *)"
+
+          def self.peak_bytes
+            buffer = Fiddle::Pointer.malloc(1024)
+            raise "getrusage failed" unless getrusage(0, buffer).zero?
+            # Darwin struct rusage: two timevals (16 bytes each), then
+            # ru_maxrss as a signed long in bytes at offset 32.
+            buffer[32, 8].unpack1("q")
+          end
+        end
+
+        mode, fixture_path = ARGV
+        if mode == "scan"
+          result = Zlib::GzipArchive.verify(fixture_path, chunk_size: 64 * 1024)
+          raise result.error.inspect if result.corrupt? || result.missing?
+          raise "unexpected decoded size" unless result.decoded_bytes == 32 * 1024 * 1024
+        end
+        puts "PEAK_RSS_BYTES=#{RssPeak.peak_bytes}"
+      PROBE
+
+      unless RbConfig::CONFIG["host_os"] =~ /darwin/
+        omit "peak RSS assertion is implemented for macOS (Darwin ru_maxrss units)"
+      end
+
+      deltas = 2.times.map do
+        base_rss = run_rss_child(probe_path, build_dir, lib_dir, "base", fixture)
+        scan_rss = run_rss_child(probe_path, build_dir, lib_dir, "scan", fixture)
+        delta = scan_rss - base_rss
+        puts "GZIP_ARCHIVE_RSS base=#{base_rss} scan=#{scan_rss} " \
+             "delta=#{delta} (#{(delta / 1024.0 / 1024).round(2)} MiB)"
+        delta
+      end
+
+      deltas.each do |delta|
+        assert_operator(delta, :<, RSS_DELTA_LIMIT,
+                        "32 MiB full scan extra peak RSS #{delta} bytes >= 8 MiB")
+      end
+    end
+
+    private
+
+    def run_rss_child(probe_path, build_dir, lib_dir, mode, fixture)
+      command = [
+        RbConfig.ruby,
+        "-I#{build_dir}",
+        "-I#{lib_dir}",
+        probe_path,
+        mode,
+        fixture
+      ]
+      output = IO.popen(command, "r") { |io| io.read }
+      match = output[/PEAK_RSS_BYTES=(\d+)/, 1]
+      raise "RSS probe failed for #{mode}: #{output}" unless match
+      match.to_i
+    end
+  end
 end

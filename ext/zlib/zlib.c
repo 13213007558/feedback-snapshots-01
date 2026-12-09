@@ -245,6 +245,7 @@ static VALUE rb_gzreader_s_open(int, VALUE*, VALUE);
 static VALUE rb_gzreader_initialize(int, VALUE*, VALUE);
 static VALUE rb_gzreader_rewind(VALUE);
 static VALUE rb_gzreader_unused(VALUE);
+static VALUE rb_gzreader_verified_p(VALUE);
 static VALUE rb_gzreader_read(int, VALUE*, VALUE);
 static VALUE rb_gzreader_getc(VALUE);
 static VALUE rb_gzreader_readchar(VALUE);
@@ -2601,6 +2602,10 @@ struct gzfile {
 #define GZFILE_FLAG_HEADER_FINISHED  (ZSTREAM_FLAG_UNUSED << 1)
 #define GZFILE_FLAG_FOOTER_FINISHED  (ZSTREAM_FLAG_UNUSED << 2)
 #define GZFILE_FLAG_MTIME_IS_SET     (ZSTREAM_FLAG_UNUSED << 3)
+/* Set only after the member footer (CRC32 and ISIZE) has been validated.
+ * A prefix read that returns decompressed data before the footer is reached
+ * must never be observable as a fully verified member. */
+#define GZFILE_FLAG_MEMBER_VERIFIED  (ZSTREAM_FLAG_UNUSED << 4)
 
 #define GZFILE_IS_FINISHED(gz) \
     (ZSTREAM_IS_FINISHED(&(gz)->z) && ZSTREAM_BUF_FILLED(&(gz)->z) == 0)
@@ -3039,6 +3044,8 @@ gzfile_check_footer(struct gzfile *gz, VALUE outbuf)
     if ((uint32_t)gz->z.stream.total_out != length) {
 	rb_raise(cLengthError, "invalid compressed data -- length error");
     }
+
+    gz->z.flags |= GZFILE_FLAG_MEMBER_VERIFIED;
 }
 
 static void
@@ -3211,6 +3218,17 @@ gzfile_read_all(struct gzfile *gz, VALUE dst)
     str = zstream_detach_buffer(&gz->z);
     if (NIL_P(str)) return str;
     gzfile_calc_crc(gz, str);
+    /* The full member body has been accumulated in +str+ (or in the
+     * caller's outbuf replacement below).  Reaching Z_STREAM_END only
+     * proves that the deflate bitstream ended; the gzip footer carrying
+     * CRC32 and ISIZE is still part of the archive and must be validated
+     * before an argument-less read can count as a complete verification.
+     * The buffer-empty branch above already covers members with no output
+     * (for example an empty gzip archive). */
+    if (ZSTREAM_IS_FINISHED(&gz->z)
+        && !(gz->z.flags & GZFILE_FLAG_FOOTER_FINISHED)) {
+	gzfile_check_footer(gz, Qnil);
+    }
     str = gzfile_newstr(gz, str);
     if (NIL_P(dst)) return str;
     return rb_str_replace(dst, str);
@@ -3397,6 +3415,7 @@ get_gzfile(VALUE obj)
  * - #sync
  * - #sync=
  * - #to_io
+ * - verified? (Zlib::GzipReader#verified?)
  *
  * (due to internal structure, documentation may appear under Zlib::GzipReader
  * or Zlib::GzipWriter)
@@ -3747,7 +3766,12 @@ rb_gzfile_closed_p(VALUE obj)
 /*
  * Document-method: Zlib::GzipFile#eof?
  *
- * Returns +true+ or +false+ whether the stream has reached the end.
+ * Returns +true+ or +false+ whether the deflate stream has reached its end.
+ *
+ * This does not validate the gzip footer (CRC32 and ISIZE); the footer is
+ * checked lazily when a read drains the member or when +finish+ / +unused+
+ * reaches the member end.  Use Zlib::GzipReader#verified? after a complete
+ * read to observe the whole-member integrity result.
  */
 static VALUE
 rb_gzfile_eof_p(VALUE obj)
@@ -4255,6 +4279,36 @@ rb_gzreader_unused(VALUE obj)
     TypedData_Get_Struct(obj, struct gzfile, &gzfile_data_type, gz);
     zstream_check_not_in_progress(&gz->z);
     return gzfile_reader_get_unused(gz);
+}
+
+/*
+ * Document-method: Zlib::GzipReader#verified?
+ *
+ * call-seq:
+ *   gz.verified? -> true or false
+ *
+ * Returns +true+ only when the current gzip member has been consumed all
+ * the way to its footer and the footer checksum (CRC32 of the uncompressed
+ * data) and length (ISIZE) have both matched.
+ *
+ * A bounded preview read (for example <code>gz.read(4096)</code>) that
+ * returns a prefix of the decompressed data before the member end leaves
+ * this method returning +false+, even though the prefix itself decoded
+ * without error.  Reaching end-of-file via the chunked +read+ loop, or
+ * calling +read+ without a length on the whole member, runs the footer
+ * validation and makes this return +true+ for a healthy member.  A damaged
+ * footer raises Zlib::GzipFile::CRCError, Zlib::GzipFile::LengthError or
+ * Zlib::GzipFile::NoFooter instead of setting the verified state.
+ *
+ * Note that +eof?+ only reports that the deflate stream reached its end; it
+ * does not by itself validate the gzip footer.
+ */
+static VALUE
+rb_gzreader_verified_p(VALUE obj)
+{
+    struct gzfile *gz = get_gzfile(obj);
+
+    return (gz->z.flags & GZFILE_FLAG_MEMBER_VERIFIED) ? Qtrue : Qfalse;
 }
 
 /*
@@ -5183,6 +5237,7 @@ Init_zlib(void)
     rb_define_method(cGzipReader, "initialize", rb_gzreader_initialize, -1);
     rb_define_method(cGzipReader, "rewind", rb_gzreader_rewind, 0);
     rb_define_method(cGzipReader, "unused", rb_gzreader_unused, 0);
+    rb_define_method(cGzipReader, "verified?", rb_gzreader_verified_p, 0);
     rb_define_method(cGzipReader, "read", rb_gzreader_read, -1);
     rb_define_method(cGzipReader, "readpartial", rb_gzreader_readpartial, -1);
     rb_define_method(cGzipReader, "getc", rb_gzreader_getc, 0);
