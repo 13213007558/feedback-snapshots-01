@@ -27,6 +27,7 @@ from uvicorn._types import (
     WebSocketScope,
 )
 from uvicorn.config import Config, UvicornDeprecationWarning
+from uvicorn.lifespan.generations import Lease, acquire_lease
 from uvicorn.logging import TRACE_LOG_LEVEL
 from uvicorn.protocols.utils import (
     ClientDisconnected,
@@ -79,6 +80,7 @@ class WebSocketProtocol(WebSocketServerProtocol):
         self.root_path = config.root_path
         self.asgi_version = config.asgi_version
         self.app_state = app_state
+        self.generation: Lease | None = None
 
         # Shared server state
         self.connections = server_state.connections
@@ -159,6 +161,9 @@ class WebSocketProtocol(WebSocketServerProtocol):
 
     def on_task_complete(self, task: asyncio.Task[None]) -> None:
         self.tasks.discard(task)
+        if self.generation is not None:
+            self.generation.release()
+            self.generation = None
 
     async def process_request(self, path: str, request_headers: Headers) -> HTTPResponse | None:
         """
@@ -194,6 +199,7 @@ class WebSocketProtocol(WebSocketServerProtocol):
         full_path = self.root_path + path
         full_raw_path = self.root_path.encode("ascii") + path_portion.encode("ascii")
 
+        generation = acquire_lease(self.app_state)
         self.scope = {
             "type": "websocket",
             "asgi": {"version": self.asgi_version, "spec_version": "2.4"},
@@ -207,9 +213,10 @@ class WebSocketProtocol(WebSocketServerProtocol):
             "query_string": query_string.encode("ascii"),
             "headers": asgi_headers,
             "subprotocols": subprotocols,
-            "state": self.app_state.copy(),
+            "state": generation.scope_state(),
             "extensions": {"websocket.http.response": {}},
         }
+        self.generation = generation
         task = self.loop.create_task(self.run_asgi())
         task.add_done_callback(self.on_task_complete)
         self.tasks.add(task)

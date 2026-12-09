@@ -23,6 +23,7 @@ from uvicorn._types import (
     HTTPScope,
 )
 from uvicorn.config import Config
+from uvicorn.lifespan.generations import Lease, acquire_lease
 from uvicorn.logging import TRACE_LOG_LEVEL
 from uvicorn.protocols.http.flow_control import HIGH_WATER_LIMIT, FlowControl, service_unavailable
 from uvicorn.protocols.utils import get_client_addr, get_local_addr, get_path_with_query_string, get_remote_addr, is_ssl
@@ -205,6 +206,7 @@ class ZttpH2Protocol(asyncio.Protocol):
         path = unquote(event.path.decode("ascii"))
         full_path = self.root_path + path
         full_raw_path = self.root_path.encode("ascii") + event.path
+        generation = acquire_lease(self.app_state)
         scope: HTTPScope = {
             "type": "http",
             "asgi": {"version": self.asgi_version, "spec_version": "2.3"},
@@ -218,7 +220,7 @@ class ZttpH2Protocol(asyncio.Protocol):
             "raw_path": full_raw_path,
             "query_string": event.query,
             "headers": headers,
-            "state": self.app_state.copy(),
+            "state": generation.scope_state(),
             "extensions": {"http.response.early_hint": {}, "http.response.trailers": {}},
         }
 
@@ -254,6 +256,7 @@ class ZttpH2Protocol(asyncio.Protocol):
             on_response=self.on_response_complete,
             resume_reading=self.resume_reading_if_idle,
         )
+        cycle.generation = generation
         self.cycles[event.stream_id] = cycle
         if event.end_stream:
             cycle.more_body = False
@@ -265,6 +268,7 @@ class ZttpH2Protocol(asyncio.Protocol):
             task = self.loop.create_task(cycle.run_asgi(app))
         task.add_done_callback(self.tasks.discard)
         task.add_done_callback(self.on_app_done)
+        task.add_done_callback(cycle.release_generation)
         self.tasks.add(task)
 
     def handle_rst_stream(self, event: zttp.RstStream) -> None:
@@ -390,6 +394,8 @@ class RequestResponseCycle:
         self.message_event = message_event
         self.on_response = on_response
         self.resume_reading = resume_reading
+        #: Lease of the lifespan state generation this stream was admitted with.
+        self.generation: Lease | None = None
 
         # Connection state
         self.disconnected = False
@@ -436,6 +442,12 @@ class RequestResponseCycle:
         finally:
             self.on_response(self.stream.stream_id)
             self.on_response = lambda stream_id: None
+
+    def release_generation(self, task: asyncio.Task[None] | None = None) -> None:
+        """Release the generation lease once this stream's ASGI task finishes."""
+        if self.generation is not None:
+            self.generation.release()
+            self.generation = None
 
     def abort_stream(self) -> None:
         """Reset only this stream so sibling streams on the connection survive."""

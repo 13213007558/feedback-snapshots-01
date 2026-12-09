@@ -15,6 +15,7 @@ from uvicorn._types import (
     LifespanStartupEvent,
     LifespanStartupFailedEvent,
 )
+from uvicorn.lifespan.generations import GenerationRegistry
 
 LifespanReceiveMessage = LifespanStartupEvent | LifespanShutdownEvent
 LifespanSendMessage = (
@@ -42,7 +43,8 @@ class LifespanOn:
         self.startup_failed = False
         self.shutdown_failed = False
         self.should_exit = False
-        self.state: dict[str, Any] = {}
+        self.generations = GenerationRegistry()
+        self.state: dict[str, Any] = self.generations.install({})
 
     async def startup(self) -> None:
         self.logger.info("Waiting for application startup.")

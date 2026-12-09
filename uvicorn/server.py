@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import functools
+import json
 import logging
 import os
 import platform
@@ -12,14 +13,17 @@ import socket
 import sys
 import threading
 import time
-from collections.abc import Generator, Sequence
+from collections.abc import Callable, Generator, Sequence
 from email.utils import formatdate
+from pathlib import Path
 from types import FrameType
-from typing import TYPE_CHECKING, TypeAlias
+from typing import TYPE_CHECKING, Any, TypeAlias
 
 from uvicorn._ansi import style
 from uvicorn._compat import asyncio_run
 from uvicorn.config import STARTUP_FAILURE, Config
+from uvicorn.lifespan.control import ROLLBACK, LifespanStateControl, parse_lifespan_command
+from uvicorn.lifespan.generations import GenerationRegistry
 
 if TYPE_CHECKING:
     from uvicorn.protocols.http.auto_zttp_impl import AutoZttpProtocol
@@ -57,11 +61,16 @@ class ServerState:
     Shared servers state that is available between all protocol instances.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, generations: GenerationRegistry | None = None) -> None:
         self.total_requests = 0
         self.connections: set[Protocols] = set()
         self.tasks: set[asyncio.Task[None]] = set()
         self.default_headers: list[tuple[bytes, bytes]] = []
+        #: Deployment generations of the lifespan state (see
+        #: :mod:`uvicorn.lifespan.generations`). Protocols take a lease here so
+        #: a request keeps the state it was admitted with, even when an
+        #: operator reloads the state in place while the process keeps serving.
+        self.generations = generations if generations is not None else GenerationRegistry()
 
 
 class Server:
@@ -75,6 +84,7 @@ class Server:
         self.last_notified = 0.0
 
         self._captured_signals: list[int] = []
+        self._lifespan_control_task: asyncio.Task[None] | None = None
 
     @functools.cached_property
     def limit_max_requests(self) -> int | None:
@@ -97,6 +107,7 @@ class Server:
             config.load()
 
         self.lifespan = config.lifespan_class(config)
+        self.lifespan.generations.set_keep(config.lifespan_generations)
 
         message = "Started server process [%d]"
         color_message = "Started server process [" + style("%d", fg="cyan") + "]"
@@ -116,6 +127,10 @@ class Server:
         await self.lifespan.startup()
         if self.lifespan.should_exit:
             sys.exit(STARTUP_FAILURE)
+
+        # The lifespan owns the generation registry; share it with every
+        # protocol so leases resolve against the same live generations.
+        self.server_state.generations = self.lifespan.generations
 
         config = self.config
 
@@ -203,6 +218,115 @@ class Server:
             pass  # pragma: full coverage
 
         self.started = True
+        self._start_lifespan_control()
+
+    # -- runtime lifespan generations ---------------------------------
+    def switch_lifespan_state(
+        self,
+        state: dict[str, Any] | None = None,
+        *,
+        keep: int | None = None,
+        replace: bool = False,
+        close: Callable[[dict[str, Any]], None] | None = None,
+    ) -> dict[str, Any]:
+        """Publish a new lifespan state generation in the running process.
+
+        Requests admitted from now on see the new state; requests already
+        admitted keep the state they were admitted with until their response
+        ends, including streaming responses on keep-alive connections.
+
+        By default ``state`` is merged over the current values, so a flag
+        update leaves the other resources (database handles, caches) in place.
+        Pass ``replace=True`` for a full snapshot, or omit ``state`` to publish
+        a copy of the current values. Returns a snapshot of the registry.
+        """
+        current = dict(self.lifespan.state)
+        if state is None:
+            values = current
+        elif replace:
+            values = dict(state)
+        else:
+            values = {**current, **state}
+        self.lifespan.generations.switch(values, keep=keep, close=close)
+        self.lifespan.state = self.lifespan.generations.state
+        return self.lifespan.generations.snapshot()
+
+    def rollback_lifespan_state(self, generation: int | None = None) -> dict[str, Any]:
+        """Withdraw the latest switch by making a retained generation active again.
+
+        The target generation's resources were held for exactly this reason,
+        so no application startup hook is re-run: requests admitted after the
+        rollback see the old values immediately. With no ``generation`` the
+        most recently retired, still-retained generation is chosen.
+        """
+        restored = self.lifespan.generations.rollback(generation)
+        self.lifespan.state = restored
+        return self.lifespan.generations.snapshot()
+
+    def lifespan_generations(self) -> dict[str, Any]:
+        """Snapshot of the live and transitional lifespan generations."""
+        snapshot = self.lifespan.generations.snapshot()
+        snapshot["process_id"] = os.getpid()
+        return snapshot
+
+    def _start_lifespan_control(self) -> None:
+        config = self.config
+        if config.lifespan_state_control_file is None and config.lifespan_state_status_file is None:
+            return
+        control = LifespanStateControl(
+            control_path=Path(config.lifespan_state_control_file) if config.lifespan_state_control_file else None,
+            status_path=Path(config.lifespan_state_status_file) if config.lifespan_state_status_file else None,
+        )
+        control.open()
+        self._lifespan_control = control
+        self._lifespan_control_task = asyncio.get_running_loop().create_task(self._lifespan_control_loop(control))
+
+    async def _lifespan_control_loop(self, control: LifespanStateControl) -> None:
+        """Apply operator directives from the control file and sample the registry.
+
+        Runs on the event-loop thread, so :meth:`switch_lifespan_state` and
+        :meth:`rollback_lifespan_state` mutate single-threaded state without
+        locking. Only the literal command text changed since the last poll is
+        applied, so appending a status line or touching the file is harmless.
+        """
+        last_applied: str | None = None
+        last_sample = 0.0
+        try:
+            while not self.should_exit:
+                await asyncio.sleep(control.poll_interval)
+
+                raw = control.read()
+                if raw is not None and raw != last_applied:
+                    try:
+                        command = parse_lifespan_command(raw)
+                    except ValueError as exc:
+                        logger.warning("Ignoring lifespan control file: %s", exc)
+                    else:
+                        if command is not None:
+                            last_applied = raw
+                            await self._apply_lifespan_command(command)
+
+                if control.status_path is not None and time.monotonic() - last_sample >= control.sample_interval:
+                    last_sample = time.monotonic()
+                    control.sample(self.lifespan_generations())
+        except asyncio.CancelledError:
+            raise
+        finally:
+            control.close()
+
+    async def _apply_lifespan_command(self, command: dict[str, Any]) -> None:
+        action = command["action"]
+        try:
+            if action == ROLLBACK:
+                self.rollback_lifespan_state(command.get("generation"))
+            else:
+                self.switch_lifespan_state(
+                    command.get("state"), keep=command.get("keep"), replace=command.get("replace", False)
+                )
+        except (KeyError, ValueError, TypeError) as exc:
+            logger.warning("Lifespan control command failed: %s", exc)
+            return
+        logger.info("Applied lifespan control command: %s", json.dumps(command, ensure_ascii=False, default=str))
 
     def _log_started_message(self, listeners: Sequence[socket.SocketType]) -> None:
         config = self.config
@@ -280,6 +404,12 @@ class Server:
 
     async def shutdown(self, sockets: list[socket.socket] | None = None) -> None:
         logger.info("Shutting down")
+
+        if self._lifespan_control_task is not None:
+            self._lifespan_control_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await self._lifespan_control_task
+            self._lifespan_control_task = None
 
         # Stop accepting new connections.
         for server in self.servers:

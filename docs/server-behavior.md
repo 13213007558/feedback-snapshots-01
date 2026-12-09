@@ -122,6 +122,22 @@ Uvicorn will ensure that ASGI applications send the correct sequence of messages
 
 ---
 
+## Deployment generations
+
+The ASGI lifespan state is a shared mapping: Uvicorn copies it into every request's `scope["state"]`. Changing a value in place while the process keeps serving used to affect requests that were already halfway through a response, so a streaming response could read the old resource at its first chunk and the new one at its last.
+
+Uvicorn now treats the lifespan state as a sequence of **generations**:
+
+* Each request (or WebSocket connection) takes a lease on the generation that is active when it is admitted, and sees that generation's values for its whole lifetime. A response that is already streaming keeps its resources until its last chunk is sent.
+* A switch publishes a new generation. Requests admitted after the switch see the new values; a request still running keeps the old ones.
+* A generation stays alive while any lease holds it. Once idle it is retired; up to `--lifespan-generations` retired generations (default two) remain resident, so an operator can withdraw the latest switch without rerunning application startup.
+* A retired generation that is over the limit is released only when it has no lease, so resources are never pulled from under an in-flight response.
+
+Switch and withdraw both happen in the serving process — no restart, no new listener, no re-run of the lifespan startup hook. Use `Server.switch_lifespan_state(...)` and `Server.rollback_lifespan_state()` programmatically, or point `--lifespan-state-control-file` at a file an operator can update (see [Runtime lifespan state](settings.md#runtime-lifespan-state)). Keep `--lifespan-state-status-file` open to watch `active_generation` and every live generation's lease count.
+
+!!! note
+    A WebSocket connection keeps the generation it was accepted with for the life of the connection. A switch does not change the state a live socket already sees; open a new connection to observe the new generation.
+
 ## Graceful Process Shutdown
 
 Graceful process shutdowns are particularly important during a restart period. During this period you want to:

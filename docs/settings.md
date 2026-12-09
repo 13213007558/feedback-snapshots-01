@@ -148,6 +148,14 @@ For advanced TLS scenarios that the flags above don't cover (e.g., mutual TLS, c
 * `--limit-max-requests-jitter <int>` - Maximum jitter to add to `limit-max-requests`. Each worker adds a random number in the range `[0, jitter]`, staggering restarts to avoid all workers restarting simultaneously. **Default:** *0*.
 * `--limit-connection-max-age <int>` - Close an HTTP connection after the response to the first request it receives once it is this many seconds old, minus a random jitter of up to 10%. Useful to spread long-lived keep-alive clients across replicas after a scale-up. See [Connection max age](server-behavior.md#connection-max-age). **Default:** *None*.
 * `--backlog <int>` - Maximum number of connections to hold in the TCP accept queue, passed to the socket's `listen()` call. This is an OS-level setting, independent of `--limit-concurrency`; see [Concurrency and backlog](server-behavior.md#concurrency-and-backlog). Relevant for heavy incoming traffic. **Default:** *2048*.
+* `--lifespan-generations <int>` - How many retired lifespan generations stay resident besides the active one. Requests already admitted keep their generation's resources until they finish; older retired generations are released once idle. **Default:** *2*.
+
+## Runtime lifespan state
+
+The ASGI lifespan state (`scope["state"]`) normally changes only when the application restarts. These options let an operator publish a new state generation, or withdraw the latest one, inside the running process while it keeps serving. See [Deployment generations](server-behavior.md#deployment-generations) for the full semantics.
+
+* `--lifespan-state-control-file <path>` - Poll this file for operator commands. Write a JSON object (`{"flag": "on"}`, merged over the current state) to switch, or `switch {"replace": true, "state": {...}}` to replace every key; write `rollback` to make the most recent retained generation active again. Replace the file atomically (write a temp file and rename it) so a poll never reads a half-written command.
+* `--lifespan-state-status-file <path>` - Append a JSON line with `pid`, `active_generation`, and every live generation to this file, at most twice a second, so an operator can confirm what the process is serving.
 
 ## Timeouts
 

@@ -306,6 +306,26 @@ def _parse_headers(ctx: click.Context, param: click.Parameter, value: tuple[str,
     " seconds old, minus a random jitter of up to 10%.",
 )
 @click.option(
+    "--lifespan-state-control-file",
+    type=click.Path(),
+    default=None,
+    help="Poll this file for operator commands (a JSON state object to switch, or 'rollback')"
+    " and apply them to the running process.",
+)
+@click.option(
+    "--lifespan-state-status-file",
+    type=click.Path(),
+    default=None,
+    help="Append JSON snapshots of the live lifespan generations for runtime inspection.",
+)
+@click.option(
+    "--lifespan-generations",
+    type=click.IntRange(min=0),
+    default=2,
+    show_default=True,
+    help="Maximum number of retired lifespan generations kept resident while also serving" " the active generation.",
+)
+@click.option(
     "--timeout-keep-alive",
     type=int,
     default=5,
@@ -448,6 +468,9 @@ def main(
     limit_max_requests: int,
     limit_max_requests_jitter: int,
     limit_connection_max_age: int | None,
+    lifespan_state_control_file: str | None,
+    lifespan_state_status_file: str | None,
+    lifespan_generations: int,
     timeout_keep_alive: int,
     timeout_graceful_shutdown: int | None,
     timeout_worker_healthcheck: int,
@@ -502,6 +525,9 @@ def main(
         limit_max_requests=limit_max_requests,
         limit_max_requests_jitter=limit_max_requests_jitter,
         limit_connection_max_age=limit_connection_max_age,
+        lifespan_state_control_file=lifespan_state_control_file,
+        lifespan_state_status_file=lifespan_state_status_file,
+        lifespan_generations=lifespan_generations,
         timeout_keep_alive=timeout_keep_alive,
         timeout_graceful_shutdown=timeout_graceful_shutdown,
         timeout_worker_healthcheck=timeout_worker_healthcheck,
@@ -559,6 +585,9 @@ def run(
     limit_max_requests: int | None = None,
     limit_max_requests_jitter: int = 0,
     limit_connection_max_age: int | None = None,
+    lifespan_state_control_file: str | os.PathLike[str] | None = None,
+    lifespan_state_status_file: str | os.PathLike[str] | None = None,
+    lifespan_generations: int = 2,
     timeout_keep_alive: int = 5,
     timeout_graceful_shutdown: int | None = None,
     timeout_worker_healthcheck: int = 5,
@@ -617,6 +646,9 @@ def run(
         limit_max_requests=limit_max_requests,
         limit_max_requests_jitter=limit_max_requests_jitter,
         limit_connection_max_age=limit_connection_max_age,
+        lifespan_state_control_file=lifespan_state_control_file,
+        lifespan_state_status_file=lifespan_state_status_file,
+        lifespan_generations=lifespan_generations,
         timeout_keep_alive=timeout_keep_alive,
         timeout_graceful_shutdown=timeout_graceful_shutdown,
         timeout_worker_healthcheck=timeout_worker_healthcheck,

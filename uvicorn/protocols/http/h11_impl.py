@@ -24,6 +24,7 @@ from uvicorn._types import (
     HTTPScope,
 )
 from uvicorn.config import Config
+from uvicorn.lifespan.generations import Lease, acquire_lease
 from uvicorn.logging import TRACE_LOG_LEVEL
 from uvicorn.protocols.http.flow_control import CLOSE_HEADER, HIGH_WATER_LIMIT, FlowControl, service_unavailable
 from uvicorn.protocols.utils import get_client_addr, get_local_addr, get_path_with_query_string, get_remote_addr, is_ssl
@@ -211,6 +212,10 @@ class H11Protocol(asyncio.Protocol):
                 path = unquote(raw_path.decode("ascii"))
                 full_path = self.root_path + path
                 full_raw_path = self.root_path.encode("ascii") + raw_path
+                # Lease the state generation active at admission. The request
+                # sees this generation's values for its whole lifetime, even if
+                # an operator switches the state while the response streams.
+                generation = acquire_lease(self.app_state)
                 self.scope = {
                     "type": "http",
                     "asgi": {"version": self.asgi_version, "spec_version": "2.3"},
@@ -224,12 +229,12 @@ class H11Protocol(asyncio.Protocol):
                     "raw_path": full_raw_path,
                     "query_string": query_string,
                     "headers": self.headers,
-                    "state": self.app_state.copy(),
+                    "state": generation.scope_state(),
                 }
                 if self._should_upgrade():
                     self.handle_websocket_upgrade(event)
+                    generation.release()
                     return
-
                 # Handle 503 responses when 'limit_concurrency' is exceeded.
                 if self.limit_concurrency is not None and (
                     len(self.connections) >= self.limit_concurrency or len(self.tasks) >= self.limit_concurrency
@@ -252,6 +257,7 @@ class H11Protocol(asyncio.Protocol):
                     message_event=asyncio.Event(),
                     on_response=self.on_response_complete,
                 )
+                self.cycle.generation = generation
                 self.cycle.keep_alive = time.monotonic() < self.deadline
                 if self.config.reset_contextvars:
                     # Opt-in workaround for https://github.com/python/cpython/issues/140947:
@@ -261,6 +267,7 @@ class H11Protocol(asyncio.Protocol):
                 else:
                     task = self.loop.create_task(self.cycle.run_asgi(app))
                 task.add_done_callback(self.tasks.discard)
+                task.add_done_callback(self.cycle.release_generation)
                 self.tasks.add(task)
 
             elif isinstance(event, h11.Data):
@@ -395,6 +402,8 @@ class RequestResponseCycle:
         self.default_headers = default_headers
         self.message_event = message_event
         self.on_response = on_response
+        #: Lease of the lifespan state generation this request was admitted with.
+        self.generation: Lease | None = None
 
         # Connection state
         self.disconnected = False
@@ -437,6 +446,12 @@ class RequestResponseCycle:
                 self.transport.close()
         finally:
             self.on_response = lambda: None
+
+    def release_generation(self, task: asyncio.Task[None] | None = None) -> None:
+        """Release the generation lease once this request's ASGI task finishes."""
+        if self.generation is not None:
+            self.generation.release()
+            self.generation = None
 
     async def send_500_response(self) -> None:
         response_start_event: HTTPResponseStartEvent = {

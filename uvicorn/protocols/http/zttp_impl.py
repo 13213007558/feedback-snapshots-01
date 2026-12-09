@@ -22,6 +22,7 @@ from uvicorn._types import (
     HTTPScope,
 )
 from uvicorn.config import Config
+from uvicorn.lifespan.generations import Lease, acquire_lease
 from uvicorn.logging import TRACE_LOG_LEVEL
 from uvicorn.protocols.http.flow_control import CLOSE_HEADER, HIGH_WATER_LIMIT, FlowControl, service_unavailable
 from uvicorn.protocols.utils import get_client_addr, get_local_addr, get_path_with_query_string, get_remote_addr, is_ssl
@@ -164,6 +165,7 @@ class ZttpProtocol(asyncio.Protocol):
                     path = unquote(path)
                 full_path = self.root_path + path
                 full_raw_path = self.root_path.encode("ascii") + event.path
+                generation = acquire_lease(self.app_state)
                 self.scope = {
                     "type": "http",
                     "asgi": {"version": self.asgi_version, "spec_version": "2.3"},
@@ -177,10 +179,11 @@ class ZttpProtocol(asyncio.Protocol):
                     "raw_path": full_raw_path,
                     "query_string": event.query,
                     "headers": self.headers,
-                    "state": self.app_state.copy(),
+                    "state": generation.scope_state(),
                 }
                 if self._should_upgrade():
                     self.handle_websocket_upgrade(event)
+                    generation.release()
                     return
 
                 # Handle 503 responses when 'limit_concurrency' is exceeded.
@@ -206,6 +209,7 @@ class ZttpProtocol(asyncio.Protocol):
                     expect_100_continue=event.expect_continue,
                     on_response=self.on_response_complete,
                 )
+                self.cycle.generation = generation
                 self.cycle.keep_alive = time.monotonic() < self.deadline
                 if event.end_stream:
                     self.cycle.more_body = False
@@ -215,6 +219,7 @@ class ZttpProtocol(asyncio.Protocol):
                 else:
                     task = self.loop.create_task(self.cycle.run_asgi(app))
                 task.add_done_callback(self.tasks.discard)
+                task.add_done_callback(self.cycle.release_generation)
                 self.tasks.add(task)
 
             elif isinstance(event, zttp.Data):
@@ -349,6 +354,8 @@ class RequestResponseCycle:
         self.default_headers = default_headers
         self.message_event = message_event
         self.on_response = on_response
+        #: Lease of the lifespan state generation this request was admitted with.
+        self.generation: Lease | None = None
 
         # Connection state
         self.disconnected = False
@@ -394,6 +401,12 @@ class RequestResponseCycle:
                 self.transport.close()
         finally:
             self.on_response = lambda: None
+
+    def release_generation(self, task: asyncio.Task[None] | None = None) -> None:
+        """Release the generation lease once this request's ASGI task finishes."""
+        if self.generation is not None:
+            self.generation.release()
+            self.generation = None
 
     async def send_500_response(self) -> None:
         response_start_event: HTTPResponseStartEvent = {
