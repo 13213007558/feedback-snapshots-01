@@ -14,6 +14,11 @@ static void DecompressionObj_dealloc(ZstdDecompressionObj *self) {
     Py_XDECREF(self->decompressor);
     Py_CLEAR(self->unused_data);
 
+    if (self->dctx) {
+        ZSTD_freeDCtx(self->dctx);
+        self->dctx = NULL;
+    }
+
     PyObject_Del(self);
 }
 
@@ -60,7 +65,7 @@ static PyObject *DecompressionObj_decompress(ZstdDecompressionObj *self,
 
     while (1) {
         Py_BEGIN_ALLOW_THREADS zresult =
-            ZSTD_decompressStream(self->decompressor->dctx, &output, &input);
+            ZSTD_decompressStream(self->dctx, &output, &input);
         Py_END_ALLOW_THREADS
 
         if (ZSTD_isError(zresult)) {

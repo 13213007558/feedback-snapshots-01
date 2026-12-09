@@ -11,16 +11,17 @@
 extern PyObject *ZstdError;
 
 /**
- * Ensure the ZSTD_DCtx on a decompressor is initiated and ready for a new
- * operation.
+ * Configure a ZSTD_DCtx with the parameters of a decompressor.
+ *
+ * The context is assumed to be freshly created (or otherwise reset to a
+ * session-only state).
  */
-int ensure_dctx(ZstdDecompressor *decompressor, int loadDict) {
+static int configure_dctx(ZstdDecompressor *decompressor, ZSTD_DCtx *dctx,
+                          int loadDict) {
     size_t zresult;
 
-    ZSTD_DCtx_reset(decompressor->dctx, ZSTD_reset_session_only);
-
     if (decompressor->maxWindowSize) {
-        zresult = ZSTD_DCtx_setMaxWindowSize(decompressor->dctx,
+        zresult = ZSTD_DCtx_setMaxWindowSize(dctx,
                                              decompressor->maxWindowSize);
         if (ZSTD_isError(zresult)) {
             PyErr_Format(ZstdError, "unable to set max window size: %s",
@@ -29,7 +30,7 @@ int ensure_dctx(ZstdDecompressor *decompressor, int loadDict) {
         }
     }
 
-    zresult = ZSTD_DCtx_setParameter(decompressor->dctx, ZSTD_d_format,
+    zresult = ZSTD_DCtx_setParameter(dctx, ZSTD_d_format,
                                      decompressor->format);
     if (ZSTD_isError(zresult)) {
         PyErr_Format(ZstdError, "unable to set decoding format: %s",
@@ -42,8 +43,7 @@ int ensure_dctx(ZstdDecompressor *decompressor, int loadDict) {
             return 1;
         }
 
-        zresult =
-            ZSTD_DCtx_refDDict(decompressor->dctx, decompressor->dict->ddict);
+        zresult = ZSTD_DCtx_refDDict(dctx, decompressor->dict->ddict);
         if (ZSTD_isError(zresult)) {
             PyErr_Format(ZstdError,
                          "unable to reference prepared dictionary: %s",
@@ -53,6 +53,33 @@ int ensure_dctx(ZstdDecompressor *decompressor, int loadDict) {
     }
 
     return 0;
+}
+
+/**
+ * Ensure the ZSTD_DCtx on a decompressor is initiated and ready for a new
+ * operation.
+ */
+int ensure_dctx(ZstdDecompressor *decompressor, int loadDict) {
+    ZSTD_DCtx_reset(decompressor->dctx, ZSTD_reset_session_only);
+
+    return configure_dctx(decompressor, decompressor->dctx, loadDict);
+}
+
+ZSTD_DCtx *create_private_dctx(ZstdDecompressor *decompressor) {
+    ZSTD_DCtx *dctx = ZSTD_createDCtx();
+    if (NULL == dctx) {
+        PyErr_NoMemory();
+        return NULL;
+    }
+
+    ZSTD_DCtx_reset(dctx, ZSTD_reset_session_only);
+
+    if (configure_dctx(decompressor, dctx, 1)) {
+        ZSTD_freeDCtx(dctx);
+        return NULL;
+    }
+
+    return dctx;
 }
 
 static int Decompressor_init(ZstdDecompressor *self, PyObject *args,
@@ -419,13 +446,13 @@ static ZstdDecompressionObj *Decompressor_decompressobj(ZstdDecompressor *self,
         return NULL;
     }
 
-    if (ensure_dctx(self, 1)) {
+    result->decompressor = self;
+    Py_INCREF(result->decompressor);
+    result->dctx = create_private_dctx(self);
+    if (NULL == result->dctx) {
         Py_DECREF(result);
         return NULL;
     }
-
-    result->decompressor = self;
-    Py_INCREF(result->decompressor);
     result->outSize = outSize;
     result->readAcrossFrames =
         readAcrossFrames ? PyObject_IsTrue(readAcrossFrames) : 0;
@@ -482,13 +509,14 @@ Decompressor_read_to_iter(ZstdDecompressor *self, PyObject *args,
     result->decompressor = self;
     Py_INCREF(result->decompressor);
 
+    result->dctx = create_private_dctx(self);
+    if (NULL == result->dctx) {
+        goto except;
+    }
+
     result->inSize = inSize;
     result->outSize = outSize;
     result->skipBytes = skipBytes;
-
-    if (ensure_dctx(self, 1)) {
-        goto except;
-    }
 
     result->input.src = PyMem_Malloc(inSize);
     if (!result->input.src) {
@@ -524,10 +552,6 @@ Decompressor_stream_reader(ZstdDecompressor *self, PyObject *args,
         return NULL;
     }
 
-    if (ensure_dctx(self, 1)) {
-        return NULL;
-    }
-
     result = (ZstdDecompressionReader *)PyObject_CallObject(
         (PyObject *)ZstdDecompressionReaderType, NULL);
     if (NULL == result) {
@@ -536,6 +560,17 @@ Decompressor_stream_reader(ZstdDecompressor *self, PyObject *args,
 
     result->entered = 0;
     result->closed = 0;
+
+    /*
+     * Each reader gets its own decompression context. This makes concurrently
+     * active readers obtained from the same ZstdDecompressor independent:
+     * they cannot corrupt each other's session state.
+     */
+    result->dctx = create_private_dctx(self);
+    if (NULL == result->dctx) {
+        Py_CLEAR(result);
+        return NULL;
+    }
 
     if (PyObject_HasAttrString(source, "read")) {
         result->reader = source;
@@ -589,10 +624,6 @@ Decompressor_stream_writer(ZstdDecompressor *self, PyObject *args,
         return NULL;
     }
 
-    if (ensure_dctx(self, 1)) {
-        return NULL;
-    }
-
     result = (ZstdDecompressionWriter *)PyObject_CallObject(
         (PyObject *)ZstdDecompressionWriterType, NULL);
     if (!result) {
@@ -602,6 +633,12 @@ Decompressor_stream_writer(ZstdDecompressor *self, PyObject *args,
     result->entered = 0;
     result->closing = 0;
     result->closed = 0;
+
+    result->dctx = create_private_dctx(self);
+    if (NULL == result->dctx) {
+        Py_CLEAR(result);
+        return NULL;
+    }
 
     result->decompressor = self;
     Py_INCREF(result->decompressor);

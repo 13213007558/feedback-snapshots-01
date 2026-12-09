@@ -16,6 +16,11 @@ static void ZstdDecompressorIterator_dealloc(ZstdDecompressorIterator *self) {
     Py_XDECREF(self->decompressor);
     Py_XDECREF(self->reader);
 
+    if (self->dctx) {
+        ZSTD_freeDCtx(self->dctx);
+        self->dctx = NULL;
+    }
+
     if (self->buffer.buf) {
         PyBuffer_Release(&self->buffer);
         memset(&self->buffer, 0, sizeof(self->buffer));
@@ -54,7 +59,7 @@ read_decompressor_iterator(ZstdDecompressorIterator *self) {
     self->output.pos = 0;
 
     Py_BEGIN_ALLOW_THREADS zresult = ZSTD_decompressStream(
-        self->decompressor->dctx, &self->output, &self->input);
+        self->dctx, &self->output, &self->input);
     Py_END_ALLOW_THREADS
 
         /* We're done with the pointer. Nullify to prevent anyone from getting a

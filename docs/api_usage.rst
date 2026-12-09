@@ -110,15 +110,31 @@ perform (de)compression operations (such as ``ZstdCompressionReader`` and
 ``ZstdDecompressor`` from which they came and are therefore not thread safe
 by extension.
 
+Decompression objects are the exception to the single-operation rule above:
+each object obtained from ``ZstdDecompressor`` (``stream_reader()``,
+``stream_writer()``, ``decompressobj()``, and ``read_to_iter()``) owns its
+own private decompression context. Multiple such objects therefore operate
+independently, even when obtained from the same ``ZstdDecompressor`` and
+used concurrently (including from multiple threads). This lets one process
+serve many decompression streams at once: a stream that is abandoned or
+errors out does not disturb any other stream, and its resources are
+released when it is closed or garbage collected.
+
+The ``ZstdDecompressor`` instance's own ``ZSTD_DCtx`` is still used by
+one-shot operations (e.g. ``decompress()`` and ``copy_stream()``), which
+remain subject to the single-operation rule.
+
 Some operations require multiple function calls to complete. e.g. streaming
 operations. A single ``ZstdCompressor`` or ``ZstdDecompressor`` cannot be used
-for simultaneously active operations. e.g. you must not start a streaming
-operation when another streaming operation is already active.
+for simultaneously active one-shot operations. e.g. you must not start a
+one-shot decompression while another one-shot decompression is already
+active on the same instance.
 
-If you need to perform multiple compression or decompression operations in
-parallel, you MUST construct multiple ``ZstdCompressor`` or ``ZstdDecompressor``
-instances so each independent operation has its own ``ZstdCompressor`` or
-``ZstdDecompressor`` instance.
+If you need to perform multiple *one-shot* compression or decompression
+operations in parallel, you MUST construct multiple ``ZstdCompressor`` or
+``ZstdDecompressor`` instances so each independent operation has its own
+``ZstdCompressor`` or ``ZstdDecompressor`` instance. Streaming decompression
+objects do not have this restriction.
 
 The C extension releases the GIL during non-trivial calls into the zstd C
 API. Non-trivial calls are notably compression and decompression. Trivial

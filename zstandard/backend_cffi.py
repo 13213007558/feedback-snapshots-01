@@ -2948,6 +2948,9 @@ class ZstdDecompressionObj(object):
 
     def __init__(self, decompressor, write_size, read_across_frames):
         self._decompressor = decompressor
+        # Private context so concurrently active decompressobjs are
+        # independent.
+        self._dctx = decompressor._create_dctx()
         self._write_size = write_size
         self._finished = False
         self._read_across_frames = read_across_frames
@@ -2985,7 +2988,7 @@ class ZstdDecompressionObj(object):
 
         while True:
             zresult = lib.ZSTD_decompressStream(
-                self._decompressor._dctx, out_buffer, in_buffer
+                self._dctx, out_buffer, in_buffer
             )
             if lib.ZSTD_isError(zresult):
                 raise ZstdError(
@@ -3135,6 +3138,8 @@ class ZstdDecompressionReader(object):
         closefd=True,
     ):
         self._decompressor = decompressor
+        # Private context so concurrently active readers are independent.
+        self._dctx = decompressor._create_dctx()
         self._source = source
         self._read_size = read_size
         self._read_across_frames = bool(read_across_frames)
@@ -3161,6 +3166,7 @@ class ZstdDecompressionReader(object):
     def __exit__(self, exc_type, exc_value, exc_tb):
         self._entered = False
         self._decompressor = None
+        self._dctx = None
         self.close()
         self._source = None
 
@@ -3263,7 +3269,7 @@ class ZstdDecompressionReader(object):
         Returns True if data in output buffer should be emitted.
         """
         zresult = lib.ZSTD_decompressStream(
-            self._decompressor._dctx, out_buffer, self._in_buffer
+            self._dctx, out_buffer, self._in_buffer
         )
 
         if self._in_buffer.pos == self._in_buffer.size:
@@ -3507,7 +3513,9 @@ class ZstdDecompressionWriter(object):
         write_return_read,
         closefd=True,
     ):
-        decompressor._ensure_dctx()
+        # Private context so concurrently active stream writers are
+        # independent.
+        self._dctx = decompressor._create_dctx()
 
         self._decompressor = decompressor
         self._writer = writer
@@ -3542,7 +3550,7 @@ class ZstdDecompressionWriter(object):
         raise io.UnsupportedOperation()
 
     def memory_size(self):
-        return lib.ZSTD_sizeof_DCtx(self._decompressor._dctx)
+        return lib.ZSTD_sizeof_DCtx(self._dctx)
 
     def close(self):
         if self._closed:
@@ -3636,7 +3644,7 @@ class ZstdDecompressionWriter(object):
         out_buffer.size = len(dst_buffer)
         out_buffer.pos = 0
 
-        dctx = self._decompressor._dctx
+        dctx = self._dctx
 
         while in_buffer.pos < in_buffer.size:
             zresult = lib.ZSTD_decompressStream(dctx, out_buffer, in_buffer)
@@ -4029,7 +4037,9 @@ class ZstdDecompressor(object):
 
                 buffer_offset = skip_bytes
 
-        self._ensure_dctx()
+        # A private context keeps concurrently active iterators independent.
+        # It is released when this generator is closed or collected.
+        dctx = self._create_dctx()
 
         in_buffer = ffi.new("ZSTD_inBuffer *")
         out_buffer = ffi.new("ZSTD_outBuffer *")
@@ -4065,7 +4075,7 @@ class ZstdDecompressor(object):
                 assert out_buffer.pos == 0
 
                 zresult = lib.ZSTD_decompressStream(
-                    self._dctx, out_buffer, in_buffer
+                    dctx, out_buffer, in_buffer
                 )
                 if lib.ZSTD_isError(zresult):
                     raise ZstdError(
@@ -4476,3 +4486,50 @@ class ZstdDecompressor(object):
                     "unable to reference prepared dictionary: %s"
                     % _zstd_error(zresult)
                 )
+
+    def _create_dctx(self):
+        """Create and configure a private decompression context.
+
+        Streaming objects derived from a ``ZstdDecompressor`` (readers,
+        iterators, writers, decompressobjs) must not share the instance's
+        ``ZSTD_DCtx``: doing so lets concurrently active operations corrupt
+        each other. Each derived object gets its own context instead. The
+        context is garbage collected via ``ffi.gc`` when the object is
+        released.
+        """
+        dctx = lib.ZSTD_createDCtx()
+        if dctx == ffi.NULL:
+            raise MemoryError()
+
+        dctx = ffi.gc(
+            dctx, lib.ZSTD_freeDCtx, size=lib.ZSTD_sizeof_DCtx(dctx)
+        )
+
+        lib.ZSTD_DCtx_reset(dctx, lib.ZSTD_reset_session_only)
+
+        if self._max_window_size:
+            zresult = lib.ZSTD_DCtx_setMaxWindowSize(
+                dctx, self._max_window_size
+            )
+            if lib.ZSTD_isError(zresult):
+                raise ZstdError(
+                    "unable to set max window size: %s" % _zstd_error(zresult)
+                )
+
+        zresult = lib.ZSTD_DCtx_setParameter(
+            dctx, lib.ZSTD_d_format, self._format
+        )
+        if lib.ZSTD_isError(zresult):
+            raise ZstdError(
+                "unable to set decoding format: %s" % _zstd_error(zresult)
+            )
+
+        if self._dict_data:
+            zresult = lib.ZSTD_DCtx_refDDict(dctx, self._dict_data._ddict)
+            if lib.ZSTD_isError(zresult):
+                raise ZstdError(
+                    "unable to reference prepared dictionary: %s"
+                    % _zstd_error(zresult)
+                )
+
+        return dctx

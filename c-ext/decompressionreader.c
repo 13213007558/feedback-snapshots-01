@@ -14,6 +14,11 @@ static void decompressionreader_dealloc(ZstdDecompressionReader *self) {
     Py_XDECREF(self->decompressor);
     Py_XDECREF(self->reader);
 
+    if (self->dctx) {
+        ZSTD_freeDCtx(self->dctx);
+        self->dctx = NULL;
+    }
+
     if (self->buffer.buf) {
         PyBuffer_Release(&self->buffer);
     }
@@ -182,7 +187,7 @@ int decompress_input(ZstdDecompressionReader *self, ZSTD_outBuffer *output) {
     }
 
     Py_BEGIN_ALLOW_THREADS zresult =
-        ZSTD_decompressStream(self->decompressor->dctx, output, &self->input);
+        ZSTD_decompressStream(self->dctx, output, &self->input);
     Py_END_ALLOW_THREADS
 
         /* Input exhausted. Clear our state tracking. */
@@ -209,6 +214,14 @@ int decompress_input(ZstdDecompressionReader *self, ZSTD_outBuffer *output) {
        spanning frames. */
     else if (output->pos && zresult == 0 && !self->readAcrossFrames) {
         return 1;
+    }
+
+    /* A zero return means the frame is fully decoded and flushed. Mark the
+       output finished so subsequent reads don't touch the decompressor
+       again. This also keeps a read that consumed the final input but
+       produced no trailing output from continuing into subsequent frames. */
+    if (zresult == 0 && !self->readAcrossFrames) {
+        self->finishedOutput = 1;
     }
 
     /* There is more room in the output. Signal to collect more data. */

@@ -219,6 +219,8 @@ typedef struct {
     PyObject_HEAD
 
         ZstdDecompressor *decompressor;
+    /* Private decompression context owned by this object. */
+    ZSTD_DCtx *dctx;
     size_t outSize;
     int readAcrossFrames;
     int finished;
@@ -232,6 +234,14 @@ typedef struct {
 
         /* Parent decompressor to which this object is associated. */
         ZstdDecompressor *decompressor;
+    /*
+     * Private decompression context for this reader.
+     *
+     * Readers are independent decompression sessions. They must not share the
+     * parent's ZSTD_DCtx, otherwise concurrent readers would clobber each
+     * other's state. Owned by this object and freed in dealloc.
+     */
+    ZSTD_DCtx *dctx;
     /* Object to read() from (if reading from a stream). */
     PyObject *reader;
     /* Size for read() operations on reader. */
@@ -269,6 +279,8 @@ typedef struct {
     PyObject_HEAD
 
         ZstdDecompressor *decompressor;
+    /* Private decompression context owned by this object. */
+    ZSTD_DCtx *dctx;
     PyObject *writer;
     size_t outSize;
     int entered;
@@ -284,6 +296,8 @@ typedef struct {
     PyObject_HEAD
 
         ZstdDecompressor *decompressor;
+    /* Private decompression context owned by this object. */
+    ZSTD_DCtx *dctx;
     PyObject *reader;
     Py_buffer buffer;
     Py_ssize_t bufferOffset;
@@ -378,6 +392,15 @@ FrameParametersObject *get_frame_parameters(PyObject *self, PyObject *args,
                                             PyObject *kwargs);
 int ensure_ddict(ZstdCompressionDict *dict);
 int ensure_dctx(ZstdDecompressor *decompressor, int loadDict);
+
+/*
+ * Create a new ZSTD_DCtx configured with a decompressor's parameters.
+ *
+ * Derived objects (readers, writers, iterators, decompression objects) own
+ * private contexts so concurrently active operations do not share mutable
+ * session state. Returns NULL with a Python exception set on error.
+ */
+ZSTD_DCtx *create_private_dctx(ZstdDecompressor *decompressor);
 ZstdCompressionDict *train_dictionary(PyObject *self, PyObject *args,
                                       PyObject *kwargs);
 ZstdBufferWithSegments *

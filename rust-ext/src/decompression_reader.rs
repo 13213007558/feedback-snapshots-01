@@ -81,6 +81,11 @@ impl ZstdDecompressionReader {
             self.source.record_bytes_read(in_buffer.pos - old_pos);
         }
 
+        // A zero return means a frame was fully decoded and flushed.
+        if zresult == 0 && !self.read_across_frames {
+            self.finished_output = true;
+        }
+
         // Emit data if there is data AND either:
         // a) output buffer is full (read amount is satisfied)
         // b) we're at the end of a frame and not in frame spanning mode
@@ -273,7 +278,7 @@ impl ZstdDecompressionReader {
             return Ok(chunk.into_any());
         }
 
-        while !self.source.finished() {
+        while !self.source.finished() && !self.finished_output {
             if self.decompress_into_buffer(py, &mut out_buffer)? {
                 self.bytes_decompressed += out_buffer.pos;
                 unsafe {
@@ -321,7 +326,7 @@ impl ZstdDecompressionReader {
             return Ok(out_buffer.pos);
         }
 
-        while !self.source.finished() {
+        while !self.source.finished() && !self.finished_output {
             if self.decompress_into_buffer(py, &mut out_buffer)? {
                 self.bytes_decompressed += out_buffer.pos;
 

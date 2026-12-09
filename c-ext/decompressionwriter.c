@@ -14,6 +14,11 @@ static void ZstdDecompressionWriter_dealloc(ZstdDecompressionWriter *self) {
     Py_XDECREF(self->decompressor);
     Py_XDECREF(self->writer);
 
+    if (self->dctx) {
+        ZSTD_freeDCtx(self->dctx);
+        self->dctx = NULL;
+    }
+
     PyObject_Del(self);
 }
 
@@ -47,7 +52,7 @@ static PyObject *ZstdDecompressionWriter_exit(ZstdDecompressionWriter *self,
 
 static PyObject *
 ZstdDecompressionWriter_memory_size(ZstdDecompressionWriter *self) {
-    return PyLong_FromSize_t(ZSTD_sizeof_DCtx(self->decompressor->dctx));
+    return PyLong_FromSize_t(ZSTD_sizeof_DCtx(self->dctx));
 }
 
 static PyObject *ZstdDecompressionWriter_write(ZstdDecompressionWriter *self,
@@ -87,7 +92,7 @@ static PyObject *ZstdDecompressionWriter_write(ZstdDecompressionWriter *self,
 
     while (input.pos < (size_t)source.len) {
         Py_BEGIN_ALLOW_THREADS zresult =
-            ZSTD_decompressStream(self->decompressor->dctx, &output, &input);
+            ZSTD_decompressStream(self->dctx, &output, &input);
         Py_END_ALLOW_THREADS
 
             if (ZSTD_isError(zresult)) {

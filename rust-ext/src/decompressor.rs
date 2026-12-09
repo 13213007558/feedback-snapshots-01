@@ -33,30 +33,52 @@ struct ZstdDecompressor {
 unsafe impl Sync for ZstdDecompressor {}
 
 impl ZstdDecompressor {
-    fn setup_dctx(&self, py: Python, load_dict: bool) -> PyResult<()> {
-        self.dctx.reset().map_err(|msg| {
-            ZstdError::new_err(format!("unable to reset decompression context: {}", msg))
-        })?;
-
+    /// Configure an already reset decompression context with this
+    /// decompressor's parameters.
+    fn configure_dctx(&self, py: Python, dctx: &DCtx, load_dict: bool) -> PyResult<()> {
         if self.max_window_size != 0 {
-            self.dctx
-                .set_max_window_size(self.max_window_size)
+            dctx.set_max_window_size(self.max_window_size)
                 .map_err(|msg| {
                     ZstdError::new_err(format!("unable to set max window size: {}", msg))
                 })?;
         }
 
-        self.dctx
-            .set_format(self.format)
+        dctx.set_format(self.format)
             .map_err(|msg| ZstdError::new_err(format!("unable to set decoding format: {}", msg)))?;
 
         if let Some(dict_data) = &self.dict_data {
             if load_dict {
-                dict_data.try_borrow_mut(py)?.load_into_dctx(&self.dctx)?;
+                dict_data.try_borrow_mut(py)?.load_into_dctx(dctx)?;
             }
         }
 
         Ok(())
+    }
+
+    fn setup_dctx(&self, py: Python, load_dict: bool) -> PyResult<()> {
+        self.dctx.reset().map_err(|msg| {
+            ZstdError::new_err(format!("unable to reset decompression context: {}", msg))
+        })?;
+
+        self.configure_dctx(py, &self.dctx, load_dict)
+    }
+
+    /// Create an independent decompression context configured with this
+    /// instance's settings.
+    ///
+    /// Streaming objects derived from a ``ZstdDecompressor`` must not share
+    /// its context: concurrently active operations would corrupt each other's
+    /// state. Each derived object owns a context like this instead.
+    fn create_private_dctx(&self, py: Python) -> PyResult<Arc<DCtx<'static>>> {
+        let dctx = DCtx::new().map_err(|_| PyMemoryError::new_err(()))?;
+
+        dctx.reset().map_err(|msg| {
+            ZstdError::new_err(format!("unable to reset decompression context: {}", msg))
+        })?;
+
+        self.configure_dctx(py, &dctx, true)?;
+
+        Ok(Arc::new(dctx))
     }
 }
 
@@ -396,9 +418,11 @@ impl ZstdDecompressor {
 
         let write_size = write_size.unwrap_or_else(|| zstd_safe::DCtx::out_size());
 
-        self.setup_dctx(py, true)?;
-
-        ZstdDecompressionObj::new(self.dctx.clone(), write_size, read_across_frames)
+        ZstdDecompressionObj::new(
+            self.create_private_dctx(py)?,
+            write_size,
+            read_across_frames,
+        )
     }
 
     fn memory_size(&self) -> usize {
@@ -450,11 +474,9 @@ impl ZstdDecompressor {
             ));
         }
 
-        self.setup_dctx(py, true)?;
-
         ZstdDecompressorIterator::new(
             py,
-            self.dctx.clone(),
+            self.create_private_dctx(py)?,
             reader,
             read_size,
             write_size,
@@ -473,11 +495,9 @@ impl ZstdDecompressor {
     ) -> PyResult<ZstdDecompressionReader> {
         let read_size = read_size.unwrap_or_else(|| zstd_safe::DCtx::in_size());
 
-        self.setup_dctx(py, true)?;
-
         ZstdDecompressionReader::new(
             py,
-            self.dctx.clone(),
+            self.create_private_dctx(py)?,
             source,
             read_size,
             read_across_frames,
@@ -496,11 +516,9 @@ impl ZstdDecompressor {
     ) -> PyResult<ZstdDecompressionWriter> {
         let write_size = write_size.unwrap_or_else(|| zstd_safe::DCtx::out_size());
 
-        self.setup_dctx(py, true)?;
-
         ZstdDecompressionWriter::new(
             py,
-            self.dctx.clone(),
+            self.create_private_dctx(py)?,
             writer,
             write_size,
             write_return_read,
