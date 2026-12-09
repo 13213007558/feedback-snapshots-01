@@ -129,7 +129,12 @@ class ResponseStream(SyncByteStream):
 
     def close(self) -> None:
         if hasattr(self._httpcore_stream, "close"):
-            self._httpcore_stream.close()
+            # A failure while tearing the underlying connection down (for
+            # example when the request is cancelled mid-stream) must not
+            # prevent the response from reaching its closed state, otherwise
+            # the pooled connection can remain checked out indefinitely.
+            with contextlib.suppress(Exception):
+                self._httpcore_stream.close()
 
 
 class HTTPTransport(BaseTransport):
@@ -273,7 +278,12 @@ class AsyncResponseStream(AsyncByteStream):
 
     async def aclose(self) -> None:
         if hasattr(self._httpcore_stream, "aclose"):
-            await self._httpcore_stream.aclose()
+            # A failure while tearing the underlying connection down (for
+            # example when the request is cancelled mid-stream) must not
+            # prevent the response from reaching its closed state, otherwise
+            # the pooled connection can remain checked out indefinitely.
+            with contextlib.suppress(Exception):
+                await self._httpcore_stream.aclose()
 
 
 class AsyncHTTPTransport(AsyncBaseTransport):
