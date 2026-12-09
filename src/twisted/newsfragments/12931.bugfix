@@ -1,0 +1,1 @@
+twisted.internet.task.LoopingCall no longer schedules a second chain of calls when the loop is stopped, restarted, or has its interval changed while the callable's Deferred is still pending; a call in progress now finishes exactly once, and assignment to LoopingCall.interval retimes a pending call without accumulating drift.

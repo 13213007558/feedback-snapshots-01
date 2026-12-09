@@ -54,15 +54,21 @@ class LoopingCall:
 
     @ivar _runAtStart: A flag indicating whether the 'now' argument was passed
         to L{LoopingCall.start}.
+
+    @ivar _runToken: An integer identifying the current run of this looping
+        call.  It is incremented whenever a new run is started, so that a call
+        which was in progress when the loop was stopped or restarted can
+        finish without scheduling itself into the new run.
     """
 
     call: IDelayedCall | None = None
     running = False
     _deferred: Deferred[LoopingCall] | None = None
-    interval: float | None = None
+    _interval: float | None = None
     _runAtStart = False
     starttime: float | None = None
     _realLastTime: float | None = None
+    _runToken: int = 0
 
     def __init__(self, f: Callable[..., object], *a: object, **kw: object) -> None:
         self.f = f
@@ -71,6 +77,35 @@ class LoopingCall:
         from twisted.internet import reactor
 
         self.clock = cast(IReactorTime, reactor)
+
+    @property
+    def interval(self) -> float | None:
+        """
+        The number of seconds between calls.
+
+        Assigning this while the loop is running takes effect immediately for
+        pending (not yet started) calls: the next call is scheduled from the
+        time of the assignment using the new interval.  A call which is
+        already in progress is allowed to finish, and the frequency after it
+        finishes is governed by the new interval.
+        """
+        return self._interval
+
+    @interval.setter
+    def interval(self, interval: float | None) -> None:
+        previous = self._interval
+        self._interval = interval
+        if previous is None or interval is None or previous == interval:
+            return
+        if not self.running or self.call is None or not self.call.active():
+            return
+        # A call is pending but has not started.  Retime it from the moment
+        # the new interval took effect so that repeated adjustments do not
+        # accumulate drift, without disturbing the epoch or skip counting of
+        # the run.
+        self.call.cancel()
+        self.call = None
+        self._scheduleFrom(self.clock.seconds())
 
     @property
     def deferred(self) -> Deferred[LoopingCall] | None:
@@ -185,6 +220,9 @@ class LoopingCall:
         if interval < 0:
             raise ValueError("interval must be >= 0")
         self.running = True
+        # Any call still in progress belongs to a previous run; it may finish,
+        # but it must not schedule itself into this new run.
+        self._runToken += 1
         # Loop might fail to start and then self._deferred will be cleared.
         # This why the local C{deferred} variable is used.
         deferred = self._deferred = Deferred()
@@ -222,19 +260,36 @@ class LoopingCall:
             self._scheduleFrom(self.starttime)
 
     def __call__(self) -> None:
+        runToken = self._runToken
+        runDeferred = self._deferred
+
         def cb(result: object) -> None:
-            if self.running:
+            if runToken == self._runToken and self.running:
+                if self.call is not None and self.call.active():
+                    # A newer timer is already pending (for example, because
+                    # the service replaced the timer while this call was in
+                    # progress).  Scheduling another one here would create a
+                    # second chain and double the effective call rate.
+                    return
                 self._scheduleFrom(self.clock.seconds())
-            else:
-                d, self._deferred = self._deferred, None
-                assert d is not None
-                d.callback(self)
+                return
+            # This invocation either belongs to a run that has been stopped
+            # or restarted, or it is the one that observed L{stop}.  Finish it
+            # exactly once, without scheduling anything into a newer run.
+            if runDeferred is None or runDeferred.called:
+                return
+            if self._runToken == runToken and self._deferred is runDeferred:
+                self._deferred = None
+            runDeferred.callback(self)
 
         def eb(failure: Failure) -> None:
-            self.running = False
-            d, self._deferred = self._deferred, None
-            assert d is not None
-            d.errback(failure)
+            if runToken == self._runToken:
+                self.running = False
+            if runDeferred is None or runDeferred.called:
+                return
+            if self._runToken == runToken and self._deferred is runDeferred:
+                self._deferred = None
+            runDeferred.errback(failure)
 
         self.call = None
         d = maybeDeferred(self.f, *self.a, **self.kw)

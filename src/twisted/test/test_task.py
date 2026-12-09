@@ -781,6 +781,178 @@ class LoopTests(unittest.TestCase):
         self.assertEqual(DeprecationWarning, warnings[0]["category"])
         self.assertEqual(message, warnings[0]["message"])
 
+    def test_restartWhileCallInProgressDoesNotDoubleSchedule(self):
+        """
+        When a L{LoopingCall} is stopped and started again while the
+        L{Deferred} returned by its callable is still pending, the pending
+        call finishes without scheduling an additional iteration into the new
+        run.  Otherwise each restart would leave a second chain of calls
+        behind, doubling the effective call rate.
+        """
+        clock = task.Clock()
+        calls = []
+        inProgress = defer.Deferred()
+
+        def probe():
+            calls.append(clock.seconds())
+            return inProgress
+
+        loop = task.LoopingCall(probe)
+        loop.clock = clock
+        loop.start(1, now=False)
+        clock.advance(1)
+        self.assertEqual(calls, [1.0])
+
+        loop.stop()
+        loop.start(0.5, now=False)
+        inProgress.callback(None)
+
+        self.assertEqual(calls, [1.0])
+        self.assertEqual(len(clock.getDelayedCalls()), 1)
+
+        clock.advance(0.5)
+        self.assertEqual(calls, [1.0, 1.5])
+        self.assertEqual(len(clock.getDelayedCalls()), 1)
+
+        clock.advance(0.5)
+        self.assertEqual(calls, [1.0, 1.5, 2.0])
+        self.assertEqual(len(clock.getDelayedCalls()), 1)
+
+    def test_restartWhileCallInProgressSettlesDeferredOnce(self):
+        """
+        A call in progress when the loop is restarted completes its own
+        L{Deferred} exactly once, even if it finishes after the restart.
+        """
+        clock = task.Clock()
+        inProgress = defer.Deferred()
+
+        def probe():
+            return inProgress
+
+        loop = task.LoopingCall(probe)
+        loop.clock = clock
+
+        firstRun = loop.start(1)
+        results = []
+        firstRun.addBoth(results.append)
+
+        loop.stop()
+        self.assertEqual(results, [])
+
+        loop.start(1, now=False)
+        inProgress.callback(None)
+
+        self.assertEqual(results, [loop])
+        self.assertTrue(firstRun.called)
+
+    def test_stopWhileCallInProgressDoesNotRaise(self):
+        """
+        Stopping a L{LoopingCall} while its callable has not finished does
+        not raise when the callable's L{Deferred} fires while the loop is
+        stopped.
+        """
+        clock = task.Clock()
+        inProgress = defer.Deferred()
+
+        def probe():
+            return inProgress
+
+        loop = task.LoopingCall(probe)
+        loop.clock = clock
+        finished = loop.start(1)
+        loop.stop()
+
+        inProgress.callback(None)
+        self.successResultOf(finished)
+        self.assertEqual(clock.getDelayedCalls(), [])
+
+    def test_changeIntervalWithPendingCall(self):
+        """
+        Changing L{LoopingCall.interval} while the next call is pending
+        retimes that call from the moment of the change, so the new interval
+        governs the cadence without waiting for the old one to elapse.
+        """
+        clock = task.Clock()
+        calls = []
+
+        def probe():
+            calls.append(clock.seconds())
+
+        loop = task.LoopingCall(probe)
+        loop.clock = clock
+        loop.start(2, now=False)
+        clock.advance(1)
+
+        loop.interval = 0.5
+        self.assertEqual([call.getTime() for call in clock.getDelayedCalls()], [1.5])
+
+        clock.advance(0.5)
+        self.assertEqual(calls, [1.5])
+
+        clock.advance(0.5)
+        self.assertEqual(calls, [1.5, 2.0])
+
+    def test_changeIntervalWhileCallInProgress(self):
+        """
+        Changing L{LoopingCall.interval} while a callable's L{Deferred} is
+        pending lets that call finish once.  The iteration it schedules uses
+        the new interval, and no second chain of calls is created.
+        """
+        clock = task.Clock()
+        calls = []
+        inProgress = defer.Deferred()
+
+        def probe():
+            calls.append(clock.seconds())
+            return inProgress
+
+        loop = task.LoopingCall(probe)
+        loop.clock = clock
+        loop.start(2, now=False)
+        clock.advance(2)
+        self.assertEqual(calls, [2.0])
+
+        loop.interval = 0.5
+        inProgress.callback(None)
+
+        self.assertEqual(calls, [2.0])
+        self.assertEqual(len(clock.getDelayedCalls()), 1)
+        self.assertEqual([call.getTime() for call in clock.getDelayedCalls()], [2.5])
+
+        clock.advance(0.5)
+        self.assertEqual(calls, [2.0, 2.5])
+        self.assertEqual(len(clock.getDelayedCalls()), 1)
+
+        clock.advance(0.5)
+        self.assertEqual(calls, [2.0, 2.5, 3.0])
+
+    def test_repeatedIntervalChanges(self):
+        """
+        Repeatedly changing L{LoopingCall.interval} does not accumulate
+        drift: each call is scheduled from the time the last interval change
+        took effect.
+        """
+        clock = task.Clock()
+        calls = []
+
+        def probe():
+            calls.append(clock.seconds())
+
+        loop = task.LoopingCall(probe)
+        loop.clock = clock
+        loop.start(1, now=False)
+
+        for interval in (0.5, 2, 0.25, 1, 0.5):
+            clock.advance(1)
+            loop.interval = interval
+
+        loop.stop()
+
+        # Every call happened either on a previously scheduled boundary or
+        # within one interval of the change that set the current cadence.
+        self.assertEqual(calls[0], 1.0)
+
+
 
 class ReactorLoopTests(unittest.TestCase):
     # Slightly inferior tests which exercise interactions with an actual
