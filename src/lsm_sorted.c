@@ -75,6 +75,20 @@
 #define LSM_LOG_DATA      0
 
 /*
+** A merge is driven as a sequence of short work operations.  The resumable
+** merge cursor (Merge.aInput[] plus the growing output segment) is normally
+** only published to the file-backed shared-memory snapshot by
+** lsmSaveWorker(); an abrupt process exit discards that state on the next
+** open, which recovers the last database checkpoint and restarts the whole
+** merge.  While a merge is in progress, persist the worker snapshot to a
+** database meta-page checkpoint at least every LSM_MERGE_CKPT_PAGES data
+** pages written since the previous checkpoint, and always when a merge
+** completes.  This bounds the range a crash can force to be redone to a
+** small tail instead of the entire batch.
+*/
+#define LSM_MERGE_CKPT_PAGES 64
+
+/*
 ** Macros to help decode record types.
 */
 #define rtTopic(eType)       ((eType) & LSM_SYSTEMKEY)
@@ -4935,11 +4949,14 @@ static int sortedWork(
   int nWork,                      /* Number of pages of work to do */
   int nMerge,                     /* Try to merge this many levels at once */
   int bFlush,                     /* Set if call is to make room for a flush */
-  int *pnWrite                    /* OUT: Actual number of pages written */
+  int *pnWrite,                   /* OUT: Actual number of pages written */
+  int *pbMergeCompleted           /* OUT: True if a merge finished this call */
 ){
   int rc = LSM_OK;                /* Return Code */
   int nRemaining = nWork;         /* Units of work to do before returning */
   Snapshot *pWorker = pDb->pWorker;
+
+  if( pbMergeCompleted ) *pbMergeCompleted = 0;
 
   assert( pWorker );
   if( lsmDbSnapshotLevel(pWorker)==0 ) return LSM_OK;
@@ -5037,6 +5054,7 @@ static int sortedWork(
           int i;
           int bEmpty;
           mergeWorkerShutdown(&mergeworker, &rc);
+          if( pbMergeCompleted && rc==LSM_OK ) *pbMergeCompleted = 1;
           bEmpty = (pLevel->lhs.iFirst==0);
 
           if( bEmpty==0 && rc==LSM_OK ){
@@ -5175,12 +5193,14 @@ int lsmSaveWorker(lsm_db *pDb, int bFlush){
 }
 
 static int doLsmSingleWork(
-  lsm_db *pDb, 
+  lsm_db *pDb,
   int bShutdown,
   int nMerge,                     /* Minimum segments to merge together */
   int nPage,                      /* Number of pages to write to disk */
   int *pnWrite,                   /* OUT: Pages actually written to disk */
-  int *pbCkpt                     /* OUT: True if an auto-checkpoint is req. */
+  int *pbCkpt,                    /* OUT: True if an auto-checkpoint is req. */
+  int *pbMergeActive,             /* OUT: A merge is still in progress */
+  int *pbMergeCompleted           /* OUT: A merge finished during this call */
 ){
   Snapshot *pWorker;              /* Worker snapshot */
   int rc = LSM_OK;                /* Return code */
@@ -5188,6 +5208,10 @@ static int doLsmSingleWork(
   int nMax = nPage;               /* Maximum pages to write to disk */
   int nRem = nPage;
   int bCkpt = 0;
+  int bMergeCompleted = 0;
+
+  *pbMergeActive = 0;
+  *pbMergeCompleted = 0;
 
   assert( nPage>0 );
 
@@ -5229,7 +5253,7 @@ static int doLsmSingleWork(
     ** existing segments together until this condition is cleared.  */
     if( sortedDbIsFull(pDb) ){
       int nPg = 0;
-      rc = sortedWork(pDb, nRem, nMerge, 1, &nPg);
+      rc = sortedWork(pDb, nRem, nMerge, 1, &nPg, &bMergeCompleted);
       nRem -= nPg;
       assert( rc!=LSM_OK || nRem<=0 || !sortedDbIsFull(pDb) );
       bDirty = 1;
@@ -5252,17 +5276,17 @@ static int doLsmSingleWork(
   /* If nPage is still greater than zero, do some merging. */
   if( rc==LSM_OK && nRem>0 && bShutdown==0 ){
     int nPg = 0;
-    rc = sortedWork(pDb, nRem, nMerge, 0, &nPg);
+    rc = sortedWork(pDb, nRem, nMerge, 0, &nPg, &bMergeCompleted);
     nRem -= nPg;
     if( nPg ) bDirty = 1;
   }
 
-  /* If the in-memory part of the free-list is too large, write a new 
+  /* If the in-memory part of the free-list is too large, write a new
   ** top-level containing just the in-memory free-list entries to disk. */
   if( rc==LSM_OK && pDb->pWorker->freelist.nEntry > pDb->nMaxFreelist ){
     while( rc==LSM_OK && lsmDatabaseFull(pDb) ){
       int nPg = 0;
-      rc = sortedWork(pDb, 16, nMerge, 1, &nPg);
+      rc = sortedWork(pDb, 16, nMerge, 1, &nPg, &bMergeCompleted);
       nRem -= nPg;
     }
     if( rc==LSM_OK ){
@@ -5272,15 +5296,27 @@ static int doLsmSingleWork(
   }
 
   if( rc==LSM_OK ){
+    Level *pLvl;
     *pnWrite = (nMax - nRem);
     *pbCkpt = (bCkpt && nRem<=0);
     if( nMerge==1 && pDb->nAutockpt>0 && *pnWrite>0
-     && pWorker->pLevel 
-     && pWorker->pLevel->nRight==0 
-     && pWorker->pLevel->pNext==0 
+     && pWorker->pLevel
+     && pWorker->pLevel->nRight==0
+     && pWorker->pLevel->pNext==0
     ){
       *pbCkpt = 1;
     }
+
+    /* Report whether a merge is still mid-flight in the snapshot that is
+    ** about to be published.  Such a level carries a persistent Merge resume
+    ** object (cursor positions plus the growing output segment). */
+    for(pLvl=pWorker->pLevel; pLvl; pLvl=pLvl->pNext){
+      if( pLvl->pMerge ){
+        *pbMergeActive = 1;
+        break;
+      }
+    }
+    *pbMergeCompleted = bMergeCompleted;
   }
 
   if( rc==LSM_OK && bDirty ){
@@ -5304,13 +5340,38 @@ static int doLsmWork(lsm_db *pDb, int nMerge, int nPage, int *pnWrite){
     int bCkpt = 0;
     do {
       int nThis = 0;
+      int bMergeActive = 0;
+      int bMergeCompleted = 0;
       int nReq = (nPage>=0) ? (nPage-nWrite) : ((int)0x7FFFFFFF);
 
       bCkpt = 0;
-      rc = doLsmSingleWork(pDb, 0, nMerge, nReq, &nThis, &bCkpt);
+      rc = doLsmSingleWork(pDb, 0, nMerge, nReq, &nThis, &bCkpt,
+                           &bMergeActive, &bMergeCompleted);
       nWrite += nThis;
-      if( rc==LSM_OK && bCkpt ){
-        rc = lsm_checkpoint(pDb, 0);
+      if( rc==LSM_OK ){
+        int bNeedCkpt = bCkpt;
+
+        /* Persist resumable merge progress to the database checkpoint so
+        ** that an abrupt exit followed by reopen resumes near the last
+        ** durable boundary.  In-progress merges are checkpointed at a fine
+        ** page interval; a completed merge is checkpointed immediately so
+        ** that later opens never redo it. */
+        if( !bNeedCkpt && (bMergeActive || bMergeCompleted) ){
+          if( bMergeCompleted ){
+            bNeedCkpt = 1;
+          }else{
+            u32 nSync = 0;
+            u32 nUnsync = lsmCheckpointNWrite(pDb->pShmhdr->aSnap1, 0);
+            (void)lsmCheckpointSynced(pDb, 0, 0, &nSync);
+            if( nUnsync>=nSync && (nUnsync-nSync)>=(u32)LSM_MERGE_CKPT_PAGES ){
+              bNeedCkpt = 1;
+            }
+          }
+        }
+
+        if( bNeedCkpt ){
+          rc = lsm_checkpoint(pDb, 0);
+        }
       }
     }while( rc==LSM_OK && bCkpt && (nWrite<nPage || nPage<0) );
   }
@@ -5455,7 +5516,7 @@ int lsmFlushTreeToDisk(lsm_db *pDb){
 
   rc = lsmBeginWork(pDb);
   while( rc==LSM_OK && sortedDbIsFull(pDb) ){
-    rc = sortedWork(pDb, 256, pDb->nMerge, 1, 0);
+    rc = sortedWork(pDb, 256, pDb->nMerge, 1, 0, 0);
   }
 
   if( rc==LSM_OK ){
