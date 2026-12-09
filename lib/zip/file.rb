@@ -57,6 +57,13 @@ module Zip
 
     IO_METHODS = [:tell, :seek, :read, :eof, :close].freeze # :nodoc:
 
+    # Size of the chunks streamed when verifying a freshly written
+    # archive before it replaces the current one. Reading back in large
+    # chunks keeps verification memory usage low and roughly constant,
+    # regardless of archive size.
+    VERIFY_CHUNK_SIZE = 1_048_576 # :nodoc:
+    private_constant :VERIFY_CHUNK_SIZE
+
     # The name of this zip archive.
     attr_reader :name
 
@@ -408,6 +415,12 @@ module Zip
 
     # Commits changes that has been made since the previous commit to
     # the zip archive.
+    #
+    # The new archive is written to a temporary file and verified before
+    # it atomically replaces the current one, so a failed or incomplete
+    # write never leaves a corrupt archive behind: the previous archive
+    # stays in place, untouched, and readers that already have it open
+    # keep reading the complete old archive.
     def commit
       return if name.kind_of?(StringIO) || !commit_required?
 
@@ -415,12 +428,13 @@ module Zip
         ::Zip::OutputStream.open(tmp_file, suppress_extra_fields: @suppress_extra_fields) do |zos|
           @cdir.each do |e|
             e.write_to_zip_output_stream(zos)
-            e.clean_up
           end
           zos.comment = comment
         end
+        verify_archive(tmp_file)
         true
       end
+      @cdir.each(&:clean_up)
       initialize_cdir(@name)
     end
 
@@ -601,6 +615,53 @@ module Zip
       ensure
         FileUtils.rm_f(tmp_filename)
       end
+    end
+
+    # Verifies that the archive just written to +path+ is complete and
+    # consistent before it is allowed to replace the current archive, so
+    # that a write cut short (e.g. by a full disk) never results in a
+    # truncated archive being served. All reads are streamed in chunks,
+    # so verification adds only a small, roughly constant amount of
+    # memory regardless of archive size. Raises Zip::Error if the
+    # written archive does not hold what was asked to be committed.
+    def verify_archive(path)
+      file_size = ::File.size(path)
+      ::Zip::File.open(path) do |zip_file|
+        unless zip_file.entries.map(&:name) == @cdir.entries.map(&:name)
+          raise Error, 'Commit failed: the written archive does not contain the expected entries.'
+        end
+
+        zip_file.each { |entry| verify_committed_entry(entry, file_size) }
+      end
+    end
+
+    def verify_committed_entry(entry, file_size)
+      return if entry.directory?
+
+      if entry.encrypted?
+        # The contents cannot be checked without a password, so make
+        # sure that the recorded data range at least lies within the
+        # written file.
+        data_end = entry.local_header_offset +
+                   entry.calculate_local_header_size +
+                   entry.compressed_size
+        return unless data_end > file_size
+
+        raise Error, "Commit failed: entry '#{entry.name}' is truncated in the written archive."
+      end
+
+      crc    = 0
+      size   = 0
+      buffer = +''
+      entry.get_input_stream do |stream|
+        while stream.read(VERIFY_CHUNK_SIZE, buffer)
+          crc   = ::Zlib.crc32(buffer, crc)
+          size += buffer.bytesize
+        end
+      end
+      return if size == entry.size && crc == entry.crc
+
+      raise Error, "Commit failed: entry '#{entry.name}' is corrupt in the written archive."
     end
   end
 end

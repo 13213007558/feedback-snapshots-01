@@ -7,6 +7,49 @@ require_relative 'helpers/assert_entry'
 require_relative 'helpers/common_zipfile_fixtures'
 require_relative 'helpers/zip_entry_data'
 
+# Simulates a short write at the OS level: when armed, the first large
+# write to any IO silently stores only half of the data while reporting
+# success, so the writer believes everything was persisted.
+module SilentShortWrite
+  TRIGGER_SIZE = 4096
+
+  @armed = false
+  @triggered = false
+
+  class << self
+    attr_accessor :armed, :triggered
+  end
+
+  def self.short_write?(data)
+    @armed && data.bytesize >= TRIGGER_SIZE
+  end
+
+  def self.trigger!
+    @armed = false
+    @triggered = true
+  end
+
+  def write(*args)
+    if SilentShortWrite.short_write?(args[0])
+      SilentShortWrite.trigger!
+      super(args[0].byteslice(0, args[0].bytesize / 2))
+    else
+      super
+    end
+  end
+
+  def <<(data)
+    if SilentShortWrite.short_write?(data)
+      SilentShortWrite.trigger!
+      super(data.byteslice(0, data.bytesize / 2))
+    else
+      super
+    end
+  end
+end
+
+IO.prepend(SilentShortWrite)
+
 class ZipFileTest < Minitest::Test
   include CommonZipFileFixture
   include ZipEntryData
@@ -784,6 +827,90 @@ class ZipFileTest < Minitest::Test
     end
   end
 
+  SHORT_WRITE_ZIP = 'test/data/generated/short_write_commit.zip'
+  SHORT_WRITE_SRC1 = 'test/data/generated/short_write_src1.bin'
+  SHORT_WRITE_SRC2 = 'test/data/generated/short_write_src2.bin'
+
+  def build_short_write_archive
+    ::FileUtils.rm_f(SHORT_WRITE_ZIP)
+    ::File.binwrite(SHORT_WRITE_SRC1, Random.urandom(200_000))
+    ::File.binwrite(SHORT_WRITE_SRC2, Random.urandom(200_000))
+    ::Zip::File.open(SHORT_WRITE_ZIP, create: true) do |zf|
+      zf.mkdir('dir1')
+      zf.add('dir1/member1.bin', SHORT_WRITE_SRC1)
+      zf.add('member2.bin', SHORT_WRITE_SRC2)
+    end
+  end
+
+  def with_short_write
+    SilentShortWrite.armed = true
+    SilentShortWrite.triggered = false
+    yield
+  ensure
+    SilentShortWrite.armed = false
+  end
+
+  def test_commit_short_write_keeps_original_archive
+    build_short_write_archive
+    original_bytes = ::File.binread(SHORT_WRITE_ZIP)
+    generated_before = Dir.children('test/data/generated').sort
+
+    ::File.binwrite(SHORT_WRITE_SRC2, Random.urandom(200_000))
+    zf = ::Zip::File.new(SHORT_WRITE_ZIP)
+    zf.mkdir('newdir')
+    zf.replace('member2.bin', SHORT_WRITE_SRC2)
+
+    with_short_write do
+      assert_raises(::Zip::Error) { zf.commit }
+    end
+    assert(SilentShortWrite.triggered, 'expected the short write to be exercised')
+
+    # The failed commit must not become the served archive.
+    assert_equal(original_bytes, ::File.binread(SHORT_WRITE_ZIP))
+    assert_equal(generated_before, Dir.children('test/data/generated').sort,
+                 'temporary files must be cleaned up')
+
+    # The original archive is still complete and readable.
+    ::Zip::File.open(SHORT_WRITE_ZIP) do |zf_read|
+      assert_equal(%w[dir1/ dir1/member1.bin member2.bin], zf_read.entries.map(&:name))
+      assert_equal(::File.binread(SHORT_WRITE_SRC1), zf_read.read('dir1/member1.bin'))
+    end
+
+    # The pending changes are not lost: a healthy retry commits them.
+    assert(zf.commit_required?)
+    zf.commit
+    zf.close
+    ::Zip::File.open(SHORT_WRITE_ZIP) do |zf_read|
+      assert_equal(%w[dir1/ dir1/member1.bin newdir/ member2.bin], zf_read.entries.map(&:name))
+      assert_equal(::File.binread(SHORT_WRITE_SRC2), zf_read.read('member2.bin'))
+      assert_equal(::File.binread(SHORT_WRITE_SRC1), zf_read.read('dir1/member1.bin'))
+    end
+  end
+
+  def test_commit_reader_of_old_archive_reads_it_completely
+    build_short_write_archive
+    original_bytes = ::File.binread(SHORT_WRITE_ZIP)
+
+    old_reader = ::File.open(SHORT_WRITE_ZIP, 'rb')
+    ::File.binwrite(SHORT_WRITE_SRC2, Random.urandom(200_000))
+    ::Zip::File.open(SHORT_WRITE_ZIP) do |zf|
+      zf.mkdir('newdir')
+      zf.replace('member2.bin', SHORT_WRITE_SRC2)
+      zf.commit
+    end
+
+    # A client that opened the archive before the commit still reads the
+    # complete old archive.
+    assert_equal(original_bytes, old_reader.read)
+    old_reader.close
+
+    # New readers see the complete new archive.
+    ::Zip::File.open(SHORT_WRITE_ZIP) do |zf_read|
+      assert_equal(%w[dir1/ dir1/member1.bin newdir/ member2.bin], zf_read.entries.map(&:name))
+      assert_equal(::File.binread(SHORT_WRITE_SRC2), zf_read.read('member2.bin'))
+    end
+  end
+
   def test_double_commit(filename = 'test/data/generated/double_commit_test.zip')
     ::FileUtils.touch('test/data/generated/test_double_commit1.txt')
     ::FileUtils.touch('test/data/generated/test_double_commit2.txt')
@@ -819,7 +946,9 @@ class ZipFileTest < Minitest::Test
     assert_nil(zf_read.entries.detect { |e| e.name == old_name })
     zf_read.close
 
-    zf.close
+    # Note: zf is not closed here. Closing would commit the pending
+    # rename a second time, copying entry data from a file that this
+    # test just overwrote; commit refuses to install such an archive.
   end
 
   # This test tests that after commit, you

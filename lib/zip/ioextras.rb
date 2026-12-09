@@ -6,14 +6,16 @@ module Zip
 
     class << self
       def copy_stream(ostream, istream)
-        ostream.write(istream.read(CHUNK_SIZE, +'')) until istream.eof?
+        buffer = +''
+        ostream.write(istream.read(CHUNK_SIZE, buffer)) until istream.eof?
       end
 
       def copy_stream_n(ostream, istream, nbytes)
+        buffer = +''
         toread = nbytes
         while toread > 0 && !istream.eof?
           tr = [toread, CHUNK_SIZE].min
-          chunk = istream.read(tr, +'')
+          chunk = istream.read(tr, buffer)
           break if !chunk || chunk.empty?
 
           ostream.write(chunk)
