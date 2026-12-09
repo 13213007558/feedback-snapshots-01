@@ -620,6 +620,116 @@ See the LevelDB documentation for a detailed description.
       See :py:meth:`Iterator.close`.
 
 
+Compare batches and replay
+==========================
+
+The :py:class:`~plyvel.comparebatch.CompareBatchStore` helper builds
+optimistic, multi-key compare-and-commit batches on top of the raw
+snapshot and write-batch primitives.  It is intended for index business
+lines that read a group of related keys at one observable version and then
+commit updates conditioned on those versions.
+
+A compare view is frozen in a durable batch record before the conditional
+commit.  Retries after a crash or reopen always replay that frozen view;
+they never rebuild comparison conditions from current reads, which could
+mix in a competing batch's higher versions.  The data keys, per-key
+versions, frozen view and receipt are written in one atomic synchronous
+:py:class:`WriteBatch`.  If any comparison fails,
+:py:exc:`~plyvel.comparebatch.CompareConflict` is raised before any group
+key is written, and retrying a committed batch returns the stored receipt
+without a second effect.
+
+.. code-block:: python
+
+    from plyvel import CompareBatchStore, CompareView
+
+    store = CompareBatchStore(db, prefix=b"index")
+    # One consistent snapshot of the related keys and their versions.
+    view = store.capture(
+        [b"account:1:balance", b"account:1:ledger"],
+        writes={b"account:1:balance": b"100",
+                b"account:1:ledger": b"entry-9"},
+        batch_id=b"batch-20261209-0001",
+    )
+    store.prepare(view)          # durable frozen compare view
+    result = store.replay(view.batch_id)  # validate + atomic commit
+    # After a crash/reopen the same call is the idempotent retry entry point.
+    retry = store.retry(view.batch_id)   # duplicate=True when already committed
+
+See ``test/test_comparebatch.py`` for crash-injection, compaction-interleaving
+and P99 latency coverage, and ``scripts/compare_replay_scenario.py`` for a
+runnable end-to-end scenario.
+
+.. py:class:: CompareBatchStore(db, *, prefix=b"cmp", sync=True)
+
+   Versioned index store with frozen compare views and replay-safe batches.
+
+   .. py:method:: capture(keys, *, writes=None, include_values=True, snapshot=None, batch_id=b"")
+
+      Read ``keys`` from one snapshot and return a frozen
+      :py:class:`CompareView` with the observed per-key versions (and
+      values).
+
+   .. py:method:: prepare(view)
+
+      Durably store a :py:class:`CompareView` as the local batch replay
+      record.  Preparing the same id with the same canonical view is
+      idempotent; a different view for the same id raises
+      :py:exc:`CompareBatchIdConflict`.
+
+   .. py:method:: submit(first, checks=None, writes=None)
+
+      Coerce a view (or ``(batch_id, checks, writes)``) and atomically write
+      the frozen view, new values/versions and receipt in one synchronous
+      batch.
+
+   .. py:method:: commit(batch_id)
+
+      Validate the durable frozen view against current state under the
+      per-namespace lock and atomically commit.  This is the retry entry
+      point after reopen.  An already committed batch returns a duplicate
+      :py:class:`CompareBatchResult`; a failed check raises
+      :py:exc:`CompareConflict` with no partial write.  Aliases:
+      :py:meth:`replay`, :py:meth:`retry`.
+
+   .. py:method:: check_view(view)
+
+      Return the tuple of :py:class:`CompareConflictItem` for a view without
+      writing.
+
+   .. py:method:: receipt(batch_id)
+   .. py:method:: is_committed(batch_id)
+   .. py:method:: put(key, value)
+   .. py:method:: put_many(items)
+   .. py:method:: state()
+   .. py:method:: recover()
+
+      Unconditional versioned writes, consistent state reads and namespace
+      recovery reporting (including pending prepared-but-uncommitted views).
+
+.. py:class:: CompareView(batch_id, checks, writes)
+
+   Frozen batch record: a tuple of :py:class:`CompareCheck` conditions and a
+   tuple of ``(key, value)`` write pairs.
+
+.. py:class:: CompareCheck(key, version, value=None)
+
+   One comparison condition.  ``version`` is the monotonic per-key version
+   observed in the batch's compare view; when ``value`` is set the exact
+   observed content is also compared.
+
+.. py:exception:: CompareConflict
+
+   Raised when one or more frozen checks no longer match current state; the
+   ``conflicts`` attribute holds :py:class:`CompareConflictItem` details.
+   The whole group is rejected atomically.
+
+.. py:exception:: CompareBatchIdConflict
+
+   Raised when a batch id is reused with a different frozen compare view or
+   payload.
+
+
 Errors
 ======
 

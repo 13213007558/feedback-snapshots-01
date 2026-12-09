@@ -15,3 +15,17 @@ from ._plyvel import (  # noqa
 )
 
 from ._version import __version__  # noqa
+from .comparebatch import (  # noqa
+    CompareBatchIdConflict,
+    CompareBatchResult,
+    CompareBatchStore,
+    CompareConflict,
+    CompareConflictItem,
+    CompareCheck,
+    CompareRecoveryReport,
+    CompareReceipt,
+    CompareState,
+    CompareStoreError,
+    CompareView,
+    VersionedValue,
+)
