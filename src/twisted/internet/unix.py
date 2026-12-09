@@ -166,7 +166,7 @@ class _SendmsgMixin:
         """
         try:
             data, ancillary, flags = untilConcludes(
-                sendmsg.recvmsg, self.socket, self.bufferSize
+                sendmsg.recvmsg, self.socket, self.getOutboundReadSize()
             )
         except OSError as se:
             if se.args[0] == EWOULDBLOCK:

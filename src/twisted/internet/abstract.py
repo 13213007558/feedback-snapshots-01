@@ -209,6 +209,12 @@ class FileDescriptor(_ConsumerMixin, _LogOwner):
     dataBuffer = b""
     offset = 0
 
+    # When non-L{None}, an additional upper bound on buffered outbound data,
+    # independent of C{bufferSize}.  C{bufferSize} is also used as the size of
+    # a single read; using a separate attribute allows the outbound budget to
+    # shrink without also shrinking reads.
+    _outboundBufferLimit: int | None = None
+
     SEND_LIMIT = 128 * 1024
 
     def __init__(self, reactor: interfaces.IReactorFDSet | None = None) -> None:
@@ -322,6 +328,22 @@ class FileDescriptor(_ConsumerMixin, _LogOwner):
             self.offset = 0
             # stop writing.
             self.stopWriting()
+            # If I was previously asked to half-close the connection, finish
+            # the close now that the buffer is empty.  A streaming producer
+            # which has been paused to apply backpressure must not be resumed
+            # here: doing so would only invite more data after the
+            # end-of-stream has already been requested, and if the peer never
+            # sends again, it would leave the half-close waiting forever.
+            if (
+                self._writeDisconnecting
+                and not self.disconnecting
+                and (self.producer is None or self.streamingProducer)
+            ):
+                # We set _writeDisconnected before calling handler, in case the
+                # handler calls loseConnection(), which will want to check for
+                # this attribute.
+                self._writeDisconnected = True
+                return self._closeWriteConnection()
             # If I've got a producer who is supposed to supply me with data,
             if self.producer is not None and (
                 (not self.streamingProducer) or self.producerPaused
@@ -338,14 +360,6 @@ class FileDescriptor(_ConsumerMixin, _LogOwner):
                 # But if I was previously asked to let the connection die, do
                 # so.
                 return self._postLoseConnection()
-            elif self._writeDisconnecting:
-                # I was previously asked to half-close the connection.  We
-                # set _writeDisconnected before calling handler, in case the
-                # handler calls loseConnection(), which will want to check for
-                # this attribute.
-                self._writeDisconnected = True
-                result = self._closeWriteConnection()
-                return result
         return None
 
     def _postLoseConnection(self) -> ConnectionDone:
@@ -387,26 +401,117 @@ class FileDescriptor(_ConsumerMixin, _LogOwner):
         Determine whether the user-space send buffer for this transport is full
         or not.
 
-        When the buffer contains more than C{self.bufferSize} bytes, it is
-        considered full.  This might be improved by considering the size of the
-        kernel send buffer and how much of it is free.
+        When the buffer contains more than C{self.bufferSize} bytes, or more
+        than an additional outbound limit set by L{setOutboundBufferLimit}, it
+        is considered full.  This might be improved by considering the size of
+        the kernel send buffer and how much of it is free.
 
         @return: C{True} if it is full, C{False} otherwise.
         """
-        return len(self.dataBuffer) + self._tempDataLen > self.bufferSize
+        limit = self.bufferSize
+        if self._outboundBufferLimit is not None:
+            limit = min(limit, self._outboundBufferLimit)
+        return len(self.dataBuffer) + self._tempDataLen > limit
+
+    def getOutboundReadSize(self) -> int:
+        """
+        Get the maximum number of bytes to read from the peer in one call.
+
+        Reading no more than the free space in the outbound buffer keeps the
+        write made by C{dataReceived} within the configured limit; otherwise,
+        a single large read could overshoot it, even if the producer is paused
+        immediately afterwards.
+
+        @return: The maximum number of bytes to accept in one read.
+        """
+        if self._outboundBufferLimit is None:
+            # No additional outbound limit was set for this transport, so
+            # retain the historical read size.
+            return self.bufferSize
+        free = self.getOutboundBufferLimit() - self.getOutboundBufferSize()
+        return max(1, min(self.bufferSize, free))
+
+    def getOutboundBufferSize(self) -> int:
+        """
+        Get the number of bytes which are currently buffered for transmission.
+
+        This is the amount of application data which has been passed to
+        L{write} or L{writeSequence} but has not yet been handed to the
+        operating system.  It does not include data which has been written to
+        the socket but is still sitting in a kernel buffer.
+
+        @return: The number of bytes awaiting transmission.
+        """
+        return max(0, len(self.dataBuffer) - self.offset) + self._tempDataLen
+
+    def _pauseProducer(self) -> None:
+        """
+        Ask the registered streaming producer to stop producing data.
+
+        Calling this method repeatedly while the producer is already paused is
+        harmless; the producer is only notified once for each pause.
+        """
+        if self.producer is not None and self.streamingProducer:
+            if not self.producerPaused and self._isSendBufferFull():
+                self.producerPaused = True
+                pushProducer = cast(interfaces.IPushProducer, self.producer)
+                pushProducer.pauseProducing()
+
+    def _maybeResumeProducer(self) -> None:
+        """
+        Allow the registered streaming producer to continue producing data if
+        the send buffer is no longer full.
+
+        This is the counterpart to L{_pauseProducer}.  It is used when the
+        effective buffer limit is raised while a producer is paused, so that
+        reducing the limit does not leave the producer stopped forever.
+        """
+        if self.producer is not None and self.streamingProducer:
+            if self.producerPaused and not self._isSendBufferFull():
+                self.producerPaused = False
+                pushProducer = cast(interfaces.IPushProducer, self.producer)
+                pushProducer.resumeProducing()
+
+    def getOutboundBufferLimit(self) -> int:
+        """
+        Get the effective maximum amount of buffered outbound data.
+
+        @return: The smaller of C{bufferSize} and any configured outbound
+            buffer limit.
+        """
+        if self._outboundBufferLimit is None:
+            return self.bufferSize
+        return min(self.bufferSize, self._outboundBufferLimit)
+
+    def setOutboundBufferLimit(self, limit: int | None) -> None:
+        """
+        Set an additional upper bound on buffered outbound data.
+
+        This affects an existing connection: if it is already buffering more
+        than C{limit} bytes, its producer is paused immediately.  If the limit
+        is raised so that the buffer is no longer full, a paused producer is
+        resumed.  The effective bound never exceeds C{bufferSize}; this method
+        can only tighten it.
+
+        @param limit: The maximum number of bytes to buffer, in addition to
+            any bytes already written to the operating system, or L{None} to
+            remove the additional bound.
+        """
+        if limit is not None and limit < 1:
+            raise ValueError("limit must be positive")
+        self._outboundBufferLimit = limit
+        # Pause first so that a limit which tightens below the current buffer
+        # is applied immediately, then resume only if the newly computed limit
+        # is no longer exceeded.
+        self._maybePauseProducer()
+        self._maybeResumeProducer()
 
     def _maybePauseProducer(self) -> None:
         """
         Possibly pause a producer, if there is one and the send buffer is full.
         """
-        # If we are responsible for pausing our producer,
-        if self.producer is not None and self.streamingProducer:
-            # and our buffer is full,
-            if self._isSendBufferFull():
-                # pause it.
-                self.producerPaused = True
-                pushProducer = cast(interfaces.IPushProducer, self.producer)
-                pushProducer.pauseProducing()
+        if self._isSendBufferFull():
+            self._pauseProducer()
 
     def write(self, data: bytes) -> None:
         """Reliably write some data.

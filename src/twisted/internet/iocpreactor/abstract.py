@@ -148,6 +148,7 @@ class FileHandle(_ConsumerMixin, _LogOwner):
     _writeDisconnecting = False
     _writeDisconnected = False
     writeBufferSize = 2**2**2**2
+    _outboundBufferLimit = None
 
     def loseWriteConnection(self):
         self._writeDisconnecting = True
@@ -208,21 +209,30 @@ class FileHandle(_ConsumerMixin, _LogOwner):
                 self.offset = 0
                 # stop writing
                 self.stopWriting()
+                # If I was previously asked to half-close the connection,
+                # finish the close now that the buffer is empty.  A streaming
+                # producer which has been paused must not be resumed here; if
+                # the peer never sends again, that would leave the half-close
+                # waiting forever.
+                if (
+                    self._writeDisconnecting
+                    and not self.disconnecting
+                    and (self.producer is None or self.streamingProducer)
+                ):
+                    self._writeDisconnected = True
+                    self._closeWriteConnection()
+                    return False
                 # If I've got a producer who is supposed to supply me with data
                 if self.producer is not None and (
                     (not self.streamingProducer) or self.producerPaused
                 ):
                     # tell them to supply some more.
-                    self.producerPaused = True
+                    self.producerPaused = False
                     self.producer.resumeProducing()
                 elif self.disconnecting:
                     # But if I was previously asked to let the connection die,
                     # do so.
                     self.connectionLost(failure.Failure(main.CONNECTION_DONE))
-                elif self._writeDisconnecting:
-                    # I was previously asked to half-close the connection.
-                    self._writeDisconnected = True
-                    self._closeWriteConnection()
                 return False
             else:
                 return True
@@ -253,6 +263,83 @@ class FileHandle(_ConsumerMixin, _LogOwner):
     def writeToHandle(self, buff, evt):
         raise NotImplementedError()  # TODO: this should default to WriteFile
 
+    def getOutboundBufferSize(self):
+        """
+        Get the number of bytes which are currently buffered for transmission.
+
+        @return: The number of bytes awaiting transmission.
+        @rtype: C{int}
+        """
+        return max(0, len(self.dataBuffer) - self.offset) + self._tempDataLen
+
+    def getOutboundBufferLimit(self):
+        """
+        Get the effective maximum amount of buffered outbound data.
+
+        @return: The smaller of C{writeBufferSize} and any configured outbound
+            buffer limit.
+        @rtype: C{int}
+        """
+        if self._outboundBufferLimit is None:
+            return self.writeBufferSize
+        return min(self.writeBufferSize, self._outboundBufferLimit)
+
+    def getOutboundReadSize(self):
+        """
+        Get the maximum number of bytes to read from the peer in one call.
+
+        @return: The maximum number of bytes to accept in one read.
+        @rtype: C{int}
+        """
+        if self._outboundBufferLimit is None:
+            return self.readBufferSize
+        free = self.getOutboundBufferLimit() - self.getOutboundBufferSize()
+        return max(1, min(self.getOutboundBufferLimit(), free))
+
+    def _pauseProducer(self):
+        """
+        Ask the registered streaming producer to stop producing data.
+
+        Calling this method repeatedly while the producer is already paused is
+        harmless; the producer is only notified once for each pause.
+        """
+        if self.producer is not None and self.streamingProducer:
+            if not self.producerPaused and self._isSendBufferFull():
+                self.producerPaused = True
+                self.producer.pauseProducing()
+
+    def _maybeResumeProducer(self):
+        """
+        Allow the registered streaming producer to continue producing data if
+        the send buffer is no longer full.
+        """
+        if self.producer is not None and self.streamingProducer:
+            if self.producerPaused and not self._isSendBufferFull():
+                self.producerPaused = False
+                self.producer.resumeProducing()
+
+    def setOutboundBufferLimit(self, limit):
+        """
+        Set an additional upper bound on buffered outbound data.
+
+        This affects an existing connection: if it is already buffering more
+        than C{limit} bytes, its producer is paused immediately.  If the limit
+        is raised so that the buffer is no longer full, a paused producer is
+        resumed.  The effective bound never exceeds C{writeBufferSize}; this
+        method can only tighten it.
+
+        @param limit: The maximum number of bytes to buffer, in addition to
+            any bytes already written to the operating system, or L{None} to
+            remove the additional bound.
+        @type limit: C{int} or L{None}
+        """
+        if limit is not None and limit < 1:
+            raise ValueError("limit must be positive")
+        self._outboundBufferLimit = limit
+        if self._isSendBufferFull():
+            self._pauseProducer()
+        self._maybeResumeProducer()
+
     def write(self, data):
         """Reliably write some data.
 
@@ -264,10 +351,7 @@ class FileHandle(_ConsumerMixin, _LogOwner):
         if data:
             self._tempDataBuffer.append(data)
             self._tempDataLen += len(data)
-            if self.producer is not None and self.streamingProducer:
-                if len(self.dataBuffer) + self._tempDataLen > self.writeBufferSize:
-                    self.producerPaused = True
-                    self.producer.pauseProducing()
+            self._pauseProducer()
             self.startWriting()
 
     def writeSequence(self, iovec):
@@ -278,11 +362,21 @@ class FileHandle(_ConsumerMixin, _LogOwner):
         self._tempDataBuffer.extend(iovec)
         for i in iovec:
             self._tempDataLen += len(i)
-        if self.producer is not None and self.streamingProducer:
-            if len(self.dataBuffer) + self._tempDataLen > self.writeBufferSize:
-                self.producerPaused = True
-                self.producer.pauseProducing()
+        self._pauseProducer()
         self.startWriting()
+
+    def _isSendBufferFull(self):
+        """
+        Determine whether the user-space send buffer for this transport is
+        full or not.
+
+        @return: C{True} if it is full, C{False} otherwise.
+        @rtype: C{bool}
+        """
+        limit = self.writeBufferSize
+        if self._outboundBufferLimit is not None:
+            limit = min(limit, self._outboundBufferLimit)
+        return len(self.dataBuffer) + self._tempDataLen > limit
 
     # general stuff
     connected = False

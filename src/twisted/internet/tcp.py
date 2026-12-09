@@ -280,7 +280,7 @@ class Connection(
         the result of the dataReceived call.
         """
         try:
-            data = self.socket.recv(self.bufferSize)
+            data = self.socket.recv(self.getOutboundReadSize())
         except OSError as se:
             if se.args[0] == EWOULDBLOCK:
                 return None

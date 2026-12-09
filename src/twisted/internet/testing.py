@@ -19,7 +19,7 @@ from zope.interface.verify import verifyClass
 
 from typing_extensions import ParamSpec
 
-from twisted.internet import address, error, protocol, task
+from twisted.internet import address, error, interfaces, protocol, task
 from twisted.internet.abstract import _dataMustBeBytes, isIPv6Address
 from twisted.internet.address import IPv4Address, IPv6Address, UNIXAddress
 from twisted.internet.defer import Deferred, ensureDeferred, succeed
@@ -218,6 +218,10 @@ class StringTransport:
 
     disconnecting = False
     disconnected = False
+    writeDisconnecting = False
+
+    outboundBufferLimit = None
+    bufferSize = 2**2**2**2
 
     producer = None
     streaming = None
@@ -272,6 +276,50 @@ class StringTransport:
         instance variable to C{True}.
         """
         self.disconnecting = True
+
+    def loseWriteConnection(self):
+        """
+        Half-close the write side of the connection.
+
+        This only records that it happened; use L{halfCloseWrite} to deliver
+        the corresponding notification to the protocol.
+        """
+        self.writeDisconnecting = True
+
+    def halfCloseWrite(self):
+        """
+        Deliver the write half-close notification to the protocol, as a real
+        transport would once its send buffer has drained.
+
+        @return: L{True} if the protocol requested a half-close and has been
+            notified, otherwise L{False}.
+        """
+        if not self.writeDisconnecting:
+            return False
+        p = interfaces.IHalfCloseableProtocol(
+            getattr(self, "protocol", None), None
+        )
+        if p is None:
+            return False
+        p.writeConnectionLost()
+        return True
+
+    def getOutboundBufferSize(self):
+        """
+        L{StringTransport} accepts writes immediately, so it never has any
+        application-level bytes queued for transmission.
+        """
+        return 0
+
+    def getOutboundBufferLimit(self):
+        if self.outboundBufferLimit is None:
+            return self.bufferSize
+        return min(self.bufferSize, self.outboundBufferLimit)
+
+    def setOutboundBufferLimit(self, limit):
+        if limit is not None and limit < 1:
+            raise ValueError("limit must be positive")
+        self.outboundBufferLimit = limit
 
     def abortConnection(self):
         """
