@@ -116,6 +116,15 @@ class IP(dpkt.Packet):
         if ol < 0:
             raise dpkt.UnpackError('invalid header length')
         self.opts = buf[self.__hdr_len__:self.__hdr_len__ + ol]
+        # Boundary annotation (never raises): the IP total-length field is the
+        # trusted declared datagram size; when the captured buffer handed to
+        # this parser is shorter, the IP record itself is truncated (capture
+        # snaplen cut or a file that was not fully written).  The archive
+        # auditor combines this with the record/header lengths to tell the
+        # two outer causes apart.
+        self.declared_len = self.len
+        self.available_len = len(buf)
+        self.truncated = bool(self.len and self.len > len(buf))
         if self.len:
             buf = buf[self.__hdr_len__ + ol:self.len]
         else:  # very likely due to TCP segmentation offload

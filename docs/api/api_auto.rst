@@ -295,6 +295,14 @@ dpkt.pcap module
     :undoc-members:
     :show-inheritance:
 
+dpkt.pcapaudit module
+---------------------
+
+.. automodule:: dpkt.pcapaudit
+    :members:
+    :undoc-members:
+    :show-inheritance:
+
 dpkt.pim module
 ---------------
 

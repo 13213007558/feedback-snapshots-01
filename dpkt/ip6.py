@@ -64,6 +64,16 @@ class IP6(dpkt.Packet):
         dpkt.Packet.unpack(self, buf)
         self.extension_hdrs = {}
 
+        # Boundary annotation (never raises), mirroring dpkt.ip.IP: the IPv6
+        # payload length plus the 40-byte header declares the datagram size;
+        # a shorter buffer means the record is truncated by the capture
+        # boundary or an incomplete file.  The archive auditor separates the
+        # outer causes using the capture record lengths.
+        self.declared_len = self.__hdr_len__ + self.plen if self.plen else 0
+        self.available_len = len(buf)
+        self.truncated = bool(self.plen and
+                              self.__hdr_len__ + self.plen > len(buf))
+
         # NOTE: self.extension_hdrs is not accurate, as it doesn't support duplicate header types.
         # According to RFC-1883 "Each extension header should occur at most once, except for the
         # Destination Options header which should occur at most twice".

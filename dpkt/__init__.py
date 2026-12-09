@@ -83,3 +83,14 @@ from . import yahoo
 for name, mod in list(sys.modules.items()):
     if name.startswith('dpkt.') and hasattr(mod, '_mod_init'):
         mod._mod_init()
+
+
+def __getattr__(name):
+    # Lazy alias for the read-only capture classification/report module;
+    # keeps ``python -m dpkt.pcapaudit`` free of a double-import warning.
+    if name == 'pcapaudit':
+        import importlib
+        module = importlib.import_module(__name__ + '.pcapaudit')
+        globals()[name] = module
+        return module
+    raise AttributeError("module %r has no attribute %r" % (__name__, name))
