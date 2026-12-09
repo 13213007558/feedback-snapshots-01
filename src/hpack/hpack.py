@@ -490,9 +490,43 @@ class Decoder:
                   HPACK-encoded headers, in the order they were decoded.
         :raises HPACKDecodingError: If an error is encountered while decoding
                                     the header block.
+
+        .. versionchanged:: 4.3.0
+           Decoding a header block is atomic with respect to this decoder's
+           dynamic table. If the block is invalid, any table entries added or
+           evicted while decoding it are rolled back, so a header block that
+           fails can no longer change the meaning of later blocks that reuse
+           the same decoder.
         """
         log.debug("Decoding %s", data)
 
+        # The HPACK dynamic table is a single history: every incremental
+        # insert performed while decoding a block becomes visible to the next
+        # block. That is only safe if the block is valid, so a failed block
+        # must not leave any of its mid-block insertions or evictions behind.
+        # Record only the mutations this block performs and commit them once
+        # the block, including its UTF-8 conversion, has fully succeeded; on
+        # any error, undo them before re-raising.
+        self.header_table.begin_transaction()
+        try:
+            headers = self._decode_block(data, raw)
+        except BaseException:
+            self.header_table.rollback()
+            raise
+        self.header_table.commit()
+        return headers
+
+    def _decode_block(self, data: bytes, raw: bool) -> list[HeaderTuple]:
+        """
+        Decode one complete header block, raising on any invalid field.
+
+        Split out of :meth:`decode` so the whole block runs inside the table
+        transaction and its return value is only produced once no later error
+        can occur. The dispatch loop deliberately indexes the original
+        ``bytes`` rather than a ``memoryview``: consecutive byte lookups are
+        measurably cheaper on the hot path, and a ``memoryview`` slice is only
+        created for the helpers that need one.
+        """
         data_mem = memoryview(data)
         headers: list[HeaderTuple] = []
         data_len = len(data)

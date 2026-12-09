@@ -10,8 +10,16 @@ dev
 
 **API Changes (Backward Compatible)**
 
+- ``HeaderTable`` now exposes ``begin_transaction``, ``commit`` and
+  ``rollback`` so callers can make a group of table mutations atomic.
+
 **Bugfixes**
 
+- ``Decoder.decode`` no longer leaks dynamic-table state when a header block
+  is rejected part-way through. Previously, entries inserted or evicted while
+  decoding a corrupt block remained visible, so a later valid block could
+  resolve an index to the wrong field; a failed block now leaves the table
+  exactly as it was before the block started.
 
 4.2.0 (2026-06-22)
 ------------------

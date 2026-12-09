@@ -1,11 +1,17 @@
 # flake8: noqa
 from collections import deque
 import logging
-from typing import Optional
+from typing import Any, Optional
 
 from .exceptions import InvalidTableIndex
 
 log = logging.getLogger(__name__)
+
+# Journal actions used to make a header block's table changes atomic.
+_JOURNAL_INSERT = 1
+_JOURNAL_EVICT = 2
+_JOURNAL_RESET = 3
+_JOURNAL_MAXSIZE = 4
 
 
 def table_entry_size(name: bytes, value: bytes) -> int:
@@ -113,6 +119,11 @@ class HeaderTable:
         self.resized = False
         self.dynamic_entries: deque[tuple[bytes, bytes]] = deque()
 
+        # While a block is being decoded, ``_journal`` records just enough to
+        # undo each mutation the block performs. It is ``None`` outside of a
+        # block, so ordinary (non-transactional) callers pay nothing.
+        self._journal: Optional[list[tuple[int, Any]]] = None
+
     def get_by_index(self, index: int) -> tuple[bytes, bytes]:
         """
         Returns the entry specified by index
@@ -154,10 +165,14 @@ class HeaderTable:
         # We just clear the table if the entry is too big
         size = table_entry_size(name, value)
         if size > self._maxsize:
+            if self._journal is not None:
+                self._journal.append((_JOURNAL_RESET, deque(self.dynamic_entries)))
             self.dynamic_entries.clear()
             self._current_size = 0
         else:
             # Add new entry
+            if self._journal is not None:
+                self._journal.append((_JOURNAL_INSERT, None))
             self.dynamic_entries.appendleft((name, value))
             self._current_size += size
             self._shrink()
@@ -200,6 +215,10 @@ class HeaderTable:
         newmax = int(newmax)
         log.debug("Resizing header table to %d from %d", newmax, self._maxsize)
         oldmax = self._maxsize
+        if self._journal is not None and newmax != oldmax:
+            self._journal.append(
+                (_JOURNAL_MAXSIZE, (oldmax, self.resized, deque(self.dynamic_entries), self._current_size)),
+            )
         self._maxsize = newmax
         self.resized = (newmax != oldmax)
         if newmax <= 0:
@@ -215,9 +234,61 @@ class HeaderTable:
         cursize = self._current_size
         while cursize > self._maxsize:
             name, value = self.dynamic_entries.pop()
+            if self._journal is not None:
+                self._journal.append((_JOURNAL_EVICT, (name, value)))
             cursize -= table_entry_size(name, value)
             log.debug("Evicting %s: %s from the header table", name, value)
         self._current_size = cursize
+
+    def begin_transaction(self) -> None:
+        """
+        Start recording mutations so they can be undone as a group.
+
+        An HPACK header block is decoded against the table state that exists at
+        the start of the block, and every incremental insert or eviction it
+        performs must not survive if the block turns out to be invalid. Only
+        the mutations actually performed are recorded, so blocks that do not
+        touch the table pay no copying cost.
+        """
+        if self._journal is not None:  # pragma: no cover - nested use is a bug
+            msg = "Header table transaction already active"
+            raise RuntimeError(msg)
+        self._journal = []
+
+    def rollback(self) -> None:
+        """
+        Undo every mutation recorded since :meth:`begin_transaction`.
+
+        Entries are replayed newest-first, which restores the original order:
+        each insert removes the newest entry it added, and each eviction puts
+        back the entry that was removed from the oldest end.
+        """
+        journal = self._journal
+        if journal is None:  # pragma: no cover - misuse guard
+            return
+        self._journal = None
+        for action, payload in reversed(journal):
+            if action == _JOURNAL_INSERT:
+                self._current_size -= table_entry_size(*self.dynamic_entries.popleft())
+            elif action == _JOURNAL_EVICT:
+                name, value = payload
+                self.dynamic_entries.append((name, value))
+                self._current_size += table_entry_size(name, value)
+            elif action == _JOURNAL_RESET:
+                self.dynamic_entries = payload
+                self._current_size = sum(table_entry_size(n, v) for n, v in payload)
+            elif action == _JOURNAL_MAXSIZE:
+                oldmax, old_resized, entries, current_size = payload
+                self._maxsize = oldmax
+                self.resized = old_resized
+                self.dynamic_entries = entries
+                self._current_size = current_size
+
+    def commit(self) -> None:
+        """
+        Accept every mutation recorded since :meth:`begin_transaction`.
+        """
+        self._journal = None
 
 
 def _build_static_table_mapping() -> dict[bytes, tuple[int, dict[bytes, int]]]:

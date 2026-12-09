@@ -141,3 +141,76 @@ class TestHeaderTable:
         tbl.maxsize = 146
         assert len(tbl.dynamic_entries) == 2
         assert tbl._current_size == 98
+
+    def test_transaction_rollback_restores_insertions(self):
+        """
+        A rollback removes every entry inserted while the transaction was
+        active, in reverse order.
+        """
+        tbl = HeaderTable()
+        tbl.add(b'keep', b'value')
+        tbl.begin_transaction()
+        tbl.add(b'extra', b'other')
+        tbl.add(b'more', b'other')
+        tbl.rollback()
+
+        assert list(tbl.dynamic_entries) == [(b'keep', b'value')]
+        assert tbl._current_size == table_entry_size(b'keep', b'value')
+
+    def test_transaction_commit_keeps_insertions(self):
+        """
+        A commit accepts the entries inserted during the transaction.
+        """
+        tbl = HeaderTable()
+        tbl.begin_transaction()
+        tbl.add(b'extra', b'other')
+        tbl.commit()
+
+        assert list(tbl.dynamic_entries) == [(b'extra', b'other')]
+        assert tbl._journal is None
+
+    def test_transaction_rollback_restores_evictions(self):
+        """
+        A rollback puts back entries evicted by a shrink and restores the
+        original max size.
+        """
+        tbl = HeaderTable()
+        for i in range(3):
+            tbl.add(b'TestName%d' % i, b'TestValue')
+        original = list(tbl.dynamic_entries)
+
+        tbl.begin_transaction()
+        tbl.maxsize = 1
+        assert list(tbl.dynamic_entries) == []
+        tbl.rollback()
+
+        assert list(tbl.dynamic_entries) == original
+        assert tbl._current_size == 150
+        assert tbl.maxsize == HeaderTable.DEFAULT_SIZE
+        assert tbl.resized is False
+
+    def test_transaction_rollback_restores_cleared_table(self):
+        """
+        An oversized entry clears the table; a rollback restores every entry
+        that was cleared.
+        """
+        tbl = HeaderTable()
+        tbl.add(b'keep', b'value')
+        tbl.maxsize = 60
+
+        tbl.begin_transaction()
+        tbl.add(b'x', b'x' * 40)
+        assert list(tbl.dynamic_entries) == []
+        tbl.rollback()
+
+        assert list(tbl.dynamic_entries) == [(b'keep', b'value')]
+        assert tbl._current_size == table_entry_size(b'keep', b'value')
+        assert tbl.maxsize == 60
+
+    def test_no_journal_outside_transaction(self):
+        """
+        Ordinary table use does not record undo state.
+        """
+        tbl = HeaderTable()
+        tbl.add(b'TestName', b'TestValue')
+        assert tbl._journal is None
