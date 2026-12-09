@@ -2349,6 +2349,64 @@ EOF
     Rack::Request.ip_filter = old_ip
   end
 
+  it "shares one client attribution between Request instances of the same env across a topology change" do
+    old_ip_filter = Rack::Request.ip_filter
+    begin
+      # Old proxy topology: the direct peer is the old proxy and the
+      # forwarded chain names the real client.
+      Rack::Request.ip_filter = lambda { |ip| ip == '127.0.0.2' }
+      env = Rack::MockRequest.env_for('/',
+        'REMOTE_ADDR' => '127.0.0.2',
+        'HTTP_X_FORWARDED_FOR' => '203.0.113.7')
+
+      # The audit/business entry point attributes the accepted request first.
+      audit_request = Rack::Request.new(env)
+      audit_ip = audit_request.ip
+      audit_ip.must_equal '203.0.113.7'
+      env[Rack::RACK_REQUEST_IP].must_equal '203.0.113.7'
+
+      # The proxy topology is reconfigured while this slow request is in flight.
+      Rack::Request.ip_filter = lambda { |ip| ip == '127.0.0.3' }
+
+      # A second middleware builds its own Request for the same env and must
+      # record the same attribution instead of re-interpreting the request.
+      Rack::Request.new(env).ip.must_equal audit_ip
+      Rack::Request.new(env).ip.must_equal '203.0.113.7'
+    ensure
+      Rack::Request.ip_filter = old_ip_filter
+    end
+  end
+
+  it "re-resolves the client address for each new request env on a keep-alive connection" do
+    old_ip_filter = Rack::Request.ip_filter
+    begin
+      Rack::Request.ip_filter = lambda { |ip| ip == '127.0.0.2' }
+      old_env = Rack::MockRequest.env_for('/',
+        'REMOTE_ADDR' => '127.0.0.2',
+        'HTTP_X_FORWARDED_FOR' => '203.0.113.7')
+      Rack::Request.new(old_env).ip.must_equal '203.0.113.7'
+
+      # The topology switch is confirmed; the next request on the same
+      # connection gets a fresh env and follows the effective topology.
+      Rack::Request.ip_filter = lambda { |ip| ip == '127.0.0.3' }
+      new_env = Rack::MockRequest.env_for('/',
+        'REMOTE_ADDR' => '127.0.0.3',
+        'HTTP_X_FORWARDED_FOR' => '198.51.100.9')
+      Rack::Request.new(new_env).ip.must_equal '198.51.100.9'
+
+      # The in-flight/previous request env keeps its accepted attribution.
+      Rack::Request.new(old_env).ip.must_equal '203.0.113.7'
+    ensure
+      Rack::Request.ip_filter = old_ip_filter
+    end
+  end
+
+  it "uses a client attribution already pinned in the request env" do
+    env = Rack::MockRequest.env_for('/', 'REMOTE_ADDR' => '1.2.3.4')
+    env[Rack::RACK_REQUEST_IP] = '203.0.113.55'
+    Rack::Request.new(env).ip.must_equal '203.0.113.55'
+  end
+
   it "regards local addresses as proxies" do
     req = make_request(Rack::MockRequest.env_for("/"))
     req.trusted_proxy?('127.0.0.1').must_equal true

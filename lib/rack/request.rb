@@ -64,8 +64,24 @@ module Rack
       @ip = @params = @headers = @query_parser = nil
     end
 
+    # The address of the client attributed to this request.
+    #
+    # The resolved address is cached on the shared +env+ as well as on
+    # this +Request+ instance, so that every +Request+ wrapper for the
+    # same request (for instance separate business and audit middleware)
+    # observes the single attribution fixed when the request was accepted,
+    # even when the proxy-chain configuration is changed while a slow
+    # request is still in flight. The cache belongs to the request env,
+    # not to the transport connection: a later request on a keep-alive
+    # connection uses a fresh env and is resolved under the topology that
+    # is then in effect.
     def ip
-      @ip ||= super
+      if @ip.nil?
+        @ip = env[RACK_REQUEST_IP] || super
+        env[RACK_REQUEST_IP] = @ip unless @ip.nil?
+      end
+
+      @ip
     end
 
     def params
