@@ -246,15 +246,30 @@ class BytesIOWithOffsets(io.BytesIO):
         super().__init__(contents)
         self.parent_stream = parent_stream
         self.parent_stream_offset = offset
+        self.effective_len = len(contents)
 
     def tell(self) -> int:
         return super().tell() + self.parent_stream_offset
 
     def seek(self, offset: int, whence: int = io.SEEK_SET) -> int:
-        if whence != io.SEEK_SET:
-            super().seek(offset, whence)
+        if whence == io.SEEK_SET:
+            target = offset
+        elif whence == io.SEEK_CUR:
+            target = self.tell() + offset
+        elif whence == io.SEEK_END:
+            target = self.parent_stream_offset + self.effective_len + offset
         else:
-            super().seek(offset - self.parent_stream_offset)
+            raise ValueError("invalid whence (%r, should be 0, 1 or 2)" % (whence,))
+
+        lower = self.parent_stream_offset
+        upper = self.parent_stream_offset + self.effective_len
+        if target < lower or target > upper:
+            raise StreamError(
+                "seek target %d is outside of the substream bounds [%d, %d]"
+                % (target, lower, upper),
+            )
+
+        super().seek(target - self.parent_stream_offset, io.SEEK_SET)
         return self.tell()
 
 

@@ -990,6 +990,106 @@ def test_pointer():
 
     common(d, b"\xde", Container(dummy=0xde, pointer=0xde), 1)
 
+def test_pointer_substream_bounds():
+    # A bounded substream (FixedSized region B at parent [4,8)) must not let a
+    # pointer escape into a neighbouring region A. Backward and forward escapes,
+    # using both absolute and relative offsets, must raise instead of returning
+    # another entry's data.
+    data = bytes([10, 11, 12, 13, 77, 78, 79, 80])
+
+    esc_abs_back = Struct(
+        "A" / FixedSized(4, Struct(Bytes(4))),
+        "B" / FixedSized(4, Struct(
+            "y" / Byte,
+            "leak" / Pointer(2, Byte),
+        )),
+    )
+    assert raises(esc_abs_back.parse, data) == StreamError
+
+    esc_rel_back = Struct(
+        "A" / FixedSized(4, Struct(Bytes(4))),
+        "B" / FixedSized(4, Struct(
+            "y" / Byte,
+            "leak" / Pointer(-3, Byte, relativeOffset=True),
+        )),
+    )
+    assert raises(esc_rel_back.parse, data) == StreamError
+
+    esc_rel_fwd = Struct(
+        "A" / FixedSized(4, Struct(Bytes(4))),
+        "B" / FixedSized(4, Struct(
+            "y" / Byte,
+            "leak" / Pointer(6, Byte, relativeOffset=True),
+        )),
+    )
+    assert raises(esc_rel_fwd.parse, data) == StreamError
+
+    # A Prefixed region enforces the same bounds (region B starts at parent 4).
+    esc_prefixed = Struct(
+        "A" / Prefixed(VarInt, Struct(Bytes(2))),
+        "B" / Prefixed(VarInt, Struct(
+            "y" / Byte,
+            "leak" / Pointer(-2, Byte, relativeOffset=True),
+        )),
+    )
+    assert raises(esc_prefixed.parse, b"\x02\x01\x02\x02\x03\x04") == StreamError
+
+    # A legal back-reference to an earlier position *within the same region*
+    # still parses, both with absolute and relative pointers.
+    d = FixedSized(4, Struct(
+        "first" / Byte,
+        "second" / Byte,
+        "ref" / Pointer(0, Byte),
+    ))
+    assert d.parse(bytes([10, 11, 12, 13])).ref == 10
+
+    d = FixedSized(4, Struct(
+        "first" / Byte,
+        "ref" / Pointer(-1, Byte, relativeOffset=True),
+    ))
+    assert d.parse(bytes([10, 11, 12, 13])).ref == 10
+
+    # Multiple entries may share the same valid region; every in-region pointer
+    # keeps reading correctly.
+    d = FixedSized(6, Struct(
+        "a" / Pointer(0, Byte),
+        "b" / Pointer(2, Byte),
+        "c" / Pointer(5, Byte),
+    ))
+    shared = d.parse(bytes([10, 11, 12, 13, 14, 15]))
+    assert (shared.a, shared.b, shared.c) == (10, 12, 15)
+
+    # The independent record following the bounded region stays aligned.
+    d = Struct(
+        "region" / FixedSized(4, Struct("x" / Byte, "y" / Byte)),
+        "after" / Byte,
+    )
+    assert d.parse(bytes([10, 11, 12, 13, 99])).after == 99
+
+    # Nested bounded substreams: a pointer legal in the inner region works, while
+    # one landing outside it (but inside the outer region) is rejected.
+    nested_ok = Struct(
+        "outer" / FixedSized(8, Struct(
+            Bytes(2),
+            "inner" / FixedSized(4, Struct(
+                "a" / Byte,
+                "p" / Pointer(4, Byte),
+            )),
+        )),
+    )
+    assert nested_ok.parse(bytes(range(20))).outer.inner.p == 4
+
+    nested_escape = Struct(
+        "outer" / FixedSized(8, Struct(
+            Bytes(2),
+            "inner" / FixedSized(4, Struct(
+                "a" / Byte,
+                "p" / Pointer(1, Byte),
+            )),
+        )),
+    )
+    assert raises(nested_escape.parse, bytes(range(20))) == StreamError
+
 def test_peek():
     d = Peek(Int8ub)
     assert d.parse(b"\x01") == 1
