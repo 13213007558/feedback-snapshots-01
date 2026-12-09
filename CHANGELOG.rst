@@ -12,8 +12,12 @@ dev
 
 **Bugfixes**
 
+- A header block now applies its table changes atomically: size updates,
+  insertions and evictions only take effect when the entire block decodes.
+  A block that fails part way through is rolled back, so a later block can no
+  longer decode against a partially updated dynamic table.
 
-4.2.0 (2026-06-22)
+
 ------------------
 
 **API Changes (Backward Incompatible)**

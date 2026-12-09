@@ -1,7 +1,7 @@
 # flake8: noqa
 from collections import deque
 import logging
-from typing import Optional
+from typing import Optional, Union
 
 from .exceptions import InvalidTableIndex
 
@@ -112,6 +112,50 @@ class HeaderTable:
         self._current_size = 0
         self.resized = False
         self.dynamic_entries: deque[tuple[bytes, bytes]] = deque()
+        # Undo journal for the header block currently being decoded. ``None``
+        # means no block is in progress and mutations are applied directly.
+        self._undo_log: list[tuple[str, Union[tuple[bytes, bytes], tuple[int, bool], None]]] | None = None
+
+    def begin_block(self) -> None:
+        """
+        Start tracking mutations so an incomplete block can be reverted.
+        """
+        self._undo_log = []
+
+    def commit_block(self) -> None:
+        """
+        Keep the mutations made since :meth:`begin_block`.
+        """
+        self._undo_log = None
+
+    def rollback_block(self) -> None:
+        """
+        Undo all mutations made since :meth:`begin_block`.
+
+        A header block only has meaning as a whole. If decoding fails part way
+        through, a resized or partially repopulated table must not survive: a
+        later block would otherwise decode against history its encoder never
+        produced.
+        """
+        undo_log = self._undo_log
+        self._undo_log = None
+        entries = self.dynamic_entries
+        if undo_log:
+            for operation, payload in reversed(undo_log):
+                if operation == "add":
+                    entries.popleft()
+                elif operation == "restore":
+                    entries.append(payload)  # type: ignore[arg-type]
+                elif operation == "reset":
+                    entries.clear()
+                    entries.extend(payload)  # type: ignore[arg-type]
+                else:  # "maxsize"
+                    settings = payload
+                    self._maxsize = settings[0]  # type: ignore[index]
+                    self.resized = settings[1]  # type: ignore[index]
+        self._current_size = sum(
+            table_entry_size(name, value) for name, value in entries
+        )
 
     def get_by_index(self, index: int) -> tuple[bytes, bytes]:
         """
@@ -154,10 +198,14 @@ class HeaderTable:
         # We just clear the table if the entry is too big
         size = table_entry_size(name, value)
         if size > self._maxsize:
+            if self._undo_log is not None:
+                self._undo_log.append(("reset", tuple(self.dynamic_entries)))
             self.dynamic_entries.clear()
             self._current_size = 0
         else:
             # Add new entry
+            if self._undo_log is not None:
+                self._undo_log.append(("add", None))
             self.dynamic_entries.appendleft((name, value))
             self._current_size += size
             self._shrink()
@@ -200,9 +248,14 @@ class HeaderTable:
         newmax = int(newmax)
         log.debug("Resizing header table to %d from %d", newmax, self._maxsize)
         oldmax = self._maxsize
+        old_resized = self.resized
+        if self._undo_log is not None:
+            self._undo_log.append(("maxsize", (oldmax, old_resized)))
         self._maxsize = newmax
         self.resized = (newmax != oldmax)
         if newmax <= 0:
+            if self._undo_log is not None:
+                self._undo_log.append(("reset", tuple(self.dynamic_entries)))
             self.dynamic_entries.clear()
             self._current_size = 0
         elif oldmax > newmax:
@@ -216,6 +269,8 @@ class HeaderTable:
         while cursize > self._maxsize:
             name, value = self.dynamic_entries.pop()
             cursize -= table_entry_size(name, value)
+            if self._undo_log is not None:
+                self._undo_log.append(("restore", (name, value)))
             log.debug("Evicting %s: %s from the header table", name, value)
         self._current_size = cursize
 

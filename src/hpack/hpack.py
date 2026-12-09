@@ -499,65 +499,81 @@ class Decoder:
         inflated_size = 0
         current_index = 0
 
-        while current_index < data_len:
-            # Work out what kind of header we're decoding.
-            # If the high bit is 1, it's an indexed field.
-            current = data[current_index]
-            indexed = bool(current & 0x80)
-
-            # Otherwise, if the second-highest bit is 1 it's a field that does
-            # alter the header table.
-            literal_index = bool(current & 0x40)
-
-            # Otherwise, if the third-highest bit is 1 it's an encoding context
-            # update.
-            encoding_update = bool(current & 0x20)
-
-            if indexed:
-                header, consumed = self._decode_indexed(
-                    data_mem[current_index:],
-                )
-            elif literal_index:
-                # It's a literal header that does affect the header table.
-                header, consumed = self._decode_literal_index(
-                    data_mem[current_index:],
-                )
-            elif encoding_update:
-                # It's an update to the encoding context. These are forbidden
-                # in a header block after any actual header.
-                if headers:
-                    msg = "Table size update not at the start of the block"
-                    raise HPACKDecodingError(msg)
-                consumed = self._update_encoding_context(
-                    data_mem[current_index:],
-                )
-                header = None
-            else:
-                # It's a literal header that does not affect the header table.
-                header, consumed = self._decode_literal_no_index(
-                    data_mem[current_index:],
-                )
-
-            if header:
-                headers.append(header)
-                inflated_size += table_entry_size(header[0], header[1])
-
-                if inflated_size > self.max_header_list_size:
-                    msg = f"A header list larger than {self.max_header_list_size} has been received"
-                    raise OversizedHeaderListError(msg)
-
-            current_index += consumed
-
-        # Confirm that the table size is lower than the maximum. We do this
-        # here to ensure that we catch when the max has been *shrunk* and the
-        # remote peer hasn't actually done that.
-        self._assert_valid_table_size()
-
+        # A header block is the unit of synchronization between peers: any
+        # table mutation it performs (size update, insertion, eviction) only
+        # becomes visible if the whole block decodes successfully. Otherwise a
+        # block that turns out to be corrupt would leave partial history
+        # behind that the next, unrelated block would decode against.
+        self.header_table.begin_block()
+        committed = False
         try:
-            return [_unicode_if_needed(h, raw) for h in headers]
-        except UnicodeDecodeError as err:
-            msg = "Unable to decode headers as UTF-8"
-            raise HPACKDecodingError(msg) from err
+            while current_index < data_len:
+                # Work out what kind of header we're decoding.
+                # If the high bit is 1, it's an indexed field.
+                current = data[current_index]
+                indexed = bool(current & 0x80)
+
+                # Otherwise, if the second-highest bit is 1 it's a field that does
+                # alter the header table.
+                literal_index = bool(current & 0x40)
+
+                # Otherwise, if the third-highest bit is 1 it's an encoding context
+                # update.
+                encoding_update = bool(current & 0x20)
+
+                if indexed:
+                    header, consumed = self._decode_indexed(
+                        data_mem[current_index:],
+                    )
+                elif literal_index:
+                    # It's a literal header that does affect the header table.
+                    header, consumed = self._decode_literal_index(
+                        data_mem[current_index:],
+                    )
+                elif encoding_update:
+                    # It's an update to the encoding context. These are forbidden
+                    # in a header block after any actual header.
+                    if headers:
+                        msg = "Table size update not at the start of the block"
+                        raise HPACKDecodingError(msg)
+                    consumed = self._update_encoding_context(
+                        data_mem[current_index:],
+                    )
+                    header = None
+                else:
+                    # It's a literal header that does not affect the header table.
+                    header, consumed = self._decode_literal_no_index(
+                        data_mem[current_index:],
+                    )
+
+                if header:
+                    headers.append(header)
+                    inflated_size += table_entry_size(header[0], header[1])
+
+                    if inflated_size > self.max_header_list_size:
+                        msg = f"A header list larger than {self.max_header_list_size} has been received"
+                        raise OversizedHeaderListError(msg)
+
+                current_index += consumed
+
+            # Confirm that the table size is lower than the maximum. We do this
+            # here to ensure that we catch when the max has been *shrunk* and the
+            # remote peer hasn't actually done that.
+            self._assert_valid_table_size()
+
+            try:
+                decoded = [_unicode_if_needed(h, raw) for h in headers]
+            except UnicodeDecodeError as err:
+                msg = "Unable to decode headers as UTF-8"
+                raise HPACKDecodingError(msg) from err
+            self.header_table.commit_block()
+            committed = True
+            return decoded
+        finally:
+            # Any failure, including an interrupt, must not leave the table
+            # holding changes from a block that was never fully decoded.
+            if not committed:
+                self.header_table.rollback_block()
 
     def _assert_valid_table_size(self) -> None:
         """
