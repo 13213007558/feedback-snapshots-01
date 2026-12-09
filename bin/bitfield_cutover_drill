@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# FB-20261209-SS-T03 — two-independent-Redis BITFIELD cutover acceptance drill.
+#
+# Runs bitfield_cutover.scenario inside the batch's isolated Linux laboratory
+# fixture via .feedback/lab.py. The fixture provisions two independent Redis
+# 7.4 instances (LAB_OLD_HOST / LAB_NEW_HOST); --peers 3 starts three
+# concurrent writer containers sharing this worktree.
+#
+# Usage:
+#   bin/bitfield_cutover_drill                  # full 3-peer acceptance (~2 min)
+#   QUICK=1 bin/bitfield_cutover_drill          # shortened timeline
+#   PEERS=1 QUICK=1 bin/bitfield_cutover_drill  # fastest mechanics probe
+#   MODE=selftest bin/bitfield_cutover_drill    # boundary + idempotency only
+#   bin/bitfield_cutover_drill -- --rate-per-peer 400
+#
+# Extra arguments are forwarded to bitfield_cutover.scenario (a leading --
+# separator is accepted).
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+PEERS="${PEERS:-3}"
+LAB_SECONDS="${LAB_SECONDS:-240}"
+MODE="${MODE:-drill}"
+SCENARIO_ARGS=(--mode "$MODE")
+if [[ "${QUICK:-0}" == "1" ]]; then
+  SCENARIO_ARGS+=(--quick)
+fi
+EXTRA=("$@")
+if [[ "${#EXTRA[@]}" -gt 0 && "${EXTRA[0]}" == "--" ]]; then
+  EXTRA=("${EXTRA[@]:1}")
+fi
+if [[ "${#EXTRA[@]}" -gt 0 ]]; then
+  SCENARIO_ARGS+=("${EXTRA[@]}")
+fi
+
+exec python3 .feedback/lab.py --peers "$PEERS" --seconds "$LAB_SECONDS" -- \
+  python3 -m bitfield_cutover.scenario "${SCENARIO_ARGS[@]}"
