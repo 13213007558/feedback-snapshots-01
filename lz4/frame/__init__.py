@@ -393,6 +393,12 @@ class LZ4FrameDecompressor(object):
         attribute. In this case, the `LZ4FrameDecompressor` instance is reset
         and can be used for further decompression.
 
+        If decompression fails, a ``RuntimeError`` is raised. In this case the
+        instance is also reset: any buffered data belonging to the failed
+        frame is discarded, `needs_input` is set to ``True`` and `unused_data`
+        to ``None``. A subsequent, independent frame can therefore be passed
+        to `decompress()` without calling `reset()` first.
+
         Args:
             data (str, bytes or buffer-compatible object): compressed data to
                 decompress
@@ -411,12 +417,23 @@ class LZ4FrameDecompressor(object):
         if self._unconsumed_data:
             data = self._unconsumed_data + data
 
-        decompressed, bytes_read, eoframe = decompress_chunk(
-            self._context,
-            data,
-            max_length=max_length,
-            return_bytearray=self._return_bytearray,
-        )
+        try:
+            decompressed, bytes_read, eoframe = decompress_chunk(
+                self._context,
+                data,
+                max_length=max_length,
+                return_bytearray=self._return_bytearray,
+            )
+        except RuntimeError:
+            # The underlying context has been reset as a result of the error,
+            # so any data that was held over from a previous bounded read
+            # belongs to the frame that just failed. Do not let it leak into
+            # the next, independent segment.
+            self._unconsumed_data = b''
+            self.needs_input = True
+            self.unused_data = None
+            self.eof = False
+            raise
 
         if bytes_read < len(data):
             if eoframe:

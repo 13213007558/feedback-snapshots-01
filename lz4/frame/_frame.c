@@ -954,7 +954,11 @@ __decompress(LZ4F_dctx * context, char * source, size_t source_size,
   LZ4F_frameInfo_t frame_info;
   LZ4F_decompressOptions_t options;
   int end_of_frame = 0;
-  int resize_factor = 1;
+  /* Growth policy for the destination buffer when the uncompressed size is
+     not known in advance. Double while the buffer is small, then grow by 50%
+     so that the transient peak (old and new buffers coexisting during
+     realloc) stays modest for small source chunks. */
+  const size_t min_growth_size = 1 << 20; /* 1 MiB */
 
   memset(&options, 0, sizeof options);
 
@@ -1064,6 +1068,15 @@ __decompress(LZ4F_dctx * context, char * source, size_t source_size,
 
       if (LZ4F_isError (result))
         {
+          /* The LZ4 library leaves the decompression context in an
+             unspecified state after an error: typically mid-frame, waiting
+             for the remainder of a block or for the frame suffix. Any bytes
+             consumed so far are gone, and the frame can never be completed.
+             Reset the context as part of reporting the failure so that a
+             subsequent, independent segment is decoded as a fresh frame
+             header instead of being treated as the tail of this broken
+             frame. */
+          LZ4F_resetDecompressionContext (context);
           Py_BLOCK_THREADS
           PyErr_Format (PyExc_RuntimeError,
                         "LZ4F_decompress failed with code: %s",
@@ -1098,18 +1111,32 @@ __decompress(LZ4F_dctx * context, char * source, size_t source_size,
             }
           else
             {
-              /* Expand the destination buffer. We've tried various strategies
-                 here to estimate the compression ratio so far and adjust the
-                 buffer size accordingly. However, that grows the buffer too
-                 slowly. The best choices found were to either double the buffer
-                 size each time, or to grow faster by multiplying the buffer
-                 size by 2^N, where N is the number of resizes. We take the
-                 latter approach, though the former approach may actually be
-                 good enough in practice. */
+              /* Expand the destination buffer. Double it while it is
+                 smaller than ``min_growth_size`` and then grow it by 50%,
+                 so that the number of reallocations stays small for large
+                 frames while the transient peak (old and new buffers
+                 coexisting during realloc) stays proportional to the data
+                 produced for small source chunks. */
               char * buff;
+              size_t previous_size = destination_size;
 
-              resize_factor *= 2;
-              destination_size *= resize_factor;
+              if (destination_size < min_growth_size)
+                {
+                  destination_size *= 2;
+                }
+              else
+                {
+                  destination_size += destination_size / 2;
+                }
+
+              if (destination_size <= previous_size)
+                {
+                  /* Overflow guard: cannot grow any further. */
+                  Py_BLOCK_THREADS
+                  PyErr_SetString (PyExc_RuntimeError,
+                                   "Failed to resize buffer");
+                  return NULL;
+                }
 
               Py_BLOCK_THREADS
               buff = PyMem_Realloc (destination, destination_size);
