@@ -38,10 +38,10 @@ end
 describe Rack::Lock do
   include LockHelpers
 
-  describe 'Proxy' do
+  describe 'Body' do
     include LockHelpers
 
-    it 'delegate each' do
+    it 'pass the body through unchanged' do
       env      = Rack::MockRequest.env_for("/")
       response = Class.new {
         attr_accessor :close_called
@@ -49,14 +49,15 @@ describe Rack::Lock do
         def each; %w{ hi mom }.each { |x| yield x }; end
       }.new
 
-      app = lock_app(lambda { |inner_env| [200, { "content-type" => "text/plain" }, response] })
-      response = app.call(env)[2]
+      app = Rack::Lock.new(lambda { |inner_env| [200, { "content-type" => "text/plain" }, response] })
+      body = app.call(env)[2]
+      body.must_be_same_as response
       list = []
-      response.each { |x| list << x }
+      body.each { |x| list << x }
       list.must_equal %w{ hi mom }
     end
 
-    it 'delegate to_path' do
+    it 'pass to_path through' do
       lock = Lock.new
       env  = Rack::MockRequest.env_for("/")
 
@@ -70,7 +71,7 @@ describe Rack::Lock do
       body.to_path.must_equal "/tmp/hello.txt"
     end
 
-    it 'not delegate to_path if body does not implement it' do
+    it 'not expose to_path if body does not implement it' do
       env = Rack::MockRequest.env_for("/")
 
       res = ['Hello World']
@@ -82,31 +83,15 @@ describe Rack::Lock do
     end
   end
 
-  it 'call super on close' do
-    env      = Rack::MockRequest.env_for("/")
-    response = Class.new do
-      attr_accessor :close_called
-      def initialize; @close_called = false; end
-      def close; @close_called = true; end
-    end.new
-
-    app = lock_app(lambda { |inner_env| [200, { "content-type" => "text/plain" }, response] })
-    app.call(env)
-    response.close_called.must_equal false
-    response.close
-    response.close_called.must_equal true
-  end
-
-  it "not unlock until body is closed" do
+  it "unlock before the response body is streamed" do
     lock     = Lock.new
     env      = Rack::MockRequest.env_for("/")
     response = Object.new
-    app      = lock_app(lambda { |inner_env| [200, { "content-type" => "text/plain" }, response] }, lock)
+    app      = Rack::Lock.new(lambda { |inner_env| [200, { "content-type" => "text/plain" }, response] }, lock)
     lock.synchronized.must_equal false
-    response = app.call(env)[2]
-    lock.synchronized.must_equal true
-    response.close
+    returned = app.call(env)
     lock.synchronized.must_equal false
+    returned[2].must_be_same_as response
   end
 
   it "return value from app" do
@@ -120,13 +105,15 @@ describe Rack::Lock do
     res[2].to_enum.to_a.must_equal ["hi", "mom"]
   end
 
-  it "call synchronize on lock" do
+  it "lock while the app is invoked and unlock when it returns" do
     lock = Lock.new
     env = Rack::MockRequest.env_for("/")
-    app = lock_app(lambda { |inner_env| [200, { "content-type" => "text/plain" }, %w{ a b c }] }, lock)
+    held_while_inside = nil
+    app = lock_app(lambda { |inner_env| held_while_inside = lock.synchronized; [200, { "content-type" => "text/plain" }, %w{ a b c }] }, lock)
     lock.synchronized.must_equal false
     app.call(env)
-    lock.synchronized.must_equal true
+    held_while_inside.must_equal true
+    lock.synchronized.must_equal false
   end
 
   it "unlock if the app raises" do
@@ -173,5 +160,43 @@ describe Rack::Lock do
     _, _, body = app.call(env)
 
     body.to_enum.to_a.must_equal [env.object_id.to_s]
+  end
+
+  it "not hold the mutex while response bodies are streamed" do
+    inner = lambda do |env|
+      if env["PATH_INFO"] == "/slow"
+        body = Object.new
+        def body.each
+          3.times do
+            sleep 0.05
+            yield "x"
+          end
+        end
+        [200, { "content-type" => "text/plain" }, body]
+      else
+        [200, { "content-type" => "text/plain" }, ["ok"]]
+      end
+    end
+
+    app = Rack::Lock.new(inner, Mutex.new)
+
+    slow = Array.new(3) do
+      Thread.new do
+        status, _, body = app.call(Rack::MockRequest.env_for("/slow"))
+        body.each { }
+        status
+      end
+    end
+
+    sleep 0.02
+
+    started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    status, _, body = app.call(Rack::MockRequest.env_for("/fast"))
+    body.each { }
+    fast_elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
+
+    status.must_equal 200
+    fast_elapsed.must_be :<, 0.05
+    slow.map(&:value).must_equal [200, 200, 200]
   end
 end

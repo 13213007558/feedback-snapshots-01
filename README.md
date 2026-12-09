@@ -154,7 +154,7 @@ middleware:
   the response is sent.
 * `Rack::Head` for returning an empty body for HEAD requests.
 * `Rack::Lint` for checking conformance to the [Rack Specification].
-* `Rack::Lock` for serializing requests using a mutex.
+* `Rack::Lock` for serializing application dispatch using a mutex, while allowing response bodies to stream concurrently.
 * `Rack::MethodOverride` for modifying the request method based on a submitted
   parameter.
 * `Rack::Recursive` for including data from other paths in the application, and
