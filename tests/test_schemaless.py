@@ -1,6 +1,8 @@
 from io import BytesIO
+from decimal import Decimal
 import fastavro
 from fastavro import _read_py
+from fastavro.read import SchemaResolutionError
 
 import pytest
 
@@ -50,6 +52,243 @@ def test_truncated_skipped_field(reader, field_type, value):
 def test_truncated_integer_continuation(reader, avro_type):
     with pytest.raises(EOFError):
         reader(BytesIO(b"\x80"), avro_type)
+
+
+@pytest.mark.parametrize(
+    "reader", [fastavro.schemaless_reader, _read_py.schemaless_reader]
+)
+@pytest.mark.parametrize("scale", [0, 2])
+@pytest.mark.parametrize("precision", [2, 10])
+def test_truncated_bytes_decimal_does_not_convert_empty_payload(
+    reader, scale, precision
+):
+    """A bytes decimal with no payload must be an incomplete physical record,
+    not Decimal("0")."""
+    schema = {
+        "type": "record",
+        "name": "Message",
+        "fields": [
+            {
+                "name": "value",
+                "type": {
+                    "type": "bytes",
+                    "logicalType": "decimal",
+                    "precision": precision,
+                    "scale": scale,
+                },
+            }
+        ],
+    }
+
+    # Bytes decimals are encoded as a long length followed by the payload. A
+    # zero length is the case where the payload is missing; b"" decodes to an
+    # unscaled value of zero and previously produced a valid-looking Decimal.
+    with pytest.raises(EOFError):
+        reader(BytesIO(b"\x00"), schema)
+
+
+@pytest.mark.parametrize(
+    "reader", [fastavro.schemaless_reader, _read_py.schemaless_reader]
+)
+def test_truncated_fixed_decimal_is_incomplete_read(reader):
+    schema = {
+        "type": "record",
+        "name": "Message",
+        "fields": [
+            {
+                "name": "value",
+                "type": {
+                    "type": "fixed",
+                    "name": "FixedDecimal",
+                    "size": 8,
+                    "logicalType": "decimal",
+                    "precision": 10,
+                    "scale": 2,
+                },
+            }
+        ],
+    }
+
+    for missing in range(1, 8):
+        with pytest.raises(EOFError):
+            reader(BytesIO(b"\x00" * (8 - missing)), schema)
+
+
+@pytest.mark.parametrize(
+    "reader", [fastavro.schemaless_reader, _read_py.schemaless_reader]
+)
+@pytest.mark.parametrize("decimal_type", ["bytes", "fixed"])
+@pytest.mark.parametrize(
+    "value",
+    [
+        Decimal("123456789012345678.1234"),
+        Decimal("-123456789012345678.1234"),
+        Decimal("0.0000"),
+        Decimal("-0.0000"),
+    ],
+)
+def test_valid_decimal_precision_is_preserved(reader, decimal_type, value):
+    decimal_schema = {
+        "type": decimal_type,
+        "logicalType": "decimal",
+        "precision": 22,
+        "scale": 4,
+    }
+    if decimal_type == "fixed":
+        decimal_schema["name"] = "HighPrecisionDecimal"
+        decimal_schema["size"] = 12
+
+    schema = {
+        "type": "record",
+        "name": "Message",
+        "fields": [{"name": "value", "type": decimal_schema}],
+    }
+
+    output = BytesIO()
+    fastavro.schemaless_writer(output, schema, {"value": value})
+    output.seek(0)
+    assert reader(output, schema) == {"value": value}
+
+
+@pytest.mark.parametrize(
+    "reader", [fastavro.schemaless_reader, _read_py.schemaless_reader]
+)
+def test_decimal_truncation_is_not_schema_incompatibility(reader):
+    writer_schema = {
+        "type": "record",
+        "name": "Message",
+        "fields": [
+            {
+                "name": "value",
+                "type": {
+                    "type": "bytes",
+                    "logicalType": "decimal",
+                    "precision": 10,
+                    "scale": 2,
+                },
+            }
+        ],
+    }
+    incompatible_reader_schema = {
+        "type": "record",
+        "name": "Message",
+        "fields": [{"name": "value", "type": "int"}],
+    }
+    compatible_reader_schema = {
+        "type": "record",
+        "name": "Message",
+        "fields": [
+            {
+                "name": "value",
+                "type": {
+                    "type": "bytes",
+                    "logicalType": "decimal",
+                    "precision": 10,
+                    "scale": 2,
+                },
+            }
+        ],
+    }
+
+    output = BytesIO()
+    fastavro.schemaless_writer(output, writer_schema, {"value": Decimal("1.23")})
+    data = output.getvalue()
+
+    # A real type incompatibility is a schema resolution failure.
+    with pytest.raises(SchemaResolutionError):
+        reader(BytesIO(data), writer_schema, incompatible_reader_schema)
+
+    # A truncated record remains a physical read failure, not a successful
+    # logical conversion, even when a compatible reader schema is supplied.
+    with pytest.raises(EOFError):
+        reader(BytesIO(data[:-1]), writer_schema, compatible_reader_schema)
+
+
+@pytest.mark.parametrize(
+    "reader", [fastavro.schemaless_reader, _read_py.schemaless_reader]
+)
+def test_truncated_decimal_does_not_consume_following_record(reader):
+    """The failed record must not decode as a Decimal and must leave the
+    following independent record readable."""
+    schema = {
+        "type": "record",
+        "name": "Message",
+        "fields": [
+            {"name": "id", "type": "long"},
+            {
+                "name": "value",
+                "type": {
+                    "type": "bytes",
+                    "logicalType": "decimal",
+                    "precision": 10,
+                    "scale": 2,
+                },
+            },
+        ],
+    }
+
+    following = BytesIO()
+    fastavro.schemaless_writer(following, schema, {"id": 2, "value": Decimal("1.23")})
+    following_bytes = following.getvalue()
+
+    # Record 1 ends with a zero-length decimal payload, directly followed by
+    # an independent record 2.
+    stream = BytesIO(b"\x02\x00" + following_bytes)
+    with pytest.raises(EOFError):
+        reader(stream, schema)
+
+    assert reader(stream, schema) == {"id": 2, "value": Decimal("1.23")}
+
+
+def test_block_with_empty_decimal_payload_raises_eoferror():
+    schema = {
+        "type": "record",
+        "name": "Message",
+        "fields": [
+            {"name": "id", "type": "long"},
+            {
+                "name": "value",
+                "type": {
+                    "type": "bytes",
+                    "logicalType": "decimal",
+                    "precision": 10,
+                    "scale": 2,
+                },
+            },
+        ],
+    }
+
+    output = BytesIO()
+    fastavro.writer(
+        output,
+        schema,
+        [
+            {"id": 1, "value": Decimal("1.23")},
+            {"id": 2, "value": Decimal("4.56")},
+        ],
+    )
+    output.seek(0)
+
+    block = list(fastavro.block_reader(output, schema))[0]
+    payload = block.bytes_.read()
+
+    # Keep the first record intact and give the second record's decimal a
+    # zero-length payload.
+    bad_payload = payload[:4] + b"\x04\x00"
+    bad_block = type(block)(
+        BytesIO(bad_payload),
+        block.num_records,
+        block.codec,
+        block.reader_schema,
+        block.writer_schema,
+        block._named_schemas,
+        block.offset,
+        len(bad_payload),
+        block.options,
+    )
+
+    with pytest.raises(EOFError):
+        list(bad_block)
 
 
 def roundtrip(schema, record, *, writer_kwargs={}):

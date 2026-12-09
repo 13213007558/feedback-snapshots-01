@@ -1,4 +1,5 @@
 2026-12-02 version 1.14.0
+* Treat empty decimal payloads as truncated reads instead of zero
 * Trailing byes in deflate (zlib) encoded blocks (@pgold)
 * Count scale digits in the decimal precision check (@Shaisolaris)
 * Fix JSON writing of empty records (@xiehuanyi)

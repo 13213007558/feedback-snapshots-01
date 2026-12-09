@@ -61,6 +61,12 @@ def read_decimal(data, writer_schema=None, reader_schema=None):
     scale = writer_schema.get("scale", 0)
     precision = writer_schema["precision"]
 
+    # An empty payload means the decimal bytes were not actually read. Treat
+    # it as a truncated read instead of converting b"" to an unscaled value of
+    # zero, which would look like a valid Decimal to the caller.
+    if not data:
+        raise EOFError("cannot read decimal from empty payload")
+
     unscaled_datum = int.from_bytes(data, byteorder="big", signed=True)
 
     decimal_context.prec = precision
