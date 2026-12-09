@@ -1743,6 +1743,62 @@ class TestDecoderReuse:
         assert result == ["hello", "hello"]
         assert result[0] is result[1]  # Same object reference
 
+    def test_failed_decode_does_not_leak_into_next_document(self) -> None:
+        """
+        A failed decode must not leave read-ahead bytes from the corrupt document
+        in the buffer for the next decode() call to replay. After resynchronizing
+        the stream to the next document boundary, shared references and legal
+        cycles in that document must resolve to its own content.
+        """
+        shared = ["shared-payload", 12345]
+        cyclic: list[Any] = []
+        cyclic.append(cyclic)
+        data2 = dumps({"a": shared, "b": shared, "cycle": cyclic}, value_sharing=True)
+
+        # Corrupt the array header of the first document (invalid subtype 28)
+        data1 = bytearray(dumps(["doc1-content", shared, shared], value_sharing=True))
+        data1[2] = 0x9C
+        bad1 = bytes(data1)
+
+        stream = BytesIO(bad1 + data2)
+        decoder = CBORDecoder(stream)
+        with pytest.raises(CBORDecodeError):
+            decoder.decode()
+
+        # Resynchronize to the next document boundary and decode it
+        stream.seek(len(bad1))
+        result = decoder.decode()
+        assert result["a"] == shared
+        assert result["a"] is result["b"]
+        assert result["cycle"][0] is result["cycle"]
+
+    def test_failed_decode_at_eof_does_not_leak_into_next_document(
+        self, tmp_path: Path
+    ) -> None:
+        """
+        A decode failing with premature EOF must likewise discard its buffered
+        bytes, so a document appended to the file later can still be decoded.
+        """
+        shared = ["shared-payload", 12345]
+        data2 = dumps({"a": shared, "b": shared}, value_sharing=True)
+        data1 = dumps(["doc1-content", shared, shared], value_sharing=True)
+        truncated = data1[:-3]
+
+        path = tmp_path / "sequence.cbor"
+        path.write_bytes(truncated)
+        with path.open("rb") as stream:
+            decoder = CBORDecoder(stream)
+            with pytest.raises(CBORDecodeEOF):
+                decoder.decode()
+
+            # The rest of the first document never arrives; a new document does
+            with path.open("ab") as outfile:
+                outfile.write(data2)
+            stream.seek(len(truncated))
+            result = decoder.decode()
+            assert result["a"] == shared
+            assert result["a"] is result["b"]
+
 
 def test_str_errors_valid_utf8_unchanged() -> None:
     payload = b"\x78\x19Hello \xc3\xbcnicode \xe6\xb0\xb4 world!"

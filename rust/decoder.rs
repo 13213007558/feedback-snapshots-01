@@ -1687,6 +1687,39 @@ impl CBORDecoder {
     /// :raises CBORDecodeError: if there is any problem decoding the stream
     #[pyo3(signature = (*, immutable = false))]
     pub fn decode<'py>(&mut self, py: Python<'py>, immutable: bool) -> PyResult<Bound<'py, PyAny>> {
+        let result = self.decode_inner(py, immutable);
+        if result.is_err() {
+            // A failed decode may leave read-ahead bytes from the corrupt document in
+            // the buffer. Discard them (rewinding the file first when possible) so the
+            // next decode starts at the file's current position instead of replaying
+            // stale bytes from the failed document.
+            self.discard_buffered_input(py);
+        }
+        result
+    }
+}
+
+impl CBORDecoder {
+    /// Discard any read-ahead bytes buffered from the file, rewinding the file first
+    /// if possible, so the file position reflects only what was actually consumed.
+    fn discard_buffered_input(&mut self, py: Python<'_>) {
+        if self.available_bytes > 0
+            && let Some(fp) = &self.fp
+        {
+            let offset = -(self.available_bytes as isize);
+            // Ignore seek errors: the original decode error takes precedence
+            let _ = fp.call_method1(py, intern!(py, "seek"), (offset, SEEK_CUR));
+        }
+        self.buffer = None;
+        self.available_bytes = 0;
+        self.read_position = 0;
+    }
+
+    fn decode_inner<'py>(
+        &mut self,
+        py: Python<'py>,
+        immutable: bool,
+    ) -> PyResult<Bound<'py, PyAny>> {
         let mut frames: Vec<StackFrame> = Vec::new();
 
         fn add_frame<'a>(
