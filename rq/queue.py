@@ -676,26 +676,34 @@ class Queue:
                     # is called from within this method.
                     pipe.watch(job.dependencies_key)
 
-                    dependencies = job.fetch_dependencies(watch=True, pipeline=pipe)
-
-                    pipe.multi()
-
                     # As in Job.dependencies_are_met(), a failed dependency is met if the job allows failures
                     met_statuses = [JobStatus.FINISHED]
                     if job.allow_dependency_failures:
                         met_statuses.append(JobStatus.FAILED)
 
-                    for dependency in dependencies:
-                        if dependency.get_status(refresh=False) not in met_statuses:
-                            # NOTE: If the following code changes local variables, those values probably have
-                            # to be set back to their original values in the handling of WatchError below!
-                            job.set_status(JobStatus.DEFERRED, pipeline=pipe)
-                            job.register_dependency(pipeline=pipe)
-                            job.save(pipeline=pipe)
-                            job.cleanup(ttl=job.ttl, pipeline=pipe)
-                            if pipeline is None:
-                                pipe.execute()
-                            return job
+                    # A dependency whose hash is missing from this Redis is still unmet. During a
+                    # cutover the same-id job may be running on the other Redis and not migrated
+                    # yet, so neither a missing key nor a non-terminal status may release the job.
+                    dependencies = job.fetch_dependencies(watch=True, pipeline=pipe)
+                    found_dependency_ids = {dependency.id for dependency in dependencies}
+                    has_missing_dependency = any(
+                        dependency_id not in found_dependency_ids for dependency_id in job._dependency_ids
+                    )
+
+                    pipe.multi()
+
+                    if has_missing_dependency or any(
+                        dependency.get_status(refresh=False) not in met_statuses for dependency in dependencies
+                    ):
+                        # NOTE: If the following code changes local variables, those values probably have
+                        # to be set back to their original values in the handling of WatchError below!
+                        job.set_status(JobStatus.DEFERRED, pipeline=pipe)
+                        job.register_dependency(pipeline=pipe)
+                        job.save(pipeline=pipe)
+                        job.cleanup(ttl=job.ttl, pipeline=pipe)
+                        if pipeline is None:
+                            pipe.execute()
+                        return job
                     break
                 except WatchError:
                     if pipeline is None:

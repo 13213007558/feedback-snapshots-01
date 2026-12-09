@@ -1,5 +1,6 @@
 ### RQ 3.0.1 (Unreleased)
 
+* A dependency whose job hash is missing from the current Redis no longer satisfies `Job.dependencies_are_met()`. During an online queue cutover, same-id jobs still running on the other Redis are now treated as unmet instead of releasing dependents prematurely; explicit `FINISHED` (and `FAILED` when failures are allowed) remains the only satisfying status.
 * Workers now fall back to `CLIENT LIST` when redis-py cannot parse a `CLIENT INFO` response. Thanks @anish-yen!
 * Execution heartbeats now restore expired execution records, and `Job.delete()` works even when execution records are missing or incomplete. Thanks @swarnakumar!
 * The worker's scheduler now honors the configured `job_class` and `queue_class`. Thanks @ericdelorefice!

@@ -1870,7 +1870,10 @@ class Job:
         if pipeline is not None:
             connection.watch(*[self.key_for(dependency_id) for dependency_id in self._dependency_ids])
 
+        # Check every declared dependency. The dependencies set is unioned in as well so
+        # that relations registered before _dependency_ids was restored are still covered.
         dependencies_ids = {_id.decode() for _id in connection.smembers(self.dependencies_key)}
+        dependencies_ids.update(self._dependency_ids)
 
         if exclude_job_id:
             dependencies_ids.discard(exclude_job_id)
@@ -1910,7 +1913,13 @@ class Job:
         if self.allow_dependency_failures:
             allowed_statuses.append(JobStatus.FAILED)
 
-        return all(status.decode() in allowed_statuses for status in dependencies_statuses if status)
+        # A dependency whose job hash is missing from this Redis is not met. During an
+        # online queue cutover, same-id jobs may still be running on the other Redis and
+        # have not been migrated yet; treating the missing key as satisfied would release
+        # dependents prematurely. Only an explicit terminal status satisfies a dependency.
+        return all(
+            status is not None and status.decode() in allowed_statuses for status in dependencies_statuses
+        )
 
 
 _current_job: ContextVar[Job | None] = ContextVar('current_job', default=None)

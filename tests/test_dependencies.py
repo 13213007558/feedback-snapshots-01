@@ -1,4 +1,7 @@
+import time
 from multiprocessing import Process
+
+from redis import Redis
 
 from rq import Queue, SimpleWorker, Worker
 from rq.connections import get_connection_kwargs
@@ -233,7 +236,12 @@ class TestDependencies(RQTestCase):
         self.assertFalse(dependent_job.dependencies_are_met(job))
         self.assertFalse(dependent_job.dependencies_are_met())
 
-    def test_can_enqueue_job_if_dependency_is_deleted(self):
+    def test_cannot_enqueue_job_if_dependency_is_missing(self):
+        """A dependency whose hash is missing from this Redis blocks enqueueing.
+
+        During an online cutover the same-id dependency may still be running on the
+        other Redis, so the missing key must not be treated as a satisfied dependency.
+        """
         queue = Queue(connection=self.connection)
 
         dependency_job = queue.enqueue(say_hello, result_ttl=0)
@@ -241,19 +249,26 @@ class TestDependencies(RQTestCase):
         w = Worker([queue], connection=self.connection)
         w.work(burst=True)
 
-        assert queue.enqueue(say_hello, depends_on=dependency_job)
+        # The worker deleted the dependency hash on success (result_ttl=0); a new
+        # dependent against the same id must remain deferred rather than run.
+        dependent = queue.enqueue(say_hello, depends_on=dependency_job)
+        self.assertEqual(dependent.get_status(), JobStatus.DEFERRED)
+        self.assertEqual(queue.count, 0)
 
-    def test_dependencies_are_met_if_dependency_is_deleted(self):
+    def test_dependencies_are_not_met_if_dependency_is_missing(self):
         queue = Queue(connection=self.connection)
 
         dependency_job = queue.enqueue(say_hello, result_ttl=0)
         dependent_job = queue.enqueue(say_hello, depends_on=dependency_job)
+        self.assertEqual(dependent_job.get_status(), JobStatus.DEFERRED)
 
+        # Run the collector, which succeeds and is immediately deleted because result_ttl=0.
         w = Worker([queue], connection=self.connection)
         w.work(burst=True, max_jobs=1)
 
-        assert dependent_job.dependencies_are_met()
-        assert dependent_job.get_status() == JobStatus.QUEUED
+        self.assertFalse(self.connection.exists(dependency_job.key))
+        self.assertFalse(dependent_job.dependencies_are_met())
+        self.assertEqual(dependent_job.get_status(), JobStatus.DEFERRED)
 
     def test_dependencies_are_met_at_execution_time(self):
         queue = Queue(connection=self.connection)
@@ -363,3 +378,180 @@ class TestDependencies(RQTestCase):
         # Verify enqueue_dependents does not enqueue the dependent
         q.enqueue_dependents(parent_job)
         self.assertEqual(dependent_job.get_status(), JobStatus.DEFERRED)
+
+
+class TestDependencyCutover(RQTestCase):
+    """Two-Redis online cutover / rollback scenarios.
+
+    The old and new Redis are simulated with two logical databases on the same
+    Redis server: jobs with identical ids exist independently on each side.
+    """
+
+    def _make_second_connection(self):
+        kwargs = get_connection_kwargs(self.connection)
+        kwargs['db'] = 3
+        connection = Redis(**kwargs)
+        self.addCleanup(connection.flushdb)
+        self.addCleanup(connection.close)
+        connection.flushdb()
+        return connection
+
+    def test_rollup_not_released_by_missing_same_id_dependency_on_new_redis(self):
+        """The new Redis receives the rollup before its same-id collectors are migrated.
+
+        The collectors are still running on the old Redis, so their hashes are missing
+        from the new Redis. The rollup must stay deferred instead of treating the missing
+        keys as satisfied dependencies.
+        """
+        old_connection = self.connection
+        new_connection = self._make_second_connection()
+
+        collector_ids = ['collector-1', 'collector-2', 'collector-3']
+        for collector_id in collector_ids:
+            job = Job.create(say_hello, id=collector_id, connection=old_connection)
+            job.save()
+            job.set_status(JobStatus.STARTED)
+
+        new_queue = Queue(connection=new_connection)
+        rollup = new_queue.enqueue(say_hello, job_id='rollup', depends_on=collector_ids)
+
+        self.assertEqual(rollup.get_status(), JobStatus.DEFERRED)
+        self.assertEqual(new_queue.count, 0)
+        self.assertIn(rollup.id, new_queue.deferred_job_registry.get_job_ids(cleanup=False))
+        self.assertFalse(rollup.dependencies_are_met())
+
+    def test_rollup_released_after_collectors_finish_and_migrate(self):
+        """Once every collector finishes on the new Redis, the rollup becomes claimable."""
+        old_connection = self.connection
+        new_connection = self._make_second_connection()
+
+        collector_ids = ['collector-1', 'collector-2']
+        for collector_id in collector_ids:
+            old_job = Job.create(say_hello, id=collector_id, connection=old_connection)
+            old_job.save()
+            old_job.set_status(JobStatus.STARTED)
+
+        new_queue = Queue(connection=new_connection)
+        rollup = new_queue.enqueue(say_hello, job_id='rollup', depends_on=collector_ids)
+        self.assertEqual(rollup.get_status(), JobStatus.DEFERRED)
+
+        # Migration completes: the collectors now exist as FINISHED on the new Redis.
+        migrated_collectors = []
+        for collector_id in collector_ids:
+            migrated = Job.create(say_hello, id=collector_id, connection=new_connection)
+            migrated._status = JobStatus.FINISHED
+            migrated.save()
+            migrated_collectors.append(migrated)
+
+        self.assertTrue(rollup.dependencies_are_met())
+        # The migrated collectors' completion push releases the waiting rollup.
+        for migrated in migrated_collectors:
+            new_queue.enqueue_dependents(migrated)
+        self.assertEqual(rollup.get_status(), JobStatus.QUEUED)
+        self.assertIn('rollup', new_queue.job_ids)
+
+    def test_partial_migration_keeps_rollup_deferred(self):
+        """A mix of finished and not-yet-migrated same-id collectors stays unmet."""
+        new_connection = self._make_second_connection()
+
+        migrated = Job.create(say_hello, id='collector-done', connection=new_connection)
+        migrated._status = JobStatus.FINISHED
+        migrated.save()
+
+        new_queue = Queue(connection=new_connection)
+        rollup = new_queue.enqueue(
+            say_hello, job_id='rollup', depends_on=['collector-done', 'collector-pending']
+        )
+
+        self.assertEqual(rollup.get_status(), JobStatus.DEFERRED)
+        self.assertFalse(rollup.dependencies_are_met())
+
+    def test_rollback_keeps_rollup_deferred_on_old_redis(self):
+        """After rolling back to the old Redis, unfinished same-id collectors there hold
+        the rollup even though the new Redis already saw (and would have released) it."""
+        old_connection = self.connection
+        new_connection = self._make_second_connection()
+
+        collector_id = 'collector-1'
+        old_collector = Job.create(say_hello, id=collector_id, connection=old_connection)
+        old_collector.save()
+        old_collector.set_status(JobStatus.STARTED)
+
+        new_queue = Queue(connection=new_connection)
+        new_rollup = new_queue.enqueue(say_hello, job_id='rollup', depends_on=[collector_id])
+        self.assertEqual(new_rollup.get_status(), JobStatus.DEFERRED)
+
+        # Rollback: the same rollup is registered against the old Redis while the
+        # collector is still running there.
+        old_queue = Queue(connection=old_connection)
+        rolled_back_rollup = old_queue.enqueue(say_hello, job_id='rollup', depends_on=[collector_id])
+        self.assertEqual(rolled_back_rollup.get_status(), JobStatus.DEFERRED)
+        self.assertFalse(rolled_back_rollup.dependencies_are_met())
+
+        old_collector.set_status(JobStatus.FINISHED)
+        self.assertTrue(rolled_back_rollup.dependencies_are_met())
+
+    def test_failed_dependency_rules_unchanged_during_cutover(self):
+        """A FAILED collector still follows the original allow_dependency_failures rule."""
+        new_connection = self._make_second_connection()
+
+        failed_collector = Job.create(say_hello, id='collector-failed', connection=new_connection)
+        failed_collector._status = JobStatus.FAILED
+        failed_collector.save()
+
+        strict_rollup = Queue(connection=new_connection).enqueue(
+            say_hello, job_id='strict-rollup', depends_on=['collector-failed']
+        )
+        self.assertFalse(strict_rollup.dependencies_are_met())
+
+        tolerant_rollup = Queue(connection=new_connection).enqueue(
+            say_hello,
+            job_id='tolerant-rollup',
+            depends_on=Dependency(jobs=['collector-failed'], allow_failure=True),
+        )
+        self.assertTrue(tolerant_rollup.dependencies_are_met())
+
+    def test_rollup_claimable_within_400ms_after_all_dependencies_finish(self):
+        """Once every collector is FINISHED, the rollup moves onto the queue quickly."""
+        queue = Queue(connection=self.connection)
+        collector_ids = ['collector-1', 'collector-2', 'collector-3']
+
+        collectors = []
+        for collector_id in collector_ids:
+            collector = queue.enqueue(say_hello, job_id=collector_id)
+            collector.set_status(JobStatus.STARTED)
+            collectors.append(collector)
+
+        rollup = queue.enqueue(say_hello, job_id='rollup', depends_on=collector_ids)
+        self.assertEqual(rollup.get_status(), JobStatus.DEFERRED)
+
+        for collector in collectors:
+            collector.set_status(JobStatus.FINISHED)
+
+        start = time.monotonic()
+        # The parent-completion push path is how a deferred rollup is released.
+        for collector in collectors:
+            queue.enqueue_dependents(collector)
+        elapsed_ms = (time.monotonic() - start) * 1000
+
+        self.assertEqual(rollup.get_status(), JobStatus.QUEUED)
+        self.assertIn('rollup', queue.job_ids)
+        self.assertLess(elapsed_ms, 400)
+
+    def test_dependent_push_path_claimable_within_400ms(self):
+        """The parent-completion push path releases a waiting dependent within 400ms."""
+        queue = Queue(connection=self.connection)
+        parent = queue.enqueue(say_hello, job_id='parent')
+        parent.set_status(JobStatus.STARTED)
+        dependent = queue.enqueue(say_hello, job_id='dependent', depends_on=['parent'])
+        self.assertEqual(dependent.get_status(), JobStatus.DEFERRED)
+
+        parent.set_status(JobStatus.FINISHED)
+
+        start = time.monotonic()
+        queue.enqueue_dependents(parent)
+        elapsed_ms = (time.monotonic() - start) * 1000
+
+        self.assertEqual(dependent.get_status(), JobStatus.QUEUED)
+        self.assertIn('dependent', queue.job_ids)
+        self.assertLess(elapsed_ms, 400)

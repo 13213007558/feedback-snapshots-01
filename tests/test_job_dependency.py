@@ -507,6 +507,55 @@ class TestJobDependency(RQTestCase):
 
         self.assertFalse(dependencies_finished)
 
+    def test_dependencies_not_met_if_dependency_hash_is_missing(self):
+        """A dependency id without a job hash on this Redis is unmet, not satisfied.
+
+        This is the cutover scenario: the same-id job is still running on another Redis
+        and must not release a dependent that was enqueued on this Redis ahead of the
+        migration of its dependencies.
+        """
+        dependency_job = Job.create(fixtures.say_hello, connection=self.connection)
+        dependency_job.save()
+
+        dependent_job = Job.create(func=fixtures.say_hello, connection=self.connection)
+        dependent_job._dependency_ids = [dependency_job.id]
+        dependent_job.register_dependency()
+
+        # Delete only the dependency hash, mimicking a job that never reached this Redis.
+        self.connection.delete(dependency_job.key)
+
+        self.assertFalse(dependent_job.dependencies_are_met())
+
+    def test_dependencies_not_met_if_one_of_several_hashes_is_missing(self):
+        finished_dependency = Job.create(fixtures.say_hello, connection=self.connection)
+        finished_dependency._status = JobStatus.FINISHED
+        finished_dependency.ended_at = now()
+        finished_dependency.save()
+        missing_dependency = Job.create(fixtures.say_hello, connection=self.connection)
+        missing_dependency.save()
+
+        dependent_job = Job.create(func=fixtures.say_hello, connection=self.connection)
+        dependent_job._dependency_ids = [finished_dependency.id, missing_dependency.id]
+        dependent_job.register_dependency()
+
+        self.connection.delete(missing_dependency.key)
+
+        self.assertFalse(dependent_job.dependencies_are_met())
+
+    def test_missing_dependency_is_not_satisfied_even_when_failures_allowed(self):
+        """allow_dependency_failures only covers a FAILED status, not a missing hash."""
+        missing_dependency = Job.create(fixtures.say_hello, connection=self.connection)
+        missing_dependency.save()
+
+        dependent_job = Job.create(func=fixtures.say_hello, connection=self.connection)
+        dependent_job.allow_dependency_failures = True
+        dependent_job._dependency_ids = [missing_dependency.id]
+        dependent_job.register_dependency()
+
+        self.connection.delete(missing_dependency.key)
+
+        self.assertFalse(dependent_job.dependencies_are_met())
+
     def test_dependencies_finished_watches_job(self):
         queue = Queue(connection=self.connection)
 

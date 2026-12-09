@@ -1378,6 +1378,20 @@ class TestWorker(RQTestCase):
             #   So before that fix the call count was 4 instead of 3
             self.assertEqual(mocked.call_count, 3)
 
+            # The spy also enqueues one extra dependent after the parent's watched
+            # transaction commits. The parent has result_ttl=0 and is deleted at the end
+            # of that same transaction, so the late dependent only ever sees a missing
+            # dependency hash. Fail-closed resolution keeps it deferred instead of
+            # releasing it prematurely.
+            late_dependent_ids = [
+                queued_id
+                for queued_id in q.deferred_job_registry.get_job_ids(cleanup=False)
+                if queued_id != job.id
+            ]
+            self.assertEqual(len(late_dependent_ids), 1)
+            late_dependent = Job.fetch(late_dependent_ids[0], connection=self.connection)
+            self.assertEqual(late_dependent.get_status(), JobStatus.DEFERRED)
+
     def test_self_modification_persistence(self):
         """Make sure that any meta modification done by
         the job itself persists completely through the
