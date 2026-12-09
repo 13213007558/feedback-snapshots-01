@@ -4,6 +4,7 @@ from typing import Callable, List
 import warnings
 
 from .mmap_dict import mmap_key, MmapedDict
+from .utils import _process_start_time
 
 _multi_process_cleanups: List[Callable[[], None]] = []
 
@@ -55,7 +56,17 @@ def MultiProcessValue(process_identifier=os.getpid):
     """
     files = {}
     values = []
-    pid = {'value': process_identifier()}
+    pid = {'value': process_identifier(), 'generation': None}
+
+    def _update_generation():
+        # The PID alone does not identify a process across PID reuse: a later
+        # worker may get the same number with a different start time.  The
+        # start time (in clock ticks since boot) is used as a generation
+        # marker for live gauges, so a new worker never inherits, and is never
+        # mistaken for, the mapping of a retired worker with the same PID.
+        pid['generation'] = _process_start_time(pid['value'])
+
+    _update_generation()
     # Use a single global lock when in multi-processing mode
     # as we presume this means there is no threading going on.
     # This avoids the need to also have mutexes in __MmapDict.
@@ -94,6 +105,14 @@ def MultiProcessValue(process_identifier=os.getpid):
                 filename = os.path.join(
                     os.environ.get('PROMETHEUS_MULTIPROC_DIR'),
                     '{}_{}.db'.format(file_prefix, pid['value']))
+                if typ == 'gauge' and multiprocess_mode.startswith('live') and pid['generation'] is not None:
+                    # Live ownership is tied to this process generation, not
+                    # just the PID number.  Including the generation keeps a
+                    # re-created worker with the same PID on its own mapping
+                    # and lets mark_process_dead remove only the retired one.
+                    filename = os.path.join(
+                        os.environ.get('PROMETHEUS_MULTIPROC_DIR'),
+                        'gauge_{}_{}_{}.db'.format(multiprocess_mode, pid['value'], pid['generation']))
 
                 files[file_prefix] = MmapedDict(filename)
             self._file = files[file_prefix]
@@ -104,6 +123,7 @@ def MultiProcessValue(process_identifier=os.getpid):
             actual_pid = process_identifier()
             if pid['value'] != actual_pid:
                 pid['value'] = actual_pid
+                _update_generation()
                 # There has been a fork(), reset all the values.
                 for f in files.values():
                     f.close()

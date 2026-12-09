@@ -671,6 +671,181 @@ class TestMultiProcess(unittest.TestCase):
         self.assertEqual(child.context['unit'], 'seconds')
 
 
+class TestPidReuse(unittest.TestCase):
+    """Live gauges must distinguish process generations across PID reuse."""
+
+    def setUp(self):
+        self.tempdir = tempfile.mkdtemp()
+        os.environ['PROMETHEUS_MULTIPROC_DIR'] = self.tempdir
+        self.registry = CollectorRegistry(support_collectors_without_names=True)
+        self.collector = MultiProcessCollector(self.registry)
+        self.starts = {}
+
+    def tearDown(self):
+        mock.patch.stopall()
+        del os.environ['PROMETHEUS_MULTIPROC_DIR']
+        values.close_all_multiprocess_files()
+        values.ValueClass = MutexValue
+        shutil.rmtree(self.tempdir)
+
+    def _pid_with_generation(self, pid, start_time):
+        self.starts[pid] = start_time
+
+        def process_identifier():
+            return pid
+
+        def process_start_time(actual_pid):
+            return self.starts.get(actual_pid)
+
+        if not getattr(self, '_patched', False):
+            self._patched = True
+            mock.patch('prometheus_client.values._process_start_time',
+                       side_effect=process_start_time).start()
+            mock.patch('prometheus_client.multiprocess._process_start_time',
+                       side_effect=process_start_time).start()
+            mock.patch('prometheus_client.multiprocess._process_exists',
+                       side_effect=lambda actual_pid: actual_pid in self.starts).start()
+            mock.patch('prometheus_client.multiprocess._process_is_retired',
+                       side_effect=lambda actual_pid: actual_pid not in self.starts).start()
+        return MultiProcessValue(process_identifier)
+
+    def _live_file(self, mode, pid, generation):
+        return os.path.join(self.tempdir, f'gauge_{mode}_{pid}_{generation}.db')
+
+    def test_live_gauge_of_retired_generation_disappears_after_pid_reuse(self):
+        old = Gauge('g', 'help', registry=None, multiprocess_mode='livesum')
+        values.ValueClass = self._pid_with_generation(123, 100)
+        old = Gauge('old', 'help', registry=None, multiprocess_mode='livesum')
+        old.set(1)
+        retired_file = self._live_file('livesum', 123, 100)
+        self.assertTrue(os.path.exists(retired_file))
+
+        # A new worker gets the same PID number with a different start time.
+        values.ValueClass = self._pid_with_generation(123, 200)
+        new = Gauge('new', 'help', registry=None, multiprocess_mode='livesum')
+        new.set(7)
+        new_file = self._live_file('livesum', 123, 200)
+        self.assertTrue(os.path.exists(new_file))
+
+        # Retirement of the old generation removes only its mapping.
+        values.close_all_multiprocess_files()
+        mark_process_dead(123, self.tempdir)
+        self.assertFalse(os.path.exists(retired_file))
+        self.assertTrue(os.path.exists(new_file))
+        self.assertEqual(7, self.registry.get_sample_value('new'))
+        self.assertEqual(None, self.registry.get_sample_value('old'))
+        self.assertEqual(None, self.registry.get_sample_value('new', {'pid': '123'}))
+
+    def test_collect_ignores_file_of_previous_generation(self):
+        old = Gauge('g', 'help', registry=None, multiprocess_mode='liveall')
+        values.ValueClass = self._pid_with_generation(123, 100)
+        old = Gauge('g', 'help', registry=None, multiprocess_mode='liveall')
+        old.set(1)
+        values.close_all_multiprocess_files()
+
+        # Someone reuses the number before mark_process_dead ran.
+        values.ValueClass = self._pid_with_generation(123, 200)
+        new = Gauge('g', 'help', registry=None, multiprocess_mode='liveall')
+        new.set(5)
+        self.assertEqual(5, self.registry.get_sample_value('g', {'pid': '123'}))
+
+    def test_mark_process_dead_keeps_counters_and_other_pids(self):
+        values.ValueClass = self._pid_with_generation(123, 100)
+        counter = Counter('c', 'help', registry=None)
+        counter.inc(2)
+        values.ValueClass = self._pid_with_generation(456, 300)
+        other = Gauge('g', 'help', registry=None, multiprocess_mode='livesum')
+        other.set(4)
+        values.close_all_multiprocess_files()
+
+        mark_process_dead(123, self.tempdir)
+        self.assertTrue(os.path.exists(os.path.join(self.tempdir, 'counter_123.db')))
+        self.assertTrue(os.path.exists(self._live_file('livesum', 456, 300)))
+        self.assertEqual(2, self.registry.get_sample_value('c_total'))
+        self.assertEqual(4, self.registry.get_sample_value('g'))
+
+    def test_live_gauge_of_exited_worker_disappears_without_bookkeeping(self):
+        # Even if nobody calls mark_process_dead, a live value of a worker
+        # that no longer exists must not stay in the exported value...
+        values.ValueClass = self._pid_with_generation(123, 100)
+        gauge = Gauge('g', 'help', registry=None, multiprocess_mode='liveall')
+        gauge.set(3)
+        values.close_all_multiprocess_files()
+        # The worker is gone; its PID number is not reused.
+        self.starts.pop(123)
+        mock.patch('prometheus_client.multiprocess._has_procfs',
+                   return_value=True).start()
+        self.assertEqual(None, self.registry.get_sample_value('g', {'pid': '123'}))
+
+    def test_legacy_live_file_of_reused_pid_is_kept(self):
+        # A file written before this change has no generation marker.  The
+        # PID now belongs to a live worker, so the legacy mapping cannot be
+        # attributed to it and must not be deleted just because a same-PID
+        # worker was retired.
+        legacy = os.path.join(self.tempdir, 'gauge_livesum_123.db')
+        d = mmap_dict.MmapedDict(legacy)
+        d.write_value(mmap_dict.mmap_key('g', 'g', [], [], 'help'), 1.0, 0.0)
+        d.close()
+        values.ValueClass = self._pid_with_generation(123, 100)
+        mark_process_dead(123, self.tempdir)
+        self.assertTrue(os.path.exists(legacy))
+
+    def test_legacy_live_file_is_not_added_when_generation_file_exists(self):
+        # During an upgrade both names can coexist for the same PID.  The
+        # legacy file predates the generation marker and must not double
+        # count or shadow the new worker's value.
+        live = self._live_file('livesum', 123, 100)
+        values.ValueClass = self._pid_with_generation(123, 100)
+        gauge = Gauge('busy', 'help', registry=None, multiprocess_mode='livesum')
+        gauge.set(2)
+        values.close_all_multiprocess_files()
+
+        legacy = os.path.join(self.tempdir, 'gauge_livesum_123.db')
+        d = mmap_dict.MmapedDict(legacy)
+        d.write_value(mmap_dict.mmap_key('busy', 'busy', [], [], 'help'), 5.0, 0.0)
+        d.close()
+        self.assertEqual(2, self.registry.get_sample_value('busy'))
+        self.assertTrue(os.path.exists(live))
+
+    def test_zombie_worker_live_value_disappears_on_reclaim(self):
+        # mark_process_dead commonly runs while the worker is still an
+        # unreaped zombie: the PID exists and its start time is unchanged,
+        # but the worker will never write again, so its live value must go.
+        values.ValueClass = self._pid_with_generation(123, 100)
+        gauge = Gauge('g', 'help', registry=None, multiprocess_mode='liveall')
+        gauge.set(4)
+        values.close_all_multiprocess_files()
+        live_file = self._live_file('liveall', 123, 100)
+        mock.patch('prometheus_client.multiprocess._process_is_retired',
+                   return_value=True).start()
+        mock.patch('prometheus_client.multiprocess._process_exists',
+                   return_value=True).start()
+        mark_process_dead(123, self.tempdir)
+        self.assertFalse(os.path.exists(live_file))
+        mock.patch('prometheus_client.multiprocess._process_is_retired',
+                   return_value=True).start()
+        self.assertEqual(None, self.registry.get_sample_value('g', {'pid': '123'}))
+
+    def test_mark_process_dead_opens_at_most_four_files(self):
+        values.ValueClass = self._pid_with_generation(123, 100)
+        for mode in ('liveall', 'livesum', 'livemax', 'livemin', 'livemostrecent'):
+            Gauge('g_' + mode, 'help', registry=None, multiprocess_mode=mode).set(1)
+        values.close_all_multiprocess_files()
+
+        opened = []
+        real_open = open
+
+        def counting_open(*args, **kwargs):
+            opened.append(args)
+            return real_open(*args, **kwargs)
+
+        with mock.patch('builtins.open', side_effect=counting_open):
+            mark_process_dead(123, self.tempdir)
+        # Only metadata is opened, one file watched at a time: the count does
+        # not grow with the number of modes or metric files.
+        self.assertLessEqual(len(opened), 4)
+
+
 class TestMmapedDict(unittest.TestCase):
     def setUp(self):
         fd, self.tempfile = tempfile.mkstemp()

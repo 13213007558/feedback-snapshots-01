@@ -145,6 +145,19 @@ Returns `None`. Only removes files for `live*` gauge modes (e.g. `livesum`, `liv
 for non-live modes are left in place so their last values remain visible until the directory is
 wiped on restart.
 
+Live gauge files are named `gauge_<mode>_<pid>_<starttime>.db`, where `<starttime>` is the
+process start time from `/proc/<pid>/stat` (field 22, in clock ticks since boot). Together with
+the PID, that marker identifies one process generation. When a worker exits and its PID number
+is later reused by another worker, that new worker writes its own file and keeps its own data;
+only the retired generation's live values disappear. A retired worker's live values also stop
+being exported by the collector as soon as the process is gone or is only left as an unreaped
+zombie, even if `mark_process_dead` was never called.
+
+Counters, summaries, histograms and non-live gauges are left in place so their historical counts
+remain visible until the directory is wiped on restart. Bookkeeping resolves the process identity
+once and only opens metadata, so it adds at most a couple of open descriptors.
+
+
 ```python
 # Gunicorn config
 from prometheus_client import multiprocess
