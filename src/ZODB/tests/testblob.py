@@ -12,11 +12,13 @@
 #
 ##############################################################################
 import doctest
+import hashlib
 import io
 import os
 import random
 import re
 import struct
+import subprocess
 import sys
 import time
 import unittest
@@ -39,6 +41,8 @@ from ZODB.blob import BushyLayout
 from ZODB.DB import DB
 from ZODB.FileStorage import FileStorage
 from ZODB.tests.testConfig import ConfigTestBase
+from ZODB.tests.MinPO import MinPO
+from ZODB.utils import load_current
 
 from . import util
 
@@ -131,6 +135,236 @@ class BlobCloneTests(ZODB.tests.util.TestCase):
 
         # tearDown
         database.close()
+
+
+class BlobCrashRecoveryTests(ZODB.tests.util.TestCase):
+    """Blob files must not become visible before their transaction.
+
+    A writer is run in a separate process so that crashes at the durable
+    boundaries leave exactly the state a machine failure would.
+    """
+
+    crash_script = r'''
+import os
+import sys
+import transaction
+from ZODB.FileStorage import FileStorage
+from ZODB.tests.MinPO import MinPO
+import ZODB
+
+root, mode = sys.argv[1], sys.argv[2]
+storage = FileStorage(
+    os.path.join(root, 'data.fs'),
+    blob_dir=os.path.join(root, 'blobs'))
+db = ZODB.DB(storage)
+conn = db.open()
+root = conn.root()
+with root['blob'].open('w') as blob_file:
+    blob_file.write(b'crash-' + mode.encode())
+for i, value in enumerate((1, 2, 3)):
+    root['vals'][i].value = value
+
+if mode == 'before_vote':
+    def crash(*a, **k):
+        os._exit(201)
+    storage.tpc_vote = crash
+elif mode == 'before_finish_marker':
+    def crash(*a, **k):
+        os._exit(202)
+    storage.tpc_finish = crash
+elif mode == 'after_finish_marker':
+    def crash(*a, **k):
+        os._exit(203)
+    storage._blob_publish = crash
+
+transaction.commit()
+os._exit(204)
+'''
+
+    def setUp(self):
+        ZODB.tests.util.TestCase.setUp(self)
+        self.dir = os.path.abspath('blob-crash')
+        os.makedirs(self.dir)
+        self.blob_dir = os.path.join(self.dir, 'blobs')
+        self.storage = FileStorage(
+            os.path.join(self.dir, 'data.fs'), blob_dir=self.blob_dir)
+        db = DB(self.storage)
+        conn = db.open()
+        root = conn.root()
+        root['blob'] = Blob(b'base')
+        root['vals'] = [MinPO(0), MinPO(0), MinPO(0)]
+        transaction.commit()
+        self.oid = root['blob']._p_oid
+        root['blob']._p_activate()
+        self.base_serial = root['blob']._p_serial
+        conn.close()
+        db.close()
+        self.storage.close()
+
+    def crash(self, mode):
+        code = self.crash_script
+        result = subprocess.run(
+            [sys.executable, '-c', code, self.dir, mode],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        self.assertNotEqual(result.returncode, 0, result.stderr)
+        self.assertNotEqual(result.returncode, 204, result.stderr)
+
+    def blob_files(self):
+        result = []
+        for path, dirs, files in os.walk(self.blob_dir):
+            for name in files:
+                if name.endswith('.blob'):
+                    result.append(os.path.join(path, name))
+        return sorted(result)
+
+    def open(self):
+        storage = FileStorage(
+            os.path.join(self.dir, 'data.fs'), blob_dir=self.blob_dir)
+        db = DB(storage)
+        conn = db.open()
+        return storage, db, conn
+
+    def staged_files(self):
+        staging = os.path.join(self.blob_dir, ZODB.blob.STAGING_DIR)
+        result = []
+        for path, dirs, files in os.walk(staging):
+            result.extend(os.path.join(path, name) for name in files)
+        return result
+
+    def read(self, conn, storage=None):
+        blob = conn.root()['blob']
+        with blob.open('r') as fp:
+            return fp.read()
+
+    def test_crash_before_vote_keeps_old_state(self):
+        self.crash('before_vote')
+        storage, db, conn = self.open()
+        try:
+            self.assertEqual(self.read(conn, storage), b'base')
+            self.assertEqual(
+                [v.value for v in conn.root()['vals']], [0, 0, 0])
+            # The old committed blob is still exactly the same file.
+            self.assertEqual(
+                open(storage.loadBlob(
+                    self.oid, self.base_serial), 'rb').read(),
+                b'base')
+            self.assertEqual(self.staged_files(), [])
+        finally:
+            conn.close()
+            db.close()
+            storage.close()
+
+    def test_crash_before_finish_marker_keeps_old_state(self):
+        self.crash('before_finish_marker')
+        storage, db, conn = self.open()
+        try:
+            self.assertEqual(self.read(conn, storage), b'base')
+            self.assertEqual(
+                [v.value for v in conn.root()['vals']], [0, 0, 0])
+            self.assertEqual(self.staged_files(), [])
+            # Recovery must not turn an uncommitted copy into a new
+            # revision of the object.
+            self.assertEqual(
+                open(storage.loadBlob(
+                    self.oid, self.base_serial), 'rb').read(), b'base')
+            # The failed overwrite must not leave an orphan file in the
+            # published blob tree.
+            self.assertEqual(
+                [path for path in self.blob_files()
+                 if os.path.dirname(path) !=
+                 os.path.dirname(storage.loadBlob(
+                     self.oid, self.base_serial))],
+                [])
+            self.assertEqual(len(self.blob_files()), 1)
+        finally:
+            conn.close()
+            db.close()
+            storage.close()
+
+    def test_crash_after_finish_marker_publishes_on_reopen(self):
+        self.crash('after_finish_marker')
+        # The commit marker is durable, so the blob must be found even
+        # though the crash prevented the publishing step.
+        storage, db, conn = self.open()
+        try:
+            data, serial = load_current(storage, self.oid)
+            self.assertEqual(
+                [v.value for v in conn.root()['vals']], [1, 2, 3])
+            self.assertEqual(self.read(conn, storage),
+                             b'crash-after_finish_marker')
+            self.assertEqual(
+                open(storage.loadBlob(self.oid, serial), 'rb').read(),
+                b'crash-after_finish_marker')
+            self.assertEqual(self.staged_files(), [])
+        finally:
+            conn.close()
+            db.close()
+            storage.close()
+
+    def test_repeated_recovery_is_idempotent(self):
+        self.crash('before_vote')
+        for i in range(3):
+            storage, db, conn = self.open()
+            try:
+                self.assertEqual(self.read(conn, storage), b'base')
+                self.assertEqual(
+                    [v.value for v in conn.root()['vals']], [0, 0, 0])
+                self.assertEqual(
+                    hashlib.sha256(
+                        open(storage.loadBlob(
+                            self.oid, self.base_serial), 'rb').read()
+                    ).hexdigest(),
+                    hashlib.sha256(b'base').hexdigest())
+            finally:
+                conn.close()
+                db.close()
+                storage.close()
+        self.assertEqual(self.staged_files(), [])
+
+    def test_orphan_staged_file_is_discarded(self):
+        # A staged file whose revision never reached the object log is
+        # not reachable, so recovery must remove it.
+        staged = ZODB.blob._staged_blob_filename(
+            self.storage.fshelper, self.oid, b'\x00' * 8)
+        self.assertFalse(os.path.exists(staged))
+        tmp = os.path.join(self.dir, 'orphan')
+        with open(tmp, 'wb') as fp:
+            fp.write(b'orphan')
+        ZODB.blob._blob_stage(
+            self.storage.fshelper, self.oid, b'\x00' * 8, tmp)
+        self.assertTrue(os.path.exists(staged))
+        storage, db, conn = self.open()
+        try:
+            self.assertEqual(self.read(conn, storage), b'base')
+            self.assertFalse(os.path.exists(staged))
+            self.assertEqual(self.staged_files(), [])
+        finally:
+            conn.close()
+            db.close()
+            storage.close()
+
+    def test_staged_committed_file_is_published(self):
+        # A crash after the commit marker but before publishing leaves
+        # the staged copy behind; recovery must publish it.
+        staged = ZODB.blob._staged_blob_filename(
+            self.storage.fshelper, self.oid, self.base_serial)
+        final = self.storage.fshelper.getBlobFilename(
+            self.oid, self.base_serial)
+        with open(final, 'rb') as fp:
+            data = fp.read()
+        os.remove(final)
+        ZODB.blob._make_directory(os.path.dirname(staged))
+        with open(staged, 'wb') as fp:
+            fp.write(data)
+        storage, db, conn = self.open()
+        try:
+            self.assertEqual(self.read(conn, storage), b'base')
+            self.assertTrue(os.path.exists(final))
+            self.assertEqual(self.staged_files(), [])
+        finally:
+            conn.close()
+            db.close()
+            storage.close()
 
 
 class BushyLayoutTests(ZODB.tests.util.TestCase):
@@ -808,6 +1042,7 @@ def test_suite():
     loadTestsFromTestCase = unittest.defaultTestLoader.loadTestsFromTestCase
     suite.addTest(loadTestsFromTestCase(ZODBBlobConfigTest))
     suite.addTest(loadTestsFromTestCase(BlobCloneTests))
+    suite.addTest(loadTestsFromTestCase(BlobCrashRecoveryTests))
     suite.addTest(loadTestsFromTestCase(BushyLayoutTests))
     suite.addTest(doctest.DocFileSuite(
         "blob_basic.txt",

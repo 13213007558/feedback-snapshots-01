@@ -43,6 +43,13 @@ logger = logging.getLogger('ZODB.blob')
 BLOB_SUFFIX = ".blob"
 SAVEPOINT_SUFFIX = ".spb"
 
+# Blob files are first written to a staging directory and only moved to
+# their final location once the storage has committed the transaction
+# that refers to them.  That way a crash can not leave a committed
+# object whose blob file is missing, nor a blob file that no committed
+# object refers to.
+STAGING_DIR = '.staging'
+
 LAYOUT_MARKER = '.layout'
 LAYOUTS = {}
 
@@ -641,6 +648,155 @@ class LawnLayout(BushyLayout):
 LAYOUTS['lawn'] = LawnLayout()
 
 
+def _staged_blob_filename(fshelper, oid, serial):
+    """Return the path a blob is staged at before it is published."""
+    relative = fshelper.layout.getBlobFilePath(oid, serial)
+    return os.path.join(fshelper.base_dir, STAGING_DIR, relative)
+
+
+def _split_staged_blob_filename(fshelper, filepath):
+    """Inverse of :func:`_staged_blob_filename`.
+
+    Returns ``(oid, serial)`` or ``(None, None)`` if the name is not
+    recognized.
+    """
+    staging = os.path.join(fshelper.base_dir, STAGING_DIR) + os.path.sep
+    if not filepath.startswith(staging) or not filepath.endswith(BLOB_SUFFIX):
+        return None, None
+    relative = filepath[len(staging):-len(BLOB_SUFFIX)]
+    path, filename = os.path.split(relative)
+    try:
+        oid = fshelper.layout.path_to_oid(path)
+        serial = utils.repr_to_oid(filename)
+    except (ValueError, TypeError, binascii.Error):
+        return None, None
+    return oid, serial
+
+
+def _fsync_path(path):
+    if not hasattr(os, 'fsync'):
+        return
+    try:
+        fd = os.open(path, os.O_RDONLY)
+    except OSError:
+        return
+    try:
+        os.fsync(fd)
+    except OSError:
+        pass
+    finally:
+        os.close(fd)
+
+
+def _make_directory(path):
+    if not os.path.exists(path):
+        try:
+            os.makedirs(path)
+        except OSError:
+            if not os.path.isdir(path):
+                raise
+
+
+def _blob_stage(fshelper, oid, serial, blobfilename):
+    """Take ownership of *blobfilename* and place it in staging.
+
+    The file is not visible under its final name until the transaction
+    that refers to it has been committed.
+    """
+    staged = _staged_blob_filename(fshelper, oid, serial)
+    _make_directory(os.path.dirname(staged))
+    rename_or_copy_blob(blobfilename, staged)
+    _fsync_path(staged)
+    _fsync_path(os.path.dirname(staged))
+    return staged
+
+
+def _blob_publish(fshelper, oid, serial):
+    staged = _staged_blob_filename(fshelper, oid, serial)
+    if not os.path.exists(staged):
+        return
+    target = fshelper.getBlobFilename(oid, serial)
+    if os.path.exists(target):
+        remove_committed(staged)
+        return
+    _make_directory(os.path.dirname(target))
+    rename_or_copy_blob(staged, target)
+    _fsync_path(os.path.dirname(target))
+
+
+def _blob_discard(staged):
+    if os.path.exists(staged):
+        remove_committed(staged)
+
+
+def _prune_empty_staging_dirs(fshelper, path):
+    """Remove empty directories under the staging root."""
+    staging = os.path.join(fshelper.base_dir, STAGING_DIR)
+    while path != staging and os.path.isdir(path) and not os.listdir(path):
+        try:
+            os.rmdir(path)
+        except OSError:
+            return
+        path = os.path.dirname(path)
+
+
+class _BlobPending:
+    """Blob files staged for the transaction currently being committed."""
+
+    def publish(self, fshelper, dirty_oids):
+        for oid, serial in dirty_oids:
+            staged = _staged_blob_filename(fshelper, oid, serial)
+            _blob_publish(fshelper, oid, serial)
+            if not os.path.exists(staged):
+                _prune_empty_staging_dirs(fshelper, os.path.dirname(staged))
+
+    def reject(self, fshelper, dirty_oids):
+        for oid, serial in dirty_oids:
+            staged = _staged_blob_filename(fshelper, oid, serial)
+            _blob_discard(staged)
+            _prune_empty_staging_dirs(fshelper, os.path.dirname(staged))
+
+    def recover(self, fshelper, has_record):
+        """Reconcile staged files with the committed object log.
+
+        Staged files are left behind only by a writer that died after
+        staging but before it could publish.  A staged file is published
+        if its exact revision was committed and discarded otherwise.  A
+        file that is already published is never touched, so repeated
+        recovery runs are harmless.
+        """
+        if not isinstance(fshelper, FilesystemHelper):
+            return
+        staging = os.path.join(fshelper.base_dir, STAGING_DIR)
+        if not os.path.isdir(staging):
+            return
+        for path, dirs, files in os.walk(staging, topdown=False):
+            dirs.sort()
+            files.sort()
+            for filename in files:
+                filepath = os.path.join(path, filename)
+                oid, serial = _split_staged_blob_filename(fshelper, filepath)
+                if oid is None:
+                    _blob_discard(filepath)
+                    continue
+                try:
+                    committed = has_record(oid, serial)
+                except Exception:
+                    # If we can not tell whether the object was
+                    # committed, keep the data rather than lose it.
+                    committed = True
+                if committed:
+                    _blob_publish(fshelper, oid, serial)
+                    if os.path.exists(filepath):
+                        # The publish could not consume the staged copy;
+                        # leave it for a later recovery rather than lose
+                        # it, and do not prune its directory.
+                        continue
+                else:
+                    _blob_discard(filepath)
+                _prune_empty_staging_dirs(fshelper, path)
+
+
 class BlobStorageMixin:
     """A mix-in to help storages support blobs."""
 
@@ -648,25 +804,102 @@ class BlobStorageMixin:
         # XXX Log warning if storage is ClientStorage
         self.fshelper = FilesystemHelper(blob_dir, layout)
         self.fshelper.create()
+        self._blob_pending = _BlobPending()
         self.dirty_oids = []
 
     def _blob_init_no_blobs(self):
         self.fshelper = NoBlobsFileSystemHelper()
+        self._blob_pending = _BlobPending()
         self.dirty_oids = []
+
+    def _blob_publish(self):
+        """Move staged blob files of a committed transaction into place.
+
+        Called after the object log has durably recorded the commit.  A
+        failure here can not make the transaction uncommitted; the
+        remaining staged files are published by recovery on the next
+        writable open.
+        """
+        pending = self.dirty_oids
+        self.dirty_oids = []
+        try:
+            self._blob_pending.publish(self.fshelper, pending)
+        except Exception:
+            logger.exception("Could not publish staged blob files")
 
     def _blob_tpc_abort(self):
         """Blob cleanup to be called from subclass tpc_abort
         """
-        while self.dirty_oids:
-            oid, serial = self.dirty_oids.pop()
-            clean = self.fshelper.getBlobFilename(oid, serial)
-            if os.path.exists(clean):
-                remove_committed(clean)
+        pending = self.dirty_oids
+        self.dirty_oids = []
+        try:
+            self._blob_pending.reject(self.fshelper, pending)
+        except Exception:
+            logger.exception("Could not discard staged blob files")
 
     def _blob_tpc_finish(self):
         """Blob cleanup to be called from subclass tpc_finish
+
+        This is kept for compatibility with storages that only call it
+        from ``tpc_finish``.  For a crash-safe ordering use
+        ``_blob_publish`` after the commit marker was made durable.
         """
-        self.dirty_oids = []
+        self._blob_publish()
+
+    def _blob_recover(self, has_record):
+        """Reconcile staged blob files with the committed object log.
+
+        ``has_record(oid, serial)`` must tell whether the object log
+        contains a committed record for the given revision.  Staged
+        files for committed records are published, while files from
+        interrupted transactions are discarded.
+        """
+        self._blob_pending.recover(self.fshelper, has_record)
+
+    def _blob_has_record(self, oid, serial):
+        storage = getattr(self, '_BlobStorage__storage', None)
+        if storage is None:
+            storage = self
+        check = getattr(storage, '_hasBlobRecord', None)
+        if check is not None:
+            return check(oid, serial)
+        try:
+            storage.loadSerial(oid, serial)
+        except POSKeyError:
+            return False
+        return True
+
+    def _blob_recover_staged(self):
+        """Publish or discard staged files left by a crash.
+
+        Recovery only runs for writable storages when no transaction is
+        in progress: staged files of a transaction that is still being
+        written by another live writer must not be touched.
+        """
+        if not isinstance(self.fshelper, FilesystemHelper):
+            return False
+        try:
+            if self.isReadOnly():
+                return False
+        except AttributeError:
+            pass
+        try:
+            if self.tpc_transaction() is not None:
+                return False
+        except AttributeError:
+            pass
+        storage = getattr(self, '_BlobStorage__storage', None)
+        if storage is None:
+            storage = self
+        if (getattr(storage, '_hasBlobRecord', None) is None and
+                getattr(storage, 'loadSerial', None) is None):
+            # We can not relate staged files to committed records.
+            return False
+        try:
+            return self._blob_recover(self._blob_has_record)
+        except Exception:
+            logger.exception("Could not reconcile staged blob files")
+            return False
 
     def registerDB(self, db):
         self.__untransform_record_data = db.untransform_record_data
@@ -713,9 +946,7 @@ class BlobStorageMixin:
 
     def _blob_storeblob(self, oid, serial, blobfilename):
         with self._lock:
-            self.fshelper.getPathForOID(oid, create=True)
-            targetname = self.fshelper.getBlobFilename(oid, serial)
-            rename_or_copy_blob(blobfilename, targetname)
+            _blob_stage(self.fshelper, oid, serial, blobfilename)
 
             # if oid already in there, something is really hosed.
             # The underlying storage should have complained anyway
@@ -750,8 +981,11 @@ class BlobStorage(BlobStorageMixin):
             supportsUndo = supportsUndo()
         self.__supportsUndo = supportsUndo
         self._blobs_pack_is_in_progress = False
+        self._blob_recover_staged()
 
         if ZODB.interfaces.IStorageRestoreable.providedBy(storage):
+            # The proxied storage may be able to restore blobs; expose
+            # it on the proxy as well.
             zope.interface.directlyProvides(
                 self,
                 ZODB.interfaces.IBlobStorageRestoreable,
@@ -773,7 +1007,7 @@ class BlobStorage(BlobStorageMixin):
         # providing a _finish method because methods found on the proxied
         # object aren't rebound to the proxy
         tid = self.__storage.tpc_finish(*arg, **kw)
-        self._blob_tpc_finish()
+        self._blob_publish()
         return tid
 
     def tpc_abort(self, *arg, **kw):
@@ -876,7 +1110,8 @@ class BlobStorage(BlobStorageMixin):
                     # undo. It would be nice if we had some way to
                     # link to old blobs.
                     orig_fn = self.fshelper.getBlobFilename(oid, serial_id)
-                    new_fn = self.fshelper.getBlobFilename(oid, undo_serial)
+                    new_fn = _staged_blob_filename(
+                        self.fshelper, oid, undo_serial)
                 else:
                     # A previous revision of this blob existed before the
                     # transaction implied by "serial_id".  We copy the blob
@@ -884,13 +1119,26 @@ class BlobStorage(BlobStorageMixin):
                     # in case a user wishes to undo this undo.
                     data, serial_before, serial_after = load_result
                     orig_fn = self.fshelper.getBlobFilename(oid, serial_before)
-                    new_fn = self.fshelper.getBlobFilename(oid, undo_serial)
+                    new_fn = _staged_blob_filename(
+                        self.fshelper, oid, undo_serial)
+                _make_directory(os.path.dirname(new_fn))
                 with open(orig_fn, "rb") as orig:
                     with open(new_fn, "wb") as new:
                         utils.cp(orig, new)
                 self.dirty_oids.append((oid, undo_serial))
 
         return undo_serial, keys
+
+    def _hasBlobRecord(self, oid, serial):
+        storage = self.__storage
+        check = getattr(storage, '_hasBlobRecord', None)
+        if check is not None:
+            return check(oid, serial)
+        try:
+            storage.loadSerial(oid, serial)
+        except POSKeyError:
+            return False
+        return True
 
     def new_instance(self):
         """Implementation of IMVCCStorage.new_instance.

@@ -5,6 +5,17 @@
 6.4 (unreleased)
 ----------------
 
+- Make blob publication crash-safe.  Blob files are now written to a
+  staging directory and only moved to their committed location after
+  the transaction's commit marker is durable.  A writable open reconciles
+  staged files with the object log: files belonging to committed
+  revisions are published, files from interrupted transactions are
+  discarded.  Repeated recovery runs are harmless.
+
+  This fixes both a committed object whose blob file could not be found
+  and blob files that no committed object referred to.  It does not
+  affect open readers of older revisions.
+
 
 6.3 (2026-04-14)
 ----------------

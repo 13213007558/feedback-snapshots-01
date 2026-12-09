@@ -342,6 +342,7 @@ class FileStorage(
 
             self._blob_init(blob_dir)
             alsoProvides(self, IBlobStorageRestoreable)
+            self._blob_recover_staged()
         else:
             self.blob_dir = None
             self._blob_init_no_blobs()
@@ -849,7 +850,10 @@ class FileStorage(
         return tid
 
     def _finish(self, tid, u, d, e):
-        # Clear the checkpoint flag
+        # Clear the checkpoint flag.  The blob files belonging to this
+        # transaction are only published after this marker is durable,
+        # so that a crash in between can not expose a committed object
+        # whose blob file is missing.
         self._file.seek(self._pos + 16)
         self._file.write(as_bytes(self._tstatus))
         try:
@@ -862,6 +866,7 @@ class FileStorage(
             logger.critical("Failure in _finish. Closing.", exc_info=True)
             self.close()
             raise
+        self._blob_publish()
 
     def _finish_finish(self, tid):
         # This is a separate method to allow tests to replace it with
@@ -874,14 +879,30 @@ class FileStorage(
         self._pos = self._nextpos
         self._index.update(self._tindex)
         self._ltid = tid
-        self._blob_tpc_finish()
+
+    def _hasBlobRecord(self, oid, serial):
+        """Tell whether the object log has a record for this revision.
+
+        This walks the back pointers without reading the record data, so
+        it does not have to load (potentially large) blobs into memory
+        while reconciling staged files after a crash.
+        """
+        pos = self._index.get(oid)
+        while pos:
+            h = self._read_data_header(pos, oid)
+            if h.tid == serial:
+                return True
+            if h.tid < serial or not h.prev:
+                return False
+            pos = h.prev
+        return False
 
     def _abort(self):
         if self._nextpos:
             self._file.truncate(self._pos)
             self._files.flush()
             self._nextpos = 0
-            self._blob_tpc_abort()
+        self._blob_tpc_abort()
 
     def _undoDataInfo(self, oid, pos, tpos):
         """Return the tid, data pointer, and data for the oid record at pos
