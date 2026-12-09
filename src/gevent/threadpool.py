@@ -73,16 +73,21 @@ class _WorkerGreenlet(RawGreenlet):
     # A cookie passed to task_queue.get()
     _task_queue_cookie = None
 
+    # The lane this worker serves: ``'normal'`` (the default FIFO pool)
+    # or ``'fast'`` (the reserved lane for latency-sensitive tasks).
+    _lane = 'normal'
+
     # If not -1, how long to block waiting for a task before we
     # exit.
     _idle_task_timeout = -1
 
-    def __init__(self, threadpool):
+    def __init__(self, threadpool, lane='normal'):
         # Construct in the main thread (owner of the threadpool)
         # The parent greenlet and thread identifier will be set once the
         # new thread begins running.
         RawGreenlet.__init__(self)
 
+        self._lane = lane
         self._hub = threadpool.hub
         # Avoid doing any imports in the background thread if it's not
         # necessary (monkey.get_original imports if not patched).
@@ -96,7 +101,7 @@ class _WorkerGreenlet(RawGreenlet):
         self._stderr = stderr
         # We can capture the task_queue; even though it can change if the threadpool
         # is re-innitted, we won't be running in that case
-        self._task_queue = threadpool.task_queue # type:gevent._threading.Queue
+        self._task_queue = threadpool._lane_task_queue(lane) # type:gevent._threading.Queue
         self._task_queue_cookie = self._task_queue.allocate_cookie()
         self._unregister_worker = threadpool._unregister_worker
         self._on_worker_exit = threadpool._on_worker_exit
@@ -323,11 +328,24 @@ class ThreadPool(GroupMappingMixin):
        Add the option to let idle threads expire and be removed
        from the pool after *idle_task_timeout* seconds (-1 for no
        timeout)
+
+    .. versionadded:: 26.9.1
+       Add the reserved *fast* lane (``fast_size`` and
+       :meth:`spawn_fast`). A pool created with ``fast_size=N`` keeps
+       the total number of native worker threads at or below
+       *maxsize*, but reserves ``N`` of them exclusively for
+       latency-sensitive tasks dispatched through :meth:`spawn_fast`.
+       Long-running batch tasks dispatched through :meth:`spawn` can
+       then never occupy every worker: short operations have their own
+       queue, slot quota and worker set, so their latency stays bounded
+       while slow checks already running are allowed to finish.
     """
 
     __slots__ = (
         'hub',
         '_maxsize',
+        # The number of worker threads reserved for the fast lane.
+        '_fast_size',
         # A Greenlet that runs to adjust the number of worker
         # threads.
         'manager',
@@ -339,36 +357,59 @@ class ThreadPool(GroupMappingMixin):
         # A semaphore initialized with ``maxsize`` counting the
         # number of available worker threads we have. As a
         # gevent.lock.Semaphore, this is only safe to use from a single
-        # native thread.
+        # native thread. One per lane.
         '_available_worker_threads_greenlet_sem',
+        '_available_fast_worker_threads_greenlet_sem',
         # A set of running or pending _WorkerGreenlet objects;
         # we rely on the GIL for thread safety.
         '_worker_greenlets',
         # The task queue is itself safe to use from multiple
-        # native threads.
+        # native threads. The first queue is the normal lane;
+        # the second is the reserved fast lane.
         'task_queue',
+        '_fast_task_queue',
         '_idle_task_timeout',
     )
 
     _WorkerGreenlet = _WorkerGreenlet
 
-    def __init__(self, maxsize, hub=None, idle_task_timeout=-1):
+    def __init__(self, maxsize, hub=None, idle_task_timeout=-1, fast_size=0):
         if hub is None:
             hub = get_hub()
         self.hub = hub
         self.pid = os.getpid()
         self.manager = None
         self.task_queue = Queue()
+        self._fast_task_queue = Queue()
         self.fork_watcher = None
         self._idle_task_timeout = idle_task_timeout
 
         self._worker_greenlets = set()
         self._maxsize = 0
+        self._fast_size = 0
         # Note that by starting with 1, we actually allow
         # maxsize + 1 tasks in the queue.
         self._available_worker_threads_greenlet_sem = Semaphore(1, hub)
+        self._available_fast_worker_threads_greenlet_sem = Semaphore(1, hub)
         self._set_maxsize(maxsize)
+        self._set_fast_size(fast_size)
         self.fork_watcher = hub.loop.fork(ref=False)
+
+    def _lane_caps(self):
+        # The fast reservation is clamped to the total cap so that the
+        # two lanes together never exceed ``maxsize`` worker threads.
+        fast = min(self._fast_size, self._maxsize)
+        normal = self._maxsize - fast
+        return normal, fast
+
+    def _lane_task_queue(self, lane):
+        if lane == 'fast':
+            return self._fast_task_queue
+        return self.task_queue
+
+    def _lane_workers(self, lane):
+        return [worker for worker in self._worker_greenlets
+                if getattr(worker, '_lane', 'normal') == lane]
 
     def _register_worker(self, worker):
         self._worker_greenlets.add(worker)
@@ -379,8 +420,36 @@ class ThreadPool(GroupMappingMixin):
     def _on_worker_exit(self):
         # If tasks are still waiting, ask the hub to replace this worker;
         # adjust() is not safe to call from the worker thread.
-        if self.task_queue.unfinished_tasks:
+        if (self.task_queue.unfinished_tasks
+                or self._fast_task_queue.unfinished_tasks):
             self.hub.loop.run_callback_threadsafe(self.adjust)
+
+    def _set_fast_size(self, fast_size):
+        if not isinstance(fast_size, integer_types):
+            raise TypeError('fast_size must be integer: %r' % (fast_size,))
+        if fast_size < 0:
+            raise ValueError('fast_size must not be negative: %r' % (fast_size,))
+        if fast_size > self._maxsize:
+            raise ValueError(
+                'fast_size must not be greater than maxsize: %r > %r'
+                % (fast_size, self._maxsize))
+        old_size = self._fast_size
+        self._fast_size = fast_size
+        # The normal-lane semaphore was calibrated for the full
+        # ``maxsize`` allowance; move the reserved quota between the two
+        # lane semaphores so each keeps its historical cap + 1 allowance.
+        delta = fast_size - old_size
+        if delta:
+            self._available_worker_threads_greenlet_sem.counter -= delta
+            self._available_fast_worker_threads_greenlet_sem.counter += delta
+            self._available_worker_threads_greenlet_sem._start_notify()
+            self._available_fast_worker_threads_greenlet_sem._start_notify()
+        self.adjust()
+
+    @property
+    def fast_size(self):
+        """The number of worker threads reserved for :meth:`spawn_fast`."""
+        return self._fast_size
 
     def _set_maxsize(self, maxsize):
         if not isinstance(maxsize, integer_types):
@@ -418,7 +487,8 @@ class ThreadPool(GroupMappingMixin):
         # XXX just do unfinished_tasks property
         # Note that this becomes the boolean value of this class,
         # that's probably not what we want!
-        return self.task_queue.unfinished_tasks
+        return (self.task_queue.unfinished_tasks or 0) + \
+               (self._fast_task_queue.unfinished_tasks or 0)
 
     def _get_size(self):
         return len(self._worker_greenlets)
@@ -434,8 +504,24 @@ class ThreadPool(GroupMappingMixin):
             self._add_thread()
         delay = self.hub.loop.approx_timer_resolution
         while len(self._worker_greenlets) > size:
-            while len(self._worker_greenlets) - size > self.task_queue.unfinished_tasks:
-                self.task_queue.put(None)
+            normal_workers = self._lane_workers('normal')
+            fast_workers = self._lane_workers('fast')
+            # Distribute the explicit total target across lanes, keeping the
+            # legacy normal lane first. ``kill()`` uses size=0, which retires
+            # both lanes so reserved fast workers do not outlive the pool.
+            normal_target = min(len(normal_workers), size)
+            fast_target = min(len(fast_workers), max(0, size - normal_target))
+            for lane, target, lane_workers in (
+                    ('normal', normal_target, normal_workers),
+                    ('fast', fast_target, fast_workers)):
+                queue = self._lane_task_queue(lane)
+                lane_count = len(lane_workers)
+                # Same graceful rule as the single-lane implementation:
+                # queue shutdown sentinels only for excess workers that are
+                # not already accounted as outstanding tasks; busy workers
+                # finish their current task first.
+                while lane_count - target > (queue.unfinished_tasks or 0):
+                    queue.put(None)
             if getcurrent() is self.hub:
                 break
             sleep(delay)
@@ -483,13 +569,17 @@ class ThreadPool(GroupMappingMixin):
             # referenced if we didn't actually get all the locals. Shut it down
             # and clear it before we throw away our reference.
             self.task_queue.kill()
-            self.__init__(self._maxsize)
+            self._fast_task_queue.kill()
+            self.__init__(self._maxsize,
+                          idle_task_timeout=self._idle_task_timeout,
+                          fast_size=self._fast_size)
 
 
     def join(self):
         """Waits until all outstanding tasks have been completed."""
         delay = max(0.0005, self.hub.loop.approx_timer_resolution)
-        while self.task_queue.unfinished_tasks > 0:
+        while ((self.task_queue.unfinished_tasks or 0)
+               or (self._fast_task_queue.unfinished_tasks or 0)):
             sleep(delay)
             delay = min(delay * 2, .05)
 
@@ -497,15 +587,22 @@ class ThreadPool(GroupMappingMixin):
         self.size = 0
         self.fork_watcher.close()
 
-    def _adjust_step(self):
+    def _adjust_lane(self, lane, cap):
+        queue = self._lane_task_queue(lane)
         # if there is a possibility & necessity for adding a thread, do it
-        while (len(self._worker_greenlets) < self._maxsize
-               and self.task_queue.unfinished_tasks > len(self._worker_greenlets)):
-            self._add_thread()
-        # while the number of threads is more than maxsize, kill one
-        # we do not check what's already in task_queue - it could be all Nones
-        while len(self._worker_greenlets) - self._maxsize > self.task_queue.unfinished_tasks:
-            self.task_queue.put(None)
+        while len(self._lane_workers(lane)) < cap and \
+                queue.unfinished_tasks > len(self._lane_workers(lane)):
+            self._add_thread(lane)
+        # while the number of threads in this lane is more than its cap,
+        # retire one; we do not check what's already in the queue - it could
+        # be all Nones
+        while len(self._lane_workers(lane)) - cap > (queue.unfinished_tasks or 0):
+            queue.put(None)
+
+    def _adjust_step(self):
+        normal_cap, fast_cap = self._lane_caps()
+        self._adjust_lane('normal', normal_cap)
+        self._adjust_lane('fast', fast_cap)
         if self._worker_greenlets:
             self.fork_watcher.start(self._on_fork)
         elif self.fork_watcher is not None:
@@ -527,13 +624,43 @@ class ThreadPool(GroupMappingMixin):
             # threads.
             self.manager = Greenlet.spawn(self._adjust_wait)
 
-    def _add_thread(self):
-        self._WorkerGreenlet(self)
+    def _add_thread(self, lane='normal'):
+        if lane == 'normal':
+            # Keep the historical one-argument constructor call so that
+            # subclasses overriding ``_WorkerGreenlet.__init__`` continue
+            # to work; the base worker defaults to the normal lane.
+            self._WorkerGreenlet(self)
+        else:
+            self._WorkerGreenlet(self, lane)
+
+    def stats(self):
+        """Return a small snapshot of pool/lane occupancy for observability.
+
+        The counters are approximate (the queues and worker set are mutated
+        from the hub thread and native worker threads), but they are safe
+        to sample from the hub thread and useful for correlating queue
+        depth with completion receipts.
+        """
+        normal_queue = self.task_queue
+        fast_queue = self._fast_task_queue
+        normal_workers = self._lane_workers('normal')
+        fast_workers = self._lane_workers('fast')
+        return {
+            'maxsize': self._maxsize,
+            'fast_size': self._fast_size,
+            'workers': len(self._worker_greenlets),
+            'normal_workers': len(normal_workers),
+            'fast_workers': len(fast_workers),
+            'queued_normal': normal_queue.qsize(),
+            'queued_fast': fast_queue.qsize(),
+            'unfinished_normal': normal_queue.unfinished_tasks or 0,
+            'unfinished_fast': fast_queue.unfinished_tasks or 0,
+        }
 
     def spawn(self, func, *args, **kwargs):
         """
         Add a new task to the threadpool that will run ``func(*args,
-        **kwargs)``.
+        **kwargs)`` on the normal (shared) lane.
 
         Waits until a slot is available. Creates a new native thread
         if necessary.
@@ -551,13 +678,44 @@ class ThreadPool(GroupMappingMixin):
         .. versionchanged:: 1.5
            Document the thread-safety requirements.
         """
+        return self._spawn_lane('normal', func, args, kwargs)
+
+    def spawn_fast(self, func, *args, **kwargs):
+        """
+        Add a short, latency-sensitive task to the reserved fast lane.
+
+        The fast lane has its own queue, slot semaphore and worker
+        threads (up to the ``fast_size`` given to the constructor). Those
+        threads are never used by tasks submitted through :meth:`spawn`,
+        so a backlog of long-running batch tasks on the normal lane cannot
+        head-of-line-block fast tasks. The total number of native worker
+        threads across both lanes stays at or below ``maxsize``.
+
+        The returned :class:`~gevent.event.AsyncResult` behaves exactly
+        like the one from :meth:`spawn`.
+
+        :raises ValueError: If the pool was created with ``fast_size=0``
+            (the default), in which case no fast lane exists.
+
+        .. versionadded:: 26.9.1
+        """
+        if self._fast_size <= 0:
+            raise ValueError(
+                'spawn_fast() requires a ThreadPool created with fast_size>=1; '
+                'this pool has no reserved fast lane (fast_size=0).')
+        return self._spawn_lane('fast', func, args, kwargs)
+
+    def _spawn_lane(self, lane, func, args, kwargs):
         if self.hub != get_hub():
             raise InvalidThreadUseError
 
+        sem_attr = ('_available_fast_worker_threads_greenlet_sem'
+                     if lane == 'fast'
+                     else '_available_worker_threads_greenlet_sem')
         while 1:
-            semaphore = self._available_worker_threads_greenlet_sem
+            semaphore = getattr(self, sem_attr)
             semaphore.acquire()
-            if semaphore is self._available_worker_threads_greenlet_sem:
+            if semaphore is getattr(self, sem_attr):
                 # If we were asked to change size or re-init we could have changed
                 # semaphore objects.
                 break
@@ -566,7 +724,7 @@ class ThreadPool(GroupMappingMixin):
         # for the pool thread. Signaled when the async watcher
         # is fired from the pool thread back into this thread.
         result = AsyncResult()
-        task_queue = self.task_queue
+        task_queue = self._lane_task_queue(lane)
         # Encapsulates the async watcher the worker thread uses to
         # call back into this thread. Immediately allocates and starts the
         # async watcher in this thread, because it uses this hub/loop,
