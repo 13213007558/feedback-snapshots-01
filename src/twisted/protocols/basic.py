@@ -427,7 +427,8 @@ class LineOnlyReceiver(protocol.Protocol):
         """
         lines = (self._buffer + data).split(self.delimiter)
         self._buffer = lines.pop(-1)
-        for line in lines:
+        entryProtocol = getattr(self.transport, "protocol", self)
+        for lineNumber, line in enumerate(lines):
             if self.transport.disconnecting:
                 # this is necessary because the transport may be told to lose
                 # the connection by a line within a larger packet, and it is
@@ -438,6 +439,19 @@ class LineOnlyReceiver(protocol.Protocol):
                 return self.lineLengthExceeded(line)
             else:
                 self.lineReceived(line)
+            newProtocol = getattr(self.transport, "protocol", self)
+            if newProtocol is not self and newProtocol is not entryProtocol:
+                # The line just processed (for example, a STARTTLS command)
+                # replaced the protocol which the transport delivers bytes
+                # to.  Bytes already received but not yet processed belong
+                # to that new protocol (for example, they are TLS handshake
+                # bytes), not to this one; hand them off instead of
+                # interpreting them as more lines.
+                remaining = self.delimiter.join(lines[lineNumber + 1 :] + [self._buffer])
+                self._buffer = b""
+                if remaining:
+                    newProtocol.dataReceived(remaining)
+                return
         if len(self._buffer) > self.MAX_LENGTH:
             return self.lineLengthExceeded(self._buffer)
 
@@ -531,6 +545,7 @@ class LineReceiver(protocol.Protocol, _PauseableMixin):
         try:
             self._busyReceiving = True
             self._buffer += data
+            entryProtocol = getattr(self.transport, "protocol", self)
             while self._buffer and not self.paused:
                 if self.line_mode:
                     try:
@@ -549,6 +564,19 @@ class LineReceiver(protocol.Protocol, _PauseableMixin):
                         why = self.lineReceived(line)  # type: ignore[func-returns-value]
                         if why or self.transport and self.transport.disconnecting:  # type: ignore[attr-defined]
                             return why
+                        newProtocol = getattr(self.transport, "protocol", self)
+                        if newProtocol is not self and newProtocol is not entryProtocol:
+                            # The line just processed (for example, a
+                            # STARTTLS command) replaced the protocol which
+                            # the transport delivers bytes to.  Bytes already
+                            # received but not yet processed belong to that
+                            # new protocol (for example, they are TLS
+                            # handshake bytes), not to this one; hand them
+                            # off instead of interpreting them as more lines.
+                            remaining, self._buffer = self._buffer, b""
+                            if remaining:
+                                newProtocol.dataReceived(remaining)
+                            return
                 else:
                     data = self._buffer
                     self._buffer = b""

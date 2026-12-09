@@ -533,6 +533,142 @@ class LineOnlyReceiverTests(unittest.SynchronousTestCase):
         self.assertRaises(NotImplementedError, proto.lineReceived, "foo")
 
 
+class _FakeTLSProtocol:
+    """
+    A stand-in for the protocol object which C{startTLS} installs on a
+    transport, recording the bytes delivered to it.
+    """
+
+    def __init__(self):
+        self.received = []
+
+    def dataReceived(self, data):
+        self.received.append(data)
+
+
+class _SwitchableTransport:
+    """
+    A minimal transport which mimics what L{ITLSTransport.startTLS} does to a
+    real transport: the C{protocol} attribute starts out referring to the
+    connected protocol and is replaced with a new protocol object when
+    L{switchToTLS} is called.
+    """
+
+    disconnecting = False
+
+    def __init__(self, protocol):
+        self.protocol = protocol
+        self.tlsProtocol = None
+
+    def switchToTLS(self):
+        self.tlsProtocol = _FakeTLSProtocol()
+        self.protocol = self.tlsProtocol
+
+
+class _StartTLSLineReceiver(basic.LineReceiver):
+    """
+    A L{LineReceiver} which switches its transport to TLS when it receives a
+    C{STARTTLS} line, like L{twisted.mail.smtp.ESMTP} does.
+    """
+
+    def connectionMade(self):
+        self.lines = []
+
+    def lineReceived(self, line):
+        self.lines.append(line)
+        if line == b"STARTTLS":
+            self.transport.switchToTLS()
+
+
+class _StartTLSLineOnlyReceiver(_StartTLSLineReceiver, basic.LineOnlyReceiver):
+    """
+    The same, based on L{LineOnlyReceiver}.
+    """
+
+
+class LineReceiverTLSHandoffTests(unittest.SynchronousTestCase):
+    """
+    Tests for the handoff of already-received bytes to a new protocol when a
+    line receiver's transport switches protocols (eg C{STARTTLS}) in the
+    middle of a L{dataReceived} call.
+    """
+
+    protocols = {
+        "line": _StartTLSLineReceiver,
+        "lineOnly": _StartTLSLineOnlyReceiver,
+    }
+
+    def makeProtocol(self, kind):
+        proto = self.protocols[kind]()
+        transport = _SwitchableTransport(proto)
+        proto.makeConnection(transport)
+        return proto, transport
+
+    def test_bufferedBytesHandedOff(self):
+        """
+        When a line in the received chunk switches the transport to TLS, the
+        bytes following it in the same chunk are delivered to the new
+        protocol, not interpreted as more lines.
+        """
+        for kind in self.protocols:
+            proto, transport = self.makeProtocol(kind)
+            proto.dataReceived(b"STARTTLS\r\n\x16\x03\x01\x00")
+            self.assertEqual(proto.lines, [b"STARTTLS"])
+            self.assertEqual(transport.tlsProtocol.received, [b"\x16\x03\x01\x00"])
+            self.assertEqual(proto._buffer, b"")
+
+    def test_bufferedBytesWithDelimitersHandedOff(self):
+        """
+        Buffered bytes are handed off byte-for-byte, even if they happen to
+        contain the line delimiter.
+        """
+        for kind in self.protocols:
+            proto, transport = self.makeProtocol(kind)
+            proto.dataReceived(b"STARTTLS\r\nhello\r\nworld\r\n")
+            self.assertEqual(proto.lines, [b"STARTTLS"])
+            self.assertEqual(
+                transport.tlsProtocol.received, [b"hello\r\nworld\r\n"]
+            )
+
+    def test_noBufferedBytesNoHandoff(self):
+        """
+        If no bytes follow the switching line, the new protocol receives
+        nothing.
+        """
+        for kind in self.protocols:
+            proto, transport = self.makeProtocol(kind)
+            proto.dataReceived(b"STARTTLS\r\n")
+            self.assertEqual(proto.lines, [b"STARTTLS"])
+            self.assertEqual(transport.tlsProtocol.received, [])
+
+    def test_switchAcrossPackets(self):
+        """
+        The handoff works when the switching line is completed by a packet
+        which also contains the beginning of the TLS exchange.
+        """
+        for kind in self.protocols:
+            proto, transport = self.makeProtocol(kind)
+            proto.dataReceived(b"START")
+            proto.dataReceived(b"TLS\r\n\x16\x03")
+            self.assertEqual(proto.lines, [b"STARTTLS"])
+            self.assertEqual(transport.tlsProtocol.received, [b"\x16\x03"])
+
+    def test_decryptedDataStillLinesAfterSwitch(self):
+        """
+        After the switch, data delivered to the line receiver again (eg
+        decrypted by the TLS layer, which is now the transport's protocol) is
+        still parsed as lines and not handed off a second time.
+        """
+        for kind in self.protocols:
+            proto, transport = self.makeProtocol(kind)
+            proto.dataReceived(b"STARTTLS\r\nhello")
+            self.assertEqual(transport.tlsProtocol.received, [b"hello"])
+            # The TLS layer now delivers decrypted application data:
+            proto.dataReceived(b"EHLO example\r\nNOOP\r\n")
+            self.assertEqual(proto.lines, [b"STARTTLS", b"EHLO example", b"NOOP"])
+            self.assertEqual(transport.tlsProtocol.received, [b"hello"])
+
+
 class TestMixin:
     def connectionMade(self):
         self.received = []

@@ -187,6 +187,185 @@ def buildTLSProtocol(
     return clientProtocol, sslProtocol
 
 
+class OffloadedHandshakeTests(TestCase):
+    """
+    Tests for offloading TLS handshake work to a worker thread when the
+    reactor driving the connection is running.
+    """
+
+    def buildOffloadingProtocol(self, connection, clock=None):
+        """
+        Build a L{TLSMemoryBIOProtocol} around C{connection}, hooked up to a
+        L{StringTransport}.
+        """
+
+        @implementer(IOpenSSLServerConnectionCreator, IOpenSSLClientConnectionCreator)
+        class HardCodedConnection:
+            def clientConnectionForTLS(self, tlsProtocol):
+                return connection
+
+            serverConnectionForTLS = clientConnectionForTLS
+
+        clientProtocol = Protocol()
+        clientFactory = ClientFactory()
+        clientFactory.protocol = lambda: clientProtocol
+        if clock is None:
+            factory = TLSMemoryBIOFactory(HardCodedConnection(), False, clientFactory)
+        else:
+            factory = TLSMemoryBIOFactory(
+                HardCodedConnection(), False, clientFactory, clock
+            )
+        sslProtocol = factory.buildProtocol(None)
+        transport = StringTransport()
+        sslProtocol.makeConnection(transport)
+        return sslProtocol, transport
+
+    def test_handshakeOffloadedWhenReactorRunning(self):
+        """
+        When the factory's clock is the running reactor, C{do_handshake} runs
+        on a worker thread rather than the reactor thread, and its result is
+        delivered back on the reactor thread.
+        """
+        import threading
+
+        from twisted.internet import reactor, task
+
+        reactorThread = threading.get_ident()
+        handshakeThreads = []
+        attempted = Deferred()
+        made = []
+
+        class FakeConnection:
+            def set_accept_state(self):
+                pass
+
+            def set_connect_state(self):
+                pass
+
+            def set_app_data(self, protocol):
+                pass
+
+            def bio_write(self, bytes):
+                pass
+
+            def bio_read(self, count):
+                raise WantReadError()
+
+            def do_handshake(self):
+                handshakeThreads.append(threading.get_ident())
+                reactor.callFromThread(attempted.callback, None)
+                raise WantReadError()
+
+        def make(ignored):
+            # Connections made while the reactor is running offload their
+            # handshakes.
+            made.extend(self.buildOffloadingProtocol(FakeConnection()))
+            self.assertTrue(made[0]._offloadHandshake)
+            return attempted
+
+        def check(ignored):
+            self.assertEqual(len(handshakeThreads), 1)
+            self.assertNotEqual(handshakeThreads[0], reactorThread)
+            # Give the worker's completion callback a chance to run.
+            return task.deferLater(reactor, 0.05)
+
+        def checkSettled(ignored):
+            self.assertFalse(made[0]._handshakeInFlight)
+            self.assertFalse(made[0]._handshakeDone)
+
+        started = task.deferLater(reactor, 0.0, lambda: None)
+        started.addCallback(make)
+        started.addCallback(check)
+        started.addCallback(checkSettled)
+        return started
+
+    def test_handshakeSynchronousWithoutRunningReactor(self):
+        """
+        When the factory's clock is not a running reactor (eg a
+        L{twisted.internet.task.Clock}), handshakes proceed synchronously, on
+        the calling thread.
+        """
+        import threading
+
+        callingThread = threading.get_ident()
+        handshakeThreads = []
+
+        class FakeConnection:
+            def set_accept_state(self):
+                pass
+
+            def set_connect_state(self):
+                pass
+
+            def set_app_data(self, protocol):
+                pass
+
+            def bio_write(self, bytes):
+                pass
+
+            def bio_read(self, count):
+                raise WantReadError()
+
+            def do_handshake(self):
+                handshakeThreads.append(threading.get_ident())
+                raise WantReadError()
+
+        clock = Clock()
+        sslProtocol, transport = self.buildOffloadingProtocol(
+            FakeConnection(), clock
+        )
+        self.assertFalse(sslProtocol._offloadHandshake)
+        self.assertEqual(handshakeThreads, [callingThread])
+
+    def test_offloadedHandshakeFailureLosesConnection(self):
+        """
+        When a worker-thread handshake attempt fails, the connection is shut
+        down and the underlying transport is told to disconnect.
+        """
+        from twisted.internet import reactor, task
+
+        attempted = Deferred()
+        made = []
+
+        class FakeConnection:
+            def set_accept_state(self):
+                pass
+
+            def set_connect_state(self):
+                pass
+
+            def set_app_data(self, protocol):
+                pass
+
+            def bio_write(self, bytes):
+                pass
+
+            def bio_read(self, count):
+                raise WantReadError()
+
+            def do_handshake(self):
+                reactor.callFromThread(attempted.callback, None)
+                raise Error([("SSL", "SSL_do_handshake", "handshake failure")])
+
+        def make(ignored):
+            made.extend(self.buildOffloadingProtocol(FakeConnection()))
+            return attempted
+
+        def check(ignored):
+            # Give the worker's completion callback a chance to run.
+            return task.deferLater(reactor, 0.05)
+
+        def checkSettled(ignored):
+            self.assertTrue(made[0]._lostTLSConnection)
+            self.assertTrue(made[1].disconnecting)
+
+        started = task.deferLater(reactor, 0.0, lambda: None)
+        started.addCallback(make)
+        started.addCallback(check)
+        started.addCallback(checkSettled)
+        return started
+
+
 class TLSMemoryBIOFactoryTests(TestCase):
     """
     Ensure TLSMemoryBIOFactory logging acts correctly.

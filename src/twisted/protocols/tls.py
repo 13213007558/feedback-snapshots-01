@@ -54,6 +54,8 @@ from twisted.internet.interfaces import (
     IProtocol,
     IProtocolFactory,
     IPushProducer,
+    IReactorFromThreads,
+    IReactorThreads,
     IReactorTime,
     ISystemHandle,
     ITransport,
@@ -116,12 +118,17 @@ def _representsEOF(exceptionObject: Error) -> bool:
     reasonString: str
     if isinstance(exceptionObject, SysCallError):
         _, reasonString = exceptionObject.args
-    else:
+    elif isinstance(exceptionObject, Error):
+        if not exceptionObject.args:
+            return False
         errorQueue = exceptionObject.args[0]
         if not errorQueue:
             # This appears to be the behavior in OpenSSL 4.
             return True
         _, _, reasonString = errorQueue[-1]
+    else:
+        # Not an OpenSSL error at all; it cannot represent an EOF.
+        return False
     return reasonString.casefold().startswith("unexpected eof")
 
 
@@ -182,6 +189,25 @@ class TLSMemoryBIOProtocol(ProtocolWrapper):
     @ivar _aborted: C{abortConnection} has been called.  No further data will
         be received to the wrapped protocol's C{dataReceived}.
     @type _aborted: L{bool}
+
+    @ivar _offloadHandshake: A flag indicating whether handshake work is
+        performed on a worker thread (C{True}) or synchronously on the
+        reactor thread (C{False}).  Handshakes involve potentially expensive
+        cryptographic operations; when the reactor is running and supports
+        threads, that work is offloaded so that a slow (or hostile) peer
+        cannot stall every other connection by keeping the reactor thread
+        busy inside C{do_handshake}.
+
+    @ivar _handshakeInFlight: A flag indicating whether a handshake attempt
+        is currently running on a worker thread (C{True}) or not (C{False}).
+        While set, the worker exclusively owns the L{OpenSSL.SSL.Connection}
+        object and no other method may touch it.
+
+    @ivar _pendingHandshakeBytes: Ciphertext received from the underlying
+        transport while a worker-thread handshake attempt was in flight (or
+        before the first one could be scheduled).  It is handed to the TLS
+        connection by the next handshake attempt.
+    @type _pendingHandshakeBytes: L{list} of L{bytes}
     """
 
     _reason = None
@@ -189,6 +215,8 @@ class TLSMemoryBIOProtocol(ProtocolWrapper):
     _lostTLSConnection = False
     _producer = None
     _aborted = False
+    _offloadHandshake = False
+    _handshakeInFlight = False
 
     # we are a ProtocolWrapper and thus ->Protocol. in order LSP substitute to
     # Protocol, self.factory must be (invariant: the attribute is read/write!)
@@ -222,6 +250,18 @@ class TLSMemoryBIOProtocol(ProtocolWrapper):
         """
         self._tlsConnection = self.factory._creatorCallable(self)
         self._appSendBuffer = []
+        self._pendingHandshakeBytes = []
+
+        # Handshake work can only be offloaded to a thread if the reactor
+        # driving this connection is actually running and supports threads;
+        # otherwise (for example, in tests driven by a Clock) handshakes
+        # proceed synchronously, as they always have.
+        clock = self.factory._clock
+        self._offloadHandshake = (
+            getattr(clock, "running", False)
+            and IReactorThreads.providedBy(clock)
+            and IReactorFromThreads.providedBy(clock)
+        )
 
         # Add interfaces provided by the transport we are wrapping:
         for interface in providedBy(transport):
@@ -254,6 +294,12 @@ class TLSMemoryBIOProtocol(ProtocolWrapper):
         # case.
         if self._aborted:
             return
+        if self._offloadHandshake:
+            # The handshake may involve expensive cryptographic operations;
+            # run it on a worker thread so a slow peer cannot stall the
+            # reactor.
+            self._dispatchHandshake()
+            return
         try:
             self._tlsConnection.do_handshake()
         except WantReadError:
@@ -264,6 +310,128 @@ class TLSMemoryBIOProtocol(ProtocolWrapper):
             self._handshakeDone = True
             if IHandshakeListener.providedBy(self.wrappedProtocol):
                 self.wrappedProtocol.handshakeCompleted()
+
+    def _dispatchHandshake(self):
+        """
+        Schedule a handshake attempt on a worker thread, taking along any
+        received bytes which have not yet been handed to the TLS connection.
+
+        Does nothing if an attempt is already in flight (it will pick up the
+        pending bytes when it finishes), if the handshake already completed,
+        or if the connection has already been torn down.
+        """
+        if (
+            self._handshakeInFlight
+            or self._handshakeDone
+            or self._lostTLSConnection
+            or self._aborted
+        ):
+            return
+        pending = b"".join(self._pendingHandshakeBytes)
+        del self._pendingHandshakeBytes[:]
+        self._handshakeInFlight = True
+        try:
+            self.factory._clock.callInThread(self._handshakeWorker, pending)
+        except BaseException:
+            self._handshakeInFlight = False
+            raise
+
+    def _handshakeWorker(self, received):
+        """
+        Advance the TLS handshake; runs on a worker thread.
+
+        While this runs, the worker exclusively owns the
+        L{OpenSSL.SSL.Connection} object; every other method of this
+        protocol refrains from touching it until L{_handshakeAttemptFinished}
+        hands ownership back to the reactor thread.
+
+        @param received: Ciphertext read from the underlying transport which
+            has not yet been fed to the TLS connection.
+        @type received: L{bytes}
+        """
+        connection = self._tlsConnection
+        done = False
+        error = None
+        outbound = []
+        try:
+            if received:
+                connection.bio_write(received)
+            try:
+                connection.do_handshake()
+            except WantReadError:
+                # The handshake needs more bytes from the peer before it can
+                # proceed.
+                pass
+            except Error as e:
+                # The handshake failed; the connection cannot proceed.
+                error = e
+            else:
+                done = True
+            try:
+                while True:
+                    outbound.append(connection.bio_read(2**15))
+            except WantReadError:
+                # The send BIO is drained.
+                pass
+        except Exception as e:
+            # Not expected with a well-behaved OpenSSL, but a failure here
+            # must not leave the connection stuck with a handshake forever
+            # in flight.
+            error = e
+        self.factory._clock.callFromThread(
+            self._handshakeAttemptFinished, done, error, b"".join(outbound)
+        )
+
+    def _handshakeAttemptFinished(self, done, error, outbound):
+        """
+        Receive the result of a worker-thread handshake attempt; runs on the
+        reactor thread.
+
+        @param done: Whether the handshake completed successfully.
+        @type done: L{bool}
+
+        @param error: The L{OpenSSL.SSL.Error} which made the handshake fail,
+            or L{None} if it did not fail.
+        @type error: L{Exception} or L{None}
+
+        @param outbound: Ciphertext the handshake attempt produced, to be
+            written to the underlying transport.
+        @type outbound: L{bytes}
+        """
+        self._handshakeInFlight = False
+        if self._lostTLSConnection or self._aborted or self._tlsConnection is None:
+            # The connection was torn down while the worker was running;
+            # whatever the attempt produced is irrelevant now.
+            return
+        if outbound:
+            self.transport.write(outbound)
+        if error is not None:
+            self._tlsShutdownFinished(Failure(error))
+            return
+        if done:
+            self._handshakeDone = True
+            if IHandshakeListener.providedBy(self.wrappedProtocol):
+                self.wrappedProtocol.handshakeCompleted()
+        if not self._handshakeDone:
+            # The handshake needs another round trip.  If the peer already
+            # sent more bytes while the worker was running, feed them to a
+            # fresh attempt; otherwise wait for them to arrive.
+            if self._pendingHandshakeBytes:
+                self._dispatchHandshake()
+            return
+        if self._pendingHandshakeBytes:
+            # Bytes arrived from the peer while the worker was running; now
+            # that the worker is done, the TLS connection belongs to this
+            # thread again.
+            received = b"".join(self._pendingHandshakeBytes)
+            del self._pendingHandshakeBytes[:]
+            self._tlsConnection.bio_write(received)
+        # The handshake is complete; writes which were buffered while it was
+        # in progress can now be sent, and any application bytes which
+        # arrived along with the final handshake flight can be delivered.
+        if self._appSendBuffer:
+            self._unbufferPendingWrites()
+        self._flushReceiveBIO()
 
     def _flushSendBIO(self):
         """
@@ -326,6 +494,14 @@ class TLSMemoryBIOProtocol(ProtocolWrapper):
         to the application any application-level data which becomes available
         as a result of this.
         """
+        if not self._handshakeDone and self._offloadHandshake:
+            # The handshake is still in progress and handshake attempts run
+            # on a worker thread; queue these bytes for the next attempt
+            # rather than touching the TLS connection from this thread.
+            self._pendingHandshakeBytes.append(bytes)
+            self._dispatchHandshake()
+            return
+
         # Let OpenSSL know some bytes were just received.
         self._tlsConnection.bio_write(bytes)
 
@@ -353,6 +529,13 @@ class TLSMemoryBIOProtocol(ProtocolWrapper):
         """
         Initiate, or reply to, the shutdown handshake of the TLS layer.
         """
+        if self._handshakeInFlight:
+            # A worker thread currently owns the TLS connection, so the
+            # shutdown handshake cannot be initiated right now.  This is
+            # only reachable while the connection is being torn down (for
+            # example, by abortConnection), which closes the underlying
+            # transport anyway.
+            return
         try:
             shutdownSuccess = self._tlsConnection.shutdown()
         except Error:
@@ -409,10 +592,14 @@ class TLSMemoryBIOProtocol(ProtocolWrapper):
         layer) and make sure the base implementation only gets invoked once.
         """
         if not self._lostTLSConnection:
-            # Tell the TLS connection that it's not going to get any more data
-            # and give it a chance to finish reading.
-            self._tlsConnection.bio_shutdown()
-            self._flushReceiveBIO()
+            if not self._handshakeInFlight:
+                # Tell the TLS connection that it's not going to get any more
+                # data and give it a chance to finish reading.  (If a
+                # worker-thread handshake attempt is in flight, the worker
+                # still owns the TLS connection; its result will be discarded
+                # when it finishes, so there is nothing useful to do here.)
+                self._tlsConnection.bio_shutdown()
+                self._flushReceiveBIO()
             self._lostTLSConnection = True
         reason = self._reason or reason
         self._reason = None
@@ -525,6 +712,13 @@ class TLSMemoryBIOProtocol(ProtocolWrapper):
         if self._lostTLSConnection:
             return
 
+        if not self._handshakeDone and self._offloadHandshake:
+            # The TLS connection may currently be owned by a worker-thread
+            # handshake attempt; buffer application writes until the
+            # handshake completes instead of touching it from this thread.
+            self._bufferedWrite(bytes)
+            return
+
         # A TLS payload is 16kB max
         bufferSize = 2**14
 
@@ -570,9 +764,11 @@ class TLSMemoryBIOProtocol(ProtocolWrapper):
         @see: L{INegotiated.negotiatedProtocol}
         """
         tc = self._tlsConnection
-        if tc is None:
+        if tc is None or self._handshakeInFlight:
             # We have not yet established a TLS connection, so no application
-            # layer protocol has been negotiated.
+            # layer protocol has been negotiated.  (While a worker-thread
+            # handshake attempt is in flight, the TLS connection is owned by
+            # that thread and must not be touched here.)
             return None
         protocolName: bytes | None = tc.get_alpn_proto_negotiated()
         if protocolName == b"":
