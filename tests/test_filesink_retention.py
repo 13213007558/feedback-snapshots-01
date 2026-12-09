@@ -1,5 +1,7 @@
 import datetime
 import os
+import threading
+import time
 from unittest.mock import Mock
 
 import pytest
@@ -224,6 +226,51 @@ def test_manage_formatted_files_without_extension(tmp_path):
     check_dir(tmp_path, size=0)
 
 
+def test_write_not_blocked_by_slow_retention(tmp_path):
+    def retention(logs):
+        time.sleep(1)
+
+    def rotation(message, _):
+        return message.record["extra"].get("rotate", False)
+
+    logger.add(tmp_path / "test.log", format="{message}", rotation=rotation, retention=retention)
+
+    logger.info("Before")
+    logger.bind(rotate=True).info("Rotation")
+
+    start = time.monotonic()
+    logger.info("After")
+    elapsed = time.monotonic() - start
+
+    logger.remove()
+
+    assert elapsed < 0.5
+
+
+def test_retention_converges_after_transient_failure(tmp_path, monkeypatch):
+    for n in range(3):
+        tmp_path.joinpath("test.log.%d" % n).touch()
+
+    def blocked_remove(path):
+        raise PermissionError("File locked")
+
+    monkeypatch.setattr(os, "remove", blocked_remove)
+
+    logger.add(tmp_path / "test.log", retention=1, rotation=0)
+    logger.info("test")
+
+    time.sleep(0.5)
+    monkeypatch.undo()
+
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline and len(list(tmp_path.iterdir())) != 2:
+        time.sleep(0.05)
+
+    logger.remove()
+
+    check_dir(tmp_path, size=2)
+
+
 @pytest.mark.parametrize("mode", ["a", "a+", "w", "x"])
 def test_retention_at_rotation(tmp_path, mode):
     tmp_path.joinpath("test.log.1").touch()
@@ -232,6 +279,7 @@ def test_retention_at_rotation(tmp_path, mode):
 
     logger.add(tmp_path / "test.log", retention=1, rotation=0, mode=mode)
     logger.debug("test")
+    logger.remove()
 
     check_dir(tmp_path, size=2)
 
@@ -264,11 +312,18 @@ def test_no_renaming(tmp_path):
 
 @pytest.mark.parametrize("delay", [True, False])
 def test_exception_during_retention_at_rotation(freeze_time, tmp_path, capsys, delay):
+    calls = []
+
+    def retention(logs):
+        calls.append(logs)
+        if len(calls) == 1:
+            raise Exception("Retention error")
+
     with freeze_time("2022-02-22") as frozen:
-        logger.add(
+        i = logger.add(
             tmp_path / "test.log",
             format="{message}",
-            retention=Mock(side_effect=[Exception("Retention error"), None]),
+            retention=retention,
             rotation=0,
             catch=True,
             delay=delay,
@@ -276,12 +331,13 @@ def test_exception_during_retention_at_rotation(freeze_time, tmp_path, capsys, d
         logger.debug("AAA")
         frozen.tick()
         logger.debug("BBB")
+        logger.remove(i)
 
     check_dir(
         tmp_path,
         files=[
             ("test.2022-02-22_00-00-00_000000.log", ""),
-            ("test.2022-02-22_00-00-01_000000.log", ""),
+            ("test.2022-02-22_00-00-01_000000.log", "AAA\n"),
             ("test.log", "BBB\n"),
         ],
     )
@@ -294,25 +350,36 @@ def test_exception_during_retention_at_rotation(freeze_time, tmp_path, capsys, d
 
 @pytest.mark.parametrize("delay", [True, False])
 def test_exception_during_retention_at_rotation_not_caught(freeze_time, tmp_path, capsys, delay):
+    proceed = threading.Event()
+    calls = []
+
+    def retention(logs):
+        proceed.wait(5)
+        calls.append(logs)
+        if len(calls) == 1:
+            raise OSError("Retention error")
+
     with freeze_time("2022-02-22") as frozen:
-        logger.add(
+        i = logger.add(
             tmp_path / "test.log",
             format="{message}",
-            retention=Mock(side_effect=[OSError("Retention error"), None]),
+            retention=retention,
             rotation=0,
             catch=False,
             delay=delay,
         )
-        with pytest.raises(OSError, match=r"^Retention error$"):
-            logger.debug("AAA")
+        logger.debug("AAA")
         frozen.tick()
         logger.debug("BBB")
+        proceed.set()
+        with pytest.raises(OSError, match=r"^Retention error$"):
+            logger.remove(i)
 
     check_dir(
         tmp_path,
         files=[
             ("test.2022-02-22_00-00-00_000000.log", ""),
-            ("test.2022-02-22_00-00-01_000000.log", ""),
+            ("test.2022-02-22_00-00-01_000000.log", "AAA\n"),
             ("test.log", "BBB\n"),
         ],
     )

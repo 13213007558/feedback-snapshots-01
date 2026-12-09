@@ -1,3 +1,9 @@
+`Unreleased`_
+=============
+
+- Perform file compression and retention asynchronously at rotation so that logging is not delayed while archives are processed; pending tasks can be awaited using ``logger.complete()`` and are finalized when the handler is removed.
+- Make file compression atomic by writing the archive to a temporary file before moving it to its final name, and retry failed compression and retention procedures automatically, so a transient error can neither corrupt archives nor lose rotated logs.
+
 `0.8.0`_ (2026-11-11)
 =====================
 

@@ -87,6 +87,7 @@ def test_rotation_and_retention(freeze_time, tmp_path):
             time.sleep(0.05)  # Retention is based on mtime.
             frozen.tick(datetime.timedelta(seconds=0.05))
             logger.info(str(i) * 20)
+        logger.remove()
 
     check_dir(
         tmp_path,
@@ -106,6 +107,7 @@ def test_rotation_and_retention_timed_file(freeze_time, tmp_path):
             time.sleep(0.05)  # Retention is based on mtime.
             frozen.tick(datetime.timedelta(seconds=0.05))
             logger.info(str(i) * 20)
+        logger.remove()
 
     check_dir(
         tmp_path,

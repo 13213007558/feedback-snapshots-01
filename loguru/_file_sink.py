@@ -1,10 +1,13 @@
+import asyncio
 import datetime
 import decimal
 import glob
 import numbers
 import os
+import queue
 import shutil
 import string
+import threading
 from functools import partial
 from stat import ST_DEV, ST_INO
 
@@ -59,6 +62,13 @@ def remove_file(path):
         ) from error
 
 
+def remove_file_quietly(path):
+    try:
+        os.remove(path)
+    except OSError:
+        pass
+
+
 class FileDateFormatter:
     def __init__(self, datetime=None):
         self.datetime = datetime or aware_now()
@@ -95,7 +105,27 @@ class Compression:
             root, ext_before = os.path.splitext(path_in)
             renamed_path = generate_rename_path(root, ext_before + ext, creation_time)
             rename_file(path_out, renamed_path)
-        compress_function(path_in, path_out)
+
+        # The archive is first written to a temporary file and then atomically moved to
+        # its final name. A partially written archive is therefore never visible at the
+        # destination, and the rotated file is left untouched if compression fails or is
+        # interrupted, so already logged records remain available in the directory.
+        dirname, basename = os.path.split(path_out)
+        path_tmp = os.path.join(dirname, "." + basename + ".tmp")
+
+        try:
+            compress_function(path_in, path_tmp)
+        except Exception:
+            remove_file_quietly(path_tmp)
+            raise
+
+        try:
+            creation_time = get_ctime(path_tmp)
+        except OSError:
+            creation_time = None
+        os.replace(path_tmp, path_out)
+        if creation_time is not None:
+            set_ctime(path_out, creation_time)
         remove_file(path_in)
 
 
@@ -234,10 +264,21 @@ class FileSink:
         self._file_dev = -1
         self._file_ino = -1
 
+        self._init_worker()
+
         if not delay:
             path = self._create_path()
             self._create_dirs(path)
             self._create_file(path)
+
+    def _init_worker(self):
+        self._worker_lock = threading.Lock()
+        self._worker_queue = queue.Queue()
+        self._worker_thread = None
+        self._worker_stopping = threading.Event()
+        self._worker_pid = None
+        self._pending_events = set()
+        self._sticky_error = None
 
     def write(self, message):
         if self._file is None:
@@ -253,14 +294,27 @@ class FileSink:
 
         self._file.write(message)
 
+        # Errors of background compression and retention tasks are propagated here, so
+        # that they can be caught or logged as usual without delaying the write itself.
+        self._propagate_background_error()
+
     def stop(self):
         if self._watch:
             self._reopen_if_needed()
 
         self._terminate_file(is_rotating=False)
+        self._stop_worker()
+        self._propagate_background_error()
 
     def tasks_to_complete(self):
-        return []
+        with self._worker_lock:
+            events = [event for event in self._pending_events if not event.is_set()]
+        return [self._wait_for_event(event) for event in events]
+
+    @staticmethod
+    async def _wait_for_event(event):
+        loop = asyncio.get_running_loop()
+        await loop.run_in_executor(None, event.wait)
 
     def _create_path(self):
         path = self._path.format_map({"time": FileDateFormatter()})
@@ -325,21 +379,137 @@ class FileSink:
                 old_path = renamed_path
 
         if is_rotating or self._rotation_function is None:
+            # Compression and retention are delegated to a background worker so that
+            # logging is not delayed while the possibly slow procedures are executed.
             if self._compression_function is not None and old_path is not None:
-                self._compression_function(old_path)
+                self._schedule_task(("compression", old_path))
 
             if self._retention_function is not None:
-                logs = {
-                    file
-                    for pattern in self._glob_patterns
-                    for file in glob.glob(pattern)
-                    if os.path.isfile(file)
-                }
-                self._retention_function(list(logs))
+                # The file about to become active is excluded, as if retention was
+                # applied before its creation.
+                excluded_path = new_path if is_rotating else None
+                self._schedule_task(("retention", excluded_path))
 
         if is_rotating:
             self._create_file(new_path)
             set_ctime(new_path, datetime.datetime.now().timestamp())
+
+    def _schedule_task(self, task):
+        event = threading.Event()
+        with self._worker_lock:
+            self._ensure_worker_locked()
+            self._pending_events.add(event)
+            self._worker_queue.put((task, event, 0.05))
+
+    def _ensure_worker_locked(self):
+        pid = os.getpid()
+        if self._worker_pid is not None and self._worker_pid != pid:
+            # The process was forked: the worker thread does not exist in the child
+            # process, pending tasks are left to be processed by the parent.
+            self._worker_queue = queue.Queue()
+            self._worker_stopping = threading.Event()
+            self._worker_thread = None
+            self._pending_events = set()
+        self._worker_pid = pid
+        if self._worker_thread is None:
+            self._worker_stopping.clear()
+            self._worker_thread = threading.Thread(
+                target=self._work, daemon=True, name="loguru-file-sink-%d" % id(self)
+            )
+            self._worker_thread.start()
+
+    def _work(self):
+        while True:
+            item = self._worker_queue.get()
+            if item is None:
+                return
+            task, event, delay = item
+            self._run_task(task, event, delay)
+
+    def _run_task(self, task, event, delay):
+        kind, path = task
+        try:
+            if kind == "compression":
+                self._compression_function(path)
+            else:
+                self._execute_retention(path)
+        except Exception as error:
+            self._record_error(error)
+            if self._worker_stopping.is_set():
+                self._finish_task(event)
+            else:
+                # The task is re-scheduled so that a transient failure (for example a
+                # file temporarily locked by another process) does not permanently
+                # prevent compression or retention from being applied.
+                timer = threading.Timer(
+                    delay, self._reschedule_task, args=(task, event, min(delay * 2, 1.0))
+                )
+                timer.daemon = True
+                timer.start()
+        else:
+            self._finish_task(event)
+
+    def _reschedule_task(self, task, event, delay):
+        with self._worker_lock:
+            stopping = self._worker_stopping.is_set()
+            if not stopping:
+                self._worker_queue.put((task, event, delay))
+        if stopping:
+            self._finish_task(event)
+
+    def _finish_task(self, event):
+        with self._worker_lock:
+            self._pending_events.discard(event)
+        event.set()
+
+    def _stop_worker(self):
+        with self._worker_lock:
+            thread = self._worker_thread
+            if thread is not None:
+                self._worker_stopping.set()
+
+        if thread is None:
+            return
+
+        self._worker_queue.put(None)
+        thread.join()
+
+        with self._worker_lock:
+            self._worker_thread = None
+
+        # Tasks whose retry was scheduled just before the stop are abandoned, but the
+        # timers in charge of re-scheduling them might still be running.
+        while True:
+            with self._worker_lock:
+                pending = [event for event in self._pending_events if not event.is_set()]
+            if not pending:
+                break
+            for event in pending:
+                event.wait()
+
+    def _execute_retention(self, excluded_path):
+        current_path = self._file_path
+        logs = set()
+        for pattern in self._glob_patterns:
+            for file in glob.glob(pattern):
+                if not os.path.isfile(file):
+                    continue
+                absolute = os.path.abspath(file)
+                if absolute != excluded_path and absolute != current_path:
+                    logs.add(file)
+        self._retention_function(list(logs))
+
+    def _record_error(self, error):
+        with self._worker_lock:
+            if self._sticky_error is None:
+                self._sticky_error = error
+
+    def _propagate_background_error(self):
+        with self._worker_lock:
+            error = self._sticky_error
+            self._sticky_error = None
+        if error is not None:
+            raise error
 
     @staticmethod
     def _make_glob_patterns(path):
@@ -491,3 +661,16 @@ class FileSink:
         raise TypeError(
             "Cannot infer compression for objects of type: '%s'" % type(compression).__name__
         )
+
+    def __getstate__(self):
+        state = self.__dict__.copy()
+        state["_worker_lock"] = None
+        state["_worker_queue"] = None
+        state["_worker_thread"] = None
+        state["_worker_stopping"] = None
+        state["_pending_events"] = None
+        return state
+
+    def __setstate__(self, state):
+        self.__dict__.update(state)
+        self._init_worker()

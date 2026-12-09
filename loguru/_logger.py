@@ -693,6 +693,14 @@ class Logger:
           logged file. It should accept the path of the log file as argument and process to whatever
           it wants (custom compression, network sending, renaming it, removing it, etc.).
 
+        At rotation, the ``compression`` and ``retention`` procedures are executed in a background
+        thread so that logging is not delayed while archives are processed. They are automatically
+        retried if they happen to fail, and any error is re-raised by the next logging call (or by
+        ``logger.remove()``) so it can be caught as usual. Pending tasks are awaited by
+        ``logger.complete()`` and are finalized when the handler is removed. Compression of the
+        built-in formats is atomic: the archive is moved to its final name only once fully written,
+        and the rotated file is preserved if compression fails.
+
         Either way, if you use a custom function designed according to your preferences, you must be
         very careful not to use the ``logger`` within your function. Otherwise, there is a risk that
         your program hang because of a deadlock.

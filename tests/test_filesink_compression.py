@@ -1,3 +1,5 @@
+import asyncio
+import gzip
 import os
 import sys
 import threading
@@ -6,6 +8,7 @@ from unittest.mock import Mock
 
 import pytest
 
+import loguru
 from loguru import logger
 
 from .conftest import check_dir
@@ -38,6 +41,7 @@ def test_compression_at_rotation(tmp_path, mode, freeze_time):
             tmp_path / "file.log", format="{message}", rotation=0, compression="gz", mode=mode
         )
         logger.debug("After compression")
+        logger.remove()
 
     check_dir(
         tmp_path,
@@ -132,6 +136,7 @@ def test_compression_use_renamed_file_after_rotation(tmp_path, freeze_time):
         logger.info("Before")
         logger.bind(rotate=True).info("Rotation")
         logger.info("After")
+        logger.remove()
 
     compression.assert_called_once_with(str(tmp_path / "test.2020-01-02_00-00-00_000000.log"))
 
@@ -166,6 +171,7 @@ def test_threaded_compression_after_rotation(tmp_path):
     logger.info("Before")
     logger.bind(rotate=True).info("Rotation")
     logger.info("After")
+    logger.remove()
 
     thread.join()
 
@@ -178,13 +184,118 @@ def test_threaded_compression_after_rotation(tmp_path):
     )
 
 
+def test_write_not_blocked_by_slow_compression(tmp_path):
+    def compression(path):
+        time.sleep(1)
+
+    def rotation(message, _):
+        return message.record["extra"].get("rotate", False)
+
+    logger.add(
+        tmp_path / "test.log", format="{message}", compression=compression, rotation=rotation
+    )
+
+    logger.info("Before")
+    logger.bind(rotate=True).info("Rotation")
+
+    start = time.monotonic()
+    logger.info("After")
+    elapsed = time.monotonic() - start
+
+    logger.remove()
+
+    assert elapsed < 0.5
+
+
+def test_failed_compression_preserves_rotated_file(tmp_path, monkeypatch):
+    proceed = threading.Event()
+
+    def broken_compress(path_in, path_out, opener, **kwargs):
+        assert proceed.wait(5)
+        with opener(path_out, **kwargs) as f:
+            f.write(b"partial")
+        raise OSError("Disk full")
+
+    monkeypatch.setattr(
+        loguru._file_sink.Compression, "copy_compress", staticmethod(broken_compress)
+    )
+
+    i = logger.add(
+        tmp_path / "test.log", format="{message}", rotation=0, compression="gz", catch=False
+    )
+
+    logger.info("AAA")
+    proceed.set()
+
+    with pytest.raises(OSError, match="Disk full"):
+        logger.remove(i)
+
+    files = list(tmp_path.iterdir())
+    assert len(files) == 2
+    assert tmp_path / "test.log" in files
+    rotated = next(f for f in files if f.name != "test.log")
+    assert rotated.suffix == ".log"
+    assert not list(tmp_path.glob("*.gz"))
+    assert not list(tmp_path.glob("*.tmp"))
+    assert (tmp_path / "test.log").read_text() == "AAA\n"
+
+
+def test_complete_awaits_background_compression(tmp_path):
+    def rotation(message, _):
+        return message.record["extra"].get("rotate", False)
+
+    logger.add(tmp_path / "test.log", format="{message}", rotation=rotation, compression="gz")
+
+    logger.info("Before")
+    logger.bind(rotate=True).info("Rotation")
+
+    async def complete():
+        await logger.complete()
+
+    asyncio.run(complete())
+    logger.remove()
+
+    files = list(tmp_path.iterdir())
+    assert len(files) == 2
+    assert (tmp_path / "test.log").read_text() == "Rotation\n"
+    archive = next(f for f in files if f.suffix == ".gz")
+    with gzip.open(archive, "rt") as f:
+        assert f.read() == "Before\n"
+
+
+def test_all_records_preserved_through_rotation_and_compression(tmp_path):
+    logger.add(tmp_path / "test.log", format="{message}", rotation=20, compression="gz")
+
+    for i in range(10):
+        logger.info("msg-{}", i)
+
+    logger.remove()
+
+    messages = []
+    for file in tmp_path.iterdir():
+        if file.suffix == ".gz":
+            with gzip.open(file, "rt") as f:
+                messages.extend(f.read().splitlines())
+        else:
+            messages.extend(file.read_text().splitlines())
+
+    assert sorted(messages) == sorted("msg-%d" % i for i in range(10))
+
+
 @pytest.mark.parametrize("delay", [True, False])
 def test_exception_during_compression_at_rotation(freeze_time, tmp_path, capsys, delay):
+    calls = []
+
+    def compression(path):
+        calls.append(path)
+        if len(calls) == 1:
+            raise Exception("Compression error")
+
     with freeze_time("2017-07-01") as frozen:
-        logger.add(
+        i = logger.add(
             tmp_path / "test.log",
             format="{message}",
-            compression=Mock(side_effect=[Exception("Compression error"), None]),
+            compression=compression,
             rotation=0,
             catch=True,
             delay=delay,
@@ -192,12 +303,13 @@ def test_exception_during_compression_at_rotation(freeze_time, tmp_path, capsys,
         logger.debug("AAA")
         frozen.tick()
         logger.debug("BBB")
+        logger.remove(i)
 
     check_dir(
         tmp_path,
         files=[
             ("test.2017-07-01_00-00-00_000000.log", ""),
-            ("test.2017-07-01_00-00-01_000000.log", ""),
+            ("test.2017-07-01_00-00-01_000000.log", "AAA\n"),
             ("test.log", "BBB\n"),
         ],
     )
@@ -210,26 +322,36 @@ def test_exception_during_compression_at_rotation(freeze_time, tmp_path, capsys,
 
 @pytest.mark.parametrize("delay", [True, False])
 def test_exception_during_compression_at_rotation_not_caught(freeze_time, tmp_path, capsys, delay):
+    proceed = threading.Event()
+    calls = []
+
+    def compression(path):
+        proceed.wait(5)
+        calls.append(path)
+        if len(calls) == 1:
+            raise OSError("Compression error")
+
     with freeze_time("2017-07-01") as frozen:
-        logger.add(
+        i = logger.add(
             tmp_path / "test.log",
             format="{message}",
-            compression=Mock(side_effect=[OSError("Compression error"), None]),
+            compression=compression,
             rotation=0,
             catch=False,
             delay=delay,
         )
-        with pytest.raises(OSError, match=r"^Compression error$"):
-            logger.debug("AAA")
-
+        logger.debug("AAA")
         frozen.tick()
         logger.debug("BBB")
+        proceed.set()
+        with pytest.raises(OSError, match=r"^Compression error$"):
+            logger.remove(i)
 
     check_dir(
         tmp_path,
         files=[
             ("test.2017-07-01_00-00-00_000000.log", ""),
-            ("test.2017-07-01_00-00-01_000000.log", ""),
+            ("test.2017-07-01_00-00-01_000000.log", "AAA\n"),
             ("test.log", "BBB\n"),
         ],
     )
