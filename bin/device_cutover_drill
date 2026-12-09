@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# FB-20261209-SS-T01 — per-field TTL hash cutover acceptance drill.
+#
+# Runs device_cutover.scenario inside the batch's isolated Linux laboratory
+# fixture via .feedback/lab.py. The fixture provisions two independent Redis
+# 7.4 instances (LAB_OLD_HOST / LAB_NEW_HOST); --peers 3 starts three
+# concurrent writer containers sharing this worktree.
+#
+# Usage:
+#   bin/device_cutover_drill                  # full 3-peer acceptance (~3 min)
+#   QUICK=1 bin/device_cutover_drill          # compressed 3-peer timeline
+#   PEERS=1 MODE=selftest bin/device_cutover_drill
+#   bin/device_cutover_drill -- --quick
+#
+# Extra arguments are forwarded to device_cutover.scenario (a leading --
+# separator is accepted).
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+PEERS="${PEERS:-3}"
+LAB_SECONDS="${LAB_SECONDS:-220}"
+MODE="${MODE:-drill}"
+SCENARIO_ARGS=(--mode "$MODE")
+if [[ "${QUICK:-0}" == "1" ]]; then
+  SCENARIO_ARGS+=(--quick)
+fi
+EXTRA=("$@")
+if [[ "${#EXTRA[@]}" -gt 0 && "${EXTRA[0]}" == "--" ]]; then
+  EXTRA=("${EXTRA[@]:1}")
+fi
+if [[ "${#EXTRA[@]}" -gt 0 ]]; then
+  SCENARIO_ARGS+=("${EXTRA[@]}")
+fi
+
+exec python3 .feedback/lab.py --peers "$PEERS" --seconds "$LAB_SECONDS" -- \
+  python3 -m device_cutover.scenario "${SCENARIO_ARGS[@]}"

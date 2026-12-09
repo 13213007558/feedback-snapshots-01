@@ -1,0 +1,22 @@
+watch start 23:08:03
+probe try 1 23:08:03
+time="2026-12-10T07:08:03+08:00" level=fatal msg="filesystem error\nwrite /home/apple.guest/.config/cni/net.d/default/nerdctl-fs686e9a50f05542d3.conflist: no space left on device"
+
+probe try 2 23:10:04
+time="2026-12-10T07:10:04+08:00" level=fatal msg="filesystem error\nwrite /home/apple.guest/.config/cni/net.d/default/nerdctl-fs139a3bf037c7414b.conflist: no space left on device"
+
+probe try 3 23:12:05
+time="2026-12-10T07:12:05+08:00" level=fatal msg="filesystem error\nwrite /home/apple.guest/.config/cni/net.d/default/nerdctl-fsc4b12a136b034882.conflist: no space left on device"
+
+probe try 4 23:14:06
+time="2026-12-10T07:14:06+08:00" level=fatal msg="filesystem error\nwrite /home/apple.guest/.config/cni/net.d/default/nerdctl-fs65fc9a476e534691.conflist: no space left on device"
+
+probe try 5 23:16:07
+time="2026-12-10T07:16:08+08:00" level=fatal msg="filesystem error\nwrite /home/apple.guest/.config/cni/net.d/default/nerdctl-fsa4acbf23a6f247cd.conflist: no space left on device"
+
+probe try 6 23:18:08
+time="2026-12-10T07:18:08+08:00" level=fatal msg="filesystem error\nwrite /home/apple.guest/.config/cni/net.d/default/nerdctl-fsdb62144d7e8f40d4.conflist: no space left on device"
+
+probe try 7 23:20:09
+time="2026-12-10T07:20:10+08:00" level=fatal msg="filesystem error\nwrite /home/apple.guest/.config/cni/net.d/default/nerdctl-fsa0ef143fe5fc4f1b.conflist: no space left on device"
+

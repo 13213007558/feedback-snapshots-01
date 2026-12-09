@@ -1,0 +1,1031 @@
+{
+  "question_id": "FB-20261209-SS-T01",
+  "prefix": "dc-glueharness",
+  "experiment": "glueharness",
+  "profile": "quick",
+  "time_utc": "2026-12-09T23:10:30Z",
+  "checks": [
+    {
+      "name": "baseline-migration-per-field",
+      "ok": true,
+      "detail": {
+        "checked": 43,
+        "applied": 0,
+        "errors": []
+      }
+    },
+    {
+      "name": "baseline-both-sides-converged",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A1-ghost-disappears-at-its-deadline",
+      "ok": true,
+      "detail": {
+        "pxat_ms": 1796857823064,
+        "now_ms": 1796857823105
+      }
+    },
+    {
+      "name": "A2-stale-copy-fenced-new",
+      "ok": true,
+      "detail": {
+        "code": 2,
+        "current": 1
+      }
+    },
+    {
+      "name": "A2-stale-copy-fenced-old",
+      "ok": true,
+      "detail": {
+        "code": 2,
+        "current": 1
+      }
+    },
+    {
+      "name": "A3-expired-field-does-not-resurrect",
+      "ok": true,
+      "detail": {
+        "rows": [
+          {
+            "field": "ghost",
+            "old": {
+              "side": "old",
+              "exists": false,
+              "value": null,
+              "pxat_ms": null,
+              "ttl_remaining_ms": null,
+              "meta_version": 1,
+              "fenced": false
+            },
+            "new": {
+              "side": "new",
+              "exists": false,
+              "value": null,
+              "pxat_ms": null,
+              "ttl_remaining_ms": null,
+              "meta_version": 1,
+              "fenced": false
+            }
+          }
+        ],
+        "expected_version": 1
+      }
+    },
+    {
+      "name": "A4-legitimate-reregister-gets-new-version-and-deadline",
+      "ok": true,
+      "detail": {
+        "field": "reborn",
+        "old": {
+          "side": "old",
+          "exists": true,
+          "value": "reborn-re-registered",
+          "pxat_ms": 1796858123652,
+          "ttl_remaining_ms": 300000,
+          "meta_version": 2,
+          "fenced": false
+        },
+        "new": {
+          "side": "new",
+          "exists": true,
+          "value": "reborn-re-registered",
+          "pxat_ms": 1796858123652,
+          "ttl_remaining_ms": 300000,
+          "meta_version": 2,
+          "fenced": false
+        }
+      }
+    },
+    {
+      "name": "B1-updated-field-keeps-last-accepted-deadline",
+      "ok": true,
+      "detail": {
+        "expected_pxat": 1796857830356,
+        "row": {
+          "field": "fresh",
+          "old": {
+            "side": "old",
+            "exists": true,
+            "value": "fresh-value-v2-updated",
+            "pxat_ms": 1796857830356,
+            "ttl_remaining_ms": 3896,
+            "meta_version": 2,
+            "fenced": false
+          },
+          "new": {
+            "side": "new",
+            "exists": true,
+            "value": "fresh-value-v2-updated",
+            "pxat_ms": 1796857830356,
+            "ttl_remaining_ms": 3896,
+            "meta_version": 2,
+            "fenced": false
+          }
+        }
+      }
+    },
+    {
+      "name": "B2-neighbor-expires-on-its-own-deadline",
+      "ok": true,
+      "detail": {
+        "field": "neighbor",
+        "old": {
+          "side": "old",
+          "exists": false,
+          "value": null,
+          "pxat_ms": null,
+          "ttl_remaining_ms": null,
+          "meta_version": 1,
+          "fenced": false
+        },
+        "new": {
+          "side": "new",
+          "exists": false,
+          "value": null,
+          "pxat_ms": null,
+          "ttl_remaining_ms": null,
+          "meta_version": 1,
+          "fenced": false
+        }
+      }
+    },
+    {
+      "name": "B3-other-field-ttl-independent",
+      "ok": true,
+      "detail": {
+        "field": "fresh",
+        "old": {
+          "side": "old",
+          "exists": true,
+          "value": "fresh-value-v2-updated",
+          "pxat_ms": 1796857830356,
+          "ttl_remaining_ms": 3896,
+          "meta_version": 2,
+          "fenced": false
+        },
+        "new": {
+          "side": "new",
+          "exists": true,
+          "value": "fresh-value-v2-updated",
+          "pxat_ms": 1796857830356,
+          "ttl_remaining_ms": 3896,
+          "meta_version": 2,
+          "fenced": false
+        }
+      }
+    },
+    {
+      "name": "B4-long-field-remains-persistent",
+      "ok": true,
+      "detail": {
+        "field": "long-stable",
+        "old": {
+          "side": "old",
+          "exists": true,
+          "value": "long-stable-value",
+          "pxat_ms": null,
+          "ttl_remaining_ms": null,
+          "meta_version": 2,
+          "fenced": false
+        },
+        "new": {
+          "side": "new",
+          "exists": true,
+          "value": "long-stable-value",
+          "pxat_ms": null,
+          "ttl_remaining_ms": null,
+          "meta_version": 2,
+          "fenced": false
+        }
+      }
+    },
+    {
+      "name": "C1-reversed-delete-cannot-overwrite-newer-set",
+      "ok": true,
+      "detail": {
+        "high_code": 0,
+        "late_delete_code": 2,
+        "current": 11,
+        "row": {
+          "side": "new",
+          "exists": true,
+          "value": "final-state",
+          "pxat_ms": 1796858126460,
+          "ttl_remaining_ms": 300000,
+          "meta_version": 11,
+          "fenced": false
+        }
+      }
+    },
+    {
+      "name": "S1-cutover-old-to-new-effective",
+      "ok": true,
+      "detail": {
+        "generation": 2,
+        "active": "new",
+        "from": "old",
+        "first_drain": {
+          "source": "old",
+          "target": "new",
+          "checked": 119,
+          "aligned": 119,
+          "applied": 0,
+          "tombstones": 0,
+          "stale_skips": 0,
+          "errors": []
+        },
+        "second_drain": {
+          "source": "old",
+          "target": "new",
+          "checked": 119,
+          "aligned": 119,
+          "applied": 0,
+          "tombstones": 0,
+          "stale_skips": 0,
+          "errors": []
+        }
+      }
+    },
+    {
+      "name": "S2-write-accepted-by-new-replicates-to-old",
+      "ok": true,
+      "detail": {
+        "receipt": {
+          "field": "new-authority-field",
+          "version": 1,
+          "change_id": "dc-glueharness-new-authority-write",
+          "side": "new",
+          "duplicate": false,
+          "fenced_redirects": 0
+        }
+      }
+    },
+    {
+      "name": "C2-stale-replays-fenced-post-cutover",
+      "ok": true,
+      "detail": {
+        "outcomes": [
+          {
+            "env": "ghost-v1-snapshot",
+            "side": "old",
+            "code": 2,
+            "current": 1
+          },
+          {
+            "env": "ghost-v1-snapshot",
+            "side": "new",
+            "code": 2,
+            "current": 1
+          },
+          {
+            "env": "fresh-v1-old-deadline",
+            "side": "old",
+            "code": 2,
+            "current": 2
+          },
+          {
+            "env": "fresh-v1-old-deadline",
+            "side": "new",
+            "code": 2,
+            "current": 2
+          }
+        ]
+      }
+    },
+    {
+      "name": "S3-ghost-dead-while-new-is-authority",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "S4-rollback-new-to-old-effective",
+      "ok": true,
+      "detail": {
+        "generation": 3,
+        "active": "old",
+        "from": "new",
+        "first_drain": {
+          "source": "new",
+          "target": "old",
+          "checked": 122,
+          "aligned": 122,
+          "applied": 0,
+          "tombstones": 0,
+          "stale_skips": 0,
+          "errors": []
+        },
+        "second_drain": {
+          "source": "new",
+          "target": "old",
+          "checked": 122,
+          "aligned": 122,
+          "applied": 0,
+          "tombstones": 0,
+          "stale_skips": 0,
+          "errors": []
+        }
+      }
+    },
+    {
+      "name": "S5-write-after-rollback-converges",
+      "ok": true,
+      "detail": {
+        "receipt": {
+          "field": "post-rollback-field",
+          "version": 1,
+          "change_id": "dc-glueharness-post-rollback-write",
+          "side": "old",
+          "duplicate": false,
+          "fenced_redirects": 0
+        }
+      }
+    },
+    {
+      "name": "S6-new-tenure-changes-survive-rollback",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "C2-stale-replays-fenced-post-rollback",
+      "ok": true,
+      "detail": {
+        "outcomes": [
+          {
+            "env": "ghost-v1-snapshot",
+            "side": "old",
+            "code": 2,
+            "current": 1
+          },
+          {
+            "env": "ghost-v1-snapshot",
+            "side": "new",
+            "code": 2,
+            "current": 1
+          },
+          {
+            "env": "fresh-v1-old-deadline",
+            "side": "old",
+            "code": 2,
+            "current": 2
+          },
+          {
+            "env": "fresh-v1-old-deadline",
+            "side": "new",
+            "code": 2,
+            "current": 2
+          }
+        ]
+      }
+    },
+    {
+      "name": "D1-memory-extra-under-8MiB-per-10k-old",
+      "ok": true,
+      "detail": {
+        "side": "old",
+        "fields": 10000,
+        "meta_bytes": 123456,
+        "data_bytes": 123456,
+        "meta_mib_per_10k": 0.118,
+        "gate_mib_per_10k": 8.0,
+        "pass": true
+      }
+    },
+    {
+      "name": "D1-memory-extra-under-8MiB-per-10k-new",
+      "ok": true,
+      "detail": {
+        "side": "new",
+        "fields": 10000,
+        "meta_bytes": 123456,
+        "data_bytes": 123456,
+        "meta_mib_per_10k": 0.118,
+        "gate_mib_per_10k": 8.0,
+        "pass": true
+      }
+    },
+    {
+      "name": "W0-peer0-writer-ops",
+      "ok": true,
+      "detail": {
+        "ops": 120
+      }
+    },
+    {
+      "name": "E1-normal-writes-zero-failures",
+      "ok": true,
+      "detail": {
+        "peers": 3,
+        "accepted": 412,
+        "failures": 0,
+        "fanout_lag": 0,
+        "fenced_redirects": 0,
+        "p50_ms": 0.0485,
+        "p95_ms": 0.148,
+        "p99_ms": 0.2064,
+        "max_ms": 0.2714
+      }
+    },
+    {
+      "name": "E2-p99-below-40ms",
+      "ok": true,
+      "detail": {
+        "p99_ms": 0.2064,
+        "gate_ms": 40.0,
+        "metrics": {
+          "peers": 3,
+          "accepted": 412,
+          "failures": 0,
+          "fanout_lag": 0,
+          "fenced_redirects": 0,
+          "p50_ms": 0.0485,
+          "p95_ms": 0.148,
+          "p99_ms": 0.2064,
+          "max_ms": 0.2714
+        }
+      }
+    },
+    {
+      "name": "E3-final-both-sides-per-field-agree",
+      "ok": true,
+      "detail": [
+        {
+          "field": "long-device-001",
+          "old": {
+            "side": "old",
+            "exists": true,
+            "value": "device-long-001-value",
+            "pxat_ms": null,
+            "ttl_remaining_ms": null,
+            "meta_version": 1,
+            "fenced": false
+          },
+          "new": {
+            "side": "new",
+            "exists": true,
+            "value": "device-long-001-value",
+            "pxat_ms": null,
+            "ttl_remaining_ms": null,
+            "meta_version": 1,
+            "fenced": true
+          }
+        },
+        {
+          "field": "long-stable",
+          "old": {
+            "side": "old",
+            "exists": true,
+            "value": "long-stable-value",
+            "pxat_ms": null,
+            "ttl_remaining_ms": null,
+            "meta_version": 2,
+            "fenced": false
+          },
+          "new": {
+            "side": "new",
+            "exists": true,
+            "value": "long-stable-value",
+            "pxat_ms": null,
+            "ttl_remaining_ms": null,
+            "meta_version": 2,
+            "fenced": true
+          }
+        },
+        {
+          "field": "short-lease-001",
+          "old": {
+            "side": "old",
+            "exists": true,
+            "value": "lease-001-value",
+            "pxat_ms": 1796858002262,
+            "ttl_remaining_ms": 171696,
+            "meta_version": 1,
+            "fenced": false
+          },
+          "new": {
+            "side": "new",
+            "exists": true,
+            "value": "lease-001-value",
+            "pxat_ms": 1796858002262,
+            "ttl_remaining_ms": 171696,
+            "meta_version": 1,
+            "fenced": true
+          }
+        },
+        {
+          "field": "base-long-00",
+          "old": {
+            "side": "old",
+            "exists": true,
+            "value": "base-long-0-value",
+            "pxat_ms": null,
+            "ttl_remaining_ms": null,
+            "meta_version": 1,
+            "fenced": false
+          },
+          "new": {
+            "side": "new",
+            "exists": true,
+            "value": "base-long-0-value",
+            "pxat_ms": null,
+            "ttl_remaining_ms": null,
+            "meta_version": 1,
+            "fenced": true
+          }
+        },
+        {
+          "field": "base-short-00",
+          "old": {
+            "side": "old",
+            "exists": true,
+            "value": "base-short-0",
+            "pxat_ms": 1796857942262,
+            "ttl_remaining_ms": 111696,
+            "meta_version": 1,
+            "fenced": false
+          },
+          "new": {
+            "side": "new",
+            "exists": true,
+            "value": "base-short-0",
+            "pxat_ms": 1796857942262,
+            "ttl_remaining_ms": 111696,
+            "meta_version": 1,
+            "fenced": true
+          }
+        },
+        {
+          "field": "reborn",
+          "old": {
+            "side": "old",
+            "exists": true,
+            "value": "reborn-re-registered",
+            "pxat_ms": 1796858123652,
+            "ttl_remaining_ms": 293086,
+            "meta_version": 2,
+            "fenced": false
+          },
+          "new": {
+            "side": "new",
+            "exists": true,
+            "value": "reborn-re-registered",
+            "pxat_ms": 1796858123652,
+            "ttl_remaining_ms": 293086,
+            "meta_version": 2,
+            "fenced": true
+          }
+        },
+        {
+          "field": "new-authority-field",
+          "old": {
+            "side": "old",
+            "exists": true,
+            "value": "written-by-new-authority",
+            "pxat_ms": 1796858128490,
+            "ttl_remaining_ms": 297924,
+            "meta_version": 1,
+            "fenced": false
+          },
+          "new": {
+            "side": "new",
+            "exists": true,
+            "value": "written-by-new-authority",
+            "pxat_ms": 1796858128490,
+            "ttl_remaining_ms": 297924,
+            "meta_version": 1,
+            "fenced": true
+          }
+        },
+        {
+          "field": "post-rollback-field",
+          "old": {
+            "side": "old",
+            "exists": true,
+            "value": "written-after-rollback",
+            "pxat_ms": 1796858130530,
+            "ttl_remaining_ms": 299964,
+            "meta_version": 1,
+            "fenced": false
+          },
+          "new": {
+            "side": "new",
+            "exists": true,
+            "value": "written-after-rollback",
+            "pxat_ms": 1796858130530,
+            "ttl_remaining_ms": 299964,
+            "meta_version": 1,
+            "fenced": true
+          }
+        },
+        {
+          "field": "order-probe",
+          "old": {
+            "side": "old",
+            "exists": true,
+            "value": "final-state",
+            "pxat_ms": 1796858126460,
+            "ttl_remaining_ms": 295894,
+            "meta_version": 11,
+            "fenced": false
+          },
+          "new": {
+            "side": "new",
+            "exists": true,
+            "value": "final-state",
+            "pxat_ms": 1796858126460,
+            "ttl_remaining_ms": 295894,
+            "meta_version": 11,
+            "fenced": true
+          }
+        },
+        {
+          "field": "shared-reg-a",
+          "old": {
+            "side": "old",
+            "exists": false,
+            "value": null,
+            "pxat_ms": null,
+            "ttl_remaining_ms": null,
+            "meta_version": 12,
+            "fenced": false
+          },
+          "new": {
+            "side": "new",
+            "exists": false,
+            "value": null,
+            "pxat_ms": null,
+            "ttl_remaining_ms": null,
+            "meta_version": 12,
+            "fenced": true
+          }
+        },
+        {
+          "field": "shared-reg-b",
+          "old": {
+            "side": "old",
+            "exists": true,
+            "value": "p0-op111-86787",
+            "pxat_ms": 1796857835821,
+            "ttl_remaining_ms": 5255,
+            "meta_version": 11,
+            "fenced": false
+          },
+          "new": {
+            "side": "new",
+            "exists": true,
+            "value": "p0-op111-86787",
+            "pxat_ms": 1796857835821,
+            "ttl_remaining_ms": 5255,
+            "meta_version": 11,
+            "fenced": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "E4-ghost--still-tombstoned-after-cutover-and-rollback",
+      "ok": true,
+      "detail": [
+        {
+          "field": "ghost",
+          "old": {
+            "side": "old",
+            "exists": false,
+            "value": null,
+            "pxat_ms": null,
+            "ttl_remaining_ms": null,
+            "meta_version": 1,
+            "fenced": false
+          },
+          "new": {
+            "side": "new",
+            "exists": false,
+            "value": null,
+            "pxat_ms": null,
+            "ttl_remaining_ms": null,
+            "meta_version": 1,
+            "fenced": true
+          }
+        }
+      ]
+    }
+  ],
+  "metrics": {
+    "peers": 3,
+    "accepted": 412,
+    "failures": 0,
+    "fanout_lag": 0,
+    "fenced_redirects": 0,
+    "p50_ms": 0.0485,
+    "p95_ms": 0.148,
+    "p99_ms": 0.2064,
+    "max_ms": 0.2714
+  },
+  "memory": {
+    "old": {
+      "side": "old",
+      "fields": 10000,
+      "meta_bytes": 123456,
+      "data_bytes": 123456,
+      "meta_mib_per_10k": 0.118,
+      "gate_mib_per_10k": 8.0,
+      "pass": true
+    },
+    "new": {
+      "side": "new",
+      "fields": 10000,
+      "meta_bytes": 123456,
+      "data_bytes": 123456,
+      "meta_mib_per_10k": 0.118,
+      "gate_mib_per_10k": 8.0,
+      "pass": true
+    }
+  },
+  "switches": [
+    {
+      "generation": 2,
+      "active": "new",
+      "from": "old",
+      "first_drain": {
+        "source": "old",
+        "target": "new",
+        "checked": 119,
+        "aligned": 119,
+        "applied": 0,
+        "tombstones": 0,
+        "stale_skips": 0,
+        "errors": []
+      },
+      "second_drain": {
+        "source": "old",
+        "target": "new",
+        "checked": 119,
+        "aligned": 119,
+        "applied": 0,
+        "tombstones": 0,
+        "stale_skips": 0,
+        "errors": []
+      }
+    },
+    {
+      "generation": 3,
+      "active": "old",
+      "from": "new",
+      "first_drain": {
+        "source": "new",
+        "target": "old",
+        "checked": 122,
+        "aligned": 122,
+        "applied": 0,
+        "tombstones": 0,
+        "stale_skips": 0,
+        "errors": []
+      },
+      "second_drain": {
+        "source": "new",
+        "target": "old",
+        "checked": 122,
+        "aligned": 122,
+        "applied": 0,
+        "tombstones": 0,
+        "stale_skips": 0,
+        "errors": []
+      }
+    }
+  ],
+  "table_final": [
+    {
+      "field": "long-device-001",
+      "old": {
+        "side": "old",
+        "exists": true,
+        "value": "device-long-001-value",
+        "pxat_ms": null,
+        "ttl_remaining_ms": null,
+        "meta_version": 1,
+        "fenced": false
+      },
+      "new": {
+        "side": "new",
+        "exists": true,
+        "value": "device-long-001-value",
+        "pxat_ms": null,
+        "ttl_remaining_ms": null,
+        "meta_version": 1,
+        "fenced": true
+      }
+    },
+    {
+      "field": "long-stable",
+      "old": {
+        "side": "old",
+        "exists": true,
+        "value": "long-stable-value",
+        "pxat_ms": null,
+        "ttl_remaining_ms": null,
+        "meta_version": 2,
+        "fenced": false
+      },
+      "new": {
+        "side": "new",
+        "exists": true,
+        "value": "long-stable-value",
+        "pxat_ms": null,
+        "ttl_remaining_ms": null,
+        "meta_version": 2,
+        "fenced": true
+      }
+    },
+    {
+      "field": "short-lease-001",
+      "old": {
+        "side": "old",
+        "exists": true,
+        "value": "lease-001-value",
+        "pxat_ms": 1796858002262,
+        "ttl_remaining_ms": 171696,
+        "meta_version": 1,
+        "fenced": false
+      },
+      "new": {
+        "side": "new",
+        "exists": true,
+        "value": "lease-001-value",
+        "pxat_ms": 1796858002262,
+        "ttl_remaining_ms": 171696,
+        "meta_version": 1,
+        "fenced": true
+      }
+    },
+    {
+      "field": "base-long-00",
+      "old": {
+        "side": "old",
+        "exists": true,
+        "value": "base-long-0-value",
+        "pxat_ms": null,
+        "ttl_remaining_ms": null,
+        "meta_version": 1,
+        "fenced": false
+      },
+      "new": {
+        "side": "new",
+        "exists": true,
+        "value": "base-long-0-value",
+        "pxat_ms": null,
+        "ttl_remaining_ms": null,
+        "meta_version": 1,
+        "fenced": true
+      }
+    },
+    {
+      "field": "base-short-00",
+      "old": {
+        "side": "old",
+        "exists": true,
+        "value": "base-short-0",
+        "pxat_ms": 1796857942262,
+        "ttl_remaining_ms": 111696,
+        "meta_version": 1,
+        "fenced": false
+      },
+      "new": {
+        "side": "new",
+        "exists": true,
+        "value": "base-short-0",
+        "pxat_ms": 1796857942262,
+        "ttl_remaining_ms": 111696,
+        "meta_version": 1,
+        "fenced": true
+      }
+    },
+    {
+      "field": "reborn",
+      "old": {
+        "side": "old",
+        "exists": true,
+        "value": "reborn-re-registered",
+        "pxat_ms": 1796858123652,
+        "ttl_remaining_ms": 293086,
+        "meta_version": 2,
+        "fenced": false
+      },
+      "new": {
+        "side": "new",
+        "exists": true,
+        "value": "reborn-re-registered",
+        "pxat_ms": 1796858123652,
+        "ttl_remaining_ms": 293086,
+        "meta_version": 2,
+        "fenced": true
+      }
+    },
+    {
+      "field": "new-authority-field",
+      "old": {
+        "side": "old",
+        "exists": true,
+        "value": "written-by-new-authority",
+        "pxat_ms": 1796858128490,
+        "ttl_remaining_ms": 297924,
+        "meta_version": 1,
+        "fenced": false
+      },
+      "new": {
+        "side": "new",
+        "exists": true,
+        "value": "written-by-new-authority",
+        "pxat_ms": 1796858128490,
+        "ttl_remaining_ms": 297924,
+        "meta_version": 1,
+        "fenced": true
+      }
+    },
+    {
+      "field": "post-rollback-field",
+      "old": {
+        "side": "old",
+        "exists": true,
+        "value": "written-after-rollback",
+        "pxat_ms": 1796858130530,
+        "ttl_remaining_ms": 299964,
+        "meta_version": 1,
+        "fenced": false
+      },
+      "new": {
+        "side": "new",
+        "exists": true,
+        "value": "written-after-rollback",
+        "pxat_ms": 1796858130530,
+        "ttl_remaining_ms": 299964,
+        "meta_version": 1,
+        "fenced": true
+      }
+    },
+    {
+      "field": "order-probe",
+      "old": {
+        "side": "old",
+        "exists": true,
+        "value": "final-state",
+        "pxat_ms": 1796858126460,
+        "ttl_remaining_ms": 295894,
+        "meta_version": 11,
+        "fenced": false
+      },
+      "new": {
+        "side": "new",
+        "exists": true,
+        "value": "final-state",
+        "pxat_ms": 1796858126460,
+        "ttl_remaining_ms": 295894,
+        "meta_version": 11,
+        "fenced": true
+      }
+    },
+    {
+      "field": "shared-reg-a",
+      "old": {
+        "side": "old",
+        "exists": false,
+        "value": null,
+        "pxat_ms": null,
+        "ttl_remaining_ms": null,
+        "meta_version": 12,
+        "fenced": false
+      },
+      "new": {
+        "side": "new",
+        "exists": false,
+        "value": null,
+        "pxat_ms": null,
+        "ttl_remaining_ms": null,
+        "meta_version": 12,
+        "fenced": true
+      }
+    },
+    {
+      "field": "shared-reg-b",
+      "old": {
+        "side": "old",
+        "exists": true,
+        "value": "p0-op111-86787",
+        "pxat_ms": 1796857835821,
+        "ttl_remaining_ms": 5255,
+        "meta_version": 11,
+        "fenced": false
+      },
+      "new": {
+        "side": "new",
+        "exists": true,
+        "value": "p0-op111-86787",
+        "pxat_ms": 1796857835821,
+        "ttl_remaining_ms": 5255,
+        "meta_version": 11,
+        "fenced": true
+      }
+    }
+  ],
+  "result": "PASS"
+}

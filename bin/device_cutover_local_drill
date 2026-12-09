@@ -1,0 +1,159 @@
+#!/usr/bin/env python3
+"""Run the device_cutover 3-peer drill against two LOCAL redis-server processes.
+
+This is the offline counterpart of ``bin/device_cutover_drill`` (which uses
+the batch Linux laboratory bridge).  It spawns two independent Redis servers
+on loopback, exports the same ``LAB_OLD_HOST/PORT`` and ``LAB_NEW_HOST/PORT``
+variables the laboratory provides, and starts three peer processes running
+``python -m device_cutover.scenario`` with ``LAB_PEER=0,1,2``.  Peer 0 drives
+the cutover/rollback timeline and writes ``summary.json``; peers 1 and 2 are
+the other production writers.
+
+Requires ``redis-server`` on ``PATH`` (or ``REDIS_SERVER`` pointing at it) and
+a Python with the ``redis`` package (the repository environment).
+
+Usage:
+  bin/device_cutover_local_drill              # quick compressed timeline
+  bin/device_cutover_local_drill --full       # full ~3 minute timeline
+  bin/device_cutover_local_drill -- --duration 12
+"""
+from __future__ import annotations
+
+import argparse
+import os
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+
+
+def free_port() -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.bind(("127.0.0.1", 0))
+        return int(sock.getsockname()[1])
+
+
+def wait_port(port: int, timeout_s: float = 15.0) -> None:
+    deadline = time.monotonic() + timeout_s
+    while time.monotonic() < deadline:
+        try:
+            with socket.create_connection(("127.0.0.1", port), timeout=0.2):
+                return
+        except OSError:
+            time.sleep(0.1)
+    raise RuntimeError(f"redis on 127.0.0.1:{port} did not become ready")
+
+
+def start_redis(side: str, port: int, data_dir: Path, log_dir: Path):
+    binary = os.environ.get("REDIS_SERVER") or shutil.which("redis-server")
+    if not binary:
+        raise SystemExit("redis-server not found on PATH; set REDIS_SERVER")
+    data_dir.mkdir(parents=True, exist_ok=True)
+    log = open(log_dir / f"redis-{side}.log", "wb")  # noqa: SIM115
+    proc = subprocess.Popen(
+        [
+            binary,
+            "--bind",
+            "127.0.0.1",
+            "--port",
+            str(port),
+            "--dir",
+            str(data_dir),
+            "--save",
+            "",
+            "--appendonly",
+            "no",
+        ],
+        stdout=log,
+        stderr=subprocess.STDOUT,
+    )
+    wait_port(port)
+    print(f"[local-drill] {side} redis pid={proc.pid} port={port}", flush=True)
+    return proc, log
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--full", action="store_true", help="use the full timeline")
+    parser.add_argument("--evidence-root", default=str(REPO_ROOT / "device_cutover_evidence" / "local"))
+    parser.add_argument("extra", nargs="*", help="extra args forwarded to scenario")
+    args = parser.parse_args(argv)
+
+    evidence = Path(args.evidence_root)
+    evidence.mkdir(parents=True, exist_ok=True)
+    run_dir = Path(tempfile.mkdtemp(prefix="dc-local-redis-", dir=str(evidence)))
+    old_port, new_port = free_port(), free_port()
+    servers: list[subprocess.Popen] = []
+    logs = []
+    peers: list[subprocess.Popen] = []
+    try:
+        old_proc, old_log = start_redis("old", old_port, run_dir / "old", evidence)
+        new_proc, new_log = start_redis("new", new_port, run_dir / "new", evidence)
+        servers = [old_proc, new_proc]
+        logs = [old_log, new_log]
+
+        env = os.environ.copy()
+        env.update(
+            {
+                "LAB_OLD_HOST": "127.0.0.1",
+                "LAB_OLD_PORT": str(old_port),
+                "LAB_NEW_HOST": "127.0.0.1",
+                "LAB_NEW_PORT": str(new_port),
+                "LAB_PEERS": "3",
+                "LAB_EXPERIMENT": f"local-{os.getpid()}",
+                "PYTHONPATH": str(REPO_ROOT) + os.pathsep + env.get("PYTHONPATH", ""),
+            }
+        )
+        scenario_args = [sys.executable, "-m", "device_cutover.scenario"]
+        if not args.full:
+            scenario_args.append("--quick")
+        scenario_args += ["--evidence-root", str(evidence)]
+        scenario_args += args.extra
+        for peer in range(3):
+            peer_env = dict(env, LAB_PEER=str(peer))
+            proc = subprocess.Popen(scenario_args, cwd=str(REPO_ROOT), env=peer_env)
+            peers.append(proc)
+            print(f"[local-drill] peer {peer} pid={proc.pid}", flush=True)
+
+        deadline = time.monotonic() + (420 if args.full else 240)
+        codes = []
+        for proc in peers:
+            remaining = max(1.0, deadline - time.monotonic())
+            try:
+                codes.append(proc.wait(timeout=remaining))
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                codes.append(124)
+        print(f"[local-drill] peer exit codes: {codes}", flush=True)
+        summary = evidence / "summary.json"
+        if summary.exists():
+            import json
+
+            payload = json.loads(summary.read_text(encoding="utf-8"))
+            print(f"[local-drill] summary result={payload.get('result')}", flush=True)
+        return 0 if codes == [0, 0, 0] else 1
+    finally:
+        for proc in peers:
+            if proc.poll() is None:
+                proc.terminate()
+        for proc in servers:
+            if proc.poll() is None:
+                proc.terminate()
+                try:
+                    proc.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+        for log in logs:
+            try:
+                log.close()
+            except Exception:
+                pass
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

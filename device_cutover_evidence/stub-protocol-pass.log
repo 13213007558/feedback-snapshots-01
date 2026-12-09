@@ -1,0 +1,35 @@
+[HARNESS PASS] baseline versions :: Receipt(field='short-1', version=1, change_id='h-short', side='old', duplicate=False, fenced_redirects=0)
+[HARNESS PASS] baseline reconcile no errors :: {'source': 'old', 'target': 'new', 'checked': 2, 'aligned': 2, 'applied': 0, 'tombstones': 0, 'stale_skips': 0, 'errors': []}
+[HARNESS PASS] baseline fanout meta :: 
+[HARNESS PASS] ghost expired in stub :: {'side': 'old', 'exists': False, 'value': None, 'pxat_ms': None, 'ttl_remaining_ms': None, 'meta_version': 1, 'fenced': False}
+[HARNESS PASS] stale cross-expiry copy fenced on new :: (2, 1)
+[HARNESS PASS] stale cross-expiry copy fenced on old :: 2
+[HARNESS PASS] ghost absent both :: 
+[HARNESS PASS] ghost tombstone version retained :: 
+[HARNESS PASS] reregister version increments :: Receipt(field='ghost', version=2, change_id='h-ghost2', side='old', duplicate=False, fenced_redirects=0)
+[HARNESS PASS] reregister visible both :: 
+[HARNESS PASS] fresh update version :: 
+[HARNESS PASS] fresh carries new absolute pxat on both :: (1796857676022, 1796857676022, 1796857676022)
+[HARNESS PASS] fresh value updated :: 
+[HARNESS PASS] neighbor expired independently :: 
+[HARNESS PASS] fresh unaffected by neighbor expiry :: 
+[HARNESS PASS] reversed delete stale :: ((0, 11), (2, 11))
+[HARNESS PASS] idempotent retry returns duplicate same version :: (Receipt(field='idem-field', version=1, change_id='h-idem', side='old', duplicate=False, fenced_redirects=0), Receipt(field='idem-field', version=1, change_id='h-idem', side='old', duplicate=True, fenced_redirects=0), 1, 1)
+[HARNESS PASS] cutover active new :: {'generation': 2, 'active': 'new', 'from': 'old', 'first_drain': {'source': 'old', 'target': 'new', 'checked': 6, 'aligned': 6, 'applied': 0, 'tombstones': 0, 'stale_skips': 0, 'errors': []}, 'second_drain': {'source': 'old', 'target': 'new', 'checked': 6, 'aligned': 6, 'applied': 0, 'tombstones': 0, 'stale_skips': 0, 'errors': []}}
+[HARNESS PASS] old fence set :: 
+[HARNESS PASS] new fence clear :: 
+[HARNESS PASS] fenced old authority rejects :: (-1, 0)
+[HARNESS PASS] write routes to new :: Receipt(field='new-auth', version=1, change_id='h-newauth', side='new', duplicate=False, fenced_redirects=0)
+[HARNESS PASS] new-auth replicated to old :: 
+[HARNESS PASS] rollback active old :: {'generation': 3, 'active': 'old', 'from': 'new', 'first_drain': {'source': 'new', 'target': 'old', 'checked': 8, 'aligned': 7, 'applied': 1, 'tombstones': 0, 'stale_skips': 0, 'errors': []}, 'second_drain': {'source': 'new', 'target': 'old', 'checked': 8, 'aligned': 8, 'applied': 0, 'tombstones': 0, 'stale_skips': 0, 'errors': []}}
+[HARNESS PASS] new fence set after rollback :: 
+[HARNESS PASS] old fence cleared after rollback :: 
+[HARNESS PASS] post-rollback write routes old :: 
+[HARNESS PASS] new-tenure write survived rollback on old :: 
+[HARNESS PASS] meta versions converge both directions :: {'old': {'long-1': 1, 'short-1': 1, 'ghost': 2, 'fresh': 2, 'neighbor': 1, 'idem-field': 1, 'new-auth': 1, 'ooo': 11, 'post-rb': 1}, 'new': {'long-1': 1, 'short-1': 1, 'ghost': 2, 'fresh': 2, 'neighbor': 1, 'ooo': 11, 'idem-field': 1, 'new-auth': 1, 'post-rb': 1}}
+[HARNESS PASS] concurrent workers no errors :: []
+[HARNESS PASS] manager stats zero failures :: {'accepted': 131, 'failures': 0, 'fanout_lag': 0, 'fenced_redirects': 0, 'error_kinds': {}, 'count': 131, 'p50_ms': 0.1662, 'p95_ms': 0.2597, 'p99_ms': 0.8663, 'max_ms': 0.8933, 'samples_ms': [0.0193, 0.0244, 0.0253, 0.0254, 0.0262, 0.0263, 0.0302, 0.0312, 0.0331, 0.0536, 0.0814, 0.0943, 0.1047, 0.1069, 0.1157, 0.1185, 0.1185, 0.1187, 0.1212, 0.1218, 0.122, 0.1252, 0.1292, 0.1294, 0.1297, 0.1299, 0.1311, 0.1311, 0.1327, 0.1346, 0.1352, 0.1357, 0.1362, 0.1369, 0.137, 0.1382, 0.1382, 0.1388, 0.139, 0.1391, 0.1403, 0.1417, 0.1432, 0.1435, 0.144, 0.1445, 0.1454, 0.1454, 0.1467, 0.1475, 0.1475, 0.1496, 0.1505, 0.1508, 0.1509, 0.151, 0.1517, 0.1538, 0.1549, 0.1571, 0.1579, 0.1596, 0.1606, 0.1636, 0.1636, 0.1662, 0.1665, 0.1692, 0.1692, 0.1695, 0.1696, 0.1698, 0.1725, 0.1725, 0.1734, 0.1741, 0.1747, 0.1781, 0.1793, 0.1794, 0.1812, 0.1815, 0.1821, 0.1843, 0.1843, 0.1845, 0.1845, 0.1848, 0.1856, 0.1858, 0.1895, 0.192, 0.1943, 0.1947, 0.1949, 0.195, 0.1978, 0.1981, 0.1985, 0.1987, 0.2012, 0.2023, 0.2037, 0.2077, 0.21, 0.2113, 0.2136, 0.2144, 0.2148, 0.2179, 0.218, 0.2202, 0.226, 0.2262, 0.2303, 0.2318, 0.2345, 0.2346, 0.2357, 0.2391, 0.243, 0.243, 0.2469, 0.2514, 0.268, 0.2735, 0.2805, 0.2864, 0.8557, 0.8709, 0.8933]}
+[HARNESS PASS] concurrent meta versions equal :: {}
+[HARNESS PASS] p99 < 40ms (stub lupa, illustrative) :: p99=0.866 n=131
+
+HARNESS RESULT: PASS failures=[]

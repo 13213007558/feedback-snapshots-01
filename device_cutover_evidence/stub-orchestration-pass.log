@@ -1,0 +1,136 @@
+[dc 23:10:22 pid=99236 peer=-] endpoints ready OLD redis=7.4.0-lua-stub run_id=stubrun NEW redis=7.4.0-lua-stub run_id=stubrun prefix=dc-glueharness
+[CHECK] PASS baseline-migration-per-field :: {"checked": 43, "applied": 0, "errors": []}
+[CHECK] PASS baseline-both-sides-converged :: 
+--------------------------------------------------------------------------------------------------------
+PER-FIELD RECONCILIATION (absolute deadlines, both independent Redis)
+field                  side exists value                pxat_ms         remain_ms   ver   fenced
+long-device-001        old  True   device-long-001-valu None            None        1     False
+long-device-001        new  True   device-long-001-valu None            None        1     False
+long-stable            old  True   long-stable-value    None            None        1     False
+long-stable            new  True   long-stable-value    None            None        1     False
+short-lease-001        old  True   lease-001-value      1796858002262   179999      1     False
+short-lease-001        new  True   lease-001-value      1796858002262   179999      1     False
+base-long-00           old  True   base-long-0-value    None            None        1     False
+base-long-00           new  True   base-long-0-value    None            None        1     False
+base-short-00          old  True   base-short-0         1796857942262   119998      1     False
+base-short-00          new  True   base-short-0         1796857942262   119998      1     False
+------------------------------------------------------------------------------------------------
+[dc 23:10:22 pid=99236 peer=-] baseline seeded; ready barrier published
+[dc 23:10:22 pid=99236 peer=-] three writer processes active (peer0 writer thread + peer1/2 containers)
+[dc 23:10:22 pid=99236 peer=-] INCIDENT-A register ghost ver=1 pxat=1796857823064 ttl=800ms via old
+[CHECK] PASS A1-ghost-disappears-at-its-deadline :: {"pxat_ms": 1796857823064, "now_ms": 1796857823105}
+[dc 23:10:23 pid=99236 peer=-] COPY-GROUP start: delayed per-field copy crossing expiry instant
+[COPY-GROUP] req=copy-ghost-new field=ghost action=set value=ghost-value-v1 pxat=1796857823064 ver=1 -> new code=2 (stale-skip) meta_current=1
+[CHECK] PASS A2-stale-copy-fenced-new :: {"code": 2, "current": 1}
+[COPY-GROUP] req=copy-ghost-old field=ghost action=set value=ghost-value-v1 pxat=1796857823064 ver=1 -> old code=2 (stale-skip) meta_current=1
+[CHECK] PASS A2-stale-copy-fenced-old :: {"code": 2, "current": 1}
+--------------------------------------------------------------------------------------------------------
+PER-FIELD RECONCILIATION (absolute deadlines, both independent Redis)
+field                  side exists value                pxat_ms         remain_ms   ver   fenced
+ghost                  old  False                       None            None        1     False
+ghost                  new  False                       None            None        1     False
+------------------------------------------------------------------------------------------------
+[CHECK] PASS A3-expired-field-does-not-resurrect :: {"rows": [{"field": "ghost", "old": {"side": "old", "exists": false, "value": null, "pxat_ms": null, "ttl_remaining_ms": null, "meta_version": 1, "fenced": false}, "new": {"side": "new", "exists": false, "value": null, "pxat_ms": null, "tt…
+[CHECK] PASS A4-legitimate-reregister-gets-new-version-and-deadline :: {"field": "reborn", "old": {"side": "old", "exists": true, "value": "reborn-re-registered", "pxat_ms": 1796858123652, "ttl_remaining_ms": 300000, "meta_version": 2, "fenced": false}, "new": {"side": "new", "exists": true, "value": "reborn-…
+[dc 23:10:23 pid=99236 peer=-] INCIDENT-B fresh v1 deadline=1796857825852 (ttl=2200ms); neighbor deadline=1796857825052
+[dc 23:10:24 pid=99236 peer=-] INCIDENT-B fresh update accepted ver=2 new deadline=1796857830356 (old deadline=1796857825852)
+--------------------------------------------------------------------------------------------------------
+PER-FIELD RECONCILIATION (absolute deadlines, both independent Redis)
+field                  side exists value                pxat_ms         remain_ms   ver   fenced
+fresh                  old  True   fresh-value-v2-updat 1796857830356   3897        2     False
+fresh                  new  True   fresh-value-v2-updat 1796857830356   3897        2     False
+neighbor               old  False                       None            None        1     False
+neighbor               new  False                       None            None        1     False
+long-stable            old  True   long-stable-value    None            None        2     False
+long-stable            new  True   long-stable-value    None            None        2     False
+------------------------------------------------------------------------------------------------
+[CHECK] PASS B1-updated-field-keeps-last-accepted-deadline :: {"expected_pxat": 1796857830356, "row": {"field": "fresh", "old": {"side": "old", "exists": true, "value": "fresh-value-v2-updated", "pxat_ms": 1796857830356, "ttl_remaining_ms": 3896, "meta_version": 2, "fenced": false}, "new": {"side": "…
+[CHECK] PASS B2-neighbor-expires-on-its-own-deadline :: {"field": "neighbor", "old": {"side": "old", "exists": false, "value": null, "pxat_ms": null, "ttl_remaining_ms": null, "meta_version": 1, "fenced": false}, "new": {"side": "new", "exists": false, "value": null, "pxat_ms": null, "ttl_remai…
+[CHECK] PASS B3-other-field-ttl-independent :: {"field": "fresh", "old": {"side": "old", "exists": true, "value": "fresh-value-v2-updated", "pxat_ms": 1796857830356, "ttl_remaining_ms": 3896, "meta_version": 2, "fenced": false}, "new": {"side": "new", "exists": true, "value": "fresh-va…
+[CHECK] PASS B4-long-field-remains-persistent :: {"field": "long-stable", "old": {"side": "old", "exists": true, "value": "long-stable-value", "pxat_ms": null, "ttl_remaining_ms": null, "meta_version": 2, "fenced": false}, "new": {"side": "new", "exists": true, "value": "long-stable-valu…
+[CHECK] PASS C1-reversed-delete-cannot-overwrite-newer-set :: {"high_code": 0, "late_delete_code": 2, "current": 11, "row": {"side": "new", "exists": true, "value": "final-state", "pxat_ms": 1796858126460, "ttl_remaining_ms": 300000, "meta_version": 11, "fenced": false}}
+[dc 23:10:26 pid=99236 peer=-] === CUTOVER OLD -> NEW (writers keep running) ===
+[CHECK] PASS S1-cutover-old-to-new-effective :: {"generation": 2, "active": "new", "from": "old", "first_drain": {"source": "old", "target": "new", "checked": 119, "aligned": 119, "applied": 0, "tombstones": 0, "stale_skips": 0, "errors": []}, "second_drain": {"source": "old", "target":…
+[dc 23:10:28 pid=99236 peer=-] peer 2 done ops=120 accepted=120 failures=0 p99=0.2177ms unexpected=0
+[dc 23:10:28 pid=99236 peer=-] peer 1 done ops=120 accepted=120 failures=0 p99=0.1963ms unexpected=0
+--------------------------------------------------------------------------------------------------------
+PER-FIELD RECONCILIATION (absolute deadlines, both independent Redis)
+field                  side exists value                pxat_ms         remain_ms   ver   fenced
+ghost                  old  False                       None            None        1     True
+ghost                  new  False                       None            None        1     False
+fresh                  old  True   fresh-value-v2-updat 1796857830356   1866        2     True
+fresh                  new  True   fresh-value-v2-updat 1796857830356   1866        2     False
+neighbor               old  False                       None            None        1     True
+neighbor               new  False                       None            None        1     False
+long-device-001        old  True   device-long-001-valu None            None        1     True
+long-device-001        new  True   device-long-001-valu None            None        1     False
+shared-reg-a           old  False                       None            None        12    True
+shared-reg-a           new  False                       None            None        12    False
+shared-reg-b           old  True   p0-op111-86787       1796857835821   7331        11    True
+shared-reg-b           new  True   p0-op111-86787       1796857835821   7331        11    False
+------------------------------------------------------------------------------------------------
+[CHECK] PASS S2-write-accepted-by-new-replicates-to-old :: {"receipt": {"field": "new-authority-field", "version": 1, "change_id": "dc-glueharness-new-authority-write", "side": "new", "duplicate": false, "fenced_redirects": 0}}
+[CHECK] PASS C2-stale-replays-fenced-post-cutover :: {"outcomes": [{"env": "ghost-v1-snapshot", "side": "old", "code": 2, "current": 1}, {"env": "ghost-v1-snapshot", "side": "new", "code": 2, "current": 1}, {"env": "fresh-v1-old-deadline", "side": "old", "code": 2, "current": 2}, {"env": "fr…
+[CHECK] PASS S3-ghost-dead-while-new-is-authority :: 
+[dc 23:10:28 pid=99236 peer=-] === ROLLBACK NEW -> OLD (writers keep running) ===
+[CHECK] PASS S4-rollback-new-to-old-effective :: {"generation": 3, "active": "old", "from": "new", "first_drain": {"source": "new", "target": "old", "checked": 122, "aligned": 122, "applied": 0, "tombstones": 0, "stale_skips": 0, "errors": []}, "second_drain": {"source": "new", "target":…
+[CHECK] PASS S5-write-after-rollback-converges :: {"receipt": {"field": "post-rollback-field", "version": 1, "change_id": "dc-glueharness-post-rollback-write", "side": "old", "duplicate": false, "fenced_redirects": 0}}
+[CHECK] PASS S6-new-tenure-changes-survive-rollback :: 
+--------------------------------------------------------------------------------------------------------
+PER-FIELD RECONCILIATION (absolute deadlines, both independent Redis)
+field                  side exists value                pxat_ms         remain_ms   ver   fenced
+new-authority-field    old  True   written-by-new-autho 1796858128490   297960      1     False
+new-authority-field    new  True   written-by-new-autho 1796858128490   297960      1     True
+post-rollback-field    old  True   written-after-rollba 1796858130530   300000      1     False
+post-rollback-field    new  True   written-after-rollba 1796858130530   300000      1     True
+ghost                  old  False                       None            None        1     False
+ghost                  new  False                       None            None        1     True
+reborn                 old  True   reborn-re-registered 1796858123652   293122      2     False
+reborn                 new  True   reborn-re-registered 1796858123652   293122      2     True
+fresh                  old  False                       None            None        2     False
+fresh                  new  False                       None            None        2     True
+------------------------------------------------------------------------------------------------
+[CHECK] PASS C2-stale-replays-fenced-post-rollback :: {"outcomes": [{"env": "ghost-v1-snapshot", "side": "old", "code": 2, "current": 1}, {"env": "ghost-v1-snapshot", "side": "new", "code": 2, "current": 1}, {"env": "fresh-v1-old-deadline", "side": "old", "code": 2, "current": 2}, {"env": "fr…
+[CHECK] PASS D1-memory-extra-under-8MiB-per-10k-old :: {"side": "old", "fields": 10000, "meta_bytes": 123456, "data_bytes": 123456, "meta_mib_per_10k": 0.118, "gate_mib_per_10k": 8.0, "pass": true}
+[dc 23:10:30 pid=99236 peer=-] MEMORY old: {'side': 'old', 'fields': 10000, 'meta_bytes': 123456, 'data_bytes': 123456, 'meta_mib_per_10k': 0.118, 'gate_mib_per_10k': 8.0, 'pass': True}
+[CHECK] PASS D1-memory-extra-under-8MiB-per-10k-new :: {"side": "new", "fields": 10000, "meta_bytes": 123456, "data_bytes": 123456, "meta_mib_per_10k": 0.118, "gate_mib_per_10k": 8.0, "pass": true}
+[dc 23:10:30 pid=99236 peer=-] MEMORY new: {'side': 'new', 'fields': 10000, 'meta_bytes': 123456, 'data_bytes': 123456, 'meta_mib_per_10k': 0.118, 'gate_mib_per_10k': 8.0, 'pass': True}
+[CHECK] PASS W0-peer0-writer-ops :: {"ops": 120}
+[CHECK] PASS E1-normal-writes-zero-failures :: {"peers": 3, "accepted": 412, "failures": 0, "fanout_lag": 0, "fenced_redirects": 0, "p50_ms": 0.0485, "p95_ms": 0.148, "p99_ms": 0.2064, "max_ms": 0.2714}
+[CHECK] PASS E2-p99-below-40ms :: {"p99_ms": 0.2064, "gate_ms": 40.0, "metrics": {"peers": 3, "accepted": 412, "failures": 0, "fanout_lag": 0, "fenced_redirects": 0, "p50_ms": 0.0485, "p95_ms": 0.148, "p99_ms": 0.2064, "max_ms": 0.2714}}
+--------------------------------------------------------------------------------------------------------
+PER-FIELD RECONCILIATION (absolute deadlines, both independent Redis)
+field                  side exists value                pxat_ms         remain_ms   ver   fenced
+long-device-001        old  True   device-long-001-valu None            None        1     False
+long-device-001        new  True   device-long-001-valu None            None        1     True
+long-stable            old  True   long-stable-value    None            None        2     False
+long-stable            new  True   long-stable-value    None            None        2     True
+short-lease-001        old  True   lease-001-value      1796858002262   171696      1     False
+short-lease-001        new  True   lease-001-value      1796858002262   171696      1     True
+base-long-00           old  True   base-long-0-value    None            None        1     False
+base-long-00           new  True   base-long-0-value    None            None        1     True
+base-short-00          old  True   base-short-0         1796857942262   111696      1     False
+base-short-00          new  True   base-short-0         1796857942262   111696      1     True
+reborn                 old  True   reborn-re-registered 1796858123652   293086      2     False
+reborn                 new  True   reborn-re-registered 1796858123652   293086      2     True
+new-authority-field    old  True   written-by-new-autho 1796858128490   297924      1     False
+new-authority-field    new  True   written-by-new-autho 1796858128490   297924      1     True
+post-rollback-field    old  True   written-after-rollba 1796858130530   299964      1     False
+post-rollback-field    new  True   written-after-rollba 1796858130530   299964      1     True
+order-probe            old  True   final-state          1796858126460   295894      11    False
+order-probe            new  True   final-state          1796858126460   295894      11    True
+shared-reg-a           old  False                       None            None        12    False
+shared-reg-a           new  False                       None            None        12    True
+shared-reg-b           old  True   p0-op111-86787       1796857835821   5255        11    False
+shared-reg-b           new  True   p0-op111-86787       1796857835821   5255        11    True
+------------------------------------------------------------------------------------------------
+[CHECK] PASS E3-final-both-sides-per-field-agree :: [{"field": "long-device-001", "old": {"side": "old", "exists": true, "value": "device-long-001-value", "pxat_ms": null, "ttl_remaining_ms": null, "meta_version": 1, "fenced": false}, "new": {"side": "new", "exists": true, "value": "device-…
+[CHECK] PASS E4-ghost--still-tombstoned-after-cutover-and-rollback :: [{"field": "ghost", "old": {"side": "old", "exists": false, "value": null, "pxat_ms": null, "ttl_remaining_ms": null, "meta_version": 1, "fenced": false}, "new": {"side": "new", "exists": false, "value": null, "pxat_ms": null, "ttl_remaini…
+
+DRILL RESULT: PASS | checks=27 passed=27 | writes=412 failures=0 | P99=0.2064ms (gate 40.0ms) | memory_meta=0.118 MiB/10k (gate 8.0)
+summary written to /tmp/claude-501/dc-glue-evid/summary.json
+PEER EXIT CODES: {'peer2': 0, 'peer1': 0, 'peer0': 0}
+SUMMARY RESULT: PASS checks: 27 passed: 27
+METRICS: {"peers": 3, "accepted": 412, "failures": 0, "fanout_lag": 0, "fenced_redirects": 0, "p50_ms": 0.0485, "p95_ms": 0.148, "p99_ms": 0.2064, "max_ms": 0.2714}
+MEMORY: {"old": {"side": "old", "fields": 10000, "meta_bytes": 123456, "data_bytes": 123456, "meta_mib_per_10k": 0.118, "gate_mib_per_10k": 8.0, "pass": true}, "new": {"side": "new", "fields": 10000, "meta_bytes": 123456, "data_bytes": 123456, "meta_mib_per_10k": 0.118, "gate_mib_per_10k": 8.0, "pass": true}}
+GLUE HARNESS: PASS
