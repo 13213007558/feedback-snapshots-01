@@ -16,6 +16,10 @@ dev
 
 - An empty header name on the outbound path now raises ``ProtocolError`` instead of ``IndexError``.
 - Header names on the outbound path are now checked for illegal characters (RFC 9113 section 8.2.1) and raise ``ProtocolError``, as on the inbound path.
+- Receiving a PUSH_PROMISE no longer registers a promised stream until its header block has been fully decoded and validated, so a rejected push no longer leaves a half-initialised stream or consumes the promised stream ID.
+- Reusing a promised stream ID is now consistently rejected with a ``PROTOCOL_ERROR``, whether the original stream is still registered or has already been cleaned up.
+- A promised stream that we refuse because its parent was reset is now remembered: frames already in flight for it are answered with ``RST_STREAM(STREAM_CLOSED)`` instead of silently creating a stream. Such refusals no longer accumulate state across repeated bad sessions.
+- ``push_stream`` now validates and encodes the pushed request headers before creating the promised stream, so a rejected push leaves no idle stream behind and does not desynchronise the HPACK context.
 
 4.4.1 (2026-08-03)
 ------------------

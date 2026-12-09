@@ -396,6 +396,15 @@ class H2Connection:
             size_limit=self.MAX_CLOSED_STREAMS,
         )
 
+        # Promised stream IDs that we refused because the parent stream had
+        # already been reset. The remote peer may still send frames for those
+        # streams (they were in flight when we sent RST_STREAM), but no such
+        # stream exists on our side, so frames on them must never cause a new
+        # one to be created. Bounded like _closed_streams.
+        self._refused_streams: dict[int, None] = SizeLimitDict(
+            size_limit=self.MAX_CLOSED_STREAMS,
+        )
+
         # The flow control window manager for the connection.
         self._inbound_flow_control_window_manager = WindowManager(
             max_window_size=self.local_settings.initial_window_size,
@@ -1022,14 +1031,20 @@ class H2Connection:
             msg = "Cannot recursively push streams."
             raise ProtocolError(msg)
 
+        # Build the header block before creating the promised stream. Encoding
+        # the headers validates and normalizes them, and can raise
+        # ProtocolError for bad header blocks. If that happened after
+        # _begin_new_stream we would leave an idle stream behind and consume
+        # the promised stream ID, so the peer would see a different stream
+        # numbering than we do.
+        frames = stream.push_stream_in_band(
+            promised_stream_id, request_headers, self.encoder,
+        )
+
         new_stream = self._begin_new_stream(
             promised_stream_id, AllowedStreamIDs.EVEN,
         )
         self.streams[promised_stream_id] = new_stream
-
-        frames = stream.push_stream_in_band(
-            promised_stream_id, request_headers, self.encoder,
-        )
         new_frames = new_stream.locally_pushed()
         self._prepare_for_sending(frames + new_frames)
 
@@ -1613,6 +1628,13 @@ class H2Connection:
         events = self.state_machine.process_input(
             ConnectionInputs.RECV_HEADERS,
         )
+        if frame.stream_id in self._refused_streams:
+            # We already refused this promised stream. The HEADERS may have
+            # been in flight when our RST_STREAM was sent, so acknowledge it
+            # with RST_STREAM rather than creating the stream locally.
+            f = RstStreamFrame(frame.stream_id)
+            f.error_code = ErrorCodes.STREAM_CLOSED
+            return [f], events
         stream = self._get_or_create_stream(
             frame.stream_id, AllowedStreamIDs(not self.config.client_side),
         )
@@ -1632,6 +1654,21 @@ class H2Connection:
             assert not p_frames
 
         return frames, events + stream_events
+
+    def _refuse_promised_stream(self, promised_stream_id: int, events: list[Event]) -> tuple[list[Frame], list[Event]]:
+        """
+        Refuse a pushed stream that arrived on a parent stream we reset.
+
+        The PUSH_PROMISE may well have been in flight when we reset the parent,
+        so we do not treat it as a peer error. We do, however, have to remember
+        that the peer believes the promised stream exists: otherwise a later
+        frame for that stream would silently create one on our side.
+        """
+        self._refused_streams[promised_stream_id] = None
+
+        f = RstStreamFrame(promised_stream_id)
+        f.error_code = ErrorCodes.REFUSED_STREAM
+        return [f], events
 
     def _receive_push_promise_frame(self, frame: PushPromiseFrame) -> tuple[list[Frame], list[Event]]:
         """
@@ -1661,9 +1698,9 @@ class H2Connection:
             # remote peer now believes exists.
             if (self._stream_closed_by(frame.stream_id) ==
                     StreamClosedBy.SEND_RST_STREAM):
-                f = RstStreamFrame(frame.promised_stream_id)
-                f.error_code = ErrorCodes.REFUSED_STREAM
-                return [f], events
+                return self._refuse_promised_stream(
+                    frame.promised_stream_id, events,
+                )
 
             msg = "Attempted to push on closed stream."
             raise ProtocolError(msg) from e
@@ -1677,6 +1714,14 @@ class H2Connection:
             msg = "Cannot recursively push streams."
             raise ProtocolError(msg)
 
+        # A promised stream ID at or below the highest inbound stream ID we
+        # have seen has already been consumed. Reusing it would make the remote
+        # peer believe in a stream that does not exist on our side, so this is
+        # a PROTOCOL_ERROR whether or not the old stream is still registered.
+        if frame.promised_stream_id <= self.highest_inbound_stream_id:
+            msg = "Attempted to reuse an inbound stream ID for a push."
+            raise ProtocolError(msg)
+
         try:
             frames, stream_events = stream.receive_push_promise_in_band(
                 frame.promised_stream_id,
@@ -1687,10 +1732,15 @@ class H2Connection:
             # The parent stream was reset by us, so we presume that
             # PUSH_PROMISE was in flight when we reset the parent stream.
             # So we just reset the new stream.
-            f = RstStreamFrame(frame.promised_stream_id)
-            f.error_code = ErrorCodes.REFUSED_STREAM
-            return [f], events
+            return self._refuse_promised_stream(
+                frame.promised_stream_id, events,
+            )
 
+        # Only now that decoding and validating the header block has succeeded
+        # (and thus an event exists to hand to the application) do we create
+        # the promised stream. Registering it any earlier would leave a
+        # half-initialised stream behind whenever validation fails, and would
+        # consume the stream ID even though the peer's push was never accepted.
         new_stream = self._begin_new_stream(
             frame.promised_stream_id, AllowedStreamIDs.EVEN,
         )
@@ -1745,6 +1795,14 @@ class H2Connection:
         self._inbound_flow_control_window_manager.window_consumed(
             flow_controlled_length,
         )
+
+        if frame.stream_id in self._refused_streams:
+            # The peer may have had DATA in flight when we refused its
+            # PUSH_PROMISE. The connection window has been consumed above, so
+            # just acknowledge with RST_STREAM and do not create a stream.
+            f = RstStreamFrame(frame.stream_id)
+            f.error_code = ErrorCodes.STREAM_CLOSED
+            return [f], events
 
         try:
             stream = self._get_stream_by_id(frame.stream_id)
@@ -1860,6 +1918,10 @@ class H2Connection:
             # The stream is missing. That's ok, we just do nothing here.
             stream_frames: list[Frame] = []
             stream_events: list[Event] = []
+            # A RST_STREAM for a stream we refused completes its teardown: it
+            # can no longer be used to create a stream on our side, and we no
+            # longer need to remember the refusal.
+            self._refused_streams.pop(frame.stream_id, None)
         else:
             stream_frames, stream_events = stream.stream_reset(frame)
 
@@ -2030,6 +2092,11 @@ class H2Connection:
         """
         if stream_id in self.streams:
             return self.streams[stream_id].closed_by
+        if stream_id in self._refused_streams:
+            # We refused this promised stream ourselves. Treat it like any
+            # stream we reset: frames that were already in flight are
+            # acknowledged with RST_STREAM rather than acted upon.
+            return StreamClosedBy.SEND_RST_STREAM
         if stream_id in self._closed_streams:
             return self._closed_streams[stream_id]
         return None
