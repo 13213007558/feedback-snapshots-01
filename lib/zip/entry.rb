@@ -299,6 +299,13 @@ module Zip
     # Extracts this entry to a file at `entry_path`, with
     # `destination_directory` as the base location in the filesystem.
     #
+    # File entries are written atomically: the data is streamed into a
+    # temporary file alongside the destination and only renamed into place
+    # once every byte has been read and its size and CRC-32 checksum have
+    # been verified. If the entry is truncated or fails verification, the
+    # temporary file is removed and any file already at the destination is
+    # left untouched rather than being replaced by partial data.
+    #
     # NB: The caller is responsible for making sure `destination_directory` is
     # safe, if it is passed.
     #
@@ -791,25 +798,62 @@ module Zip
         raise DestinationExistsError, dest_path
       end
 
-      ::File.open(dest_path, 'wb') do |os|
-        get_input_stream do |is|
-          bytes_written = 0
-          warned = false
-          while (buf = is.sysread(Decompressor::CHUNK_SIZE))
-            os << buf
-            bytes_written += buf.bytesize
-            next unless bytes_written > size && !warned
-
-            error = EntrySizeError.new(self)
-            raise error if Zip.validate_entry_sizes
-
-            warn "WARNING: #{error.message}"
-            warned = true
+      # Extract into a temporary file in the same directory so that a
+      # truncated or corrupt entry can never replace (or appear alongside) a
+      # previously good destination. The temp file is only moved into place
+      # once every byte has been written and verified.
+      ::Dir::Tmpname.create(["#{::File.basename(dest_path)}-", '.partial'],
+                            ::File.dirname(dest_path)) do |tmp_path|
+        begin
+          ::File.open(tmp_path, 'wb') do |os|
+            write_decompressed_entry(os)
           end
+
+          ::File.rename(tmp_path, dest_path)
+        ensure
+          ::File.unlink(tmp_path) if ::File.exist?(tmp_path)
         end
       end
 
       set_extra_attributes_on_path(dest_path)
+    end
+
+    # Streams the entry's decompressed content into `os`, one chunk at a
+    # time, validating it as it goes. The running CRC-32 is checked against
+    # the archive's checksum once the whole entry has been read, and the
+    # number of bytes written is checked against the advertised entry size
+    # (both for truncated data and for data that runs long). Raises on any
+    # mismatch; nothing is written to the final destination by this method.
+    def write_decompressed_entry(os)
+      bytes_written = 0
+      running_crc = ::Zlib.crc32
+      size_warned = false
+
+      get_input_stream do |is|
+        while (buf = is.sysread(Decompressor::CHUNK_SIZE))
+          os << buf
+          bytes_written += buf.bytesize
+          running_crc = ::Zlib.crc32(buf, running_crc)
+
+          next unless bytes_written > size && !size_warned
+
+          error = EntrySizeError.new(self)
+          raise error if Zip.validate_entry_sizes
+
+          warn "WARNING: #{error.message}"
+          size_warned = true
+        end
+      end
+
+      if bytes_written < size
+        raise Error,
+              "Entry '#{name}' is truncated: expected #{size}B but only " \
+              "#{bytes_written}B could be extracted."
+      end
+
+      return if crc.zero? # No checksum is stored (e.g. AES or a streamed entry).
+
+      raise CRCError, self unless running_crc == crc
     end
 
     def create_directory(dest_path)

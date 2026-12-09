@@ -91,6 +91,25 @@ module Zip
     end
   end
 
+  # Error raised when the CRC-32 checksum of an extracted entry does not
+  # match the checksum stored in the archive.
+  class CRCError < Error
+    # The entry that has caused this error.
+    attr_reader :entry
+
+    # Create a new CRCError with the specified entry.
+    def initialize(entry)
+      super()
+      @entry = entry
+    end
+
+    # The message returned by this error.
+    def message
+      "CRC mismatch while extracting '#{@entry.name}': the extracted data " \
+        "does not match the checksum stored in the archive."
+    end
+  end
+
   # Error raised if an entry is larger on extraction than it is advertised
   # to be.
   class EntrySizeError < Error
