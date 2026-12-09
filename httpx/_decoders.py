@@ -33,6 +33,15 @@ except ImportError:  # pragma: no cover
     zstandard = None  # type: ignore
 
 
+# The maximum number of decompressed bytes that a content decoder will
+# return from a single `decode()` call. Highly-compressible responses can
+# decode a single small chunk of compressed data into a very large amount
+# of output, so bounding the size of each decoded chunk keeps memory usage
+# bounded when streaming. Callers should keep calling `decode(b"")` until
+# it returns an empty result, in order to drain any remaining output.
+MAX_DECODER_CHUNK_SIZE = 64 * 1024
+
+
 class ContentDecoder:
     def decode(self, data: bytes) -> bytes:
         raise NotImplementedError()  # pragma: no cover
@@ -63,15 +72,20 @@ class DeflateDecoder(ContentDecoder):
     def __init__(self) -> None:
         self.first_attempt = True
         self.decompressor = zlib.decompressobj()
+        self._unconsumed = b""
 
     def decode(self, data: bytes) -> bytes:
         was_first_attempt = self.first_attempt
         self.first_attempt = False
+        data = self._unconsumed + data
         try:
-            return self.decompressor.decompress(data)
+            decoded = self.decompressor.decompress(data, MAX_DECODER_CHUNK_SIZE)
+            self._unconsumed = self.decompressor.unconsumed_tail
+            return decoded
         except zlib.error as exc:
             if was_first_attempt:
                 self.decompressor = zlib.decompressobj(-zlib.MAX_WBITS)
+                self._unconsumed = b""
                 return self.decode(data)
             raise DecodingError(str(exc)) from exc
 
@@ -91,10 +105,14 @@ class GZipDecoder(ContentDecoder):
 
     def __init__(self) -> None:
         self.decompressor = zlib.decompressobj(zlib.MAX_WBITS | 16)
+        self._unconsumed = b""
 
     def decode(self, data: bytes) -> bytes:
         try:
-            return self.decompressor.decompress(data)
+            data = self._unconsumed + data
+            decoded = self.decompressor.decompress(data, MAX_DECODER_CHUNK_SIZE)
+            self._unconsumed = self.decompressor.unconsumed_tail
+            return decoded
         except zlib.error as exc:
             raise DecodingError(str(exc)) from exc
 

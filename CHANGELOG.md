@@ -14,6 +14,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 * Expose `FunctionAuth` from the public API. (#3699)
 
+### Fixed
+
+* Bound the size of decoded chunks when streaming compressed responses, so that reading large highly-compressible bodies no longer causes memory spikes.
+* Close streaming responses promptly when iteration is abandoned before the stream is fully consumed, returning the connection to the pool.
+
 ## 0.28.1 (6th December, 2024)
 
 * Fix SSL case where `verify=False` together with client side certificates.

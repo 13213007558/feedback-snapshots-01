@@ -467,6 +467,98 @@ def test_iter_raw_increments_updates_counter():
         num_downloaded = response.num_bytes_downloaded
 
 
+def test_iter_raw_closes_response_when_abandoned():
+    class CloseTrackingStream(httpx.SyncByteStream):
+        def __init__(self) -> None:
+            self.is_closed = False
+
+        def __iter__(self) -> typing.Iterator[bytes]:
+            yield b"Hello, "
+            yield b"world!"
+
+        def close(self) -> None:
+            self.is_closed = True
+
+    stream = CloseTrackingStream()
+    response = httpx.Response(200, stream=stream)
+
+    iterator = response.iter_raw()
+    assert next(iterator) == b"Hello, "
+    iterator.close()
+
+    assert response.is_closed
+    assert stream.is_closed
+
+
+def test_iter_raw_closes_response_on_stream_error():
+    class FailingStream(httpx.SyncByteStream):
+        def __init__(self) -> None:
+            self.is_closed = False
+
+        def __iter__(self) -> typing.Iterator[bytes]:
+            yield b"Hello, "
+            raise ValueError("broken stream")
+
+        def close(self) -> None:
+            self.is_closed = True
+
+    stream = FailingStream()
+    response = httpx.Response(200, stream=stream)
+
+    with pytest.raises(ValueError):
+        list(response.iter_raw())
+
+    assert response.is_closed
+    assert stream.is_closed
+
+
+@pytest.mark.anyio
+async def test_aiter_raw_closes_response_when_abandoned():
+    class CloseTrackingAsyncStream(httpx.AsyncByteStream):
+        def __init__(self) -> None:
+            self.is_closed = False
+
+        async def __aiter__(self) -> typing.AsyncIterator[bytes]:
+            yield b"Hello, "
+            yield b"world!"
+
+        async def aclose(self) -> None:
+            self.is_closed = True
+
+    stream = CloseTrackingAsyncStream()
+    response = httpx.Response(200, stream=stream)
+
+    iterator = response.aiter_raw()
+    assert await iterator.__anext__() == b"Hello, "
+    await iterator.aclose()
+
+    assert response.is_closed
+    assert stream.is_closed
+
+
+@pytest.mark.anyio
+async def test_aiter_raw_closes_response_on_stream_error():
+    class FailingAsyncStream(httpx.AsyncByteStream):
+        def __init__(self) -> None:
+            self.is_closed = False
+
+        async def __aiter__(self) -> typing.AsyncIterator[bytes]:
+            yield b"Hello, "
+            raise ValueError("broken stream")
+
+        async def aclose(self) -> None:
+            self.is_closed = True
+
+    stream = FailingAsyncStream()
+    response = httpx.Response(200, stream=stream)
+
+    with pytest.raises(ValueError):
+        [part async for part in response.aiter_raw()]
+
+    assert response.is_closed
+    assert stream.is_closed
+
+
 @pytest.mark.anyio
 async def test_aiter_raw():
     response = httpx.Response(200, content=async_streaming_body())

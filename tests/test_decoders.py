@@ -9,6 +9,7 @@ import pytest
 import zstandard as zstd
 
 import httpx
+from httpx._decoders import MAX_DECODER_CHUNK_SIZE, GZipDecoder
 
 
 def test_deflate():
@@ -60,6 +61,77 @@ def test_gzip():
         content=compressed_body,
     )
     assert response.content == body
+
+
+def test_gzip_decoding_bounds_chunk_sizes():
+    """
+    Highly-compressible responses should decode into bounded-size chunks,
+    so that streaming them does not cause memory spikes.
+    """
+    body = b"test 123" * (4 * 1024 * 1024 // 8)
+    compressor = zlib.compressobj(9, zlib.DEFLATED, zlib.MAX_WBITS | 16)
+    compressed_body = compressor.compress(body) + compressor.flush()
+
+    headers = [(b"Content-Encoding", b"gzip")]
+    response = httpx.Response(200, headers=headers, content=iter([compressed_body]))
+    chunks = list(response.iter_bytes())
+    assert b"".join(chunks) == body
+    assert max(len(chunk) for chunk in chunks) <= MAX_DECODER_CHUNK_SIZE
+
+
+def test_deflate_decoding_bounds_chunk_sizes():
+    """
+    Highly-compressible 'deflate' responses should also decode into
+    bounded-size chunks.
+    """
+    body = b"test 123" * (4 * 1024 * 1024 // 8)
+    compressed_body = zlib.compress(body)
+
+    headers = [(b"Content-Encoding", b"deflate")]
+    response = httpx.Response(200, headers=headers, content=iter([compressed_body]))
+    chunks = list(response.iter_bytes())
+    assert b"".join(chunks) == body
+    assert max(len(chunk) for chunk in chunks) <= MAX_DECODER_CHUNK_SIZE
+
+
+def test_gzip_decoder_drains_bounded_output():
+    """
+    Content decoders bound the output of each `decode()` call.
+    Any remaining output is drained by subsequent `decode(b"")` calls.
+    """
+    body = b"test 123" * (4 * 1024 * 1024 // 8)
+    compressor = zlib.compressobj(9, zlib.DEFLATED, zlib.MAX_WBITS | 16)
+    compressed_body = compressor.compress(body) + compressor.flush()
+
+    decoder = GZipDecoder()
+    decoded = decoder.decode(compressed_body)
+    chunks = [decoded]
+    while decoded:
+        decoded = decoder.decode(b"")
+        chunks.append(decoded)
+    chunks.append(decoder.flush())
+    assert b"".join(chunks) == body
+    assert max(len(chunk) for chunk in chunks) <= MAX_DECODER_CHUNK_SIZE
+
+
+@pytest.mark.anyio
+async def test_streaming_gzip_decoding_bounds_chunk_sizes():
+    """
+    Highly-compressible responses should decode into bounded-size chunks
+    when streaming asynchronously.
+    """
+    body = b"test 123" * (4 * 1024 * 1024 // 8)
+    compressor = zlib.compressobj(9, zlib.DEFLATED, zlib.MAX_WBITS | 16)
+    compressed_body = compressor.compress(body) + compressor.flush()
+
+    async def stream() -> typing.AsyncIterator[bytes]:
+        yield compressed_body
+
+    headers = [(b"Content-Encoding", b"gzip")]
+    response = httpx.Response(200, headers=headers, content=stream())
+    chunks = [chunk async for chunk in response.aiter_bytes()]
+    assert b"".join(chunks) == body
+    assert max(len(chunk) for chunk in chunks) <= MAX_DECODER_CHUNK_SIZE
 
 
 def test_brotli():

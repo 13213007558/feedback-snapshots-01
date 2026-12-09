@@ -898,6 +898,14 @@ class Response:
                     decoded = decoder.decode(raw_bytes)
                     for chunk in chunker.decode(decoded):
                         yield chunk
+                    while decoded:
+                        # Content decoders bound the amount of data returned
+                        # by each `decode()` call, so that highly-compressible
+                        # responses decode into bounded-size chunks. Drain any
+                        # remaining decoded output before continuing.
+                        decoded = decoder.decode(b"")
+                        for chunk in chunker.decode(decoded):
+                            yield chunk
                 decoded = decoder.flush()
                 for chunk in chunker.decode(decoded):
                     yield chunk  # pragma: no cover
@@ -947,16 +955,20 @@ class Response:
         self._num_bytes_downloaded = 0
         chunker = ByteChunker(chunk_size=chunk_size)
 
-        with request_context(request=self._request):
-            for raw_stream_bytes in self.stream:
-                self._num_bytes_downloaded += len(raw_stream_bytes)
-                for chunk in chunker.decode(raw_stream_bytes):
-                    yield chunk
+        try:
+            with request_context(request=self._request):
+                for raw_stream_bytes in self.stream:
+                    self._num_bytes_downloaded += len(raw_stream_bytes)
+                    for chunk in chunker.decode(raw_stream_bytes):
+                        yield chunk
 
-        for chunk in chunker.flush():
-            yield chunk
-
-        self.close()
+            for chunk in chunker.flush():
+                yield chunk
+        finally:
+            # Ensure that the connection is released if the stream is
+            # abandoned before being fully consumed, such as when a
+            # download is cancelled or an exception is raised.
+            self.close()
 
     def close(self) -> None:
         """
@@ -998,6 +1010,14 @@ class Response:
                     decoded = decoder.decode(raw_bytes)
                     for chunk in chunker.decode(decoded):
                         yield chunk
+                    while decoded:
+                        # Content decoders bound the amount of data returned
+                        # by each `decode()` call, so that highly-compressible
+                        # responses decode into bounded-size chunks. Drain any
+                        # remaining decoded output before continuing.
+                        decoded = decoder.decode(b"")
+                        for chunk in chunker.decode(decoded):
+                            yield chunk
                 decoded = decoder.flush()
                 for chunk in chunker.decode(decoded):
                     yield chunk  # pragma: no cover
@@ -1051,16 +1071,20 @@ class Response:
         self._num_bytes_downloaded = 0
         chunker = ByteChunker(chunk_size=chunk_size)
 
-        with request_context(request=self._request):
-            async for raw_stream_bytes in self.stream:
-                self._num_bytes_downloaded += len(raw_stream_bytes)
-                for chunk in chunker.decode(raw_stream_bytes):
-                    yield chunk
+        try:
+            with request_context(request=self._request):
+                async for raw_stream_bytes in self.stream:
+                    self._num_bytes_downloaded += len(raw_stream_bytes)
+                    for chunk in chunker.decode(raw_stream_bytes):
+                        yield chunk
 
-        for chunk in chunker.flush():
-            yield chunk
-
-        await self.aclose()
+            for chunk in chunker.flush():
+                yield chunk
+        finally:
+            # Ensure that the connection is released if the stream is
+            # abandoned before being fully consumed, such as when a
+            # download is cancelled or an exception is raised.
+            await self.aclose()
 
     async def aclose(self) -> None:
         """
