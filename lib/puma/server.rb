@@ -814,6 +814,15 @@ module Puma
       @binder.add_ssl_listener host, port, ctx, optimize_for_latency, backlog
     end
 
+    # Rotates the TLS certificate of the live SSL listener(s) in this server
+    # process. The replacement context is rebuilt from each listener's original
+    # bind configuration and swapped atomically; the listening socket and
+    # already negotiated connections are left untouched. Returns the per-listener
+    # switch reports.
+    def reload_ssl_certificates!(bind_url = nil)
+      @binder.reload_ssl_certificates!(bind_url)
+    end
+
     def add_unix_listener(path, umask = nil, mode = nil, backlog = 1024)
       @binder.add_unix_listener path, umask, mode, backlog
     end

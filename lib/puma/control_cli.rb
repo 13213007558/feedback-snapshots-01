@@ -20,6 +20,7 @@ module Puma
       'phased-restart'    => 'SIGUSR1',
       'refork'            => 'SIGURG',
       'reload-worker-directory' => nil,
+      'reload-ssl'        => 'SIGWINCH',
       'reopen-log'        => 'SIGHUP',
       'restart'           => 'SIGUSR2',
       'start'    => nil,
@@ -35,7 +36,7 @@ module Puma
     NO_REQ_COMMANDS = %w[info reopen-log worker-count-down worker-count-up].freeze
 
     # @version 5.0.0
-    PRINTABLE_COMMANDS = %w[gc-stats stats thread-backtraces].freeze
+    PRINTABLE_COMMANDS = %w[gc-stats stats thread-backtraces reload-ssl].freeze
 
     def initialize(argv, stdout=STDOUT, stderr=STDERR, env: ENV)
       @state = nil

@@ -16,6 +16,18 @@ $ pumactl --control-url 'tcp://127.0.0.1:9293' --control-token foo restart
 
 To see a list of `pumactl` options, use `pumactl --help`.
 
+## Reloading TLS certificates
+
+`GET /reload-ssl` (or `pumactl reload-ssl`) re-reads the certificate and key files of the live SSL binds and atomically switches new handshakes to the new certificate generation, without restarting the process or closing established connections. It returns a JSON array of per-listener reports containing the new generation number and certificate serial/fingerprint:
+
+```
+$ pumactl --control-url 'tcp://127.0.0.1:9293' --control-token foo reload-ssl
+Command reload-ssl sent success
+[{"bind":"ssl://127.0.0.1:9292?cert=...&key=...","generation":1,"certificate":{"serial":"7D2","fingerprint_sha256":"..."}}]
+```
+
+The same reload is available via `SIGWINCH` for pid-file based control; see [HTTPS with Puma](ssl.md#rotating-a-certificate-without-restart) for the session-boundary semantics and cluster behavior. Like every non-read-only command, `reload-ssl` requires the control token when one is configured.
+
 ## Accessing stats
 
 Stats can be accessed in two ways:

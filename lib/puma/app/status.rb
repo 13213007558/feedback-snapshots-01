@@ -61,6 +61,13 @@ module Puma
           when 'reload-worker-directory'
             @launcher.send(:reload_worker_directory) ? 200 : 404
 
+          when 'reload-ssl'
+            # Re-read the certificate/key files of the live SSL binds and
+            # atomically switch new handshakes to the new generation. The JSON
+            # report carries the new serial/fingerprint so the switch is
+            # directly verifiable. Established sessions are untouched.
+            Puma::JSONSerialization.generate @launcher.reload_ssl_certificates!
+
           when 'gc'
             GC.start ; 200
 

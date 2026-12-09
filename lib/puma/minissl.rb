@@ -17,14 +17,23 @@ module Puma
          (OPENSSL_LIBRARY_VERSION[/ \d+\.\d+\.\d+/].split('.').map(&:to_i) <=> [1,1,1]) !=-1)
 
     class Socket
-      def initialize(socket, engine)
+      def initialize(socket, engine, generation_context = nil)
         @socket = socket
         @engine = engine
+        # Pin the native SSL context generation this connection's engine was
+        # created from. A listener may rotate its context while this socket is
+        # still negotiating or serving; keeping the reference alive ensures the
+        # session keeps the certificate (and context lifetime) it started with.
+        @generation_context = generation_context
         @peercert = nil
         @write_buffer = +''
         @write_owed = 0
         @write_owed_data = nil
       end
+
+      # The context generation bound to this connection's TLS engine.
+      # @!attribute [r] generation_context
+      attr_reader :generation_context
 
       # @!attribute [r] to_io
       def to_io
@@ -452,26 +461,107 @@ module Puma
       "NO_CHECK_TIME"        => 0x200000
     }.freeze
 
+    # Returns identifying information for the certificate held by a Ruby
+    # {Context}. The data is read from the configured PEM/path without touching
+    # the live native context, so an operator can verify which generation a
+    # reload switched to. Returns `nil` when no certificate material is
+    # available (e.g. JRuby keystores) and a hash with an `:error` key if the
+    # standard library cannot parse it.
+    def self.certificate_identity(ctx)
+      return nil if IS_JRUBY
+
+      pem = ctx.cert_pem || (ctx.cert ? File.read(ctx.cert) : nil)
+      return nil unless pem
+
+      require 'openssl'
+      cert = OpenSSL::X509::Certificate.new(pem)
+      {
+        serial: cert.serial.to_i.to_s(16).upcase,
+        serial_decimal: cert.serial.to_i,
+        fingerprint_sha256: OpenSSL::Digest::SHA256.hexdigest(cert.to_der).upcase.scan(/../).join(':'),
+        subject: cert.subject.to_s,
+        not_before: cert.not_before.utc.iso8601,
+        not_after: cert.not_after.utc.iso8601
+      }
+    rescue LoadError, OpenSSL::OpenSSLError, SystemCallError => e
+      { error: "#{e.class}: #{e.message}" }
+    end
+
     class Server
       def initialize(socket, ctx)
         @socket = socket
         @ctx = ctx
-        @eng_ctx = IS_JRUBY ? @ctx : SSLContext.new(ctx)
+        @context_lock = Mutex.new
+        @eng_ctx = build_engine_context(ctx)
+        @generation = 0
       end
 
+      # Builds the native context that backs handshakes. The expensive
+      # certificate/key loading happens here, outside the accept loop, so a
+      # rotation never blocks or inflates new-handshake latency.
+      def build_engine_context(ctx = @ctx)
+        IS_JRUBY ? ctx : SSLContext.new(ctx)
+      end
+      private :build_engine_context
+
       def accept
-        @ctx.check
+        ctx, eng_ctx = current_generation
+        ctx.check
         io = @socket.accept
-        engine = Engine.server @eng_ctx
-        Socket.new io, engine
+        engine = Engine.server eng_ctx
+        Socket.new io, engine, eng_ctx
       end
 
       def accept_nonblock
-        @ctx.check
+        ctx, eng_ctx = current_generation
+        ctx.check
         io = @socket.accept_nonblock
-        engine = Engine.server @eng_ctx
-        Socket.new io, engine
+        engine = Engine.server eng_ctx
+        Socket.new io, engine, eng_ctx
       end
+
+      # Atomically switches this listener to a freshly built context. New
+      # accepts (and therefore new handshakes) use +new_ctx+; connections
+      # already accepted keep the engine context they were created with and
+      # retain their original certificate semantics until they close.
+      #
+      # The native context is constructed before the lock is taken, so an
+      # invalid certificate raises without disturbing the active generation.
+      # Returns a report describing the new generation.
+      def rotate_context(new_ctx)
+        new_eng_ctx = build_engine_context(new_ctx)
+        identity = MiniSSL.certificate_identity(new_ctx)
+
+        generation = @context_lock.synchronize do
+          @ctx = new_ctx
+          @eng_ctx = new_eng_ctx
+          @generation += 1
+        end
+
+        { generation: generation, certificate: identity }
+      end
+
+      # The active context generation number, starting at zero.
+      def context_generation
+        @context_lock.synchronize { @generation }
+      end
+
+      # The Ruby {Context} backing the active generation. Rotating the native
+      # generation from this same context re-reads its configured certificate
+      # and key paths, which picks up in-place certificate renewal.
+      def ruby_context
+        @context_lock.synchronize { @ctx }
+      end
+
+      # Identity of the certificate currently offered to new handshakes.
+      def current_certificate_identity
+        MiniSSL.certificate_identity(@context_lock.synchronize { @ctx })
+      end
+
+      def current_generation
+        @context_lock.synchronize { [@ctx, @eng_ctx] }
+      end
+      private :current_generation
 
       # @!attribute [r] to_io
       def to_io

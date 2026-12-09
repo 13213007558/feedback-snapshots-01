@@ -112,6 +112,7 @@ module Puma
       Puma.stats_object = @runner
 
       @status = :run
+      @launcher_pid = Process.pid
     end
 
     attr_reader :binder, :log_writer, :events, :config, :options, :restart_dir, :control_activated_socket
@@ -195,6 +196,34 @@ module Puma
       else
         log "* refork called but not available."
         false
+      end
+    end
+
+    # Reloads TLS certificates from the files named by the SSL bind URLs in
+    # this process, without restarting or stopping it. New handshakes use the
+    # freshly loaded certificate generation; sessions negotiated before the
+    # switch keep their original context and complete normally.
+    #
+    # In single mode this rotates the live listeners directly. In cluster
+    # mode the master rotates its inherited binder and signals every worker
+    # with SIGWINCH; each worker's inherited signal handler rotates its own
+    # serving listeners. The SIGWINCH handler installed by {#setup_signals} is
+    # inherited by workers, so signaling a worker directly also works.
+    def reload_ssl_certificates!(bind_url = nil)
+      reports = @binder.reload_ssl_certificates!(bind_url)
+      broadcast_ssl_reload_to_workers if clustered? && Process.pid == @launcher_pid
+      reports
+    end
+
+    # Asks every live cluster worker to rotate its SSL contexts. Workers run
+    # their own accept loops and hold their own copies of the listener
+    # contexts after fork, so the master's swap cannot reach them directly.
+    def broadcast_ssl_reload_to_workers
+      @runner.workers.each do |worker|
+        Process.kill("WINCH", worker.pid) if worker.pid
+      rescue SystemCallError
+        # The worker may have exited between enumeration and signaling; the
+        # master's worker management reaps and replaces it.
       end
     end
 
@@ -505,6 +534,26 @@ module Puma
         end
       rescue StandardError, NotImplementedError
         log "*** SIGHUP not implemented, signal based logs reopening unavailable!"
+      end
+
+      # SIGWINCH is the operators' "rotate TLS certificate" signal: the
+      # certificate files named by the ssl:// binds are re-read and the
+      # listener's context generation is swapped atomically. It is handled on a
+      # short-lived thread so certificate parsing never runs inside signal
+      # trap context and never blocks the accept loop.
+      begin
+        Signal.trap "SIGWINCH" do
+          Thread.new do
+            begin
+              reports = reload_ssl_certificates!
+              log "* SIGWINCH: reloaded #{reports.size} SSL certificate listener(s)"
+            rescue StandardError => e
+              @log_writer.error "SSL certificate reload failed: #{e.class}: #{e.message}"
+            end
+          end
+        end
+      rescue StandardError, NotImplementedError
+        log "*** SIGWINCH not implemented, signal based SSL certificate reload unavailable!"
       end
 
       begin

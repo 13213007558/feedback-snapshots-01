@@ -51,12 +51,20 @@ module Puma
 
       @envs = {}
       @ios = []
+
+      # Maps each live MiniSSL::Server (an entry in +@ios+) to the original
+      # ssl:// bind URL it was created from. The URL carries the cert/key
+      # configuration, so a certificate rotation can rebuild the context from
+      # disk without touching the listening socket or established connections.
+      @ssl_bindings = {}
+      @ssl_reload_mutex = Mutex.new
     end
 
     attr_reader :ios
 
     # @version 5.0.0
-    attr_reader :activated_sockets, :envs, :inherited_fds, :listeners, :proto_env, :unix_paths
+    attr_reader :activated_sockets, :envs, :inherited_fds, :listeners, :proto_env, :unix_paths,
+      :ssl_bindings
 
     # @version 5.0.0
     attr_writer :ios, :listeners
@@ -225,42 +233,22 @@ module Puma
 
           @listeners << [str, io]
         when "ssl"
-          cert_key = %w[cert key]
-
           raise "Puma compiled without SSL support" unless HAS_SSL
 
-          params = Util.parse_query uri.query
-
-          # If key and certs are not defined and localhost gem is required.
-          # localhost gem will be used for self signed
-          # Load localhost authority if not loaded.
-          if params.values_at(*cert_key).all? { |v| v.to_s.empty? }
-            ctx = localhost_authority && localhost_authority_context(params)
-          end
-
-          ctx ||=
-            begin
-              # Extract cert_pem and key_pem from options[:store] if present
-              cert_key.each do |v|
-                if params[v]&.start_with?('store:')
-                  index = Integer(params.delete(v).split('store:').last)
-                  params["#{v}_pem"] = @options[:store][index]
-                end
-              end
-              MiniSSL::ContextBuilder.new(params, @log_writer).context
-            end
+          ctx = build_ssl_context(str)
 
           if fd = @inherited_fds.delete(str)
             log_writer.log "* Inherited #{str}"
-            io = inherit_ssl_listener fd, ctx
+            io = inherit_ssl_listener fd, ctx, str
           elsif sock = @activated_sockets.delete([ :tcp, uri.host, uri.port ])
-            io = inherit_ssl_listener sock, ctx
+            io = inherit_ssl_listener sock, ctx, str
             log_writer.log "* Activated #{str}"
           else
             ios_len = @ios.length
+            params = Util.parse_query uri.query
             backlog = params.fetch('backlog', 1024).to_i
             low_latency = params['low_latency'] != 'false'
-            io = add_ssl_listener uri.host, uri.port, ctx, low_latency, backlog
+            io = add_ssl_listener uri.host, uri.port, ctx, low_latency, backlog, str
 
             @ios[ios_len..-1].each do |i|
               addr = loc_addr_str i
@@ -332,6 +320,86 @@ module Puma
       MiniSSL::ContextBuilder.new(params.merge("key" => key_path, "cert" => crt_path), @log_writer).context
     end
 
+    # Builds the {MiniSSL::Context} for an `ssl://` bind URL. The same
+    # configuration is used at bind time and when an operator rotates the
+    # certificate of a live listener, so reloading re-reads the current
+    # certificate and key files named by the original bind URL.
+    def build_ssl_context(bind_url)
+      uri = URI.parse bind_url
+      params = Util.parse_query uri.query
+
+      # If key and certs are not defined and localhost gem is required.
+      # localhost gem will be used for self signed
+      # Load localhost authority if not loaded.
+      if params.values_at(*%w[cert key]).all? { |v| v.to_s.empty? }
+        ctx = localhost_authority && localhost_authority_context(params)
+      end
+
+      ctx ||=
+        begin
+          # Extract cert_pem and key_pem from options[:store] if present
+          %w[cert key].each do |v|
+            if params[v]&.start_with?('store:')
+              index = Integer(params.delete(v).split('store:').last)
+              params["#{v}_pem"] = @options[:store][index]
+            end
+          end
+          MiniSSL::ContextBuilder.new(params, @log_writer).context
+        end
+
+      ctx
+    end
+
+    # Reloads the TLS certificate of the live SSL listeners in this process
+    # without closing the listening socket or any established connection.
+    #
+    # Every listener rebuilds its context from its original `ssl://` URL and
+    # atomically swaps the context generation used by newly accepted
+    # connections. Connections negotiated before the switch keep the context
+    # generation their engine was created from and finish with the original
+    # certificate semantics.
+    #
+    # When +bind_url+ is given only the listener created from that exact URL is
+    # reloaded. Returns an array of switch reports (bind URL, generation and
+    # certificate identity). A failure while building a replacement context
+    # raises before that listener's active generation is replaced.
+    def reload_ssl_certificates!(bind_url = nil)
+      return [] unless HAS_SSL
+
+      @ssl_reload_mutex.synchronize do
+        @ssl_bindings.filter_map do |ssl_server, url|
+          next if bind_url && url != bind_url
+
+          new_ctx = if url
+                      build_ssl_context(url)
+                    else
+                      # Listener created directly from a resolved MiniSSL::Context
+                      # (for example via #add_ssl_listener in tests or embedders):
+                      # build a fresh native generation from the same cert/key
+                      # sources so replaced files are picked up. Callers with
+                      # inline PEM can instead call MiniSSL::Server#rotate_context
+                      # with a newly built Context.
+                      ssl_server.ruby_context
+                    end
+          report = ssl_server.rotate_context(new_ctx)
+
+          identity = report[:certificate] || {}
+          fingerprint = identity[:fingerprint_sha256] || identity[:error] || 'unknown'
+          label = url || 'direct SSL context'
+          @log_writer.log "* SSL certificate reloaded for #{label}: #{fingerprint} (generation #{report[:generation]})"
+
+          { bind: url }.merge(report)
+        end
+      end
+    end
+
+    # Registers the live MiniSSL::Server created for an SSL listener together
+    # with the original ssl:// bind URL (nil when the listener was created from
+    # a hand-built Context).
+    def register_ssl_binding(ssl_server, bind_url)
+      @ssl_bindings[ssl_server] = bind_url
+    end
+
     # Tell the server to listen on host +host+, port +port+.
     # If +optimize_for_latency+ is true (the default) then clients connecting
     # will be optimized for latency over throughput.
@@ -368,7 +436,7 @@ module Puma
     end
 
     def add_ssl_listener(host, port, ctx,
-                         optimize_for_latency=true, backlog=1024)
+                         optimize_for_latency=true, backlog=1024, bind_url = nil)
 
       raise "Puma compiled without SSL support" unless HAS_SSL
       # Puma will try to use local authority context if context is supplied nil
@@ -376,7 +444,7 @@ module Puma
 
       if host == "localhost"
         loopback_addresses.each do |addr|
-          add_ssl_listener addr, port, ctx, optimize_for_latency, backlog
+          add_ssl_listener addr, port, ctx, optimize_for_latency, backlog, bind_url
         end
         return
       end
@@ -390,6 +458,7 @@ module Puma
       s.listen backlog
 
       ssl = MiniSSL::Server.new s, ctx
+      register_ssl_binding ssl, bind_url
       env = @proto_env.dup
       env[HTTPS_KEY] = HTTPS
       @envs[ssl] = env
@@ -398,7 +467,7 @@ module Puma
       s
     end
 
-    def inherit_ssl_listener(fd, ctx)
+    def inherit_ssl_listener(fd, ctx, bind_url = nil)
       raise "Puma compiled without SSL support" unless HAS_SSL
       # Puma will try to use local authority context if context is supplied nil
       ctx ||= localhost_authority_context
@@ -406,6 +475,7 @@ module Puma
       s = fd.kind_of?(::TCPServer) ? fd : ::TCPServer.for_fd(fd)
 
       ssl = MiniSSL::Server.new(s, ctx)
+      register_ssl_binding ssl, bind_url
 
       env = @proto_env.dup
       env[HTTPS_KEY] = HTTPS

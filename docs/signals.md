@@ -45,6 +45,7 @@ Puma cluster responds to these signals:
 - `CHLD`: Reap zombie child processes and wake the master in `fork_worker` and `mold_worker` modes.
 - `URG`:  Refork workers in phases from worker 0 if `fork_worker` option is enabled, or from a newly promoted mold if `mold_worker` option is enabled.
 - `INFO` (or `PWR` for systems without `INFO`) print backtraces of all puma threads (if supported on your platform).
+- `WINCH`: Rotate the TLS certificates of the live `ssl://` binds by re-reading their certificate/key files and atomically switching the listener's context generation. New handshakes use the new certificate; already negotiated sessions keep their original context and complete normally. Equivalent to `pumactl reload-ssl` over a pid file. In cluster mode, sending `WINCH` to the master propagates the reload to all workers. See [HTTPS with Puma](ssl.md#rotating-a-certificate-without-restart).
 
 ## Callbacks order in case of different signals
 
