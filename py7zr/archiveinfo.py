@@ -23,6 +23,7 @@
 #
 import functools
 import io
+import lzma
 import operator
 import os
 import struct
@@ -33,8 +34,8 @@ from operator import and_, or_
 from struct import pack, unpack
 from typing import Any, BinaryIO
 
-from py7zr.compressor import SevenZipCompressor, SevenZipDecompressor
-from py7zr.exceptions import Bad7zFile
+from py7zr.compressor import SevenZipCompressor, SevenZipDecompressor, SupportedMethods
+from py7zr.exceptions import Bad7zFile, DecryptionError
 from py7zr.helpers import ArchiveTimestamp, calculate_crc32
 from py7zr.properties import DEFAULT_FILTERS, MAGIC_7Z, PROPERTY
 
@@ -1143,6 +1144,9 @@ class Header:
         self.password: str | None = None
         self._initialized: bool = False
         self.filters: list[dict[str, int]] | None = None
+        # Absolute position of the packed stream that carries an encoded
+        # header, or ``None`` when the header is stored in clear.
+        self.packed_header_start: int | None = None
 
     @classmethod
     def retrieve(cls, fp: BinaryIO, buffer: BytesIO, start_pos: int, password=None):
@@ -1174,6 +1178,7 @@ class Header:
         buffer2 = io.BytesIO()
         src_start = self._start_pos
         decoded_size = 0
+        self.packed_header_start = self._start_pos + streams.packinfo.packpos
         for folder in streams.unpackinfo.folders:
             uncompressed = folder.unpacksizes
             if not isinstance(uncompressed, (list, tuple)):
@@ -1184,6 +1189,7 @@ class Header:
             if uncompressed_size < 0 or decoded_size > MAX_HEADER_SIZE:
                 raise Bad7zFile("decoded header size exceeds limit %d" % MAX_HEADER_SIZE)
             folder.password = password
+            encrypted = SupportedMethods.needs_password(folder.coders)
             src_start += streams.packinfo.packpos
             fp.seek(src_start, 0)
             decompressor = folder.get_decompressor(compressed_size)
@@ -1194,17 +1200,28 @@ class Header:
                 # returning b"" forever, so bail out instead of spinning when an
                 # iteration makes no progress at either end.
                 before = decompressor.consumed
-                decompressed = decompressor.decompress(fp, max_length=remaining)
+                try:
+                    decompressed = decompressor.decompress(fp, max_length=remaining)
+                except lzma.LZMAError as e:
+                    if encrypted:
+                        # A wrong password and damaged ciphertext decode to the
+                        # same garbage; report a single stable status.
+                        raise DecryptionError("cannot decode encrypted header: wrong password or corrupted data") from e
+                    raise
                 if decompressed:
                     folder_data += decompressed
                     remaining -= len(decompressed)
                 elif decompressor.consumed == before:
+                    if encrypted:
+                        raise DecryptionError("cannot decode encrypted header: wrong password or corrupted data")
                     raise Bad7zFile("truncated or corrupted encoded header")
             self.size += compressed_size
             src_start += compressed_size
             if folder.digestdefined:
                 streams.packinfo.enable_digests = True
                 if folder.crc != calculate_crc32(folder_data):
+                    if encrypted:
+                        raise DecryptionError("cannot decode encrypted header: wrong password or corrupted data")
                     raise Bad7zFile("invalid block data")
             buffer2.write(folder_data)
         buffer2.seek(0, 0)

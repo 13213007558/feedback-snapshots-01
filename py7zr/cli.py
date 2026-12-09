@@ -312,6 +312,9 @@ class Cli:
                 else:
                     file.write("Bad 7zip file\n")
                     return 1
+            except py7zr.exceptions.TruncatedArchiveError:
+                print("The archive is truncated and its data is incomplete.")
+                return 1
             except py7zr.exceptions.Bad7zFile:
                 print("Header is corrupted. Cannot read as 7z file.")
                 return 1
@@ -335,6 +338,12 @@ class Cli:
                 return 1
         try:
             a = py7zr.SevenZipFile(target, "r", password=password)
+        except py7zr.exceptions.TruncatedArchiveError:
+            print("The archive is truncated and its data is incomplete. ABORT.")
+            return 1
+        except py7zr.exceptions.DecryptionError:
+            print("The archive is corrupted, or password is wrong. ABORT.")
+            return 1
         except py7zr.exceptions.Bad7zFile:
             print("Header is corrupted. Cannot read as 7z file.")
             return 1
@@ -365,6 +374,12 @@ class Cli:
                 a.extractall(path=args.odir, callback=cb)
         except py7zr.exceptions.UnsupportedCompressionMethodError:
             print("Unsupported compression method is used in archive. ABORT.")
+            return 1
+        except py7zr.exceptions.TruncatedArchiveError:
+            print("The archive is truncated and its data is incomplete. ABORT.")
+            return 1
+        except py7zr.exceptions.DecryptionError:
+            print("The archive is corrupted, or password is wrong. ABORT.")
             return 1
         except py7zr.exceptions.DecompressionError:
             print("Error has been occurred during decompression. ABORT.")

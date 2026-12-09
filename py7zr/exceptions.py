@@ -38,6 +38,25 @@ class Bad7zFile(ArchiveError):
     """Raised when a file is not a valid 7z archive or its headers are malformed."""
 
 
+class TruncatedArchiveError(Bad7zFile):
+    """Raised when the archive body ends before the declared data is complete.
+
+    The directory (header) of the archive could be read, but the packed data
+    is physically incomplete, so members cannot be extracted. This is a
+    distinct condition from a malformed header (``Bad7zFile``) and from an
+    undecodable encrypted stream (``DecryptionError``).
+    """
+
+
+class DecryptionError(Bad7zFile):
+    """Raised when an encrypted stream cannot be decoded.
+
+    With 7z AES encryption a wrong password and corrupted ciphertext produce
+    the same symptoms and cannot be told apart, so both conditions report
+    this single stable status.
+    """
+
+
 class CrcError(ArchiveError):
     """Exception raised for CRC error when decompression.
 

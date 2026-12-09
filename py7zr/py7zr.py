@@ -32,6 +32,7 @@ import datetime
 import errno
 import functools
 import io
+import lzma
 import os
 import pathlib
 import queue
@@ -57,8 +58,10 @@ from py7zr.exceptions import (
     CrcError,
     DecompressionBombError,
     DecompressionError,
+    DecryptionError,
     InternalError,
     PasswordRequired,
+    TruncatedArchiveError,
     UnsupportedCompressionMethodError,
 )
 from py7zr.helpers import (
@@ -629,6 +632,20 @@ class SevenZipFile(contextlib.AbstractContextManager):
             packinfo = None
             packsizes = []
             unpacksizes = [0]
+
+        if folders is not None and packsizes:
+            # The directory is readable, so a packed data extent that the file
+            # cannot hold means the body is incomplete, which is a distinct
+            # condition from a malformed header or an undecodable stream.
+            declared_end = self.pack_data_start + sum(packsizes)
+            body_limit = file_size
+            packed_header_start = getattr(self.header, "packed_header_start", None)
+            if packed_header_start is not None and self.pack_data_start < packed_header_start:
+                # The packed stream of an encoded header sits after the file
+                # data; declared file data must not overlap it.
+                body_limit = min(body_limit, packed_header_start)
+            if declared_end > body_limit:
+                raise TruncatedArchiveError("archive data is truncated: packed data is incomplete")
 
         pstat = self.ParseStatus()
         pstat.src_pos = self.pack_data_start
@@ -1818,10 +1835,21 @@ class Worker:
                             else:
                                 raise Bad7zFile("Symlink point out of target directory.")
                     else:
-                        with fileish.open(mode="wb") as obfp:
-                            crc32 = self.decompress(fp, f.folder, obfp, f.uncompressed, f.compressed, src_end, q)
-                            if f.crc32 is not None and crc32 != f.crc32:
-                                raise CrcError(crc32, f.crc32, f.filename)
+                        try:
+                            with fileish.open(mode="wb") as obfp:
+                                crc32 = self.decompress(fp, f.folder, obfp, f.uncompressed, f.compressed, src_end, q)
+                                if f.crc32 is not None and crc32 != f.crc32:
+                                    if SupportedMethods.needs_password(f.folder.coders):
+                                        raise DecryptionError(
+                                            f"cannot decode encrypted stream for {f.filename}: "
+                                            "wrong password or corrupted data"
+                                        )
+                                    raise CrcError(crc32, f.crc32, f.filename)
+                        except Exception:
+                            # Never leave a half-written member behind.
+                            if not isinstance(fileish, MemIO):
+                                fileish.unlink(missing_ok=True)
+                            raise
                 else:
                     # just create empty file
                     if not isinstance(fileish, MemIO):
@@ -1843,6 +1871,10 @@ class Worker:
             with NullIO() as ofp:
                 crc32 = self.decompress(fp, f.folder, ofp, f.uncompressed, f.compressed, src_end)
             if f.crc32 is not None and crc32 != f.crc32:
+                if SupportedMethods.needs_password(f.folder.coders):
+                    raise DecryptionError(
+                        f"cannot decode encrypted stream for {f.filename}: wrong password or corrupted data"
+                    )
                 raise CrcError(crc32, f.crc32, f.filename)
 
     def decompress(
@@ -1873,12 +1905,21 @@ class Worker:
         out_remaining = size
         max_block_size = get_memory_limit()
         crc32 = 0
+        # With an encrypted stream a wrong password and corrupted ciphertext
+        # cannot be told apart, so undecidable decode failures are reported
+        # through a single stable status.
+        encrypted = SupportedMethods.needs_password(folder.coders)
         decompressor = folder.get_decompressor(compressed_size)
         previous_update_at = time.time()
         decompressed_bytes = 0
         while out_remaining > 0:
             src_pos = fp.tell()
-            tmp = decompressor.decompress(fp, min(out_remaining, max_block_size))
+            try:
+                tmp = decompressor.decompress(fp, min(out_remaining, max_block_size))
+            except (lzma.LZMAError, EOFError) as e:
+                if encrypted:
+                    raise DecryptionError("cannot decode encrypted stream: wrong password or corrupted data") from e
+                raise
             if len(tmp) > 0:
                 if self.max_extract_size is not None:
                     self._total_extracted += len(tmp)
@@ -1891,6 +1932,8 @@ class Worker:
                 fq.write(tmp)
                 crc32 = calculate_crc32(tmp, crc32)
             elif fp.tell() == src_pos:
+                if encrypted:
+                    raise DecryptionError("cannot decode encrypted stream: wrong password or corrupted data")
                 raise Bad7zFile("decompression failed to make progress before reaching declared size")
             if q is not None:
                 time_delta = time.time() - previous_update_at
@@ -1903,6 +1946,8 @@ class Worker:
                 break
         if fp.tell() >= src_end:
             if decompressor.crc is not None and not decompressor.check_crc():
+                if encrypted:
+                    raise DecryptionError("cannot decode encrypted stream: wrong password or corrupted data")
                 raise CrcError(decompressor.crc, decompressor.digest, None)
         return crc32
 

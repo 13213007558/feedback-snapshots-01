@@ -80,6 +80,10 @@ Exceptions
 
 .. autoexception:: py7zr.Bad7zFile
 
+.. autoexception:: py7zr.TruncatedArchiveError
+
+.. autoexception:: py7zr.DecryptionError
+
 .. autoexception:: py7zr.PasswordRequired
 
 .. autoexception:: py7zr.UnsupportedCompressionMethodError

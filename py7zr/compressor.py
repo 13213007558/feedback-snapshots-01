@@ -36,7 +36,7 @@ import pyppmd
 from Crypto.Cipher import AES
 from Crypto.Random import get_random_bytes
 
-from py7zr.exceptions import PasswordRequired, UnsupportedCompressionMethodError
+from py7zr.exceptions import PasswordRequired, TruncatedArchiveError, UnsupportedCompressionMethodError
 from py7zr.helpers import calculate_crc32, calculate_key
 from py7zr.io import Buffer
 from py7zr.properties import (
@@ -708,6 +708,10 @@ class SevenZipDecompressor:
         if read_size > 0:
             data = fp.read(read_size)
             self.consumed += len(data)
+            if len(data) == 0:
+                # The source is exhausted while the header declares more packed
+                # data: the archive body is physically incomplete.
+                raise TruncatedArchiveError("archive data ends before the declared packed size")
         else:
             data = b""
         return data

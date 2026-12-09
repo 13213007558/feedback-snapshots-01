@@ -21,7 +21,9 @@ from py7zr.exceptions import (
     Bad7zFile,
     DecompressionBombError,
     DecompressionError,
+    DecryptionError,
     PasswordRequired,
+    TruncatedArchiveError,
     UnsupportedCompressionMethodError,
 )
 from py7zr.io import Py7zIO, WriterFactory
@@ -66,6 +68,8 @@ __all__ = [
     "PasswordRequired",
     "UnsupportedCompressionMethodError",
     "Bad7zFile",
+    "TruncatedArchiveError",
+    "DecryptionError",
     "DecompressionBombError",
     "DecompressionError",
     "Py7zIO",

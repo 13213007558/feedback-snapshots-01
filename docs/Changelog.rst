@@ -9,6 +9,17 @@ All notable changes to this project will be documented in this file.
 `Unreleased`_
 =============
 
+Added
+-----
+- Distinguish archive failure statuses for encrypted archives. A body that
+  ends before the declared packed data now raises
+  ``TruncatedArchiveError``, and undecodable encrypted streams (wrong
+  password or corrupted ciphertext, which cannot be told apart) raise the
+  single stable ``DecryptionError``. Both subclass ``Bad7zFile``, which
+  keeps reporting malformed headers. Extraction failures no longer leave
+  half-written members on disk, and the CLI reports truncation and
+  decryption failures with their own messages.
+
 Fixed
 -----
 - Recursive extraction selects only the requested paths and their descendants,
