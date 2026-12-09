@@ -5,6 +5,12 @@
 
 ### Bug Fixes
 
+- StatsD: emit metrics over a non-blocking socket and drop a metric when the
+  StatsD server or network is congested, instead of blocking the worker that
+  emits it (which added latency to normal requests). Dropped metrics are not
+  replayed, so an outage stays a clear gap and old peaks never appear as
+  recovery-time data; a socket that cannot be opened is reconnected from the
+  same process once the server is reachable again.
 - ASGI: serve the next request on a kept-alive HTTP/1.1 connection as soon as
   the previous response is complete. It used to wait until the application
   returned, so a background task (Starlette, FastAPI) held up every request

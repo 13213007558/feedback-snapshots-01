@@ -24,11 +24,19 @@ class StatsdTestException(Exception):
 
 class MockSocket:
     "Pretend to be a UDP socket"
-    def __init__(self, failp):
+    def __init__(self, failp, error=None):
         self.failp = failp
+        self.error = error
         self.msgs = []  # accumulate messages for later inspection
+        self.closed = False
+        self.blocking = True
+
+    def setblocking(self, flag):
+        self.blocking = flag
 
     def send(self, msg):
+        if self.error is not None:
+            raise self.error
         if self.failp:
             raise StatsdTestException("Should not interrupt the logger")
 
@@ -50,8 +58,13 @@ class MockSocket:
             server.close()
             shutil.rmtree(sock_dir)
 
+    def close(self):
+        self.closed = True
+
     def reset(self):
         self.msgs = []
+        self.closed = False
+        self.error = None
 
 
 def test_statsd_fail():
@@ -205,5 +218,129 @@ def test_statsd_socket_address_family(address, family, destination):
         logger = Statsd(cfg)
         socket_factory.assert_called_once_with(family, socket.SOCK_DGRAM)
         socket_factory.return_value.connect.assert_called_once_with(destination)
+        socket_factory.return_value.setblocking.assert_called_once_with(False)
         logger.increment("requests", 1)
         socket_factory.return_value.send.assert_called_once_with(b"requests:1|c|@1.0")
+
+
+def test_socket_is_nonblocking():
+    "A congested StatsD server must never block the emitting worker"
+    cfg = Config()
+    cfg.set("statsd_host", "127.0.0.1:8125")
+    with mock.patch("gunicorn.instrument.statsd.socket.socket") as socket_factory:
+        Statsd(cfg)
+        socket_factory.return_value.setblocking.assert_called_once_with(False)
+
+
+def test_backpressure_drops_without_raising():
+    "When the send buffer is full the sample is dropped, not buffered or retried"
+    logger = Statsd(Config())
+    congested = MockSocket(False, error=BlockingIOError())
+    logger.sock = congested
+
+    logger.increment("gunicorn.requests", 1)
+    logger.increment("gunicorn.requests", 1)
+
+    assert congested.closed
+    assert logger.sock is None
+    assert logger.dropped + 1 == 2  # one drop was reported in the rate-limited warning
+
+
+def test_recovery_uses_a_new_socket_in_the_same_process():
+    "After the outage the original process resumes emitting on a fresh socket"
+    logger = Statsd(Config())
+    logger.sock = MockSocket(False, error=BlockingIOError())
+
+    logger.increment("gunicorn.requests", 1)
+    assert logger.sock is None
+
+    recovered = MockSocket(False)
+    with mock.patch.object(logger, "_connect", return_value=recovered) as reconnect:
+        logger.next_connect = 0.0
+        logger.increment("gunicorn.requests", 1)
+        reconnect.assert_called_once()
+
+    assert logger.sock is recovered
+    assert recovered.msgs == [b"gunicorn.requests:1|c|@1.0"]
+
+
+def test_dropped_samples_leave_a_gap_during_the_outage():
+    "Nothing queues the old samples, so recovery only carries new metrics"
+    logger = Statsd(Config())
+    logger.sock = MockSocket(False, error=BlockingIOError())
+
+    for _ in range(3):
+        logger.increment("gunicorn.requests", 1)
+    assert logger.sock is None
+
+    recovered = MockSocket(False)
+    with mock.patch.object(logger, "_connect", return_value=recovered):
+        logger.next_connect = 0.0
+        logger.increment("gunicorn.requests", 1)
+
+    assert len(recovered.msgs) == 1
+    assert recovered.msgs == [b"gunicorn.requests:1|c|@1.0"]
+
+
+def test_reconnect_is_rate_limited_while_down():
+    "A long outage cannot trigger a reconnect attempt on every metric"
+    logger = Statsd(Config())
+    logger.sock = None
+    logger.next_connect = float("inf")
+
+    with mock.patch.object(logger, "_connect") as reconnect:
+        for _ in range(5):
+            logger.increment("gunicorn.requests", 1)
+        reconnect.assert_not_called()
+
+
+def test_broken_socket_is_closed_and_reopened():
+    "A socket error discards the bad socket and its pending datagrams"
+    logger = Statsd(Config())
+    broken = MockSocket(False, error=OSError())
+    logger.sock = broken
+
+    logger.increment("gunicorn.requests", 1)
+
+    assert broken.closed
+    assert logger.sock is None
+
+    recovered = MockSocket(False)
+    with mock.patch.object(logger, "_connect", return_value=recovered):
+        logger.next_connect = 0.0
+        logger.increment("gunicorn.requests", 1)
+    assert recovered.msgs == [b"gunicorn.requests:1|c|@1.0"]
+
+
+def test_warning_is_rate_limited_while_samples_are_dropped():
+    "Backpressure logs one summary instead of one traceback per metric"
+    logger = Statsd(Config())
+    logger.sock = None
+    logger.next_connect = float("inf")
+    logger.next_warning = float("inf")
+
+    sio = io.StringIO()
+    logger.error_log.addHandler(logging.StreamHandler(sio))
+
+    for _ in range(10):
+        logger.increment("gunicorn.requests", 1)
+
+    assert sio.getvalue() == ""
+    assert logger.dropped == 10
+
+
+def test_connect_failure_keeps_process_alive_and_recovers_lazily():
+    "If the first connect fails, a later metric opens the socket"
+    cfg = Config()
+    cfg.set("statsd_host", "127.0.0.1:8125")
+    with mock.patch("gunicorn.instrument.statsd.socket.socket") as socket_factory:
+        socket_factory.side_effect = OSError()
+        logger = Statsd(cfg)
+    assert logger.sock is None
+
+    recovered = MockSocket(False)
+    with mock.patch.object(logger, "_connect", return_value=recovered):
+        logger.next_connect = 0.0
+        logger.increment("gunicorn.requests", 1)
+    assert logger.sock is recovered
+    assert recovered.msgs == [b"gunicorn.requests:1|c|@1.0"]

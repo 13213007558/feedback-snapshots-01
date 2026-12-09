@@ -6,6 +6,7 @@
 
 import logging
 import socket
+import time
 from re import sub
 
 from gunicorn import util
@@ -19,6 +20,14 @@ GAUGE_TYPE = "gauge"
 COUNTER_TYPE = "counter"
 HISTOGRAM_TYPE = "histogram"
 TIMER_TYPE = "timer"
+
+# A non-blocking socket gives up at once when the kernel send buffer fills up
+# while the StatsD server or the network is congested, instead of stalling the
+# worker that is emitting the metric. Samples that would block are dropped.
+# Reconnect attempts and the warning logged while samples are dropped are rate
+# limited so a long outage cannot spin on connect() or flood the error log.
+RECONNECT_INTERVAL = 5.0
+WARNING_INTERVAL = 60.0
 
 
 class Statsd(Logger):
@@ -35,13 +44,34 @@ class Statsd(Logger):
         else:
             address_family = socket.AF_INET
 
-        try:
-            self.sock = socket.socket(address_family, socket.SOCK_DGRAM)
-            self.sock.connect(cfg.statsd_host)
-        except Exception:
-            self.sock = None
+        self.address_family = address_family
+        self.statsd_host = cfg.statsd_host
+        self.sock = self._connect()
 
         self.dogstatsd_tags = cfg.dogstatsd_tags
+
+        # Samples dropped because sending would block or the socket is down.
+        self.dropped = 0
+        # When the socket may next be (re)opened, monotonic time.
+        self.next_connect = 0.0
+        # When the next backpressure warning may be logged, monotonic time.
+        self.next_warning = 0.0
+
+    def _connect(self):
+        """Open and connect a non-blocking UDP socket.
+
+        Returns None when the StatsD server cannot be reached; the socket is
+        then opened lazily on the next metric, so the original process keeps
+        running and recovers without a restart. Failures stay silent here: the
+        caller records the dropped sample and rate-limits any warning.
+        """
+        try:
+            sock = socket.socket(self.address_family, socket.SOCK_DGRAM)
+            sock.setblocking(False)
+            sock.connect(self.statsd_host)
+            return sock
+        except Exception:
+            return None
 
     # Log errors and warnings
     def critical(self, msg, *args, **kwargs):
@@ -137,7 +167,56 @@ class Statsd(Logger):
             if self.dogstatsd_tags:
                 msg = msg + b"|#" + self.dogstatsd_tags.encode('ascii')
 
-            if self.sock:
+            now = time.monotonic()
+            if self.sock is None:
+                # The socket was never opened or a previous send failed. Open
+                # it lazily, at most once per interval, so a StatsD server that
+                # comes back later is picked up by the same process.
+                if now < self.next_connect:
+                    self._record_drop()
+                    return
+                self.next_connect = now + RECONNECT_INTERVAL
+                self.sock = self._connect()
+                if self.sock is None:
+                    self._record_drop()
+                    return
+
+            try:
                 self.sock.send(msg)
+            except BlockingIOError:
+                # The kernel send buffer is full: the StatsD server or the
+                # network cannot keep up. Drop this sample rather than block
+                # the request thread. Nothing is buffered here, so a later
+                # recovery only carries the metrics emitted after it.
+                self.sock = self._reset_socket(self.sock)
+                self._record_drop()
+            except OSError:
+                # The connected socket has gone bad. Close it and reopen on a
+                # later metric; pending datagrams are discarded with it, which
+                # keeps the outage window as a clear gap in the data.
+                self.sock = self._reset_socket(self.sock)
+                self.next_connect = time.monotonic() + RECONNECT_INTERVAL
+                self._record_drop()
         except Exception:
             Logger.warning(self, "Error sending message to statsd", exc_info=True)
+
+    def _record_drop(self):
+        self.dropped += 1
+        now = time.monotonic()
+        if now >= self.next_warning:
+            self.next_warning = now + WARNING_INTERVAL
+            Logger.warning(
+                self,
+                "StatsD is unreachable or too slow; dropped %d metric(s)",
+                self.dropped
+            )
+            self.dropped = 0
+
+    @staticmethod
+    def _reset_socket(sock):
+        if sock is not None:
+            try:
+                sock.close()
+            except OSError:
+                pass
+        return None
