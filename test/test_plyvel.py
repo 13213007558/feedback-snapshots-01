@@ -3,6 +3,7 @@
 from __future__ import unicode_literals
 
 import functools
+import glob
 import itertools
 import os
 import random
@@ -1205,3 +1206,169 @@ def test_in_operator(db):
         key in iterator
     with raises():
         key not in iterator
+
+
+#
+# Checksum-verifying ("verification") reads
+#
+# These reads must always reflect the actual on-disk state: they force
+# CRC verification and bypass the block cache, so an earlier hot read
+# cannot mask on-disk corruption and verification traffic does not
+# pollute the healthy-read cache.
+#
+
+VERIFY_VALUE = b'TARGETVAL-' + b'z' * 5000
+
+
+def _make_verifiable_db(path):
+    # Compression is disabled and large values are used so every value
+    # lands in its own data block and is stored verbatim on disk.
+    db = plyvel.DB(
+        path, create_if_missing=True, compression=None,
+        block_size=4096, lru_cache_size=8 * 1024 * 1024)
+    for i in range(30):
+        db.put(('k%02d' % i).encode(),
+               (('v%02d-' % i) + ('x' * 5000)).encode())
+    db.put(b'target', VERIFY_VALUE)
+    db.compact_range()
+    return db
+
+
+def _corrupt_value_on_disk(path, needle=b'TARGETVAL-'):
+    for name in sorted(glob.glob(os.path.join(path, '*.ldb'))):
+        with open(name, 'r+b') as fp:
+            data = fp.read()
+            pos = data.find(needle)
+            if pos >= 0:
+                fp.seek(pos)
+                fp.write(b'?')
+                return
+    raise AssertionError('value to corrupt was not found in an SST file')
+
+
+def test_verify_get_healthy(db_dir):
+    db = _make_verifiable_db(db_dir)
+    assert db.verify_get(b'target') == VERIFY_VALUE
+    assert db.verify_get(b'missing', b'default') == b'default'
+    db.close()
+
+
+def test_verify_get_detects_corruption_after_warm_read(db_dir):
+    db = _make_verifiable_db(db_dir)
+    # A regular healthy read happens first (the reported read order).
+    assert db.get(b'target') == VERIFY_VALUE
+    _corrupt_value_on_disk(db_dir)
+
+    # A regular read does not verify checksums and must not raise.
+    db.get(b'target')
+
+    # Verification reads straight from disk and catches the bad CRC.
+    with pytest.raises(plyvel.CorruptionError):
+        db.verify_get(b'target')
+    db.close()
+
+
+def test_verify_get_detects_corruption_after_reopen(db_dir):
+    db = _make_verifiable_db(db_dir)
+    db.close()
+    _corrupt_value_on_disk(db_dir)
+
+    reopened = plyvel.DB(
+        db_dir, compression=None, block_size=4096,
+        lru_cache_size=8 * 1024 * 1024)
+    with pytest.raises(plyvel.CorruptionError):
+        reopened.verify_get(b'target')
+    reopened.close()
+
+
+def test_verify_range_detects_corruption(db_dir):
+    db = _make_verifiable_db(db_dir)
+    db.get(b'target')  # warm read first
+    _corrupt_value_on_disk(db_dir)
+
+    with pytest.raises(plyvel.CorruptionError):
+        db.verify_range()
+
+    with pytest.raises(plyvel.CorruptionError):
+        list(db.verify_iterator())
+    db.close()
+
+
+def test_verify_iterator_surfaces_error_instead_of_silent_truncation(db_dir):
+    # Regression test: a checksum failure while advancing used to be
+    # mistaken for a clean end of iteration, silently dropping entries.
+    db = _make_verifiable_db(db_dir)
+    db.get(b'target')
+    _corrupt_value_on_disk(db_dir)
+
+    with pytest.raises(plyvel.CorruptionError):
+        list(db.verify_iterator(include_value=False))
+    db.close()
+
+
+def test_verify_raw_iterator_detects_corruption(db_dir):
+    db = _make_verifiable_db(db_dir)
+    _corrupt_value_on_disk(db_dir)
+
+    iterator = db.verify_raw_iterator()
+    with pytest.raises(plyvel.CorruptionError):
+        iterator.seek_to_first()
+        while iterator.valid():
+            iterator.next()
+    iterator.close()
+    db.close()
+
+
+def test_verify_reads_leave_healthy_range_readable(db_dir):
+    db = _make_verifiable_db(db_dir)
+    db.get(b'target')
+    _corrupt_value_on_disk(db_dir)
+
+    # Uncorrupted keys remain fully readable and verifiable, both before
+    # and after a reopen.
+    assert db.get(b'k00').startswith(b'v00-')
+    assert db.verify_get(b'k00').startswith(b'v00-')
+    assert db.verify_range(start=b'k00', stop=b'k10') == 10
+    db.close()
+
+    reopened = plyvel.DB(
+        db_dir, compression=None, block_size=4096,
+        lru_cache_size=8 * 1024 * 1024)
+    assert reopened.verify_range(start=b'k00', stop=b'k10') == 10
+    reopened.close()
+
+
+def test_verify_does_not_pollute_block_cache(db_dir):
+    # Verification traffic uses fill_cache=False. Running many verify
+    # reads must not change what healthy reads return, and healthy reads
+    # keep working normally.
+    db = _make_verifiable_db(db_dir)
+    for _ in range(5):
+        db.verify_get(b'k05')
+        db.verify_get(b'k06')
+    assert db.get(b'k05').startswith(b'v05-')
+    assert db.verify_get(b'k05').startswith(b'v05-')
+    db.close()
+
+
+def test_verify_snapshot_consistent_across_compaction(db_dir):
+    db = _make_verifiable_db(db_dir)
+    snapshot = db.snapshot()
+
+    db.put(b'target', b'CHANGED-' + b'q' * 5000)
+    db.compact_range()  # rewrite SSTs while the snapshot is held
+
+    assert snapshot.verify_get(b'target') == VERIFY_VALUE
+    assert snapshot.verify_range() == 31
+    snapshot.close()
+    db.close()
+
+
+def test_verify_prefixed_db(db_dir):
+    db = plyvel.DB(db_dir, create_if_missing=True, compression=None,
+                   block_size=4096, lru_cache_size=8 * 1024 * 1024)
+    db.put(b'prefix-key', VERIFY_VALUE)
+    prefixed = db.prefixed_db(b'prefix-')
+    assert prefixed.verify_get(b'key') == VERIFY_VALUE
+    assert prefixed.verify_range() == 1
+    db.close()

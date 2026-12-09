@@ -2,6 +2,30 @@
 Version history
 ===============
 
+Plyvel 1.6.0 (unreleased)
+=========================
+
+* Add checksum-verifying, cache-bypassing “verification reads” that
+  always reflect the actual on-disk state and are unaffected by earlier
+  read order or the healthy-read block cache:
+
+  - ``DB.verify_get()``, ``DB.verify_iterator()``,
+    ``DB.verify_raw_iterator()`` and ``DB.verify_range()``
+  - the same methods on ``Snapshot`` (pinned to the snapshot's view, so
+    results stay consistent across concurrent writes and compaction)
+  - ``verify_get()``, ``verify_iterator()``, ``verify_raw_iterator()``
+    and ``verify_range()`` on ``PrefixedDB``
+
+  These force LevelDB to read from disk with checksum verification and
+  set ``fill_cache=False``, so they neither consult nor pollute the
+  block cache used by regular healthy reads. Corrupt blocks raise
+  ``CorruptionError``.
+
+* Fix ``Iterator`` silently truncating iteration when an underlying
+  error (such as a block checksum mismatch) makes the LevelDB iterator
+  invalid while advancing. The status is now checked before signalling
+  end of iteration, in both forward and reverse direction.
+
 Plyvel 1.5.1
 ============
 

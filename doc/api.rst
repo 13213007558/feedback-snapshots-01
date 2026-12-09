@@ -123,6 +123,26 @@ LevelDB database.
       :rtype: bytes
 
 
+   .. py:method:: verify_get(key, default=None)
+
+      Checksum-verifying point read that always reflects the on-disk data.
+
+      Unlike :py:meth:`get`, this never serves a value from the block
+      cache. LevelDB reads the underlying data block from disk and
+      validates its checksum, raising :py:exc:`CorruptionError` on a
+      mismatch. The block cache used by regular reads is neither
+      consulted nor modified, so a previous hot read cannot mask
+      on-disk corruption, and verification traffic does not evict or
+      pollute healthy cache entries.
+
+      :param bytes key: key to retrieve
+      :param default: default value if key is not found
+      :return: value for the specified key, or `None` if not found
+      :rtype: bytes
+      :raises plyvel.CorruptionError: if the on-disk block fails its
+                                      checksum
+
+
    .. py:method:: put(key, value, sync=False)
 
       Set a value for the specified key.
@@ -199,6 +219,52 @@ LevelDB database.
       Create a new :py:class:`RawIterator` instance for this database.
 
       See the :py:class:`RawIterator` API for more information.
+
+
+   .. py:method:: verify_iterator(reverse=False, start=None, stop=None, include_start=True, include_stop=False, prefix=None, include_key=True, include_value=True)
+
+      Create a checksum-verifying, cache-bypassing :py:class:`Iterator`.
+
+      Equivalent to :py:meth:`iterator`, but every block read is forced
+      through disk with checksum verification (``verify_checksums``) and
+      without touching the block cache (``fill_cache=False``). A
+      corrupt block raises :py:exc:`CorruptionError` instead of being
+      silently skipped, so the result is independent of any earlier read
+      order. The range arguments have the same meaning as for
+      :py:meth:`iterator`.
+
+      :return: new checksum-verifying :py:class:`Iterator` instance
+      :rtype: :py:class:`Iterator`
+      :raises plyvel.CorruptionError: when an on-disk block fails its
+                                      checksum while iterating
+
+
+   .. py:method:: verify_raw_iterator()
+
+      Create a checksum-verifying, cache-bypassing
+      :py:class:`RawIterator`.
+
+      :return: new checksum-verifying :py:class:`RawIterator` instance
+      :rtype: :py:class:`RawIterator`
+
+
+   .. py:method:: verify_range(start=None, stop=None, include_start=True, include_stop=False)
+
+      Verify every key/value block in a range against disk.
+
+      This walks the range using checksum-verifying, cache-bypassing
+      reads and returns the number of entries that were successfully
+      verified. With no bounds the entire database is checked. The first
+      corrupt block raises :py:exc:`CorruptionError`, so a normal return
+      means the whole range was read from disk with valid checksums.
+
+      :param bytes start: optional inclusive start key
+      :param bytes stop: optional exclusive stop key
+      :param bool include_start: whether to include the start key
+      :param bool include_stop: whether to include the stop key
+      :return: number of entries verified
+      :rtype: int
+      :raises plyvel.CorruptionError: on the first checksum mismatch
 
 
    .. py:method:: snapshot()
@@ -298,6 +364,10 @@ Prefixed database
 
       See :py:meth:`DB.get`.
 
+   .. py:method:: verify_get(...)
+
+      See :py:meth:`DB.verify_get`.
+
    .. py:method:: put(...)
 
       See :py:meth:`DB.put`.
@@ -313,6 +383,18 @@ Prefixed database
    .. py:method:: iterator(...)
 
       See :py:meth:`DB.iterator`.
+
+   .. py:method:: verify_iterator(...)
+
+      See :py:meth:`DB.verify_iterator`.
+
+   .. py:method:: verify_raw_iterator(...)
+
+      See :py:meth:`DB.verify_raw_iterator`.
+
+   .. py:method:: verify_range(...)
+
+      See :py:meth:`DB.verify_range`.
 
    .. py:method:: snapshot(...)
 
@@ -462,6 +544,39 @@ Snapshot
       Create a new :py:class:`RawIterator` instance for this snapshot.
 
       Same as :py:meth:`DB.raw_iterator`, but operates on the snapshot instead.
+
+
+   .. py:method:: verify_get(...)
+
+      Checksum-verifying point read pinned to this snapshot.
+
+      Same as :py:meth:`DB.verify_get`, but observes this snapshot's
+      consistent view, so concurrent writes and compactions cannot
+      change the result.
+
+
+   .. py:method:: verify_iterator(...)
+
+      Checksum-verifying, cache-bypassing iterator for this snapshot.
+
+      Same as :py:meth:`DB.verify_iterator`, but operates on the
+      snapshot instead.
+
+
+   .. py:method:: verify_raw_iterator(...)
+
+      Checksum-verifying, cache-bypassing raw iterator for this snapshot.
+
+      Same as :py:meth:`DB.verify_raw_iterator`, but operates on the
+      snapshot instead.
+
+
+   .. py:method:: verify_range(...)
+
+      Verify every block in a range against this snapshot's disk.
+
+      Same as :py:meth:`DB.verify_range`, but the snapshot keeps the
+      result stable across concurrent writes and compactions.
 
 
    .. py:method:: close()

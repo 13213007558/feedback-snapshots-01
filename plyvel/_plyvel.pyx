@@ -113,6 +113,22 @@ cdef inline db_get(DB db, bytes key, object default, ReadOptions read_options):
     return value
 
 
+cdef inline void set_verify_read_options(ReadOptions* read_options,
+                                         leveldb.Snapshot* snapshot):
+    # Verification reads must reflect the *actual on-disk* state rather
+    # than whatever a previous (possibly stale) hot read left in the
+    # block cache.
+    #
+    # Enabling verify_checksums makes LevelDB bypass the block cache and
+    # read the affected block straight from disk, validating its CRC in
+    # the process. Disabling fill_cache keeps verification traffic out
+    # of the block cache used by regular healthy reads, so a scan can
+    # neither evict healthy entries nor plant unverified data there.
+    read_options.verify_checksums = True
+    read_options.fill_cache = False
+    read_options.snapshot = snapshot
+
+
 cdef bytes to_file_system_name(name):
     if isinstance(name, bytes):
         return name
@@ -313,6 +329,25 @@ cdef class DB:
 
         return db_get(self, key, default, read_options)
 
+    def verify_get(self, bytes key not None, default=None):
+        """Read a key straight from disk while verifying checksums.
+
+        Unlike :meth:`get`, this never returns a value from the block
+        cache. LevelDB reads the underlying data block from disk and
+        validates its CRC, raising :class:`CorruptionError` if the
+        stored bytes do not match. The block cache used by regular
+        reads is neither consulted nor modified, so a prior hot read
+        cannot mask on-disk corruption and verification traffic does
+        not pollute the healthy-read cache.
+        """
+        if self._db is NULL:
+            raise RuntimeError("Database is closed")
+
+        cdef ReadOptions read_options
+        set_verify_read_options(&read_options, NULL)
+
+        return db_get(self, key, default, read_options)
+
     def put(self, bytes key not None, value not None, *, bool sync=False):
         if self._db is NULL:
             raise RuntimeError("Database is closed")
@@ -389,6 +424,68 @@ cdef class DB:
             fill_cache,
             None,  # snapshot
         )
+
+    def verify_iterator(self, *, reverse=False, start=None, stop=None,
+                        include_start=True, include_stop=False, prefix=None,
+                        include_key=True, include_value=True):
+        """Iterate a range with on-disk checksum verification.
+
+        Every block touched while iterating is read from disk and CRC
+        checked instead of being served from the block cache. Corrupt
+        blocks therefore surface as :class:`CorruptionError` regardless
+        of earlier reads, while the healthy-read block cache is left
+        untouched.
+        """
+        return Iterator(
+            self,  # db
+            None,  # db_prefix
+            reverse,
+            start,
+            stop,
+            include_start,
+            include_stop,
+            prefix,
+            include_key,
+            include_value,
+            True,  # verify_checksums
+            False,  # fill_cache
+            None,  # snapshot
+        )
+
+    def verify_raw_iterator(self):
+        """Return a raw iterator that verifies on-disk checksums.
+
+        Equivalent to :meth:`raw_iterator` with checksum verification
+        enabled and the block cache bypassed.
+        """
+        return RawIterator(
+            self,  # db
+            True,  # verify_checksums
+            False,  # fill_cache
+            None,  # snapshot
+        )
+
+    def verify_range(self, *, bytes start=None, bytes stop=None,
+                     include_start=True, include_stop=False):
+        """Verify every key/value block in a range against disk.
+
+        Walks the range using checksum-verifying, cache-bypassing reads
+        and returns the number of entries that were successfully
+        verified. The first corrupt block raises
+        :class:`CorruptionError`, so a normal return means the whole
+        range was read from disk with valid checksums. With no bounds
+        the entire database is verified.
+        """
+        cdef int count = 0
+        cdef Iterator iterator = self.verify_iterator(
+            start=start, stop=stop, include_start=include_start,
+            include_stop=include_stop)
+        try:
+            for _ in iterator:
+                count += 1
+        finally:
+            iterator.close()
+        return count
 
     def snapshot(self):
         return Snapshot(db=self)
@@ -485,6 +582,9 @@ cdef class PrefixedDB:
             verify_checksums=verify_checksums,
             fill_cache=fill_cache)
 
+    def verify_get(self, bytes key not None, default=None):
+        return self.db.verify_get(self.prefix + key, default=default)
+
     def put(self, bytes key not None, value not None, *,
             bool sync=False):
         return self.db.put(self.prefix + key, value, sync=sync)
@@ -520,6 +620,47 @@ cdef class PrefixedDB:
             fill_cache,
             None,  # snapshot
         )
+
+    def verify_iterator(self, *, reverse=False, start=None, stop=None,
+                        include_start=True, include_stop=False, prefix=None,
+                        include_key=True, include_value=True):
+        return Iterator(
+            self.db,
+            self.prefix,
+            reverse,
+            start,
+            stop,
+            include_start,
+            include_stop,
+            prefix,
+            include_key,
+            include_value,
+            True,  # verify_checksums
+            False,  # fill_cache
+            None,  # snapshot
+        )
+
+    def verify_raw_iterator(self):
+        return RawIterator(
+            self.db,
+            True,  # verify_checksums
+            False,  # fill_cache
+            None,  # snapshot
+        )
+
+    def verify_range(self, *, bytes start=None, bytes stop=None,
+                     include_start=True, include_stop=False):
+        cdef int count = 0
+        cdef Iterator iterator = self.verify_iterator(
+            start=start, stop=stop, include_start=include_start,
+            include_stop=include_stop)
+        try:
+            for _ in iterator:
+                count += 1
+        finally:
+            iterator.close()
+        return count
+
 
     def snapshot(self):
         return Snapshot(db=self.db, prefix=self.prefix)
@@ -875,6 +1016,11 @@ cdef class Iterator(BaseIterator):
             with nogil:
                 self._iter.Next()
             if not self._iter.Valid():
+                # An invalid iterator may simply be exhausted, but it can
+                # also signal an underlying error (e.g. a block checksum
+                # mismatch discovered while advancing). Surface that error
+                # instead of silently ending iteration.
+                raise_for_status(self._iter.status())
                 self.state = AFTER_STOP
                 raise StopIteration
         elif self.state == IN_BETWEEN_ALREADY_POSITIONED:
@@ -887,6 +1033,8 @@ cdef class Iterator(BaseIterator):
                 with nogil:
                     self._iter.Seek(self.start_slice)
             if not self._iter.Valid():
+                # Same as above: distinguish an empty range from an error.
+                raise_for_status(self._iter.status())
                 # Iterator is empty
                 raise StopIteration
             if self.start is not None and not self.include_start:
@@ -897,6 +1045,7 @@ cdef class Iterator(BaseIterator):
                     with nogil:
                         self._iter.Next()
                     if not self._iter.Valid():
+                        raise_for_status(self._iter.status())
                         raise StopIteration
             self.state = IN_BETWEEN
         elif self.state == AFTER_STOP:
@@ -924,6 +1073,9 @@ cdef class Iterator(BaseIterator):
             with nogil:
                 self._iter.Prev()
             if not self._iter.Valid():
+                # Surface a possible underlying error rather than
+                # treating an invalid iterator as a clean exhaustion.
+                raise_for_status(self._iter.status())
                 # The .seek() resulted in the first key in the database
                 self.state = BEFORE_START
                 raise StopIteration
@@ -957,6 +1109,8 @@ cdef class Iterator(BaseIterator):
                         self._iter.Prev()
 
             if not self._iter.Valid():
+                # Distinguish a genuinely empty range from an error.
+                raise_for_status(self._iter.status())
                 # No entries left
                 raise StopIteration
 
@@ -1178,6 +1332,25 @@ cdef class Snapshot:
 
         return db_get(self.db, key, default, read_options)
 
+    def verify_get(self, bytes key not None, default=None):
+        """Checksum-verifying point read pinned to this snapshot.
+
+        The read goes to disk with CRC verification and bypasses the
+        block cache, while still observing this snapshot's consistent
+        view, so concurrent writes and compactions cannot change the
+        result.
+        """
+        if self.db._db is NULL or self._snapshot is NULL:
+            raise RuntimeError("Database or snapshot is closed")
+
+        cdef ReadOptions read_options
+        set_verify_read_options(&read_options, self._snapshot)
+
+        if self.prefix is not None:
+            key = self.prefix + key
+
+        return db_get(self.db, key, default, read_options)
+
     def __contains__(self, key):
         contains_is_unsupported()
 
@@ -1208,3 +1381,48 @@ cdef class Snapshot:
             verify_checksums=verify_checksums,
             fill_cache=fill_cache,
             snapshot=self)
+
+    def verify_iterator(self, *, reverse=False, start=None, stop=None,
+                        include_start=True, include_stop=False, prefix=None,
+                        include_key=True, include_value=True):
+        """Checksum-verifying iteration pinned to this snapshot."""
+        if self.db._db is NULL or self._snapshot is NULL:
+            raise RuntimeError("Database or snapshot is closed")
+
+        return Iterator(
+            db=self.db, db_prefix=self.prefix, reverse=reverse, start=start,
+            stop=stop, include_start=include_start, include_stop=include_stop,
+            prefix=prefix, include_key=include_key,
+            include_value=include_value, verify_checksums=True,
+            fill_cache=False, snapshot=self)
+
+    def verify_raw_iterator(self):
+        """Checksum-verifying raw iterator pinned to this snapshot."""
+        if self.db._db is NULL or self._snapshot is NULL:
+            raise RuntimeError("Database or snapshot is closed")
+
+        return RawIterator(
+            db=self.db,
+            verify_checksums=True,
+            fill_cache=False,
+            snapshot=self)
+
+    def verify_range(self, *, bytes start=None, bytes stop=None,
+                     include_start=True, include_stop=False):
+        """Verify every block in a range against this snapshot's disk.
+
+        Returns the number of entries verified; raises
+        :class:`CorruptionError` on the first block whose on-disk CRC
+        does not match. The snapshot keeps the result stable across
+        concurrent writes and compactions.
+        """
+        cdef int count = 0
+        cdef Iterator iterator = self.verify_iterator(
+            start=start, stop=stop, include_start=include_start,
+            include_stop=include_stop)
+        try:
+            for _ in iterator:
+                count += 1
+        finally:
+            iterator.close()
+        return count
