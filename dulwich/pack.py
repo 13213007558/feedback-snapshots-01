@@ -2045,6 +2045,40 @@ class PackStreamReader:
             )
 
 
+def _write_fully(write: Callable[[bytes], int | None], data: bytes) -> None:
+    """Write all of ``data`` to a sink, following through on short writes.
+
+    A sink that reports a byte count is allowed to accept fewer bytes than
+    given (raw file objects may). Anything left unwritten means the saved
+    copy no longer matches what was read or produced, which must surface
+    as an error rather than as a silently truncated file.
+
+    Args:
+      write: The sink's write callable. A sink that returns ``None``
+        reports no byte count (e.g. ``list.append``) and is assumed to
+        have accepted everything.
+      data: The bytes to write.
+
+    Raises:
+      IOError: If the sink stops accepting bytes before all of ``data``
+        has been written.
+    """
+    written = write(data)
+    if written is None or written >= len(data):
+        return
+    offset = max(written, 0)
+    while offset < len(data):
+        written = write(data[offset:])
+        if written is None:
+            return
+        if written <= 0:
+            raise IOError(
+                f"short write: destination accepted none of the"
+                f" {len(data) - offset} remaining bytes"
+            )
+        offset += written
+
+
 class PackStreamCopier(PackStreamReader):
     """Class to verify a pack stream as it is being read.
 
@@ -2079,7 +2113,7 @@ class PackStreamCopier(PackStreamReader):
     def _read(self, read: Callable[[int], bytes], size: int) -> bytes:
         """Read data from the read callback and write it to the file."""
         data = super()._read(read, size)
-        self.outfile.write(data)
+        _write_fully(self.outfile.write, data)
         return data
 
     def verify(self, progress: Callable[..., None] | None = None) -> None:
@@ -4130,6 +4164,9 @@ def write_pack_data(
       progress: Function to report progress to
       compression_level: the zlib compression level
     Returns: Dict mapping id -> (offset, crc32 checksum), pack checksum
+    Raises:
+      IOError: If the write target accepts fewer bytes than produced, so
+        the returned checksum could no longer vouch for the saved data.
     """
     chunk_generator = PackChunkGenerator(
         num_records=num_records,
@@ -4140,9 +4177,9 @@ def write_pack_data(
     )
     for chunk in chunk_generator:
         if callable(write):
-            write(chunk)
+            _write_fully(write, chunk)
         else:
-            write.write(chunk)
+            _write_fully(write.write, chunk)
     return chunk_generator.entries, chunk_generator.sha1digest()
 
 

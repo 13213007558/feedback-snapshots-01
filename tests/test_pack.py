@@ -50,6 +50,7 @@ from dulwich.pack import (
     PackData,
     PackFileDisappeared,
     PackIndex3,
+    PackStreamCopier,
     PackStreamReader,
     UnpackedObject,
     UnresolvedDeltas,
@@ -61,11 +62,13 @@ from dulwich.pack import (
     compute_file_sha,
     create_delta,
     deltify_pack_objects,
+    full_unpacked_object,
     load_pack_index,
     read_zlib_chunks,
     unpack_object,
     unpack_object_at,
     write_pack,
+    write_pack_data,
     write_pack_header,
     write_pack_index,
     write_pack_index_v1,
@@ -1864,6 +1867,98 @@ class TestPackStreamReader(TestCase):
     def test_read_objects_empty(self) -> None:
         reader = PackStreamReader(DEFAULT_OBJECT_FORMAT.hash_func, BytesIO().read)
         self.assertRaises(AssertionError, list, reader.read_objects())
+
+
+class TestPackStreamCopier(TestCase):
+    def test_verify_copies_stream(self) -> None:
+        f = BytesIO()
+        build_pack(f, [(Blob.type_num, b"blob")])
+        out = BytesIO()
+        copier = PackStreamCopier(DEFAULT_OBJECT_FORMAT.hash_func, f.read, None, out)
+        copier.verify()
+        self.assertEqual(f.getvalue(), out.getvalue())
+
+    def test_verify_rejects_truncated_source(self) -> None:
+        # A source that lost the tail of its trailer must be reported as a
+        # checksum failure, not copied as if complete.
+        f = BytesIO()
+        build_pack(f, [(Blob.type_num, b"blob")])
+        src = BytesIO(f.getvalue()[:-5])
+        out = BytesIO()
+        copier = PackStreamCopier(
+            DEFAULT_OBJECT_FORMAT.hash_func, src.read, None, out
+        )
+        self.assertRaises(ChecksumMismatch, copier.verify)
+
+    def test_verify_completes_short_writes(self) -> None:
+        # A destination that accepts only a few bytes per write() call is
+        # not an error; the copier must loop until everything has landed.
+        f = BytesIO()
+        build_pack(f, [(Blob.type_num, b"blob")])
+
+        class TrickleWriter:
+            def __init__(self) -> None:
+                self.buf = BytesIO()
+
+            def write(self, data: bytes) -> int:
+                n = min(len(data), 7)
+                self.buf.write(data[:n])
+                return n
+
+        out = TrickleWriter()
+        copier = PackStreamCopier(DEFAULT_OBJECT_FORMAT.hash_func, f.read, None, out)
+        copier.verify()
+        self.assertEqual(f.getvalue(), out.buf.getvalue())
+
+    def test_verify_raises_on_stalled_write(self) -> None:
+        # A destination that stops accepting bytes must raise IOError, so a
+        # partially written pack can be told apart from a truncated source
+        # (which raises ChecksumMismatch).
+        f = BytesIO()
+        build_pack(f, [(Blob.type_num, b"blob")])
+        limit = len(f.getvalue()) - 5
+
+        class StallingWriter:
+            def __init__(self) -> None:
+                self.remaining = limit
+                self.buf = BytesIO()
+
+            def write(self, data: bytes) -> int:
+                n = min(len(data), self.remaining)
+                self.buf.write(data[:n])
+                self.remaining -= n
+                return n
+
+        out = StallingWriter()
+        copier = PackStreamCopier(DEFAULT_OBJECT_FORMAT.hash_func, f.read, None, out)
+        self.assertRaises(IOError, copier.verify)
+        # Only part of the pack was stored; it must not be mistaken for the
+        # complete stream.
+        self.assertLess(len(out.buf.getvalue()), len(f.getvalue()))
+
+    def test_write_pack_data_raises_on_stalled_write(self) -> None:
+        # write_pack_data returns the checksum of what it produced; if the
+        # sink stalls, that checksum can no longer vouch for the saved
+        # bytes, so the failure must surface as IOError.
+        b = make_object(Blob, data=b"blob")
+        records = [full_unpacked_object(b)]
+
+        class StallingWriter:
+            def __init__(self) -> None:
+                self.calls = 0
+
+            def write(self, data: bytes) -> int:
+                self.calls += 1
+                return 0
+
+        self.assertRaises(
+            IOError,
+            write_pack_data,
+            StallingWriter().write,
+            iter(records),
+            DEFAULT_OBJECT_FORMAT,
+            num_records=1,
+        )
 
 
 class TestPackIterator(DeltaChainIterator):

@@ -2466,6 +2466,9 @@ class DiskObjectStore(PackBasedObjectStore):
                 f.seek(0)
                 # Index from a mapping as add_pack does. Unmapped before completion.
                 with PackData(path, file=f, object_format=self.object_format) as pd:
+                    # The trailer must vouch for the bytes that actually
+                    # landed on disk, not just for the stream that was read.
+                    pd.check()
                     indexer.set_pack_data(pd)
                     entries, ext_refs = self._index_pack(
                         indexer, len(copier), progress=progress
@@ -2504,6 +2507,12 @@ class DiskObjectStore(PackBasedObjectStore):
                 # Windows. PackData.close() leaves f open for it to finish.
                 try:
                     with PackData(path, file=f, object_format=self.object_format) as pd:
+                        # The trailer must vouch for the bytes that actually
+                        # landed on disk: a source that was itself short or a
+                        # copy that lost bytes on the way must be rejected
+                        # here, not published with an index pointing at
+                        # objects that never made it.
+                        pd.check()
                         indexer = _ParsingPackIndexer.for_pack_data(
                             pd,
                             resolve_ext_ref=self.get_raw,

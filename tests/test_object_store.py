@@ -547,6 +547,91 @@ class DiskObjectStoreTests(PackBasedObjectStoreTests, TestCase):
             commit()
         self.assertEqual([], open_at_rename)
 
+    def test_add_pack_rejects_truncated_checksum(self) -> None:
+        # A pack file that lost the tail of its trailing checksum must be
+        # rejected: the trailer has to vouch for the bytes that actually
+        # landed on disk, otherwise the store would publish an index
+        # pointing at objects that never made it.
+        o = DiskObjectStore(self.store_dir)
+        self.addCleanup(o.close)
+        f, commit, abort = o.add_pack()
+        try:
+            scratch = BytesIO()
+            build_pack(scratch, [(Blob.type_num, b"hello world")])
+            data = scratch.getvalue()
+            # Drop a few bytes of the 20-byte trailing checksum.
+            f.write(data[:-5])
+            self.assertRaises(ChecksumMismatch, commit)
+        except BaseException:
+            abort()
+            raise
+        self._assert_nothing_left_behind(o)
+
+    def test_add_pack_rejects_corrupt_trailer(self) -> None:
+        # A pack whose trailer does not match its contents must be
+        # rejected, attributing the failure to the saved data.
+        o = DiskObjectStore(self.store_dir)
+        self.addCleanup(o.close)
+        f, commit, abort = o.add_pack()
+        try:
+            scratch = BytesIO()
+            build_pack(scratch, [(Blob.type_num, b"hello world")])
+            data = bytearray(scratch.getvalue())
+            data[-1] ^= 0xFF
+            f.write(bytes(data))
+            self.assertRaises(ChecksumMismatch, commit)
+        except BaseException:
+            abort()
+            raise
+        self._assert_nothing_left_behind(o)
+
+    def test_add_pack_healthy_after_truncated(self) -> None:
+        # A rejected truncated copy must not stand in the way of a complete
+        # pack arriving later: the healthy pack is taken and its digest is
+        # accurate.
+        o = DiskObjectStore(self.store_dir)
+        self.addCleanup(o.close)
+        blob = make_object(Blob, data=b"hello world")
+        scratch = BytesIO()
+        build_pack(scratch, [(Blob.type_num, b"hello world")])
+        data = scratch.getvalue()
+
+        f, commit, abort = o.add_pack()
+        try:
+            f.write(data[:-5])
+            self.assertRaises(ChecksumMismatch, commit)
+        except BaseException:
+            abort()
+            raise
+        self._assert_nothing_left_behind(o)
+
+        f, commit, abort = o.add_pack()
+        try:
+            f.write(data)
+        except BaseException:
+            abort()
+            raise
+        else:
+            pack = commit()
+        self.assertIsNotNone(pack)
+        pack.check_length_and_checksum()
+        self.assertEqual(
+            pack.data.calculate_checksum(), pack.get_stored_checksum()
+        )
+        self.assertEqual((Blob.type_num, b"hello world"), o.get_raw(blob.id))
+
+    def test_add_thin_pack_rejects_truncated_stream(self) -> None:
+        # A thin pack stream missing its tail must be rejected and leave
+        # nothing behind.
+        o = DiskObjectStore(self.store_dir)
+        self.addCleanup(o.close)
+        scratch = BytesIO()
+        build_pack(scratch, [(Blob.type_num, b"hello world")])
+        data = scratch.getvalue()[:-5]
+        src = BytesIO(data)
+        self.assertRaises(ChecksumMismatch, o.add_thin_pack, src.read, None)
+        self._assert_nothing_left_behind(o)
+
     def test_add_thin_pack(self) -> None:
         o = DiskObjectStore(self.store_dir)
         self.addCleanup(o.close)
