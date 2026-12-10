@@ -133,6 +133,19 @@ What's New in dnspython
   absent one, which ``to_wire()`` does not write, so ``from_wire()`` followed
   by ``to_wire()`` rewrote the rdata.
 
+* TXT-like records (TXT, SPF, and the other ``TXTBase`` subclasses) now check
+  every length-prefixed character-string fragment while reading the wire.  A
+  zero-length fragment is a legal empty substring and is still retained as
+  ``b""`` at its boundary, including between non-empty fragments or at the end
+  of the rdata.  A fragment whose declared length runs past the end of the
+  rdata is truncated and now raises ``dns.exception.FormError`` naming the
+  fragment index, its rdata offset, and the declared versus available length,
+  instead of failing with a generic malformed-message error; no rdata is
+  returned for the incomplete fragment, and tolerant message parsing
+  (``continue_on_error=True``) resynchronizes at the end of that RR so
+  neighboring records, including ones with legal empty fragments, are still
+  decoded.  An rdata with no fragment at all is rejected as well.
+
 * ``dns.name.from_text()`` is faster.  A name without escapes is now split at
   its dots, instead of being read one byte at a time, so e.g.
   ``www.example.com.`` takes about half the time it did.  Names with escapes

@@ -762,6 +762,158 @@ class RdataTestCase(unittest.TestCase):
         self.assertEqual(text, '"a\\194\\133b\\010\\127"')
         self.assertEqual(dns.rdata.from_text("in", "txt", text), rd)
 
+    @staticmethod
+    def _txt_fragments_wire(fragments):
+        return b"".join(bytes((len(fragment),)) + fragment for fragment in fragments)
+
+    @staticmethod
+    def _txt_rr_wire(owner, rdata, ttl=60):
+        return (
+            owner.to_wire()
+            + struct.pack(
+                "!HHIH",
+                dns.rdatatype.TXT,
+                dns.rdataclass.IN,
+                ttl,
+                len(rdata),
+            )
+            + rdata
+        )
+
+    @staticmethod
+    def _wire_message(*rrs):
+        return struct.pack("!HHHHHH", 0x1234, 0x8180, 0, len(rrs), 0, 0) + b"".join(rrs)
+
+    def test_txt_empty_fragments_keep_boundaries_and_value(self):
+        # A zero-length character-string is a legal empty fragment at any
+        # position; both the byte (strings/wire) and text views must keep the
+        # substring boundaries and the empty value.
+        for fragments in (
+            (b"OK", b""),
+            (b"OK", b"", b"200"),
+            (b"ST", b"", b"200"),
+            (b"A", b"B", b""),
+            (b"", b"A", b""),
+        ):
+            wire = self._txt_fragments_wire(fragments)
+            rd = dns.rdata.from_wire(
+                dns.rdataclass.IN, dns.rdatatype.TXT, wire, 0, len(wire)
+            )
+            self.assertEqual(rd.strings, fragments)
+            self.assertEqual(rd.to_wire(), wire)
+            text = rd.to_text()
+            self.assertEqual(
+                dns.rdata.from_text(dns.rdataclass.IN, dns.rdatatype.TXT, text),
+                rd,
+            )
+            self.assertEqual(
+                dns.rdata.from_wire(
+                    dns.rdataclass.IN,
+                    dns.rdatatype.TXT,
+                    rd.to_wire(),
+                    0,
+                    len(rd.to_wire()),
+                ),
+                rd,
+            )
+        rd = dns.rdata.from_wire(
+            dns.rdataclass.IN,
+            dns.rdatatype.TXT,
+            self._txt_fragments_wire((b"ST", b"", b"200")),
+            0,
+            8,
+        )
+        self.assertEqual(rd.to_text(), '"ST" "" "200"')
+        zone = dns.zone.from_text(
+            'status.device. 60 IN TXT "ST" "" "200"\n',
+            "device.",
+            relativize=False,
+            check_origin=False,
+        )
+        zrd = zone.find_rdataset(
+            dns.name.from_text("status.device."), dns.rdatatype.TXT
+        )[0]
+        self.assertEqual(zrd.strings, (b"ST", b"", b"200"))
+        # TXTBase subclasses share the fragment grammar and must keep accepting
+        # legal empty fragments.
+        spf_wire = self._txt_fragments_wire((b"v=spf1", b""))
+        spf = dns.rdata.from_wire(
+            dns.rdataclass.IN, dns.rdatatype.SPF, spf_wire, 0, len(spf_wire)
+        )
+        self.assertEqual(spf.strings, (b"v=spf1", b""))
+        self.assertEqual(spf.to_wire(), spf_wire)
+
+    def test_txt_truncated_fragment_is_reported_on_its_fragment(self):
+        # A declared length that exceeds the remaining rdata is an incomplete
+        # fragment: no rdata is produced, and the diagnostic locates the
+        # offending fragment by index and rdata offset.
+        truncated_cases = (
+            # first fragment declares 5 but only 2 payload octets follow
+            b"\x05AB",
+            # a complete first fragment, then a final fragment that is cut short
+            b"\x01A\x05AB",
+            # a dangling length octet with no payload at all
+            b"\x01A\x03",
+            # legal fragments (including an adjacent empty one) followed by a
+            # final truncated fragment
+            self._txt_fragments_wire((b"ST", b"", b"200")) + b"\x09X",
+        )
+        for wire in truncated_cases:
+            with self.subTest(wire=wire.hex()):
+                with self.assertRaises(dns.exception.FormError) as cm:
+                    dns.rdata.from_wire(
+                        dns.rdataclass.IN, dns.rdatatype.TXT, wire, 0, len(wire)
+                    )
+                message = str(cm.exception)
+                self.assertIn("character-string fragment", message)
+                self.assertIn("incomplete", message)
+        with self.assertRaises(dns.exception.FormError) as cm:
+            dns.rdata.from_wire(dns.rdataclass.IN, dns.rdatatype.TXT, b"", 0, 0)
+        self.assertIn("at least one character-string fragment", str(cm.exception))
+        # The same failure is a hard error for a complete DNS message.
+        bad_rdata = self._txt_fragments_wire((b"ST", b"", b"200")) + b"\x09X"
+        bad_message = self._wire_message(
+            self._txt_rr_wire(dns.name.from_text("status.device."), bad_rdata)
+        )
+        with self.assertRaises(dns.exception.FormError):
+            dns.message.from_wire(bad_message)
+
+    def test_txt_truncated_fragment_isolates_own_record(self):
+        # In tolerant mode the incomplete TXT RR contributes no output and the
+        # parser resynchronizes at the end of its rdata, so the adjacent legal
+        # TXT record (which itself carries an empty fragment) is recovered
+        # exactly as when opened on its own; reopening is deterministic.
+        bad_owner = dns.name.from_text("status.device.")
+        good_owner = dns.name.from_text("ok.device.")
+        bad_rdata = self._txt_fragments_wire((b"ST", b"", b"200")) + b"\x09X"
+        good_rdata = self._txt_fragments_wire((b"HEALTHY", b""))
+        wire = self._wire_message(
+            self._txt_rr_wire(bad_owner, bad_rdata),
+            self._txt_rr_wire(good_owner, good_rdata),
+        )
+        expected_good = dns.rdata.from_wire(
+            dns.rdataclass.IN, dns.rdatatype.TXT, good_rdata, 0, len(good_rdata)
+        )
+        for _ in range(2):
+            message = dns.message.from_wire(wire, continue_on_error=True)
+            self.assertEqual(len(message.errors), 1)
+            error = message.errors[0]
+            self.assertIsInstance(error.exception, dns.exception.FormError)
+            self.assertIn("fragment 3", str(error.exception))
+            self.assertIn("offset 8", str(error.exception))
+            bad_rr_start = 12 + len(bad_owner.to_wire()) + 10
+            # The recorded position is just past the bad fragment's length
+            # octet, i.e. the start of its missing payload.
+            self.assertEqual(error.offset, bad_rr_start + 9)
+            good_rdatas = [rd for rr in message.answer for rd in rr]
+            self.assertEqual(len(good_rdatas), 1)
+            self.assertEqual(good_rdatas[0], expected_good)
+            self.assertEqual(good_rdatas[0].strings, (b"HEALTHY", b""))
+        standalone = dns.message.from_wire(
+            self._wire_message(self._txt_rr_wire(good_owner, good_rdata))
+        )
+        self.assertEqual([rd for rr in standalone.answer for rd in rr], [expected_good])
+
     def test_truncate_bitmap(self):
         self.assertEqual(dns.rdata._truncate_bitmap(b"\x00\x01\x00\x00"), b"\x00\x01")
         self.assertEqual(

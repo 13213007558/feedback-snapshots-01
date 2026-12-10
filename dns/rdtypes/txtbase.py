@@ -107,8 +107,29 @@ class TXTBase(dns.rdata.Rdata):
 
     @classmethod
     def from_wire_parser(cls: type[Self], rdclass, rdtype, parser, origin=None) -> Self:
-        strings = []
+        strings: list[bytes] = []
+        rdata_start = parser.current
         while parser.remaining() > 0:
-            s = parser.get_counted_bytes()
-            strings.append(s)
+            fragment_index = len(strings)
+            fragment_offset = parser.current - rdata_start
+            # Every fragment is a one-octet length followed by that many
+            # octets.  A length of zero is a legal empty fragment and must
+            # survive as b""; a declared length that runs past the end of the
+            # rdata is an incomplete fragment, which has no usable output and
+            # is reported against the fragment that is truncated.
+            length = int.from_bytes(parser.get_bytes(1), "big")
+            available = parser.remaining()
+            if length > available:
+                raise dns.exception.FormError(
+                    f"{dns.rdatatype.to_text(rdtype)} character-string fragment "
+                    f"{fragment_index} at rdata offset {fragment_offset} is "
+                    f"incomplete: declared length {length} but only "
+                    f"{available} byte(s) remain"
+                )
+            strings.append(parser.get_bytes(length))
+        if not strings:
+            raise dns.exception.FormError(
+                f"{dns.rdatatype.to_text(rdtype)} rdata must contain at least "
+                "one character-string fragment"
+            )
         return cls(rdclass, rdtype, strings)
