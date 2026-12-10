@@ -49,3 +49,20 @@ Advanced
 
 .. autofunction:: register_converter
 
+Change Streams
+--------------
+
+Durable, resumable change streams built on SQLite WAL mode.
+
+.. automodule:: aiosqlite.stream
+    :members:
+
+.. autoclass:: aiosqlite.stream.store.Event
+    :members:
+
+.. autoclass:: aiosqlite.stream.store.EventStore
+    :members:
+
+.. autoclass:: aiosqlite.stream.store.Subscription
+    :members:
+
