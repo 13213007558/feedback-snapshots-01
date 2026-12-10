@@ -28,6 +28,7 @@ Using the hexapdf application the following tasks can be performed with PDF file
 * Show space usage information of a PDF file (see the `usage` command)
 * Batch execution of a command on multiple PDF files (see the `batch` command)
 * Inspecting the internal structure of a PDF file (see the `inspect` command)
+* Auditing the complete object inventory and localized object-stream damage (see the `object-audit` command)
 
 The application contains a built-in `help` command that can be used to provide a quick reminder of a
 command's purpose and its options.
@@ -1049,6 +1050,34 @@ Notes:
 * Space usage and object count is only approximate and represents the lower bound for each category.
 * PDF comments, cross-reference tables and other such syntax is not represented in the statistic.
   This means that the shown total space usage is always lower than the file size.
+
+
+### object-audit
+
+Synopsis: `object-audit` [`OPTIONS`] *FILE*
+
+Audits the complete indirect-object inventory of the current revision, including objects stored in
+object streams. Every object number is listed exactly once and the inventory signature is
+independent of the order in which objects are accessed.
+
+Each object-stream entry is parsed inside its own byte range using the object number and offset
+tables from the object-stream header. If the tail of an object stream is truncated, only the entry
+whose range is damaged is reported as `BAD`; the diagnostic contains the object-stream object
+number, the stream entry index, the authoritative object number and the half-open byte range inside
+the decoded stream. Fully readable sibling objects in the same stream remain reported as `OK` and
+are still retrievable. The command never creates a placeholder carrying another object's number.
+
+`--format` *FORMAT*
+
+: Output format: `text` (default) or `json`.
+
+`-p` *PASSWORD*, `--password` *PASSWORD*
+
+: The password to decrypt the PDF *FILE*. Use **-** for *PASSWORD* for reading it from standard
+  input.
+
+The exit status is 0 when every entry is readable and the cross-reference/index identities agree;
+otherwise it is 1.
 
 
 ### watermark

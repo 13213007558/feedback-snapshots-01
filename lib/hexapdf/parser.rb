@@ -256,7 +256,19 @@ module HexaPDF
         @object_stream_data[xref_entry.objstm] = obj.parse_stream
       end
 
-      [*@object_stream_data[xref_entry.objstm].object_by_index(xref_entry.pos), xref_entry.gen, nil]
+      data = @object_stream_data[xref_entry.objstm]
+      begin
+        [*data.object_by_index(xref_entry.pos), xref_entry.gen, nil]
+      rescue HexaPDF::MalformedPDFError
+        # A damaged/truncated entry is local to its own index and byte range.
+        # Return an oid-correct null value instead of letting the error escape
+        # into whole-file reconstruction (which cannot see compressed entries
+        # and could make the result depend on the access order or attach
+        # another stream entry's object number). The precise, range-localized
+        # diagnostic is available via ObjectStream::Data#object_by_index or
+        # HexaPDF::ObjectAuditor.
+        [nil, xref_entry.oid, xref_entry.gen, nil]
+      end
     end
 
     # Loads a single revision whose cross-reference section/stream is located at the given

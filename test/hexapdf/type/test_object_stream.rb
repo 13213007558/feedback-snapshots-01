@@ -19,6 +19,78 @@ describe HexaPDF::Type::ObjectStream::Data do
   end
 end
 
+describe HexaPDF::Type::ObjectStream::Data do
+  # Builds decoded object-stream content with four entries; the last entry is
+  # cut by +cut+ bytes so its tail token is partial.
+  def truncated_data(cut)
+    bodies = [
+      "<< /Type /Page /Label (first-healthy) >>",
+      "<< /Type /Page /Label (second-healthy) >>",
+      "(third-healthy-string)",
+      "<< /Type /Page /Label (last-missing-tail-object) >>",
+    ]
+    oids = [10, 11, 12, 13]
+    header = +''
+    body = +''
+    offsets = []
+    bodies.each_with_index do |entry, index|
+      offsets << body.bytesize
+      header << "#{oids[index]} #{offsets.last} "
+      body << entry << ' '
+    end
+    first = header.bytesize
+    absolute_offsets = offsets.map {|offset| first + offset }
+    content = (header + body).b
+    content = content.byteslice(0, content.bytesize - cut) if cut.positive?
+    [content, oids, absolute_offsets]
+  end
+
+  it "keeps every fully readable entry correct regardless of access order" do
+    content, oids, offsets = truncated_data(12)
+    data = HexaPDF::Type::ObjectStream::Data.new(content, oids, offsets)
+
+    [[0, 1, 2], [2, 1, 0], [0, 3, 1, 2, 0], [2, 0, 2, 1]].each do |order|
+      order.each do |index|
+        next if index == 3
+        object, oid = data.object_by_index(index)
+        assert_equal(oids[index], oid, "oid for index #{index} must come from the header")
+        assert_equal("first-healthy", object[:Label]) if index == 0
+        assert_equal("second-healthy", object[:Label]) if index == 1
+        assert_equal("third-healthy-string", object) if index == 2
+      end
+    end
+  end
+
+  it "raises a range-localized error for the truncated last entry without " \
+     "affecting sibling entries" do
+    content, oids, offsets = truncated_data(12)
+    data = HexaPDF::Type::ObjectStream::Data.new(content, oids, offsets)
+    last_range = data.entry(3)
+    assert_equal(13, last_range.oid)
+    assert_equal(offsets[3], last_range.offset)
+    assert_equal(content.bytesize, last_range.end_offset)
+
+    error = assert_raises(HexaPDF::MalformedPDFError) { data.object_by_index(3) }
+    assert_match(/entry 3 \(object number 13, generation 0\)/, error.message)
+    assert_match(/byte range \[#{offsets[3]}, #{content.bytesize}\)/, error.message)
+    assert_operator(error.pos, :>=, offsets[3])
+    assert_operator(error.pos, :<=, content.bytesize)
+
+    # The healthy siblings remain independently readable after the failure.
+    assert_equal([{Type: :Page, Label: 'first-healthy'}, 10], data.object_by_index(0))
+    assert_equal([{Type: :Page, Label: 'second-healthy'}, 11], data.object_by_index(1))
+    assert_equal(['third-healthy-string', 12], data.object_by_index(2))
+    # Repeated failing access keeps reporting the same entry identity.
+    assert_raises(HexaPDF::MalformedPDFError) { data.object_by_index(3) }
+  end
+
+  it "reports a mismatch between oid and offset array sizes" do
+    assert_raises(ArgumentError) do
+      HexaPDF::Type::ObjectStream::Data.new("1 0 ", [1], [0, 4])
+    end
+  end
+end
+
 describe HexaPDF::Type::ObjectStream do
   before do
     @doc = Object.new

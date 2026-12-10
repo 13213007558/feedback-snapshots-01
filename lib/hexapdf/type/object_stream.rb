@@ -74,26 +74,110 @@ module HexaPDF
     class ObjectStream < HexaPDF::Stream
 
       # Holds all necessary information to load objects for an object stream.
+      #
+      # The object numbers (+@oids+) and the byte offsets (+@offsets+) are the
+      # two independent indexes described by the object stream header: the
+      # index into these arrays is the object stream entry index used by the
+      # cross-reference stream. In particular, the value parsed at an offset
+      # never determines the object number of that entry; the header does.
       class Data
+
+        # Describes one entry of an object stream: its header index, the
+        # authoritative object number and the half-open byte range
+        # [offset, end_offset) of the entry inside the decoded stream data.
+        Entry = Struct.new(:index, :oid, :offset, :end_offset, :length)
+
+        # The decoded object stream data.
+        attr_reader :stream_data
+
+        # The object numbers from the stream header, indexed by entry index.
+        attr_reader :oids
+
+        # The absolute byte offsets from the start of the decoded stream data,
+        # indexed by entry index.
+        attr_reader :offsets
 
         # Initializes the data object with the needed values.
         def initialize(stream_data, oids, offsets)
-          @tokenizer = Tokenizer.new(StringIO.new(stream_data))
-          @offsets = offsets
-          @oids = oids
+          @stream_data = stream_data.b
+          @oids = Array(oids).freeze
+          @offsets = Array(offsets).freeze
+          # Retained for backwards compatibility (e.g. the `hexapdf usage`
+          # command accesses the tokenizer's IO). Actual entry parsing uses
+          # an isolated tokenizer per entry so that a truncated tail token can
+          # never influence another entry or depend on the access order.
+          @tokenizer = Tokenizer.new(StringIO.new(@stream_data))
+          if @oids.size != @offsets.size
+            raise ArgumentError, "Object stream header lists #{@oids.size} " \
+                                 "object numbers but #{@offsets.size} offsets"
+          end
+        end
+
+        # Returns the entry descriptor for the given index.
+        def entry(index)
+          if index >= @offsets.size || index < 0
+            raise ArgumentError, "Invalid index into object stream given"
+          end
+
+          start_offset = @offsets[index].to_i
+          end_offset = if index + 1 < @offsets.size
+                         @offsets[index + 1].to_i
+                       else
+                         @stream_data.bytesize
+                       end
+          Entry.new(index, @oids[index], start_offset, end_offset,
+                     end_offset - start_offset)
         end
 
         # Returns the object specified by the given index together with its object number.
         #
         # Objects are not pre-loaded, so every time this method is invoked the associated stream
-        # data is parsed and a new object returned.
+        # data of the entry's own byte range is parsed and a new object returned. A truncated or
+        # otherwise unreadable entry raises a HexaPDF::MalformedPDFError that identifies the entry
+        # index, its object number and its byte range; entries that are still fully readable are
+        # unaffected by damage at the stream tail.
         def object_by_index(index)
-          if index >= @offsets.size || index < 0
-            raise ArgumentError, "Invalid index into object stream given"
+          entry = self.entry(index)
+          [parse_entry(entry), entry.oid]
+        end
+
+        private
+
+        # Parses the single entry in its own bounded byte range using a fresh tokenizer.
+        def parse_entry(entry)
+          if entry.offset.negative? || entry.end_offset > @stream_data.bytesize ||
+              entry.end_offset < entry.offset
+            raise malformed_entry(
+              entry, "declared byte range [#{entry.offset}, #{entry.end_offset}) is outside " \
+                     "the #{@stream_data.bytesize} available stream bytes")
           end
 
-          @tokenizer.pos = @offsets[index]
-          [@tokenizer.next_object, @oids[index]]
+          slice = @stream_data.byteslice(entry.offset, entry.length)
+          tokenizer = Tokenizer.new(StringIO.new(slice))
+          object =
+            begin
+              tokenizer.next_object
+            rescue HexaPDF::MalformedPDFError => error
+              reason = error.message.sub(/\APDF malformed around position \d+: /, '')
+              raise malformed_entry(entry, reason, local_pos: error.pos || tokenizer.pos)
+            end
+
+          if object.equal?(Tokenizer::NO_MORE_TOKENS)
+            raise malformed_entry(entry, "no complete object bytes remain in the entry range")
+          end
+
+          object
+        end
+
+        # Builds a MalformedPDFError whose position is absolute within the decoded stream and whose
+        # message points at the exact object-stream entry range.
+        def malformed_entry(entry, reason, local_pos: 0)
+          error = HexaPDF::MalformedPDFError.new(
+            "Object stream entry #{entry.index} (object number #{entry.oid}, generation 0) " \
+            "is incomplete or invalid in its own byte range [#{entry.offset}, " \
+            "#{entry.end_offset}): #{reason}",
+            pos: entry.offset + local_pos.to_i)
+          error
         end
 
       end
@@ -212,11 +296,22 @@ module HexaPDF
         oids = []
         offsets = []
         first = value[:First].to_i
+        count = value[:N].to_i
 
         stream_tokenizer = Tokenizer.new(StringIO.new(data))
-        !data.empty? && value[:N].to_i.times do
-          oids << stream_tokenizer.next_object
-          offsets << first + stream_tokenizer.next_object
+        if count > 0 && !data.empty?
+          count.times do |index|
+            oid = stream_tokenizer.next_object
+            relative_offset = stream_tokenizer.next_object
+            unless oid.kind_of?(Integer) && relative_offset.kind_of?(Integer)
+              raise HexaPDF::MalformedPDFError.new(
+                "Object stream #{oid.inspect} header entry #{index} is incomplete: expected " \
+                "#{count} 'object number offset' pairs before the object data",
+                pos: stream_tokenizer.pos)
+            end
+            oids << oid
+            offsets << first + relative_offset
+          end
         end
 
         [oids, offsets]

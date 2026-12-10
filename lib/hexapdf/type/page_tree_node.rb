@@ -96,7 +96,9 @@ module HexaPDF
         index = self[:Count] + index if index < 0
         return nil if index < 0 || index >= self[:Count]
 
-        self[:Kids].each do |kid|
+        kids = self[:Kids]
+        kids.each_with_index do |kid, kid_index|
+          ensure_readable_kid!(kids, kid, kid_index)
           if kid.type == :Page
             if index == 0
               return kid
@@ -238,7 +240,9 @@ module HexaPDF
       def each_page(&block)
         return to_enum(__method__) unless block_given?
 
-        self[:Kids].each do |kid|
+        kids = self[:Kids]
+        kids.each_with_index do |kid, kid_index|
+          ensure_readable_kid!(kids, kid, kid_index)
           if kid.type == :Page
             yield(kid)
           else
@@ -250,6 +254,28 @@ module HexaPDF
       end
 
       private
+
+      # Raises a locatable error if a Kids entry could not be resolved to an
+      # object instead of failing with a generic NoMethodError. The message
+      # identifies the page tree node and the affected Kids slot/object number
+      # so the damage can be attributed to its own object range.
+      def ensure_readable_kid!(kids, kid, kid_index)
+        return unless kid.nil?
+
+        raw_kid = kids.value[kid_index]
+        identity = if raw_kid.respond_to?(:oid)
+                    "object #{raw_kid.oid},#{raw_kid.gen || 0}"
+                  elsif raw_kid.is_a?(HexaPDF::Reference)
+                    "reference #{raw_kid.oid},#{raw_kid.gen}"
+                  else
+                    "Kids[#{kid_index}]"
+                  end
+        raise HexaPDF::MalformedPDFError.new(
+          "Page tree node (#{oid},#{gen}) contains an unreadable Kids entry at " \
+          "index #{kid_index} (#{identity}); the damaged object must be reported " \
+          "in its own object range instead of being replaced by a sibling",
+          pos: nil)
+      end
 
       # Returns a new page object, correctly initialized using the document's configuration options.
       def new_page
