@@ -369,12 +369,21 @@ module HexaPDF
       #
       # This is done by deleting all but the first content stream and reusing this content stream;
       # or by creating a new one if no content stream exists.
+      #
+      # If the first content stream is an indirect object that is also referenced from elsewhere
+      # (e.g. by another page or a Form XObject), it is duplicated before being modified so that
+      # the change stays local to this page and never alters the original object or other
+      # referencers. A content stream that belongs only to this page is reused directly.
       def contents=(data)
         first, *rest = self[:Contents]
         rest.each {|stream| document.delete(stream) }
         if first
+          first = document.deref(first)
+          if first.indirect? && content_stream_shared?(first)
+            first = document.add(first.deep_copy)
+          end
           self[:Contents] = first
-          document.deref(first).stream = data
+          first.stream = data
         else
           self[:Contents] = document.add({Filter: :FlateDecode}, stream: data)
         end
@@ -666,6 +675,45 @@ module HexaPDF
       end
 
       private
+
+      # Returns +true+ if the given indirect content stream object is referenced by any object
+      # other than this page, i.e. if it is shared.
+      #
+      # The document's object tree is walked from the trailer and every reference edge that leads
+      # to the content object's underlying PDF data is counted, whether it is an explicit
+      # HexaPDF::Reference or an already dereferenced HexaPDF::Object. A count greater than one
+      # means the stream is shared (e.g. by two pages) and therefore has to be duplicated before
+      # it is modified. Already visited objects are tracked only to stay safe against cyclic
+      # references (such as the page tree); edges into the target are always counted.
+      def content_stream_shared?(content)
+        target = content.data
+        references = 0
+        visited_objects = {}
+        pending = [document.trailer]
+
+        until pending.empty?
+          value = pending.pop
+          case value
+          when HexaPDF::Reference
+            referenced = document.object(value)
+            if referenced
+              references += 1 if referenced.data == target
+              pending << referenced
+            end
+          when HexaPDF::Object
+            references += 1 if value.data == target
+            next if visited_objects.key?(value.data)
+            visited_objects[value.data] = true
+            pending << value.data.value
+          when Hash
+            value.each_value {|inner| pending << inner }
+          when Array
+            value.each {|inner| pending << inner }
+          end
+          return true if references > 1
+        end
+        false
+      end
 
       # Returns +true+ if the given object seems to be an annotation.
       def annotation?(obj)

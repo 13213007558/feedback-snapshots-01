@@ -157,8 +157,13 @@ module HexaPDF
           stream = obj.data.stream
           if stream.kind_of?(String)
             obj.data.stream = stream.dup
-          elsif stream&.source.kind_of?(FiberDoubleForString)
-            obj.data.stream = stream.fiber.resume.dup
+          elsif stream.kind_of?(HexaPDF::StreamData)
+            # Detach lazily-loaded stream data so that modifications of the imported object can
+            # never affect the source document or other referencers. Re-readable IO/file sources
+            # stay lazy without reading them into memory; one-shot Proc sources (e.g. from Canvas)
+            # are materialized into a string, which is duplicated to keep it independent.
+            duplicated = stream.duplicate
+            obj.data.stream = duplicated.kind_of?(String) ? duplicated.dup : duplicated
           end
           obj.data.value = duplicate(obj.data.value, wrapper)
           obj.data.value.update(duplicate(object.copy_inherited_values, wrapper)) if object.type == :Page

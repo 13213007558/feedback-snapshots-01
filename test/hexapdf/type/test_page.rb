@@ -388,6 +388,31 @@ describe HexaPDF::Type::Page do
       assert_equal(content, page[:Contents])
       assert_equal('test', content.stream)
     end
+
+    it "duplicates a content stream shared with another page instead of mutating it" do
+      shared = @doc.add({}, stream: 'shared content')
+      page1 = @doc.pages.add
+      page2 = @doc.pages.add
+      page1[:Contents] = shared
+      page2[:Contents] = shared
+
+      page1.contents = 'page one only'
+
+      refute_equal(page1[:Contents].oid, page2[:Contents].oid)
+      assert_equal('page one only', page1[:Contents].stream)
+      assert_equal('shared content', page2[:Contents].stream)
+    end
+
+    it "reuses a content stream that belongs only to this page" do
+      page = @doc.pages.add
+      content = @doc.add({}, stream: 'only mine')
+      page[:Contents] = content
+
+      page.contents = 'replaced'
+
+      assert_equal(content.oid, page[:Contents].oid)
+      assert_equal('replaced', content.stream)
+    end
   end
 
   describe "resources" do

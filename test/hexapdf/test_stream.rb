@@ -75,6 +75,46 @@ describe HexaPDF::StreamData do
       refute_equal(:source, HexaPDF::StreamData.new(:source))
     end
   end
+
+  describe "#duplicate" do
+    it "returns a distinct StreamData for an IO source without reading it into memory" do
+      io = StringIO.new('source')
+      s = HexaPDF::StreamData.new(io, offset: 1, length: 4)
+      copy = s.duplicate
+      refute_same(s, copy)
+      assert_instance_of(HexaPDF::StreamData, copy)
+      assert_same(io, copy.source)
+      assert_equal('ourc', HexaPDF::Filter.string_from_source(copy.fiber))
+    end
+
+    it "returns a distinct StreamData for a file name source" do
+      file = Tempfile.new('hexapdf-stream')
+      file.write('source')
+      file.close
+      s = HexaPDF::StreamData.new(file.path)
+      copy = s.duplicate
+      refute_same(s, copy)
+      assert_equal(file.path, copy.source)
+      assert_equal('source', HexaPDF::Filter.string_from_source(copy.fiber))
+    ensure
+      file.unlink
+    end
+
+    it "materializes a one-shot Proc source into a binary string" do
+      s = HexaPDF::StreamData.new(proc { 'source' })
+      copy = s.duplicate
+      assert_instance_of(String, copy)
+      assert_equal(Encoding::BINARY, copy.encoding)
+      assert_equal('source', copy)
+    end
+
+    it "materializes a FiberDoubleForString source into a binary string" do
+      s = HexaPDF::StreamData.new(HexaPDF::Filter.source_from_string('source'))
+      copy = s.duplicate
+      assert_instance_of(String, copy)
+      assert_equal('source', copy)
+    end
+  end
 end
 
 describe HexaPDF::Stream do

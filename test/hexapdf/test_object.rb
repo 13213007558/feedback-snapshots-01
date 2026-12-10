@@ -1,6 +1,7 @@
 # -*- encoding: utf-8 -*-
 
 require 'test_helper'
+require 'stringio'
 require 'hexapdf/object'
 require 'hexapdf/reference'
 require 'hexapdf/document'
@@ -254,6 +255,27 @@ describe HexaPDF::Object do
       obj = HexaPDF::Object.new(nil, stream: "data")
       copy = obj.deep_copy
       refute_same(copy.data.stream, obj.data.stream)
+    end
+
+    it "detaches a lazily-loaded stream so changes don't leak to the source" do
+      io = StringIO.new("source")
+      obj = HexaPDF::Object.new(nil, stream: HexaPDF::StreamData.new(io))
+      copy = obj.deep_copy
+      refute_same(copy.data.stream, obj.data.stream)
+      assert_instance_of(HexaPDF::StreamData, copy.data.stream)
+      assert_same(io, copy.data.stream.source)
+
+      copy.data.stream = "changed".b
+      assert_equal("source", HexaPDF::Filter.string_from_source(obj.data.stream.fiber))
+      assert_equal("changed", copy.data.stream)
+    end
+
+    it "materializes a one-shot Proc backed stream into an independent string" do
+      obj = HexaPDF::Object.new(nil, stream: HexaPDF::StreamData.new(proc { "source" }))
+      copy = obj.deep_copy
+      assert_instance_of(String, copy.data.stream)
+      refute_same(copy.data.stream, obj.data.stream)
+      assert_equal("source", copy.data.stream)
     end
   end
 

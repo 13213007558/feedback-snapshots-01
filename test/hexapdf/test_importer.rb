@@ -1,6 +1,7 @@
 # -*- encoding: utf-8 -*-
 
 require 'test_helper'
+require 'stringio'
 require 'hexapdf/importer'
 require 'hexapdf/document'
 
@@ -136,6 +137,19 @@ describe HexaPDF::Importer do
       refute_same(dst_page[:Contents].data.stream, src_page[:Contents].data.stream)
       src_page.canvas.line_width(20)
       assert_equal("10 w\n", dst_page.contents)
+    end
+
+    it "detaches a lazily-loaded IO stream without reading it into memory" do
+      io = StringIO.new("source")
+      src_obj = @source.add({}, stream: HexaPDF::StreamData.new(io))
+      dst_obj = @importer.import(src_obj)
+      refute_same(dst_obj.data.stream, src_obj.data.stream)
+      assert_instance_of(HexaPDF::StreamData, dst_obj.data.stream)
+      assert_same(io, dst_obj.data.stream.source)
+
+      dst_obj.stream = "changed"
+      assert_equal("source", src_obj.stream)
+      assert_equal("changed", dst_obj.stream)
     end
 
     it "does not import objects of type Catalog or Pages" do

@@ -1,3 +1,17 @@
+## Unreleased
+
+### Fixed
+
+* [HexaPDF::Object#deep_copy] and [HexaPDF::Importer] to detach lazily-loaded
+  stream data instead of sharing the same HexaPDF::StreamData object, so that
+  modifying a copied stream can never alter the source object or other
+  referencers; IO and file backed streams stay lazy and are not read into
+  memory
+* [HexaPDF::Type::Page#contents=] to duplicate a content stream that is shared
+  with other pages or Form XObjects before modifying it, instead of mutating the
+  shared object in place
+
+
 ## 1.11.1 - 2026-10-06
 
 ### Changed

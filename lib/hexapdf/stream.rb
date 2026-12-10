@@ -111,6 +111,33 @@ module HexaPDF
         filter == other.filter && decode_parms == other.decode_parms
     end
 
+    # Returns an independent copy of this stream data object.
+    #
+    # This is used to detach a stream when its owning PDF object is copied so that modifying the
+    # copy can never alter the data seen by the original object or by any other referencer.
+    #
+    # The handling depends on the kind of source:
+    #
+    # * Re-readable sources (an IO object or a file name string) are kept lazily by duplicating
+    #   just this StreamData object. The (potentially huge) stream bytes are therefore never read
+    #   into memory and each copy keeps its own offset/length information.
+    #
+    # * One-shot or stateful sources (a Proc or a FiberDoubleForString, the latter being used by
+    #   Canvas) are read once and materialized into a binary string. This is necessary because
+    #   such a source can only be consumed a single time and may reflect later mutations of the
+    #   source object, neither of which must leak into a copy.
+    #
+    # Subclasses (e.g. HexaPDF::Encryption::SecurityHandler::EncryptedStreamData) retain their
+    # additional state when the re-readable, lazily path is used because #dup copies all instance
+    # variables.
+    def duplicate
+      if @source.kind_of?(Proc) || @source.kind_of?(FiberDoubleForString)
+        HexaPDF::Filter.string_from_source(fiber)
+      else
+        dup
+      end
+    end
+
     protected
 
     # The optional offset into the bytes provided by source.

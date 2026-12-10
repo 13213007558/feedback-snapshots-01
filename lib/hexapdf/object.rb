@@ -313,12 +313,17 @@ module HexaPDF
     # Makes a deep copy of the source PDF object and resets the object identifier.
     #
     # Note that indirect references are *not* copied! If that is also needed, use Importer::copy.
+    #
+    # The associated stream data is always detached from the source object so that modifying the
+    # copy's stream cannot change the stream of the source object or of any other referencer.
+    # Lazily-loaded stream data (HexaPDF::StreamData) is duplicated without reading it into memory;
+    # string streams are duplicated outright.
     def deep_copy
       obj = dup
       obj.instance_variable_set(:@data, @data.dup)
       obj.data.oid = 0
       obj.data.gen = 0
-      obj.data.stream = @data.stream.dup if @data.stream.kind_of?(String)
+      obj.data.stream = duplicated_stream
       obj.data.value = self.class.deep_copy(@data.value)
       obj
     end
@@ -380,6 +385,21 @@ module HexaPDF
     end
 
     private
+
+    # Returns an independent copy of the stream associated with this object, or +nil+ if there is
+    # no stream.
+    #
+    # A string stream is duplicated directly. A lazily-loaded HexaPDF::StreamData is detached via
+    # HexaPDF::StreamData#duplicate, which keeps IO and file sources lazy (without reading their
+    # potentially huge data into memory) and materializes one-shot Proc sources.
+    def duplicated_stream
+      case @data.stream
+      when nil then nil
+      when String then @data.stream.dup
+      when HexaPDF::StreamData then @data.stream.duplicate
+      else @data.stream.dup
+      end
+    end
 
     # This method is called whenever the value or the stream of the wrapped PDFData structure is
     # changed.
